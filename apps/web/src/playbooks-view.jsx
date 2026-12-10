@@ -11,6 +11,7 @@ import { RunBrowsers, useRunBrowsers } from "./playbook-run-browser.jsx";
 import { SERVICE_LOGOS } from "./service-logos.js";
 import { findSkill, openSkill } from "./skill-links.js";
 import { Modal } from "./ui/modal.jsx";
+import { ProjectMenu } from "./playbook-project-menu.jsx";
 import "./vault.css";
 import "./playbooks.css";
 
@@ -195,12 +196,7 @@ function Detail({ api, card, projects, projectId, onProject, onApply, onApplied,
       </div>
     </header>
     {card.form ? <AccountForm api={api} card={card} projects={projects} projectId={projectId} onProject={onProject} onApplied={onApplied} /> : <section className="pb-apply">
-      <label><span>{tr("common.project")}</span>
-        <select value={projectId || ""} onChange={(event) => onProject(event.target.value || null)}>
-          {!projectId && <option value="">{tr("playbooks.chooseProject")}</option>}
-          {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-        </select>
-      </label>
+      <ProjectMenu projects={projects} projectId={projectId} onChange={onProject} />
       <button type="button" className="primary" disabled={!projectId || busy} onClick={onApply}>{busy ? tr("common.preparing") : tr("playbooks.applyProject")}</button>
       {error && <p className="pb-error" role="alert">{error}</p>}
       <small>{tr("playbooks.nothingReplacedProjectInventoryComes")}</small>
@@ -276,7 +272,7 @@ function Quiz({ view, card, onSave, onSkip, busy }) {
       <button type="button" className="ghost" disabled={index === 0} onClick={() => setIndex(index - 1)}>{tr("playbooks.previous")}</button>
       {view.quizAt && <button type="button" className="ghost" onClick={onSkip}>{tr("common.cancel")}</button>}
       {last
-        ? <button type="button" className="primary" disabled={busy || questions.some((item) => answers[item.id] === undefined)} onClick={() => onSave(answers)}>{busy ? tr("common.saving") : tr("playbooks.confirmMyAnswers")}</button>
+        ? <button type="button" className="primary" disabled={busy || questions.some((item) => answers[item.id] === undefined)} onClick={() => onSave(answers)}>{busy ? tr("common.saving") : tr(questions.length === 1 ? "playbooks.confirmMyAnswer" : "playbooks.confirmMyAnswers")}</button>
         : <button type="button" className="primary" disabled={answers[question.id] === undefined} onClick={() => setIndex(index + 1)}>{tr("common.next")}</button>}
     </footer>
     {view.quizAt && <p className="pb-muted pb-quiz-note">{tr("playbooks.progressKeptStepComesBack")}</p>}
@@ -537,7 +533,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     ["access", accessMissing.length ? tr("playbooks.access", accessMissing.length) : tr("common.access")],
     ["manual", manualLeft ? tr("playbooks.manualSession2", manualLeft) : tr("playbooks.manualSession")],
     ...(list(view.prerequisites).length ? [["prereqs", tr("playbooks.prerequisites")]] : []),
-    ...(quizCount ? [["quiz", tr("common.responses")]] : []),
+    ...(quizCount ? [["quiz", tr(quizCount === 1 ? "playbooks.answerTab" : "common.responses")]] : []),
   ];
   return <div className="pb-run">
     <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("common.playbooks")}</button>
@@ -685,11 +681,7 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
       </div>
       {projects.length > 0 && <div className="pb-head-actions">
         {project && <button type="button" className="ghost pb-rv-open" onClick={() => setScreen({ name: "reviews" })}><AppIcon name="eye" size={14} />{tr("common.review")}{reviewsWaiting.length > 0 && <span className="pb-count">{reviewsWaiting.length}</span>}</button>}
-        <label className="pb-project"><span>{tr("common.project")}</span>
-          <select value={projectId || ""} onChange={(event) => setProjectId(event.target.value || null)}>
-            {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
+        <ProjectMenu projects={projects} projectId={projectId} onChange={setProjectId} />
       </div>}
     </header>
     {error && <p className="pb-error" role="alert">{error}</p>}

@@ -14,13 +14,20 @@ for (const theme of ["noyau", "light"]) {
     await page.goto("/?demo=1&view=playbooks");
     await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });
     await expect(page.locator(".pb-card:not(.pb-skeleton)").first()).toBeVisible();
-    const select = page.locator(".pb-project select");
-    const options = await select.locator("option").evaluateAll((items) => items.map((item) => item.value));
-    expect(options.length).toBeGreaterThan(1);
-    const second = options[1];
+    const picker = page.locator(".pb-head-actions .pb-project-button");
+    // Each project shows with its logo, in the button and in the list.
+    await expect(picker.locator(".agent-icon")).toBeVisible();
+    await picker.click();
+    const options = page.locator(".pb-project-list [role=option]");
+    expect(await options.count()).toBeGreaterThan(1);
+    await expect(options.first().locator(".agent-icon")).toBeVisible();
+    expect(await auditUi(page, { scope: ".pb-project-list" })).toEqual([]);
+    const second = (await options.nth(1).locator(".pb-project-name").innerText()).trim();
 
     // A run started in the second project.
-    await select.selectOption(second);
+    await options.nth(1).click();
+    await expect(page.locator(".pb-project-list")).toHaveCount(0);
+    await expect(picker).toContainText(second);
     await page.locator(".pb-card:not(.pb-skeleton)").first().click();
     await page.locator(".pb-apply button.primary").click();
     await expect(page.locator(".pb-quiz-card, .pb-run").first()).toBeVisible();
@@ -29,15 +36,15 @@ for (const theme of ["noyau", "light"]) {
     const reopen = async () => {
       await nav.locator('[data-nav-id="dashboard"]').first().click();
       await nav.locator('[data-nav-id="playbooks"]').first().click();
-      await expect(page.locator(".pb-project select")).toBeVisible();
+      await expect(picker).toBeVisible();
     };
     // Picked by hand: remembered.
     await reopen();
-    await expect(select).toHaveValue(second);
+    await expect(picker).toContainText(second);
     // Nothing remembered: the project with the run in progress wins over the first one.
     await page.evaluate(() => localStorage.removeItem("noyau:playbooks-project"));
     await reopen();
-    await expect(select).toHaveValue(second);
+    await expect(picker).toContainText(second);
     expect(await auditUi(page, { scope: ".pb-view" })).toEqual([]);
   });
 }

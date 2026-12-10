@@ -8128,5 +8128,7 @@
   "telegram.activityWebhookEnabled": "Webhook eingeschaltet",
   "telegram.activityWebhookDisabled": "Webhook ausgeschaltet",
   "telegram.sectionDescription": "Ein persönlicher Bot, um deine Agenten vom Telefon aus zu steuern",
-  "workbench.dismissQuestion": "Diese Frage ausblenden"
+  "workbench.dismissQuestion": "Diese Frage ausblenden",
+  "playbooks.confirmMyAnswer": "Meine Antwort bestätigen",
+  "playbooks.answerTab": "Antwort"
 }

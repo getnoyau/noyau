@@ -20,7 +20,16 @@
 .pb-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--ny-space-4); }
 .pb-head > div { display: grid; gap: var(--ny-space-1); min-width: 0; }
 .pb-project, .pb-apply label { display: flex; align-items: center; gap: var(--ny-space-2); font-size: var(--ny-text-sm); color: var(--ny-text-muted); }
-.pb-project select { max-width: 240px; }
+.pb-project { position: relative; }
+.pb-project-button { display: inline-flex; align-items: center; gap: var(--ny-space-2); height: 36px; max-width: 260px; min-width: 0; padding: 0 var(--ny-space-3) 0 var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text); font: 500 var(--ny-text-sm)/1 var(--ny-font-sans); cursor: pointer; }
+.pb-project-button:hover, .pb-project-button[aria-expanded="true"] { background: var(--ny-surface-hover); }
+.pb-project-button .agent-icon, .pb-project-list .agent-icon { flex: none; }
+.pb-project-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.pb-project-list { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; display: grid; gap: 2px; min-width: 220px; max-width: min(320px, calc(100vw - 32px)); max-height: 320px; overflow-y: auto; padding: 6px; border: 1px solid var(--ny-pop-border); border-radius: var(--ny-pop-radius); background: var(--ny-pop-bg); box-shadow: var(--ny-pop-shadow); }
+.pb-project-list [role=option] { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text); font: 500 var(--ny-text-sm)/1.2 var(--ny-font-sans); cursor: pointer; }
+.pb-project-list [role=option]:hover, .pb-project-list [role=option]:focus-visible { background: var(--ny-surface-hover); outline: none; }
+.pb-project-list [role=option][aria-selected="true"] { color: var(--ny-accent-text, var(--ny-text)); }
+.pb-apply .pb-project-list { left: 0; right: auto; }
 
 .pb-filters { display: flex; gap: var(--ny-space-1); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
 .pb-filters::-webkit-scrollbar { display: none; }
@@ -374,7 +383,8 @@
   .pb-skill-name { min-height: 40px; }
   .pb-view { padding: var(--ny-space-3) var(--ny-space-3) calc(95px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   .pb-head { flex-direction: column; align-items: stretch; }
-  .pb-project select { flex: 1; max-width: none; }
+  .pb-project .pb-project-button { flex: 1; max-width: none; height: 40px; }
+  .pb-project-list [role=option] { min-height: 44px; }
   .pb-view select { min-height: 40px; }
   .pb-view button.primary, .pb-view button.ghost, .pb-view button.danger, .pb-view a.pb-link, .pb-access-steps button, .pb-tabs button { min-height: 40px; }
   .pb-filters { margin-inline: calc(-1 * var(--ny-space-3)); padding-inline: var(--ny-space-3); scroll-padding-inline: var(--ny-space-3);
@@ -417,7 +427,7 @@
   /* One row: the project picker takes the room, "To review" keeps its own width. */
   .pb-head > .pb-head-actions { flex-wrap: nowrap; gap: var(--ny-space-2); }
   .pb-head-actions .pb-project { flex: 1 1 auto; min-width: 0; order: -1; }
-  .pb-head-actions .pb-project select { min-width: 0; }
+  .pb-head-actions .pb-project-button { min-width: 0; }
   .pb-head-actions .pb-rv-open { flex: none; }
   .pb-rv-layout { grid-template-columns: 1fr; }
   .pb-rv-layout.has-detail > .pb-rv-list { display: none; }
