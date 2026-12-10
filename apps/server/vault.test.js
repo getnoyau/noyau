@@ -33,6 +33,14 @@ test("values are encrypted at rest and only readable with the UI token", async (
   assert.ok(!JSON.stringify(log).includes("S3cret"));
 });
 
+test("reveal logs how the value left the vault, and only known actions", async () => {
+  const { vault } = await make();
+  const { token } = await vault.setup("p", "mot de passe maître solide");
+  const { id } = await vault.save("p", token, { service: "GitHub", values: { password: "Gh-value-1" } });
+  for (const action of ["copy", "bitwarden", "anything"]) assert.equal((await vault.reveal("p", token, id, "password", { action })).value, "Gh-value-1");
+  assert.deepEqual((await vault.history("p")).slice(0, 3).map((event) => event.action).sort(), ["bitwarden", "copy", "reveal"]);
+});
+
 test("wrong password is refused, then throttled; lock forgets the key; idle relocks", async () => {
   let now = 1_000_000;
   const { vault } = await make({ now: () => now, idleMs: 60_000 });

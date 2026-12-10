@@ -6,12 +6,14 @@ import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { downloadBase64, fromBase64, toBase64 } from "./vault-bytes.js";
 import { VaultTransferPanel } from "./vault-transfer.jsx";
+import { BitwardenExportSheet } from "./vault-bitwarden-sheet.jsx";
+import { TodoCardMenu } from "./todo-card-menu.jsx";
 
 // Vault session tokens, one per project: in memory only, lost on page reload.
 const sessions = new Map();
 export const vaultSessions = sessions;
 const REVEAL_MS = 30_000;
-const ACTIONS = { setup: "Vault created", unlock: "Unlocked", "unlock-failed": "Password refused", lock: "Locked", create: "Entry added", update: "Entry updated", delete: "Entry deleted", reveal: "Value shown", copy: "Value copied", download: "File downloaded", inject: "Injected into a .env", request: "Requested by an agent", "password-changed": "Master password changed", import: "Imported", export: "Exported", "reauth-failed": "Re-authentication refused", settings: "Settings changed" };
+const ACTIONS = { setup: "Vault created", unlock: "Unlocked", "unlock-failed": "Password refused", lock: "Locked", create: "Entry added", update: "Entry updated", delete: "Entry deleted", reveal: "Value shown", copy: "Value copied", download: "File downloaded", inject: "Injected into a .env", request: "Requested by an agent", "password-changed": "Master password changed", import: "Imported", export: "Exported", "reauth-failed": "Re-authentication refused", settings: "Settings changed", bitwarden: "vault.exportedToBitwarden" };
 
 const formatBytes = (bytes) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} Mo` : bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} Ko` : `${bytes || 0} o`;
 
@@ -201,11 +203,12 @@ export default function VaultView({ api, project }) {
   const [log, setLog] = useState([]);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(null);
+  const [bitwarden, setBitwarden] = useState(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(Date.now());
   const lockAt = useRef(0);
 
-  const relock = useCallback(() => { sessions.delete(project.id); setEntries([]); setLog([]); setEditing(null); setStatus((current) => current ? { ...current, unlocked: false } : current); }, []);
+  const relock = useCallback(() => { sessions.delete(project.id); setBitwarden(null); setEntries([]); setLog([]); setEditing(null); setStatus((current) => current ? { ...current, unlocked: false } : current); }, []);
   const call = useCallback(async (path, options = {}) => {
     try {
       const token = sessions.get(project.id);
@@ -254,6 +257,9 @@ export default function VaultView({ api, project }) {
       {tab === "entries" && <>
         <input className="vault-search" type="search" placeholder={tr("common.search")} value={query} onChange={(event) => setQuery(event.target.value)} />
         <button type="button" className="vault-primary" onClick={() => setEditing({})}>+ {tr("vault.newEntry")}</button>
+        {entries.length > 0 && <TodoCardMenu label={tr("vault.vaultActions")} className="vault-menu" panelClassName="vault-menu-panel">
+          <button type="button" onClick={() => setBitwarden({ entries, name: project.name })}>{tr("vault.bitwardenExportAll")}</button>
+        </TodoCardMenu>}
       </>}
       <span className="vault-timer" title={tr("vault.locksAutomaticallyAfter15Min")}>{tr("vault.locks", `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`)}</span>
       <button type="button" onClick={lock}>{tr("vault.lock")}</button>
@@ -271,7 +277,10 @@ export default function VaultView({ api, project }) {
             </div>
             <div className="vault-card-actions">
               <button type="button" onClick={() => setEditing(entry)}>{entry.requestedBy ? tr("vault.fill") : tr("common.edit")}</button>
-              <button type="button" className="danger" onClick={() => remove(entry)}>{tr("common.delete")}</button>
+              <TodoCardMenu label={tr("vault.entryActions", entry.service)} className="vault-menu" panelClassName="vault-menu-panel">
+                <button type="button" onClick={() => setBitwarden({ entries: [entry], name: entry.service })}>{tr("vault.bitwardenExport")}</button>
+                <button type="button" className="danger" onClick={() => remove(entry)}>{tr("common.delete")}</button>
+              </TodoCardMenu>
             </div>
           </header>
           {(entry.username || entry.url) && <div className="vault-meta">
@@ -285,6 +294,7 @@ export default function VaultView({ api, project }) {
         </article>)}
       </div>
     </>}
+    {bitwarden && <BitwardenExportSheet entries={bitwarden.entries} name={bitwarden.name} call={call} onClose={() => setBitwarden(null)} />}
     {tab === "transfer" && <VaultTransferPanel call={call} onImported={load} />}
     {tab === "log" && <div className="vault-log">
       {!log.length && <div className="vault-empty">{tr("vault.noAccessYet")}</div>}

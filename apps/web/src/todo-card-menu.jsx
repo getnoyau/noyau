@@ -3,7 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AppIcon } from './app-icon.jsx';
 import { tr } from './i18n.js';
-export function TodoCardMenu({ children }) {
+// Shared ••• card menu (todo cards, vault entries): label names the trigger, panelClassName styles the floating panel.
+export function TodoCardMenu({ children, label = tr('todos.taskActions'), className = '', panelClassName = '' }) {
  const button=useRef(null), panel=useRef(null); const [open,setOpen]=useState(false); const [position,setPosition]=useState(null);
  useEffect(()=>{
   if(!open)return;
@@ -12,5 +13,5 @@ export function TodoCardMenu({ children }) {
   const key=(event)=>{if(event.key==='Escape'){setOpen(false);button.current?.focus();}};
   update();window.addEventListener('resize',update);window.addEventListener('scroll',update,true);document.addEventListener('pointerdown',outside);document.addEventListener('keydown',key);return()=>{window.removeEventListener('resize',update);window.removeEventListener('scroll',update,true);document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key);};
  },[open]);
- return <div className="todo-card-menu"><button ref={button} type="button" className="todo-card-menu-trigger" aria-label={tr('todos.taskActions')} title={tr('todos.taskActions')} aria-expanded={open} onClick={(event)=>{event.stopPropagation();setOpen(v=>!v);}}><AppIcon name="more" size={15}/></button>{open && createPortal(<div ref={panel} className="todo-card-menu-panel todo-card-menu-floating" style={position || {visibility:'hidden'}} onClick={(event)=>{event.stopPropagation();if(event.target.closest('button'))setOpen(false);}} onChange={(event)=>{event.stopPropagation();if(event.target.tagName==='SELECT')setOpen(false);}}>{children}</div>,document.body)}</div>;
+ return <div className={`todo-card-menu${className?` ${className}`:''}`}><button ref={button} type="button" className="todo-card-menu-trigger" aria-label={label} title={label} aria-expanded={open} onClick={(event)=>{event.stopPropagation();setOpen(v=>!v);}}><AppIcon name="more" size={15}/></button>{open && createPortal(<div ref={panel} className={`todo-card-menu-panel todo-card-menu-floating${panelClassName?` ${panelClassName}`:''}`} style={position || {visibility:'hidden'}} onClick={(event)=>{event.stopPropagation();if(event.target.closest('button'))setOpen(false);}} onChange={(event)=>{event.stopPropagation();if(event.target.tagName==='SELECT')setOpen(false);}}>{children}</div>,document.body)}</div>;
 }

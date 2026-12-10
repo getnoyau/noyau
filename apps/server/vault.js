@@ -21,6 +21,8 @@ const SECRET_NAME = /^[\w .@:/+-]{1,64}$/;
 const FILE_NAME = /^[^\\/\x00-\x1f]{1,120}$/;
 const MAX_VAULT_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_VAULT_FILES = 20;
+// How a revealed value leaves the vault, as the audit log names it; anything else logs as "reveal".
+const REVEAL_ACTIONS = new Set(["reveal", "copy", "bitwarden"]);
 
 const vaultError = (message, status = 400) => Object.assign(new Error(message), { statusCode: status });
 const locked = () => vaultError("Vault locked: the founder must unlock it in Noyau (project Vault tab).", 423);
@@ -370,7 +372,7 @@ export class VaultService {
     if (!entry) throw vaultError("Entry not found.", 404);
     const value = entry.data ? open(key, entry.data).values?.[name] : undefined;
     if (value === undefined) throw vaultError("This value has not been filled in yet.", 404);
-    await this.log(profileId, { action: action === "copy" ? "copy" : "reveal", actor: "fondateur", entryId: id, service: entry.service, secret: name });
+    await this.log(profileId, { action: REVEAL_ACTIONS.has(action) ? action : "reveal", actor: "fondateur", entryId: id, service: entry.service, secret: name });
     return { value };
   }
 
