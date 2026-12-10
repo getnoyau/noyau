@@ -22,6 +22,8 @@ const stamp = (value) => (typeof value === "number" ? value : Date.parse(value |
 // working, waiting for the founder (and what to do), or idle.
 export function agentPhase(agent) {
   if (agent.takenOver) return { id: "held", label: tr("playbooks.youHaveControl") };
+  // A site waiting for the founder's OK blocks every action: it is the first thing to do.
+  if (agent.approval?.site) return { id: "waiting", label: tr("playbooks.waitingYou"), todo: tr("playbooks.siteNeedsOk", agent.approval.site.replace(/^https?:\/\//, "")), allowSite: agent.approval.site };
   if (agent.ask) return { id: "waiting", label: tr("playbooks.waitingYou"), todo: agent.ask.reason || "" };
   const state = agent.status?.state;
   if (state === "waiting") return { id: "waiting", label: tr("playbooks.waitingYou"), todo: agent.status.detail || agent.status.label || "" };

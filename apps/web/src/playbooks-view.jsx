@@ -93,7 +93,7 @@ function FounderCounter({ left, total }) {
 }
 
 // waiting: a run agent waits on the founder right now ({ todo, sessionId }): the banner says it's their turn.
-function StageBar({ view, onGo, waiting = null, idleAgent = null, onNudge = null, nudging = false }) {
+function StageBar({ view, onGo, waiting = null, idleAgent = null, onAllow = null, onNudge = null, nudging = false }) {
   const prereqs = list(view.prerequisites);
   const prereqMet = prereqs.filter((item) => item.met).length;
   const stages = [
@@ -119,7 +119,9 @@ function StageBar({ view, onGo, waiting = null, idleAgent = null, onNudge = null
     </ol>
     {waiting && <div className="pb-blocker mine" data-testid="playbook-your-turn">
       <span><b>{tr("playbooks.turn")}</b>{waiting.todo ? ` · ${waiting.todo}` : ""}</span>
-      <button type="button" className="primary" onClick={() => document.querySelector(`[data-session="${CSS.escape(waiting.sessionId)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{tr("playbooks.goThere")}</button>
+      {waiting.allowSite
+        ? <button type="button" className="primary" data-testid="playbook-banner-allow" onClick={() => onAllow?.(waiting)}><AppIcon name="lock" size={14} />{tr("playbooks.allowSite")}</button>
+        : <button type="button" className="primary" onClick={() => document.querySelector(`[data-session="${CSS.escape(waiting.sessionId)}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" })}>{tr("playbooks.goThere")}</button>}
     </div>}
     {!waiting && next && <div className={`pb-blocker ${next.who === "founder" ? "mine" : ""}`}>
       <span><b>{tr("playbooks.nextStep")}</b> · {pick(next.title)}</span>
@@ -538,7 +540,8 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   const sawPrereqs = useRef(false);
   const browsers = useRunBrowsers({ api, base, enabled: Boolean(view?.launchedAt) || focusBrowser, refresh: browserTick });
   const waitingAgent = browsers.map((agent) => ({ agent, phase: agentPhase(agent) })).find((item) => item.phase.id === "waiting");
-  const waiting = waitingAgent ? { todo: waitingAgent.phase.todo, sessionId: waitingAgent.agent.sessionId } : null;
+  const waiting = waitingAgent ? { todo: waitingAgent.phase.todo, sessionId: waitingAgent.agent.sessionId, allowSite: waitingAgent.phase.allowSite || null } : null;
+  const allowFromBanner = (item) => api(`/api/sessions/${encodeURIComponent(item.sessionId)}/browser/allow`, { method: "POST", body: JSON.stringify({ site: item.allowSite }) }).then(() => setBrowserTick((tick) => tick + 1)).catch((failure) => setError(failure.message));
   // Every run agent stopped: "the agent handles it" would be false.
   const idleAgent = browsers.length && browsers.every((agent) => ["idle", "error"].includes(agentPhase(agent).id)) ? browsers[0] : null;
   // "Check again": a spinner, then what changed and when.
@@ -640,7 +643,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     {error && <p className="pb-error" role="alert">{error}</p>}
     {notice && <p className={`pb-result pb-run-notice ${notice.tone}`} role="status" data-testid="playbook-run-notice"><span>{notice.text}</span><button type="button" className="ghost" aria-label={tr("common.close")} onClick={() => setNotice(null)}><AppIcon name="close" size={14} /></button></p>}
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
-    <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
+    <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onAllow={allowFromBanner} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
     </nav>
