@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { ApiError, NoyauClient, pair, withPage } from "../src/api.js";
+import { ApiError, NoyauClient, pair, plainLoopback, withPage } from "../src/api.js";
 import { PAGE_LIMIT, capBytes, cleanUrl, pageForAgent } from "../src/capture.js";
 import { browserLabel, originPattern, parseConnection, serverOrigin } from "../src/connection.js";
 import { Handover } from "../src/handover.js";
@@ -473,4 +473,22 @@ test("self-update: an unpacked extension behind this Noyau's version reloads onc
   assert.equal(await reloadIfOutdated(unpacked), false, "files still behind after a reload: no loop");
   assert.equal(unpacked.chromeApi.reloads, 1);
   assert.equal(await reloadIfOutdated(make("development", "0.2.1")), false);
+});
+
+test("Noyau on this computer: its own certificate refused, the client falls back to plain HTTP on loopback only", async () => {
+  assert.deepEqual([plainLoopback("https://127.0.0.1:4242"), plainLoopback("https://localhost:4242"), plainLoopback("https://n.example"), plainLoopback("http://127.0.0.1:4242")],
+    ["http://127.0.0.1:4242", "http://localhost:4242", null, null]);
+  const urls = [];
+  const fetchImpl = async (url) => {
+    urls.push(url);
+    if (url.startsWith("https://")) throw new TypeError("Failed to fetch");
+    return new Response(JSON.stringify({ version: "0.3.1" }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  const client = new NoyauClient({ origin: "https://127.0.0.1:4242", token: "nyk_x", fetchImpl });
+  assert.deepEqual(await client.extensionVersion(), { version: "0.3.1" });
+  await client.extensionVersion();
+  assert.deepEqual(urls, ["https://127.0.0.1:4242/api/extension/version", "http://127.0.0.1:4242/api/extension/version", "http://127.0.0.1:4242/api/extension/version"]);
+  const remote = new NoyauClient({ origin: "https://n.example", token: "nyk_x", fetchImpl });
+  await assert.rejects(remote.extensionVersion(), (error) => error.code === "unreachable");
+  assert.equal(urls.filter((url) => url.startsWith("http://n.example")).length, 0, "never plain HTTP to another computer");
 });

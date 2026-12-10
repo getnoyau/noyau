@@ -27,6 +27,7 @@ import { SessionStore, flushAllStores } from "./session-store.js";
 import { SubscriptionShares } from "./subscription-shares.js";
 import { subscriptionShareRoutes } from "./routes/subscription-shares.js";
 import { SessionsStore } from "./conversation-history.js";
+import { syncExtensionCopies } from "./chrome-extension-copies.js";
 import { BackgroundTasks, ClientErrorLog, HOURLY, HealthMonitor, TMUX_GONE, logEvent, logSwallowed, recordCrash, requestIdMiddleware, swallow } from "./observability.js";
 import { InputGate } from "./input-gate.js";
 import { resolveModules, migratedModules, applyModuleRoles } from "./app-modules.js";
@@ -1792,6 +1793,10 @@ app.use((request, response, next) => {
 app.get("/plugin-frame/:token/*file", pluginFrameRoute({ service: plugins }));
 app.use((request, response, next) => {
   if (request.secure || serverConfig.behindProxy || !process.env.NOYAU_TLS_CERT || request.path === "/noyau-ca.cer" || request.path.startsWith("/api/hooks/") || request.path.startsWith("/api/webhooks/")) return next();
+  // Noyau for Chrome on this computer: Chrome does not trust Noyau's own certificate for an extension's calls,
+  // and its bearer key never leaves this machine.
+  if (request.path.startsWith("/api/") && /^Bearer\s/i.test(request.headers.authorization || "") && loopbackRequest(request)) return next();
+  if (request.path.startsWith("/api/extension/pair") && loopbackRequest(request)) return next();
   // Allow plaintext gateway access only locally; a redirect would already expose the key.
   if (request.path === "/v1" || request.path.startsWith("/v1/")) {
     if (loopbackRequest(request)) return next();
@@ -3380,6 +3385,8 @@ export const ready = new Promise((resolve, reject) => {
   frontDoor.once("listening", () => resolve({ port: frontDoor.address()?.port ?? port, host, secure: Boolean(secureServer) }));
 });
 
+// Browsers here load an unpacked Noyau for Chrome: give them this version (they reload themselves).
+if (process.env.NODE_ENV !== "test") void syncExtensionCopies({ log: (result) => logEvent(result.error ? "warn" : "info", "chrome_extension_synced", result) });
 frontDoor.listen(port, host, () => {
   noyauHome.localPort = frontDoor.address()?.port ?? port;
   void noyauHome.load().catch((error) => console.warn(`Noyau Connect not started: ${error.message}`));

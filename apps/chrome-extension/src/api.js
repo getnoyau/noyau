@@ -13,7 +13,34 @@ export const REQUEST_TIMEOUT_MS = 35_000;
 
 const UNREACHABLE = "Noyau cannot be reached. Check the address. If your server uses its own certificate, open it once in a tab and accept it, then try again.";
 
-async function request(fetchImpl, origin, path, { method = "GET", token, body, keepalive = false, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
+// Noyau on this computer serves HTTP and HTTPS on one port; Chrome refuses its own certificate to an extension,
+// so a local https origin falls back to http (the key never leaves the machine). The working one is remembered.
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const workingBase = new Map();
+
+export function plainLoopback(origin) {
+  try {
+    const url = new URL(origin);
+    return url.protocol === "https:" && LOOPBACK_HOSTS.has(url.hostname) ? `http://${url.host}` : null;
+  } catch { return null; }
+}
+
+async function request(fetchImpl, origin, path, options = {}) {
+  const plain = plainLoopback(origin);
+  if (!plain) return requestOnce(fetchImpl, origin, path, options);
+  const first = workingBase.get(origin) || origin;
+  try {
+    return await requestOnce(fetchImpl, first, path, options);
+  } catch (error) {
+    if (error.code !== "unreachable") throw error;
+    const other = first === origin ? plain : origin;
+    const result = await requestOnce(fetchImpl, other, path, options);
+    workingBase.set(origin, other);
+    return result;
+  }
+}
+
+async function requestOnce(fetchImpl, origin, path, { method = "GET", token, body, keepalive = false, timeoutMs = REQUEST_TIMEOUT_MS } = {}) {
   let response;
   try {
     response = await fetchImpl(origin + path, {
