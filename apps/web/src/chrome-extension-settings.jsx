@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "./api-access.css";
 import "./chrome-extension-settings.css";
+import { ChromeAgentsPanel } from "./chrome-agents.jsx";
 import { tr, LOCALE } from "./i18n.js";
 
 export const PRIVACY_URL = "https://getnoyau.com/docs/chrome-extension-privacy/";
@@ -117,6 +118,7 @@ export default function ChromeExtensionSettings({ api }) {
         {!pairing && <button type="button" className="nya-primary" onClick={connect} disabled={busy}>{tr("chromeExtension.connect")}</button>}
       </header>
       {error && <p className="nya-error" role="alert">{error}</p>}
+      <ChromeAgentsPanel api={api} />
       <AccessRequests api={api} onApproved={() => setTimeout(() => { void load(); }, 3500)} />
 
       {pairing && (

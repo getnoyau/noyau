@@ -13,3 +13,23 @@
 .nyce-request-text { display: grid; gap: var(--ny-space-1); min-width: 0; }
 .nyce-request-text small { color: var(--ny-text-muted); line-height: 1.5; }
 .nyce-request .nya-actions { grid-column: 1 / -1; justify-content: flex-end; }
+
+/* Chrome for agents: this computer's Chrome, then each engine's own Chrome tool. */
+.nyca { display: grid; gap: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); }
+.nyca-skeleton { min-height: 120px; background: var(--ny-surface-hover); }
+.nyca-row { display: flex; align-items: center; gap: var(--ny-space-3); min-height: 56px; padding: var(--ny-space-2) var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle); }
+.nyca-row:first-child { border-top: 0; }
+.nyca-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--ny-text-muted); }
+.nyca-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.nyca-text strong { font-weight: var(--ny-weight-medium); }
+.nyca-text small { display: flex; align-items: center; gap: var(--ny-space-2); color: var(--ny-text-muted); overflow-wrap: anywhere; }
+.nyca-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ny-text-muted); }
+.nyca-dot.is-ok { background: var(--ny-success, #3fb950); }
+.nyca-dot.is-missing { background: var(--ny-warning, #d29922); }
+.nyca-actions { flex: none; display: flex; gap: var(--ny-space-2); }
+.nyca-actions a, .nyca-actions button { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 40px; color: inherit; text-decoration: none; }
+.nyca .nyca-actions .nya-primary { color: var(--ny-accent-contrast); }
+@media (max-width: 640px) {
+  .nyca-row { flex-wrap: wrap; }
+  .nyca-actions { width: 100%; justify-content: flex-end; }
+}

@@ -15,9 +15,16 @@ let tokens = [{ id: "a1b2c3d4e5f60718", name: "Chrome · Work laptop with a rath
 // ?requests=1: a browser asked for access from the extension.
 let requests = new URLSearchParams(location.search).get("requests") ? [{ id: "req1", code: "K7Q-2MX", name: "Chrome on Linux", createdAt: Date.now(), expiresAt: Date.now() + 10 * 60_000 }] : [];
 window.apiCalls = [];
+let codexReady = false;
 async function api(url, options = {}) {
   const method = options.method || "GET";
   window.apiCalls.push({ url, method });
+  // ?chrome=0: nothing paired, Codex without a browser tool; the one-click setup fixes it.
+  if (url === "/api/chrome-agents") {
+    const paired = new URLSearchParams(location.search).get("chrome") !== "0" && tokens.length > 0;
+    return { chrome: { paired, online: paired, browsers: paired ? tokens.map(({ id, name }) => ({ id, name })) : [] }, engines: [{ id: "claude", ready: true, via: "Claude in Chrome", action: null }, { id: "codex", ready: codexReady, via: codexReady ? "chrome-devtools" : "Chrome DevTools MCP", action: codexReady ? null : { kind: "configure" } }, { id: "antigravity", ready: true, via: "Antigravity browser", action: null }] };
+  }
+  if (url === "/api/chrome-agents/codex") { codexReady = true; return { added: true }; }
   if (url === "/api/extension/pairing-codes" && method === "POST") return { code: "K7Q2M-XH9PA", expiresAt: Date.now() + 10 * 60_000 };
   if (url === "/api/extension/pairing-codes") return {};
   if (url === "/api/extension/pair-requests") return { requests };

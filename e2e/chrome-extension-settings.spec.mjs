@@ -9,7 +9,7 @@ test("connect a browser with a one-time code, then disconnect a paired one", asy
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await seedStorage(page, { lang: "en" });
   await page.goto("/e2e/chrome-extension-settings.html");
-  await expect(page.getByText("Chrome · Work laptop")).toBeVisible();
+  await expect(page.locator(".nya-token", { hasText: "Chrome · Work laptop" })).toBeVisible();
   await page.getByRole("button", { name: "Connect a browser" }).click();
   await expect(page.getByTestId("chrome-extension-code")).toHaveText("K7Q2M-XH9PA");
   await expect(page.getByRole("status")).toContainText("never asks for your password");
@@ -35,14 +35,14 @@ test("a browser that requested access from the extension is approved from Noyau"
   await request.getByTestId("chrome-extension-approve").click();
   await expect(request).toHaveCount(0);
   expect((await page.evaluate(() => window.apiCalls)).some((call) => call.method === "POST" && call.url === "/api/extension/pair-requests/req1/approve")).toBe(true);
-  await expect(page.getByText("Chrome · Chrome on Linux")).toBeVisible({ timeout: 8000 });
+  await expect(page.locator(".nya-token", { hasText: "Chrome · Chrome on Linux" })).toBeVisible({ timeout: 8000 });
 });
 
 for (const [width, theme] of [[1280, "dark"], [1280, "light"], [390, "dark"], [390, "light"]]) {
   test(`chrome extension settings pass the audit at ${width} px (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await seedStorage(page, { lang: "en" });
-    await page.goto(`/e2e/chrome-extension-settings.html?requests=1${theme === "light" ? "&theme=light" : ""}`);
+    await page.goto(`/e2e/chrome-extension-settings.html?requests=1&chrome=0${theme === "light" ? "&theme=light" : ""}`);
     await expect(page.getByText("Work laptop")).toBeVisible();
     await expect(page.getByTestId("chrome-extension-request-code")).toBeVisible();
     expect(await auditUi(page, { scope: ".nyce" })).toEqual([]);
@@ -53,3 +53,19 @@ for (const [width, theme] of [[1280, "dark"], [1280, "light"], [390, "dark"], [3
     await page.screenshot({ path: `${SHOTS}-${width}-${theme}.png`, fullPage: true });
   });
 }
+
+test("Chrome for agents: live status of this computer's Chrome and of each engine, one click sets up Codex", async ({ page }) => {
+  await seedStorage(page, { lang: "en" });
+  await page.goto("/e2e/chrome-extension-settings.html?chrome=0");
+  const zone = page.getByTestId("chrome-agents");
+  await expect(zone.getByTestId("chrome-agents-noyau")).toHaveAttribute("data-ready", "no");
+  await expect(zone.getByTestId("chrome-agents-noyau")).toContainText("Not connected");
+  await expect(zone.getByRole("link", { name: "Install" }).first()).toHaveAttribute("href", /chrome-extension/);
+  await expect(zone.getByTestId("chrome-agents-claude")).toHaveAttribute("data-ready", "yes");
+  await expect(zone.getByTestId("chrome-agents-codex")).toHaveAttribute("data-ready", "no");
+  await zone.getByTestId("chrome-agents-codex").getByRole("button", { name: "Set up" }).click();
+  await expect(zone.getByTestId("chrome-agents-codex")).toHaveAttribute("data-ready", "yes");
+  await expect(zone.getByTestId("chrome-agents-codex")).toContainText("chrome-devtools");
+  await page.getByRole("button", { name: "Connect a browser" }).click();
+  await expect(page.getByTestId("chrome-extension-code")).toBeVisible();
+});
