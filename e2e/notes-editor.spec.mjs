@@ -215,6 +215,8 @@ test.describe("phone", () => {
     // Pinned to the top of the screen, above where the keyboard opens.
     expect((await page.locator(".nyn-picker").boundingBox()).y).toBeLessThan(80);
     await input.fill("Revue");
+    // Enter picks the first result: wait for it, the search answers late under load.
+    await expect(page.locator(".nyn-picker")).toContainText("Revue API Atlas");
     await page.keyboard.press("Enter");
     await expect(doc(page).locator("a.nyn-chip-session")).toHaveText("Revue API Atlas");
   });
