@@ -197,9 +197,14 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   });
   const setupAccounts = createSetupAccountsDemo();
   // Settings > Accounts and engines: automatic switching and subscriptions, without a real account.
-  const demoSubscriptions = (state) => ({ autoSwitch: state.autoSwitch || "account", modes: ["off", "account", "engine"], accountsAvailable: true,
-    items: [["claude:demo-pro", "claude", "demo-pro", "Pro"], ["codex:primary", "codex", null, null], ["antigravity", "antigravity", null, null]]
-      .map(([key, engine, accountId, name]) => ({ key, engine, accountId, name, enabled: !(state.disabledSubscriptions || {})[key] })) });
+  // Built-in order first (codex > claude > antigravity); a saved order is kept in state.subscriptionOrder.
+  const demoSubscriptions = (state) => {
+    const items = [["codex:primary", "codex", null, null, 64], ["claude:demo-pro", "claude", "demo-pro", "Pro", 82], ["claude:demo-max", "claude", "demo-max", "Max", 12], ["antigravity", "antigravity", null, null, null]]
+      .map(([key, engine, accountId, name, left]) => ({ key, engine, accountId, name, left, enabled: !(state.disabledSubscriptions || {})[key] }));
+    const order = state.subscriptionOrder || [];
+    const at = (item) => (order.includes(item.key) ? order.indexOf(item.key) : order.length);
+    return { autoSwitch: state.autoSwitch || "account", modes: ["off", "account", "engine"], accountsAvailable: true, customOrder: Boolean(state.subscriptionOrder), items: [...items].sort((a, b) => at(a) - at(b)) };
+  };
   const route = function route(method, url, body) {
     const parsed = typeof FormData !== "undefined" && body instanceof FormData ? body : (() => { try { return JSON.parse(body || "{}"); } catch { return {}; } })();
     const gitReply = git(method, url, parsed);
@@ -318,6 +323,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (pathname === "/api/config/core-agent" && method === "PUT") return (state.coreAgent = { admin: true, agent: null, enabled: Boolean(parsed.enabled) });
     if (pathname === "/api/system/power/schedule" && method === "PATCH") { state.powerSchedule = { enabled: false, start: "00:00", end: "07:30", ...state.powerSchedule, ...parsed }; return { schedule: state.powerSchedule }; }
     if (pathname === "/api/auto-switch" && method === "PUT") { state.autoSwitch = parsed.mode; return { autoSwitch: state.autoSwitch }; }
+    if (pathname === "/api/subscriptions/order" && method === "PUT") { state.subscriptionOrder = Array.isArray(parsed.keys) && parsed.keys.length ? parsed.keys : null; return demoSubscriptions(state); }
     if (pathname.startsWith("/api/subscriptions/") && method === "PUT") { const key = decodeURIComponent(pathname.slice(19)); state.disabledSubscriptions = { ...(state.disabledSubscriptions || {}), [key]: parsed.enabled === false }; return demoSubscriptions(state); }
     if (pathname === "/api/setup/phone-seen") { state.phoneSeenAt ||= new Date(now()).toISOString(); return { phoneSeenAt: state.phoneSeenAt }; }
     if (pathname === "/api/setup") return { ok: true };

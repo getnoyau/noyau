@@ -10,25 +10,57 @@
 .nysub-mode:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 1px; }
 .nysub-hint { display: block; color: var(--ny-text-muted); }
 .nysub .nysub-title { display: block; margin-top: var(--ny-space-4, 16px); }
-.nysub-group { display: grid; gap: 0; margin: var(--ny-space-2, 8px) 0; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 10px); overflow: hidden; }
-.nysub-engine { padding: 6px var(--ny-space-3, 12px); background: var(--ny-surface-raised); color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); font-weight: var(--ny-weight-strong, 600); }
-.nysub-item { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3, 12px); padding: var(--ny-space-2, 8px) var(--ny-space-3, 12px); border-top: 1px solid var(--ny-border-subtle, var(--line)); }
-.nysub-item > div { display: grid; gap: 2px; min-width: 0; }
+/* Priority list: first used first; the engine mark is the drag grip. */
+.nysub-order-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2, 8px); margin-top: var(--ny-space-4, 16px); }
+.nysub .nysub-order-head .nysub-title { margin-top: 0; }
+.nysub-list { display: grid; gap: 0; margin: var(--ny-space-2, 8px) 0; padding: 0; list-style: none; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-lg, 10px); overflow: hidden; }
+.nysub-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ny-space-2, 8px) var(--ny-space-3, 12px); padding: var(--ny-space-2, 8px) var(--ny-space-3, 12px); background: var(--ny-surface, var(--ny-canvas)); }
+.nysub-list > .nysub-item + .nysub-item { border-top: 1px solid var(--ny-border-subtle, var(--line)); }
+.nysub-list.is-sorting > .nysub-item { transition: transform 140ms ease; }
+.nysub-item.is-placeholder { visibility: hidden; }
+.nysub-item.is-lifted { box-shadow: inset 0 0 0 2px var(--ny-accent); }
+.nysub-item.is-pressing { background: var(--ny-surface-raised); }
+.nysub-ghost { position: fixed; z-index: 60; border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-lg, 10px); box-shadow: var(--ny-shadow-lg, 0 8px 24px rgb(0 0 0 / .25)); pointer-events: none; }
+.nysub-item > div { display: grid; flex: 1 1 0; gap: 2px; min-width: 0; }
+/* Hand-picked plan: its own line under the name, aligned with it. */
+.nysub-item > .nyacc-plan { flex: 1 1 100%; max-width: 280px; margin: 0 0 0 44px; }
+.settings-list .nysub .nysub-reconnect, .nysub-reconnect { justify-self: start; width: auto; min-height: 28px; margin: 2px 0 0; padding: 0 var(--ny-space-2, 8px); }
+.settings-list .nysub .nysub-grip, .nysub-grip { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin: 0; padding: 0; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-md, 8px); background: var(--ny-surface-raised); color: var(--ny-text); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.nysub-grip:focus-visible, .nysub-step:focus-visible, .nysub-reset:focus-visible { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 1px; }
+.nysub-grip[aria-pressed="true"] { border-color: var(--ny-accent); }
+.nysub-item.off .nysub-grip { opacity: .5; }
+.settings-list .nysub .nysub-step, .nysub-step, .settings-list .nysub .nysub-reset, .nysub-reset { flex: none; display: grid; place-items: center; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--ny-radius-md, 8px); background: transparent; color: var(--ny-text-muted); }
+.nysub-step svg { transform: rotate(-90deg); }
+.nysub-step.down svg { transform: rotate(90deg); }
+.nysub-step:disabled { opacity: .3; }
+.nysub-step:not(:disabled):hover, .nysub-reset:not(:disabled):hover { color: var(--ny-text); background: var(--ny-surface-raised); }
+.nysub-ring { flex: none; width: 20px; height: 20px; }
+.nysub-ring svg { display: block; width: 20px; height: 20px; transform: rotate(-90deg); }
+.nysub-ring circle { fill: none; stroke-width: 3; stroke: var(--ny-border-subtle, var(--line)); }
+.nysub-ring circle + circle { stroke: var(--ny-accent); stroke-linecap: round; }
+.nysub-ring.low circle + circle { stroke: var(--ny-state-warning, var(--orange)); }
+.nysub-ring.out circle:first-child { stroke: var(--ny-state-error, var(--red, #e5484d)); }
+.nysub-ring.unknown { border: 2px dashed var(--ny-border-subtle, var(--line)); border-radius: 50%; }
+.nysub-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .nysub-item b { font-size: var(--ny-text-md, 14px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-medium, 500); }
 .nysub-item small { color: var(--ny-text-muted); }
 .nysub-item.off b { color: var(--ny-text-muted); }
 .nysub-item > .ny-switch { flex: none; }
 .nysub-item > div > small.nysub-status { color: var(--ny-state-waiting); }
-/* Plan, Reconnect and the switch sit on the right, on the name's line. */
+/* Quota ring, up/down and the switch sit on the right, on the name's line. */
 .nysub-controls { flex: none; display: flex; align-items: center; gap: var(--ny-space-2, 8px); }
 .nysub-controls .ny-switch { flex: none; }
-.nysub-controls .nyacc-plan { max-width: 190px; }
 @media (max-width: 640px) {
-  .nysub-item { flex-wrap: wrap; }
-  .nysub-controls { margin-left: auto; max-width: 100%; }
-  .nysub-item:has(.nysub-controls > :not(.ny-switch)) .nysub-controls { flex: 1 1 100%; }
-  .nysub-controls > .nyacc-plan { flex: 1 1 auto; min-width: 0; max-width: none; }
+  .nysub-item { gap: var(--ny-space-2, 8px); padding: var(--ny-space-2, 8px); }
+  .nysub-controls { gap: 4px; }
+  .settings-list .nysub .nysub-grip, .nysub-grip { width: 40px; height: 40px; }
+  .settings-list .nysub .nysub-step, .nysub-step, .settings-list .nysub .nysub-reset, .nysub-reset { width: 36px; height: 40px; }
   .nysub-controls > button:not(.ny-switch) { flex: none; width: auto; }
+  .nysub-item > .nyacc-plan { max-width: none; margin-left: 48px; }
+  /* Room for the 44 px touch area of the title's "i", which reaches 12 px past the icon. */
+  .nysub .nysub-order-head .nysub-title { padding-right: 12px; }
+  /* Long names take two lines rather than losing their end. */
+  .nysub-item > div > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 }
 @media (max-width: 720px) {
   .nysub-modes { grid-template-columns: minmax(0, 1fr); }

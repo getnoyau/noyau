@@ -71,16 +71,18 @@ for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
     await expect(badges(subscriptions.locator(".nysub-item", { hasText: "Travail" }))).toHaveText(/max 5x/i);
     await expect(badges(subscriptions.locator(".nysub-item", { hasText: "Perso" }))).toHaveCount(0);
     await expect(badges(subscriptions.locator(".nysub-item", { hasText: "Antigravity" }))).toHaveCount(0);
-    // An expired account says so and offers Reconnect; plan, Reconnect and switch share the name's line on the right.
+    // An expired account says so and offers Reconnect under its name; quota ring, up/down and switch share the name's line on the right.
     const expired = subscriptions.locator(".nysub-item", { hasText: "Ancien" });
     await expect(expired.locator(".nysub-status")).toHaveText("Jeton expiré");
     await expect(expired.getByRole("button", { name: "Reconnecter" })).toBeVisible();
     if (!mobile) {
       const centers = await expired.locator(".nysub-controls > *").evaluateAll((nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); return { mid: box.top + box.height / 2, left: box.left }; }));
-      expect(centers).toHaveLength(3);
+      expect(centers).toHaveLength(4);
       expect(Math.max(...centers.map((c) => c.mid)) - Math.min(...centers.map((c) => c.mid))).toBeLessThanOrEqual(2);
       const name = await expired.locator("b").boundingBox();
       expect(centers[0].left).toBeGreaterThan(name.x + name.width);
+      const reconnect = await expired.getByRole("button", { name: "Reconnecter" }).boundingBox();
+      expect(reconnect.y).toBeGreaterThan(name.y + name.height - 1);
     }
     await expect(badges(section.locator(".claude-accounts-settings .engine-row", { hasText: "Travail" }))).toHaveText(/max 5x/i);
     await expect(badges(section.locator(".codex-accounts-settings .engine-row", { hasText: "Équipe" }))).toHaveText(/team/i);

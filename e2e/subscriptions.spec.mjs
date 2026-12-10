@@ -54,7 +54,7 @@ test("subscriptions: a disabled account leaves the suggestions and the automatic
   if (SHOTS) await card.screenshot({ path: shotPath(`abonnements-actifs.png`, SHOTS) });
   await perso.click();
   await expect(perso).toHaveAttribute("aria-checked", "false");
-  await expect(card.locator(`[data-key="claude:${CLAUDE_A}"]`)).toContainText("Désactivé : ni proposé, ni choisi");
+  await expect(card.locator(`[data-key="claude:${CLAUDE_A}"]`)).toHaveClass(/\boff\b/);
   await codexUsual.click();
   await expect(codexUsual).toHaveAttribute("aria-checked", "false");
   const sessions = await noyau.api(context, "GET", "/api/sessions");

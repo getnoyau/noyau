@@ -7,6 +7,8 @@ import { tr } from "./i18n.js";
 import { ManualPlanSelect, PlanBadge } from "./plan-badge.jsx";
 import { InfoTip } from "./info-tip.jsx";
 import { SignInModal } from "./sign-in-modal.jsx";
+import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
+import { moveTo, useSortable } from "./ui/use-sortable.js";
 
 const ENGINE = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", gemini: "Gemini CLI", opencode: "OpenCode", cursor: "Cursor", grok: "Grok", pi: "Pi" };
 // [mode, label, what it does, short label for the compact Settings control]
@@ -62,12 +64,59 @@ function itemLabel(item) {
   return item.name;
 }
 
+// Quota left as a small ring; an unknown quota shows an empty ring.
+function QuotaRing({ left }) {
+  if (left == null) return <span className="nysub-ring unknown" role="img" aria-label={tr("subscriptions.quotaUnknown")} title={tr("subscriptions.quotaUnknown")}/>;
+  const level = left === 0 ? "out" : left < 20 ? "low" : "ok";
+  const label = tr("subscriptions.quotaLeft", left);
+  return <span className={`nysub-ring ${level}`} role="img" aria-label={label} title={label}>
+    <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8" pathLength="100"/><circle cx="10" cy="10" r="8" pathLength="100" strokeDasharray={`${left} 100`}/></svg>
+  </span>;
+}
+
+// One list, first used first: by a new agent without a named engine, then by switching at the quota limit.
+function PriorityList({ items, busy, onOrder, onToggle, onPlan, onSign }) {
+  const byKey = new Map(items.map((item) => [item.key, item]));
+  const order = items.map((item) => item.key);
+  const name = (key) => { const item = byKey.get(key); return `${ENGINE[item.engine] ? tr(ENGINE[item.engine]) : item.engine} · ${itemLabel(item)}`; };
+  const sort = useSortable({ order, label: name, grip: ".nysub-grip", actions: "button:not(.nysub-grip), select", onCommit: onOrder });
+  const { drag, announce, listRef, visible } = sort;
+  const row = (key, ghost = false) => {
+    const item = byKey.get(key), index = visible.indexOf(key), label = name(key), off = ghost ? -1 : 0;
+    return <>
+      <button type="button" className="nysub-grip" {...sort.gripProps(key, ghost)} aria-label={tr("common.move", label)} title={tr("common.dragMove")}>
+        {hasEngineLogo(item.engine) ? <EngineLogo id={item.engine} size={18}/> : <AppIcon name="grip" size={16}/>}
+      </button>
+      <div><b>{itemLabel(item)}<PlanBadge plan={item.plan} provider={item.engine}/></b>
+        {item.status && <small className="nysub-status">{tr(STATUS[item.status])}</small>}
+        {item.loginCommand && <button type="button" className="ghost nysub-reconnect" tabIndex={off} onClick={() => onSign(item)}>{tr("common.reconnect")}</button>}
+      </div>
+      <span className="nysub-controls">
+        <QuotaRing left={item.left}/>
+        <button type="button" className="ghost nysub-step" tabIndex={off} disabled={busy || index === 0} aria-label={tr("subscriptions.moveUp", label)} title={tr("subscriptions.moveUp", label)} onClick={() => onOrder(moveTo(order, key, index - 1))}><AppIcon name="chevron" size={16}/></button>
+        <button type="button" className="ghost nysub-step down" tabIndex={off} disabled={busy || index === order.length - 1} aria-label={tr("subscriptions.moveDown", label)} title={tr("subscriptions.moveDown", label)} onClick={() => onOrder(moveTo(order, key, index + 1))}><AppIcon name="chevron" size={16}/></button>
+        <button type="button" role="switch" tabIndex={off} aria-checked={item.enabled} aria-label={tr("common.use", label)} disabled={busy} className={`ny-switch${item.enabled ? " on" : ""}`} onClick={() => onToggle(item)}><span aria-hidden="true" /></button>
+      </span>
+      {!item.planDetected && item.plans?.length > 0 && <ManualPlanSelect plans={item.plans} value={item.manualPlan} disabled={busy || ghost} label={tr("common.plan", label)} onChange={(plan) => onPlan(item, plan)}/>}
+    </>;
+  };
+  const rowClass = (key) => `nysub-item${byKey.get(key).enabled ? "" : " off"}`;
+  return <>
+    <ol className={`nysub-list${drag ? " is-sorting" : ""}`} ref={listRef}>
+      {visible.map((key) => <li key={key} data-key={key} {...sort.rowProps(key)} className={`${rowClass(key)}${sort.rowState(key)}`}>{row(key)}</li>)}
+    </ol>
+    {sort.ghostStyle && <div className={`${rowClass(drag.key)} nysub-ghost`} aria-hidden="true" style={sort.ghostStyle}>{row(drag.key, true)}</div>}
+    <div className="nysub-live" aria-live="assertive">{announce}</div>
+  </>;
+}
+
 export function SubscriptionsSettings({ api }) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [signing, setSigning] = useState(null);
   const mounted = useRef(true);
+  const orderTurn = useRef(0);
   const load = useCallback(() => api("/api/subscriptions").then((next) => { if (mounted.current) setData(next && Array.isArray(next.items) ? next : null); }).catch((error) => { if (mounted.current) setNote(error.message); }), [api]);
   useEffect(() => {
     mounted.current = true; void load();
@@ -83,7 +132,20 @@ export function SubscriptionsSettings({ api }) {
     catch (error) { setNote(error.message); } finally { setBusy(false); }
   }
   if (!data) return note ? <article className="setting-select-row nysub"><div><small role="alert">{note}</small></div></article> : null;
-  const groups = Object.keys(ENGINE).map((engine) => [engine, data.items.filter((item) => item.engine === engine)]).filter(([, items]) => items.length);
+  const subscription = (item, body) => api(`/api/subscriptions/${encodeURIComponent(item.key)}`, { method: "PUT", body: JSON.stringify(body) });
+  // Saved at once; the list moves before the answer so a drag never snaps back, and only the latest answer is applied.
+  const reorder = async (keys) => {
+    const turn = ++orderTurn.current;
+    setNote("");
+    setData((current) => current && { ...current, customOrder: keys !== null, items: keys ? keys.map((key) => current.items.find((item) => item.key === key)).filter(Boolean) : current.items });
+    try {
+      const next = await api("/api/subscriptions/order", { method: "PUT", body: JSON.stringify({ keys }) });
+      if (!mounted.current || turn !== orderTurn.current) return;
+      if (Array.isArray(next?.items)) setData((current) => current && { ...current, customOrder: Boolean(next.customOrder), items: next.items });
+      setNote(keys ? tr("subscriptions.orderSaved") : tr("subscriptions.defaultOrderBack"));
+      window.dispatchEvent(new Event("noyau:subscriptions-changed"));
+    } catch (error) { if (mounted.current) { setNote(error.message); void load(); } }
+  };
   return <article className="setting-select-row module-settings engine-settings nysub" id="abonnements"><span className="setting-symbol"><AppIcon name="settings"/></span><div>
     <strong>{tr("subscriptions.switchQuotaLimit")}<InfoTip>
       <p>{tr("subscriptions.noyauNeverSwitchesAccountEngine")}</p>
@@ -98,23 +160,13 @@ export function SubscriptionsSettings({ api }) {
     <TermsWarning compact />
     {!data.accountsAvailable && data.autoSwitch === "account" && <small className="nysub-hint">{tr("subscriptions.extraAccountsBelongMainProfile")}</small>}
     {data.accountsAvailable && <>
-      <strong className="nysub-title">{tr("subscriptions.subscriptionsUse")}<InfoTip>{tr("subscriptions.disabledSubscriptionNoLongerOffered")}</InfoTip></strong>
-      <p>{tr("subscriptions.onesSwitchingNewAgentsMay")}</p>
-      {groups.length === 0 && <small>{tr("subscriptions.noSubscriptionDetected")}</small>}
-      {groups.map(([engine, items]) => <div className="nysub-group" key={engine}>
-        <span className="nysub-engine">{tr(ENGINE[engine])}</span>
-        {items.map((item) => <div className={`nysub-item${item.enabled ? "" : " off"}`} key={item.key} data-key={item.key}>
-          <div><b>{itemLabel(item)}<PlanBadge plan={item.plan} provider={item.engine}/></b>
-            {item.status && <small className="nysub-status">{tr(STATUS[item.status])}</small>}
-            {!item.enabled && <small>{tr("subscriptions.disabledNeitherOfferedNorChosen")}</small>}
-          </div>
-          <span className="nysub-controls">
-            {!item.planDetected && item.plans?.length > 0 && <ManualPlanSelect plans={item.plans} value={item.manualPlan} disabled={busy} label={tr("common.plan", `${tr(ENGINE[engine])} · ${itemLabel(item)}`)} onChange={(plan) => act(() => api(`/api/subscriptions/${encodeURIComponent(item.key)}`, { method: "PUT", body: JSON.stringify({ plan }) }), tr("subscriptions.planSaved"))}/>}
-            {item.loginCommand && <button type="button" className="ghost nysub-reconnect" onClick={() => setSigning(item)}>{tr("common.reconnect")}</button>}
-            <button type="button" role="switch" aria-checked={item.enabled} aria-label={tr("common.use", `${tr(ENGINE[engine])} · ${itemLabel(item)}`)} disabled={busy} className={`ny-switch${item.enabled ? " on" : ""}`} onClick={() => act(() => api(`/api/subscriptions/${encodeURIComponent(item.key)}`, { method: "PUT", body: JSON.stringify({ enabled: !item.enabled }) }), item.enabled ? tr("subscriptions.subscriptionDisabled") : tr("subscriptions.subscriptionEnabled"))}><span aria-hidden="true" /></button>
-          </span>
-        </div>)}
-      </div>)}
+      <div className="nysub-order-head">
+        <strong className="nysub-title">{tr("subscriptions.orderOfUse")}<InfoTip>{tr("subscriptions.disabledSubscriptionNoLongerOffered")}</InfoTip></strong>
+        {data.customOrder && <button type="button" className="ghost nysub-reset" disabled={busy} aria-label={tr("subscriptions.defaultOrder")} title={tr("subscriptions.defaultOrder")} onClick={() => reorder(null)}><AppIcon name="rewind" size={16}/></button>}
+      </div>
+      {data.items.length === 0 ? <small>{tr("subscriptions.noSubscriptionDetected")}</small> : <PriorityList items={data.items} busy={busy} onOrder={reorder} onSign={setSigning}
+        onToggle={(item) => act(() => subscription(item, { enabled: !item.enabled }), item.enabled ? tr("subscriptions.subscriptionDisabled") : tr("subscriptions.subscriptionEnabled"))}
+        onPlan={(item, plan) => act(() => subscription(item, { plan }), tr("subscriptions.planSaved"))}/>}
     </>}
     {note && <small role="status">{note}</small>}
     {signing && <SignInModal api={api} engine={signing.engine} account={signing.accountId || "main"} name={`${tr(ENGINE[signing.engine])} · ${itemLabel(signing)}`} onClose={() => setSigning(null)} onConnected={() => { void api("/api/quotas/refresh", { method: "POST" }).catch(() => {}).finally(() => { void load(); window.dispatchEvent(new Event("noyau:claude-accounts-changed")); }); }}/>}
