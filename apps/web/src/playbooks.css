@@ -150,6 +150,11 @@
 .pb-blocker > span:first-child { flex: 1 1 240px; min-width: 0; }
 .pb-blocker-who { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .pb-blocker.mine .pb-blocker-who { color: var(--ny-accent); font-weight: var(--ny-weight-medium); }
+.pb-blocker-actions { display: flex; align-items: center; gap: var(--ny-space-2); flex-wrap: wrap; }
+.pb-run-notice { display: flex; align-items: center; gap: var(--ny-space-2); }
+.pb-run-notice > span { flex: 1 1 auto; min-width: 0; }
+.pb-run-notice > button { flex: none; min-height: 28px; padding: 0 var(--ny-space-1); }
+.pb-step.skipped .pb-step-body > .pb-step-line strong { color: var(--ny-text-muted); text-decoration: line-through; }
 
 .pb-tabs { display: flex; gap: var(--ny-space-1); border-bottom: 1px solid var(--ny-border); overflow-x: auto; scrollbar-width: none; }
 .pb-tabs button { flex: none; min-height: 36px; padding: 0 var(--ny-space-3); border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); cursor: pointer; }
@@ -223,7 +228,7 @@
 .pb-browser-pane { display: flex; flex-direction: column; height: min(640px, 70vh); min-height: 360px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); overflow: hidden; }
 .pb-who { font-size: var(--ny-text-2xs); color: var(--ny-text-muted); padding: 0 var(--ny-space-2); min-height: 18px; display: inline-flex; align-items: center; border-radius: var(--ny-radius-pill); background: var(--ny-surface-hover); }
 .pb-who.mine { color: var(--ny-accent); background: var(--ny-accent-soft); }
-.pb-step-actions { display: flex; align-items: center; gap: var(--ny-space-2); }
+.pb-step-actions { display: flex; align-items: center; gap: var(--ny-space-2); flex-wrap: wrap; justify-content: flex-end; max-width: 360px; }
 .pb-hidden { padding-left: var(--ny-space-1); }
 .pb-tips { font-size: var(--ny-text-xs); }
 .pb-tips summary { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 24px; color: var(--ny-text-muted); cursor: pointer; list-style: none; }

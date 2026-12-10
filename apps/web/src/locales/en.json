@@ -8201,5 +8201,16 @@
   "chromeAgents.download": "Download",
   "chromeAgents.otherGuide1": "Unzip noyau-for-chrome.zip.",
   "chromeAgents.otherGuide2": "Open chrome://extensions, turn on Developer mode, click Load unpacked and pick the noyau-for-chrome folder.",
-  "chromeAgents.otherGuide3": "Click the Noyau icon, enter this Noyau's address and approve the request here."
+  "chromeAgents.otherGuide3": "Click the Noyau icon, enter this Noyau's address and approve the request here.",
+  "playbooks.resumeAgent": "Resume agent",
+  "playbooks.agentNudged": "{0} was asked to pick the run back up.",
+  "playbooks.dontWantStep": "Skip",
+  "playbooks.undoSkip": "Undo",
+  "playbooks.changeAnswer": "Change my answer",
+  "playbooks.stepSkippedNotice": "Skipped: {0}. The agent was told.",
+  "playbooks.stepBackNotice": "Back in the plan: {0}.",
+  "playbooks.stepSavedNotice": "Saved: {0}.",
+  "playbooks.answersSavedNotice": "Answers saved. The agent was told to re-read the steps.",
+  "playbooks.reviewApprovedNotice": "Approved: {0}.",
+  "playbooks.reviewDeclinedNotice": "Declined: {0}. The agent reworks it from your comments."
 }

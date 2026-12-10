@@ -85,7 +85,8 @@ function Detail({ api, projectId, item, onSaved, onBack }) {
   </article>;
 }
 
-export default function ReviewQueue({ api, project, focus, onBack, onChanged }) {
+// onDecided(item): called once an item is approved or declined (the run it came from takes the founder back).
+export default function ReviewQueue({ api, project, focus, onBack, onChanged, onDecided }) {
   const [items, setItems] = useState(() => cache.get(project.id) || null);
   const [filter, setFilter] = useState("pending");
   const [selected, setSelected] = useState(focus || null);
@@ -102,7 +103,7 @@ export default function ReviewQueue({ api, project, focus, onBack, onChanged }) 
   const onSaved = (next) => {
     const merged = list(items).map((item) => (item.id === next.id ? next : item));
     cache.set(project.id, merged); setItems(merged);
-    if (next.status !== "pending") { setSelected(null); onChanged?.(); }
+    if (next.status !== "pending") { setSelected(null); onChanged?.(); onDecided?.(next); }
   };
   return <div className="pb-rv">
     <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("common.playbooks")}</button>

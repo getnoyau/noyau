@@ -8201,5 +8201,16 @@
   "chromeAgents.download": "Télécharger",
   "chromeAgents.otherGuide1": "Décompresse noyau-for-chrome.zip.",
   "chromeAgents.otherGuide2": "Ouvre chrome://extensions, active le mode développeur, clique sur « Charger l'extension non empaquetée » et choisis le dossier noyau-for-chrome.",
-  "chromeAgents.otherGuide3": "Clique sur l'icône Noyau, entre l'adresse de ce Noyau et approuve la demande ici."
+  "chromeAgents.otherGuide3": "Clique sur l'icône Noyau, entre l'adresse de ce Noyau et approuve la demande ici.",
+  "playbooks.resumeAgent": "Relancer l'agent",
+  "playbooks.agentNudged": "{0} a été relancé pour continuer.",
+  "playbooks.dontWantStep": "Je n'en veux pas",
+  "playbooks.undoSkip": "Annuler",
+  "playbooks.changeAnswer": "Changer ma réponse",
+  "playbooks.stepSkippedNotice": "Étape retirée : {0}. L'agent est prévenu.",
+  "playbooks.stepBackNotice": "De nouveau dans le plan : {0}.",
+  "playbooks.stepSavedNotice": "Enregistré : {0}.",
+  "playbooks.answersSavedNotice": "Réponses enregistrées. L'agent relit les étapes.",
+  "playbooks.reviewApprovedNotice": "Validé : {0}.",
+  "playbooks.reviewDeclinedNotice": "Refusé : {0}. L'agent le reprend d'après tes commentaires."
 }

@@ -51,7 +51,7 @@ export function useRunBrowsers({ api, base, enabled, refresh = 0 }) {
   return agents;
 }
 
-function AgentBrowser({ api, project, agent, wantsPane, onChanged }) {
+function AgentBrowser({ api, project, agent, wantsPane, onChanged, onNudge, nudging = false }) {
   // A desktop shows the live page at once; a phone opens it from the ask card, in full screen.
   const [isPaneOpen, setIsPaneOpen] = useState(() => wantsPane || !isPhone());
   useEffect(() => { if (wantsPane) setIsPaneOpen(true); }, [wantsPane]);
@@ -88,6 +88,7 @@ function AgentBrowser({ api, project, agent, wantsPane, onChanged }) {
         <span className={`pb-chip pb-phase is-${phase.id}`} data-testid={takenOver ? "playbook-run-browser-held" : "playbook-agent-phase"}>{phase.id === "working" && <i className="tool-chip-spin" aria-hidden="true" />}{phase.label}</span>
       </span>
       <span className="pb-browser-actions">
+        {onNudge && ["idle", "error"].includes(phase.id) && <button type="button" className="primary" disabled={nudging} aria-busy={nudging} onClick={() => onNudge(agent)} data-testid="playbook-agent-nudge"><AppIcon name="play" size={14} />{tr("playbooks.resumeAgent")}</button>}
         <button type="button" className="ghost" onClick={() => openConversation(agent.sessionId)} data-testid="playbook-agent-open"><AppIcon name="chat" size={14} />{tr("playbooks.openConversation")}</button>
         {canDrive && <button type="button" className={takenOver ? "primary" : "ghost"} onClick={() => setControl(takenOver ? "agent" : "user")} data-testid="playbook-run-browser-control">
           <AppIcon name={takenOver ? "robot" : "edit"} size={14} />{takenOver ? tr("playbooks.handBackResume") : tr("missionBrowser.takeOver")}
@@ -117,10 +118,11 @@ function AgentBrowser({ api, project, agent, wantsPane, onChanged }) {
   </section>;
 }
 
-export function RunBrowsers({ api, project, agents, focusBrowser = false, onChanged }) {
+// onNudge(agent): asks an idle agent to pick the run back up (absent while the run is paused).
+export function RunBrowsers({ api, project, agents, focusBrowser = false, onChanged, onNudge, nudging = false }) {
   const shown = agents;
   if (!shown.length) return null;
   return <div className="pb-browsers">
-    {shown.map((agent) => <AgentBrowser key={agent.sessionId} api={api} project={project} agent={agent} wantsPane={focusBrowser && Boolean(agent.ask)} onChanged={onChanged} />)}
+    {shown.map((agent) => <AgentBrowser key={agent.sessionId} api={api} project={project} agent={agent} wantsPane={focusBrowser && Boolean(agent.ask)} onChanged={onChanged} onNudge={onNudge} nudging={nudging} />)}
   </div>;
 }

@@ -200,6 +200,8 @@ export function runView(book, run) {
     const blocking = blockingCounts(shaped.steps);
     const steps = shaped.steps.map((step) => ({
       ...step, phase: depth.get(step.id), blocking: blocking.get(step.id), gate: gateOf(run, step), owner: ownerOf(run, step),
+      // The founder may drop a step their answers made optional, or one no later step needs.
+      skippable: step.kind !== "access" && (Boolean(step.when) || Boolean(step.optional) || blocking.get(step.id) === 0),
       ready: ready(run, step), ...(run.steps?.[step.id] || { state: "todo", by: null, at: null, note: "" }),
     }));
     const finished = (step) => ["done", "skipped"].includes(step.state);

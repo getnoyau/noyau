@@ -188,7 +188,8 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
     for (const [role, sessionId] of Object.entries(view.agentIds || {})) {
       const found = await Promise.resolve(agentBrowser(sessionId)).catch(() => null);
       if (!found) continue;
-      agents.push({ sessionId, role, title: roles.get(role)?.title || null, name: found.name || "", status: found.status || null, open: Boolean(found.open), inChrome: Boolean(found.inChrome), takenOver: Boolean(found.takenOver), approval: found.approval || null,
+      // The agent's current session (an engine switch gives a new one): what the conversation opens.
+      agents.push({ sessionId: found.sessionId || sessionId, role, title: roles.get(role)?.title || null, name: found.name || "", status: found.status || null, open: Boolean(found.open), inChrome: Boolean(found.inChrome), takenOver: Boolean(found.takenOver), approval: found.approval || null,
         // The step that waits while the founder holds the browser.
         pausedStepId: found.takenOver ? askedStep(view.steps, { takenOver: true }) : null,
         page: found.page || null, activity: found.activity || null, ask: found.ask ? { ...found.ask, stepId: askedStep(view.steps, found.ask) } : null });
@@ -210,6 +211,7 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
   }));
   // founderLanguage: the founder's interface language, for the step notes and asks the agents write to them.
   router.post(`${P}/:run/launch`, handle((request) => playbooks.launch(owner(request), request.params.run, { founderLanguage: request.body?.founderLanguage })));
+  router.post(`${P}/:run/nudge`, handle((request) => playbooks.nudge(owner(request), request.params.run)));
   router.post(`${P}/:run/steps/:step`, handle((request) => playbooks.setStep(owner(request), request.params.run, request.params.step, { state: request.body?.state, note: request.body?.note, by: "founder" })));
   router.post(`${P}/:run/access/:item`, handle(async (request) => {
     const projectId = owner(request);

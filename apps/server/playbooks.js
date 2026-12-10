@@ -14,6 +14,7 @@ export { applies, blockingCounts, catalogOrder, depths, plan, validatePlaybook }
 const RUN_STATES = ["active", "paused", "done", "removed"];
 const MAX_NOTE = 1000;
 const BROWSERS = ["chrome", "chromium"];
+export const NUDGE_MESSAGE = "[Noyau] The founder asks you to continue this run: re-read the steps with noyau-playbook and do the next one; write step notes in the founder's language.";
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const clean = (value, max) => String(value ?? "").trim().slice(0, max);
@@ -291,10 +292,18 @@ export class PlaybookService {
         if (state === "done" && this.gateOf(run, step) === "approve") state = "waiting";
         if (state === "skipped") throw fail("Only the founder can skip a step.", 403);
       }
+      const before = run.steps[stepId]?.state || "todo";
       Object.assign(run.steps[stepId] ||= {}, { state, by, at: this.now(), note: note === undefined ? run.steps[stepId]?.note || "" : clean(note, MAX_NOTE) });
       if (shaped.steps.every((item) => ["done", "skipped"].includes(run.steps[item.id]?.state))) run.status = "done";
       else if (run.status === "done") run.status = "active";
       await this.save(run);
+      // A step the founder drops (or takes back) changes the agent's plan: it hears it in its conversation.
+      if (by === "founder" && (state === "skipped") !== (before === "skipped")) {
+        const title = `"${pick(step.title, String(run.founderLanguage || "en").slice(0, 2))}" (${step.id})`;
+        void this.tellAgents(run, state === "skipped"
+          ? `[Noyau] The founder skipped the step ${title} of run ${run.id}: do not do it. Re-read the steps with noyau-playbook and go on with the next one.`
+          : `[Noyau] The founder put the step ${title} of run ${run.id} back: do it when its turn comes (noyau-playbook status ${run.id}).`);
+      }
       return this.view(run);
     });
   }
@@ -312,7 +321,11 @@ export class PlaybookService {
         }
       }
       // Replaying the quiz keeps every step state: a step that comes back finds its progress intact.
-      if (input.settings && typeof input.settings === "object") { run.settings = this.cleanSettings(book, input.settings, run.settings); run.quizAt = this.now(); }
+      if (input.settings && typeof input.settings === "object") {
+        const before = JSON.stringify(run.settings || {});
+        run.settings = this.cleanSettings(book, input.settings, run.settings); run.quizAt = this.now();
+        if (run.launchedAt && JSON.stringify(run.settings) !== before) void this.tellAgents(run, `[Noyau] The founder changed their answers for run ${run.id}: steps may have been added or removed. Re-read the steps with noyau-playbook status ${run.id} before going on.`);
+      }
       if (input.prerequisites && typeof input.prerequisites === "object") {
         run.confirmed ||= {};
         for (const [id, met] of Object.entries(input.prerequisites)) if (list(book.prerequisites).some((item) => item.id === id)) run.confirmed[id] = Boolean(met);
@@ -323,6 +336,25 @@ export class PlaybookService {
       await this.inventory(run);
       return this.view(run);
     });
+  }
+
+  // One message to each of the run's agents; an agent that cannot be reached is skipped. Returns how many got it.
+  async tellAgents(run, message) {
+    let sent = 0;
+    for (const id of new Set(Object.values(run.agentIds || {}))) {
+      try { await this.deps.sendAgent?.(run.profileId, id, message); sent += 1; } catch { /* stopped or removed agent */ }
+    }
+    return sent;
+  }
+
+  // "Resume agent": an idle run agent is asked to pick the run back up.
+  async nudge(projectId, runId) {
+    const run = this.owned(projectId, runId);
+    if (run.status === "paused") throw fail("This playbook is paused: resume it first.", 409);
+    if (!Object.keys(run.agentIds || {}).length) throw fail("No agent works on this playbook yet: start the agents first.", 409);
+    const sent = await this.tellAgents(run, NUDGE_MESSAGE);
+    if (!sent) throw fail("The agent could not be reached. Open its conversation to restart it.", 502);
+    return { sent, run: this.view(run) };
   }
 
   // Pause: the run's automations stop firing and agents get no new brief. Resume re-enables only what the run created.

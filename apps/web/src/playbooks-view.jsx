@@ -8,7 +8,7 @@ import { planCounts } from "../../../packages/shared/playbook-plan.js";
 import AccountForm from "./playbook-account-form.jsx";
 import ReviewQueue from "./playbooks-reviews.jsx";
 import { RunBrowsers, useRunBrowsers } from "./playbook-run-browser.jsx";
-import { agentPhase } from "./playbook-run-agent-live.jsx";
+import { agentPhase, openConversation } from "./playbook-run-agent-live.jsx";
 import { SERVICE_LOGOS } from "./service-logos.js";
 import { findSkill, openSkill } from "./skill-links.js";
 import { Modal } from "./ui/modal.jsx";
@@ -93,7 +93,7 @@ function FounderCounter({ left, total }) {
 }
 
 // waiting: a run agent waits on the founder right now ({ todo, sessionId }): the banner says it's their turn.
-function StageBar({ view, onGo, waiting = null, idleAgent = null }) {
+function StageBar({ view, onGo, waiting = null, idleAgent = null, onNudge = null, nudging = false }) {
   const prereqs = list(view.prerequisites);
   const prereqMet = prereqs.filter((item) => item.met).length;
   const stages = [
@@ -125,7 +125,10 @@ function StageBar({ view, onGo, waiting = null, idleAgent = null }) {
       <span><b>{tr("playbooks.nextStep")}</b> · {pick(next.title)}</span>
       <span className="pb-blocker-who">{next.ready ? who : tr("playbooks.waitingEarlierStep")}</span>
       {next.who === "founder" && next.ready && <button type="button" className="primary" onClick={() => onGo(next.id)}>{tr("playbooks.goThere")}</button>}
-      {agentStopped && <a className="ny-btn" href={`/?session=${encodeURIComponent(idleAgent.sessionId)}`}>{tr("playbooks.openConversation")}</a>}
+      {agentStopped && <span className="pb-blocker-actions">
+        {onNudge && <button type="button" className="primary" disabled={nudging} aria-busy={nudging} onClick={() => onNudge(idleAgent)} data-testid="playbook-banner-nudge"><AppIcon name="play" size={14} />{tr("playbooks.resumeAgent")}</button>}
+        <button type="button" className="ghost" onClick={() => openConversation(idleAgent.sessionId)} data-testid="playbook-banner-open"><AppIcon name="chat" size={14} />{tr("playbooks.openConversation")}</button>
+      </span>}
     </div>}
     {!next && view.progress.percent === 100 && <div className="pb-blocker done"><span><b>{tr("playbooks.goalReached")}</b> · {pick(view.playbook.done)}</span></div>}
   </section>;
@@ -245,10 +248,11 @@ function Detail({ api, card, projects, projectId, onProject, onApply, onApplied,
   </div>;
 }
 
-function Quiz({ view, card, onSave, onSkip, busy }) {
+// startAt: the question to open on (a step's "Change my answer").
+function Quiz({ view, card, onSave, onSkip, busy, startAt = null }) {
   const questions = list(view.playbook.settings).filter((setting) => setting.type === "choice" && list(setting.options).length);
   const [answers, setAnswers] = useState(() => ({ ...view.settings }));
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => Math.max(0, questions.findIndex((item) => item.id === startAt)));
   const book = card ? { steps: list(card.preview?.steps), access: list(card.preview?.access), settings: questions } : null;
   const before = book ? planCounts(book, {}) : null;
   const now = book ? planCounts(book, answers) : null;
@@ -416,7 +420,7 @@ function AccessSession({ api, project, view, focus, onRun }) {
   </section>;
 }
 
-function ManualSession({ view, onStep, busy, reviewOf, onReview }) {
+function ManualSession({ view, onStep, onSkip, busy, reviewOf, onReview }) {
   const stageTitle = new Map(list(view.stages).map((stage) => [stage.id, pick(stage.title)]));
   const items = view.steps.filter((step) => step.kind !== "access" && !finished(step) && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve")));
   if (!items.length) return <section className="pb-panel"><p className="pb-muted">{tr("playbooks.nothingDoHandNow")}</p></section>;
@@ -433,6 +437,7 @@ function ManualSession({ view, onStep, busy, reviewOf, onReview }) {
       <Tips text={step.tips} />
       <footer>
         {step.url && <a className="ghost pb-link" href={step.url} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("common.open")}</a>}
+        {step.skippable && <button type="button" className="ghost" disabled={busy} onClick={() => onSkip(step.id)} data-testid="playbook-step-skip">{tr("playbooks.dontWantStep")}</button>}
         {step.state === "waiting" && step.gate === "approve" && reviewOf?.(step.id)
           ? <button type="button" className="primary" onClick={() => onReview(reviewOf(step.id))}><AppIcon name="eye" size={14} />{tr("playbooks.reviewCheckAndApprove")}</button>
           : step.state === "waiting" && step.gate === "approve"
@@ -443,17 +448,18 @@ function ManualSession({ view, onStep, busy, reviewOf, onReview }) {
   </section>;
 }
 
-function StepRow({ step, view, onStep, onGate, onAccess, busy, reviewOf, onReview, browserAskOf, pausedOf }) {
+function StepRow({ step, view, onStep, onSkip, onAnswers, onGate, onAccess, busy, reviewOf, onReview, browserAskOf, pausedOf }) {
   const browserAsk = browserAskOf?.(step.id) || null;
   const isPaused = Boolean(pausedOf?.(step.id));
   const who = step.kind === "access" || step.owner === "founder" ? tr("playbooks.youInformal") : step.gate === "approve" ? tr("playbooks.agentThen") : tr("common.agent");
   const waitingMe = step.state === "waiting" && step.gate === "approve";
-  return <li className={`pb-step ${step.state} ${step.ready ? "" : "blocked"}${browserAsk ? " is-asking" : ""}${isPaused ? " is-paused" : ""}`}>
+  const answer = Object.keys(step.when || {})[0] || null;
+  return <li className={`pb-step ${step.state} ${step.ready ? "" : "blocked"}${browserAsk ? " is-asking" : ""}${isPaused ? " is-paused" : ""}`} data-step={step.id}>
     <span className={`pb-state ${step.state}`} title={STATE_LABEL[step.state]}>{step.state === "done" ? <AppIcon name="check" size={12} /> : null}</span>
     <div className="pb-step-body">
       <div className="pb-step-line">
         <strong>{pick(step.title)}</strong>
-        <span className={`pb-who ${step.owner === "founder" || step.kind === "access" ? "mine" : ""}`}>{who}</span>
+        <span className={`pb-who ${step.owner === "founder" || step.kind === "access" ? "mine" : ""}`}>{step.state === "skipped" ? STATE_LABEL.skipped : who}</span>
       </div>
       {pick(step.detail) && <p>{pick(step.detail)}</p>}
       {!step.ready && !finished(step) && <small className="pb-muted">{tr("playbooks.after", list(step.needs).map((id) => pick(view.steps.find((item) => item.id === id)?.title) || id).join(", "))}</small>}
@@ -471,6 +477,9 @@ function StepRow({ step, view, onStep, onGate, onAccess, busy, reviewOf, onRevie
         ? <button type="button" className="primary" onClick={() => onReview(reviewOf(step.id))}><AppIcon name="eye" size={14} />{tr("playbooks.reviewCheckAndApprove")}</button>
         : <button type="button" className="primary" disabled={busy} onClick={() => onStep(step.id, "done")}>{tr("common.approve")}</button>)}
       {!waitingMe && step.kind !== "access" && step.owner === "founder" && !finished(step) && <button type="button" className="ghost" disabled={busy || !step.ready} onClick={() => onStep(step.id, "done")}>{tr("playbooks.done")}</button>}
+      {step.skippable && !finished(step) && <button type="button" className="ghost" disabled={busy} onClick={() => onSkip(step.id)} data-testid="playbook-step-skip">{tr("playbooks.dontWantStep")}</button>}
+      {step.state === "skipped" && <button type="button" className="ghost" disabled={busy} onClick={() => onStep(step.id, "todo")} data-testid="playbook-step-undo"><AppIcon name="refresh" size={14} />{tr("playbooks.undoSkip")}</button>}
+      {answer && onAnswers && <button type="button" className="ghost pb-link" onClick={() => onAnswers(answer)} data-testid="playbook-step-answer">{tr("playbooks.changeAnswer")}</button>}
     </div>
   </li>;
 }
@@ -512,8 +521,12 @@ function RemoveDialog({ view, onCancel, onConfirm, busy }) {
 const ackKey = (runId) => `noyau:playbook-started:${runId}`;
 const readAck = (runId) => { try { return localStorage.getItem(ackKey(runId)) === "1"; } catch { return false; } };
 
-function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = false, onBack, onChanged, reviewOf, onReview }) {
+// notice: what the founder just did, shown on arrival (a review decided from this run).
+function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = false, notice: arrival = null, onBack, onChanged, reviewOf, onReview }) {
   const [view, setView] = useState(initial || null);
+  const [notice, setNotice] = useState(arrival);
+  const [nudging, setNudging] = useState(false);
+  const [quizStart, setQuizStart] = useState(null);
   const [tab, setTab] = useState(null);
   const [accessFocus, setAccessFocus] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -553,7 +566,24 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     try { const next = await work(); if (next?.id) accept(next); return next; } catch (failure) { setError(failure.message); return null; } finally { setBusy(false); }
   };
   const patch = (body) => act(() => api(base, { method: "PATCH", body: JSON.stringify(body) }));
-  const onStep = (stepId, state) => act(() => api(`${base}/steps/${encodeURIComponent(stepId)}`, { method: "POST", body: JSON.stringify({ state }) }));
+  const stepTitle = (stepId) => pick(view?.steps.find((item) => item.id === stepId)?.title) || stepId;
+  const onStep = async (stepId, state) => {
+    const next = await act(() => api(`${base}/steps/${encodeURIComponent(stepId)}`, { method: "POST", body: JSON.stringify({ state }) }));
+    if (next) setNotice({ tone: "ok", text: tr(state === "skipped" ? "playbooks.stepSkippedNotice" : state === "todo" ? "playbooks.stepBackNotice" : "playbooks.stepSavedNotice", stepTitle(stepId)) });
+    return next;
+  };
+  const onSkip = (stepId) => onStep(stepId, "skipped");
+  const onAnswers = (settingId) => { setQuizStart(settingId); setTab("quiz"); };
+  // "Resume agent": the idle agent gets a message asking it to do the next step.
+  const nudge = async (agent) => {
+    setNudging(true); setError(""); setNotice(null);
+    try {
+      const reply = await api(`${base}/nudge`, { method: "POST" });
+      if (reply?.run?.id) accept(reply.run);
+      setNotice({ tone: "ok", text: tr("playbooks.agentNudged", pick(agent?.title) || agent?.name || tr("common.agent")) });
+      setBrowserTick((tick) => tick + 1);
+    } catch (failure) { setNotice({ tone: "failed", text: failure.message }); } finally { setNudging(false); }
+  };
   const onGate = (stepId, gate) => patch({ gates: { [stepId]: gate } });
   const openAccess = (id) => { setAccessFocus(id); setTab("access"); };
   useEffect(() => {
@@ -608,16 +638,20 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
       </div>
     </header>
     {error && <p className="pb-error" role="alert">{error}</p>}
-    <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} />
-    <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} />
+    {notice && <p className={`pb-result pb-run-notice ${notice.tone}`} role="status" data-testid="playbook-run-notice"><span>{notice.text}</span><button type="button" className="ghost" aria-label={tr("common.close")} onClick={() => setNotice(null)}><AppIcon name="close" size={14} /></button></p>}
+    <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
+    <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
     </nav>
-    {screen === "quiz" && <Quiz key={view.quizAt || "first"} view={view} card={card} busy={busy} onSkip={() => setTab("plan")} onSave={async (settings) => { const next = await patch({ settings }); if (next) setTab(null); }} />}
+    {screen === "quiz" && <Quiz key={`${view.quizAt || "first"}:${quizStart || ""}`} view={view} card={card} busy={busy} startAt={quizStart} onSkip={() => { setQuizStart(null); setTab("plan"); }} onSave={async (settings) => {
+      const next = await patch({ settings });
+      if (next) { setQuizStart(null); setTab(null); if (view.launchedAt) setNotice({ tone: "ok", text: tr("playbooks.answersSavedNotice") }); }
+    }} />}
     {screen === "prereqs" && <Prerequisites view={view} busy={busy} onBrowser={(browser) => patch({ browser })} onConfirm={(id) => patch({ prerequisites: { [id]: true } })} onStart={() => { try { localStorage.setItem(ackKey(view.id), "1"); } catch {} setTab(accessMissing.length ? "access" : "plan"); }} />}
     {screen === "access" && <AccessSession api={api} project={project} view={view} focus={accessFocus} onRun={accept} />}
-    {screen === "manual" && <ManualSession view={view} busy={busy} onStep={onStep} reviewOf={reviewOf} onReview={onReview} />}
-    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onGate={onGate} onAccess={openAccess} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} pausedOf={pausedOf} />}
+    {screen === "manual" && <ManualSession view={view} busy={busy} onStep={onStep} onSkip={onSkip} reviewOf={reviewOf} onReview={onReview} />}
+    {screen === "plan" && <PlanList view={view} busy={busy} onStep={onStep} onSkip={onSkip} onAnswers={quizCount ? onAnswers : null} onGate={onGate} onAccess={openAccess} reviewOf={reviewOf} onReview={onReview} browserAskOf={browserAskOf} pausedOf={pausedOf} />}
     {removing && <RemoveDialog view={view} busy={busy} onCancel={() => setRemoving(false)} onConfirm={async (choice) => {
       const done = await act(() => api(base, { method: "DELETE", headers: { "X-Noyau-Vault": vaultSessions.get(project.id) || "" }, body: JSON.stringify(choice) }));
       if (done) { setRemoving(false); onChanged?.(null); onBack(); }
@@ -724,11 +758,13 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   const reviewsWaiting = todo.filter((item) => item.kind === "review");
   const openRun = (runId, initial, focus) => setScreen({ name: "run", runId, initial, focus });
   if (screen.name === "reviews" && project) {
-    return <div className="pb-view"><ReviewQueue key={project.id} api={api} project={project} focus={screen.focus} onChanged={() => refresh().catch(() => {})} onBack={() => setScreen(screen.back || { name: "catalog" })} /></div>;
+    // Opened from a run: once decided, the founder is back in that run with the outcome.
+    const onDecided = screen.back ? (item) => setScreen({ ...screen.back, notice: { tone: "ok", text: tr(item.status === "approved" ? "playbooks.reviewApprovedNotice" : "playbooks.reviewDeclinedNotice", item.title) } }) : null;
+    return <div className="pb-view"><ReviewQueue key={project.id} api={api} project={project} focus={screen.focus} onChanged={() => refresh().catch(() => {})} onDecided={onDecided} onBack={() => setScreen(screen.back || { name: "catalog" })} /></div>;
   }
   if (screen.name === "run" && project) {
     const reviewOf = (stepId) => reviewsWaiting.find((item) => item.runId === screen.runId && item.stepId === stepId)?.id || null;
-    return <div className="pb-view"><RunScreen key={screen.runId} api={api} project={project} runId={screen.runId} initial={screen.initial} focus={screen.focus} focusBrowser={Boolean(screen.focusBrowser)} card={cardOf(screen.initial?.playbookId || list(runs).find((run) => run.id === screen.runId)?.playbookId)} onChanged={() => refresh().catch(() => {})} onBack={() => setScreen({ name: "catalog" })}
+    return <div className="pb-view"><RunScreen key={screen.runId} api={api} project={project} runId={screen.runId} initial={screen.initial} focus={screen.focus} focusBrowser={Boolean(screen.focusBrowser)} card={cardOf(screen.initial?.playbookId || list(runs).find((run) => run.id === screen.runId)?.playbookId)} notice={screen.notice || null} onChanged={() => refresh().catch(() => {})} onBack={() => setScreen({ name: "catalog" })}
       reviewOf={reviewOf} onReview={(id) => setScreen({ name: "reviews", focus: id, back: { name: "run", runId: screen.runId, initial: list(runs).find((run) => run.id === screen.runId) } })} /></div>;
   }
   return <div className="pb-view">
