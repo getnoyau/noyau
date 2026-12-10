@@ -118,16 +118,16 @@ function renderLending() {
 
 // Tabs agents asked Noyau to open in this Chrome (the background drives them): a site waiting for the user's Allow.
 async function agentApprovalCards() {
-  const saved = (await chrome.storage.session.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
+  const saved = (await chrome.storage.local.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
   return Object.entries(saved).filter(([, entry]) => entry.approval).map(([sessionId, entry]) =>
     h("article", { className: "card waiting ask", "data-testid": "agent-tab-approval" },
       h("p", {}, `${entry.agentName || "An agent"} opened ${hostOf(entry.approval)} in this Chrome and needs your OK to use it.`),
       h("div", { className: "options" },
         h("button", { type: "button", className: "option primary", onClick: async () => {
           if (!(await Lending.requestSite(chrome, entry.approval))) return;
-          const current = (await chrome.storage.session.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
+          const current = (await chrome.storage.local.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
           if (current[sessionId]) current[sessionId].approval = "";
-          await chrome.storage.session.set({ [AGENT_TABS_KEY]: current });
+          await chrome.storage.local.set({ [AGENT_TABS_KEY]: current });
           // The background drives the tab: it adds the site to what this agent may use.
           await chrome.runtime.sendMessage({ noyauAllow: { sessionId, site: entry.approval } }).catch(() => {});
         } }, `Allow ${hostOf(entry.approval)}`))));
@@ -525,8 +525,9 @@ async function start() {
   if (state.page) await renderNewAgent(); else await renderHome(pendingError || "");
 }
 
+chrome.storage.local.onChanged.addListener((changes) => { if (changes[AGENT_TABS_KEY]) renderAgentApprovals(); });
+
 chrome.storage.session.onChanged.addListener(async (changes) => {
-  if (changes[AGENT_TABS_KEY]) renderAgentApprovals();
   if (!changes.pendingPage?.newValue && !changes.pendingError?.newValue) return;
   const error = await takePendingPage();
   if (!state.client) return;

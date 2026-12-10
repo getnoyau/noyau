@@ -271,6 +271,11 @@ export class MissionBrowserSession {
       await this.page.keyboard.press(key);
       return this.logStep(actor, "press", { key });
     }
+    // The remote view lost focus mid-shortcut: no modifier stays held in the page.
+    if (type === "release") {
+      for (const key of ["Control", "Meta", "Alt", "Shift"]) await this.page.keyboard.up(key).catch(() => {});
+      return { released: true };
+    }
     if (type === "scroll") {
       const deltaPx = Math.max(-MAX_SCROLL_PX, Math.min(MAX_SCROLL_PX, Number(action.deltaY) || 0));
       await this.page.mouse.wheel(0, deltaPx);

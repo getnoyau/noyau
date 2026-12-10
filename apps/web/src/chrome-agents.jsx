@@ -64,6 +64,7 @@ export function ChromeAgentsPanel({ api }) {
       {engine.action?.kind === "configure" && <span className="nyca-actions"><button type="button" className="nya-primary" disabled={busy === engine.id} onClick={() => configure(engine.id)}>{busy === engine.id ? tr("common.preparing") : tr("chromeAgents.configure")}</button></span>}
     </div>)}
     {(status.local || []).length > 0 && <LocalBrowsers api={api} browsers={status.local} reload={reload} />}
+    {(chrome.sites || []).length > 0 && <AllowedSites api={api} sites={chrome.sites} reload={reload} />}
     <OtherComputer />
     {error && <p className="nya-error" role="alert">{error}</p>}
   </div>;
@@ -105,6 +106,28 @@ function LocalBrowsers({ api, browsers, reload }) {
         </span>
       </div>;
     })}
+    {error && <p className="nya-error" role="alert">{error}</p>}
+  </>;
+}
+
+// Sites allowed once for every agent: the next lending of one never asks again; Remove makes it ask.
+function AllowedSites({ api, sites, reload }) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  async function remove(site) {
+    setBusy(site); setError("");
+    try { await api("/api/chrome-agents/sites", { method: "DELETE", body: JSON.stringify({ site }) }); await reload(); } catch (failure) { setError(failure.message); } finally { setBusy(""); }
+  }
+  return <>
+    <div className="nyca-heading">{tr("chromeAgents.allowedSites")}</div>
+    {sites.map(({ site }) => <div key={site} className="nyca-row" data-testid="chrome-allowed-site">
+      <span className="nyca-icon"><AppIcon name="globe" size={16} /></span>
+      <span className="nyca-text">
+        <strong>{site.replace(/^https?:\/\//, "")}</strong>
+        <small>{tr("chromeAgents.allowedSiteNote")}</small>
+      </span>
+      <span className="nyca-actions"><button type="button" className="nya-ghost" disabled={busy === site} onClick={() => remove(site)}>{tr("chromeAgents.remove")}</button></span>
+    </div>)}
     {error && <p className="nya-error" role="alert">{error}</p>}
   </>;
 }

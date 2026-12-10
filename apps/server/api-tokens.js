@@ -180,6 +180,8 @@ const EXTENSION_RULES = [
   [["DELETE"], /^\/api\/extension\/(?:lend|handover)\/[^/]+$/],
   [READ, /^\/api\/extension\/handovers\/next$/],
   [READ, /^\/api\/extension\/version$/],
+  // Sites allowed once for every agent: read, and added after the user's Allow.
+  [[...READ, "POST"], /^\/api\/extension\/sites$/],
 ];
 
 function normalizeApiPath(url = "") {

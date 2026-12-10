@@ -33,6 +33,11 @@ export function keyEvents(combo) {
   return [{ type: text ? "keyDown" : "rawKeyDown", ...base, ...(text ? { text, unmodifiedText: text } : {}) }, { type: "keyUp", ...base }];
 }
 
+// A key the remote view left pressed (focus lost mid-shortcut): a keyUp for every modifier, with none held.
+export function releaseEvents() {
+  return ["Control", "Meta", "Alt", "Shift"].map((key) => ({ type: "keyUp", key, code: `${key}Left`, modifiers: 0 }));
+}
+
 export class RemoteDriver {
   constructor({ chromeApi, tabId, onFrame, onStatus }) {
     Object.assign(this, { chromeApi, tabId, onFrame, onStatus });
@@ -168,9 +173,23 @@ export class RemoteDriver {
       await this.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at, button: "left", buttons: 0, clickCount: 1 });
       this.lastPoint = at;
     } else if (input.type === "type") {
-      if (input.text) await this.send("Input.insertText", { text: input.text });
+      // A paste is one insertText, never key events; a page that refuses it gets the text from inside.
+      if (input.text) {
+        try {
+          await this.send("Input.insertText", { text: input.text });
+        } catch {
+          return this.inputInPage(input);
+        }
+      }
     } else if (input.type === "press") {
-      for (const event of keyEvents(input.key)) await this.send("Input.dispatchKeyEvent", event);
+      const [down, up] = keyEvents(input.key);
+      try {
+        await this.send("Input.dispatchKeyEvent", down);
+      } finally {
+        await this.send("Input.dispatchKeyEvent", up).catch(() => {});
+      }
+    } else if (input.type === "release") {
+      for (const event of releaseEvents()) await this.send("Input.dispatchKeyEvent", event).catch(() => {});
     } else if (input.type === "scroll") {
       const at = this.lastPoint || { x: Math.round(this.size.widthPx / 2) || 100, y: Math.round(this.size.heightPx / 2) || 100 };
       await this.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at, deltaX: 0, deltaY: input.deltaY });
@@ -186,6 +205,7 @@ export class RemoteDriver {
   async inputInPage(input) {
     if (input.type === "back") { await this.chromeApi.tabs.goBack(this.tabId); return { ok: true }; }
     if (input.type === "reload") { await this.chromeApi.tabs.reload(this.tabId); return { ok: true }; }
+    if (input.type === "release") return { ok: true };
     if (input.type === "click") this.lastPoint = { x: input.x, y: input.y };
     const at = this.lastPoint || { x: Math.round(this.size.widthPx / 2) || 100, y: Math.round(this.size.heightPx / 2) || 100 };
     await this.chromeApi.scripting.executeScript({ target: { tabId: this.tabId }, func: replayInPage, args: [{ ...input, at }] });

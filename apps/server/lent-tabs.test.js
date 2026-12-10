@@ -7,6 +7,7 @@ import test from "node:test";
 import express from "express";
 import { ApiTokenService, apiTokenAllows } from "./api-tokens.js";
 import { ExtensionPairing, registerChromeExtensionRoutes } from "./chrome-extension.js";
+import { AllowedSites } from "./allowed-sites.js";
 import { LentTab, LentTabs, registerLentTabRoutes, validLentAction } from "./lent-tabs.js";
 import { MissionBrowsers } from "./mission-browser/manager.js";
 import { missionBrowserRoutes } from "./routes/mission-browser.js";
@@ -64,6 +65,22 @@ test("a lent tab queues one action at a time, maps extension errors and ends whe
   tab.stop();
   await assert.rejects(waiting, (error) => error.statusCode === 410);
   await assert.rejects(tab.next(10), (error) => error.statusCode === 410);
+});
+
+test("after the user hands the tab back, a late remote tap neither runs nor takes the tab back", async () => {
+  const tab = new LentTab({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://x.com/", title: "X", now: Date.now });
+  tab.setController("user");
+  const tapped = tab.input({ type: "click", x: 10, y: 20 });
+  const sent = await tab.next(50);
+  tab.setController("agent");
+  tab.complete(sent.id, { ok: false, code: "not-driving" });
+  await assert.rejects(tapped, (error) => error.statusCode === 409);
+  assert.equal(tab.controller, "agent");
+  const late = tab.input({ type: "click", x: 10, y: 20 });
+  tab.complete(sent.id, { ok: false, code: "taken-over" });
+  assert.deepEqual(await late, { ignored: true, controller: "agent" });
+  assert.equal(await tab.next(10), null, "an ignored tap is never sent to Chrome");
+  assert.equal(tab.controller, "agent");
 });
 
 test("a lending without polls ends by itself", () => {
@@ -183,7 +200,8 @@ async function serve(t) {
   });
   const sessionWritable = (profileId, id) => sessions.get(id)?.profileId === profileId;
   registerChromeExtensionRoutes(app, { pairing, apiTokens, appVersion: "1", store: sessions, profileUploadDir: () => dir, sessionWritable, onRevoke: (id) => lentTabs.stopForToken(id) });
-  registerLentTabRoutes(app, { lentTabs, sessionWritable });
+  const allowedSites = new AllowedSites({ file: path.join(dir, "chrome-allowed-sites.json") });
+  registerLentTabRoutes(app, { lentTabs, sessionWritable, allowedSites });
   app.use(missionBrowserRoutes({ missionBrowsers, lentTabs, primaryProfileId: "owner", profileUploadDir: () => dir, sessionVisible: (profileId, id) => sessions.get(id)?.profileId === profileId, store: sessions }));
   app.use((error, request, response, next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = app.listen(0);
@@ -199,7 +217,7 @@ async function serve(t) {
     return { status: response.status, body: response.status === 204 ? null : await response.json().catch(() => null) };
   };
   const tokenFor = async (profileId) => (await pairing.redeem(pairing.issue(profileId).code)).token;
-  return { call, tokenFor, lentTabs, base, handedBack };
+  return { allowedSites, dir, call, tokenFor, lentTabs, base, handedBack };
 }
 
 // What the extension does: pull an action, answer it.
@@ -245,7 +263,8 @@ test("routes: the owner's extension lends a tab, the agent drives it with the mi
 
   assert.equal((await call("GET", "/api/sessions/s1/browser/screenshot", { agent: "s1" })).status, 409);
   assert.equal((await call("POST", "/api/sessions/s1/browser/recordings", { agent: "s1", body: {} })).status, 409);
-  assert.equal((await call("POST", "/api/sessions/s1/browser/action", { cookie: true, body: { type: "reload" } })).status, 409, "the user takes over before acting");
+  const ignored = (await call("POST", "/api/sessions/s1/browser/action", { cookie: true, body: { type: "reload" } })).body;
+  assert.deepEqual([ignored.state.controller, ignored.state.steps?.some((step) => step.actor === "user")], ["agent", false], "a tap while the agent drives is ignored, never a take-over");
   assert.equal((await call("POST", "/api/sessions/s1/browser/action", { agent: "s1", body: { type: "navigate", url: "http://localhost:4242/" } })).status, 400);
 
   // Taken over from the panel: the agent waits.
@@ -519,6 +538,23 @@ test("routes: the founder, away from the PC, allows from Noyau the site the agen
   assert.equal(allowed.body.approval, null);
   const signal = await call("GET", "/api/extension/lend/s1/next", { token: alex });
   assert.deepEqual([signal.body.action.type, signal.body.action.site], ["allow", "https://x.com"]);
+});
+
+test("routes: an Allow is remembered per profile for every later lending, until removed", async (t) => {
+  const { call, tokenFor, allowedSites, dir } = await serve(t);
+  const alex = await tokenFor("alex");
+  assert.deepEqual((await call("GET", "/api/extension/sites", { token: alex })).body, { sites: [] });
+  assert.equal((await call("POST", "/api/extension/sites", { token: alex, body: { site: "https://x.com/i/flow/signup" } })).body.added, true);
+  assert.equal((await call("POST", "/api/extension/sites", { token: alex, body: { site: "https://x.com" } })).body.added, false, "once per site");
+  assert.equal((await call("POST", "/api/extension/sites", { token: alex, body: { site: "javascript:alert(1)" } })).status, 400);
+  assert.deepEqual((await call("GET", "/api/extension/sites", { token: alex })).body, { sites: ["https://x.com"] });
+  assert.equal((await call("GET", "/api/extension/sites", { cookie: true })).status, 403, "the extension's own route");
+  const sam = await tokenFor("sam");
+  assert.deepEqual((await call("GET", "/api/extension/sites", { token: sam })).body, { sites: [] }, "per profile");
+  const reloaded = new AllowedSites({ file: path.join(dir, "chrome-allowed-sites.json") });
+  assert.deepEqual((await reloaded.list("alex")).map((entry) => entry.site), ["https://x.com"], "kept across restarts");
+  assert.deepEqual(await allowedSites.remove("alex", "https://x.com"), { site: "https://x.com", removed: true });
+  assert.deepEqual((await call("GET", "/api/extension/sites", { token: alex })).body, { sites: [] });
 });
 
 test("routes: the extension reads the version in this Noyau's folder, to reload itself when behind", async (t) => {

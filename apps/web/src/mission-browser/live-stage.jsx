@@ -11,6 +11,9 @@ const MAX_ZOOM = 5;
 const ZOOM_STEP = 1.5;
 // Typing on a phone: zoom at least this much on the tapped field so the text is readable above the keyboard.
 const TYPING_ZOOM = 2;
+const MODIFIER_KEYS = new Set(["Control", "Meta", "Alt", "Shift"]);
+// Ctrl/Cmd+V with no paste event (some browsers skip it outside a field): the clipboard is read instead.
+const PASTE_FALLBACK_MS = 120;
 const NAMED_KEYS = new Set(["Enter", "Tab", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"]);
 
 function keyCombo(event) {
@@ -35,6 +38,9 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
   const stageRef = useRef(null);
   const screenRef = useRef(null);
   const typedRef = useRef({ text: "", timer: null });
+  // Keys held on this device: let go of on blur, hidden page, pointer leaving and paste, so none stays pressed.
+  const heldRef = useRef(new Set());
+  const pasteRef = useRef({ timer: null, done: false });
   const scrollRef = useRef({ deltaY: 0, timer: null });
   const pointersRef = useRef(new Map());
   const gestureRef = useRef(null);
@@ -220,11 +226,51 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
     queueScroll(event.deltaY);
   }
 
+  function releaseKeys() {
+    const hadModifier = [...heldRef.current].some((key) => MODIFIER_KEYS.has(key));
+    heldRef.current.clear();
+    if (hadModifier && canInteract) onAct({ type: "release" });
+  }
+  const releaseRef = useRef(releaseKeys);
+  releaseRef.current = releaseKeys;
+  useEffect(() => {
+    const onHidden = () => { if (document.visibilityState === "hidden") releaseRef.current(); };
+    const onBlur = () => releaseRef.current();
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("blur", onBlur);
+    return () => { document.removeEventListener("visibilitychange", onHidden); window.removeEventListener("blur", onBlur); clearTimeout(pasteRef.current.timer); };
+  }, []);
+
+  function sendPaste(text) {
+    clearTimeout(pasteRef.current.timer);
+    pasteRef.current.done = true;
+    releaseKeys();
+    if (!text) return;
+    flushTyped();
+    onAct({ type: "type", text, paste: true });
+  }
+
+  function handleKeyUp(event) {
+    heldRef.current.delete(event.key);
+    if (MODIFIER_KEYS.has(event.key)) heldRef.current.clear();
+  }
+
   function handleKeyDown(event) {
     if (!canInteract || tool !== "interact") return;
+    if (MODIFIER_KEYS.has(event.key)) { heldRef.current.add(event.key); return; }
     const combo = keyCombo(event);
-    // Ctrl/Cmd+V pastes this device's clipboard (handlePaste), not the remote computer's.
-    if (/^(Control|Meta)\+v$/i.test(combo || "")) return;
+    // A held shortcut repeats: only its first press goes, never a stream of them.
+    if (event.repeat && combo && (event.ctrlKey || event.metaKey || event.altKey)) { event.preventDefault(); return; }
+    // Ctrl/Cmd+V pastes this device's clipboard as text (the paste event, else the clipboard API), never as keys.
+    if (/^(Control|Meta)\+v$/i.test(combo || "")) {
+      pasteRef.current.done = false;
+      clearTimeout(pasteRef.current.timer);
+      pasteRef.current.timer = setTimeout(() => {
+        if (pasteRef.current.done) return;
+        Promise.resolve(navigator.clipboard?.readText?.()).then((text) => { if (!pasteRef.current.done) sendPaste(text || ""); }, () => releaseKeys());
+      }, PASTE_FALLBACK_MS);
+      return;
+    }
     if (combo) {
       event.preventDefault();
       flushTyped();
@@ -243,15 +289,13 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
     if (!canInteract || tool !== "interact") return;
     const text = event.clipboardData?.getData("text/plain") || "";
     event.preventDefault();
-    if (!text) return;
-    flushTyped();
-    onAct({ type: "type", text, paste: true });
+    sendPaste(text);
   }
 
   const shown = fit.scale * view.zoom;
   const box = draft && { left: Math.min(draft.start.x, draft.end.x) * shown, top: Math.min(draft.start.y, draft.end.y) * shown, width: Math.abs(draft.end.x - draft.start.x) * shown, height: Math.abs(draft.end.y - draft.start.y) * shown };
   return (
-    <div className="mission-browser-stage" ref={stageRef} tabIndex={canInteract ? 0 : -1} onKeyDown={handleKeyDown} onPaste={handlePaste} aria-label={tr("missionBrowser.livePage")} data-zoom={view.zoom.toFixed(2)}>
+    <div className="mission-browser-stage" ref={stageRef} tabIndex={canInteract ? 0 : -1} onKeyDown={handleKeyDown} onKeyUp={handleKeyUp} onBlur={releaseKeys} onPointerLeave={releaseKeys} onPaste={handlePaste} aria-label={tr("missionBrowser.livePage")} data-zoom={view.zoom.toFixed(2)}>
       <div
         ref={screenRef}
         className={`mission-browser-screen tool-${tool}${canInteract ? " is-interactive" : ""}${view.zoom > 1 ? " is-zoomed" : ""}`}

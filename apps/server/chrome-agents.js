@@ -40,7 +40,7 @@ export async function configureCodexChrome(codexConfigFile) {
   return { added: true };
 }
 
-export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, claudeChrome = () => true, codexConfigFile, isPrimary, installer = null, extensionZip = null }) {
+export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, claudeChrome = () => true, codexConfigFile, isPrimary, installer = null, extensionZip = null, allowedSites = null }) {
   const signedIn = (request, response, next) => {
     if (request.apiTokenId || request.agentSessionId) return response.status(403).json({ error: "Signed-in users only." });
     next();
@@ -53,7 +53,8 @@ export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, c
       const engines = primary ? await engineChromeStatus({ installed, claudeChrome: claudeChrome(), codexConfigFile }) : [];
       // The browsers of the computer running Noyau, for its owner only: installing restarts them.
       const local = primary && installer ? await installer.status(profileId) : [];
-      response.set("Cache-Control", "no-store").json({ chrome: { paired: lentTabs.extensionPaired(profileId), online: lentTabs.extensionOnline(profileId), browsers }, engines, local });
+      const sites = allowedSites ? await allowedSites.list(profileId) : [];
+      response.set("Cache-Control", "no-store").json({ chrome: { paired: lentTabs.extensionPaired(profileId), online: lentTabs.extensionOnline(profileId), browsers, sites }, engines, local });
     } catch (error) { next(error); }
   });
   const owner = (request, response, next) => (isPrimary(request) && installer ? next() : response.status(403).json({ error: "Only the computer owner installs Noyau for Chrome here." }));
@@ -63,6 +64,11 @@ export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, c
   app.post("/api/chrome-agents/browsers/:id/install", signedIn, owner, run((request) => installer.install(request.profile.id, request.params.id, { profile: request.body?.profile })));
   app.post("/api/chrome-agents/browsers/:id/update", signedIn, owner, run((request) => installer.update(request.params.id)));
   app.delete("/api/chrome-agents/browsers/:id", signedIn, owner, run((request) => installer.remove(request.profile.id, request.params.id)));
+  // A site allowed once for every agent: removed here, the extension stops using it and gives Chrome's access back.
+  app.delete("/api/chrome-agents/sites", signedIn, run(async (request) => {
+    if (!allowedSites) return { removed: false };
+    return allowedSites.remove(request.profile.id, request.body?.site);
+  }));
   // A browser on another computer: the extension to load unpacked there.
   app.get("/api/chrome-agents/extension.zip", signedIn, async (request, response, next) => {
     try {

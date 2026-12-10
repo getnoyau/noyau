@@ -77,9 +77,9 @@ export class Handover {
     await action?.setTitle({ tabId: this.tabId, title: on ? "Shared with Noyau: you drive this tab from your phone." : "Open Noyau" }).catch(() => {});
   }
 
-  // Kept in session storage, so a restarted service worker picks the hand-over back up.
+  // Kept in local storage, so a restarted service worker, or the extension reloaded by an update, picks it back up.
   async remember(on) {
-    const storage = this.chromeApi.storage?.session;
+    const storage = this.chromeApi.storage?.local;
     if (!storage) return;
     const saved = (await storage.get(HANDOVER_KEY).catch(() => ({})))?.[HANDOVER_KEY] || {};
     if (on) saved[this.sessionId] = { tabId: this.tabId, agentName: this.agentName };

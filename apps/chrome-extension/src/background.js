@@ -3,13 +3,16 @@ import { UPDATE_CHECK_MS, reloadIfOutdated } from "./update.js";
 import { NoyauClient } from "./api.js";
 import { capturePage } from "./capture.js";
 import { HANDOVER_KEY, Handover } from "./handover.js";
-import { AGENT_TABS_KEY, Lending, lendIndicator } from "./lend.js";
+import { AGENT_TABS_KEY, Lending, lendIndicator, siteOf } from "./lend.js";
+import { syncRememberedSites } from "./sites.js";
 import { Vault, applyPreset } from "./vault.js";
 
 const MENU_ID = "noyau-attach-page";
 
 const LISTEN_ALARM = "noyau-listen";
 const INBOX_RETRY_MS = 5000;
+// How often the sites allowed for every agent are read again from Noyau (a Remove in Settings).
+const SITES_SYNC_MS = 60_000;
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {});
@@ -74,15 +77,30 @@ function agentLending(client, { sessionId, agentName, tabId = null }) {
   return lending;
 }
 
+// A restarted worker, or the extension reloaded by an update: the same tab, as it is, is driven again.
 async function resumeAgentTabs(client) {
-  const saved = (await chrome.storage.session.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
-  for (const [sessionId, { tabId, agentName }] of Object.entries(saved)) {
+  const saved = (await chrome.storage.local.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
+  let pruned = false;
+  for (const [sessionId, { tabId, agentName, site, controller, approval }] of Object.entries(saved)) {
     if (agentTabs.has(sessionId)) continue;
     const tab = await chrome.tabs.get(tabId).catch(() => null);
-    if (!tab) continue;
-    await agentLending(client, { sessionId, agentName, tabId }).start({ url: tab.url || "", title: tab.title || "" });
+    // Gone, or another tab with that id after Chrome restarted: not the agent's.
+    if (!tab || (site && tab.url && siteOf(tab.url) !== site)) { delete saved[sessionId]; pruned = true; continue; }
+    const lending = agentLending(client, { sessionId, agentName, tabId });
+    if (controller === "user") lending.controller = "user";
+    if (approval) lending.approval = { site: approval };
+    await lending.start({ url: tab.url || "", title: tab.title || "" });
     await client.lendRemote(sessionId, "off").catch(() => {});
   }
+  if (pruned) {
+    const current = (await chrome.storage.local.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
+    for (const sessionId of Object.keys(current)) if (!saved[sessionId] && !agentTabs.has(sessionId)) delete current[sessionId];
+    await chrome.storage.local.set({ [AGENT_TABS_KEY]: current }).catch(() => {});
+  }
+}
+
+function sitesInUse() {
+  return new Set([...agentTabs.values()].flatMap((lending) => [...lending.sites]));
 }
 
 // The page bar's Stop, or the user clicking in the page: the same as in a lending from the panel.
@@ -102,7 +120,7 @@ const forgetHandover = (handover) => { if (handovers.get(handover.sessionId) ===
 
 // A service worker restarted mid hand-over: the tab is still there, pick it back up.
 async function resumeHandovers(client) {
-  const saved = (await chrome.storage.session.get(HANDOVER_KEY).catch(() => ({})))?.[HANDOVER_KEY] || {};
+  const saved = (await chrome.storage.local.get(HANDOVER_KEY).catch(() => ({})))?.[HANDOVER_KEY] || {};
   for (const [sessionId, { tabId, agentName }] of Object.entries(saved)) {
     if (handovers.has(sessionId)) continue;
     const exists = await chrome.tabs.get(tabId).then(() => true, () => false);
@@ -126,7 +144,12 @@ async function listen() {
     if (client && beat()) await resumeHandovers(client).catch(() => {});
     if (client && beat()) await resumeAgentTabs(client).catch(() => {});
     let checkedAtMs = 0;
+    let syncedAtMs = 0;
     while (client && beat()) {
+      if (Date.now() - syncedAtMs > SITES_SYNC_MS) {
+        syncedAtMs = Date.now();
+        await syncRememberedSites({ chromeApi: chrome, client, inUse: sitesInUse() }).catch(() => null);
+      }
       if (Date.now() - checkedAtMs > UPDATE_CHECK_MS) {
         checkedAtMs = Date.now();
         await reloadIfOutdated({ client, busy: agentTabs.size > 0 || handovers.size > 0 }).catch(() => {});
@@ -159,7 +182,10 @@ async function listen() {
 // Chrome stops an idle worker whatever it does; this alarm (Chrome's shortest period) starts it again to listen.
 chrome.alarms?.create(LISTEN_ALARM, { periodInMinutes: 0.5 });
 chrome.alarms?.onAlarm.addListener((alarm) => { if (alarm.name === LISTEN_ALARM) void listen(); });
-chrome.runtime.onStartup.addListener(() => { void listen(); });
+// Chrome restarted: its tabs have new ids, so no saved agent tab or hand-over is the same tab any more.
+chrome.runtime.onStartup.addListener(() => {
+  void chrome.storage.local.remove([AGENT_TABS_KEY, HANDOVER_KEY]).catch(() => {}).then(() => listen());
+});
 // The panel says so right after pairing.
 chrome.runtime.onMessage.addListener((message) => { if (message?.noyauListen) void listen(); });
 void listen();

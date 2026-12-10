@@ -4,6 +4,7 @@
 // panel stops it. Nothing is read from the tab outside an agent action of a running lending.
 import { ApiError } from "./api.js";
 import { RemoteDriver } from "./remote.js";
+import { rememberSite, rememberedSites } from "./sites.js";
 
 const RETRY_MS = 2000;
 const LOAD_TIMEOUT_MS = 30_000;
@@ -331,7 +332,10 @@ export class Lending {
 
   async allowed(url) {
     const pattern = sitePattern(url);
-    return Boolean(pattern) && this.sites.has(pattern) && this.chromeApi.permissions.contains({ origins: [pattern] }).catch(() => false);
+    if (!pattern) return false;
+    // This lending's own Allows, or a site the user allowed once for every agent.
+    if (!this.sites.has(pattern) && !(await rememberedSites(this.chromeApi)).includes(pattern)) return false;
+    return this.chromeApi.permissions.contains({ origins: [pattern] }).catch(() => false);
   }
 
   async run(action) {
@@ -350,7 +354,8 @@ export class Lending {
       return { ok: true };
     }
     if (action.type === "input") {
-      if (this.controller !== "user") return { ok: false, code: "taken-over" };
+      // Taps that arrive once the user handed the tab back (a queued one, a stale view) are dropped: only Take over gives control.
+      if (this.controller !== "user") return { ok: false, code: "not-driving" };
       return this.remote.input(action.input || {});
     }
     if (this.controller === "user") return { ok: false, code: "taken-over" };
@@ -431,12 +436,13 @@ export class Lending {
     await this.chromeApi.scripting.executeScript({ target: { tabId: this.tabId }, func: lendIndicator, args: [on] }).catch(() => {});
   }
 
-  // A requested tab is kept in session storage: a restarted worker drives it again, the panel shows its Allow.
+  // A requested tab is kept in local storage: a restarted worker, or the extension reloaded by an update, drives
+  // the same tab again (same page, nothing reloaded); the panel shows its Allow.
   async remember(on) {
-    const storage = this.requested && this.chromeApi.storage?.session;
+    const storage = this.requested && this.chromeApi.storage?.local;
     if (!storage) return;
     const saved = (await storage.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
-    if (on) saved[this.sessionId] = { tabId: this.tabId, agentName: this.agentName, approval: this.approval?.site || "" };
+    if (on) saved[this.sessionId] = { tabId: this.tabId, agentName: this.agentName, approval: this.approval?.site || "", site: siteOf(this.page.url), controller: this.controller };
     else delete saved[this.sessionId];
     await storage.set({ [AGENT_TABS_KEY]: saved }).catch(() => {});
   }
@@ -456,6 +462,7 @@ export class Lending {
     if (!(await this.chromeApi.permissions.contains({ origins: [pattern] }).catch(() => false))) return false;
     this.sites.add(pattern);
     this.approval = null;
+    await rememberSite({ chromeApi: this.chromeApi, client: this.client, site });
     await this.remember(true);
     this.onChange();
     return true;
@@ -496,7 +503,9 @@ export class Lending {
     await this.mark(false);
     await this.remember(false);
     const serverPattern = sitePattern(this.serverOrigin);
-    const sites = [...this.granted].filter((pattern) => pattern && pattern !== serverPattern);
+    // A site allowed for every agent keeps Chrome's access: the next lending does not ask again.
+    const kept = new Set(await rememberedSites(this.chromeApi));
+    const sites = [...this.granted].filter((pattern) => pattern && pattern !== serverPattern && !kept.has(pattern));
     // One by one: Chrome refuses to remove a site the manifest always grants, and that must not keep the others.
     for (const pattern of sites) await this.chromeApi.permissions.remove({ origins: [pattern] }).catch(() => {});
     this.onChange();

@@ -306,6 +306,19 @@ for (const theme of ["noyau", "light"]) {
     await pasteInto(page.locator(".mission-browser-stage"), "pasted on desktop");
     await expect.poll(() => server.actions.at(-1)).toEqual({ type: "type", text: "pasted on desktop", paste: true });
 
+    // A real Ctrl+V lets go of Control, then pastes the clipboard once as text; a held Control is let go on blur.
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.evaluate(() => navigator.clipboard.writeText("from the clipboard"));
+    await page.locator(".mission-browser-stage").focus();
+    const before = server.actions.length;
+    await page.keyboard.press("Control+v");
+    await expect.poll(() => server.actions.at(-1)).toEqual({ type: "type", text: "from the clipboard", paste: true });
+    await page.keyboard.down("Control");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect.poll(() => server.actions.at(-1)).toEqual({ type: "release" });
+    await page.keyboard.up("Control");
+    expect(server.actions.slice(before).map((action) => action.type)).toEqual(["release", "type", "release"]);
+
     await page.getByTestId("mission-browser-fullscreen").click();
     await expect(live).toHaveClass(/is-fullscreen/);
     await page.getByTestId("mission-browser-keyboard").click();

@@ -10,6 +10,7 @@ import { browserLabel, originPattern, parseConnection, serverOrigin } from "../s
 import { Handover } from "../src/handover.js";
 import { Lending, siteOf, sitePattern } from "../src/lend.js";
 import { keyEvents } from "../src/remote.js";
+import { syncRememberedSites } from "../src/sites.js";
 import { isNewer, reloadIfOutdated } from "../src/update.js";
 import { agentState, defaultAgentName, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
 import { Vault, applyPreset, newKey, seal, unseal } from "../src/vault.js";
@@ -306,7 +307,7 @@ test("phone control: frames only while Noyau watches, the user's taps and keys a
 
   actions.push({ id: "i1", type: "input", input: { type: "click", x: 40, y: 50 } });
   await until(() => client.results.some((result) => result.id === "i1"));
-  assert.equal(client.results.find((result) => result.id === "i1").code, "taken-over", "the agent holds the tab: no input from Noyau");
+  assert.equal(client.results.find((result) => result.id === "i1").code, "not-driving", "the agent holds the tab: no input from Noyau, and no take-over either");
 
   actions.push({ id: "c1", type: "control", controller: "user" });
   await until(() => lending.controller === "user");
@@ -318,6 +319,10 @@ test("phone control: frames only while Noyau watches, the user's taps and keys a
   assert.deepEqual(input[1][1], { type: "mousePressed", x: 40, y: 50, button: "left", buttons: 1, clickCount: 1 });
   assert.deepEqual(input[3], ["Input.insertText", { text: "hi" }]);
   assert.equal(input[4][1].text, "\r");
+  actions.push({ id: "i5", type: "input", input: { type: "release" } });
+  await until(() => client.results.some((result) => result.id === "i5"));
+  const released = debug.commands.filter(([method]) => method === "Input.dispatchKeyEvent").slice(-4).map(([, params]) => [params.type, params.key, params.modifiers]);
+  assert.deepEqual(released, [["keyUp", "Control", 0], ["keyUp", "Meta", 0], ["keyUp", "Alt", 0], ["keyUp", "Shift", 0]], "a key the remote view left held is let go");
 
   debug.detachByUser();
   await until(() => client.remotes.at(-1) === "canceled");
@@ -376,7 +381,7 @@ test("hand-over: opens the page in a new tab, only the user's frames and input, 
     onRemoved: { addListener: (fn) => removed.add(fn), removeListener: (fn) => removed.delete(fn) },
   });
   chromeApi.windows = { update: async (id, info) => chromeApi.calls.push(["focus", id, info.focused]) };
-  chromeApi.storage = { session: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } };
+  chromeApi.storage = { local: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } };
   const actions = [];
   const client = {
     results: [], frames: [], remotes: [], stopped: 0,
@@ -421,9 +426,12 @@ test("agent tab: the background opens the page an agent asked for, waits for the
   const chromeApi = fakeChrome({ url: "https://x.com/i/flow/signup", granted: ["http://127.0.0.1/*"], inTab: (action) => ({ ok: true, result: action.type === "read" ? { title: "Sign up", text: "Create" } : undefined }) });
   const stored = {};
   chromeApi.tabs.create = async ({ url, active }) => { chromeApi.calls.push(["create", url, active]); return { id: 7, windowId: 1 }; };
-  chromeApi.storage = { session: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } };
+  chromeApi.storage = { local: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } };
   const actions = [{ id: "a1", type: "read" }];
   const client = fakeLendClient(actions);
+  const serverSites = [];
+  client.siteAllowed = async (site) => { serverSites.push(site); return { added: true }; };
+  client.allowedSites = async () => ({ sites: [...serverSites] });
   client.lendStart = async () => { throw new Error("a requested tab is already known to the server"); };
   const lending = new Lending({ client, chromeApi, sessionId: "s1", agentName: "X setup", serverOrigin: "http://127.0.0.1:4242", requested: true, sleep: async () => {} });
   lending.onChange = () => { if (!lending.stopped) void lending.remember(true); };
@@ -432,7 +440,7 @@ test("agent tab: the background opens the page an agent asked for, waits for the
   await until(() => client.results.length === 1);
   assert.equal(client.results[0].code, "needs-approval", "a site the user has not allowed yet");
   await until(() => stored.agentTabs?.s1?.approval === "https://x.com");
-  assert.equal(stored.agentTabs.s1.tabId, 7, "a restarted worker finds it again");
+  assert.deepEqual([stored.agentTabs.s1.tabId, stored.agentTabs.s1.site], [7, "https://x.com"], "a restarted worker, or a reloaded extension, finds the same tab again");
 
   assert.equal(client.results[0].site, "https://x.com");
   // Chrome grants every site through the manifest; the agent still waits for the user's Allow of this one.
@@ -447,10 +455,26 @@ test("agent tab: the background opens the page an agent asked for, waits for the
   assert.equal(lending.approval, null);
   assert.ok(chromeApi.calls.some(([name, action]) => name === "operateInTab" && action.type === "fill"));
 
+  assert.deepEqual([serverSites, stored.allowedSites], [["https://x.com"], ["https://x.com/*"]], "the Allow is remembered for every later lending");
+
   await lending.end("ended");
   assert.equal(client.stopped, 0, "ended by Noyau: nothing to tell it");
   assert.deepEqual(stored.agentTabs, {});
+  assert.ok(chromeApi.granted.has("https://x.com/*"), "a remembered site keeps Chrome's access");
+
+  // The next agent tab on x.com (a new lending, or the same tab after a reload) never asks again.
+  actions.push({ id: "b1", type: "read" });
+  const next = new Lending({ client, chromeApi, sessionId: "s2", agentName: "X setup", tabId: 7, serverOrigin: "http://127.0.0.1:4242", requested: true, sleep: async () => {} });
+  await next.start({ url: "https://x.com/home", title: "Home" });
+  await until(() => client.results.some((result) => result.id === "b1"));
+  assert.equal(client.results.find((result) => result.id === "b1").ok, true);
+  await next.end("ended");
+
+  // Removed in Settings: the extension forgets it and gives the access back.
+  serverSites.length = 0;
+  assert.deepEqual(await syncRememberedSites({ chromeApi, client }), []);
   assert.ok(!chromeApi.granted.has("https://x.com/*"), "site access given back");
+  assert.deepEqual(stored.allowedSites, []);
 });
 
 test("self-update: an unpacked extension behind this Noyau's version reloads once, never while a tab is driven", async () => {

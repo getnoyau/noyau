@@ -8200,6 +8200,8 @@
   "chromeAgents.remove": "Remove",
   "chromeAgents.profile": "Profile",
   "chromeAgents.otherComputer": "Browser on another computer",
+  "chromeAgents.allowedSites": "Sites agents may use",
+  "chromeAgents.allowedSiteNote": "Allowed for every agent in your Chrome",
   "chromeAgents.download": "Download",
   "chromeAgents.otherGuide1": "Unzip noyau-for-chrome.zip.",
   "chromeAgents.otherGuide2": "Open chrome://extensions, turn on Developer mode, click Load unpacked and pick the noyau-for-chrome folder.",

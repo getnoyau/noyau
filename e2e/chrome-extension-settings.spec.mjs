@@ -91,3 +91,18 @@ test("Chrome for agents: one click installs Noyau for Chrome in a browser of thi
   await expect(row).toHaveAttribute("data-installed", "no");
   await expect(zone.getByTestId("chrome-other-computer").getByRole("link", { name: "Download" })).toHaveAttribute("href", "/api/chrome-agents/extension.zip");
 });
+
+test("Chrome for agents: sites allowed once for every agent are listed, and Remove makes them ask again", async ({ page }) => {
+  await seedStorage(page, { lang: "en" });
+  await page.goto("/e2e/chrome-extension-settings.html?chrome=0");
+  const sites = page.getByTestId("chrome-allowed-site");
+  await expect(sites).toHaveCount(2);
+  await expect(sites.first()).toContainText("x.com");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
+  }
+  await sites.first().getByRole("button", { name: "Remove" }).click();
+  await expect(sites).toHaveCount(1);
+  await expect(sites.first()).not.toContainText("x.com");
+});

@@ -30,7 +30,7 @@ const MAX_SCROLL_PX = 5000;
 const MAX_TEXT_CHARS = 20_000;
 const MAX_CONTROLS = 150;
 const ACTIONS = new Set(["navigate", "click", "type", "press", "scroll", "back", "forward", "reload"]);
-const USER_INPUTS = new Set(["click", "type", "press", "scroll", "back", "reload"]);
+const USER_INPUTS = new Set(["click", "type", "press", "release", "scroll", "back", "reload"]);
 // A JPEG of the lent tab, already scaled to the watching screen by the extension.
 const MAX_FRAME_CHARS = 1_500_000;
 const MAX_FRAME_SIDE_PX = 8192;
@@ -48,6 +48,7 @@ const EXTENSION_ERRORS = {
   "sensitive-field": [403, () => "This is a password, payment or one-time-code field. Ask the user to fill it in themselves."],
   "not-found": [404, () => "No element matches this selector in the lent tab. Run read again."],
   "taken-over": [409, () => "The user has taken over the lent tab. Stop acting in it and do not retry: wait, without working on this step, for the message saying they handed it back; then read the page again before acting."],
+  "not-driving": [409, () => "The agent drives this tab: take it over first."],
   blocked: [403, () => "The lent tab cannot open Noyau itself."],
   "not-web": [409, () => "The lent tab is not on a web page right now."],
   "no-remote": [409, () => "Driving this tab from Noyau is off: allow it in the Noyau panel in Chrome."],
@@ -332,9 +333,11 @@ export class LentTab {
 
   // The user drives from the pane: only while they hold the tab, and never logged with what they typed.
   async input(rawInput) {
-    if (this.controller !== "user") throw fail("Take over the tab before acting in it.", 409);
     const input = validUserInput(rawInput);
+    // The agent drives: a tap on the frames is ignored, never a take-over (only the Take over button gives control).
+    if (this.controller !== "user") return { ignored: true, controller: this.controller };
     await this.dispatch({ type: "input", input });
+    if (input.type === "release") return { released: true };
     // What the user typed or pasted never reaches the log: only where they tapped, the key, the scroll.
     const detail = input.type === "press" ? { key: input.key } : input.type === "scroll" ? { deltaY: input.deltaY } : input.type === "click" ? { x: input.x, y: input.y } : {};
     const step = this.logStep("user", input.paste ? "paste" : input.type, detail);
@@ -485,7 +488,7 @@ export class LentTab {
         if (waiting && waiting !== this.approval?.site) { this.approval = { site: waiting }; this.changed(); }
       }
       const [status, message] = EXTENSION_ERRORS[code] || [502, () => "The lent tab could not do this."];
-      if (code === "taken-over" && this.controller !== "user") { this.controller = "user"; this.changed(); }
+      if (code === "taken-over" && entry.action?.type !== "input" && this.controller !== "user") { this.controller = "user"; this.changed(); }
       entry.reject(fail(message(siteOf(entry.action?.url) || ""), status, code || "failed"));
     }
     return true;
@@ -740,7 +743,7 @@ export class LentTabs {
   }
 }
 
-export function registerLentTabRoutes(app, { lentTabs, sessionWritable }) {
+export function registerLentTabRoutes(app, { lentTabs, sessionWritable, allowedSites = null }) {
   const extensionOnly = (request, response, next) => {
     if (request.apiTokenScope !== EXTENSION_SCOPE) return response.status(403).json({ error: "Only a paired browser extension can use this." });
     next();
@@ -785,6 +788,12 @@ export function registerLentTabRoutes(app, { lentTabs, sessionWritable }) {
     const tab = lentTabs.lend({ sessionId, profileId: request.profile.id, tokenId: request.apiTokenId, url: request.body?.url, title: request.body?.title });
     response.status(201);
     return tab.state();
+  }));
+  // Sites the user allowed once for every agent (side panel or Noyau): the extension keeps them across lendings.
+  app.get("/api/extension/sites", extensionOnly, handle(async (request) => ({ sites: allowedSites ? (await allowedSites.list(request.profile.id)).map((entry) => entry.site) : [] })));
+  app.post("/api/extension/sites", extensionOnly, handle(async (request) => {
+    if (!allowedSites) return { added: false };
+    return allowedSites.add(request.profile.id, request.body?.site);
   }));
   // The version in this Noyau's folder: an unpacked extension loaded from it reloads itself when it is behind.
   app.get("/api/extension/version", extensionOnly, handle(async () => {
