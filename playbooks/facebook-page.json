@@ -23,10 +23,10 @@
     "de": "Facebook-Seite der Marke"
   },
   "summary": {
-    "fr": "Crée la Page Facebook de ta marque dans ton propre Chrome et la configure : nom d'utilisateur de la Page, bio, photo de profil, couverture, lien. Tu n'interviens que pour te connecter, les codes et les conditions.",
-    "en": "Creates your brand's Facebook Page in your own Chrome and sets it up: Page username, bio, profile picture, cover, link. You only step in to sign in, for codes and the terms.",
-    "es": "Crea la página de Facebook de tu marca en tu propio Chrome y la configura: nombre de usuario de la página, bio, foto de perfil, portada, enlace. Solo intervienes para iniciar sesión, los códigos y las condiciones.",
-    "de": "Erstellt die Facebook-Seite deiner Marke in deinem eigenen Chrome und richtet sie ein: Seiten-Benutzername, Bio, Profilbild, Titelbild, Link. Du greifst nur zum Anmelden, für Codes und die Nutzungsbedingungen ein."
+    "fr": "Crée la Page Facebook de ta marque dans ton propre Chrome et la configure : nom d'utilisateur de la Page, bio, photo de profil, couverture, lien, puis la relie à ton compte Instagram. Tu n'interviens que pour te connecter, les codes et les conditions.",
+    "en": "Creates your brand's Facebook Page in your own Chrome and sets it up: Page username, bio, profile picture, cover, link, then links it to your Instagram account. You only step in to sign in, for codes and the terms.",
+    "es": "Crea la página de Facebook de tu marca en tu propio Chrome y la configura: nombre de usuario de la página, bio, foto de perfil, portada, enlace, y luego la vincula a tu cuenta de Instagram. Solo intervienes para iniciar sesión, los códigos y las condiciones.",
+    "de": "Erstellt die Facebook-Seite deiner Marke in deinem eigenen Chrome und richtet sie ein: Seiten-Benutzername, Bio, Profilbild, Titelbild, Link, und verknüpft sie dann mit deinem Instagram-Konto. Du greifst nur zum Anmelden, für Codes und die Nutzungsbedingungen ein."
   },
   "goal": {
     "fr": "Une Page Facebook pour la marque, gérée depuis un compte dont l'accès est dans le coffre-fort, avec un profil complet.",
@@ -156,6 +156,43 @@
             "en": "No, profile only",
             "es": "No, solo el perfil",
             "de": "Nein, nur das Profil"
+          }
+        }
+      ]
+    },
+    {
+      "id": "instagram",
+      "type": "choice",
+      "recommend": "link",
+      "question": {
+        "fr": "Relier la Page à ton compte Instagram ?",
+        "en": "Link the Page to your Instagram account?",
+        "es": "¿Vincular la página a tu cuenta de Instagram?",
+        "de": "Die Seite mit deinem Instagram-Konto verknüpfen?"
+      },
+      "why": {
+        "fr": "Une Page reliée à Instagram partage ses posts, sa boîte de réception et Meta Business Suite, et permet de publier des Reels automatiquement.",
+        "en": "A Page linked to Instagram shares posts, the inbox and Meta Business Suite, and lets Reels be published automatically.",
+        "es": "Una página vinculada a Instagram comparte publicaciones, la bandeja de entrada y Meta Business Suite, y permite publicar Reels automáticamente.",
+        "de": "Eine mit Instagram verknüpfte Seite teilt Beiträge, Posteingang und Meta Business Suite und erlaubt das automatische Veröffentlichen von Reels."
+      },
+      "options": [
+        {
+          "id": "link",
+          "label": {
+            "fr": "Oui, relie-la",
+            "en": "Yes, link it",
+            "es": "Sí, vincúlala",
+            "de": "Ja, verknüpfen"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "fr": "Non, pas maintenant",
+            "en": "No, not now",
+            "es": "No, ahora no",
+            "de": "Nein, nicht jetzt"
           }
         }
       ]
@@ -347,12 +384,39 @@
       }
     },
     {
-      "id": "report",
+      "id": "instagram",
       "stage": "profile",
       "lane": "a",
       "kind": "auto",
       "needs": [
         "profile"
+      ],
+      "when": {
+        "instagram": [
+          "link"
+        ]
+      },
+      "title": {
+        "fr": "Relier le compte Instagram",
+        "en": "Link the Instagram account",
+        "es": "Vincular la cuenta de Instagram",
+        "de": "Instagram-Konto verknüpfen"
+      },
+      "detail": {
+        "fr": "Relie le compte Instagram de la marque à la Page : Paramètres de la Page › Comptes liés › Instagram (ou Centre de comptes Meta). Le compte Instagram doit être professionnel ; sa connexion passe au fondateur avec noyau-browser ask. Si la marque n'a pas encore de compte Instagram, pose la question au fondateur avec noyau-playbook.mjs ask (le créer avec le playbook Instagram, ou passer) et passe l'étape s'il répond non.",
+        "en": "Link the brand's Instagram account to the Page: Page settings › Linked accounts › Instagram (or Meta Accounts Center). The Instagram account must be a professional one; its sign-in goes to the founder with noyau-browser ask. If the brand has no Instagram account yet, ask the founder with noyau-playbook.mjs ask (create it with the Instagram playbook, or skip) and skip the step if they say no.",
+        "es": "Vincula la cuenta de Instagram de la marca a la página: Configuración de la página › Cuentas vinculadas › Instagram (o Centro de cuentas de Meta). La cuenta de Instagram debe ser profesional; su inicio de sesión pasa al fundador con noyau-browser ask. Si la marca aún no tiene cuenta de Instagram, pregunta al fundador con noyau-playbook.mjs ask (crearla con el playbook de Instagram, u omitir) y omite el paso si dice que no.",
+        "de": "Verknüpfe das Instagram-Konto der Marke mit der Seite: Seiteneinstellungen › Verknüpfte Konten › Instagram (oder Meta-Kontenübersicht). Das Instagram-Konto muss ein professionelles Konto sein; die Anmeldung übernimmt der Gründer über noyau-browser ask. Hat die Marke noch kein Instagram-Konto, frage den Gründer mit noyau-playbook.mjs ask (mit dem Instagram-Playbook anlegen oder überspringen) und überspringe den Schritt, wenn er nein sagt."
+      }
+    },
+    {
+      "id": "report",
+      "stage": "profile",
+      "lane": "a",
+      "kind": "auto",
+      "needs": [
+        "profile",
+        "instagram"
       ],
       "title": {
         "fr": "Rendre compte avec l'URL de la page",
