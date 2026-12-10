@@ -31,14 +31,23 @@ export class Subscriptions {
     if (!AUTO_SWITCH_MODES.includes(mode)) throw new Error("Invalid switching mode.");
     await this.store.set("autoSwitch", { ...(this.store.get("autoSwitch") || {}), [profileId]: mode });
   }
+  // Engine and account order set in Settings, per profile; null = built-in order.
+  priority(profileId) { const order = (this.store.get("priority") || {})[profileId]; return Array.isArray(order) && order.length ? order : null; }
+  async setPriority(profileId, keys) {
+    if (keys !== null && (!Array.isArray(keys) || keys.length > 200 || !keys.every((key) => KEY.test(String(key))))) throw new Error("Unknown subscription.");
+    const priority = { ...(this.store.get("priority") || {}) };
+    if (keys?.length) priority[profileId] = [...new Set(keys.map(String))]; else delete priority[profileId];
+    await this.store.set("priority", priority);
+  }
 }
 
 const lowest = (quota) => Math.min(...quotaWindows(quota).map((window) => window.remainingPercent));
-// Another account of the same engine: enabled, connected, quota recently read and positive. Most supplied first.
-export function pickAccount(accounts, { currentId = null, now = Date.now() } = {}) {
+// Another account of the same engine: enabled, connected, quota recently read and positive.
+// First in the saved priority (rank(account) -> number), else most supplied first.
+export function pickAccount(accounts, { currentId = null, now = Date.now(), rank = null } = {}) {
   const current = currentId || "primary";
   return accounts.filter((account) => account && (account.id || "primary") !== current && account.enabled !== false && account.connected === true && quotaConfirmed(account.quota, now))
-    .sort((a, b) => lowest(b.quota) - lowest(a.quota) || String(a.id).localeCompare(String(b.id)))[0] || null;
+    .sort((a, b) => (rank ? rank(a) - rank(b) : 0) || lowest(b.quota) - lowest(a.quota) || String(a.id).localeCompare(String(b.id)))[0] || null;
 }
 
 const CONVERSATIONAL = ["claude", "codex", "antigravity"];
@@ -75,13 +84,13 @@ class LimitWatcher {
 }
 
 // Agent at its limit: same thread relaunched on another account of its engine with confirmed quota.
-// eligible(metadata) says whose agents may switch; accounts(metadata) lists that owner's candidates.
+// eligible(metadata) says whose agents may switch; accounts(metadata) lists that owner's candidates; rank(metadata) their priority.
 export class AccountAutoSwitch extends LimitWatcher {
-  constructor(options) { super({ label: "bascule de compte", engines: [], accountKey: "engineAccountId", eligible: () => true, ...options }); }
+  constructor(options) { super({ label: "bascule de compte", engines: [], accountKey: "engineAccountId", eligible: () => true, rank: () => null, ...options }); }
   async run() {
     for await (const { session, metadata } of this.limitedAgents(this.engines)) {
       if (!this.eligible(metadata) || this.mode(metadata.profileId || this.primaryProfileId) === "off") continue;
-      const target = pickAccount(await this.accounts(metadata, session), { currentId: metadata[this.accountKey], now: this.now() });
+      const target = pickAccount(await this.accounts(metadata, session), { currentId: metadata[this.accountKey], now: this.now(), rank: this.rank(metadata) });
       if (!target) { this.skip(session.id, "no other account with recently reported quota available"); continue; }
       this.attempted.set(session.id, this.now());
       try { await this.switchAccount({ id: session.id, metadata, target }); return 1; }

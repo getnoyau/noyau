@@ -133,3 +133,11 @@ test("refused switch on limit: reason kept for diagnosis", async () => {
   assert.equal(f.service.skipped.get("agent").reason, "blocked");
   assert.equal(logs.length, 1);
 });
+
+test("the Claude switch follows the profile's saved priority", async () => {
+  const { service, state } = fixture();
+  state.accounts.push({ id: "third", connected: true, identity: "identity-c", quota: quota(40, 30) });
+  service.rank = (profileId) => profileId === "owner" ? (account) => account.id === "third" ? 0 : 1 : null;
+  assert.equal(await service.tick(), 1);
+  assert.deepEqual(state.calls, ["third"]);
+});

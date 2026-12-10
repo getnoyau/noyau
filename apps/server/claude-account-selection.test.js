@@ -28,3 +28,9 @@ test("fallback requires a distinct identity, live quota and an enabled account",
   assert.equal(selectClaudeFallback([current, duplicate, zero, disabled], { currentId: "current", now }), null);
   assert.equal(selectClaudeFallback([current, duplicate, zero, disabled, healthy], { currentId: "current", now })?.id, "healthy");
 });
+
+test("a saved priority picks before the weekly quota", () => {
+  const rank = (item) => item.id === "other" ? 0 : 1;
+  assert.equal(selectClaudeAccount([account("current", 99), account("other", 30), account("best", 80)], { currentId: "current", now, rank }).id, "other");
+  assert.equal(selectClaudeAccount([account("current", 99), account("other", 0), account("best", 80)], { currentId: "current", now, rank }).id, "best");
+});

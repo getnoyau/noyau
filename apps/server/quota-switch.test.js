@@ -131,3 +131,27 @@ test("Engine: a limit that clears resets the grace period", async () => {
   clock += 2 * 60_000; limited = ["s1"]; await watcher.tick();
   assert.deepEqual(calls, []);
 });
+
+test("saved priority: stored per profile, reset with null, ranks the next account", async () => {
+  const subscriptions = new Subscriptions({ store: memoryStore() });
+  assert.equal(subscriptions.priority("p1"), null);
+  await subscriptions.setPriority("p1", ["codex:codex-b", "claude:claude-a", "codex:codex-b"]);
+  assert.deepEqual(subscriptions.priority("p1"), ["codex:codex-b", "claude:claude-a"]);
+  assert.equal(subscriptions.priority("p2"), null);
+  await assert.rejects(subscriptions.setPriority("p1", ["../etc"]));
+  await assert.rejects(subscriptions.setPriority("p1", "codex:primary"));
+  await subscriptions.setPriority("p1", null);
+  assert.equal(subscriptions.priority("p1"), null);
+  const accounts = [{ id: "low", connected: true, quota: quota(20) }, { id: "high", connected: true, quota: quota(90) }];
+  assert.equal(pickAccount(accounts, { now }).id, "high");
+  assert.equal(pickAccount(accounts, { now, rank: (account) => account.id === "low" ? 0 : 1 }).id, "low");
+});
+
+test("Codex: the switch follows the profile's saved priority", async () => {
+  const { watcher, calls } = harness(CodexAutoSwitch, {
+    accounts: [{ id: "codex-b", connected: true, quota: quota(90) }, { id: "codex-c", connected: true, quota: quota(30) }],
+    options: { rank: () => (account) => account.id === "codex-c" ? 0 : 1 },
+  });
+  await watcher.tick();
+  assert.deepEqual(calls, [["account", "s1", "codex-c"]]);
+});

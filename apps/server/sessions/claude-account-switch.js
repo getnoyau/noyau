@@ -5,7 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { paneAgentState } from "../agent-status.js";
 import { ClaudeAccountHandover } from "../claude-account-handover.js";
+import { subscriptionKey } from "../../../packages/shared/quota-fallback.js";
 import { ClaudeAutoSwitch } from "../claude-auto-switch.js";
+import { priorityRank } from "../engine-priority.js";
 import { logEvent, swallow } from "../observability.js";
 import { parsePanePrompt } from "../pane-prompt.js";
 import platform from "../platform/index.js";
@@ -237,6 +239,7 @@ export function createClaudeAccountSwitchService({
     handover: inPlaceClaudeSwitch,
     enabled: (profileId = primaryProfileId) => subscriptions.mode(profileId) !== "off",
     canUse: canUseSubscription,
+    rank: (profileId) => { const rank = priorityRank(subscriptions.priority(profileId)); return rank ? (account) => rank(subscriptionKey("claude", account.id === "primary" ? null : account.id)) : null; },
   });
 
   let reconcileInterval = null;

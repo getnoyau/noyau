@@ -152,3 +152,70 @@ test("quota service probe: a limit screen marks its account exhausted, and a ses
   codexReading = { source: "session", updatedAt: new Date().toISOString(), windows: [{ remainingPercent: 100 }, { remainingPercent: 0, resetsAt: resets }] };
   assert.deepEqual(await service.engineQuota("codex"), { exhausted: true });
 });
+
+test("saved priority: rows of engine and account, in order, skipping the exhausted and the failing", async () => {
+  const states = { "claude:b": { exhausted: true }, "codex:primary": { exhausted: false }, "claude:a": { exhausted: false, accountId: "a" } };
+  const probe = (engine, account) => (account ? states[`${engine}:${account}`] : { exhausted: false }) || { exhausted: false };
+  const order = [{ engine: "claude", account: "b" }, { engine: "claude", account: "a" }, { engine: "codex", account: "primary" }];
+  assert.deepEqual(await chooseEngine({ order, probe }), { engine: "claude", accountId: "a" });
+  states["claude:a"] = { exhausted: true };
+  assert.deepEqual(await chooseEngine({ order, probe }), { engine: "codex" });
+  assert.deepEqual(await chooseEngine({ order, probe, skip: { codex: "codex: not found" } }), { engine: "claude", allExhausted: true });
+  assert.deepEqual(await chooseEngine({ order: [...order, "antigravity"], probe, skip: { codex: "codex: not found" } }),
+    { engine: "antigravity", fallback: { from: "codex", to: "antigravity", reason: "engine failed to start: codex: not found" } });
+  assert.deepEqual(await chooseEngine({ order, probe, allowed: (engine) => engine !== "codex" }), { engine: "claude", allExhausted: true });
+  // A named engine still wins; strict never looks at the order.
+  assert.deepEqual(await chooseEngine({ requested: "codex", order, probe }), { engine: "codex" });
+});
+
+test("create: follows the saved priority and probes each row's account", async () => {
+  const calls = [], probes = [];
+  const tmux = { async create(options) { calls.push(options); return { id: `noyau-${options.assistant}-1`, name: options.name, assistant: options.assistant, projectId: null, cwd: options.cwd, yolo: true, agentState: "working" }; } };
+  const engineQuota = {
+    allowed: () => true,
+    priority: (profileId) => profileId === "owner" ? [{ engine: "claude", account: "late" }, { engine: "codex", account: "primary" }] : null,
+    probe: (engine, context) => { probes.push([engine, context.account || null]); return engine === "claude" ? { exhausted: false, accountId: context.account } : { exhausted: false }; },
+  };
+  const service = new AgentCommunicationService({ tmux, engineQuota });
+  await service.create({ name: "A", cwd: process.cwd(), pickByQuota: true, profileId: "owner" });
+  assert.equal(calls[0].assistant, "claude");
+  assert.equal(calls[0].claudeAccountId, "late");
+  assert.deepEqual(probes, [["claude", "late"]]);
+  await service.create({ name: "B", cwd: process.cwd(), pickByQuota: true, profileId: "other" });
+  assert.equal(calls[1].assistant, "codex");
+});
+
+test("quota service: one row's account, the saved order inside an engine, and the next engine on quota", async () => {
+  const { createQuotaSwitchService } = await import("./quotas/quota-switch-service.js");
+  const now = new Date().toISOString();
+  const resets = new Date(Date.now() + 3_600_000).toISOString();
+  const live = (left) => ({ source: "usage-live", updatedAt: now, fiveHour: { remainingPercent: left, ...(left ? {} : { resetsAt: resets }) }, sevenDay: { remainingPercent: 50 } });
+  let order = null;
+  const claude = [{ id: "primary", connected: true, quota: live(90) }, { id: "a", connected: true, identity: "a", quota: live(80) }, { id: "b", connected: true, identity: "b", quota: live(20) }];
+  const service = createQuotaSwitchService({
+    adminDisabledEngines: () => [],
+    canUseSubscription: () => true,
+    claudeAccountQuotas: { snapshot: () => claude },
+    codexAccountRoutes: { snapshot: async () => [] },
+    engineAccountRoutes: {},
+    installedAssistants: {},
+    providerState: { get: (key) => key === "codex" ? { source: "live", updatedAt: now, windows: [{ remainingPercent: 70 }] } : null },
+    subscriptions: { enabled: () => true, disabledKeys: () => [], mode: () => "engine", priority: () => order },
+    primaryProfileId: "owner",
+  });
+  assert.deepEqual(await service.engineQuota("claude", { account: "b" }), { exhausted: false, accountId: "b" });
+  assert.deepEqual(await service.engineQuota("claude", { account: "gone" }), { exhausted: true });
+  assert.deepEqual(await service.engineQuota("claude"), { exhausted: false });
+  order = ["claude:b", "claude:primary", "claude:a"];
+  assert.deepEqual(await service.engineQuota("claude"), { exhausted: false, accountId: "b" });
+  claude[2].quota = live(0);
+  assert.deepEqual(await service.engineQuota("claude"), { exhausted: false });
+  // Switching an Antigravity agent: built-in order takes Codex; a saved order puts the Claude account first.
+  const session = { id: "s", assistant: "antigravity" };
+  order = null;
+  assert.deepEqual(await service.quotaEngineTarget(session, {}), { target: "codex" });
+  order = ["claude:a", "codex:primary"];
+  assert.deepEqual(await service.quotaEngineTarget(session, {}), { target: "claude", claudeAccountId: "a" });
+  order = ["codex:primary", "claude:a"];
+  assert.deepEqual(await service.quotaEngineTarget(session, {}), { target: "codex" });
+});

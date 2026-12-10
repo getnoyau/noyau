@@ -3,6 +3,7 @@ import { quotaConfirmed, quotaExhausted, quotaFallbacks, quotaWindows, subscript
 import { assertEngineAllowed } from "../agent-restrictions.js";
 import { paneAgentState } from "../agent-status.js";
 import { selectClaudeAccount, selectClaudeFallback } from "../claude-account-selection.js";
+import { creationOrder, orderItems, priorityRank, quotaLeft } from "../engine-priority.js";
 import { accountEngines, effectivePlan, manualPlan as manualPlanBadge, planChoices } from "../engine-accounts.js";
 import { HOURLY, logEvent, swallow } from "../observability.js";
 import { agentNotificationTitle } from "../prompt-watcher.js";
@@ -54,6 +55,12 @@ export function createQuotaSwitchService({
   };
 
   const ownerOf = (metadata) => metadata?.profileId || primaryProfileId;
+  // Saved priority of a profile, as key -> rank and account -> rank for one engine; null keeps the built-in order.
+  const keyRank = (profileId) => priorityRank(subscriptions.priority?.(profileId));
+  const accountRank = (profileId, engine) => {
+    const rank = keyRank(profileId);
+    return rank ? (account) => rank(subscriptionKey(engine, account.id && account.id !== "primary" ? account.id : null)) : null;
+  };
 
   // The machine's Codex sign-in and the settings accounts the agent's owner may run on.
   async function codexAccountCandidates(metadata = null) {
@@ -69,7 +76,7 @@ export function createQuotaSwitchService({
     const eligible = claudeAccountQuotas
       .snapshot()
       .filter((account) => account.id !== "primary" && canUseSubscription(profileId, `claude:${account.id}`) && !account.router && account.enabled !== false && claudeQuotaTrusted(account));
-    return selectClaudeAccount(eligible, { currentId: null });
+    return selectClaudeAccount(eligible, { currentId: null, rank: accountRank(profileId, "claude") });
   }
 
   const engineAllowedFor = (metadata, id) => (
@@ -84,25 +91,36 @@ export function createQuotaSwitchService({
       adminDisabled: adminDisabledEngines(),
       disabledSubscriptions: subscriptions.disabledKeys(),
     };
-    const [target] = quotaFallbacks({
+    const fallbacks = quotaFallbacks({
       assistant: session.assistant,
       assistants,
       restrictions: metadata.restrictions,
       quotas: { codex: liveCodexQuota(), antigravity: providerState.get("antigravity") },
     });
-    if (target) return { target };
+    const rank = keyRank(ownerOf(metadata));
+    if (fallbacks[0] && !rank) return { target: fallbacks[0] };
     // Falling back to Claude: an enabled settings account with a live quota that the owner may use.
-    if (session.assistant !== "claude" && engineAllowedFor(metadata, "claude")) {
-      const account = claudeEngineAccount(ownerOf(metadata));
-      if (account) return { target: "claude", claudeAccountId: account.id };
-    }
-    return null;
+    const account = session.assistant !== "claude" && engineAllowedFor(metadata, "claude") ? claudeEngineAccount(ownerOf(metadata)) : null;
+    if (!rank) return account ? { target: "claude", claudeAccountId: account.id } : null;
+    // Saved priority: the first of every funded option, whatever its engine.
+    const options = [
+      ...fallbacks.map((engine) => ({ target: engine, key: subscriptionKey(engine) })),
+      ...(account ? [{ target: "claude", claudeAccountId: account.id, key: subscriptionKey("claude", account.id) }] : []),
+    ];
+    const [best] = options.sort((a, b) => rank(a.key) - rank(b.key));
+    if (!best) return null;
+    const { key: _key, ...choice } = best;
+    return choice;
   }
 
-  // New agent: an account of `engine` with quota for this owner, primary first. Unknown quota counts as available.
-  function firstFunded(accounts, limited = new Set()) {
+  // New agent: an account of `engine` with quota for this owner, primary first (or the saved priority). Unknown quota counts as available.
+  function firstFunded(accounts, limited = new Set(), rank = null) {
     const open = accounts.filter((account) => !limited.has(account.id) && !quotaExhausted(account.quota));
     if (!accounts.length) return { exhausted: false };
+    if (rank) {
+      const [first] = [...open].sort((a, b) => rank(a) - rank(b));
+      return !first ? { exhausted: true } : first.id === "primary" ? { exhausted: false } : { exhausted: false, accountId: first.id };
+    }
     const primary = open.find((account) => account.id === "primary");
     if (primary) return { exhausted: false };
     const confirmed = open.filter((account) => quotaConfirmed(account.quota)).sort((a, b) => Math.min(...quotaWindowsLeft(b)) - Math.min(...quotaWindowsLeft(a)));
@@ -121,22 +139,29 @@ export function createQuotaSwitchService({
     return new Set(hits.filter(Boolean));
   }
 
-  async function engineQuota(engine, { profileId = primaryProfileId } = {}) {
+  // account: one subscription only ("primary" or an id), as a row of the saved priority; it is exhausted when unusable.
+  async function engineQuota(engine, { profileId = primaryProfileId, account: only = null } = {}) {
     const limited = await limitedAccounts(engine);
+    const rank = accountRank(profileId || primaryProfileId, engine);
+    const funded = (accounts) => {
+      if (!only) return firstFunded(accounts, limited, rank);
+      const one = accounts.filter((account) => account.id === only);
+      return one.length ? firstFunded(one, limited) : { exhausted: true };
+    };
     const usable = (account) => account.enabled !== false && subscriptions.enabled(engine, account.id === "primary" ? null : account.id);
     if (engine === "claude") {
       // Session-derived Claude readings mix accounts: only live ones may mark an account as exhausted.
       const accounts = claudeAccountQuotas.snapshot()
         .filter((account) => canUseSubscription(profileId, `claude:${account.id}`) && !account.router && usable(account) && (account.id === "primary" || account.connected !== false))
         .map((account) => ({ ...account, quota: claudeQuotaTrusted(account) ? account.quota : null }));
-      return firstFunded(accounts, limited);
+      return funded(accounts);
     }
     if (engine === "codex") {
       // The sessions view rewrites the machine reading as source "session": still good enough to see 0 %.
       const accounts = (await codexAccountCandidates({ profileId }))
         .filter((account) => usable(account) && (account.id === "primary" || account.connected))
         .map((account) => account.id === "primary" && !account.quota ? { ...account, quota: providerState.get("codex") || null } : account);
-      return firstFunded(accounts, limited);
+      return funded(accounts);
     }
     if (engine === "antigravity") {
       if (!canUseSubscription(profileId, "antigravity") || !subscriptions.enabled("antigravity")) return { exhausted: false };
@@ -239,6 +264,7 @@ export function createQuotaSwitchService({
   const codexAutoSwitch = new CodexAutoSwitch({
     ...quotaSwitchCommon,
     accounts: (metadata) => codexAccountCandidates(metadata),
+    rank: (metadata) => accountRank(ownerOf(metadata), "codex"),
     switchAccount: async ({ id, metadata, target }) => {
       const previous = metadata.codexAccountId || null;
       const next = target.id === "primary" ? null : target.id;
@@ -261,6 +287,7 @@ export function createQuotaSwitchService({
     engines: accountEngines(),
     accountKey: "engineAccountId",
     accounts: (metadata) => engineAccountCandidates(metadata),
+    rank: (metadata) => accountRank(ownerOf(metadata), metadata.assistant),
     switchAccount: async ({ id, metadata, target }) => {
       const previous = metadata.engineAccountId || null;
       const next = target.id === "primary" ? null : target.id;
@@ -368,6 +395,18 @@ export function createQuotaSwitchService({
     };
   }
 
+  // Lowest quota left per subscription key, for the priority list's ring.
+  function quotaLeftByKey(profileId) {
+    const left = new Map();
+    for (const account of claudeAccountQuotas.view()) left.set(subscriptionKey("claude", account.id === "primary" ? null : account.id), quotaLeft(refreshExpiredQuota(account.quota)));
+    left.set(subscriptionKey("codex"), quotaLeft(codexQuotaView(providerState.get("codex"))));
+    for (const account of codexAccountRoutes.knownQuotas?.() || []) left.set(subscriptionKey("codex", account.id), quotaLeft(account));
+    left.set(subscriptionKey("antigravity"), quotaLeft(refreshExpiredQuota(providerState.get("antigravity"))));
+    for (const account of engineAccountRoutes.knownQuotas?.(profileId) || []) left.set(subscriptionKey(account.engine, account.id), quotaLeft(account));
+    return left;
+  }
+
+  // In the profile's saved priority (or the built-in order), each with its quota left.
   function subscriptionItems(profileId = primaryProfileId) {
     const items = [];
     const disabledEngines = adminDisabledEngines();
@@ -448,8 +487,15 @@ export function createQuotaSwitchService({
         manual: account.manualPlan,
       });
     }
-    return items.map(withManualPlan);
+    const left = quotaLeftByKey(profileId);
+    return orderItems(items.map((item) => ({ ...withManualPlan(item), left: left.get(item.key) ?? null })), subscriptions.priority?.(profileId));
   }
+
+  // Engine and account rows a new agent tries in turn, or null for the built-in order.
+  const creationRows = (profileId = primaryProfileId) => {
+    const order = subscriptions.priority?.(profileId);
+    return order ? creationOrder(subscriptionItems(profileId), order) : null;
+  };
 
   function start() {
     codexAutoSwitch.start();
@@ -459,8 +505,10 @@ export function createQuotaSwitchService({
 
   return {
     codexQuotaView,
+    creationRows,
     engineQuota,
     hostQuotas,
+    quotaEngineTarget,
     reviewerEngines,
     noteQuotaSwitch,
     start,

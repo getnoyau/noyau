@@ -20,8 +20,8 @@ export function claudeQuotaExhausted(quota, now = Date.now()) {
 // Fail closed: only a recently finished Claude turn, known distinct identities,
 // fresh real quota (or the engine's own limit screen) and no pending input.
 export class ClaudeAutoSwitch {
-  constructor({ registry, listSessions, metadata, primaryProfileId, hasClients, hasPending, blocker, withLock, handover, paneLimited = async () => false, enabled = () => true, canUse = (profileId) => profileId === primaryProfileId, now = () => Date.now(), interval = 60_000 }) {
-    Object.assign(this, { registry, listSessions, metadata, primaryProfileId, hasClients, hasPending, blocker, withLock, handover, paneLimited, enabled, canUse, now, interval });
+  constructor({ registry, listSessions, metadata, primaryProfileId, hasClients, hasPending, blocker, withLock, handover, paneLimited = async () => false, enabled = () => true, canUse = (profileId) => profileId === primaryProfileId, rank = () => null, now = () => Date.now(), interval = 60_000 }) {
+    Object.assign(this, { registry, listSessions, metadata, primaryProfileId, hasClients, hasPending, blocker, withLock, handover, paneLimited, enabled, canUse, rank, now, interval });
     this.timer = null; this.running = null; this.attempted = new Map(); this.refreshedAt = 0; this.skipped = new Map();
   }
   // Last refusal reason per blocked agent: without it, a missed switch stayed invisible.
@@ -66,7 +66,7 @@ export class ClaudeAutoSwitch {
       const candidates = () => {
         const current = accounts.find((account) => account.id === currentId);
         const alternatives = current?.identity ? accounts.filter((account) => account.id !== "primary" && account.enabled !== false && this.canUse(profileId, `claude:${account.id}`) && account.identity && account.identity !== current.identity && trustedQuota(account.quota)) : [];
-        return { current, target: selectClaudeAccount(alternatives, { currentId, now: this.now() }) };
+        return { current, target: selectClaudeAccount(alternatives, { currentId, now: this.now(), rank: this.rank(profileId) }) };
       };
       let { current, target } = candidates();
       if (limited && (!target || !current?.identity) && await this.freshen()) { accounts = this.registry.snapshot(); ({ current, target } = candidates()); }

@@ -423,7 +423,8 @@ export class AgentCommunicationService {
         try { if (owner && this.access?.assertLimits) this.access.assertLimits(owner, engine); } catch { return false; }
         return true;
       };
-      const choice = await chooseEngine({ requested: requestedEngine, strict: engineStrict === true, allowed, skip, probe: (engine) => this.engineQuota.probe(engine, { profileId: owner }) });
+      const order = this.engineQuota.priority?.(owner) || undefined;
+      const choice = await chooseEngine({ requested: requestedEngine, strict: engineStrict === true, allowed, skip, order, probe: (engine, account) => this.engineQuota.probe(engine, { profileId: owner, ...(account ? { account } : {}) }) });
       if (choice.engine !== targetAssistant) model = null; // a model id of one engine means nothing to another
       targetAssistant = choice.engine;
       claudeAccountId = choice.accountId && targetAssistant === "claude" ? choice.accountId : null;

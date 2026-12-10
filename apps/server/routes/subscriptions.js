@@ -3,13 +3,22 @@ import express from "express";
 import { validManualPlan } from "../engine-accounts.js";
 import { AUTO_SWITCH_MODES } from "../quota-switch.js";
 
-// /api/subscriptions and /api/auto-switch : which subscriptions automatic switching may use, their plan badge, and its mode.
+// /api/subscriptions and /api/auto-switch : which subscriptions automatic switching may use, in which order, their plan badge, and its mode.
 export function subscriptionRoutes({ subscriptions, subscriptionItems, primaryProfileId, claudeAccounts, engineAccounts }) {
   const router = express.Router();
   router.get("/api/subscriptions", (request, response) => {
     const primary = request.profile?.id === primaryProfileId;
     const items = subscriptionItems(request.profile.id);
-    response.set("Cache-Control", "no-store").json({ autoSwitch: subscriptions.mode(request.profile.id), modes: AUTO_SWITCH_MODES, accountsAvailable: primary || items.length > 0, items });
+    response.set("Cache-Control", "no-store").json({ autoSwitch: subscriptions.mode(request.profile.id), modes: AUTO_SWITCH_MODES, accountsAvailable: primary || items.length > 0, customOrder: Boolean(subscriptions.priority(request.profile.id)), items });
+  });
+  // keys: the profile's subscriptions, first used first; null goes back to the built-in order.
+  router.put("/api/subscriptions/order", async (request, response) => {
+    const keys = request.body?.keys;
+    if (keys !== null && !Array.isArray(keys)) return response.status(400).json({ error: "Expected keys: a list of subscriptions, or null." });
+    const known = new Set(subscriptionItems(request.profile.id).map((item) => item.key));
+    if (keys && keys.some((key) => !known.has(key))) return response.status(400).json({ error: "Unknown subscription." });
+    await subscriptions.setPriority(request.profile.id, keys);
+    response.json({ ok: true, customOrder: Boolean(subscriptions.priority(request.profile.id)), items: subscriptionItems(request.profile.id) });
   });
   router.put("/api/subscriptions/:key", async (request, response) => {
     const item = subscriptionItems(request.profile.id).find((entry) => entry.key === request.params.key);
