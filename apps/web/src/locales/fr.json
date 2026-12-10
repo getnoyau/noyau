@@ -5370,6 +5370,7 @@
   "playbooks.actions2": "{0} actions",
   "playbooks.actions3": "{0} actions de ta part",
   "playbooks.after": "Après : {0}",
+  "playbooks.otherProjectsRuns": "Dans tes autres projets",
   "playbooks.agentStopped": "L'agent est à l'arrêt",
   "playbooks.agentHandles": "L'agent s'en charge",
   "playbooks.agentThen": "Agent, puis toi",

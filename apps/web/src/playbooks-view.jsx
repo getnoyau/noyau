@@ -677,10 +677,10 @@ function FounderTodo({ items, onOpen }) {
   </section>;
 }
 
-function RunCard({ run, onOpen }) {
-  const stage = run.stages.find((item) => item.id === run.currentStage);
+function RunCard({ run, onOpen, project = null }) {
+  const stage = list(run.stages).find((item) => item.id === run.currentStage);
   return <button type="button" className="pb-runcard" onClick={onOpen}>
-    <span className="pb-runcard-top"><strong>{pick(run.playbook.title)}</strong><span className="pb-muted">{run.status === "paused" ? tr("common.paused") : run.status === "done" ? tr("common.done") : stage ? pick(stage.title) : ""}</span></span>
+    <span className="pb-runcard-top"><strong>{pick(run.playbook.title)}{project ? <small className="pb-muted"> · {project.name}</small> : null}</strong><span className="pb-muted">{run.status === "paused" ? tr("common.paused") : run.status === "done" ? tr("common.done") : stage ? pick(stage.title) : ""}</span></span>
     <span className="pb-stagebar-track"><span style={{ width: `${run.progress.percent}%` }} /></span>
     <span className="pb-muted">{run.progress.percent}% · {run.founder.left ? trCount(run.founder.left, "playbooks.action3", "playbooks.actions3") : tr("playbooks.nothingDo")}</span>
   </button>;
@@ -699,6 +699,8 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   }, []);
   const [catalog, setCatalog] = useState(cache.catalog);
   const [runs, setRuns] = useState(() => cache.runs.get(projectId) || null);
+  // Runs of the other projects, so a run never hides behind the project picker.
+  const [otherRuns, setOtherRuns] = useState([]);
   const [todo, setTodo] = useState(() => cache.todo.get(projectId) || []);
   const [category, setCategory] = useState("all");
   const [screen, setScreen] = useState(() => { const resume = cache.resume; cache.resume = null; if (focus) seenFocus.add(focus); return resume || focusScreen(focus) || { name: "catalog" }; });
@@ -720,14 +722,16 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   useEffect(() => {
     if (chosen.current || !projectIds) return undefined;
     let live = true;
-    Promise.all(projectIds.split(",").map((id) => api(`/api/projects/${encodeURIComponent(id)}/playbooks`).then((reply) => ({ id, runs: list(reply.runs).filter((run) => run.status === "active" || run.status === "paused") }), () => ({ id, runs: [] }))))
+    Promise.all(projectIds.split(",").map((id) => api(`/api/projects/${encodeURIComponent(id)}/playbooks`).then((reply) => ({ id, all: list(reply.runs).filter((run) => run.status !== "removed"), runs: list(reply.runs).filter((run) => run.status === "active" || run.status === "paused") }), () => ({ id, all: [], runs: [] }))))
       .then((replies) => {
-        if (!live || chosen.current) return;
+        if (!live) return;
+        setOtherRuns(replies.flatMap((reply) => reply.all.filter((run) => run.playbook && run.progress && run.founder).map((run) => ({ ...run, projectId: reply.id }))));
+        if (chosen.current) return;
         const busiest = replies.filter((reply) => reply.runs.length).sort((a, b) => Math.max(...b.runs.map((run) => run.updatedAt || 0)) - Math.max(...a.runs.map((run) => run.updatedAt || 0)))[0];
         if (busiest) setProjectIdState(busiest.id);
       });
     return () => { live = false; };
-  }, [api, projectIds]);
+  }, [api, projectIds, screen.name]);
   useEffect(() => { api("/api/playbooks").then((reply) => { cache.catalog = reply.playbooks || []; setCatalog(cache.catalog); }).catch((failure) => setError(failure.message)); }, [api]);
   // Only the detail page needs installed skills; a profile without access simply shows no state.
   useEffect(() => {
@@ -782,10 +786,14 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
       </div>}
     </header>
     {error && <p className="pb-error" role="alert">{error}</p>}
-    {(list(runs).length > 0 || todo.length > 0) && <div className="pb-home-top">
+    {(list(runs).length > 0 || todo.length > 0 || otherRuns.some((run) => run.projectId !== projectId)) && <div className="pb-home-top">
       {list(runs).length > 0 && <section className="pb-running" aria-label={tr("playbooks.runningProject")}>
         <h3>{tr("playbooks.runningProject")}</h3>
         <div className="pb-runcards">{runs.map((run) => <RunCard key={run.id} run={run} onOpen={() => setScreen({ name: "run", runId: run.id, initial: run })} />)}</div>
+      </section>}
+      {otherRuns.some((run) => run.projectId !== projectId) && <section className="pb-running" aria-label={tr("playbooks.otherProjectsRuns")} data-testid="playbook-other-runs">
+        <h3>{tr("playbooks.otherProjectsRuns")}</h3>
+        <div className="pb-runcards">{otherRuns.filter((run) => run.projectId !== projectId).map((run) => <RunCard key={run.id} run={run} project={projects.find((item) => item.id === run.projectId)} onOpen={() => { setProjectId(run.projectId); setScreen({ name: "run", runId: run.id, initial: run }); }} />)}</div>
       </section>}
       <FounderTodo items={todo} onOpen={(item) => (item.kind === "review" ? setScreen({ name: "reviews", focus: item.id }) : openRun(item.runId, list(runs).find((run) => run.id === item.runId), item.id))} />
     </div>}
