@@ -2084,7 +2084,7 @@ app.use("/api", playbookRoutes({
     const activity = step ? { action: step.action, actor: step.actor, url: step.target || step.url || "", name: step.name || "", key: step.key || "", atMs: step.atMs } : null;
     // takenOver: the founder took the browser without an ask, so the agent waits for the hand-back.
     const takenOver = Boolean(state && state.controller === "user" && !state.handover && !state.ask);
-    return { name: entry.name || "", open: Boolean(live), inChrome: Boolean(lent), takenOver, status, page: state ? { url: state.url || "", title: state.title || "" } : null, activity, ask: browserAskOf(sessionId) };
+    return { name: entry.name || "", open: Boolean(live), inChrome: Boolean(lent), takenOver, status, approval: state?.approval || null, page: state ? { url: state.url || "", title: state.title || "" } : null, activity, ask: browserAskOf(sessionId) };
   },
   projectRoot: (projectId) => projects.get(projectId)?.rootPath || null,
   listImages: (roots, options) => projectLogos.list(roots, options),

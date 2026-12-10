@@ -177,7 +177,7 @@ test("the run lists its agents' browsers and pins an ask to the step being done"
     env.browsers.set("s1", { name: "Builder", open: true, ask: { id: "ask-1", reason: "Solve the captcha", atMs: 3 } });
     const reply = await env.call("GET", `/api/projects/p1/playbooks/${runId}/browser`);
     assert.equal(reply.status, 200);
-    assert.deepEqual(reply.body.agents, [{ sessionId: "s1", role: "builder", title: null, name: "Builder", status: null, open: true, inChrome: false, takenOver: false, pausedStepId: null, page: null, activity: null, ask: { id: "ask-1", reason: "Solve the captcha", atMs: 3, stepId: "build" } }]);
+    assert.deepEqual(reply.body.agents, [{ sessionId: "s1", role: "builder", title: null, name: "Builder", status: null, open: true, inChrome: false, takenOver: false, approval: null, pausedStepId: null, page: null, activity: null, ask: { id: "ask-1", reason: "Solve the captcha", atMs: 3, stepId: "build" } }]);
     // The founder took the Chrome tab: the step being done shows as paused.
     env.browsers.set("s1", { name: "Builder", open: true, inChrome: true, takenOver: true, page: { url: "https://x.com/i/flow/signup", title: "X" } });
     const taken = (await env.call("GET", `/api/projects/p1/playbooks/${runId}/browser`)).body.agents[0];

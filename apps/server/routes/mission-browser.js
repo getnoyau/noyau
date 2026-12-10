@@ -193,6 +193,14 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     return { focused: true };
   }));
 
+  // The founder allows the site the agent waits for in their Chrome, from Noyau: they may be far from that Chrome.
+  router.post("/api/sessions/:id/browser/allow", handle(({ request, actor, sessionId }) => {
+    userOnly(actor, "Only the user allows a site.");
+    const lent = lentOf(sessionId);
+    if (!lent) throw httpError("This agent's browser is not in your Chrome.", 409);
+    return lent.allowSite(request.body?.site);
+  }));
+
   router.delete("/api/sessions/:id/browser", handle(async ({ sessionId }) => {
     // Closing hands a lent tab back to the user; the tab itself stays open in their browser.
     if (lentOf(sessionId)) return { closed: lentTabs.stop(sessionId, "agent"), lent: true };

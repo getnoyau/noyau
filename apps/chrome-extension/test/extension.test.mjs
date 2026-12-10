@@ -10,6 +10,7 @@ import { browserLabel, originPattern, parseConnection, serverOrigin } from "../s
 import { Handover } from "../src/handover.js";
 import { Lending, siteOf, sitePattern } from "../src/lend.js";
 import { keyEvents } from "../src/remote.js";
+import { isNewer, reloadIfOutdated } from "../src/update.js";
 import { agentState, defaultAgentName, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
 import { Vault, newKey, seal, unseal } from "../src/vault.js";
 
@@ -143,7 +144,9 @@ test("manifest: narrow permissions, no remote code, every referenced file exists
   const manifest = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
   assert.equal(manifest.manifest_version, 3);
   assert.deepEqual(manifest.permissions.sort(), ["activeTab", "alarms", "contextMenus", "debugger", "scripting", "sidePanel", "storage"]);
-  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*", "http://localhost/*"]);
+  // Every site through the manifest, so the user can allow one from Noyau when away; the agent acts only on allowed ones.
+  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*", "http://localhost/*", "https://*/*", "http://*/*"]);
+  assert.equal(manifest.optional_host_permissions, undefined);
   assert.equal(manifest.content_scripts, undefined);
   assert.equal(manifest.externally_connectable, undefined);
   assert.match(manifest.content_security_policy.extension_pages, /script-src 'self';/);
@@ -431,11 +434,16 @@ test("agent tab: the background opens the page an agent asked for, waits for the
   await until(() => stored.agentTabs?.s1?.approval === "https://x.com");
   assert.equal(stored.agentTabs.s1.tabId, 7, "a restarted worker finds it again");
 
-  // The user allows x.com in the panel: the agent's retry, a vault fill in a password field and an upload go through.
+  assert.equal(client.results[0].site, "https://x.com");
+  // Chrome grants every site through the manifest; the agent still waits for the user's Allow of this one.
   chromeApi.granted.add("https://x.com/*");
+  // The user, away from this Chrome, allows x.com from Noyau: another site is not allowed by that.
+  actions.push({ id: "al0", type: "allow", site: "https://evil.example" }, { id: "al1", type: "allow", site: "https://x.com" });
+  await until(() => client.results.length === 3);
+  assert.deepEqual(client.results.slice(1).map((result) => result.ok), [false, true]);
   actions.push({ id: "a2", type: "read" }, { id: "a3", type: "fill", selector: "input[name=password]", text: "s3cret" }, { id: "a4", type: "upload", selector: "input[type=file]", name: "avatar.png", mime: "image/png", data: "iVBORw==" });
-  await until(() => client.results.length === 4);
-  assert.deepEqual(client.results.slice(1).map((result) => result.ok), [true, true, true]);
+  await until(() => client.results.length === 6);
+  assert.deepEqual(client.results.slice(3).map((result) => result.ok), [true, true, true]);
   assert.equal(lending.approval, null);
   assert.ok(chromeApi.calls.some(([name, action]) => name === "operateInTab" && action.type === "fill"));
 
@@ -443,4 +451,26 @@ test("agent tab: the background opens the page an agent asked for, waits for the
   assert.equal(client.stopped, 0, "ended by Noyau: nothing to tell it");
   assert.deepEqual(stored.agentTabs, {});
   assert.ok(!chromeApi.granted.has("https://x.com/*"), "site access given back");
+});
+
+test("self-update: an unpacked extension behind this Noyau's version reloads once, never while a tab is driven", async () => {
+  assert.deepEqual([isNewer("0.3.0", "0.2.1"), isNewer("0.10.0", "0.9.9"), isNewer("0.2.1", "0.2.1"), isNewer("", "0.2.1")], [true, true, false, false]);
+  const make = (installType, version = "0.3.0") => {
+    const stored = {};
+    const chromeApi = {
+      reloads: 0,
+      management: { getSelf: async () => ({ installType }) },
+      runtime: { getManifest: () => ({ version: "0.2.1" }), reload() { chromeApi.reloads += 1; } },
+      storage: { local: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } },
+    };
+    return { chromeApi, client: { extensionVersion: async () => ({ version }) } };
+  };
+  const store = make("normal");
+  assert.equal(await reloadIfOutdated(store), false, "the Web Store updates its own copies");
+  const unpacked = make("development");
+  assert.equal(await reloadIfOutdated({ ...unpacked, busy: true }), false);
+  assert.equal(await reloadIfOutdated(unpacked), true);
+  assert.equal(await reloadIfOutdated(unpacked), false, "files still behind after a reload: no loop");
+  assert.equal(unpacked.chromeApi.reloads, 1);
+  assert.equal(await reloadIfOutdated(make("development", "0.2.1")), false);
 });

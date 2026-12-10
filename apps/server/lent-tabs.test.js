@@ -481,3 +481,33 @@ test("routes: the founder takes the Chrome tab at any moment; the agent is refus
   await call("POST", "/api/sessions/s1/browser/control", { cookie: true, body: { controller: "agent" } });
   assert.equal(handedBack.length, 1, "only once");
 });
+
+test("routes: the founder, away from the PC, allows from Noyau the site the agent waits for in their Chrome", async (t) => {
+  const { call, tokenFor } = await serve(t);
+  const alex = await tokenFor("alex");
+  await call("POST", "/api/sessions/s1/browser/open", { agent: "s1", body: { url: "https://x.com/i/flow/signup", browser: "chrome" } });
+  await call("GET", "/api/extension/handovers/next", { token: alex });
+  const reading = call("GET", "/api/sessions/s1/browser/read", { agent: "s1" });
+  const next = await call("GET", "/api/extension/lend/s1/next", { token: alex });
+  assert.equal(next.body.action.type, "read");
+  await call("POST", "/api/extension/lend/s1/result", { token: alex, body: { id: next.body.action.id, ok: false, code: "needs-approval", site: "https://x.com" } });
+  const refused = await reading;
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /allows it from Noyau/);
+  assert.equal((await call("POST", "/api/sessions/s1/browser/allow", { agent: "s1", body: { site: "https://x.com" } })).status, 403, "never the agent");
+  assert.equal((await call("POST", "/api/sessions/s1/browser/allow", { cookie: true, body: { site: "https://evil.example" } })).status, 409, "only the waiting site");
+  const allowed = await call("POST", "/api/sessions/s1/browser/allow", { cookie: true, body: { site: "https://x.com" } });
+  assert.equal(allowed.status, 200);
+  assert.equal(allowed.body.approval, null);
+  const signal = await call("GET", "/api/extension/lend/s1/next", { token: alex });
+  assert.deepEqual([signal.body.action.type, signal.body.action.site], ["allow", "https://x.com"]);
+});
+
+test("routes: the extension reads the version in this Noyau's folder, to reload itself when behind", async (t) => {
+  const { call, tokenFor } = await serve(t);
+  const alex = await tokenFor("alex");
+  const manifest = JSON.parse(await fs.readFile(new URL("../chrome-extension/manifest.json", import.meta.url), "utf8"));
+  const reply = await call("GET", "/api/extension/version", { token: alex });
+  assert.deepEqual([reply.status, reply.body], [200, { version: manifest.version }]);
+  assert.equal((await call("GET", "/api/extension/version", { cookie: true })).status, 403, "extension only");
+});

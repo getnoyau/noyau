@@ -5607,6 +5607,8 @@
   "playbooks.showBrowser": "Show browser",
   "playbooks.waitingYou": "Waiting for you",
   "playbooks.waitingYouReason": "Waiting for you: {0}",
+  "playbooks.siteNeedsOk": "The agent needs your OK to use {0} in your Chrome",
+  "playbooks.allowSite": "Allow",
   "playbooks.agentWorking": "Working",
   "playbooks.agentIdle": "Idle",
   "playbooks.agentError": "Stopped on an error",

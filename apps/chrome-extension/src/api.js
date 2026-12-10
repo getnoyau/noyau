@@ -62,6 +62,7 @@ export class NoyauClient {
   }
 
   me() { return this.call("/api/extension/me"); }
+  extensionVersion() { return this.call("/api/extension/version"); }
   disconnect() { return this.call("/api/extension/me", { method: "DELETE" }); }
   sessions() { return this.call("/api/sessions"); }
   inbox() { return this.call("/api/inbox"); }

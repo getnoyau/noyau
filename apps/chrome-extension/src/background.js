@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { UPDATE_CHECK_MS, reloadIfOutdated } from "./update.js";
 import { NoyauClient } from "./api.js";
 import { capturePage } from "./capture.js";
 import { HANDOVER_KEY, Handover } from "./handover.js";
@@ -83,6 +84,7 @@ async function resumeAgentTabs(client) {
 
 // The page bar's Stop, or the user clicking in the page: the same as in a lending from the panel.
 chrome.runtime.onMessage.addListener((message, sender) => {
+  if (message?.noyauAllow && !sender.tab) void agentTabs.get(message.noyauAllow.sessionId)?.allowSite(message.noyauAllow.site);
   if (!message?.noyauLend) return;
   const lending = [...agentTabs.values()].find((entry) => entry.tabId === sender.tab?.id && !entry.stopped);
   if (message.noyauLend === "stop") void lending?.end("stopped");
@@ -120,7 +122,12 @@ async function listen() {
     let client = await connectedClient();
     if (client && beat()) await resumeHandovers(client).catch(() => {});
     if (client && beat()) await resumeAgentTabs(client).catch(() => {});
+    let checkedAtMs = 0;
     while (client && beat()) {
+      if (Date.now() - checkedAtMs > UPDATE_CHECK_MS) {
+        checkedAtMs = Date.now();
+        await reloadIfOutdated({ client, busy: agentTabs.size > 0 || handovers.size > 0 }).catch(() => {});
+      }
       let next = null;
       try {
         next = await client.handoverInbox();

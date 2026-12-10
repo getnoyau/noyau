@@ -179,6 +179,7 @@ const EXTENSION_RULES = [
   [["POST"], /^\/api\/extension\/(?:lend|handover)\/[^/]+\/(?:result|control|frame|remote)$/],
   [["DELETE"], /^\/api\/extension\/(?:lend|handover)\/[^/]+$/],
   [READ, /^\/api\/extension\/handovers\/next$/],
+  [READ, /^\/api\/extension\/version$/],
 ];
 
 function normalizeApiPath(url = "") {

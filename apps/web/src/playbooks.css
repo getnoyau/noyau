@@ -199,6 +199,8 @@
 .pb-phase.is-held { background: var(--ny-warning-surface); color: var(--ny-text); }
 .pb-phase.is-error { background: var(--ny-error-surface); color: var(--ny-text); }
 .pb-agent-todo { display: flex; align-items: flex-start; gap: var(--ny-space-1); margin: 0; font-size: var(--ny-text-sm); color: var(--ny-text); }
+.pb-agent-allow { align-items: center; flex-wrap: wrap; }
+.pb-agent-allow span { flex: 1 1 200px; }
 .pb-agent-todo svg { flex: none; margin-top: 3px; color: var(--ny-accent); }
 .pb-live { display: grid; gap: 2px; margin: 0; padding: var(--ny-space-2); list-style: none; max-height: 168px; overflow-y: auto; overscroll-behavior: contain; border-radius: var(--ny-radius-md); background: var(--ny-surface-hover); font-size: var(--ny-text-xs); }
 .pb-live-empty { min-height: 32px; }

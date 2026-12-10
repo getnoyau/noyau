@@ -99,6 +99,10 @@ function AgentBrowser({ api, project, agent, wantsPane, onChanged }) {
         </button>}
       </span>
     </header>
+    {agent.approval?.site && <p className="pb-agent-todo pb-agent-allow" data-testid="playbook-agent-allow">
+      <AppIcon name="lock" size={12} /><span>{tr("playbooks.siteNeedsOk", agent.approval.site.replace(/^https?:\/\//, ""))}</span>
+      <button type="button" className="primary" onClick={() => browserApi("allow", { site: agent.approval.site }).then(() => onChanged?.()).catch((failure) => setError(failure.message))}>{tr("playbooks.allowSite")}</button>
+    </p>}
     {phase.id === "waiting" && phase.todo && !agent.ask && <p className="pb-agent-todo" data-testid="playbook-agent-todo"><AppIcon name="bell" size={12} /><span>{phase.todo}</span></p>}
     <AgentLive api={api} agent={agent} />
     {line && agent.open && <p className="pb-browser-activity" title={agent.page?.url || ""} aria-live="polite" data-testid="playbook-run-browser-activity">{line}</p>}

@@ -2,6 +2,7 @@
 // A Chrome tab the user lent to one agent from Noyau for Chrome. The agent drives it with the mission-browser commands;
 // the extension pulls each action (long poll), runs it in the tab and posts the result. Nothing runs without a lending.
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import { EXTENSION_SCOPE } from "./api-tokens.js";
 import { cleanPageUrl } from "./chrome-extension.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./mission-browser/ask.js";
@@ -42,7 +43,7 @@ const fail = (message, statusCode = 400, code) => Object.assign(new Error(messag
 
 // What the extension may answer instead of a result; the wording the agent sees is the server's.
 const EXTENSION_ERRORS = {
-  "needs-approval": [409, (site) => `${site || "This site"} is not allowed in the lent tab yet. The user must select “Allow” in the Noyau panel; ask them, then retry.`],
+  "needs-approval": [409, (site) => `${site || "This site"} is not allowed in the lent tab yet. The user allows it from Noyau (the run or the agent's browser) or in the Noyau panel in Chrome; ask them with noyau-browser ask, then retry.`],
   "sensitive-field": [403, () => "This is a password, payment or one-time-code field. Ask the user to fill it in themselves."],
   "not-found": [404, () => "No element matches this selector in the lent tab. Run read again."],
   "taken-over": [409, () => "The user has taken over the lent tab. Stop acting in it and do not retry: wait, without working on this step, for the message saying they handed it back; then read the page again before acting."],
@@ -53,6 +54,7 @@ const EXTENSION_ERRORS = {
 };
 
 const text = (value, limit) => String(value ?? "").slice(0, limit);
+const EXTENSION_MANIFEST = new URL("../chrome-extension/manifest.json", import.meta.url);
 const siteOf = (url) => { try { return new URL(url).origin; } catch { return ""; } };
 
 // Everything the extension returns is the page's content: capped and reshaped here, never passed through as is.
@@ -145,6 +147,7 @@ export class LentTab {
     this.remote = "off";
     this.askSaved = [];
     this.vaultDraft = null;
+    this.approval = null;
     this.draftValue = null;
     if (mode === "handover") this.controller = "user";
   }
@@ -173,7 +176,18 @@ export class LentTab {
       botCheck: null,
       canGoBack: true,
       vaultDraft: this.vaultDraft,
+      approval: this.approval || null,
     };
+  }
+
+  // The user, signed in to Noyau, allows the site the agent waits for; the extension checks it is that very site.
+  allowSite(site) {
+    if (this.mode !== "lend") throw fail("This tab is the user's own.", 409);
+    if (!this.approval || this.approval.site !== siteOf(site)) throw fail("No site waits for an Allow in this tab.", 409);
+    this.signal({ type: "allow", site: this.approval.site });
+    this.approval = null;
+    this.changed();
+    return this.state();
   }
 
   askView() {
@@ -444,7 +458,7 @@ export class LentTab {
     });
   }
 
-  complete(id, { ok, result, code, page } = {}) {
+  complete(id, { ok, result, code, page, site } = {}) {
     const key = String(id || "");
     for (const [type, signal] of this.signals) if (signal.entry.id === key) { this.signals.delete(type); return true; }
     const entry = this.pending.get(key);
@@ -453,8 +467,15 @@ export class LentTab {
     clearTimeout(entry.timer);
     const url = cleanPageUrl(page?.url);
     if (url) { this.url = url; this.title = text(page?.title, 300); }
-    if (ok) entry.resolve(result || {});
-    else {
+    if (ok) {
+      if (this.approval) { this.approval = null; this.changed(); }
+      entry.resolve(result || {});
+    } else {
+      // The site the agent waits for: the user can allow it from Noyau, even away from this Chrome.
+      if (code === "needs-approval") {
+        const waiting = siteOf(site || entry.action?.url || this.url);
+        if (waiting && waiting !== this.approval?.site) { this.approval = { site: waiting }; this.changed(); }
+      }
       const [status, message] = EXTENSION_ERRORS[code] || [502, () => "The lent tab could not do this."];
       if (code === "taken-over" && this.controller !== "user") { this.controller = "user"; this.changed(); }
       entry.reject(fail(message(siteOf(entry.action?.url) || ""), status, code || "failed"));
@@ -743,6 +764,11 @@ export function registerLentTabRoutes(app, { lentTabs, sessionWritable }) {
     const tab = lentTabs.lend({ sessionId, profileId: request.profile.id, tokenId: request.apiTokenId, url: request.body?.url, title: request.body?.title });
     response.status(201);
     return tab.state();
+  }));
+  // The version in this Noyau's folder: an unpacked extension loaded from it reloads itself when it is behind.
+  app.get("/api/extension/version", extensionOnly, handle(async () => {
+    const manifest = JSON.parse(await fs.readFile(EXTENSION_MANIFEST, "utf8").catch(() => "{}"));
+    return { version: String(manifest.version || "") };
   }));
   // The extension's background listens here for tabs Noyau asks it to open (hand-over); it also says it is online.
   app.get("/api/extension/handovers/next", extensionOnly, handle(async (request, response) => {

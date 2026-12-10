@@ -229,6 +229,9 @@ export class Lending {
     this.lastStep = "";
     this.page = { url: "", title: "" };
     this.granted = new Set();
+    // The sites the user allowed for this lending (side panel, or Noyau when they are away): Chrome's own grant
+    // may be wider, the agent acts only here.
+    this.sites = new Set();
     this.remoteStatus = "off";
     this.remote = this.driver();
   }
@@ -266,6 +269,7 @@ export class Lending {
     this.page = { url, title };
     if (!this.requested) {
       this.granted.add(sitePattern(url));
+      this.sites.add(sitePattern(url));
       await this.client.lendStart({ sessionId: this.sessionId, url, title });
     }
     await this.remember(true);
@@ -317,7 +321,7 @@ export class Lending {
 
   async allowed(url) {
     const pattern = sitePattern(url);
-    return Boolean(pattern) && this.chromeApi.permissions.contains({ origins: [pattern] }).catch(() => false);
+    return Boolean(pattern) && this.sites.has(pattern) && this.chromeApi.permissions.contains({ origins: [pattern] }).catch(() => false);
   }
 
   async run(action) {
@@ -327,6 +331,8 @@ export class Lending {
       return { ok: true };
     }
     if (action.type === "control") return this.handOver(action.controller);
+    // The user allowed the waiting site from Noyau (signed in there): Chrome already grants it through the manifest.
+    if (action.type === "allow") return { ok: await this.allowSite(action.site) };
     // "See in Chrome" from the run: the tab and its window come to the front.
     if (action.type === "focus") {
       const tab = await this.chromeApi.tabs.update(this.tabId, { active: true }).catch(() => null);
@@ -374,7 +380,8 @@ export class Lending {
     // Given back when this lending ends, like the sites allowed when lending.
     if (this.approval.site) this.granted.add(sitePattern(url));
     this.onChange();
-    return { ok: false, code: "needs-approval" };
+    void this.remember(true);
+    return { ok: false, code: "needs-approval", site: this.approval.site };
   }
 
   step(text) {
@@ -428,9 +435,20 @@ export class Lending {
     const site = this.approval?.site;
     if (!site) return false;
     const granted = await Lending.requestSite(this.chromeApi, site);
-    if (granted) { this.granted.add(`${site}/*`); this.approval = null; }
+    if (granted) await this.allowSite(site);
     this.onChange();
     return granted;
+  }
+
+  async allowSite(site) {
+    if (!site || this.approval?.site !== site) return false;
+    const pattern = `${site}/*`;
+    if (!(await this.chromeApi.permissions.contains({ origins: [pattern] }).catch(() => false))) return false;
+    this.sites.add(pattern);
+    this.approval = null;
+    await this.remember(true);
+    this.onChange();
+    return true;
   }
 
   dismissApproval() {

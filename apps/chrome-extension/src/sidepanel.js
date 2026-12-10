@@ -128,6 +128,8 @@ async function agentApprovalCards() {
           const current = (await chrome.storage.session.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
           if (current[sessionId]) current[sessionId].approval = "";
           await chrome.storage.session.set({ [AGENT_TABS_KEY]: current });
+          // The background drives the tab: it adds the site to what this agent may use.
+          await chrome.runtime.sendMessage({ noyauAllow: { sessionId, site: entry.approval } }).catch(() => {});
         } }, `Allow ${hostOf(entry.approval)}`))));
 }
 
