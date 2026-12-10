@@ -322,6 +322,31 @@ test("phone control: frames only while Noyau watches, the user's taps and keys a
   assert.ok(!chromeApi.calls.some(([name]) => name === "detach"), "already detached by the user");
 });
 
+test("phone control without the debugger (another tool debugs the tab): stills of the visible tab, input replayed in the page", async () => {
+  const chromeApi = fakeChrome();
+  chromeApi.debugger.attach = async () => { throw new Error("Another debugger is already attached to the tab with id: 7."); };
+  let captures = 0;
+  chromeApi.tabs.captureVisibleTab = async (windowId, options) => { captures += 1; assert.equal(options.format, "jpeg"); return "data:image/jpeg;base64,c2hvdA=="; };
+  const realGet = chromeApi.tabs.get;
+  chromeApi.tabs.get = async (id) => ({ ...(await realGet(id)), active: true, windowId: 1, width: 1280, height: 720 });
+  const actions = [{ id: "w1", type: "watch", on: true, maxWidthPx: 780 }];
+  const client = fakeLendClient(actions);
+  const lending = await new Lending({ client, chromeApi, sessionId: "s1", tabId: 7, serverOrigin: "http://127.0.0.1:4242", sleep: async () => {} }).start({ url: "https://x.com/i/flow/signup", title: "X" });
+  await until(() => client.remotes.includes("on") && client.frames.length >= 1);
+  assert.deepEqual(client.frames[0], { data: "c2hvdA==", widthPx: 1280, heightPx: 720 });
+  assert.ok(!client.remotes.includes("unavailable"));
+  actions.push({ id: "c1", type: "control", controller: "user" }, { id: "i1", type: "input", input: { type: "click", x: 40, y: 50 } }, { id: "i2", type: "input", input: { type: "type", text: "123456" } });
+  await until(() => client.results.some((result) => result.id === "i2"));
+  const replays = chromeApi.calls.filter(([name]) => name === "replayInPage").map(([, input]) => input);
+  assert.deepEqual(replays.map((input) => [input.type, input.at]), [["click", { x: 40, y: 50 }], ["type", { x: 40, y: 50 }]]);
+  assert.equal(replays[1].text, "123456");
+  assert.ok(client.results.find((result) => result.id === "i2").ok);
+  await lending.end("stopped");
+  const before = captures;
+  await new Promise((resolve) => setTimeout(resolve, 1100));
+  assert.equal(captures, before, "no more stills once stopped");
+});
+
 test("phone control: stopping the lending lets go of the tab", async () => {
   const chromeApi = fakeChrome();
   const client = fakeLendClient([{ id: "w1", type: "watch", on: true, maxWidthPx: 400 }]);
