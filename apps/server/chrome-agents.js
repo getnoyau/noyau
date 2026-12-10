@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// "Chrome for agents": is this computer's Chrome connected (Noyau for Chrome), and can each engine drive a Chrome
+// with its own tool. Each missing piece comes with its one-click fix.
+import fs from "node:fs/promises";
+import { codexMcpServers } from "./tool-import/codex.js";
+import { parseToml } from "./tool-import/toml.js";
+
+export const CLAUDE_IN_CHROME_URL = "https://claude.ai/chrome";
+export const CODEX_CHROME_SERVER = "chrome-devtools";
+const BROWSER_SERVER = /chrome|browser|playwright|puppeteer/i;
+const CODEX_CHROME_TOML = `\n[mcp_servers.${CODEX_CHROME_SERVER}]\ncommand = "npx"\nargs = ["-y", "chrome-devtools-mcp@latest"]\n`;
+
+const readText = (file) => fs.readFile(file, "utf8").catch(() => "");
+
+// The browser MCP server Codex is configured with, if any (by name, command or arguments).
+export function codexBrowserServer(tomlText) {
+  let config = {};
+  try { config = parseToml(tomlText || ""); } catch { return null; }
+  return codexMcpServers(config).find((server) => server.enabled !== false && BROWSER_SERVER.test([server.name, server.command, ...(server.args || []), server.url].filter(Boolean).join(" "))) || null;
+}
+
+// installed: { claude, codex, antigravity } booleans; claudeChrome: Claude agents start with --chrome.
+export async function engineChromeStatus({ installed = {}, claudeChrome = true, codexConfigFile }) {
+  const engines = [];
+  if (installed.claude) engines.push({ id: "claude", ready: claudeChrome, via: "Claude in Chrome", action: claudeChrome ? null : { kind: "link", url: CLAUDE_IN_CHROME_URL } });
+  if (installed.codex) {
+    const server = codexBrowserServer(await readText(codexConfigFile));
+    engines.push({ id: "codex", ready: Boolean(server), via: server ? server.name : "Chrome DevTools MCP", action: server ? null : { kind: "configure" } });
+  }
+  // Antigravity ships its own browser agent: nothing to set up.
+  if (installed.antigravity) engines.push({ id: "antigravity", ready: true, via: "Antigravity browser", action: null });
+  return engines;
+}
+
+// One click: Codex gets the Chrome DevTools MCP server, appended to its config.toml; an existing browser server is kept.
+export async function configureCodexChrome(codexConfigFile) {
+  const text = await readText(codexConfigFile);
+  if (codexBrowserServer(text)) return { added: false };
+  await fs.appendFile(codexConfigFile, `${text && !text.endsWith("\n") ? "\n" : ""}${CODEX_CHROME_TOML}`, { mode: 0o600 });
+  return { added: true };
+}
+
+export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, claudeChrome = () => true, codexConfigFile, isPrimary }) {
+  const signedIn = (request, response, next) => {
+    if (request.apiTokenId || request.agentSessionId) return response.status(403).json({ error: "Signed-in users only." });
+    next();
+  };
+  app.get("/api/chrome-agents", signedIn, async (request, response, next) => {
+    try {
+      const profileId = request.profile.id;
+      const browsers = pairing.list(profileId).filter((token) => !token.expired).map((token) => ({ id: token.id, name: token.name, lastUsedAt: token.lastUsedAt || null }));
+      const engines = isPrimary(request) ? await engineChromeStatus({ installed, claudeChrome: claudeChrome(), codexConfigFile }) : [];
+      response.set("Cache-Control", "no-store").json({ chrome: { paired: lentTabs.extensionPaired(profileId), online: lentTabs.extensionOnline(profileId), browsers }, engines });
+    } catch (error) { next(error); }
+  });
+  app.post("/api/chrome-agents/codex", signedIn, async (request, response, next) => {
+    try {
+      if (!isPrimary(request)) return response.status(403).json({ error: "Only the computer owner configures the engines." });
+      response.json(await configureCodexChrome(codexConfigFile));
+    } catch (error) { next(error); }
+  });
+}
