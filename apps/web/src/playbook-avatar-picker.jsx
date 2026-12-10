@@ -123,7 +123,7 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, fiel
   const help = uploadError || error || "";
   const label = (item) => tr("playbooks.madeFor", NETWORKS[item.network]?.label || item.network);
   return <div className="pb-account-field wide pb-avatar" role="group" aria-labelledby={`${id}-label`} aria-describedby={`${id}-help`} data-testid="pb-avatar-picker">
-    <span id={`${id}-label`}>{field.label}<small>{tr("playbooks.optional")}</small></span>
+    <span id={`${id}-label`}>{banner ? tr("playbooks.field.avatar.label") : tr("playbooks.avatarOnly")}<small>{tr("playbooks.optional")}</small></span>
     <div className="pb-avatar-preview">
       <div className="pb-avatar-crops">
         <Crop src={src} finished={finished} framed={framed} onLoad={measure} background={background} label={tr("playbooks.avatarSquare")} />
@@ -176,6 +176,6 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, fiel
         </button>)}
       </div>
     </section>}
-    <small id={`${id}-help`} className={help ? "pb-field-error" : "pb-muted"} role={help ? "alert" : undefined}>{help || tr("playbooks.avatarHelp")}</small>
+    <small id={`${id}-help`} className={help ? "pb-field-error" : "pb-muted"} role={help ? "alert" : undefined}>{help || (banner ? tr("playbooks.avatarHelp") : `${tr("playbooks.noBannerOnNetwork", plan.label)} ${tr("playbooks.avatarHelp")}`)}</small>
   </div>;
 }

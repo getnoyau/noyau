@@ -5446,6 +5446,8 @@
   "playbooks.oneGuidedSessionLinkExact": "Une seule séance guidée : lien, droits exacts, dépôt au Coffre et vérification immédiate. Rien n'est affiché.",
   "playbooks.openComment": "{0} retour en cours",
   "playbooks.openComments": "{0} retours en cours",
+  "playbooks.avatarOnly": "Avatar",
+  "playbooks.noBannerOnNetwork": "Les profils {0} n'ont pas de bannière : seul l'avatar s'affiche.",
   "playbooks.optional": "Facultatif",
   "playbooks.outline": "Esquisse",
   "playbooks.pending": "En attente ({0})",

@@ -396,7 +396,7 @@
 .pb-avatar-banner.has-image { background-image: none; }
 .pb-avatar-banner-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pb-avatar-safe { position: absolute; border: 1px dashed color-mix(in srgb, var(--pb-ink) 45%, transparent); border-radius: 2px; pointer-events: none; }
-.pb-avatar-overlap { position: absolute; border-radius: 50%; border: 1px dashed color-mix(in srgb, var(--pb-ink) 60%, transparent); background: color-mix(in srgb, var(--c-000000) 35%, transparent); pointer-events: none; }
+.pb-avatar-overlap { position: absolute; border-radius: 50%; border: 1px dashed color-mix(in srgb, var(--pb-ink) 60%, transparent); background: color-mix(in srgb, #000 35%, transparent); pointer-events: none; }
 .pb-avatar-banner-mark { position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; }
 .pb-avatar-banner-mark img { width: 100%; height: 100%; object-fit: contain; }
 .pb-avatar-banner-name { position: absolute; top: 50%; transform: translateY(-50%); color: var(--pb-ink); font-weight: 700; white-space: nowrap; line-height: 1; }
@@ -411,7 +411,7 @@
 .pb-avatar-choices.is-made .pb-avatar-choice { height: 72px; flex: none; }
 .pb-avatar-choice { position: relative; display: grid; align-content: start; gap: var(--ny-space-1); min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); overflow: hidden; cursor: pointer; color: var(--ny-text-muted); font-size: var(--ny-text-2xs); text-align: left; }
 .pb-avatar-choice img { display: block; width: 100%; height: 100%; object-fit: cover; }
-.pb-avatar-choice > span { position: absolute; left: var(--ny-space-1); bottom: var(--ny-space-1); max-width: calc(100% - 2 * var(--ny-space-1)); padding: 1px 6px; border-radius: var(--ny-radius-sm); background: color-mix(in srgb, var(--c-000000) 62%, transparent); color: var(--c-f3f5f2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb-avatar-choice > span { position: absolute; left: var(--ny-space-1); bottom: var(--ny-space-1); max-width: calc(100% - 2 * var(--ny-space-1)); padding: 1px 6px; border-radius: var(--ny-radius-sm); background: color-mix(in srgb, #000 62%, transparent); color: #f4f7f2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pb-avatar-choice[aria-pressed="true"] { border-color: var(--ny-accent); box-shadow: 0 0 0 2px var(--ny-accent); }
 .pb-avatar-choice:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; }
 .pb-avatar-choice.is-avatar { aspect-ratio: 1; border-radius: 50%; }

@@ -5556,6 +5556,8 @@
   "playbooks.oneGuidedSessionLinkExact": "One guided session: link, exact permissions, stored in the Vault and checked right away. Nothing is displayed.",
   "playbooks.openComment": "{0} open comment",
   "playbooks.openComments": "{0} open comments",
+  "playbooks.avatarOnly": "Avatar",
+  "playbooks.noBannerOnNetwork": "{0} profiles have no banner: only the avatar shows.",
   "playbooks.optional": "Optional",
   "playbooks.outline": "Outline",
   "playbooks.pending": "Pending ({0})",
