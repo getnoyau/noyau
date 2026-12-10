@@ -112,6 +112,7 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
   const P = "/projects/:id/playbooks";
 
   router.get("/playbooks", handle(() => ({ playbooks: playbooks.catalog() })));
+  router.get("/playbooks/attention", handle((request) => playbooks.attention(request.profile.id)));
   router.get(P, handle((request) => ({ runs: playbooks.runs(readProject(request)) })));
   router.get("/projects/:id/todo-founder", handle(async (request) => ({ items: await playbooks.founderTodo(readProject(request)) })));
   router.get(`${P}/form/:playbook`, handle((request) => playbooks.prefill(readProject(request), request.params.playbook, { language: String(request.query.lang || "") })));

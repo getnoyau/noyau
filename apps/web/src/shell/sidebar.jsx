@@ -26,7 +26,7 @@ const NEW_MENU_WIDTH = 260;
 
 // Desktop sidebar: actions at the top, views, agent navigator (agent-navigator.jsx), profile at the bottom.
 // Legacy classes (.main-nav, .sidebar-agent-group, .sidebar-team...) stay: themes and tests hook onto them.
-export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, open, onClose, storageKey = "noyau:agents-collapsed-projects", todoUnread = 0, shareCount = 0, profileCount = 1, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, brand, profileSlot, footerSlot, isAdmin = false, renderAgentIcon, renderProjectIcon, renderTeamGroups, agentLabel, folded = false, onToggleFold }) {
+export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, open, onClose, storageKey = "noyau:agents-collapsed-projects", todoUnread = 0, shareCount = 0, profileCount = 1, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, brand, profileSlot, footerSlot, isAdmin = false, renderAgentIcon, renderProjectIcon, renderTeamGroups, agentLabel, folded = false, onToggleFold }) {
   const [newMenu, setNewMenu] = useState(false);
   const newRef = useRef(null);
   const newMenuRef = useRef(null);
@@ -68,7 +68,7 @@ export function ShellSidebar({ sessions, projects = [], activeId, view, onOpen, 
     { id: "multichat", label: tr("multichat.title"), icon: <span aria-hidden="true"><AppIcon name="grid" size={16}/></span> },
     moduleEnabled("notes") && { id: "notes", label: tr("common.notes"), icon: <span aria-hidden="true"><AppIcon name="note" size={16}/></span> },
     { id: "plans", label: tr("plans.navLabel"), icon: <span aria-hidden="true"><AppIcon name="list" size={16}/></span> },
-    { id: "playbooks", label: tr("common.playbooks"), icon: <span aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 4.5h10.5L19 8v11.5H5z" /><path d="M9 10h6M9 13.5h6M9 17h3" /></svg></span> },
+    { id: "playbooks", label: tr("common.playbooks"), icon: <span aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 4.5h10.5L19 8v11.5H5z" /><path d="M9 10h6M9 13.5h6M9 17h3" /></svg></span>, extra: playbookLeft > 0 ? <b className="nav-badge" data-testid="nav-playbooks-badge" title={tr("playbooks.toDoCount", playbookLeft)}>{playbookLeft > 99 ? "99+" : playbookLeft}</b> : null },
     (profileCount > 1 || shareCount > 0) && { id: "shared", label: tr("common.shares"), icon: <span aria-hidden="true"><AppIcon name="people" size={16}/></span> },
     ...pluginNav.map((item) => ({ id: item.id, label: item.title, icon: <span aria-hidden="true"><PluginGlyph plugin={item.plugin} /></span> })),
   ].filter(Boolean).map((item) => ({ target: item.id, extra: null, activeViews: [item.id], ...item }));

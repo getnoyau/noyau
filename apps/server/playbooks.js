@@ -266,6 +266,12 @@ export class PlaybookService {
     return run.browser === "chromium" || Boolean(this.deps.chromeConnected?.(run.profileId));
   }
 
+  /** What waits on this profile across its runs in progress: the sidebar's Playbooks badge. */
+  attention(profileId) {
+    const runs = Object.values(this.store.all()).filter((run) => run.profileId === profileId && ["active", "paused"].includes(run.status));
+    return { left: runs.reduce((sum, run) => { try { return sum + (this.view(run).founder?.left || 0); } catch { return sum; } }, 0), runs: runs.length };
+  }
+
   runs(projectId) {
     return this.runsOf(projectId).map((run) => this.view(run));
   }

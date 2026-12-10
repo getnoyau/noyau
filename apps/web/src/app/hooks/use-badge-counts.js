@@ -18,6 +18,21 @@ export function useShareCount({ auth, offlineMode, profileId }) {
 }
 
 // Unread task changes, shown as the Tasks tab badge.
+// Founder actions waiting across the playbooks in progress.
+export function usePlaybookAttention({ auth, profileId }) {
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (!auth) return undefined;
+    let disposed = false;
+    const load = () => { if (!document.hidden) api("/api/playbooks/attention").then((result) => { if (!disposed) setLeft(result.left || 0); }).catch(() => {}); };
+    load();
+    const timer = setInterval(load, TODO_UNREAD_POLL_MS);
+    document.addEventListener("visibilitychange", load);
+    return () => { disposed = true; clearInterval(timer); document.removeEventListener("visibilitychange", load); };
+  }, [auth, profileId]);
+  return left;
+}
+
 export function useTodoUnread({ auth, profileId }) {
   const [todoUnread, setTodoUnread] = useState(0);
   useEffect(() => {
