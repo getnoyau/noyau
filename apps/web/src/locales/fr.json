@@ -8269,5 +8269,8 @@
   "vault.bitwardenWarning": "Le fichier contient les mots de passe en clair. Supprime-le de tes téléchargements dès que Bitwarden l'a importé.",
   "vault.entryActions": "Actions pour {0}",
   "vault.exportedToBitwarden": "Exporté vers Bitwarden",
-  "vault.vaultActions": "Actions du coffre"
+  "vault.vaultActions": "Actions du coffre",
+  "chromeAgents.askFirst": "Demander avant qu'un agent ouvre un nouveau site",
+  "chromeAgents.askFirstOff": "Désactivé : les agents ouvrent les sites et acceptent eux-mêmes les cookies et les conditions",
+  "chromeAgents.askFirstOn": "Activé : chaque nouveau site attend ton « Autoriser »"
 }

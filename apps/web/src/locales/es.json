@@ -8269,5 +8269,8 @@
   "vault.bitwardenWarning": "El archivo contiene las contraseñas en texto plano. Bórralo de tus descargas en cuanto Bitwarden lo haya importado.",
   "vault.entryActions": "Acciones de {0}",
   "vault.exportedToBitwarden": "Exportado a Bitwarden",
-  "vault.vaultActions": "Acciones de la bóveda"
+  "vault.vaultActions": "Acciones de la bóveda",
+  "chromeAgents.askFirst": "Preguntar antes de que un agente abra un sitio nuevo",
+  "chromeAgents.askFirstOff": "Desactivado: los agentes abren los sitios y aceptan ellos mismos las cookies y las condiciones",
+  "chromeAgents.askFirstOn": "Activado: cada sitio nuevo espera tu «Permitir»"
 }

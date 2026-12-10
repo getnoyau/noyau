@@ -8269,5 +8269,8 @@
   "vault.bitwardenWarning": "Die Datei enthält die Passwörter im Klartext. Lösche sie aus deinen Downloads, sobald Bitwarden sie importiert hat.",
   "vault.entryActions": "Aktionen für {0}",
   "vault.exportedToBitwarden": "Nach Bitwarden exportiert",
-  "vault.vaultActions": "Tresor-Aktionen"
+  "vault.vaultActions": "Tresor-Aktionen",
+  "chromeAgents.askFirst": "Fragen, bevor ein Agent eine neue Website öffnet",
+  "chromeAgents.askFirstOff": "Aus: Agenten öffnen Websites und akzeptieren Cookie-Banner und Nutzungsbedingungen selbst",
+  "chromeAgents.askFirstOn": "An: Jede neue Website wartet auf dein „Erlauben“"
 }
