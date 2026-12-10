@@ -219,3 +219,15 @@ test("opening an agent does not make it recent; only real activity does", async 
   const row = page.locator(".ny-agent-nav .ny-thread-row", { hasText: "Onboarding iOS" }).first();
   await expect(row.locator(".ny-thread-time")).not.toHaveText(/maintenant/);
 });
+
+for (const theme of ["noyau", "light"]) {
+  test(`Playbooks has its own entry in the sidebar and opens the Playbooks view (${theme})`, async ({ page }) => {
+    await open(page, { theme });
+    const entry = page.locator('.ny-sidebar [data-nav-id="playbooks"]').first();
+    await expect(entry).toBeVisible();
+    await expect(entry).toContainText("Playbooks");
+    expect(await auditUi(page, { scope: ".ny-sidebar nav" })).toEqual([]);
+    await entry.click();
+    await expect(entry).toHaveAttribute("aria-current", "page");
+  });
+}

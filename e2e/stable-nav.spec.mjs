@@ -68,8 +68,8 @@ test.describe("Stable navigation while loading", () => {
         await page.waitForTimeout(FIRST_VISIT_OBSERVATION_MS);
         const first = await barFrames(page);
         expect(distinct(first), "first visit").toHaveLength(1);
-        // Single-user server: no "Partages" tab (ead0416b); Multichat and Plans are always there.
-        expect(first[0].count).toBe(9);
+        // Single-user server: no "Partages" tab (ead0416b); Multichat, Plans and Playbooks are always there.
+        expect(first[0].count).toBe(10);
 
         // Next start: the remembered list is drawn on the first frame, identical to the final one.
         await page.goto(`${server.url}/`);
@@ -79,7 +79,7 @@ test.describe("Stable navigation while loading", () => {
         const again = await barFrames(page);
         expect(again.some((frame) => frame.skeleton), "needless skeleton on return").toBe(false);
         expect(distinct(again), "next visit").toHaveLength(1);
-        expect(again[0].count).toBe(9);
+        expect(again[0].count).toBe(10);
         expect(await auditUi(page, { scope: ".sidebar" })).toEqual([]);
       } finally { await context.close(); }
     });
