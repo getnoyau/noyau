@@ -2,7 +2,7 @@
 import { NoyauClient } from "./api.js";
 import { capturePage } from "./capture.js";
 import { HANDOVER_KEY, Handover } from "./handover.js";
-import { lendIndicator } from "./lend.js";
+import { AGENT_TABS_KEY, Lending, lendIndicator } from "./lend.js";
 import { Vault } from "./vault.js";
 
 const MENU_ID = "noyau-attach-page";
@@ -53,8 +53,41 @@ let listener = null;
 
 async function connectedClient() {
   const connection = await new Vault().load().catch(() => null);
-  return connection ? new NoyauClient({ origin: connection.origin, token: connection.token }) : null;
+  return connection ? Object.assign(new NoyauClient({ origin: connection.origin, token: connection.token }), { serverOrigin: connection.origin }) : null;
 }
+
+// ---------- tabs an agent asked for: opened here and driven by the agent, like a lent tab, without the panel ----------
+
+const agentTabs = new Map();
+
+function agentLending(client, { sessionId, agentName, tabId = null }) {
+  const lending = new Lending({ client, sessionId, agentName: agentName || "An agent", tabId, serverOrigin: client.serverOrigin, requested: true });
+  lending.onChange = () => {
+    if (!lending.stopped) { void lending.remember(true); return; }
+    if (agentTabs.get(sessionId) === lending) agentTabs.delete(sessionId);
+  };
+  agentTabs.set(sessionId, lending);
+  return lending;
+}
+
+async function resumeAgentTabs(client) {
+  const saved = (await chrome.storage.session.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
+  for (const [sessionId, { tabId, agentName }] of Object.entries(saved)) {
+    if (agentTabs.has(sessionId)) continue;
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (!tab) continue;
+    await agentLending(client, { sessionId, agentName, tabId }).start({ url: tab.url || "", title: tab.title || "" });
+    await client.lendRemote(sessionId, "off").catch(() => {});
+  }
+}
+
+// The page bar's Stop, or the user clicking in the page: the same as in a lending from the panel.
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (!message?.noyauLend) return;
+  const lending = [...agentTabs.values()].find((entry) => entry.tabId === sender.tab?.id && !entry.stopped);
+  if (message.noyauLend === "stop") void lending?.end("stopped");
+  if (message.noyauLend === "user-active") void lending?.setController("user");
+});
 
 function track(handover) {
   handovers.set(handover.sessionId, handover);
@@ -86,6 +119,7 @@ async function listen() {
   try {
     let client = await connectedClient();
     if (client && beat()) await resumeHandovers(client).catch(() => {});
+    if (client && beat()) await resumeAgentTabs(client).catch(() => {});
     while (client && beat()) {
       let next = null;
       try {
@@ -97,7 +131,10 @@ async function listen() {
       await chrome.runtime.getPlatformInfo().catch(() => {});
       if (!beat()) break;
       // Offered again until this browser drives it: the tab this worker (or the one before it) opened is kept.
-      if (next?.sessionId && next.url && !handovers.has(next.sessionId)) {
+      if (next?.drive === "agent" && next.sessionId && next.url && !agentTabs.has(next.sessionId)) {
+        const lending = agentLending(client, next);
+        lending.open(next.url).catch(() => lending.end("failed"));
+      } else if (next?.sessionId && next.url && next.drive !== "agent" && !handovers.has(next.sessionId)) {
         const handover = new Handover({ client, sessionId: next.sessionId, agentName: next.agentName, onEnd: forgetHandover });
         track(handover);
         handover.open(next.url).catch(() => handover.end("failed"));

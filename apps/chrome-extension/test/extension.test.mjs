@@ -388,3 +388,34 @@ test("hand-over: opens the page in a new tab, only the user's frames and input, 
   assert.ok(chromeApi.calls.some(([name]) => name === "detach"));
   assert.deepEqual(stored.handovers, {});
 });
+
+test("agent tab: the background opens the page an agent asked for, waits for the user's Allow, fills and uploads, remembers it", async () => {
+  const chromeApi = fakeChrome({ url: "https://x.com/i/flow/signup", granted: ["http://127.0.0.1/*"], inTab: (action) => ({ ok: true, result: action.type === "read" ? { title: "Sign up", text: "Create" } : undefined }) });
+  const stored = {};
+  chromeApi.tabs.create = async ({ url, active }) => { chromeApi.calls.push(["create", url, active]); return { id: 7, windowId: 1 }; };
+  chromeApi.storage = { session: { get: async (key) => ({ [key]: stored[key] }), set: async (values) => Object.assign(stored, values) } };
+  const actions = [{ id: "a1", type: "read" }];
+  const client = fakeLendClient(actions);
+  client.lendStart = async () => { throw new Error("a requested tab is already known to the server"); };
+  const lending = new Lending({ client, chromeApi, sessionId: "s1", agentName: "X setup", serverOrigin: "http://127.0.0.1:4242", requested: true, sleep: async () => {} });
+  lending.onChange = () => { if (!lending.stopped) void lending.remember(true); };
+  await lending.open("https://x.com/i/flow/signup");
+  assert.deepEqual(chromeApi.calls[0], ["create", "https://x.com/i/flow/signup", true]);
+  await until(() => client.results.length === 1);
+  assert.equal(client.results[0].code, "needs-approval", "a site the user has not allowed yet");
+  await until(() => stored.agentTabs?.s1?.approval === "https://x.com");
+  assert.equal(stored.agentTabs.s1.tabId, 7, "a restarted worker finds it again");
+
+  // The user allows x.com in the panel: the agent's retry, a vault fill in a password field and an upload go through.
+  chromeApi.granted.add("https://x.com/*");
+  actions.push({ id: "a2", type: "read" }, { id: "a3", type: "fill", selector: "input[name=password]", text: "s3cret" }, { id: "a4", type: "upload", selector: "input[type=file]", name: "avatar.png", mime: "image/png", data: "iVBORw==" });
+  await until(() => client.results.length === 4);
+  assert.deepEqual(client.results.slice(1).map((result) => result.ok), [true, true, true]);
+  assert.equal(lending.approval, null);
+  assert.ok(chromeApi.calls.some(([name, action]) => name === "operateInTab" && action.type === "fill"));
+
+  await lending.end("ended");
+  assert.equal(client.stopped, 0, "ended by Noyau: nothing to tell it");
+  assert.deepEqual(stored.agentTabs, {});
+  assert.ok(!chromeApi.granted.has("https://x.com/*"), "site access given back");
+});

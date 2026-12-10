@@ -124,6 +124,34 @@ export function operateInTab(action) {
     return failWith("not-found");
   }
 
+  // Only Noyau sends these (fill-secret, upload): a vault value typed even into a password field, an image for a file field.
+  if (action.type === "fill") {
+    const node = action.selector ? find(action.selector) : document.activeElement;
+    if (!node || !node.matches?.("input,textarea")) return failWith("not-found");
+    node.focus?.({ preventScroll: true });
+    const prototype = node.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, "value").set.call(node, action.text);
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+    node.dispatchEvent(new Event("change", { bubbles: true }));
+    return { ok: true };
+  }
+
+  if (action.type === "upload") {
+    const picked = find(action.selector);
+    // The button that opens the picker: its own file input, else the one in its form or label, else the page's only one.
+    const node = picked?.matches?.("input[type=file]") ? picked
+      : picked?.querySelector?.("input[type=file]") || picked?.closest?.("form,label")?.querySelector("input[type=file]")
+        || (document.querySelectorAll("input[type=file]").length === 1 ? document.querySelector("input[type=file]") : null);
+    if (!node) return failWith("no-file-field");
+    const bytes = Uint8Array.from(atob(action.data), (char) => char.charCodeAt(0));
+    const files = new DataTransfer();
+    files.items.add(new File([bytes], action.name, { type: action.mime }));
+    node.files = files.files;
+    node.dispatchEvent(new Event("input", { bubbles: true }));
+    node.dispatchEvent(new Event("change", { bubbles: true }));
+    return { ok: true };
+  }
+
   if (action.type === "press") {
     const target = document.activeElement || document.body;
     const key = action.key.split("+").pop();
@@ -187,11 +215,14 @@ export function lendIndicator(show) {
   for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, onUser, { capture: true, signal: watch.signal });
 }
 
-// ---------- the lending, run by the panel ----------
+// ---------- the lending, run by the panel (lent by the user) or the background (asked for by an agent) ----------
+
+export const AGENT_TABS_KEY = "agentTabs";
 
 export class Lending {
-  constructor({ client, chromeApi = globalThis.chrome, sessionId, agentName, tabId, serverOrigin, onChange = () => {}, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
-    Object.assign(this, { client, chromeApi, sessionId, agentName, tabId, serverOrigin, onChange, sleep });
+  // requested: the agent asked Noyau for this tab; the background opened it and drives it, no panel needed.
+  constructor({ client, chromeApi = globalThis.chrome, sessionId, agentName, tabId = null, serverOrigin, requested = false, onChange = () => {}, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }) {
+    Object.assign(this, { client, chromeApi, sessionId, agentName, tabId, serverOrigin, requested, onChange, sleep });
     this.controller = "agent";
     this.stopped = false;
     this.approval = null; // { site } the agent needs and the user has not allowed yet
@@ -199,9 +230,13 @@ export class Lending {
     this.page = { url: "", title: "" };
     this.granted = new Set();
     this.remoteStatus = "off";
-    this.remote = new RemoteDriver({
-      chromeApi,
-      tabId,
+    this.remote = this.driver();
+  }
+
+  driver() {
+    return new RemoteDriver({
+      chromeApi: this.chromeApi,
+      tabId: this.tabId,
       onFrame: (frame) => this.client.lendFrame(this.sessionId, frame),
       onStatus: (status) => {
         if (this.remoteStatus === status) return;
@@ -219,10 +254,21 @@ export class Lending {
     return chromeApi.permissions.request({ origins: [pattern] }).catch(() => false);
   }
 
+  // An agent's request from Noyau's inbox: a new tab in the window the user last used, already known to the server.
+  async open(url) {
+    const tab = await this.chromeApi.tabs.create({ url, active: true });
+    this.tabId = tab.id;
+    this.remote = this.driver();
+    return this.start({ url, title: "" });
+  }
+
   async start({ url, title }) {
     this.page = { url, title };
-    this.granted.add(sitePattern(url));
-    await this.client.lendStart({ sessionId: this.sessionId, url, title });
+    if (!this.requested) {
+      this.granted.add(sitePattern(url));
+      await this.client.lendStart({ sessionId: this.sessionId, url, title });
+    }
+    await this.remember(true);
     await this.mark(true);
     // Any new page in the tab (a link, a form, the user) gets the indicator back; a closed tab ends the lending.
     this.onTabUpdated = (id, change) => {
@@ -233,7 +279,7 @@ export class Lending {
     this.onTabRemoved = (id) => { if (id === this.tabId) void this.end("closed"); };
     this.chromeApi.tabs.onUpdated.addListener(this.onTabUpdated);
     this.chromeApi.tabs.onRemoved?.addListener(this.onTabRemoved);
-    this.port = this.chromeApi.runtime.connect?.({ name: `lend:${this.tabId}:${this.sessionId}` });
+    if (!this.requested) this.port = this.chromeApi.runtime.connect?.({ name: `lend:${this.tabId}:${this.sessionId}` });
     this.onChange();
     void this.loop();
     return this;
@@ -250,6 +296,8 @@ export class Lending {
         await this.sleep(RETRY_MS);
         continue;
       }
+      // An extension call between long polls keeps the background's service worker alive while the agent works.
+      await this.chromeApi.runtime?.getPlatformInfo?.().catch(() => {});
       if (!action || this.stopped) continue;
       const outcome = await this.run(action).catch((error) => ({ ok: false, code: error?.code || "failed" }));
       if (this.stopped) return;
@@ -286,7 +334,9 @@ export class Lending {
     if (this.controller === "user") return { ok: false, code: "taken-over" };
     const tab = await this.currentTab();
     // Without access to the page Chrome hides its address: the tab left the sites the user allowed.
-    if (!tab.url || !(await this.allowed(tab.url))) return this.needs(tab.url || "");
+    // A tab the agent asked for starts on a site not allowed yet: Chrome hides its address, the opened page names it.
+    if (!tab.url || !(await this.allowed(tab.url))) return this.needs(tab.url || (this.requested ? this.page.url : ""));
+    if (this.approval && action.type !== "navigate") { this.approval = null; this.onChange(); }
     this.page = { url: tab.url, title: tab.title || "" };
     if (action.type === "navigate") {
       if (siteOf(action.url) === siteOf(this.serverOrigin)) return { ok: false, code: "blocked" };
@@ -315,6 +365,8 @@ export class Lending {
 
   needs(url) {
     this.approval = { site: siteOf(url) };
+    // Given back when this lending ends, like the sites allowed when lending.
+    if (this.approval.site) this.granted.add(sitePattern(url));
     this.onChange();
     return { ok: false, code: "needs-approval" };
   }
@@ -354,6 +406,16 @@ export class Lending {
     }
     await action?.setTitle({ tabId: this.tabId, title: on ? `${this.agentName || "An agent"} is using this tab. Open Noyau to stop.` : "Open Noyau" }).catch(() => {});
     await this.chromeApi.scripting.executeScript({ target: { tabId: this.tabId }, func: lendIndicator, args: [on] }).catch(() => {});
+  }
+
+  // A requested tab is kept in session storage: a restarted worker drives it again, the panel shows its Allow.
+  async remember(on) {
+    const storage = this.requested && this.chromeApi.storage?.session;
+    if (!storage) return;
+    const saved = (await storage.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
+    if (on) saved[this.sessionId] = { tabId: this.tabId, agentName: this.agentName, approval: this.approval?.site || "" };
+    else delete saved[this.sessionId];
+    await storage.set({ [AGENT_TABS_KEY]: saved }).catch(() => {});
   }
 
   async allow() {
@@ -398,6 +460,7 @@ export class Lending {
     await this.remote.stop();
     if (reason !== "ended") await this.client.lendStop(this.sessionId).catch(() => {});
     await this.mark(false);
+    await this.remember(false);
     const serverPattern = sitePattern(this.serverOrigin);
     const sites = [...this.granted].filter((pattern) => pattern && pattern !== serverPattern);
     // One by one: Chrome refuses to remove a site the manifest always grants, and that must not keep the others.

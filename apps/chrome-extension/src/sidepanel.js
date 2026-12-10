@@ -3,7 +3,7 @@ import { ApiError, NoyauClient, accessStatus, pair, requestAccess, withPage } fr
 import { capturePage, cleanUrl, targetTab } from "./capture.js";
 import { browserLabel, originPattern, parseConnection, serverOrigin } from "./connection.js";
 import { h, replace } from "./dom.js";
-import { Lending, siteOf } from "./lend.js";
+import { AGENT_TABS_KEY, Lending, siteOf } from "./lend.js";
 import { agentName, agentState, defaultAgentName, engineLabel, formatBytes, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "./model.js";
 import { Vault } from "./vault.js";
 
@@ -113,12 +113,34 @@ function renderLending() {
     state.lendNote = reason === "ended" ? "The agent handed the tab back." : reason === "closed" ? "The lent tab was closed." : "You stopped lending the tab.";
     state.lending = null;
   }
-  if (state.lendSlot?.isConnected) replace(state.lendSlot, lendingCard());
+  if (state.lendSlot?.isConnected) replace(state.lendSlot, lendingCard(), state.agentSlot);
+}
+
+// Tabs agents asked Noyau to open in this Chrome (the background drives them): a site waiting for the user's Allow.
+async function agentApprovalCards() {
+  const saved = (await chrome.storage.session.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
+  return Object.entries(saved).filter(([, entry]) => entry.approval).map(([sessionId, entry]) =>
+    h("article", { className: "card waiting ask", "data-testid": "agent-tab-approval" },
+      h("p", {}, `${entry.agentName || "An agent"} opened ${hostOf(entry.approval)} in this Chrome and needs your OK to use it.`),
+      h("div", { className: "options" },
+        h("button", { type: "button", className: "option primary", onClick: async () => {
+          if (!(await Lending.requestSite(chrome, entry.approval))) return;
+          const current = (await chrome.storage.session.get(AGENT_TABS_KEY).catch(() => ({})))?.[AGENT_TABS_KEY] || {};
+          if (current[sessionId]) current[sessionId].approval = "";
+          await chrome.storage.session.set({ [AGENT_TABS_KEY]: current });
+        } }, `Allow ${hostOf(entry.approval)}`))));
+}
+
+function renderAgentApprovals() {
+  if (!state.lendSlot?.isConnected) return;
+  void agentApprovalCards().then((cards) => replace(state.agentSlot, ...cards));
 }
 
 function lendSlot() {
-  state.lendSlot = h("div", { className: "lend-slot" }, lendingCard());
+  state.agentSlot = h("div", { className: "lend-slot" });
+  state.lendSlot = h("div", { className: "lend-slot" }, lendingCard(), state.agentSlot);
   state.lendNote = ""; // shown once
+  renderAgentApprovals();
   return state.lendSlot;
 }
 
@@ -501,6 +523,7 @@ async function start() {
 }
 
 chrome.storage.session.onChanged.addListener(async (changes) => {
+  if (changes[AGENT_TABS_KEY]) renderAgentApprovals();
   if (!changes.pendingPage?.newValue && !changes.pendingError?.newValue) return;
   const error = await takePendingPage();
   if (!state.client) return;
