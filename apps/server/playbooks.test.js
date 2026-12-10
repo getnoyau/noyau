@@ -50,6 +50,7 @@ async function setup({ vault = { entries: [] }, agents = [], files = {} } = {}) 
     startAgent: async (profileId, input) => { const id = `agent-${++counter}`; calls.push({ op: "start", input }); return { thread: { id } }; },
     sendAgent: async (profileId, id, message) => { calls.push({ op: "send", id, message }); },
     stopAgent: async (profileId, id) => { calls.push({ op: "stop", id }); },
+    chromeConnected: () => Boolean(state.chrome),
   };
   const make = async () => { const service = new PlaybookService({ file: path.join(dir, "playbooks.json"), catalogDir, deps, now: () => 1_000 }); await service.load(); return service; };
   return { dir, root, calls, automations, state, make, cleanup: () => fs.rm(dir, { recursive: true, force: true }) };
@@ -427,5 +428,35 @@ test("a brand account playbook needs its form, keeps no password and remembers t
     assert.match(brief, /never solve a captcha/i);
     assert.match(brief, /never accept terms for them/);
     assert.doesNotMatch(brief, /account creation, terms, payment/, "this playbook does create the account, with the founder");
+  } finally { await env.cleanup(); }
+});
+
+test("a brand account playbook works in the founder's Chrome: checked live, launch waits for it, Chromium only when chosen", async () => {
+  const env = await setup();
+  try {
+    await fs.writeFile(path.join(env.dir, "catalog", "x-account.json"), await fs.readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "playbooks", "x-account.json"), "utf8"));
+    const service = await env.make();
+    const proposal = await service.prefill("p1", "x-account");
+    const { run } = await service.apply("me", "p1", "x-account", { inputs: { ...proposal.values, email: "hi@projet.test" } });
+    const chromeOf = (view) => view.prerequisites.find((item) => item.id === "chrome");
+    assert.equal(run.browser, "chrome", "the founder's Chrome by default");
+    assert.deepEqual([chromeOf(run).met, chromeOf(run).settings], [false, "chrome"]);
+    await assert.rejects(service.launch("p1", run.id), (error) => error.statusCode === 409 && /Connect your Chrome/.test(error.message));
+    assert.equal(env.calls.filter((call) => call.op === "start").length, 0, "no agent before Chrome is connected");
+
+    env.state.chrome = true;
+    assert.equal(chromeOf(service.view(service.owned("p1", run.id))).met, true, "a pairing shows at once, no inventory needed");
+    const brief = service.brief(service.owned("p1", run.id), service.book("x-account"), service.book("x-account").agents[0]);
+    assert.match(brief, /noyau-browser open <url> --chrome/);
+    assert.match(brief, /never switch browsers on your own/);
+    assert.match(brief, /fill-secret/);
+
+    env.state.chrome = false;
+    const chosen = await service.update("p1", run.id, { browser: "chromium" });
+    assert.deepEqual([chosen.browser, chromeOf(chosen).met], ["chromium", true], "the isolated browser is the founder's explicit choice");
+    assert.match(service.brief(service.owned("p1", run.id), service.book("x-account"), service.book("x-account").agents[0]), /chose the isolated mission browser/);
+    const launched = await service.launch("p1", run.id);
+    assert.equal(launched.briefed.length, 1);
+    assert.equal((await service.update("p1", run.id, { browser: "firefox" })).browser, "chromium", "unknown browsers are ignored");
   } finally { await env.cleanup(); }
 });

@@ -87,6 +87,10 @@ test("the CLI driver speaks noyau-browser's commands and reads its control list"
   const handedBack = browserCliDriver({ run: async () => { throw Object.assign(new Error(""), { code: 3, stdout: JSON.stringify({ id: "a2", status: "cancelled", note: "no phone at hand" }) }); } });
   assert.deepEqual(await handedBack.ask("x"), { id: "a2", status: "cancelled", note: "no phone at hand" }, "the founder's note survives a non-zero exit");
   assert.deepEqual(parseControls("no controls"), []);
+  await driver.open("https://x.com/i/flow/signup");
+  assert.deepEqual(calls.at(-1), ["open", "https://x.com/i/flow/signup", "--chrome"], "the founder's own Chrome by default");
+  await browserCliDriver({ run, browser: "chromium" }).open("https://x.com/i/flow/signup");
+  assert.deepEqual(calls.at(-1), ["open", "https://x.com/i/flow/signup"], "the isolated browser only when chosen");
 });
 
 test("handle checks only trust networks whose free handles answer 404", async () => {

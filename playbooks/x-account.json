@@ -23,10 +23,10 @@
     "de": "X-Konto der Marke"
   },
   "summary": {
-    "fr": "Crée le compte X de ta marque dans le navigateur de mission et le configure : identifiant, bio, avatar, bannière, lien. Tu n'interviens que pour les captchas, les codes et les conditions.",
-    "en": "Creates your brand's X account in the mission browser and sets it up: handle, bio, avatar, banner, link. You only step in for captchas, codes and the terms.",
-    "es": "Crea la cuenta de X de tu marca en el navegador de misión y la configura: nombre de usuario, bio, avatar, banner, enlace. Solo intervienes para captchas, códigos y condiciones.",
-    "de": "Erstellt das X-Konto deiner Marke im Missionsbrowser und richtet es ein: Handle, Bio, Avatar, Banner, Link. Du greifst nur bei Captchas, Codes und den Nutzungsbedingungen ein."
+    "fr": "Crée le compte X de ta marque dans ton propre Chrome et le configure : identifiant, bio, avatar, bannière, lien. Tu n'interviens que pour les captchas, les codes et les conditions.",
+    "en": "Creates your brand's X account in your own Chrome and sets it up: handle, bio, avatar, banner, link. You only step in for captchas, codes and the terms.",
+    "es": "Crea la cuenta de X de tu marca en tu propio Chrome y la configura: nombre de usuario, bio, avatar, banner, enlace. Solo intervienes para captchas, códigos y condiciones.",
+    "de": "Erstellt das X-Konto deiner Marke in deinem eigenen Chrome und richtet es ein: Handle, Bio, Avatar, Banner, Link. Du greifst nur bei Captchas, Codes und den Nutzungsbedingungen ein."
   },
   "goal": {
     "fr": "Un compte X pour la marque, avec ses identifiants dans le coffre-fort et un profil complet.",
@@ -46,12 +46,12 @@
   },
   "stack": [
     {
-      "label": "Mission browser",
+      "label": "Chrome",
       "why": {
-        "fr": "Tu suis l'inscription en direct et tu prends la main depuis ton téléphone pour les captchas et les codes.",
-        "en": "You watch the sign-up live and take over from your phone for captchas and codes.",
-        "es": "Ves el registro en directo y tomas el control desde tu móvil para captchas y códigos.",
-        "de": "Du verfolgst die Anmeldung live und übernimmst vom Handy aus für Captchas und Codes."
+        "fr": "L'agent travaille dans un onglet de ton propre Chrome (Noyau pour Chrome) : tu le suis en direct et tu prends la main depuis ton téléphone pour les captchas et les codes.",
+        "en": "The agent works in a tab of your own Chrome (Noyau for Chrome): you watch it live and take over from your phone for captchas and codes.",
+        "es": "El agente trabaja en una pestaña de tu propio Chrome (Noyau para Chrome): lo ves en directo y tomas el control desde tu móvil para captchas y códigos.",
+        "de": "Der Agent arbeitet in einem Tab deines eigenen Chrome (Noyau für Chrome): Du siehst live zu und übernimmst vom Handy aus für Captchas und Codes."
       }
     },
     {
@@ -62,6 +62,21 @@
         "es": "La contraseña se genera y se escribe en el servidor; ningún agente la ve nunca.",
         "de": "Das Passwort wird serverseitig erzeugt und eingegeben; kein Agent sieht es je."
       }
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "chrome",
+      "title": {
+        "fr": "Ton Chrome connecté à Noyau",
+        "en": "Your Chrome connected to Noyau",
+        "es": "Tu Chrome conectado a Noyau",
+        "de": "Dein Chrome mit Noyau verbunden"
+      },
+      "detect": {
+        "chrome": true
+      },
+      "settings": "chrome"
     }
   ],
   "warnings": [
@@ -252,10 +267,10 @@
         "de": "Bei X registrieren"
       },
       "detail": {
-        "fr": "Ouvre le navigateur de mission et lance noyau-social.mjs signup : il remplit l'e-mail, le nom et l'identifiant, saisit le mot de passe depuis le coffre-fort, puis passe le navigateur au fondateur (noyau-browser ask) pour le captcha, les conditions et les codes. S'il manque un champ, termine à la main avec noyau-browser read / type / click.",
-        "en": "Open the mission browser and run noyau-social.mjs signup: it fills the e-mail, name and handle, types the password from the vault, then hands the browser to the founder (noyau-browser ask) for the captcha, the terms and the codes. If a field is missing, finish by hand with noyau-browser read / type / click.",
-        "es": "Abre el navegador de misión y ejecuta noyau-social.mjs signup: rellena el correo, el nombre y el nombre de usuario, escribe la contraseña desde la bóveda y luego pasa el navegador al fundador (noyau-browser ask) para el captcha, las condiciones y los códigos. Si falta un campo, termina a mano con noyau-browser read / type / click.",
-        "de": "Öffne den Missionsbrowser und führe noyau-social.mjs signup aus: Es füllt E-Mail, Name und Handle aus, gibt das Passwort aus dem Tresor ein und übergibt den Browser dann dem Gründer (noyau-browser ask) für Captcha, Nutzungsbedingungen und Codes. Fehlt ein Feld, mach es von Hand mit noyau-browser read / type / click fertig."
+        "fr": "Ouvre la page d'inscription dans le Chrome du fondateur avec noyau-browser open <url> --chrome (jamais le Chromium isolé, sauf si le fondateur l'a choisi pour ce lancement), puis lance noyau-social.mjs signup : il remplit l'e-mail, le nom et l'identifiant, saisit le mot de passe depuis le coffre-fort, puis passe l'onglet au fondateur (noyau-browser ask) pour le captcha, les conditions et les codes. Un site pas encore autorisé demande le « Autoriser » du fondateur dans le panneau Noyau : demande-le. S'il manque un champ, termine à la main avec noyau-browser read / type / click.",
+        "en": "Open the sign-up page in the founder's Chrome with noyau-browser open <url> --chrome (never the isolated Chromium unless the founder chose it for this run), then run noyau-social.mjs signup: it fills the e-mail, name and handle, types the password from the vault, then hands the tab to the founder (noyau-browser ask) for the captcha, the terms and the codes. A site not allowed yet needs the founder's Allow in the Noyau panel: ask for it. If a field is missing, finish by hand with noyau-browser read / type / click.",
+        "es": "Abre la página de registro en el Chrome del fundador con noyau-browser open <url> --chrome (nunca el Chromium aislado, salvo que el fundador lo haya elegido para esta ejecución) y luego ejecuta noyau-social.mjs signup: rellena el correo, el nombre y el nombre de usuario, escribe la contraseña desde la bóveda y luego pasa la pestaña al fundador (noyau-browser ask) para el captcha, las condiciones y los códigos. Un sitio aún no permitido necesita el «Permitir» del fundador en el panel de Noyau: pídeselo. Si falta un campo, termina a mano con noyau-browser read / type / click.",
+        "de": "Öffne die Anmeldeseite im Chrome des Gründers mit noyau-browser open <url> --chrome (nie das isolierte Chromium, außer der Gründer hat es für diesen Lauf gewählt) und führe dann noyau-social.mjs signup aus: Es füllt E-Mail, Name und Handle aus, gibt das Passwort aus dem Tresor ein und übergibt den Tab dann dem Gründer (noyau-browser ask) für Captcha, Nutzungsbedingungen und Codes. Eine noch nicht erlaubte Website braucht das „Erlauben“ des Gründers im Noyau-Panel: frag danach. Fehlt ein Feld, mach es von Hand mit noyau-browser read / type / click fertig."
       }
     },
     {

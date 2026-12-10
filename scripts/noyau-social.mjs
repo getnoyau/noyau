@@ -10,7 +10,7 @@ const USAGE = `Usage:
   node scripts/noyau-social.mjs plan <run>                    Account plan: handles, bio, sizes, vault entry name
   node scripts/noyau-social.mjs assets <run> [--root <dir>]   Avatar and banner PNGs in <project>/.noyau/social/<network>
   node scripts/noyau-social.mjs check-handle <network> <handle>  free | taken | unknown (unknown: check in the sign-up form)
-  node scripts/noyau-social.mjs signup <run>                  Fill the sign-up in the mission browser; captcha, terms and codes go to the founder`;
+  node scripts/noyau-social.mjs signup <run>                  Fill the sign-up in the founder's Chrome (or the browser chosen for the run); captcha, terms and codes go to the founder`;
 
 export async function loadRun(api, runId) {
   if (!runId) throw new Error(USAGE);
@@ -39,7 +39,7 @@ async function main([command, ...rest]) {
   }
   if (command === "signup") {
     const { browserCliDriver, runSignup } = await import("../apps/server/social-signup.js");
-    const result = await runSignup(signupActions(plan, { generate: run.credential?.source !== "founder" }), browserCliDriver(), { plan, log: (line) => console.error(line) });
+    const result = await runSignup(signupActions(plan, { generate: run.credential?.source !== "founder" }), browserCliDriver({ browser: run.browser }), { plan, log: (line) => console.error(line) });
     console.log(JSON.stringify({ ok: result.ok, reason: result.reason || null, pending: result.pending.map((action) => action.field || action.type) }));
     if (!result.ok) process.exitCode = 4;
     return;

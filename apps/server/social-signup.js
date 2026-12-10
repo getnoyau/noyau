@@ -63,10 +63,11 @@ export async function checkHandle(network, handle, { fetchImpl = fetch } = {}) {
 }
 
 // Production driver: the mission browser CLI the founder watches live. Secrets are typed server-side; this process never holds them.
-export function browserCliDriver({ script = path.join(root, "scripts/noyau-browser.mjs"), run = runNode } = {}) {
+// browser "chrome" (the default): the founder's own Chrome; "chromium": the isolated mission browser the founder chose.
+export function browserCliDriver({ script = path.join(root, "scripts/noyau-browser.mjs"), run = runNode, browser = "chrome" } = {}) {
   const call = (...args) => run(script, args);
   return {
-    open: (url) => call("go", url),
+    open: (url) => call("open", url, ...(browser === "chromium" ? [] : ["--chrome"])),
     async controls() { return parseControls(await call("read")); },
     type: (selector, value) => call("type", selector, value),
     click: (selector) => call("click", selector),
