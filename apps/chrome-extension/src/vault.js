@@ -82,3 +82,19 @@ export class Vault {
     await this.keys.clear();
   }
 }
+
+// Installed by Noyau on its own computer: the copy holds a key made by the user's click. Read once, then sealed here;
+// Noyau deletes the file as soon as the key is used. A new install (a new key) replaces the connection.
+export const PRESET_FILE = "noyau-preset.json";
+const PRESET_APPLIED = "presetApplied";
+
+export async function applyPreset({ vault = new Vault(), storage = globalThis.chrome?.storage?.local, fetchImpl = globalThis.fetch?.bind(globalThis), url = globalThis.chrome?.runtime?.getURL?.(PRESET_FILE) } = {}) {
+  if (!url || !fetchImpl) return false;
+  const preset = await fetchImpl(url).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+  if (!preset?.origin || !preset.token || !preset.tokenId) return false;
+  const applied = (await storage.get(PRESET_APPLIED).catch(() => ({})))?.[PRESET_APPLIED];
+  if (applied === preset.tokenId) return false;
+  await vault.save({ origin: preset.origin, token: preset.token, tokenId: preset.tokenId, name: preset.name || "" });
+  await storage.set({ [PRESET_APPLIED]: preset.tokenId });
+  return true;
+}

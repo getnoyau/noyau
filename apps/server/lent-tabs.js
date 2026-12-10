@@ -641,6 +641,10 @@ export class LentTabs {
     return best?.tokenId || null;
   }
 
+  tokenOnline(tokenId) {
+    return (this.inboxes.get(tokenId)?.seenAtMs || 0) >= this.now() - ONLINE_MS;
+  }
+
   extensionOnline(profileId) {
     return Boolean(this.onlineToken(profileId));
   }

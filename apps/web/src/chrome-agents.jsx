@@ -63,6 +63,63 @@ export function ChromeAgentsPanel({ api }) {
       {engine.action?.kind === "link" && <span className="nyca-actions"><a className="nya-ghost" href={engine.action.url} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("chromeAgents.install")}</a></span>}
       {engine.action?.kind === "configure" && <span className="nyca-actions"><button type="button" className="nya-primary" disabled={busy === engine.id} onClick={() => configure(engine.id)}>{busy === engine.id ? tr("common.preparing") : tr("chromeAgents.configure")}</button></span>}
     </div>)}
+    {(status.local || []).length > 0 && <LocalBrowsers api={api} browsers={status.local} reload={reload} />}
+    <OtherComputer />
     {error && <p className="nya-error" role="alert">{error}</p>}
+  </div>;
+}
+
+// One click per browser of the computer running Noyau: copy, pair ahead, always loaded, restarted with its tabs.
+function LocalBrowsers({ api, browsers, reload }) {
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [profiles, setProfiles] = useState({});
+  async function act(id, method, action = "") {
+    setBusy(`${id}:${action || method}`); setError("");
+    const body = action === "install" ? JSON.stringify({ profile: profiles[id] || "" }) : undefined;
+    try { await api(`/api/chrome-agents/browsers/${encodeURIComponent(id)}${action ? `/${action}` : ""}`, { method, body }); await reload(); } catch (failure) { setError(failure.message); } finally { setBusy(""); }
+  }
+  return <>
+    <div className="nyca-heading">{tr("chromeAgents.thisComputer")}</div>
+    {browsers.map((browser) => {
+      const isBusy = busy.startsWith(`${browser.id}:`);
+      const outdated = browser.installed && browser.version !== browser.latest;
+      const state = !browser.installed ? tr("chromeAgents.notInstalled")
+        : `${tr("chromeAgents.installedVersion", browser.version || "?")} · ${browser.connected ? tr("chromeAgents.connected") : tr("chromeAgents.waitingStart")}`;
+      return <div key={browser.id} className="nyca-row" data-testid={`chrome-local-${browser.id}`} data-installed={browser.installed ? "yes" : "no"}>
+        <span className="nyca-icon"><AppIcon name="globe" size={16} /></span>
+        <span className="nyca-text">
+          <strong>{browser.name}</strong>
+          <small><StatusDot ok={browser.installed && browser.connected} />{state}</small>
+          {!browser.installed && <small>{tr("chromeAgents.restartNote", browser.name)}</small>}
+        </span>
+        <span className="nyca-actions">
+          {!browser.installed && browser.profiles.length > 1 && <select className="nyca-profile" aria-label={tr("chromeAgents.profile")} value={profiles[browser.id] || browser.profiles[0].dir}
+            onChange={(event) => setProfiles((current) => ({ ...current, [browser.id]: event.target.value }))}>
+            {browser.profiles.map((profile) => <option key={profile.dir} value={profile.dir}>{profile.name}</option>)}
+          </select>}
+          {!browser.installed && <button type="button" className="nya-primary" disabled={isBusy} onClick={() => act(browser.id, "POST", "install")} data-testid={`chrome-local-install-${browser.id}`}>
+            {isBusy ? tr("chromeAgents.installing") : tr("chromeAgents.install")}</button>}
+          {outdated && <button type="button" className="nya-primary" disabled={isBusy} onClick={() => act(browser.id, "POST", "update")}>{tr("chromeAgents.update")}</button>}
+          {browser.installed && <button type="button" className="nya-ghost" disabled={isBusy} onClick={() => act(browser.id, "DELETE")}>{tr("chromeAgents.remove")}</button>}
+        </span>
+      </div>;
+    })}
+    {error && <p className="nya-error" role="alert">{error}</p>}
+  </>;
+}
+
+function OtherComputer() {
+  return <div className="nyca-row nyca-other" data-testid="chrome-other-computer">
+    <span className="nyca-icon"><AppIcon name="download" size={16} /></span>
+    <span className="nyca-text">
+      <strong>{tr("chromeAgents.otherComputer")}</strong>
+      <ol className="nyca-guide">
+        <li>{tr("chromeAgents.otherGuide1")}</li>
+        <li>{tr("chromeAgents.otherGuide2")}</li>
+        <li>{tr("chromeAgents.otherGuide3")}</li>
+      </ol>
+    </span>
+    <span className="nyca-actions"><a className="nya-ghost" href="/api/chrome-agents/extension.zip" download="noyau-for-chrome.zip"><AppIcon name="download" size={14} />{tr("chromeAgents.download")}</a></span>
   </div>;
 }

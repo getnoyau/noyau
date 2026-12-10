@@ -8187,5 +8187,19 @@
   "chromeAgents.notConnected": "Not connected on this computer",
   "chromeAgents.install": "Install",
   "chromeAgents.noChromeTool": "No Chrome tool",
-  "chromeAgents.configure": "Set up"
+  "chromeAgents.configure": "Set up",
+  "chromeAgents.thisComputer": "Browsers on this computer",
+  "chromeAgents.notInstalled": "Noyau for Chrome not installed",
+  "chromeAgents.installedVersion": "Version {0}",
+  "chromeAgents.waitingStart": "installed, waiting for the browser to start",
+  "chromeAgents.restartNote": "{0} restarts and reopens your tabs.",
+  "chromeAgents.installing": "Installing…",
+  "chromeAgents.update": "Update",
+  "chromeAgents.remove": "Remove",
+  "chromeAgents.profile": "Profile",
+  "chromeAgents.otherComputer": "Browser on another computer",
+  "chromeAgents.download": "Download",
+  "chromeAgents.otherGuide1": "Unzip noyau-for-chrome.zip.",
+  "chromeAgents.otherGuide2": "Open chrome://extensions, turn on Developer mode, click Load unpacked and pick the noyau-for-chrome folder.",
+  "chromeAgents.otherGuide3": "Click the Noyau icon, enter this Noyau's address and approve the request here."
 }

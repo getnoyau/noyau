@@ -220,6 +220,7 @@ import { vaultRoutes, vaultScope, vaultToken } from "./routes/vault.js";
 import { authDeviceRoutes } from "./routes/auth-devices.js";
 import { ExtensionPairing, registerChromeExtensionPublicRoutes, registerChromeExtensionRoutes } from "./chrome-extension.js";
 import { registerChromeAgentRoutes } from "./chrome-agents.js";
+import { BrowserInstaller, extensionZip } from "./chrome-browsers.js";
 import { LentTabs, registerLentTabRoutes } from "./lent-tabs.js";
 import { noApiToken } from "./http/no-api-token.js";
 import { mobileRoutes } from "./routes/mobile.js";
@@ -2114,7 +2115,8 @@ const tellBrowserHandedBack = (sessionId, url) => {
 const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
 registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId) });
 registerLentTabRoutes(app, { lentTabs, sessionWritable });
-registerChromeAgentRoutes(app, { lentTabs, pairing: extensionPairing, installed: installedAssistants, claudeChrome: () => process.env.NOYAU_CLAUDE_CHROME !== "0", codexConfigFile: path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), isPrimary: (request) => request.profile?.id === primaryProfileId });
+const browserInstaller = new BrowserInstaller({ pairing: extensionPairing, lentTabs, apiTokens, serverOrigin: `${process.env.NOYAU_TLS_CERT && !serverConfig.behindProxy ? "https" : "http"}://127.0.0.1:${port}`, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.browser || null, details }); } });
+registerChromeAgentRoutes(app, { installer: browserInstaller, extensionZip, lentTabs, pairing: extensionPairing, installed: installedAssistants, claudeChrome: () => process.env.NOYAU_CLAUDE_CHROME !== "0", codexConfigFile: path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), isPrimary: (request) => request.profile?.id === primaryProfileId });
 app.use("/api/gateway", noApiToken, gateway.api);
 
 // MCP tools call back into this API over loopback with the caller's own credentials.

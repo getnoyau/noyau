@@ -40,7 +40,7 @@ export async function configureCodexChrome(codexConfigFile) {
   return { added: true };
 }
 
-export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, claudeChrome = () => true, codexConfigFile, isPrimary }) {
+export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, claudeChrome = () => true, codexConfigFile, isPrimary, installer = null, extensionZip = null }) {
   const signedIn = (request, response, next) => {
     if (request.apiTokenId || request.agentSessionId) return response.status(403).json({ error: "Signed-in users only." });
     next();
@@ -49,8 +49,25 @@ export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, c
     try {
       const profileId = request.profile.id;
       const browsers = pairing.list(profileId).filter((token) => !token.expired).map((token) => ({ id: token.id, name: token.name, lastUsedAt: token.lastUsedAt || null }));
-      const engines = isPrimary(request) ? await engineChromeStatus({ installed, claudeChrome: claudeChrome(), codexConfigFile }) : [];
-      response.set("Cache-Control", "no-store").json({ chrome: { paired: lentTabs.extensionPaired(profileId), online: lentTabs.extensionOnline(profileId), browsers }, engines });
+      const primary = isPrimary(request);
+      const engines = primary ? await engineChromeStatus({ installed, claudeChrome: claudeChrome(), codexConfigFile }) : [];
+      // The browsers of the computer running Noyau, for its owner only: installing restarts them.
+      const local = primary && installer ? await installer.status(profileId) : [];
+      response.set("Cache-Control", "no-store").json({ chrome: { paired: lentTabs.extensionPaired(profileId), online: lentTabs.extensionOnline(profileId), browsers }, engines, local });
+    } catch (error) { next(error); }
+  });
+  const owner = (request, response, next) => (isPrimary(request) && installer ? next() : response.status(403).json({ error: "Only the computer owner installs Noyau for Chrome here." }));
+  const run = (work) => async (request, response, next) => {
+    try { response.json(await work(request)); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
+  };
+  app.post("/api/chrome-agents/browsers/:id/install", signedIn, owner, run((request) => installer.install(request.profile.id, request.params.id, { profile: request.body?.profile })));
+  app.post("/api/chrome-agents/browsers/:id/update", signedIn, owner, run((request) => installer.update(request.params.id)));
+  app.delete("/api/chrome-agents/browsers/:id", signedIn, owner, run((request) => installer.remove(request.profile.id, request.params.id)));
+  // A browser on another computer: the extension to load unpacked there.
+  app.get("/api/chrome-agents/extension.zip", signedIn, async (request, response, next) => {
+    try {
+      if (!extensionZip) return response.sendStatus(404);
+      response.set({ "Content-Type": "application/zip", "Content-Disposition": "attachment; filename=\"noyau-for-chrome.zip\"", "Cache-Control": "no-store" }).send(await extensionZip());
     } catch (error) { next(error); }
   });
   app.post("/api/chrome-agents/codex", signedIn, async (request, response, next) => {

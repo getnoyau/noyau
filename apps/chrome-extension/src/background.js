@@ -4,7 +4,7 @@ import { NoyauClient } from "./api.js";
 import { capturePage } from "./capture.js";
 import { HANDOVER_KEY, Handover } from "./handover.js";
 import { AGENT_TABS_KEY, Lending, lendIndicator } from "./lend.js";
-import { Vault } from "./vault.js";
+import { Vault, applyPreset } from "./vault.js";
 
 const MENU_ID = "noyau-attach-page";
 
@@ -52,7 +52,10 @@ const handovers = new Map();
 const LISTEN_STALL_MS = 90_000;
 let listener = null;
 
+let presetChecked = false;
+
 async function connectedClient() {
+  if (!presetChecked) { presetChecked = true; await applyPreset().catch(() => false); }
   const connection = await new Vault().load().catch(() => null);
   return connection ? Object.assign(new NoyauClient({ origin: connection.origin, token: connection.token }), { serverOrigin: connection.origin }) : null;
 }

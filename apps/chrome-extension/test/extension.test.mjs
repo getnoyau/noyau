@@ -12,7 +12,7 @@ import { Lending, siteOf, sitePattern } from "../src/lend.js";
 import { keyEvents } from "../src/remote.js";
 import { isNewer, reloadIfOutdated } from "../src/update.js";
 import { agentState, defaultAgentName, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
-import { Vault, newKey, seal, unseal } from "../src/vault.js";
+import { Vault, applyPreset, newKey, seal, unseal } from "../src/vault.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -491,4 +491,24 @@ test("Noyau on this computer: its own certificate refused, the client falls back
   const remote = new NoyauClient({ origin: "https://n.example", token: "nyk_x", fetchImpl });
   await assert.rejects(remote.extensionVersion(), (error) => error.code === "unreachable");
   assert.equal(urls.filter((url) => url.startsWith("http://n.example")).length, 0, "never plain HTTP to another computer");
+});
+
+test("installed by Noyau: the preset key is sealed once, a new install replaces it, no preset changes nothing", async () => {
+  const data = {};
+  const storage = { get: async (key) => ({ [key]: data[key] }), set: async (values) => Object.assign(data, values), remove: async (key) => { delete data[key]; } };
+  let key = null;
+  const vault = new Vault({ storage, keys: { get: async () => key, set: async (next) => { key = next; }, clear: async () => { key = null; } } });
+  let preset = { origin: "https://127.0.0.1:4242", token: "nyk_a", tokenId: "a", name: "Google Chrome on pc" };
+  const fetchImpl = async () => (preset ? new Response(JSON.stringify(preset), { status: 200 }) : new Response("", { status: 404 }));
+  const url = "chrome-extension://id/noyau-preset.json";
+  assert.equal(await applyPreset({ vault, storage, fetchImpl, url }), true);
+  assert.deepEqual(await vault.load(), { origin: "https://127.0.0.1:4242", tokenId: "a", name: "Google Chrome on pc", token: "nyk_a" });
+  assert.equal(JSON.stringify(data).includes("nyk_a"), false, "only ciphertext in storage");
+  assert.equal(await applyPreset({ vault, storage, fetchImpl, url }), false, "once");
+  preset = { ...preset, token: "nyk_b", tokenId: "b" };
+  assert.equal(await applyPreset({ vault, storage, fetchImpl, url }), true);
+  assert.equal((await vault.load()).token, "nyk_b");
+  preset = null;
+  assert.equal(await applyPreset({ vault, storage, fetchImpl, url }), false);
+  assert.equal((await vault.load()).token, "nyk_b");
 });

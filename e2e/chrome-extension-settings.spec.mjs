@@ -69,3 +69,25 @@ test("Chrome for agents: live status of this computer's Chrome and of each engin
   await page.getByRole("button", { name: "Connect a browser" }).click();
   await expect(page.getByTestId("chrome-extension-code")).toBeVisible();
 });
+
+test("Chrome for agents: one click installs Noyau for Chrome in a browser of this computer, another computer gets a zip", async ({ page }) => {
+  await seedStorage(page, { lang: "en" });
+  await page.goto("/e2e/chrome-extension-settings.html?chrome=0");
+  const zone = page.getByTestId("chrome-agents");
+  const row = zone.getByTestId("chrome-local-chrome");
+  await expect(row).toHaveAttribute("data-installed", "no");
+  await expect(row).toContainText("Google Chrome restarts and reopens your tabs.");
+  await row.getByRole("combobox", { name: "Profile" }).selectOption("Default");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
+  }
+  await row.getByTestId("chrome-local-install-chrome").click();
+  await expect(row).toHaveAttribute("data-installed", "yes");
+  await expect(row).toContainText("Version 0.4.0 · Connected");
+  const install = (await page.evaluate(() => window.apiCalls)).find((call) => call.url.endsWith("/install"));
+  expect(install.method).toBe("POST");
+  await row.getByRole("button", { name: "Remove" }).click();
+  await expect(row).toHaveAttribute("data-installed", "no");
+  await expect(zone.getByTestId("chrome-other-computer").getByRole("link", { name: "Download" })).toHaveAttribute("href", "/api/chrome-agents/extension.zip");
+});
