@@ -147,9 +147,12 @@ async function startNoyau({ tls = null, pin: fixedPin = null, bundle: fixedBundl
 }
 
 async function echoServer() {
-  const server = net.createServer((socket) => socket.pipe(socket));
+  const sockets = new Set();
+  const server = net.createServer((socket) => { sockets.add(socket); socket.on("close", () => sockets.delete(socket)); socket.pipe(socket); });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return { server, target: `127.0.0.1:${server.address().port}` };
+  // Closing drops open connections too: a stray client from another test would keep this file alive.
+  const close = () => { for (const socket of sockets) socket.destroy(); server.close(); };
+  return { server, close, target: `127.0.0.1:${server.address().port}` };
 }
 
 test("end to end: pairing, local port to a runner service, allowlist, revocation", async (t) => {
@@ -157,7 +160,7 @@ test("end to end: pairing, local port to a runner service, allowlist, revocation
   const echo = await echoServer();
   const dir = await temporary();
   const configPath = path.join(dir, "config.json");
-  t.after(() => { noyau.close(); echo.server.close(); });
+  t.after(() => { noyau.close(); echo.close(); });
 
   const { body: created } = await noyau.api("POST", "/api/runners/codes");
   assert.match(created.commands.unix, /install\.sh \| sh -s -- [A-Z2-9-]{9}$/);
@@ -477,7 +480,7 @@ test("local ports require the resource key, reserved for profiles with access to
   const echo = await echoServer();
   const web = http.createServer((request, response) => response.end(`ok ${request.url}`));
   await new Promise((resolve) => web.listen(0, "127.0.0.1", resolve));
-  t.after(() => { noyau.close(); echo.server.close(); web.close(); });
+  t.after(() => { noyau.close(); echo.close(); web.close(); });
   const id = await startRunner(noyau, t, [{ id: "echo", kind: "tcp", target: echo.target }, { id: "ollama", kind: "tcp", protocol: "http", target: `127.0.0.1:${web.address().port}` }]);
   const mine = (await noyau.api("GET", "/api/runners")).body.runners[0];
   const endpoint = `http://${mine.endpoints.ollama}`;
@@ -576,7 +579,7 @@ test("software detection: open port or program found, list reduced on the Noyau 
 test("a share added on the command line is announced without restarting the runner", async (t) => {
   const noyau = await startNoyau();
   const echo = await echoServer();
-  t.after(() => { noyau.close(); echo.server.close(); });
+  t.after(() => { noyau.close(); echo.close(); });
   const dir = await temporary();
   const configPath = path.join(dir, "config.json");
   const paired = await pair({ url: noyau.url, code: noyau.service.createCode("alex").code, name: "Orbit", configPath });

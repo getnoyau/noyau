@@ -15,7 +15,8 @@ export const hasTmux = spawnSync("tmux", ["-V"]).status === 0;
 
 export const freePort = () => new Promise((resolve) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const { port } = s.address(); s.close(() => resolve(port)); }); });
 
-export function request(port, token, method, url, { json, form, headers: extra = {} } = {}) {
+// A deadline on every call: a port taken by another test's plain TCP server would otherwise never answer.
+export function request(port, token, method, url, { json, form, headers: extra = {}, timeoutMs = 60_000 } = {}) {
   let body = null;
   const headers = { ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra };
   if (json !== undefined) { body = Buffer.from(JSON.stringify(json)); headers["content-type"] = "application/json"; }
@@ -37,6 +38,7 @@ export function request(port, token, method, url, { json, form, headers: extra =
       res.on("data", (chunk) => chunks.push(chunk));
       res.on("end", () => { const text = Buffer.concat(chunks).toString(); let data = null; try { data = JSON.parse(text); } catch {} resolve({ status: res.statusCode, data, headers: res.headers }); });
     });
+    req.setTimeout(timeoutMs, () => req.destroy(new Error(`${method} ${url}: no answer after ${timeoutMs} ms`)));
     req.on("error", reject);
     req.end(body);
   });
@@ -102,7 +104,7 @@ async function ready(child, port, data, stderr) {
     // A port taken in the meantime leaves the server running: probing on would hit another test's server and trip its master-key throttle.
     if (/EADDRINUSE/.test(stderr())) { const exited = child.exitCode === null ? new Promise((resolve) => child.once("exit", resolve)) : null; child.kill(); await exited; return null; }
     const master = (await fs.readFile(path.join(data, "access-token"), "utf8").catch(() => "")).trim();
-    if (master && (await request(port, master, "GET", "/api/profiles").then((res) => res.status === 200, () => false))) return master;
+    if (master && (await request(port, master, "GET", "/api/profiles", { timeoutMs: 5000 }).then((res) => res.status === 200, () => false))) return master;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   child.kill();
