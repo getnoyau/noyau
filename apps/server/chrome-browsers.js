@@ -197,12 +197,15 @@ export function windowsShortcutScript(exe, extensionDir, { remove = false } = {}
 // ---------- restarting the browser, its tabs restored ----------
 
 // Linux: the browser's main process (not its helpers), and the session it runs in (display, bus).
-async function linuxMainProcess(exe) {
+export async function linuxMainProcess(exe) {
   const real = await fs.realpath(exe).catch(() => exe);
   for (const pid of await fs.readdir("/proc").catch(() => [])) {
     if (!/^\d+$/.test(pid)) continue;
     const running = await fs.readlink(`/proc/${pid}/exe`).catch(() => "");
     if (running !== real) continue;
+    // Helpers (renderers, zygotes) are children of the browser itself; some rewrite their command line.
+    const parent = (await fs.readFile(`/proc/${pid}/stat`, "utf8").catch(() => "")).replace(/^.*\)\s+\S+\s+/, "").split(" ")[0];
+    if (parent && (await fs.readlink(`/proc/${parent}/exe`).catch(() => "")) === real) continue;
     const args = (await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "")).split("\0").filter(Boolean);
     if (args.some((arg) => arg.startsWith("--type="))) continue;
     const env = Object.fromEntries((await fs.readFile(`/proc/${pid}/environ`, "utf8").catch(() => "")).split("\0").filter(Boolean).map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]));
