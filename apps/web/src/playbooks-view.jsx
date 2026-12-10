@@ -40,7 +40,7 @@ const GATE_LABEL = { auto: tr("common.auto"), approve: tr("playbooks.iApprove"),
 const STATE_LABEL = { todo: tr("common.do"), doing: tr("common.progress"), waiting: tr("common.review"), done: tr("common.doneTaskState"), skipped: tr("playbooks.skipped") };
 // Caches kept between visits: coming back shows the last data at once, then refreshes.
 // resume: the screen to reopen when coming back from a skill's page.
-const cache = { catalog: null, runs: new Map(), todo: new Map(), skills: null, resume: null };
+const cache = { catalog: null, runs: new Map(), todo: new Map(), marks: new Map(), skills: null, resume: null };
 const seenFocus = new WeakSet();
 const RUN_POLL_MS = 6000;
 
@@ -139,18 +139,39 @@ function StageBar({ view, onGo, waiting = null, idleAgent = null, onAllow = null
 }
 
 // An outline playbook names the main steps only: the agent works out the details at launch.
-function CardBadges({ card }) {
+function CardBadges({ card, mark }) {
   return <span className="pb-card-top">
     <span className="pb-chip">{CATEGORY[card.category]}</span>
+    {mark && <span className={`pb-chip pb-mark-chip is-${mark}`}>{tr(mark === "done" ? "playbooks.markedDone" : "playbooks.markedHidden")}</span>}
     {card.level === "skeleton" && <span className="pb-chip pb-outline" title={tr("playbooks.mainStepsSetAgentWorks")}>{tr("playbooks.outline")}</span>}
   </span>;
 }
 
-function Card({ card, onOpen }) {
+// mark = "done" | "hidden" | undefined; onMark(null) puts the card back in the catalog.
+function MarkActions({ card, mark, onMark }) {
+  if (!onMark) return null;
+  const title = pick(card.title);
+  return <span className="pb-card-marks">
+    {mark ? <button type="button" className="pb-card-mark" onClick={() => onMark(null)} aria-label={tr("playbooks.unmarkCard", title)} data-testid="pb-card-unmark"><AppIcon name="refresh" size={12} />{tr("playbooks.unmark")}</button>
+      : <>
+        <button type="button" className="pb-card-mark" onClick={() => onMark("done")} aria-label={tr("playbooks.markDoneCard", title)} data-testid="pb-card-done"><AppIcon name="check" size={12} />{tr("playbooks.markDone")}</button>
+        <button type="button" className="pb-card-mark" onClick={() => onMark("hidden")} aria-label={tr("playbooks.markHiddenCard", title)} data-testid="pb-card-hide"><AppIcon name="archive" size={12} />{tr("playbooks.markHidden")}</button>
+      </>}
+  </span>;
+}
+
+function Card({ card, onOpen, mark, onMark }) {
+  return <div className={`pb-card-wrap ${mark ? `is-${mark}` : ""}`}>
+    <PlainCard card={card} onOpen={onOpen} mark={mark} />
+    <MarkActions card={card} mark={mark} onMark={onMark} />
+  </div>;
+}
+
+function PlainCard({ card, onOpen, mark }) {
   return <button type="button" className="pb-card" onClick={onOpen}>
     <Cover card={card} />
     <span className="pb-card-body">
-      <CardBadges card={card} />
+      <CardBadges card={card} mark={mark} />
       <strong>{pick(card.title)}</strong>
       <span className="pb-card-summary">{pick(card.summary)}</span>
       <span className="pb-card-meta">
@@ -731,6 +752,8 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   const [otherRuns, setOtherRuns] = useState([]);
   const [todo, setTodo] = useState(() => cache.todo.get(projectId) || []);
   const [category, setCategory] = useState("all");
+  const [marks, setMarks] = useState(() => cache.marks.get(projectId) || {});
+  const [showMarked, setShowMarked] = useState(false);
   const [screen, setScreen] = useState(() => { const resume = cache.resume; cache.resume = null; if (focus) seenFocus.add(focus); return resume || focusScreen(focus) || { name: "catalog" }; });
   const [skills, setSkills] = useState(cache.skills);
   const [busy, setBusy] = useState(false);
@@ -768,13 +791,26 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   }, [api, screen.name]);
   const refresh = useCallback(async () => {
     if (!projectId) return;
-    const [runsReply, todoReply] = await Promise.all([api(`/api/projects/${encodeURIComponent(projectId)}/playbooks`), api(`/api/projects/${encodeURIComponent(projectId)}/todo-founder`)]);
+    const base = `/api/projects/${encodeURIComponent(projectId)}`;
+    const [runsReply, todoReply, marksReply] = await Promise.all([api(`${base}/playbooks`), api(`${base}/todo-founder`), api(`${base}/playbooks/marks`).catch(() => ({ marks: cache.marks.get(projectId) || {} }))]);
     const active = list(runsReply.runs).filter((run) => run.status !== "removed");
-    cache.runs.set(projectId, active); cache.todo.set(projectId, list(todoReply.items));
-    setRuns(active); setTodo(list(todoReply.items));
+    cache.runs.set(projectId, active); cache.todo.set(projectId, list(todoReply.items)); cache.marks.set(projectId, marksReply.marks || {});
+    setRuns(active); setTodo(list(todoReply.items)); setMarks(marksReply.marks || {});
   }, [api, projectId]);
-  useEffect(() => { setRuns(cache.runs.get(projectId) || null); setTodo(cache.todo.get(projectId) || []); refresh().catch(() => {}); }, [projectId, refresh]);
-  const cards = useMemo(() => list(catalog).filter((card) => category === "all" || card.category === category), [catalog, category]);
+  useEffect(() => { setRuns(cache.runs.get(projectId) || null); setTodo(cache.todo.get(projectId) || []); setMarks(cache.marks.get(projectId) || {}); refresh().catch(() => {}); }, [projectId, refresh]);
+  const mark = async (card, value) => {
+    const previous = marks;
+    const next = { ...marks };
+    if (value) next[card.id] = value; else delete next[card.id];
+    setMarks(next); cache.marks.set(projectId, next);
+    try {
+      const reply = await api(`/api/projects/${encodeURIComponent(projectId)}/playbooks/marks/${encodeURIComponent(card.id)}`, { method: "PUT", body: JSON.stringify({ mark: value }) });
+      setMarks(reply.marks || next); cache.marks.set(projectId, reply.marks || next);
+    } catch (failure) { setMarks(previous); cache.marks.set(projectId, previous); setError(failure.message); }
+  };
+  const inCategory = useMemo(() => list(catalog).filter((card) => category === "all" || card.category === category), [catalog, category]);
+  const cards = inCategory.filter((card) => !marks[card.id]);
+  const markedCards = inCategory.filter((card) => marks[card.id]);
   const categories = useMemo(() => [...new Set(list(catalog).map((card) => card.category))], [catalog]);
   const cardOf = (id) => list(catalog).find((card) => card.id === id) || null;
   const apply = async (card) => {
@@ -830,6 +866,12 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
       {categories.map((id) => <button key={id} type="button" className={category === id ? "active" : ""} onClick={() => setCategory(id)}>{CATEGORY[id]}</button>)}
     </nav>
     {catalog === null ? <div className="pb-grid">{[0, 1, 2].map((index) => <div key={index} className="pb-card pb-skeleton" aria-busy="true" />)}</div>
-      : <div className="pb-grid">{cards.map((card) => <Card key={card.id} card={card} onOpen={() => setScreen({ name: "detail", id: card.id })} />)}</div>}
+      : <div className="pb-grid">{cards.map((card) => <Card key={card.id} card={card} onOpen={() => setScreen({ name: "detail", id: card.id })} onMark={project ? (value) => mark(card, value) : null} />)}</div>}
+    {markedCards.length > 0 && <section className="pb-marked" data-testid="pb-marked">
+      <button type="button" className="ghost pb-marked-toggle" aria-expanded={showMarked} onClick={() => setShowMarked(!showMarked)}>
+        <AppIcon name={showMarked ? "chevron-up" : "chevron-down"} size={14} />{tr("playbooks.markedCards", markedCards.length)}
+      </button>
+      {showMarked && <div className="pb-grid">{markedCards.map((card) => <Card key={card.id} card={card} mark={marks[card.id]} onOpen={() => setScreen({ name: "detail", id: card.id })} onMark={project ? (value) => mark(card, value) : null} />)}</div>}
+    </section>}
   </div>;
 }

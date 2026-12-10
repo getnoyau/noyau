@@ -485,7 +485,7 @@ export class LentTab {
       // The site the agent waits for: the user can allow it from Noyau, even away from this Chrome.
       if (code === "needs-approval") {
         const waiting = siteOf(site || entry.action?.url || this.url);
-        if (waiting && waiting !== this.approval?.site) { this.approval = { site: waiting }; this.changed(); }
+        if (waiting && waiting !== this.approval?.site) { this.approval = { site: waiting }; this.changed(); this.onApproval?.(this, waiting); }
       }
       const [status, message] = EXTENSION_ERRORS[code] || [502, () => "The lent tab could not do this."];
       if (code === "taken-over" && entry.action?.type !== "input" && this.controller !== "user") { this.controller = "user"; this.changed(); }
@@ -526,8 +526,9 @@ export class LentTab {
 export class LentTabs {
   // pairedTokens(profileId): ids of the profile's live extension keys, listening or not.
   // onHandBack(sessionId, url): the user handed a lent tab back to its agent after taking it over without an ask.
-  constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [], pairedTokens = () => [], onHandBack = () => {} } = {}) {
-    Object.assign(this, { now, audit, blockedPorts, pairedTokens, onHandBack });
+  // onApproval(tab, site): an agent waits for the user to allow a site, so the user hears it away from Chrome.
+  constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [], pairedTokens = () => [], onHandBack = () => {}, onApproval = () => {} } = {}) {
+    Object.assign(this, { now, audit, blockedPorts, pairedTokens, onHandBack, onApproval });
     this.tabs = new Map();
     // sessionId -> LentTab in "handover" mode: separate from lendings, so the agent's own browser keeps its routes.
     this.handovers = new Map();
@@ -543,6 +544,7 @@ export class LentTabs {
     this.stop(sessionId, "replaced");
     const tab = new LentTab({ sessionId, profileId, tokenId, url: clean, title: text(title, 300), now: this.now });
     tab.onHandBack = (handed) => this.onHandBack(sessionId, handed.url);
+    tab.onApproval = (waiting, site) => this.onApproval(waiting, site);
     this.tabs.set(sessionId, tab);
     this.audit("chrome-extension.lend", { profileId, sessionId, tokenId, site: siteOf(clean) });
     return tab;
@@ -565,6 +567,7 @@ export class LentTabs {
     const tab = new LentTab({ sessionId, profileId, tokenId: this.onlineToken(profileId), url: clean, now: this.now, requested: true });
     tab.opening = { sessionId, url: clean, agentName: text(agentName, 80), drive: "agent" };
     tab.onHandBack = (handed) => this.onHandBack(sessionId, handed.url);
+    tab.onApproval = (waiting, site) => this.onApproval(waiting, site);
     tab.offeredAtMs = 0;
     this.tabs.set(sessionId, tab);
     if (tab.tokenId) this.wakeInbox(tab.tokenId);

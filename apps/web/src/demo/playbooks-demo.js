@@ -108,6 +108,8 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
     return items.sort((a, b) => Number(b.ready) - Number(a.ready) || b.blocking - a.blocking || a.order - b.order);
   }
 
+  // Per project: playbookId -> "hidden" | "done".
+  const demoMarks = {};
   const route = function route(method, url, body = {}) {
     const { pathname } = new URL(url, "http://demo.local");
     if (method === "GET" && pathname === "/api/playbooks") return { playbooks: catalogOrder(books).map(catalogCard) };
@@ -182,6 +184,12 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       const proposal = prefill(projectId, query.get("lang"));
       const values = previous ? { ...proposal, ...previous.inputs } : proposal;
       return { values, proposal: { avatar: proposal.avatar }, vaultName: vaultName(book.form.network, values.brand), from: previous ? { playbookId: previous.playbookId } : null };
+    }
+    const marked = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/marks(?:\/([^/]+))?$/);
+    if (marked) {
+      const marks = (demoMarks[marked[1]] ||= {});
+      if (method === "PUT" && marked[2]) { const mark = body?.mark || null; if (mark) marks[marked[2]] = mark; else delete marks[marked[2]]; }
+      return { marks: { ...marks } };
     }
     const match = pathname.match(/^\/api\/projects\/([^/]+)\/(playbooks|todo-founder)(?:\/([^/]+))?(?:\/(steps|access|inventory|launch))?(?:\/([^/]+))?$/);
     if (!match) return undefined;

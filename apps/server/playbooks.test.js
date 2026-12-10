@@ -509,3 +509,20 @@ test("an agent's question is a founder action: counted, listed, answered into th
     assert.match(brief, /Never put a question only in a step note/);
   } finally { await env.cleanup(); }
 });
+
+test("catalog marks: hidden or done per project, kept across restarts, cleared with null", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-playbook-marks-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const catalogDir = fileURLToPath(new URL("../../playbooks", import.meta.url));
+  const make = async () => { const service = new PlaybookService({ file: path.join(dir, "playbooks.json"), catalogDir }); await service.load(); return service; };
+  const service = await make();
+  await service.setMark("p1", "seo", "hidden");
+  await service.setMark("p1", "x-account", "done");
+  await assert.rejects(service.setMark("p1", "seo", "starred"), /Unknown mark/);
+  await assert.rejects(service.setMark("p1", "nope", "done"), /not found/);
+  assert.deepEqual(service.marksOf("p2"), {});
+  const again = await make();
+  assert.deepEqual(again.marksOf("p1"), { seo: "hidden", "x-account": "done" });
+  assert.deepEqual(await again.setMark("p1", "seo", null), { "x-account": "done" });
+  assert.equal(service.runsOf("p1").length, 0, "marks never show up as runs");
+});

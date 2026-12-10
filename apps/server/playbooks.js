@@ -72,11 +72,15 @@ function accessPresent(item, secrets) {
   return list(item.fields).filter((field) => !field.optional).every((field) => secrets.has(field.name));
 }
 
+const CATALOG_MARKS = new Set(["hidden", "done"]);
+
 export class PlaybookService {
   // deps: project(id), vaultNames(projectId), agents(projectId), automations(profileId), createAutomation, setAutomationEnabled, removeAutomation,
   // startAgent(profileId, input), sendAgent(profileId, id, message), stopAgent(profileId, id), cloudflare(projectId), pendingReviews(projectId)
   constructor({ file, catalogDir, deps = {}, now = () => Date.now(), scriptPath = "scripts/noyau-playbook.mjs" }) {
     this.store = new SessionStore(file);
+    // Per project: playbookId -> "hidden" | "done", how the founder sorted the catalog.
+    this.marks = new SessionStore(file.replace(/\.json$/, "") + "-marks.json");
     Object.assign(this, { catalogDir, deps, now, scriptPath });
     this.books = new Map();
     this.chains = new Map();
@@ -86,6 +90,7 @@ export class PlaybookService {
 
   async load() {
     await this.store.load();
+    await this.marks.load();
     await this.loadCatalog();
   }
 
@@ -115,6 +120,19 @@ export class PlaybookService {
     const run = (this.chains.get(key) || Promise.resolve()).then(work, work);
     this.chains.set(key, run.catch(() => {}));
     return run;
+  }
+
+  marksOf(projectId) {
+    return { ...(this.marks.get(projectId) || {}) };
+  }
+
+  async setMark(projectId, playbookId, mark) {
+    this.book(playbookId);
+    if (mark !== null && !CATALOG_MARKS.has(mark)) throw fail("Unknown mark.", 400);
+    const marks = this.marksOf(projectId);
+    if (mark) marks[playbookId] = mark; else delete marks[playbookId];
+    await this.marks.set(projectId, marks);
+    return marks;
   }
 
   runsOf(projectId) {
@@ -265,9 +283,10 @@ export class PlaybookService {
   view(run) {
     const book = this.book(run.playbookId);
     const chrome = list(book.prerequisites).filter((item) => item.detect?.chrome);
-    if (!chrome.length) return runView(book, run);
-    const ready = this.chromeReady(run);
-    return runView(book, { ...run, prereqs: { ...run.prereqs, ...Object.fromEntries(chrome.map((item) => [item.id, ready])) } });
+    const view = chrome.length ? runView(book, { ...run, prereqs: { ...run.prereqs, ...Object.fromEntries(chrome.map((item) => [item.id, this.chromeReady(run)])) } }) : runView(book, run);
+    // A site an agent of the run waits to have allowed in Chrome is the founder's turn too.
+    const sites = run.status === "active" || run.status === "paused" ? list(this.deps.sitesWaiting?.(run)) : [];
+    return sites.length ? { ...view, founder: { ...view.founder, left: (view.founder?.left || 0) + sites.length, sites } } : view;
   }
 
   // Ready = Noyau for Chrome is paired on this computer, or the founder chose the isolated Chromium for this run.

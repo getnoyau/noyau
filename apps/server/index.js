@@ -1354,6 +1354,7 @@ const playbooks = new PlaybookService({
     cloudflare: (projectId) => playbookCloudflare.get(projectId) || null,
     pendingReviews: (projectId) => reviews.pending(projectId),
     chromeConnected: (profileId) => lentTabs.extensionPaired(profileId),
+    sitesWaiting: (run) => [...new Set(Object.values(run.agentIds || {}).map((id) => (lentTabs.get(id) || lentTabs.handoverOf(id))?.approval?.site).filter(Boolean))],
     // A run agent's question: the founder's phone rings and the run opens on the card.
     notifyQuestion: (run, question) => {
       const entry = question.by ? store.get(question.by) : null;
@@ -2124,7 +2125,14 @@ const tellBrowserHandedBack = (sessionId, url) => {
   const message = `[Noyau] The founder handed the browser back to you${url ? ` on ${url}` : ""}. Read the page again (noyau-browser read) before acting: they may have filled fields or moved on. Then resume your step.`;
   return threadService.send(entry.profileId || primaryProfileId, sessionId, { message, full: true, callerName: "Noyau" }).catch(swallow("browser.handBack"));
 };
-const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
+// An agent waits for a site to be allowed in the user's Chrome: the phone rings and opens the run (or the agent).
+function notifySiteApproval(tab, site) {
+  const run = playbooks.runOfAgent(tab.sessionId);
+  const entry = store.get(tab.sessionId);
+  const url = run ? `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1` : `/?session=${encodeURIComponent(tab.sessionId)}`;
+  void push.send({ title: "Your OK is needed", body: `${entry?.name ? `${entry.name}: ` : ""}allow ${site} in your Chrome`, kind: "waiting", tag: `chrome-allow-${tab.sessionId}`, url }, tab.profileId || entry?.profileId || primaryProfileId).catch(swallow("lent-tabs.notify-approval"));
+}
+const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, onApproval: notifySiteApproval, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
 registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId) });
 const allowedSites = new AllowedSites({ file: path.join(dataDir, "chrome-allowed-sites.json") });
 registerLentTabRoutes(app, { lentTabs, sessionWritable, allowedSites });

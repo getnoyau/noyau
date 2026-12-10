@@ -115,6 +115,8 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
   router.get("/playbooks/attention", handle((request) => playbooks.attention(request.profile.id)));
   router.get(P, handle((request) => ({ runs: playbooks.runs(readProject(request)) })));
   router.get("/projects/:id/todo-founder", handle(async (request) => ({ items: await playbooks.founderTodo(readProject(request)) })));
+  router.get(`${P}/marks`, handle((request) => ({ marks: playbooks.marksOf(readProject(request)) })));
+  router.put(`${P}/marks/:playbook`, handle(async (request) => ({ marks: await playbooks.setMark(owner(request), request.params.playbook, request.body?.mark ?? null) })));
   router.get(`${P}/form/:playbook`, handle((request) => playbooks.prefill(readProject(request), request.params.playbook, { language: String(request.query.lang || "") })));
   // Candidates for the typed brand and wishes, each with its public availability where the network allows a check.
   router.get(`${P}/form/:playbook/handles`, handle(async (request) => {

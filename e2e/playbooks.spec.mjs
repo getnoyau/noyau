@@ -53,6 +53,18 @@ for (const run of RUNS) {
       expect(review.width, "To review keeps its own width").toBeLessThan(view.width / 2);
     }
     await audit("catalog");
+    // Done and Ignore take a card out of the catalog for this project; the folded section brings it back.
+    await page.locator(".pb-card-wrap").nth(1).hover();
+    await page.locator(".pb-card-wrap").nth(1).getByTestId("pb-card-done").click();
+    await page.locator(".pb-card-wrap").nth(1).hover();
+    await page.locator(".pb-card-wrap").nth(1).getByTestId("pb-card-hide").click();
+    await expect(page.locator(".pb-grid").first().locator(".pb-card")).toHaveCount(17);
+    await page.getByTestId("pb-marked").locator(".pb-marked-toggle").click();
+    await expect(page.getByTestId("pb-marked").locator(".pb-card")).toHaveCount(2);
+    await audit("catalog-marked");
+    for (let left = 2; left > 0; left -= 1) await page.getByTestId("pb-marked").getByTestId("pb-card-unmark").first().click();
+    await expect(page.getByTestId("pb-marked")).toHaveCount(0);
+    await expect(page.locator(".pb-card:not(.pb-skeleton)")).toHaveCount(19);
 
     await page.locator(".pb-card:not(.pb-skeleton)").filter({ hasText: STORES[run.lang] }).click();
     await expect(page.locator(".pb-detail-hero h2")).toBeVisible();

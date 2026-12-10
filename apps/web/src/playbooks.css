@@ -39,6 +39,17 @@
 .pb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--ny-space-4); align-items: stretch; }
 .pb-card { display: grid; grid-template-rows: auto 1fr; padding: 0; overflow: hidden; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); text-align: left; font: inherit; cursor: pointer; transition: border-color var(--ny-duration) var(--ny-ease), transform var(--ny-duration) var(--ny-ease); }
 .pb-card:hover { border-color: var(--ny-text-faint); }
+.pb-card-wrap { position: relative; display: grid; min-width: 0; }
+.pb-card-marks { position: absolute; top: var(--ny-space-2); right: var(--ny-space-2); display: flex; gap: var(--ny-space-1); opacity: 0; transition: opacity var(--ny-duration) var(--ny-ease); }
+.pb-card-wrap:hover .pb-card-marks, .pb-card-wrap:focus-within .pb-card-marks, .pb-card-wrap.is-done .pb-card-marks, .pb-card-wrap.is-hidden .pb-card-marks { opacity: 1; }
+.pb-card-mark { display: inline-flex; align-items: center; gap: var(--ny-space-1); height: 28px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: var(--ny-surface); color: var(--ny-text); font: 500 var(--ny-text-xs)/1 var(--ny-font-sans); cursor: pointer; }
+.pb-card-mark:hover { background: var(--ny-surface-hover); }
+.pb-card-wrap.is-done .pb-cover, .pb-card-wrap.is-hidden .pb-cover { opacity: 0.55; }
+.pb-mark-chip.is-done { color: var(--ny-accent); }
+.pb-marked { display: grid; gap: var(--ny-space-3); }
+.pb-marked-toggle { justify-self: start; display: inline-flex; align-items: center; gap: var(--ny-space-2); height: 32px; }
+@media (hover: none) { .pb-card-marks { opacity: 1; } }
+@media (max-width: 640px) { .pb-card-mark { height: 36px; } .pb-marked-toggle { height: 40px; } }
 .pb-card:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
 .pb-card.pb-skeleton { min-height: 300px; cursor: default; }
 .pb-cover { position: relative; aspect-ratio: 16 / 9; display: grid; place-items: center; overflow: hidden; background: radial-gradient(120% 90% at 0% 0%, var(--ny-accent-soft), transparent 60%), var(--ny-surface-raised); border-bottom: 1px solid var(--ny-border-subtle); color: var(--ny-accent); }
