@@ -143,7 +143,8 @@ async function serve(t) {
   const apiTokens = new ApiTokenService({ file: path.join(dir, "api-tokens.json"), profiles });
   await apiTokens.load();
   const pairing = new ExtensionPairing({ apiTokens });
-  const lentTabs = new LentTabs({ blockedPorts: [4242], pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension").map((token) => token.id) });
+  const handedBack = [];
+  const lentTabs = new LentTabs({ onHandBack: (sessionId, url) => handedBack.push({ sessionId, url }), blockedPorts: [4242], pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension").map((token) => token.id) });
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
   t.after(() => { lentTabs.close(); return missionBrowsers.closeAll(); });
   const sessions = new Map([["s1", { profileId: "alex" }], ["s2", { profileId: "sam" }]]);
@@ -180,7 +181,7 @@ async function serve(t) {
     return { status: response.status, body: response.status === 204 ? null : await response.json().catch(() => null) };
   };
   const tokenFor = async (profileId) => (await pairing.redeem(pairing.issue(profileId).code)).token;
-  return { call, tokenFor, lentTabs, base };
+  return { call, tokenFor, lentTabs, base, handedBack };
 }
 
 // What the extension does: pull an action, answer it.
@@ -462,4 +463,21 @@ test("routes: the founder brings the agent's Chrome tab to the front; the agent 
   assert.equal((await call("POST", "/api/sessions/s1/browser/focus", { cookie: true })).body.focused, true);
   const next = await call("GET", "/api/extension/lend/s1/next", { token: alex });
   assert.equal(next.body.action.type, "focus");
+});
+
+test("routes: the founder takes the Chrome tab at any moment; the agent is refused and told to wait, then told to resume", async (t) => {
+  const { call, tokenFor, handedBack } = await serve(t);
+  const alex = await tokenFor("alex");
+  await call("POST", "/api/sessions/s1/browser/open", { agent: "s1", body: { url: "https://x.com/i/flow/signup", browser: "chrome" } });
+  await call("GET", "/api/extension/handovers/next", { token: alex });
+  assert.equal((await call("POST", "/api/sessions/s1/browser/control", { cookie: true, body: { controller: "user" } })).body.controller, "user");
+  const refused = await call("POST", "/api/sessions/s1/browser/action", { agent: "s1", body: { type: "click", selector: "#next" } });
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /do not retry/);
+  assert.equal((await call("GET", "/api/sessions/s1/browser/read", { agent: "s1" })).status, 409);
+  assert.deepEqual(handedBack, []);
+  await call("POST", "/api/sessions/s1/browser/control", { cookie: true, body: { controller: "agent" } });
+  assert.deepEqual(handedBack, [{ sessionId: "s1", url: "https://x.com/i/flow/signup" }], "the agent gets a message to resume, with the page");
+  await call("POST", "/api/sessions/s1/browser/control", { cookie: true, body: { controller: "agent" } });
+  assert.equal(handedBack.length, 1, "only once");
 });

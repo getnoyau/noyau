@@ -2092,7 +2092,14 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, 
 app.use(aiWorkerRoutes({ aiWorkers, sessions: store, projects, isAdmin: (profileId) => profileService.isAdmin(profileId), validSessionId, sessionOwned, svgSandbox: SVG_SANDBOX }));
 app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle() }));
 app.use(authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle: createLoginThrottle(), requestAddress }));
-const lentTabs = new LentTabs({ blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
+// Taken over without an ask, then handed back: the agent waited on this message and reads the page again before acting.
+const tellBrowserHandedBack = (sessionId, url) => {
+  const entry = store.get(sessionId);
+  if (!entry) return null;
+  const message = `[Noyau] The founder handed the browser back to you${url ? ` on ${url}` : ""}. Read the page again (noyau-browser read) before acting: they may have filled fields or moved on. Then resume your step.`;
+  return threadService.send(entry.profileId || primaryProfileId, sessionId, { message, full: true, callerName: "Noyau" }).catch(swallow("browser.handBack"));
+};
+const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
 registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId) });
 registerLentTabRoutes(app, { lentTabs, sessionWritable });
 registerChromeAgentRoutes(app, { lentTabs, pairing: extensionPairing, installed: installedAssistants, claudeChrome: () => process.env.NOYAU_CLAUDE_CHROME !== "0", codexConfigFile: path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), isPrimary: (request) => request.profile?.id === primaryProfileId });
@@ -3160,7 +3167,7 @@ setInterval(async () => {
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
 app.use(missionBrowserRoutes({
-  missionBrowsers, lentTabs, primaryProfileId, profileUploadDir, sessionVisible, store, vault,
+  missionBrowsers, lentTabs, primaryProfileId, profileUploadDir, sessionVisible, store, vault, tellAgent: tellBrowserHandedBack,
   vaultProject: (projectId, profileId) => (ownerAccess.ownedBy(projects.get(projectId), profileId) ? vaultScope(projectId) : null),
   notifyAsk: (sessionId, ask) => {
     const entry = store.get(sessionId);

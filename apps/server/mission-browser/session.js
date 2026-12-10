@@ -228,7 +228,7 @@ export class MissionBrowserSession {
 
   assertCanAct(actor) {
     this.lastActiveAtMs = this.now();
-    if (actor === "agent" && this.controller === "user") throw httpError("The user has taken over this browser. Wait until they hand it back.", 409);
+    if (actor === "agent" && this.controller === "user") throw httpError("The user has taken over this browser. Stop acting in it and do not retry: wait, without working on this step, for the message saying they handed it back; then read the page again before acting.", 409);
     if (actor === "user" && this.controller === "agent") throw httpError("Take over the browser before acting in it.", 409);
   }
 

@@ -22,7 +22,8 @@ const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, notifyAsk = async () => {} }) {
+// tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, notifyAsk = async () => {}, tellAgent = () => {} }) {
   const router = createRouter();
   const lentOf = (sessionId) => lentTabs?.get(sessionId) || null;
   const notInLentTab = (sessionId) => {
@@ -258,7 +259,11 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     if (actor !== "user") throw httpError("Only the user can take over or hand back the browser.", 403);
     const lent = lentOf(sessionId);
     if (lent) return lent.setController(request.body?.controller, { note: request.body?.note, notify: true });
-    return openSession(request).setController(request.body?.controller, { note: request.body?.note });
+    const session = openSession(request);
+    const handedBack = request.body?.controller === "agent" && session.controller === "user" && !session.ask;
+    const state = session.setController(request.body?.controller, { note: request.body?.note });
+    if (handedBack) Promise.resolve(tellAgent(sessionId, state.url)).catch(() => {});
+    return state;
   }));
 
   // The vault of the agent's project, when the computer owner owns that project.

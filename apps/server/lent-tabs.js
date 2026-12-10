@@ -45,7 +45,7 @@ const EXTENSION_ERRORS = {
   "needs-approval": [409, (site) => `${site || "This site"} is not allowed in the lent tab yet. The user must select “Allow” in the Noyau panel; ask them, then retry.`],
   "sensitive-field": [403, () => "This is a password, payment or one-time-code field. Ask the user to fill it in themselves."],
   "not-found": [404, () => "No element matches this selector in the lent tab. Run read again."],
-  "taken-over": [409, () => "The user has taken over the lent tab. Wait until they hand it back."],
+  "taken-over": [409, () => "The user has taken over the lent tab. Stop acting in it and do not retry: wait, without working on this step, for the message saying they handed it back; then read the page again before acting."],
   blocked: [403, () => "The lent tab cannot open Noyau itself."],
   "not-web": [409, () => "The lent tab is not on a web page right now."],
   "no-remote": [409, () => "Driving this tab from Noyau is off: allow it in the Noyau panel in Chrome."],
@@ -465,9 +465,12 @@ export class LentTab {
   // notify: the change comes from Noyau (pane, ask), so the extension panel is told; from the extension it already knows.
   setController(controller, { note, notify = false } = {}) {
     if (!["agent", "user"].includes(controller)) throw fail("Unknown controller.");
+    const handedBack = controller === "agent" && this.controller === "user" && !this.ask;
     this.controller = controller;
     if (notify) this.signal({ type: "control", controller });
     if (controller === "agent" && this.ask) this.settleAsk("done", { note: String(note || "").trim().slice(0, MAX_NOTE_CHARS) });
+    // Taken over at any moment, without an ask: the agent waits for a message, sent here, rather than polling.
+    if (handedBack && this.mode === "lend") this.onHandBack?.(this);
     this.changed();
     return this.state();
   }
@@ -490,8 +493,9 @@ export class LentTab {
 
 export class LentTabs {
   // pairedTokens(profileId): ids of the profile's live extension keys, listening or not.
-  constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [], pairedTokens = () => [] } = {}) {
-    Object.assign(this, { now, audit, blockedPorts, pairedTokens });
+  // onHandBack(sessionId, url): the user handed a lent tab back to its agent after taking it over without an ask.
+  constructor({ now = () => Date.now(), audit = () => {}, blockedPorts = [], pairedTokens = () => [], onHandBack = () => {} } = {}) {
+    Object.assign(this, { now, audit, blockedPorts, pairedTokens, onHandBack });
     this.tabs = new Map();
     // sessionId -> LentTab in "handover" mode: separate from lendings, so the agent's own browser keeps its routes.
     this.handovers = new Map();
@@ -506,6 +510,7 @@ export class LentTabs {
     if (!clean) throw fail("Only a web page (http or https) can be lent.");
     this.stop(sessionId, "replaced");
     const tab = new LentTab({ sessionId, profileId, tokenId, url: clean, title: text(title, 300), now: this.now });
+    tab.onHandBack = (handed) => this.onHandBack(sessionId, handed.url);
     this.tabs.set(sessionId, tab);
     this.audit("chrome-extension.lend", { profileId, sessionId, tokenId, site: siteOf(clean) });
     return tab;
@@ -527,6 +532,7 @@ export class LentTabs {
     this.stop(sessionId, "replaced");
     const tab = new LentTab({ sessionId, profileId, tokenId: this.onlineToken(profileId), url: clean, now: this.now, requested: true });
     tab.opening = { sessionId, url: clean, agentName: text(agentName, 80), drive: "agent" };
+    tab.onHandBack = (handed) => this.onHandBack(sessionId, handed.url);
     tab.offeredAtMs = 0;
     this.tabs.set(sessionId, tab);
     if (tab.tokenId) this.wakeInbox(tab.tokenId);
