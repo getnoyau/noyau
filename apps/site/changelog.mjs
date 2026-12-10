@@ -5,6 +5,49 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.307.0", to: "0.307.0", start: "2026-12-08", end: "2026-12-10",
+    en: { title: "Chrome for agents, Playbooks and engine priority", items: [
+      "Chrome for agents: install the Noyau extension in one click, then lend an agent a tab of your own Chrome. You allow each site once, watch the tab live from Noyau, even on your phone, and take over or hand back at any time.",
+      "Playbooks set up your brand accounts on Instagram, TikTok, YouTube, X, Facebook and LinkedIn: a form before launch, avatars and banners generated at each network's sizes, sign-up in your own Chrome, and every agent's activity live in the run. Playbooks has its own entry in the sidebar, with a badge for what waits on you.",
+      "When a site needs you (a bot check, a sign-in), the agent asks you from its conversation: continue in your Chrome, or take over from your phone with gestures, zoom and the keyboard. Passwords it generates go straight to your vault.",
+      "Order the engines and accounts Noyau uses, with each one's quota at a glance: new agents and quota switches follow that order.",
+      "Link a Google account per member: agents use Gmail, Calendar and Drive, and you approve each action from the conversation.",
+      "Drive your agents from a Telegram bot.",
+      "The vault imports and exports Bitwarden, KeePass, 1Password and CSV files, and setups from Claude Code, Codex, T3 Code and Timon can be imported in Settings.",
+      "A sidebar you can resize and dock left or right, a simpler sign-in screen, and the new screens in French, Spanish and German.",
+    ] },
+    fr: { title: "Chrome pour les agents, Playbooks et priorité des moteurs", items: [
+      "Chrome pour les agents : installez l’extension Noyau en un clic, puis prêtez à un agent un onglet de votre propre Chrome. Vous autorisez chaque site une fois, suivez l’onglet en direct depuis Noyau, même sur votre téléphone, et reprenez la main ou la rendez quand vous voulez.",
+      "Les Playbooks créent vos comptes de marque sur Instagram, TikTok, YouTube, X, Facebook et LinkedIn : un formulaire avant le lancement, des avatars et bannières générés aux formats de chaque réseau, l’inscription dans votre propre Chrome, et l’activité de chaque agent en direct dans le déroulé. Les Playbooks ont leur entrée dans la barre latérale, avec un badge pour ce qui vous attend.",
+      "Quand un site a besoin de vous (une vérification anti-robot, une connexion), l’agent vous le demande depuis sa conversation : continuez dans votre Chrome, ou reprenez la main depuis votre téléphone avec gestes, zoom et clavier. Les mots de passe qu’il génère vont directement dans votre coffre.",
+      "Classez les moteurs et comptes qu’utilise Noyau, avec le quota de chacun d’un coup d’œil : les nouveaux agents et les changements de quota suivent cet ordre.",
+      "Liez un compte Google par membre : les agents utilisent Gmail, Agenda et Drive, et vous validez chaque action depuis la conversation.",
+      "Pilotez vos agents depuis un bot Telegram.",
+      "Le coffre importe et exporte les fichiers Bitwarden, KeePass, 1Password et CSV, et les configurations de Claude Code, Codex, T3 Code et Timon s’importent depuis les Réglages.",
+      "Une barre latérale redimensionnable, à placer à gauche ou à droite, un écran de connexion plus simple, et les nouveaux écrans en français, espagnol et allemand.",
+    ] },
+    es: { title: "Chrome para agentes, Playbooks y prioridad de motores", items: [
+      "Chrome para agentes: instala la extensión de Noyau con un clic y presta a un agente una pestaña de tu propio Chrome. Permites cada sitio una vez, sigues la pestaña en directo desde Noyau, incluso en tu móvil, y tomas el control o se lo devuelves cuando quieras.",
+      "Los Playbooks configuran tus cuentas de marca en Instagram, TikTok, YouTube, X, Facebook y LinkedIn: un formulario antes de lanzar, avatares y banners generados con los tamaños de cada red, registro en tu propio Chrome y la actividad de cada agente en directo durante la ejecución. Playbooks tiene su propia entrada en la barra lateral, con un distintivo para lo que espera por ti.",
+      "Cuando un sitio te necesita (una comprobación de bots, un inicio de sesión), el agente te lo pregunta desde su conversación: continúa en tu Chrome o toma el control desde tu móvil con gestos, zoom y teclado. Las contraseñas que genera van directamente a tu bóveda.",
+      "Ordena los motores y cuentas que usa Noyau, con la cuota de cada uno a la vista: los nuevos agentes y los cambios de cuota siguen ese orden.",
+      "Vincula una cuenta de Google por miembro: los agentes usan Gmail, Calendar y Drive, y apruebas cada acción desde la conversación.",
+      "Dirige tus agentes desde un bot de Telegram.",
+      "La bóveda importa y exporta archivos de Bitwarden, KeePass, 1Password y CSV, y las configuraciones de Claude Code, Codex, T3 Code y Timon se pueden importar en Ajustes.",
+      "Una barra lateral que puedes redimensionar y anclar a la izquierda o a la derecha, una pantalla de inicio de sesión más sencilla y las nuevas pantallas en francés, español y alemán.",
+    ] },
+    de: { title: "Chrome für Agenten, Playbooks und Engine-Priorität", items: [
+      "Chrome für Agenten: Installiere die Noyau-Erweiterung mit einem Klick und leih einem Agenten einen Tab aus deinem eigenen Chrome. Du erlaubst jede Seite einmal, verfolgst den Tab live in Noyau, auch auf dem Handy, und übernimmst die Kontrolle oder gibst sie jederzeit zurück.",
+      "Playbooks richten deine Markenkonten auf Instagram, TikTok, YouTube, X, Facebook und LinkedIn ein: ein Formular vor dem Start, Avatare und Banner in den Größen jedes Netzwerks generiert, Anmeldung in deinem eigenen Chrome und die Aktivität jedes Agenten live im Lauf. Playbooks hat einen eigenen Eintrag in der Seitenleiste, mit einem Badge für alles, was auf dich wartet.",
+      "Wenn eine Seite dich braucht (eine Bot-Prüfung, eine Anmeldung), fragt der Agent dich aus seiner Konversation: weiter in deinem Chrome oder vom Handy übernehmen, mit Gesten, Zoom und Tastatur. Vom Agenten generierte Passwörter gehen direkt in deinen Tresor.",
+      "Ordne die Engines und Konten, die Noyau nutzt, mit dem Kontingent jedes einzelnen auf einen Blick: Neue Agenten und Kontingentwechsel folgen dieser Reihenfolge.",
+      "Verknüpfe pro Mitglied ein Google-Konto: Agenten nutzen Gmail, Calendar und Drive, und du genehmigst jede Aktion aus der Konversation.",
+      "Steuere deine Agenten über einen Telegram-Bot.",
+      "Der Tresor importiert und exportiert Bitwarden-, KeePass-, 1Password- und CSV-Dateien, und Setups aus Claude Code, Codex, T3 Code und Timon lassen sich in den Einstellungen importieren.",
+      "Eine Seitenleiste, die du in der Breite anpassen und links oder rechts andocken kannst, ein schlankerer Anmeldebildschirm und die neuen Bildschirme auf Französisch, Spanisch und Deutsch.",
+    ] },
+  },
+  {
     from: "0.306.0", to: "0.306.0", start: "2026-12-07", end: "2026-12-07",
     en: { title: "Plans, overnight runs and a new cockpit", items: [
       "Plans: describe a job, typed or dictated, and Noyau splits it into parts with their order and the engine for each. Launch now, or tonight at a pace that fits your quotas, with a morning summary.",
