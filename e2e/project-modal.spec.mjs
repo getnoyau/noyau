@@ -59,6 +59,8 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   await expect(thumbs.first()).toHaveAttribute("aria-pressed", "true");
   await expect(modal.locator(".project-logo-details strong")).toHaveText("Custom logo selected");
   await expect(modal.locator(".project-logo-details small")).toHaveText("mark-mono.svg");
+  // The label is shown whole, never cut beside the buttons.
+  expect(await modal.locator(".project-logo-details strong").evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expect(modal.locator(".project-logo-thumb-btn img")).toBeVisible();
   await page.waitForTimeout(MODAL_SETTLE_MS);
   await page.screenshot({ path: shotPath(`project-logo-picker-${w}-${theme}.png`) });
