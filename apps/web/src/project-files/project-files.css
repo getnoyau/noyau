@@ -294,7 +294,6 @@
   .pf.view-list:not(.is-compact) .pf-item.is-selected .project-file-actions { --pf-under: var(--ny-accent-soft); }
   .pf.view-list:not(.is-compact) .pf-item:not(:hover):not(:focus-within) .project-file-actions { visibility: hidden; }
 }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .pf *, .pf { animation: none !important; transition: none !important; }
