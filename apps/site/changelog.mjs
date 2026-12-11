@@ -5,6 +5,41 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.308.0", to: "0.308.0", start: "2026-12-10", end: "2026-12-11",
+    en: { title: "Playbooks that publish, and less clicking for you", items: [
+      "Content playbooks reuse your brand account and set up publishing themselves: the network's authorization goes through your Chrome and the tokens land in your vault. Keys a page shows are saved straight to the project vault.",
+      "Agents answer cookie banners and accept sign-up terms on their own; you only step in for captchas, codes, ID checks and passwords. A site waiting for your Allow counts as your turn and rings your phone.",
+      "Agents open public sites without asking you, unless you turn on \"Ask before an agent opens a new site\" in Settings. Local addresses (127.0.0.0/8, ::1, *.localhost) always need your Allow.",
+      "Mark a playbook Done or Ignore for each project right from the catalog, and the Facebook Page playbook links your brand's Instagram account.",
+      "Export one vault entry or the whole vault to Bitwarden from its ••• menu; the audit log names every value revealed for the export.",
+      "The phone app stops offering the tour once you have finished it, and a lapsed shared Claude token renews itself even while agents use the account.",
+    ] },
+    fr: { title: "Des Playbooks qui publient, et moins de clics pour vous", items: [
+      "Les playbooks de contenu réutilisent votre compte de marque et configurent eux-mêmes la publication : l’autorisation du réseau passe par votre Chrome et les jetons arrivent dans votre coffre. Les clés qu’affiche une page sont enregistrées directement dans le coffre du projet.",
+      "Les agents répondent aux bandeaux de cookies et acceptent les conditions d’inscription eux-mêmes ; vous n’intervenez que pour les captchas, codes, vérifications d’identité et mots de passe. Un site qui attend votre Autoriser compte comme votre tour et fait sonner votre téléphone.",
+      "Les agents ouvrent les sites publics sans vous demander, sauf si vous activez « Demander avant qu’un agent ouvre un nouveau site » dans les Réglages. Les adresses locales (127.0.0.0/8, ::1, *.localhost) demandent toujours votre Autoriser.",
+      "Marquez un playbook Terminé ou Ignoré pour chaque projet directement depuis le catalogue, et le playbook Page Facebook relie le compte Instagram de votre marque.",
+      "Exportez une entrée du coffre ou le coffre entier vers Bitwarden depuis son menu ••• ; le journal d’audit nomme chaque valeur révélée pour l’export.",
+      "L’app mobile ne propose plus la visite une fois que vous l’avez terminée, et un jeton Claude partagé expiré se renouvelle seul, même pendant que des agents utilisent le compte.",
+    ] },
+    es: { title: "Playbooks que publican y menos clics para ti", items: [
+      "Los playbooks de contenido reutilizan tu cuenta de marca y configuran la publicación por sí mismos: la autorización de la red pasa por tu Chrome y los tokens se guardan en tu bóveda. Las claves que muestra una página se guardan directamente en la bóveda del proyecto.",
+      "Los agentes responden a los banners de cookies y aceptan los términos de registro por su cuenta; tú solo intervienes para los captchas, códigos, verificaciones de identidad y contraseñas. Un sitio que espera tu Permitir cuenta como tu turno y hace sonar tu teléfono.",
+      "Los agentes abren sitios públicos sin preguntarte, a menos que actives «Preguntar antes de que un agente abra un sitio nuevo» en Ajustes. Las direcciones locales (127.0.0.0/8, ::1, *.localhost) siempre necesitan tu Permitir.",
+      "Marca un playbook como Hecho o Ignorar para cada proyecto directamente desde el catálogo, y el playbook de Página de Facebook enlaza la cuenta de Instagram de tu marca.",
+      "Exporta una entrada de la bóveda o la bóveda completa a Bitwarden desde su menú •••; el registro de auditoría indica cada valor revelado para la exportación.",
+      "La app del teléfono deja de ofrecer el tour una vez que lo has terminado, y un token compartido de Claude caducado se renueva solo, incluso mientras los agentes usan la cuenta.",
+    ] },
+    de: { title: "Playbooks, die veröffentlichen, und weniger Klicken für dich", items: [
+      "Inhalts-Playbooks nutzen dein Markenkonto wieder und richten die Veröffentlichung selbst ein: Die Autorisierung des Netzwerks läuft über deinen Chrome, und die Tokens landen in deinem Tresor. Schlüssel, die eine Seite anzeigt, werden direkt im Projekt-Tresor gespeichert.",
+      "Agenten beantworten Cookie-Banner und akzeptieren Registrierungsbedingungen selbstständig; du greifst nur bei Captchas, Codes, Identitätsprüfungen und Passwörtern ein. Eine Seite, die auf dein Erlauben wartet, zählt als dein Zug und lässt dein Handy klingeln.",
+      "Agenten öffnen öffentliche Seiten, ohne dich zu fragen, außer du aktivierst „Vor dem Öffnen einer neuen Seite durch einen Agenten fragen“ in den Einstellungen. Lokale Adressen (127.0.0.0/8, ::1, *.localhost) brauchen immer dein Erlauben.",
+      "Markiere ein Playbook für jedes Projekt direkt im Katalog als Erledigt oder Ignorieren, und das Facebook-Seiten-Playbook verknüpft das Instagram-Konto deiner Marke.",
+      "Exportiere einen einzelnen Tresoreintrag oder den gesamten Tresor über sein •••-Menü nach Bitwarden; das Audit-Log nennt jeden für den Export offengelegten Wert.",
+      "Die Handy-App bietet die Tour nicht mehr an, sobald du sie beendet hast, und ein abgelaufenes geteiltes Claude-Token erneuert sich selbst, auch wenn Agenten das Konto gerade nutzen.",
+    ] },
+  },
+  {
     from: "0.307.0", to: "0.307.0", start: "2026-12-08", end: "2026-12-10",
     en: { title: "Chrome for agents, Playbooks and engine priority", items: [
       "Chrome for agents: install the Noyau extension in one click, then lend an agent a tab of your own Chrome. You allow each site once, watch the tab live from Noyau, even on your phone, and take over or hand back at any time.",
