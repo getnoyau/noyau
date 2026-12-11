@@ -326,6 +326,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (pathname === "/api/subscriptions/order" && method === "PUT") { state.subscriptionOrder = Array.isArray(parsed.keys) && parsed.keys.length ? parsed.keys : null; return demoSubscriptions(state); }
     if (pathname.startsWith("/api/subscriptions/") && method === "PUT") { const key = decodeURIComponent(pathname.slice(19)); state.disabledSubscriptions = { ...(state.disabledSubscriptions || {}), [key]: parsed.enabled === false }; return demoSubscriptions(state); }
     if (pathname === "/api/setup/phone-seen") { state.phoneSeenAt ||= new Date(now()).toISOString(); return { phoneSeenAt: state.phoneSeenAt }; }
+    if (pathname === "/api/setup/tour-seen") return { seen: method !== "GET" };
     if (pathname === "/api/setup") return { ok: true };
     if (pathname === "/api/agent-tools/team" && method === "POST") {
       const agents = launchTeam({ topic: String(parsed.topic || "").trim(), projectId: parsed.projectId, capPercent: parsed.capPercent ?? null,

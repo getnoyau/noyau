@@ -26,6 +26,7 @@ export function useOnboarding(api, { projects, sessions, live = false }) {
   }, [live, load]);
   useEffect(() => {
     const sync = () => setGuide(readGuide(localStorage));
+    sync();
     window.addEventListener(GUIDE_CHANGED_EVENT, sync);
     return () => window.removeEventListener(GUIDE_CHANGED_EVENT, sync);
   }, []);
@@ -121,9 +122,24 @@ export function GuideHost({ api, setupCompleted, view, projects, sessions, prepa
     started.current = true;
     const id = autoTour({ search: location.search, setupCompleted, guide: readGuide(localStorage), webdriver: navigator.webdriver });
     if (!id) return undefined;
-    const timer = setTimeout(() => startTour(id), 900);
-    return () => clearTimeout(timer);
+    let cancelled = false;
+    let timer = null;
+    // The server remembers the tour per profile: the phone app's local storage does not survive every launch.
+    const known = id === "welcome" && !new URLSearchParams(location.search).get("tour")
+      ? api("/api/setup/tour-seen").then((result) => Boolean(result?.seen), () => false)
+      : Promise.resolve(false);
+    known.then((seen) => {
+      if (cancelled) return;
+      if (seen) { writeGuide(localStorage, { tourSeen: true }); window.dispatchEvent(new Event(GUIDE_CHANGED_EVENT)); return; }
+      timer = setTimeout(() => startTour(id), 900);
+    });
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [setupCompleted, view]);
+  useEffect(() => {
+    const sync = () => { if (readGuide(localStorage).tourSeen) api("/api/setup/tour-seen", { method: "POST" }).catch(() => {}); };
+    window.addEventListener(GUIDE_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(GUIDE_CHANGED_EVENT, sync);
+  }, [api]);
   useEffect(() => {
     if (!phoneScreen() || readGuide(localStorage).phoneSeen) return;
     api("/api/setup/phone-seen", { method: "POST" }).then(() => { writeGuide(localStorage, { phoneSeen: true }); window.dispatchEvent(new Event(GUIDE_CHANGED_EVENT)); }).catch(() => {});

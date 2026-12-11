@@ -61,6 +61,21 @@ export function setupProgressRoutes({ featureStore, isAdminRequest }) {
       next(error);
     }
   });
+  // Guided tour done or skipped, per profile: the phone app can lose its local storage between launches.
+  router.get("/api/setup/tour-seen", (request, response) => {
+    response.set("Cache-Control", "no-store").json({ seen: Boolean(request.profile?.id && featureStore.get("tourSeen")?.[request.profile.id]) });
+  });
+  router.post("/api/setup/tour-seen", async (request, response, next) => {
+    try {
+      const id = request.profile?.id;
+      if (!id) return response.status(401).json({ error: "Sign in first." });
+      const seen = featureStore.get("tourSeen") || {};
+      if (!seen[id]) await featureStore.set("tourSeen", { ...seen, [id]: new Date().toISOString() });
+      response.json({ seen: true });
+    } catch (error) {
+      next(error);
+    }
+  });
   router.put("/api/setup", async (request, response, next) => {
     try {
       if (!isAdminRequest(request)) return response.status(403).json({ error: "Administrators only." });
