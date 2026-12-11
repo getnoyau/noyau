@@ -956,7 +956,8 @@ function agentSandbox() {
     // A live agent on this account renews the token itself on its next request: the mirror retries each minute and
     // only alerts once the token has really lapsed (a rejected promise lets it try again).
     if (inUse && expiry > Date.now()) throw new Error("renewal pending on a live agent");
-    if (claudeAccount && !inUse) {
+    // Once the token has lapsed, renew it even while agents use the account: idle agents would otherwise leave it expired.
+    if (claudeAccount && (!inUse || expiry <= Date.now())) {
       try {
         await claudeAccounts.renewToken(claudeAccount.id);
         credentialMirror.refresh(resolvedSource);
