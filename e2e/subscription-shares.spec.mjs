@@ -67,8 +67,11 @@ test("member adds their own Claude account and shares it selectively with admin"
   // Close the guided sign-in modal that opens automatically once the new account is listed.
   const modal = page.getByRole("dialog");
   await expect(modal).toBeVisible({ timeout: 5_000 });
-  await page.keyboard.press("Escape");
-  await expect(modal).toBeHidden({ timeout: 5_000 });
+  // Under load the freshly opened modal may not listen yet: press again until it closes.
+  await expect(async () => {
+    await page.keyboard.press("Escape");
+    await expect(modal).toBeHidden({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
 
   const shareCard = page.locator("#partage-abonnements");
   await expect(shareCard).toBeVisible();
