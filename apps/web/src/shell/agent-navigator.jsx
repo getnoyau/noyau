@@ -226,9 +226,6 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
     else if (key === "e") { event.preventDefault(); runThreadAction(session, { type: laneOf.get(session.id) === "settled" ? "unsettle" : "settle" }); }
   };
 
-  const openPalette = () => {
-    window.dispatchEvent(new CustomEvent("noyau:palette"));
-  };
   const chips = [
     { id: "all", label: tr("common.all"), count: sessions.length },
     { id: "working", label: tr("common.workingLane"), count: workingCount, dot: "working" },
@@ -248,9 +245,7 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
       <div className="sidebar-title ny-section-head ny-agents-head">
         <span>{tr("common.agents")}</span>
         <span className="ny-agents-tools">
-          <button type="button" className="ny-agents-tool" onClick={openPalette} aria-label={tr("shell.filterAgents")} title={`${tr("shell.filterAgents")} (Ctrl+K)`}><AppIcon name="search" size={14}/></button>
           {onCycleSort && <button type="button" className="sidebar-sort-btn ny-sort ny-agents-tool" onClick={onCycleSort} title={sortLabel}><AppIcon name={sortMode === "alpha" ? "list" : "swap"} size={14}/><span className="ny-sort-label">{sortMode === "alpha" ? tr("shell.z") : sortMode === "project" ? tr("common.project") : tr("common.recent")}</span></button>}
-          <button type="button" className="ny-agents-tool" onClick={() => { onNew(); onClose?.(); }} aria-label={tr("common.newAgent")} title={tr("common.newAgent")}><AppIcon name="plus" size={14}/></button>
         </span>
       </div>
       {searching && <div className="ny-agents-query">

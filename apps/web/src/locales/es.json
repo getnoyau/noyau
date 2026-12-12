@@ -8296,5 +8296,7 @@
   "api.agentMustRunIsolated": "Este agente debe ejecutarse aislado, pero el entorno aislado no está disponible en esta máquina. Instala bubblewrap o desactiva el aislamiento en Ajustes > Administración > Seguridad.",
   "api.folderCannotBeIsolated": "Esta carpeta no se puede aislar: contiene Noyau, sus datos o toda tu carpeta personal. Desactiva el aislamiento para este proyecto o elige otra carpeta.",
   "api.agentFolderPointsElsewhere": "La carpeta de este agente apunta ahora a otro sitio: no se ha reiniciado.",
-  "api.onlyAdministratorCanChangeAgentIsolation": "Solo un administrador puede cambiar el aislamiento de los agentes de un proyecto."
+  "api.onlyAdministratorCanChangeAgentIsolation": "Solo un administrador puede cambiar el aislamiento de los agentes de un proyecto.",
+  "shell.dockLeftShort": "Colocar a la izquierda",
+  "shell.dockRightShort": "Colocar a la derecha"
 }

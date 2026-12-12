@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { HoverTipHost } from "../ui/hover-tip.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { registerNativeOfflineShell } from "../native-offline-shell.js";
 import { ThreadsHost } from "../threads/threads-host.jsx";
@@ -543,6 +544,7 @@ export function App() {
       {editingSession && <EditSessionModal session={editingSession} projects={projects} onClose={() => setEditingId(null)} onSaved={(next, meta) => { setEditingId(null); if (meta?.switched && next?.id) { if (activeId === editingSession.id) openAgentSession(next.id); } refresh(); }} />}
       {!offlineMode && <WorkspaceNavigation playbookLeft={playbookLeft} api={api} onWarmSettings={SettingsView.preload} quotas={quotas} todoUnread={todoUnread} shareCount={shareCount} profileCount={profiles.length} profileId={profileId} onUsage={requestUsage} isAdmin={isAdmin} interactions={lastInteractedMap} projects={projects} sessions={orderedSessions} activeId={activeId} lastAgentId={lastAgentId} view={view} projectId={selectedProjectId} onCloseProject={() => setSelectedProjectId(null)} onCloseThread={() => setActiveId(null)} onNewAgent={() => setModal(true)} onLogout={logout} onProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); setMenu(false); }} projectIcon={renderProjectIcon} agentIcon={renderAgentIcon} onAgent={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} />}
       <CloseAgentHost />
+      <HoverTipHost />
       {!offlineMode && <GuideHost api={api} setupCompleted={setupCompleted} view={view} projects={projects} sessions={orderedSessions} prepare={guidePrepare} onAction={guideAction} />}
       {!offlineMode && <ThreadsHost api={api} sessions={orderedSessions} projects={projects} interactions={lastInteractedMap} onPatch={(id, changes) => setSessions((items) => items.map((item) => item.id === id ? { ...item, ...changes } : item))} onRefresh={refresh} onArchive={archiveAgent} onDelete={deleteAgent} onNewScratch={() => { setNewAgentProject(null); setModal("scratch"); }} />}
       <VoiceOverlay voice={voice} feed={voiceFeed} sessions={orderedSessions} onVoice={toggleVoice} onOpenAgent={(id) => { openAgentSession(id); setMenu(false); }} />

@@ -90,9 +90,8 @@ test("chips and search filter the list", async ({ page }) => {
   await page.locator(".ny-agent-chip", { hasText: "Au travail" }).click();
   await expect(lane(page, "filtered").locator("[data-thread-id]")).toHaveCount(5);
   await page.locator(".ny-agent-chip", { hasText: "Tous" }).click();
-  await page.evaluate(() => { window.__paletteOpened = 0; window.addEventListener("noyau:palette", () => { window.__paletteOpened += 1; }); });
-  await page.getByRole("button", { name: "Filtrer les agents" }).click();
-  await expect.poll(() => page.evaluate(() => window.__paletteOpened)).toBe(1);
+  // One search for the whole sidebar (Ctrl K): the Agents header no longer repeats it.
+  await expect(page.locator(".ny-agents-head").getByRole("button", { name: "Filtrer les agents" })).toHaveCount(0);
   await expect(lane(page, "attention")).toBeVisible();
 });
 
@@ -162,7 +161,6 @@ test.describe("english", () => {
   test("ui audit 1280 with search open, longer labels", async ({ page }) => {
     await open(page);
     await expect(page.locator(".ny-agents-head")).toContainText("Agents");
-    await page.getByRole("button", { name: "Filter agents" }).click();
     await expect(lane(page, "attention").locator(".ny-lane-head")).toContainText("For you");
     expect(await auditUi(page, { scope: ".ny-sidebar" })).toEqual([]);
     if (dir) await page.screenshot({ path: `${dir}/many-en-search.png`, clip: { x: 0, y: 0, width: 640, height: 900 } });

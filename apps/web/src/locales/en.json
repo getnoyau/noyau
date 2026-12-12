@@ -8296,5 +8296,7 @@
   "api.agentMustRunIsolated": "This agent must run isolated, but the sandbox is not available on this machine. Install bubblewrap, or turn isolation off in Settings > Administration > Security.",
   "api.folderCannotBeIsolated": "This folder cannot be isolated: it holds Noyau, its data or your whole home folder. Turn isolation off for this project, or pick another folder.",
   "api.agentFolderPointsElsewhere": "This agent's folder now points somewhere else: it was not restarted.",
-  "api.onlyAdministratorCanChangeAgentIsolation": "Only an administrator can change the isolation of a project's agents."
+  "api.onlyAdministratorCanChangeAgentIsolation": "Only an administrator can change the isolation of a project's agents.",
+  "shell.dockLeftShort": "Dock left",
+  "shell.dockRightShort": "Dock right"
 }

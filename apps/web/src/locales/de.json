@@ -8296,5 +8296,7 @@
   "api.agentMustRunIsolated": "Dieser Agent muss isoliert laufen, aber die Sandbox ist auf diesem Rechner nicht verfügbar. Installiere bubblewrap oder schalte die Isolierung unter Einstellungen > Administration > Sicherheit ab.",
   "api.folderCannotBeIsolated": "Dieser Ordner kann nicht isoliert werden: Er enthält Noyau, seine Daten oder dein ganzes Home-Verzeichnis. Schalte die Isolierung für dieses Projekt ab oder wähle einen anderen Ordner.",
   "api.agentFolderPointsElsewhere": "Der Ordner dieses Agenten zeigt jetzt woandershin: Er wurde nicht neu gestartet.",
-  "api.onlyAdministratorCanChangeAgentIsolation": "Nur ein Administrator kann die Isolierung der Agenten eines Projekts ändern."
+  "api.onlyAdministratorCanChangeAgentIsolation": "Nur ein Administrator kann die Isolierung der Agenten eines Projekts ändern.",
+  "shell.dockLeftShort": "Links andocken",
+  "shell.dockRightShort": "Rechts andocken"
 }

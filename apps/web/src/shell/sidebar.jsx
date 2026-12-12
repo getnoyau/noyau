@@ -62,7 +62,7 @@ export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], active
   const navItem = ({ id, label, icon, badge }) => {
     const isActive = !activeId && view === id;
     const name = badge ? `${label}, ${badge.title}` : label;
-    return <button key={id} type="button" data-nav-id={id} data-tour={id === "projects" ? "projects" : undefined} className={isActive ? "active" : ""} aria-current={isActive ? "page" : undefined} aria-label={name} title={name} onClick={() => go(id)}>
+    return <button key={id} type="button" data-nav-id={id} data-tour={id === "projects" ? "projects" : undefined} className={isActive ? "active" : ""} aria-current={isActive ? "page" : undefined} aria-label={name} data-tip={name} onClick={() => go(id)}>
       {icon}<bdi className="ny-nav-label">{label}</bdi>{badge && <b className="nav-badge" data-testid={`nav-${id}-badge`}>{badge.count > NAV_BADGE_MAX ? `${NAV_BADGE_MAX}+` : badge.count}</b>}
     </button>;
   };
@@ -79,6 +79,28 @@ export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], active
     ...pluginNav.map((item) => ({ id: item.id, label: item.title, icon: <span aria-hidden="true"><PluginGlyph plugin={item.plugin} /></span> })),
   ].filter(Boolean);
   const arranged = arrangeNav(navItems, navLayout);
+  const shownNav = arranged.filter((item) => !navLayout.hidden.includes(item.id));
+  // Desktop icon row: when the views need a second line, both lines get the same number of icons (5 + 5, never 9 + 1).
+  const navRef = useRef(null);
+  const [navFit, setNavFit] = useState(Infinity);
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav || editingNav || navPending) return undefined;
+    const measure = () => {
+      const style = getComputedStyle(nav);
+      // --ny-nav-cell is only set while the views are an icon row (desktop, shell.css).
+      const cell = parseFloat(style.getPropertyValue("--ny-nav-cell"));
+      if (!cell) { setNavFit(Infinity); return; }
+      const width = nav.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      setNavFit(Math.max(2, Math.floor(width / cell)));
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(nav);
+    return () => observer?.disconnect();
+  }, [editingNav, navPending]);
+  const navLines = Number.isFinite(navFit) ? Math.ceil(shownNav.length / navFit) : 1;
+  const navColumns = navLines > 1 ? Math.ceil(shownNav.length / navLines) : null;
   const move = (id, delta) => saveNavLayout({ ...navLayout, order: moveNav(arranged.map((item) => item.id), id, delta) });
   const toggleHidden = (id) => saveNavLayout({ ...navLayout, hidden: navLayout.hidden.includes(id) ? navLayout.hidden.filter((other) => other !== id) : [...navLayout.hidden, id] });
   // Drag by finger or mouse: the section takes the place of the hovered one.
@@ -112,20 +134,19 @@ export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], active
 
   return (
     <aside className={`sidebar ny-sidebar ${open ? "open" : ""}`} aria-label={tr("shell.sidebar")}>
-      <div className="brand ny-sidebar-brand">{brand}<span>{tr("common.noyau")}</span>{onToggleFold && <button type="button" className="icon-button ny-sidebar-fold" onClick={onToggleFold} aria-pressed={folded} aria-label={folded ? tr("shell.keepSidebarOpen") : tr("shell.collapseSidebar")} title={folded ? tr("shell.keepSidebarOpen") : tr("shell.collapseSidebar")}><AppIcon name="sidebar" size={16}/></button>}{onToggleFold && <button type="button" className="icon-button ny-sidebar-dock" onClick={() => setSidebarSide(dockedRight ? "left" : "right")} aria-label={dockedRight ? tr("shell.dockSidebarLeft") : tr("shell.dockSidebarRight")} title={dockedRight ? tr("shell.dockSidebarLeft") : tr("shell.dockSidebarRight")}><AppIcon name="swap" size={15}/></button>}<button type="button" className="icon-button close-menu" onClick={onClose} aria-label={tr("common.close")}>×</button></div>
+      <div className="brand ny-sidebar-brand">{brand}<span>{tr("common.noyau")}</span><button type="button" className="icon-button ny-nav-customize" onClick={() => setEditingNav((value) => !value)} aria-pressed={editingNav} aria-label={tr("shell.customizeMenu")} data-tip={tr("shell.customizeMenu")}><AppIcon name="sliders" size={15}/></button>{onToggleFold && <button type="button" className="icon-button ny-sidebar-fold" onClick={onToggleFold} aria-pressed={folded} aria-label={folded ? tr("shell.keepSidebarOpen") : tr("shell.collapseSidebar")} data-tip={folded ? tr("shell.keepSidebarOpen") : tr("shell.collapseSidebar")}><AppIcon name="sidebar" size={16}/></button>}<button type="button" className="icon-button close-menu" onClick={onClose} aria-label={tr("common.close")}>×</button></div>
       <div className="ny-sidebar-actions">
         <span className="sidebar-new ny-new" ref={newRef}>
-          <button type="button" className="ny-new-button" data-tour="new-agent" onClick={() => setNewMenu((value) => !value)} title={tr("common.createAgentTeamTask")} aria-expanded={newMenu} aria-haspopup="menu"><AppIcon name="plus" size={15}/><span>{tr("common.new")}</span></button>
+          <button type="button" className="ny-new-button" data-tour="new-agent" onClick={() => setNewMenu((value) => !value)} data-tip={tr("common.createAgentTeamTask")} aria-expanded={newMenu} aria-haspopup="menu"><AppIcon name="plus" size={15}/><span>{tr("common.new")}</span></button>
           {newMenu && newMenuAt && createPortal(<div className="sidebar-new-menu ny-new-pop" role="menu" ref={newMenuRef} style={{ top: newMenuAt.top, left: newMenuAt.left }} onKeyDown={(event) => { if (event.key === "Escape") newRef.current?.querySelector("button")?.focus(); }}>
             <NewMenuList onPick={(id) => { setNewMenu(false); if (id === "agent") onNew(); else window.dispatchEvent(new CustomEvent("noyau:create", { detail: { kind: id } })); onClose?.(); }}/>
           </div>, document.body)}
         </span>
-        <button type="button" className="sidebar-jump ny-search" data-tour="search" onClick={() => { window.dispatchEvent(new CustomEvent("noyau:palette")); onClose?.(); }} aria-label={tr("shell.searchCtrlK")} title={tr("shell.agentsProjectsActionsConversationsNoyau")}>
+        <button type="button" className="sidebar-jump ny-search" data-tour="search" onClick={() => { window.dispatchEvent(new CustomEvent("noyau:palette")); onClose?.(); }} aria-label={tr("shell.searchCtrlK")} data-tip={tr("shell.agentsProjectsActionsConversationsNoyau")} data-tip-kbd="Ctrl K">
           <AppIcon name="search" size={15}/><kbd>Ctrl K</kbd>
         </button>
-        <button type="button" className="ny-nav-customize" onClick={() => setEditingNav((value) => !value)} aria-pressed={editingNav} aria-label={tr("shell.customizeMenu")} title={tr("shell.reorderHideShowSections")}><AppIcon name="sliders" size={15}/></button>
       </div>
-      <nav className={`main-nav ny-nav${editingNav ? " is-editing" : ""}`} aria-label={tr("shell.views")}>
+      <nav ref={navRef} className={`main-nav ny-nav${editingNav ? " is-editing" : ""}`} style={navColumns && !editingNav ? { gridTemplateColumns: `repeat(${navColumns}, minmax(0, 1fr))` } : undefined} aria-label={tr("shell.views")}>
         {editingNav ? <>
           <p className="ny-nav-edit-hint" id="ny-nav-edit-hint">{tr("shell.dragUseArrowKeysReorder")}</p>
           <ul className="ny-nav-edit" aria-describedby="ny-nav-edit-hint">
@@ -139,10 +160,11 @@ export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], active
             })}
           </ul>
           <div className="ny-nav-edit-foot">
+            {onToggleFold && <button type="button" className="ny-nav-dock" onClick={() => setSidebarSide(dockedRight ? "left" : "right")} aria-label={dockedRight ? tr("shell.dockSidebarLeft") : tr("shell.dockSidebarRight")}><AppIcon name="swap" size={14}/><bdi>{dockedRight ? tr("shell.dockLeftShort") : tr("shell.dockRightShort")}</bdi></button>}
             {(navLayout.order.length > 0 || navLayout.hidden.length > 0) && <button type="button" className="ny-nav-reset" onClick={() => saveNavLayout({ order: [], hidden: [] })}>{tr("shell.reset")}</button>}
             <button type="button" className="ny-nav-done" onClick={() => setEditingNav(false)}>{tr("common.done")}</button>
           </div>
-        </> : navPending ? <Skeleton kind="nav" count={arranged.length} className="ny-nav-skeleton" label={tr("shell.loadingMenu")} /> : arranged.filter((item) => !navLayout.hidden.includes(item.id)).map(navItem)}
+        </> : navPending ? <Skeleton kind="nav" count={arranged.length} className="ny-nav-skeleton" label={tr("shell.loadingMenu")} /> : shownNav.map(navItem)}
       </nav>
       {navPending ? <div className="ny-agents-skeleton" aria-hidden="true" /> : <AgentNavigator sessions={sessions} projects={projects} activeId={activeId} onOpen={onOpen} onOpenMap={onOpenMap} onNew={onNew} onClose={onClose} storageKey={storageKey} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={sortLabel} lastInteractedMap={lastInteractedMap} renderProjectIcon={renderProjectIcon} renderTeamGroups={renderTeamGroups} agentLabel={agentLabel} />}
       {onToggleFold && !folded && <ResizeHandle className="ny-sidebar-resize" width={layout.width} min={SIDEBAR_WIDTH.min} max={SIDEBAR_WIDTH.max} grow={dockedRight ? "left" : "right"} label={tr("shell.resizeSidebar")} onResize={setSidebarWidth} onReset={resetSidebarWidth} collapseBelow={SIDEBAR_WIDTH.collapseBelow} onCollapse={onToggleFold} />}
@@ -166,3 +188,4 @@ function AdminFootButton({ active, onClick }) {
     <AppIcon name="lock" size={17}/>{update.available && <i className="ny-update-pin" aria-hidden="true" />}
   </button>;
 }
+

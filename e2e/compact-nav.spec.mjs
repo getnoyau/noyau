@@ -11,7 +11,6 @@ import { waitForAnimations } from "./helpers/settle.mjs";
 const COMPACT_MAX_HEIGHT_PX = 72;
 const TOUCH_ROW_MIN_HEIGHT_PX = 44;
 const TABLET_MAX_WIDTH_PX = 1024;
-const VIEWS_PER_LINE = 8;
 const UNREAD_TASKS = 3;
 const CAPTURE_DIR = process.env.COMPACT_NAV_CAPTURE || "";
 const PLUGIN_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16"/></svg>';
@@ -41,19 +40,26 @@ for (const width of [1280, 800]) for (const theme of ["noyau", "light", "moving-
     await page.screenshot({ path: shotPath(`compact-nav-${width}-${theme}.png`, CAPTURE_DIR) });
     const isTablet = width < TABLET_MAX_WIDTH_PX;
     if (!isTablet) expect((await nav.boundingBox()).height).toBeLessThanOrEqual(COMPACT_MAX_HEIGHT_PX);
-    const tops = await nav.locator(":scope > button").evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
-    if (!isTablet) expect(tops.filter((top) => top === tops[0])).toHaveLength(VIEWS_PER_LINE);
+    // Ten views: two lines holding as many icons each, never a second line with one lonely icon.
+    const tops = await nav.locator(":scope > button").evaluateAll((cells) => cells.map((cell) => Math.round(cell.getBoundingClientRect().top)));
+    const lines = [...new Set(tops)].map((top) => tops.filter((other) => other === top).length);
+    expect(lines.length).toBeLessThanOrEqual(2);
+    expect(Math.max(...lines) - Math.min(...lines)).toBeLessThanOrEqual(1);
     await expect(nav.locator(".ny-nav-label").first()).toBeHidden();
 
     const home = nav.getByRole("button", { name: "Accueil", exact: true });
     await expect(home).toHaveAttribute("aria-current", "page");
     const tasks = nav.getByRole("button", { name: /^Tâches, 3 / });
-    await expect(tasks).toHaveAttribute("title", /^Tâches, 3 /);
+    await expect(tasks).toHaveAttribute("data-tip", /^Tâches, 3 /);
+    await tasks.hover();
+    await expect(page.locator(".ny-hovertip")).toContainText("Tâches");
     const [pin, cell] = await Promise.all([tasks.locator(".nav-badge").boundingBox(), tasks.boundingBox()]);
     expect(pin.x).toBeGreaterThanOrEqual(cell.x);
     expect(pin.x + pin.width).toBeLessThanOrEqual(cell.x + cell.width);
 
     expect(await auditUi(page, { scope: isTablet ? ".ny-sidebar .main-nav" : ".ny-sidebar" })).toEqual([]);
+    // The castle paints every view, plugins included: no flat glyph among painted ones.
+    if (theme === "moving-castle") expect(await nav.locator(":scope > button > span:first-child").evaluateAll((icons) => icons.filter((icon) => getComputedStyle(icon).backgroundImage === "none").length)).toBe(0);
     const projects = nav.getByRole("button", { name: "Projets", exact: true });
     await projects.click();
     await expect(projects).toHaveAttribute("aria-current", "page");

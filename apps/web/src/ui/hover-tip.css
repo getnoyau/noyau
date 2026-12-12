@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.ny-hovertip { position: fixed; z-index: 90; display: inline-flex; align-items: center; gap: 8px; max-width: min(280px, calc(calc(100vw / var(--ny-zoom, 1)) - 16px)); padding: 6px 10px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font: 600 var(--ny-text-xs, 12px)/1.3 var(--ny-font-sans); letter-spacing: .005em; white-space: nowrap; pointer-events: none; transform-origin: var(--ny-hovertip-arrow, 50%) 0; animation: ny-hovertip-in 90ms ease-out; }
+.ny-hovertip.is-above { transform-origin: var(--ny-hovertip-arrow, 50%) 100%; }
+/* Arrow: a rotated square sharing the bubble's border, pointing at the control. */
+.ny-hovertip::before { content: ""; position: absolute; top: -5px; left: calc(var(--ny-hovertip-arrow, 50%) - 4px); width: 8px; height: 8px; border: 1px solid var(--ny-border); border-right: 0; border-bottom: 0; background: var(--ny-surface-raised); transform: rotate(45deg); }
+.ny-hovertip.is-above::before { top: auto; bottom: -5px; transform: rotate(225deg); }
+.ny-hovertip span { overflow: hidden; text-overflow: ellipsis; }
+.ny-hovertip kbd { padding: 1px 5px; border: 1px solid var(--ny-border-subtle, var(--ny-border)); border-radius: var(--ny-radius-sm); background: var(--ny-surface); color: var(--ny-text-muted); font: 500 10.5px/1.4 var(--ny-font-mono); }
+@keyframes ny-hovertip-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ny-hovertip { animation: none; } }

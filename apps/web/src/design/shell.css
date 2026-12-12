@@ -25,7 +25,7 @@
 .ny-sidebar .ny-sidebar-brand { padding: var(--ny-space-1) var(--ny-space-2) var(--ny-space-3); gap: 10px; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); letter-spacing: -.01em; }
 .ny-sidebar .ny-sidebar-brand .mark { width: 20px; height: 20px; filter: none; }
 
-.ny-sidebar-actions { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--ny-space-1); margin: 0 0 var(--ny-space-2); }
+.ny-sidebar-actions { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ny-space-1); margin: 0 0 var(--ny-space-2); }
 .ny-new { position: relative; display: block; }
 .ny-sidebar .ny-new-button, .ny-sidebar .ny-search {
   height: var(--ny-row-height); margin: 0; border-radius: var(--ny-radius-md);
@@ -273,3 +273,10 @@
   .ny-sidebar .ny-nav-edit button { width: 40px; height: 40px; }
   .ny-sidebar .ny-nav-edit-foot button { height: 36px; }
 }
+
+/* Brand row: customize then collapse, pushed right. */
+.ny-sidebar .ny-sidebar-brand .ny-nav-customize { width: 26px; height: 26px; margin: -4px 0 -4px auto; }
+.ny-sidebar .ny-sidebar-brand .ny-nav-customize ~ .ny-sidebar-fold { margin-left: 0; }
+.ny-sidebar .ny-nav-edit-foot .ny-nav-dock { display: inline-flex; align-items: center; gap: var(--ny-space-1); margin-right: auto; }
+/* The open sidebar already has the search: the page bar keeps it only when the sidebar is folded. */
+@media (min-width: 760px) { .app-shell:not(.sidebar-folded):not(.touch-shell) .ny-topbar .ny-topbar-search { display: none; } }

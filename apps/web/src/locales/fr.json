@@ -8296,5 +8296,7 @@
   "api.agentMustRunIsolated": "Cet agent doit tourner isolé, mais le bac à sable n'est pas disponible sur cette machine. Installe bubblewrap, ou coupe l'isolation dans Réglages > Administration > Sécurité.",
   "api.folderCannotBeIsolated": "Ce dossier ne peut pas être isolé : il contient Noyau, ses données ou tout ton dossier personnel. Coupe l'isolation pour ce projet, ou choisis un autre dossier.",
   "api.agentFolderPointsElsewhere": "Le dossier de cet agent pointe maintenant ailleurs : il n'a pas été redémarré.",
-  "api.onlyAdministratorCanChangeAgentIsolation": "Seul un administrateur peut changer l'isolation des agents d'un projet."
+  "api.onlyAdministratorCanChangeAgentIsolation": "Seul un administrateur peut changer l'isolation des agents d'un projet.",
+  "shell.dockLeftShort": "Placer à gauche",
+  "shell.dockRightShort": "Placer à droite"
 }

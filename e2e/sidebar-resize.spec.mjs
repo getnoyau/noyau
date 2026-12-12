@@ -81,7 +81,10 @@ test("dragged well below its minimum, it folds away", async ({ page }) => {
 
 test("docks on the right, swaps sides with the conversation panel, kept after a reload", async ({ page }) => {
   await open(page, { width: 1440 });
+  // Docking lives with the other layout choices, behind "Customize the menu".
+  await sidebar(page).locator(".ny-nav-customize").click();
   await sidebar(page).getByRole("button", { name: "Placer la barre latérale à droite" }).click();
+  await sidebar(page).locator(".ny-nav-done").click();
   await expect(page.locator(".app-shell")).toHaveClass(/sidebar-right/);
   let nav = await box(sidebar(page));
   expect(Math.round(nav.x + nav.width)).toBe(1440);
@@ -113,7 +116,9 @@ test("docks on the right, swaps sides with the conversation panel, kept after a 
   await expect(workbenchHandle).toHaveAttribute("aria-valuenow", String(before + 16));
   await page.screenshot({ path: shotPath("sidebar-right-conversation-1440.png", dir) });
 
+  await sidebar(page).locator(".ny-nav-customize").click();
   await sidebar(page).getByRole("button", { name: "Placer la barre latérale à gauche" }).click();
+  await sidebar(page).locator(".ny-nav-done").click();
   await expect(page.locator(".app-shell")).not.toHaveClass(/sidebar-right/);
   expect(Math.round((await box(sidebar(page))).x)).toBe(0);
   expect((await stored(page)).side).toBeNull();
