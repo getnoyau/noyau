@@ -185,6 +185,7 @@ export default {
           "Contas multiusuário, papéis, passkeys, log de auditoria; no Linux, sandbox bwrap + Landlock",
           "Política gerenciada por máquina e links de convidado",
         ],
+          ["Isolamento dos agentes", "No Linux, os agentes da equipe não veem suas chaves SSH, suas credenciais do GitHub e da nuvem nem os outros projetos; seus próprios agentes também podem ser isolados (opcional)", "Projetos não são sandboxes: no modo padrão (Full access), um agente alcança tudo o que sua conta de usuário alcança; modos mais restritos dependem do motor"],
         [
           "Espaço de trabalho e operações",
           "Notas (importação do Obsidian/Notion), tarefas em Kanban, arquivos compartilhados, mapa ao vivo da máquina e dos serviços",
@@ -232,6 +233,7 @@ export default {
         ["Documentação do provedor Claude no T3 Code", "https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md"],
         ["Acesso remoto do T3 Code", "https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md"],
         ["Dados de uso do produto T3 Code", "https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md"],
+          ["T3 Code Permission Modes", "https://github.com/pingdotgg/t3code/blob/main/docs/user/permission-modes.md"],
         ["Importe sua configuração do Timon ou do T3 Code (EN)", "/docs/import-timon-t3-code/"],
         ["Por que o Noyau (EN)", "/docs/why-noyau/"],
       ],

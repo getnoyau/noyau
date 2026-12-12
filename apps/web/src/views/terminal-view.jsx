@@ -15,6 +15,7 @@ import { NotificationBell, useInboxSections } from "../notification-center.jsx";
 import AgentMemory, { useMemoryUsage, MemoryWarning } from "../agent-memory.jsx";
 import { quotaFallbacks } from "../quota-fallback.js";
 import { AutonomousBadge } from "../autonomous-badge.jsx";
+import { IsolatedBadge } from "../isolated-badge.jsx";
 import { PrChips } from "../pr-chips.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { PinnedStrip } from "../conversation/pinned-strip.jsx";
@@ -666,6 +667,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
             {phoneLogo ? <span className="ny-m-thead-logo"><AgentIcon assistant={session.assistant} logoUrl={phoneLogo} small />{hasEngine && <EngineMark id={session.assistant} size={12} className="ny-m-thead-engine-badge" />}</span>
               : hasEngine && <EngineMark id={session.assistant} className="small ny-m-thead-engine" />}
             <AutonomousBadge autonomous={session.autonomous} withLabel />
+            {!phone && <IsolatedBadge isolated={session.isolated} />}
           </strong>
           {descOpen && (
             <>
@@ -683,6 +685,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           <span className="ny-m-thead-meta">
             {attachedProject?.name && <span className="ny-m-thead-project">{attachedProject.name}</span>}
             <span className={`ny-m-thead-state ${session.agentStatus?.state || "available"}`}><i aria-hidden="true" />{stateShown ? tr(stateShown) : <span className="ny-sr-only">{stateWord}</span>}</span>
+            {phone && <IsolatedBadge isolated={session.isolated} />}
             {offline && <span className="ny-m-thead-offline">{tr("terminal.reconnecting")}</span>}
             <WorkingElapsed working={session.agentStatus?.state === "working"} lastPromptAt={session.agentStatus?.since} />
           </span>

@@ -185,6 +185,7 @@ export default {
           "マルチユーザーアカウント、ロール、パスキー、監査ログ。Linux では bwrap + Landlock サンドボックス",
           "マシンごとの管理ポリシーとゲストリンク",
         ],
+          ["エージェントの隔離", "Linux では、チームのエージェントから SSH 鍵、GitHub やクラウドの認証情報、ほかのプロジェクトは見えません。自分のエージェントも隔離できます（任意）", "プロジェクトはサンドボックスではありません。既定のモード（Full access）では、エージェントはユーザーアカウントが届く範囲すべてに届きます。より厳しいモードはエンジン次第です"],
         [
           "ワークスペースと運用",
           "ノート（Obsidian/Notion からインポート）、Kanban タスク、共有ファイル、マシンとサービスのリアルタイムマップ",
@@ -232,6 +233,7 @@ export default {
         ["T3 Code の Claude プロバイダー ドキュメント", "https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md"],
         ["T3 Code のリモートアクセス", "https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md"],
         ["T3 Code の製品利用データ", "https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md"],
+          ["T3 Code Permission Modes", "https://github.com/pingdotgg/t3code/blob/main/docs/user/permission-modes.md"],
         ["Timon や T3 Code の設定をインポートする", "/docs/import-timon-t3-code/"],
         ["Noyau を選ぶ理由", "/docs/why-noyau/"],
       ],

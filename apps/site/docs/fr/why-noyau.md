@@ -16,7 +16,7 @@ Cette page le compare aux outils auxquels on le confronte habituellement. Les fa
 | Le même fil passe à un autre moteur | Oui, avec la mémoire de l'agent | Changement de modèle dans un chat | Oui, avec une passation d'historique budgétée | Entre modèles Claude uniquement |
 | Agents qui s'envoient des messages et se délèguent du travail | Oui | Sous-agents lancés par un modèle | Oui (`delegate_task`, MCP) | Oui, équipes d'agents expérimentales |
 | Serveur multi-utilisateur avec rôles et journal d'audit | Oui | Oui (rôles, groupes) | Politique d'administration par machine, liens invités | Forfaits Team et Enterprise |
-| Bac à sable par membre pour les agents | Oui sous Linux (`bwrap`) | Conteneurs séparés par utilisateur (`Terminals`) sous licence Enterprise | Non documenté | Bash en bac à sable, conteneurs ou VM cloud |
+| Bac à sable par membre pour les agents | Oui sous Linux (`bwrap`) ; en option pour vos propres agents | Conteneurs séparés par utilisateur (`Terminals`) sous licence Enterprise | Non : les projets ne sont pas des bacs à sable, et le mode par défaut est l'accès complet | Bash en bac à sable, conteneurs ou VM cloud |
 | Plugins | Débutants | Oui (Tools, Functions, MCP) | Charge les plugins de Claude Code | Oui, avec des places de marché |
 | API compatible OpenAI pour vos outils locaux | Oui, clés par utilisateur et règles de modèles | Oui | Non documenté (serveur MCP) | Non documenté |
 | Worktree Git par agent | Oui | Non documenté | Oui | Oui |

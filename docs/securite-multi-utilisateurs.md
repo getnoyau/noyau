@@ -100,6 +100,24 @@ Les agents et terminaux d'un compte non administrateur tournent dans `bwrap` (`a
 
 Le terminal web passe par `tmux send-keys` : les touches tmux du membre n'ouvrent pas de fenêtre hors du bac à sable.
 
+## Isoler les agents des administrateurs
+
+Désactivé par défaut. Réglages > Administration > Sécurité > « Isoler mes propres agents » vaut pour tous les projets ; chaque projet peut aussi choisir « Isolés » ou « Sur la machine » dans ses réglages. Le choix s'applique au prochain démarrage de chaque agent, et un badge « Isolé » s'affiche dans son en-tête. Sans `bwrap` utilisable, l'interrupteur est désactivé et dit pourquoi. Un agent qui doit être isolé ne démarre jamais sans le bac à sable.
+
+C'est le bac à sable décrit plus haut, avec ces différences (`apps/server/own-agent-isolation.js`) :
+
+| Élément | Dans le bac à sable |
+|---|---|
+| Projet | le dossier du projet, ses worktrees et ses dossiers liés sont en écriture ; les autres projets sont masqués |
+| Moteur | la connexion du compte choisi (lisible par l'agent), ses conversations dans ce dossier, `CLAUDE.md` / `AGENTS.md` et les skills en lecture seule |
+| Git | commits à votre nom ; push en SSH vers les hébergeurs Git de votre `known_hosts`. Vos clés et votre ssh-agent restent dehors : un relais (`apps/server/ssh-agent-relay.js`) ne signe que pour l'utilisateur `git` sur l'un de ces hôtes, et refuse le forwarding |
+| Outils de Noyau | disponibles avec le jeton de l'agent : vos tâches, vos notes et les fichiers partagés de vos projets restent accessibles |
+| Autres agents | seulement ceux qui sont isolés : un agent isolé ne peut ni écrire à un agent qui tourne sur la machine, ni en créer un, ni le déplacer |
+
+Ce qui ne marche pas à l'intérieur : Docker, `sudo`, les autres projets, `ssh` vers vos serveurs, `gh` et les dépôts privés en HTTPS, vos propres serveurs MCP et hooks, Claude in Chrome, Claude Design. Les terminaux que vous ouvrez vous-même restent sur la machine. Un dossier qui contient Noyau, ses données ou toute la `HOME` ne peut pas être isolé : choisissez « Sur la machine » pour ce projet.
+
+Un agent isolé peut pousser vers tout dépôt où votre clé SSH a le droit d'écrire, et le réseau reste ouvert.
+
 ## Commandes du serveur dans la zone d'un membre
 
 Le serveur lance lui-même des commandes dans les dossiers de projet : git (état, diff, instantané de chaque tour), aperçu (`npm`, `sh -c`), scripts `noyau.json`, actions de modules. Un `.git/config` (`core.fsmonitor`, `hooksPath`, filtres), un `package.json` ou un `noyau.json` écrit par l'agent d'un membre s'exécuterait sinon hors de bwrap, avec les droits de Noyau.
@@ -196,7 +214,7 @@ Routes relues sans faille : changements Git et retour arrière (`sessionOwned`),
 
 ## Limites connues
 
-- **Agents de l'administrateur hors bac à sable**, quel que soit le moteur : ils ont les droits du compte système et peuvent lire hors de leur dossier de travail, qui est un point de départ et non une frontière. Antigravity n'offre pas de confinement des fichiers (`agy --sandbox` ne restreint que son terminal ; `--add-dir` ajoute des dossiers sans retirer les autres). Pour confiner un agent, le lancer depuis un compte membre : son Antigravity, comme Claude et Codex, ne voit alors ni la `HOME` de la machine ni `.data` (vérifié avec le vrai `agy` dans bwrap).
+- **Agents de l'administrateur hors bac à sable, sauf s'ils sont isolés** (section « Isoler les agents des administrateurs »), quel que soit le moteur : ils ont les droits du compte système et peuvent lire hors de leur dossier de travail, qui est un point de départ et non une frontière. Antigravity n'offre pas de confinement des fichiers (`agy --sandbox` ne restreint que son terminal ; `--add-dir` ajoute des dossiers sans retirer les autres). Pour confiner un agent, l'isoler ou le lancer depuis un compte membre : l'Antigravity d'un membre, comme Claude et Codex, ne voit alors ni la `HOME` de la machine ni `.data` (vérifié avec le vrai `agy` dans bwrap).
 - **Commandes du serveur sans bwrap** : là où bwrap manque, la garde ne peut rien envelopper ; git et les scripts du dépôt d'un membre s'exécutent alors sur l'hôte. Le dépôt de Noyau lui-même n'est jamais enveloppé.
 - **Plugins et DNS rebinding** : l'adresse d'un hôte réseau déclaré par un plugin est vérifiée (pas d'adresse privée) puis résolue à nouveau par la requête. Un auteur de plugin qui contrôle ce DNS pourrait viser le réseau local ; l'installation reste réservée aux admins.
 - **Réseau partagé.** L'agent d'un membre atteint les services de la machine sur `127.0.0.1` (Noyau avec son seul jeton, mais aussi Ollama ou une base locale).

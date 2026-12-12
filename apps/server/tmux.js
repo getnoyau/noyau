@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { effectivePermissionMode, permissionArgs, permissionModeOf } from "../../packages/shared/permission-modes.js";
 import { copyClaudeTranscript } from "./claude-transcript-move.js";
+import { canonicalPath } from "./real-path.js";
 import { launchPlan, normalizeRestrictions } from "./agent-restrictions.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -107,13 +108,20 @@ const TMUX_VALUE_FLAGS = new Set(["-s", "-t", "-c", "-e", "-n"]);
 const READ_CACHE_MS = 1000;
 const READ_ONLY_TMUX = new Set(["capture-pane", "list-sessions", "list-panes", "list-windows", "display-message", "show-options", "has-session", "list-clients"]);
 
+// The folder as given and where it really was: an isolated agent could later turn it into a link to somewhere else.
+function isolatedFolder(args, index, fallback) {
+  const flag = args.indexOf("-c");
+  const folder = flag > 0 && flag < index ? args[flag + 1] : fallback;
+  return { path: folder, real: canonicalPath(folder) };
+}
+
 // Claude in Chrome on by default for every Claude agent launch; NOYAU_CLAUDE_CHROME=0 turns it off.
 function claudeChromeArgs(env = process.env) {
   return env.NOYAU_CLAUDE_CHROME === "0" ? [] : ["--chrome"];
 }
 
 export class TmuxController {
-  constructor({ binary = "tmux", store, workspaceRoot, codexBinary = "codex", claudeBinary = "claude", antigravityBinary = "antigravity", antigravityArgs = [], codexSessionsRoot = path.join(os.homedir(), ".codex", "sessions"), agentSettingsRoot = null, memory = null, launchRoot = null, claudeConfigForAccount = null, codexConfigFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), serverScope = null, acpStateRoot = null, agentToken = null, fullAccessAllowed = null, agentsAllowed = null, terminalAllowed = null, launchAllowed = null, sandbox = null, agentEnv = {}, isolation = null }) {
+  constructor({ binary = "tmux", store, workspaceRoot, codexBinary = "codex", claudeBinary = "claude", antigravityBinary = "antigravity", antigravityArgs = [], codexSessionsRoot = path.join(os.homedir(), ".codex", "sessions"), agentSettingsRoot = null, memory = null, launchRoot = null, claudeConfigForAccount = null, codexConfigFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), serverScope = null, acpStateRoot = null, agentToken = null, fullAccessAllowed = null, agentsAllowed = null, terminalAllowed = null, launchAllowed = null, sandbox = null, ownIsolation = null, agentEnv = {}, isolation = null }) {
     this.binary = binary;
     // Isolated agent user ({ tmuxSocket, runnerSocket }): agents live in a tmux server owned by that user, reached by socket path.
     this.isolation = isolation;
@@ -121,6 +129,8 @@ export class TmuxController {
     this.agentEnv = agentEnv;
     // Sandbox (batch U3): { applies(profileId), wrap(command, { cwd, profileId, id }) }.
     this.sandbox = sandbox;
+    // Administrators' agents isolated on request (own-agent-isolation.js): decided per agent, at each launch.
+    this.ownIsolation = ownIsolation;
     this.agentToken = agentToken;
     this.fullAccessAllowed = fullAccessAllowed;
     this.agentsAllowed = agentsAllowed;
@@ -443,7 +453,7 @@ export class TmuxController {
   }
 
   // Launches an agent; a command too long (memory, handover) goes through a one-shot script.
-  async spawn(args, { profileId } = {}) {
+  async spawn(args, { profileId, launch = null } = {}) {
     const target = args.find((value, position) => position > 0 && args[position - 1] === "-s") || String(args.find((value) => String(value).startsWith("=")) || "").replace(/^=|:.*$/g, "");
     if (this.memoryGate) await this.memoryGate(target || "agent");
     // Isolated: an account folder Noyau just created (0700, so a null ACL mask) is opened to the agent user before it starts.
@@ -453,7 +463,10 @@ export class TmuxController {
     let command = args.slice(index);
     // Non-admin account: the program (shell included) runs in bwrap, with no access to the machine.
     const owner = profileId === undefined ? this.store.get?.(target)?.profileId : profileId;
-    if (this.sandbox?.applies(owner)) {
+    const stored = this.store.get?.(target) || null;
+    const isolated = Boolean(this.ownIsolation?.applies({ ...(launch || stored || {}), profileId: owner }));
+    if (isolated) this.ownIsolation.assertAvailable();
+    if (isolated || this.sandbox?.applies(owner)) {
       const flag = args.indexOf("-c");
       const cwd = flag > 0 && flag < index ? args[flag + 1] : this.workspaceRoot;
       // The sandbox clears the inherited environment, so the pane's own variables are handed over explicitly.
@@ -462,15 +475,22 @@ export class TmuxController {
         const match = args[position - 1] === "-e" ? /^([^=]+)=(.*)$/s.exec(String(args[position])) : null;
         if (match) env[match[1]] = match[2];
       }
-      command = await this.sandbox.wrap(command, { cwd, profileId: owner, id: target, env });
+      command = isolated
+        ? await this.sandbox.wrapOwn(command, { cwd, profileId: owner, id: target, env, projectId: (launch || stored)?.projectId || null, stored })
+        : await this.sandbox.wrap(command, { cwd, profileId: owner, id: target, env });
       args = [...args.slice(0, index), ...command];
     }
+    if (!isolated && stored?.isolated) this.ownIsolation?.onReleased?.(target, stored);
     const result = await this.launch(args, index, command);
+    // What the running agent got, not what the setting says now: the app shows this one.
+    const latest = this.store.get?.(target);
+    const isolation = { isolated, isolatedCwd: isolated ? isolatedFolder(args, index, this.workspaceRoot) : null };
+    if (latest && (isolated || latest.isolated)) await this.store.set(target, { ...latest, ...isolation });
     // Every respawn that sets the agent's variables also refreshes the session's, so a new window gets the same token.
     if (args[0] === "respawn-pane" && target && args.includes(`NOYAU_SESSION_ID=${target}`)) {
       await this.syncSessionEnv(target).catch((error) => console.warn(`[agents] environment of ${target} not updated: ${error.message}`));
     }
-    return result;
+    return { ...result, isolation };
   }
 
   async launch(args, index, command) {
@@ -545,6 +565,7 @@ export class TmuxController {
           migrationTarget: stored?.migrationTarget || null,
           migratedTo: stored?.migratedTo || null,
           migratedFrom: stored?.migratedFrom || null,
+          isolated: Boolean(stored?.isolated),
           yolo: Boolean(stored?.yolo),
           runningYolo: Boolean(stored?.runningYolo),
           permissionMode: permissionModeOf(stored || {}),
@@ -699,7 +720,7 @@ export class TmuxController {
     }
   }
 
-  async create({ customCommand = null, name, description = null, assistant, model = null, engineEffort = undefined, cwd, prompt, migratedFrom, yolo = false, permissionMode = null, codexAccountId = undefined, projectLogo = null, projectId = null, profileId = null, shared = false, favorite = false, threadId = null, agentSessionId = null, transcriptPath = null, replaceId = null, agentId = null, agentAliases = [], autonomy = null, restrictions = undefined, missionParent = null, claudeAccountId = undefined, engineAccountId = undefined, newClaudeSessionId = null, preSpawn = null, forkFrom = null }) {
+  async create({ customCommand = null, name, description = null, assistant, model = null, engineEffort = undefined, cwd, prompt, migratedFrom, yolo = false, permissionMode = null, codexAccountId = undefined, projectLogo = null, projectId = null, profileId = null, shared = false, favorite = false, threadId = null, agentSessionId = null, transcriptPath = null, replaceId = null, agentId = null, agentAliases = [], autonomy = null, restrictions = undefined, missionParent = null, claudeAccountId = undefined, engineAccountId = undefined, newClaudeSessionId = null, preSpawn = null, forkFrom = null, isolationRequired = undefined }) {
     if (forkFrom && (!["claude", "codex"].includes(assistant) || !/^[0-9a-f-]{8,64}$/i.test(String(forkFrom)) || threadId || agentSessionId)) throw new Error("Cannot fork: only Claude and Codex threads can be forked.");
     if (!launchableAssistant(assistant)) throw new Error("Invalid assistant.");
     this.assertAgentsAllowed(profileId ?? (replaceId ? this.store.get(replaceId)?.profileId : null), assistant);
@@ -785,7 +806,9 @@ export class TmuxController {
       else if (initialPrompt && ((!threadId && !agentSessionId) || memory.initial)) args.push(initialPrompt.slice(0, 50_000));
     }
     if (preSpawn) { const reason = await preSpawn(); if (reason) throw new Error(reason); }
-    await this.spawn(args, { profileId: profileId ?? (replaceId ? this.store.get(replaceId)?.profileId : null) });
+    const owner = profileId ?? previous?.profileId ?? null;
+    const required = isolationRequired ?? previous?.isolationRequired ?? false;
+    const { isolation } = await this.spawn(args, { profileId: owner, launch: { projectId: projectId || null, assistant, isolationRequired: required } });
     this.deliverWhenReady(id, generic?.typed);
     if (replaceId) await this.clearHistory(id);
     await this.applyScrollDefaults();
@@ -820,6 +843,8 @@ export class TmuxController {
       favorite: Boolean(favorite),
       autoRestore: true,
       launchError: null,
+      ...(isolation.isolated || previous?.isolated ? isolation : {}),
+      ...(required ? { isolationRequired: true } : {}),
       ...(autonomyState ? { autonomy: { ...autonomyState, appliedLevel: autonomyState.level } } : {}),
       ...(restrictionState ? { restrictions: restrictionState } : {}),
       ...(missionParent ? { missionParent: String(missionParent) } : {}),

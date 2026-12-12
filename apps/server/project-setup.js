@@ -52,6 +52,13 @@ export class ProjectSetupService {
     return [config.location, ...config.externalRepositories].filter(Boolean).map((value) => path.resolve(expandHome(value)));
   }
 
+  /** Repositories outside the project's folder that the owner added to it. */
+  externalFolders(projectId) {
+    const project = projectId ? this.projects.get(projectId) : null;
+    if (!project) return [];
+    return this.safeConfig(projectId, resolveConfig({ server: this.serverDefaults(), project: project.setup || {} })).externalRepositories.map((value) => path.resolve(expandHome(value)));
+  }
+
   async setServerDefaults(body) {
     const { value, errors } = normalizeOverrides(body || {}, { project: false });
     if (errors.length) throw Object.assign(new Error(errors.join(" ")), { statusCode: 400 });

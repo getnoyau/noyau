@@ -61,23 +61,28 @@ export function scopePrefix(python = "python3") {
 
 const inside = (child, parent) => { const rel = path.relative(path.resolve(parent), path.resolve(child)); return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel)); };
 
-export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, uid = process.getuid?.() ?? 1000, readable = [], launchers = [], writable = [], accountRoots = [], credentialFiles = [], privateAccounts = null, credentialMirror = null, credentialEngine = null, mountCredentialMirror = true, accountEnv = null, env = null, tools: extraTools = [], masked = [], prefix = [], chdir = null, binary = "bwrap", exists = fs.existsSync, mkdir = (dir) => fs.mkdirSync(dir, { recursive: true, mode: 0o700 }), realpath = (p) => canonicalPath(p) }) {
-  if (!cwd || !home || !hostHome || !root || !dataDir) throw new Error("Sandbox: required paths are missing.");
-  const work = path.resolve(cwd);
-  const real = realpath(work);
+/** Folders a sandbox may write: never the HOME, Noyau, its data, or a hidden folder of the HOME. */
+export function workingDirectoryAllowed(real, { hostHome, root, dataDir, realpath = (p) => canonicalPath(p) }) {
   const data = path.resolve(dataDir);
-  // The writable mounted folder must contain neither the HOME, nor Noyau, nor its data, nor a hidden folder of the HOME.
   // Members' drafts and project files: the only .data subfolders allowed, even when .data is a hidden folder of the HOME (~/.noyau/data).
   // Compared on canonical paths too: a symlinked HOME, Noyau or data dir must not slip past these checks.
   const homes = [...new Set([path.resolve(hostHome), realpath(path.resolve(hostHome))])];
   const roots = [...new Set([path.resolve(root), realpath(path.resolve(root))])];
   const datas = [...new Set([data, realpath(data)])];
   const dataWork = ["project-files", "scratch"].some((dir) => datas.some((base) => inside(real, path.join(base, dir)) && real !== path.join(base, dir)));
-  const forbidden = [...homes, ...roots, ...datas].some((dir) => inside(dir, real))
+  return !([...homes, ...roots, ...datas].some((dir) => inside(dir, real))
     || (roots.some((dir) => inside(real, dir)) && !dataWork)
     || (datas.some((dir) => inside(real, dir)) && !dataWork)
-    || (homes.some((dir) => inside(real, dir) && /^\./.test(path.relative(dir, real))) && !dataWork);
-  if (forbidden) throw new Error("Sandbox: working directory is not allowed.");
+    || (homes.some((dir) => inside(real, dir) && /^\./.test(path.relative(dir, real))) && !dataWork));
+}
+
+// binds: folders seen at another path, or read-only ([{ source, dest, readOnly }]), chosen by the server only.
+export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, uid = process.getuid?.() ?? 1000, readable = [], launchers = [], writable = [], binds = [], accountRoots = [], credentialFiles = [], privateAccounts = null, credentialMirror = null, credentialEngine = null, mountCredentialMirror = true, accountEnv = null, env = null, tools: extraTools = [], masked = [], prefix = [], chdir = null, binary = "bwrap", exists = fs.existsSync, mkdir = (dir) => fs.mkdirSync(dir, { recursive: true, mode: 0o700 }), realpath = (p) => canonicalPath(p) }) {
+  if (!cwd || !home || !hostHome || !root || !dataDir) throw new Error("Sandbox: required paths are missing.");
+  const work = path.resolve(cwd);
+  const real = realpath(work);
+  const data = path.resolve(dataDir);
+  if (!workingDirectoryAllowed(real, { hostHome, root, dataDir, realpath })) throw new Error("Sandbox: working directory is not allowed.");
   const args = [binary, "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"];
   const mirroredFile = (file) => {
     if (!credentialMirror) return file;
@@ -133,6 +138,7 @@ export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, ui
   // Outside the HOME, or already in a tool folder mounted read-only (e.g. ~/.local/bin/claude), the path is already visible: mounting a link there fails in bwrap.
   for (const file of launchers) if (path.isAbsolute(file) && inside(file, hostHome) && !toolDirs.some((dir) => inside(file, dir)) && exists(file)) mount("--ro-bind", file);
   for (const dir of [...writable, ...accounts]) if (exists(dir)) mount("--bind", dir);
+  for (const { source, dest, readOnly } of binds) if (exists(source)) mount(readOnly ? "--ro-bind" : "--bind", source, dest);
   mount("--bind", real, work);
   // From parent to child, whatever the layout (HOME in .data, project in the HOME…); for equal paths, the mask first.
   const depth = (dest) => dest.split(path.sep).filter(Boolean).length;

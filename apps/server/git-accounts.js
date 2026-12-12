@@ -30,6 +30,8 @@ export class GitAccountStore extends SealedAccountStore {
     return this.accounts.filter((account) => account.profileId === profileId).map((account) => this.view(account));
   }
 
+  hosts() { return [...new Set(this.accounts.map((account) => account.host?.split(":")[0]).filter(Boolean))]; }
+
   // Another profile's account reads as missing, so its existence is not revealed.
   owned(profileId, id) {
     const account = this.accounts.find((item) => item.id === id && item.profileId === profileId);

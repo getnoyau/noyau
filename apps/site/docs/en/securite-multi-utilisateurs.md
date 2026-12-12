@@ -100,9 +100,27 @@ The agents and terminals of a non-administrator account run inside `bwrap` (`app
 
 The web terminal goes through `tmux send-keys`: the member's tmux keys do not open a window outside the sandbox.
 
+## Isolating the administrators' own agents
+
+Off by default. Settings > Administration > Security > "Isolate my own agents" applies to every project; each project can also choose "Isolated" or "On the machine" in its settings. It takes effect the next time each agent starts, and an "Isolated" badge shows in its header. Without a usable `bwrap`, the switch is disabled and gives the reason. An agent that must be isolated never starts without the sandbox.
+
+It is the sandbox described above, with these differences (`apps/server/own-agent-isolation.js`):
+
+| Item | Inside the sandbox |
+|---|---|
+| Project | the project folder, its worktrees and its linked folders are writable; other projects are hidden |
+| Engine | the sign-in of the selected account (readable by the agent), its conversations in this folder, `CLAUDE.md` / `AGENTS.md` and skills read-only |
+| Git | commits in your name; pushes over SSH to the Git hosts in your `known_hosts`. Your keys and your ssh-agent stay outside: a relay (`apps/server/ssh-agent-relay.js`) signs only for user `git` on one of those hosts, and refuses forwarding |
+| Noyau's tools | available with the agent's own token: your tasks, notes and projects' shared files stay reachable |
+| Other agents | only isolated ones: an isolated agent cannot message, create or move an agent that runs on the machine |
+
+What does not work inside: Docker, `sudo`, other projects, `ssh` to your servers, `gh` and private repositories over HTTPS, your own MCP servers and hooks, Claude in Chrome, Claude Design. Terminals you open yourself stay on the machine. A folder that holds Noyau, its data or the whole `HOME` cannot be isolated: choose "On the machine" for that project.
+
+An isolated agent may push to any repository your SSH key can write to, and the network stays open.
+
 ## Known limitations
 
-- **Administrator agents run outside the sandbox**, whatever the engine: they have the system account's rights and can read outside their working folder, which is a starting point and not a boundary. Antigravity offers no file confinement (`agy --sandbox` only restricts its terminal; `--add-dir` adds folders without removing the others). To confine an agent, launch it from a member account: its Antigravity, like Claude and Codex, then sees neither the machine's `HOME` nor `.data` (verified with the real `agy` in bwrap).
+- **Administrator agents run outside the sandbox unless you isolate them** (previous section), whatever the engine: they have the system account's rights and can read outside their working folder, which is a starting point and not a boundary. Antigravity offers no file confinement (`agy --sandbox` only restricts its terminal; `--add-dir` adds folders without removing the others). To confine an agent, isolate it or launch it from a member account: a member's Antigravity, like Claude and Codex, then sees neither the machine's `HOME` nor `.data` (verified with the real `agy` in bwrap).
 - **Shared network.** A member's agent can reach the machine's services on `127.0.0.1` (Noyau with its own token only, but also Ollama or a local database).
 - **Shared engine accounts**: a member who uses one of the instance's Claude or Codex accounts can read its credentials.
 - Inside the sandbox, automatic task tracking and the Claude status line (master key) are inactive.

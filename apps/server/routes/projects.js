@@ -4,6 +4,7 @@ import { normalizeProjectLayout } from "../../../packages/shared/project-layout.
 import { swallow } from "../observability.js";
 import { normalizeProjectOrder, sortProjects } from "../project-order.js";
 import { PROJECT_PATTERN } from "../projects/project-id.js";
+import { PROJECT_MODES } from "../own-agent-isolation.js";
 import { createRouter } from "./router.js";
 
 const MAX_PROJECT_ORDER = 200;
@@ -54,6 +55,9 @@ export function projectRoutes({ adminShareList, announceShares, assertProjectOwn
       // Running a project's commands without isolation is an installation-wide risk: an admin person decides, never an agent.
       const trust = request.body?.trustedCommands;
       if (trust !== undefined && (request.agentSessionId || !isAdminRequest(request))) throw forbidden("Seul un administrateur peut changer l'isolation des commandes d'un projet.");
+      const isolation = request.body?.agentIsolation;
+      if (isolation !== undefined && (request.agentSessionId || request.apiTokenId || !isAdminRequest(request))) throw forbidden("Only an administrator can change the isolation of a project's agents.");
+      if (isolation != null && !PROJECT_MODES.includes(isolation)) throw new Error("Invalid isolation mode.");
       // An admin may flip it on a member's project; any other change still needs ownership.
       const onlyTrust = trust !== undefined && Object.keys(request.body).length === 1;
       if (!onlyTrust) assertProjectOwned(request.profile.id, request.params.id);
@@ -61,6 +65,7 @@ export function projectRoutes({ adminShareList, announceShares, assertProjectOwn
       if (!previous) return response.status(404).json({ error: "Project not found." });
       const project = onlyTrust ? { ...previous, updatedAt: new Date().toISOString() } : await projectInput(request.body, previous, { projectId: request.params.id });
       if (trust !== undefined) project.trustedCommands = trust === true;
+      if (isolation !== undefined) project.agentIsolation = isolation;
       const before = request.body?.sharing !== undefined || request.body?.shared !== undefined ? await adminShareList() : null;
       await projects.set(request.params.id, project);
       if (before) announceShares(before);

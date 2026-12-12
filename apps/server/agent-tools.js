@@ -11,6 +11,7 @@ import { assertEngineAllowed, engineAllowed, resolveModel, RESTRICTABLE_ENGINES 
 import { chooseEngine } from "./engine-quota-choice.js";
 import { GENERIC_ENGINES } from "./engine-registry.js";
 import { missionActive } from "./autonomy.js";
+import { realInside } from "./real-path.js";
 
 // Project folders are agent-writable: their git config and hooks run as the agent user when isolation is on.
 const execFileAsync = projectExecFile;
@@ -156,6 +157,13 @@ export class AgentCommunicationService {
 
     const availableNames = agents.map((a) => `"${a.name}" (${a.assistant}${a.projectName ? `, project ${a.projectName}` : ""})`).join(", ");
     throw Object.assign(new Error(`Agent not found for "${target}". Active agents: ${availableNames}`), { statusCode: 404 });
+  }
+
+  assertIsolatedTarget(caller, { project, cwd }) {
+    const refused = (message) => Object.assign(new Error(message), { statusCode: 403, code: "isolated-agent" });
+    if ((project || null) !== (caller.projectId || null)) throw refused("An isolated agent can only start agents in its own project.");
+    const roots = [caller.cwd, caller.projectId ? this.projects?.get(caller.projectId)?.rootPath : null].filter(Boolean);
+    if (cwd && !roots.some((root) => realInside(path.resolve(cwd), root))) throw refused("An isolated agent can only start agents in its own project folder.");
   }
 
   async context(query, { profileId = null } = {}) {
@@ -351,6 +359,8 @@ export class AgentCommunicationService {
       if (caller && profileId && caller.profileId !== profileId) caller = null;
     }
 
+    // An isolated agent's children stay isolated and in its own project: they must not reach what it cannot.
+    if (caller?.isolated) this.assertIsolatedTarget(caller, { project: this.visibleProjectId(projectId || projectName || caller.projectId, profileId), cwd });
     const requestedProject = projectId || projectName || null;
     let targetProjectId = this.visibleProjectId(requestedProject, profileId);
     if (requestedProject && !targetProjectId) throw new Error(`Project "${requestedProject}" not found. Existing projects: ${this.projectList(profileId)}`);
@@ -482,6 +492,7 @@ export class AgentCommunicationService {
       shared: Boolean(project?.shared || caller?.shared),
       description: finalDescription,
       ...(forkFrom ? { forkFrom } : {}),
+      ...(caller?.isolated ? { isolationRequired: true } : {}),
       ...Object.fromEntries(Object.entries({ claudeAccountId: parent?.claudeAccountId || claudeAccountId, codexAccountId, engineAccountId }).filter(([, value]) => value)),
       ...(inherited ? { restrictions: inherited } : {}),
       // Its consumption counts toward the cap of the mission that created it.

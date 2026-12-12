@@ -2,7 +2,7 @@
 import "./threadpool.js";
 import { EngineHealth } from "./engine-health.js";
 import { setHostExecPolicy } from "./host-exec-guard.js";
-import { httpErrorStatus, logHttpError, publicErrorMessage } from "./http-error.js";
+import { httpErrorStatus, logHttpError, publicError, publicErrorMessage } from "./http-error.js";
 import { errorKeys } from "./error-keys.js";
 import { NotQuestionsStore } from "./not-questions.js";
 import { PromptTriage } from "./todos/prompt-triage.js";
@@ -49,9 +49,11 @@ import { WifiDiscovery } from "./wifi-discovery.js";
 import { CredentialMirror } from "./credential-mirror.js";
 import { BrokerKeyStore, CredentialBroker } from "./credential-broker.js";
 import { accessOverrides, instanceAccess, memberAccess, migrateMemberAccess, setMemberAccess, subscriptionShared } from "./member-engine-access.js";
-import { accountOverlay, bwrapAvailable, commandEnv, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory } from "./sandbox.js";
+import { accountOverlay, bwrapAvailable, commandEnv, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory, workingDirectoryAllowed } from "./sandbox.js";
 import { configureProjectExec, projectExecFile } from "./project-exec.js";
 import { migrateTrustedProjects, probeBwrap } from "./project-sandbox.js";
+import { conversationMounts, gitEnvironment, gitIdentity, instructionMounts, isolatedAgentGate, OwnAgentIsolation, ownWritableDirs, releaseCodexThread, sshMount } from "./own-agent-isolation.js";
+import { SshAgentRelay } from "./ssh-agent-relay.js";
 import { resolveAgentUser } from "./agent-user.js";
 import { shareOwnFiles } from "./agent-runner.mjs";
 import { TmuxController, validSessionId } from "./tmux.js";
@@ -650,12 +652,12 @@ const notifyLimitResets = (name, left) => quotaNotifier.notifyLimitResets({ name
 const claudeQuota = new ClaudeQuotaService({ store: providerState, cliVersion: claudeCliVersion, onLimitResetsGained: (left) => notifyLimitResets("Primary account", left) });
 const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota, accountInUse: claudeAccountInUse, cliVersion: claudeCliVersion, onLimitResetsGained: notifyLimitResets });
 // Token renewal leaves alone an account a non-sandboxed agent runs on, or one a switch is moving to; unknown counts as in use.
-// Sandboxed member agents only read the credential mirror and cannot renew the host file themselves.
+// Sandboxed agents (members', or isolated ones) only read the credential mirror and cannot renew the host file themselves.
 async function claudeAccountInUse(accountId) {
   try {
     if ([...migrations.values()].some((migration) => migration.claudeAccountId === accountId)) return true;
     const live = new Set((await tmux.list()).map((session) => session.id));
-    return Object.entries(store.all()).some(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id) && !tmux.sandbox?.applies(entry.profileId));
+    return Object.entries(store.all()).some(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id) && !entry.isolated && !tmux.sandbox?.applies(entry.profileId));
   } catch {
     return true;
   }
@@ -909,8 +911,18 @@ const privateDirMode = agentIsolation ? 0o770 : 0o700;
 const pendingCredentialAlerts = [];
 let credentialNotify = (entry) => new Promise((resolve, reject) => pendingCredentialAlerts.push({ entry, resolve, reject }));
 
+// The administrators' own agents in the members' sandbox (opt-in, own-agent-isolation.js).
+const ownIsolation = new OwnAgentIsolation({
+  featureStore, projects, isAdmin: (id) => profileService.isAdmin(id),
+  unavailable: () => (process.platform !== "linux" ? "platform" : agentIsolation ? "agent-user" : tmux.sandbox ? null : process.env.NOYAU_SANDBOX === "0" ? "forced-off" : "missing"),
+});
+ownIsolation.onReleased = (id, entry) => {
+  if (entry.assistant === "codex") releaseCodexThread({ configDir: entry.codexAccountId ? codexAccounts.homeFor(entry.codexAccountId) : path.join(os.homedir(), ".codex"), agentKey: entry.agentId || id, threadId: entry.threadId });
+};
+const sshRelay = new SshAgentRelay({ dir: path.join(dataDir, "ssh-relay"), privateDir: path.join(dataDir, "ssh-agent"), gitHosts: () => gitAccounts.hosts() });
 const tmux = new TmuxController({
   isolation: agentIsolation,
+  ownIsolation,
   store,
   workspaceRoot,
   codexBinary,
@@ -949,13 +961,20 @@ function agentSandbox() {
     logEvent("warn", "member_sandbox_unavailable", { message: "Member agents are not isolated" });
     return null;
   }
-  const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => subscriptionShared(authSettingsStore), onExpiring: async (engine, expiry, source) => {
+  const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => subscriptionShared(authSettingsStore) || ownIsolation.inUse(), onExpiring: async (engine, expiry, source) => {
     // Defer past synchronous loadIndex() during TmuxManager/CredentialMirror construction.
     await Promise.resolve();
     const resolvedSource = path.resolve(source);
     const claudeAccount = engine === "claude"
       ? claudeAccounts.list().find((account) => path.resolve(claudeAccounts.configFor(account.id), ".credentials.json") === resolvedSource) || null
       : null;
+    // The machine's own Claude sign-in: no agent outside the sandbox may be left to renew it.
+    if (engine === "claude" && !claudeAccount && ownIsolation.inUse() && resolvedSource === path.join(os.homedir(), ".claude", ".credentials.json")) {
+      if (expiry > Date.now()) throw new Error("renewal waits for the token to lapse");
+      await claudeAccounts.renewDefaultToken().catch((error) => logEvent("warn", "shared_credential_renew_failed", { engine, message: String(error?.message || error).split("\n")[0].slice(0, 200) }));
+      credentialMirror.refresh(resolvedSource);
+      if ((credentialMirror.expiryFor(resolvedSource) ?? 0) > Date.now() + 10 * 60_000) return;
+    }
     const inUse = claudeAccount ? await claudeAccountInUse(claudeAccount.id) : false;
     // A live agent on this account renews the token itself on its next request: the mirror retries each minute and
     // only alerts once the token has really lapsed (a rejected promise lets it try again).
@@ -974,7 +993,9 @@ function agentSandbox() {
     // Only alert the founder when a live sandboxed member agent is actually relying on this shared account.
     const live = new Set((await tmux.list().catch(() => [])).map((session) => session.id));
     const activeMemberOnAccount = Object.entries(store.all()).some(([id, entry]) => {
-      if (!live.has(id) || !entry?.profileId || profileService.isAdmin(entry.profileId)) return false;
+      if (!live.has(id) || !entry?.profileId) return false;
+      if (entry.isolated) return entry.assistant === engine && (!claudeAccount || entry.claudeAccountId === claudeAccount.id);
+      if (profileService.isAdmin(entry.profileId)) return false;
       if (memberAccess(authSettingsStore, entry.profileId) !== "subscription") return false;
       if (entry.assistant !== engine) return false;
       return !claudeAccount || entry.claudeAccountId === claudeAccount.id;
@@ -1030,6 +1051,54 @@ function agentSandbox() {
       if (seed) await execFileAsync(seed[0], seed.slice(1), { timeout: 10_000 }).catch(swallow("credentials.seed"));
       return sandboxCommand(command, { ...base, readable: [...base.readable, uploadDir, ...(skillsDir ? [skillsDir] : [])], env: { ...env, ...brokered } });
     },
+    // An administrator's own agent: same walls, plus its whole project, its conversations and a Git-only use of the SSH keys.
+    async wrapOwn(command, { cwd, profileId: owner, id, env = {}, projectId = null, stored = null }) {
+      const profileId = owner || primaryProfileId;
+      const home = sandboxHome(profileId);
+      const uploadDir = profileUploadDir(profileId);
+      const agentKey = stored?.agentId || id;
+      const skillsDir = agentSkillsDirFor(agentKey);
+      await Promise.all([home, uploadDir, skillsDir, sandboxAccounts(profileId)].map((dir) => fs.mkdir(dir, { recursive: true, mode: privateDirMode })));
+      const project = projectId ? projects.get(projectId) : null;
+      const rootPath = project ? projectRootOf(project) : null;
+      const real = canonicalPath(cwd);
+      const allowed = (dir) => workingDirectoryAllowed(dir, { hostHome: os.homedir(), root, dataDir });
+      if (!allowed(real) || (rootPath && !allowed(canonicalPath(rootPath)))) {
+        throw publicError("isolation-folder", "This folder cannot be isolated: it holds Noyau, its data or your whole home folder. Turn isolation off for this project, or pick another folder.", 409);
+      }
+      const known = stored?.isolated ? stored.isolatedCwd : null;
+      if (known && known.path === cwd && known.real !== real) throw publicError("isolation-folder", "This agent's folder now points somewhere else: it was not restarted.", 409);
+
+      const engine = sharedCredentialEngine(command, { claude: claudeBinary, codex: codexBinary, antigravity: antigravityBinary });
+      const accountDir = sharedCredentialConfigDirectory(command, engine);
+      if (settingsAccountKeys(command).some((key) => !canUseSubscription(profileId, key))) throw new Error("This subscription is not shared with you.");
+      const genericEngine = engine ? null : genericEngineOf(command);
+      const hostKey = engine || genericEngine ? subscriptionKey(engine || genericEngine) : null;
+      const share = settingsAccountKey(accountDir) ? true : Boolean(hostKey && canUseSubscription(profileId, hostKey));
+      const credentials = memberCredentials({ hostHome: os.homedir(), share, engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] });
+      if (share && genericEngine && !settingsAccountKey(accountDir)) credentials.credentialFiles.push(...(engineEntry(genericEngine)?.login?.files || []).map((file) => path.join(os.homedir(), file)));
+      // An expired copy does not stop the owner's own agent: the engine renews it in memory, or asks to sign in.
+      const ownMirror = { file: (file) => credentialMirror.file(file), assertFresh: (file, name) => credentialMirror.file(file, name) };
+      const base = { ...options(cwd, home, command), credentialMirror: ownMirror, credentialEngine: engine, ...credentials };
+      const seed = seedCommand(command, base, { share });
+      if (seed) await execFileAsync(seed[0], seed.slice(1), { timeout: 10_000 }).catch(swallow("credentials.seed"));
+
+      const configDir = accountDir || (engine === "claude" ? path.join(os.homedir(), ".claude") : path.join(os.homedir(), ".codex"));
+      const ssh = await sshRelay.start();
+      return sandboxCommand(command, {
+        ...base,
+        // Projects kept outside the home folder: only this one shows.
+        masked: path.dirname(path.resolve(workspaceRoot)) !== path.resolve(workspaceRoot) && !insidePath(workspaceRoot, os.homedir()) && !insidePath(os.homedir(), workspaceRoot) ? [workspaceRoot] : [],
+        writable: ownWritableDirs({ cwd: real, rootPath, extra: projectSetup.externalFolders(projectId) }).filter(allowed),
+        binds: [
+          ...instructionMounts({ engine, configDir }),
+          ...conversationMounts({ engine, configDir, cwd, agentKey, command, transcriptPath: stored?.transcriptPath || null, wasIsolated: stored?.isolated === true }),
+          ...(ssh.available ? [sshMount(sshRelay.dir)] : []),
+        ],
+        readable: [...base.readable, uploadDir, skillsDir],
+        env: { ...env, ...gitEnvironment({ identity: await gitIdentity({ home: os.homedir() }), hosts: ssh.hosts, ssh: ssh.available }) },
+      });
+    },
     // Run one-off server commands in the member's mounted workspace, starting in the target subfolder.
     wrapSync(command, { cwd, profileId, chdir }) {
       const home = sandboxHome(profileId);
@@ -1037,6 +1106,26 @@ function agentSandbox() {
       return sandboxCommand(command, { ...options(cwd, home, command), ...memberCredentials({ hostHome: os.homedir(), share: false, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] }), readable: [], chdir });
     },
   };
+}
+
+// Agents started before a restart keep using the relay folder: it listens again as soon as one of them may need it.
+if (tmux.sandbox && (ownIsolation.inUse() || Object.values(store.all()).some((entry) => entry?.isolated))) void sshRelay.start();
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => sshRelay.close());
+async function ownIsolationStatus() {
+  const reason = ownIsolation.unavailable();
+  const ssh = reason ? { available: false, reason: null, hosts: [] } : await sshRelay.start();
+  const own = Object.values(projects.all()).filter((project) => ownIsolation.owns(project.profileId));
+  return {
+    available: !reason, reason, enabled: ownIsolation.enabled(),
+    ssh: { available: ssh.available, reason: ssh.reason, hosts: ssh.hosts },
+    // Noyau's own code, or a folder holding the whole home: their agents do not start while isolation is on for them.
+    blockedProjects: own.filter((project) => { const dir = projectRootOf(project); return dir && !workingDirectoryAllowed(canonicalPath(dir), { hostHome: os.homedir(), root, dataDir }); }).map((project) => ({ name: project.name, isolation: project.agentIsolation || null })),
+    isolatedAgents: Object.values(store.all()).filter((entry) => entry?.isolated && !entry.archived).length,
+  };
+}
+async function setOwnIsolation(enabled) {
+  if (enabled) ownIsolation.assertAvailable();
+  await ownIsolation.setEnabled(enabled);
 }
 
 // Catalog engine (OpenCode, Gemini CLI...) a launch command runs, from its executable's name.
@@ -1670,6 +1759,7 @@ const { assignTicketKeys, assertProjectWritable, projectTaskSettings, resolveFol
 
 const workspacePolicy = createWorkspacePolicy({
   adminDisabledEngines, dataDir, getGitRemote: () => gitRemote, moduleStore, profileService,
+  projectIsolated: (id) => ownIsolation.owns(projects.get(id)?.profileId) && ownIsolation.coversProject(id),
   projectOwned, projectSetup, projectVisible, projectWritable, projects, scopedProjects,
   scratchOwner, sessionOwned, sessionVisible, sessionWritable, store, workspaceRoot,
 });
@@ -2038,6 +2128,8 @@ app.use("/api/agent-tools/chrome", grantGate("chrome"));
 app.use("/api/agent-tools/claude-design", grantGate("agentTools"));
 app.use("/api/agent-tools/agents", grantGate("agentTools", (request) => agentCaller(request) && !ownMemory(request)));
 app.use("/api/agent-tools/team", grantGate("agentTools", agentCaller));
+
+app.use(isolatedAgentGate({ sessions: store, resolve: (target, profileId) => agentCommunication.resolve(target, { profileId }) }));
 
 // Engine hooks are called by local agents with the access key, not by account sessions.
 // Account sessions could otherwise rewrite another agent's state or transcript.
@@ -2412,7 +2504,7 @@ async function sendAvatar(request, response, profile) {
 
 app.use(profileRoutes({ profileService, profileAvatars, primaryProfileId, isAdminRequest, ensureProfileRuntime, adminAudit, signOutEverywhere, resetProfileTodo, removeProfileEverywhere, sendAvatar }));
 
-app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, archiveSession: (id, current) => sessionReset.archive(id, current), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
+app.use(systemRoutes({ adminOnly: primaryProfileOnly, agentCommunication, agentIsolation, agentUser, ownIsolationStatus, setOwnIsolation, archiveSession: (id, current) => sessionReset.archive(id, current), assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }));
 app.use(storageRoutes({ storageUsage, storageMaintenance, categories: STORAGE_CATEGORIES, isAdminRequest, adminAudit }));
 
 function primaryProfileOnly(request, response, next) {

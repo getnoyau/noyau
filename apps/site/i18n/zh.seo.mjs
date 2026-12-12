@@ -177,6 +177,7 @@ export default {
           "多用户账号、角色、通行密钥、审计日志；在 Linux 上提供 bwrap + Landlock 沙箱",
           "按机器的托管策略和访客链接",
         ],
+          ["智能体隔离", "在 Linux 上，团队的智能体看不到你的 SSH 密钥、GitHub 和云凭据以及其他项目；你自己的智能体也可以隔离（可选）", "项目不是沙箱：在默认模式（Full access）下，智能体能访问你的用户账号能访问的一切；更严格的模式取决于引擎"],
         [
           "工作区与运维",
           "笔记（支持导入 Obsidian/Notion）、看板任务、共享文件、实时机器与服务地图",
@@ -217,6 +218,7 @@ export default {
         ["T3 Code Claude 服务商文档", "https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md"],
         ["T3 Code 远程访问", "https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md"],
         ["T3 Code 产品使用数据", "https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md"],
+          ["T3 Code Permission Modes", "https://github.com/pingdotgg/t3code/blob/main/docs/user/permission-modes.md"],
         ["导入你的 Timon 或 T3 Code 配置", "/docs/import-timon-t3-code/"],
         ["为什么选择 Noyau", "/docs/why-noyau/"],
       ],

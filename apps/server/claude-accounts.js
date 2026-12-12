@@ -297,7 +297,17 @@ export class ClaudeAccounts {
   // the cheapest documented request is sent: one word to Haiku, no tools, MCP, settings hooks or saved session.
   async renewToken(id) {
     if (!id || this.isRouter(id)) throw new Error("Claude account not found.");
-    const env = { ...process.env, CLAUDE_CONFIG_DIR: this.configFor(id) };
+    return this.renewWith({ ...process.env, CLAUDE_CONFIG_DIR: this.configFor(id) });
+  }
+
+  /** The machine's own sign-in (~/.claude), when every agent using it is isolated and cannot renew it. */
+  async renewDefaultToken() {
+    const env = { ...process.env };
+    delete env.CLAUDE_CONFIG_DIR;
+    return this.renewWith(env);
+  }
+
+  async renewWith(env) {
     for (const key of CLAUDE_ACCOUNT_PROVIDER_ENV) delete env[key];
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-renew-"));
     try {

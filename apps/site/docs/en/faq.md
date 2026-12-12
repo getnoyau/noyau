@@ -40,7 +40,7 @@ See [Install](install.md).
 
 ## Does the sandbox work everywhere?
 
-No. The per-member sandbox needs Linux with user namespaces (`bwrap`). On macOS, Windows or a container without namespaces, there is no sandbox: only give agent rights to members you trust. Administrator agents always run outside the sandbox. See [Multi-user security](securite-multi-utilisateurs.md).
+No. The per-member sandbox needs Linux with user namespaces (`bwrap`). On macOS, Windows or a container without namespaces, there is no sandbox: only give agent rights to members you trust. Administrator agents run outside the sandbox unless you turn on "Isolate my own agents" (Settings > Administration > Security), or choose it for one project. See [Multi-user security](securite-multi-utilisateurs.md).
 
 ## How does Noyau manage multiple accounts and engines?
 

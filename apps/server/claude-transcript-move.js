@@ -12,7 +12,8 @@ export async function copyClaudeTranscript(transcriptPath, targetRoot) {
   const relative = transcriptPath.slice(index + 1);
   const target = path.join(path.resolve(targetRoot), relative);
   if (path.resolve(target) === path.resolve(transcriptPath)) return target;
-  const source = await fs.stat(transcriptPath).catch(() => null);
+  // lstat: an isolated agent can write this folder, and a link planted there must not be copied out as what it points at.
+  const source = await fs.lstat(transcriptPath).catch(() => null);
   if (!source?.isFile()) return null;
   const existing = await fs.stat(target).catch(() => null);
   await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });

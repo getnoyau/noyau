@@ -285,6 +285,7 @@ export default {
           "Waarom kan mijn telefoon geen verbinding maken met mijn computer?",
           "Controleer drie dingen: 1) de Noyau-server is geïnstalleerd en draait op je computer (niet alleen de desktop-app), 2) je telefoon en computer zitten thuis op hetzelfde wifinetwerk (met poort 4242 toegestaan in de firewall), of 3) je VPN (WireGuard / Tailscale) staat aan als je op mobiele data of een ander wifinetwerk zit.",
         ],
+        ["Kan een agent mijn hele machine zien?", "Op Linux draaien de agents van je team geïsoleerd: ze zien noch je SSH-sleutels, noch je GitHub- en cloudgegevens, noch je andere projecten. Ook de hooks, scripts en voorbeelden van repositories die je niet als vertrouwd hebt gemarkeerd, zien je sleutels en inloggegevens niet. Je eigen agents kun je ook isoleren: dat is een optie en staat standaard uit. T3 Code schermt projecten niet af: in de standaardmodus kan een agent bij alles waar je gebruikersaccount bij kan."],
         [
           "Wat is het verschil met Open WebUI of T3 Code?",
           "Open WebUI is een chatplatform voor modellen; T3 Code richt zich op een snelle, gestroomlijnde codeerervaring. Noyau breidt de agent-workspace uit met blijvend geheugen over engines heen, projectkennis, monitoring van de infrastructuur en beheer voor meerdere gebruikers. Kies de tool die past bij hoe jij werkt.",
@@ -321,7 +322,7 @@ export default {
         ["Live kaart van machine & services (systemd/Docker)", "Ja (logs & herstel)", "Nee", "Nee", "Niet gedocumenteerd", "Nee", "Nee"],
         ["Eco-slaapstand & containerpauze bij hitte", "Ingebouwd (automatisch wekken)", "Nee", "Nee", "Niet gedocumenteerd", "Nee", "Nee"],
         ["Passkeys / Face ID & fijnmazig delen", "Ingebouwd", "Basic auth / OAuth", "Lokaal / teambeleid", "Rollen & rechten: Pro-abonnement", "Nee", "Nee"],
-        ["Sandbox per lid voor agents", "Linux (bwrap)", "Containers per gebruiker: Enterprise", "Niet gedocumenteerd", "Afscherming per missie (Landlock, macOS)", "Nee", "Sandboxing, cloud-VM's"],
+        ["Sandbox per lid voor agents", "Linux (bwrap)", "Containers per gebruiker: Enterprise", "Nee (standaard volledige toegang)", "Afscherming per missie (Landlock, macOS)", "Nee", "Sandboxing, cloud-VM's"],
         ["OpenAI-compatibele API voor je tools", "Ja", "Ja", "Niet gedocumenteerd", "MCP-server voor andere tools", "Nee", "Niet gedocumenteerd"],
         ["Import met 1 klik (Timon, T3 Code, Open WebUI, Paseo)", "Ingebouwd", "Nee", "Nee", "Import van agents", "Nee", "Nee"],
         [

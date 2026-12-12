@@ -10,6 +10,7 @@ import "./admin-panel.css";
 import { LOCALE, tr, trKey, trCount } from "../i18n.js";
 import { ToolImportCard } from "./tool-import-card.jsx";
 import { OidcSsoPanel } from "./oidc-sso-panel.jsx";
+import { OwnAgentIsolationCard } from "./own-agent-isolation-card.jsx";
 import { GoogleClientPanel } from "./google-client-panel.jsx";
 import { SettingsLayout, SettingsSection, openAdminSection, openSettingsSection } from "../shell/settings-sections.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
@@ -367,6 +368,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
       {ready(() => <div className="nyadm">
         <SessionsPanel sessions={data.sessions} api={api} onChanged={load} />
         <LoginAttemptsPanel api={api} />
+        <OwnAgentIsolationCard api={api} useJson={useJson} />
         <AgentUserCard api={api} />
         <CommandSandboxCard api={api} />
         <PasskeysNote />

@@ -40,7 +40,7 @@ Voyez [Installation](install.md).
 
 ## Le bac à sable marche-t-il partout ?
 
-Non. Le bac à sable par membre demande Linux avec les espaces de noms utilisateur (`bwrap`). Sous macOS, Windows ou dans un conteneur sans espaces de noms, il n'y a pas de bac à sable : ne donnez les droits d'agent qu'à des membres de confiance. Les agents des administrateurs tournent toujours hors du bac à sable. Voyez [Sécurité multi-utilisateurs](securite-multi-utilisateurs.md).
+Non. Le bac à sable par membre demande Linux avec les espaces de noms utilisateur (`bwrap`). Sous macOS, Windows ou dans un conteneur sans espaces de noms, il n'y a pas de bac à sable : ne donnez les droits d'agent qu'à des membres de confiance. Les agents des administrateurs tournent hors du bac à sable, sauf si vous activez « Isoler mes propres agents » (Réglages > Administration > Sécurité) ou si vous le choisissez pour un projet. Voyez [Sécurité multi-utilisateurs](securite-multi-utilisateurs.md).
 
 ## Comment Noyau gère-t-il plusieurs comptes et moteurs ?
 

@@ -360,7 +360,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (editedProject) {
       const autoLogoUrl = editedProject.autoLogoUrl || editedProject.logoUrl;
       const pick = "logoPath" in parsed ? parsed.logoPath || null : editedProject.logoPath || null;
-      const next = { ...editedProject, ...Object.fromEntries(["name", "rootPath", "todoTracking", "defaultPermissionMode", "trustedCommands", "sharing"].filter((key) => key in parsed).map((key) => [key, parsed[key]])), autoLogoUrl, logoPath: pick, logoUrl: (pick && playbooksDemo.imageUrl(editedProject.id, pick)) || autoLogoUrl };
+      const next = { ...editedProject, ...Object.fromEntries(["name", "rootPath", "todoTracking", "defaultPermissionMode", "trustedCommands", "agentIsolation", "sharing"].filter((key) => key in parsed).map((key) => [key, parsed[key]])), autoLogoUrl, logoPath: pick, logoUrl: (pick && playbooksDemo.imageUrl(editedProject.id, pick)) || autoLogoUrl };
       state.projects = state.projects.map((item) => (item.id === next.id ? next : item));
       return { project: next };
     }

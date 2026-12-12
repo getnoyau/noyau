@@ -16,7 +16,7 @@ This page compares it with the tools people usually weigh it against. Facts come
 | Same thread moves to another engine | Yes, with the agent's memory | Model switch inside a chat | Yes, with a budgeted history handoff | Between Claude models only |
 | Agents that message and delegate to each other | Yes | Sub-agents launched by a model | Yes (`delegate_task`, MCP) | Yes, experimental agent teams |
 | Multi-user server with roles and audit log | Yes | Yes (roles, groups) | Admin policy per machine, guest links | Team and Enterprise plans |
-| Per-member sandbox for agents | Yes on Linux (`bwrap`) | Separate per-user containers (`Terminals`) with Enterprise licence | Not documented | Sandboxed Bash, containers or cloud VMs |
+| Per-member sandbox for agents | Yes on Linux (`bwrap`); optional for your own agents | Separate per-user containers (`Terminals`) with Enterprise licence | No: projects are not filesystem sandboxes, and the default mode is full access | Sandboxed Bash, containers or cloud VMs |
 | Plugins | Early | Yes (Tools, Functions, MCP) | Loads Claude Code's plugins | Yes, with marketplaces |
 | OpenAI-compatible API for your local tools | Yes, per-user keys and model rules | Yes | Not documented (MCP server) | Not documented |
 | Git worktree per agent | Yes | Not documented | Yes | Yes |
@@ -41,6 +41,6 @@ This page compares it with the tools people usually weigh it against. Facts come
 ## Sources
 
 - Open WebUI: [README and licence](https://github.com/open-webui/open-webui), [features](https://docs.openwebui.com/features/), [agents in Open Terminal](https://docs.openwebui.com/features/open-terminal/agents), [multi-user](https://docs.openwebui.com/features/open-terminal/advanced/multi-user), [roles](https://docs.openwebui.com/features/authentication-access/rbac/roles), [as an app](https://docs.openwebui.com/getting-started/open-webui-as-app), [sub-agents](https://docs.openwebui.com/features/chat-conversations/chat-features/subagents), [extensibility](https://docs.openwebui.com/features/extensibility), [API endpoints](https://docs.openwebui.com/getting-started/api-endpoints)
-- T3 Code: [README](https://github.com/pingdotgg/t3code), [user docs](https://github.com/pingdotgg/t3code/tree/main/docs/user) (FAQ, portable handoffs, sub-agents, outside agents, Claude provider, guest links, managed policy)
+- T3 Code: [README](https://github.com/pingdotgg/t3code), [user docs](https://github.com/pingdotgg/t3code/tree/main/docs/user) (FAQ, permission modes, portable handoffs, sub-agents, outside agents, Claude provider, guest links, managed policy)
 - Claude Code: [docs index](https://code.claude.com/docs/llms.txt), [remote control](https://code.claude.com/docs/en/remote-control), [mobile](https://code.claude.com/docs/en/mobile), [on the web](https://code.claude.com/docs/en/claude-code-on-the-web), [agent teams](https://code.claude.com/docs/en/agent-teams), [worktrees](https://code.claude.com/docs/en/worktrees), [plugins](https://code.claude.com/docs/en/plugins/overview), [sandboxing](https://code.claude.com/docs/en/sandboxing), [admin setup](https://code.claude.com/docs/en/admin-setup), [licence](https://github.com/anthropics/claude-code/blob/main/LICENSE.md)
 - Noyau: [model gateway](gateway.md), [multi-user security](securite-multi-utilisateurs.md), [agent memory](agent-memory.md)

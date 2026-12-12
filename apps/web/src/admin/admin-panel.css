@@ -70,6 +70,8 @@
 .nyadm-badge.warn { color: var(--ny-state-waiting); background: var(--ny-warning-surface); }
 .nyadm-badge.danger { color: var(--ny-state-error); background: var(--ny-error-surface); }
 .nyadm-head > .nyadm-badge { flex: none; align-self: flex-start; white-space: nowrap; }
+.own-isolation-facts { grid-template-columns: minmax(0, 1fr); }
+.own-isolation-facts dd { max-width: 76ch; font-size: var(--ny-text-sm); line-height: 1.5; }
 .nyadm-health .nyadm-facts { border-bottom: 1px solid var(--ny-border-subtle); }
 .nyadm-health .nyadm-facts:last-child { border-bottom: 0; }
 .nyadm-health .nyadm-facts dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }

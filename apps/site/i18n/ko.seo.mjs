@@ -177,6 +177,7 @@ export default {
           "멀티유저 계정, 역할, 패스키, 감사 로그. Linux에서는 bwrap + Landlock 샌드박스",
           "머신별 관리 정책과 게스트 링크",
         ],
+          ["에이전트 격리", "Linux에서 팀의 에이전트는 SSH 키, GitHub 및 클라우드 자격 증명, 다른 프로젝트를 볼 수 없습니다. 내 에이전트도 격리할 수 있습니다(선택 사항)", "프로젝트는 샌드박스가 아닙니다. 기본 모드(Full access)에서 에이전트는 사용자 계정이 접근할 수 있는 모든 것에 접근합니다. 더 엄격한 모드는 엔진에 따라 다릅니다"],
         [
           "워크스페이스 및 운영",
           "노트(Obsidian/Notion 가져오기), Kanban 작업, 공유 파일, 실시간 머신 및 서비스 맵",
@@ -221,6 +222,7 @@ export default {
         ["T3 Code Claude 프로바이더 문서", "https://github.com/pingdotgg/t3code/blob/main/docs/user/providers-claude.md"],
         ["T3 Code 원격 접속", "https://github.com/pingdotgg/t3code/blob/main/docs/user/remote-access.md"],
         ["T3 Code 제품 사용 데이터", "https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md"],
+          ["T3 Code Permission Modes", "https://github.com/pingdotgg/t3code/blob/main/docs/user/permission-modes.md"],
         ["Timon 또는 T3 Code 설정 가져오기", "/docs/import-timon-t3-code/"],
         ["Noyau를 선택하는 이유", "/docs/why-noyau/"],
       ],

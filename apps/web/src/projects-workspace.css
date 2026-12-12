@@ -59,6 +59,8 @@ body.script-fullscreen { overflow: hidden; }
 .project-modal .project-options small { margin-top: 2px; font-weight: var(--ny-weight-regular, 400); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; }
 .project-modal .project-options > .project-share-row > svg { flex: none; color: var(--ny-text-muted); }
 .project-modal .project-options > .project-share-row > button { flex: none; height: 32px; min-height: 32px; }
+.project-modal .project-options > .project-isolation-row > .ny-menu-select { flex: none; }
+.project-modal .project-isolation-row .ny-menu-select-trigger { min-height: 32px; white-space: nowrap; }
 .project-modal .checkbox-option input.project-switch { all: unset; box-sizing: border-box; position: relative; flex: none; width: 34px; height: 20px; border-radius: var(--ny-radius-pill); background: var(--ny-border-strong, var(--ny-border)); cursor: pointer; transition: background var(--ny-duration-fast, .12s); }
 .project-modal .checkbox-option input.project-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--ny-canvas); box-shadow: 0 1px 2px rgb(0 0 0 / .25); transition: transform var(--ny-duration-fast, .12s); }
 .project-modal .checkbox-option input.project-switch:checked { background: var(--ny-accent); }
@@ -79,6 +81,9 @@ body.script-fullscreen { overflow: hidden; }
   .project-modal .project-source button { flex-direction: column; align-items: flex-start; gap: var(--ny-space-2); }
   .project-source-text small { white-space: normal; }
   .project-modal .project-options > .project-share-row > button { height: 40px; min-height: 40px; }
+  .project-modal .project-options > .project-isolation-row { flex-wrap: wrap; gap: var(--ny-space-3); }
+  .project-modal .project-options > .project-isolation-row > span:first-child, .project-modal .project-options > .project-isolation-row > .ny-menu-select { flex: 1 1 100%; }
+  .project-modal .project-isolation-row .ny-menu-select-trigger { width: 100%; min-height: 40px; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) { .project-modal .project-source button, .project-modal .checkbox-option input.project-switch, .project-modal .checkbox-option input.project-switch::after { transition: none; } }
 @media (max-width: 720px) { .project-modal .project-logo-actions button { min-height: 40px; } }

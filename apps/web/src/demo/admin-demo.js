@@ -107,7 +107,7 @@ const applySettings = (current, body) => {
 // Answers administration routes; undefined = unknown route, left to the rest of the demo.
 export function adminDemo(state, method, url, body = {}, now = () => Date.now()) {
   const { pathname, searchParams } = new URL(url, "http://demo.local");
-  const isAdminRoute = /^\/api\/(admin|engines|plugins|exposure|server-config|config\/modules|system\/storage|system\/agent-user|shares|shareable|health)(\/|$)/.test(pathname);
+  const isAdminRoute = /^\/api\/(admin|engines|plugins|exposure|server-config|config\/modules|system\/storage|system\/agent-user|system\/agent-isolation|shares|shareable|health)(\/|$)/.test(pathname);
   if (!isAdminRoute) return undefined;
   const admin = (state.admin ||= createAdminState(now));
   const log = (action, targetId, details) => { admin.audit.unshift({ at: now(), actorId: "demo", action, targetId, details }); };
@@ -157,6 +157,10 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
     // The e2e audit also shows the enabled state (localStorage noyau:demo-agent-user = isolated).
     if (globalThis.localStorage?.getItem("noyau:demo-agent-user") === "isolated") return { ...commands, mode: "isolated", reason: "configured", active: true, runner: true, tmux: true, user: "noyau-agent", uid: 998, home: "/var/lib/noyau-agent", enabledAt: new Date(admin.startedAt).toISOString() };
     return { ...commands, mode: "off", reason: "not-configured", active: false };
+  }
+  if (pathname === "/api/system/agent-isolation") {
+    if (method === "PUT") { admin.ownIsolation = body.enabled === true; log("instance.agent-isolation", null, { enabled: admin.ownIsolation }); }
+    return { available: true, reason: null, enabled: admin.ownIsolation === true, ssh: { available: true, reason: null, hosts: ["github.com"] }, blockedProjects: [], isolatedAgents: 0 };
   }
   if (pathname === "/api/health") {
     const iso = (offset) => new Date(now() - offset).toISOString();

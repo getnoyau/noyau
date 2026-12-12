@@ -7,6 +7,7 @@ import { normalizeProjectLayout } from "../../../packages/shared/project-layout.
 import { validPermissionMode } from "../../../packages/shared/permission-modes.js";
 import { isShared, normalizeSharing, sharingFromLegacy } from "../access-control.js";
 import { folderName } from "../agent-directory.js";
+import { PROJECT_MODES } from "../own-agent-isolation.js";
 import { TASK_MODES } from "../board-service.js";
 import { IMAGE_EXTENSIONS } from "../project-logo.js";
 import { insidePath } from "../real-path.js";
@@ -68,6 +69,7 @@ export function createProjectPayloadService({
       layout: project.layouts?.[profileId] ? normalizeProjectLayout(project.layouts[profileId]) : null,
       canEdit: ownerId === profileId,
       trustedCommands: project.trustedCommands === true,
+      agentIsolation: PROJECT_MODES.includes(project.agentIsolation) ? project.agentIsolation : null,
       access: projectAccessLevel(profileId, id),
       sharing: ownerId === profileId ? project.sharing : undefined,
       owner: { id: owner.id, name: owner.name },

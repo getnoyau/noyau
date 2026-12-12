@@ -1154,6 +1154,8 @@
 .autonomous-badge { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--green); color: var(--ny-accent-contrast); vertical-align: middle; }
 .autonomous-badge.paused { background: var(--muted); }
 .autonomous-badge.labelled { display: inline-flex; gap: 4px; width: auto; height: 18px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.isolated-badge { display: inline-flex; align-items: center; flex: none; gap: 4px; height: 18px; padding: 0 7px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); color: var(--ny-text-muted); font-size: 10.5px; font-weight: var(--ny-weight-medium); line-height: 1; white-space: nowrap; }
+.terminal-toolbar .terminal-identity strong > .isolated-badge { flex: none; }
 .agent-icon-autonomous { position: relative; display: inline-flex; flex: none; }
 .agent-icon-autonomous > .agent-icon { box-shadow: 0 0 0 2px var(--green); }
 .agent-icon-autonomous.paused > .agent-icon { box-shadow: 0 0 0 2px var(--muted); }

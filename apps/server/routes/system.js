@@ -30,7 +30,7 @@ function memberResources(snapshot) {
 }
 
 // Machine view for the dashboard: hardware, resources, freeing memory, display and SSH access.
-export function systemRoutes({ adminOnly, agentCommunication, agentIsolation, agentUser, archiveSession, assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }) {
+export function systemRoutes({ adminOnly, agentCommunication, agentIsolation, agentUser, ownIsolationStatus, setOwnIsolation, archiveSession, assertSessionOwned, commandSandbox, hardwareService, heavyReads, isAdminRequest, loopbackRequest, powerService, projects, root, sessionOwned, sessionVisible, store, systemResources, tmux }) {
   const router = createRouter();
   const resourceSessions = (profileId) => Object.entries(store.all ? store.all() : {}).map(([id, value]) => {
     if (!sessionVisible(profileId, id)) return { id, name: "Private agent", killable: false };
@@ -176,6 +176,19 @@ export function systemRoutes({ adminOnly, agentCommunication, agentIsolation, ag
       isolated,
       installCommand: "sudo apt install bubblewrap",
     });
+  });
+
+  // Settings > Administration: isolate the administrators' own agents (opt-in).
+  router.get("/api/system/agent-isolation", adminOnly, async (_request, response, next) => {
+    try { response.json(await ownIsolationStatus()); } catch (error) { next(error); }
+  });
+  router.put("/api/system/agent-isolation", adminOnly, async (request, response, next) => {
+    try {
+      if (request.agentSessionId || request.apiTokenId) return response.status(403).json({ error: "Only an administrator can change this setting." });
+      if (typeof request.body?.enabled !== "boolean") return response.status(400).json({ error: "enabled must be true or false." });
+      await setOwnIsolation(request.body.enabled);
+      response.json(await ownIsolationStatus());
+    } catch (error) { next(error); }
   });
 
   router.get("/api/system/ssh-key", adminOnly, async (_request, response) => {

@@ -26,6 +26,7 @@ export function createWorkspacePolicy({
   projectSetup,
   projectVisible,
   projectWritable,
+  projectIsolated = () => false,
   projects,
   scopedProjects,
   scratchOwner,
@@ -111,7 +112,8 @@ export function createWorkspacePolicy({
     if (!match) return null;
     const { entry, base } = match;
     return {
-      trusted: entry.project.trustedCommands === true,
+      // Isolated agents write this project's hooks and scripts: running those on the machine would undo their isolation.
+      trusted: entry.project.trustedCommands === true && !projectIsolated(entry.id),
       rootPath: entry.rootPath,
       extra: [base, ...entry.folders],
       readable: [getGitRemote().mirrorOf(entry.id)],

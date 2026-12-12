@@ -285,6 +285,7 @@ export default {
           "Perché il telefono non si collega al computer?",
           "Controlla tre cose: 1) il server Noyau è installato e in esecuzione sul computer (non solo l'app desktop), 2) telefono e computer sono sulla stessa rete Wi-Fi di casa (con la porta 4242 aperta nel firewall), oppure 3) la tua VPN (WireGuard / Tailscale) è attiva quando sei in rete mobile o su un altro Wi-Fi.",
         ],
+        ["Un agente può vedere tutta la mia macchina?", "Su Linux, gli agenti del tuo team girano isolati: non vedono le tue chiavi SSH, le tue credenziali GitHub e cloud né gli altri tuoi progetti. Nemmeno gli hook, gli script e le anteprime dei repository che non hai segnato come attendibili vedono chiavi o credenziali. Puoi isolare anche i tuoi agenti: è un'opzione, disattivata per impostazione predefinita. T3 Code non separa i progetti: nella modalità predefinita, un agente raggiunge tutto ciò che raggiunge il tuo account utente."],
         [
           "In cosa si differenzia da Open WebUI o T3 Code?",
           "Open WebUI è una piattaforma di chat con i modelli; T3 Code punta su un'esperienza di programmazione rapida ed essenziale. Noyau amplia lo spazio di lavoro degli agenti con memoria persistente tra motori, conoscenze di progetto, monitoraggio dell'infrastruttura e amministrazione multiutente. Scegli lo strumento più adatto al tuo modo di lavorare.",
@@ -321,7 +322,7 @@ export default {
         ["Mappa in diretta di macchina e servizi (systemd/Docker)", "Sì (log e riparazione)", "No", "No", "Non documentato", "No", "No"],
         ["Sospensione eco e pausa termica dei container", "Integrata (riattivazione auto)", "No", "No", "Non documentato", "No", "No"],
         ["Passkey / Face ID e condivisione granulare", "Integrato", "Auth di base / OAuth", "Policy locale / di team", "Ruoli e permessi: piano Pro", "No", "No"],
-        ["Sandbox per membro per gli agenti", "Linux (bwrap)", "Container per utente: Enterprise", "Non documentato", "Recinto per missione (Landlock, macOS)", "No", "Sandbox, VM cloud"],
+        ["Sandbox per membro per gli agenti", "Linux (bwrap)", "Container per utente: Enterprise", "No (accesso completo predefinito)", "Recinto per missione (Landlock, macOS)", "No", "Sandbox, VM cloud"],
         ["API compatibile OpenAI per i tuoi strumenti", "Sì", "Sì", "Non documentato", "Server MCP per altri strumenti", "No", "Non documentato"],
         ["Importazione in 1 clic (Timon, T3 Code, Open WebUI, Paseo)", "Integrata", "No", "No", "Importazione di agenti", "No", "No"],
         [
