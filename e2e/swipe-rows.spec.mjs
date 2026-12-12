@@ -131,30 +131,23 @@ test("Fils: swipe right pins, left settles with Annuler; vertical scrolling open
   await expect(other.locator(".ny-swipe-content")).not.toHaveAttribute("style", /translate3d\((?!0)/);
 });
 
-test("Notifications: swipe left marks as read, then removes a read notification", async ({ page }) => {
+test("Inbox: swipe left removes an entry and the sheet stays open", async ({ page }) => {
   await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");
-  await page.getByRole("button", { name: /^Notifications/ }).first().click();
+  await page.getByRole("button", { name: /^Boîte de réception/ }).first().click();
   const sheet = page.locator(".nyc-panel");
   const items = sheet.locator(".nyc-swipe");
-  await expect(items).toHaveCount(3);
-  await expect(sheet.locator(".nyc-item-unread")).toHaveCount(2);
+  await expect(items.first()).toBeVisible();
+  const count = await items.count();
   const finger = await touch(page);
 
-  const first = items.first();
-  let { x, y } = await center(first);
+  const last = items.last();
+  const { x, y } = await center(last);
   await finger.swipe(x + 60, y, -200, { hold: true });
-  await expect(first.locator(".ny-swipe-trailing")).toContainText("Marquer comme lu");
-  if (shots) await page.screenshot({ path: `${shots}/glisser-390-notifications-lu.png` });
+  await expect(last.locator(".ny-swipe-trailing")).toContainText("Retirer");
+  if (shots) await page.screenshot({ path: `${shots}/glisser-390-boite-retirer.png` });
   await finger.end();
-  await expect(sheet.locator(".nyc-item-unread")).toHaveCount(1);
-  await expect(items).toHaveCount(3);
-
-  const read = items.last();
-  await expect(read.locator(".ny-swipe-trailing")).toContainText("Retirer");
-  ({ x, y } = await center(read));
-  await finger.swipe(x + 60, y, -220);
-  await expect(items).toHaveCount(2);
+  await expect(items).toHaveCount(count - 1);
   await expect(sheet).toBeVisible();
 });
 
