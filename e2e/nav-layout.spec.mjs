@@ -31,7 +31,7 @@ for (const item of CASES) {
     await nav.locator("button").first().waitFor();
     await page.waitForLoadState("networkidle");
     await waitForAnimations(page);
-    const labels = () => nav.locator(":scope > button").allInnerTexts();
+    const labels = () => nav.locator(":scope > button").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
     const before = await labels();
     const actionsHeight = await page.locator(".ny-sidebar-actions").evaluate((el) => el.getBoundingClientRect().height);
 

@@ -59,7 +59,7 @@ test("sign-in shows no account list, takes an identifier, says how long to wait 
   await page.getByRole("checkbox", { name: /Se souvenir de moi/ }).check();
   await password.fill("motdepasse-alex-1");
   await page.getByRole("button", { name: "Se connecter", exact: true }).click();
-  await expect(page.locator(".main-nav button.active")).toContainText("Accueil");
+  await expect(page.locator(".main-nav button.active")).toHaveAccessibleName("Accueil");
   expect(posts(calls, "/api/auth").at(-1)).toEqual({ identifier: "alex@exemple.test", password: "motdepasse-alex-1", remember: true });
 });
 
@@ -77,7 +77,7 @@ test("the profile picker appears only when the admin turns it on, and the recove
   await expect(page.locator("#login-identifier")).toHaveCount(0);
   await page.locator("#login-password").fill("cle-de-secours");
   await page.getByRole("button", { name: "Se connecter", exact: true }).click();
-  await expect(page.locator(".main-nav button.active")).toContainText("Accueil");
+  await expect(page.locator(".main-nav button.active")).toHaveAccessibleName("Accueil");
   expect(posts(calls, "/api/auth").at(-1)).toEqual({ password: "cle-de-secours", remember: false });
 });
 
@@ -104,7 +104,7 @@ test("first run reads the setup code from the link fragment, then clears it from
   await page.locator("#setup-password").fill("motdepasse-alex-1");
   await page.locator("#setup-confirm").fill("motdepasse-alex-1");
   await page.getByRole("button", { name: "Créer le compte et entrer" }).click();
-  await expect(page.locator(".main-nav button.active")).toContainText("Accueil");
+  await expect(page.locator(".main-nav button.active")).toHaveAccessibleName("Accueil");
   expect(posts(calls, "/api/setup")[0]).toMatchObject({ code: "0123456789abcdef0123456789abcdef", name: "Alex", password: "motdepasse-alex-1", remember: true });
 });
 

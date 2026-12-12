@@ -225,7 +225,7 @@ for (const theme of ["noyau", "light"]) {
     await open(page, { theme });
     const entry = page.locator('.ny-sidebar [data-nav-id="playbooks"]').first();
     await expect(entry).toBeVisible();
-    await expect(entry).toContainText("Playbooks");
+    await expect(entry).toHaveAccessibleName(/^Playbooks/);
     expect(await auditUi(page, { scope: ".ny-sidebar nav" })).toEqual([]);
     await entry.click();
     await expect(entry).toHaveAttribute("aria-current", "page");

@@ -21,6 +21,7 @@ const NAV_ICONS = {
   settings: <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h10m4 0h2M4 17h2m4 0h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></svg>,
 };
 const NAV_WAIT_MS = 3000;
+const NAV_BADGE_MAX = 99;
 // Widest "New" menu, so that it stays on screen when the navigation is docked on the right.
 const NEW_MENU_WIDTH = 260;
 
@@ -57,21 +58,26 @@ export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], active
     return () => clearTimeout(timer);
   }, [navKnown]);
   const navPending = !navKnown && !navWaited;
-  const navItem = (target, label, icon, extra = null, activeViews = [target]) => (
-    <button type="button" data-nav-id={target} data-tour={target === "projects" ? "projects" : undefined} className={!activeId && activeViews.includes(view) ? "active" : ""} aria-current={!activeId && activeViews.includes(view) ? "page" : undefined} onClick={() => go(target)}>{icon}{label}{extra}</button>
-  );
+  // Desktop shows the icon alone (shell.css): the name and the badge stay in aria-label and in the tooltip.
+  const navItem = ({ id, label, icon, badge }) => {
+    const isActive = !activeId && view === id;
+    const name = badge ? `${label}, ${badge.title}` : label;
+    return <button key={id} type="button" data-nav-id={id} data-tour={id === "projects" ? "projects" : undefined} className={isActive ? "active" : ""} aria-current={isActive ? "page" : undefined} aria-label={name} title={name} onClick={() => go(id)}>
+      {icon}<bdi className="ny-nav-label">{label}</bdi>{badge && <b className="nav-badge" data-testid={`nav-${id}-badge`}>{badge.count > NAV_BADGE_MAX ? `${NAV_BADGE_MAX}+` : badge.count}</b>}
+    </button>;
+  };
 
   const navItems = [
     { id: "dashboard", label: tr("common.home"), icon: <span aria-hidden="true"><AppIcon name="home" size={16}/></span> },
     moduleEnabled("projects") && { id: "projects", label: tr("common.projects"), icon: <span className="nav-icon" aria-hidden="true">{NAV_ICONS.projects}</span> },
-    moduleEnabled("todos") && { id: "todos", label: tr("common.tasks"), icon: <span aria-hidden="true"><AppIcon name="task" size={16}/></span>, extra: todoUnread > 0 ? <b className="nav-badge" title={trCount(todoUnread, "common.unreadChange", "common.unreadChanges")}>{todoUnread > 99 ? "99+" : todoUnread}</b> : null },
+    moduleEnabled("todos") && { id: "todos", label: tr("common.tasks"), icon: <span aria-hidden="true"><AppIcon name="task" size={16}/></span>, badge: todoUnread > 0 && { count: todoUnread, title: trCount(todoUnread, "common.unreadChange", "common.unreadChanges") } },
     { id: "multichat", label: tr("multichat.title"), icon: <span aria-hidden="true"><AppIcon name="grid" size={16}/></span> },
     moduleEnabled("notes") && { id: "notes", label: tr("common.notes"), icon: <span aria-hidden="true"><AppIcon name="note" size={16}/></span> },
     { id: "plans", label: tr("plans.navLabel"), icon: <span aria-hidden="true"><AppIcon name="list" size={16}/></span> },
-    { id: "playbooks", label: tr("common.playbooks"), icon: <span aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 4.5h10.5L19 8v11.5H5z" /><path d="M9 10h6M9 13.5h6M9 17h3" /></svg></span>, extra: playbookLeft > 0 ? <b className="nav-badge" data-testid="nav-playbooks-badge" title={tr("playbooks.toDoCount", playbookLeft)}>{playbookLeft > 99 ? "99+" : playbookLeft}</b> : null },
+    { id: "playbooks", label: tr("common.playbooks"), icon: <span aria-hidden="true"><AppIcon name="book" size={16}/></span>, badge: playbookLeft > 0 && { count: playbookLeft, title: tr("playbooks.toDoCount", playbookLeft) } },
     (profileCount > 1 || shareCount > 0) && { id: "shared", label: tr("common.shares"), icon: <span aria-hidden="true"><AppIcon name="people" size={16}/></span> },
     ...pluginNav.map((item) => ({ id: item.id, label: item.title, icon: <span aria-hidden="true"><PluginGlyph plugin={item.plugin} /></span> })),
-  ].filter(Boolean).map((item) => ({ target: item.id, extra: null, activeViews: [item.id], ...item }));
+  ].filter(Boolean);
   const arranged = arrangeNav(navItems, navLayout);
   const move = (id, delta) => saveNavLayout({ ...navLayout, order: moveNav(arranged.map((item) => item.id), id, delta) });
   const toggleHidden = (id) => saveNavLayout({ ...navLayout, hidden: navLayout.hidden.includes(id) ? navLayout.hidden.filter((other) => other !== id) : [...navLayout.hidden, id] });
@@ -136,7 +142,7 @@ export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], active
             {(navLayout.order.length > 0 || navLayout.hidden.length > 0) && <button type="button" className="ny-nav-reset" onClick={() => saveNavLayout({ order: [], hidden: [] })}>{tr("shell.reset")}</button>}
             <button type="button" className="ny-nav-done" onClick={() => setEditingNav(false)}>{tr("common.done")}</button>
           </div>
-        </> : navPending ? <Skeleton kind="nav" count={arranged.length} className="ny-nav-skeleton" label={tr("shell.loadingMenu")} /> : arranged.filter((item) => !navLayout.hidden.includes(item.id)).map((item) => <React.Fragment key={item.id}>{navItem(item.target, item.label, item.icon, item.extra, item.activeViews)}</React.Fragment>)}
+        </> : navPending ? <Skeleton kind="nav" count={arranged.length} className="ny-nav-skeleton" label={tr("shell.loadingMenu")} /> : arranged.filter((item) => !navLayout.hidden.includes(item.id)).map(navItem)}
       </nav>
       {navPending ? <div className="ny-agents-skeleton" aria-hidden="true" /> : <AgentNavigator sessions={sessions} projects={projects} activeId={activeId} onOpen={onOpen} onOpenMap={onOpenMap} onNew={onNew} onClose={onClose} storageKey={storageKey} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={sortLabel} lastInteractedMap={lastInteractedMap} renderProjectIcon={renderProjectIcon} renderTeamGroups={renderTeamGroups} agentLabel={agentLabel} />}
       {onToggleFold && !folded && <ResizeHandle className="ny-sidebar-resize" width={layout.width} min={SIDEBAR_WIDTH.min} max={SIDEBAR_WIDTH.max} grow={dockedRight ? "left" : "right"} label={tr("shell.resizeSidebar")} onResize={setSidebarWidth} onReset={resetSidebarWidth} collapseBelow={SIDEBAR_WIDTH.collapseBelow} onCollapse={onToggleFold} />}

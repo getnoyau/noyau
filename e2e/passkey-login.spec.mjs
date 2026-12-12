@@ -68,7 +68,7 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
     await page.locator("#login-identifier").fill("Atlas"); await page.locator("#login-password").fill("fixture-password"); await page.getByRole("button", { name: "Se connecter", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Connexion plus rapide" })).toBeVisible();
     await page.getByRole("button", { name: "Activer Touch ID" }).click();
-    await expect(page.locator(".main-nav button.active")).toContainText("Accueil");
+    await expect(page.locator(".main-nav button.active")).toHaveAccessibleName("Accueil");
     const [key] = backend.service.list("atlas");
     expect(key.name).toBe("Mac");
     const { credentials } = await cdp.send("WebAuthn.getCredentials", { authenticatorId });
@@ -79,7 +79,7 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
     await page.getByRole("button", { name: "Autres façons de se connecter" }).click();
     const passkeyButton = page.getByRole("button", { name: "Se connecter avec Touch ID" });
     await expect(passkeyButton).toBeVisible(); await passkeyButton.click();
-    await expect(page.locator(".main-nav button.active")).toContainText("Accueil");
+    await expect(page.locator(".main-nav button.active")).toHaveAccessibleName("Accueil");
     expect(session).toBe("atlas");
     expect(await page.evaluate(() => localStorage.getItem("noyau:token"))).toBeNull();
     const token = decodeURIComponent((await page.context().cookies()).find((cookie) => cookie.name === "noyau_session")?.value || "");

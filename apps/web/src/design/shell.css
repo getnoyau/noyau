@@ -45,7 +45,7 @@
 @container (max-width: 220px) { .ny-sidebar .ny-search kbd { display: none; } }
 .ny-new-pop.sidebar-new-menu { position: fixed; z-index: 60; right: auto; width: 360px; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 24px); max-height: calc(calc(100vh / var(--ny-zoom, 1)) - 24px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 6px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); box-shadow: var(--ny-shadow-pop); }
 
-/* Views: compact list, one 32 px row */
+/* Views: labeled 32 px rows (phone drawer, touch shell, customize mode); desktop turns them into icons below. */
 .ny-sidebar .main-nav.ny-nav { gap: 1px; padding-bottom: var(--ny-space-2); }
 .ny-sidebar .ny-nav-customize { width: var(--ny-row-height); height: var(--ny-row-height); padding: 0; margin: 0; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-faint); cursor: pointer; transition: background var(--ny-duration) ease, color var(--ny-duration) ease, border-color var(--ny-duration) ease; }
 .ny-sidebar .ny-nav-customize:hover, .ny-sidebar .ny-nav-customize[aria-pressed="true"] { color: var(--ny-text); background: var(--ny-surface-hover); border-color: var(--ny-border-subtle); }
@@ -77,6 +77,23 @@
 /* First start: views and agents wait as rows of the same height (sidebar.jsx). */
 .ny-sidebar .ny-nav-skeleton { display: flex; flex-direction: column; gap: 1px; }
 .ny-sidebar .ny-nav-skeleton .nysk-nav-row { height: var(--ny-row-height); min-height: 0; }
+/* Desktop: the views are a compact row of icons, so the agents get the height. Cells of 31 px: eight fit on one line at the default width. */
+@media (min-width: 760px) {
+  .app-shell:not(.touch-shell) .ny-sidebar .ny-nav:not(.is-editing) { --ny-nav-cell: 31px; padding-bottom: var(--ny-space-1); }
+  .app-shell:not(.touch-shell) .ny-sidebar .ny-nav:not(.is-editing):not(:has(> .ny-nav-skeleton)),
+  .app-shell:not(.touch-shell) .ny-sidebar .ny-nav-skeleton { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--ny-nav-cell), 1fr)); gap: 2px 0; }
+  .app-shell:not(.touch-shell) .ny-sidebar .main-nav.ny-nav:not(.is-editing) > button { position: relative; justify-content: center; min-width: 0; padding: 0; gap: 0; }
+  .app-shell:not(.touch-shell) .ny-sidebar .main-nav.ny-nav:not(.is-editing) > button.active { box-shadow: inset 0 0 0 1px var(--ny-border); }
+  .app-shell:not(.touch-shell) .ny-sidebar .ny-nav-label { display: none; }
+  .app-shell:not(.touch-shell) .ny-sidebar .ny-nav .nav-badge { position: absolute; top: 2px; right: 1px; min-width: 14px; height: 14px; margin: 0; padding: 0 3px; box-shadow: 0 0 0 2px var(--ny-sidebar); pointer-events: none; }
+  .app-shell:not(.touch-shell) .ny-sidebar .ny-nav-skeleton .nysk-nav-row { justify-content: center; padding: 0; }
+  .app-shell:not(.touch-shell) .ny-sidebar .ny-nav-skeleton .nysk-nav-row > .nysk-bar:last-child { display: none; }
+}
+/* Tablet: cells as wide as the touch height (touch.css). */
+@media (min-width: 760px) and (max-width: 1023px) {
+  .app-shell:not(.touch-shell) .ny-sidebar .ny-nav:not(.is-editing) { --ny-nav-cell: 40px; }
+  .app-shell:not(.touch-shell) .ny-sidebar .ny-nav-skeleton .nysk-nav-row { height: 40px; }
+}
 .ny-sidebar .ny-agents-skeleton { flex: 1 1 auto; min-height: 0; }
 
 /* Section header */
