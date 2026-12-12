@@ -140,6 +140,8 @@ export function refreshExpiredQuota(quota, now = Date.now()) {
   if (!quota) return quota;
   const next = { ...quota };
   if (Array.isArray(quota.windows)) next.windows = quota.windows.map((window) => refreshExpiredWindow(window, now));
+  // Windows paused by a used-up limit are no longer paused once it renewed.
+  if (quota.unavailableWindows?.length && next.windows?.some((window) => window.renewed)) next.unavailableWindows = [];
   if (quota.fiveHour) next.fiveHour = refreshExpiredWindow(quota.fiveHour, now);
   if (quota.sevenDay) next.sevenDay = refreshExpiredWindow(quota.sevenDay, now);
   if (Number.isFinite(quota.remainingPercent) && next.windows?.length) {

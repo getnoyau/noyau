@@ -24,9 +24,23 @@ export function providerQuota(quotas, assistant) {
   return null;
 }
 
+const resetDate = (value) => new Intl.DateTimeFormat(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+
 export function formatReset(value) {
   if (!value || Number.isNaN(new Date(value).getTime())) return tr("common.unknownReset");
-  return `${tr("common.resets")} ${new Intl.DateTimeFormat(LOCALE, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(value))}`;
+  return `${tr("common.resets")} ${resetDate(value)}`;
+}
+
+// The server reads Antigravity every 5 minutes: past this age the readings have been failing.
+const ANTIGRAVITY_STALE_MS = 60 * 60_000;
+
+// Why the Antigravity card lacks a current 5 h window: old reading, weekly limit used up, or a window agy does not report.
+export function antigravityNotice(quota, now = Date.now()) {
+  if (now - Date.parse(quota?.updatedAt || "") > ANTIGRAVITY_STALE_MS) return tr("app.quotaUnavailableOutdated");
+  if (!quota?.unavailableWindows?.length) return "";
+  const spent = (quota.windows || []).find((window) => window.remainingPercent === 0);
+  if (!spent) return tr("app.antigravityWindowNotReported");
+  return Number.isFinite(Date.parse(spent.resetsAt || "")) ? tr("app.antigravityPausedUntil", resetDate(spent.resetsAt)) : tr("app.antigravityPaused");
 }
 
 // Under a dial, a single small marker: the full date stays on hover.
@@ -84,9 +98,9 @@ export function engineCardStatus(id, assistants, quotas) {
   return { status: tr("common.ready"), tone: "ok" };
 }
 
-// Readings per engine as the home board shows them: 7-day Codex label, Antigravity pools with the disabled ones, Claude accounts.
+// Readings per engine as the home board shows them: 7-day Codex label, Antigravity windows, Claude accounts.
 export function quotaSources(quotas = {}) {
-  const antigravityWindows = [...(quotas.antigravity?.windows || []), ...(quotas.antigravity?.unavailableWindows || []).filter((disabled) => !(quotas.antigravity?.windows || []).some((window) => window.windowMinutes === disabled.windowMinutes))].sort((a, b) => (a.windowMinutes || 0) - (b.windowMinutes || 0));
+  const antigravityWindows = quotas.antigravity?.windows || [];
   const codexWindows = (quotas.codex?.windows || []).map((item) => ({ ...item, label: item.windowMinutes >= 10_080 ? "7 j" : item.label }));
   const claudeAccounts = visibleClaudeAccounts(quotas.claudeAccounts);
   const multiClaude = claudeAccounts.length > 1;
@@ -110,7 +124,7 @@ export function quotaAccounts(quotas = {}, { codexAccounts = [], installed = () 
     ...(multiClaude
       ? claudeRows.map((account) => ({ key: `claude-${account.id}`, provider: "claude", name: account.label, plan: account.plan, limitResets: account.limitResets, windows: account.windows || [], noticeKind: account.notice || null, account }))
       : [{ key: "claude", provider: "claude", name: tr("common.claude"), plan: claudePlan, limitResets: singleLimitResets, windows: claudeWindows, empty: quotas.claude?.status === "loggedOut" ? tr("app.signedOutReconnectClaude") : tr("common.unknownReset") }]),
-    { key: "antigravity", provider: "antigravity", name: tr("common.antigravity"), plan: quotas.antigravity?.plan, windows: antigravityWindows },
+    { key: "antigravity", provider: "antigravity", name: tr("common.antigravity"), plan: quotas.antigravity?.plan, windows: antigravityWindows, notice: antigravityNotice(quotas.antigravity) },
   ].filter((row) => installed(row.provider));
 }
 

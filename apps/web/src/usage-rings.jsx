@@ -141,6 +141,7 @@ function AccountRow({ row, technical }) {
             </div>
           );
         }) : <p className="nyq-empty">{row.empty || tr("common.noReadingYet")}</p>}
+        {row.notice && <p className="nyq-empty">{row.notice}</p>}
       </div>
     </li>
   );

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
+import { auditUi } from "./ui-audit.mjs";
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 for (const width of [320, 390, 1280]) test(`Claude quotas per profile visible at ${width}px`, async ({ page }) => {
   await page.setViewportSize({ width, height: 850 });
@@ -27,10 +28,12 @@ for (const width of [320, 390, 1280]) test(`Claude quotas per profile visible at
   await page.goto("/");
   const scope = width <= 390 ? page.locator(".mobile-home-quotas") : page.locator(".quota-board");
   const agy = width <= 390 ? scope.locator("article").filter({ hasText: "Antigravity" }) : scope.locator(".quota-board-antigravity");
-  await expect(agy).toContainText(width <= 390 ? "5 h" : "5h");
-  await expect(agy).toContainText("Désactivé");
-  await expect(agy).toContainText("—");
+  // Weekly limit used up: agy pauses the 5 h window, the card says when it resumes.
   await expect(agy).toContainText("0%");
+  await expect(agy).toContainText(/Limite hebdomadaire épuisée\. La fenêtre de 5 h reprend le \d{2}\/\d{2} \d{2}:\d{2}\./);
+  await expect(agy).not.toContainText("Désactivé");
+  await expect(agy).not.toContainText("—");
+  expect(await auditUi(page, { scope: width <= 390 ? ".mobile-home-quotas" : ".quota-board" })).toEqual([]);
   await expect(scope.getByText("Claude 1 · Second")).toBeVisible();
   await expect(scope.getByText("Claude 3 · Doublon")).toHaveCount(0);
   const first = width <= 390 ? scope.locator("article").filter({ hasText: "Claude 1 · Second" }) : scope.locator(".quota-board-claude").filter({ hasText: "Claude 1 · Second" });

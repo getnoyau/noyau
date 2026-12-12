@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { quotaAccounts, tightestWindow } from "./quotas.js";
+import { antigravityNotice, quotaAccounts, tightestWindow } from "./quotas.js";
 
 const quotas = {
   codex: { plan: "pro", windows: [{ windowMinutes: 300, remainingPercent: 72 }, { windowMinutes: 10_080, remainingPercent: 58 }] },
@@ -25,4 +25,23 @@ test("tightestWindow picks the lowest reading and skips disabled or unknown wind
   assert.equal(tightestWindow([{ remainingPercent: 5, disabled: true }, { remainingPercent: null }, { remainingPercent: 40 }]).remainingPercent, 40);
   assert.equal(tightestWindow([]), null);
   assert.equal(tightestWindow(undefined), null);
+});
+
+const pausedWindow = { label: "5 h", windowMinutes: 300, disabled: true };
+const weekly = (remainingPercent, resetsAt = null) => ({ label: "7 j", windowMinutes: 10_080, remainingPercent, resetsAt });
+
+test("a 5 h window paused by the weekly limit becomes a notice, not a disabled window", () => {
+  const antigravity = { windows: [weekly(0, "2026-12-12T23:18:04.000Z")], unavailableWindows: [pausedWindow] };
+  const row = quotaAccounts({ antigravity }).find((item) => item.key === "antigravity");
+  assert.deepEqual(row.windows, antigravity.windows);
+  assert.ok(row.notice);
+  const texts = [antigravityNotice(antigravity), antigravityNotice({ ...antigravity, windows: [weekly(0)] }), antigravityNotice({ ...antigravity, windows: [weekly(40)] })];
+  assert.equal(new Set(texts).size, 3);
+});
+
+test("the Antigravity notice flags a reading older than an hour and stays empty otherwise", () => {
+  const now = Date.parse("2026-12-13T12:00:00Z");
+  assert.equal(antigravityNotice({ windows: [weekly(80)], updatedAt: "2026-12-13T11:56:00Z" }, now), "");
+  assert.ok(antigravityNotice({ windows: [weekly(80)], updatedAt: "2026-12-13T10:30:00Z" }, now));
+  assert.equal(antigravityNotice(null, now), "");
 });

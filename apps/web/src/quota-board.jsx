@@ -51,7 +51,7 @@ export function QuotaBoard({ rows, reset, onOpen }) {
             <div className="quota-board-windows">
               {row.windows.map((item) => {
                 const percent = Number.isFinite(item.remainingPercent) ? Math.max(0, Math.min(100, item.remainingPercent)) : null;
-                const { label, title } = item.disabled ? { label: tr("common.disabled"), title: "" } : reset(item, row);
+                const { label, title } = reset(item, row);
                 return (
                   <div className={`quota-board-window ${percent === null ? "" : quotaTone(percent)}`} key={item.label} title={title}>
                     <span>{short(item.label)}</span>

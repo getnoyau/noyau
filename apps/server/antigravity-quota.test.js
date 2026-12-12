@@ -65,3 +65,33 @@ test("Gemini disabled five-hour window stays visible as disabled without a fabri
   assert.deepEqual(quota.unavailableWindows, [{ family: "Gemini Models", label: "5 h", windowMinutes: 300, disabled: true }]);
   assert.equal(quota.unavailableWindows[0].remainingPercent, undefined);
 });
+
+test("an unused window without a renewal date is kept", () => {
+  const quota = parseAntigravityUsage([
+    "Gemini Models\tWeekly Limit Remaining\t100%\t",
+    "Gemini Models\tFive Hour Limit Remaining\t100%\t2026-12-13T01:17:19Z",
+    "Claude and GPT models\tWeekly Limit Remaining\t100%\t",
+  ].join("\n"));
+  assert.deepEqual(quota.windows.map(({ label, remainingPercent, resetsAt }) => [label, remainingPercent, resetsAt]), [["5 h", 100, "2026-12-13T01:17:19.000Z"], ["7 j", 100, null]]);
+  assert.equal(quota.families.length, 3);
+});
+
+test("a window renewing before the next poll is read again just after its renewal", async (context) => {
+  context.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.parse("2026-12-12T23:16:00Z") });
+  const outputs = [
+    "Gemini Models\tWeekly Limit Remaining\t0%\t2026-12-12T23:18:00Z\nGemini Models\tFive Hour Limit Remaining\tdisabled\t",
+    "Gemini Models\tWeekly Limit Remaining\t100%\t2026-12-19T23:18:00Z\nGemini Models\tFive Hour Limit Remaining\t100%\t2026-12-13T04:18:00Z",
+  ];
+  let reads = 0;
+  const service = new AntigravityQuotaService({ store: { set: async () => {} }, binary: "agy", run: async () => ({ stdout: outputs[Math.min(reads++, 1)] }) });
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  service.start();
+  await settle();
+  assert.equal(reads, 1);
+  context.mock.timers.tick(120_000);
+  assert.equal(reads, 1);
+  context.mock.timers.tick(10_000);
+  await settle();
+  assert.equal(reads, 2);
+  assert.equal(service.renewalTimer, null);
+});

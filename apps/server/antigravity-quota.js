@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { HOURLY, swallow } from "./observability.js";
 
 const execFileAsync = promisify(execFile);
-// `agy -p "/usage"` prints one line per window: family, label, remaining percentage, renewal.
-const USAGE_LINE = /^(.+?)(?:\t|\s{2,})(.+?)(?:\t|\s{2,})(\d{1,3})%(?:\t|\s+)(\S+)\s*$/;
+// Margin after a renewal before reading again, so agy already reports the new window.
+const RENEWAL_MARGIN_MS = 10_000;
+// `agy -p "/usage"` prints one line per window: family, label, remaining percentage, renewal (empty while the window is unused).
+const USAGE_LINE = /^(.+?)(?:\t|\s{2,})(.+?)(?:\t|\s{2,})(\d{1,3})%(?:\s+(\S+))?\s*$/;
 
 export function parseAntigravityUsage(output) {
   const windows = String(output).split(/\r?\n/).flatMap((line) => {
@@ -17,9 +20,10 @@ export function parseAntigravityUsage(output) {
       label: weekly ? "7 j" : "5 h",
       windowMinutes: weekly ? 10_080 : 300,
       remainingPercent: Number(percent),
-      resetsAt: Number.isNaN(new Date(resetsAt).getTime()) ? null : new Date(resetsAt).toISOString(),
+      resetsAt: !resetsAt || Number.isNaN(new Date(resetsAt).getTime()) ? null : new Date(resetsAt).toISOString(),
     }];
   });
+  // agy prints "disabled" for the 5 h window while the weekly limit is used up: paused, not turned off by anyone.
   const disabled = String(output).split(/\r?\n/).flatMap((line) => {
     const match = line.match(/^(.+?)(?:\t|\s{2,})(.+?)(?:\t|\s{2,})disabled(?:\s*)$/i);
     if (!match) return [];
@@ -43,13 +47,25 @@ export class AntigravityQuotaService {
     this.interval = interval;
     this.timeout = timeout;
     this.timer = null;
+    this.renewalTimer = null;
   }
 
   start() {
     if (this.timer || !this.binary) return;
-    this.refresh().catch(() => {});
-    this.timer = setInterval(() => this.refresh().catch(() => {}), this.interval);
+    const read = () => this.refresh().catch(swallow("antigravity-quota.refresh", { repeatMs: HOURLY }));
+    read();
+    this.timer = setInterval(read, this.interval);
     this.timer.unref();
+  }
+
+  // A window that renews before the next poll is read again right after its renewal.
+  scheduleRenewal(windows, now = Date.now()) {
+    clearTimeout(this.renewalTimer);
+    this.renewalTimer = null;
+    const waits = windows.map(({ resetsAt }) => Date.parse(resetsAt || "") - now).filter((wait) => wait > 0 && wait < this.interval);
+    if (!this.timer || !waits.length) return;
+    this.renewalTimer = setTimeout(() => this.refresh().catch(swallow("antigravity-quota.refresh", { repeatMs: HOURLY })), Math.min(...waits) + RENEWAL_MARGIN_MS);
+    this.renewalTimer.unref();
   }
 
   async refresh() {
@@ -57,6 +73,7 @@ export class AntigravityQuotaService {
     const quota = parseAntigravityUsage(stdout);
     if (!quota) throw new Error("Antigravity reading unreadable.");
     await this.store.set("antigravity", { ...quota, updatedAt: new Date().toISOString() });
+    this.scheduleRenewal(quota.windows);
     return quota;
   }
 }

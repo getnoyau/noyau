@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseClaudeLimitResets, parseClaudeUsage, parseFreshClaudeUsage, parseAntigravityDb, parseAntigravityTranscript } from "./usage.js";
+import { parseClaudeLimitResets, parseClaudeUsage, parseFreshClaudeUsage, parseAntigravityDb, parseAntigravityTranscript, refreshExpiredQuota } from "./usage.js";
 
 const line = (usage) => JSON.stringify({ type: "assistant", message: { model: "claude-opus-5", usage } });
 
@@ -61,4 +61,13 @@ test("parseClaudeLimitResets keeps only grants that can still be used", () => {
   });
   assert.deepEqual(parseClaudeLimitResets({ cedar_ember: { eligible: false, grants: [] } }, now), { left: 0, grants: [] });
   assert.equal(parseClaudeLimitResets({ five_hour: {} }, now), null);
+});
+
+test("a window paused by a used-up limit stops being paused once that limit renewed", () => {
+  const quota = { windows: [{ label: "7 j", windowMinutes: 10_080, remainingPercent: 0, resetsAt: "2026-12-12T23:18:04.000Z" }], unavailableWindows: [{ label: "5 h", windowMinutes: 300, disabled: true }] };
+  const renewsAt = Date.parse(quota.windows[0].resetsAt);
+  assert.equal(refreshExpiredQuota(quota, renewsAt - 1).unavailableWindows.length, 1);
+  const renewed = refreshExpiredQuota(quota, renewsAt);
+  assert.deepEqual(renewed.unavailableWindows, []);
+  assert.equal(renewed.windows[0].remainingPercent, 100);
 });
