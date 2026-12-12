@@ -95,7 +95,10 @@
   filter: drop-shadow(0 2px 3px #05060c88);
   transition: transform .18s ease, filter .18s ease;
 }
-:root[data-theme="moving-castle"] .main-nav button:is([data-nav-id="dashboard"], [data-nav-id="projects"], [data-nav-id="calendar"], [data-nav-id="todos"], [data-nav-id="notes"], [data-nav-id="shared"], [data-nav-id="finances"], [data-nav-id="settings"]) > span:first-child svg { display: none; }
+:root[data-theme="moving-castle"] .main-nav button:is([data-nav-id="dashboard"], [data-nav-id="projects"], [data-nav-id="calendar"], [data-nav-id="todos"], [data-nav-id="notes"], [data-nav-id="shared"], [data-nav-id="finances"], [data-nav-id="settings"], [data-nav-id="multichat"], [data-nav-id="plans"], [data-nav-id="playbooks"]) > span:first-child svg { display: none; }
+:root[data-theme="moving-castle"] .main-nav button[data-nav-id="multichat"] > span:first-child { background-image: url("/icons/castle/multichat.svg"); }
+:root[data-theme="moving-castle"] .main-nav button[data-nav-id="plans"] > span:first-child { background-image: url("/icons/castle/plans.svg"); }
+:root[data-theme="moving-castle"] .main-nav button[data-nav-id="playbooks"] > span:first-child { background-image: url("/icons/castle/playbooks.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="dashboard"] > span:first-child { background-image: url("/icons/castle/castle.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="projects"] > span:first-child { background-image: url("/icons/castle/projects.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="calendar"] > span:first-child { background-image: url("/icons/castle/calendar.svg"); }
@@ -105,6 +108,9 @@
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="finances"] > span:first-child { background-image: url("/icons/castle/wallet.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id="settings"] > span:first-child { background-image: url("/icons/castle/settings.svg"); }
 /* Calendar, groceries and budget left the core: their entries are plugin views (plugin:<id>/<view>). */
+:root[data-theme="moving-castle"] .main-nav button[data-nav-id^="plugin:"] > span:first-child :is(.nyplug-glyph, svg) { display: none; }
+/* Any other plugin view gets the castle's puzzle piece instead of a flat glyph among painted ones. */
+:root[data-theme="moving-castle"] .main-nav button[data-nav-id^="plugin:"] > span:first-child { background-image: url("/icons/castle/plugin.svg"); }
 :root[data-theme="moving-castle"] .main-nav button:is([data-nav-id^="plugin:noyau-calendar/"], [data-nav-id^="plugin:noyau-groceries/"], [data-nav-id^="plugin:noyau-budget/"]) > span:first-child .nyplug-glyph { display: none; }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id^="plugin:noyau-calendar/"] > span:first-child { background-image: url("/icons/castle/calendar.svg"); }
 :root[data-theme="moving-castle"] .main-nav button[data-nav-id^="plugin:noyau-groceries/"] > span:first-child { background-image: url("/icons/castle/groceries.svg"); }
