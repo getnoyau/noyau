@@ -12,7 +12,7 @@ const MIGRATION_FALLBACK_MS = 90 * 1000;
 const QUOTA_EXHAUSTED_PERCENT = 5;
 const HANDOVER_REQUEST = "Reply only with a concise, self-contained summary: goal, decisions, changed files, current state, tests, useful commands, blockers, and next steps. Take no other action.";
 
-export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, canUseSubscription = (profileId) => profileId === primaryProfileId, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, push, sessionHandover, store, subscriptions, tmux }) {
+export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, canUseSubscription = (profileId) => profileId === primaryProfileId, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, notify, sessionHandover, store, subscriptions, tmux }) {
   const router = createRouter();
 
   async function switchFromTranscript({ session, metadata, target, claudeAccountId, model, effort }) {
@@ -67,12 +67,14 @@ export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, ca
         try {
           const { prompt, history } = await sessionHandover.prompt({ session, metadata, target });
           const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId: targetAccount, model: targetModel, effort: targetEffort, carried: history ? "history" : "none" });
-          await push.send({
+          await notify(metadata.profileId || primaryProfileId, {
+            kind: "agent",
+            level: "info",
             title: agentNotificationTitle(metadata.projectId ? projects.get(metadata.projectId)?.name : metadata.name, `Contexte repris par ${assistantLabel(target)}`),
             body: "Handover prepared from the last conversation.",
-            tag: `migration-${created.id}`,
+            group: `agent:${created.id}`,
             url: `/?session=${encodeURIComponent(created.id)}&profile=${encodeURIComponent(metadata.profileId || primaryProfileId)}`,
-          }, metadata.profileId || primaryProfileId);
+          });
         } catch (error) {
           await store.set(session.id, { ...store.get(session.id), migrationState: "failed", migrationError: error.message });
         }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import path from "node:path";
 import { agentAlertBody, agentAlertTitle, alertExcerpt, attentionAsk } from "../../../packages/shared/agent-alerts.js";
+import { extractQuestions } from "../../../packages/shared/conversation-timeline.js";
 import { claudeNeedsAttention } from "../agent-notification.js";
 import { readConversationTail } from "../conversation-tail.js";
 import { classifyUserText } from "../transcript-events.js";
@@ -35,6 +36,12 @@ function turnKinds(source, event) {
   return { completion, attention, idleNotice };
 }
 
+// A reply that ends by asking the founder something needs an answer; any other reply is a result to read later.
+export function endsWithQuestion(text) {
+  const paragraphs = String(text || "").replace(/```[\s\S]*?(```|$)/g, " ").split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
+  return paragraphs.length > 0 && extractQuestions(paragraphs.at(-1)).length > 0;
+}
+
 // Engine hooks (Claude Stop/Notification, Codex turn-complete) report a turn: update the agent, follow up, and notify.
 export class TurnHooks {
   constructor(deps, { doneSettleMs = DONE_SETTLE_MS } = {}) {
@@ -64,14 +71,15 @@ export class TurnHooks {
     this.pendingDone.delete(sessionId);
   }
 
-  async isInterAgentTurn(metadata) {
+  // A turn another agent or Noyau itself (incident, mission cycle) started: its end is nobody's news.
+  async isUnattendedTurn(metadata) {
     try {
       const file = await this.deps.transcriptFile?.(metadata);
       if (!file) return false;
       const entries = await readConversationTail(file, metadata.assistant, { perRole: 1, userOnly: true });
       // No creator override: the launch prompt of a delegated agent is eligible for an alert.
       const lastRequest = entries.reverse().map((entry) => classifyUserText(entry.text)).find(Boolean);
-      return lastRequest?.kind === "agent";
+      return lastRequest?.kind === "agent" || lastRequest?.kind === "incident";
     } catch {
       return false;
     }
@@ -160,10 +168,12 @@ export class TurnHooks {
       };
     }
     if (kinds.completion) {
+      const asks = endsWithQuestion(lastMessage);
       return {
         title,
-        body: agentAlertBody("done", metadata.name),
+        body: agentAlertBody(asks ? "waiting" : "done", metadata.name),
         kind: "done",
+        ...(asks ? { ask: "question" } : {}),
         excerpt: alertExcerpt(lastMessage),
         // The whole reply, for chat channels (Telegram); never put in a push, whose payload is capped at 4 KB.
         message: String(lastMessage || ""),
@@ -203,7 +213,7 @@ export class TurnHooks {
       return {
         title: `Context handed over to ${label}`,
         body: `${sourceSession.name} continue avec ${label}${recap ? "" : " · repris depuis l'historique"}.`,
-        tag: `migration-${target.id}`,
+        level: "info",
         url: sessionUrl(target.id, profileId),
         replyUrl: sessionUrl(target.id, profileId, { reply: true }),
       };
@@ -221,8 +231,9 @@ export class TurnHooks {
     if (current) await store.set(sessionId, { ...current, lastAlert: { kind: payload.kind, ask: payload.ask || null, excerpt: payload.excerpt, at: new Date().toISOString() } });
   }
 
-  // An open screen on this agent needs no alert; otherwise only the device in use rings.
-  async deliver({ message = "", ...payload }, sessionId, metadata) {
+  // An open screen on this agent needs no alert. The inbox keeps one entry per agent; only what needs the founder rings,
+  // with one tag per agent so the phone replaces the agent's previous alert instead of stacking a new one.
+  async deliver({ message = "", level = null, ...payload }, sessionId, metadata) {
     const { activeDevice, notificationIcon, notifyChannels, primaryProfileId, push, recordNotification, watchingSession } = this.deps;
     const profileId = metadata.profileId || primaryProfileId;
     payload.body = String(payload.excerpt || payload.body).replace(/\s+/g, " ").trim().slice(0, NOTIFICATION_BODY_CHARS);
@@ -231,6 +242,8 @@ export class TurnHooks {
     payload.url ||= sessionUrl(sessionId, profileId);
     payload.replyUrl ||= sessionUrl(sessionId, profileId, { reply: true });
     payload.actions = [{ action: "reply", title: "Reply" }];
+    payload.tag = `agent-${sessionId}`;
+    const urgency = level || (payload.kind === "waiting" || payload.ask ? "action" : "info");
     const watched = watchingSession(profileId, sessionId);
     // A chat that talks to this agent gets its reply even while a screen shows it.
     void notifyChannels?.({ profileId, sessionId, payload: { ...payload }, message, watched });
@@ -238,7 +251,8 @@ export class TurnHooks {
     // Push tags group OS alerts; they must not suppress distinct entries in the in-app feed.
     // The agent and its state let the in-app toast show the project logo and the right action.
     const target = { kind: "session", id: sessionId, state: payload.kind || "update", ...(payload.ask ? { ask: payload.ask } : {}), ...(payload.excerpt ? { excerpt: payload.excerpt } : {}) };
-    await recordNotification(profileId, { kind: "agent", title: payload.title, body: payload.body, url: payload.url, target }).catch(() => {});
+    await recordNotification(profileId, { kind: "agent", level: urgency, title: payload.title, body: payload.body, url: payload.url, group: `agent:${sessionId}`, target }).catch(() => {});
+    if (urgency === "info") return 0;
     return push.send(payload, profileId, activeDevice(profileId), { inFeed: true });
   }
 
@@ -267,7 +281,7 @@ export class TurnHooks {
     if (kinds.completion && migrations.has(sessionId)) payload = (await this.finishMigration(sessionId, lastMessage)) || payload;
     else if (payload.kind === "done") {
       this.cancelDone(sessionId);
-      if (await this.isInterAgentTurn(metadata)) return { status: 202, body: { sent: false, reason: "inter-agent" }, after };
+      if (await this.isUnattendedTurn(metadata)) return { status: 202, body: { sent: false, reason: "inter-agent" }, after };
       this.deferDone(payload, sessionId, metadata);
       return { status: 202, body: { sent: false, deferred: true }, after };
     }

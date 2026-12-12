@@ -58,9 +58,9 @@ const textFrom = (body) => { try { const value = JSON.parse(body || "{}"); retur
 // Fake notification feed, kept in memory for the page's lifetime.
 function demoFeed(state, at) {
   state.feed ||= { items: localized([
-    { id: "demo-feed-1", kind: "agent", title: "Atlas a terminé la revue du paiement", body: "3 fichiers modifiés, tests au vert", at: at - 4 * 60_000, readAt: null },
-    { id: "demo-feed-2", kind: "reminder", title: "Rappel : relire la note Orbit", body: "Prévu à 14 h", at: at - 50 * 60_000, readAt: null },
-    { id: "demo-feed-3", kind: "agent", title: "Orbit attend une réponse", body: "Choix du fournisseur d'envoi", at: at - 3 * 3600_000, readAt: at - 2 * 3600_000 },
+    { id: "demo-feed-1", kind: "agent", level: "info", target: { kind: "session", id: "demo-atlas-checkout", state: "done" }, title: "Atlas a terminé la revue du paiement", body: "3 fichiers modifiés, tests au vert", at: at - 4 * 60_000, readAt: null },
+    { id: "demo-feed-2", kind: "reminder", level: "action", title: "Rappel : relire la note Orbit", body: "Prévu à 14 h", at: at - 50 * 60_000, readAt: null },
+    { id: "demo-feed-3", kind: "agent", level: "info", title: "Orbit attend une réponse", body: "Choix du fournisseur d'envoi", at: at - 3 * 3600_000, readAt: at - 2 * 3600_000 },
   ]) };
   const unread = state.feed.items.filter((item) => !item.readAt).length;
   return Object.assign(state.feed, { unread, total: state.feed.items.length });

@@ -184,7 +184,7 @@
 .ny-topbar .ny-topbar-actions { margin-left: auto; display: flex; align-items: center; gap: var(--ny-space-2); }
 .ny-topbar .ny-topbar-actions > * { flex-shrink: 0; white-space: nowrap; }
 @media (max-width: 1439px) { .ny-topbar .ny-topbar-title { flex: none; } .ny-topbar .ny-topbar-title p:not(.native-header-network) { display: none; } }
-.ny-topbar .ny-topbar-actions > button, .ny-topbar .ny-topbar-actions .inbox-button {
+.ny-topbar .ny-topbar-actions > button {
   min-height: 32px; height: 32px; padding: 0 var(--ny-space-3); border-radius: var(--ny-radius-md);
   display: inline-flex; align-items: center; gap: var(--ny-space-2); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans);
 }
@@ -211,7 +211,6 @@
 .palette-row strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
 .palette-row small { font-size: var(--ny-text-xs); color: var(--ny-text-faint); }
 .palette-foot { padding: var(--ny-space-2) var(--ny-space-4); border-top-color: var(--ny-border-subtle); color: var(--ny-text-faint); }
-.palette-row:has(.palette-rule) { grid-template-columns: 22px minmax(0, 1fr) auto auto; }
 .palette-row time { font-size: var(--ny-text-2xs); color: var(--ny-text-faint); font-variant-numeric: tabular-nums; }
 
 /* Custom choice list (src/shell/menu-select.jsx): replaces the native <select>. */

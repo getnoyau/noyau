@@ -157,7 +157,7 @@
   .topbar.ny-topbar { padding: var(--ny-safe-top) max(var(--ny-space-3), var(--ny-safe-right)) 0 max(var(--ny-space-2), var(--ny-safe-left)); position: sticky; top: 0; z-index: 20; }
   .ny-topbar .menu-button { display: grid; width: var(--ny-touch-target); height: var(--ny-touch-target); margin: 0; }
   .ny-topbar .ny-topbar-title p { display: none; }
-  .ny-topbar .ny-topbar-actions > button, .ny-topbar .ny-topbar-actions .inbox-button { min-height: 40px; height: 40px; }
+  .ny-topbar .ny-topbar-actions > button { min-height: 40px; height: 40px; }
   .ny-topbar .ny-topbar-primary span { display: none; }
   .ny-topbar .ny-topbar-back { width: var(--ny-touch-target); height: var(--ny-touch-target); min-height: var(--ny-touch-target); padding: 0; justify-content: center; }
   .ny-topbar .ny-topbar-back span { display: none; }

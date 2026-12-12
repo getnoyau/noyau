@@ -12,7 +12,7 @@
 }
 
 :root body :is(
-  .sidebar-new-menu, .ny-newmenu-pop, .profile-menu, .ny-thread-menu, .nyc-panel, .project-inbox-menu,
+  .sidebar-new-menu, .ny-newmenu-pop, .profile-menu, .ny-thread-menu, .nyc-panel,
   .context-control-menu, .permission-menu, .prompt-stash-menu, .agent-tag-panel, .task-settings, .todo-command-panel,
   .todo-card-menu-panel, .todo-column-menu-panel, .todo-date-popover, .agent-desc-popover, .git-menu, .git-commit-menu,
   .git-turn-popover, .pf-menu, .skills-menu, .nyn-more-menu, .nyn-format-menu, .nyn-picker, .ny-table-menu,

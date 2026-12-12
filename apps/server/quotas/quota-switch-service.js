@@ -41,7 +41,7 @@ export function createQuotaSwitchService({
   primaryProfileId,
   projects,
   providerState,
-  push,
+  notify,
   relaunchAgent,
   sessionHandover,
   store,
@@ -215,12 +215,15 @@ export function createQuotaSwitchService({
   async function notifyQuotaSwitch(id, target) {
     const latest = store.get(id);
     if (!latest) return;
-    await push.send({
+    // The agent keeps working: a result for the inbox, not a reason to ring.
+    await notify(latest.profileId || primaryProfileId, {
+      kind: "agent",
+      level: "info",
       title: agentNotificationTitle(latest.projectId ? projects.get(latest.projectId)?.name : latest.name, "Bascule automatique"),
       body: `Quota atteint : l'agent continue sur ${target}.`,
-      tag: `quota-switch-${id}`,
+      group: `agent:${id}`,
       url: `/?session=${encodeURIComponent(id)}&profile=${encodeURIComponent(latest.profileId || primaryProfileId)}`,
-    }, latest.profileId || primaryProfileId).catch(swallow("quota-switch.push", { repeatMs: HOURLY }));
+    }).catch(swallow("quota-switch.push", { repeatMs: HOURLY }));
   }
 
   // Records a marker in the thread and notifies the owner.

@@ -39,6 +39,7 @@ export function shareNotice({ share, userId, access }, ownerName, now = Date.now
       : `/?view=shared&share=${encodeURIComponent(share.key)}`;
   return {
     kind: "share",
+    level: "info",
     title: `${ownerName} shared “${share.label}” with you`,
     body: `${KIND_LABEL[share.kind] || "Share"} · ${access === "write" ? "can edit" : "can view"}`,
     url,

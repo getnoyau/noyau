@@ -125,3 +125,23 @@ test("changes are persisted and notify listeners", async () => {
   assert.equal(again.list("p-alex").length, 0);
   assert.equal(again.feed("p-alex").total, 0);
 });
+
+test("only action and alert items ring, a group keeps one entry, read items clear after a day", async (t) => {
+  const { service, sent, dir, setClock } = await setup();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  await service.notify("p-alex", { kind: "agent", level: "info", title: "Atlas finished", group: "agent:a1" });
+  assert.equal(sent.length, 0, "a result stays in-app");
+  const waiting = await service.notify("p-alex", { kind: "agent", level: "action", title: "Atlas asks", group: "agent:a1", target: { kind: "session", id: "a1" } });
+  assert.equal(service.feed("p-alex").total, 1, "the agent's new entry replaces its previous one");
+  assert.deepEqual(sent[0].payload, { title: "Atlas asks", body: "", tag: "agent:a1", url: "/", kind: "waiting", sessionId: "a1" });
+  await service.notify("p-alex", { kind: "team", level: "alert", title: "Cap reached" });
+  await service.notify("p-alex", { kind: "plan", level: "bogus", title: "Unknown level rings" });
+  assert.equal(sent.length, 3);
+  await service.markRead("p-alex", [waiting.id]);
+  setClock(local(2026, 11, 27, 10));
+  await service.pruneFeed();
+  assert.deepEqual(service.feed("p-alex").items.map((item) => item.title), ["Unknown level rings", "Cap reached"]);
+  setClock(local(2026, 12, 4, 10));
+  await service.pruneFeed();
+  assert.equal(service.feed("p-alex").total, 0, "everything clears after a week");
+});

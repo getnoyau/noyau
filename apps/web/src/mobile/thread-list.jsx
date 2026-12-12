@@ -74,7 +74,7 @@ export function ThreadList({ sessions = [], projects = [], activeId, onOpen, onN
   const visible = useMemo(() => filterThreads(sessions, { query, filter, project, locale: "fr" }), [sessions, query, filter, project]);
   const grouped = filter === "all" && !query.trim() && !project;
   const sections = useMemo(() => grouped ? threadSections(visible, { sort, projects, interactions, now }) : [], [grouped, visible, sort, projects, interactions, now]);
-  const chips = [["all", tr("common.all"), sessions.length], ["attention", tr("common.handle"), counts.attention], ["working", tr("common.workingLane"), counts.working]];
+  const chips = [["all", tr("common.all"), sessions.length], ["attention", tr("inbox.needsYou"), counts.attention], ["working", tr("common.workingLane"), counts.working]];
   const projectName = project ? projects.find((item) => item.id === project)?.name || tr("common.noProject") : "";
   return <section className="ny-m-screen ny-m-threads" aria-label={tr("common.agents")}>
     <header className="ny-m-screen-head">

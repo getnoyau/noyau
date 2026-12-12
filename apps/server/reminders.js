@@ -6,7 +6,11 @@ const REPEATS = ["none", "daily", "weekdays", "weekly", "monthly"];
 const KINDS = ["note", "todo"];
 const MAX_REMINDERS = 500;
 const MAX_FEED = 200;
-const FEED_DAYS = 60;
+// The inbox's "recent" part clears itself: read items after a day, everything after a week.
+const FEED_DAYS = 7;
+const READ_HOURS = 24;
+// action: the founder must do something; alert: a real failure; info: a result, shown in-app only, never pushed.
+export const LEVELS = ["action", "alert", "info"];
 const MAX_TEXT = 300;
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
@@ -153,6 +157,7 @@ export class RemindersService {
     let fired = 0;
     try {
       const now = this.now();
+      if (now - (this.prunedAt || 0) >= 3_600_000) { this.prunedAt = now; await this.pruneFeed(); }
       const due = Object.values(this.reminders.all()).filter((reminder) => reminder.at <= now).sort((a, b) => a.at - b.at);
       for (const reminder of due) {
         try {
@@ -185,18 +190,22 @@ export class RemindersService {
     return { items: items.slice(0, Math.max(1, Math.min(Number(limit) || 50, MAX_FEED))), unread: items.filter((item) => !item.readAt).length, total: items.length };
   }
 
-  // Appends to the feed then pushes to devices; a same tag enters only once (task reminders replayed every 5 min).
+  // Appends to the feed, then pushes action and alert items; a same tag enters only once (task reminders replayed every 5 min).
+  // group: one entry per source (an agent): a new one replaces the previous instead of piling up.
   async notify(profileId, entry, { push = true } = {}) {
     const items = this.items(profileId);
     if (entry.tag && items.some((item) => item.tag === entry.tag)) return null;
+    const group = typeof entry.group === "string" && entry.group ? entry.group.slice(0, 200) : null;
     const item = {
-      id: `ntf-${crypto.randomBytes(6).toString("hex")}`, kind: text(entry.kind, 30) || "info", title: text(entry.title, 200), body: text(entry.body), url: typeof entry.url === "string" ? entry.url.slice(0, 500) : null,
-      target: entry.target || null, tag: entry.tag || null, at: this.now(), readAt: null,
+      id: `ntf-${crypto.randomBytes(6).toString("hex")}`, kind: text(entry.kind, 30) || "info", level: LEVELS.includes(entry.level) ? entry.level : "action",
+      title: text(entry.title, 200), body: text(entry.body), url: typeof entry.url === "string" ? entry.url.slice(0, 500) : null,
+      target: entry.target || null, tag: entry.tag || null, group, at: this.now(), readAt: null,
     };
-    await this.feedStore.set(profileId, { items: [item, ...items].slice(0, MAX_FEED) });
+    const kept = group ? items.filter((existing) => existing.group !== group) : items;
+    await this.feedStore.set(profileId, { items: [item, ...kept].slice(0, MAX_FEED) });
     this.emit(profileId);
-    if (push) {
-      try { item.devices = await this.deliver({ title: item.title, body: item.body, tag: item.tag || item.id, url: item.url || "/" }, profileId); }
+    if (push && item.level !== "info") {
+      try { item.devices = await this.deliver({ title: item.title, body: item.body, tag: item.group || item.tag || item.id, url: item.url || "/", ...(item.level === "action" ? { kind: "waiting" } : {}), ...(item.target?.kind === "session" ? { sessionId: item.target.id } : {}) }, profileId); }
       catch (error) { this.log.error?.(`Notification ${item.id} : ${error.message}`); }
     }
     return item;
@@ -224,9 +233,10 @@ export class RemindersService {
 
   async pruneFeed() {
     const cutoff = this.now() - FEED_DAYS * 86_400_000;
+    const readCutoff = this.now() - READ_HOURS * 3_600_000;
     for (const [profileId, value] of Object.entries(this.feedStore.all())) {
-      const items = (value?.items || []).filter((item) => item.at >= cutoff);
-      if (items.length !== (value?.items || []).length) await this.feedStore.set(profileId, { items });
+      const items = (value?.items || []).filter((item) => item.at >= cutoff && !(item.readAt && item.readAt < readCutoff));
+      if (items.length !== (value?.items || []).length) { await this.feedStore.set(profileId, { items }); this.emit(profileId); }
     }
   }
 }

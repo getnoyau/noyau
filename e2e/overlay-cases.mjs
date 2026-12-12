@@ -32,7 +32,6 @@ export const CASES = [
   // Top bar popovers
   { name: "sync", url: "", menu: true, open: click(".nys-button"), selector: ".nys-panel" },
   { name: "notifications", url: "", menu: true, open: click(".nyc-bell"), selector: ".nyc-panel" },
-  { name: "inbox", url: "", menu: true, open: click(".inbox-button") },
   // Sidebar menus
   { name: "thread-more", url: "", only: "desktop", menu: true, open: async (page) => { await vis(page, ".ny-thread").hover(); await vis(page, ".ny-thread-more").click(); } },
   { name: "thread-context", url: "", only: "desktop", menu: true, open: (page) => vis(page, ".ny-thread").click({ button: "right" }) },
@@ -40,7 +39,7 @@ export const CASES = [
   { name: "help", url: "", menu: true, only: "desktop", open: click(".ny-help-button") },
   // Thread view
   { name: "agent-actions", url: thread, menu: true, open: click('.ny-tmenu-trigger, [data-tour="thread-more"]') },
-  { name: "project-inbox", url: thread, menu: true, only: "desktop", open: click(".project-inbox-toggle") },
+  { name: "agent-inbox", url: thread, menu: true, only: "desktop", open: click(".terminal-toolbar .nyc-bell"), selector: ".nyc-panel" },
   { name: "context", url: thread, menu: true, only: "desktop", open: click(".context-control-toggle"), selector: ".context-control-menu" },
   { name: "engine", url: thread, menu: true, open: chip(".engine-chip"), selector: ".ny-dropup" },
   { name: "permissions", url: thread, menu: true, open: chip(".permission-chip"), selector: ".permission-menu" },

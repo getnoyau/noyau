@@ -11,7 +11,6 @@ export function startBackgroundSchedulers({
   profileService,
   projectVisible,
   projects,
-  push,
   remindersService,
 }) {
   let todoReminderRunning = false;
@@ -35,29 +34,17 @@ export function startBackgroundSchedulers({
                 ? "Task due today"
                 : "Overdue task";
             const body = `${reminder.text}${project?.name ? ` · ${project.name}` : ""}`;
-            // Keep the alert in the feed even without a subscribed device; tag deduplicates each pass.
-            await remindersService.notify(
-              profile.id,
-              {
-                kind: "todo",
-                title,
-                body,
-                url: `/?view=todos&todo=${encodeURIComponent(reminder.id)}`,
-                target: { kind: "todo", id: reminder.id },
-                tag: `todo-${reminder.id}-${reminder.reminderKey}`,
-              },
-              { push: false },
-            );
-            const devices = await push.send({
-              title: `${profile.name} · ${title}`,
+            // One inbox entry per task and due step (the tag dedups each pass); only today and overdue ring.
+            await remindersService.notify(profile.id, {
+              kind: "todo",
+              level: reminder.kind === "tomorrow" ? "info" : "action",
+              title,
               body,
-              tag: `todo-${profile.id}-${reminder.id}-${reminder.reminderKey}`,
-              url: `/?view=todos&profile=${encodeURIComponent(profile.id)}`,
-              actions: [{ action: "open", title: "Ouvrir" }],
-            }, profile.id);
-            if (devices > 0) {
-              await runtime.todoService.markReminded(reminder.id, reminder.reminderKey);
-            }
+              url: `/?view=todos&todo=${encodeURIComponent(reminder.id)}`,
+              target: { kind: "todo", id: reminder.id },
+              tag: `todo-${reminder.id}-${reminder.reminderKey}`,
+            });
+            await runtime.todoService.markReminded(reminder.id, reminder.reminderKey);
           }
           todoReminderErrors.delete(profile.id);
         } catch (error) {

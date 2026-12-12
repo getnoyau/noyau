@@ -12,41 +12,50 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize(WIDE_VIEWPORT);
 });
 
-test("bell shows unread count, opens the target and marks it read", async ({ page }) => {
+test("inbox puts what needs you first, once per agent, and opening an entry clears it", async ({ page }) => {
   await page.goto("/e2e/notes.html");
-  const bell = page.getByRole("button", { name: "Notifications : 2 non lues" });
+  const bell = page.getByRole("button", { name: "Boîte de réception : 3 vous attendent" });
   await expect(bell).toBeVisible();
   await bell.click();
-  const panel = page.getByRole("dialog", { name: "Notifications" });
-  await expect(panel.locator(".nyc-item-unread")).toHaveCount(2);
+  const panel = page.getByRole("dialog", { name: "Boîte de réception" });
+  const sections = panel.locator(".nyc-section");
+  await expect(sections).toHaveText(["Vous attend", "RécentEffacer"]);
+  const rows = panel.locator(".nyc-item");
+  // Nova's live question, then the two reminders; below, Atlas's finished turn and the read reminder.
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(0)).toContainText("Nova");
+  await expect(rows.nth(0)).toContainText("Vous pose une question");
+  const atlas = rows.filter({ hasText: "Orbit · Atlas" });
+  await expect(atlas).toHaveCount(1);
+  await expect(atlas).toContainText("Terminé");
+  await expect(panel.getByText("Je déploie maintenant ?")).toHaveCount(1);
   await expect(panel.getByText("Recevoir les rappels sur cet appareil")).toBeVisible();
+  expect(await auditUi(page, { scope: ".nyc-panel" })).toEqual([]);
   await panel.getByRole("button", { name: /Compte rendu du 24 novembre/ }).click();
   await expect(panel).toBeHidden();
   expect(await page.evaluate(() => window.navigations)).toEqual([{ note: "n-2" }]);
   await expect(page.getByRole("textbox", { name: "Titre" })).toHaveValue("Compte rendu du 24 novembre");
-  await expect(page.getByRole("button", { name: "Notifications : 1 non lues" })).toBeVisible();
-  const read = (await calls(page)).find((call) => call.url === "/api/notifications/feed/read");
-  expect(read.body).toEqual({ ids: ["ntf-1"] });
+  await expect(page.getByRole("button", { name: "Boîte de réception : 2 vous attendent" })).toBeVisible();
+  expect((await calls(page)).some((call) => call.url === "/api/notifications/feed/ntf-1" && call.method === "DELETE")).toBe(true);
+  await page.getByRole("button", { name: /Boîte de réception/ }).click();
+  await page.getByRole("dialog", { name: "Boîte de réception" }).getByRole("button", { name: /Nova/ }).click();
+  expect(await page.evaluate(() => window.navigations)).toContainEqual({ session: "s-nova" });
 });
 
-test("mark all read, dismiss, clear read and Escape closes", async ({ page }) => {
+test("clear recent, remove a stale ask, Escape closes", async ({ page }) => {
   await page.goto("/e2e/notes.html");
-  await page.getByRole("button", { name: /Notifications : 2/ }).click();
-  const panel = page.getByRole("dialog", { name: "Notifications" });
-  await panel.getByRole("button", { name: "Tout marquer comme lu" }).click();
-  await expect(panel.locator(".nyc-item-unread")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /Boîte de réception : 3/ }).click();
+  const panel = page.getByRole("dialog", { name: "Boîte de réception" });
+  await panel.getByRole("button", { name: "Effacer" }).click();
+  await expect(panel.locator(".nyc-section")).toHaveText(["Vous attend"]);
+  await expect(panel.locator(".nyc-item")).toHaveCount(3);
   await panel.locator(".nyc-item").first().hover();
   await panel.locator(".nyc-item").first().getByRole("button", { name: "Retirer" }).click();
   await expect(panel.locator(".nyc-item")).toHaveCount(2);
-  // Pinned under the list, not at the end of its scroll.
-  await expect(panel.locator(".nyc-foot .nyc-clear")).toBeVisible();
-  await expect(panel.locator(".nyc-list .nyc-clear")).toHaveCount(0);
-  await panel.getByRole("button", { name: "Retirer les notifications lues" }).click();
-  await expect(panel.getByText("Rien de neuf.")).toBeVisible();
+  await expect(panel.getByText("Nova")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
-  await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Boîte de réception : 2 vous attendent" })).toBeFocused();
 });
 
 test("schedule a reminder on a note, see it in the list and in upcoming", async ({ page }) => {
@@ -66,9 +75,9 @@ test("schedule a reminder on a note, see it in the list and in upcoming", async 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: /^Rappel : demain/ })).toBeVisible();
   await expect(item(page, "Idées en vrac").locator(".nyn-item-remind")).toContainText("demain");
-  await page.getByRole("button", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: /Boîte de réception/ }).click();
   await page.getByRole("tab", { name: "Rappels à venir" }).click();
-  const panel = page.getByRole("dialog", { name: "Notifications" });
+  const panel = page.getByRole("dialog", { name: "Boîte de réception" });
   await expect(panel.locator(".nyc-item")).toHaveCount(2);
   await expect(panel.locator(".nyc-item").first()).toContainText("Idées en vrac");
   await expect(panel.locator(".nyc-item").nth(1)).toContainText("Jours ouvrés");
@@ -78,7 +87,7 @@ test("schedule a reminder on a note, see it in the list and in upcoming", async 
 
 test("push invite enables notifications; a fired reminder shows a toast only without push", async ({ page }) => {
   await page.goto("/e2e/notes.html");
-  await expect(page.getByRole("button", { name: /Notifications : 2/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Boîte de réception : 3/ })).toBeVisible();
   await page.evaluate(() => window.fireReminder());
   const toast = page.locator(".nyx-card");
   await expect(toast).toContainText("Plan de lancement Atlas");
@@ -89,20 +98,20 @@ test("push invite enables notifications; a fired reminder shows a toast only wit
   await toast.getByRole("button", { name: "Ouvrir" }).click();
   await expect(toast).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Titre" })).toHaveValue("Plan de lancement Atlas");
-  await page.getByRole("button", { name: /Notifications/ }).click();
+  await page.getByRole("button", { name: /Boîte de réception/ }).click();
   await page.getByRole("button", { name: "Activer" }).click();
   expect(await page.evaluate(() => window.pushEnabled)).toBe(true);
   await expect(page.getByText("Recevoir les rappels sur cet appareil")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.evaluate(() => window.fireReminder());
-  await expect(page.getByRole("button", { name: /Notifications : 3/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Boîte de réception : 4/ })).toBeVisible();
   await expect(toast).toHaveCount(0);
 });
 
 test("phone: bell opens a bottom sheet and the reminder picker is a sheet", async ({ page }) => {
   await page.setViewportSize(PHONE_VIEWPORT);
   await page.goto("/e2e/notes.html");
-  await page.getByRole("button", { name: /Notifications : 2/ }).click();
+  await page.getByRole("button", { name: /Boîte de réception : 3/ }).click();
   const sheet = page.locator(".nyc-panel.nyc-sheet");
   await expect(sheet).toBeVisible();
   await sheet.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));

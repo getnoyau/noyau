@@ -108,14 +108,3 @@
 .ny-tmenu-context .context-control-note { margin: 0; padding: 6px 10px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 
 /* To handle sub-page. */
-.ny-tmenu-inbox { display: grid; padding: 4px; }
-.ny-tmenu-inbox > p { display: none; }
-.ny-tmenu-inbox > small { padding: 10px; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
-.ny-tmenu-inbox > button { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; column-gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; text-align: left; cursor: pointer; }
-.ny-tmenu-inbox > button > svg { margin-top: 2px; color: var(--ny-text-muted); }
-.ny-tmenu-inbox > button.urgent > svg { color: var(--ny-state-waiting); }
-.ny-tmenu-inbox > button:hover { background: var(--ny-surface-hover); }
-.ny-tmenu-inbox strong { display: flex; align-items: baseline; gap: 6px; font-weight: var(--ny-weight-medium, 500); }
-.ny-tmenu-inbox strong em { font-style: normal; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: 400; }
-.ny-tmenu-inbox span small { display: -webkit-box; overflow: hidden; color: var(--ny-text-muted); font-size: var(--ny-text-xs); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.ny-tmenu-inbox > .project-inbox-clear { display: block; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }

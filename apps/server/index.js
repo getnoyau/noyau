@@ -813,12 +813,14 @@ const moduleService = new ModuleService({
   },
   onActionComplete: async ({ module, action, result }) => {
     const profileId = projects.get(module.projectId)?.profileId || primaryProfileId;
-    await push.send({
-      title: `${module.name} · ${result.state === "success" ? "Done" : "Error"}`,
-      body: result.state === "success" ? `${action.label} done.` : `${action.label}: ${result.output || "failed"}`,
-      tag: `module-${module.id}-${action.id}`,
+    const ok = result.state === "success";
+    await inboxNotify(profileId, {
+      kind: "module", level: ok ? "info" : "alert",
+      title: `${module.name} · ${ok ? "Done" : "Error"}`,
+      body: ok ? `${action.label} done.` : `${action.label}: ${result.output || "failed"}`,
+      group: `module-${module.id}-${action.id}`,
       url: `/?view=projects&profile=${encodeURIComponent(profileId)}`,
-    }, profileId);
+    });
   },
   onBuildComplete: async ({ module, run }) => {
     const profileId = projects.get(module.projectId)?.profileId || primaryProfileId;
@@ -840,12 +842,14 @@ const moduleService = new ModuleService({
     } else {
       body = run.output || "Build finished.";
     }
-    await push.send({
+    // A ready APK waits for the founder to install it; a failure is an alert; the rest is a result shown in-app.
+    await inboxNotify(profileId, {
+      kind: "module", level: run.state === "error" ? "alert" : run.state === "download-ready" ? "action" : "info",
       title,
       body,
-      tag: `module-${module.id}-build`,
+      group: `module-${module.id}-build`,
       url: `/?view=projects&profile=${encodeURIComponent(profileId)}`,
-    }, profileId);
+    });
   },
 });
 const knowledgeService = new KnowledgeService({ configStore: knowledgeConfigStore });
@@ -1286,11 +1290,13 @@ const promptWatcher = new PromptWatcher({
   sessionDevice: (session) => activeDevice(session.profileId || primaryProfileId),
   tmux,
   push,
+  recordNotification: (profileId, entry) => reminders.notify(profileId || primaryProfileId, entry, { push: false }),
   sessionLabel: (session) => agentAlertTitle(session.projectId ? projects.get(session.projectId)?.name : null, session.name),
   sessionIcon: (sessionId) => notificationIcon(sessionId),
 });
 const quotaNotifier = new QuotaNotifier({
-  push,
+  // Quota news is a result, never a reason to ring the phone.
+  push: inboxSink({ kind: "quota", level: "info" }),
   providerState,
   profileService,
 });
@@ -1364,7 +1370,7 @@ const playbooks = new PlaybookService({
     notifyQuestion: (run, question) => {
       const entry = question.by ? store.get(question.by) : null;
       const url = `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}`;
-      return push.send({ title: "Your answer is needed", body: `${entry?.name ? `${entry.name}: ` : ""}${question.question}`, kind: "waiting", tag: `playbook-question-${question.id}`, url }, run.profileId || primaryProfileId);
+      return inboxNotify(run.profileId, { kind: "agent", title: "Your answer is needed", body: `${entry?.name ? `${entry.name}: ` : ""}${question.question}`, tag: `playbook-question-${question.id}`, group: question.by ? `agent:${question.by}` : null, url });
     },
   },
 });
@@ -1407,8 +1413,13 @@ async function reminderTarget(profileId, { kind, id }) {
 const reminders = new RemindersService({
   dir: dataDir,
   resolveTarget: reminderTarget,
-  deliver: (payload, profileId) => push.send({ ...payload, actions: [{ action: "open", title: "Ouvrir" }] }, profileId, null, { inFeed: true }),
+  deliver: (payload, profileId) => push.send({ ...payload, actions: [{ action: "open", title: "Open" }] }, profileId, null, { inFeed: true }),
 });
+// One way in for server alerts: the inbox records each one and pushes only "action" and "alert" items.
+function inboxNotify(profileId, entry) { return reminders.notify(profileId || primaryProfileId, entry); }
+// For services written against push.send(payload, profileId): their alerts land in the inbox as `defaults` say.
+// Their tag names the source, so a new alert replaces the last one instead of piling up.
+function inboxSink(defaults) { return { send: async ({ tag, ...payload }, profileId) => ((await inboxNotify(profileId, { ...payload, group: tag, ...defaults })) ? 1 : 0) }; }
 await reminders.load();
 reminders.start();
 credentialNotify = (entry) => reminders.notify(primaryProfileId, entry);
@@ -1541,7 +1552,7 @@ const autonomousAgents = new AutonomousAgents({
     const session = (await tmux.list()).find((item) => item.id === id);
     return session?.panePid ? usage.discoverCodexThread(session.panePid) : null;
   },
-  notify: (entry, title, body) => push.send({ title, body, tag: `autonomy-${entry.agentId || "agent"}`, url: "/" }, entry.profileId),
+  notify: (entry, title, body) => inboxNotify(entry.profileId, { kind: "agent", level: "alert", title, body, group: `agent:${entry.agentId || "agent"}`, url: entry.agentId ? `/?session=${encodeURIComponent(entry.agentId)}` : "/" }),
   boardCommand: path.join(root, "scripts/noyau-board.mjs"),
   // Defer a cycle if a draft, unanswered founder message, or queued submission still needs its context.
   cycleBusy: async (id, metadata) => {
@@ -1600,7 +1611,7 @@ const contextAutoFresh = new ContextAutoFresh({
   measure: measureBoundContext,
   blocker: async (id, entry) => migrations.has(id) || quotaExhausted(entry) || await sendPending(id) || await agentBusyNow(id, entry),
   fresh: (id) => sessionReset.startFresh(id, { profile: profileService.resolve(store.get(id)?.profileId), auto: true }),
-  notify: (entry, title, body) => push.send({ title, body, tag: `autofresh-${entry.agentId || "agent"}`, url: `/?session=${encodeURIComponent(entry.agentId || "")}` }, entry.profileId),
+  notify: (entry, title, body) => inboxNotify(entry.profileId, { kind: "agent", level: "info", title, body, group: `agent:${entry.agentId || "agent"}`, url: `/?session=${encodeURIComponent(entry.agentId || "")}` }),
 });
 let powerAgentSnapshot = null; let powerAgentSnapshotAt = 0;
 const powerService = new PowerService({
@@ -2142,7 +2153,7 @@ function notifySiteApproval(tab, site) {
   const run = playbooks.runOfAgent(tab.sessionId);
   const entry = store.get(tab.sessionId);
   const url = run ? `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1` : `/?session=${encodeURIComponent(tab.sessionId)}`;
-  void push.send({ title: "Your OK is needed", body: `${entry?.name ? `${entry.name}: ` : ""}allow ${site} in your Chrome`, kind: "waiting", tag: `chrome-allow-${tab.sessionId}`, url }, tab.profileId || entry?.profileId || primaryProfileId).catch(swallow("lent-tabs.notify-approval"));
+  void inboxNotify(tab.profileId || entry?.profileId, { kind: "agent", title: "Your OK is needed", body: `${entry?.name ? `${entry.name}: ` : ""}allow ${site} in your Chrome`, group: `agent:${tab.sessionId}`, url }).catch(swallow("lent-tabs.notify-approval"));
 }
 const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, onApproval: notifySiteApproval, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
 registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId) });
@@ -2245,7 +2256,8 @@ const plans = new PlanService({
   notify: async (profileId, { kind, plan, summary }) => {
     const counts = summary ? `${summary.done.length} done, ${summary.failed.length} failed, ${summary.open.length} left` : "a part needs you";
     const title = { morning: "Overnight run", finished: "Plan finished", attention: "Plan needs you" }[kind] || "Plan";
-    await push.send({ title: `${title}: ${plan.title}`, body: counts, tag: `plan-${plan.id}`, url: `/?view=plans&plan=${encodeURIComponent(plan.id)}` }, profileId);
+    const level = kind === "attention" ? "action" : summary?.failed.length ? "alert" : "info";
+    await inboxNotify(profileId, { kind: "plan", level, title: `${title}: ${plan.title}`, body: counts, group: `plan-${plan.id}`, url: `/?view=plans&plan=${encodeURIComponent(plan.id)}` });
   },
 });
 await plans.load();
@@ -3001,7 +3013,7 @@ const teamBudget = new TeamBudgetService({
   interrupt: (id) => interruptSession(id),
   submit: (id, text) => tmux.submit(id, text, { force: true }),
   isWorking: async (id) => { const metadata = store.get(id); return Boolean(metadata) && await agentBusyNow(id, metadata); },
-  notify: (team, title, body) => push.send({ title, body, tag: `team-${team.id}`, url: team.projectId ? `/?project=${encodeURIComponent(team.projectId)}` : "/" }, team.profileId),
+  notify: (team, title, body) => inboxNotify(team.profileId, { kind: "team", level: "alert", title, body, group: `team-${team.id}`, url: team.projectId ? `/?project=${encodeURIComponent(team.projectId)}` : "/" }),
 });
 await teamBudget.load();
 teamBudget.start();
@@ -3017,7 +3029,7 @@ async function notificationIcon(sessionId) {
   return file ? `/notification-icon/${encodeURIComponent(sessionId)}.png` : assistantIcon(entry.assistant);
 }
 
-app.use(sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, canUseSubscription, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, push, sessionHandover, store, subscriptions, tmux }));
+app.use(sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, canUseSubscription, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, notify: inboxNotify, sessionHandover, store, subscriptions, tmux }));
 // Use Escape to interrupt an agent task from any screen.
 async function interruptSession(id) {
   const current = store.get(id);
@@ -3226,7 +3238,7 @@ app.use(missionBrowserRoutes({
     const url = run
       ? `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1`
       : `/?session=${encodeURIComponent(sessionId)}&browser=1`;
-    return push.send({ title: "Your turn in the browser", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, kind: "waiting", tag: `browser-ask-${sessionId}`, url }, entry?.profileId || primaryProfileId);
+    return inboxNotify(entry?.profileId, { kind: "agent", title: "Your turn in the browser", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
   },
 }));
 app.use(sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }));
@@ -3318,7 +3330,7 @@ const engineAccountRoutes = registerEngineAccountRoutes(app, {
 });
 
 // On quota exhaustion, prefer accounts on the same engine before switching engines if allowed.
-const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, canUseSubscription, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, memberSharesSubscription: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled, migrations, primaryProfileId, projects, providerState, push, relaunchAgent, sessionHandover, store, subscriptions, tmux });
+const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, canUseSubscription, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, memberSharesSubscription: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled, migrations, primaryProfileId, projects, providerState, notify: inboxNotify, relaunchAgent, sessionHandover, store, subscriptions, tmux });
 const { subscriptionItems } = quotaSwitchService;
 quotaSwitchService.start();
 
@@ -3455,4 +3467,4 @@ autonomousAgents.start();
 quotaStats.start();
 contextAutoFresh.start();
 contextAutoCompact.start();
-startBackgroundSchedulers({ agentMap, ensureProfileRuntime, profileService, projectVisible, projects, push, remindersService: reminders });
+startBackgroundSchedulers({ agentMap, ensureProfileRuntime, profileService, projectVisible, projects, remindersService: reminders });

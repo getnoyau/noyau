@@ -24,8 +24,8 @@ test("search and To handle can be cancelled on phone", async ({ page }) => {
   await expect(page.locator(".palette")).toHaveCount(0);
 });
 
-// « À traiter » rows: the name keeps its space, bell and cross are touch targets, nothing overflows.
-for (const scheme of ["dark", "light"]) test(`To handle rows readable on phone (${scheme})`, async ({ page }) => {
+// Palette "needs you" rows: the name keeps its space, the cross is a touch target, nothing overflows.
+for (const scheme of ["dark", "light"]) test(`Needs-you rows readable on phone (${scheme})`, async ({ page }) => {
   await page.emulateMedia({ colorScheme: scheme });
   await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");
@@ -35,11 +35,10 @@ for (const scheme of ["dark", "light"]) test(`To handle rows readable on phone (
   await expect(row).toBeVisible();
   const m = await row.evaluate((n) => {
     const box = (q) => n.querySelector(q)?.getBoundingClientRect();
-    return { row: n.getBoundingClientRect().width, title: box("strong").width, bell: box(".palette-rule-wrap"), close: box(".palette-dismiss") };
+    return { row: n.getBoundingClientRect().width, title: box("strong").width, close: box(".palette-dismiss") };
   });
   await page.screenshot({ path: shotPath(`palette-inbox-${scheme}.png`) });
   expect(m.title).toBeGreaterThan(m.row * 0.35);
-  expect(m.bell.width).toBeGreaterThanOrEqual(36);
   expect(m.close.width).toBeGreaterThanOrEqual(36);
   expect(await auditUi(page, { scope: ".palette" })).toEqual([]);
 });

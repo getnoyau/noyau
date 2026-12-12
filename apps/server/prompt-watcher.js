@@ -33,8 +33,9 @@ export function agentNotificationTitle(label, text) {
 }
 
 export class PromptWatcher {
-  constructor({ tmux, push, interval = 2500, sessionLabel = (session) => session.name, sessionIcon = async () => null, shouldNotify = () => true, sessionDevice = () => null, notifyChannels = null }) {
+  constructor({ tmux, push, interval = 2500, sessionLabel = (session) => session.name, sessionIcon = async () => null, shouldNotify = () => true, sessionDevice = () => null, notifyChannels = null, recordNotification = null }) {
     this.shouldNotify = shouldNotify;
+    this.recordNotification = recordNotification;
     this.notifyChannels = notifyChannels;
     this.sessionDevice = sessionDevice;
     this.tmux = tmux;
@@ -85,18 +86,21 @@ export class PromptWatcher {
         // Screen already open on this agent: the validation request is visible without a notification.
         if (watched) return;
         try {
+          const url = `/?session=${encodeURIComponent(session.id)}${session.profileId ? `&profile=${encodeURIComponent(session.profileId)}` : ""}`;
+          // The inbox shows it (one entry per agent), then the push rings with the same grouping tag.
+          await this.recordNotification?.(session.profileId || null, { kind: "agent", level: "action", title, body, url, group: `agent:${session.id}`, target: { kind: "session", id: session.id, state: "waiting", ask: "approval" } });
           await this.push.send({
             title,
             body,
             kind: "waiting",
             ask: "approval",
             sessionId: session.id,
-            tag: `approval-${session.id}`,
-            url: `/?session=${encodeURIComponent(session.id)}${session.profileId ? `&profile=${encodeURIComponent(session.profileId)}` : ""}`,
+            tag: `agent-${session.id}`,
+            url,
             replyUrl: `/?session=${encodeURIComponent(session.id)}&reply=1${session.profileId ? `&profile=${encodeURIComponent(session.profileId)}` : ""}`,
             icon: await this.sessionIcon(session.id),
-            actions: [{ action: "reply", title: "Ouvrir" }],
-          }, session.profileId || null, this.sessionDevice(session));
+            actions: [{ action: "reply", title: "Open" }],
+          }, session.profileId || null, this.sessionDevice(session), { inFeed: Boolean(this.recordNotification) });
         } catch (error) {
           this.waiting.delete(session.id);
           console.error(`Notification validation ${session.id}: ${error.message}`);

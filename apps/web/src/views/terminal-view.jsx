@@ -11,7 +11,7 @@ import { createTapGuard } from "../tap-guard.js";
 import { directEditorUri, RemoteAccessDialog } from "../remote-access.jsx";
 import { useBackLayer } from "../mobile/use-back-layer.js";
 import { visibleClaudeAccounts, currentClaudeAccountOption, claudeAccountView, sameClaudeAccountAs } from "../claude-account-view.js";
-import { useProjectInbox, ProjectInboxList, ProjectInbox } from "../command-palette.jsx";
+import { NotificationBell, useInboxSections } from "../notification-center.jsx";
 import AgentMemory, { useMemoryUsage, MemoryWarning } from "../agent-memory.jsx";
 import { quotaFallbacks } from "../quota-fallback.js";
 import { AutonomousBadge } from "../autonomous-badge.jsx";
@@ -509,8 +509,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
 
   const engineClaudeAccounts = visibleClaudeAccounts(quotas.claudeAccounts);
   const currentClaudeOption = currentClaudeAccountOption(quotas.claudeAccounts, session.claudeAccountId);
-  const inboxProjectId = attachedProject?.id || session.projectId || null;
-  const inboxItems = useProjectInbox(api, inboxProjectId, session.id);
+  const inboxNeeds = useInboxSections(api).needs.length;
   const memoryState = useMemoryUsage(session, api, memoryOpen);
 
   const engineValue = session.assistant === "claude" && engineClaudeAccounts.length > 1 ? `claude:${currentClaudeOption}` : session.assistant;
@@ -607,7 +606,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       notShell && { id: "view", icon: conversationMode ? "terminal" : "chat", label: conversationMode ? tr("common.terminal") : tr("common.conversation"), ariaLabel: conversationMode ? tr("terminal.showTerminal") : tr("terminal.showConversation"), phoneOnly: isRepo || !conversationMode, onSelect: () => (conversationMode ? showTerminal() : setConversationMode(true)) },
       attachedProject && { id: "files", icon: "folder", label: tr("common.files"), ariaLabel: tr("common.projectFiles"), phoneOnly: true, onSelect: () => setProjectFilesOpen(true) },
       notShell && isRepo && { id: "changes", icon: "code", label: tr("common.changes"), ariaLabel: tr("terminal.agentChanges"), badge: changeCount || null, badgeTone: "accent", phoneOnly: true, onSelect: () => setChangesOpen({ tab: "changes" }) },
-      inboxProjectId && { id: "inbox", icon: "inbox", label: tr("common.handle"), badge: inboxItems.length || null, badgeTone: inboxItems.some((item) => item.kind !== "reply") ? "warning" : "", panel: "inbox", phoneOnly: true },
+      { id: "inbox", icon: "bell", label: tr("inbox.title"), badge: inboxNeeds || null, badgeTone: "warning", phoneOnly: true, onSelect: () => window.dispatchEvent(new Event("noyau:open-inbox")) },
       notShell && { id: "find", icon: "search", label: tr("common.search"), ariaLabel: tr("common.searchConversation"), phoneOnly: true, onSelect: () => { setConversationMode(true); requestAnimationFrame(() => window.dispatchEvent(new Event("noyau:open-find"))); } },
     ] },
     { id: "agent", label: tr("common.agent"), items: [
@@ -636,7 +635,6 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   ];
 
   const threadMenuPanels = {
-    inbox: { title: tr("common.handle"), render: ({ close }) => <div className="ny-tmenu-inbox"><ProjectInboxList items={inboxItems} projectName={attachedProject?.name} projectLogoUrl={attachedProject?.logoUrl || null} onOpenAgent={onSwitchAgent} onDone={close} role="list" /></div> },
     context: {
       title: tr("common.context"),
       render: ({ close }) => (
@@ -698,7 +696,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
           {notShell && conversationMode && <button type="button" className="ny-thead-btn" aria-label={tr("common.searchConversation")} title={tr("agent.searchConversationCtrlF")} onClick={() => window.dispatchEvent(new Event("noyau:open-find"))}><AppIcon name="search" size={18} /></button>}
           {notShell && isRepo && <button type="button" className="ny-thead-btn agent-project-files-button" aria-label={changeCount > 0 ? `${changeCount} · ${tr("terminal.agentChanges")}` : tr("terminal.agentChanges")} title={tr("terminal.reviewAgentsDiffCommentMerge")} onClick={() => setChangesOpen({ tab: "changes" })}><AppIcon name="code" size={18} />{changeCount > 0 && <b className="changes-count">{changeCount}</b>}</button>}
           {attachedProject && <button type="button" className="ny-thead-btn agent-project-files-button" data-tour="files" aria-label={tr("common.projectFiles")} title={tr("common.projectFiles")} onClick={() => setProjectFilesOpen(true)}><AppIcon name="folder" size={18} /></button>}
-          <ProjectInbox api={api} projectId={inboxProjectId} projectName={attachedProject?.name} projectLogoUrl={attachedProject?.logoUrl || null} currentId={session.id} onOpenAgent={onSwitchAgent} />
+          <NotificationBell api={api} listen />
           <MemoryWarning session={session} api={api} memoryOpen={memoryOpen} onOpen={() => setMemoryOpen(true)} />
           {held > 0 && <span className="terminal-held-pill" title={tr("terminal.messageAnotherAgentPendingWill")}> {held}</span>}
           {!connected && <span className="terminal-link-pill" title={tr("terminal.connectionLostInputKeptWill")}>{queued ? tr("common.pending2", queued) : "⟳"}</span>}

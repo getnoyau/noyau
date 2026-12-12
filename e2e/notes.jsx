@@ -69,8 +69,16 @@ let feedItems = [
   { id: "ntf-1", kind: "reminder", title: "Compte rendu du 24 novembre", body: "Équipe", url: "/?view=notes&note=n-2", target: { kind: "note", id: "n-2" }, at: Date.now() - 8 * min, readAt: null },
   { id: "ntf-2", kind: "todo", title: "Tâche à faire aujourd’hui", body: "Corriger l'export CSV · Atlas", url: "/?view=todos&todo=t-1", target: { kind: "todo", id: "t-1" }, at: Date.now() - 2 * hour, readAt: null },
   { id: "ntf-3", kind: "reminder", title: "Idées en vrac", body: "Mes notes", url: "/?view=notes&note=n-3", target: { kind: "note", id: "n-3" }, at: Date.now() - 27 * hour, readAt: Date.now() - 20 * hour },
+  // Agent news: a finished turn is a result; Nova's own entry is superseded by its live question below.
+  { id: "ntf-4", kind: "agent", level: "info", group: "agent:s-atlas", title: "Orbit · Atlas", body: "Export CSV corrigé, 48 tests passent.", url: "/?session=s-atlas", target: { kind: "session", id: "s-atlas", state: "done" }, at: Date.now() - 30 * min, readAt: null },
+  { id: "ntf-5", kind: "agent", level: "action", group: "agent:s-nova", title: "Nova", body: "Je déploie maintenant ?", url: "/?session=s-nova", target: { kind: "session", id: "s-nova", state: "done", ask: "question" }, at: Date.now() - 5 * min, readAt: null },
+];
+const inboxAgents = [
+  { kind: "question", sessionId: "s-nova", name: "Nova", projectId: null, text: "Je déploie maintenant ?", at: new Date(Date.now() - 5 * min).toISOString() },
+  { kind: "reply", sessionId: "s-atlas", name: "Atlas", projectId: null, text: "Export CSV corrigé.", at: new Date(Date.now() - 30 * min).toISOString() },
 ];
 window.navigations = [];
+window.addEventListener("noyau:native-navigation", (event) => { if (event.detail.session) window.navigations.push({ session: event.detail.session }); });
 window.addEventListener("noyau:navigate-todo", (event) => window.navigations.push({ todo: event.detail.id }));
 window.addEventListener("noyau:navigate-note", (event) => window.navigations.push({ note: event.detail.id }));
 window.fireReminder = () => {
@@ -138,6 +146,7 @@ async function api(url, options = {}) {
   if (pathname.startsWith("/api/notes-sync")) return noteSync(pathname, method, body, form);
   if (pathname === "/api/profiles") return { profiles };
   if (pathname === "/api/todos") return { todos };
+  if (pathname === "/api/inbox") return { items: inboxAgents };
   if (pathname === "/api/notifications/feed" && method === "GET") return feedView();
   if (pathname === "/api/notifications/feed/read") { feedItems = feedItems.map((item) => (!item.readAt && (!body.ids || body.ids.includes(item.id)) ? { ...item, readAt: Date.now() } : item)); return { unread: feedView().unread }; }
   if (pathname.startsWith("/api/notifications/feed") && method === "DELETE") { const id = pathname.split("/")[4]; feedItems = id ? feedItems.filter((item) => item.id !== id) : feedItems.filter((item) => !item.readAt); return { unread: feedView().unread }; }

@@ -2,14 +2,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { newMenuGroups } from "./new-menu.jsx";
 import { AppIcon } from "./app-icon.jsx";
-import { tr, LOCALE, trCount } from "./i18n.js";
+import { tr, LOCALE } from "./i18n.js";
 import { moduleEnabled } from "./app-modules.js";
 import { runProjectScript, useProjectScriptCatalog } from "./project-script-runner.js";
 import { openSettingsSection, openAdminSection, SETTINGS_SECTION_LINKS, ADMIN_SECTION_LINKS } from "./shell/settings-sections.jsx";
 import { usePluginNav } from "./plugins/views.jsx";
 import { requestThreadFind } from "./thread-find.jsx";
 import { useSpeechDictation } from "./use-speech-dictation.js";
-import { KIND, fold, itemKey, RULES_KEY, INBOX_RULES, readRecentSearches, saveRecentSearch, markInboxSeen, dismissInboxItem, useInbox, readInboxRules, setInboxRule, isCopilotEnabled, setCopilotEnabled, isCopilotAutoDictate, setCopilotAutoDictate } from "./command-palette.jsx";
+import { AGENT_ASKS } from "./inbox-model.js";
+import { fold, itemKey, readRecentSearches, saveRecentSearch, dismissInboxItem, useInbox, isCopilotEnabled, setCopilotEnabled, isCopilotAutoDictate, setCopilotAutoDictate } from "./command-palette.jsx";
 
 export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, api, activeSessionId = null, sessions = [], projects = [], renderProjectIcon, onOpenAgent, onOpenProject, onView, onCreate, isAdmin = false }) {
   const [newMode, setNewMode] = useState(false);
@@ -103,8 +104,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
     const newRows = newMenuGroups().flatMap((group) => group.items.map((item) => ({ section: newMode ? group.label : tr("common.new"), key: `new-${item.id}`, icon: item.icon, title: item.label, detail: item.hint, run: () => { close(); onCreate(item.id); } })));
     if (newMode) return newRows.filter((row) => !words.length || match(`${row.title} ${row.detail}`));
     const inboxRows = inbox.filter((item) => !words.length || match(`${item.name} ${item.text} ${projectName(item.projectId)}`));
-    for (const item of inboxRows.slice(0, words.length ? 5 : 30)) out.push({ section: tr("common.handle"), key: `inbox-${itemKey(item)}`, icon: KIND[item.kind].icon, title: item.name, sessionId: item.sessionId, inboxItem: item, project: projectOf(item.projectId), badge: tr(KIND[item.kind].label), kind: item.kind, detail: item.text, at: item.at, run: () => { markInboxSeen([item]); onOpenAgent(item.sessionId); close(); } });
-    if (!words.length && inboxRows.some((item) => item.kind === "reply")) out.push({ section: tr("common.handle"), key: "inbox-clear", icon: "eye", title: tr("common.markAllRead"), detail: tr("command.removesRepliesAlreadySeenAnything"), run: () => markInboxSeen(inboxRows.filter((item) => item.kind === "reply")) });
+    for (const item of inboxRows.slice(0, words.length ? 5 : 30)) out.push({ section: tr("inbox.needsYou"), key: `inbox-${itemKey(item)}`, icon: AGENT_ASKS[item.kind].icon, title: item.name, sessionId: item.sessionId, inboxItem: item, project: projectOf(item.projectId), badge: tr(AGENT_ASKS[item.kind].label), kind: item.kind, detail: item.text, at: item.at, run: () => { onOpenAgent(item.sessionId); close(); } });
     const agentRow = (session, section) => ({ section, key: `${section}-${session.id}`, icon: "robot", project: projectOf(session.projectId), title: session.name, detail: [session.project?.name, tr(session.agentStatus?.label || "")].filter(Boolean).join(" · "), run: () => { onOpenAgent(session.id); close(); } });
     const toggleFullscreen = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.().catch?.(() => {}); };
     const actions = [
@@ -160,7 +160,6 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
   useEffect(() => { setCursor(0); }, [text]);
   useEffect(() => { list.current?.querySelector(".palette-row.active")?.scrollIntoView({ block: "nearest" }); }, [cursor]);
   if (!open) return null;
-  const filtered = Object.keys(readInboxRules()).length;
   const onKeyDown = (event) => {
     if (event.key === "Escape") { event.preventDefault(); if (newMode) { setNewMode(false); setQuery(""); } else setOpen(false); }
     else if (event.key === "Backspace" && newMode && !query) { event.preventDefault(); setNewMode(false); }
@@ -206,7 +205,6 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
                   {row.project && renderProjectIcon ? <span className="palette-project">{renderProjectIcon(row.project)}</span> : <AppIcon name={row.icon} size={16}/>}
                   <span><strong><span className="palette-title">{row.title}</span>{row.badge && <em>{row.badge}</em>}</strong>{(row.detail || row.badge) && <small>{row.badge && <em className="palette-badge-line">{row.badge}</em>}{row.detail}</small>}</span>
                   <span className="palette-row-end">
-                    {row.sessionId && <InboxRule sessionId={row.sessionId}/>}
                     {row.at && <time dateTime={new Date(row.at).toISOString()} title={new Date(row.at).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}>{shortWhen(row.at)}</time>}
                     {row.inboxItem && <span role="button" tabIndex={0} className="palette-dismiss" aria-label={tr("command.deleteNotification")} title={tr("command.deleteNotification")} onClick={(event) => { event.stopPropagation(); dismissInboxItem(row.inboxItem); }} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); dismissInboxItem(row.inboxItem); } }}>×</span>}
                   </span>
@@ -216,7 +214,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
           })}
           {text.length >= 3 && hits.loading && rows.length > 0 && <p className="palette-empty">{tr("command.searchingConversations")}</p>}
         </div>
-        <footer className="palette-foot"><span>↑↓ {tr("command.select")} · ↵ {tr("command.open")} · Ctrl+J {tr("common.ai")}</span><span style={{ display: "inline-flex", gap: 10, flexWrap: "wrap" }}><button type="button" className="palette-rules-reset" onClick={() => { const next = !copilotOn; setCopilotOn(next); setCopilotEnabled(next); setCopilotPlan(null); }}>{copilotOn ? tr("command.aiCopilot") : tr("command.aiCopilotOff")}</button>{copilotOn && <button type="button" className="palette-rules-reset" onClick={() => { const next = !autoDictate; setAutoDictate(next); setCopilotAutoDictate(next); }}>{autoDictate ? tr("command.autoDictation") : tr("command.autoDictationOff")}</button>}</span>{filtered > 0 ? <button type="button" className="palette-rules-reset" onClick={() => { try { localStorage.removeItem(RULES_KEY); } catch {} window.dispatchEvent(new Event("noyau:inbox-seen")); }}>{trCount(filtered, "command.filteredAgentShowAll", "command.filteredAgentsShowAll")}</button> : <span>{names.size} {tr("common.agents2")}</span>}</footer>
+        <footer className="palette-foot"><span>↑↓ {tr("command.select")} · ↵ {tr("command.open")} · Ctrl+J {tr("common.ai")}</span><span style={{ display: "inline-flex", gap: 10, flexWrap: "wrap" }}><button type="button" className="palette-rules-reset" onClick={() => { const next = !copilotOn; setCopilotOn(next); setCopilotEnabled(next); setCopilotPlan(null); }}>{copilotOn ? tr("command.aiCopilot") : tr("command.aiCopilotOff")}</button>{copilotOn && <button type="button" className="palette-rules-reset" onClick={() => { const next = !autoDictate; setAutoDictate(next); setCopilotAutoDictate(next); }}>{autoDictate ? tr("command.autoDictation") : tr("command.autoDictationOff")}</button>}</span><span>{names.size} {tr("common.agents2")}</span></footer>
       </section>
     </div>
   );
@@ -229,14 +227,4 @@ function shortWhen(at) {
   return date.toDateString() === new Date().toDateString()
     ? date.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" })
     : date.toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
-}
-
-// Discreet choice, without opening the agent: clicking does not activate the row.
-function InboxRule({ sessionId }) {
-  const [rule, setRule] = useState(() => readInboxRules()[sessionId] || "all");
-  return (
-    <span className={`palette-rule-wrap${rule !== "all" ? " set" : ""}`}><AppIcon name="bell" size={17}/><select className={`palette-rule${rule !== "all" ? " set" : ""}`} value={rule} title={tr("command.whatAgentReportsHandle")} aria-label={tr("command.whatAgentReportsHandle")} onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key !== "Escape") event.stopPropagation(); }} onChange={(event) => { setRule(event.target.value); setInboxRule(sessionId, event.target.value); }}>
-      {INBOX_RULES.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}
-    </select></span>
-  );
 }

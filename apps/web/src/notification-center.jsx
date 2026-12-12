@@ -7,6 +7,7 @@ import { relativeDate, upcomingDate } from "./relative-date.js";
 import { SwipeRow } from "./mobile/swipe-row.jsx";
 import "./notification-center.css";
 import { runTarget } from "./playbook-links.js";
+import { AGENT_ASKS, dismissInboxItem, inboxSections, levelOf, readDismissed } from "./inbox-model.js";
 
 const PHONE = "(max-width: 759px)";
 const POLL = 30_000;
@@ -87,12 +88,48 @@ export async function markRead(api, ids) {
   try { const result = await api("/api/notifications/feed/read", { method: "POST", body: JSON.stringify(ids ? { ids } : {}) }); feed.data = { ...feed.data, unread: result.unread }; emitFeed(); }
   catch { feed.data = before; emitFeed(); }
 }
-async function dismiss(api, id) {
+export async function dismiss(api, id) {
   const before = feed.data;
   feed.data = { ...before, items: id ? before.items.filter((item) => item.id !== id) : before.items.filter((item) => !item.readAt) };
   emitFeed();
   try { const result = await api(`/api/notifications/feed${id ? `/${encodeURIComponent(id)}` : ""}`, { method: "DELETE" }); feed.data = { ...feed.data, unread: result.unread, total: feed.data.items.length }; emitFeed(); }
   catch { feed.data = before; emitFeed(); }
+}
+
+// ----- What agents ask right now (/api/inbox): one shared poll for every bell and badge -----
+
+const asks = { api: null, items: [], listeners: new Set(), timer: null, tick: 0 };
+function emitAsks() { asks.tick += 1; for (const listener of asks.listeners) listener(); }
+function refreshAsks() {
+  if (!asks.api || document.visibilityState === "hidden") return;
+  asks.api("/api/inbox").then((value) => { asks.items = value.items || []; emitAsks(); }).catch(() => {});
+}
+function subscribeAsks(api, listener) {
+  asks.api = api;
+  asks.listeners.add(listener);
+  if (asks.listeners.size === 1) {
+    asks.timer = setInterval(refreshAsks, 20_000);
+    window.addEventListener("noyau:inbox-refresh", refreshAsks);
+    window.addEventListener("noyau:inbox-seen", emitAsks);
+    document.addEventListener("visibilitychange", refreshAsks);
+    refreshAsks();
+  }
+  return () => {
+    asks.listeners.delete(listener);
+    if (asks.listeners.size) return;
+    clearInterval(asks.timer);
+    window.removeEventListener("noyau:inbox-refresh", refreshAsks);
+    window.removeEventListener("noyau:inbox-seen", emitAsks);
+    document.removeEventListener("visibilitychange", refreshAsks);
+  };
+}
+
+// The merged inbox: { needs, recent, unreadRecent }.
+export function useInboxSections(api) {
+  const data = useFeed(api);
+  const subscribe = useCallback((listener) => subscribeAsks(api, listener), [api]);
+  const tick = useSyncExternalStore(subscribe, () => asks.tick);
+  return useMemo(() => inboxSections({ agents: asks.items, feed: data.items, dismissed: readDismissed() }), [data, tick]);
 }
 
 // Opens a notification target in the already loaded app (view + item).
@@ -142,13 +179,41 @@ function useDismiss(open, close, refs) {
   }, [open, close, refs]);
 }
 
-// ----- Header bell -----
+// ----- Inbox: the header bell -----
 
-export function NotificationBell({ api }) {
-  const data = useFeed(api);
+const sessionUrl = (sessionId) => `/?session=${encodeURIComponent(sessionId)}`;
+const AGENT_STATE = { waiting: "inbox.waitingForYou", done: "inbox.finished" };
+
+// One row: what happened and who it is from, one action (open), and a way to clear it.
+function InboxRow({ entry, onOpen, onClear }) {
+  const { item, source } = entry;
+  const agent = source === "agent";
+  const ask = agent ? AGENT_ASKS[item.kind] : null;
+  const state = !agent && item.target?.kind === "session" ? (item.target.ask === "question" ? "inbox.asksYou" : AGENT_STATE[item.target.state]) : null;
+  const label = ask ? tr(ask.label) : state ? tr(state) : null;
+  const body = agent ? item.text : item.target?.excerpt || item.body;
+  const urgent = agent || (!item.readAt && levelOf(item) !== "info");
+  const at = agent ? (item.at ? Date.parse(item.at) : null) : item.at;
+  return (
+    <SwipeRow role="listitem" className="nyc-swipe" trailing={{ label: tr("common.remove"), icon: "close", tone: "danger", dismiss: true, onAction: onClear }}>
+      <div className={`nyc-item${!agent && item.readAt ? "" : " nyc-item-unread"}${urgent ? " nyc-item-urgent" : ""}`}>
+        <button type="button" className="nyc-item-main" onClick={onOpen}>
+          <span className={`nyc-kind nyc-kind-${agent ? "ask" : item.kind}${!agent && levelOf(item) === "alert" ? " nyc-kind-alert" : ""}`}><AppIcon name={ask ? ask.icon : toastIcon(item)} size={14}/></span>
+          <span className="nyc-item-text"><b><span>{agent ? item.name : item.title}</span>{label && <em>{label}</em>}</b>{body && <small>{body}</small>}</span>
+          {Number.isFinite(at) && <time dateTime={new Date(at).toISOString()}>{relativeDate(at)}</time>}
+        </button>
+        <div className="nyc-item-actions"><button type="button" className="nyc-icon" aria-label={tr("common.remove")} title={tr("common.remove")} onClick={onClear}><AppIcon name="close" size={14}/></button></div>
+      </div>
+    </SwipeRow>
+  );
+}
+
+// listen: this bell also opens on "noyau:open-inbox" (the agent view's phone menu has no bell of its own).
+export function NotificationBell({ api, listen = false }) {
+  const { needs, recent, unreadRecent } = useInboxSections(api);
   const phone = usePhone();
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState("feed");
+  const [tab, setTab] = useState("inbox");
   const [upcoming, setUpcoming] = useState(null);
   const button = useRef(null);
   const panel = useRef(null);
@@ -156,7 +221,13 @@ export function NotificationBell({ api }) {
   const close = useCallback((focus) => { setOpen(false); if (focus) button.current?.focus(); }, []);
   const refs = useMemo(() => [button, panel], []);
   useDismiss(open, close, refs);
-  useEffect(() => { if (open) { refreshFeed(); setTimeout(() => panel.current?.querySelector("[data-autofocus]")?.focus(), 0); } }, [open]);
+  useEffect(() => { if (open) { refreshFeed(); refreshAsks(); setTimeout(() => panel.current?.querySelector("[data-autofocus]")?.focus(), 0); } }, [open]);
+  useEffect(() => {
+    if (!listen) return undefined;
+    const show = () => { setTab("inbox"); setOpen(true); };
+    window.addEventListener("noyau:open-inbox", show);
+    return () => window.removeEventListener("noyau:open-inbox", show);
+  }, [listen]);
   useEffect(() => {
     if (!open || tab !== "upcoming") return;
     api("/api/reminders").then((value) => setUpcoming(value.reminders || [])).catch(() => setUpcoming([]));
@@ -166,53 +237,47 @@ export function NotificationBell({ api }) {
     try { await api(`/api/reminders/${encodeURIComponent(id)}`, { method: "DELETE" }); window.dispatchEvent(new CustomEvent("noyau:reminders-changed")); }
     catch { api("/api/reminders").then((value) => setUpcoming(value.reminders || [])).catch(() => {}); }
   };
-  const go = (item) => {
-    if (!item.readAt) markRead(api, [item.id]);
-    close(false);
-    openNotificationTarget(item.url);
+  // Clearing an agent clears it whole: its own feed entries would otherwise resurface under "Recent".
+  const clear = (entry) => {
+    if (entry.source !== "agent") return dismiss(api, entry.item.id);
+    dismissInboxItem(entry.item);
+    for (const item of feed.data.items) if (item.target?.kind === "session" && item.target.id === entry.item.sessionId) dismiss(api, item.id);
   };
-  const label = data.unread ? tr("notification.notificationsUnread", data.unread) : tr("common.notifications");
+  // Opening an entry handles it: a feed entry leaves the inbox; an agent's ask leaves once it is answered.
+  const go = (entry) => {
+    close(false);
+    if (entry.source === "agent") { openNotificationTarget(sessionUrl(entry.item.sessionId)); return; }
+    dismiss(api, entry.item.id);
+    openNotificationTarget(entry.item.url);
+  };
+  // Read entries are only ever in "recent": marking these read then dropping the read ones clears just this list.
+  const clearRecent = async () => { await markRead(api, recent.map((entry) => entry.item.id)); await dismiss(api, null); };
+  const count = needs.length;
+  const label = count ? tr("inbox.needYou", count) : tr("inbox.title");
+  const list = (entries) => entries.map((entry) => <InboxRow key={entry.key} entry={entry} onOpen={() => go(entry)} onClear={() => clear(entry)}/>);
   return (
     <div className="nyc-anchor">
-      <button ref={button} type="button" className={`ghost nyc-bell${data.unread ? " nyc-bell-unread" : ""}`} aria-label={label} title={label} aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((value) => !value)}>
-        <AppIcon name="bell" size={17}/>{data.unread > 0 && <b aria-hidden="true">{data.unread > 99 ? "99+" : data.unread}</b>}
+      <button ref={button} type="button" className={`ghost nyc-bell${count ? " nyc-bell-unread" : unreadRecent ? " nyc-bell-dot" : ""}`} aria-label={label} title={label} aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((value) => !value)}>
+        <AppIcon name="bell" size={17}/>{count > 0 ? <b aria-hidden="true">{count > 99 ? "99+" : count}</b> : unreadRecent > 0 && <i aria-hidden="true"/>}
       </button>
       {open && layer(phone, <>
         {phone && <div className="nyc-scrim" aria-hidden="true"/>}
-        <div ref={panel} id={panelId} className={`nyc-panel${phone ? " nyc-sheet" : ""}`} role="dialog" aria-label={tr("common.notifications")}>
+        <div ref={panel} id={panelId} className={`nyc-panel${phone ? " nyc-sheet" : ""}`} role="dialog" aria-label={tr("inbox.title")}>
           {phone && <span className="nyc-grip" aria-hidden="true"/>}
           <header className="nyc-head">
             <div className="nyc-tabs" role="tablist">
-              <button type="button" role="tab" aria-selected={tab === "feed"} data-autofocus={tab === "feed" ? "" : undefined} onClick={() => setTab("feed")}>{tr("common.notifications")}{data.unread > 0 && <span className="nyc-count">{data.unread}</span>}</button>
+              <button type="button" role="tab" aria-selected={tab === "inbox"} data-autofocus={tab === "inbox" ? "" : undefined} onClick={() => setTab("inbox")}>{tr("inbox.title")}{count > 0 && <span className="nyc-count">{count}</span>}</button>
               <button type="button" role="tab" aria-selected={tab === "upcoming"} onClick={() => setTab("upcoming")}>{tr("notification.upcoming")}</button>
             </div>
-            {tab === "feed" && data.unread > 0 && <button type="button" className="nyc-icon" aria-label={tr("common.markAllRead")} title={tr("common.markAllRead")} onClick={() => markRead(api, null)}><AppIcon name="check" size={15}/></button>}
             {phone && <button type="button" className="nyc-icon" aria-label={tr("common.close")} onClick={() => close(true)}><AppIcon name="close" size={15}/></button>}
           </header>
           <PushInvite compact={phone}/>
-          {tab === "feed" ? <><div className="nyc-list" role="list">
-            {!feed.loaded ? <p className="nyc-empty">{tr("common.loading")}</p> : data.items.length === 0 ? <div className="nyc-empty"><AppIcon name="bell" size={22}/><p>{tr("notification.nothingNew")}</p><small>{tr("notification.remindersNotesTasksShowUp")}</small></div>
-              : data.items.map((item) => (
-                <SwipeRow key={item.id} role="listitem" className="nyc-swipe"
-                  trailing={item.readAt
-                    ? { label: tr("common.remove"), icon: "close", tone: "danger", dismiss: true, onAction: () => dismiss(api, item.id) }
-                    : { label: tr("common.markRead"), icon: "check", tone: "accent", onAction: () => markRead(api, [item.id]) }}>
-                <div className={`nyc-item${item.readAt ? "" : " nyc-item-unread"}`}>
-                  <button type="button" className="nyc-item-main" onClick={() => go(item)}>
-                    <span className={`nyc-kind nyc-kind-${item.kind}`}><AppIcon name={toastIcon(item)} size={14}/></span>
-                    <span className="nyc-item-text"><b>{item.title}</b>{item.body && <small>{item.body}</small>}</span>
-                    <time dateTime={new Date(item.at).toISOString()}>{relativeDate(item.at)}</time>
-                  </button>
-                  <div className="nyc-item-actions">
-                    {!item.readAt && <button type="button" className="nyc-icon" aria-label={tr("common.markRead")} title={tr("common.markRead")} onClick={() => markRead(api, [item.id])}><AppIcon name="check" size={14}/></button>}
-                    <button type="button" className="nyc-icon" aria-label={tr("common.remove")} title={tr("common.remove")} onClick={() => dismiss(api, item.id)}><AppIcon name="close" size={14}/></button>
-                  </div>
-                </div>
-                </SwipeRow>
-              ))}
-          </div>
-          {/* Outside the scroll area: reachable without scrolling past every notification. */}
-          {feed.loaded && data.items.some((item) => item.readAt) && <footer className="nyc-foot"><button type="button" className="nyc-link nyc-clear" onClick={() => dismiss(api, null)}>{tr("notification.clearReadNotifications")}</button></footer>}</> : <div className="nyc-list" role="list">
+          {tab === "inbox" ? <div className="nyc-list" role="list">
+            {!feed.loaded ? <p className="nyc-empty">{tr("common.loading")}</p> : !needs.length && !recent.length ? <div className="nyc-empty"><AppIcon name="check" size={22}/><p>{tr("inbox.allClear")}</p><small>{tr("inbox.allClearHint")}</small></div> : <>
+              {needs.length > 0 && <><h3 className="nyc-section">{tr("inbox.needsYou")}</h3>{list(needs)}</>}
+              {recent.length > 0 && <><h3 className="nyc-section">{tr("inbox.recent")}<button type="button" className="nyc-link nyc-clear" onClick={clearRecent}>{tr("inbox.clearRecent")}</button></h3>{list(recent)}</>}
+            </>}
+          </div> : <div className="nyc-list" role="list">
             {upcoming === null ? <p className="nyc-empty">{tr("common.loading")}</p> : upcoming.length === 0 ? <div className="nyc-empty"><AppIcon name="clock" size={22}/><p>{tr("notification.noRemindersScheduled")}</p><small>{tr("notification.addOneNoteBell")}</small></div>
               : upcoming.map((item) => (
                 <div key={item.id} role="listitem" className="nyc-item">

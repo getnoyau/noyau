@@ -6,7 +6,6 @@ import { AppIcon } from "./app-icon.jsx";
 import { quotaTone } from "./quota-tone.js";
 import { quotaResetShort, quotaWindowLabel } from "./mobile/quota-format.js";
 import { LOCALE, currentLanguage, tr } from "./i18n.js";
-import { InboxButton } from "./command-palette.jsx";
 import { SyncStatus } from "./offline/sync-status.jsx";
 import { NotificationBell } from "./notification-center.jsx";
 import { UsageRings } from "./usage-rings.jsx";
@@ -75,7 +74,6 @@ export function MobileDashboard({ onConnectEngine, onView, sessions, projects, g
     <nav className="mobile-home-quick" aria-label={tr("common.shortcuts")}>
       <SyncStatus compact />
       {api && <NotificationBell api={api} />}
-      {api && <InboxButton api={api} />}
       <button type="button" data-tour="search" className="ghost mobile-home-search" aria-label={tr("common.search")} title={tr("common.searchControlNoyauAiCtrl")} onClick={() => window.dispatchEvent(new Event("noyau:palette"))}><AppIcon name="search" size={16}/></button>
       <button type="button" className="ghost mobile-home-team" aria-label={tr("common.team")} title={tr("common.team")} onClick={() => window.dispatchEvent(new CustomEvent("noyau:team-launch"))}><AppIcon name="people" size={16}/></button>
     </nav>

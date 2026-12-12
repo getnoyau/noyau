@@ -262,7 +262,7 @@ export class PluginService {
     await this.store.set(id, { ...current, enabled: false, disabledReason: "crashes", updatedAt: now() });
     this.runtime.stop(id);
     for (const adminId of this.adminIds()) {
-      await this.notify(adminId, { kind: "plugin", title: `Plugin ${this.entry(id)?.manifest.name || id} disabled`, body: "It crashed 5 times in a row. Re-enable it in Administration > Plugins.", tag: `plugin-crash-${id}` }).catch(() => {});
+      await this.notify(adminId, { kind: "plugin", level: "alert", title: `Plugin ${this.entry(id)?.manifest.name || id} disabled`, body: "It crashed 5 times in a row. Re-enable it in Administration > Plugins.", tag: `plugin-crash-${id}` }).catch(() => {});
     }
   }
 

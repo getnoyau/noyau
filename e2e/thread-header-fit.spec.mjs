@@ -39,7 +39,7 @@ function overlaps(page) {
 function layout(page) {
   return page.evaluate(() => {
     const bar = document.querySelector(".terminal-toolbar").getBoundingClientRect();
-    const row = [...document.querySelectorAll(".terminal-toolbar .terminal-actions > *")].map((el) => el.matches(".project-inbox, .context-control") ? el.firstElementChild : el).filter((el) => el && el.getBoundingClientRect().width && !el.matches(".terminal-held-pill, .terminal-link-pill"));
+    const row = [...document.querySelectorAll(".terminal-toolbar .terminal-actions > *")].map((el) => el.matches(".nyc-anchor, .context-control") ? el.firstElementChild : el).filter((el) => el && el.getBoundingClientRect().width && !el.matches(".terminal-held-pill, .terminal-link-pill"));
     const avatar = document.querySelector(".terminal-toolbar > .agent-icon")?.getBoundingClientRect();
     return { heights: [...new Set(row.map((el) => Math.round(el.getBoundingClientRect().height)))], gap: Math.round(bar.right - Math.max(...row.map((el) => el.getBoundingClientRect().right))), count: row.length, avatar: Boolean(avatar?.width) };
   });

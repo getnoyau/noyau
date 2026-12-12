@@ -24,7 +24,6 @@ import { noyauAlert } from "../dialog-host.jsx";
 import { primaryAssigneeId } from "../assignees.jsx";
 import { announceSettingsSaved, SettingsLayout, SettingsSection, openAdminSection, SettingsIcon, usePhone } from "../shell/settings-sections.jsx";
 import { PhoneConnectCard, PhoneProfileCard, PhoneSettingsFooter } from "../mobile/settings-phone-cards.jsx";
-import { isInboxHidden, setInboxHidden } from "../command-palette.jsx";
 import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import AppearanceSettings from "../appearance-settings.jsx";
 import { AlertSoundSettings } from "../alert-sound-settings.jsx";
@@ -461,7 +460,6 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       <SettingsSection id="general" group={tr("settings.general")} title={tr("settings.general")} description={tr("settings.languageConfirmationsInterfaceUpdates")}>
         <article className="setting-select-row"><span className="setting-symbol">文</span><div><strong>{tr("common.language")}</strong><small>{tr("settings.interfaceDeviceReloadsApp")}</small></div><MenuSelect className="setting-select" value={currentLanguage()} onChange={setLanguage} label={tr("common.language")} options={LANGUAGE_OPTIONS}/></article>
         <article className="setting-select-row"><span className="setting-symbol">✓</span><div><strong>{tr("settings.confirmations")}</strong><small>{confirmMode === "off" ? tr("settings.immediateRestartProviderSwitch") : tr("settings.askedBeforeRestartProviderSwitch")}{" "}{tr("settings.deletionsAlwaysConfirmed")}</small></div><MenuSelect className="setting-select" value={confirmMode} onChange={chooseConfirm} label={tr("settings.confirmations")} options={[{ value: "on", label: tr("common.ask") }, { value: "off", label: tr("settings.noConfirmation") }]}/></article>
-        <article className="setting-select-row"><span className="setting-symbol">📥</span><div><strong>{tr("settings.inbox")}</strong><small>{tr("settings.showHideInboxUser")}</small></div><MenuSelect className="setting-select" value={isInboxHidden() ? "off" : "on"} onChange={(value) => { setInboxHidden(value === "off"); refreshApp?.(); }} label={tr("settings.inbox")} options={[{ value: "on", label: tr("common.show") }, { value: "off", label: tr("common.hide") }]}/></article>
         {!phone && aboutRows}
       </SettingsSection>
       <SettingsSection id="aide" group={tr("settings.general")} title={tr("common.helpGettingStarted")} description={tr("settings.guidedTourFeatureCardsSetup")}>

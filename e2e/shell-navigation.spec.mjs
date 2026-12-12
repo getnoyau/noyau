@@ -90,8 +90,6 @@ test("the page header keeps the view name whole: the subtitle gives way below 14
     // Header buttons stay on one line.
     const tall = await page.locator(".ny-topbar-actions > *").evaluateAll((items) => items.filter((el) => el.getBoundingClientRect().height > 40).length);
     expect(tall).toBe(0);
-    const inbox = page.locator(".inbox-button span");
-    if (await inbox.count()) expect(await inbox.evaluate((el) => el.getClientRects().length)).toBe(1);
     await page.setViewportSize({ width: 1440, height: 800 });
     await expect(page.locator(".ny-topbar-title p")).toBeVisible();
   }

@@ -89,7 +89,7 @@ function contentFreePayload(payload = {}) {
 export function heldNotice(payload = {}) {
   const sessionId = typeof payload.sessionId === "string" && payload.sessionId ? payload.sessionId : null;
   const target = sessionId ? { kind: "session", id: sessionId, state: payload.kind || "update", ...(payload.ask ? { ask: payload.ask } : {}) } : null;
-  return { kind: sessionId ? "agent" : "info", title: payload.title || "Noyau", body: payload.body || "", url: typeof payload.url === "string" ? payload.url : "/", target };
+  return { kind: sessionId ? "agent" : "info", title: payload.title || "Noyau", body: payload.body || "", url: typeof payload.url === "string" ? payload.url : "/", target, group: sessionId ? `agent:${sessionId}` : payload.tag || null };
 }
 
 export class NotificationGateway {
