@@ -9,6 +9,10 @@ const efforts = new Map([
 ]);
 
 const normalize = (label) => String(label || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+// A narrow pane (an agent last watched from a phone is 50 columns) wraps Codex's hints and confirmations.
+const flat = (screen) => String(screen || "").replace(/\s+/g, " ");
+// Rows hidden above or below the visible window of a long selector are reached by walking toward them.
+const MAX_SCROLL_STEPS = 60;
 
 export function parseCodexModelMenu(screen) {
   const lines = String(screen || "").split("\n");
@@ -30,7 +34,7 @@ export function parseCodexModelMenu(screen) {
 }
 
 function confirmed(screen, model, effort) {
-  const changed = [...String(screen || "").matchAll(/^\s*[•●]?\s*Model changed to (\S+) (\S+) for this session only\s*$/gm)];
+  const changed = [...flat(screen).matchAll(/Model changed to (\S+) (\S+) for this session only/g)];
   return changed.filter((match) => normalize(match[1]) === normalize(model) && match[2] === effort).length;
 }
 
@@ -47,8 +51,17 @@ export async function applyCodexLiveModel({ tmux, id, model, label = model, effo
     throw new Error("Codex did not open the expected model selector.");
   };
   const select = async (menu, predicate) => {
+    let direction = "Down";
+    for (let step = 0; !menu.rows.some(predicate) && step < MAX_SCROLL_STEPS; step++) {
+      const from = menu.selected.index;
+      await send(direction);
+      menu = await readMenu(menu.kind);
+      if (menu.selected.index !== from) continue;
+      if (direction === "Up") break;
+      direction = "Up";
+    }
     const target = menu.rows.find(predicate);
-    if (!target) throw new Error("The requested option is not visible in the Codex selector.");
+    if (!target) throw new Error("The requested option is not in the Codex selector.");
     const delta = target.index - menu.selected.index;
     if (delta) await send(...Array.from({ length: Math.abs(delta) }, () => delta > 0 ? "Down" : "Up"));
     const next = await readMenu(menu.kind);
@@ -63,7 +76,7 @@ export async function applyCodexLiveModel({ tmux, id, model, label = model, effo
     await tmux.sendKeys(id, [{ literal: "/model" }]);
     await wait(200);
     const command = await read();
-    if (!/^\s*› \/model\s+choose what model and reasoning effort to use\s*$/m.test(command) || !/^\s*› \/model[ \t]*$/m.test(command)) {
+    if (!/› \/model choose what model and reasoning effort to use/.test(flat(command)) || !/^\s*› \/model[ \t]*$/m.test(command)) {
       throw new Error("Codex did not recognize /model as a standalone command. Check the terminal draft.");
     }
     await send("Enter");
