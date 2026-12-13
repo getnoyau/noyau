@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { hashPassword, validatePasswordStrength, verifyPassword, verifyPasswordAsync } from "./security.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { cleanHomeWidgets, HOME_WIDGETS_ON } from "../../packages/shared/home-widgets.js";
 
 const PROFILE_ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -118,6 +120,30 @@ export class ProfileService {
     this.primaryTodoFile = path.resolve(primaryTodoFile);
     this.primaryTodoMountUri = primaryTodoMountUri || null;
     this.primaryName = cleanName(primaryName) || "Admin";
+    this.retiredFile = path.join(this.dataDir, "retired-profiles.json");
+    this.retiring = Promise.resolve();
+  }
+
+  // An id is never given twice: agents, projects, shares and kept files still name the account that had it.
+  async #retire(id) {
+    const write = this.retiring.catch(() => {}).then(async () => {
+      const retired = (await readJsonFile(this.retiredFile, null)) || [];
+      if (!retired.includes(id)) await writeJsonAtomic(this.retiredFile, [...retired, id]);
+    });
+    this.retiring = write;
+    return write;
+  }
+
+  async #freeId(name) {
+    const base = slug(name);
+    await this.retiring.catch(() => {});
+    const retired = new Set((await readJsonFile(this.retiredFile, null)) || []);
+    for (let suffix = 1; ; suffix += 1) {
+      const id = suffix === 1 ? base : `${base.slice(0, 27)}-${suffix}`;
+      // Accounts removed before the list existed left their folder behind.
+      const used = retired.has(id) || await fs.access(path.join(this.dataDir, "profiles", id)).then(() => true, () => false);
+      if (!used && !this.store.get(id)) return id;
+    }
   }
 
   profileTodoFile(id) {
@@ -188,6 +214,7 @@ export class ProfileService {
     if (!current) throw new Error("Profile not found.");
     if (current.primary) throw new Error("The administrator profile cannot be deleted.");
     if (current.role === "admin" && !this.activeAdminIds(id).length) throw new Error("Il faut garder au moins un administrateur actif.");
+    await this.#retire(id);
     await this.store.remove(id);
   }
 
@@ -442,10 +469,9 @@ export class ProfileService {
     const name = cleanName(input.name);
     if (!name) throw Object.assign(new Error("Profile name required."), { statusCode: 400 });
     const email = cleanEmail(input.email);
+    // Nothing is awaited after this: two accounts created at once never share an id or an address.
+    const id = await this.#freeId(name);
     if (email && this.emailTaken(email)) throw Object.assign(new Error("This email address is already in use."), { statusCode: 400 });
-    const base = slug(name);
-    let id = base;
-    for (let suffix = 2; this.store.get(id); suffix += 1) id = `${base.slice(0, 27)}-${suffix}`;
     const now = new Date().toISOString();
     let passwordHash = null;
     let passwordSalt = null;

@@ -2481,12 +2481,15 @@ app.post("/api/presence", (request, response) => {
 });
 
 // Remove account access, tokens, automations, and linked data, but leave the profile directory on disk.
-async function removeProfileEverywhere(id, { actorId, action }) {
-  const removed = profileService.getPublic(id);
-  await profileService.remove(id);
+// Everything that would let a removed account (or its linked services) keep acting, whichever screen removed it.
+async function forgetProfileAccess(id) {
+  credentialBroker?.revoke({ profileId: id });
+  await subscriptionShares.forget(id).catch(swallow("subscription-shares.forget"));
+  if (accessOverrides(authSettingsStore)[id]) await setMemberAccess(authSettingsStore, { mode: null, profileId: id });
   await apiTokens.revokeProfile(id);
   await gateway.keys.revokeProfile(id);
   await gateway.policy.forgetProfile(id);
+  await oidcAuth.removeProfileLinks(id);
   await automations.removeProfile(id);
   await notes.removeProfile(id);
   await onenote.removeProfile(id);
@@ -2494,10 +2497,19 @@ async function removeProfileEverywhere(id, { actorId, action }) {
   await reminders.removeProfile(id);
   await gitAccounts.removeProfile(id);
   await jiraAccounts.removeProfile(id);
+  await linearAccounts.remove(id);
   await googleConnect.removeProfile(id);
+  for (const key of Object.keys(folderSharing.all())) if (key.startsWith(`todo:${id}/`)) await folderSharing.remove(key);
+  await profileAvatars.remove(id);
+}
+
+async function removeProfileEverywhere(id, { actorId, action }) {
+  const removed = profileService.getPublic(id);
+  await profileService.remove(id);
+  await loginSessions.revokeProfile(id);
+  await forgetProfileAccess(id);
   await invitations.revoke(id);
   await profileActivity.forget(id);
-  await profileAvatars.remove(id);
   await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name } });
 }
 
@@ -2947,18 +2959,7 @@ app.use("/api/admin", adminRoutes({
   },
   onCreated: (profile) => ensureProfileRuntime(profile.id),
   onDisabled: (id) => { credentialBroker?.revoke({ profileId: id }); return gateway.keys.revokeProfile(id); },
-  onRemoved: async (id) => {
-    credentialBroker?.revoke({ profileId: id });
-    await subscriptionShares.forget(id).catch(swallow("subscription-shares.forget"));
-    if (accessOverrides(authSettingsStore)[id]) await setMemberAccess(authSettingsStore, { mode: null, profileId: id });
-    await apiTokens.revokeProfile(id);
-    await gateway.keys.revokeProfile(id);
-    await gateway.policy.forgetProfile(id);
-    await automations.removeProfile(id);
-    await notes.removeProfile(id);
-    await oidcAuth.removeProfileLinks(id);
-    for (const key of Object.keys(folderSharing.all())) if (key.startsWith(`todo:${id}/`)) await folderSharing.remove(key);
-  },
+  onRemoved: forgetProfileAccess,
 }));
 
 app.use(shareRoutes({ profileService, projects, ownedProjects, projectFilesService, folderSharing, todosView, notes, adminAllShares, adminRevokeShare }));
