@@ -351,7 +351,13 @@ export function useTerminalSocket({
       const ws = openTerminalSocket(socketUrl);
       socket = ws;
       socketRef.current = ws;
-      const connectTimer = setTimeout(() => { if (ws.readyState === WebSocket.CONNECTING) ws.close(); }, CONNECT_TIMEOUT_MS);
+      // The iOS pinned socket and the relay socket fire no "close" on close(): drop and retry here, not in the close handler.
+      const connectTimer = setTimeout(() => {
+        if (socketRef.current !== ws || ws.readyState !== WebSocket.CONNECTING) return;
+        socketRef.current = null;
+        try { ws.close(); } catch {}
+        scheduleReconnect(1000);
+      }, CONNECT_TIMEOUT_MS);
       ws.addEventListener("open", () => {
         clearTimeout(connectTimer);
         if (socketRef.current !== ws) return;
