@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseClaudeLimitResets, parseClaudeUsage, parseFreshClaudeUsage, parseAntigravityDb, parseAntigravityTranscript, refreshExpiredQuota } from "./usage.js";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { UsageService, parseClaudeLimitResets, parseClaudeUsage, parseFreshClaudeUsage, parseAntigravityDb, parseAntigravityTranscript, refreshExpiredQuota } from "./usage.js";
 
 const line = (usage) => JSON.stringify({ type: "assistant", message: { model: "claude-opus-5", usage } });
 
@@ -70,4 +73,25 @@ test("a window paused by a used-up limit stops being paused once that limit rene
   const renewed = refreshExpiredQuota(quota, renewsAt);
   assert.deepEqual(renewed.unavailableWindows, []);
   assert.equal(renewed.windows[0].remainingPercent, 100);
+});
+
+test("an unchanged transcript is measured once, a longer one or another window again", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-usage-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const transcriptPath = path.join(directory, "agent.jsonl");
+  await fs.writeFile(transcriptPath, `${line({ input_tokens: 1000 })}\n`);
+  const service = new UsageService({ claudeRoot: directory });
+  let reads = 0;
+  const readTail = service.readClaudeUsageTail.bind(service);
+  service.readClaudeUsageTail = (...args) => { reads += 1; return readTail(...args); };
+  const used = async (extra = {}) => (await service.get({ assistant: "claude", transcriptPath, ...extra })).usedTokens;
+
+  assert.equal(await used(), 1000);
+  assert.equal(await used(), 1000);
+  assert.equal(reads, 1);
+  await fs.appendFile(transcriptPath, `${line({ input_tokens: 2000 })}\n`);
+  assert.equal(await used(), 2000);
+  assert.equal(reads, 2);
+  assert.equal((await service.get({ assistant: "claude", transcriptPath, claudeContextWindow: 4000 })).contextPercent, 50);
+  assert.equal(reads, 3);
 });

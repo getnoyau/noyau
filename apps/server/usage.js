@@ -7,6 +7,7 @@ import platform from "./platform/index.js";
 import { readLastBytes } from "./platform/file-range.js";
 
 const TAIL_BYTES = 512 * 1024;
+const MAX_MEASURES = 500;
 
 // End of a transcript as is (usage only needs the latest entries; a cut first line fails to parse and is skipped).
 async function readTail(file, bytes = TAIL_BYTES) {
@@ -263,6 +264,21 @@ export class UsageService {
     this.antigravityRoot = antigravityRoot;
     this.providerState = providerState;
     this.codexFiles = new Map();
+    this.measures = new Map();
+  }
+
+  // Usage read from the end of a transcript, reused while the file is unchanged: the session list asks every agent's
+  // usage every few seconds although most transcripts have not moved for hours. `variant`: anything else the result depends on.
+  async measured(file, variant, read) {
+    const { ino, size, mtimeMs } = await fs.stat(file);
+    const key = `${ino}:${size}:${mtimeMs}:${variant}`;
+    const known = this.measures.get(file);
+    if (known?.key === key) return known.value;
+    const value = await read();
+    this.measures.delete(file);
+    this.measures.set(file, { key, value });
+    if (this.measures.size > MAX_MEASURES) this.measures.delete(this.measures.keys().next().value);
+    return value;
   }
 
   async processTree(pid, seen = new Set()) {
@@ -430,7 +446,7 @@ export class UsageService {
         if (threadId) {
           const file = await this.codexFile(threadId);
           if (file) {
-            const parsed = parseCodexUsage(await readTail(file));
+            const parsed = await this.measured(file, "", async () => parseCodexUsage(await readTail(file)));
             if (parsed) return parsed;
           }
         }
@@ -438,9 +454,11 @@ export class UsageService {
       if (["claude", "claude-design"].includes(session.assistant)) {
         const transcriptPath = session.transcriptPath || await this.discoverClaudeTranscript(session.cwd, session.agentSessionId, session.claudeAccountId);
         if (transcriptPath) {
-          const text = await this.readClaudeUsageTail(transcriptPath);
           const contextWindow = session.claudeContextWindow || null;
-          const parsed = parseClaudeUsage(text, contextWindow) || parseFreshClaudeUsage(text, contextWindow);
+          const parsed = await this.measured(transcriptPath, String(contextWindow), async () => {
+            const text = await this.readClaudeUsageTail(transcriptPath);
+            return parseClaudeUsage(text, contextWindow) || parseFreshClaudeUsage(text, contextWindow);
+          });
           if (parsed) return parsed;
         }
       }
