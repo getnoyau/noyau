@@ -36,6 +36,20 @@ test("AgentCommunicationService passes on the requested Claude model", async () 
   assert.equal(created.model, "claude-opus-5-5");
 });
 
+test("an agent cannot create an agent on a model the engine does not have", async () => {
+  const created = [];
+  const tmux = { async create(options) { created.push(options); return { id: `noyau-codex-${created.length}`, name: options.name, assistant: options.assistant, cwd: options.cwd, yolo: false }; } };
+  const models = [{ id: "gpt-6.3-astra", label: "GPT-6.3-Astra", efforts: ["low", "high"] }, { id: "gpt-6-luna", label: "GPT-6-Luna", efforts: ["low"] }];
+  const service = new AgentCommunicationService({ tmux, modelCatalog: async () => ({ models }) });
+  await assert.rejects(
+    service.create({ name: "Guess", assistant: "codex", engineStrict: true, model: "gpt-5-turbo", cwd: process.cwd() }),
+    (error) => error.statusCode === 400 && /Unknown codex model "gpt-5-turbo"\. Available: gpt-6\.3-astra, gpt-6-luna\. List them with: node scripts\/noyau-agent\.mjs models codex/.test(error.message),
+  );
+  assert.equal(created.length, 0);
+  await service.create({ name: "Label", assistant: "codex", engineStrict: true, model: "GPT-6.3-Astra", cwd: process.cwd() });
+  assert.equal(created.at(-1).model, "gpt-6.3-astra", "a model's label resolves to its id");
+});
+
 test("AgentCommunicationService list enriches and filters active agents", async () => {
   const tmux = {
     async list() {

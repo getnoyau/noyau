@@ -4,7 +4,7 @@ import { engineOf, modelAllowed } from "../agent-restrictions.js";
 import { applyAntigravityLiveModel } from "../antigravity-live-model.js";
 import { applyClaudeLiveModel } from "../claude-live-model.js";
 import { applyCodexLiveModel } from "../codex-live-model.js";
-import { composeModel, currentSelection, defaultModelEntry, transcriptModel } from "../engine-catalog.js";
+import { composeModel, currentSelection, defaultModelEntry, transcriptModel, unknownModelMessage } from "../engine-catalog.js";
 import { validSessionId } from "../tmux.js";
 
 export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, liveModelBlocker, primaryProfileId, relaunchAgent, relaunchBlocker, sessionVisible, sessionWritable, store, tmux }) {
@@ -64,7 +64,7 @@ export function sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, l
       if (current.autonomy?.enabled) return response.status(409).json({ error: "The autonomy level determines this agent's model." });
       const { models, defaults } = await engineChoices(current, engine);
       const wanted = request.body?.model ? models.find((model) => model.id === String(request.body.model)) : null;
-      if (request.body?.model && !wanted) return response.status(400).json({ error: "Unknown model for this engine." });
+      if (request.body?.model && !wanted) return response.status(400).json({ error: unknownModelMessage(engine, models, String(request.body.model).slice(0, 100)) });
       const level = request.body?.effort ? String(request.body.effort) : null;
       const base = wanted || defaultModelEntry(models, defaults);
       if (level && base && !base.efforts.includes(level)) return response.status(400).json({ error: "This effort level is unavailable for this model." });

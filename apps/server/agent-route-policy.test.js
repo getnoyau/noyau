@@ -20,6 +20,7 @@ const SCRIPT_ROUTES = {
   "agent assign": [["POST", "/api/agent-tools/agents/codex-1/assign-project"]],
   "agent stop": [["POST", "/api/agent-tools/agents/codex-1/stop"]],
   "agent engine": [["POST", "/api/sessions/codex-1/migrate"]],
+  "agent model": [["GET", "/api/agent-tools/models"], ["POST", "/api/sessions/codex-1/engine-options"]],
   "agent alias/rename": [["POST", "/api/agent-tools/agents/codex-1/aliases"], ["POST", "/api/agent-tools/agents/codex-1/name"]],
   "agent memory": [
     ["GET", "/api/agent-tools/agents/codex-1/memory"], ["PUT", "/api/agent-tools/agents/codex-1/memory"],

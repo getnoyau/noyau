@@ -103,6 +103,29 @@ export async function transcriptModel(file) {
   }
 }
 
+// Claude Code also takes its family aliases (opus, sonnet[1m]...) and picks that family's current model.
+const CLAUDE_ALIAS = /^(?:default|opusplan|fable|opus|sonnet|haiku)(?:\[1m\])?$/i;
+const normalizeName = (value) => String(value || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// What an agent asked for, matched to the engine's real list: id, id + effort (Antigravity), label or Claude alias.
+// Returns the id to launch with, or null when the model does not exist for this engine.
+export function matchModel(engine, models, requested) {
+  const wanted = String(requested || "").trim();
+  if (!wanted) return null;
+  if (engine === "claude" && CLAUDE_ALIAS.test(wanted)) return wanted.toLowerCase();
+  const base = wanted.replace(/\[1m\]$/i, "");
+  const exact = models.find((model) => model.id === base || normalizeName(model.label) === normalizeName(base));
+  if (exact) return base === wanted ? exact.id : `${exact.id}[1m]`;
+  const suffixed = base.match(EFFORT_SUFFIX);
+  const composed = suffixed && models.find((model) => model.composed && model.id === suffixed[1] && model.efforts.includes(suffixed[2]));
+  return composed ? base : null;
+}
+
+export function unknownModelMessage(engine, models, requested) {
+  const ids = models.map((model) => model.id);
+  return `Unknown ${engine} model "${requested}". Available: ${ids.join(", ")}. List them with: node scripts/noyau-agent.mjs models ${engine}`;
+}
+
 export function composeModel(entry, effort) {
   return entry?.composed && effort ? `${entry.id}-${effort}` : entry?.id || null;
 }

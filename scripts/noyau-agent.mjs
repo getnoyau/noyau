@@ -219,6 +219,30 @@ try {
       method: "POST",
     });
     print(res);
+  } else if (command === "models") {
+    const engine = args[1];
+    const query = engine ? `?engine=${encodeURIComponent(engine)}` : "";
+    const { engines = [] } = await api(`/api/agent-tools/models${query}`);
+    for (const item of engines) {
+      process.stdout.write(`${item.engine}${item.default ? ` (default: ${item.default})` : ""}\n`);
+      if (!item.models.length) process.stdout.write("  (not installed or list unavailable)\n");
+      for (const model of item.models) process.stdout.write(`  ${model.id}  ${model.label}${model.efforts?.length ? `  efforts: ${model.efforts.join(", ")}${model.effortInId ? " (append -<effort> to the id)" : ""}` : ""}\n`);
+    }
+  } else if (command === "model") {
+    const [target, model] = args.slice(1);
+    const usage = "Usage: node scripts/noyau-agent.mjs model 'Agent name or ID' <model id from 'models'> [--effort <level>]";
+    if (!target || !model || model.startsWith("--")) throw new Error(usage);
+    const index = args.indexOf("--effort");
+    const effort = index > 0 ? args[index + 1] : undefined;
+    const { agents = [] } = await api("/api/agent-tools/agents");
+    const wanted = String(target).toLowerCase();
+    const agent = agents.find((item) => [item.id, item.sessionId, ...(item.aliases || [])].includes(target))
+      || agents.find((item) => String(item.name || "").toLowerCase() === wanted);
+    if (!agent) throw new Error(`No agent named or with ID "${target}".`);
+    print(await api(`/api/sessions/${encodeURIComponent(agent.sessionId || agent.id)}/engine-options`, {
+      method: "POST",
+      body: JSON.stringify({ model, ...(effort ? { effort } : {}) }),
+    }));
   } else if (command === "engine" || command === "switch") {
     const [target, engine] = args.slice(1);
     const usage = "Usage: node scripts/noyau-agent.mjs engine 'Agent name or ID' claude|codex|antigravity [--model <id>] [--effort <level>] [--account <claudeAccountId>]";
@@ -229,10 +253,19 @@ try {
     const agent = agents.find((item) => [item.id, item.sessionId, ...(item.aliases || [])].includes(target))
       || agents.find((item) => String(item.name || "").toLowerCase() === wanted);
     if (!agent) throw new Error(`No agent named or with ID "${target}".`);
-    print(await api(`/api/sessions/${encodeURIComponent(agent.sessionId || agent.id)}/migrate`, {
-      method: "POST",
-      body: JSON.stringify({ target: engine, model: option("model"), effort: option("effort"), claudeAccountId: option("account") }),
-    }));
+    // Same engine: only the model changes, in place (a switch to the engine it already runs is refused).
+    if (agent.assistant === engine) {
+      if (!option("model")) throw new Error(`${agent.name} already runs on ${engine}. To change its model: node scripts/noyau-agent.mjs model '${agent.name}' <id from 'models ${engine}'>`);
+      print(await api(`/api/sessions/${encodeURIComponent(agent.sessionId || agent.id)}/engine-options`, {
+        method: "POST",
+        body: JSON.stringify({ model: option("model"), ...(option("effort") ? { effort: option("effort") } : {}) }),
+      }));
+    } else {
+      print(await api(`/api/sessions/${encodeURIComponent(agent.sessionId || agent.id)}/migrate`, {
+        method: "POST",
+        body: JSON.stringify({ target: engine, model: option("model"), effort: option("effort"), claudeAccountId: option("account") }),
+      }));
+    }
   } else if (command === "alias") {
     const [target, alias] = args.slice(1);
     if (!target || !alias) throw new Error("Usage: node scripts/noyau-agent.mjs alias 'Stable ID or name' 'Verified former ID'");
@@ -410,7 +443,7 @@ try {
     if (!response.ok) throw new Error(payload.error || `Error ${response.status}`);
     print(payload);
   } else {
-    print(`Usage: node scripts/noyau-agent.mjs [create | assign | stop | list | read | send | find | rename | alias | memory | files | putfile]
+    print(`Usage: node scripts/noyau-agent.mjs [create | assign | stop | list | read | send | find | rename | alias | engine | models | model | memory | files | putfile]
 - create [--name <name>] [--prompt <text>] [--project <id|name>] [--assistant codex|claude|antigravity [--engine-strict]] [--model <id>] [--cwd <dir>] [--yolo|--no-yolo]
   Create a Noyau agent for a project with an initial prompt (inherits the yolo/dangerous permission by default).
   Without --assistant, Noyau picks the first engine/account with quota (codex > claude > antigravity). With --assistant,
@@ -419,6 +452,9 @@ try {
 - stop <agent>              : Stop and remove a Noyau agent.
 - engine <agent> <claude|codex|antigravity> [--model <id>] [--effort <level>] [--account <id>]
                             : Move the agent to another engine; it keeps its ID, memory and conversation.
+- models [claude|codex|antigravity] : The real model ids per engine. Run it before any --model or model:
+                            never guess or invent a model id; an unknown id is refused.
+- model <agent> <model id> [--effort <level>] : Change the model of an agent on its current engine.
 - list                      : List agents (stable ID, session ID, current engine, former IDs, project, and status).
 - rename <agent> <new name> : Rename the agent without changing its stable ID, aliases, or memory.
 - alias <agent> <formerId>   : Attach a verified former ID (owner only; duplicates are rejected).

@@ -26,6 +26,9 @@ export const AGENT_ROUTES = [
   rule("POST", "/api/agent-tools/team"),
   // noyau-agent.mjs engine: the founder lets agents move an agent to another engine (routes/session-migrate.js checks access).
   rule("POST", `/api/sessions/${ID}/migrate`),
+  // noyau-agent.mjs models / model: read the real model list, change an agent's model on its current engine.
+  rule("GET", "/api/agent-tools/models"),
+  rule("POST", `/api/sessions/${ID}/engine-options`),
   rule("POST", "/api/agent-tools/chrome"),
   rule("POST", "/api/agent-tools/claude-design"),
   // Vault: names and injection only, never a value.

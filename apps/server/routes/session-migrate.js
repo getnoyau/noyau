@@ -3,6 +3,7 @@ import { createRouter } from "./router.js";
 import { assertEngineAllowed } from "../agent-restrictions.js";
 import { agentNotificationTitle } from "../prompt-watcher.js";
 import { QUOTA_REPLY, assistantLabel } from "../sessions/assistants.js";
+import { matchModel, unknownModelMessage } from "../engine-catalog.js";
 
 const CONVERSATIONAL_ASSISTANTS = ["codex", "claude", "antigravity"];
 const SWITCH_MODES = ["auto", "agent", "transcript"];
@@ -12,7 +13,7 @@ const MIGRATION_FALLBACK_MS = 90 * 1000;
 const QUOTA_EXHAUSTED_PERCENT = 5;
 const HANDOVER_REQUEST = "Reply only with a concise, self-contained summary: goal, decisions, changed files, current state, tests, useful commands, blockers, and next steps. Take no other action.";
 
-export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, canUseSubscription = (profileId) => profileId === primaryProfileId, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, notify, sessionHandover, store, subscriptions, tmux }) {
+export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritable, claudeAccounts, canUseSubscription = (profileId) => profileId === primaryProfileId, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, notify, sessionHandover, store, subscriptions, tmux }) {
   const router = createRouter();
 
   async function switchFromTranscript({ session, metadata, target, claudeAccountId, model, effort }) {
@@ -43,7 +44,15 @@ export function sessionMigrateRoutes({ assertSessionWritable, claudeAccounts, ca
         await claudeAccounts.prepare(accountId);
       }
       const targetAccount = target === "claude" ? accountId : undefined;
-      const targetModel = request.body?.model ? String(request.body.model).trim().slice(0, 120) : null;
+      let targetModel = request.body?.model ? String(request.body.model).trim().slice(0, 120) : null;
+      if (targetModel && engineCatalog) {
+        const { models = [] } = await engineCatalog.options(target).catch(() => ({}));
+        if (models.length) {
+          const known = matchModel(target, models, targetModel);
+          if (!known) return response.status(400).json({ error: unknownModelMessage(target, models, targetModel) });
+          targetModel = known;
+        }
+      }
       const targetEffort = request.body?.effort ? String(request.body.effort).trim().slice(0, 32) : null;
       const mode = SWITCH_MODES.includes(request.body?.mode) ? request.body.mode : "auto";
       await store.set(session.id, { ...store.get(session.id), contextTransition: { kind: "switch", from: session.assistant, to: target, startedAt: new Date().toISOString() } });

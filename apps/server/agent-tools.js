@@ -8,6 +8,7 @@ import path from "node:path";
 import { projectExecFile } from "./project-exec.js";
 import { agentIdentity } from "./agent-identity.js";
 import { assertEngineAllowed, engineAllowed, resolveModel, RESTRICTABLE_ENGINES } from "./agent-restrictions.js";
+import { matchModel, unknownModelMessage } from "./engine-catalog.js";
 import { chooseEngine } from "./engine-quota-choice.js";
 import { GENERIC_ENGINES } from "./engine-registry.js";
 import { missionActive } from "./autonomy.js";
@@ -52,8 +53,10 @@ const notOwner = () => Object.assign(new Error("Only the agent owner can modify 
 
 export class AgentCommunicationService {
   // access: server sharing rules (read, write, ownership, folders). The server always provides it.
-  constructor({ tmux, store, projects = null, handover = null, agentStatus = null, workspaceRoot = process.cwd(), projectFiles = null, memory = null, projectSetup = null, access = null, engineQuota = null } = {}) {
+  constructor({ tmux, store, projects = null, handover = null, agentStatus = null, workspaceRoot = process.cwd(), projectFiles = null, memory = null, projectSetup = null, access = null, engineQuota = null, modelCatalog = null } = {}) {
     this.tmux = tmux;
+    // modelCatalog(engine) -> { models }: the engine's real model list, so an agent cannot launch an invented model.
+    this.modelCatalog = modelCatalog;
     // { probe(engine, { profileId }), allowed(engine) }: picks an engine with quota for new agents.
     this.engineQuota = engineQuota;
     this.access = access;
@@ -446,9 +449,19 @@ export class AgentCommunicationService {
     if (choosing) await applyChoice();
     assertEngineAllowed(inherited, targetAssistant);
     if (profileId && this.access?.assertLimits) this.access.assertLimits(profileId, targetAssistant);
-    const requestedModel = model == null || model === "" ? null : String(model).trim();
-    if (requestedModel && !/^[a-zA-Z0-9._:/-]{1,100}$/.test(requestedModel)) {
-      throw new Error("Invalid model: identifier expected (e.g. claude-3-5-sonnet-20241022, o3-mini, gpt-4o, gemini-2.5-pro).");
+    let requestedModel = model == null || model === "" ? null : String(model).trim();
+    if (requestedModel && !/^[a-zA-Z0-9._:/\[\]-]{1,100}$/.test(requestedModel)) {
+      throw new Error(`Invalid model "${requestedModel.slice(0, 100)}". List the real ones with: node scripts/noyau-agent.mjs models ${targetAssistant}`);
+    }
+    if (requestedModel && this.modelCatalog) {
+      const { models = [] } = await this.modelCatalog(targetAssistant).catch(() => ({}));
+      // An unreadable catalog does not block creation: the CLI then reports an unknown model itself.
+      if (models.length) {
+        const known = matchModel(targetAssistant, models, requestedModel);
+        if (!known) throw Object.assign(new Error(unknownModelMessage(targetAssistant, models, requestedModel)), { statusCode: 400 });
+        requestedModel = known;
+        if (model) model = known;
+      }
     }
     const targetModel = resolveModel(inherited, targetAssistant, requestedModel, { strict: true });
 

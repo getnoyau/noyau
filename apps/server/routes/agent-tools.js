@@ -129,6 +129,20 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
   // « Basculer en agent Noyau » : a Claude subagent becomes an agent of its own (human route, agent tokens are refused).
   registerSubagentPromoteRoutes(router, { store, subagentReader, agentCommunication, sessionVisible, sessionWritable, sessionOwned, projectWritable, permissionModeOf, claudeConfigForAccount: (id) => claudeAccounts.configFor(id) });
 
+  // noyau-agent.mjs models: the real model ids per engine, so agents never invent one for create, engine or model.
+  router.get("/api/agent-tools/models", async (request, response, next) => {
+    try {
+      const wanted = request.query.engine ? [String(request.query.engine)] : ["claude", "codex", "antigravity"];
+      const engines = await Promise.all(wanted.map(async (engine) => {
+        const { models = [], defaults = {} } = await agentCommunication.modelCatalog?.(engine).catch(() => ({})) || {};
+        return { engine, default: defaults.label || null, models: models.map((model) => ({ id: model.id, label: model.label, efforts: model.efforts, ...(model.composed ? { effortInId: true } : {}) })) };
+      }));
+      response.json({ engines });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post("/api/agent-tools/agents/create", async (request, response, next) => {
     try {
       const callerSessionId = agentToolCaller(request);
