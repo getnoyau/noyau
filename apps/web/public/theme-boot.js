@@ -27,11 +27,10 @@ try {
   if (known.indexOf(lang) < 0) lang = (navigator.languages || [navigator.language]).map(function (tag) { return String(tag || "").toLowerCase().split("-")[0]; }).filter(function (id) { return known.indexOf(id) >= 0; })[0] || "en";
   // The pre-boot step (index.html) shows in this language, through CSS.
   root.dataset.bootLang = lang;
-  // English is always loaded too: it backs up any key missing from the chosen table.
-  [lang, "en"].filter(function (id, index, list) { return tables[id] && list.indexOf(id) === index; }).forEach(function (id) {
+  if (tables[lang]) {
     var link = document.createElement("link");
     link.rel = "modulepreload";
-    link.href = tables[id];
+    link.href = tables[lang];
     document.head.appendChild(link);
-  });
+  }
 } catch { /* no preload: i18n.js loads the table itself */ }

@@ -5,6 +5,7 @@ import { noyauAlert } from "../dialog-host.jsx";
 import { tr } from "../i18n.js";
 import { api } from "./api.js";
 import { voiceCapture } from "./voice-capture.js";
+import { useVoiceFeed } from "./voice-feed.js";
 
 // A voice action is told in one line: it must be recognizable at a glance.
 export function describeVoiceAction(action) {
@@ -37,7 +38,8 @@ function VoiceMeter({ live }) {
   );
 }
 
-export function VoiceOverlay({ voice, feed, sessions, onVoice, onOpenAgent }) {
+export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
+  const feed = useVoiceFeed();
   const [folded, setFolded] = useState(false);
   const [busy, setBusy] = useState("");
   const [link, setLink] = useState("live");

@@ -30,6 +30,22 @@ function languageTablePreload() {
   };
 }
 
+// Keys not translated yet take their English text here: the app then starts with a single language table.
+const LOCALES = path.join(repo, "apps/web/src/locales");
+export function completeLanguageTables() {
+  return {
+    name: "noyau-complete-language-tables",
+    enforce: "pre",
+    transform(code, id) {
+      const file = id.split("?")[0];
+      if (path.dirname(file) !== LOCALES || path.basename(file) === "en.json" || !file.endsWith(".json")) return null;
+      const english = path.join(LOCALES, "en.json");
+      this.addWatchFile(english);
+      return { code: JSON.stringify({ ...JSON.parse(readFileSync(english, "utf8")), ...JSON.parse(code) }), map: null };
+    },
+  };
+}
+
 // Test pages live in e2e/ at the repository root, outside the web app: served from there in dev.
 function e2ePages() {
   return {
@@ -63,7 +79,7 @@ function e2ePages() {
 
 export default defineConfig({
   root: path.join(repo, "apps/web"),
-  plugins: [react(), languageTablePreload(), uiManifestPlugin({ version }), e2ePages()],
+  plugins: [react(), languageTablePreload(), completeLanguageTables(), uiManifestPlugin({ version }), e2ePages()],
   // NOYAU_BASE=/noyau/ for the GitHub Pages demo (npm run build:demo); "/" everywhere else.
   base: process.env.NOYAU_BASE || "/",
   define: { __NOYAU_VERSION__: JSON.stringify(version) },

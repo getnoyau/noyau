@@ -5,6 +5,7 @@ import { setSoundMuted, soundMuted, sounds } from "../../agent-sounds.js";
 import { tr } from "../../i18n.js";
 import { api } from "../api.js";
 import { voiceEventsOverSocket, voiceCapture } from "../voice-capture.js";
+import { updateVoiceFeed } from "../voice-feed.js";
 import { describeVoiceAction } from "../voice-overlay.jsx";
 
 const MAX_VOICE_EVENTS = 5;
@@ -13,7 +14,6 @@ const REFRESH_AFTER_SEND_MS = 1200;
 // Voice control and sound mute: the mic drives the app through a stream of events.
 export function useVoice({ auth, activeIdRef, setActiveId, setView, refresh, registerAgentInteraction }) {
   const [voice, setVoice] = useState({ enabled: false, listening: false, installed: false });
-  const [voiceFeed, setVoiceFeed] = useState({ partial: "", events: [] });
   const voiceRef = useRef(voice);
   voiceRef.current = voice;
   const [muted, setMuted] = useState(soundMuted);
@@ -24,10 +24,10 @@ export function useVoice({ auth, activeIdRef, setActiveId, setView, refresh, reg
     const handle = (payload) => {
       if (!payload || typeof payload !== "object") return;
       if (payload.type === "hello" || payload.type === "state") { setVoice((current) => ({ ...current, ...payload.state })); return; }
-      if (payload.type === "partial") { setVoiceFeed((current) => ({ ...current, partial: payload.partial?.text || "" })); return; }
+      if (payload.type === "partial") { updateVoiceFeed((current) => ({ ...current, partial: payload.partial?.text || "" })); return; }
       if (payload.type !== "action") return;
       const action = payload.action;
-      setVoiceFeed((current) => ({ partial: "", events: [{ key: `${Date.now()}-${current.events.length}`, label: describeVoiceAction(action), sent: Boolean(action.send) }, ...current.events].slice(0, MAX_VOICE_EVENTS) }));
+      updateVoiceFeed((current) => ({ partial: "", events: [{ key: `${Date.now()}-${current.events.length}`, label: describeVoiceAction(action), sent: Boolean(action.send) }, ...current.events].slice(0, MAX_VOICE_EVENTS) }));
       // No beep per dictated sentence: on iOS a second audio context during capture can stall the mic.
       if (action.action !== "dictate") sounds.voiceHeard();
       if (action.action === "open-agent") { setActiveId(action.id); setView("dashboard"); }
@@ -103,5 +103,5 @@ export function useVoice({ auth, activeIdRef, setActiveId, setView, refresh, reg
     if (!next) sounds.agentDone();
   }
 
-  return { voice, setVoice, voiceFeed, muted, toggleVoice, toggleMuted };
+  return { voice, setVoice, muted, toggleVoice, toggleMuted };
 }

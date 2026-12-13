@@ -10,7 +10,7 @@ const browser = await chromium.launch({ headless: true });
 const samples = [];
 try {
   for (let i = 0; i < count; i++) {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, ignoreHTTPSErrors: true, locale: process.env.PERF_LOCALE || 'en-US', serviceWorkers: 'block' });
     try {
       const page = await context.newPage();
       const cdp = await context.newCDPSession(page);

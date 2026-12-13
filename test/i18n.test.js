@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { LANGUAGES, detectLanguage, isSingular, tr } from "../apps/web/src/i18n.js";
 
@@ -35,6 +36,18 @@ test("tr: French table under Node, English text from the server, then the key it
   assert.equal(tr("Not a known key"), "Not a known key");
   assert.equal(tr("Missing {0}", "x"), "Missing x");
   assert.equal(tr("Hello {name}, {0}", { name: "Ada" }), "Hello Ada, {0}");
+});
+
+test("the build writes the English text of missing keys into each table, and leaves English alone", async () => {
+  const { completeLanguageTables } = await import("../vite.config.js");
+  const plugin = completeLanguageTables();
+  const locale = (name) => fileURLToPath(new URL(`../apps/web/src/locales/${name}.json`, import.meta.url));
+  const transform = (name, code) => plugin.transform.call({ addWatchFile() {} }, code, locale(name));
+  const en = await table("en");
+  const complete = JSON.parse(transform("fr", JSON.stringify({ "app.startingBoot": "Démarrage" })).code);
+  assert.equal(complete["app.startingBoot"], "Démarrage");
+  assert.equal(complete["api.agentNotFound"], en["api.agentNotFound"]);
+  assert.equal(transform("en", "{}"), null);
 });
 
 test("four languages under their native names", () => {

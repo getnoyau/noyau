@@ -27,7 +27,7 @@ import { disableBiometric } from "../native-biometric.js";
 import { loginNavigation } from "../login-navigation.js";
 import { OfflineHome, OfflineBar } from "../offline/offline-home.jsx";
 import { groceriesStorageKey, latestSync, pendingChanges, todosSummary } from "../offline/offline-data.js";
-import { tr } from "../i18n.js";
+import { englishReady, tr } from "../i18n.js";
 import { useModules, setModules as setFeatureModules, setAllowedWidgets, useAllowedWidgets } from "../app-modules.js";
 import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.js";
 import { ShareHost } from "../share-host.jsx";
@@ -83,6 +83,9 @@ function readInitialSetupCompleted() {
 
 export function App() {
   const [vpnError, setVpnError] = useState("");
+  // Server messages in English find their translation once the English table is there.
+  const [, setEnglishLoaded] = useState(false);
+  useEffect(() => { void englishReady.then(() => setEnglishLoaded(true)); }, []);
   const [auth, setAuth] = useState(readInitialAuth);
   const [profileId, setProfileId] = useState(() => activeProfileId());
   const [offlineMode, setOfflineMode] = useState(false);
@@ -144,7 +147,7 @@ export function App() {
   const todoUnread = useTodoUnread({ auth, profileId });
   const playbookLeft = usePlaybookAttention({ auth, profileId });
   const { power, isPowerBusy, togglePower } = useSystemPower();
-  const { voice, setVoice, voiceFeed, muted, toggleVoice, toggleMuted } = useVoice({
+  const { voice, setVoice, muted, toggleVoice, toggleMuted } = useVoice({
     auth, activeIdRef, setActiveId, setView, refresh, registerAgentInteraction,
   });
   const { permission, nativePush, notificationInfo, enableNotifications } = useNotifications({ auth, profileId });
@@ -555,7 +558,7 @@ export function App() {
       <HoverTipHost />
       {!offlineMode && <GuideHost api={api} setupCompleted={setupCompleted} view={view} projects={projects} sessions={orderedSessions} prepare={guidePrepare} onAction={guideAction} />}
       {!offlineMode && <ThreadsHost api={api} sessions={orderedSessions} projects={projects} interactions={lastInteractedMap} onPatch={(id, changes) => setSessions((items) => items.map((item) => item.id === id ? { ...item, ...changes } : item))} onRefresh={refresh} onArchive={archiveAgent} onDelete={deleteAgent} onNewScratch={() => { setNewAgentProject(null); setModal("scratch"); }} />}
-      <VoiceOverlay voice={voice} feed={voiceFeed} sessions={orderedSessions} onVoice={toggleVoice} onOpenAgent={(id) => { openAgentSession(id); setMenu(false); }} />
+      <VoiceOverlay voice={voice} sessions={orderedSessions} onVoice={toggleVoice} onOpenAgent={(id) => { openAgentSession(id); setMenu(false); }} />
       {newTask && <NewTaskDialog api={api} projects={projects} initialProjectId={newTask.projectId} onClose={() => setNewTask(null)} onCreated={(todo) => { setNewTask(null); if (todo?.id) window.dispatchEvent(new CustomEvent("noyau:navigate-todo", { detail: { id: todo.id } })); else { setActiveId(null); setView("todos"); } }} />}
       {projectModalId && <ProjectModal project={editingProject} isAdmin={isAdmin} onOpenGitSettings={() => { setProjectModalId(null); openSettingsSection("depots"); setView("settings"); }} onClose={() => { setProjectModalId(null); refresh(); }} onSaved={(saved) => { if (!editingProject && saved?.id) setCreatedProjectId(saved.id); setProjectModalId(null); refresh(); }} />}
     </div>

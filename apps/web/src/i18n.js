@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Texts live under stable keys ("ns.camelKey"): apps/web/src/locales/en.json holds the English source, fr/es/de the same keys translated.
-// A key missing from the current table falls back to English, then to the key itself.
+// A key missing from the current table falls back to English, then to the key itself. Vite writes these fallbacks into
+// fr/es/de as it serves them, so the app starts with one table; English follows and only resolves server messages.
 import { createMessageKey } from "../../../packages/shared/message-keys.js";
 const STORAGE_KEY = "noyau:lang";
 // Native name of each language, like the getnoyau.com picker.
@@ -19,7 +20,8 @@ const TABLES = {
   de: () => import("./locales/de.json"),
 };
 // Node (unit tests) needs import attributes for JSON; the Vite dev server would pass them on to the browser, which then refuses its JS module.
-const loadTable = (language) => (globalThis.process?.versions?.node
+const inNode = Boolean(globalThis.process?.versions?.node);
+const loadTable = (language) => (inNode
   ? import(/* @vite-ignore */ `./locales/${language}.json`, { with: { type: "json" } })
   : TABLES[language]()).then((module) => module.default, () => ({}));
 
@@ -50,9 +52,14 @@ export const LANGUAGE = currentLanguage();
 export const LOCALE = LANGUAGES.find((language) => language.id === LANGUAGE).locale;
 if (typeof document !== "undefined") document.documentElement.lang = LANGUAGE;
 
-// Modules call tr() as they load: both tables are awaited here.
-const [EN, table] = await Promise.all([loadTable("en"), LANGUAGE === "en" ? null : loadTable(LANGUAGE)]);
+let EN = {};
 let byEnglish = null;
+let keyOfMessage = null;
+// Modules call tr() as they load: the table of the current language is awaited here.
+const table = LANGUAGE === "en" ? null : await loadTable(LANGUAGE);
+// Settles once English is there too, for the views that already show a server message.
+export const englishReady = loadTable("en").then((loaded) => { EN = loaded; byEnglish = null; keyOfMessage = null; });
+if (inNode || !table || !Object.keys(table).length) await englishReady;
 // English text the server still sends or stores (dynamic messages, older data) resolves to its key.
 const englishKey = (text) => {
   if (!byEnglish) {
@@ -80,7 +87,7 @@ const fill = (text, values) => {
 
 export function tr(key, ...values) {
   if (typeof key !== "string") return key;
-  if (!Object.hasOwn(EN, key)) {
+  if (!Object.hasOwn(EN, key) && !(table && Object.hasOwn(table, key))) {
     const plain = englishKey(key);
     // English built in code (`Access ${host}`): match a catalog template and reuse its parameters.
     const found = plain === undefined && !values.length && /\s/.test(key) ? messageKeyOf(key) : null;
@@ -91,7 +98,6 @@ export function tr(key, ...values) {
   return fill(text, values);
 }
 
-let keyOfMessage = null;
 // Key and parameters of an English message (demo API errors, same matching as the server middleware).
 export function messageKeyOf(message) {
   keyOfMessage ||= createMessageKey(EN);
@@ -101,7 +107,8 @@ export function messageKeyOf(message) {
 // English text of a key whatever the language: default translator of modules that take tr as a parameter.
 export function trEnglish(key, ...values) {
   if (typeof key !== "string") return key;
-  return fill(Object.hasOwn(EN, key) ? EN[key] : key, values);
+  const known = Object.hasOwn(EN, key) ? EN : table || {};
+  return fill(Object.hasOwn(known, key) ? known[key] : key, values);
 }
 
 // Marks a key translated later through tr(variable) (label tables), so i18n-check sees it.
