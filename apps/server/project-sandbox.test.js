@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { bwrapArgs, commandDir, gitDirs, hiddenPaths, matchProject, migrateTrustedProjects, probeBwrap, sandboxCommand, writableDirs } from "./project-sandbox.js";
+import { bwrapArgs, commandDir, gitDirs, hiddenPaths, matchProject, migrateTrustedProjects, probeBwrap, sandboxCommand, verifiedCommonDir, writableDirs } from "./project-sandbox.js";
 import { configureProjectExec, projectExecFile } from "./project-exec.js";
 
 async function tempDir(t, prefix = "noyau-sandbox-") {
@@ -190,4 +190,55 @@ test("real sandbox: a new project's clone reads the masked mirror and writes onl
   assert.equal(await fs.readFile(path.join(target, "README"), "utf8"), "hi");
   const { stdout } = await projectExecFile("/bin/sh", ["-c", `cat "${dataDir}/secret" 2>/dev/null || echo hidden; touch "${mirror}/HACK" 2>/dev/null || echo readonly`], { cwd: target });
   assert.deepEqual(stdout.trim().split("\n"), ["hidden", "readonly"]);
+});
+
+const commitId = ["-c", "user.name=t", "-c", "user.email=t@t"];
+function gitRepo(dir) {
+  execFileSync("git", ["init", "-q", dir]);
+  execFileSync("git", ["-C", dir, ...commitId, "commit", "-q", "--allow-empty", "-m", "init"]);
+  return dir;
+}
+
+test("a project's own .git entry never opens a folder that does not know it", async (t) => {
+  const root = await tempDir(t);
+  const secret = path.join(root, "secret");
+  await fs.mkdir(secret);
+  const project = path.join(root, "project");
+  await fs.mkdir(project);
+  await fs.writeFile(path.join(project, ".git"), `gitdir: ${secret}\n`);
+  assert.deepEqual(writableDirs({ dir: project, rootPath: project }), [project]);
+  await fs.rm(path.join(project, ".git"));
+  await fs.symlink(secret, path.join(project, ".git"));
+  assert.deepEqual(writableDirs({ dir: project, rootPath: project }), [project]);
+  assert.equal(verifiedCommonDir(project), null);
+  // A link to another repository inside the project.
+  const other = gitRepo(path.join(root, "other"));
+  await fs.symlink(other, path.join(project, "link"));
+  assert.deepEqual(writableDirs({ dir: path.join(project, "link"), rootPath: project }), [project]);
+});
+
+test("a submodule keeps its Git folder in the parent repository", async (t) => {
+  const root = await tempDir(t);
+  const library = gitRepo(path.join(root, "library"));
+  const parent = gitRepo(path.join(root, "parent"));
+  execFileSync("git", ["-C", parent, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library, "lib"]);
+  const writable = writableDirs({ dir: path.join(parent, "lib"), rootPath: path.join(parent, "lib") });
+  assert.deepEqual(writable, [path.join(parent, "lib"), path.join(parent, ".git", "modules", "lib")]);
+});
+
+test("real sandbox: another project's separate folder next to this one's stays read-only", async (t) => {
+  if (!(await probeBwrap()).available) return t.skip("bwrap unavailable");
+  const root = await tempDir(t);
+  const [mine, theirs] = ["mine", "theirs"].map((name) => gitRepo(path.join(root, name)));
+  const folder = path.join(root, ".noyau-worktrees");
+  execFileSync("git", ["-C", mine, "worktree", "add", "-q", "-b", "a", path.join(folder, "mine-a")]);
+  execFileSync("git", ["-C", theirs, "worktree", "add", "-q", "-b", "a", path.join(folder, "theirs-a")]);
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir: path.join(root, "data"), home: path.join(root, "home"), policyFor: () => ({ trusted: false, rootPath: mine }) } });
+  t.after(() => configureProjectExec({}));
+  await projectExecFile("/bin/sh", ["-c", `touch "${folder}/mine-a/ok"; touch "${folder}/theirs-a/no" 2>/dev/null; true`], { cwd: mine });
+  assert.ok(await fs.stat(path.join(folder, "mine-a", "ok")));
+  await assert.rejects(fs.stat(path.join(folder, "theirs-a", "no")));
+  await projectExecFile("git", ["-C", mine, "worktree", "add", "-q", "-b", "b", path.join(folder, "mine-b")]);
+  await projectExecFile("git", ["-C", mine, "worktree", "remove", "--force", path.join(folder, "mine-a")]);
+  await assert.rejects(fs.stat(path.join(folder, "mine-a")));
 });

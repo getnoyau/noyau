@@ -61,6 +61,9 @@ test("writable folders: the project, its repository and its real worktrees only"
   assert.equal(verifiedCommonDir(tree), null, "that repository does not know this worktree");
   write(path.join(tree, ".git"), `gitdir: ${secret}\n`);
   assert.deepEqual(ownWritableDirs({ cwd: tree }), [tree]);
+  fs.rmSync(path.join(tree, ".git"));
+  fs.symlinkSync(secret, path.join(tree, ".git"));
+  assert.deepEqual(ownWritableDirs({ cwd: tree }), [tree]);
 });
 
 test("conversations: only this folder's Claude threads, and a Codex folder of the agent's own", (t) => {
