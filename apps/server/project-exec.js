@@ -14,6 +14,8 @@ const PROTOCOL = 1;
 const execFileAsync = promisify(execFile);
 const NEVER_EXPLICIT = /^(NOYAU_(TOKEN|ACCESS_TOKEN|TLS_KEY|ENABLE_BANKING_PRIVATE_KEY|FCM_SERVICE_ACCOUNT|APNS_KEY_FILE)|LD_|DYLD_|NODE_OPTIONS$)/;
 
+const NOYAU_SECRET = /^NOYAU_(TOKEN|ACCESS_TOKEN|TLS_KEY|ENABLE_BANKING_PRIVATE_KEY|FCM_SERVICE_ACCOUNT|APNS_KEY_FILE)$/;
+
 let runnerSocket = null;
 let sandbox = null;
 
@@ -28,8 +30,18 @@ export function configureProjectExec({ socket = null, sandbox: next = null } = {
 
 // The runner already drops Noyau's rights; bwrap is the fallback when Noyau runs project commands itself.
 function local(file, args, options) {
-  if (!sandbox) return { file, args, options };
-  return sandboxCommand(file, args || [], options, sandbox);
+  const command = sandbox ? sandboxCommand(file, args || [], options, sandbox) : { file, args, options, sandboxed: false };
+  return { ...command, options: { ...command.options, env: projectEnv(command.options.env, { sandboxed: command.sandboxed }) } };
+}
+
+/**
+ * Environment of a project command run by Noyau itself. What the caller set on purpose always goes through; of what is merely
+ * inherited, a sandboxed command keeps the allowlist and a trusted one loses Noyau's own secrets.
+ */
+export function projectEnv(env, { sandboxed = false, source = process.env } = {}) {
+  const allowed = sandboxed ? agentEnvironment(source, { isolated: true, engineKeys: false }) : null;
+  const inherits = (key) => (allowed ? key in allowed : !NOYAU_SECRET.test(key));
+  return Object.fromEntries(Object.entries(env || source).filter(([key, value]) => value !== undefined && (source[key] !== value || inherits(key))));
 }
 
 export const projectExecIsolated = () => Boolean(runnerSocket);

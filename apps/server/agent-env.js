@@ -34,9 +34,12 @@ const LOCALE = /^LC_[A-Z_]+$/;
 const NEVER = /^(NOYAU_|npm_config_|NODE_OPTIONS$|LD_|DYLD_)/;
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 
-/** Names an agent may inherit. `isolated`: agents run as another Unix user, so the Noyau user's desktop session stays out. */
-function agentEnvNames({ isolated = false, extra = "" } = {}) {
-  const names = new Set([...BASE, ...ENGINE_KEYS, ...(isolated ? [] : SAME_USER_ONLY)]);
+/**
+ * Names an agent may inherit. `isolated`: agents run as another Unix user, so the Noyau user's desktop session stays out.
+ * `engineKeys: false`: the command is a project's own, not an engine.
+ */
+function agentEnvNames({ isolated = false, extra = "", engineKeys = true } = {}) {
+  const names = new Set([...BASE, ...(engineKeys ? ENGINE_KEYS : []), ...(isolated ? [] : SAME_USER_ONLY)]);
   for (const name of String(extra || "").split(/[\s,]+/)) if (NAME.test(name) && !NEVER.test(name)) names.add(name);
   return names;
 }
@@ -46,8 +49,8 @@ function agentEnvAllowed(name, options = {}) {
 }
 
 /** The allowlisted part of `source`. Extra names come from NOYAU_AGENT_ENV_PASSTHROUGH (comma or space separated). */
-export function agentEnvironment(source = process.env, { isolated = false, extra = source.NOYAU_AGENT_ENV_PASSTHROUGH } = {}) {
-  const names = agentEnvNames({ isolated, extra });
+export function agentEnvironment(source = process.env, { isolated = false, extra = source.NOYAU_AGENT_ENV_PASSTHROUGH, engineKeys = true } = {}) {
+  const names = agentEnvNames({ isolated, extra, engineKeys });
   const env = {};
   for (const [key, value] of Object.entries(source)) if (value !== undefined && agentEnvAllowed(key, { names })) env[key] = String(value);
   return env;

@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { bwrapArgs, commandDir, gitDirs, hiddenPaths, matchProject, migrateTrustedProjects, probeBwrap, sandboxCommand, verifiedCommonDir, writableDirs } from "./project-sandbox.js";
-import { configureProjectExec, projectExecFile } from "./project-exec.js";
+import { configureProjectExec, projectEnv, projectExecFile } from "./project-exec.js";
 
 async function tempDir(t, prefix = "noyau-sandbox-") {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));
@@ -241,4 +241,24 @@ test("real sandbox: another project's separate folder next to this one's stays r
   await projectExecFile("git", ["-C", mine, "worktree", "add", "-q", "-b", "b", path.join(folder, "mine-b")]);
   await projectExecFile("git", ["-C", mine, "worktree", "remove", "--force", path.join(folder, "mine-a")]);
   await assert.rejects(fs.stat(path.join(folder, "mine-a")));
+});
+
+test("project commands do not inherit Noyau's environment beyond what they need", () => {
+  const source = { PATH: "/usr/bin", HOME: "/home/u", HTTPS_PROXY: "http://proxy:3128", NOYAU_TOKEN: "t", NOYAU_TLS_KEY: "/k", OPENAI_API_KEY: "o", GITLAB_TOKEN: "g", SSH_AUTH_SOCK: "/s" };
+  const given = { ...source, PORT: "5310", NODE_OPTIONS: "--max-old-space-size=512" };
+  assert.deepEqual(projectEnv(given, { sandboxed: true, source }), { PATH: "/usr/bin", HOME: "/home/u", HTTPS_PROXY: "http://proxy:3128", PORT: "5310", NODE_OPTIONS: "--max-old-space-size=512" });
+  const { NOYAU_TOKEN: _token, NOYAU_TLS_KEY: _key, ...rest } = given;
+  assert.deepEqual(projectEnv(given, { source }), rest);
+  assert.equal(projectEnv({ ...source, NOYAU_TOKEN: "own" }, { source }).NOYAU_TOKEN, "own");
+});
+
+test("a project command runs without Noyau's secrets, whether or not options.env is given", async (t) => {
+  const previous = process.env.NOYAU_TOKEN;
+  process.env.NOYAU_TOKEN = "must-stay-inside";
+  t.after(() => { if (previous === undefined) delete process.env.NOYAU_TOKEN; else process.env.NOYAU_TOKEN = previous; configureProjectExec(); });
+  configureProjectExec();
+  for (const options of [{}, { env: { ...process.env } }]) {
+    const { stdout } = await projectExecFile(process.execPath, ["-p", "String(process.env.NOYAU_TOKEN)"], options);
+    assert.equal(stdout.trim(), "undefined");
+  }
 });
