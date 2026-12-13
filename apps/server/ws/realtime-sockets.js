@@ -274,16 +274,24 @@ export function createRealtimeSockets({
 
     const match = url.pathname.match(/^\/ws\/terminal\/([a-zA-Z0-9_-]+)$/);
     // Agent tokens are deny-by-default: a terminal socket would give an agent raw keystrokes into any visible session.
-    if (
-      !match
-      || !secure
-      || !validOrigin
-      || !verified
-      || request.agentSessionId
-      || !profileMatches
-      || !sessionVisible(profile.id, match[1])
-      || !(await tmux.exists(match[1]))
-    ) {
+    const refusal = !match ? "path"
+      : !secure ? "insecure"
+      : !validOrigin ? "origin"
+      : !verified ? "unauthenticated"
+      : request.agentSessionId ? "agent-token"
+      : !profileMatches ? "profile"
+      : !sessionVisible(profile.id, match[1]) ? "not-visible"
+      : !(await tmux.exists(match[1])) ? "no-session"
+      : null;
+    if (refusal) {
+      // The client retries forever on a refusal: the reason is the only trace of why a terminal stays on "Reconnecting".
+      logEvent("warn", "terminal_socket_refused", {
+        reason: refusal,
+        sessionId: match?.[1] || null,
+        origin: String(request.headers.origin || "").slice(0, 80),
+        native: NATIVE_ORIGINS.has(request.headers.origin),
+        ticket: url.searchParams.has("ticket") ? (nativeTicket ? "valid" : "invalid") : "none",
+      });
       socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       socket.destroy();
       return;
