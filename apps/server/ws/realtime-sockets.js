@@ -251,7 +251,7 @@ export function createRealtimeSockets({
     const validOrigin = nativeTicket || sameWebSocketOrigin({ origin: request.headers.origin, host: request.headers.host, secure });
 
     if (url.pathname === "/ws/voice") {
-      if (!(secure && validOrigin && verified && profileMatches)) {
+      if (!(secure && validOrigin && verified && !request.agentSessionId && profileMatches)) {
         socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
         socket.destroy();
         return;
