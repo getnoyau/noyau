@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
 const SHOTS = ".data/e2e-results/chrome-extension-settings";
@@ -98,6 +99,9 @@ test("Chrome for agents: one click installs Noyau for Chrome in a browser of thi
   await row.getByRole("combobox", { name: "Profile" }).selectOption("Default");
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    // After the light-theme reload the section renders later under load: audit it once it is there.
+    await expect(page.getByTestId("chrome-agents")).toBeVisible();
+    await waitForAnimations(page);
     expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
   }
   await row.getByTestId("chrome-local-install-chrome").click();
@@ -118,6 +122,9 @@ test("Chrome for agents: sites allowed once for every agent are listed, and Remo
   await expect(sites.first()).toContainText("x.com");
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    // After the light-theme reload the section renders later under load: audit it once it is there.
+    await expect(page.getByTestId("chrome-agents")).toBeVisible();
+    await waitForAnimations(page);
     expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
   }
   await sites.first().getByRole("button", { name: "Remove" }).click();
@@ -135,6 +142,9 @@ test("Chrome for agents: agents open sites on their own by default; Ask before a
   for (const [width, theme] of [[1280, "dark"], [390, "dark"], [1280, "light"], [390, "light"]]) {
     if (theme === "light" && width === 1280) await page.goto("/e2e/chrome-extension-settings.html?chrome=0&theme=light");
     await page.setViewportSize({ width, height: 900 });
+    // After the light-theme reload the section renders later under load: audit it once it is there.
+    await expect(page.getByTestId("chrome-agents")).toBeVisible();
+    await waitForAnimations(page);
     expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
     await row.screenshot({ path: `${SHOTS}-ask-first-${width}-${theme}.png` });
   }
