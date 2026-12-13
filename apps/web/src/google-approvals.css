@@ -3,9 +3,13 @@
 .google-approval-fields { display: grid; gap: 2px; margin: 0; font-size: var(--ny-text-sm, 13px); line-height: 1.45; }
 .google-approval-fields > div { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: var(--ny-space-2, 8px); }
 .google-approval-fields dt { color: var(--ny-text-muted); }
-.google-approval-fields dd { margin: 0; min-width: 0; color: var(--ny-text); white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.google-approval-fields dd { margin: 0; min-width: 0; color: var(--ny-text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.google-approval-text.folded { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.google-approval-more { display: block; min-height: 32px; margin: 0; padding: 0; border: 0; background: none; color: var(--ny-text-muted); font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.google-approval-more:hover { color: var(--ny-text); }
 .google-approval-actions { justify-content: flex-end; }
 @media (max-width: 759px) {
   .google-approval-fields > div { grid-template-columns: 1fr; gap: 0; }
+  .google-approval-more { min-height: 44px; }
   .google-approval-actions > button { flex: 1 1 0; min-height: 40px; }
 }

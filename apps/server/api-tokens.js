@@ -184,9 +184,14 @@ const EXTENSION_RULES = [
   [[...READ, "POST"], /^\/api\/extension\/sites$/],
 ];
 
+// Judged as Express will match it: dot segments and encoded separators are refused, never resolved.
 function normalizeApiPath(url = "") {
   try {
-    return decodeURIComponent(new URL(url, "http://noyau.local").pathname).replace(/\/{2,}/g, "/").replace(/\/+$/, "") || "/";
+    const raw = String(url).split(/[?#]/)[0];
+    if (/%2f|%5c|\\/i.test(raw)) return null;
+    const decoded = decodeURIComponent(raw);
+    if (decoded.split("/").some((segment) => segment === "." || segment === "..")) return null;
+    return decoded.replace(/\/{2,}/g, "/").replace(/\/+$/, "") || "/";
   } catch {
     return null;
   }
@@ -194,7 +199,7 @@ function normalizeApiPath(url = "") {
 
 export function apiTokenAllows({ method = "GET", url = "", scope = LEGACY_SCOPE } = {}) {
   const pathname = normalizeApiPath(url);
-  if (!pathname || pathname.includes("/../") || pathname.endsWith("/..")) return false;
+  if (!pathname) return false;
   const verb = String(method).toUpperCase();
   if (scope === EXTENSION_SCOPE) return EXTENSION_RULES.some(([methods, pattern]) => methods.includes(verb) && pattern.test(pathname));
   const rank = RANK[scope] ?? -1;

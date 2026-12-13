@@ -12,6 +12,7 @@
 .nyce-request { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ny-space-2) var(--ny-space-3); }
 .nyce-request-text { display: grid; gap: var(--ny-space-1); min-width: 0; }
 .nyce-request-text small { color: var(--ny-text-muted); line-height: 1.5; }
+.nyce .nyce-code-input { width: 9em; font-family: var(--ny-font-mono); letter-spacing: .12em; text-transform: uppercase; }
 .nyce-request .nya-actions { grid-column: 1 / -1; justify-content: flex-end; }
 
 /* Chrome for agents: this computer's Chrome, then each engine's own Chrome tool. */

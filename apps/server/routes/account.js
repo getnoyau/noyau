@@ -62,13 +62,14 @@ export function accountRoutes({
       const remote = requestAddress(request);
       if (throttled(response, loginThrottle.retryAfter(remote))) return;
       const password = String(request.body?.password || "");
+      loginThrottle.fail(remote);
       const ok = self.passwordHash && password
         ? await verifyPasswordAsync(password, self.passwordHash, self.passwordSalt)
         : false;
       if (!ok) {
-        loginThrottle.fail(remote);
         return response.status(403).json({ error: "Incorrect password.", code: "invalid-password" });
       }
+      loginThrottle.clear(remote);
       const id = request.profile.id;
       await signOutEverywhere(id);
       await removeProfileEverywhere(id, { actorId: id, action: "user.self-remove" });

@@ -38,6 +38,18 @@ function sameOrigin(server, target) {
   try { return new URL(target).origin === new URL(server).origin; } catch { return false; }
 }
 
+/** What a Noyau window may open itself: the server it is connected to (and the blank tab a page fills in later). */
+function staysInApp(server, url) {
+  return url === "about:blank" || (Boolean(server) && sameOrigin(server, url));
+}
+
+const PERMISSIONS = new Set(["notifications", "media", "clipboard-read", "clipboard-sanitized-write", "fullscreen", "pointerLock"]);
+
+/** The frame that asks must be the server's own page: one embedded from elsewhere never borrows its rights. */
+function permissionAllowed({ server, permission, topUrl, frameUrl }) {
+  return PERMISSIONS.has(permission) && Boolean(server) && sameOrigin(server, topUrl) && sameOrigin(server, frameUrl);
+}
+
 /**
  * An untrusted certificate is accepted only when its fingerprint is pinned, including locally.
  */
@@ -115,4 +127,4 @@ function rememberServer(settings, server) {
   return { ...settings, server, recent: [server, ...settings.recent.filter((item) => item !== server)].slice(0, 6) };
 }
 
-module.exports = { isConnectPage, localNetworkBlocked, DEFAULT_PORT, normalizeServer, isLocalHost, sameOrigin, certificateDecision, parseDeepLink, candidates, probe, discover, cleanSettings, parseSettings, rememberServer };
+module.exports = { isConnectPage, localNetworkBlocked, DEFAULT_PORT, normalizeServer, isLocalHost, sameOrigin, staysInApp, permissionAllowed, certificateDecision, parseDeepLink, candidates, probe, discover, cleanSettings, parseSettings, rememberServer };

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { enterThrottles } from "../security.js";
 import { sessionTokenExposable } from "../session-exposure.js";
 import { createRouter } from "./router.js";
 
@@ -101,6 +102,7 @@ export function authRoutes({
 
   // Identifier (username, email, or display name) + password; without an identifier, only the machine access key is accepted.
   router.post("/api/auth", async (request, response, next) => {
+    let leave = null;
     try {
       const remote = requestAddress(request);
       const credential = String(request.body?.password || request.body?.token || "");
@@ -111,6 +113,8 @@ export function authRoutes({
       const identifierKey = identifier
         ? identifierThrottleKey(request, identifier, profileService.findByIdentifier(identifier), signingSecret)
         : null;
+      // Parallel attempts share the same budget: a check only starts when a failure would still fit in it.
+      leave = await enterThrottles([loginThrottle, remote], ...(identifierKey ? [[identifierThrottle, identifierKey]] : []));
       const retryAfter = identifierKey ? identifierThrottle.retryAfter(identifierKey) : 0;
       if (throttled(response, loginThrottle.retryAfter(remote), retryAfter)) {
         loginAttempts.record({ outcome: "blocked", address: remote, identifier });
@@ -143,6 +147,8 @@ export function authRoutes({
       response.json(session);
     } catch (error) {
       next(error);
+    } finally {
+      leave?.();
     }
   });
 
@@ -221,11 +227,13 @@ export function authRoutes({
   });
 
   router.post("/api/auth/switch", async (request, response, next) => {
+    let leave = null;
     try {
       const remote = requestAddress(request);
       const profileId = request.body?.profileId || null;
       if (!profileId) return response.status(400).json({ error: "Profile ID required." });
       const identifierKey = identifierThrottleKey(request, String(profileId).toLowerCase(), String(profileId), signingSecret);
+      leave = await enterThrottles([loginThrottle, remote], [identifierThrottle, identifierKey]);
       if (throttled(response, loginThrottle.retryAfter(remote), identifierThrottle.retryAfter(identifierKey))) return;
       const result = await profileService.loginAsync(profileId, request.body?.password || request.body?.token);
       if (result.status !== "ok") {
@@ -244,6 +252,8 @@ export function authRoutes({
       response.json(session);
     } catch (error) {
       next(error);
+    } finally {
+      leave?.();
     }
   });
 

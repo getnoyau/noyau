@@ -245,7 +245,7 @@ export function moduleRoutes({ assertModuleWritable, buildGrantSecret, httpsOrig
       assertModuleWritable(request.profile.id, request.params.id);
       const module = moduleService.get(request.params.id);
       if (module.knowledge?.provider !== "notion") throw new Error("Configuration unavailable.");
-      response.json({ pages: await knowledgeService.availablePages(module.id, { token: request.query.token }) });
+      response.json({ pages: await knowledgeService.availablePages(module.id) });
     } catch (error) {
       next(error);
     }

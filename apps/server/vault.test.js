@@ -196,3 +196,12 @@ test("a vault made before the inbox gets one at unlock; locked before that, depo
   assert.equal((await vault.reveal("p", again, entry.id, "password")).value, "after-change");
   assert.ok(changed);
 });
+
+test("parallel master password attempts share one budget, password change included", async () => {
+  const { vault } = await make();
+  const { token } = await vault.setup("p", "mot de passe maître solide");
+  const outcomes = await Promise.allSettled(Array.from({ length: 12 }, (_, i) => vault.unlock("p", `wrong password ${i}`)));
+  assert.equal(outcomes.filter((item) => item.reason?.statusCode === 403).length, 5);
+  assert.equal(outcomes.filter((item) => item.reason?.statusCode === 429).length, 7);
+  await assert.rejects(vault.changePassword("p", token, "mot de passe maître solide", "un autre mot de passe"), (error) => error.statusCode === 429);
+});

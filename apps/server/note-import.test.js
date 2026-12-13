@@ -84,6 +84,13 @@ test("zip round-trips utf-8 names and rejects garbage", () => {
   assert.throws(() => readZip(Buffer.from("pas un zip")), /Unreadable zip archive/);
 });
 
+test("the size limit of an archive counts what is unpacked, not what it declares", () => {
+  const big = Buffer.alloc(19 * 1024 * 1024);
+  const zip = writeZip(Array.from({ length: 11 }, (_, index) => ({ path: `${index}.md`, data: big })));
+  for (let at = zip.indexOf("PK\u0001\u0002"); at >= 0; at = zip.indexOf("PK\u0001\u0002", at + 4)) zip.writeUInt32LE(1, at + 24);
+  assert.throws(() => readZip(zip), (error) => error.statusCode === 413);
+});
+
 async function service() {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-note-import-"));
   let clock = Date.UTC(2026, 10, 26, 9);

@@ -21,7 +21,7 @@ let askFirst = false;
 let sites = [{ site: "https://x.com", allowedAtMs: Date.parse("2026-12-10") }, { site: "https://accounts.example-long-subdomain.co.uk", allowedAtMs: Date.parse("2026-12-09") }];
 async function api(url, options = {}) {
   const method = options.method || "GET";
-  window.apiCalls.push({ url, method });
+  window.apiCalls.push({ url, method, body: options.body });
   // ?chrome=0: nothing paired, Codex without a browser tool; the one-click setup fixes it.
   if (url === "/api/chrome-agents") {
     const paired = new URLSearchParams(location.search).get("chrome") !== "0" && tokens.length > 0;
@@ -38,7 +38,7 @@ async function api(url, options = {}) {
   if (url === "/api/chrome-agents/codex") { codexReady = true; return { added: true }; }
   if (url === "/api/extension/pairing-codes" && method === "POST") return { code: "K7Q2M-XH9PA", expiresAt: Date.now() + 10 * 60_000 };
   if (url === "/api/extension/pairing-codes") return {};
-  if (url === "/api/extension/pair-requests") return { requests };
+  if (url === "/api/extension/pair-requests") return { requests: new URLSearchParams(location.search).get("member") === "1" ? requests.map(({ code, ...entry }) => entry) : requests };
   if (url.startsWith("/api/extension/pair-requests/")) {
     if (method === "POST") tokens = [...tokens, { id: "f0e1d2c3b4a59687", name: "Chrome · Chrome on Linux", scope: "extension", createdAt: Date.now(), expiresAt: Date.now() + 365 * 86_400_000, expired: false, lastUsedAt: null }];
     requests = [];
