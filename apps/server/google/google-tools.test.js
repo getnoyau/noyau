@@ -112,6 +112,32 @@ test("gmail_send waits for the member's approval, then sends once", async () => 
   await assert.rejects(tools.decide("alex", reply.approval.id, true), (error) => error.statusCode === 409, "approved once");
 });
 
+test("the member sees everything an approval would send", async () => {
+  const draft = { id: "d1", message: { payload: {
+    mimeType: "multipart/mixed", headers: [{ name: "To", value: "bob@example.com" }, { name: "Bcc", value: "zoe@example.com" }, { name: "Subject", value: "Numbers" }],
+    parts: [{ mimeType: "text/plain", body: { data: b64("The Q4 numbers") } }, { mimeType: "application/pdf", filename: "q4.pdf", body: { size: 10 } }],
+  } } };
+  const apis = fakeApis({ [`GET ${GMAIL}/drafts/d1`]: () => draft });
+  const connectors = { gmail: { enabled: true, write: true }, calendar: { enabled: true, write: true } };
+  const tools = new GoogleTools({ connect: fakeConnect({ scopes: [...READ_SCOPES, `${SCOPE}gmail.compose`, `${SCOPE}calendar.events`], connectors }), fetchFn: apis.fetchFn });
+  const previewOf = async (name, args) => (await tools.call("alex", name, args)).approval.preview;
+
+  const fromDraft = await previewOf("gmail_send", { draftId: "d1" });
+  assert.equal(fromDraft.to, "bob@example.com");
+  assert.equal(fromDraft.bcc, "zoe@example.com");
+  assert.equal(fromDraft.subject, "Numbers");
+  assert.equal(fromDraft.body, "The Q4 numbers");
+  assert.equal(fromDraft.attachments, "q4.pdf");
+  await assert.rejects(tools.call("alex", "gmail_send", { draftId: "gone" }), (error) => error.statusCode === 404);
+
+  const long = `${"a".repeat(3000)} the end`;
+  assert.equal((await previewOf("gmail_send", { to: "bob@example.com", body: long })).body, long);
+  assert.match((await previewOf("gmail_send", { to: "bob@example.com", body: "a".repeat(30_000) })).body, /\+10000 characters not shown/);
+  const event = await previewOf("calendar_create", { summary: "Lunch", start: "2026-12-24", end: "2026-12-25", description: "Door code inside", calendarId: "team@example.com" });
+  assert.equal(event.description, "Door code inside");
+  assert.equal(event.calendarId, "team@example.com");
+});
+
 test("a denied or expired request never runs", async () => {
   let clock = 0;
   const tools = new GoogleTools({ connect: fakeConnect({ scopes: [...READ_SCOPES, `${SCOPE}calendar.events`], connectors: { calendar: { enabled: true, write: true } } }), fetchFn: async () => assert.fail("no call"), now: () => clock });

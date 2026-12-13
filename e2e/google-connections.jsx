@@ -30,7 +30,7 @@ const status = () => {
   return { configured: config.configured, clientType: config.clientType, testing: config.testing, account: linked ? { email: "alex.martin@example.com", connectedAt: Date.parse("2026-12-01T09:30:00Z"), scopes: granted(), needsReconnect: false } : null, connectors, lastUsed: linked ? { gmail: Date.parse("2026-12-07T08:12:00Z") } : {}, missingScopes };
 };
 let approvals = params.get("approvals") === "0" ? [] : [
-  { id: "ap1", tool: "gmail_send", status: "pending", agent: { id: "s1", name: "Writer" }, createdAt: Date.now(), preview: { to: "lea@example.com", subject: "Quarterly report, final version with the corrected revenue table", body: "Hi Léa,\n\nHere is the final version of the report. The revenue table on page 4 is corrected.\n\nBest,\nAlex" } },
+  { id: "ap1", tool: "gmail_send", status: "pending", agent: { id: "s1", name: "Writer" }, createdAt: Date.now(), preview: { to: "lea@example.com", subject: "Quarterly report, final version with the corrected revenue table", body: `${"Hi Léa,\n\nHere is the final version of the report. The revenue table on page 4 is corrected.\n\nBest,\nAlex"}\n\n${"One more paragraph to read. ".repeat(20)}\n\nThe last paragraph.`, attachments: "report.pdf, annex.xlsx" } },
   { id: "ap2", tool: "calendar_create", status: "pending", agent: { id: "s1", name: "Writer" }, createdAt: Date.now(), preview: { summary: "Review with Léa", start: "2026-12-09T10:00", end: "2026-12-09T10:30", attendees: "lea@example.com", notify: true } },
 ];
 window.apiCalls = [];

@@ -33,10 +33,14 @@ export class GoogleTools {
     return null;
   }
 
+  // Google's API as this member; the token is only asked for when a request really leaves.
+  caller(profileId) {
+    return async (url, options) => googleRequest(this.fetchFn, await this.connect.accessToken(profileId), url, options);
+  }
+
   async run(profileId, name, args) {
     const tool = googleTool(name);
-    const token = await this.connect.accessToken(profileId);
-    const call = (url, options) => googleRequest(this.fetchFn, token, url, options);
+    const call = this.caller(profileId);
     const result = await GOOGLE_HANDLERS[name](call, args || {}, { now: this.now });
     await this.connect.touch(profileId, tool.connector);
     return result;
@@ -52,14 +56,15 @@ export class GoogleTools {
     if (refused) throw fail(refused, 403, "google_not_allowed");
     if (!args || typeof args !== "object" || Array.isArray(args)) throw fail("Arguments must be an object.");
     if (!tool.approval) return { status: "done", result: await this.run(profileId, name, args) };
-    return { status: "pending_approval", approval: this.view(this.request(profileId, tool, args, agent)) };
+    return { status: "pending_approval", approval: this.view(await this.request(profileId, tool, args, agent)) };
   }
 
-  request(profileId, tool, args, agent) {
+  async request(profileId, tool, args, agent) {
+    const preview = await approvalPreview(this.caller(profileId), tool.name, args);
     this.prune();
     const approval = {
       id: `gapr-${crypto.randomBytes(8).toString("hex")}`, profileId, tool: tool.name, connector: tool.connector, args,
-      preview: approvalPreview(tool.name, args), agent: agent ? { id: agent.id || null, name: agent.name || null } : null,
+      preview, agent: agent ? { id: agent.id || null, name: agent.name || null } : null,
       status: "pending", createdAt: this.now(), expiresAt: this.now() + APPROVAL_TTL_MS,
     };
     this.approvals.set(approval.id, approval);
