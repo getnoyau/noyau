@@ -13,6 +13,11 @@ const scriptKey = (scope, id) => `${scope}::${id}`;
 const needsPort = (script) => /\{port\}/.test(script.command) || /\{port\}/.test(script.previewUrl || "");
 const fill = (value, vars) => String(value || "").replace(/\{(port|branch|worktree|project)\}/g, (_, key) => vars[key] ?? "");
 
+// The app opens this address itself: only a web page qualifies.
+export function webPreviewUrl(value) {
+  try { return ["http:", "https:"].includes(new URL(value).protocol) ? value : null; } catch { return null; }
+}
+
 // A script from the versioned file that starts without a click must be approved; a local script or a click is enough.
 export function canAutoRun(script, approvals) {
   return script.origin !== "file" || isApproved(approvals, `script.${script.id}`, script.command);
@@ -63,7 +68,7 @@ export class ProjectScriptsService {
     const shell = process.platform === "win32" ? ["cmd.exe", ["/d", "/s", "/c", command]] : ["/bin/sh", ["-c", command]];
     const run = {
       scope, script, command, cwd: runCwd, port, trigger, state: "starting", log: "",
-      previewUrl: script.previewUrl ? fill(script.previewUrl, { ...values, port: port ? String(port) : "" }) : null, target,
+      previewUrl: script.previewUrl ? webPreviewUrl(fill(script.previewUrl, { ...values, port: port ? String(port) : "" })) : null, target,
       startedAt: new Date(this.now()).toISOString(),
     };
     const append = (chunk) => { run.log = (run.log + String(chunk).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")).slice(-LOG_MAX * 2); };
