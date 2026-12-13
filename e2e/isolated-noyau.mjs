@@ -58,7 +58,7 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
     if (server.exitCode !== null) throw new Error(`Isolated server stopped: ${errors}`);
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  if (!(await ready(port))) throw new Error(`Isolated server unreachable: ${errors}`);
+  if (!(await ready(port))) { server.kill("SIGTERM"); throw new Error(`Isolated server unreachable: ${errors}`); }
   const url = `https://127.0.0.1:${port}`;
   const tmux = async (...args) => (await exec("tmux", args, { env })).stdout;
   return {
