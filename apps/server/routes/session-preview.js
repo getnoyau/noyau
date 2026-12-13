@@ -6,6 +6,8 @@ import { registerBrowserPreviewRoutes } from "../browser-preview-routes.js";
 import { projectServers } from "../project-servers.js";
 import { registerProjectSetupRoutes } from "../project-setup.js";
 import { PROJECT_PATTERN } from "../projects/project-id.js";
+import { sendConfined } from "../safe-file.js";
+import { SVG_SANDBOX } from "../http/headers.js";
 import { validSessionId } from "../tmux.js";
 
 export function sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }) {
@@ -40,7 +42,9 @@ export function sessionPreviewRoutes({ assertSessionWritable, changesSession, ht
         return response.status(400).json({ error: "File is unavailable or too large to preview." });
       }
       response.set("Cache-Control", "no-store");
-      response.sendFile(realTarget);
+      // Agent-written content on the app origin: never a runnable type, always sandboxed.
+      response.set("Content-Security-Policy", SVG_SANDBOX);
+      await sendConfined(request, response, realTarget, [realCwd]);
     } catch (error) {
       next(error);
     }
