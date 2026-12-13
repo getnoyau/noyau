@@ -161,6 +161,12 @@ export function runnerExecFile(socket, file, args = [], options = {}) {
   });
 }
 
+/** The { file, args } to launch by other means (a systemd unit) for a command acting in `cwd`: sandboxed when the project is not trusted. */
+export function projectCommand(file, args, { cwd }) {
+  const command = local(file, args, { cwd });
+  return { file: command.file, args: command.args, sandboxed: command.sandboxed === true };
+}
+
 /** execFile for project folders: as Noyau by default, as the agent user when isolation is on. */
 export function projectExecFile(file, args, options = {}) {
   if (runnerSocket) return runnerExecFile(runnerSocket, file, args, options);
