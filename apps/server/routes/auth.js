@@ -116,6 +116,9 @@ export function authRoutes({
         loginAttempts.record({ outcome: "blocked", address: remote, identifier });
         return;
       }
+      // Counted before the slow password check, so parallel attempts share the same budget.
+      loginThrottle.fail(remote);
+      if (identifierKey) identifierThrottle.fail(identifierKey);
       let result;
       if (identifier) {
         result = await profileService.loginAsync(identifier, credential);
@@ -126,8 +129,6 @@ export function authRoutes({
       }
       const method = identifier ? "password" : "access-key";
       if (result.status !== "ok") {
-        loginThrottle.fail(remote);
-        if (identifierKey) identifierThrottle.fail(identifierKey);
         const [code, error, reason] = LOGIN_REFUSED[result.status] || LOGIN_REFUSED.invalid;
         loginAttempts.record({ outcome: "failed", address: remote, identifier, method, reason });
         return response.status(code).json({ error, code: reason });
@@ -227,10 +228,10 @@ export function authRoutes({
       if (!profileId) return response.status(400).json({ error: "Profile ID required." });
       const identifierKey = identifierThrottleKey(request, String(profileId).toLowerCase(), String(profileId), signingSecret);
       if (throttled(response, loginThrottle.retryAfter(remote), identifierThrottle.retryAfter(identifierKey))) return;
+      loginThrottle.fail(remote);
+      identifierThrottle.fail(identifierKey);
       const result = await profileService.loginAsync(profileId, request.body?.password || request.body?.token);
       if (result.status !== "ok") {
-        loginThrottle.fail(remote);
-        identifierThrottle.fail(identifierKey);
         const [code, error, reason] = LOGIN_REFUSED[result.status] || LOGIN_REFUSED.invalid;
         return response.status(code).json({
           error: result.status === "invalid" ? "Wrong password for this profile." : error,

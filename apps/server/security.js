@@ -60,11 +60,19 @@ export function createLoginThrottle({ limit = 5, windowMs = 15 * 60 * 1000 } = {
       return state.count >= limit ? Math.ceil((state.startedAt + windowMs - now) / 1000) : 0;
     },
     fail(key, now = Date.now()) {
+      // Oldest window first (insertion order): expired keys never pile up.
+      for (const [old, state] of failures) {
+        if (now - state.startedAt < windowMs) break;
+        failures.delete(old);
+      }
       const state = failures.get(key);
-      failures.set(key, !state || now - state.startedAt >= windowMs ? { count: 1, startedAt: now } : { ...state, count: state.count + 1 });
+      failures.set(key, state ? { ...state, count: state.count + 1 } : { count: 1, startedAt: now });
     },
     clear(key) {
       failures.delete(key);
+    },
+    get size() {
+      return failures.size;
     },
   };
 }

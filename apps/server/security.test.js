@@ -41,6 +41,16 @@ test("login throttle blocks repeated failures and clears after success", () => {
   assert.equal(throttle.retryAfter("device", 3_000), 0);
 });
 
+test("login throttle forgets expired keys instead of growing forever", () => {
+  const throttle = createLoginThrottle({ limit: 2, windowMs: 10_000 });
+  for (let i = 0; i < 50; i += 1) throttle.fail(`device-${i}`, 1_000 + i);
+  assert.equal(throttle.size, 50);
+  throttle.fail("late", 20_000);
+  assert.equal(throttle.size, 1);
+  throttle.fail("late", 20_001);
+  assert.equal(throttle.retryAfter("late", 20_002) > 0, true);
+});
+
 test("password hashing and verification", () => {
   const { hash, salt } = hashPassword("secret-pass-123");
   assert.equal(typeof hash, "string");

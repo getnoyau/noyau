@@ -126,8 +126,8 @@ export function profileRoutes({ profileService, profileAvatars, primaryProfileId
     const retry = passwordConfirmThrottle.retryAfter(key);
     if (retry) return [429, { error: "Too many attempts. Try again later.", retryAfter: retry }];
     const current = String(request.body?.currentPassword || "");
-    if (current && await verifyPasswordAsync(current, target.passwordHash, target.passwordSalt)) { passwordConfirmThrottle.clear(key); return null; }
     passwordConfirmThrottle.fail(key);
+    if (current && await verifyPasswordAsync(current, target.passwordHash, target.passwordSalt)) { passwordConfirmThrottle.clear(key); return null; }
     return [403, { error: current ? "Current password is incorrect." : "Enter your current password to change it.", code: "current-password-required" }];
   }
 

@@ -186,20 +186,28 @@ export class VaultService {
     });
   }
 
-  async unlock(profileId, password) {
+  // The key of a correct master password. Counted before the slow derivation, so parallel attempts share the same budget.
+  async masterKey(profileId, vault, password, { action, message = "Incorrect master password." }) {
     const fail = this.failures.get(profileId);
-    if (fail && fail.count >= 5 && this.now() - fail.at < 60_000) throw vaultError("Too many attempts: try again in a minute.", 429);
-    const vault = await this.read(profileId);
-    if (!vault) throw vaultError("No vault: create one first.", 404);
-    const key = await deriveKey(password, vault.kdf.salt, vault.kdf);
+    const recent = fail && this.now() - fail.at < 60_000 ? fail.count : 0;
+    if (recent >= 5) throw vaultError("Too many attempts: try again in a minute.", 429);
+    this.failures.set(profileId, { count: recent + 1, at: this.now() });
+    const key = await deriveKey(String(password || ""), vault.kdf.salt, vault.kdf);
     let ok = false;
     try { ok = open(key, vault.check) === CHECK; } catch {}
     if (!ok) {
-      this.failures.set(profileId, { count: (fail && this.now() - fail.at < 60_000 ? fail.count : 0) + 1, at: this.now() });
-      await this.log(profileId, { action: "unlock-failed", actor: "fondateur" });
-      throw vaultError("Incorrect master password.", 403);
+      key.fill(0);
+      await this.log(profileId, { action, actor: "fondateur" });
+      throw vaultError(message, 403);
     }
     this.failures.delete(profileId);
+    return key;
+  }
+
+  async unlock(profileId, password) {
+    const vault = await this.read(profileId);
+    if (!vault) throw vaultError("No vault: create one first.", 404);
+    const key = await this.masterKey(profileId, vault, password, { action: "unlock-failed" });
     await this.log(profileId, { action: "unlock", actor: "fondateur" });
     // A damaged inbox never keeps the founder out: its entries stay pending.
     await this.serial(profileId, () => this.openInboxOf(profileId, key)).catch(() => this.log(profileId, { action: "pending-merge-failed", actor: "fondateur" }));
@@ -211,8 +219,7 @@ export class VaultService {
     if (String(next || "").length < MIN_PASSWORD) throw vaultError(`Master password too short (${MIN_PASSWORD} characters minimum).`);
     return this.serial(profileId, async () => {
       const vault = await this.read(profileId);
-      const oldKey = await deriveKey(current, vault.kdf.salt, vault.kdf);
-      try { if (open(oldKey, vault.check) !== CHECK) throw new Error(); } catch { throw vaultError("Incorrect current master password.", 403); }
+      const oldKey = await this.masterKey(profileId, vault, current, { action: "reauth-failed", message: "Incorrect current master password." });
       const salt = crypto.randomBytes(16).toString("base64");
       const kdf = { ...vault.kdf, salt };
       const key = await deriveKey(next, salt, kdf);
@@ -303,19 +310,8 @@ export class VaultService {
   // Re-authentication before a plain export: same throttle as unlock, the session stays open.
   async checkPassword(profileId, token, password) {
     this.requireUi(profileId, token);
-    const fail = this.failures.get(profileId);
-    if (fail && fail.count >= 5 && this.now() - fail.at < 60_000) throw vaultError("Too many attempts: try again in a minute.", 429);
     const vault = await this.read(profileId);
-    const key = await deriveKey(String(password || ""), vault.kdf.salt, vault.kdf);
-    let ok = false;
-    try { ok = open(key, vault.check) === CHECK; } catch {}
-    key.fill(0);
-    if (!ok) {
-      this.failures.set(profileId, { count: (fail && this.now() - fail.at < 60_000 ? fail.count : 0) + 1, at: this.now() });
-      await this.log(profileId, { action: "reauth-failed", actor: "fondateur" });
-      throw vaultError("Incorrect master password.", 403);
-    }
-    this.failures.delete(profileId);
+    (await this.masterKey(profileId, vault, password, { action: "reauth-failed" })).fill(0);
   }
 
   applyInput(key, vault, input) {

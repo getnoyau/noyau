@@ -28,3 +28,13 @@ test("own password change and identifier lockout", { skip: !hasTmux && "tmux mis
   assert.equal(changed.status, 200, JSON.stringify(changed.data));
   assert.equal((await login("nouveau-secret-42", known)).status, 200);
 });
+
+test("parallel wrong passwords share one budget", { skip: !hasTmux && "tmux missing", timeout: 120_000 }, async (t) => {
+  const { port, kim } = await startServer(t);
+  const change = await Promise.all(Array.from({ length: 12 }, () => kim("POST", "/api/profiles/kim/password", { json: { password: "nouveau-secret-42", currentPassword: "faux-mot-de-passe" } })));
+  assert.equal(change.filter((answer) => answer.status === 403).length, 5);
+  assert.equal(change.filter((answer) => answer.status === 429).length, 7);
+  const login = await Promise.all(Array.from({ length: 12 }, () => request(port, "", "POST", "/api/auth", { json: { identifier: "sam", password: "mauvais-mot-de-passe" } })));
+  assert.equal(login.filter((answer) => answer.status === 401).length, 5);
+  assert.equal(login.filter((answer) => answer.status === 429).length, 7);
+});
