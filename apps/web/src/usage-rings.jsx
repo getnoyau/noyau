@@ -8,7 +8,9 @@ import { PlanBadge } from "./plan-badge.jsx";
 import { useCodexAccountRows } from "./quota-board.jsx";
 import { useQuotaState } from "./quota-store.js";
 import { quotaTone } from "./quota-tone.js";
-import { QuotaStatsDialog } from "./quota-stats.jsx";
+// Kept in the first stylesheet, at its place in the cascade: the dialog itself loads on demand.
+import "./quota-stats.css";
+import { QuotaStatsDialog } from "./usage-dialogs.js";
 import { useDismiss } from "./use-dismiss.js";
 import { usePersona } from "./use-persona.js";
 import { quotaAccounts, tightestWindow, hasReading } from "./app/quotas.js";

@@ -4,6 +4,7 @@ import { tr } from "../i18n.js";
 import { lazyView, reloadForStaleChunk, ViewLoadError } from "../view-skeleton.jsx";
 import { SettingsView } from "../views/settings-view-lazy.js";
 import { LazyViewLoading } from "./boot-screens.jsx";
+import { QuotaStatsDialog, UsageDialog } from "../usage-dialogs.js";
 
 // xterm and the conversation view load when an agent opens, or at idle after the first paint.
 let LoadedTerminalView = null;
@@ -18,7 +19,7 @@ function loadAgentView() {
 export let markAgentListLoaded = () => {};
 const agentListLoaded = new Promise((resolve) => { markAgentListLoaded = resolve; });
 export function preloadAgentViewWhenIdle() {
-  const start = () => { loadAgentView().catch(() => {}).finally(() => { for (const load of [...OFFLINE_VIEW_LOADERS, loadSessionModals, SettingsView.preload]) load().catch(() => {}); }); };
+  const start = () => { loadAgentView().catch(() => {}).finally(() => { for (const load of [...OFFLINE_VIEW_LOADERS, loadSessionModals, SettingsView.preload, UsageDialog.preload, QuotaStatsDialog.preload]) load().catch(() => {}); }); };
   const idle = () => { if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(start, { timeout: 8000 }); else setTimeout(start, 3000); };
   Promise.race([agentListLoaded, new Promise((resolve) => setTimeout(resolve, 15_000))]).then(idle);
 }

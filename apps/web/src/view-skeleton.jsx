@@ -4,6 +4,7 @@ import { SkeletonBar as Bar } from "./ui/skeleton.jsx";
 import "./view-skeleton.css";
 import { tr } from "./i18n.js";
 import { AppIcon } from "./app-icon.jsx";
+import { lazyComponent } from "./lazy-component.jsx";
 import { reloadForStaleChunk } from "./stale-chunk.js";
 
 export { reloadForStaleChunk };
@@ -20,21 +21,7 @@ export function ViewSkeleton({ kind = "list" }) {
 }
 
 // A view from apps/web/src/views/ that downloads on first render; `kind` picks its skeleton, null shows nothing (modals).
-// preload() fetches the chunk ahead; once it is in, the view renders at once, with no skeleton frame.
-export function lazyView(load, name, kind = "list") {
-  let Loaded = null;
-  let pending = null;
-  const fetchView = () => (pending ||= load().then((module) => { Loaded = module[name]; return { default: Loaded }; }, (error) => { pending = null; reloadForStaleChunk(error); throw error; }));
-  const Lazy = React.lazy(fetchView);
-  function LazyView(props) {
-    const [Ready] = React.useState(() => Loaded);
-    if (Ready) return <Ready {...props} />;
-    return <React.Suspense fallback={kind ? <ViewSkeleton kind={kind} /> : null}><Lazy {...props} /></React.Suspense>;
-  }
-  LazyView.displayName = name;
-  LazyView.preload = () => fetchView().catch(() => {});
-  return LazyView;
-}
+export const lazyView = (load, name, kind = "list") => lazyComponent(load, name, kind ? <ViewSkeleton kind={kind} /> : null);
 
 // Centered fallback when a view's code could not be downloaded (network down, Noyau updated meanwhile).
 export function ViewLoadError({ title, onRetry }) {
