@@ -64,7 +64,8 @@ test("creation needs a name and a known profile", async () => {
 test("API tokens cannot reach auth, admin, terminal, vault or finance routes, whatever the scope", () => {
   for (const url of ["/ws/terminal/abc", "/api/auth/session", "/API/Auth/api-tokens", "/api/setup", "/api/profiles/x", "/api//auth/session",
     "/api/%61uth/session", "/api/system/ssh-key", "/api/config/modules", "/api/finance/banking/connect", "/api/mobile/ws-ticket", "/api/claude-accounts",
-    "/api/vault/names", "/api/finance", "/api/projects/p1/files/secret.txt", "/api/hooks/notify", "/api/todos/../auth/session", "/api/threads/x/../../auth/session"]) {
+    "/api/vault/names", "/api/finance", "/api/projects/p1/files/secret.txt", "/api/hooks/notify", "/api/todos/../auth/session", "/api/threads/x/../../auth/session",
+    "/api/admin/../todos", "/api/admin/%2e%2e/todos", "/api/admin/./../todos", "/api/plugins/x/routes/%2E%2e/settings", "/api/notes/x%2fshare", "/api/notes/x%5cshare", "//host.test/api/todos"]) {
     for (const method of ["GET", "POST"]) assert.equal(apiTokenAllows({ method, url, scope: "full" }), false, `${method} ${url}`);
   }
 });
