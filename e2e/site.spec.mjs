@@ -474,6 +474,17 @@ test("home hero on phone: systems row, both buttons on one line, no install line
   expect(await audit(page, ".px-hero .hero-copy")).toEqual([]);
 });
 
+test("homepage on a phone: desktop hero images are never downloaded, every loop ends with its poster", async ({ page }) => {
+  const images = [];
+  page.on("request", (request) => { if (request.resourceType() === "image") images.push(request.url()); });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${site}/`, { waitUntil: "load" });
+  await expect.poll(() => page.locator("video.sc-loop, video.job-loop, video.phone-loop").evaluateAll((videos) => videos.length > 0 && videos.every((video) => /clip-.*\.webp/.test(video.poster)))).toBe(true);
+  expect(images.filter((src) => /\/crop-(quota|review)-/.test(src))).toEqual([]);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(() => page.locator(".px-win img").evaluate((img) => img.naturalWidth)).toBeGreaterThan(100);
+});
+
 test("scenes under reduced motion: posters only, no pause button, captions shown", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1280, height: 860 });

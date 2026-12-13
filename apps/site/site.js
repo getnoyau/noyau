@@ -176,7 +176,22 @@
   });
 
   // Loops (clip-*.mp4): the file loads only when first needed; nothing plays off screen; the poster stays under reduced motion.
+  function showPoster(video) {
+    if (!video.poster && video.dataset.poster) video.poster = video.dataset.poster;
+  }
+  // Posters below the fold: fetched when they come near the screen, or all at once when the page has loaded.
+  var posters = $$("video[data-poster]");
+  function showPosters() { posters.forEach(showPoster); }
+  if (document.readyState === "complete" || !("IntersectionObserver" in window)) showPosters();
+  else {
+    addEventListener("load", showPosters);
+    var near = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) { if (entry.isIntersecting) showPoster(entry.target); });
+    }, { rootMargin: "200px 0px" });
+    posters.forEach(function (video) { near.observe(video); });
+  }
   function playLoop(video, restart) {
+    showPoster(video);
     if (!video.src) video.src = video.dataset.src;
     if (restart) video.currentTime = 0;
     video.play().catch(function () {});

@@ -271,8 +271,10 @@ const sceneMedia = (key, lang) => {
   const name = SCENE_MEDIA[key] || key, clip = loopName(name, lang);
   return clip ? loop(clip, "sc-loop") : shot(jobShot(`shot-${name}`, lang), "");
 };
+// Hero image that site.css hides on phones (max-width:700px): they get an empty pixel instead of downloading it.
+const desktopShot = (file, extra = "") => `<picture><source media="(max-width:700px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACw=">${shot(file, "", extra)}</picture>`;
 // Image taken from the app (crop-<name>-<lang>.webp, English fallback), decorative where it is layered.
-const appCrop = (name, lang, cls) => { const file = jobShot(`crop-${name}`, lang); return file ? `<div class="fl ${cls}">${shot(file, "", "")}</div>` : ""; };
+const appCrop = (name, lang, cls) => { const file = jobShot(`crop-${name}`, lang); return file ? `<div class="fl ${cls}">${desktopShot(file)}</div>` : ""; };
 function heroShow(c) {
   const t = SCENES_COPY[c.lang] || SCENES_COPY.en;
   const tabs = t.tabs.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""} style="--sc-d:${SCENE_SECONDS}s"><span>${esc(label)}</span><i aria-hidden="true"></i></button>`).join("");
@@ -293,8 +295,8 @@ const winBar = () => '<div class="px-bar" aria-hidden="true"><i></i><i></i><i></
 function heroStage(c) {
   const phone = loopName("phone", c.lang);
   return `<div class="px-stage" aria-hidden="true"><div class="px-horizon"></div>
-<div class="px-win">${winBar()}<div class="px-pane">${shot(jobShot("shot-cockpit", c.lang), "", ' fetchpriority="high"')}</div></div>
-${phone ? phoneFrame(loop(phone, "phone-loop"), "px-phone") : ""}
+<div class="px-win">${winBar()}<div class="px-pane">${desktopShot(jobShot("shot-cockpit", c.lang), ' fetchpriority="high"')}</div></div>
+${phone ? phoneFrame(loop(phone, "phone-loop", "poster"), "px-phone") : ""}
 ${appCrop("quota", c.lang, "fl-quota")}${appCrop("review", c.lang, "fl-review")}</div>`;
 }
 // The "a" logo the terminals are pulled into: core and orbits apart, so the orbits can open onto the home screen.
@@ -465,7 +467,8 @@ const accent = (title, part) => (part && title.includes(part) ? esc(title).repla
 const jobShot = (name, lang) => [`${name}-${lang}.webp`, `${name}-en.webp`].find((file) => media[file]);
 // Short muted loop (clip-<key>-<lang>.mp4 and its .webp poster), loaded and played by site.js only once on screen.
 const loopName = (key, lang) => [`clip-${key}-${lang}`, `clip-${key}-en`].find((name) => media[`${name}.mp4`] && media[`${name}.webp`]);
-const loop = (name, cls) => `<video class="${cls}" muted loop playsinline preload="none" poster="${media[`${name}.webp`]}" data-src="${media[`${name}.mp4`]}" ${size[`${name}.webp`]} aria-hidden="true"></video>`;
+// Below the fold the poster waits too (data-poster, set by site.js), so it does not compete with the first screen.
+const loop = (name, cls, poster = "data-poster") => `<video class="${cls}" muted loop playsinline preload="none" ${poster}="${media[`${name}.webp`]}" data-src="${media[`${name}.mp4`]}" ${size[`${name}.webp`]} aria-hidden="true"></video>`;
 
 // Systems Noyau runs on, as icons: the three desktops, the phone web app, Google Play, the App Store app still to come.
 const platforms = (p) => `<ul class="os-row" aria-label="${esc(p.label)}">${[["Windows", ICON_WINDOWS], ["macOS", ICON_APPLE], ["Linux", ICON_LINUX]].map(([name, icon]) => `<li class="os-ico" title="${name}">${icon}<span class="sr">${name}</span></li>`).join("")}<li class="os-sep" aria-hidden="true"></li><li>${ICON_PHONE}<span>${esc(p.web)}</span></li><li class="os-play"><a href="${PLAY_STORE}" rel="noopener">${ICON_ANDROID}<span>${esc(p.play)}</span></a></li><li class="os-soon"><span>${esc(p.stores)}</span><b>${esc(p.soon)}</b></li></ul>`;
