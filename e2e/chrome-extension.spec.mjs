@@ -379,6 +379,8 @@ test("continue in my Chrome: the page opens in a new tab, a tap on a 390 px phon
 
     // The middle of the box, in the tab's own pixels, scaled onto the phone's image.
     const tabWidth = await tab.evaluate(() => innerWidth);
+    // The pane slides in: measured on the way, the second tap would land beside the field.
+    await expect.poll(() => image.evaluate((img) => document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect.getComputedTiming().iterations !== Infinity && animation.effect.target?.contains(img)).length)).toBe(0);
     const box = await image.boundingBox();
     const scale = box.width / tabWidth;
     await phone.mouse.click(box.x + 270 * scale, box.y + 205 * scale);
