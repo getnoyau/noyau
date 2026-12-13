@@ -400,7 +400,9 @@ for (const theme of ["noyau", "light"]) {
         const inPane = page.getByTestId("mission-browser-ask").getByTestId("continue-in-chrome");
         // boundingBox() neither waits nor survives a re-render: measure through a waiting locator call.
         await expect(inPane).toBeVisible();
-        expect(await inPane.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+        // Under load the button is first laid out at height 0 while the ask card animates in.
+        await expect.poll(() => inPane.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+        await waitForAnimations(page);
         expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
         await page.screenshot({ path: shotPath(`continue-in-chrome-pane-${label}-${theme}.png`) });
         await inPane.click();
