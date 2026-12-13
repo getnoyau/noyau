@@ -5,6 +5,53 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.308.1", to: "0.308.1", start: "2026-12-13", end: "2026-12-13",
+    en: { title: "Watch agents work on your screen and take back control", items: [
+      "Give an agent permission to use your computer, watch its actions and take back control from Noyau.",
+      "Notifications and tasks now share one inbox with one entry per event. Push alerts only arrive when you need to act or something fails.",
+      "A compact row of desktop icons leaves more room for agents in the sidebar.",
+      "The castle theme adds icons for multichat, plans, playbooks and all plugin views.",
+      "Administrators can opt to isolate their own agents.",
+      "Agents get the list of available models, and Noyau rejects unknown model names.",
+      "You can reach every Codex model even in a narrow pane.",
+      "The terminal retries stalled connections, including on iOS.",
+      "Antigravity quota readings stay current and explain pauses in the five-hour window.",
+    ] },
+    fr: { title: "Suivez vos agents à l’écran et reprenez la main", items: [
+      "Autorisez un agent à utiliser votre ordinateur, suivez ses actions et reprenez la main depuis Noyau.",
+      "Les notifications et les tâches à traiter partagent une boîte de réception, avec une entrée par événement. Seuls les échecs et les actions requises déclenchent une notification push.",
+      "Sur ordinateur, une rangée compacte d’icônes laisse plus de place aux agents dans la barre latérale.",
+      "Le thème château propose des icônes pour le multichat, les plans, les playbooks et toutes les vues des extensions.",
+      "Les administrateurs peuvent choisir d’isoler leurs propres agents.",
+      "Les agents reçoivent la liste des modèles disponibles et Noyau refuse les noms de modèles inconnus.",
+      "Tous les modèles Codex restent accessibles même dans un volet étroit.",
+      "Le terminal relance les connexions bloquées, y compris sur iOS.",
+      "Le suivi du quota Antigravity reste à jour et explique les pauses de la fenêtre de cinq heures.",
+    ] },
+    es: { title: "Observa a tus agentes en pantalla y recupera el control", items: [
+      "Autoriza a un agente a usar tu ordenador, sigue sus acciones y recupera el control desde Noyau.",
+      "Las notificaciones y las tareas pendientes comparten una bandeja con una entrada por evento. Solo recibes avisos push si debes intervenir o algo falla.",
+      "En el escritorio, una fila compacta de iconos deja más espacio para los agentes en la barra lateral.",
+      "El tema de castillo añade iconos para el multichat, los planes, los playbooks y todas las vistas de los complementos.",
+      "Los administradores pueden optar por aislar a sus propios agentes.",
+      "Los agentes reciben la lista de modelos disponibles y Noyau rechaza los nombres de modelos desconocidos.",
+      "Puedes elegir cualquier modelo de Codex incluso en un panel estrecho.",
+      "El terminal reintenta las conexiones bloqueadas, también en iOS.",
+      "El indicador de cuota de Antigravity se mantiene al día y explica las pausas del periodo de cinco horas.",
+    ] },
+    de: { title: "Agenten am Bildschirm beobachten und die Kontrolle zurückholen", items: [
+      "Erlaube einem Agenten, deinen Computer zu bedienen, beobachte seine Schritte und übernimm in Noyau wieder die Kontrolle.",
+      "Benachrichtigungen und offene Aufgaben teilen sich einen Posteingang mit einem Eintrag pro Ereignis. Push-Nachrichten kommen nur bei Fehlern oder wenn du handeln musst.",
+      "Auf dem Desktop lässt eine kompakte Symbolleiste in der Seitenleiste mehr Platz für Agenten.",
+      "Das Burgdesign bietet neue Symbole für Multichat, Pläne, Playbooks und alle Plugin-Ansichten.",
+      "Administratoren können ihre eigenen Agenten auf Wunsch isolieren.",
+      "Agenten erhalten die Liste verfügbarer Modelle und Noyau lehnt unbekannte Modellnamen ab.",
+      "Auch in schmalen Bereichen kannst du alle Codex-Modelle auswählen.",
+      "Bei stockendem Verbindungsaufbau versucht es das Terminal erneut, auch unter iOS.",
+      "Die Quotenanzeige für Antigravity bleibt aktuell und erklärt Pausen im Fünf-Stunden-Fenster.",
+    ] },
+  },
+  {
     from: "0.308.0", to: "0.308.0", start: "2026-12-10", end: "2026-12-11",
     en: { title: "Playbooks that publish, and less clicking for you", items: [
       "Content playbooks reuse your brand account and set up publishing themselves: the network's authorization goes through your Chrome and the tokens land in your vault. Keys a page shows are saved straight to the project vault.",
