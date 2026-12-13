@@ -77,6 +77,12 @@ export const AGENT_ROUTES = [
   rule("POST", `/api/sessions/${ID}/browser/(?:open|action|viewport|recordings|recordings/stop|ask|fill-secret|save-secret|upload)`),
   rule("GET", `/api/sessions/${ID}/browser/(?:read|screenshot|annotations|recordings(?:/${ID})?|ask/${ID})`),
   rule("DELETE", `/api/sessions/${ID}/browser/ask/${ID}`),
+  // scripts/noyau-screen.mjs: only once the owner turned screen control on (routes/screen-control.js checks it);
+  // the setting, taking back, giving back and the live view stay with the user.
+  rule("GET DELETE", `/api/sessions/${ID}/screen`),
+  rule("POST", `/api/sessions/${ID}/screen/(?:action|ask)`),
+  rule("GET", `/api/sessions/${ID}/screen/(?:screenshot|ask/${ID})`),
+  rule("DELETE", `/api/sessions/${ID}/screen/ask/${ID}`),
   // scripts/noyau-google.mjs: tools on the owner's Google account; linking and approving stay with the member.
   rule("GET", "/api/google/tools"),
   rule("POST", `/api/google/tools/${ID}`),

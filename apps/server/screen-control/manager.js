@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Screen control: one real screen, so one agent at a time, and only agents the computer owner allowed.
+import fs from "node:fs/promises";
+import path from "node:path";
+import { AdminAudit } from "../admin-audit.js";
+import { pickDriver, UNAVAILABLE } from "./drivers.js";
+import { ScreenSession } from "./session.js";
+
+const IDLE_CLOSE_MS = 2 * 60_000;
+// A screen taken back and left alone no longer keeps other agents out; its agent still waits for "Give back".
+const TAKEN_RELEASE_MS = 15 * 60_000;
+const SWEEP_INTERVAL_MS = 10_000;
+// Before starting: is someone using this computer right now?
+const PRESENCE_CHECK_MS = 600;
+const MAX_HISTORY = 100;
+
+const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+export class ScreenControl {
+  // isEnabled(sessionId): the owner turned screen control on for this agent.
+  constructor({ dataDir, isEnabled, pick = pickDriver, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, pick, now, presenceCheckMs });
+    this.sessions = new Map();
+    this.opening = null;
+    this.logs = new Map();
+    this.sweeper = setInterval(() => this.sweep(), SWEEP_INTERVAL_MS);
+    this.sweeper.unref?.();
+  }
+
+  availability() {
+    const { driver, reason } = this.pick();
+    return { available: Boolean(driver), reason, message: reason ? UNAVAILABLE[reason] : "" };
+  }
+
+  get(sessionId) {
+    return this.sessions.get(sessionId) || null;
+  }
+
+  // What every Noyau window shows: the agent on the screen now, if any.
+  active() {
+    const open = [...this.sessions.values()].sort((a, b) => Number(b.controller === "agent") - Number(a.controller === "agent") || b.lastActiveAtMs - a.lastActiveAtMs);
+    const session = open[0];
+    if (!session) return null;
+    return { sessionId: session.sessionId, controller: session.controller, takenBy: session.takenBy, ask: session.askView(), step: session.steps.at(-1) || null };
+  }
+
+  logOf(sessionId) {
+    let log = this.logs.get(sessionId);
+    if (!log) this.logs.set(sessionId, log = new AdminAudit({ file: path.join(this.root, `${sessionId}.jsonl`), now: this.now }));
+    return log;
+  }
+
+  async history(sessionId) {
+    const entries = await this.logOf(sessionId).list({ limit: MAX_HISTORY });
+    return entries.map(({ at, actorId, action, details }) => ({ ...details, atMs: Date.parse(at), actor: actorId, action }));
+  }
+
+  assertEnabled(sessionId) {
+    if (!this.isEnabled(sessionId)) throw httpError("Screen control is off for this agent. The user turns it on in the agent's settings; do not work around it.", 403);
+  }
+
+  busyWith(sessionId) {
+    return [...this.sessions.values()].find((session) => session.sessionId !== sessionId && (session.controller === "agent" || session.ask || this.now() - session.lastActiveAtMs < TAKEN_RELEASE_MS)) || null;
+  }
+
+  // The agent's session, started by its first command.
+  async acquire(sessionId) {
+    this.assertEnabled(sessionId);
+    const existing = this.sessions.get(sessionId);
+    if (existing && !existing.isClosed) return existing;
+    if (this.busyWith(sessionId) || (this.opening && this.opening.sessionId !== sessionId)) throw httpError("Another agent has the screen. Wait for it to finish, then try again.", 409);
+    this.opening ||= { sessionId, promise: this.open(sessionId).finally(() => { this.opening = null; }) };
+    return this.opening.promise;
+  }
+
+  async open(sessionId) {
+    const { driver, reason } = this.pick();
+    if (!driver) throw httpError(UNAVAILABLE[reason], 503);
+    let isStarted = false;
+    const session = new ScreenSession({
+      sessionId, driver, now: this.now,
+      onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isStarted) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
+    });
+    try {
+      await session.start();
+      await pause(this.presenceCheckMs);
+    } catch (error) {
+      await session.close();
+      throw httpError(`Noyau cannot reach this computer's screen: ${error.message}`, 503);
+    }
+    if (session.controller === "user") {
+      await session.close();
+      throw httpError("The user is using this computer right now. Wait a minute, then try again.", 409);
+    }
+    // Turned off while it was opening.
+    if (!this.isEnabled(sessionId)) {
+      await session.close();
+      this.assertEnabled(sessionId);
+    }
+    isStarted = true;
+    this.sessions.set(sessionId, session);
+    return session;
+  }
+
+  async close(sessionId) {
+    const session = this.sessions.get(sessionId);
+    if (!session) return false;
+    this.sessions.delete(sessionId);
+    await session.close();
+    return true;
+  }
+
+  // The agent finished. A screen the user took back stays theirs: closing must not be a way around it.
+  async release(sessionId) {
+    if (this.get(sessionId)?.controller === "user") return false;
+    return this.close(sessionId);
+  }
+
+  async purge(sessionId) {
+    await this.close(sessionId);
+    await this.logs.get(sessionId)?.queue;
+    this.logs.delete(sessionId);
+    await fs.rm(path.join(this.root, `${sessionId}.jsonl`), { force: true });
+  }
+
+  sweep() {
+    for (const session of [...this.sessions.values()]) {
+      if (session.controller === "agent" && this.now() - session.lastActiveAtMs > IDLE_CLOSE_MS) void this.close(session.sessionId);
+    }
+  }
+
+  async forget(liveSessionIds) {
+    if (!liveSessionIds?.size) return;
+    for (const id of [...this.sessions.keys()]) if (!liveSessionIds.has(id)) await this.close(id);
+  }
+
+  async closeAll() {
+    clearInterval(this.sweeper);
+    await Promise.all([...this.sessions.keys()].map((id) => this.close(id)));
+  }
+}

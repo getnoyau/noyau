@@ -6,6 +6,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { BotCheckNotice, OpenInMyBrowser } from "../mission-browser/bot-check-notice.jsx";
 import { ChromeRequests, ContinueInChromeButton, suitsUserChrome, useUserChrome } from "../mission-browser/continue-in-chrome.jsx";
+import { openScreenPane } from "../screen-control/screen-steps.js";
 import { ClampedText } from "../mission-browser/clamped-text.jsx";
 // The card also shows in a playbook run, where the conversation styles may not be loaded yet.
 import "../agent-conversation.css";
@@ -15,9 +16,10 @@ export function openBrowserPane() {
 }
 
 // onOpen: where "Open the browser" leads (the conversation's side pane by default, the run's own pane in a playbook).
+// ask.screen: the agent asks on the computer's real screen instead of a browser.
 // onChrome: the agent already works in a tab of the user's Chrome, brought to the front by this button.
-export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = openBrowserPane, onChrome = null }) {
-  const wantsChrome = Boolean(api && sessionId && !onChrome && !ask.lent && !ask.inChrome && suitsUserChrome(ask));
+export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = ask.screen ? openScreenPane : openBrowserPane, onChrome = null }) {
+  const wantsChrome = Boolean(api && sessionId && !onChrome && !ask.screen && !ask.lent && !ask.inChrome && suitsUserChrome(ask));
   const chrome = useUserChrome({ api: wantsChrome ? api : null, sessionId, url: ask.url, paired: Boolean(ask.chrome), onStarted: onOpen });
   const offersChrome = wantsChrome && chrome.available;
   // A hand-over already running: the same button only shows it.
@@ -31,8 +33,8 @@ export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = openB
     <div className="agent-chat-secret-card agent-chat-browser-ask" role="status" data-testid="browser-ask-card">
       <div className="agent-chat-secret-head">
         <span className="agent-chat-secret-title">
-          <AppIcon name="globe" size={15} />
-          <strong>{tr("missionBrowser.yourTurn")}</strong>
+          <AppIcon name={ask.screen ? "screen" : "globe"} size={15} />
+          <strong>{tr(ask.screen ? "screenControl.yourTurn" : "missionBrowser.yourTurn")}</strong>
         </span>
       </div>
       {ask.reason && <ClampedText text={ask.reason} className="agent-chat-browser-ask-reason" />}
@@ -47,7 +49,7 @@ export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = openB
         {onChrome && <button type="button" className="primary agent-chat-secret-save" onClick={onChrome} data-testid="browser-ask-see-chrome"><AppIcon name="external" size={14} />{tr("playbooks.seeInChrome")}</button>}
         {showsChrome && <ContinueInChromeButton onClick={ask.inChrome ? onOpen : chrome.continue} busy={ask.inChrome ? "" : chrome.busy} />}
         {ask.botCheck && !showsChrome && <OpenInMyBrowser url={ask.url} isPrimary />}
-        {!ask.inChrome && <button type="button" className={`${isPaneMain && !onChrome ? "primary" : "ghost"} agent-chat-secret-save`} onClick={onOpen} data-testid="browser-ask-open">{tr("conversation.browserAskOpen")}</button>}
+        {!ask.inChrome && <button type="button" className={`${isPaneMain && !onChrome ? "primary" : "ghost"} agent-chat-secret-save`} onClick={onOpen} data-testid="browser-ask-open">{tr(ask.screen ? "screenControl.openScreen" : "conversation.browserAskOpen")}</button>}
       </div>
     </div>
   );

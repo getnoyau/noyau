@@ -356,12 +356,13 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       setFindOpen(true);
     };
     openFind({ detail: { sessionId: session.id }, mount: true });
-    // A "Your turn in the browser" notification lands here with ?browser=1: open the browser pane once.
+    // A "Your turn" notification lands here with ?browser=1 or ?screen=1: open that pane once.
     const params = new URLSearchParams(window.location.search);
-    if (params.get("browser") === "1" && params.get("session") === session.id) {
-      params.delete("browser");
+    const wantedPane = ["browser", "screen"].find((pane) => params.get(pane) === "1");
+    if (wantedPane && params.get("session") === session.id) {
+      params.delete(wantedPane);
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${params.toString() ? `?${params}` : ""}`);
-      open({ detail: { pane: "browser" } });
+      open({ detail: { pane: wantedPane } });
     }
     // The browser pane's "Back to the conversation": on a narrow screen the pane covers the thread.
     const closeNarrow = () => { if (window.innerWidth <= 900) setTimelineOpen(false); };

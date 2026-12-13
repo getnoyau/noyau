@@ -20,6 +20,7 @@ const paths = {
   edit: <><path d="M4 20h4l11-11-4-4L4 16zM13.5 6.5l4 4"/></>,
   stop: <rect x="6" y="6" width="12" height="12" rx="2"/>,
   refresh: <><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></>,
+  screen: <><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></>,
   terminal: <><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3M12 16h5"/></>,
   chat: <path d="M4 5h16v12H9l-5 3z"/>,
   home: <><path d="M3 10.8 12 3l9 7.8V20h-6v-6H9v6H3z"/></>,

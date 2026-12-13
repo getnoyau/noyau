@@ -451,6 +451,7 @@ test("a brand account playbook works in the founder's Chrome: checked live, laun
     assert.match(brief, /noyau-browser open <url> --chrome/);
     assert.match(brief, /never switch browsers on your own/);
     assert.match(brief, /fill-secret/);
+    assert.match(brief, /noyau-screen status\. If it says enabled, use noyau-screen for that dialog only/, "the real screen only for what Chrome cannot show");
 
     env.state.chrome = false;
     const chosen = await service.update("p1", run.id, { browser: "chromium" });

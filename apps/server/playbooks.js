@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
+import { SCREEN_RULES } from "./screen-control/rules.js";
 import { projectFacts } from "./social-prefill.js";
 import { accountPlan, NETWORKS, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { agentSetupPending, blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
@@ -15,6 +16,8 @@ const CONSENT_RULE = "Cookie banners and sign-up terms are yours: refuse the opt
 export { applies, blockingCounts, catalogOrder, depths, plan, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 
 const CHROME_RULES = "Browser: the founder's own Chrome on this computer, never the isolated Chromium: start with noyau-browser open <url> --chrome; read, click, type, upload, fill-secret and ask then act in that tab, which the founder watches live. Never drive Chrome with other browser tools (Claude in Chrome, Chrome MCP) for this playbook: the founder cannot watch those from the run. If it answers that no Chrome is connected, stop and tell the founder to connect it in Settings > Chrome for agents; never switch browsers on your own. Sites open without an Allow; only if the founder turned on \"Ask before an agent opens a new site\" does a site \"not allowed yet\" need their Allow, which they give from the run in Noyau (even away from this PC) or in the Noyau panel in Chrome: then ask for it with noyau-browser ask and wait.";
+// Chrome stays first: the real screen only for what no page shows, and only for agents the founder allowed.
+const SCREEN_FALLBACK = `What Chrome cannot show you (a native file picker, a system dialog or permission prompt, another app): run noyau-screen status. If it says enabled, use noyau-screen for that dialog only, then go back to noyau-browser. ${SCREEN_RULES} If it says off, hand that dialog to the founder with noyau-browser ask; never work around it.`;
 const RUN_STATES = ["active", "paused", "done", "removed"];
 const MAX_NOTE = 1000;
 const BROWSERS = ["chrome", "chromium"];
@@ -686,6 +689,7 @@ export class PlaybookService {
     return [
       "Publishing access: you create it yourself, nothing is asked of the founder but sign-ins, codes, captchas and accepting terms.",
       CHROME_RULES,
+      SCREEN_FALLBACK,
       ...items.map((item) => [
         `- ${item.service} (step ${item.setup}, vault entry "${item.service}"): ${list(item.scopes).map((scope) => pick(scope, "en")).join("; ")}.`,
         `  Each key the console shows goes straight to the vault: node ${this.scriptPath.replace(/noyau-playbook\.mjs$/, "noyau-browser.mjs")} save-secret --name "${item.service}" --secret <FIELD> --selector "<css of the field or text>" with FIELD among ${list(item.fields).filter((field) => !item.oauth || ["clientId", "clientSecret"].includes(field.role)).map((field) => field.name).join(", ")}. Never read or print a secret.`,
@@ -706,7 +710,7 @@ export class PlaybookService {
       `Full plan: node ${social} plan ${run.id} · images: node ${social} assets ${run.id} (refine: node ${social} ${account.assets.banner ? "banner" : "avatar"} ${run.id} --variant 1-3, design brief: node ${social} spec) · handle check: node ${social} check-handle ${book.form.network} <handle> · assisted sign-up: node ${social} signup ${run.id}`,
       run.browser === "chromium"
         ? "Browser: the founder chose the isolated mission browser for this run: noyau-browser open <url> (no --chrome)."
-        : CHROME_RULES,
+        : `${CHROME_RULES}\n${SCREEN_FALLBACK}`,
       `Rules: one account for this brand on this network, never more; work only in that browser, which the founder can watch; ${CONSENT_RULE} Never solve a captcha, never use a captcha solver.`,
       "Finish with a summary: profile URL, handle, what was set (bio, avatar, banner, link, category, privacy) and what is left.",
     ].join("\n");

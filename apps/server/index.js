@@ -197,6 +197,8 @@ import { sessionEngineRoutes } from "./routes/session-engine.js";
 import { sessionPreviewRoutes } from "./routes/session-preview.js";
 import { missionBrowserRoutes } from "./routes/mission-browser.js";
 import { MissionBrowsers } from "./mission-browser/manager.js";
+import { screenControlRoutes } from "./routes/screen-control.js";
+import { ScreenControl } from "./screen-control/manager.js";
 import { sessionMigrateRoutes } from "./routes/session-migrate.js";
 import { neverHibernate, startAgentMemoryGuard } from "./system/agent-memory-guard.js";
 import { FULL_ACCESS_REFUSAL, createWorkspacePolicy, refusal } from "./projects/workspace-policy.js";
@@ -884,7 +886,12 @@ const googleTools = new GoogleTools({ connect: googleConnect, onApproval: (appro
   const url = approval.agent?.id ? `/?session=${encodeURIComponent(approval.agent.id)}` : "/?view=settings";
   void reminders.notify(profileId, { kind: "info", title: "Google action to approve", body: `${approval.agent?.name || "An agent"} asks to run ${approval.tool.replace("_", " ")}. Approve or deny it in Noyau.`, tag: `google-approval-${approval.id}`, url }).catch(() => {});
 } });
-const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account) });
+// Off by default, turned on per agent by the computer owner, and void if the agent ever belongs to someone else.
+const screenControlEnabled = (sessionId) => {
+  const entry = store.get(sessionId);
+  return entry?.screenControl === true && (entry.profileId || primaryProfileId) === primaryProfileId;
+};
+const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: (sessionId) => screenControlEnabled(sessionId) });
 setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
 const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Memory backup" });
@@ -2218,7 +2225,9 @@ app.use("/api", playbookRoutes({
     const activity = step ? { action: step.action, actor: step.actor, url: step.target || step.url || "", name: step.name || "", key: step.key || "", atMs: step.atMs } : null;
     // takenOver: the founder took the browser without an ask, so the agent waits for the hand-back.
     const takenOver = Boolean(state && state.controller === "user" && !state.handover && !state.ask);
-    return { sessionId, name: entry.name || "", open: Boolean(live), inChrome: Boolean(lent), takenOver, status, approval: state?.approval || null, page: state ? { url: state.url || "", title: state.title || "" } : null, activity, ask: browserAskOf(sessionId) };
+    const onScreen = screenControl.get(sessionId);
+    const screen = onScreen ? { controller: onScreen.controller, ask: Boolean(onScreen.ask) } : null;
+    return { sessionId, name: entry.name || "", screen, open: Boolean(live), inChrome: Boolean(lent), takenOver, status, approval: state?.approval || null, page: state ? { url: state.url || "", title: state.title || "" } : null, activity, ask: browserAskOf(sessionId) };
   },
   projectRoot: (projectId) => projects.get(projectId)?.rootPath || null,
   listImages: (roots, options) => projectLogos.list(roots, options),
@@ -3049,7 +3058,7 @@ function browserAskOf(id) {
   const tab = lentTabs.get(id);
   // A site of the user's Chrome waiting for their OK is an ask too: they can give it from here, away from that Chrome.
   const approval = tab?.approval || null;
-  const ask = tab?.askView() || missionBrowsers.get(id)?.askView() || (approval ? { reason: "", lent: true, url: tab.url } : null);
+  const ask = tab?.askView() || missionBrowsers.get(id)?.askView() || screenControl.get(id)?.askView() || (approval ? { reason: "", lent: true, url: tab.url } : null);
   return ask && { ...ask, approval, chrome: lentTabs.extensionPaired(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
 }
 const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
@@ -3333,6 +3342,27 @@ app.use(missionBrowserRoutes({
     return inboxNotify(entry?.profileId, { kind: "agent", title: "Your turn in the browser", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
   },
 }));
+const screenControl = new ScreenControl({ dataDir, isEnabled: screenControlEnabled });
+setInterval(async () => {
+  if (!screenControl.sessions.size) return;
+  const live = await tmux.list().catch(() => null);
+  if (live?.length) screenControl.forget(new Set(live.map((session) => session.id))).catch(() => {});
+}, 60_000).unref();
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => screenControl.closeAll());
+app.use(screenControlRoutes({
+  screenControl, store, primaryProfileId, sessionVisible,
+  setEnabled: (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled }),
+  audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.sessionId, details }); },
+  tellAgent: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The founder gave the screen back to you. Take a new screenshot (noyau-screen screenshot) before acting: what it shows may have changed. Then resume your step.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.giveBack")),
+  notifyAsk: (sessionId, ask) => {
+    const entry = store.get(sessionId);
+    const run = playbooks.runOfAgent(sessionId);
+    const url = run
+      ? `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1`
+      : `/?session=${encodeURIComponent(sessionId)}&screen=1`;
+    return inboxNotify(primaryProfileId, { kind: "agent", title: "Your turn on the screen", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
+  },
+}));
 app.use(sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }));
 app.use(sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, liveModelBlocker, primaryProfileId, relaunchAgent, relaunchBlocker, sessionVisible, sessionWritable, store, tmux }));
 async function outdatedAgents(engine) {
@@ -3439,7 +3469,7 @@ app.use(engineRoutes({ engineUpdates, isAdminRequest, outdatedAgents, relaunchBl
 startEngineMaintenance({ agentCommunication, claudeAccountHandover, engineUpdates, featureStore, outdatedAgents, promptWatcher, relaunchAgent, store, tmux });
 
 const sessionReset = new SessionReset({ agentArchiveService, agentMap, agentMemory, conversationResponses: conversationService.responses, handover, interruptSession, store, subagentReader, tmux, todosView, usage });
-app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, sessionOwned, sessionReset, store, tmux }));
+app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }));
 app.use(sessionContextRoutes({ agentSettingsFile, assertSessionWritable, contextAudit, recordContextMarker, sessionReset, store, tmux }));
 
 // Return a JSON 404 for unknown API routes so newer clients do not receive Express's HTML page.

@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Screen control: the live view reuses the mission browser's styles; here, its few differences and the global banner. */
+.nyds-status { gap: var(--ny-space-2); min-height: 48px; padding-block: var(--ny-space-2); }
+.nyds .mission-browser-start { flex: 1 1 auto; justify-content: center; }
+.nyds .mission-browser-start p { max-width: 360px; }
+.nyds-time { flex: none; width: 64px; color: var(--ny-text-faint); font-family: var(--ny-font-mono); }
+
+/* Under the page header, over the content of every view. */
+.nyds-banner {
+  position: fixed; z-index: 95; top: calc(var(--ny-safe-top, 0px) + 72px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: var(--ny-space-2); box-sizing: border-box; width: max-content; max-width: min(620px, calc(100vw - 24px));
+  padding: var(--ny-space-2) var(--ny-space-2) var(--ny-space-2) var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg);
+  background: var(--ny-surface-raised); color: var(--ny-text); box-shadow: var(--ny-shadow-pop); font: var(--ny-text-sm)/1.4 var(--ny-font-sans);
+}
+.nyds-is-watched .nyds-banner { display: none; }
+.nyds-banner.is-agent { border-color: var(--ny-accent); }
+.nyds-banner-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ny-text-muted); }
+.nyds-banner.is-agent .nyds-banner-dot { background: var(--ny-accent); animation: nyds-pulse 1.4s ease-in-out infinite; }
+.nyds-banner-text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; margin-right: var(--ny-space-2); }
+.nyds-banner-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-strong); }
+.nyds-banner-text small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyds-banner-text small.is-error { color: var(--ny-state-error); }
+.nyds-banner .ny-btn { flex: none; }
+@keyframes nyds-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .nyds-banner-dot { animation: none !important; } }
+@media (max-width: 640px) {
+  /* No room for the zoom level beside the click choice: pinching and the two zoom buttons remain. */
+  .mission-browser-drivebar:has(select) .mission-browser-zoom { display: none; }
+  .mission-browser-live .mission-browser-drivebar select { flex: 0 1 auto; min-width: 0; padding-inline: var(--ny-space-2); }
+  .nyds-banner { left: 12px; right: 12px; width: auto; max-width: none; transform: none; flex-wrap: wrap; padding: var(--ny-space-3); }
+  .nyds-banner-text { flex: 1 1 calc(100% - 24px); margin-right: 0; }
+  .nyds-banner-text strong { white-space: normal; }
+  .nyds-banner .ny-btn { flex: 1 1 0; height: 40px; justify-content: center; }
+}

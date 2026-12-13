@@ -34,7 +34,7 @@ function clampPan(pan, zoom, fit) {
 
 // The page as the server renders it. When the user drives: tap = click, drag = scroll (or pan once zoomed),
 // pinch or ctrl+wheel = zoom, hardware keys go to the page. The point and box tools annotate whoever drives.
-export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, tool, canInteract, isTyping = false, keepFocus = false, onAct, onPoint, onBox, onZoomChange }, ref) {
+export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, tool, canInteract, isTyping = false, keepFocus = false, label = tr("missionBrowser.livePage"), waitingText = tr("missionBrowser.waitingFirstFrame"), onAct, onPoint, onBox, onZoomChange }, ref) {
   const stageRef = useRef(null);
   const screenRef = useRef(null);
   const typedRef = useRef({ text: "", timer: null });
@@ -295,7 +295,7 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
   const shown = fit.scale * view.zoom;
   const box = draft && { left: Math.min(draft.start.x, draft.end.x) * shown, top: Math.min(draft.start.y, draft.end.y) * shown, width: Math.abs(draft.end.x - draft.start.x) * shown, height: Math.abs(draft.end.y - draft.start.y) * shown };
   return (
-    <div className="mission-browser-stage" ref={stageRef} tabIndex={canInteract ? 0 : -1} onKeyDown={handleKeyDown} onKeyUp={handleKeyUp} onBlur={releaseKeys} onPointerLeave={releaseKeys} onPaste={handlePaste} aria-label={tr("missionBrowser.livePage")} data-zoom={view.zoom.toFixed(2)}>
+    <div className="mission-browser-stage" ref={stageRef} tabIndex={canInteract ? 0 : -1} onKeyDown={handleKeyDown} onKeyUp={handleKeyUp} onBlur={releaseKeys} onPointerLeave={releaseKeys} onPaste={handlePaste} aria-label={label} data-zoom={view.zoom.toFixed(2)}>
       <div
         ref={screenRef}
         className={`mission-browser-screen tool-${tool}${canInteract ? " is-interactive" : ""}${view.zoom > 1 ? " is-zoomed" : ""}`}
@@ -307,7 +307,7 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
         onWheel={handleWheel}
         data-testid="mission-browser-screen"
       >
-        {frame ? <img src={frame.src} alt={tr("missionBrowser.livePage")} draggable={false} /> : <span className="mission-browser-waiting">{tr("missionBrowser.waitingFirstFrame")}</span>}
+        {frame ? <img src={frame.src} alt={label} draggable={false} /> : <span className="mission-browser-waiting">{waitingText}</span>}
         {box && <span className="mission-browser-box" style={{ left: `${box.left / view.zoom}px`, top: `${box.top / view.zoom}px`, width: `${box.width / view.zoom}px`, height: `${box.height / view.zoom}px` }} />}
       </div>
     </div>

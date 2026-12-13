@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What every agent allowed on the real screen is told (shared memory and playbook briefs).
+export const SCREEN_RULES = "Take a screenshot first and click with its coordinates, then take another one to check the result. The founder watches live and can take the screen back, also by touching the mouse or keyboard: an action refused with \"taken over\" means stop and wait for their message. Never type a password, never solve a captcha, never unlock the session, never confirm a payment: run noyau-screen ask \"<what to do>\" and wait. Never act in Noyau's own window. Run noyau-screen done as soon as you are finished with the screen.";

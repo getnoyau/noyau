@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// One agent controlling this computer's screen: what it did, who drives now, and the live image the user watches.
+// The user takes it back from Noyau, or by simply touching the real mouse or keyboard.
+import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
+import { encodeScreen } from "./image.js";
+import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion } from "./scale.js";
+
+const MAX_STEPS = 200;
+const MAX_TYPED_CHARS = 2000;
+const MAX_LOGGED_CHARS = 120;
+const MAX_WAIT_MS = 10_000;
+const MAX_CLICKS = 3;
+const NOTCH_PX = 100;
+const MAX_NOTCHES = 30;
+const DRAG_STEPS = 20;
+const DRAG_STEP_MS = 12;
+// Toolkits need to see the pointer arrive before the button goes down.
+const CLICK_SETTLE_MS = 40;
+const WAIT_SLICE_MS = 100;
+// A screenshot asked right after an action shows its effect, not the app still handling it.
+const SCREENSHOT_SETTLE_MS = 350;
+const LOCK_CACHE_MS = 1500;
+// A shaken desk moves an optical mouse by a few events: only a real movement takes the screen back.
+const MOTION_EVENTS_TO_TAKE = 6;
+const MOTION_WINDOW_MS = 400;
+// The hand that just clicked "Give back" on this computer is still on the mouse.
+const HAND_BACK_GRACE_MS = 2500;
+const FRAME_INTERVAL_MS = 700;
+const USER_FRAME_INTERVAL_MS = 350;
+const MIN_FRAME_WIDTH_PX = 240;
+const MAX_FRAME_WIDTH_PX = 2560;
+const BUTTONS = new Set(["left", "middle", "right"]);
+
+const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+export const TAKEN_OVER = "The user has taken the screen back (taken over). Stop acting on it and do not retry: wait, without working on this step, for the message saying they gave it back; then take a new screenshot before acting.";
+const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock the screen\" and wait.";
+
+export class ScreenSession {
+  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {} }) {
+    Object.assign(this, { sessionId, driver, now, onStep });
+    this.controller = "agent";
+    // Why the user drives: "noyau" (Take back), "input" (real mouse or keyboard), "ask" (the agent asked).
+    this.takenBy = null;
+    this.steps = [];
+    this.subscribers = new Map();
+    this.asks = new BrowserAsks({ now });
+    this.screen = { widthPx: 0, heightPx: 0 };
+    this.lastFrame = null;
+    this.lastActiveAtMs = now();
+    this.lastActionAtMs = 0;
+    this.graceUntilMs = 0;
+    this.motion = { count: 0, sinceMs: 0 };
+    // Bumped on every change of hands: an action started before it stops at its next step.
+    this.turn = 0;
+    this.queue = Promise.resolve();
+    this.frameTimer = null;
+    this.lockCheck = { atMs: 0, isLocked: false };
+    this.isClosed = false;
+  }
+
+  async start() {
+    await this.driver.open((kind) => this.physicalInput(kind));
+    this.screen = await this.driver.size();
+    return this;
+  }
+
+  get ask() {
+    return this.asks.current;
+  }
+
+  askView() {
+    return this.ask ? { ...this.ask, screen: true } : null;
+  }
+
+  state() {
+    return {
+      controller: this.controller,
+      takenBy: this.takenBy,
+      widthPx: this.screen.widthPx,
+      heightPx: this.screen.heightPx,
+      steps: this.steps.slice(-10),
+      ask: this.ask,
+      url: "",
+    };
+  }
+
+  broadcast(event, payload) {
+    for (const listener of this.subscribers.keys()) {
+      try { listener(event, payload); } catch { /* a closed stream drops itself on close */ }
+    }
+  }
+
+  physicalInput(kind) {
+    if (this.controller === "user" || this.now() < this.graceUntilMs) return;
+    if (kind === "motion") {
+      const nowMs = this.now();
+      if (nowMs - this.motion.sinceMs > MOTION_WINDOW_MS) this.motion = { count: 0, sinceMs: nowMs };
+      this.motion.count += 1;
+      if (this.motion.count < MOTION_EVENTS_TO_TAKE) return;
+    }
+    this.setController("user", { takenBy: "input" });
+  }
+
+  setController(controller, { note = "", takenBy = "noyau" } = {}) {
+    if (!["agent", "user"].includes(controller)) throw httpError("Unknown controller.");
+    const isChange = controller !== this.controller;
+    this.controller = controller;
+    this.takenBy = controller === "user" ? takenBy : null;
+    this.lastActiveAtMs = this.now();
+    this.motion = { count: 0, sinceMs: 0 };
+    if (isChange) {
+      this.turn += 1;
+      this.driver.releaseAll().catch(() => {});
+    }
+    if (controller === "agent") {
+      this.graceUntilMs = this.now() + HAND_BACK_GRACE_MS;
+      if (this.ask) this.settleAsk("done", { note: String(note || "").trim().slice(0, MAX_NOTE_CHARS) });
+    }
+    if (isChange && takenBy !== "ask") this.logStep("user", controller === "user" ? "take-back" : "give-back", controller === "user" ? { by: takenBy } : {});
+    else this.broadcast("state", this.state());
+    return this.state();
+  }
+
+  logStep(actor, action, detail = {}) {
+    const step = { atMs: this.now(), actor, action, ...detail };
+    this.steps.push(step);
+    if (this.steps.length > MAX_STEPS) this.steps.shift();
+    this.onStep(step);
+    this.broadcast("step", step);
+    this.broadcast("state", this.state());
+    return step;
+  }
+
+  assertCanAct(actor) {
+    if (this.isClosed) throw httpError("The screen is not being controlled.", 404);
+    this.lastActiveAtMs = this.now();
+    if (actor === "agent" && this.controller === "user") throw httpError(TAKEN_OVER, 409);
+    if (actor === "user" && this.controller === "agent") throw httpError("Take the screen back before acting on it.", 409);
+  }
+
+  async assertUnlocked() {
+    if (this.now() - this.lockCheck.atMs > LOCK_CACHE_MS) this.lockCheck = { atMs: this.now(), isLocked: await this.driver.isLocked() };
+    if (this.lockCheck.isLocked) throw httpError(LOCKED, 409);
+  }
+
+  // One action at a time, in order; "turn" makes a running one stop as soon as the screen changes hands.
+  act(actor, action) {
+    const run = this.queue.then(async () => {
+      this.assertCanAct(actor);
+      if (actor === "agent") {
+        await this.assertUnlocked();
+        await pause(Math.max(0, this.graceUntilMs - this.now()));
+        this.assertCanAct(actor);
+      }
+      this.screen = await this.driver.size();
+      const turn = this.turn;
+      const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(actor === "agent" ? TAKEN_OVER : "The agent has the screen again.", 409); };
+      try {
+        check();
+        const detail = await this.perform(actor, action || {}, check);
+        check();
+        return detail.silent ? { done: true } : this.logStep(actor, detail.action, detail.fields);
+      } finally {
+        await this.driver.releaseAll().catch(() => {});
+        this.lastActionAtMs = this.now();
+      }
+    });
+    this.queue = run.catch(() => {});
+    return run;
+  }
+
+  async perform(actor, action, check) {
+    const view = actor === "agent" ? scaledSize(this.screen) : { ...this.screen, scale: 1 };
+    const at = (point) => toScreenPoint(point, this.screen, view);
+    const rounded = (point) => ({ x: Math.round(Number(point.x)), y: Math.round(Number(point.y)) });
+    const type = String(action.type || "");
+    if (type === "click") {
+      const button = BUTTONS.has(action.button) ? action.button : "left";
+      const count = Math.min(MAX_CLICKS, Math.max(1, Math.round(Number(action.count)) || 1));
+      await this.driver.move(at(action));
+      await pause(CLICK_SETTLE_MS);
+      for (let index = 0; index < count; index += 1) {
+        check();
+        await this.driver.button(button, true);
+        await this.driver.button(button, false);
+        if (index < count - 1) await pause(CLICK_SETTLE_MS);
+      }
+      return { action: "click", fields: { ...rounded(action), ...(button === "left" ? {} : { button }), ...(count > 1 ? { count } : {}) } };
+    }
+    if (type === "move") {
+      await this.driver.move(at(action));
+      return { action: "move", fields: rounded(action) };
+    }
+    if (type === "drag") {
+      await this.drag(at(action.from || {}), at(action.to || {}), check);
+      return { action: "drag", fields: { ...rounded(action.from), toX: rounded(action.to).x, toY: rounded(action.to).y } };
+    }
+    if (type === "type") {
+      const text = String(action.text ?? "").slice(0, MAX_TYPED_CHARS);
+      if (!text) throw httpError("Nothing to type.");
+      await this.driver.type(text, check);
+      // What the user types themselves (a code, a password) is never kept.
+      return { action: "type", fields: actor === "agent" ? { text: text.slice(0, MAX_LOGGED_CHARS) } : {} };
+    }
+    if (type === "press") {
+      await this.driver.press(action.key);
+      return { action: "press", fields: actor === "agent" ? { key: String(action.key) } : {} };
+    }
+    if (type === "scroll") {
+      const deltaY = Math.round(Number(action.deltaY)) || 0;
+      if (!deltaY) throw httpError("Give the distance to scroll in pixels (negative = up).");
+      if (action.x !== undefined && action.y !== undefined) await this.driver.move(at(action));
+      const notches = Math.min(MAX_NOTCHES, Math.max(1, Math.round(Math.abs(deltaY) / NOTCH_PX)));
+      for (let index = 0; index < notches; index += 1) {
+        check();
+        await this.driver.wheel(deltaY > 0 ? "down" : "up");
+      }
+      return { action: "scroll", fields: { deltaY } };
+    }
+    if (type === "wait") {
+      const waitMs = Math.min(MAX_WAIT_MS, Math.max(0, Number(action.ms) || 0));
+      const untilMs = this.now() + waitMs;
+      while (this.now() < untilMs) {
+        await pause(Math.min(WAIT_SLICE_MS, Math.max(1, untilMs - this.now())));
+        check();
+      }
+      return { action: "wait", fields: { waitMs } };
+    }
+    // The remote view lost focus mid-shortcut: releaseAll runs after every action.
+    if (type === "release") return { silent: true };
+    throw httpError("Unknown screen action.");
+  }
+
+  async drag(from, to, check) {
+    await this.driver.move(from);
+    await pause(CLICK_SETTLE_MS);
+    check();
+    await this.driver.button("left", true);
+    for (let index = 1; index <= DRAG_STEPS; index += 1) {
+      check();
+      await this.driver.move({ x: Math.round(from.x + (to.x - from.x) * index / DRAG_STEPS), y: Math.round(from.y + (to.y - from.y) * index / DRAG_STEPS) });
+      await pause(DRAG_STEP_MS);
+    }
+    await this.driver.button("left", false);
+  }
+
+  // The agent's eyes: refused while the user drives (they may be typing a password) and on the lock screen.
+  async screenshot({ region } = {}) {
+    this.assertCanAct("agent");
+    await this.queue;
+    await pause(Math.max(0, this.lastActionAtMs + SCREENSHOT_SETTLE_MS - this.now()));
+    await this.assertUnlocked();
+    this.assertCanAct("agent");
+    this.screen = await this.driver.size();
+    const view = scaledSize(this.screen);
+    const area = region ? toScreenRegion(region, this.screen, view) : null;
+    const [capture, pointer] = await Promise.all([this.driver.capture(area), this.driver.pointer()]);
+    this.assertCanAct("agent");
+    const image = await encodeScreen(capture, { maxWidthPx: AGENT_MAX_WIDTH_PX, pointer: { x: pointer.x - (area?.x || 0), y: pointer.y - (area?.y || 0) }, format: "png" });
+    this.assertCanAct("agent");
+    this.logStep("agent", "screenshot", region ? { region: true } : {});
+    return image;
+  }
+
+  // ---------- what the user watches ----------
+
+  async frame(maxWidthPx) {
+    const widthPx = Math.max(MIN_FRAME_WIDTH_PX, Math.min(MAX_FRAME_WIDTH_PX, Number(maxWidthPx) || AGENT_MAX_WIDTH_PX));
+    const [capture, pointer] = await Promise.all([this.driver.capture(), this.driver.pointer()]);
+    this.screen = { widthPx: capture.widthPx, heightPx: capture.heightPx };
+    const { data } = await encodeScreen(capture, { maxWidthPx: widthPx, pointer });
+    return { data: data.toString("base64"), ...this.screen, atMs: this.now() };
+  }
+
+  subscribe(listener, { maxWidthPx } = {}) {
+    this.subscribers.set(listener, Number(maxWidthPx) || AGENT_MAX_WIDTH_PX);
+    listener("state", this.state());
+    if (this.lastFrame) listener("frame", this.lastFrame);
+    if (!this.frameTimer) this.scheduleFrame(0);
+    return () => {
+      this.subscribers.delete(listener);
+      if (this.subscribers.size) return;
+      clearTimeout(this.frameTimer);
+      this.frameTimer = null;
+      this.lastFrame = null;
+    };
+  }
+
+  scheduleFrame(delayMs) {
+    this.frameTimer = setTimeout(async () => {
+      const next = await this.frame(Math.max(...this.subscribers.values())).catch(() => null);
+      if (this.isClosed || !this.subscribers.size) return;
+      if (next && next.data !== this.lastFrame?.data) {
+        this.lastFrame = next;
+        this.broadcast("frame", next);
+      }
+      this.scheduleFrame(this.controller === "user" ? USER_FRAME_INTERVAL_MS : FRAME_INTERVAL_MS);
+    }, delayMs);
+    this.frameTimer.unref?.();
+  }
+
+  // ---------- what the agent asks ----------
+
+  requestUser(reason) {
+    if (this.controller === "user" && !this.ask) throw httpError(TAKEN_OVER, 409);
+    const ask = this.asks.request(reason);
+    this.setController("user", { takenBy: "ask" });
+    this.logStep("agent", "ask", { note: ask.reason });
+    return this.askView();
+  }
+
+  settleAsk(status, extra = {}) {
+    const outcome = this.asks.settle(status, extra);
+    if (outcome) this.broadcast("state", this.state());
+    return outcome;
+  }
+
+  waitForAsk(id, waitMs) {
+    return this.asks.wait(id, waitMs);
+  }
+
+  // Withdrawn by the agent (it timed out): the user keeps the screen until they give it back.
+  cancelAsk(id) {
+    this.asks.assertWaiting(id);
+    this.takenBy = "noyau";
+    return this.settleAsk("cancelled");
+  }
+
+  async close() {
+    if (this.isClosed) return;
+    this.isClosed = true;
+    this.turn += 1;
+    clearTimeout(this.frameTimer);
+    const hadAsk = Boolean(this.ask);
+    this.settleAsk("closed");
+    await this.driver.releaseAll().catch(() => {});
+    this.broadcast("closed", { hadAsk });
+    this.subscribers.clear();
+    this.driver.close();
+  }
+}

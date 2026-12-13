@@ -53,6 +53,7 @@ import { useTerminalSocket } from "./terminal/use-terminal-socket.js";
 import { useTerminalViewport } from "./terminal/use-terminal-viewport.js";
 import { visibleStateLabel } from "../shell/state-words.js";
 
+const ScreenPanel = React.lazy(() => import("../screen-control/screen-panel.jsx").then((module) => ({ default: module.ScreenPanel })));
 const GitPanel = React.lazy(() => import("../git-panel.jsx").then((module) => ({ default: module.GitPanel })));
 const SplitNotesView = React.lazy(() => import("../notes.jsx").then((module) => ({ default: module.NotesView })));
 const SplitTodosView = React.lazy(() => import("./todos-view.jsx").then((module) => ({ default: module.TodosView })));
@@ -547,18 +548,20 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
   const contextPercent = contextLeft(session);
   const contextLevel = session.contextAdvice?.level || "ok";
   const notShell = session.assistant !== "shell";
+  const canWatchScreen = notShell && Boolean(session.screenControl) && session.canEdit !== false;
   // Project-level tabs of the conversation's right-hand panel.
   const workbenchSlots = [
     attachedProject && { id: "files", icon: "folder", label: tr("common.files"), render: () => <ProjectFilesSection project={attachedProject} agents={sessions.filter((agent) => agent.projectId === attachedProject.id)} onOpenAgent={onSwitchAgent} startOpen /> },
     notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), render: () => <MissionBrowserPanel session={session} api={api} onInsert={insertConversation} localPreview={() => <BrowserPreviewPanel inline session={session} api={api} onInsert={insertConversation} />} /> },
+    canWatchScreen && { id: "screen", icon: "screen", label: tr("screenControl.title"), render: () => <React.Suspense fallback={null}><ScreenPanel session={session} api={api} /></React.Suspense> },
     { id: "notes", icon: "note", label: tr("common.notes"), render: () => <React.Suspense fallback={null}><SplitNotesView api={api} sessions={sessions} projects={projects} onOpenSession={onSwitchAgent} /></React.Suspense> },
     { id: "todos", icon: "task", label: tr("common.tasks"), render: () => <React.Suspense fallback={null}><SplitTodosView projects={projects} onOpenAgent={onSwitchAgent} /></React.Suspense> },
   ].filter(Boolean);
 
-  // The browser lives in the conversation's right panel: show the conversation, then open that tab once it is mounted.
-  function openBrowserPane() {
+  // The browser and the screen live in the conversation's right panel: show the conversation, then open that tab once it is mounted.
+  function openSidePane(pane) {
     setConversationMode(true);
-    requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("noyau:open-timeline", { detail: { pane: "browser" } })));
+    requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("noyau:open-timeline", { detail: { pane } })));
   }
 
   async function migrate(selection, options = {}) {
@@ -621,7 +624,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     ] },
     { id: "thread", label: tr("terminal.thread"), items: [
       notShell && { id: "timeline", icon: "task", label: tr("conversation.sidePanel"), phoneOnly: true, onSelect: () => { setConversationMode(true); window.dispatchEvent(new Event("noyau:open-timeline")); } },
-      notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), title: tr("terminal.multiViewportBrowserPreviewElement"), onSelect: openBrowserPane },
+      notShell && { id: "browser", icon: "globe", label: tr("common.builtBrowser"), title: tr("terminal.multiViewportBrowserPreviewElement"), onSelect: () => openSidePane("browser") },
+      canWatchScreen && { id: "screen", icon: "screen", label: tr("screenControl.title"), onSelect: () => openSidePane("screen") },
       onOpenMap && { id: "room", icon: "people", label: tr("common.exchangesBetweenAgents"), onSelect: () => onOpenMap(attachedProject?.id || projects[0]?.id || null, "room") },
       onOpenMap && attachedProject && { id: "map", icon: "map", label: tr("terminal.projectMap"), onSelect: () => onOpenMap(attachedProject.id) },
       (isRepo || session.assistant === "shell") && { id: "remote", icon: "external", label: tr("common.work"), detail: tr("common.editorSshClone"), onSelect: () => setRemoteOpen(true) },

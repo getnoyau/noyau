@@ -149,6 +149,7 @@ export function createSessionsView({
         : null,
       restrictions: metadata.restrictions || null,
       autoFresh: metadata.autoFresh !== false,
+      screenControl: metadata.screenControl === true,
       contextAdvice: contextAdvice(enrichedSession),
       lastAlert: metadata.lastAlert || null,
     };

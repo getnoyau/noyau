@@ -4,12 +4,11 @@ import { createPortal } from "react-dom";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { Skeleton } from "../ui/skeleton.jsx";
-import { installViewportVars } from "../mobile/viewport.js";
-import { LiveStage, ZOOM_FACTOR } from "./live-stage.jsx";
+import { AskBanner, DriveBar, FullscreenButton, isPhone, useDriveView } from "./drive-tools.jsx";
+import { LiveStage } from "./live-stage.jsx";
 import { TypeBar } from "./type-bar.jsx";
 import { BotCheckNotice } from "./bot-check-notice.jsx";
-import { ChromeRequests, ContinueInChromeButton, HANDOVER_EVENT, suitsUserChrome, useUserChrome } from "./continue-in-chrome.jsx";
-import { ClampedText } from "./clamped-text.jsx";
+import { HANDOVER_EVENT, suitsUserChrome, useUserChrome } from "./continue-in-chrome.jsx";
 import { VaultSheet } from "./vault-sheet.jsx";
 import { annotationContext, stepLabel } from "./mission-browser-context.js";
 import { RecordingsList } from "./recordings-list.jsx";
@@ -117,38 +116,6 @@ function Toolbar({ browser, tool, setTool, isUserDriving, onDriver, isLent, canH
   );
 }
 
-const PHONE_QUERY = "(max-width: 640px)";
-const isPhone = () => typeof window !== "undefined" && Boolean(window.matchMedia?.(PHONE_QUERY).matches);
-
-// What the agent asked the user to do; "Done, hand back" answers it and the agent carries on.
-// chrome: useUserChrome() when the page can move to the user's own Chrome instead (then the primary action).
-// onCancel: the page is still opening in the user's Chrome; hand-back waits for its first image.
-function AskBanner({ ask, onDone, chrome = null, onCancel = null }) {
-  const [note, setNote] = useState("");
-  const offersChrome = Boolean(chrome?.available);
-  return (
-    <div className="mission-browser-ask" role="status" data-testid="mission-browser-ask">
-      <div className="mission-browser-ask-text">
-        <strong>{tr("missionBrowser.yourTurn")}</strong>
-        <ClampedText text={ask.reason} />
-      </div>
-      {offersChrome && <ChromeRequests chrome={chrome} />}
-      {onCancel ? (
-        <div className="mission-browser-row">
-          <span className="mission-browser-wait-text" data-testid="mission-browser-chrome-opening">{tr("missionBrowser.openingInChrome")}</span>
-          <button type="button" className="ny-btn" onClick={onCancel} data-testid="mission-browser-chrome-cancel">{tr("missionBrowser.cancelChrome")}</button>
-        </div>
-      ) : (
-        <form className="mission-browser-row" onSubmit={(event) => { event.preventDefault(); onDone(note.trim()); }}>
-          {/* Continue and Done on one row; the note gives way to Continue on a phone-width row. */}
-          {offersChrome ? <ContinueInChromeButton onClick={chrome.continue} busy={chrome.busy} /> : <input value={note} onChange={(event) => setNote(event.target.value)} placeholder={tr("missionBrowser.noteForAgent")} aria-label={tr("missionBrowser.noteForAgent")} />}
-          <button type="submit" className={`ny-btn${offersChrome ? "" : " ny-btn--primary"}`} data-testid="mission-browser-done">{tr("missionBrowser.doneHandBack")}</button>
-        </form>
-      )}
-    </div>
-  );
-}
-
 // After a hand-over: say so plainly, rather than fall back to the agent's own browser looking like it waits for taps.
 function ChromeAfterword({ reason, onShowAgent, onBack }) {
   const ended = reason === "ended";
@@ -165,26 +132,6 @@ function ChromeAfterword({ reason, onShowAgent, onBack }) {
   );
 }
 
-function FullscreenButton({ isFullscreen, onToggle }) {
-  const label = tr(isFullscreen ? "missionBrowser.exitFullscreen" : "missionBrowser.fullscreen");
-  return <button type="button" className="mission-browser-icon" aria-label={label} title={label} onClick={onToggle} data-testid="mission-browser-fullscreen"><AppIcon name={isFullscreen ? "minimize" : "expand"} size={14} /></button>;
-}
-
-// Keyboard, full screen, zoom and vault: the tools of whoever drives, the keyboard first under the thumb.
-function DriveBar({ zoom, stageRef, isTyping, onKeyboard, isFullscreen, onFullscreen, onVault = null }) {
-  return (
-    <div className="mission-browser-drivebar" role="toolbar" aria-label={tr("missionBrowser.driveTools")}>
-      <button type="button" className={`ny-btn${isTyping ? " is-active" : ""}`} onClick={onKeyboard} aria-pressed={isTyping} data-testid="mission-browser-keyboard"><AppIcon name="text-tool" size={14} /><span>{tr("missionBrowser.keyboard")}</span></button>
-      <FullscreenButton isFullscreen={isFullscreen} onToggle={onFullscreen} />
-      <button type="button" className="mission-browser-icon" onClick={() => stageRef.current?.zoomBy(1 / ZOOM_FACTOR)} disabled={zoom <= 1} aria-label={tr("missionBrowser.zoomOut")} title={tr("missionBrowser.zoomOut")}><span aria-hidden="true">−</span></button>
-      <button type="button" className="mission-browser-zoom" onClick={() => stageRef.current?.resetZoom()} aria-label={tr("missionBrowser.zoomFit")} title={tr("missionBrowser.zoomFit")}>{Math.round(zoom * 100)}%</button>
-      <button type="button" className="mission-browser-icon" onClick={() => stageRef.current?.zoomBy(ZOOM_FACTOR)} disabled={zoom >= 5} aria-label={tr("missionBrowser.zoomIn")} title={tr("missionBrowser.zoomIn")}><AppIcon name="plus" size={14} /></button>
-      <span className="mission-browser-drivebar-gap" />
-      {onVault && <button type="button" className="ny-btn" onClick={onVault} data-testid="mission-browser-vault"><AppIcon name="lock" size={14} /><span>{tr("missionBrowser.vault")}</span></button>}
-    </div>
-  );
-}
-
 // path "/browser/handover": the page the user continues in their own Chrome, shown and driven the same way.
 function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/browser", onChrome = () => {} }) {
   const browser = useMissionBrowser({ api, sessionId: session.id, path });
@@ -192,8 +139,6 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
   const stageRef = useRef(null);
   const [tool, setTool] = useState("interact");
   const [annotation, setAnnotation] = useState(null);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isTyping, setIsTyping] = useState(false);
   const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [dismissedDraftId, setDismissedDraftId] = useState(null);
   const [zoom, setZoom] = useState(1);
@@ -202,6 +147,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
   const isLent = Boolean(browser.state?.lent);
   const remoteNote = isLent && browser.state?.remote !== "on" ? REMOTE_NOTES[browser.state?.remote] || REMOTE_NOTES.off : null;
   const ask = browser.state?.ask || null;
+  const { isFullscreen, setIsFullscreen, isTyping, setIsTyping, setDriver: switchDriver, leave } = useDriveView({ ask, isUserDriving, setController: browser.setController });
   const draft = browser.state?.vaultDraft || null;
   const vaultSaved = browser.state?.vaultSaved || null;
   const lastStep = browser.steps.at(-1) || browser.state?.steps?.at(-1);
@@ -215,20 +161,10 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
     paired: Boolean(browser.chrome?.paired || browser.chrome?.online),
   });
 
-  useEffect(() => installViewportVars(), []);
   useEffect(() => { if (!isHandover && browser.chrome?.handover) onChrome(true); }, [browser.chrome?.handover]); // eslint-disable-line react-hooks/exhaustive-deps
   // Handed back, closed in Chrome or gone idle: back to the agent's own browser.
   const isCancellingRef = useRef(false);
   useEffect(() => { if (isHandover && !isCancellingRef.current && !browser.isLoading && !browser.isOpen) onChrome(false, "ended"); }, [browser.isLoading, browser.isOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-  // An ask on a phone opens straight into full-screen driving.
-  useEffect(() => { if (ask && isUserDriving && isPhone()) setIsFullscreen(true); }, [ask?.id, isUserDriving]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!isUserDriving) setIsTyping(false); }, [isUserDriving]);
-  useEffect(() => {
-    if (!isFullscreen) return undefined;
-    const close = (event) => { if (event.key === "Escape" && !isUserDriving) setIsFullscreen(false); };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [isFullscreen, isUserDriving]);
 
   async function annotate(request) {
     const created = await browser.annotate(request);
@@ -237,17 +173,8 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
   }
 
   async function setDriver(controller, note) {
-    const next = await browser.setController(controller, note);
-    if (next?.ended) { onChrome(false, "handed-back"); return; }
-    if (next && controller === "user" && isPhone()) setIsFullscreen(true);
-    if (next && controller === "agent" && isPhone()) setIsFullscreen(false);
-  }
-
-  // Full screen or not, the conversation is one tap away (the phone shows the pane over it).
-  function leave() {
-    setIsFullscreen(false);
-    setIsTyping(false);
-    window.dispatchEvent(new CustomEvent("noyau:close-timeline"));
+    const next = await switchDriver(controller, note);
+    if (next?.ended) onChrome(false, "handed-back");
   }
 
   function closeVault(saved) {

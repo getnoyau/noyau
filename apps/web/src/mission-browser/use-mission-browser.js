@@ -164,6 +164,7 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
     steps,
     recordings,
     error,
+    refresh,
     clearError: () => setError(null),
     open,
     navigate,

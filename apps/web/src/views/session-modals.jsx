@@ -12,6 +12,7 @@ import { EngineTile } from "../engine-mark.jsx";
 import { PermissionModeField } from "../permission-modes.jsx";
 import { noyauConfirm, noyauAlert } from "../dialog-host.jsx";
 import { api } from "../app/api.js";
+import { ScreenControlOption } from "../screen-control/screen-control-option.jsx";
 import { assistantMeta, engineOffered } from "../app/engines.js";
 import { AgentIcon } from "../app/project-icons.jsx";
 import { engineCardStatus } from "../app/quotas.js";
@@ -297,6 +298,7 @@ export function EditSessionModal({ session, projects, onClose, onSaved }) {
           <label className="checkbox-option"><input type="checkbox" checked={shared} onChange={(event) => setShared(event.target.checked)} /><span><strong>{tr("session.shareAgent")}</strong><small>{tr("session.visibleUsableOtherProfiles")}</small></span></label>
           <label className="checkbox-option"><input type="checkbox" checked={todoTracking} onChange={(event) => setTodoTracking(event.target.checked)} /><span><strong>{tr("common.trackRequestsTasks")}</strong><small>{tr("session.everyRequestSentAgentRecorded")}</small></span></label>
           {["codex", "claude", "antigravity"].includes(session.assistant) && <label className="checkbox-option"><input type="checkbox" checked={autoFresh} onChange={(event) => setAutoFresh(event.target.checked)} /><span><strong>{tr("session.automaticRestartWhenContextFull")}</strong><small>{tr("session.restartsCleanContextOnceIdle")}</small></span></label>}
+          {session.assistant !== "shell" && session.canEdit !== false && <ScreenControlOption api={api} sessionId={session.id} />}
           {canBeAutonomous && assistant === session.assistant && autonomy && <AutonomyFields yolo={yolo} agentName={name} agentDescription={description} projectId={projectId || null} value={autonomy} onChange={setAutonomy} assistant={session.assistant} restrictions={restrictions} hasProject={Boolean(projectId)} api={api} sessionId={session.id} wasEnabled={Boolean(savedSettings.current?.enabled)}/>}
           {session.assistant !== "shell" && <details className="new-agent-options"><summary>{tr("session.allowedEnginesModels")}</summary><RestrictionFields value={restrictions} onChange={setRestrictions} assistant={assistant} api={api}/></details>}
           {session.permissionRestartPending && <p className="form-hint">{tr("session.permissionsChangePendingNextReply")}</p>}

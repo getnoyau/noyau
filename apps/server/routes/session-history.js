@@ -17,7 +17,7 @@ function countLabel(count, one, many = `${one}s`) {
 }
 
 // An agent's conversation and lifetime: fresh context, rewind, clearing, archives and closing.
-export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, sessionOwned, sessionReset, store, tmux }) {
+export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }) {
   const router = createRouter();
   const nextPrompts = new NextPromptService({ url: LLM_PROXY_URL });
   const archivesOf = (profileId) => agentArchiveService.list({ profileId });
@@ -168,6 +168,7 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
         await tmux.kill(id);
         await terminateProcesses(kill);
         await missionBrowsers?.purge(id).catch(swallow("session.mission-browser"));
+        await screenControl?.purge(id).catch(swallow("session.screen-control"));
         return response.status(204).end();
       }
       // Closing by hand also goes through the archive: the conversation can always be reopened.

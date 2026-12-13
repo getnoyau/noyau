@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// /api/sessions/:id/screen: an agent on this computer's real screen. Off until the computer owner turns it on for that
+// agent; the agent then captures and acts with its own token, the owner watches, takes back, gives back and stops it.
+import { createRouter } from "./router.js";
+import { validSessionId } from "../tmux.js";
+
+const STREAM_PING_MS = 25_000;
+const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
+const REGION_FIELDS = ["x", "y", "width", "height"];
+const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
+
+// notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
+// setEnabled(sessionId, isEnabled): keeps the setting on the agent.
+export function screenControlRoutes({ screenControl, store, primaryProfileId, sessionVisible, setEnabled, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
+  const router = createRouter();
+  const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
+
+  function actorOf(request) {
+    const id = request.params.id;
+    const entry = validSessionId(id) ? store.get(id) : null;
+    if (!entry) throw httpError("Agent not found.", 404);
+    if ((entry.profileId || primaryProfileId) !== primaryProfileId) throw httpError("Screen control is reserved for the computer owner's agents.", 403);
+    if (request.agentSessionId) {
+      if (request.agentSessionId !== id) throw httpError("An agent can only use the screen for itself.", 403);
+      return "agent";
+    }
+    if (!isOwner(request) || !sessionVisible(request.profile.id, id)) throw httpError("Screen control is reserved for the computer owner.", 403);
+    return "user";
+  }
+
+  const handle = (only, work) => async (request, response, next) => {
+    try {
+      const actor = actorOf(request);
+      if (only && actor !== only) throw httpError(only === "user" ? "Only the user does this." : "Only the agent does this.", 403);
+      const result = await work({ request, response, actor, sessionId: request.params.id });
+      if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(result);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  function openSession(sessionId) {
+    const session = screenControl.get(sessionId);
+    if (!session) throw httpError("The screen is not open: this agent is not controlling it.", 404);
+    return session;
+  }
+
+  const askId = (request) => {
+    const id = String(request.params.askId || "");
+    if (!ASK_ID.test(id)) throw httpError("No such question is waiting.", 404);
+    return id;
+  };
+
+  const overview = async (sessionId) => {
+    const session = screenControl.get(sessionId);
+    return { enabled: screenControl.isEnabled(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
+  };
+
+  // The banner of every Noyau window: which agent is on the screen now.
+  router.get("/api/screen-control", (request, response) => {
+    const active = isOwner(request) ? screenControl.active() : null;
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" } });
+  });
+
+  router.get("/api/sessions/:id/screen", handle(null, async ({ actor, sessionId }) => ({
+    ...(await overview(sessionId)),
+    ...(actor === "user" ? { history: await screenControl.history(sessionId) } : {}),
+  })));
+
+  router.put("/api/sessions/:id/screen/enabled", handle("user", async ({ request, sessionId }) => {
+    const isEnabled = request.body?.enabled === true;
+    if (isEnabled && !screenControl.availability().available) throw httpError(screenControl.availability().message, 409);
+    await setEnabled(sessionId, isEnabled);
+    if (!isEnabled) await screenControl.close(sessionId);
+    audit(isEnabled ? "screen-control.enable" : "screen-control.disable", { profileId: request.profile.id, sessionId });
+    return overview(sessionId);
+  }));
+
+  // The agent is done with the screen.
+  router.delete("/api/sessions/:id/screen", handle("agent", async ({ sessionId }) => ({ closed: await screenControl.release(sessionId) })));
+
+  router.post("/api/sessions/:id/screen/action", handle(null, async ({ request, actor, sessionId }) => {
+    const session = actor === "agent" ? await screenControl.acquire(sessionId) : openSession(sessionId);
+    const step = await session.act(actor, request.body || {});
+    return { step, state: session.state() };
+  }));
+
+  router.get("/api/sessions/:id/screen/screenshot", handle("agent", async ({ request, response, sessionId }) => {
+    const session = await screenControl.acquire(sessionId);
+    const region = request.query.width === undefined ? null : Object.fromEntries(REGION_FIELDS.map((name) => [name, Number(request.query[name])]));
+    const image = await session.screenshot({ region });
+    response.set({ "Content-Type": "image/png", "Cache-Control": "no-store", "X-Image-Width": String(image.widthPx), "X-Image-Height": String(image.heightPx) }).send(image.data);
+  }));
+
+  router.post("/api/sessions/:id/screen/ask", handle("agent", async ({ request, sessionId }) => {
+    const session = await screenControl.acquire(sessionId);
+    const ask = session.requestUser(request.body?.reason);
+    Promise.resolve(notifyAsk(sessionId, ask)).catch(() => {});
+    return ask;
+  }));
+
+  router.get("/api/sessions/:id/screen/ask/:askId", handle("agent", ({ request, sessionId }) => openSession(sessionId).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
+
+  router.delete("/api/sessions/:id/screen/ask/:askId", handle("agent", ({ request, sessionId }) => openSession(sessionId).cancelAsk(askId(request))));
+
+  router.post("/api/sessions/:id/screen/control", handle("user", ({ request, sessionId }) => {
+    const session = openSession(sessionId);
+    const isGivenBack = request.body?.controller === "agent" && session.controller === "user" && !session.ask;
+    const state = session.setController(request.body?.controller, { note: request.body?.note });
+    if (isGivenBack) Promise.resolve(tellAgent(sessionId)).catch(() => {});
+    return state;
+  }));
+
+  router.get("/api/sessions/:id/screen/frame", handle("user", ({ request, sessionId }) => openSession(sessionId).frame(Number(request.query.maxWidth))));
+
+  router.get("/api/sessions/:id/screen/stream", handle("user", ({ request, response, sessionId }) => {
+    const session = openSession(sessionId);
+    response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });
+    const send = (event, payload) => response.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+    const unsubscribe = session.subscribe(send, { maxWidthPx: Number(request.query.maxWidth) || null });
+    const beat = setInterval(() => response.write(": ping\n\n"), STREAM_PING_MS);
+    request.on("close", () => {
+      clearInterval(beat);
+      unsubscribe();
+    });
+  }));
+
+  return router;
+}

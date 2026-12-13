@@ -145,7 +145,7 @@ export const SEO_COPY = {
           ["Accounts & quotas", "Several accounts for Claude Code, Codex and OpenCode, with live 5-hour and weekly quotas for Claude Code and Codex; at the limit the agent continues on your next account, or on another engine if you opt in", "Several Claude and Codex accounts, each with its own gauge; a mission set on an account never changes account on its own (only the orchestrator piloting a series may)"],
           ["Overnight work", "Plans split a job into ordered parts with an engine each; run now or in an overnight window paced to your quotas, with a morning summary; scheduled missions and cron", "Orchestrator splits a job into Kanban tasks with a model per role; routines, cron, GitHub/GitLab webhooks, visual workflows, overnight series paced to quotas"],
           ["Phone", "Installable web app and Android app on Google Play (APK also available), with Face ID; answer push notifications directly; take over the agent's browser with gestures, keyboard and the vault; Telegram bot; private access over Tailscale or WireGuard", "Web interface on the phone with push notifications; Telegram"],
-          ["Browser", "A browser per mission you can take over, annotate and record; Chrome extension that attaches a page or lends a tab with per-site approval (not on the Chrome Web Store yet)", "Built-in browser per mission with annotations and recordings; Chrome extension (not on the Chrome Web Store yet); computer use of desktop apps"],
+          ["Browser", "A browser per mission you can take over, annotate and record; Chrome extension that attaches a page or lends a tab with per-site approval (not on the Chrome Web Store yet); control of desktop apps on Linux X11 only, off until you allow an agent, watched and taken back from your phone", "Built-in browser per mission with annotations and recordings; Chrome extension (not on the Chrome Web Store yet); computer use of desktop apps"],
           ["Passwords & sign-ins", "Encrypted vault per project; import and export Bitwarden, KeePass, 1Password and CSV; an agent types a secret or a generated password into a page without reading it", "No password vault in its documentation"],
           ["Usage data", "No telemetry", "Anonymous usage statistics, on by default, can be turned off"],
           ["Connectors & plugins", "Gmail, Calendar and Drive per member, read-only by default, with an approval card before anything is sent or created; plugin catalog with a signed registry and an MIT SDK", "Gmail/Calendar/Drive connectors; widgets, pages and themes from signed plugins; MIT SDK and templates"],
@@ -170,7 +170,7 @@ export const SEO_COPY = {
         otherWins: [
           "You want a native background service on Windows without WSL2.",
           "You want a visual workflow canvas with replayable runs and named orchestrator roles (coder, reviewer, merger).",
-          "You want agents to drive desktop applications through computer use.",
+          "You want agents to drive desktop applications outside Linux X11: Noyau does not control the screen on Wayland, macOS or Windows yet.",
         ],
         faq: [
           ["Is Noyau good for a single developer?", "Yes. One person gets every feature for free: memory that follows each agent across engines and accounts, several accounts with live quotas and an automatic move at the limit, overnight Plans, phone replies and browser take-over, the vault, the Chrome extension, Telegram and Google connectors, with no telemetry. Team features are there when you need them, not a prerequisite."],

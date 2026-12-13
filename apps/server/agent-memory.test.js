@@ -39,6 +39,13 @@ test("durable notes survive engine changes, service reload and runtime replaceme
   assert.equal((await fresh.read("noyau-agent-restored-abcd")).notes, "Production interdite sans validation.");
 });
 
+test("only an agent allowed on the real screen is told about noyau-screen", async (t) => {
+  const { store, options } = await fixture(t);
+  const told = async (screenControl) => (await new AgentMemoryService({ ...options, ...(screenControl ? { screenControl } : {}) }).prepare(id, store.get(id))).instructions;
+  assert.doesNotMatch(await told(null), /noyau-screen/);
+  assert.match(await told((sessionId) => sessionId === id), /noyau-screen\.mjs.*Never type a password/s);
+});
+
 test("memory is isolated by agent, project, workspace and owner profile", async (t) => {
   const { memory, store, metadata } = await fixture(t);
   await memory.writeNotes(id, { text: "private state" });
