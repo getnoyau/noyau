@@ -2257,7 +2257,7 @@ function notifySiteApproval(tab, site) {
   void inboxNotify(tab.profileId || entry?.profileId, { kind: "agent", title: "Your OK is needed", body: `${entry?.name ? `${entry.name}: ` : ""}allow ${site} in your Chrome`, group: `agent:${tab.sessionId}`, url }).catch(swallow("lent-tabs.notify-approval"));
 }
 const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, onApproval: notifySiteApproval, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
-registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId), seesRequestCodes: (request) => request.profile?.id === primaryProfileId });
+registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId) });
 const allowedSites = new AllowedSites({ file: path.join(dataDir, "chrome-allowed-sites.json") });
 registerLentTabRoutes(app, { lentTabs, sessionWritable, allowedSites });
 const browserInstaller = new BrowserInstaller({ pairing: extensionPairing, lentTabs, apiTokens, serverOrigin: `${process.env.NOYAU_TLS_CERT && !serverConfig.behindProxy ? "https" : "http"}://127.0.0.1:${port}`, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.browser || null, details }); } });
@@ -2481,15 +2481,12 @@ app.post("/api/presence", (request, response) => {
 });
 
 // Remove account access, tokens, automations, and linked data, but leave the profile directory on disk.
-// Everything that would let a removed account (or its linked services) keep acting, whichever screen removed it.
-async function forgetProfileAccess(id) {
-  credentialBroker?.revoke({ profileId: id });
-  await subscriptionShares.forget(id).catch(swallow("subscription-shares.forget"));
-  if (accessOverrides(authSettingsStore)[id]) await setMemberAccess(authSettingsStore, { mode: null, profileId: id });
+async function removeProfileEverywhere(id, { actorId, action }) {
+  const removed = profileService.getPublic(id);
+  await profileService.remove(id);
   await apiTokens.revokeProfile(id);
   await gateway.keys.revokeProfile(id);
   await gateway.policy.forgetProfile(id);
-  await oidcAuth.removeProfileLinks(id);
   await automations.removeProfile(id);
   await notes.removeProfile(id);
   await onenote.removeProfile(id);
@@ -2497,19 +2494,10 @@ async function forgetProfileAccess(id) {
   await reminders.removeProfile(id);
   await gitAccounts.removeProfile(id);
   await jiraAccounts.removeProfile(id);
-  await linearAccounts.remove(id);
   await googleConnect.removeProfile(id);
-  for (const key of Object.keys(folderSharing.all())) if (key.startsWith(`todo:${id}/`)) await folderSharing.remove(key);
-  await profileAvatars.remove(id);
-}
-
-async function removeProfileEverywhere(id, { actorId, action }) {
-  const removed = profileService.getPublic(id);
-  await profileService.remove(id);
-  await loginSessions.revokeProfile(id);
-  await forgetProfileAccess(id);
   await invitations.revoke(id);
   await profileActivity.forget(id);
+  await profileAvatars.remove(id);
   await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name } });
 }
 
@@ -2959,7 +2947,18 @@ app.use("/api/admin", adminRoutes({
   },
   onCreated: (profile) => ensureProfileRuntime(profile.id),
   onDisabled: (id) => { credentialBroker?.revoke({ profileId: id }); return gateway.keys.revokeProfile(id); },
-  onRemoved: forgetProfileAccess,
+  onRemoved: async (id) => {
+    credentialBroker?.revoke({ profileId: id });
+    await subscriptionShares.forget(id).catch(swallow("subscription-shares.forget"));
+    if (accessOverrides(authSettingsStore)[id]) await setMemberAccess(authSettingsStore, { mode: null, profileId: id });
+    await apiTokens.revokeProfile(id);
+    await gateway.keys.revokeProfile(id);
+    await gateway.policy.forgetProfile(id);
+    await automations.removeProfile(id);
+    await notes.removeProfile(id);
+    await oidcAuth.removeProfileLinks(id);
+    for (const key of Object.keys(folderSharing.all())) if (key.startsWith(`todo:${id}/`)) await folderSharing.remove(key);
+  },
 }));
 
 app.use(shareRoutes({ profileService, projects, ownedProjects, projectFilesService, folderSharing, todosView, notes, adminAllShares, adminRevokeShare }));

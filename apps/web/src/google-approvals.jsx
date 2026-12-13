@@ -10,7 +10,7 @@ const ACTIONS = {
   calendar_update: "google.approval.updateEvent",
   drive_upload: "google.approval.uploadFile",
 };
-const FIELDS = { to: "google.field.to", cc: "google.field.cc", bcc: "google.field.bcc", subject: "google.field.subject", body: "google.field.message", attachments: "google.field.attachments", draftId: "google.field.draft", calendarId: "google.field.calendar", description: "google.field.details", summary: "google.field.title", start: "google.field.start", end: "google.field.end", location: "google.field.location", attendees: "google.field.guests", eventId: "google.field.event", name: "google.field.file", mimeType: "google.field.type", size: "google.field.size", folderId: "google.field.folder" };
+const FIELDS = { to: "google.field.to", cc: "google.field.cc", subject: "google.field.subject", body: "google.field.message", draftId: "google.field.draft", summary: "google.field.title", start: "google.field.start", end: "google.field.end", location: "google.field.location", attendees: "google.field.guests", eventId: "google.field.event", name: "google.field.file", mimeType: "google.field.type", size: "google.field.size", folderId: "google.field.folder" };
 
 // Event times as the member reads them; anything that is not an ISO date stays as the agent wrote it.
 const eventTime = (value) => {
@@ -60,23 +60,9 @@ export function useGoogleApprovals(api, sessionId = null, { enabled = true } = {
   return { pending: approvals.filter((approval) => approval.status === "pending"), decide, deciding, error };
 }
 
-const FOLDED_LINES = 6;
-const FOLDED_CHARS = 240;
-
-// A long value starts folded and says so: nothing that will be sent stays out of sight unannounced.
-function ApprovalValue({ value }) {
-  const [open, setOpen] = useState(false);
-  const long = value.length > FOLDED_CHARS || value.split("\n").length > FOLDED_LINES;
-  if (!long) return value;
-  return <>
-    <div className={`google-approval-text${open ? "" : " folded"}`}>{value}</div>
-    <button type="button" className="google-approval-more" aria-expanded={open} onClick={() => setOpen((shownAll) => !shownAll)}>{open ? tr("nav.showLess") : tr("projects.showAll")}</button>
-  </>;
-}
-
 export function GoogleApprovalFields({ approval }) {
   const { fields } = describeApproval(approval);
-  return <dl className="google-approval-fields">{fields.map((field) => <div key={field.key}><dt>{field.label}</dt><dd><ApprovalValue value={field.value} /></dd></div>)}</dl>;
+  return <dl className="google-approval-fields">{fields.map((field) => <div key={field.key}><dt>{field.label}</dt><dd>{field.value}</dd></div>)}</dl>;
 }
 
 // In the conversation: what the agent asks to do on the member's Google account, with Deny / Approve.

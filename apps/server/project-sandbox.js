@@ -2,7 +2,7 @@
 // SEC-04: project commands (git hooks, npm scripts, previews) run under bubblewrap unless an admin marks the project trusted.
 // The project, its git common dir and worktrees stay writable; Noyau's data and credential files are hidden; network stays open.
 import { execFile } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -48,92 +48,21 @@ export function gitDirs(dir) {
   }
 }
 
-export const realpath = (file) => { try { return realpathSync(file); } catch { return null; } };
-
-// A submodule's Git folder names its checkout in its own config.
-function configWorktree(gitdir) {
-  try {
-    const value = /^\s*worktree\s*=\s*(.+?)\s*$/m.exec(readFileSync(path.join(gitdir, "config"), "utf8"))?.[1];
-    return value ? realpath(path.resolve(gitdir, value.replace(/^"(.*)"$/, "$1"))) : null;
-  } catch { return null; }
-}
-
-/**
- * The Git folder of a checkout, only when it sits in the checkout or names it back: an agent can write its own `.git`,
- * so on its own that entry could point at any folder of the machine.
- */
-export function verifiedCommonDir(checkout) {
-  const repo = gitDirs(checkout);
-  if (!repo?.common) return null;
-  const top = realpath(repo.top);
-  if (!repo.gitdir) { const common = realpath(repo.common); return common && isInside(top, common) ? common : null; }
-  const gitdir = realpath(repo.gitdir);
-  if (!gitdir) return null;
-  if (path.basename(path.dirname(gitdir)) !== "worktrees") return configWorktree(gitdir) === top ? gitdir : null;
-  try {
-    const back = realpath(path.resolve(gitdir, readFileSync(path.join(gitdir, "gitdir"), "utf8").trim()));
-    if (back !== realpath(path.join(repo.top, ".git"))) return null;
-  } catch { return null; }
-  return path.dirname(path.dirname(gitdir));
-}
-
-/** Worktrees of a repository whose own `.git` file leads back to it. */
-export function verifiedWorktrees(commonDir) {
-  const common = realpath(commonDir);
-  if (!common) return [];
-  let names = [];
-  try { names = readdirSync(path.join(common, "worktrees")); } catch { return []; }
-  return names.map((name) => {
-    try {
-      const dotGit = path.resolve(common, "worktrees", name, readFileSync(path.join(common, "worktrees", name, "gitdir"), "utf8").trim());
-      // lstat: a link planted in a writable folder must not stand for the worktree it points at.
-      if (path.basename(dotGit) !== ".git" || !lstatSync(dotGit).isFile()) return null;
-      const worktree = realpath(path.dirname(dotGit));
-      return worktree && verifiedCommonDir(worktree) === common ? worktree : null;
-    } catch { return null; }
-  }).filter(Boolean);
-}
-
-const worktreesFolder = (common) => path.join(path.dirname(path.dirname(common)), ".noyau-worktrees");
-
 /** Folders a command in `dir` may write: the project's, the repository's (common dir included) and its worktrees folder. */
 export function writableDirs({ dir, rootPath = null, extra = [] }) {
   const out = new Set();
   const add = (value) => { if (value) out.add(path.resolve(value)); };
   add(rootPath);
-  const roots = [rootPath, ...extra].filter(Boolean).map((item) => path.resolve(item));
-  // A link inside the project that leads out of it opens nothing.
-  const strays = (base) => {
-    if (!roots.some((root) => isInside(root, path.resolve(base)))) return false;
-    const real = realpath(base);
-    return !real || !roots.some((root) => { const target = realpath(root); return target && isInside(target, real); });
-  };
   for (const base of [dir, rootPath]) {
-    if (!base || strays(base)) continue;
+    if (!base) continue;
     const repo = gitDirs(base);
     if (!repo) continue;
-    add(repo.top);
-    const common = verifiedCommonDir(base);
-    if (!common) continue;
-    add(common);
+    add(repo.top); add(repo.common); add(repo.gitdir);
     // Worktrees Noyau creates: <repo>/../.noyau-worktrees or inside the repo (already covered).
-    add(worktreesFolder(common));
+    if (repo.common) add(path.join(path.dirname(path.dirname(repo.common)), ".noyau-worktrees"));
   }
   for (const value of extra) add(value);
   return [...out].filter((value) => existsSync(value));
-}
-
-/** Entries of the shared worktrees folders that belong to other projects: visible, never writable. */
-export function foreignWorktrees(writable) {
-  const shared = writable.filter((item) => path.basename(item) === ".noyau-worktrees");
-  if (!shared.length) return [];
-  const own = [...writable.filter((item) => !shared.includes(item)), ...writable.flatMap((item) => verifiedWorktrees(item))];
-  return shared.flatMap((folder) => {
-    let names = [];
-    try { names = readdirSync(folder); } catch { return []; }
-    const isFolder = (item) => { try { return lstatSync(item).isDirectory(); } catch { return false; } };
-    return names.map((name) => path.join(folder, name)).filter((item) => isFolder(item) && !own.some((mine) => isInside(item, mine) || isInside(mine, item)));
-  });
 }
 
 /** Paths hidden from the command: Noyau's data folder and credential files of the home folder. */
@@ -146,12 +75,11 @@ export function hiddenPaths({ dataDir, home = os.homedir() }) {
  * writable project folders, network unchanged. Order matters: a mask over a project's parent folder (a home-folder project)
  * is followed by the project again, and a project inside a hidden folder (a scratch folder in the data folder) is re-bound.
  */
-export function bwrapArgs({ writable, hidden, readable = [], locked = [], cwd, exists = existsSync, isDir = (item) => { try { return statSync(item).isDirectory(); } catch { return false; } } }) {
+export function bwrapArgs({ writable, hidden, readable = [], cwd, exists = existsSync, isDir = (item) => { try { return statSync(item).isDirectory(); } catch { return false; } } }) {
   const args = ["--die-with-parent", "--unshare-pid", "--unshare-ipc", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"];
   const writes = writable.map((item) => path.resolve(item));
   const masks = hidden.map((item) => path.resolve(item)).filter((item) => exists(item));
   for (const item of writes) args.push("--bind", item, item);
-  for (const item of locked) args.push("--ro-bind-try", item, item);
   for (const item of masks) {
     if (writes.includes(item)) continue;
     if (isDir(item)) args.push("--tmpfs", item);
@@ -193,7 +121,7 @@ export function sandboxCommand(file, args, options, { bwrap, policyFor, dataDir,
   const policy = dir ? policyFor(dir) : null;
   if (!policy || policy.trusted) return plain;
   const writable = writableDirs({ dir, rootPath: policy.rootPath, extra: policy.extra || [] });
-  const wrapped = bwrapArgs({ writable, hidden: hiddenPaths({ dataDir, home }), readable: policy.readable || [], locked: foreignWorktrees(writable), cwd: options.cwd });
+  const wrapped = bwrapArgs({ writable, hidden: hiddenPaths({ dataDir, home }), readable: policy.readable || [], cwd: options.cwd });
   return {
     file: bwrap.binary || "bwrap",
     args: [...wrapped, "--", String(file), ...args.map(String)],

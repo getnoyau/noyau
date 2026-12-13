@@ -235,39 +235,15 @@ export const GOOGLE_HANDLERS = {
   },
 };
 
-const PREVIEW_TEXT_LIMIT = 20_000;
-
-// A draft is sent as it stands in Gmail: its own recipients and text are what the member approves.
-async function draftPreview(call, draftId) {
-  const draft = await call(`${GMAIL}/drafts/${encodeURIComponent(draftId)}`, { query: { format: "full" } });
-  const headers = draft.message?.payload?.headers;
-  const { text, attachments } = messageText(draft.message?.payload);
-  return {
-    to: header(headers, "To"), cc: header(headers, "Cc") || undefined, bcc: header(headers, "Bcc") || undefined, subject: header(headers, "Subject"), body: text,
-    attachments: attachments.map((item) => item.name).join(", ") || undefined, draftId,
-  };
-}
-
-// What the member sees before approving: everything that will be sent, and a visible mark where a text was too long to show.
-export async function approvalPreview(call, name, args = {}) {
-  const text = (value, max = 600) => {
-    const whole = String(value ?? "");
-    return whole.length > max ? `${whole.slice(0, max)}\n… (+${whole.length - max} characters not shown)` : whole;
-  };
+// What the member sees before approving: the fields that matter, never the whole payload of an upload.
+export function approvalPreview(name, args = {}) {
+  const text = (value, max = 600) => String(value ?? "").slice(0, max);
   switch (name) {
-    case "gmail_send": {
-      const draftId = typeof args.draftId === "string" ? args.draftId.trim() : "";
-      const mail = draftId ? await draftPreview(call, draftId) : { to: addresses(args.to), cc: addresses(args.cc) || undefined, subject: headerValue(args.subject), body: args.body };
-      return { ...mail, subject: text(mail.subject, 1000), body: text(mail.body, PREVIEW_TEXT_LIMIT) };
-    }
+    case "gmail_send":
+      return args.draftId ? { draftId: text(args.draftId, 80) } : { to: addresses(args.to), cc: addresses(args.cc) || undefined, subject: text(args.subject, 200), body: text(args.body, 1200) };
     case "calendar_create":
-    case "calendar_update": {
-      const shown = (key, max) => (args[key] !== undefined && args[key] !== null ? text(args[key], max) : undefined);
-      return {
-        eventId: args.eventId ? shown("eventId", 1100) : undefined, calendarId: args.calendarId ? shown("calendarId", 300) : undefined, summary: shown("summary", 1000), start: shown("start", 40), end: shown("end", 40),
-        location: shown("location", 1000), description: shown("description", 8000), attendees: args.attendees ? addresses(args.attendees) : undefined, notify: args.notify ? true : undefined,
-      };
-    }
+    case "calendar_update":
+      return { eventId: args.eventId ? text(args.eventId, 120) : undefined, summary: args.summary !== undefined ? text(args.summary, 200) : undefined, start: args.start ? text(args.start, 40) : undefined, end: args.end ? text(args.end, 40) : undefined, location: args.location ? text(args.location, 200) : undefined, attendees: args.attendees ? addresses(args.attendees) : undefined, notify: args.notify ? true : undefined };
     case "drive_upload": {
       const size = args.contentBase64 ? Math.floor(String(args.contentBase64).length * 3 / 4) : Buffer.byteLength(String(args.content ?? ""), "utf8");
       return { name: text(args.name, 255), mimeType: text(args.mimeType || "text/plain", 120), size, folderId: args.folderId ? text(args.folderId, 120) : undefined };

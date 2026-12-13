@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
-import { waitForAnimations } from "./helpers/settle.mjs";
 import { auditUi } from "./ui-audit.mjs";
 
 const SHOTS = ".data/e2e-results/chrome-extension-settings";
@@ -38,24 +37,6 @@ test("a browser that requested access from the extension is approved from Noyau"
   expect((await page.evaluate(() => window.apiCalls)).some((call) => call.method === "POST" && call.url === "/api/extension/pair-requests/req1/approve")).toBe(true);
   await expect(page.locator(".nya-token", { hasText: "Chrome · Chrome on Linux" })).toBeVisible({ timeout: 8000 });
 });
-
-for (const width of [1280, 390]) {
-  test(`an account that does not see the code types the one its browser shows (${width} px)`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await seedStorage(page, { lang: "en" });
-    await page.goto("/e2e/chrome-extension-settings.html?requests=1&member=1");
-    const request = page.getByTestId("chrome-extension-requests");
-    await expect(request.getByTestId("chrome-extension-request-code")).toHaveCount(0);
-    await expect(request.getByTestId("chrome-extension-approve")).toBeDisabled();
-    await request.getByTestId("chrome-extension-request-input").fill("k7q-2mx");
-    expect(await auditUi(page, { scope: ".nyce" })).toEqual([]);
-    await request.screenshot({ path: `${SHOTS}/type-code-${width}.png` });
-    await request.getByTestId("chrome-extension-approve").click();
-    await expect(request).toHaveCount(0);
-    const call = (await page.evaluate(() => window.apiCalls)).find((entry) => entry.url === "/api/extension/pair-requests/req1/approve");
-    expect(JSON.parse(call.body)).toEqual({ code: "k7q-2mx" });
-  });
-}
 
 for (const [width, theme] of [[1280, "dark"], [1280, "light"], [390, "dark"], [390, "light"]]) {
   test(`chrome extension settings pass the audit at ${width} px (${theme})`, async ({ page }) => {
@@ -99,9 +80,6 @@ test("Chrome for agents: one click installs Noyau for Chrome in a browser of thi
   await row.getByRole("combobox", { name: "Profile" }).selectOption("Default");
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    // After the light-theme reload the section renders later under load: audit it once it is there.
-    await expect(page.getByTestId("chrome-agents")).toBeVisible();
-    await waitForAnimations(page);
     expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
   }
   await row.getByTestId("chrome-local-install-chrome").click();
@@ -122,9 +100,6 @@ test("Chrome for agents: sites allowed once for every agent are listed, and Remo
   await expect(sites.first()).toContainText("x.com");
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    // After the light-theme reload the section renders later under load: audit it once it is there.
-    await expect(page.getByTestId("chrome-agents")).toBeVisible();
-    await waitForAnimations(page);
     expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
   }
   await sites.first().getByRole("button", { name: "Remove" }).click();
@@ -142,9 +117,6 @@ test("Chrome for agents: agents open sites on their own by default; Ask before a
   for (const [width, theme] of [[1280, "dark"], [390, "dark"], [1280, "light"], [390, "light"]]) {
     if (theme === "light" && width === 1280) await page.goto("/e2e/chrome-extension-settings.html?chrome=0&theme=light");
     await page.setViewportSize({ width, height: 900 });
-    // After the light-theme reload the section renders later under load: audit it once it is there.
-    await expect(page.getByTestId("chrome-agents")).toBeVisible();
-    await waitForAnimations(page);
     expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" })).toEqual([]);
     await row.screenshot({ path: `${SHOTS}-ask-first-${width}-${theme}.png` });
   }

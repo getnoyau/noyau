@@ -398,16 +398,13 @@ export function readZip(buffer) {
     const name = (flags & 0x800 ? rawName.toString("utf8") : rawName.toString("latin1"));
     offset += 46 + nameLength + extra + comment;
     if (name.endsWith("/") || flags & 1) continue;
-    const tooLarge = () => Object.assign(new Error("Archive trop volumineuse."), { statusCode: 413 });
-    if (size > MAX_ENTRY_BYTES) throw tooLarge();
+    if (size > MAX_ENTRY_BYTES || (total += size) > MAX_ENTRY_BYTES * 10) throw Object.assign(new Error("Archive trop volumineuse."), { statusCode: 413 });
     const start = local + 30 + data.readUInt16LE(local + 26) + data.readUInt16LE(local + 28);
     const compressed = data.subarray(start, start + csize);
     let content;
     if (method === 0) content = compressed;
     else if (method === 8) content = zlib.inflateRawSync(compressed, { maxOutputLength: MAX_ENTRY_BYTES });
     else continue;
-    // The sizes written in the archive are only a claim: what counts is what was really unpacked.
-    if ((total += content.length) > MAX_ENTRY_BYTES * 10) throw tooLarge();
     entries.push({ path: cleanPath(name), data: content });
   }
   return entries;

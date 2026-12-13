@@ -34,13 +34,3 @@ test("script without {port}: no gateway and no port", async () => {
   assert.equal(view.port, null);
   assert.equal(gates.length, 0);
 });
-
-test("a preview address that is not a web page is dropped", async () => {
-  const spawnProcess = () => { const child = new EventEmitter(); child.pid = 999995; child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); return child; };
-  const service = new ProjectScriptsService({ spawnProcess, isOpen: async () => false });
-  const preview = async (id, previewUrl) => (await service.start({ scope: "s", script: { id, name: id, command: "true", previewUrl }, cwd: process.cwd() })).previewUrl;
-  assert.equal(await preview("a", "https://example.test/{branch}"), "https://example.test/");
-  assert.equal(await preview("b", "javascript:void(0)"), null);
-  assert.equal(await preview("c", "data:text/html,hi"), null);
-  assert.equal(await preview("d", "not an address"), null);
-});

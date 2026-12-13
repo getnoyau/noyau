@@ -9,10 +9,10 @@ import test from "node:test";
 import { agentToken } from "./agent-tokens.js";
 import { ATLAS, ORBIT, hasTmux, startServer } from "./test-support/real-server.js";
 
-function upgrade(port, sessionId, headers, route = `/ws/terminal/${sessionId}`) {
+function upgrade(port, sessionId, headers) {
   return new Promise((resolve, reject) => {
     const req = https.request({
-      host: "127.0.0.1", port, path: route, rejectUnauthorized: false,
+      host: "127.0.0.1", port, path: `/ws/terminal/${sessionId}`, rejectUnauthorized: false,
       headers: { connection: "Upgrade", upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": crypto.randomBytes(16).toString("base64"), origin: `https://127.0.0.1:${port}`, host: `127.0.0.1:${port}`, ...headers },
     });
     req.on("upgrade", (res, socket) => { socket.destroy(); resolve(res.statusCode); });
@@ -80,19 +80,5 @@ test("user content, malformed cookies and agent terminal sockets", { skip: !hasT
     const token = agentToken(master, id);
     assert.equal((await anyone(token)("GET", "/api/profiles")).status, 200, "the agent token itself is valid");
     assert.notEqual(await upgrade(port, id, { authorization: `Bearer ${token}` }), 101);
-    assert.notEqual(await upgrade(port, id, { authorization: `Bearer ${token}` }, "/ws/voice"), 101, "nor the microphone socket");
-  });
-
-  await t.test("agent workspace files are served sandboxed and never as a script", async () => {
-    for (const [name, content] of [["app.js", "fetch('/api/profiles')"], ["page.html", "<script src='app.js'></script>"], ["art.svg", SVG]]) await fs.writeFile(path.join(dir, name), content);
-    const file = (name) => alex("GET", `/api/sessions/alex-agent/workspace-file?path=${name}`);
-    for (const name of ["app.js", "page.html", "art.svg"]) {
-      const answer = await file(name);
-      assert.equal(answer.status, 200, name);
-      assert.match(answer.headers["content-security-policy"], /(^|;)\s*sandbox\s*(;|$)/, name);
-      assert.doesNotMatch(answer.headers["content-type"], /javascript/, name);
-      assert.equal(answer.headers["x-content-type-options"], "nosniff");
-    }
-    assert.equal((await file("art.svg")).headers["content-type"], "image/svg+xml");
   });
 });

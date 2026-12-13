@@ -7,8 +7,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { publicError } from "./http-error.js";
 import { isInside } from "./platform/path-inside.js";
-import { realpath, verifiedCommonDir, verifiedWorktrees } from "./project-sandbox.js";
-export { verifiedCommonDir };
+import { gitDirs } from "./project-sandbox.js";
 
 const execFileAsync = promisify(execFile);
 const FEATURE_KEY = "own-agent-isolation";
@@ -51,6 +50,41 @@ export class OwnAgentIsolation {
     const reason = this.unavailable();
     if (reason) throw publicError("isolation-unavailable", "This agent must run isolated, but the sandbox is not available on this machine. Install bubblewrap, or turn isolation off in Settings > Administration > Security.", 409);
   }
+}
+
+const realpath = (file) => { try { return fs.realpathSync(file); } catch { return null; } };
+
+/**
+ * The Git folder of a linked worktree, only when that folder names the worktree back: an agent can write its own `.git` file,
+ * so on its own that file could point at any folder of the machine.
+ */
+export function verifiedCommonDir(worktree) {
+  const repo = gitDirs(worktree);
+  if (!repo?.gitdir) return repo?.common ? realpath(repo.common) : null;
+  const gitdir = realpath(repo.gitdir);
+  if (!gitdir || path.basename(path.dirname(gitdir)) !== "worktrees") return null;
+  try {
+    const back = realpath(path.resolve(gitdir, fs.readFileSync(path.join(gitdir, "gitdir"), "utf8").trim()));
+    if (back !== realpath(path.join(repo.top, ".git"))) return null;
+  } catch { return null; }
+  return path.dirname(path.dirname(gitdir));
+}
+
+/** Worktrees of a repository whose own `.git` file leads back to it. */
+export function verifiedWorktrees(commonDir) {
+  const common = realpath(commonDir);
+  if (!common) return [];
+  let names = [];
+  try { names = fs.readdirSync(path.join(common, "worktrees")); } catch { return []; }
+  return names.map((name) => {
+    try {
+      const dotGit = path.resolve(common, "worktrees", name, fs.readFileSync(path.join(common, "worktrees", name, "gitdir"), "utf8").trim());
+      // lstat: a link planted in a writable folder must not stand for the worktree it points at.
+      if (path.basename(dotGit) !== ".git" || !fs.lstatSync(dotGit).isFile()) return null;
+      const worktree = realpath(path.dirname(dotGit));
+      return worktree && verifiedCommonDir(worktree) === common ? worktree : null;
+    } catch { return null; }
+  }).filter(Boolean);
 }
 
 /** Folders an isolated agent may write: its own, its project's, their repositories and those repositories' worktrees. */

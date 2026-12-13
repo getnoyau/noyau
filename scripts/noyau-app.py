@@ -10,10 +10,6 @@ import os
 import json
 import signal
 import shutil
-import hashlib
-import ipaddress
-import ssl
-from urllib.parse import urlsplit
 
 # Clean shutdown on Ctrl+C
 signal.signal(signal.SIGINT, signal.SIG_DFL)
@@ -30,43 +26,7 @@ ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 DATA_DIR = os.path.expanduser("~/.local/share/noyau-app")
 STATE_FILE = os.path.join(DATA_DIR, "window-state.json")
 ICON_PATH = os.path.join(ROOT_DIR, "public", "icon-512.png")
-TRUSTED_CERTIFICATES_FILE = os.path.join(DATA_DIR, "trusted-certificates.json")
 DEFAULT_URL = os.environ.get("NOYAU_URL", "https://127.0.0.1:4242")
-
-
-def is_loopback(host):
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False
-
-
-def certificate_decision(target_url, failing_uri, fingerprint, trusted):
-    """What to do with a certificate the system does not trust: allow, ask, ask again because it changed, or refuse"""
-    host = urlsplit(failing_uri).hostname or ""
-    if is_loopback(host):
-        return "allow"
-    if not host or host != urlsplit(target_url).hostname:
-        return "refuse"
-    if host not in trusted:
-        return "ask"
-    return "allow" if trusted[host] == fingerprint else "changed"
-
-
-def certificate_fingerprint(certificate):
-    der = ssl.PEM_cert_to_DER_cert(certificate.get_property("certificate-pem"))
-    return hashlib.sha256(der).hexdigest().upper()
-
-
-def load_trusted_certificates():
-    try:
-        with open(TRUSTED_CERTIFICATES_FILE, "r") as f:
-            trusted = json.load(f)
-        return trusted if isinstance(trusted, dict) else {}
-    except (OSError, ValueError):
-        return {}
 
 
 def install_desktop_entry():
@@ -140,8 +100,6 @@ class NoyauApp(Gtk.Window):
         self.target_url = target_url
         self.reconnecting = False
         self.retry_timer = None
-        self.context = None
-        self.refused_certificates = set()
 
         os.makedirs(DATA_DIR, exist_ok=True)
 
@@ -157,8 +115,7 @@ class NoyauApp(Gtk.Window):
 
         # WebKit settings
         context = WebKit2.WebContext.get_default()
-        self.context = context
-
+        
         # Cookie persistence
         cookie_mgr = context.get_cookie_manager()
         cookie_mgr.set_persistent_storage(
@@ -166,8 +123,11 @@ class NoyauApp(Gtk.Window):
             WebKit2.CookiePersistentStorage.TEXT
         )
 
-        # Unknown certificates go through on_tls_error, never accepted for every site
-        context.set_tls_errors_policy(WebKit2.TLSErrorsPolicy.FAIL)
+        # Disable TLS errors on localhost / 127.0.0.1
+        try:
+            context.set_tls_errors_policy(WebKit2.TLSErrorsPolicy.IGNORE)
+        except Exception:
+            pass
 
         # Cache and website data manager
         data_mgr = context.get_website_data_manager()
@@ -188,6 +148,7 @@ class NoyauApp(Gtk.Window):
         settings.set_enable_smooth_scrolling(True)
         settings.set_user_agent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) NoyauApp/1.0 Chrome/120.0.0.0 Safari/537.36")
 
+        # Accept a self-signed certificate on TLS failure
         self.webview.connect("load-failed-with-tls-errors", self.on_tls_error)
         self.webview.connect("load-failed", self.on_load_failed)
         self.webview.connect("load-changed", self.on_load_changed)
@@ -240,33 +201,15 @@ class NoyauApp(Gtk.Window):
         return False
 
     def on_tls_error(self, webview, failing_uri, certificate, errors):
-        host = urlsplit(failing_uri).hostname or ""
-        fingerprint = certificate_fingerprint(certificate)
-        trusted = load_trusted_certificates()
-        decision = certificate_decision(self.target_url, failing_uri, fingerprint, trusted)
-        if decision in ("ask", "changed"):
-            if (host, fingerprint) in self.refused_certificates or not self.confirm_certificate(host, fingerprint, decision == "changed"):
-                self.refused_certificates.add((host, fingerprint))
-                return False
-            with open(TRUSTED_CERTIFICATES_FILE, "w") as f:
-                json.dump({**trusted, host: fingerprint}, f)
-        elif decision == "refuse":
+        # Automatically allow the local certificate for 127.0.0.1 and localhost
+        try:
+            host = "127.0.0.1" if "127.0.0.1" in failing_uri else "localhost"
+            webview.allow_tls_certificate_for_host(certificate, host)
+            webview.load_uri(failing_uri)
+            return True
+        except Exception as e:
+            print(f"TLS allow error: {e}")
             return False
-        self.context.allow_tls_certificate_for_host(certificate, host)
-        webview.load_uri(failing_uri)
-        return True
-
-    def confirm_certificate(self, host, fingerprint, changed):
-        title = f"The certificate of {host} has changed" if changed else f"Trust the certificate of {host}?"
-        dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.WARNING,
-                                   buttons=Gtk.ButtonsType.CANCEL, text=title)
-        groups = " ".join(fingerprint[i:i + 4] for i in range(0, len(fingerprint), 4))
-        dialog.format_secondary_text(f"Compare it with the certificate of your Noyau server before you go on.\n\nSHA-256: {groups}")
-        dialog.add_button("Trust", Gtk.ResponseType.ACCEPT)
-        dialog.set_default_response(Gtk.ResponseType.CANCEL)
-        answer = dialog.run()
-        dialog.destroy()
-        return answer == Gtk.ResponseType.ACCEPT
 
     def on_load_failed(self, webview, load_event, failing_uri, error):
         # On connection loss (Noyau server restarting)

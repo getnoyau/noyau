@@ -50,25 +50,7 @@ export function sameWebSocketOrigin({ origin, host, secure }) {
 
 export function createLoginThrottle({ limit = 5, windowMs = 15 * 60 * 1000 } = {}) {
   const failures = new Map();
-  const running = new Map();
   return {
-    // Waits while the checks already running could use up the attempts left, then holds a place until the returned function is called.
-    async enter(key) {
-      for (;;) {
-        const slot = running.get(key);
-        const failed = failures.get(key)?.count || 0;
-        if (!slot || failed >= limit || failed + slot.count < limit) break;
-        await new Promise((resolve) => slot.waiting.push(resolve));
-      }
-      const slot = running.get(key) || { count: 0, waiting: [] };
-      slot.count += 1;
-      running.set(key, slot);
-      return () => {
-        slot.count -= 1;
-        if (!slot.count) running.delete(key);
-        for (const resume of slot.waiting.splice(0)) resume();
-      };
-    },
     retryAfter(key, now = Date.now()) {
       const state = failures.get(key);
       if (!state || now - state.startedAt >= windowMs) {
@@ -78,28 +60,13 @@ export function createLoginThrottle({ limit = 5, windowMs = 15 * 60 * 1000 } = {
       return state.count >= limit ? Math.ceil((state.startedAt + windowMs - now) / 1000) : 0;
     },
     fail(key, now = Date.now()) {
-      // Oldest window first (insertion order): expired keys never pile up.
-      for (const [old, state] of failures) {
-        if (now - state.startedAt < windowMs) break;
-        failures.delete(old);
-      }
       const state = failures.get(key);
-      failures.set(key, state ? { ...state, count: state.count + 1 } : { count: 1, startedAt: now });
+      failures.set(key, !state || now - state.startedAt >= windowMs ? { count: 1, startedAt: now } : { ...state, count: state.count + 1 });
     },
     clear(key) {
       failures.delete(key);
     },
-    get size() {
-      return failures.size;
-    },
   };
-}
-
-// One place in each throttle, always taken in the same order; the returned function gives them all back.
-export async function enterThrottles(...entries) {
-  const places = [];
-  for (const [throttle, key] of entries) places.push(await throttle.enter(key));
-  return () => { for (const leave of places) leave(); };
 }
 
 export const SESSION_MAX_AGE_SECONDS = 2 * 60 * 60; // 2 heures max

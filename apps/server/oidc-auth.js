@@ -2,7 +2,6 @@
 import crypto from "node:crypto";
 import path from "node:path";
 import express from "express";
-import { parseCookies } from "./cookies.js";
 import { SecretBox } from "./secret-box.js";
 import { SessionStore } from "./session-store.js";
 import { createSessionToken, SESSION_MAX_AGE_SECONDS } from "./security.js";
@@ -393,7 +392,6 @@ export class OidcAuthService {
 
     let email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
     let emailVerified = claims.email_verified;
-    const claimed = (value) => (value === undefined || value === null ? null : value === true || value === "true");
     let displayName = String(claims.name || claims.preferred_username || "").trim();
 
     if (!email && tokenResponse.access_token && doc.userinfo_endpoint) {
@@ -409,18 +407,12 @@ export class OidcAuthService {
       } catch { /* userinfo is best effort */ }
     }
 
-    // true, false, or null when the provider does not say: an address known to be unverified identifies nobody.
-    const verified = claimed(emailVerified);
-    if (verified === false) email = "";
-
     const linkKey = `${config.issuer}|${claims.sub}`;
     const existingLink = this.linksStore.get(linkKey);
     let profileId = existingLink?.profileId && this.profiles.get(existingLink.profileId) ? existingLink.profileId : null;
 
-    if (!profileId && email) {
+    if (!profileId && email && emailVerified !== false) {
       const matched = Object.entries(this.profiles.store.all()).find(([, profile]) => profile.email && profile.email.toLowerCase() === email);
-      const administrator = matched && (matched[1].primary || matched[1].role === "admin");
-      if (administrator && verified !== true) throw fail("Your SSO provider does not confirm this email address: sign in to this administrator account with its password.", 403, "email-unverified");
       if (matched) profileId = matched[0];
     }
 
@@ -470,11 +462,6 @@ export class OidcAuthService {
   }
 }
 
-// Ties the callback to the browser that started the sign-in. Lax: the provider's redirect is a cross-site navigation.
-const STATE_COOKIE = "noyau_oidc";
-const stateDigest = (state) => crypto.createHash("sha256").update(String(state)).digest("base64url");
-const stateCookie = (value, maxAge, secure) => `${STATE_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/api/auth/oidc; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
-
 const sessionCookie = (token, secure) => `noyau_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}${secure ? "; Secure" : ""}`;
 
 export function oidcPublicRoutes({ service, secret, throttle, openSession = null, secureCookie = () => true, originOf = requestOrigin }) {
@@ -490,8 +477,7 @@ export function oidcPublicRoutes({ service, secret, throttle, openSession = null
     const retry = throttle?.retryAfter?.(remoteKey(request)) || 0;
     if (retry) return response.redirect(302, `/?oidc_error=${encodeURIComponent("Too many attempts. Try again later.")}`);
     try {
-      const { authorizeUrl, state } = await service.beginLogin({ origin: originOf(request) });
-      response.set("Set-Cookie", stateCookie(stateDigest(state), STATE_TTL_MS / 1000, secureCookie(request)));
+      const { authorizeUrl } = await service.beginLogin({ origin: originOf(request) });
       response.redirect(302, authorizeUrl);
     } catch (error) {
       response.redirect(302, `/?oidc_error=${encodeURIComponent(error.message || "SSO sign-in failed.")}`);
@@ -500,11 +486,7 @@ export function oidcPublicRoutes({ service, secret, throttle, openSession = null
 
   router.get("/callback", async (request, response) => {
     response.set("Cache-Control", "no-store");
-    const clearState = stateCookie("", 0, secureCookie(request));
-    response.set("Set-Cookie", clearState);
     try {
-      const started = parseCookies(request.headers.cookie)[STATE_COOKIE];
-      if (typeof request.query.state !== "string" || started !== stateDigest(request.query.state)) throw fail("Sign-in session expired. Try again.", 401, "state-expired");
       const result = await service.completeLogin({
         code: typeof request.query.code === "string" ? request.query.code : "",
         state: typeof request.query.state === "string" ? request.query.state : "",
@@ -517,7 +499,7 @@ export function oidcPublicRoutes({ service, secret, throttle, openSession = null
         profileId: result.profileId,
         ...(session ? { issuedAt: session.createdAt, sessionId: session.id } : {}),
       }, secret);
-      response.set("Set-Cookie", [clearState, sessionCookie(token, secureCookie(request))]);
+      response.set("Set-Cookie", sessionCookie(token, secureCookie(request)));
       response.redirect(302, "/");
     } catch (error) {
       if (error.statusCode === 401) throttle?.fail?.(remoteKey(request));

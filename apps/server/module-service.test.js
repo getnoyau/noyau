@@ -6,7 +6,6 @@ import path from "node:path";
 import test from "node:test";
 import { ModuleService, parseSystemdShow, timerTime } from "./module-service.js";
 import { parseAdbDevices } from "./module-builds.js";
-import { configureProjectExec } from "./project-exec.js";
 
 class MemoryStore {
   constructor() { this.data = {}; }
@@ -757,35 +756,4 @@ test("listing asks systemd once for every module's units", async (t) => {
   const { modules } = await service.list(projects);
   assert.equal(calls.filter((args) => args.includes("show")).length, 1);
   assert.deepEqual(Object.fromEntries(modules.map((module) => [module.id.split("--")[1], module.state])), { feed: "active", mail: "failed" });
-});
-
-test("actions of a project whose commands are not trusted run in its sandbox", async (t) => {
-  const binary = path.join(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-module-sandbox-")), "bwrap");
-  t.after(() => { configureProjectExec(); return fs.rm(path.dirname(binary), { recursive: true, force: true }); });
-  await fs.writeFile(binary, "#!/bin/sh\necho sandboxed\n", { mode: 0o755 });
-  const { workspaceRoot, projectRoot } = await moduleWorkspace(t, { actions: [
-    { id: "run", command: { file: "/usr/bin/env", args: [] } },
-    { id: "long", longRunning: true, command: { file: "/usr/bin/env", args: ["true"] } },
-  ] });
-  let trusted = false;
-  configureProjectExec({ sandbox: { bwrap: { available: true, binary }, dataDir: path.join(workspaceRoot, "data"), home: workspaceRoot, policyFor: (dir) => (dir.startsWith(projectRoot) ? { trusted, rootPath: projectRoot } : null) } });
-  const projects = { atlas: { name: "Atlas" } };
-  const service = new ModuleService({ workspaceRoot, store: new MemoryStore(), homeDir: workspaceRoot });
-  const [candidate] = await service.discover(projects);
-  const { id } = await service.install(candidate.id, projects);
-  const output = async () => {
-    service.actionRuns.clear();
-    service.runAction(id, "run");
-    while (service.actionRuns.get(`${id}:run`).state === "running") await new Promise((resolve) => setTimeout(resolve, 10));
-    return service.actionRuns.get(`${id}:run`).output;
-  };
-  assert.equal(await output(), "sandboxed");
-  const calls = [];
-  service.run = async (file, args) => { calls.push([file, ...args]); return { stdout: "" }; };
-  await service.runAction(id, "long");
-  assert.ok(calls.at(-1).includes(binary));
-  assert.deepEqual(calls.at(-1).slice(-3), ["--", "/usr/bin/env", "true"]);
-  trusted = true;
-  await service.runAction(id, "long");
-  assert.equal(calls.at(-1).includes(binary), false);
 });

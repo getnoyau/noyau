@@ -18,6 +18,6 @@ It works out of the box with **Authentik, Keycloak, Google Workspace, Okta, Micr
 
 ## Account matching & provisioning
 
-- **Existing accounts only (default)**: matches the user by previously linked OIDC `sub` or by verified `email` on an existing Noyau account. An address the provider marks as unverified is ignored. Administrator accounts are only matched when the provider sends `email_verified: true`; some providers (Microsoft Entra ID) leave it out, so administrators keep signing in with their password there.
+- **Existing accounts only (default)**: matches the user by previously linked OIDC `sub` or by verified `email` on an existing Noyau account.
 - **Auto-create (pending admin approval)**: creates a new member account in `pending` state until an administrator approves it.
 - **Auto-create active member**: creates a member account immediately with safe default permissions (`agents`, `terminal`, `vault`, `fullAccess` disabled until granted by an admin). Optionally restrict sign-ups to specific **Allowed email domains** (e.g. `acme.com`).

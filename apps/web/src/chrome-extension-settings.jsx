@@ -35,7 +35,6 @@ const REQUESTS_POLL_MS = 5000;
 // Browsers that asked for access from the extension: approve only the one showing the same code.
 function AccessRequests({ api, onApproved }) {
   const [requests, setRequests] = useState([]);
-  const [codes, setCodes] = useState({});
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     try { setRequests((await api("/api/extension/pair-requests")).requests || []); } catch { /* the next poll retries */ }
@@ -48,7 +47,7 @@ function AccessRequests({ api, onApproved }) {
   async function answer(id, approve) {
     setError("");
     try {
-      await api(`/api/extension/pair-requests/${encodeURIComponent(id)}${approve ? "/approve" : ""}`, { method: approve ? "POST" : "DELETE", ...(codes[id] ? { body: JSON.stringify({ code: codes[id] }) } : {}) });
+      await api(`/api/extension/pair-requests/${encodeURIComponent(id)}${approve ? "/approve" : ""}`, { method: approve ? "POST" : "DELETE" });
       if (approve) onApproved();
     } catch (failure) { setError(failure.message); }
     await load();
@@ -61,14 +60,12 @@ function AccessRequests({ api, onApproved }) {
         <article key={request.id} className="nya-reveal nyce-request" role="status">
           <div className="nyce-request-text">
             <strong>{tr("chromeExtension.requestTitle", request.name)}</strong>
-            <small>{tr(request.code ? "chromeExtension.requestHint" : "chromeExtension.typeCodeHint")}</small>
+            <small>{tr("chromeExtension.requestHint")}</small>
           </div>
-          {request.code
-            ? <code className="nyce-code" data-testid="chrome-extension-request-code">{request.code}</code>
-            : <input className="nyce-code-input" aria-label={tr("chromeExtension.typeCode")} placeholder="XXX-XXX" autoComplete="off" spellCheck="false" maxLength={9} value={codes[request.id] || ""} onChange={(event) => setCodes({ ...codes, [request.id]: event.target.value })} data-testid="chrome-extension-request-input" />}
+          <code className="nyce-code" data-testid="chrome-extension-request-code">{request.code}</code>
           <div className="nya-actions">
-            {request.code && <button type="button" className="nya-ghost" onClick={() => answer(request.id, false)}>{tr("chromeExtension.refuse")}</button>}
-            <button type="button" className="nya-primary" disabled={!request.code && !codes[request.id]?.trim()} onClick={() => answer(request.id, true)} data-testid="chrome-extension-approve">{tr("chromeExtension.approve")}</button>
+            <button type="button" className="nya-ghost" onClick={() => answer(request.id, false)}>{tr("chromeExtension.refuse")}</button>
+            <button type="button" className="nya-primary" onClick={() => answer(request.id, true)} data-testid="chrome-extension-approve">{tr("chromeExtension.approve")}</button>
           </div>
         </article>
       ))}

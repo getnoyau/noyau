@@ -66,6 +66,18 @@ function createWindow() {
   mainWindow.on("focus", () => mainWindow.flashFrame(false));
 
   const contents = mainWindow.webContents;
+  contents.setWindowOpenHandler(({ url }) => {
+    if (url === "about:blank" || (settings.server && lib.sameOrigin(settings.server, url))) {
+      return { action: "allow", overrideBrowserWindowOptions: { icon: ICON, autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true } } };
+    }
+    openExternal(url);
+    return { action: "deny" };
+  });
+  contents.on("will-navigate", (event, url) => {
+    if (lib.isConnectPage(url, CONNECT_PAGE) || (settings.server && lib.sameOrigin(settings.server, url))) return;
+    event.preventDefault();
+    openExternal(url);
+  });
   contents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
     if (!isMainFrame || code === -3 || url.startsWith("file:")) return; // -3: navigation aborted
     localNetworkBlocked = lib.localNetworkBlocked({ platform: process.platform, code, url });
@@ -77,26 +89,6 @@ function createWindow() {
   contents.on("render-process-gone", (_event, details) => { lastError = L(`The page stopped (${details.reason}).`, `La page s'est arrêtée (${details.reason}).`); showConnect(); });
   contents.on("context-menu", (_event, params) => contextMenu(params));
   contents.on("did-create-window", (child) => child.webContents.on("context-menu", (_event, params) => contextMenu(params, child)));
-}
-
-// Every window, the ones a page opens included: only the Noyau server stays in the app, the rest goes to the browser.
-function guardNavigation(contents) {
-  contents.setWindowOpenHandler(({ url }) => {
-    if (lib.staysInApp(settings.server, url)) {
-      return { action: "allow", overrideBrowserWindowOptions: { icon: ICON, autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } } };
-    }
-    openExternal(url);
-    return { action: "deny" };
-  });
-  // Server redirects are left alone: single sign-on goes through the identity provider and comes back.
-  contents.on("will-navigate", (event, url) => {
-    if (lib.staysInApp(settings.server, url)) return;
-    if (contents === mainWindow?.webContents && lib.isConnectPage(url, CONNECT_PAGE)) return;
-    event.preventDefault();
-    openExternal(url);
-    // A blank tab whose page opened in the browser has nothing left to show.
-    if (contents !== mainWindow?.webContents && contents.getURL() === "about:blank") setImmediate(() => { if (!contents.isDestroyed()) contents.close(); });
-  });
 }
 
 function contextMenu(params, win = mainWindow) {
@@ -187,9 +179,11 @@ function trustCertificates() {
 }
 
 function guardPermissions() {
-  const allowed = (contents, permission, frameUrl) => lib.permissionAllowed({ server: settings.server, permission, topUrl: contents?.getURL() || frameUrl, frameUrl });
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => callback(allowed(contents, permission, details?.requestingUrl || "")));
-  session.defaultSession.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => allowed(contents, permission, details?.requestingUrl || requestingOrigin));
+  const allowed = new Set(["notifications", "media", "clipboard-read", "clipboard-sanitized-write", "fullscreen", "pointerLock"]);
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
+    const url = contents.getURL();
+    callback(allowed.has(permission) && Boolean(settings.server) && lib.sameOrigin(settings.server, url));
+  });
 }
 
 // --- Bridge with the page --------------------------------------------------
@@ -380,8 +374,6 @@ if (!app.requestSingleInstanceLock()) {
   app.on("activate", showWindow);
   app.on("will-quit", () => globalShortcut.unregisterAll());
   app.on("window-all-closed", () => { if (process.platform !== "darwin" && !tray) app.quit(); });
-
-  app.on("web-contents-created", (_event, contents) => guardNavigation(contents));
 
   app.whenReady().then(async () => {
     loadSettings();

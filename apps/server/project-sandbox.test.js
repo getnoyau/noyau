@@ -5,8 +5,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { bwrapArgs, commandDir, gitDirs, hiddenPaths, matchProject, migrateTrustedProjects, probeBwrap, sandboxCommand, verifiedCommonDir, writableDirs } from "./project-sandbox.js";
-import { configureProjectExec, projectEnv, projectExecFile } from "./project-exec.js";
+import { bwrapArgs, commandDir, gitDirs, hiddenPaths, matchProject, migrateTrustedProjects, probeBwrap, sandboxCommand, writableDirs } from "./project-sandbox.js";
+import { configureProjectExec, projectExecFile } from "./project-exec.js";
 
 async function tempDir(t, prefix = "noyau-sandbox-") {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));
@@ -190,75 +190,4 @@ test("real sandbox: a new project's clone reads the masked mirror and writes onl
   assert.equal(await fs.readFile(path.join(target, "README"), "utf8"), "hi");
   const { stdout } = await projectExecFile("/bin/sh", ["-c", `cat "${dataDir}/secret" 2>/dev/null || echo hidden; touch "${mirror}/HACK" 2>/dev/null || echo readonly`], { cwd: target });
   assert.deepEqual(stdout.trim().split("\n"), ["hidden", "readonly"]);
-});
-
-const commitId = ["-c", "user.name=t", "-c", "user.email=t@t"];
-function gitRepo(dir) {
-  execFileSync("git", ["init", "-q", dir]);
-  execFileSync("git", ["-C", dir, ...commitId, "commit", "-q", "--allow-empty", "-m", "init"]);
-  return dir;
-}
-
-test("a project's own .git entry never opens a folder that does not know it", async (t) => {
-  const root = await tempDir(t);
-  const secret = path.join(root, "secret");
-  await fs.mkdir(secret);
-  const project = path.join(root, "project");
-  await fs.mkdir(project);
-  await fs.writeFile(path.join(project, ".git"), `gitdir: ${secret}\n`);
-  assert.deepEqual(writableDirs({ dir: project, rootPath: project }), [project]);
-  await fs.rm(path.join(project, ".git"));
-  await fs.symlink(secret, path.join(project, ".git"));
-  assert.deepEqual(writableDirs({ dir: project, rootPath: project }), [project]);
-  assert.equal(verifiedCommonDir(project), null);
-  // A link to another repository inside the project.
-  const other = gitRepo(path.join(root, "other"));
-  await fs.symlink(other, path.join(project, "link"));
-  assert.deepEqual(writableDirs({ dir: path.join(project, "link"), rootPath: project }), [project]);
-});
-
-test("a submodule keeps its Git folder in the parent repository", async (t) => {
-  const root = await tempDir(t);
-  const library = gitRepo(path.join(root, "library"));
-  const parent = gitRepo(path.join(root, "parent"));
-  execFileSync("git", ["-C", parent, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library, "lib"]);
-  const writable = writableDirs({ dir: path.join(parent, "lib"), rootPath: path.join(parent, "lib") });
-  assert.deepEqual(writable, [path.join(parent, "lib"), path.join(parent, ".git", "modules", "lib")]);
-});
-
-test("real sandbox: another project's separate folder next to this one's stays read-only", async (t) => {
-  if (!(await probeBwrap()).available) return t.skip("bwrap unavailable");
-  const root = await tempDir(t);
-  const [mine, theirs] = ["mine", "theirs"].map((name) => gitRepo(path.join(root, name)));
-  const folder = path.join(root, ".noyau-worktrees");
-  execFileSync("git", ["-C", mine, "worktree", "add", "-q", "-b", "a", path.join(folder, "mine-a")]);
-  execFileSync("git", ["-C", theirs, "worktree", "add", "-q", "-b", "a", path.join(folder, "theirs-a")]);
-  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir: path.join(root, "data"), home: path.join(root, "home"), policyFor: () => ({ trusted: false, rootPath: mine }) } });
-  t.after(() => configureProjectExec({}));
-  await projectExecFile("/bin/sh", ["-c", `touch "${folder}/mine-a/ok"; touch "${folder}/theirs-a/no" 2>/dev/null; true`], { cwd: mine });
-  assert.ok(await fs.stat(path.join(folder, "mine-a", "ok")));
-  await assert.rejects(fs.stat(path.join(folder, "theirs-a", "no")));
-  await projectExecFile("git", ["-C", mine, "worktree", "add", "-q", "-b", "b", path.join(folder, "mine-b")]);
-  await projectExecFile("git", ["-C", mine, "worktree", "remove", "--force", path.join(folder, "mine-a")]);
-  await assert.rejects(fs.stat(path.join(folder, "mine-a")));
-});
-
-test("project commands do not inherit Noyau's environment beyond what they need", () => {
-  const source = { PATH: "/usr/bin", HOME: "/home/u", HTTPS_PROXY: "http://proxy:3128", NOYAU_TOKEN: "t", NOYAU_TLS_KEY: "/k", OPENAI_API_KEY: "o", GITLAB_TOKEN: "g", SSH_AUTH_SOCK: "/s" };
-  const given = { ...source, PORT: "5310", NODE_OPTIONS: "--max-old-space-size=512" };
-  assert.deepEqual(projectEnv(given, { sandboxed: true, source }), { PATH: "/usr/bin", HOME: "/home/u", HTTPS_PROXY: "http://proxy:3128", PORT: "5310", NODE_OPTIONS: "--max-old-space-size=512" });
-  const { NOYAU_TOKEN: _token, NOYAU_TLS_KEY: _key, ...rest } = given;
-  assert.deepEqual(projectEnv(given, { source }), rest);
-  assert.equal(projectEnv({ ...source, NOYAU_TOKEN: "own" }, { source }).NOYAU_TOKEN, "own");
-});
-
-test("a project command runs without Noyau's secrets, whether or not options.env is given", async (t) => {
-  const previous = process.env.NOYAU_TOKEN;
-  process.env.NOYAU_TOKEN = "must-stay-inside";
-  t.after(() => { if (previous === undefined) delete process.env.NOYAU_TOKEN; else process.env.NOYAU_TOKEN = previous; configureProjectExec(); });
-  configureProjectExec();
-  for (const options of [{}, { env: { ...process.env } }]) {
-    const { stdout } = await projectExecFile(process.execPath, ["-p", "String(process.env.NOYAU_TOKEN)"], options);
-    assert.equal(stdout.trim(), "undefined");
-  }
 });

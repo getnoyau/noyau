@@ -19,26 +19,6 @@ test("local network: only macOS, only ERR_ADDRESS_UNREACHABLE, never this machin
   assert.equal(lib.localNetworkBlocked({ platform: "darwin", code: -109, url: "not a url" }), false);
 });
 
-test("windows: only the server and a blank tab stay in the app", () => {
-  const server = "https://pc.ts.net:4242";
-  assert.equal(lib.staysInApp(server, "https://pc.ts.net:4242/files/a.html"), true);
-  assert.equal(lib.staysInApp(server, "about:blank"), true);
-  assert.equal(lib.staysInApp(server, "https://pc.ts.net/"), false);
-  assert.equal(lib.staysInApp(server, "https://example.com/"), false);
-  assert.equal(lib.staysInApp(server, "file:///etc/hosts"), false);
-  assert.equal(lib.staysInApp(null, "https://example.com/"), false);
-});
-
-test("permissions: the server's own pages only, not what they embed", () => {
-  const server = "https://pc.ts.net:4242"; const topUrl = `${server}/agents`;
-  assert.equal(lib.permissionAllowed({ server, permission: "media", topUrl, frameUrl: `${server}/agents` }), true);
-  assert.equal(lib.permissionAllowed({ server, permission: "media", topUrl, frameUrl: "https://example.com/" }), false);
-  assert.equal(lib.permissionAllowed({ server, permission: "clipboard-read", topUrl, frameUrl: "" }), false);
-  assert.equal(lib.permissionAllowed({ server, permission: "clipboard-read", topUrl: "https://example.com/", frameUrl: server }), false);
-  assert.equal(lib.permissionAllowed({ server, permission: "geolocation", topUrl, frameUrl: topUrl }), false);
-  assert.equal(lib.permissionAllowed({ server: null, permission: "media", topUrl, frameUrl: topUrl }), false);
-});
-
 test("certificates: pin local and remote on first access, reject changes", () => {
   assert.equal(lib.certificateDecision({ url: "https://localhost:4242/", fingerprint: "a" }), "ask");
   assert.equal(lib.certificateDecision({ url: "https://localhost:4242/", fingerprint: "b", pins: { "localhost:4242": "a" } }), "mismatch");

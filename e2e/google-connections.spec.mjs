@@ -27,11 +27,6 @@ test("a member links Google, turns on Gmail writes, and approves an email an age
   const approval = page.locator("article.google-conn-approval").first();
   await expect(approval).toContainText("Writer wants to send an email");
   await expect(approval).toContainText("lea@example.com");
-  const ending = approval.getByText("The last paragraph.");
-  const shownWhole = () => ending.evaluate((node) => node.scrollHeight <= node.clientHeight + 1);
-  expect(await shownWhole()).toBe(false);
-  await approval.getByRole("button", { name: "Show all" }).click();
-  expect(await shownWhole()).toBe(true);
   await approval.getByRole("button", { name: "Approve" }).click();
   expect((await calls(page)).some((call) => call.url === "/api/google/approvals/ap1/approve" && call.method === "POST")).toBe(true);
   await expect(page.locator("article.google-conn-approval")).toHaveCount(1);

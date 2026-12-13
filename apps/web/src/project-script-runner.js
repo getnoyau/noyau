@@ -23,8 +23,7 @@ async function waitThenOpen(api, projectId, scriptId, sessionId, preview, url) {
     if (current.state === "running" && !current.port) break;
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
-  if (preview.closed) return;
-  if (/^https?:\/\//i.test(url)) preview.location.href = url; else preview.close();
+  if (!preview.closed) preview.location.href = url;
 }
 
 export function shortcutMatches(shortcut, event) {

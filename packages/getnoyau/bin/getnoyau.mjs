@@ -52,26 +52,27 @@ async function fetchText(url) {
   return response.text();
 }
 
-// Named install.sh so the script restarts itself under bash instead of downloading itself again.
-async function withPrivateScript(name, script, run) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-install-"));
-  try {
-    const file = path.join(dir, name);
-    fs.writeFileSync(file, script, { mode: 0o700, flag: "wx" });
-    return await run(file);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-}
-
 async function installNative(extraArgs) {
   if (process.platform === "win32") {
     console.log("Installing Noyau for Windows (WSL2)...");
-    return withPrivateScript("install.ps1", await fetchText(INSTALL_PS1_URL), (file) =>
-      runInherit("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file, ...extraArgs]));
+    const script = await fetchText(INSTALL_PS1_URL);
+    const tmpFile = path.join(os.tmpdir(), `noyau-install-${Date.now()}.ps1`);
+    fs.writeFileSync(tmpFile, script, "utf8");
+    try {
+      return await runInherit("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", tmpFile, ...extraArgs]);
+    } finally {
+      try { fs.unlinkSync(tmpFile); } catch {}
+    }
   }
   console.log(`Installing Noyau server (${process.platform === "darwin" ? "macOS" : "Linux"})...`);
-  return withPrivateScript("install.sh", await fetchText(INSTALL_SH_URL), (file) => runInherit("sh", [file, ...extraArgs]));
+  const script = await fetchText(INSTALL_SH_URL);
+  const tmpFile = path.join(os.tmpdir(), `noyau-install-${Date.now()}.sh`);
+  fs.writeFileSync(tmpFile, script, { mode: 0o700 });
+  try {
+    return await runInherit("sh", [tmpFile, ...extraArgs]);
+  } finally {
+    try { fs.unlinkSync(tmpFile); } catch {}
+  }
 }
 
 async function runDocker() {

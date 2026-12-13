@@ -13,7 +13,6 @@ import { delayMinutes, parseCalendarIterations, parseEnvironment, parseJournalRu
 import { swallow } from "./observability.js";
 import { DeviceBuilds, deviceBuildConfig } from "./module-builds.js";
 import { isInside } from "./platform/path-inside.js";
-import { projectCommand, projectExecFile, projectExecIsolated } from "./project-exec.js";
 
 const execFileAsync = promisify(execFile);
 const MODULE_PATTERN = /^[a-z0-9][a-z0-9-]{0,60}$/;
@@ -102,9 +101,7 @@ function timerTime(value, fallback) {
 }
 
 async function defaultRun(file, args, options = {}) {
-  // Module units and adb belong to the Noyau user: with a separate agent user they stay out of its runner.
-  const exec = projectExecIsolated() ? execFileAsync : projectExecFile;
-  return exec(file, args, { cwd: options.cwd, env: options.env, timeout: options.timeout || 300_000, maxBuffer: 1024 * 1024 });
+  return execFileAsync(file, args, { cwd: options.cwd, env: options.env, timeout: options.timeout || 300_000, maxBuffer: 1024 * 1024 });
 }
 
 export class ModuleService {
@@ -662,11 +659,10 @@ export class ModuleService {
     }
     const env = { ...(await this.loadDotEnv(module)), PYTHONUNBUFFERED: "1" };
     const envArgs = Object.entries(env).filter(([key]) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(key)).map(([key, value]) => `--setenv=${key}=${value}`);
-    const command = projectCommand(action.command.file, args, { cwd: module.workingDirectory });
     await this.run("/usr/bin/systemd-run", [
       "--user", `--unit=${this.actionUnit(module, action)}`, "--collect", "--quiet",
       `--working-directory=${module.workingDirectory}`, "-p", "TimeoutStopSec=180", ...envArgs,
-      command.file, ...command.args,
+      action.command.file, ...args,
     ], { timeout: 30_000 });
     return { state: "running", startedAt: new Date().toISOString() };
   }

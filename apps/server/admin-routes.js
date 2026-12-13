@@ -36,10 +36,6 @@ export function adminRoutes({ loginAttempts = null, system = null, profiles, aud
     if (!profile) throw fail(404, "User not found.");
     return profile;
   };
-  // Whoever holds the primary account owns this machine: other administrators cannot open a way into it.
-  const primaryGuard = (request, profile) => {
-    if (profile.primary && request.params.id !== request.profile.id) throw fail(403, "Only the primary account can change its own sign-in.", "primary-account");
-  };
   const view = async (profile) => ({
     id: profile.id,
     name: profile.name,
@@ -94,7 +90,6 @@ export function adminRoutes({ loginAttempts = null, system = null, profiles, aud
       await log(request, "user.rename", request.params.id, { from: before.name, to: name });
     }
     if (email !== undefined && (email || null) !== before.email) {
-      primaryGuard(request, before);
       await profiles.setEmail(request.params.id, email);
       await log(request, "user.email", request.params.id);
     }
@@ -139,7 +134,6 @@ export function adminRoutes({ loginAttempts = null, system = null, profiles, aud
 
   router.post("/users/:id/invitation", handle(async (request) => {
     const profile = target(request.params.id);
-    primaryGuard(request, profile);
     if (profile.disabled) throw fail(400, "Re-enable the account before inviting it.");
     const invitation = await invitations.create(request.params.id, { createdBy: request.profile.id });
     await log(request, "user.invite", request.params.id);
@@ -166,7 +160,6 @@ export function adminRoutes({ loginAttempts = null, system = null, profiles, aud
   // Single-use reset link, valid 24 h: the admin passes it on, never sees the chosen password.
   router.post("/users/:id/reset-link", handle(async (request) => {
     const profile = target(request.params.id);
-    primaryGuard(request, profile);
     if (profile.disabled) throw fail(400, "Re-enable the account before resetting its password.");
     if (profile.pending) throw fail(400, "Approve this account's sign-up first.");
     const invitation = await invitations.create(request.params.id, { createdBy: request.profile.id, kind: "reset", ttlMs: RESET_TTL_MS });
@@ -208,11 +201,8 @@ export function adminRoutes({ loginAttempts = null, system = null, profiles, aud
 
   router.post("/users/:id/password", handle(async (request) => {
     const profile = target(request.params.id);
-    primaryGuard(request, profile);
-    // One's own password changes from the account settings, which ask for the current one.
-    if (profile.hasPassword && request.params.id === request.profile.id) throw fail(403, "Change your own password from your account settings.", "current-password-required");
     // Account already active: reset link only, the admin must not be able to sign in with it.
-    if (profile.hasPassword) throw fail(403, "This account already has a password: send it a reset link instead.");
+    if (profile.hasPassword && request.params.id !== request.profile.id) throw fail(403, "This account already has a password: send it a reset link instead.");
     await profiles.setPassword(request.params.id, request.body?.password ?? null);
     await log(request, request.body?.password ? "user.password-reset" : "user.password-clear", request.params.id);
     return { user: await view(publicProfile(request.params.id)) };

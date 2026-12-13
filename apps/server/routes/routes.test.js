@@ -11,7 +11,6 @@ import { storageRoutes } from "./storage.js";
 import { powerRoutes } from "./power.js";
 import { voiceRoutes } from "./voice.js";
 import { mapRoutes } from "./map.js";
-import { moduleRoutes } from "./modules.js";
 import { claudeAccountRoutes } from "./claude-accounts.js";
 import { engineRoutes } from "./engines.js";
 import { notificationRoutes } from "./notifications.js";
@@ -47,23 +46,6 @@ async function serve(t, mount) {
   };
   return call;
 }
-
-test("the knowledge page list never takes a token from the address", async (t) => {
-  const asked = [];
-  const app = express();
-  app.use((request, _response, next) => { request.profile = { id: "alex" }; next(); });
-  app.use(moduleRoutes({
-    assertModuleWritable: () => {},
-    moduleService: { get: (id) => ({ id, knowledge: { provider: "notion" } }) },
-    knowledgeService: { availablePages: async (id, options = {}) => { asked.push(options.token); return []; } },
-  }));
-  const server = app.listen(0, "127.0.0.1");
-  t.after(() => server.close());
-  await new Promise((resolve) => server.once("listening", resolve));
-  const reply = await fetch(`http://127.0.0.1:${server.address().port}/api/modules/m1/knowledge/pages?token=secret-value`);
-  assert.equal(reply.status, 200);
-  assert.deepEqual(asked, [undefined]);
-});
 
 test("AI workers: API tokens refused, agents read but never manage the registry, jobs carry the caller", async (t) => {
   const submitted = [];

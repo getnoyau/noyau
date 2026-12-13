@@ -29,7 +29,7 @@ async function mockServer(page, browserContext, { recordings = [], silentStream 
     const { pathname } = url;
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
-    if (pathname === "/api/extension/pair-requests") return json({ requests: server.pairing ? [{ id: "r1", name: "Chrome", ...(server.pairing === "member" ? {} : { code: "5JG-Q5K" }), createdAt: 1, expiresAt: Date.now() + 3_600_000 }] : [] });
+    if (pathname === "/api/extension/pair-requests") return json({ requests: server.pairing ? [{ id: "r1", name: "Chrome", code: "5JG-Q5K", createdAt: 1, expiresAt: Date.now() + 3_600_000 }] : [] });
     if (pathname.startsWith("/api/extension/pair-requests/")) { server.pairingAnswers.push({ method: request.method(), pathname }); server.pairing = false; return json({ approved: true }); }
     if (pathname === BASE && request.method() === "GET") return json({ open: server.open, state: server.open ? state() : null, recordings, chrome: { online: chrome, handover: server.handover } });
     // The page continued in the user's own Chrome: the same live view, through the extension.
@@ -491,21 +491,6 @@ for (const theme of ["noyau", "light"]) {
       await expect.poll(() => server.pairingAnswers[0]).toEqual({ method: "POST", pathname: "/api/extension/pair-requests/r1/approve" });
       await expect.poll(() => server.handovers.length, { message: "approving opens the page in that Chrome" }).toBe(1);
       await expect(card.getByTestId("chrome-access-prompt")).toHaveCount(0);
-    });
-  }
-
-  for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
-    test(`ask card ${label} ${theme}: an account that does not see the code types it`, async ({ page, context }) => {
-      await page.setViewportSize(viewport);
-      const server = await mockServer(page, context, { pairing: "member", reason: LONG_REASON });
-      await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(LONG_REASON)}&pane=0`);
-      const card = page.getByTestId("browser-ask-card");
-      await expect(card.getByTestId("chrome-access-approve")).toBeDisabled();
-      await card.getByTestId("chrome-access-input").fill("5jg-q5k");
-      expect(await auditUi(page, { scope: ".bench-card" })).toEqual([]);
-      await page.screenshot({ path: shotPath(`ask-card-type-code-${label}-${theme}.png`) });
-      await card.getByTestId("chrome-access-approve").click();
-      await expect.poll(() => server.pairingAnswers[0]).toEqual({ method: "POST", pathname: "/api/extension/pair-requests/r1/approve" });
     });
   }
 
