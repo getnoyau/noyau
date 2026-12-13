@@ -18,7 +18,7 @@ RUN apt-get update \
  && mkdir -p /data /workspace && chown noyau:noyau /data /workspace
 COPY --from=build --chown=noyau:noyau /app /app
 USER noyau
-ENV NODE_ENV=production NOYAU_CONTAINER=1 \
+ENV NODE_ENV=production NOYAU_CONTAINER=1 MALLOC_ARENA_MAX=2 \
     NOYAU_DATA_DIR=/data \
     NOYAU_WORKSPACE_ROOT=/workspace \
     PATH=/home/noyau/.local/bin:$PATH

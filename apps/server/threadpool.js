@@ -3,3 +3,5 @@
 // Four threads (the default) are shared by every fs call, zlib and crypto: a slow network mount
 // or a burst of transcript reads queued a conversation read for seconds behind them.
 if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = "16";
+// glibc read it at startup: agents and commands started from here keep their own default.
+delete process.env.MALLOC_ARENA_MAX;

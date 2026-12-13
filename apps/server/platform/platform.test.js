@@ -192,6 +192,7 @@ test("systemd service: unit generated, installed, never overwriting a foreign un
   assert.match(unit, /WorkingDirectory=\/srv\/noyau app/);
   assert.match(unit, /ExecStart=\/opt\/node\/bin\/node apps\/server\/index.js/);
   assert.match(unit, /Environment=PORT=4300/);
+  assert.match(unit, /Environment=MALLOC_ARENA_MAX=2/);
   assert.match(unit, /KillMode=process/);
   const result = await systemd.install({ appDir: "/srv/noyau", nodePath: "/opt/node/bin/node", port: 4300 }, { run, home });
   assert.equal(result.file, path.join(home, ".config/systemd/user/noyau.service"));

@@ -10,6 +10,8 @@ Type=simple
 WorkingDirectory=%h/noyau
 ExecStart=/usr/bin/env node apps/server/index.js
 Environment=NODE_ENV=production
+# Keeps glibc from holding one memory arena per thread (about 30 % less resident memory).
+Environment=MALLOC_ARENA_MAX=2
 Environment=HOST=0.0.0.0
 Environment=PORT=4242
 # LAN address phones use for HTTPS (optional).
