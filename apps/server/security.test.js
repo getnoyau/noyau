@@ -51,6 +51,25 @@ test("login throttle forgets expired keys instead of growing forever", () => {
   assert.equal(throttle.retryAfter("late", 20_002) > 0, true);
 });
 
+test("login throttle: parallel checks wait for a place instead of being refused, and failures still share the budget", async () => {
+  const attempt = async (throttle, ok) => {
+    const leave = await throttle.enter("device");
+    try {
+      if (throttle.retryAfter("device")) return "blocked";
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      if (ok) throttle.clear("device"); else throttle.fail("device");
+      return ok ? "ok" : "failed";
+    } finally { leave(); }
+  };
+  const count = (results, value) => results.filter((result) => result === value).length;
+  const valid = createLoginThrottle({ limit: 3 });
+  assert.equal(count(await Promise.all(Array.from({ length: 20 }, () => attempt(valid, true))), "ok"), 20);
+  const wrong = createLoginThrottle({ limit: 3 });
+  const results = await Promise.all(Array.from({ length: 20 }, () => attempt(wrong, false)));
+  assert.equal(count(results, "failed"), 3);
+  assert.equal(count(results, "blocked"), 17);
+});
+
 test("password hashing and verification", () => {
   const { hash, salt } = hashPassword("secret-pass-123");
   assert.equal(typeof hash, "string");
