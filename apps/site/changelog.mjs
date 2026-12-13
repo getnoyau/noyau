@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.309.1", to: "0.309.1", start: "2026-12-14", end: "2026-12-14",
+    en: { title: "The desktop app rests when hidden in the tray", items: [
+      "Hidden in the tray, the desktop app stops drawing and polling and uses almost no CPU, while agent alerts still arrive.",
+    ] },
+    fr: { title: "L’application de bureau se repose quand elle est cachée dans la barre d’état", items: [
+      "Cachée dans la barre d’état, l’application de bureau cesse de dessiner et d’interroger le serveur et n’utilise presque plus de processeur, tandis que les alertes des agents continuent d’arriver.",
+    ] },
+    es: { title: "La aplicación de escritorio descansa cuando está oculta en la bandeja", items: [
+      "Oculta en la bandeja del sistema, la aplicación de escritorio deja de dibujar y de consultar el servidor y casi no usa CPU, mientras las alertas de los agentes siguen llegando.",
+    ] },
+    de: { title: "Die Desktop-App ruht, wenn sie im Infobereich verborgen ist", items: [
+      "Im Infobereich verborgen hört die Desktop-App auf zu zeichnen und den Server abzufragen und braucht kaum noch CPU, während Agenten-Benachrichtigungen weiter ankommen.",
+    ] },
+  },
+  {
     from: "0.309.0", to: "0.309.0", start: "2026-12-13", end: "2026-12-13",
     en: { title: "Tighter security, a lighter and faster Noyau", items: [
       "Sign-in is harder to abuse: attempts are counted before they are checked, a burst of valid sign-ins waits instead of being refused, and single sign-on links an account only through a confirmed address, an invitation or an administrator.",
