@@ -21,7 +21,9 @@ const ports = [Number(process.env.PERF_PORT || 5384), Number(process.env.PERF_PO
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // utime + stime + children's, in clock ticks: tmux and git children spawned by the server count too.
 const procTicks = (id) => { try { const f = fs.readFileSync(`/proc/${id}/stat`, "utf8").split(") ")[1].split(" "); return Number(f[11]) + Number(f[12]) + Number(f[13]) + Number(f[14]); } catch { return 0; } };
-const ticks = () => procTicks(pid);
+// The exec helper's own work counts; ticks of children it has reaped are included through its stat line.
+const helperPid = () => { try { return fs.readFileSync(`/proc/${pid}/task/${pid}/children`, "utf8").trim().split(/\s+/).find((id) => { try { return fs.readFileSync(`/proc/${id}/cmdline`, "utf8").includes("exec-helper.mjs"); } catch { return false; } }); } catch { return null; } };
+const ticks = () => procTicks(pid) + (helperPid() ? procTicks(helperPid()) : 0);
 const forks = () => Number(fs.readFileSync("/proc/stat", "utf8").match(/^processes (\d+)/m)[1]);
 const status = (name) => Number(fs.readFileSync(`/proc/${pid}/status`, "utf8").match(new RegExp(`^${name}:\\s+(\\d+)`, "m"))?.[1] || 0);
 const memoryMb = () => ({ rss: Math.round(status("RssAnon") / 1024), peak: Math.round(status("VmHWM") / 1024) });

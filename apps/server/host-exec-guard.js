@@ -6,6 +6,7 @@ import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
 import path from "node:path";
 import { promisify } from "node:util";
+import { ExecOffload } from "./exec-offload.js";
 import { canonicalPath } from "./real-path.js";
 
 let policy = null;
@@ -87,7 +88,13 @@ const original = {
   spawnSync: childProcess.spawnSync,
   exec: childProcess.exec,
 };
-const originalExecFileAsync = original.execFile[promisify.custom] || promisify(original.execFile);
+const directExecFileAsync = original.execFile[promisify.custom] || promisify(original.execFile);
+const offload = new ExecOffload();
+// After the guard: the helper receives the command already wrapped by the sandbox.
+const originalExecFileAsync = (file, ...rest) => {
+  const { args, options } = normalize(rest);
+  return offload.accepts(file, args, options) ? offload.run(file, args, options) : directExecFileAsync(file, ...rest);
+};
 
 function guarded(name) {
   return function guardedCall(file, ...rest) {
