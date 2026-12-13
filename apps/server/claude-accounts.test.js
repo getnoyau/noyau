@@ -164,3 +164,20 @@ test("credential stamp changes when an account signs in again", async (t) => {
   assert.notEqual(await accounts.credentialStamp(id), first);
   assert.doesNotMatch(first, /example/);
 });
+
+test("the key of a compatible provider stays with its host", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-router-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const entries = new Map();
+  const store = { get: (id) => entries.get(id) || null, set: async (id, value) => { entries.set(id, value); }, remove: async (id) => { entries.delete(id); }, all: () => Object.fromEntries(entries) };
+  const accounts = new ClaudeAccounts({ store, root });
+  const { id } = await accounts.addRouter({ name: "Router", preset: "custom", baseUrl: "https://router.example.com", token: "sk-router-secret" });
+  const key = async () => JSON.parse(await fs.readFile(path.join(root, id, "settings.json"), "utf8")).env.ANTHROPIC_AUTH_TOKEN;
+  await accounts.updateRouter(id, { baseUrl: "https://router.example.com/api", model: "m" });
+  assert.equal(await key(), "sk-router-secret");
+  await accounts.updateRouter(id, { baseUrl: "https://elsewhere.example.com" });
+  assert.equal(await key(), "");
+  assert.equal(await accounts.routerTokenSet(id), false);
+  await accounts.updateRouter(id, { baseUrl: "https://third.example.com", token: "sk-third-secret" });
+  assert.equal(await key(), "sk-third-secret");
+});

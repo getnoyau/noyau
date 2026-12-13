@@ -9,7 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
 import { ProfileService } from "./profile-service.js";
-import { OidcAuthService, oidcPublicRoutes } from "./oidc-auth.js";
+import { Invitations } from "./invitations.js";
+import { OidcAuthService, oidcAdminRoutes, oidcPublicRoutes } from "./oidc-auth.js";
 
 function signJwt({ header, payload, privateKey, alg = "RS256" }) {
   const h = Buffer.from(JSON.stringify({ ...header, alg })).toString("base64url");
@@ -196,10 +197,12 @@ test("OIDC SSO: an address the provider does not confirm never opens or creates 
     return service.completeLogin({ code: "c", state });
   };
   for (const email_verified of [false, "false"]) await assert.rejects(attempt({ sub: "s1", email: "clara@example.com", email_verified }), { code: "no-account" });
-  await assert.rejects(attempt({ sub: "s2", email: "lead@example.com" }), { code: "email-unverified" });
-  assert.equal((await attempt({ sub: "s3", email: "clara@example.com" })).profileId, member.id, "a provider silent on the subject still matches a member");
+  for (const [sub, email] of [["s2", "lead@example.com"], ["s3", "clara@example.com"]]) await assert.rejects(attempt({ sub, email }), { code: "link-needed" }, email);
+  assert.equal((await attempt({ sub: "s5", email: "clara@example.com", email_verified: true })).profileId, member.id);
   await service.saveConfig({ provisioning: "auto" });
   await assert.rejects(attempt({ sub: "s4", email: "new@example.com", email_verified: false }), { code: "domain-denied" });
+  await assert.rejects(attempt({ sub: "s3", email: "clara@example.com" }), { code: "link-needed" }, "account creation does not match by address either");
+  assert.notEqual((await attempt({ sub: "s6", email: "new@example.com" })).profileId, member.id, "a new person still gets an account");
 });
 
 test("OIDC SSO: the callback only answers the browser that started the sign-in", async (t) => {
@@ -229,4 +232,102 @@ test("OIDC SSO: the callback only answers the browser that started the sign-in",
   const own = await start();
   const back = await get(`/callback?code=c&state=${own.state}`, own.cookie);
   assert.equal(session(back), true, back.headers.get("location"));
+});
+
+test("OIDC client secret stays with its issuer's host", async (t) => {
+  const { dir, profiles } = await setupEnv(t);
+  const service = new OidcAuthService({ dir: path.join(dir, "oidc"), profiles });
+  await service.load();
+  await service.saveConfig({ issuer: "https://id.example.com/one", clientId: "noyau", clientSecret: "super-secret-value" });
+  assert.equal((await service.saveConfig({ issuer: "https://id.example.com/two" })).hasClientSecret, true);
+  assert.equal((await service.saveConfig({ issuer: "https://elsewhere.example.com" })).hasClientSecret, false);
+  assert.equal((await service.saveConfig({ issuer: "https://third.example.com", clientSecret: "another-secret" })).hasClientSecret, true);
+});
+
+// A provider that says nothing about the address (Microsoft Entra ID).
+async function silentProvider(t) {
+  const { dir, profiles } = await setupEnv(t);
+  let clock = Date.now();
+  const now = () => clock;
+  const idp = makeMockIdp();
+  const invitationStore = new SessionStore(path.join(dir, "invitations.json"));
+  await invitationStore.load();
+  const invitations = new Invitations({ store: invitationStore, now });
+  const service = new OidcAuthService({ dir: path.join(dir, "oidc"), profiles, invitations, fetchImpl: idp.fetchImpl, now });
+  await service.load();
+  await service.saveConfig({ enabled: true, providerName: "Entra", issuer: idp.issuer, clientId: "noyau" });
+  const attempt = async (claims, { invitation = null, before = null } = {}) => {
+    const { authorizeUrl, state } = await service.beginLogin({ origin: "https://noyau.local", invitation });
+    idp.setClaims({ iss: idp.issuer, aud: "noyau", nonce: new URL(authorizeUrl).searchParams.get("nonce"), exp: Math.floor(clock / 1000) + 300, ...claims });
+    await before?.();
+    return service.completeLogin({ code: "c", state });
+  };
+  return { profiles, invitations, service, attempt, advance: (ms) => { clock += ms; } };
+}
+
+test("OIDC SSO: an invitation links the identity to the invited account, once", async (t) => {
+  const { profiles, invitations, service, attempt } = await silentProvider(t);
+  const clara = await profiles.create({ name: "Clara", email: "clara@example.com", role: "user" });
+  const sam = await profiles.create({ name: "Sam", role: "user" });
+  const { code } = await invitations.create(clara.id);
+  const result = await attempt({ sub: "c1", email: "someone@example.com" }, { invitation: code });
+  assert.equal(result.profileId, clara.id);
+  assert.equal(result.invited, true);
+  assert.equal(invitations.peek(code), null, "used");
+  assert.equal((await attempt({ sub: "c1" })).profileId, clara.id, "linked from now on");
+  await assert.rejects(service.beginLogin({ origin: "https://noyau.local", invitation: code }), { code: "invitation-expired" });
+
+  const other = await invitations.create(sam.id);
+  await assert.rejects(attempt({ sub: "c1" }, { invitation: other.code }), { code: "already-linked" });
+  assert.ok(invitations.peek(other.code), "a refused sign-in keeps the invitation");
+  await assert.rejects(attempt({ sub: "s1" }, { invitation: other.code, before: () => invitations.revoke(sam.id) }), { code: "invitation-expired" });
+  const reset = await invitations.create(sam.id, { kind: "reset" });
+  await assert.rejects(service.beginLogin({ origin: "https://noyau.local", invitation: reset.code }), { code: "invitation-expired" });
+});
+
+test("OIDC SSO: an administrator links an identity the provider does not confirm", async (t) => {
+  const { profiles, service, attempt, advance } = await silentProvider(t);
+  const clara = await profiles.create({ name: "Clara", email: "clara@example.com", role: "user" });
+  const [primaryId] = Object.entries(profiles.store.all()).find(([, profile]) => profile.primary);
+  await profiles.store.set(primaryId, { ...profiles.store.get(primaryId), email: "owner@example.com" });
+  const events = [];
+  const app = express();
+  let actor = clara.id;
+  app.use((request, _response, next) => { request.profile = { id: actor }; next(); });
+  app.use("/oidc", oidcAdminRoutes({ service, audit: { record: async (event) => { events.push(event); } }, originOf: () => "https://noyau.local" }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ code: error.code }));
+  const server = http.createServer(app).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const call = async (url, method = "GET") => (await fetch(`http://127.0.0.1:${server.address().port}/oidc/link-requests${url}`, { method })).json();
+
+  await assert.rejects(attempt({ sub: "c1", email: "clara@example.com", name: "Clara D." }), { code: "link-needed" });
+  await assert.rejects(attempt({ sub: "c1", email: "clara@example.com", name: "Clara D." }), { code: "link-needed" });
+  let { requests } = await call("");
+  assert.equal(requests.length, 1);
+  assert.deepEqual({ ...requests[0], id: 0, requestedAt: 0 }, { id: 0, sub: "c1", email: "clara@example.com", name: "Clara D.", requestedAt: 0, profile: { id: clara.id, name: "Clara" } });
+  assert.deepEqual((await call(`/${requests[0].id}/link`, "POST")).requests, []);
+  assert.deepEqual([events[0].action, events[0].targetId], ["oidc.link", clara.id]);
+  assert.equal((await attempt({ sub: "c1", email: "clara@example.com" })).profileId, clara.id);
+
+  await assert.rejects(attempt({ sub: "c2", email: "clara@example.com" }), { code: "link-needed" });
+  ({ requests } = await call(""));
+  assert.deepEqual((await call(`/${requests[0].id}/dismiss`, "POST")).requests, []);
+  await assert.rejects(attempt({ sub: "c2", email: "clara@example.com" }), { code: "link-needed" }, "dismissed is not linked");
+
+  await assert.rejects(attempt({ sub: "o1", email: "owner@example.com" }), { code: "link-needed" });
+  const owner = (await call("")).requests.find((request) => request.profile.id === primaryId);
+  assert.equal((await call(`/${owner.id}/link`, "POST")).code, "primary-account");
+  actor = primaryId;
+  assert.equal((await call(`/${owner.id}/link`, "POST")).requests.length, 1);
+  assert.equal((await attempt({ sub: "o1" })).profileId, primaryId);
+
+  advance(8 * 86_400_000);
+  ({ requests } = await call(""));
+  assert.deepEqual(requests, []);
+  for (let index = 0; index < 60; index += 1) await assert.rejects(attempt({ sub: `many-${index}`, email: "clara@example.com" }), { code: "link-needed" });
+  ({ requests } = await call(""));
+  assert.equal(requests.length, 50);
+  await service.removeProfileLinks(clara.id);
+  assert.deepEqual(service.linkRequests(), []);
 });

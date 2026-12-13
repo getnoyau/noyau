@@ -567,7 +567,7 @@ const biometricAuth = new BiometricAuthService({ file: path.join(dataDir, "biome
 await biometricAuth.load();
 const passkeyAuth = new PasskeyService({ file: path.join(dataDir, "passkeys.json"), profiles: profileService, secret: accessToken });
 await passkeyAuth.load();
-const oidcAuth = new OidcAuthService({ dir: path.join(dataDir, "oidc"), profiles: profileService, onCreated: (profile) => ensureProfileRuntime(profile.id) });
+const oidcAuth = new OidcAuthService({ dir: path.join(dataDir, "oidc"), profiles: profileService, invitations, onCreated: (profile) => ensureProfileRuntime(profile.id) });
 await oidcAuth.load();
 const apiTokens = new ApiTokenService({ file: path.join(dataDir, "api-tokens.json"), profiles: profileService });
 await apiTokens.load();
@@ -2034,7 +2034,7 @@ const openDeviceSession = async (request, profileId, method) => {
 };
 app.use("/api/auth/passkey", passkeySessionRoutes({ service: passkeyAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
 app.use("/api/auth/biometric", biometricSessionRoutes({ service: biometricAuth, profiles: profileService, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession }));
-app.use("/api/auth/oidc", oidcPublicRoutes({ service: oidcAuth, secret: signingSecret, throttle: createLoginThrottle(), openSession: openDeviceSession, secureCookie: (request) => Boolean(request.secure || request.protocol === "https") }));
+app.use("/api/auth/oidc", oidcPublicRoutes({ service: oidcAuth, secret: signingSecret, audit: adminAudit, throttle: createLoginThrottle(), openSession: openDeviceSession, secureCookie: (request) => Boolean(request.secure || request.protocol === "https") }));
 
 app.use(authRoutes({ adminAudit, authSettings, authenticated, clearSetupCode: async () => { setupCode = null; await fs.rm(setupCodeFile, { force: true }).catch(() => {}); }, createSessionToken, ensureProfileRuntime, identifierThrottle, identifierThrottleKey, invitations, issueSession, loginAttempts, loginSessions, loginThrottle, oidcStatus: () => oidcAuth.publicStatus(), primaryProfileId, profileService, rememberKnownDevice, requestAddress, sendAvatar, setupCodeMatches, signOutEverywhere, signingSecret, signupThrottle, throttled, tokenMatches }));
 app.use(publicAssetRoutes({ appVersion, backgroundAlerts, buildGrantSecret, clientVersion, clientVersionEntry: () => clientVersionCache.entry, fileAccess, grantedBuild, httpsOrigin, primaryProfileId, profileService, projectFilesService, projectImages, projectLogos, root, store }));

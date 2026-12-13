@@ -18,6 +18,17 @@ It works out of the box with **Authentik, Keycloak, Google Workspace, Okta, Micr
 
 ## Account matching & provisioning
 
-- **Existing accounts only (default)**: matches the user by previously linked OIDC `sub` or by verified `email` on an existing Noyau account. An address the provider marks as unverified is ignored. Administrator accounts are only matched when the provider sends `email_verified: true`; some providers (Microsoft Entra ID) leave it out, so administrators keep signing in with their password there.
+- **Existing accounts only (default)**: matches the user by previously linked OIDC `sub` or by verified `email` on an existing Noyau account.
 - **Auto-create (pending admin approval)**: creates a new member account in `pending` state until an administrator approves it.
 - **Auto-create active member**: creates a member account immediately with safe default permissions (`agents`, `terminal`, `vault`, `fullAccess` disabled until granted by an admin). Optionally restrict sign-ups to specific **Allowed email domains** (e.g. `acme.com`).
+
+### Providers that do not confirm addresses
+
+An existing account is matched by email only when the provider sends `email_verified: true`. Some providers (Microsoft Entra ID) leave that claim out: an address alone then never opens an existing account. Two ways to link the identity, once per person:
+
+- **Invitation**: the invitation link offers **Continue with <provider>** next to the password. Signing in there links the identity to the invited account. Password reset links do not.
+- **Administrator**: the refused sign-in appears for 7 days in **Administration › Accounts › SSO**, with the name, address and identity (`sub`) sent by the provider. Check with the person, then **Link to <account>**. Only the primary account can link an identity to itself.
+
+Identities already linked keep working. New accounts (auto-create modes) are still created when no account has the address.
+
+Changing the issuer to another host clears the saved client secret.

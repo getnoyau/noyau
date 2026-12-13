@@ -246,3 +246,14 @@ test("Ollama view: CPU mode without a card, command prefix, install if unreachab
   assert.equal(view.pullPrefix, "OLLAMA_HOST=http://127.0.0.1:9 ollama pull");
   assert.ok(view.suggestions.filter((model) => model.fits).every((model) => model.vram <= 8));
 });
+
+test("the access key stays with its host", async (t) => {
+  const dir = await tempDir();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const service = new OllamaService({ file: path.join(dir, "ollama.json"), env: {} });
+  assert.equal((await service.configure({ baseUrl: "https://orch.example/ollama", apiKey: "k-orch" })).hasKey, true);
+  assert.equal((await service.configure({ baseUrl: "https://orch.example/other" })).hasKey, true);
+  assert.equal((await service.configure({ baseUrl: "https://elsewhere.example" })).hasKey, false);
+  assert.equal((await service.configure({ baseUrl: "https://third.example", apiKey: "k-third" })).hasKey, true);
+  assert.equal((await service.configure({ baseUrl: null })).hasKey, false);
+});

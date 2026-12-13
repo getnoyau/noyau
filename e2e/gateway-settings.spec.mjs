@@ -66,6 +66,12 @@ test("an admin tests an upstream, imports its models, opens the gateway and the 
   await expect(provider).toContainText("atlas/qwen");
   await expect(provider).toContainText("Clé enregistrée");
   await expect(page.locator("body")).not.toContainText("sk-orbit-upstream");
+  await provider.getByRole("button", { name: "Modifier" }).click();
+  const key = page.getByLabel("Clé API amont");
+  await expect(key).not.toHaveAttribute("placeholder", "Enter the key again");
+  await page.getByRole("textbox", { name: "Adresse", exact: true }).fill("http://10.0.0.6:8000/v1");
+  await expect(key).toHaveAttribute("placeholder", "Enter the key again");
+  await page.getByRole("button", { name: "Annuler" }).click();
 
   await page.getByRole("tab", { name: "Règles et limites" }).click();
   await page.getByRole("checkbox", { name: "Activer la passerelle" }).check();

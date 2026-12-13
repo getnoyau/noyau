@@ -121,3 +121,22 @@ test("SSE parsing survives split chunks and CRLF; Anthropic requests map to chat
   assert.deepEqual([chat.max_tokens, chat.stop], [9, ["FIN"]]);
   assert.throws(() => anthropicToChat({ messages: [{ role: "user", content: [{ type: "tool_use" }] }] }), /not supported/);
 });
+
+test("providers: the saved key stays with its host, in a saved change as in a draft test", async (t) => {
+  const dir = await tempDir();
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const seen = [];
+  const fetchFn = async (url, { headers = {} } = {}) => { seen.push([new URL(url).host, JSON.stringify(headers)]); return new Response(JSON.stringify({ data: [{ id: "qwen" }] }), { status: 200 }); };
+  const providers = new GatewayProviderService({ dir, fetchFn });
+  await providers.load();
+  const { id } = await providers.create({ name: "Orbit", kind: "openai", baseUrl: "https://orbit.example.com/v1", apiKey: "sk-orbit-secret-value", models: ["qwen"] });
+  assert.equal((await providers.test({ id, baseUrl: "https://orbit.example.com/v2" })).ok, true);
+  assert.ok(seen.at(-1)[1].includes("sk-orbit-secret-value"));
+  assert.equal((await providers.test({ id, baseUrl: "https://elsewhere.example.com/v1" })).ok, true);
+  assert.equal(seen.at(-1)[0], "elsewhere.example.com");
+  assert.ok(!seen.at(-1)[1].includes("sk-orbit-secret-value"));
+  assert.equal(providers.view(providers.get(id)).hasApiKey, true, "a test changes nothing");
+  assert.equal((await providers.update(id, { baseUrl: "https://orbit.example.com/v2" })).hasApiKey, true);
+  assert.equal((await providers.update(id, { baseUrl: "https://elsewhere.example.com/v1" })).hasApiKey, false);
+  assert.equal((await providers.update(id, { baseUrl: "https://orbit.example.com/v1", apiKey: "sk-new" })).hasApiKey, true);
+});

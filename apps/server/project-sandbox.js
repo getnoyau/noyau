@@ -2,7 +2,7 @@
 // SEC-04: project commands (git hooks, npm scripts, previews) run under bubblewrap unless an admin marks the project trusted.
 // The project, its git common dir and worktrees stay writable; Noyau's data and credential files are hidden; network stays open.
 import { execFile } from "node:child_process";
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -96,9 +96,28 @@ export function verifiedWorktrees(commonDir) {
 
 const worktreesFolder = (common) => path.join(path.dirname(path.dirname(common)), ".noyau-worktrees");
 
-/** Folders a command in `dir` may write: the project's, the repository's (common dir included) and its worktrees folder. */
-export function writableDirs({ dir, rootPath = null, extra = [] }) {
+const strictlyInside = (base, target) => base !== target && isInside(base, target);
+
+// Git subcommands that run no hook of the repository: they may write its settings and other worktrees.
+const HOOKLESS_GIT = new Set(["config", "remote", "worktree remove", "worktree prune"]);
+
+/** What a command needs from a repository larger than the project: "all", "git" (it may run hooks) or "read". */
+export function outerAccess(file, args = []) {
+  if (path.basename(String(file)) !== "git") return "read";
+  let index = 0;
+  while (index < args.length && String(args[index]).startsWith("-")) index += ["-C", "-c", "--git-dir", "--work-tree", "--namespace"].includes(String(args[index])) ? 2 : 1;
+  const name = String(args[index] || "");
+  return HOOKLESS_GIT.has(name) || HOOKLESS_GIT.has(`${name} ${args[index + 1]}`) ? "all" : "git";
+}
+
+/**
+ * Folders a command in `dir` may write: the project's, the repository's (common dir included) and its worktrees folder.
+ * When the repository is larger than the project, only the project's folder is, plus what Git needs (`outer`, see outerAccess);
+ * `guarded` then lists the common dirs of such repositories.
+ */
+export function projectFolders({ dir, rootPath = null, extra = [], outer = "git" }) {
   const out = new Set();
+  const guarded = new Set();
   const add = (value) => { if (value) out.add(path.resolve(value)); };
   add(rootPath);
   const roots = [rootPath, ...extra].filter(Boolean).map((item) => path.resolve(item));
@@ -108,26 +127,43 @@ export function writableDirs({ dir, rootPath = null, extra = [] }) {
     const real = realpath(base);
     return !real || !roots.some((root) => { const target = realpath(root); return target && isInside(target, real); });
   };
+  const around = (top, folders) => folders.some((item) => strictlyInside(top, item)) && !roots.some((root) => isInside(root, top));
+  const allRoots = [...roots, ...roots.map(realpath).filter(Boolean)];
   for (const base of [dir, rootPath]) {
     if (!base || strays(base)) continue;
     const repo = gitDirs(base);
     if (!repo) continue;
-    add(repo.top);
     const common = verifiedCommonDir(base);
-    if (!common) continue;
+    // A linked worktree holding an agent's folder was made for that agent: all of it is the agent's.
+    const larger = around(repo.top, repo.gitdir && rootPath ? [path.resolve(rootPath)] : roots);
+    // Judged from where the repository really is: a project may hold a Git folder of its own.
+    if (common && (larger || around(path.dirname(common), allRoots))) guarded.add(common);
+    if (!larger) add(repo.top);
+    if (!common || (guarded.has(common) && outer === "read")) continue;
     add(common);
     // Worktrees Noyau creates: <repo>/../.noyau-worktrees or inside the repo (already covered).
     add(worktreesFolder(common));
   }
   for (const value of extra) add(value);
-  return [...out].filter((value) => existsSync(value));
+  return { writable: [...out].filter((value) => existsSync(value)), guarded: [...guarded] };
 }
 
-/** Entries of the shared worktrees folders that belong to other projects: visible, never writable. */
-export function foreignWorktrees(writable) {
+/** Parts of a repository larger than the project that its hooks must not change: settings, hooks, other worktrees. */
+export function guardedEntries(common, { dir }) {
+  const hooks = path.join(common, "hooks");
+  try { mkdirSync(hooks); } catch { /* already there */ }
+  const gitdir = gitDirs(dir)?.gitdir;
+  const own = gitdir ? realpath(gitdir) : null;
+  let names = [];
+  try { names = readdirSync(path.join(common, "worktrees")); } catch { /* no linked worktree */ }
+  return [path.join(common, "config"), path.join(common, "config.worktree"), hooks, path.join(common, "modules"), ...names.map((name) => path.join(common, "worktrees", name)).filter((item) => item !== own)];
+}
+
+/** Entries of the shared worktrees folders that belong to other projects: visible, never writable. Those of `guarded` too. */
+export function foreignWorktrees(writable, guarded = []) {
   const shared = writable.filter((item) => path.basename(item) === ".noyau-worktrees");
   if (!shared.length) return [];
-  const own = [...writable.filter((item) => !shared.includes(item)), ...writable.flatMap((item) => verifiedWorktrees(item))];
+  const own = [...writable.filter((item) => !shared.includes(item)), ...writable.filter((item) => !guarded.includes(item)).flatMap((item) => verifiedWorktrees(item))];
   return shared.flatMap((folder) => {
     let names = [];
     try { names = readdirSync(folder); } catch { return []; }
@@ -192,8 +228,11 @@ export function sandboxCommand(file, args, options, { bwrap, policyFor, dataDir,
   const dir = commandDir(file, args, options);
   const policy = dir ? policyFor(dir) : null;
   if (!policy || policy.trusted) return plain;
-  const writable = writableDirs({ dir, rootPath: policy.rootPath, extra: policy.extra || [] });
-  const wrapped = bwrapArgs({ writable, hidden: hiddenPaths({ dataDir, home }), readable: policy.readable || [], locked: foreignWorktrees(writable), cwd: options.cwd });
+  const outer = outerAccess(file, args);
+  const { writable, guarded } = projectFolders({ dir, rootPath: policy.rootPath, extra: policy.extra || [], outer });
+  const guard = outer === "git" ? guarded : [];
+  const locked = [...foreignWorktrees(writable, guard), ...guard.flatMap((common) => guardedEntries(common, { dir }))];
+  const wrapped = bwrapArgs({ writable, hidden: hiddenPaths({ dataDir, home }), readable: policy.readable || [], locked, cwd: options.cwd });
   return {
     file: bwrap.binary || "bwrap",
     args: [...wrapped, "--", String(file), ...args.map(String)],

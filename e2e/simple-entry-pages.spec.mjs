@@ -70,9 +70,10 @@ for (const [width, height] of SIZES) {
       await waitForStableBox(page.locator(".nyauth-card"));
       await check(page, "signup", ".nyauth", { width, height });
       await page.unrouteAll({ behavior: "ignoreErrors" });
-      await mockAuth(page, { invite: true });
+      await mockAuth(page, { invite: true, oidc: true });
       await page.goto("/?invite=abc");
       await expect(page.locator("#invite-password")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Continue with Acme SSO" })).toHaveAttribute("href", "/api/auth/oidc/start?invitation=abc");
       await waitForStableBox(page.locator(".nyauth-card"));
       await check(page, "invite", ".nyauth", { width, height });
     });

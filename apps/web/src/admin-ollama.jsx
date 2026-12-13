@@ -5,6 +5,7 @@ import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import "./admin-ollama.css";
 import { LOCALE, tr } from "./i18n.js";
 import { formatBytes } from "./admin-format.js";
+import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
 // Administration > Ollama: status (and what to do), installed models, model install, then advanced settings (address, key).
 // Self-contained: loads /api/admin/ollama itself; mounted in the admin center and in the full-screen panel.
@@ -112,12 +113,13 @@ function Advanced({ data, busy, call }) {
     if (key) body.apiKey = key;
     if (await call("/api/admin/ollama", body, "PUT")) setKey("");
   };
+  const keyKept = keepsStoredKey(data.config.baseUrl, url.trim() || (data.config.custom ? "" : data.config.baseUrl));
   const open = data.config.custom || data.config.hasKey || data.status.reason === "auth";
   return <details className="nyol-advanced" open={open || undefined}>
     <summary>{tr("admin.advancedAddressAccessKey")}</summary>
     <form onSubmit={save}>
       <label><span>{tr("admin.ollamaAddress")}</span><input value={url} onChange={(event) => setUrl(event.target.value)} placeholder={tr("admin.computerDefault", "http://127.0.0.1:11434")} /></label>
-      <label><span>{tr("admin.accessKeyIfOllamaBehind")}</span><input type="password" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} placeholder={data.config.hasKey ? tr("admin.keySavedLeaveEmptyKeep") : tr("admin.noneFeminine")} /></label>
+      <label><span>{tr("admin.accessKeyIfOllamaBehind")}</span><input type="password" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} placeholder={data.config.hasKey ? (keyKept ? tr("admin.keySavedLeaveEmptyKeep") : tr("common.keyAgainNewAddress")) : tr("admin.noneFeminine")} /></label>
       <div className="nyol-actions">
         {data.config.hasKey && <button type="button" className="nyadm-ghost" disabled={busy} onClick={() => call("/api/admin/ollama", { apiKey: "" }, "PUT")}>{tr("admin.removeKey")}</button>}
         <button type="submit" className="nyadm-ghost" disabled={busy}>{tr("common.save")}</button>

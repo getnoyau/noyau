@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
 test.beforeEach(async ({ page }) => {
@@ -277,5 +278,24 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     await row.scrollIntoViewIfNeeded({ timeout: 30_000 });
     expect(await auditUi(page, { scope: ".ny-theme-picker ~ article" })).toEqual([]);
     await row.screenshot({ path: test.info().outputPath(`persona-${width}-${theme}.png`) });
+  });
+}
+
+for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) {
+  test(`SSO identities to link: linked or dismissed by an administrator (${width} px, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/e2e/admin-center.html?sso=1&theme=${theme}`);
+    const list = page.locator(".nyadm-oidc-links");
+    await list.scrollIntoViewIfNeeded();
+    await expect(list.getByText("Identity: b7f0")).toBeVisible();
+    await waitForAnimations(page);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/sso-links-${width}-${theme}.png` });
+    expect(await auditUi(page, { scope: ".nyadm-oidc-links" })).toEqual([]);
+    await list.getByRole("button", { name: "Link to Sam" }).click();
+    await expect(list.getByText("Sam Example")).toHaveCount(0);
+    await list.locator("article button").first().click();
+    await expect(list).toHaveCount(0);
+    const calls = await page.evaluate(() => window.apiCalls.filter((call) => call.method === "POST").map((call) => call.url));
+    expect(calls).toEqual(["/api/admin/oidc/link-requests/r-sam/link", "/api/admin/oidc/link-requests/r-lou/dismiss"]);
   });
 }

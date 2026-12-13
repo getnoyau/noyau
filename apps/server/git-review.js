@@ -418,5 +418,10 @@ export async function pushBranch(cwd) {
   if (state.branch === "HEAD") throw new Error("No branch checked out: cannot push.");
   if (!state.remote) throw new Error('No "origin" remote repository.');
   await git(state.top, ["push", ...(state.upstream ? [] : ["-u"]), "origin", state.branch], { timeout: 120000 });
+  if (!state.upstream) {
+    // push -u cannot write the settings of a repository larger than an untrusted project (project-sandbox.js).
+    await git(state.top, ["config", `branch.${state.branch}.remote`, "origin"], { allowFail: true });
+    await git(state.top, ["config", `branch.${state.branch}.merge`, `refs/heads/${state.branch}`], { allowFail: true });
+  }
   return { pushed: true, branch: state.branch };
 }

@@ -3,15 +3,16 @@
 // The key goes to the server only once; it is never read back or shown.
 import React, { useState } from "react";
 import { tr } from "./i18n.js";
+import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
 const PRESETS = [["openrouter", "OpenRouter"], ["custom", "Compatible API"]];
 
-function RouterFields({ value, onChange, keyRequired }) {
+function RouterFields({ value, onChange, keyRequired, keyLost }) {
   const set = (key) => (event) => onChange({ ...value, [key]: event.target.value });
   return <>
     <select aria-label={tr("common.provider")} value={value.preset} onChange={set("preset")}>{PRESETS.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}</select>
     {value.preset === "custom" && <input aria-label={tr("claude.apiAddress")} placeholder="https://… ou http://localhost:3456" value={value.baseUrl} onChange={set("baseUrl")}/>}
-    <input aria-label={tr("claude.apiKey")} type="password" autoComplete="off" placeholder={keyRequired ? tr("claude.apiKey") : tr("claude.newKeyEmptyUnchanged")} value={value.token} onChange={set("token")}/>
+    <input aria-label={tr("claude.apiKey")} type="password" autoComplete="off" placeholder={keyRequired ? tr("claude.apiKey") : keyLost ? tr("common.keyAgainNewAddress") : tr("claude.newKeyEmptyUnchanged")} value={value.token} onChange={set("token")}/>
     <input aria-label={tr("claude.modelOptional")} placeholder={tr("claude.modelOptional")} maxLength={120} value={value.model} onChange={set("model")}/>
   </>;
 }
@@ -57,8 +58,9 @@ export function EditClaudeRouter({ api, account, onDone, onCancel }) {
       onDone?.();
     } catch (error) { setNote(error.message); } finally { setBusy(false); }
   }
+  const keyLost = value.preset !== account.router.preset || (value.preset === "custom" && !keepsStoredKey(account.router.baseUrl, value.baseUrl));
   return <form className="engine-row-actions claude-router-form" onSubmit={submit}>
-    <RouterFields value={value} onChange={setValue}/>
+    <RouterFields value={value} onChange={setValue} keyLost={keyLost}/>
     <button className="primary" disabled={busy}>{tr("common.save")}</button>
     <button type="button" className="ghost" disabled={busy} onClick={onCancel}>{tr("common.cancel")}</button>
     {note && <small role="status">{note}</small>}

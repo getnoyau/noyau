@@ -1,14 +1,57 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useState } from "react";
-import { tr } from "../i18n.js";
+import { LOCALE, tr } from "../i18n.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
+import { keepsStoredKey } from "../../../../packages/shared/stored-key.js";
 
 const PROVISIONING_OPTIONS = [
   { value: "existing", label: "oidc.provisionExisting" },
   { value: "pending", label: "oidc.provisionPending" },
   { value: "auto", label: "oidc.provisionAuto" },
 ];
+
+// Sign-ins whose address matches an account without being confirmed by the provider: linked by hand, or dismissed.
+function OidcLinkRequests({ api }) {
+  const [requests, setRequests] = useState([]);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    api("/api/admin/oidc/link-requests").then((data) => { if (active) setRequests(data?.requests || []); }).catch(() => {});
+    return () => { active = false; };
+  }, [api]);
+  const resolve = async (request, verb) => {
+    setBusy(request.id); setError("");
+    try {
+      const data = await api(`/api/admin/oidc/link-requests/${encodeURIComponent(request.id)}/${verb}`, { method: "POST" });
+      setRequests(data?.requests || []);
+    } catch (failure) { setError(failure.message || tr("common.actionFailed")); } finally { setBusy(""); }
+  };
+  if (!requests.length) return null;
+  return (
+    <div className="nyadm-oidc-links" role="group" aria-label={tr("oidc.linkRequests")}>
+      <div className="nyadm-oidc-links-head">
+        <strong>{tr("oidc.linkRequests")}</strong>
+        <small>{tr("oidc.linkRequestsHint")}</small>
+      </div>
+      {requests.map((request) => (
+        <article key={request.id}>
+          <div>
+            <strong>{request.name || request.email}</strong>
+            <small>{request.email} · {new Date(request.requestedAt).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" })}</small>
+            <small>{tr("oidc.linkSubject", request.sub)}</small>
+          </div>
+          <div className="nyadm-oidc-actions">
+            <button type="button" className="nyadm-ghost" disabled={Boolean(busy)} onClick={() => resolve(request, "dismiss")}>{tr("common.dismiss")}</button>
+            <button type="button" className="nyadm-ghost" disabled={Boolean(busy)} onClick={() => resolve(request, "link")}>{tr("oidc.linkTo", request.profile.name)}</button>
+          </div>
+        </article>
+      ))}
+      {error && <p className="nyadm-error" role="alert">{error}</p>}
+    </div>
+  );
+}
 
 export function OidcSsoPanel({ api }) {
   const [loading, setLoading] = useState(true);
@@ -19,6 +62,7 @@ export function OidcSsoPanel({ api }) {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [initialEnabled, setInitialEnabled] = useState(false);
+  const [savedIssuer, setSavedIssuer] = useState("");
   const [form, setForm] = useState({
     enabled: false,
     providerName: "SSO",
@@ -38,6 +82,7 @@ export function OidcSsoPanel({ api }) {
       const data = await api("/api/admin/oidc");
       const enabled = Boolean(data?.enabled);
       setInitialEnabled(enabled);
+      setSavedIssuer(data?.issuer || "");
       if (enabled) setExpanded(true);
       setForm({
         enabled,
@@ -79,6 +124,7 @@ export function OidcSsoPanel({ api }) {
       const saved = await api("/api/admin/oidc", { method: "PUT", body: JSON.stringify(payload) });
       const savedEnabled = Boolean(saved?.enabled);
       setInitialEnabled(savedEnabled);
+      setSavedIssuer(saved?.issuer || "");
       setForm((prev) => ({
         ...prev,
         enabled: savedEnabled,
@@ -133,6 +179,7 @@ export function OidcSsoPanel({ api }) {
         </div>
         <span className={`nyadm-chip${form.enabled ? " accent" : ""}`}>{form.enabled ? tr("common.active") : tr("common.off")}</span>
       </header>
+      <OidcLinkRequests api={api} />
       {loading ? (
         <p className="nyadm-empty">{tr("oidc.loading")}</p>
       ) : (
@@ -177,7 +224,7 @@ export function OidcSsoPanel({ api }) {
                 <label className="nyadm-field">
                   <span>{tr("oidc.clientSecret")}</span>
                   <div className="nyadm-oidc-secret">
-                    <input type="password" value={form.clientSecret} onChange={(e) => setForm((p) => ({ ...p, clientSecret: e.target.value }))} placeholder={form.hasClientSecret ? tr("oidc.clientSecretSaved") : tr("oidc.clientSecretPaste")} autoComplete="new-password" />
+                    <input type="password" value={form.clientSecret} onChange={(e) => setForm((p) => ({ ...p, clientSecret: e.target.value }))} placeholder={form.hasClientSecret ? (keepsStoredKey(savedIssuer, form.issuer) ? tr("oidc.clientSecretSaved") : tr("common.keyAgainNewAddress")) : tr("oidc.clientSecretPaste")} autoComplete="new-password" />
                     {form.hasClientSecret && <button type="button" className="nyadm-ghost" disabled={busy} onClick={() => save(null, { clearClientSecret: true })}>{tr("common.clear")}</button>}
                   </div>
                 </label>

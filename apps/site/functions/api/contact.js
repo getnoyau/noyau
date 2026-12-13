@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Cloudflare Pages Function: /api/contact
 // Verifies Cloudflare Turnstile (when TURNSTILE_SECRET_KEY is configured) and forwards inquiries via Brevo.
+// Messages are counted in D1 (binding CONTACT_DB, table in apps/site/contact-limits.sql); without it nothing is sent.
 
 const EMAIL_RE = /^[^\s@<>"',;]{1,64}@[^\s@<>"',;]{1,190}\.[a-z0-9-]{2,24}$/i;
 const TOPICS = new Set(["enterprise", "waitlist", "support", "other"]);
+const DAY_MS = 86_400_000;
+const MAX_PER_SENDER = 5;
+// The Brevo quota also carries the sign-in codes of Noyau Connect: the form only gets a share of it.
+const MAX_PER_DAY = 100;
+const WRITE_US = "Please write to contact@getnoyau.com.";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -12,10 +18,52 @@ function json(data, status = 200) {
   });
 }
 
+// One IPv6 client usually holds a whole /64, so the last four groups do not make a new sender.
+function senderOf(ip) {
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  return [...left, ...Array(8 - left.length - right.length).fill("0"), ...right].slice(0, 4).join(":");
+}
+
+// The address itself is never stored, only a keyed hash, removed once its 24 hours are over and another message arrives.
+async function senderKey(env, ip) {
+  const bytes = new TextEncoder().encode(`${env.BREVO_API_KEY}:${senderOf(ip)}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return `sender:${[...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
+// Counts one message and returns false, without writing, once the limit of the current 24 hours is reached.
+async function take(db, key, limit, time) {
+  const row = await db.prepare(`INSERT INTO contact_limits (key, count, window_start) VALUES (?1, 1, ?2)
+    ON CONFLICT(key) DO UPDATE SET count = CASE WHEN window_start <= ?3 THEN 1 ELSE count + 1 END, window_start = CASE WHEN window_start <= ?3 THEN ?2 ELSE window_start END
+    WHERE window_start <= ?3 OR count < ?4
+    RETURNING count`).bind(key, time, time - DAY_MS, limit).first();
+  return Boolean(row);
+}
+
+// Returns null when the message may be sent, otherwise the answer to give.
+async function refusedByLimit(env, ip) {
+  const db = env.CONTACT_DB;
+  const time = Date.now();
+  const full = () => json({ error: `Too many messages today. ${WRITE_US}` }, 429);
+  try {
+    const day = await db.prepare("SELECT count FROM contact_limits WHERE key = 'all' AND window_start > ?1").bind(time - DAY_MS).first();
+    if (day && day.count >= MAX_PER_DAY) return full();
+    if (!await take(db, await senderKey(env, ip), MAX_PER_SENDER, time)) return full();
+    if (!await take(db, "all", MAX_PER_DAY, time)) return full();
+    await db.prepare("DELETE FROM contact_limits WHERE window_start <= ?1").bind(time - DAY_MS).run();
+    return null;
+  } catch {
+    return json({ error: `Could not deliver your message right now. ${WRITE_US}` }, 503);
+  }
+}
+
 export async function onRequestGet({ env }) {
   return json({
     turnstileSiteKey: String(env.TURNSTILE_SITE_KEY || "").trim(),
-    configured: Boolean(env.BREVO_API_KEY),
+    configured: Boolean(env.BREVO_API_KEY && env.CONTACT_DB),
   });
 }
 
@@ -65,9 +113,11 @@ export async function onRequestPost({ request, env }) {
     }
   }
 
-  if (!env.BREVO_API_KEY) {
-    return json({ error: "Direct contact form is being finalized. Please write to contact@getnoyau.com." }, 503);
+  if (!env.BREVO_API_KEY || !env.CONTACT_DB) {
+    return json({ error: `Direct contact form is being finalized. ${WRITE_US}` }, 503);
   }
+  const refused = await refusedByLimit(env, request.headers.get("CF-Connecting-IP") || "unknown");
+  if (refused) return refused;
 
   const toEmail = String(env.CONTACT_TO || "contact@getnoyau.com").trim();
   const fromEmail = String(env.CONTACT_FROM || "noreply@getnoyau.com").trim();

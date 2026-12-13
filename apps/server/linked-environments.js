@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { seal, open } from "./vault.js";
+import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 
 function cleanUrl(raw) {
   const url = new URL(String(raw || "").trim());
@@ -11,10 +12,13 @@ function cleanUrl(raw) {
   return url.origin;
 }
 
+// The cipher takes 32 bytes; a secret of that exact size stays as is, so tokens already saved still open.
+const cipherKey = (secret) => (Buffer.byteLength(secret) === 32 ? secret : crypto.createHash("sha256").update(`linked-environments:${secret}`).digest());
+
 export class LinkedEnvironmentsStore {
   constructor(file, secretKey) {
     this.file = file;
-    this.key = secretKey;
+    this.key = cipherKey(secretKey);
     this.items = [];
   }
 
@@ -93,7 +97,11 @@ export class LinkedEnvironmentsStore {
       if (!cleanName) throw Object.assign(new Error("Environment name cannot be empty."), { statusCode: 400 });
       entry.name = cleanName;
     }
-    if (patch.url !== undefined) entry.url = cleanUrl(patch.url);
+    if (patch.url !== undefined) {
+      const url = cleanUrl(patch.url);
+      if (!keepsStoredKey(entry.url, url)) entry.sealedToken = null;
+      entry.url = url;
+    }
     if (patch.pinned !== undefined) entry.pinned = Boolean(patch.pinned);
     if (patch.token !== undefined) {
       entry.sealedToken = String(patch.token || "").trim() ? seal(this.key, { token: String(patch.token).trim() }) : null;

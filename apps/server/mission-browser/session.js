@@ -27,7 +27,15 @@ const SMALL_FRAME_QUALITY = 50;
 const MIN_FRAME_WIDTH_PX = 240;
 const MAX_FRAME_WIDTH_PX = 4096;
 const BOT_CHECK_SETTLE_MS = 400;
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"]);
+// URL already normalizes other IPv4 and IPv6 spellings.
+const isLoopbackHost = (hostname) => {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host === "localhost.localdomain") return true;
+  if (host === "::" || host === "::1") return true;
+  const mapped = /^::(?:ffff:)?([0-9a-f]{1,4}):[0-9a-f]{1,4}$/.exec(host);
+  if (mapped) return Number.parseInt(mapped[1], 16) >> 8 === 127 || host === "::ffff:0:0";
+  return /^(?:127\.\d+\.\d+\.\d+|0\.0\.0\.0)$/.test(host);
+};
 export const ALLOWED_KEYS = /^(?:(?:Control|Shift|Alt|Meta)\+)*(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|F\d{1,2})$/;
 
 const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
@@ -47,7 +55,7 @@ export function missionBrowserUrl(rawUrl, blockedPorts = []) {
 }
 
 export function isBlockedTarget(parsed, blockedPorts = []) {
-  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) return false;
+  if (!isLoopbackHost(parsed.hostname)) return false;
   const portNumber = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
   return blockedPorts.map(Number).includes(portNumber);
 }

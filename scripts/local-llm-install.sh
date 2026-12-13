@@ -5,17 +5,18 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+. "$ROOT/scripts/verified-download.sh"
 DIR="${NOYAU_DATA_DIR:-$ROOT/.data}/llm"
 LLAMA_RELEASE="b6280"
-MODEL_SMALL_URL="https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf"
-MODEL_LARGE_URL="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf"
+MODEL_SMALL_URL="https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf"
+MODEL_LARGE_URL="https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf"
 
 mkdir -p "$DIR"
 cd "$DIR"
 
 if [ ! -x "build/bin/llama-server" ]; then
   echo "→ llama.cpp ($LLAMA_RELEASE)"
-  curl -sL -o llama.zip "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_RELEASE/llama-$LLAMA_RELEASE-bin-ubuntu-x64.zip"
+  verified_download llama.zip ac01dfe6ff999daafb3f78f9fe2b503e7a40c7f498cb1a822aec4e9e7df780a6 "https://github.com/ggml-org/llama.cpp/releases/download/$LLAMA_RELEASE/llama-$LLAMA_RELEASE-bin-ubuntu-x64.zip"
   python3 -c "import zipfile; zipfile.ZipFile('llama.zip').extractall('.')"
   rm -f llama.zip
   chmod +x build/bin/*
@@ -23,12 +24,12 @@ fi
 
 if [ ! -f "qwen.gguf" ]; then
   echo "→ Modèle Qwen2.5 1.5B quantifié (~1,1 Go) — relecture, repli mémoire"
-  curl -L -o qwen.gguf "$MODEL_SMALL_URL"
+  verified_download qwen.gguf 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e "$MODEL_SMALL_URL"
 fi
 
 if [ ! -f "qwen3b.gguf" ]; then
   echo "→ Modèle Qwen2.5 3B quantifié (~2,0 Go) — analyse et classement"
-  curl -L -o qwen3b.gguf "$MODEL_LARGE_URL"
+  verified_download qwen3b.gguf 626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d "$MODEL_LARGE_URL"
 fi
 
 echo "→ Test"

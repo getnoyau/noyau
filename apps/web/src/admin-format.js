@@ -47,6 +47,8 @@ export function auditPhrase(entry, nameOf, tr = fill) {
     case "user.invite": return tr("admin.invited", actor, target);
     case "user.invite-cancel": return tr("admin.cancelledSInvitation", actor, target);
     case "user.invite-accept": return tr("admin.acceptedTheirInvitation", actor);
+    case "oidc.link": return tr("admin.linkedSSso", actor, target);
+    case "oidc.dismiss": return tr("admin.dismissedSSso", actor, target);
     case "user.role": return details.to === "admin" ? tr("admin.madeAdmin", actor, target) : tr("admin.removedSAdminRole", actor, target);
     case "user.disable": return tr("admin.disabled", actor, target);
     case "user.enable": return tr("admin.reEnabled", actor, target);

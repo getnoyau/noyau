@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn as nodeSpawn } from "node:child_process";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
+import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 
 // Registry of AI workers (local PC, network GPU PC, agy as fallback) and a job queue shared by all projects.
 const PRIORITY = { high: 0, normal: 1, low: 2 };
@@ -16,6 +17,7 @@ const IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
 
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const safeName = (name, fallback) => (path.basename(String(name || "")).replace(/[^\w.-]+/g, "_").replace(/^\.+/, "").slice(0, 80) || fallback);
+const workerAddress = (worker) => (worker?.ssh ? `ssh://${worker.ssh.host}:${worker.ssh.port}` : worker?.url);
 const clean = (value, max = 200) => String(value ?? "").trim().slice(0, max);
 
 export class AiWorkers {
@@ -119,11 +121,13 @@ export class AiWorkers {
     if (url && !/^https?:\/\/[^\s/]+/i.test(url)) throw fail("L'URL doit commencer par http:// ou https://.");
     if (sshHost && !/^[\w.-]+@[\w.-]+$|^[\w.-]+$/.test(sshHost)) throw fail("Invalid SSH host (e.g. noyau@192.168.1.50).");
     const worker = existing || { id: `w-${crypto.randomBytes(4).toString("hex")}`, kind: "http" };
+    const previousAddress = workerAddress(existing);
     Object.assign(worker, {
       name, url: sshHost ? null : url, enabled: input.enabled !== false, rank: Number.isFinite(Number(input.rank)) ? Number(input.rank) : (existing?.rank ?? 10),
       ssh: sshHost ? { host: sshHost, port: Number(input.ssh?.port) || 8790, key: clean(input.ssh?.key, 300) || "~/.ssh/id_ed25519", sshPort: Number(input.ssh?.sshPort) || 22 } : null,
       capabilities: Array.isArray(input.capabilities) ? input.capabilities.map((c) => clean(c, 40)).filter(Boolean) : (existing?.capabilities || []),
     });
+    if (existing && !keepsStoredKey(previousAddress, workerAddress(worker))) delete this.tokens[worker.id];
     if (typeof input.token === "string" && input.token.trim()) this.tokens[worker.id] = input.token.trim();
     if (input.token === null) delete this.tokens[worker.id];
     if (!existing) this.workers.push(worker);

@@ -24,6 +24,10 @@ test("OpenRouter account: key sent once, never shown, editable without retyping 
   await expect(page.locator("body")).not.toContainText("sk-or-v1-secret-value");
   await row.getByRole("button", { name: "Fournisseur et clé" }).click();
   await expect(row.getByLabel("Clé d'API")).toHaveValue("");
+  await row.getByLabel("Fournisseur").selectOption("custom");
+  await expect(row.getByLabel("Clé d'API")).toHaveAttribute("placeholder", "Enter the key again");
+  await row.getByLabel("Fournisseur").selectOption("openrouter");
+  await expect(row.getByLabel("Clé d'API")).not.toHaveAttribute("placeholder", "Enter the key again");
   await row.getByLabel("Modèle (facultatif)").fill("");
   await row.getByRole("button", { name: "Enregistrer" }).click();
   await expect(row.getByText("OpenRouter · modèle par défaut")).toBeVisible();

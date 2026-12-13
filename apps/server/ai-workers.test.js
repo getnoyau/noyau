@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
+import { EventEmitter } from "node:events";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -132,4 +133,15 @@ test("jobs saved without an owner belong to the primary account only", async () 
   } finally {
     await fs.rm(dataDir, { recursive: true, force: true });
   }
+});
+
+test("the token of a worker stays with its host", async (t) => {
+  const { dataDir, workers } = await make(fakeWorker(), { spawnImpl: () => Object.assign(new EventEmitter(), { kill() {} }) });
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  const { id } = await workers.saveWorker({ name: "RTX", url: "http://gpu.local:8790", token: "t0k" });
+  assert.equal((await workers.saveWorker({ id, name: "RTX 2", url: "http://gpu.local:8790/" })).hasToken, true);
+  assert.equal((await workers.saveWorker({ id, name: "RTX", url: "http://other.local:8790" })).hasToken, false);
+  assert.equal((await workers.saveWorker({ id, name: "RTX", ssh: { host: "noyau@10.0.0.5" }, token: "t1k" })).hasToken, true);
+  assert.equal((await workers.saveWorker({ id, name: "RTX", ssh: { host: "noyau@10.0.0.5", key: "~/.ssh/gpu" } })).hasToken, true);
+  assert.equal((await workers.saveWorker({ id, name: "RTX", ssh: { host: "noyau@10.0.0.6" } })).hasToken, false);
 });

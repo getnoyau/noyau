@@ -5,6 +5,7 @@ import path from "node:path";
 import { SessionStore } from "./session-store.js";
 import { SecretBox, writePrivate } from "./secret-box.js";
 import { HOURLY, swallow } from "./observability.js";
+import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 
 // Model gateway: users' ny_ keys, upstream providers (encrypted key), access rules and usage log.
 // Everything lives under <dataDir>/gateway, mode 0600. The upstream key never leaves this module in clear, except to upstream().
@@ -214,7 +215,7 @@ export class GatewayProviderService {
     if (prefix && !PREFIX_RE.test(prefix)) throw fail("Invalid prefix (letters, digits, . _ -).");
     const timeout = input.timeoutMs === undefined ? current?.timeoutMs ?? 300_000 : Number(input.timeoutMs);
     if (!Number.isFinite(timeout) || timeout < 5_000 || timeout > 1_800_000) throw fail("Timeout must be between 5 s and 30 min.");
-    let apiKeySealed = current?.apiKeySealed || null;
+    let apiKeySealed = current?.apiKeySealed && keepsStoredKey(current.baseUrl, baseUrl) ? current.apiKeySealed : null;
     if (input.apiKey !== undefined) {
       const key = String(input.apiKey || "").trim();
       if (key.length > 4096 || /[\r\n]/.test(key)) throw fail("Invalid API key.");
@@ -308,7 +309,7 @@ export class GatewayProviderService {
     return model ? { ...model, provider: this.get(model.providerId) } : null;
   }
 
-  // Draft (unsaved) or existing provider; an empty key reuses the one already saved.
+  // Draft (unsaved) or existing provider; an empty key reuses the one already saved for the same host.
   async test(input = {}) {
     const current = input.id ? this.get(input.id) : null;
     if (input.id && !current) throw fail("Provider not found.", 404);

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Puts getnoyau.com online on Cloudflare Pages: node scripts/deploy-site.mjs [--open] [--preview <name>]
+// Puts getnoyau.com online on Cloudflare Pages: node scripts/deploy-site.mjs [--open] [--preview <name>] [--dist <folder>]
+// --dist publishes a site already built by scripts/build-site.mjs, for example on a machine with more memory.
 // --preview publishes to <name>.getnoyau.pages.dev only: getnoyau.com and its access rules stay as they are.
 // Token: cv-secret CLOUDFLARE_API_TOKEN. Without --open, only the IPs in cv-secret NOYAU_SITE_ALLOWED_IPS can reach it.
 import { execFileSync } from "node:child_process";
@@ -10,6 +11,7 @@ import path from "node:path";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
 const PROJECT = "getnoyau";
+const CONTACT_DATABASE = "noyau-site-contact";
 const API = "https://api.cloudflare.com/client/v4";
 const secret = (name) => execFileSync("cv-secret", ["get", name], { encoding: "utf8" }).trim();
 const token = secret("CLOUDFLARE_API_TOKEN");
@@ -17,6 +19,9 @@ const open = process.argv.includes("--open");
 const previewAt = process.argv.indexOf("--preview");
 const preview = previewAt > 0 ? process.argv[previewAt + 1] : null;
 if (previewAt > 0 && !/^[a-z0-9-]+$/.test(preview || "")) throw new Error("--preview needs a lowercase name, for example --preview premium");
+const distAt = process.argv.indexOf("--dist");
+const built = distAt > 0 ? path.resolve(process.argv[distAt + 1] || "") : null;
+if (built && !fs.existsSync(path.join(built, "index.html"))) throw new Error("--dist needs a folder built by scripts/build-site.mjs");
 const call = async (method, url, body) => {
   const response = await fetch(`${API}${url}`, { method, headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
   const data = await response.json();
@@ -32,9 +37,18 @@ if (!projects.some((p) => p.name === PROJECT)) await call("POST", `/accounts/${a
 const allowed = open ? null : secret("NOYAU_SITE_ALLOWED_IPS");
 if (!preview) await call("PATCH", `/accounts/${account}/pages/projects/${PROJECT}`, { deployment_configs: { production: { env_vars: { ALLOWED_IPS: allowed ? { type: "secret_text", value: allowed } : null } }, preview: { env_vars: { ALLOWED_IPS: allowed ? { type: "secret_text", value: allowed } : null } } } });
 
+// Counters of the contact form, in their own database: the site never reaches the accounts of the relay.
+if (!preview) {
+  const databases = await call("GET", `/accounts/${account}/d1/database?name=${CONTACT_DATABASE}`);
+  const database = databases.find((d) => d.name === CONTACT_DATABASE) || await call("POST", `/accounts/${account}/d1/database`, { name: CONTACT_DATABASE });
+  await call("POST", `/accounts/${account}/d1/database/${database.uuid}/query`, { sql: fs.readFileSync(path.join(root, "apps/site/contact-limits.sql"), "utf8") });
+  await call("PATCH", `/accounts/${account}/pages/projects/${PROJECT}`, { deployment_configs: { production: { d1_databases: { CONTACT_DB: { id: database.uuid } } } } });
+}
+
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-site-deploy-"));
 try {
-  execFileSync(process.execPath, [path.join(root, "scripts/build-site.mjs"), "--out", path.join(stage, "dist")], { stdio: "inherit" });
+  if (built) fs.cpSync(built, path.join(stage, "dist"), { recursive: true });
+  else execFileSync(process.execPath, [path.join(root, "scripts/build-site.mjs"), "--out", path.join(stage, "dist")], { stdio: "inherit" });
   fs.cpSync(path.join(root, "apps/site/functions"), path.join(stage, "functions"), { recursive: true });
   execFileSync("npx", ["--yes", "wrangler@4", "pages", "deploy", "dist", "--project-name", PROJECT, "--branch", preview || "main", "--commit-dirty=true"], { cwd: stage, stdio: "inherit", env: { ...process.env, CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account } });
 } finally {

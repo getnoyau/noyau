@@ -2,6 +2,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import AdminCenter from "../apps/web/src/admin-center.jsx";
+import { OidcSsoPanel } from "../apps/web/src/admin/oidc-sso-panel.jsx";
 import AppearanceSettings from "../apps/web/src/appearance-settings.jsx";
 import { applyAppearance } from "../apps/web/src/appearance.js";
 import "../apps/web/src/styles.css";
@@ -56,6 +57,12 @@ let shares = [
   { kind: "notebook", key: "nb-1", ownerId: "alex", label: "Recettes", mode: "everyone", users: [{ id: "*", access: "write" }] },
   { kind: "todo-folder", key: "todo:sam/f1", ownerId: "sam", label: "Courses", mode: "users", users: [{ id: "alex", access: "write" }] },
 ];
+// ?sso=1: the SSO panel alone, with two sign-ins whose address the provider does not confirm.
+const sso = new URLSearchParams(location.search).has("sso");
+let linkRequests = [
+  { id: "r-sam", sub: "AAAAAAAAAAAAAAAAAAAAAIkzqFVrSaSaFHy782bbtaQ", email: "sam.with.a.rather.long.address@studio-atlas.example.com", name: "Sam Example", requestedAt: now - 3600_000, profile: { id: "sam", name: "Sam" } },
+  { id: "r-lou", sub: "b7f0", email: "lou@example.com", name: "", requestedAt: now - day, profile: { id: "lou", name: "Lou" } },
+];
 let audit = [
   { at: now - 2 * day, actorId: "alex", action: "user.disable", targetId: "lou" },
   { at: now - 9 * day, actorId: "alex", action: "user.role", targetId: "sam", details: { from: "user", to: "admin" } },
@@ -94,6 +101,12 @@ async function api(url, options = {}) {
   if (url.startsWith("/api/admin/sessions/") && method === "DELETE") { const id = decodeURIComponent(url.split("/").pop()); const gone = sessions.find((session) => session.id === id); sessions = sessions.filter((session) => session.id !== id); log("session.revoke", gone?.profileId, { device: gone?.device }); return { ok: true }; }
   if (url === "/api/admin/settings" && method === "GET") return settings;
   if (url === "/api/admin/settings" && method === "PUT") { settings = applySettings(settings, body); log("instance.auth-settings", null, settings); return settings; }
+  if (url === "/api/admin/oidc") return { enabled: true, providerName: "Entra ID", issuer: "https://login.example.com/tenant/v2.0", clientId: "noyau", hasClientSecret: true, provisioning: "existing", allowedDomains: [] };
+  if (url.startsWith("/api/admin/oidc/link-requests")) {
+    const [, id, verb] = /link-requests\/([^/]+)\/(link|dismiss)$/.exec(url) || [];
+    if (verb) linkRequests = linkRequests.filter((request) => request.id !== id);
+    return { requests: linkRequests };
+  }
   if (url === "/api/admin/shares" && method === "GET") return { shares };
   if (url === "/api/admin/shares" && method === "DELETE") {
     shares = shares.map((share) => (share.key === body.key ? { ...share, users: share.users.filter((user) => user.id !== body.userId) } : share)).filter((share) => share.users.length);
@@ -112,6 +125,6 @@ const themes = [{ id: "noyau", label: "Thème Noyau" }, { id: "light", label: "T
 createRoot(document.getElementById("root")).render(<div className="page settings-page" style={{ padding: 24, maxWidth: 880, margin: "0 auto", boxSizing: "border-box" }}>
   <div className="ny-settings-body">
     <section className="ny-settings-section" id="reglages-apparence"><header className="ny-settings-section-head"><h2>Apparence</h2></header><div className="panel settings-list"><AppearanceSettings profile={profile} profiles={accounts} themes={themes} api={api} /></div></section>
-    <section className="ny-settings-section bare" id="reglages-administration" style={{ marginTop: 32 }}><header className="ny-settings-section-head"><h2>Administration</h2><p>Comptes, rôles, invitations, partages et journal.</p></header><AdminCenter api={api} profileId="alex" /></section>
+    <section className="ny-settings-section bare" id="reglages-administration" style={{ marginTop: 32 }}><header className="ny-settings-section-head"><h2>Administration</h2><p>Comptes, rôles, invitations, partages et journal.</p></header>{sso ? <div className="nyadm"><OidcSsoPanel api={api} /></div> : <AdminCenter api={api} profileId="alex" />}</section>
   </div>
 </div>);

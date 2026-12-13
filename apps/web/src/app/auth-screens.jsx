@@ -188,7 +188,7 @@ function FirstRunSetup({ onLogin, initialCode = "" }) {
 }
 
 // Invite or reset link (?invite=CODE): the person picks their password and gets straight in.
-function InvitationAccept({ code, onLogin, onCancel }) {
+function InvitationAccept({ code, sso, onLogin, onCancel }) {
   const [invite, setInvite] = useState(null);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -236,6 +236,7 @@ function InvitationAccept({ code, onLogin, onCancel }) {
         <AuthAlert error={error} />
         <button className="primary wide nyauth-submit" disabled={!password || password !== confirm || loading}>{loading ? tr("common.enabling") : reset ? tr("app.saveSign") : tr("app.activateMyAccount")}</button>
       </form>
+      {!reset && sso?.enabled && <a className="nyauth-sso" href={`/api/auth/oidc/start?invitation=${encodeURIComponent(code)}`}>{tr("app.continueWith", sso.providerName || "SSO")}</a>}
       <button type="button" className="nyauth-link nyauth-center" onClick={leave}>{tr("app.backSign")}</button>
     </AuthShell>
   );
@@ -343,7 +344,7 @@ export function Login({ onLogin, onOffline }) {
 
   const pick = (profile) => { setIdentifier(profile.id); setError(""); requestAnimationFrame(() => passwordRef.current?.querySelector("input")?.focus()); };
 
-  if (inviteCode) return <InvitationAccept code={inviteCode} onLogin={onLogin} onCancel={() => setInviteCode("")} />;
+  if (inviteCode) return <InvitationAccept code={inviteCode} sso={config?.oidc} onLogin={onLogin} onCancel={() => setInviteCode("")} />;
   if (!config) return <AuthShell busy><p className="nyauth-lead nyauth-wait" role="status">{tr("app.connectingNoyau")}</p></AuthShell>;
   if (config.setupNeeded) return <FirstRunSetup onLogin={onLogin} initialCode={setupCode} />;
   if (passkeyOffer) return <PasskeyOffer profileId={passkeyOffer} api={api} Mark={<Mark />} Shell={AuthShell} onDone={() => { setToken(""); setPasskeyOffer(null); onLogin(); }} />;

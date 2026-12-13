@@ -6,6 +6,7 @@ import { parseCookies } from "./cookies.js";
 import { SecretBox } from "./secret-box.js";
 import { SessionStore } from "./session-store.js";
 import { createSessionToken, SESSION_MAX_AGE_SECONDS } from "./security.js";
+import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 
 // Standard OpenID Connect 1.0 SSO (Authorization Code + PKCE S256 + JWKS JWT verification).
 // Compatible with Authentik, Keycloak, Google Workspace, Okta, Microsoft Entra ID, Zitadel, Authelia, Pocket ID, GitLab.
@@ -13,6 +14,8 @@ const STATE_TTL_MS = 10 * 60 * 1000;
 const DISCOVERY_TTL_MS = 10 * 60 * 1000;
 const JWKS_TTL_MS = 10 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 10_000;
+const LINK_REQUEST_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const LINK_REQUESTS_MAX = 50;
 const PROVISIONING_MODES = new Set(["existing", "pending", "auto"]);
 const DOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
 
@@ -92,14 +95,16 @@ export function requestOrigin(request) {
 }
 
 export class OidcAuthService {
-  constructor({ dir, profiles, fetchImpl = globalThis.fetch, now = () => Date.now(), onCreated = null }) {
+  constructor({ dir, profiles, fetchImpl = globalThis.fetch, now = () => Date.now(), onCreated = null, invitations = null }) {
     this.dir = dir;
     this.profiles = profiles;
     this.fetch = fetchImpl;
     this.now = now;
     this.onCreated = onCreated;
+    this.invitations = invitations;
     this.configStore = new SessionStore(path.join(dir, "config.json"));
     this.linksStore = new SessionStore(path.join(dir, "links.json"));
+    this.requestsStore = new SessionStore(path.join(dir, "link-requests.json"));
     this.box = new SecretBox(path.join(dir, "secret.key"));
     this.pendingStates = new Map();
     this.discoveryCache = null;
@@ -109,6 +114,7 @@ export class OidcAuthService {
   async load() {
     await this.configStore.load();
     await this.linksStore.load();
+    await this.requestsStore.load();
     await this.box.load();
   }
 
@@ -171,7 +177,7 @@ export class OidcAuthService {
       : current.provisioning;
     const allowedDomains = input.allowedDomains !== undefined ? cleanAllowedDomains(input.allowedDomains) : current.allowedDomains;
 
-    let clientSecretSealed = current.clientSecretSealed;
+    let clientSecretSealed = keepsStoredKey(current.issuer, issuer) ? current.clientSecretSealed : "";
     if (input.clearClientSecret === true || input.clientSecret === null) {
       clientSecretSealed = "";
     } else if (typeof input.clientSecret === "string" && input.clientSecret.trim()) {
@@ -268,11 +274,18 @@ export class OidcAuthService {
     };
   }
 
-  async beginLogin({ origin }) {
+  // Only an invitation opens an account this way: a password reset link stays about the password.
+  #invitation(code) {
+    const entry = this.invitations?.peek(code);
+    return entry && entry.kind !== "reset" && this.profiles.isActive(entry.profileId) ? entry : null;
+  }
+
+  async beginLogin({ origin, invitation = null }) {
     const config = this.#rawConfig();
     if (!config.enabled || !config.issuer || !config.clientId) {
       throw fail("OIDC SSO is not enabled on this server.", 404, "oidc-disabled");
     }
+    if (invitation && !this.#invitation(invitation)) throw fail("Invalid or expired invitation.", 404, "invitation-expired");
     const doc = await this.discover();
     const now = this.now();
     for (const [key, item] of this.pendingStates) {
@@ -292,6 +305,7 @@ export class OidcAuthService {
       codeVerifier,
       redirectUri,
       issuer: config.issuer,
+      invitation,
       expiresAt: now + STATE_TTL_MS,
     });
 
@@ -417,10 +431,22 @@ export class OidcAuthService {
     const existingLink = this.linksStore.get(linkKey);
     let profileId = existingLink?.profileId && this.profiles.get(existingLink.profileId) ? existingLink.profileId : null;
 
+    let invited = false;
+    if (pending.invitation) {
+      const entry = this.#invitation(pending.invitation);
+      if (!entry) throw fail("Invalid or expired invitation.", 403, "invitation-expired");
+      if (profileId && profileId !== entry.profileId) throw fail("This SSO identity is already linked to another account.", 409, "already-linked");
+      await this.invitations.consume(pending.invitation);
+      profileId = entry.profileId;
+      invited = true;
+    }
+
     if (!profileId && email) {
       const matched = Object.entries(this.profiles.store.all()).find(([, profile]) => profile.email && profile.email.toLowerCase() === email);
-      const administrator = matched && (matched[1].primary || matched[1].role === "admin");
-      if (administrator && verified !== true) throw fail("Your SSO provider does not confirm this email address: sign in to this administrator account with its password.", 403, "email-unverified");
+      if (matched && verified !== true) {
+        await this.#requestLink(linkKey, { profileId: matched[0], issuer: config.issuer, sub: claims.sub, email, name: displayName.slice(0, 80) });
+        throw fail("Your SSO provider does not confirm your email address. Open your invitation link, or ask an administrator to link your SSO identity to your account.", 403, "link-needed");
+      }
       if (matched) profileId = matched[0];
     }
 
@@ -455,18 +481,56 @@ export class OidcAuthService {
       linkedAt: existingLink?.linkedAt || new Date(this.now()).toISOString(),
       lastUsedAt: new Date(this.now()).toISOString(),
     });
+    if (this.requestsStore.get(linkKey)) await this.requestsStore.remove(linkKey);
 
     const profile = this.profiles.get(profileId);
     if (!profile) throw fail("Account not found.", 404, "no-account");
     if (profile.disabled) throw fail("Account disabled. Contact an administrator.", 403, "profile-disabled");
     if (profile.pending) throw fail("Your account is awaiting an administrator's approval.", 403, "profile-pending");
-    return { profileId, profile: this.profiles.getPublic(profileId), sub: claims.sub, email: email || null };
+    return { profileId, profile: this.profiles.getPublic(profileId), sub: claims.sub, email: email || null, invited };
   }
 
   async removeProfileLinks(profileId) {
     for (const [key, link] of Object.entries(this.linksStore.all())) {
       if (link?.profileId === profileId) await this.linksStore.remove(key);
     }
+    for (const [key, request] of Object.entries(this.requestsStore.all())) {
+      if (request?.profileId === profileId) await this.requestsStore.remove(key);
+    }
+  }
+
+  async #requestLink(key, request) {
+    const now = this.now();
+    const others = Object.entries(this.requestsStore.all()).filter(([other]) => other !== key).sort(([, a], [, b]) => a.requestedAt - b.requestedAt);
+    const excess = others.length - (LINK_REQUESTS_MAX - 1);
+    for (const [index, [other, entry]] of others.entries()) if (index < excess || entry.requestedAt + LINK_REQUEST_TTL_MS <= now) await this.requestsStore.remove(other);
+    await this.requestsStore.set(key, { id: base64url(crypto.createHash("sha256").update(key).digest()).slice(0, 22), ...request, requestedAt: now });
+  }
+
+  #openRequests() {
+    const { issuer } = this.#rawConfig();
+    return Object.entries(this.requestsStore.all()).filter(([, entry]) => entry.issuer === issuer && entry.requestedAt + LINK_REQUEST_TTL_MS > this.now() && this.profiles.get(entry.profileId));
+  }
+
+  /** Sign-ins whose address matches an account but is not confirmed by the provider: an administrator decides. */
+  linkRequests() {
+    return this.#openRequests().sort(([, a], [, b]) => b.requestedAt - a.requestedAt).map(([, { id, profileId, sub, email, name, requestedAt }]) => ({
+      id, sub, email, name, requestedAt, profile: { id: profileId, name: this.profiles.get(profileId).name },
+    }));
+  }
+
+  // Whoever holds the primary account owns this machine: only they link an identity to it.
+  async resolveLinkRequest(id, { accept, actorId }) {
+    const found = this.#openRequests().find(([, entry]) => entry.id === id);
+    if (!found) throw fail("This request has expired.", 404, "request-expired");
+    const [key, request] = found;
+    if (accept) {
+      if (this.profiles.get(request.profileId).primary && request.profileId !== actorId) throw fail("Only the primary account can change its own sign-in.", 403, "primary-account");
+      const { profileId, issuer, sub, email } = request;
+      await this.linksStore.set(key, { profileId, issuer, sub, email, linkedAt: new Date(this.now()).toISOString(), linkedBy: actorId });
+    }
+    await this.requestsStore.remove(key);
+    return request;
   }
 }
 
@@ -477,7 +541,7 @@ const stateCookie = (value, maxAge, secure) => `${STATE_COOKIE}=${value}; HttpOn
 
 const sessionCookie = (token, secure) => `noyau_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}${secure ? "; Secure" : ""}`;
 
-export function oidcPublicRoutes({ service, secret, throttle, openSession = null, secureCookie = () => true, originOf = requestOrigin }) {
+export function oidcPublicRoutes({ service, secret, throttle, audit = null, openSession = null, secureCookie = () => true, originOf = requestOrigin }) {
   const router = express.Router();
   const remoteKey = (request) => `oidc:${request.ip || request.socket.remoteAddress || "unknown"}`;
 
@@ -490,10 +554,11 @@ export function oidcPublicRoutes({ service, secret, throttle, openSession = null
     const retry = throttle?.retryAfter?.(remoteKey(request)) || 0;
     if (retry) return response.redirect(302, `/?oidc_error=${encodeURIComponent("Too many attempts. Try again later.")}`);
     try {
-      const { authorizeUrl, state } = await service.beginLogin({ origin: originOf(request) });
+      const { authorizeUrl, state } = await service.beginLogin({ origin: originOf(request), invitation: typeof request.query.invitation === "string" ? request.query.invitation : null });
       response.set("Set-Cookie", stateCookie(stateDigest(state), STATE_TTL_MS / 1000, secureCookie(request)));
       response.redirect(302, authorizeUrl);
     } catch (error) {
+      if (error.code === "invitation-expired") throttle?.fail?.(remoteKey(request));
       response.redirect(302, `/?oidc_error=${encodeURIComponent(error.message || "SSO sign-in failed.")}`);
     }
   });
@@ -512,6 +577,7 @@ export function oidcPublicRoutes({ service, secret, throttle, openSession = null
         errorDescription: typeof request.query.error_description === "string" ? request.query.error_description : "",
       });
       throttle?.clear?.(remoteKey(request));
+      if (result.invited) await audit?.record({ actorId: result.profileId, action: "user.invite-accept", targetId: result.profileId });
       const session = openSession ? await openSession(request, result.profileId, "oidc") : null;
       const token = createSessionToken({
         profileId: result.profileId,
@@ -552,6 +618,23 @@ export function oidcAdminRoutes({ service, audit = null, originOf = requestOrigi
       next(error);
     }
   });
+
+  router.get("/link-requests", (_request, response) => {
+    response.set("Cache-Control", "no-store").json({ requests: service.linkRequests() });
+  });
+
+  for (const [verb, accept] of [["link", true], ["dismiss", false]]) {
+    router.post(`/link-requests/:id/${verb}`, async (request, response, next) => {
+      try {
+        const actorId = request.profile?.id || null;
+        const { profileId, sub, email } = await service.resolveLinkRequest(request.params.id, { accept, actorId });
+        await audit?.record({ actorId, action: `oidc.${verb}`, targetId: profileId, details: { sub, email } });
+        response.set("Cache-Control", "no-store").json({ requests: service.linkRequests() });
+      } catch (error) {
+        next(error);
+      }
+    });
+  }
 
   router.post("/test", async (request, response, next) => {
     try {

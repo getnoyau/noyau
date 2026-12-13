@@ -46,6 +46,13 @@ test("missionBrowserUrl accepts web addresses and refuses Noyau and non-http sch
   assert.equal(missionBrowserUrl("javascript:alert(1)"), null);
   assert.equal(missionBrowserUrl(""), null);
   assert.equal(isBlockedTarget(new URL("http://example.com:4242"), [4242]), false);
+  for (const host of ["127.0.0.2", "127.1", "127.255.255.254", "0.0.0.0", "0", "LOCALHOST", "localhost.", "noyau.localhost", "localhost.localdomain", "[::1]", "[::]", "[0:0:0:0:0:0:0:1]", "[::ffff:127.0.0.1]", "[::ffff:127.9.9.9]", "[::ffff:0.0.0.0]"]) {
+    assert.equal(missionBrowserUrl(`http://${host}:4242/`, [4242]), null, host);
+    assert.ok(missionBrowserUrl(`http://${host}:5173/`, [4242]), `${host} on another port`);
+  }
+  for (const host of ["128.0.0.1", "127.0.0.1.example.com", "notlocalhost", "localhost.example.com", "[::2]", "[::ffff:10.0.0.1]"]) {
+    assert.ok(missionBrowserUrl(`http://${host}:4242/`, [4242]), host);
+  }
 });
 
 test("frameRepeats keeps the recorded pace and caps long pauses", () => {

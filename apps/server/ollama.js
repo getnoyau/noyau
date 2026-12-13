@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { writeJsonAtomic } from "./json-file.js";
+import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 
 const execFileAsync = promisify(execFile);
 export const DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434";
@@ -171,9 +172,11 @@ export class OllamaService {
   // apiKey: string = new key, "" or null = remove, undefined = keep.
   async configure({ baseUrl, apiKey } = {}) {
     const next = { ...this.settings };
+    const previousUrl = this.baseUrl;
     if (baseUrl !== undefined) next.baseUrl = baseUrl === null || String(baseUrl).trim() === "" ? null : normalizeBaseUrl(baseUrl);
-    if (apiKey !== undefined) next.apiKey = apiKey ? String(apiKey).trim().slice(0, 4096) || null : null;
     this.settings = next;
+    if (apiKey !== undefined) next.apiKey = apiKey ? String(apiKey).trim().slice(0, 4096) || null : null;
+    else if (next.apiKey && !keepsStoredKey(previousUrl, this.baseUrl)) next.apiKey = null;
     this.showCache.clear();
     await this.persist();
     return this.config();

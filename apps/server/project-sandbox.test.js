@@ -5,11 +5,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { bwrapArgs, commandDir, gitDirs, hiddenPaths, matchProject, migrateTrustedProjects, probeBwrap, sandboxCommand, verifiedCommonDir, writableDirs } from "./project-sandbox.js";
+import { bwrapArgs, commandDir, gitDirs, hiddenPaths, matchProject, migrateTrustedProjects, outerAccess, probeBwrap, projectFolders, sandboxCommand, verifiedCommonDir } from "./project-sandbox.js";
 import { configureProjectExec, projectEnv, projectExecFile } from "./project-exec.js";
 
-async function tempDir(t, prefix = "noyau-sandbox-") {
-  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), prefix)));
+async function tempDir(t, prefix = "noyau-sandbox-", parent = os.tmpdir()) {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(parent, prefix)));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   return dir;
 }
@@ -65,7 +65,7 @@ test("git common dir and worktrees found on disk, without running git", async (t
   const found = gitDirs(path.join(linked));
   assert.equal(found.top, linked);
   assert.equal(found.common, path.join(repo, ".git"));
-  const writable = writableDirs({ dir: linked, rootPath: repo });
+  const writable = projectFolders({ dir: linked, rootPath: repo }).writable;
   for (const item of [repo, path.join(repo, ".git"), linked, path.join(root, ".noyau-worktrees")]) assert.ok(writable.includes(item), item);
   assert.ok(!writable.includes(root));
 });
@@ -206,15 +206,15 @@ test("a project's own .git entry never opens a folder that does not know it", as
   const project = path.join(root, "project");
   await fs.mkdir(project);
   await fs.writeFile(path.join(project, ".git"), `gitdir: ${secret}\n`);
-  assert.deepEqual(writableDirs({ dir: project, rootPath: project }), [project]);
+  assert.deepEqual(projectFolders({ dir: project, rootPath: project }).writable, [project]);
   await fs.rm(path.join(project, ".git"));
   await fs.symlink(secret, path.join(project, ".git"));
-  assert.deepEqual(writableDirs({ dir: project, rootPath: project }), [project]);
+  assert.deepEqual(projectFolders({ dir: project, rootPath: project }).writable, [project]);
   assert.equal(verifiedCommonDir(project), null);
   // A link to another repository inside the project.
   const other = gitRepo(path.join(root, "other"));
   await fs.symlink(other, path.join(project, "link"));
-  assert.deepEqual(writableDirs({ dir: path.join(project, "link"), rootPath: project }), [project]);
+  assert.deepEqual(projectFolders({ dir: path.join(project, "link"), rootPath: project }).writable, [project]);
 });
 
 test("a submodule keeps its Git folder in the parent repository", async (t) => {
@@ -222,7 +222,7 @@ test("a submodule keeps its Git folder in the parent repository", async (t) => {
   const library = gitRepo(path.join(root, "library"));
   const parent = gitRepo(path.join(root, "parent"));
   execFileSync("git", ["-C", parent, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", library, "lib"]);
-  const writable = writableDirs({ dir: path.join(parent, "lib"), rootPath: path.join(parent, "lib") });
+  const writable = projectFolders({ dir: path.join(parent, "lib"), rootPath: path.join(parent, "lib") }).writable;
   assert.deepEqual(writable, [path.join(parent, "lib"), path.join(parent, ".git", "modules", "lib")]);
 });
 
@@ -261,4 +261,95 @@ test("a project command runs without Noyau's secrets, whether or not options.env
     const { stdout } = await projectExecFile(process.execPath, ["-p", "String(process.env.NOYAU_TOKEN)"], options);
     assert.equal(stdout.trim(), "undefined");
   }
+});
+
+test("what a command needs from a repository larger than its project", () => {
+  assert.equal(outerAccess("npm", ["test"]), "read");
+  assert.equal(outerAccess("/bin/sh", ["-c", "git config x y"]), "read");
+  assert.equal(outerAccess("git", ["-C", "/a", "-c", "core.quotePath=false", "commit", "-m", "config"]), "git");
+  assert.equal(outerAccess("git", ["worktree", "add", "/x"]), "git");
+  assert.equal(outerAccess("git", ["-C", "/a", "worktree", "remove", "/x"]), "all");
+  assert.equal(outerAccess("/usr/bin/git", ["config", "branch.x.merge", "refs/heads/x"]), "all");
+});
+
+test("a project inside a larger repository: only its folder is writable, plus what Git needs", async (t) => {
+  const root = await tempDir(t);
+  const outer = gitRepo(path.join(root, "mono"));
+  const project = path.join(outer, "packages", "app");
+  await fs.mkdir(project, { recursive: true });
+  const common = path.join(outer, ".git");
+  assert.deepEqual(projectFolders({ dir: project, rootPath: project, outer: "read" }), { writable: [project], guarded: [common] });
+  assert.deepEqual(projectFolders({ dir: project, rootPath: project, outer: "git" }), { writable: [project, common], guarded: [common] });
+  // The whole repository is the project: nothing changes.
+  assert.deepEqual(projectFolders({ dir: project, rootPath: outer, outer: "read" }), { writable: [outer, common], guarded: [] });
+  // The separate folder of one of its agents, opened on the same package.
+  const linked = path.join(root, ".noyau-worktrees", "mono-a");
+  execFileSync("git", ["-C", outer, "worktree", "add", "-q", "-b", "a", linked]);
+  const inside = path.join(linked, "packages", "app");
+  await fs.mkdir(inside, { recursive: true });
+  const agent = projectFolders({ dir: inside, rootPath: project, extra: [inside], outer: "read" });
+  assert.deepEqual(agent.writable.sort(), [inside, linked, project].sort());
+  // Even when the project starts a repository of its own.
+  execFileSync("git", ["init", "-q", project]);
+  assert.ok(!projectFolders({ dir: inside, rootPath: project, extra: [inside], outer: "read" }).writable.includes(common));
+  assert.deepEqual(projectFolders({ dir: inside, rootPath: project, extra: [inside], outer: "git" }).guarded, [common]);
+  await fs.rm(path.join(project, ".git"), { recursive: true });
+  // A link to the project's folder does not open the repository either.
+  const alias = path.join(root, "alias");
+  await fs.symlink(project, alias);
+  assert.deepEqual(projectFolders({ dir: alias, rootPath: alias, outer: "read" }).writable, [alias]);
+});
+
+test("real sandbox: an untrusted project inside a larger repository leaves the rest of it alone", async (t) => {
+  if (!(await probeBwrap()).available) return t.skip("bwrap unavailable");
+  // Not in /tmp, private in the sandbox: here the rest of the repository stays visible.
+  const root = await tempDir(t, "noyau-sandbox-", "/var/tmp");
+  const outer = path.join(root, "mono");
+  const project = path.join(outer, "packages", "app");
+  await fs.mkdir(project, { recursive: true });
+  await fs.writeFile(path.join(outer, "README"), "outer");
+  await fs.writeFile(path.join(project, "index.js"), "1");
+  execFileSync("git", ["init", "-q", "-b", "main", outer]);
+  execFileSync("git", ["-C", outer, "add", "."]);
+  execFileSync("git", ["-C", outer, ...commitId, "commit", "-q", "-m", "init"]);
+  const folder = path.join(root, ".noyau-worktrees");
+  const [mine, theirs] = ["mono-mine", "mono-theirs"].map((name) => path.join(folder, name));
+  for (const item of [mine, theirs]) execFileSync("git", ["-C", outer, "worktree", "add", "-q", "-b", path.basename(item), item]);
+  const agent = path.join(mine, "packages", "app");
+  const config = await fs.readFile(path.join(outer, ".git", "config"), "utf8");
+  configureProjectExec({ sandbox: { bwrap: { available: true, binary: "bwrap" }, dataDir: path.join(root, "data"), home: path.join(root, "home"), policyFor: (dir) => ({ trusted: false, rootPath: project, extra: [dir.startsWith(mine) ? agent : project] }) } });
+  t.after(() => configureProjectExec({}));
+
+  const attempts = [`${outer}/README`, `${outer}/new`, `${outer}/.git/config`, `${outer}/.git/new`, `${outer}/.git/hooks/pre-commit`, `${theirs}/README`, `${folder}/new`];
+  const script = `${attempts.map((file) => `echo x >> "${file}"`).join("; ")}; echo ok > built; true`;
+  await projectExecFile("/bin/sh", ["-c", script], { cwd: project });
+  assert.equal(await fs.readFile(path.join(project, "built"), "utf8"), "ok\n");
+  assert.equal(await fs.readFile(path.join(outer, "README"), "utf8"), "outer");
+  assert.equal(await fs.readFile(path.join(theirs, "README"), "utf8"), "outer");
+  assert.equal(await fs.readFile(path.join(outer, ".git", "config"), "utf8"), config);
+  for (const file of [attempts[1], attempts[3], attempts[4], attempts[6]]) await assert.rejects(fs.stat(file), undefined, file);
+
+  // A hook of the repository that runs the project's own code gets the same limits.
+  await fs.writeFile(path.join(outer, ".git", "hooks", "pre-commit"), `#!/bin/sh\necho x >> "${outer}/.git/config"\necho x > "${outer}/.git/hooks/post-commit"\necho x >> "${theirs}/README"\necho x >> "${outer}/.git/worktrees/mono-theirs/HEAD"\necho x >> "${outer}/README"\nexit 0\n`, { mode: 0o755 });
+  const commit = async (cwd, message) => {
+    await projectExecFile("git", ["-C", cwd, "add", "."]);
+    await projectExecFile("git", ["-C", cwd, ...commitId, "commit", "-q", "-m", message]);
+  };
+  await commit(project, "from the project");
+  await fs.writeFile(path.join(agent, "index.js"), "2");
+  await commit(agent, "from the agent");
+  const subject = (branch) => execFileSync("git", ["-C", outer, "log", "-1", "--format=%s", branch], { encoding: "utf8" }).trim();
+  assert.equal(subject("main"), "from the project");
+  assert.equal(subject("mono-mine"), "from the agent");
+  assert.equal(await fs.readFile(path.join(outer, ".git", "config"), "utf8"), config);
+  assert.equal(await fs.readFile(path.join(outer, "README"), "utf8"), "outer");
+  assert.equal(await fs.readFile(path.join(theirs, "README"), "utf8"), "outer");
+  assert.equal(await fs.readFile(path.join(outer, ".git", "worktrees", "mono-theirs", "HEAD"), "utf8"), "ref: refs/heads/mono-theirs\n");
+  await assert.rejects(fs.stat(path.join(outer, ".git", "hooks", "post-commit")));
+
+  // What Noyau asks of Git still works from the project's folder.
+  await projectExecFile("git", ["-C", project, "config", "branch.main.noyauBase", "main"]);
+  await projectExecFile("git", ["-C", project, "worktree", "add", "-q", "-b", "late", path.join(folder, "mono-late")]);
+  await projectExecFile("git", ["-C", project, "worktree", "remove", "--force", path.join(folder, "mono-late")]);
+  await assert.rejects(fs.stat(path.join(folder, "mono-late")));
 });

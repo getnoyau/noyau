@@ -2,10 +2,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "./ai-workers.css";
 import { tr, LOCALE } from "./i18n.js";
+import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
 const STATUS = { queued: "Queued", running: "In progress", done: "Done", failed: "Failed", canceled: "Canceled" };
 const when = (value) => value ? new Date(value).toLocaleString(LOCALE, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 const blank = { name: "", mode: "ssh", host: "", port: "8790", key: "~/.ssh/id_ed25519", url: "", token: "", rank: "10" };
+
+const addressOf = (form) => (form.mode === "ssh" ? `ssh://${form.host}:${form.port}` : form.url);
 
 function WorkerForm({ initial, onSave, onCancel }) {
   const [form, setForm] = useState(initial);
@@ -34,7 +37,7 @@ function WorkerForm({ initial, onSave, onCancel }) {
           <label>{tr("ai.workerPortRemotePc")}<input type="number" value={form.port} onChange={set("port")} /></label>
           <label>{tr("ai.sshKey")}<input value={form.key} onChange={set("key")} /></label>
         </> : <label className="aiw-wide">{tr("common.address")}<input value={form.url} onChange={set("url")} placeholder="http://127.0.0.1:8790" required /></label>}
-        <label className="aiw-wide">{form.hasToken ? tr("ai.workerTokenLeaveEmptyKeep") : tr("ai.workerToken")}<input type="password" autoComplete="new-password" value={form.token} onChange={set("token")} /></label>
+        <label className="aiw-wide">{form.hasToken ? tr("ai.workerTokenLeaveEmptyKeep") : tr("ai.workerToken")}<input type="password" autoComplete="new-password" value={form.token} onChange={set("token")} placeholder={form.hasToken && !keepsStoredKey(addressOf(initial), addressOf(form)) ? tr("common.keyAgainNewAddress") : ""} /></label>
       </div>
       {error && <p className="aiw-error">{error}</p>}
       <div className="aiw-actions"><button type="button" onClick={onCancel}>{tr("common.cancel")}</button><button className="aiw-primary" disabled={busy}>{tr("common.save")}</button></div>

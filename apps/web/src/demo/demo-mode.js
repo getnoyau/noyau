@@ -264,6 +264,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/auth/session") return { authenticated: true, profile: state.profile };
       if (pathname === "/api/auth/profiles") return { profiles: [], picker: false, signup: "closed", setupNeeded: false, oidc: { enabled: false, providerName: "SSO" } };
       if (pathname === "/api/admin/oidc") return { enabled: false, providerName: "Authentik", issuer: "", clientId: "", hasClientSecret: false, scopes: "openid email profile", provisioning: "existing", allowedDomains: [], callbackUrl: `${location.origin}/api/auth/oidc/callback` };
+      if (pathname === "/api/admin/oidc/link-requests") return { requests: [] };
       if (pathname === "/api/admin/google") return { configured: false, clientId: "", hasClientSecret: false, clientType: "web", testing: true, redirectOrigin: location.origin, webRedirectUri: `${location.origin}/api/google/oauth/callback`, desktopRedirectUri: "http://127.0.0.1", linkedAccounts: 0, updatedAt: null };
       if (pathname === "/api/auth/sessions") return { sessions: [{ id: "demo", device: "Chrome · Linux", address: "127.0.0.x", lastSeenAt: Date.now(), remember: true, current: true }] };
       if (pathname === "/api/profiles") return { profiles: [state.profile], activeProfileId: state.profile.id };

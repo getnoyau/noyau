@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import "./api-access.css";
 import "./gateway.css";
 import { tr, LOCALE } from "./i18n.js";
+import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
 const LIFETIMES = [[30, "30 days"], [90, "90 days"], [365, "1 year"], [7, "7 days"], [0, "No expiry"]];
 const KINDS = [["ollama", "Ollama"], ["openai", "OpenAI-compatible API"]];
@@ -190,7 +191,7 @@ function ProviderForm({ api, initial, onDone, onCancel }) {
       <label className="nya-field"><span>{tr("common.type")}</span><select aria-label={tr("common.type")} value={form.kind} onChange={(event) => set({ kind: event.target.value, baseUrl: event.target.value === "ollama" && !form.baseUrl ? "http://127.0.0.1:11434" : form.baseUrl })}>{KINDS.map(([id, label]) => <option key={id} value={id}>{tr(label)}</option>)}</select></label>
     </div>
     <label className="nya-field"><span>{tr("common.address")}</span><input aria-label={tr("common.address")} value={form.baseUrl} required inputMode="url" placeholder={form.kind === "ollama" ? "http://127.0.0.1:11434" : "http://10.0.0.5:8000/v1"} onChange={(event) => set({ baseUrl: event.target.value })} /><small>{form.kind === "ollama" ? tr("gateway.ollamaRootWithoutV1") : tr("gateway.urlServingModelsChatCompletions")}</small></label>
-    <label className="nya-field"><span>{tr("gateway.upstreamApiKey")}</span><input aria-label={tr("gateway.upstreamApiKey")} type="password" autoComplete="off" value={form.apiKey} placeholder={initial?.hasApiKey ? tr("gateway.savedLeaveEmptyKeep") : tr("gateway.optionalFeminine")} onChange={(event) => set({ apiKey: event.target.value })} /><small>{tr("gateway.encryptedServerNeverSentBack")}</small></label>
+    <label className="nya-field"><span>{tr("gateway.upstreamApiKey")}</span><input aria-label={tr("gateway.upstreamApiKey")} type="password" autoComplete="off" value={form.apiKey} placeholder={initial?.hasApiKey ? (keepsStoredKey(initial.baseUrl, form.baseUrl) ? tr("gateway.savedLeaveEmptyKeep") : tr("common.keyAgainNewAddress")) : tr("gateway.optionalFeminine")} onChange={(event) => set({ apiKey: event.target.value })} /><small>{tr("gateway.encryptedServerNeverSentBack")}</small></label>
     <div className="nyg-row">
       <label className="nya-field"><span>{tr("gateway.modelPrefix")}</span><input aria-label={tr("gateway.modelPrefix")} value={form.prefix} placeholder="atlas/" maxLength={32} onChange={(event) => set({ prefix: event.target.value })} /></label>
       <label className="nya-field"><span>{tr("gateway.timeoutS")}</span><input aria-label={tr("gateway.timeout")} type="number" min={5} max={1800} value={Math.round(form.timeoutMs / 1000)} onChange={(event) => set({ timeoutMs: Number(event.target.value) * 1000 })} /></label>

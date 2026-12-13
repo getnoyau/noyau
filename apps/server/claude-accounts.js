@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
 import { claudePlan } from "./subscription-plan.js";
 import { swallow } from "./observability.js";
+import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 
 const exec = promisify(execFile);
 
@@ -111,7 +112,8 @@ export class ClaudeAccounts {
     if (!ID.test(String(id)) || !existing?.router) throw new Error("Provider not found.");
     const router = this.routerConfig({ preset: preset || existing.router.preset, baseUrl: baseUrl ?? existing.router.baseUrl, model });
     if (token && !ROUTER_TOKEN.test(String(token))) throw new Error("Invalid API key.");
-    await this.writeRouterSettings(id, { ...router, token: token ? String(token) : undefined });
+    const keep = keepsStoredKey(existing.router.baseUrl, router.baseUrl);
+    await this.writeRouterSettings(id, { ...router, token: token ? String(token) : keep ? undefined : "" });
     await this.store.set(id, { ...existing, router });
     return { id, name: existing.name, router };
   }
