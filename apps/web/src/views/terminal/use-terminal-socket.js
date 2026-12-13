@@ -16,6 +16,8 @@ const RESIZE_DEBOUNCE_MS = 100;
 const WATCHDOG_INTERVAL_MS = 2_000;
 const WATCHDOG_STALE_MS = 6_000;
 const MAX_RECONNECT_BACKOFF_MS = 15_000;
+// A handshake lost on a flaky phone link can stay "connecting" for minutes: give up and retry.
+const CONNECT_TIMEOUT_MS = 8_000;
 const SPECIAL_KEYS = {
   Enter: "Enter", Backspace: "Backspace", Tab: "Tab", Escape: "Escape",
   ArrowUp: "ArrowUp", ArrowDown: "ArrowDown", ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight",
@@ -349,7 +351,9 @@ export function useTerminalSocket({
       const ws = openTerminalSocket(socketUrl);
       socket = ws;
       socketRef.current = ws;
+      const connectTimer = setTimeout(() => { if (ws.readyState === WebSocket.CONNECTING) ws.close(); }, CONNECT_TIMEOUT_MS);
       ws.addEventListener("open", () => {
+        clearTimeout(connectTimer);
         if (socketRef.current !== ws) return;
         reconnectAttempt = 0;
         snapBottomRef.current = true;
@@ -362,6 +366,7 @@ export function useTerminalSocket({
       });
       ws.addEventListener("message", (event) => { if (socketRef.current === ws) handleMessage(event); });
       ws.addEventListener("close", () => {
+        clearTimeout(connectTimer);
         if (socketRef.current !== ws) return;
         setConnected(false);
         setQueued(outbox.items.length);
