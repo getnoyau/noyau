@@ -5,6 +5,49 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.309.0", to: "0.309.0", start: "2026-12-13", end: "2026-12-13",
+    en: { title: "Tighter security, a lighter and faster Noyau", items: [
+      "Sign-in is harder to abuse: attempts are counted before they are checked, a burst of valid sign-ins waits instead of being refused, and single sign-on links an account only through a confirmed address, an invitation or an administrator.",
+      "Untrusted projects stay in their sandbox: their commands and modules get only the environment they need, and they can only open their own folders and Git worktrees, even inside a larger repository.",
+      "Previews of agent files and project scripts open sandboxed, as plain web pages.",
+      "Connecting Chrome asks you to type the code it shows, the desktop app keeps its windows on your Noyau server, and the mobile app asks before trusting another server's certificate.",
+      "Google approvals show everything that will be sent, and stored keys only work for the host they were saved for.",
+      "The installer runs from a private folder, and voice and local model downloads are checked against pinned checksums.",
+      "The server uses less memory: short commands run from a small helper, usage is measured once per transcript change, and idle background work stops between scans.",
+      "The app starts faster: it loads one language first, opens usage dialogs on demand and stops streaming terminals hidden behind their conversation.",
+    ] },
+    fr: { title: "Une sécurité renforcée, un Noyau plus léger et plus rapide", items: [
+      "La connexion est plus difficile à détourner : les tentatives sont comptées avant d’être vérifiées, une rafale de connexions valides patiente au lieu d’être refusée, et l’authentification unique ne relie un compte que par une adresse confirmée, une invitation ou un administrateur.",
+      "Les projets non fiables restent dans leur bac à sable : leurs commandes et modules ne reçoivent que l’environnement nécessaire, et ils n’ouvrent que leurs propres dossiers et worktrees Git, même au sein d’un dépôt plus grand.",
+      "Les aperçus des fichiers d’agents et des scripts de projet s’ouvrent isolés, comme de simples pages web.",
+      "Connecter Chrome demande de saisir le code affiché, l’application de bureau garde ses fenêtres sur votre serveur Noyau, et l’application mobile demande avant de faire confiance au certificat d’un autre serveur.",
+      "Les validations Google montrent tout ce qui sera envoyé, et une clé enregistrée ne sert que pour l’hôte auquel elle était destinée.",
+      "L’installateur s’exécute depuis un dossier privé, et les téléchargements de la voix et des modèles locaux sont vérifiés par des sommes de contrôle fixées.",
+      "Le serveur consomme moins de mémoire : les commandes courtes passent par un petit assistant, l’usage n’est mesuré qu’une fois par changement de transcription, et les tâches de fond s’arrêtent entre deux analyses.",
+      "L’application démarre plus vite : elle charge d’abord une seule langue, ouvre les fenêtres d’usage à la demande et cesse de diffuser les terminaux cachés derrière leur conversation.",
+    ] },
+    es: { title: "Seguridad reforzada, un Noyau más ligero y rápido", items: [
+      "El inicio de sesión es más difícil de abusar: los intentos se cuentan antes de comprobarse, una ráfaga de inicios de sesión válidos espera en lugar de rechazarse, y el inicio de sesión único solo vincula una cuenta mediante una dirección confirmada, una invitación o un administrador.",
+      "Los proyectos no confiables permanecen en su sandbox: sus comandos y módulos solo reciben el entorno que necesitan, y solo pueden abrir sus propias carpetas y worktrees de Git, incluso dentro de un repositorio más grande.",
+      "Las vistas previas de los archivos de los agentes y los scripts de proyecto se abren en un entorno aislado, como páginas web simples.",
+      "Al conectar Chrome se te pide escribir el código que muestra, la aplicación de escritorio mantiene sus ventanas en tu servidor Noyau y la aplicación móvil pide confirmación antes de confiar en el certificado de otro servidor.",
+      "Las aprobaciones de Google muestran todo lo que se enviará, y las claves guardadas solo funcionan para el host para el que se guardaron.",
+      "El instalador se ejecuta desde una carpeta privada, y las descargas de voz y de modelos locales se verifican con sumas de control fijadas.",
+      "El servidor usa menos memoria: los comandos cortos se ejecutan desde un pequeño asistente, el uso se mide una vez por cada cambio de transcripción, y el trabajo en segundo plano inactivo se detiene entre análisis.",
+      "La aplicación arranca más rápido: carga primero un solo idioma, abre los diálogos de uso bajo demanda y deja de transmitir los terminales ocultos tras su conversación.",
+    ] },
+    de: { title: "Strengere Sicherheit, ein leichterer und schnellerer Noyau", items: [
+      "Anmeldungen sind schwerer zu missbrauchen: Versuche werden gezählt, bevor sie geprüft werden, eine Welle gültiger Anmeldungen wartet, statt abgelehnt zu werden, und Single Sign-on verknüpft ein Konto nur über eine bestätigte Adresse, eine Einladung oder einen Administrator.",
+      "Nicht vertrauenswürdige Projekte bleiben in ihrer Sandbox: Ihre Befehle und Module erhalten nur die nötige Umgebung und können nur ihre eigenen Ordner und Git-Worktrees öffnen, auch innerhalb eines größeren Repositorys.",
+      "Vorschauen von Agenten-Dateien und Projektskripten öffnen sich in einer Sandbox als einfache Webseiten.",
+      "Beim Verbinden von Chrome gibst du den angezeigten Code ein, die Desktop-App hält ihre Fenster auf deinem Noyau-Server, und die mobile App fragt nach, bevor sie dem Zertifikat eines anderen Servers vertraut.",
+      "Google-Freigaben zeigen alles, was gesendet wird, und gespeicherte Schlüssel funktionieren nur für den Host, für den sie gespeichert wurden.",
+      "Der Installer läuft aus einem privaten Ordner, und Downloads für Sprach- und lokale Modelle werden gegen fest hinterlegte Prüfsummen geprüft.",
+      "Der Server braucht weniger Speicher: Kurze Befehle laufen über einen kleinen Helfer, die Nutzung wird einmal pro Transkriptänderung gemessen, und ruhende Hintergrundarbeit stoppt zwischen den Scans.",
+      "Die App startet schneller: Sie lädt zuerst nur eine Sprache, öffnet Nutzungsdialoge bei Bedarf und streamt keine Terminals mehr, die hinter ihrer Unterhaltung verborgen sind.",
+    ] },
+  },
+  {
     from: "0.308.1", to: "0.308.1", start: "2026-12-13", end: "2026-12-13",
     en: { title: "Watch agents work on your screen and take back control", items: [
       "Give an agent permission to use your computer, watch its actions and take back control from Noyau.",
