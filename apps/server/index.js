@@ -2257,7 +2257,7 @@ function notifySiteApproval(tab, site) {
   void inboxNotify(tab.profileId || entry?.profileId, { kind: "agent", title: "Your OK is needed", body: `${entry?.name ? `${entry.name}: ` : ""}allow ${site} in your Chrome`, group: `agent:${tab.sessionId}`, url }).catch(swallow("lent-tabs.notify-approval"));
 }
 const lentTabs = new LentTabs({ onHandBack: tellBrowserHandedBack, onApproval: notifySiteApproval, blockedPorts: [port, httpsPort].filter(Boolean), pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension" && !token.expired).map((token) => token.id), audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.sessionId || null, details }); } });
-registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId) });
+registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke: (tokenId) => lentTabs.stopForToken(tokenId), seesRequestCodes: (request) => request.profile?.id === primaryProfileId });
 const allowedSites = new AllowedSites({ file: path.join(dataDir, "chrome-allowed-sites.json") });
 registerLentTabRoutes(app, { lentTabs, sessionWritable, allowedSites });
 const browserInstaller = new BrowserInstaller({ pairing: extensionPairing, lentTabs, apiTokens, serverOrigin: `${process.env.NOYAU_TLS_CERT && !serverConfig.behindProxy ? "https" : "http"}://127.0.0.1:${port}`, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.browser || null, details }); } });

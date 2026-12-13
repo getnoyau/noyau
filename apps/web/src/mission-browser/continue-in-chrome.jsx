@@ -49,11 +49,11 @@ export function useUserChrome({ api, sessionId, url = "", paired = false, onStar
     }
   }, [api, sessionId, url, onStarted]);
 
-  async function answer(id, approve) {
+  async function answer(id, approve, code = "") {
     setBusy(id);
     setError(null);
     try {
-      await api(`/api/extension/pair-requests/${encodeURIComponent(id)}${approve ? "/approve" : ""}`, { method: approve ? "POST" : "DELETE" });
+      await api(`/api/extension/pair-requests/${encodeURIComponent(id)}${approve ? "/approve" : ""}`, { method: approve ? "POST" : "DELETE", ...(code ? { body: JSON.stringify({ code }) } : {}) });
     } catch (failure) {
       setError(failure.message);
       setBusy("");
@@ -75,13 +75,14 @@ export function useUserChrome({ api, sessionId, url = "", paired = false, onStar
     needsApproval,
     // Not connected yet: the code has to be checked first, so Continue points at the approval.
     continue: () => (isPaired ? start() : setNeedsApproval(true)),
-    approve: (id) => answer(id, true),
+    approve: (id, code) => answer(id, true, code),
     refuse: (id) => answer(id, false),
   };
 }
 
 // Browsers waiting for approval, and why Continue failed; the Continue button itself sits in the caller's action row.
 export function ChromeRequests({ chrome }) {
+  const [codes, setCodes] = useState({});
   if (!chrome.requests.length && !chrome.error) return null;
   return (
     <div className="chrome-choice" data-testid="chrome-choice">
@@ -89,12 +90,14 @@ export function ChromeRequests({ chrome }) {
         <div key={request.id} className={`chrome-access-prompt-item${chrome.needsApproval ? " is-asked" : ""}`} role="status" data-testid="chrome-access-prompt">
           <span className="chrome-access-prompt-text">
             <strong>{tr("chromeExtension.inlineRequest")}</strong>
-            <span> · {tr("chromeExtension.codeLabel")} <code data-testid="chrome-access-code">{request.code}</code></span>
-            {chrome.needsApproval && <small className="chrome-access-prompt-hint">{tr("chromeExtension.approveFirst")}</small>}
+            {request.code
+              ? <span> · {tr("chromeExtension.codeLabel")} <code data-testid="chrome-access-code">{request.code}</code></span>
+              : <input className="chrome-access-prompt-input" aria-label={tr("chromeExtension.typeCode")} placeholder={tr("chromeExtension.typeCode")} autoComplete="off" spellCheck="false" maxLength={9} value={codes[request.id] || ""} onChange={(event) => setCodes({ ...codes, [request.id]: event.target.value })} data-testid="chrome-access-input" />}
+            {chrome.needsApproval && request.code && <small className="chrome-access-prompt-hint">{tr("chromeExtension.approveFirst")}</small>}
           </span>
           <span className="chrome-access-prompt-actions">
-            <button type="button" className="ny-btn" onClick={() => chrome.refuse(request.id)} disabled={Boolean(chrome.busy)}>{tr("chromeExtension.refuse")}</button>
-            <button type="button" className="ny-btn ny-btn--primary" onClick={() => chrome.approve(request.id)} disabled={Boolean(chrome.busy)} data-testid="chrome-access-approve">{tr("chromeExtension.approve")}</button>
+            {request.code && <button type="button" className="ny-btn" onClick={() => chrome.refuse(request.id)} disabled={Boolean(chrome.busy)}>{tr("chromeExtension.refuse")}</button>}
+            <button type="button" className="ny-btn ny-btn--primary" onClick={() => chrome.approve(request.id, codes[request.id])} disabled={Boolean(chrome.busy) || (!request.code && !codes[request.id]?.trim())} data-testid="chrome-access-approve">{tr("chromeExtension.approve")}</button>
           </span>
         </div>
       ))}

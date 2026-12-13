@@ -38,6 +38,24 @@ test("a browser that requested access from the extension is approved from Noyau"
   await expect(page.locator(".nya-token", { hasText: "Chrome · Chrome on Linux" })).toBeVisible({ timeout: 8000 });
 });
 
+for (const width of [1280, 390]) {
+  test(`an account that does not see the code types the one its browser shows (${width} px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await seedStorage(page, { lang: "en" });
+    await page.goto("/e2e/chrome-extension-settings.html?requests=1&member=1");
+    const request = page.getByTestId("chrome-extension-requests");
+    await expect(request.getByTestId("chrome-extension-request-code")).toHaveCount(0);
+    await expect(request.getByTestId("chrome-extension-approve")).toBeDisabled();
+    await request.getByTestId("chrome-extension-request-input").fill("k7q-2mx");
+    expect(await auditUi(page, { scope: ".nyce" })).toEqual([]);
+    await request.screenshot({ path: `${SHOTS}/type-code-${width}.png` });
+    await request.getByTestId("chrome-extension-approve").click();
+    await expect(request).toHaveCount(0);
+    const call = (await page.evaluate(() => window.apiCalls)).find((entry) => entry.url === "/api/extension/pair-requests/req1/approve");
+    expect(JSON.parse(call.body)).toEqual({ code: "k7q-2mx" });
+  });
+}
+
 for (const [width, theme] of [[1280, "dark"], [1280, "light"], [390, "dark"], [390, "light"]]) {
   test(`chrome extension settings pass the audit at ${width} px (${theme})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });

@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { EXTENSION_SCOPE } from "./api-tokens.js";
 import { noApiToken } from "./http/no-api-token.js";
+import { createLoginThrottle } from "./security.js";
 import { validSessionId } from "./tmux.js";
 
 // Noyau for Chrome: one-time pairing codes shown in Settings, redeemed by the extension for a scoped, revocable token.
@@ -82,6 +83,10 @@ export class ExtensionPairing {
     const entry = [...this.requests.values()].find((candidate) => candidate.id === String(id || ""));
     if (!entry || entry.profileId || entry.denied) throw fail("This request is no longer waiting.", 404);
     return entry;
+  }
+
+  matchesRequest(id, code) {
+    return this.findRequest(id).code === normalizeCode(code);
   }
 
   approveRequest(profileId, id) {
@@ -244,7 +249,7 @@ export function registerChromeExtensionPublicRoutes(app, { pairing, throttle, ad
   });
 }
 
-export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke = () => {} }) {
+export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profileUploadDir, sessionWritable, store, appVersion, onRevoke = () => {}, seesRequestCodes = () => true, codeThrottle = createLoginThrottle() }) {
   // Settings side (signed-in session only).
   app.post("/api/extension/pairing-codes", noApiToken, (request, response) => {
     response.set("Cache-Control", "no-store").status(201).json(pairing.issue(request.profile.id));
@@ -254,14 +259,23 @@ export function registerChromeExtensionRoutes(app, { pairing, apiTokens, profile
     response.sendStatus(204);
   });
   // Access requests from browsers, approved or refused from a signed-in Noyau (phone included).
+  // A request does not say whose browser it is: accounts that do not see the code type the one their browser shows.
+  const checkRequestCode = (request) => {
+    if (seesRequestCodes(request)) return;
+    const retry = codeThrottle.retryAfter(request.profile.id);
+    if (retry) throw fail("Too many attempts. Try again later.", 429, "rate-limited");
+    codeThrottle.fail(request.profile.id);
+    if (!pairing.matchesRequest(request.params.id, request.body?.code)) throw fail("This is not the code your browser shows.", 403, "wrong-code");
+    codeThrottle.clear(request.profile.id);
+  };
   app.get("/api/extension/pair-requests", noApiToken, (request, response) => {
-    response.set("Cache-Control", "no-store").json({ requests: pairing.pendingRequests() });
+    response.set("Cache-Control", "no-store").json({ requests: seesRequestCodes(request) ? pairing.pendingRequests() : pairing.pendingRequests().map(({ code: _code, address: _address, ...entry }) => entry) });
   });
   app.post("/api/extension/pair-requests/:id/approve", noApiToken, (request, response, next) => {
-    try { pairing.approveRequest(request.profile.id, request.params.id); response.json({ approved: true }); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
+    try { checkRequestCode(request); pairing.approveRequest(request.profile.id, request.params.id); response.json({ approved: true }); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
   });
   app.delete("/api/extension/pair-requests/:id", noApiToken, (request, response, next) => {
-    try { pairing.denyRequest(request.profile.id, request.params.id); response.sendStatus(204); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
+    try { checkRequestCode(request); pairing.denyRequest(request.profile.id, request.params.id); response.sendStatus(204); } catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message }); next(error); }
   });
   app.get("/api/extension/tokens", noApiToken, (request, response) => {
     response.set("Cache-Control", "no-store").json({ tokens: pairing.list(request.profile.id) });

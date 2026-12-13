@@ -94,7 +94,7 @@ test("page attachments drop credentials and fragments and are cut at 50 KB on a 
   assert.equal(normalizeCode(" ab-cd 23 "), "ABCD23");
 });
 
-async function serve(t, { apiTokens, pairing, dir, notified = [] }) {
+async function serve(t, { apiTokens, pairing, dir, notified = [], profileId = "alex", seesRequestCodes }) {
   const app = express();
   app.use(express.json({ limit: "1mb" }));
   registerChromeExtensionPublicRoutes(app, { pairing, throttle: createLoginThrottle({ limit: 3 }), requestThrottle: createLoginThrottle({ limit: 3 }), address: () => "203.0.113.5", notifyRequest: (view) => notified.push(view) });
@@ -107,12 +107,12 @@ async function serve(t, { apiTokens, pairing, dir, notified = [] }) {
       Object.assign(request, { profile: { id: token.profileId, name: "Alex" }, apiTokenId: token.tokenId, apiTokenName: token.name, apiTokenScope: token.scope });
       return next();
     }
-    if (request.headers.cookie) { request.profile = { id: "alex", name: "Alex" }; return next(); }
+    if (request.headers.cookie) { request.profile = { id: profileId, name: "Alex" }; return next(); }
     response.status(401).json({ error: "Unauthorized." });
   });
   const sessions = { s1: { profileId: "alex" }, s2: { profileId: "sam" } };
   registerChromeExtensionRoutes(app, {
-    pairing, apiTokens, appVersion: "9.9.9", store: { get: (id) => sessions[id] },
+    pairing, apiTokens, seesRequestCodes, appVersion: "9.9.9", store: { get: (id) => sessions[id] },
     profileUploadDir: (id) => path.join(dir, "uploads", id),
     sessionWritable: (profileId, id) => sessions[id]?.profileId === profileId,
   });
@@ -216,6 +216,27 @@ test("an access request from the extension: a short code, approved once from Noy
   assert.equal(pairing.pendingRequests().length, 5, "a flood keeps only the newest few");
   assert.equal((await pairing.collect(many[0].requestId)).status, "expired");
   assert.ok(events.includes("chrome-extension.request-approved") && events.includes("chrome-extension.request-denied"));
+});
+
+test("an account that does not see the codes approves only the browser whose code it types", async (t) => {
+  const context = await setup(t);
+  const call = await serve(t, { ...context, profileId: "sam", seesRequestCodes: (request) => request.profile.id === "alex" });
+  const asked = await call("POST", "/api/extension/pair-request", { body: { name: "Chrome" } });
+  const listed = await call("GET", "/api/extension/pair-requests", { cookie: true });
+  const [pending] = listed.body.requests;
+  assert.equal(JSON.stringify(listed.body).includes(asked.body.code), false, "the code stays on the screen that asked");
+  const approve = (body) => call("POST", `/api/extension/pair-requests/${pending.id}/approve`, { cookie: true, body });
+  assert.equal((await approve({})).status, 403);
+  assert.equal((await approve({ code: "AAA-AAA" })).status, 403);
+  assert.equal((await call("DELETE", `/api/extension/pair-requests/${pending.id}`, { cookie: true })).status, 403);
+  assert.equal((await approve({ code: asked.body.code.toLowerCase() })).status, 200);
+  assert.equal((await call("POST", "/api/extension/pair-request/status", { body: { requestId: asked.body.requestId } })).body.status, "approved");
+
+  const next = await call("POST", "/api/extension/pair-request", { body: { name: "Chrome" } });
+  const [other] = (await call("GET", "/api/extension/pair-requests", { cookie: true })).body.requests;
+  const guess = (code) => call("POST", `/api/extension/pair-requests/${other.id}/approve`, { cookie: true, body: { code } });
+  for (let attempt = 0; attempt < 5; attempt += 1) assert.equal((await guess("BBB-BBB")).status, 403);
+  assert.equal((await guess(next.body.code)).status, 429, "guessing is bounded");
 });
 
 test("routes: the extension requests access, the signed-in user approves it, the extension gets its key; requests are throttled", async (t) => {
