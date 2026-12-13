@@ -319,6 +319,10 @@ export function createRealtimeSockets({
     guardSocket(websocket, "terminal");
     websocket.noyauProfileId = request.profileId;
     websocket.noyauRequest = request;
+    // Phone terminals that keep reconnecting leave no other trace: log their opens and closes.
+    const nativeClient = NATIVE_ORIGINS.has(request.headers.origin);
+    const openedAtMs = Date.now();
+    if (nativeClient) logEvent("info", "terminal_socket_open", { sessionId: request.sessionId, native: true });
     const terminalUrl = new URL(request.url, `http://${request.headers.host || "localhost"}`);
     const initialCols = clamp(terminalUrl.searchParams.get("cols"), MIN_COLS, MAX_COLS, DEFAULT_COLS);
     const initialRows = clamp(terminalUrl.searchParams.get("rows"), MIN_ROWS, MAX_ROWS, DEFAULT_ROWS);
@@ -648,8 +652,9 @@ export function createRealtimeSockets({
       }
     });
 
-    websocket.on("close", () => {
+    websocket.on("close", (code) => {
       socketClosed = true;
+      if (nativeClient) logEvent("info", "terminal_socket_closed", { sessionId: request.sessionId, native: true, code, durationMs: Date.now() - openedAtMs });
       terminalClients.get(request.sessionId)?.delete(websocket);
       if (!terminalClients.get(request.sessionId)?.size) terminalClients.delete(request.sessionId);
       void scroller.leaveCopyMode();
