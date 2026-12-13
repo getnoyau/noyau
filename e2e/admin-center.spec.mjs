@@ -287,11 +287,11 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     await page.goto(`/e2e/admin-center.html?sso=1&theme=${theme}`);
     const list = page.locator(".nyadm-oidc-links");
     await list.scrollIntoViewIfNeeded();
-    await expect(list.getByText("Identity: b7f0")).toBeVisible();
+    await expect(list.getByText("Identité : b7f0")).toBeVisible();
     await waitForAnimations(page);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/sso-links-${width}-${theme}.png` });
     expect(await auditUi(page, { scope: ".nyadm-oidc-links" })).toEqual([]);
-    await list.getByRole("button", { name: "Link to Sam" }).click();
+    await list.getByRole("button", { name: "Lier à Sam" }).click();
     await expect(list.getByText("Sam Example")).toHaveCount(0);
     await list.locator("article button").first().click();
     await expect(list).toHaveCount(0);
