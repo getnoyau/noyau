@@ -74,6 +74,7 @@ test.describe("Stable navigation while loading", () => {
         // Next start: the remembered list is drawn on the first frame, identical to the final one.
         await page.goto(`${server.url}/`);
         await expect(page.locator(".ny-nav-skeleton")).toHaveCount(0);
+        await expect(page.locator(".sidebar")).toBeVisible();
         expect(await auditUi(page, { scope: ".sidebar" })).toEqual([]);
         await page.waitForTimeout(API_DELAY * 2 + 1_500);
         const again = await barFrames(page);
