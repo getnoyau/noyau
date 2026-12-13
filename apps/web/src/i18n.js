@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Texts live under stable keys ("ns.camelKey"): apps/web/src/locales/en.json holds the English source, fr/es/de the same keys translated.
 // A key missing from the current table falls back to English, then to the key itself. Vite writes these fallbacks into
-// fr/es/de as it serves them, so the app starts with one table; English follows and only resolves server messages.
-import { createMessageKey } from "../../../packages/shared/message-keys.js";
+// fr/es/de as it serves them, with the keys of the English texts written in the code (CODE_TEXTS): the app starts with
+// one table; English follows for the rest (messages with values, older data).
+import { CODE_TEXTS, createMessageKey, englishKeys } from "../../../packages/shared/message-keys.js";
 const STORAGE_KEY = "noyau:lang";
 // Native name of each language, like the getnoyau.com picker.
 export const LANGUAGES = [
@@ -62,14 +63,7 @@ export const englishReady = loadTable("en").then((loaded) => { EN = loaded; byEn
 if (inNode || !table || !Object.keys(table).length) await englishReady;
 // English text the server still sends or stores (dynamic messages, older data) resolves to its key.
 const englishKey = (text) => {
-  if (!byEnglish) {
-    byEnglish = new Map();
-    // Same English under several keys: the shortest one is the plain sense, the others carry a context (activeFemininePlural).
-    for (const [key, value] of Object.entries(EN)) {
-      const seen = byEnglish.get(value);
-      if (!seen || key.length < seen.length || (key.length === seen.length && key.startsWith("common."))) byEnglish.set(value, key);
-    }
-  }
+  byEnglish ||= new Map([...Object.entries(table?.[CODE_TEXTS] || {}), ...englishKeys(EN)]);
   // "Text|context" was the old disambiguated form: never show the context.
   return byEnglish.get(text) ?? (text.includes("|") ? byEnglish.get(text.split("|")[0]) ?? text.split("|")[0] : undefined);
 };

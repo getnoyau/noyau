@@ -1,4 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// Key of each plain English text of the catalog.
+// Same English under several keys: the shortest one is the plain sense, the others carry a context (activeFemininePlural).
+export function englishKeys(EN) {
+  const keys = new Map();
+  for (const [key, value] of Object.entries(EN)) {
+    const seen = keys.get(value);
+    if (!seen || key.length < seen.length || (key.length === seen.length && key.startsWith("common."))) keys.set(value, key);
+  }
+  return keys;
+}
+
+// Entry of a served fr/es/de table: the keys of the English texts written in the code ({ text: key }).
+export const CODE_TEXTS = "@english";
+
 // Finds the catalog key of an English message, so clients translate it: { messageKey, params }. Shared by the server and the demo.
 export function createMessageKey(EN) {
   const exact = new Map();

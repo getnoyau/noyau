@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { uiManifestPlugin } from "./scripts/ui-manifest.mjs";
+import { CODE_TEXTS, englishKeys } from "./packages/shared/message-keys.js";
 
 const repo = import.meta.dirname;
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
@@ -30,6 +31,25 @@ function languageTablePreload() {
   };
 }
 
+// English texts written in the code, shown through tr(variable): their keys go into each table, so they are translated
+// from the first display. Every quoted part of a line counts; one that is no catalog text is dropped.
+const CODE = ["apps/web/src", "packages/shared", "apps/server", "apps/runner"];
+let codeTexts = null;
+function codeTextKeys(english) {
+  if (!codeTexts) {
+    codeTexts = new Set();
+    for (const directory of CODE) {
+      for (const file of readdirSync(path.join(repo, directory), { recursive: true })) {
+        if (!/\.(js|mjs|jsx)$/.test(file) || /\.test\.|node_modules/.test(file)) continue;
+        for (const line of readFileSync(path.join(repo, directory, file), "utf8").split("\n")) {
+          for (const quote of ['"', "'", "`"]) for (const part of line.split(quote).slice(1, -1)) codeTexts.add(part.split("|")[0]);
+        }
+      }
+    }
+  }
+  return Object.fromEntries([...englishKeys(english)].filter(([text]) => codeTexts.has(text)));
+}
+
 // Keys not translated yet take their English text here: the app then starts with a single language table.
 const LOCALES = path.join(repo, "apps/web/src/locales");
 export function completeLanguageTables() {
@@ -39,9 +59,10 @@ export function completeLanguageTables() {
     transform(code, id) {
       const file = id.split("?")[0];
       if (path.dirname(file) !== LOCALES || path.basename(file) === "en.json" || !file.endsWith(".json")) return null;
-      const english = path.join(LOCALES, "en.json");
-      this.addWatchFile(english);
-      return { code: JSON.stringify({ ...JSON.parse(readFileSync(english, "utf8")), ...JSON.parse(code) }), map: null };
+      const source = path.join(LOCALES, "en.json");
+      this.addWatchFile(source);
+      const english = JSON.parse(readFileSync(source, "utf8"));
+      return { code: JSON.stringify({ ...english, ...JSON.parse(code), [CODE_TEXTS]: codeTextKeys(english) }), map: null };
     },
   };
 }
