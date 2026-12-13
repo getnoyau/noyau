@@ -86,3 +86,9 @@ test("connection bridge: only the exact local page is allowed", () => {
     assert.equal(lib.isConnectPage(url, page), false);
   }
 });
+
+test("hidden in the tray, the page is told so: background throttling is never switched off", () => {
+  // backgroundThrottling: false keeps document.hidden at false, so a window nobody sees goes on drawing and polling.
+  const main = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "main.cjs"), "utf8");
+  assert.doesNotMatch(main, /backgroundThrottling:\s*false/);
+});

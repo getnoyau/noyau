@@ -45,8 +45,8 @@ function createWindow() {
     icon: ICON,
     backgroundColor: "#0a0d0c",
     autoHideMenuBar: process.platform !== "darwin",
-    // No background throttling: with the window hidden in the tray, alerts must keep coming.
-    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true, backgroundThrottling: false },
+    // Default background throttling: hidden in the tray, the page knows it and stops drawing and polling. Alerts still come, pushed over its WebSocket.
+    webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: true },
   });
   if (settings.maximized) mainWindow.maximize();
   mainWindow.once("ready-to-show", () => mainWindow.show());
