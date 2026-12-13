@@ -91,10 +91,12 @@ test("a CLI that dies at launch: fallback reported, strict agent kept with its e
       // Under load the session view and terminal replay are slow: wait on each explicitly (getByText could match the aria-hidden xterm rows; the terminal wraps the long line).
       await expect(page.locator(".agent-launch-error")).toBeVisible({ timeout: 60_000 });
       await expect(page.locator(".agent-launch-error")).toContainText(BROKEN, { timeout: 60_000 });
-      await expect(page.locator(".xterm-rows").first()).toContainText("Reinstall Codex", { timeout: 60_000 });
       // The fake CLI's version also raises the (unrelated) engine-update bar: audit the new line only.
       expect(await auditUi(page, { scope: ".agent-launch-error" })).toEqual([]);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/launch-failed-${width}-${theme}.png`, animations: "disabled" });
+      // Nothing is sent to the terminal while it is hidden behind the conversation: show it first.
+      await page.getByRole("button", { name: "Show terminal" }).filter({ visible: true }).first().click();
+      await expect(page.locator(".xterm-rows").first()).toContainText("Reinstall Codex", { timeout: 60_000 });
       await context.close();
     }
   } finally {
