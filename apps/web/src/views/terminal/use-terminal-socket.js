@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { tr } from "../../i18n.js";
@@ -59,7 +59,10 @@ export function useTerminalSocket({
   setScrollAway,
   setHeld,
   handlersRef,
+  hidden = false,
 }) {
+  const hiddenRef = useRef(hidden);
+  hiddenRef.current = hidden;
   useEffect(() => {
     const node = terminalNode.current;
     if (!node) return undefined;
@@ -342,7 +345,7 @@ export function useTerminalSocket({
       if (isDisposed || socketRef.current?.readyState === WebSocket.OPEN || socketRef.current?.readyState === WebSocket.CONNECTING || isNativeConnecting) return;
       isNativeConnecting = true;
       clearTimeout(reconnectTimer);
-      const terminalSize = new URLSearchParams({ cols: String(terminal.cols), rows: String(terminal.rows) });
+      const terminalSize = new URLSearchParams({ cols: String(terminal.cols), rows: String(terminal.rows), ...(hiddenRef.current ? { hidden: "1" } : {}) });
       let socketUrl;
       try { socketUrl = await nativeSocketUrl(`/ws/terminal/${session.id}`, String(terminalSize)); }
       catch { isNativeConnecting = false; scheduleReconnect(3000); return; }
@@ -366,6 +369,7 @@ export function useTerminalSocket({
         setConnected(true);
         resize();
         ws.send(JSON.stringify({ type: "resize", cols: terminal.cols, rows: terminal.rows }));
+        ws.send(JSON.stringify({ type: "view", hidden: hiddenRef.current }));
         const now = Date.now();
         for (const item of outbox.items) { item.sentAt = now; ws.send(item.raw); }
         if (!captureMode && !coarsePointer && document.activeElement !== keyboardRef.current) terminal.focus();
@@ -445,4 +449,9 @@ export function useTerminalSocket({
   // Activating the software keyboard must not remount xterm: its helper textarea
   // otherwise takes focus back from the mobile input while the user is typing.
   }, [session.id, session.assistant]);
+
+  // Conversation mode covers the terminal: the server keeps its output until it is shown.
+  useEffect(() => {
+    if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "view", hidden }));
+  }, [hidden]);
 }

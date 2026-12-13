@@ -291,6 +291,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     session, terminalNode, terminalRef, socketRef, keyboardRef, touchRef, momentumRafRef,
     cancelScrollRef, snapBottomRef, ctrlRef, altRef, oskEnabled, oskEnabledRef, setOskEnabled,
     outboxRef, sendQueuedRef, fieldSentRef, todoLinkRef, setTerminalLink, setConnected, setQueued, setScrollAway, setHeld, handlersRef,
+    hidden: conversationMode,
   });
 
   const handleInsertRawFiles = (createdFiles) => {

@@ -15,8 +15,9 @@ import { sendNowPlan, stillInInput, unstickPlan } from "../submit-confirm.js";
 import { STEER_SETTLE_MS, steerKeys } from "../tmux-commands.js";
 import { TerminalScroller } from "../terminal-scroll.js";
 import { batchTmuxCommands, literalKeyCommands, submitTextCommands } from "../tmux.js";
-import { guardSocket, pumpTerminalOutput, startHeartbeat } from "../websocket-guards.js";
+import { guardSocket, startHeartbeat } from "../websocket-guards.js";
 import { ensurePtyHelper } from "../pty-helper.js";
+import { TerminalAttachment } from "./terminal-attachment.js";
 
 // ws defaults to 100 MiB per message: a terminal prompt or an audio frame never comes near these.
 const TERMINAL_MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
@@ -333,18 +334,18 @@ export function createRealtimeSockets({
       onState: (state) => reply({ type: "scroll-state", ...state }),
     });
     let keyQueue = tmux.run(["send-keys", "-X", "-t", request.sessionId, "cancel"]).catch(() => {});
-    const terminal = terminalPtys.track(pty.spawn(tmux.binary, ["-u", ...tmux.socketArgs(), "attach-session", "-t", `=${request.sessionId}`], {
-      name: "xterm-256color",
-      cols: initialCols,
-      rows: initialRows,
-      cwd: workspaceRoot,
-      // The attach client hands update-environment variables to the session: the allowlist, never Noyau's environment.
-      env: { ...tmux.clientEnv(), TERM: "xterm-256color", COLORTERM: "truecolor" },
-    }));
-    terminal.onData(pumpTerminalOutput(websocket, terminal));
-    terminal.onExit(({ exitCode }) => {
-      if (websocket.readyState === websocket.OPEN) websocket.send(JSON.stringify({ type: "exit", exitCode }));
-      websocket.close();
+    const terminal = new TerminalAttachment({
+      websocket,
+      size: { cols: initialCols, rows: initialRows },
+      hidden: terminalUrl.searchParams.get("hidden") === "1",
+      open: ({ cols, rows }) => terminalPtys.track(pty.spawn(tmux.binary, ["-u", ...tmux.socketArgs(), "attach-session", "-t", `=${request.sessionId}`], {
+        name: "xterm-256color",
+        cols,
+        rows,
+        cwd: workspaceRoot,
+        // The attach client hands update-environment variables to the session: the allowlist, never Noyau's environment.
+        env: { ...tmux.clientEnv(), TERM: "xterm-256color", COLORTERM: "truecolor" },
+      })),
     });
 
     let socketClosed = false;
@@ -641,6 +642,7 @@ export function createRealtimeSockets({
             .then(() => (message.direction === "bottom" ? scroller.bottom() : scroller.scroll(message.direction, count)))
             .catch(() => {});
         }
+        if (message.type === "view") terminal.setHidden(message.hidden === true);
         if (message.type === "resize") {
           terminal.resize(
             clamp(message.cols, MIN_COLS, MAX_COLS, DEFAULT_COLS),
@@ -658,11 +660,7 @@ export function createRealtimeSockets({
       terminalClients.get(request.sessionId)?.delete(websocket);
       if (!terminalClients.get(request.sessionId)?.size) terminalClients.delete(request.sessionId);
       void scroller.leaveCopyMode();
-      // Kill the tmux attach client first so macOS releases the slave pty before destroying the ReadStream/kqueue.
-      try { terminal.kill("SIGHUP"); } catch { /* already gone */ }
-      if (typeof terminal.destroy === "function") terminal.destroy();
-      const attachPid = terminal.pid;
-      if (attachPid) setTimeout(() => { try { process.kill(attachPid, "SIGKILL"); } catch { /* already gone */ } }, 1000).unref();
+      terminal.close();
     });
   });
 
