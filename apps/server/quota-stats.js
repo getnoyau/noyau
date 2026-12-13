@@ -182,6 +182,8 @@ export class QuotaStatsScanner {
     if (saved?.version !== STATE_VERSION) return;
     this.files = new Map(Object.entries(saved.files || {}));
     this.lastScan = saved.lastScan || null;
+    this.antigravityError = this.lastScan?.antigravityError || null;
+    await this.readProxyRequests();
     this.seenBytes = Number(saved.seenBytes || 0);
     // state.json is authoritative: ids written after it match lines that will be re-read.
     const raw = await fs.readFile(this.seenFile).catch(() => null);

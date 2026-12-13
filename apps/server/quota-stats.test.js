@@ -340,6 +340,27 @@ test("the stats thread answers requests: pending before the first scan, figures 
   assert.equal(result.providers.claude.totals.fresh, 15);
 });
 
+test("the stats thread ends when idle and the next request answers the same from disk", async (t) => {
+  const { roots } = await fixture(t);
+  await write(path.join(roots.claudeRoot, "proj", "s1.jsonl"), [claudeLine("m1")]);
+  await fs.writeFile(roots.proxyState, JSON.stringify({ claude: { requests: [1, 2] } }));
+  const service = new QuotaStatsService({ links: new QuotaLinks(), scanner: roots, idleMs: 20 });
+  t.after(() => service.stop());
+  await service.query(range);
+  const first = service.worker;
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(service.worker, first, "nothing on disk yet: the thread stays");
+  await service.scan();
+  const before = await service.query(range);
+  while (service.worker) await new Promise((resolve) => setTimeout(resolve, 10));
+  const after = await service.query(range);
+  assert.notEqual(service.worker, first);
+  assert.deepEqual(after, before);
+  assert.ok(after.proxy.requests);
+  await service.scan();
+  assert.equal((await service.query(range)).providers.claude.totals.fresh, 15, "ids already counted stay deduplicated");
+});
+
 test("Claude: conversations of Noyau accounts are counted like those of the main profile", async (t) => {
   const { roots } = await fixture(t);
   await write(path.join(roots.claudeRoot, "proj", "s1.jsonl"), [claudeLine("m1")]);

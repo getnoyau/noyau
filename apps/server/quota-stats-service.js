@@ -7,6 +7,7 @@ import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 const SCAN_EVERY_MS = 5 * 60_000;
 const QUERY_TIMEOUT_MS = 20_000;
+const IDLE_WORKER_MS = 30_000;
 const PERIOD_MS = { "24h": 86_400_000, "7d": 7 * 86_400_000, "30d": 30 * 86_400_000, "90d": 90 * 86_400_000 };
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -129,28 +130,34 @@ export class QuotaLinks {
 }
 
 export class QuotaStatsService {
-  constructor({ links, scanner = {}, intervalMs = SCAN_EVERY_MS, onScan = null }) {
-    Object.assign(this, { links, scanner, intervalMs, onScan });
+  constructor({ links, scanner = {}, intervalMs = SCAN_EVERY_MS, idleMs = IDLE_WORKER_MS, onScan = null }) {
+    Object.assign(this, { links, scanner, intervalMs, idleMs, onScan });
     this.worker = null;
     this.pending = new Map();
     this.nextId = 1;
     this.timer = null;
     this.scanPromise = null;
+    this.idleTimer = null;
+    this.saved = false;
   }
 
   ensureWorker() {
     if (this.worker) return this.worker;
-    this.worker = new Worker(new URL("./quota-stats-worker.js", import.meta.url), { workerData: this.scanner, resourceLimits: { maxOldGenerationSizeMb: 256 } });
-    this.worker.unref();
-    this.worker.on("message", ({ id, result, error }) => {
+    const worker = new Worker(new URL("./quota-stats-worker.js", import.meta.url), { workerData: this.scanner, resourceLimits: { maxOldGenerationSizeMb: 256 } });
+    this.worker = worker;
+    worker.unref();
+    worker.on("message", ({ id, result, error }) => {
       const request = this.pending.get(id);
       if (!request) return;
       this.pending.delete(id);
       clearTimeout(request.timer);
       if (error) request.reject(new Error(error));
       else request.resolve(result);
+      this.releaseWhenIdle();
     });
     const fail = (error) => {
+      // A released worker exits after its replacement may have started.
+      if (this.worker !== worker) return;
       this.worker = null;
       for (const request of this.pending.values()) {
         clearTimeout(request.timer);
@@ -158,12 +165,27 @@ export class QuotaStatsService {
       }
       this.pending.clear();
     };
-    this.worker.on("error", fail);
-    this.worker.on("exit", fail);
+    worker.on("error", fail);
+    worker.on("exit", fail);
     return this.worker;
   }
 
+  // The state holds about 200 MB and is only needed for a second every few minutes. It is on disk once a scan
+  // succeeds: the next request reloads it.
+  releaseWhenIdle() {
+    clearTimeout(this.idleTimer);
+    if (!this.worker || !this.saved || this.pending.size || this.scanPromise) return;
+    this.idleTimer = setTimeout(() => {
+      const worker = this.worker;
+      if (!worker || !this.saved || this.pending.size || this.scanPromise) return;
+      this.worker = null;
+      void worker.terminate();
+    }, this.idleMs);
+    this.idleTimer.unref?.();
+  }
+
   request(type, payload, timeoutMs = null) {
+    clearTimeout(this.idleTimer);
     return new Promise((resolve, reject) => {
       const id = this.nextId++;
       const entry = { resolve, reject, timer: null };
@@ -182,7 +204,14 @@ export class QuotaStatsService {
   scan() {
     if (this.scanPromise) return this.scanPromise;
     this.onScan?.();
-    this.scanPromise = this.request("scan").finally(() => { this.scanPromise = null; });
+    this.saved = false;
+    this.scanPromise = this.request("scan").then((result) => {
+      this.saved = Boolean(this.scanner.stateDir);
+      return result;
+    }).finally(() => {
+      this.scanPromise = null;
+      this.releaseWhenIdle();
+    });
     return this.scanPromise;
   }
 
@@ -215,6 +244,7 @@ export class QuotaStatsService {
 
   async stop() {
     clearInterval(this.timer);
+    clearTimeout(this.idleTimer);
     await this.worker?.terminate();
   }
 }
