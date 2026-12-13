@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
+import http from "node:http";
+import express from "express";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -7,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
 import { ProfileService } from "./profile-service.js";
-import { OidcAuthService } from "./oidc-auth.js";
+import { OidcAuthService, oidcPublicRoutes } from "./oidc-auth.js";
 
 function signJwt({ header, payload, privateKey, alg = "RS256" }) {
   const h = Buffer.from(JSON.stringify({ ...header, alg })).toString("base64url");
@@ -178,4 +180,53 @@ test("OIDC SSO: rejects bad nonce, bad signature, and unallowed domain on auto-p
 
   await service.removeProfileLinks(ok.profileId);
   assert.equal(Object.keys(service.linksStore.all()).length, 0);
+});
+
+test("OIDC SSO: an address the provider does not confirm never opens or creates an account", async (t) => {
+  const { dir, profiles } = await setupEnv(t);
+  const member = await profiles.create({ name: "Clara", email: "clara@example.com", role: "user" });
+  await profiles.create({ name: "Lead", email: "lead@example.com", role: "admin" });
+  const idp = makeMockIdp();
+  const service = new OidcAuthService({ dir: path.join(dir, "oidc"), profiles, fetchImpl: idp.fetchImpl });
+  await service.load();
+  await service.saveConfig({ enabled: true, providerName: "Example", issuer: idp.issuer, clientId: "noyau", provisioning: "existing", allowedDomains: ["example.com"] });
+  const attempt = async (claims) => {
+    const { authorizeUrl, state } = await service.beginLogin({ origin: "https://noyau.local" });
+    idp.setClaims({ iss: idp.issuer, aud: "noyau", nonce: new URL(authorizeUrl).searchParams.get("nonce"), exp: Math.floor(Date.now() / 1000) + 300, ...claims });
+    return service.completeLogin({ code: "c", state });
+  };
+  for (const email_verified of [false, "false"]) await assert.rejects(attempt({ sub: "s1", email: "clara@example.com", email_verified }), { code: "no-account" });
+  await assert.rejects(attempt({ sub: "s2", email: "lead@example.com" }), { code: "email-unverified" });
+  assert.equal((await attempt({ sub: "s3", email: "clara@example.com" })).profileId, member.id, "a provider silent on the subject still matches a member");
+  await service.saveConfig({ provisioning: "auto" });
+  await assert.rejects(attempt({ sub: "s4", email: "new@example.com", email_verified: false }), { code: "domain-denied" });
+});
+
+test("OIDC SSO: the callback only answers the browser that started the sign-in", async (t) => {
+  const { dir, profiles } = await setupEnv(t);
+  await profiles.create({ name: "Clara", email: "clara@example.com", role: "user" });
+  const idp = makeMockIdp();
+  const service = new OidcAuthService({ dir: path.join(dir, "oidc"), profiles, fetchImpl: idp.fetchImpl });
+  await service.load();
+  await service.saveConfig({ enabled: true, providerName: "Example", issuer: idp.issuer, clientId: "noyau" });
+  const app = express();
+  app.use("/api/auth/oidc", oidcPublicRoutes({ service, secret: "test-secret", throttle: null, originOf: () => "https://noyau.local" }));
+  const server = http.createServer(app).listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const get = (url, cookie) => fetch(`http://127.0.0.1:${server.address().port}/api/auth/oidc${url}`, { redirect: "manual", headers: cookie ? { cookie } : {} });
+  const start = async () => {
+    const answer = await get("/start");
+    const url = new URL(answer.headers.get("location"));
+    idp.setClaims({ iss: idp.issuer, aud: "noyau", sub: "s", email: "clara@example.com", email_verified: true, nonce: url.searchParams.get("nonce"), exp: Math.floor(Date.now() / 1000) + 300 });
+    return { state: url.searchParams.get("state"), cookie: answer.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ") };
+  };
+  const session = (answer) => answer.headers.getSetCookie().some((line) => line.startsWith("noyau_session="));
+  const first = await start();
+  const elsewhere = await get(`/callback?code=c&state=${first.state}`);
+  assert.equal(session(elsewhere), false);
+  assert.match(elsewhere.headers.get("location"), /oidc_error/);
+  const own = await start();
+  const back = await get(`/callback?code=c&state=${own.state}`, own.cookie);
+  assert.equal(session(back), true, back.headers.get("location"));
 });
