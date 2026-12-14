@@ -31,7 +31,7 @@ User guide: `apps/site/docs/en/chrome-extension.md`. Privacy: `apps/site/docs/en
 
 ## Permissions
 
-`sidePanel`, `storage`, `activeTab`, `scripting`, `contextMenus`, `debugger`, `alarms` (wakes the hand-over inbox poll); host access to `localhost`/`127.0.0.1`, and to the user's server, requested at pairing (`optional_host_permissions`). No content scripts, no `tabs`, no `externally_connectable`.
+`sidePanel`, `storage`, `activeTab`, `scripting`, `contextMenus`, `debugger`, `alarms` (wakes the hand-over inbox poll); host access to `localhost`/`127.0.0.1`, and to the user's server, requested at pairing (`optional_host_permissions`). `<all_urls>` sits beside the `http`/`https` patterns because `tabs.captureVisibleTab` accepts nothing narrower; Chrome's install warning stays the same. No content scripts, no `tabs`, no `externally_connectable`.
 
 ## Lending a tab
 
@@ -48,7 +48,9 @@ No new permission: the badge uses `action`, the bar and actions `scripting`, sit
 The Noyau browser pane (on the phone or another computer) shows a lent tab live, and the user drives it once they hold it (an agent's `ask`, or **Take over**).
 
 - The server asks for frames only while a pane watches (`watch` signal in the action queue). The panel then attaches `chrome.debugger` to that one tab: Chrome shows its "started debugging this browser" bar until nobody watches. Cancelling that bar stops the sharing (the pane says so).
-- Frames: `Page.startScreencast` scaled to the widest watching screen, one upload at a time (`POST /lend/:id/frame`), plus one still frame for a page that does not repaint.
+- Frames: `Page.startScreencast` scaled to the widest watching screen, one upload at a time (`POST /lend/:id/frame`), plus one still frame for a page that does not repaint. The debugger's focus emulation keeps a background tab painting, so the tab is not moved.
+- When Chrome refuses the debugger on a page (one holding another extension's frame, such as a password manager's), frames come from `tabs.captureVisibleTab`, about one a second. It only sees a window's front tab, so a tab behind another one moves once to its own window, without focus, and returns to its place when the lending ends. No picture at all is reported as `hidden`: the pane says so and offers **Show in Chrome**.
+- **Take over** never changes the tab in front of the user; only **Show in Chrome** does.
 - Input: only from the user's own Noyau session (never the agent's), only while the user holds the tab; clicks, text, keys and wheel as trusted events (`Input.dispatchMouseEvent`, `insertText`, `dispatchKeyEvent`). What the user types is never logged.
 - Hand-over: while paired, the background long-polls `/api/extension/handovers/next`. A request opens the page in a new tab of this Chrome; the user watches and drives it from Noyau, then hands back (the tab stays open). Agents cannot read or act in that tab.
 - Agent tab: `noyau-browser open <url> --chrome` (social playbooks) has the background open the page in this Chrome and drive it like a lent tab: the panel asks the user to allow the site first; passwords are typed from the vault by Noyau (`fill`), never sent by the agent; the user takes the tab over and hands it back from Noyau at any time.

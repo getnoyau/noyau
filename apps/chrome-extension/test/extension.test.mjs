@@ -9,7 +9,7 @@ import { PAGE_LIMIT, capBytes, cleanUrl, pageForAgent } from "../src/capture.js"
 import { browserLabel, originPattern, parseConnection, serverOrigin } from "../src/connection.js";
 import { Handover } from "../src/handover.js";
 import { Lending, siteOf, sitePattern } from "../src/lend.js";
-import { keyEvents } from "../src/remote.js";
+import { RemoteDriver, inOrder, keyEvents } from "../src/remote.js";
 import { autoAllowable, syncRememberedSites } from "../src/sites.js";
 import { isNewer, reloadIfOutdated } from "../src/update.js";
 import { agentState, defaultAgentName, installedEngines, oneClickOptions, sortAgents, visibleMessages, waitingItems } from "../src/model.js";
@@ -146,7 +146,8 @@ test("manifest: narrow permissions, no remote code, every referenced file exists
   assert.equal(manifest.manifest_version, 3);
   assert.deepEqual(manifest.permissions.sort(), ["activeTab", "alarms", "contextMenus", "debugger", "scripting", "sidePanel", "storage"]);
   // Every site through the manifest, so the user can allow one from Noyau when away; the agent acts only on allowed ones.
-  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*", "http://localhost/*", "https://*/*", "http://*/*"]);
+  // <all_urls> adds no site and no install warning: Chrome's captureVisibleTab accepts nothing narrower.
+  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*", "http://localhost/*", "https://*/*", "http://*/*", "<all_urls>"]);
   assert.equal(manifest.optional_host_permissions, undefined);
   assert.equal(manifest.content_scripts, undefined);
   assert.equal(manifest.externally_connectable, undefined);
@@ -389,6 +390,113 @@ test("phone control: stopping the lending lets go of the tab", async () => {
   await until(() => lending.remoteStatus === "on");
   await lending.end("stopped");
   assert.ok(chromeApi.calls.some(([name]) => name === "detach"));
+});
+
+// Two windows' worth of chrome.tabs/windows: tab 7 sits behind another tab of window 1, at index 2.
+function fakeWindows({ capture = async () => "data:image/jpeg;base64,c2hvdA==", refuseBounds = false } = {}) {
+  const chromeApi = fakeChrome();
+  const tab = { id: 7, windowId: 1, index: 2, active: false, width: 1280, height: 720 };
+  const session = {};
+  const moves = [];
+  const focused = [];
+  Object.assign(chromeApi.tabs, {
+    get: async () => ({ ...tab }),
+    update: async (id, change) => { Object.assign(tab, change); return { ...tab }; },
+    move: async (id, { windowId, index }) => { moves.push([windowId, index]); Object.assign(tab, { windowId, index, active: false }); },
+    captureVisibleTab: capture,
+  });
+  chromeApi.windows = {
+    get: async (id) => ({ id, focused: id === 1, state: "normal", left: 900, top: 10, width: 1200, height: 800 }),
+    create: async (options) => {
+      chromeApi.calls.push(["window", options]);
+      if (refuseBounds && options.width) throw new Error("Invalid value for bounds. Bounds must be at least 50% within visible screen space.");
+      Object.assign(tab, { windowId: 2, index: 0, active: true });
+      return { id: 2 };
+    },
+    update: async (id, change) => { if (change.focused) focused.push(id); },
+  };
+  chromeApi.storage = { session: { get: async (key) => ({ [key]: session[key] }), set: async (values) => Object.assign(session, values) } };
+  return { chromeApi, tab, moves, focused };
+}
+
+function watchedDriver(chromeApi, options = {}) {
+  const statuses = [];
+  const frames = [];
+  const driver = new RemoteDriver({ chromeApi, tabId: 7, onStatus: (status) => statuses.push(status), onFrame: (frame) => { frames.push(frame); }, ...options });
+  return { driver, statuses, frames };
+}
+
+const refuseDebugger = (chromeApi) => { chromeApi.debugger.attach = async () => { throw new Error("Cannot access a chrome-extension:// URL of different extension"); }; };
+
+test("no debugger, tab behind another one: its own window without focus gives a live picture, then it returns to its place", async () => {
+  const { chromeApi, tab, moves, focused } = fakeWindows({ refuseBounds: true });
+  refuseDebugger(chromeApi);
+  const { driver, statuses, frames } = watchedDriver(chromeApi);
+  await driver.watch(1280);
+  const opened = chromeApi.calls.filter(([name]) => name === "window").map(([, options]) => options);
+  assert.equal(opened.length, 2, "a place Chrome refuses (window partly off screen) is left to Chrome");
+  assert.ok(opened.every((options) => options.focused === false && options.tabId === 7));
+  assert.deepEqual(statuses, ["starting", "on"]);
+  assert.equal(frames.length, 1);
+  assert.deepEqual(focused, [1], "the user's own window keeps the focus");
+  await driver.stop();
+  await driver.restorePlace();
+  assert.deepEqual(moves, [[1, 2]]);
+  assert.equal(tab.windowId, 1);
+});
+
+test("no debugger and nothing drawn: Noyau is told there is no picture, and Show in Chrome brings the tab forward", async () => {
+  let drawn = "";
+  const { chromeApi, moves, focused } = fakeWindows({ capture: async () => { if (!drawn) throw new Error("image readback failed"); return drawn; } });
+  refuseDebugger(chromeApi);
+  const { driver, statuses, frames } = watchedDriver(chromeApi);
+  await driver.watch(1280);
+  assert.deepEqual([statuses.at(-1), frames.length], ["hidden", 0], "never \"on\" without a picture");
+  drawn = "data:image/jpeg;base64,c2hvdA==";
+  await driver.show();
+  await until(() => statuses.at(-1) === "on" && frames.length === 1);
+  assert.equal(focused.at(-1), 2);
+  await driver.stop();
+  await driver.restorePlace();
+  assert.deepEqual(moves, [], "the user asked to see it there: it stays");
+});
+
+test("a debugger left attached but refusing every command is dropped for captures, not left on a frozen picture", async () => {
+  const { chromeApi, tab } = fakeWindows();
+  tab.active = true;
+  const { driver, statuses, frames } = watchedDriver(chromeApi, { pulseMs: 5 });
+  await driver.watch(1280);
+  const answer = chromeApi.debugger.sendCommand;
+  chromeApi.debugger.sendCommand = async () => { throw new Error("Cannot access a chrome-extension:// URL of different extension"); };
+  const before = frames.length;
+  await until(() => driver.fallback && frames.length > before);
+  assert.equal(driver.attached, false);
+  assert.equal(statuses.at(-1), "on");
+  // The next page has no such frame: back to the full stream.
+  chromeApi.debugger.sendCommand = answer;
+  await driver.pageLoaded();
+  assert.deepEqual([driver.fallback, driver.attached], [false, true]);
+  await driver.stop();
+});
+
+test("a take-over from Noyau leaves the user's current tab in front; only Show in Chrome brings the lent one forward", async () => {
+  const { chromeApi, tab } = fakeWindows();
+  const lending = new Lending({ client: fakeLendClient([]), chromeApi, sessionId: "s1", tabId: 7, serverOrigin: "http://127.0.0.1:4242" });
+  await lending.run({ type: "control", controller: "user" });
+  assert.deepEqual([lending.controller, tab.active], ["user", false]);
+  await lending.run({ type: "focus" });
+  assert.equal(tab.active, true);
+});
+
+test("inOrder: a slow status is never overtaken by the next one, and a failed one does not block the rest", async () => {
+  const sent = [];
+  const send = inOrder(async (status) => {
+    if (status === "lost") throw new Error("offline");
+    await new Promise((resolve) => setTimeout(resolve, status === "on" ? 20 : 0));
+    sent.push(status);
+  });
+  await Promise.all([send("on"), send("lost"), send("off")]);
+  assert.deepEqual(sent, ["on", "off"]);
 });
 
 test("keyEvents: named keys, characters and shortcuts", () => {

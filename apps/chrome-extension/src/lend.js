@@ -3,7 +3,7 @@
 // them in that one tab, on any public web site (or, with "ask first", the sites the user allowed), under a visible indicator, until the user, the agent or a closed
 // panel stops it. Nothing is read from the tab outside an agent action of a running lending.
 import { ApiError } from "./api.js";
-import { RemoteDriver } from "./remote.js";
+import { RemoteDriver, inOrder } from "./remote.js";
 import { askingFirst, autoAllowable, rememberSite, rememberedSites } from "./sites.js";
 
 const RETRY_MS = 2000;
@@ -257,6 +257,7 @@ export class Lending {
   }
 
   driver() {
+    const sendStatus = inOrder((status, page) => this.client.lendRemote(this.sessionId, status, page));
     return new RemoteDriver({
       chromeApi: this.chromeApi,
       tabId: this.tabId,
@@ -265,7 +266,7 @@ export class Lending {
         if (this.remoteStatus === status) return;
         this.remoteStatus = status;
         this.onChange();
-        if (!this.stopped) this.client.lendRemote(this.sessionId, status, this.page).catch(() => {});
+        if (!this.stopped) void sendStatus(status, this.page);
       },
     });
   }
@@ -298,7 +299,7 @@ export class Lending {
     this.onTabUpdated = (id, change) => {
       if (id !== this.tabId || change.status !== "complete" || this.stopped) return;
       void this.mark(true);
-      void this.remote.still();
+      void this.remote.pageLoaded();
     };
     this.onTabRemoved = (id) => { if (id === this.tabId) void this.end("closed"); };
     this.chromeApi.tabs.onUpdated.addListener(this.onTabUpdated);
@@ -358,10 +359,9 @@ export class Lending {
     if (action.type === "control") return this.handOver(action.controller);
     // The user allowed the waiting site from Noyau (signed in there): Chrome already grants it through the manifest.
     if (action.type === "allow") return { ok: await this.allowSite(action.site) };
-    // "See in Chrome" from the run: the tab and its window come to the front.
+    // "Show in Chrome" from Noyau: the tab and its window come to the front.
     if (action.type === "focus") {
-      const tab = await this.chromeApi.tabs.update(this.tabId, { active: true }).catch(() => null);
-      if (tab?.windowId !== undefined) await this.chromeApi.windows?.update(tab.windowId, { focused: true }).catch(() => {});
+      await this.remote.show();
       return { ok: true };
     }
     if (action.type === "input") {
@@ -491,11 +491,11 @@ export class Lending {
     await this.client.lendControl(this.sessionId, controller).catch(() => {});
   }
 
-  // The user took the tab over (or handed it back) from Noyau: on the PC, that tab comes to the front for them.
+  // The user took the tab over (or handed it back) from Noyau: they drive it there, so their current Chrome tab,
+  // often Noyau itself, stays in front. "Show in Chrome" brings the lent one forward.
   async handOver(controller) {
     if (!["agent", "user"].includes(controller)) return { ok: false, code: "failed" };
     this.controller = controller;
-    if (controller === "user") await this.chromeApi.tabs.update(this.tabId, { active: true }).catch(() => {});
     this.onChange();
     return { ok: true };
   }
@@ -510,6 +510,7 @@ export class Lending {
     this.port?.postMessage?.({ stopped: true });
     this.port?.disconnect?.();
     await this.remote.stop();
+    if (reason !== "closed") await this.remote.restorePlace();
     if (reason !== "ended") await this.client.lendStop(this.sessionId).catch(() => {});
     await this.mark(false);
     await this.remember(false);

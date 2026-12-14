@@ -3,7 +3,7 @@
 // from Noyau on their phone. Run by the background: no host permission, nothing read from the page, no agent action;
 // only the user's screencast and input through chrome.debugger. The tab stays open in Chrome once handed back.
 import { ApiError } from "./api.js";
-import { RemoteDriver } from "./remote.js";
+import { RemoteDriver, inOrder } from "./remote.js";
 
 const RETRY_MS = 2000;
 const BADGE_COLOR = "#b8ff5e";
@@ -24,11 +24,16 @@ export class Handover {
   }
 
   async run() {
+    const sendStatus = inOrder((status) => this.client.handoverRemote(this.sessionId, status));
     this.remote = new RemoteDriver({
       chromeApi: this.chromeApi,
       tabId: this.tabId,
       onFrame: (frame) => this.client.handoverFrame(this.sessionId, frame),
-      onStatus: (status) => { if (!this.stopped) this.client.handoverRemote(this.sessionId, status).catch(() => {}); },
+      onStatus: (status) => {
+        if (this.stopped || (status === this.remoteStatus && status !== "off")) return;
+        this.remoteStatus = status;
+        void sendStatus(status);
+      },
     });
     this.onTabRemoved = (id) => { if (id === this.tabId) void this.end("closed"); };
     this.chromeApi.tabs.onRemoved?.addListener(this.onTabRemoved);
@@ -66,6 +71,7 @@ export class Handover {
     }
     if (action.type === "input") return this.remote.input(action.input || {});
     if (action.type === "control") return { ok: true };
+    if (action.type === "focus") { await this.remote.show(); return { ok: true }; }
     // Anything an agent would send (read, click by selector, navigate) has no place in the user's own tab.
     return { ok: false, code: "blocked" };
   }
@@ -93,6 +99,7 @@ export class Handover {
     this.endReason = reason;
     this.chromeApi.tabs.onRemoved?.removeListener(this.onTabRemoved);
     await this.remote?.stop();
+    if (reason !== "closed") await this.remote?.restorePlace();
     if (reason !== "ended") await this.client.handoverStop(this.sessionId).catch(() => {});
     await this.mark(false);
     await this.remember(false);

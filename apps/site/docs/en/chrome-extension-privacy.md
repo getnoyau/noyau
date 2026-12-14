@@ -53,6 +53,7 @@ On your server, an attached page is saved as a text file in your private upload 
 | Context menus | Adds **Attach this page to Noyau** to the right-click menu. |
 | Access to your server's address | Asked when you connect, for that one server. Access to `localhost` and `127.0.0.1` is included for a Noyau running on the same computer. |
 | Access to a site you lend a tab on | Asked when you lend the tab or allow another site, removed when the lending ends. |
+| All sites (`<all_urls>`) | Lets Chrome take pictures of a tab you lent while you watch it from Noyau, on pages where the live view is refused. Only that tab, only while you watch, sent only to your server. |
 
 ## Self-signed certificates
 

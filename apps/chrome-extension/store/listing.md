@@ -49,6 +49,7 @@ Lets the user follow and drive the AI agents running on their own Noyau server f
 - contextMenus: adds "Attach this page to Noyau" to the right-click menu.
 - Host permissions (localhost, 127.0.0.1, and the user's server requested at connection): to call the user's own Noyau server. No other site is contacted.
 - Optional host permissions for a lent tab's site: requested when the user lends a tab or allows another site for the agent, removed when the lending ends.
+- `<all_urls>`: `tabs.captureVisibleTab` requires it. Used only while the user watches a tab they lent from their own Noyau, on a page where Chrome refuses the debugger; the picture goes to the user's own server.
 
 ## Remote code
 
