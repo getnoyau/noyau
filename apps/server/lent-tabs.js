@@ -38,7 +38,7 @@ const MAX_FRAME_SIDE_PX = 8192;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const UPLOAD_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
 // What the extension says about driving the tab from Noyau (chrome.debugger): the pane explains each one.
-const REMOTE_STATES = new Set(["off", "starting", "on", "needs-permission", "canceled", "unavailable"]);
+const REMOTE_STATES = new Set(["off", "starting", "on", "hidden", "needs-permission", "canceled", "unavailable"]);
 
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, code });
 
@@ -273,6 +273,8 @@ export class LentTab {
     const height = Math.round(Number(heightPx));
     if (!image || image.length > MAX_FRAME_CHARS || !/^[A-Za-z0-9+/]+=*$/.test(image)) throw fail("Not a frame.");
     if (!(width > 0 && width <= MAX_FRAME_SIDE_PX && height > 0 && height <= MAX_FRAME_SIDE_PX)) throw fail("Not a frame.");
+    // A frame sent before Chrome stopped drawing the tab, arriving after it said so: an old picture, not a live one.
+    if (this.remote === "hidden") return { watching: this.subscribers.size > 0 };
     const sizeChanged = width !== this.lastFrame?.widthPx || height !== this.lastFrame?.heightPx;
     this.lastFrame = { data: image, widthPx: width, heightPx: height, atMs: this.now() };
     if (sizeChanged) this.changed();

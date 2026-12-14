@@ -426,6 +426,9 @@ test("routes: hand-over opens the page in the user's own Chrome; only the user w
   ]);
   assert.doesNotMatch(JSON.stringify(lentTabs.handoverOf("s1").state()), /s3cret/);
 
+  assert.equal((await call("POST", "/api/sessions/s1/browser/handover/focus", { agent: "s1" })).status, 403, "only the user brings it to the front");
+  assert.equal((await call("POST", "/api/sessions/s1/browser/handover/focus", { cookie: true })).body.focused, true);
+  assert.equal((await call("GET", "/api/extension/handover/s1/next", { token: alex })).body.action.type, "focus");
   const done = await call("POST", "/api/sessions/s1/browser/handover/control", { cookie: true, body: { controller: "agent", note: "Signed in" } });
   assert.equal(done.body.ended, true);
   assert.equal(lentTabs.handoverOf("s1"), null);
@@ -504,6 +507,21 @@ test("a lent tab saves a key the page shows straight to the vault: the agent get
   const next = await tab.next(50);
   tab.complete(next.id, { ok: true, result: { value: "" } });
   await assert.rejects(empty, /shows no value/);
+});
+
+test("a tab Chrome does not draw shows no old picture, even one that was still on its way", () => {
+  const tab = new LentTab({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://shop.example/", now: Date.now });
+  const events = [];
+  tab.subscribe((event, payload) => events.push([event, payload.remote]));
+  tab.setRemote("on");
+  tab.pushFrame({ data: "ZnJhbWU=", widthPx: 1200, heightPx: 800 });
+  tab.setRemote("hidden");
+  tab.pushFrame({ data: "ZnJhbWU=", widthPx: 1200, heightPx: 800 });
+  assert.equal(tab.lastFrame, null);
+  assert.deepEqual(events.at(-1), ["state", "hidden"]);
+  tab.setRemote("on");
+  tab.pushFrame({ data: "ZnJhbWU=", widthPx: 1200, heightPx: 800 });
+  assert.equal(events.at(-1)[0], "frame");
 });
 
 test("routes: the founder brings the agent's Chrome tab to the front; the agent cannot", async (t) => {

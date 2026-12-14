@@ -150,6 +150,11 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     return { ...open.state(), ended: true };
   }));
 
+  router.post("/api/sessions/:id/browser/handover/focus", handoverHandle(({ tab }) => {
+    openHandover(tab).signal({ type: "focus" });
+    return { focused: true };
+  }));
+
   router.delete("/api/sessions/:id/browser/handover", handoverHandle(({ sessionId }) => ({ closed: lentTabs.endHandover(sessionId, "user") })));
 
   router.get("/api/sessions/:id/browser/handover/stream", handoverHandle(({ request, response, tab }) => {
@@ -185,7 +190,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
     return session.state();
   }));
 
-  // "See in Chrome": the extension brings the lent tab to the front of the user's Chrome.
+  // "Show in Chrome": the extension brings the lent tab to the front of the user's Chrome.
   router.post("/api/sessions/:id/browser/focus", handle(({ actor, sessionId }) => {
     userOnly(actor, "Only the user brings the tab to the front.");
     const lent = lentOf(sessionId);
