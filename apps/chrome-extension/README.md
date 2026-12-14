@@ -31,17 +31,17 @@ User guide: `apps/site/docs/en/chrome-extension.md`. Privacy: `apps/site/docs/en
 
 ## Permissions
 
-`sidePanel`, `storage`, `activeTab`, `scripting`, `contextMenus`, `debugger`, `alarms` (wakes the hand-over inbox poll); host access to `localhost`/`127.0.0.1`, and to the user's server, requested at pairing (`optional_host_permissions`). `<all_urls>` sits beside the `http`/`https` patterns because `tabs.captureVisibleTab` accepts nothing narrower; Chrome's install warning stays the same. No content scripts, no `tabs`, no `externally_connectable`.
+`sidePanel`, `storage`, `activeTab`, `scripting`, `contextMenus`, `debugger`, `alarms` (wakes the hand-over inbox poll); host access to every `http`/`https` site (plus `localhost`/`127.0.0.1`), granted at install since 0.3.0 so that a site can be allowed from Noyau while the user is away from Chrome. It is used only to reach the user's server, to act in a lent tab or an agent tab while it lasts, and for `tabs.captureVisibleTab`. `<all_urls>` sits beside the `http`/`https` patterns because `captureVisibleTab` accepts nothing narrower; Chrome's install warning stays the same. Site approvals are Noyau's own (**Allow** in the panel, Settings > Chrome for agents), not Chrome prompts: `permissions.request` succeeds silently and `permissions.remove` cannot take back a site the manifest grants. No content scripts, no `tabs`, no `externally_connectable`.
 
 ## Lending a tab
 
-1. **Lend this tab** in a conversation: Chrome asks for that one site; the agent gets a message saying the tab is lent.
+1. **Lend this tab** in a conversation: the agent gets a message saying the tab is lent.
 2. The agent uses the usual `noyau-browser` commands (`open`, `go`, `read`, `click`, `type`, `press`, `scroll`, `back`, `close`); `screenshot`, `record` and annotations stay mission-browser only.
-3. Each action is pulled by the panel and run in the tab. Another site waits for **Allow** in the panel (a new site permission). Typing into password, payment or one-time-code fields is refused; `read` never returns field values.
+3. Each action is pulled by the panel and run in the tab. With **Ask before an agent opens a new site** on, another site waits for **Allow** in the panel. Typing into password, payment or one-time-code fields is refused; `read` never returns field values.
 4. A real click or key in the page by the user pauses the agent ("taken over") until **Hand back**.
-5. Ends on **Stop lending** (panel), **Stop** (on-page bar), `close` (agent), a closed tab, a closed panel, or a disconnected browser. Site access granted for the lending is removed.
+5. Ends on **Stop lending** (panel), **Stop** (on-page bar), `close` (agent), a closed tab, a closed panel, or a disconnected browser.
 
-No new permission: the badge uses `action`, the bar and actions `scripting`, sites `optional_host_permissions`.
+No new permission: the badge uses `action`, the bar and actions `scripting`, sites the host access granted at install.
 
 ## Watching and driving a lent tab from Noyau
 
