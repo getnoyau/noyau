@@ -62,7 +62,6 @@ export default {
       phoneLink: "App mobile",
       note: "La demo gira nel browser: nessuna registrazione, niente da installare.",
       proof: ["Multiutente e SSO OIDC", "GitLab · GitHub · Jira", "I tuoi abbonamenti", "Zero telemetria"],
-      video: "Demo di Noyau: motori IA, memoria condivisa, note Obsidian, Kanban sincronizzato e mappa tra agenti.",
       play: "Riproduci il video",
       pause: "Metti in pausa il video",
       fullscreen: "Guarda a schermo intero",

@@ -62,7 +62,6 @@ export default {
       phoneLink: "モバイルアプリ",
       note: "デモはブラウザ内で動きます。登録もインストールも不要です。",
       proof: ["マルチユーザーと OIDC SSO", "GitLab · GitHub · Jira", "手持ちのサブスクリプション", "テレメトリゼロ"],
-      video: "Noyau のデモ：AI エンジン、共有メモリ、Obsidian ノート、同期するカンバン、エージェント間マップ。",
       play: "動画を再生",
       pause: "動画を一時停止",
       fullscreen: "全画面で見る",

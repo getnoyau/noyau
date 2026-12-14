@@ -29,7 +29,6 @@ export default {
       phone: "Schon heute auf dem Handy: die Android-App bei Google Play, die Web-App auf dem iPhone.", phoneLink: "Mobile App",
       note: "Die Demo läuft in deinem Browser: ohne Anmeldung, ohne Installation.",
       proof: ["Mehrbenutzer & OIDC-SSO","GitLab · GitHub · Jira","Deine Abos","Keine Telemetrie"],
-      video: "Noyau-Demo: KI-Engines, gemeinsames Gedächtnis, Obsidian-Notizen, Kanban und Agenten-Karte.",
       play: "Video abspielen", pause: "Video pausieren", fullscreen: "Vollbild",
     },
     mobileSec: {"eyebrow": "iOS & Android", "title": "Weg vom Schreibtisch. Trotzdem am Steuer.", "lead": "Jeder Agent folgt dir: Freigaben landen auf dem Sperrbildschirm, ein Tippen beantwortet sie.", "points": ["Push-Benachrichtigungen mit Direktantwort", "Face ID und Passkeys", "Privater Zugang über Tailscale oder WireGuard"], "cta": "Die Mobile-App"},

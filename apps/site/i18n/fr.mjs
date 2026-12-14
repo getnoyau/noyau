@@ -29,7 +29,6 @@ export default {
       phone: "Sur téléphone dès aujourd'hui : l'application Android sur Google Play, l'application web sur iPhone.", phoneLink: "Application mobile",
       note: "La démo tourne dans votre navigateur : sans inscription, sans installation.",
       proof: ["Multi-utilisateur & SSO OIDC","GitLab · GitHub · Jira","Vos abonnements","Zéro télémétrie"],
-      video: "Démo de Noyau : moteurs IA, mémoire commune, notes Obsidian, Kanban et carte inter-agents.",
       play: "Lire la vidéo", pause: "Mettre la vidéo en pause", fullscreen: "Voir en plein écran",
     },
     mobileSec: {"eyebrow": "iOS & Android", "title": "Loin du bureau. Toujours aux commandes.", "lead": "Chaque agent vous suit : les demandes d'accord arrivent sur l'écran verrouillé, et un geste suffit pour répondre.", "points": ["Notifications avec réponse directe", "Face ID et passkeys", "Accès privé par Tailscale ou WireGuard"], "cta": "L'app mobile"},

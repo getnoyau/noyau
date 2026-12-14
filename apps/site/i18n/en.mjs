@@ -29,7 +29,6 @@ export default {
       phone: "On your phone today: the Android app on Google Play, the web app on iPhone.", phoneLink: "Mobile app",
       note: "The demo runs in your browser: no sign-up, nothing to install.",
       proof: ["Multi-user & OIDC SSO","GitLab · GitHub · Jira","Your subscriptions","Zero telemetry"],
-      video: "Noyau demo: AI engines, shared memory, Obsidian notes, synced Kanban and the inter-agent map.",
       play: "Play the video", pause: "Pause the video", fullscreen: "Watch full screen",
     },
     mobileSec: {"eyebrow": "iOS & Android", "title": "Away from your desk. Still in command.", "lead": "Every agent follows you: approvals reach your lock screen, and one tap answers them.", "points": ["Push notifications with direct reply", "Face ID and passkeys", "Private access through Tailscale or WireGuard"], "cta": "The mobile app"},

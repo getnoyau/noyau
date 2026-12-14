@@ -62,7 +62,6 @@ export default {
       phoneLink: "Mobiele app",
       note: "De demo draait in je browser: geen account, niets te installeren.",
       proof: ["Multi-user & OIDC-SSO", "GitLab · GitHub · Jira", "Je eigen abonnementen", "Nul telemetrie"],
-      video: "Demo van Noyau: AI-engines, gedeeld geheugen, Obsidian-notities, gesynchroniseerde Kanban en de kaart tussen agents.",
       play: "Video afspelen",
       pause: "Video pauzeren",
       fullscreen: "Volledig scherm bekijken",

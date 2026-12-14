@@ -18,7 +18,7 @@ const VIEW_LOAD_SETTLE_MS = 1800;
 
 // Real app screenshots (demo data) for getnoyau.com, in one command:
 //   SITE_CAPTURE=apps/site/media npx playwright test site-capture
-// Loops (clip-*.mp4) need ffmpeg with libx264: add FFMPEG=/path/to/ffmpeg. SITE_ONLY=<regex> keeps matching tests.
+// Loops (clip-*.mp4, demo-*.mp4) need ffmpeg with libx264: add FFMPEG=/path/to/ffmpeg. SITE_ONLY=<regex> keeps matching tests.
 const dir = process.env.SITE_CAPTURE;
 const ffmpeg = process.env.FFMPEG;
 test.skip(!dir, "captures only on demand");
@@ -364,6 +364,21 @@ img{position:absolute;left:680px;top:90px;width:820px;border-radius:18px;border:
   });
 }
 
+// Smooth scroll of the thread, on the page clock so the film retimes it like everything else.
+const glide = (locator, seconds = 1) => locator.evaluate((element, ms) => new Promise((resolve) => {
+  let scroller = element.parentElement;
+  while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+  // A reader's upward wheel releases the thread from following its latest message.
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -1, bubbles: true }));
+  const from = scroller.scrollTop, distance = element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16, start = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, Math.max(0, (now - start) / ms));
+    scroller.scrollTop = from + distance * (p < 0.5 ? 4 * p ** 3 : 1 - (-2 * p + 2) ** 3 / 2);
+    if (p < 1) requestAnimationFrame(step); else resolve();
+  };
+  requestAnimationFrame(step);
+}), seconds * 1000);
+
 // Loops (6 to 12 s, muted H.264 + webp poster): the scene filmed live with a cursor, no title card or callouts.
 // The app runs SLOW times slower and frames are retimed, so a busy machine still yields smooth 30 fps.
 const SLOW = 3;
@@ -385,6 +400,20 @@ const LOOPS = {
       await d.type(composer, t(lang, "Status?", "On en est où ?"));
       await composer.press("Enter");
       await d.wait(5000);
+    } },
+  // Accounts and memory page (demo-<lang>): the agent moves to the next account, then to Codex, and its memory is still there.
+  memory: { url: "/?session=demo-helix-api", width: 1280, height: 800, scale: 2, out: 1280, crf: 18, file: "demo",
+    async open(page) {
+      await glide(page.locator(".agent-chat-incident").first(), 0.1);
+      await page.waitForTimeout(THREAD_SETTLE_MS);
+    },
+    async film(d, page, lang) {
+      await d.move(page.locator(".agent-chat-incident").first(), { seconds: 0.8, dx: 0.6, dy: 0.7 }); await d.wait(900);
+      await glide(page.locator(".agent-chat-incident").nth(1), 0.9); await d.wait(1100);
+      await d.click(page.locator(".ny-tmenu-trigger"), { seconds: 0.7 }); await d.wait(250);
+      await d.click(page.getByText(t(lang, "Agent memory", "Mémoire de l’agent"), { exact: true }), { seconds: 0.6 }); await d.wait(1300);
+      await d.click(page.locator(".ny-mem-tab").nth(2), { seconds: 0.6 }); await d.wait(400);
+      await d.click(page.locator(".ny-mem-modal").getByText(t(lang, "Handoff from Claude to Codex", "Passation de Claude à Codex")), { seconds: 0.5 }); await d.wait(1500);
     } },
   ...Object.fromEntries(["board", "plans", "multichat"].map((key) => [key, { ...SCENES[key], width: 1440, height: 900, out: 1200, crf: 23, still: true }])),
 };
@@ -411,11 +440,11 @@ for (const lang of LANGS) {
       if (loop.touch) await page.addStyleTag({ content: "#mo .cur{visibility:hidden}" });
       const { frames, start, clipEnd } = await recordClip({ context, page, W: loop.width, H: loop.height, SCALE: loop.scale || 1, SLOW, area, run: async (begin) => { d.start = begin; await loop.film(d, page, lang); } });
       await context.close();
-      const out = path.join(dir, `clip-${key}-${lang}.mp4`);
+      const file = `${loop.file || `clip-${key}`}-${lang}`, out = path.join(dir, `${file}.mp4`);
       encodeClip({ frames, clipEnd, dir: fs.mkdtempSync(path.join(os.tmpdir(), "noyau-loop-")), out, ffmpeg, crf: loop.crf, width: loop.out });
-      await sharp(Buffer.from(frames[0].data, "base64")).resize({ width: loop.out }).webp({ quality: 78 }).toFile(path.join(dir, `clip-${key}-${lang}.webp`));
+      await sharp(Buffer.from(frames[0].data, "base64")).resize({ width: loop.out }).webp({ quality: 78 }).toFile(path.join(dir, `${file}.webp`));
       const seconds = clipEnd - start, size = fs.statSync(out).size;
-      console.log(`clip-${key}-${lang}: ${seconds.toFixed(1)} s, ${(size / 1e6).toFixed(2)} MB`);
+      console.log(`${file}: ${seconds.toFixed(1)} s, ${(size / 1e6).toFixed(2)} MB`);
       expect(seconds).toBeGreaterThanOrEqual(6);
       expect(seconds).toBeLessThanOrEqual(12.5);
       expect(size).toBeLessThan(1.5e6);
