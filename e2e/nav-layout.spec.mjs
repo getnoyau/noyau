@@ -78,3 +78,27 @@ for (const item of CASES) {
     await context.close();
   });
 }
+
+// A narrow sidebar with a customized menu shows all three footer buttons: they wrap, never widen the sidebar.
+for (const theme of ["noyau", "light"]) {
+  test(`edit footer fits a narrow sidebar ${theme}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "fr-FR", serviceWorkers: "block" });
+    const page = await context.newPage();
+    await page.addInitScript((value) => {
+      localStorage.setItem("noyau:lang", "fr"); localStorage.setItem("noyau:demo", "1");
+      localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo-theme", value);
+      localStorage.removeItem("noyau:nav-layout"); localStorage.setItem("noyau:sidebar-width", "224");
+    }, theme);
+    await page.goto("/?demo=1");
+    await page.locator(".ny-nav-customize").click();
+    await page.locator(".ny-nav-edit li .ny-nav-eye").last().click();
+    await expect(page.locator(".ny-nav-reset")).toBeVisible();
+    const fit = await page.evaluate(() => {
+      const sidebar = document.querySelector(".ny-sidebar").getBoundingClientRect();
+      return [...document.querySelectorAll(".ny-nav-edit-foot button")].every((button) => button.getBoundingClientRect().right <= sidebar.right);
+    });
+    expect(fit).toBe(true);
+    expect(await auditUi(page, { scope: ".ny-sidebar .main-nav", touchMin: 24 })).toEqual([]);
+    await context.close();
+  });
+}

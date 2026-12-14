@@ -63,8 +63,9 @@
 .ny-sidebar .ny-nav-edit button:hover { color: var(--ny-text); background: var(--ny-surface-active); }
 .ny-sidebar .ny-nav-edit .ny-nav-grip { cursor: grab; touch-action: none; }
 .ny-sidebar .ny-nav-edit li.is-dragging .ny-nav-grip { cursor: grabbing; }
-.ny-nav-edit-foot { display: flex; justify-content: flex-end; gap: var(--ny-space-1); padding: var(--ny-space-1) 0 0; }
-.ny-sidebar .ny-nav-edit-foot button { height: 26px; min-height: 0; padding: 0 var(--ny-space-2); margin: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-xs)/1 var(--ny-font-sans); cursor: pointer; }
+/* Wraps by whole buttons: a narrow sidebar must never be widened by the edit footer. */
+.ny-nav-edit-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--ny-space-1); padding: var(--ny-space-1) 0 0; min-width: 0; }
+.ny-sidebar .ny-nav-edit-foot button { white-space: nowrap; height: 26px; min-height: 0; padding: 0 var(--ny-space-2); margin: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-xs)/1 var(--ny-font-sans); cursor: pointer; }
 .ny-sidebar .ny-nav-edit-foot button:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
 .ny-sidebar .ny-nav-edit-foot .ny-nav-done { border-color: color-mix(in srgb, var(--ny-accent) 45%, var(--ny-border)); color: var(--ny-text); }
 
