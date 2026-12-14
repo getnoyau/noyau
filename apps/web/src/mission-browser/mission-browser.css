@@ -161,6 +161,8 @@
 /* A tab lent from the user's own Chrome */
 .mission-browser-lent-label { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 44px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .mission-browser-lent-note { margin: 0; padding: var(--ny-space-1) var(--ny-space-3); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; }
+div.mission-browser-lent-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ny-space-2); padding-block: var(--ny-space-2); }
+div.mission-browser-lent-note > span { flex: 1 1 200px; min-width: 0; }
 .mission-browser-lent-note.is-warning { background: var(--ny-warning-surface); color: var(--ny-state-waiting); }
 .mission-browser-status .mission-browser-icon.mission-browser-back { width: 44px; height: 44px; color: var(--ny-text); }
 .mission-browser-ask .clamped-text-body { font-size: var(--ny-text-sm); }

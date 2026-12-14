@@ -15,14 +15,14 @@ const SIGNUP_HTML = `<body style="margin:0;font:16px system-ui;background:#fafaf
 
 // A fake server: one frame rendered by Chromium, an agent that asked the user to act, a locked project vault.
 // silentStream: the live stream sends no frame (a still page, a slow relay); closeOnStream: the browser closes under the ask.
-async function mockServer(page, browserContext, { recordings = [], silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false, pairing = false, reason = REASON, chromeSilent = false, vaultSaved = null } = {}) {
+async function mockServer(page, browserContext, { recordings = [], silentStream = false, closeOnStream = false, canGoBack = false, botCheck = null, lent = null, chrome = false, pairing = false, reason = REASON, chromeSilent = false, vaultSaved = null, open = true } = {}) {
   const shot = await browserContext.newPage();
   await shot.setViewportSize({ width: 1280, height: 800 });
   await shot.setContent(SIGNUP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
-  const server = { open: true, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [], handover: false, handovers: [], handoverStreams: 0, handoverActions: [], handoverControls: [], pairing, pairingAnswers: [] };
-  const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft, vaultSaved, ...(lent ? { lent: true, remote: lent.remote, site: "https://social.example" } : {}) });
+  const server = { open, focuses: 0, frameRequests: 0, controller: "user", ask: { id: "ask-mx1-0a0b0c", reason, atMs: Date.UTC(2026, 11, 8, 9) }, vaultDraft: null, vaultUnlocked: false, actions: [], controls: [], saved: [], streamQueries: [], handover: false, handovers: [], handoverStreams: 0, handoverActions: [], handoverControls: [], pairing, pairingAnswers: [] };
+  const state = () => ({ url: "https://social.example/signup", controller: server.controller, viewport: "desktop", widthPx: 1280, heightPx: 800, recording: null, steps: [{ atMs: 2, actor: "agent", action: "ask", note: REASON }], annotationCount: 0, canGoBack, botCheck, ask: server.ask, vaultDraft: server.vaultDraft, vaultSaved, ...(lent ? { lent: true, startedAtMs: 1, remote: lent.remote, site: "https://social.example" } : {}) });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -47,6 +47,8 @@ async function mockServer(page, browserContext, { recordings = [], silentStream 
       server.ask = null;
       return json({ ...handoverState(), ended: true });
     }
+    if (pathname === `${BASE}/focus`) { server.focuses += 1; return json({ focused: true }); }
+    if (pathname === `${BASE}/frame` && silentStream && lent) { server.frameRequests += 1; return json({ error: "The page has no image yet." }, 404); }
     if (pathname === `${BASE}/frame`) { server.frameRequests += 1; return json({ data: frame, widthPx: 1280, heightPx: 800, atMs: 1 }); }
     if (pathname === `${BASE}/open`) { server.opened = true; return json(state()); }
     if (pathname === `${BASE}/stream`) {
@@ -376,6 +378,39 @@ for (const theme of ["noyau", "light"]) {
     expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
     await page.screenshot({ path: shotPath(`mission-browser-lent-canceled-${theme}.png`) });
   });
+}
+
+// The pane is already open in one window when the tab is lent from another: it has to notice on its own.
+test("lent Chrome tab: an open pane picks up a tab lent later, with its picture", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const server = await mockServer(page, context, { open: false, lent: { remote: "on" } });
+  server.ask = null;
+  await page.goto("/e2e/mission-browser.html?theme=noyau");
+  await expect(page.getByTestId("mission-browser-live")).toHaveCount(0);
+  server.open = true;
+  await expect(page.getByTestId("mission-browser-screen").locator("img")).toBeVisible({ timeout: 8000 });
+  await expect(page.getByTestId("mission-browser-lent")).toContainText("Your Chrome tab");
+});
+
+// No picture to show: the panel says so, with one way out, never an endless wait.
+for (const theme of ["noyau", "light"]) {
+  for (const [label, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 800 }]]) {
+    for (const [status, remote, text] of [["hidden", "hidden", "Chrome isn't drawing this tab"], ["silent", "starting", "No picture from your Chrome yet"]]) {
+      test(`lent Chrome tab ${label} ${theme}: ${status}, the pane says there is no picture and shows the tab in Chrome`, async ({ page, context }) => {
+        await page.setViewportSize(viewport);
+        const server = await mockServer(page, context, { lent: { remote }, silentStream: true });
+        await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}`);
+        await expect(page.getByTestId("mission-browser-lent-note")).toContainText(text, { timeout: 15_000 });
+        await expect(page.getByText(/Connecting|Waiting for/)).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Show in Chrome" })).toHaveCount(1);
+        await waitForAnimations(page);
+        expect(await auditUi(page, { scope: ".mission-browser-live" })).toEqual([]);
+        await page.screenshot({ path: shotPath(`mission-browser-lent-${status}-${label}-${theme}.png`) });
+        await page.getByTestId("mission-browser-show-in-chrome").click();
+        await expect.poll(() => server.focuses).toBe(1);
+      });
+    }
+  }
 }
 
 // Noyau for Chrome listens on the user's computer: a bot check continues in their own Chrome, watched and driven here.

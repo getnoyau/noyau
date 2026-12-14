@@ -12,7 +12,7 @@ import { HANDOVER_EVENT, suitsUserChrome, useUserChrome } from "./continue-in-ch
 import { VaultSheet } from "./vault-sheet.jsx";
 import { annotationContext, stepLabel } from "./mission-browser-context.js";
 import { RecordingsList } from "./recordings-list.jsx";
-import { useMissionBrowser } from "./use-mission-browser.js";
+import { CHROME_PATIENCE_MS, useMissionBrowser } from "./use-mission-browser.js";
 import "./mission-browser.css";
 
 const VIEWPORT_OPTIONS = [["desktop", "missionBrowser.viewportDesktop"], ["tablet", "missionBrowser.viewportTablet"], ["mobile", "missionBrowser.viewportPhone"]];
@@ -73,9 +73,26 @@ function StartScreen({ browser, api, session, onLocalPreview }) {
 }
 
 // What Chrome says about sharing a lent tab with Noyau, when it is not simply on.
-const REMOTE_NOTES = { off: "missionBrowser.lentConnecting", starting: "missionBrowser.lentConnecting", canceled: "missionBrowser.lentCanceled", unavailable: "missionBrowser.lentUnavailable", "needs-permission": "missionBrowser.lentUnavailable" };
+const REMOTE_NOTES = { hidden: "missionBrowser.lentHidden", canceled: "missionBrowser.lentCanceled", unavailable: "missionBrowser.lentUnavailable", "needs-permission": "missionBrowser.lentUnavailable" };
 
-function Toolbar({ browser, tool, setTool, isUserDriving, onDriver, isLent, canHandBack = true }) {
+// The note above a lent tab with no live picture. isStuck: none is coming by itself, so the pane stops "loading".
+function useLentNote({ browser, isLent }) {
+  const remote = browser.state?.remote;
+  const isWaiting = isLent && !REMOTE_NOTES[remote] && !browser.frame;
+  const [isLate, setIsLate] = useState(false);
+  useEffect(() => {
+    setIsLate(false);
+    if (!isWaiting) return undefined;
+    const timer = setTimeout(() => setIsLate(true), CHROME_PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, [isWaiting]);
+  if (!isLent) return { note: null, isStuck: false };
+  if (REMOTE_NOTES[remote]) return { note: REMOTE_NOTES[remote], isStuck: true };
+  if (isWaiting && isLate) return { note: "missionBrowser.lentSilent", isStuck: true };
+  return { note: remote === "on" ? null : "missionBrowser.lentConnecting", isStuck: false };
+}
+
+function Toolbar({ browser, tool, setTool, isUserDriving, onDriver, isLent, canShowInChrome = false, canHandBack = true }) {
   const [address, setAddress] = useState(browser.state?.url || "");
   const [isEditing, setIsEditing] = useState(false);
   useEffect(() => { if (!isEditing) setAddress(browser.state?.url || ""); }, [browser.state?.url, isEditing]);
@@ -100,7 +117,7 @@ function Toolbar({ browser, tool, setTool, isUserDriving, onDriver, isLent, canH
           <AppIcon name={isUserDriving ? "robot" : "edit"} size={14} />
           <span>{isUserDriving ? tr("missionBrowser.handBack") : tr("missionBrowser.takeOver")}</span>
         </button>
-        {isLent ? <span className="mission-browser-lent-label" title={tr("missionBrowser.lentDebugBar")} data-testid="mission-browser-lent"><AppIcon name="globe" size={14} /><span>{tr("missionBrowser.lentTab")}</span></span> : <>
+        {isLent ? <span className="mission-browser-lent-label" title={tr("missionBrowser.lentDebugBar")} data-testid="mission-browser-lent"><AppIcon name="globe" size={14} /><span>{tr("missionBrowser.lentTab")}</span>{canShowInChrome && <button type="button" className="mission-browser-icon" aria-label={tr("missionBrowser.showInChrome")} title={tr("missionBrowser.showInChrome")} onClick={browser.showInChrome} data-testid="mission-browser-toolbar-chrome"><AppIcon name="external" size={14} /></button>}</span> : <>
         <div className="mission-browser-tools" role="radiogroup" aria-label={tr("missionBrowser.tools")}>
           {TOOLS.map(([value, icon, label]) => (
             <button key={value} type="button" role="radio" aria-checked={tool === value} className={`mission-browser-icon${tool === value ? " is-active" : ""}`} aria-label={tr(label)} title={tr(label)} onClick={() => setTool(value)}><AppIcon name={icon} size={14} /></button>
@@ -145,7 +162,6 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
   const isUserDriving = browser.state?.controller === "user";
   // A tab lent from the user's own Chrome: watched and driven through the extension, no recording, vault or annotations.
   const isLent = Boolean(browser.state?.lent);
-  const remoteNote = isLent && browser.state?.remote !== "on" ? REMOTE_NOTES[browser.state?.remote] || REMOTE_NOTES.off : null;
   const ask = browser.state?.ask || null;
   const { isFullscreen, setIsFullscreen, isTyping, setIsTyping, setDriver: switchDriver, leave } = useDriveView({ ask, isUserDriving, setController: browser.setController });
   const draft = browser.state?.vaultDraft || null;
@@ -153,7 +169,8 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
   const lastStep = browser.steps.at(-1) || browser.state?.steps?.at(-1);
   const showVault = isVaultOpen || Boolean(draft && draft.id !== dismissedDraftId);
   // The page is still opening in the user's Chrome: nothing to tap yet, and no hand-back by mistake.
-  const isWaitingForChrome = isHandover && !browser.frame;
+  const { note: remoteNote, isStuck } = useLentNote({ browser, isLent });
+  const isWaitingForChrome = isHandover && !browser.frame && !isStuck;
   const chrome = useUserChrome({
     api: !isHandover && !isLent && ask && suitsUserChrome(ask, browser.state?.botCheck) ? api : null,
     sessionId: session.id,
@@ -185,7 +202,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
   if (browser.isLoading) return <Skeleton kind="panel" count={2} label={tr("common.loading")} />;
   const live = browser.isOpen && (
     <div className={`mission-browser-live${isFullscreen ? " mission-browser is-fullscreen" : ""}${isTyping ? " is-typing" : ""}`} data-testid="mission-browser-live">
-      <Toolbar browser={browser} tool={tool} setTool={setTool} isUserDriving={isUserDriving} onDriver={setDriver} isLent={isLent} canHandBack={!isWaitingForChrome} />
+      <Toolbar browser={browser} tool={tool} setTool={setTool} isUserDriving={isUserDriving} onDriver={setDriver} isLent={isLent} canShowInChrome={!isStuck && !isWaitingForChrome} canHandBack={!isWaitingForChrome} />
       <div className={`mission-browser-status ${isUserDriving ? "is-user" : "is-agent"}`} role="status">
         {(isFullscreen || isPhone()) && <button type="button" className="mission-browser-icon mission-browser-back" onClick={leave} aria-label={tr("missionBrowser.backToConversation")} title={tr("missionBrowser.backToConversation")} data-testid="mission-browser-leave"><AppIcon name="chevron-left" size={16} /></button>}
         <span className="mission-browser-driver-dot" aria-hidden="true" />
@@ -195,7 +212,12 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
       </div>
       {ask && <AskBanner key={ask.id} ask={ask} onDone={(note) => setDriver("agent", note)} chrome={chrome} onCancel={isWaitingForChrome ? () => { isCancellingRef.current = true; return browser.close().then(() => onChrome(false)); } : null} />}
       {browser.state?.botCheck && !chrome.available && <div className="mission-browser-botcheck"><BotCheckNotice url={browser.state.url} /></div>}
-      {remoteNote && !isWaitingForChrome && <p className="mission-browser-lent-note is-warning" role="status" data-testid="mission-browser-lent-note">{tr(remoteNote)}</p>}
+      {remoteNote && !isWaitingForChrome && (
+        <div className="mission-browser-lent-note is-warning" role="status" data-testid="mission-browser-lent-note">
+          <span>{tr(remoteNote)}</span>
+          {isStuck && <button type="button" className="ny-btn" onClick={browser.showInChrome} data-testid="mission-browser-show-in-chrome"><AppIcon name="external" size={14} /><span>{tr("missionBrowser.showInChrome")}</span></button>}
+        </div>
+      )}
       {vaultSaved && <p className={`mission-browser-lent-note${vaultSaved.pending ? " is-warning" : ""}`} role="status" data-testid="mission-browser-vault-saved">{tr(vaultSaved.pending ? "missionBrowser.passwordSavedPending" : "missionBrowser.passwordSaved", vaultSaved.name)}</p>}
       {isHandover && browser.state?.askWithdrawn && <p className="mission-browser-lent-note is-warning" role="status" data-testid="mission-browser-ask-withdrawn">{tr("missionBrowser.askWithdrawn")}</p>}
       {isUserDriving && <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} isFullscreen={isFullscreen} onFullscreen={() => setIsFullscreen(!isFullscreen)} onVault={isLent ? null : () => setIsVaultOpen(true)} />}
@@ -212,6 +234,7 @@ function MissionBrowserBody({ session, api, onInsert, onLocalPreview, path = "/b
           canInteract={isUserDriving}
           isTyping={isTyping}
           keepFocus={isTyping}
+          waitingText={isStuck ? "" : undefined}
           onAct={browser.act}
           onZoomChange={setZoom}
           onPoint={(point) => annotate({ kind: "point", ...point })}
