@@ -123,6 +123,17 @@ export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingPa
     const names = Array.isArray(request.body?.names) ? request.body.names : [];
     return vault.request(agent.scope, { service: request.body?.service, names, note: request.body?.note, agent: agent.name });
   }));
+  // An agent stores a value it already holds (a key from a local secret store, a .env): never read back, never overwrites.
+  router.post("/api/vault/secrets", vaultRoute(async (request) => {
+    const agent = caller(request);
+    const { entry = "", name = "", value = "" } = request.body || {};
+    if (typeof value !== "string" || !value.length) throw Object.assign(new Error("Missing value."), { statusCode: 400 });
+    if (value.length > 20_000) throw Object.assign(new Error("Value too long (20,000 characters maximum)."), { statusCode: 400 });
+    const { entries } = await vault.names(agent.scope);
+    const known = (entries || []).find((item) => item.id === entry || item.service.toLowerCase() === String(entry).toLowerCase());
+    const saved = await vault.deposit(agent.scope, { service: known?.service || String(entry), values: { [String(name)]: value } }, { agent: agent.name, via: "agent", keepFilled: true });
+    return { ...saved, name: String(name) };
+  }));
   router.post("/api/vault/inject", vaultRoute((request) => {
     const agent = caller(request);
     const body = request.body;

@@ -112,6 +112,25 @@ test("an agent request creates an empty entry the founder fills later", async ()
   assert.equal((await vault.reveal("p", changed.token, entry.id, "password")).value, "x1");
 });
 
+test("an agent fills a requested value, locked or not, but never replaces one", async (t) => {
+  const { dataDir, vault } = await make();
+  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  const { token } = await vault.setup("p", "mot de passe maître solide");
+  await vault.request("p", { service: "Exchange", names: ["API key", "secret"], agent: "Nimbus" });
+  const filled = await vault.deposit("p", { service: "exchange", values: { "API key": "key-1" } }, { agent: "Nimbus", via: "agent", keepFilled: true });
+  assert.equal(filled.pending, false);
+  const [entry] = await vault.entries("p", token);
+  assert.equal((await vault.reveal("p", token, entry.id, "API key")).value, "key-1");
+  await assert.rejects(vault.deposit("p", { service: "Exchange", values: { "API key": "key-2" } }, { agent: "Nimbus", keepFilled: true }), (error) => error.statusCode === 409);
+  vault.lock("p");
+  await vault.deposit("p", { service: "Exchange", values: { secret: "s-1" } }, { agent: "Nimbus", keepFilled: true });
+  // Waiting for the next unlock still counts as filled.
+  await assert.rejects(vault.deposit("p", { service: "Exchange", values: { secret: "s-2" } }, { agent: "Nimbus", keepFilled: true }), (error) => error.statusCode === 409);
+  const { token: next } = await vault.unlock("p", "mot de passe maître solide");
+  assert.equal((await vault.reveal("p", next, entry.id, "API key")).value, "key-1");
+  assert.equal((await vault.reveal("p", next, entry.id, "secret")).value, "s-1");
+});
+
 test("upsertEnv replaces or appends one line", () => {
   assert.deepEqual(upsertEnv("A=1\nexport B=2\n", "B", "x"), { content: "A=1\nB=x\n", updated: true });
   assert.deepEqual(upsertEnv("A=1", "C", "a b"), { content: "A=1\nC=\"a b\"\n", updated: false });

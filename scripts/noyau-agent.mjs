@@ -336,7 +336,17 @@ try {
       if (!entry || !name || !key) throw new Error("Usage: vault inject <service|id> <secret name> <VARIABLE_ENV> [--file .env.local]");
       if (!callerSessionId) throw new Error("Run vault inject from a Noyau agent in its project directory.");
       print(await api("/api/vault/inject", { method: "POST", headers: caller, body: JSON.stringify({ entry, name, key, file }) }));
-    } else throw new Error("Usage: vault list | vault request <service> <name...> [--note text] | vault inject <service|id> <name> <VARIABLE> [--file .env]");
+    } else if (action === "set") {
+      // The value never goes on the command line (ps, shell history): it comes from stdin or an environment variable.
+      const fromEnv = option("from-env");
+      const stdin = args.includes("--stdin");
+      const [, , entry, name] = args.filter((arg) => arg !== "--stdin");
+      if (!entry || !name || (!fromEnv && !stdin)) throw new Error("Usage: vault set <service|id> <secret name> (--stdin | --from-env VARIABLE)");
+      let value = fromEnv ? process.env[fromEnv] : "";
+      if (stdin) { const chunks = []; for await (const chunk of process.stdin) chunks.push(chunk); value = Buffer.concat(chunks).toString("utf8").replace(/\r?\n$/, ""); }
+      if (!value) throw new Error(fromEnv ? `${fromEnv} is empty or not set.` : "Nothing on stdin.");
+      print(await api("/api/vault/secrets", { method: "POST", headers: caller, body: JSON.stringify({ entry, name, value }) }));
+    } else throw new Error("Usage: vault list | vault request <service> <name...> [--note text] | vault inject <service|id> <name> <VARIABLE> [--file .env] | vault set <service|id> <name> (--stdin | --from-env VARIABLE)");
   } else if (command === "ai" || command === "ia") {
     // Shared AI jobs: Noyau picks the worker (GPU PC, local, then agy as fallback) and keeps a single task per worker.
     const action = (args[1] || "workers").toLowerCase();
@@ -472,6 +482,7 @@ try {
 - vault list                : List vault entries for your project (service and secret names, never values).
 - vault request <service> <name...> [--note text] : Ask the founder for a missing credential in your project's vault (they enter the value in Noyau).
 - vault inject <service|id> <name> <VARIABLE> [--file .env] : Write the value to a Git-ignored .env file without displaying it.
+- vault set <service|id> <name> (--stdin | --from-env VARIABLE) : Store a value you already hold (e.g. cv-secret get X | ... --stdin) without displaying it. Fills a missing value only; replacing one is the founder's.
 - ai workers                : List AI workers (GPU PC, local, and agy as fallback), their status, and capabilities.
 - ai run <capability> [--input img] [--mask img] [--prompt "..."] [--param key=value] [--out file|directory] [--priority high|normal|low] [--worker name] [--no-fallback] [--no-wait]
                             : Start an AI job (image.generate, image.edit, image.text-remove, image.inpaint, image.upscale, and more) and download the result.

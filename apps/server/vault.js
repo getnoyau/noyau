@@ -398,7 +398,7 @@ export class VaultService {
 
   // A credential made server-side (a generated sign-up password): stored at once, never kept only in memory.
   // Unlocked: written like any entry. Locked: sealed to the inbox and merged at the next unlock.
-  async deposit(profileId, input, { agent = null, via = "generated" } = {}) {
+  async deposit(profileId, input, { agent = null, via = "generated", keepFilled = false } = {}) {
     const service = cleanText(input?.service, 80);
     if (!service) throw vaultError("Missing service name.");
     const secretNames = Object.keys(input.values || {}).filter((name) => input.values[name]);
@@ -406,6 +406,16 @@ export class VaultService {
     return this.serial(profileId, async () => {
       const vault = await this.read(profileId);
       if (!vault) throw vaultError("The founder has not created the vault yet.", 404);
+      if (keepFilled) {
+        // An agent fills a missing value; replacing one stays the founder's, so a stored key is never swapped behind their back.
+        const same = (name) => name.toLowerCase() === service.toLowerCase();
+        const filled = new Set([
+          ...vault.entries.filter((entry) => same(entry.service)).flatMap((entry) => entry.filled || []),
+          ...(vault.pending || []).filter((item) => same(item.service)).flatMap((item) => item.secretNames || []),
+        ]);
+        const taken = secretNames.filter((name) => filled.has(name));
+        if (taken.length) throw vaultError(`"${service} / ${taken.join(", ")}" already has a value: only the founder can replace it, in Noyau's vault.`, 409);
+      }
       const state = this.session(profileId);
       if (state) {
         const existing = vault.entries.find((entry) => entry.service.toLowerCase() === service.toLowerCase());

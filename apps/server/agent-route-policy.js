@@ -33,7 +33,7 @@ export const AGENT_ROUTES = [
   rule("POST", "/api/agent-tools/claude-design"),
   // Vault: names and injection only, never a value.
   rule("GET", "/api/vault/names"),
-  rule("POST", "/api/vault/(?:requests|inject)"),
+  rule("POST", "/api/vault/(?:requests|inject|secrets)"),
   // scripts/noyau-playbook.mjs: its project's runs and its own steps; never the access session.
   rule("GET", "/api/agent/playbooks"),
   rule("POST", `/api/agent/playbooks/${ID}/steps/${ID}`),
