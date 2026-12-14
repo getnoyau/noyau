@@ -136,6 +136,10 @@ for (const theme of ["noyau", "light"]) {
       test(`ui audit ${state.name} ${viewport}px ${theme}`, async ({ page }) => {
         await open(page, { theme, width: viewport, init: state.init });
         expect(await auditUi(page, { scope: ".ny-sidebar" })).toEqual([]);
+        // The Ctrl K hint stays readable down to the narrowest sidebar, inside its button.
+        const kbd = sidebar(page).locator(".ny-search kbd");
+        await expect(kbd).toBeVisible();
+        expect((await box(kbd)).x + (await box(kbd)).width).toBeLessThanOrEqual((await box(sidebar(page).locator(".ny-search"))).x + (await box(sidebar(page).locator(".ny-search"))).width);
         await page.screenshot({ path: shotPath(`sidebar-${state.name}-${viewport}-${theme}.png`, dir) });
       });
     }
