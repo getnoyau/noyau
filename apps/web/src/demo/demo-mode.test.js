@@ -130,6 +130,8 @@ test("demo story: switch at quota is visible and the shared memory survives the 
   const history = await route("GET", "/api/agent-tools/agents/demo-helix-api/memory/history");
   assert.equal(history.versions[0].assistant, "codex");
   assert.equal(history.versions.at(-1).assistant, "claude");
+  assert.equal((await route("GET", "/api/sessions/demo-helix-api/engine-options")).current.label, "GPT-5.5");
+  assert.equal((await route("GET", "/api/sessions/demo-atlas-checkout/engine-options")).current.label, "Opus 5.5");
 });
 
 test("demo: the gateway answers with complete shapes (the Settings screen does not crash)", () => {

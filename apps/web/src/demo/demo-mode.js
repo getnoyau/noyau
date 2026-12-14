@@ -49,6 +49,7 @@ const DEMO_MODELS = [
   { id: "sonnet", label: "Sonnet 5.5", efforts: ["low", "medium", "high"], defaultEffort: "medium" },
   { id: "haiku", label: "Haiku 5.5", efforts: ["low", "medium"], defaultEffort: "low" },
 ];
+const DEMO_CODEX_MODELS = [{ id: "gpt-5.5", label: "GPT-5.5", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" }];
 const REPO_URL = "https://github.com/getnoyau/noyau";
 
 
@@ -314,6 +315,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/jira") return { account: null, allowPrivate: false };
       if (pathname === "/api/thread-settings") return { settings: state.threadSettings || { autoSettleDays: 7, workingSection: true } };
       // Composer model picker: a few fake models, nothing is applied.
+      if (session?.[2] === "engine-options" && state.sessions.find((item) => item.id === decodeURIComponent(session[1]))?.assistant === "codex") return { models: DEMO_CODEX_MODELS, defaults: { modelId: "gpt-5.5", effort: "high" }, current: { model: "gpt-5.5", effort: "high", label: "GPT-5.5" } };
       if (session?.[2] === "engine-options") return { models: DEMO_MODELS, defaults: { modelId: "sonnet", effort: "medium" }, current: { model: "opus", effort: "high", label: "Opus 5.5" } };
       if (session?.[2] === "conversation" && session[1] === "demo-team-1" && state.team) { const messages = sceneElapsed("tasks") != null ? teamConversation(state.sessions, sceneElapsed("tasks"), now(), "tasks") : teamConversation(state.sessions, sceneElapsed("team"), now()); return { available: true, messages, total: messages.length, contextEvents: [] }; }
       if (session?.[2] === "conversation") return { available: true, messages: state.conversations[decodeURIComponent(session[1])] || [], total: (state.conversations[decodeURIComponent(session[1])] || []).length, contextEvents: state.contextEvents[decodeURIComponent(session[1])] || [] };
