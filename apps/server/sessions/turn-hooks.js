@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import path from "node:path";
-import { agentAlertBody, agentAlertTitle, alertExcerpt, attentionAsk } from "../../../packages/shared/agent-alerts.js";
+import { agentAlertBody, agentAlertTitle, alertExcerpt, attentionAsk, attentionExcerpt } from "../../../packages/shared/agent-alerts.js";
 import { extractQuestions } from "../../../packages/shared/conversation-timeline.js";
 import { claudeNeedsAttention } from "../agent-notification.js";
 import { readConversationTail } from "../conversation-tail.js";
@@ -163,7 +163,7 @@ export class TurnHooks {
         body: agentAlertBody(ask === "approval" ? "approval" : "waiting", metadata.name),
         kind: "waiting",
         ask,
-        excerpt: alertExcerpt(event.message),
+        excerpt: attentionExcerpt(event.message, metadata.name),
         tag: `claude-${event.session_id || "attention"}-${event.notification_type || "notification"}`,
       };
     }

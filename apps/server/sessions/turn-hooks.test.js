@@ -151,8 +151,8 @@ test("alerts carry what the agent said or asks, for the toast, the push and the 
   }, { doneSettleMs: 10 });
   const report = (event) => hooks.handle({ masterAuthenticated: true, body: { source: "claude", sessionId: "agent", event: { session_id: "s1", ...event } } });
   await report({ hook_event_name: "Notification", notification_type: "permission_prompt", message: "Claude needs your permission to use Bash" });
-  assert.deepEqual(feed[0].target, { kind: "session", id: "agent", state: "waiting", ask: "approval", excerpt: "Claude needs your permission to use Bash" });
-  assert.equal(pushes[0].body, "Claude needs your permission to use Bash");
+  assert.deepEqual(feed[0].target, { kind: "session", id: "agent", state: "waiting", ask: "approval", excerpt: "Atlas needs your permission to use Bash" });
+  assert.equal(pushes[0].body, "Atlas needs your permission to use Bash");
   await report({ hook_event_name: "Stop", last_assistant_message: "## Done\n\n- Paid in **one tap**: `48 tests` passed.\n\n```js\nx()\n```" });
   assert.equal(store.get("agent").lastAlert.excerpt, "Done Paid in one tap: 48 tests passed.");
   await new Promise((resolve) => setTimeout(resolve, 60));

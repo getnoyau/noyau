@@ -27,5 +27,11 @@ export function alertExcerpt(text, max = EXCERPT_CHARS) {
   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, "")}…`;
 }
 
+// Claude's "Claude needs your permission…" names the engine, not which agent asks: put the agent's name in its place.
+export function attentionExcerpt(message, agentName) {
+  const excerpt = alertExcerpt(message); const agent = clean(agentName);
+  return agent ? excerpt.replace(/^Claude(?= )/, agent) : excerpt;
+}
+
 // What a waiting agent asks: a permission (tool use) or a question.
 export function attentionAsk(notificationType) { return notificationType === "permission_prompt" ? "approval" : "question"; }

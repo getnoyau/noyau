@@ -146,7 +146,9 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
 
   useEffect(() => {
     const onNativeNav = (event) => {
-      const { view: target, session, run, project, browser } = event.detail || {};
+      const detail = event.detail || window.__noyauNativeNavigation || {};
+      window.__noyauNativeNavigation = null;
+      const { view: target, session, run, project, browser } = detail;
       if (target === "playbooks" && run) setPlaybookFocus(playbookRunFocus(run, project, browser));
       setActiveId(session || null);
       if (target) setView(target);
@@ -205,6 +207,8 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
     };
 
     window.addEventListener("noyau:native-navigation", onNativeNav);
+    // A notification tap that started the app arrived before this listener: route it now.
+    if (window.__noyauNativeNavigation) onNativeNav({ detail: window.__noyauNativeNavigation });
     window.addEventListener("noyau:navigate-todo", onNavigateTodo);
     window.addEventListener("noyau:navigate-note", onNavigateNote);
     window.addEventListener("noyau:open-skills", onOpenSkills);
