@@ -1220,6 +1220,8 @@
 .engine-update-bar button { flex: none; min-height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: #0c120a; color: var(--green); font: inherit; font-size: 12px; cursor: pointer; }
 .engine-update-bar button:disabled { opacity: .65; cursor: default; }
 .engine-update-bar .engine-update-close { padding: 0 8px; background: transparent; color: #0c120a; font-size: 18px; }
+/* The bar floats over the top of the feed: the first message and its actions start below it. */
+.agent-workspace:has(> .engine-update-bar) .agent-chat-feed { padding-top: 64px; }
 .engine-rows { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 .engine-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .engine-row small { display: block; color: var(--muted); }
@@ -1229,6 +1231,8 @@
   .agent-chat-actions:has(.composer-pill) .agent-chat-tool:not(.composer-pill), .agent-chat-actions:has(.composer-pill) .agent-chat-attach { width: 32px; min-width: 32px; }
   .engine-update-bar { font-size: 12px; left: 8px; right: 8px; width: auto; transform: none; }
   .engine-update-bar span { flex: 1; }
+  .engine-update-bar button { min-height: 40px; }
+  .agent-workspace:has(> .engine-update-bar) .agent-chat-feed { padding-top: 72px; }
 }
 
 .memory-warning { position: relative; flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 1px solid color-mix(in srgb, var(--ny-state-waiting) 45%, transparent); border-radius: var(--ny-radius-md, 10px); background: var(--ny-warning-surface); color: var(--ny-state-waiting); cursor: pointer; transition: background var(--ny-duration, 140ms) var(--ny-ease, ease); }
