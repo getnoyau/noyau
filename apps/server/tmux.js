@@ -3,6 +3,7 @@ import { effectivePermissionMode, permissionArgs, permissionModeOf } from "../..
 import { copyClaudeTranscript } from "./claude-transcript-move.js";
 import { canonicalPath } from "./real-path.js";
 import { launchPlan, normalizeRestrictions } from "./agent-restrictions.js";
+import { recordedLevel } from "./autonomy.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -712,7 +713,7 @@ export class TmuxController {
       this.deliverWhenReady(id, generic?.typed);
       if (entry.assistant !== "shell") void this.acceptTrustPrompt(id).catch(() => {});
       const latest = this.store.get?.(id) || entry;
-      await this.store.set(id, { ...latest, ...(latest.autonomy ? { autonomy: { ...latest.autonomy, appliedLevel: entry.autonomy?.level ?? latest.autonomy.appliedLevel } } : {}), runningYolo: Boolean(entry.yolo), agentState: "available", agentStateUpdatedAt: latest.agentState === "available" && latest.agentStateUpdatedAt ? latest.agentStateUpdatedAt : new Date().toISOString(), restoredAt: new Date().toISOString(), restoreError: null });
+      await this.store.set(id, { ...latest, ...(latest.autonomy ? { autonomy: { ...latest.autonomy, appliedLevel: entry.autonomy ? recordedLevel(entry.autonomy) : latest.autonomy.appliedLevel } } : {}), runningYolo: Boolean(entry.yolo), agentState: "available", agentStateUpdatedAt: latest.agentState === "available" && latest.agentStateUpdatedAt ? latest.agentStateUpdatedAt : new Date().toISOString(), restoredAt: new Date().toISOString(), restoreError: null });
       return true;
     } catch (error) {
       if (entry) await this.store.set(id, { ...(this.store.get?.(id) || entry), restoreError: error.message, restoreFailedAt: new Date().toISOString() });
@@ -845,7 +846,7 @@ export class TmuxController {
       launchError: null,
       ...(isolation.isolated || previous?.isolated ? isolation : {}),
       ...(required ? { isolationRequired: true } : {}),
-      ...(autonomyState ? { autonomy: { ...autonomyState, appliedLevel: autonomyState.level } } : {}),
+      ...(autonomyState ? { autonomy: { ...autonomyState, appliedLevel: recordedLevel(autonomyState) } } : {}),
       ...(restrictionState ? { restrictions: restrictionState } : {}),
       ...(missionParent ? { missionParent: String(missionParent) } : {}),
       agentState: prompt || (assistant === "claude-design" && !agentSessionId) ? "working" : "available",
@@ -1135,7 +1136,8 @@ export class TmuxController {
     await this.clearHistory(id);
     void this.acceptTrustPrompt(id).catch(() => {});
     const latest = this.store.get?.(id);
-    if (latest?.autonomy && latest.autonomy.appliedLevel !== metadata.autonomy?.level) await this.store.set(id, { ...latest, autonomy: { ...latest.autonomy, appliedLevel: metadata.autonomy?.level ?? latest.autonomy.appliedLevel } });
+    const launched = recordedLevel(metadata.autonomy);
+    if (latest?.autonomy && metadata.autonomy && latest.autonomy.appliedLevel !== launched) await this.store.set(id, { ...latest, autonomy: { ...latest.autonomy, appliedLevel: launched } });
   }
 
   async clearHistory(id) {

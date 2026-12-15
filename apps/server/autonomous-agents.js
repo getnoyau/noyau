@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import path from "node:path";
-import { AUTONOMY_ASSISTANTS, AUTONOMY_LEVELS, levelTurnKey, missionActive, newAutonomy, newMission, nextCycleAfter, validBudget, validCadence, validCheckMinutes, validLevel, validWatch } from "./autonomy.js";
+import { AUTONOMY_ASSISTANTS, AUTONOMY_LEVELS, cycleLevel, launchLevel, levelTurnKey, missionActive, missionKind, newAutonomy, newMission, nextCycleAfter, validBudget, validCadence, validCheckMinutes, validLevel, validWatch } from "./autonomy.js";
+import { restoreContext } from "./fresh-start.js";
 import { allowedLevels, assertEngineAllowed, closestLevel, engineAllowed, launchPlan, normalizeRestrictions } from "./agent-restrictions.js";
 
 const HOUR_MS = 3_600_000;
@@ -126,18 +127,19 @@ export function cycleMessage({ mission, n, name, journal, board, boardCommand, m
 const slug = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 
 export class AutonomousAgents {
-  constructor({ store, tmux, sources = {}, agentBusy = async () => false, cycleBusy = async () => null, quotaBlocked = () => false, isMigrating = () => false, currentThread = async () => null, notify = async () => {}, estimator = null, freshStart = null, journal = null, ensureBoard = null, lastAnswer = async () => null, boardCommand = "scripts/noyau-board.mjs", now = () => Date.now(), policy = AUTONOMY_POLICY, log = console }) {
-    Object.assign(this, { store, tmux, sources, agentBusy, cycleBusy, quotaBlocked, isMigrating, currentThread, notify, estimator, freshStart, journal, ensureBoard, lastAnswer, boardCommand, now, policy, log });
+  constructor({ store, tmux, sources = {}, agentBusy = async () => false, cycleBusy = async () => null, quotaBlocked = () => false, isMigrating = () => false, currentThread = async () => null, notify = async () => {}, estimator = null, freshStart = null, journal = null, ensureBoard = null, lastAnswer = async () => null, storedHistory = async () => null, reviews = null, boardCommand = "scripts/noyau-board.mjs", now = () => Date.now(), policy = AUTONOMY_POLICY, log = console }) {
+    Object.assign(this, { store, tmux, sources, agentBusy, cycleBusy, quotaBlocked, isMigrating, currentThread, notify, estimator, freshStart, journal, ensureBoard, lastAnswer, storedHistory, reviews, boardCommand, now, policy, log });
     this.timer = null;
     this.running = null;
     this.delivering = new Set();
     this.restarting = new Set();
     this.cycling = new Set();
+    this.starts = new Map();
     this.cache = new Map();
   }
 
   entries() {
-    return Object.entries(this.store.all()).filter(([, entry]) => entry?.autonomy?.enabled);
+    return Object.entries(this.store.all()).filter(([, entry]) => entry?.autonomy?.enabled || entry?.autonomy?.parked);
   }
 
   start() {
@@ -187,10 +189,18 @@ export class AutonomousAgents {
 
   async tickAgent(id, live) {
     const entry = this.store.get(id);
-    if (!entry?.autonomy?.enabled) return;
+    if (!entry?.autonomy) return;
+    const { parked, handoff } = entry.autonomy;
+    if (missionKind(entry.autonomy) === "review" && !this.reviews?.isManager(id, entry)) return this.stopReviews(id);
+    if (!entry.autonomy.enabled) return parked ? this.resumeConversation(id) : undefined;
     await this.trackSources(id, entry);
     // What its created agents consume counts toward its cap: otherwise the cap is bypassed by delegating.
     if (missionActive(entry.autonomy)) for (const [childId, child] of Object.entries(this.store.all())) if (child?.missionParent === id) await this.trackSources(id, child, childId);
+    // Even paused: a review already started ends, and the agent gets its conversation back.
+    if ((parked || handoff) && live.has(id)) {
+      if (!parked) return this.deliverHandoff(id);
+      return entry.autonomy.mission.current ? this.finishCycleIfIdle(id) : this.resumeConversation(id);
+    }
     if (entry.autonomy.paused) {
       if (missionActive(entry.autonomy)) await this.refreshBudgetState(id);
       // The level can also be set while paused: it applies as soon as the agent is free.
@@ -295,22 +305,27 @@ export class AutonomousAgents {
     const mission = entry.autonomy.mission;
     const n = (mission.cycleCount || 0) + 1;
     this.cycling.add(id);
-    const boardId = mission.boardId || `mission-${slug(entry.name) || "agent"}`;
+    const isReview = missionKind(entry.autonomy) === "review";
+    const boardId = isReview ? null : mission.boardId || `mission-${slug(entry.name) || "agent"}`;
+    const parked = isReview ? await this.parkConversation(id, entry) : null;
     await this.patch(id, (autonomy) => ({
       ...this.countWake(autonomy, now),
       lastError: null,
+      ...(parked ? { parked } : {}),
       mission: { ...autonomy.mission, boardId, cycleCount: n, lastCycleAt: at, nextCycleAt: new Date(now + autonomy.mission.cadenceHours * HOUR_MS).toISOString(), requestedAt: null, held: null, current: { n, startedAt: at, usage: this.estimator.snapshot(autonomy) } },
     }));
     const delivery = (async () => {
       const journal = await this.journal(entry);
-      await this.ensureBoard?.(entry, boardId, mission.text);
+      if (!isReview) await this.ensureBoard?.(entry, boardId, mission.text);
       const latest = this.store.get(id);
-      const text = cycleMessage({ mission: latest.autonomy.mission, n, name: latest.name || "cet agent", journal, board: boardId, boardCommand: this.boardCommand, measure: gate.measure, cap: gate.cap });
+      const text = isReview ? this.reviews.message(latest, { n, journal }) : cycleMessage({ mission: latest.autonomy.mission, n, name: latest.name || "cet agent", journal, board: boardId, boardCommand: this.boardCommand, measure: gate.measure, cap: gate.cap });
       await this.freshStart(id, text);
-    })().catch((error) => {
+    })().catch(async (error) => {
       const retry = new Date(this.now() + this.policy.cycleRetryMs).toISOString();
-      return this.patch(id, (autonomy) => ({ lastError: cleanTitle(error.message), mission: { ...autonomy.mission, current: null, cycleCount: n - 1, nextCycleAt: retry } }));
-    }).finally(() => { this.cycling.delete(id); });
+      await this.patch(id, (autonomy) => ({ lastError: cleanTitle(error.message), mission: { ...autonomy.mission, current: null, cycleCount: n - 1, nextCycleAt: retry } }));
+      if (isReview) await this.resumeConversation(id).catch((reason) => this.log.warn?.(`[project-manager] ${id}: ${reason.message}`));
+    }).finally(() => { this.cycling.delete(id); this.starts.delete(id); });
+    this.starts.set(id, delivery);
     this.lastDelivery = delivery;
     return delivery;
   }
@@ -330,14 +345,49 @@ export class AutonomousAgents {
       return;
     }
     if ((this.estimator?.lastPassAt || 0) <= Date.parse(current.idleAt)) return;
-    const summary = cleanSummary(await this.lastAnswer(id, entry).catch(() => null), this.policy.summaryChars);
+    const isReview = missionKind(entry.autonomy) === "review";
+    const review = isReview ? await this.reviews.outcome(id, entry, await this.journal(entry)) : null;
+    const summary = cleanSummary(isReview ? review.answer : await this.lastAnswer(id, entry).catch(() => null), this.policy.summaryChars);
     const latest = this.store.get(id);
     const autonomy = latest?.autonomy;
     if (!autonomy?.mission?.current) return;
     const provider = latest.assistant;
     const usage = this.estimator?.cycleUsage(autonomy, current.usage, provider) || { fresh: 0, cached: 0, messages: 0 };
     const record = { n: current.n, startedAt: current.startedAt, finishedAt: new Date(now).toISOString(), provider, tokens: usage.fresh + usage.cached, freshTokens: usage.fresh, messages: usage.messages, percent: this.estimator?.usageToPercent(usage, provider) ?? null, summary };
-    await this.patchMission(id, (mission) => ({ current: null, cycles: [...(mission.cycles || []), record].slice(-this.policy.maxCyclesKept) }));
+    await this.patch(id, ({ mission }) => ({ ...(review ? { handoff: review.handoff } : {}), mission: { ...mission, current: null, cycles: [...(mission.cycles || []), record].slice(-this.policy.maxCyclesKept) } }));
+    if (isReview) await this.resumeConversation(id);
+  }
+
+  // What brings the agent back to its usual conversation, engine and model once the review is over.
+  async parkConversation(id, entry) {
+    const codexThread = entry.assistant === "codex" ? entry.threadId || await this.currentThread(id, entry).catch(() => null) : null;
+    const { assistant, model = null, threadId, agentSessionId, transcriptPath, contextEvents = [] } = entry;
+    return {
+      assistant, model, contextEvents, history: await this.storedHistory(entry), thread: codexThread || agentSessionId || null,
+      ...(codexThread || threadId ? { threadId: codexThread || threadId } : {}), ...(agentSessionId ? { agentSessionId } : {}), ...(transcriptPath ? { transcriptPath } : {}),
+    };
+  }
+
+  async resumeConversation(id) {
+    const { parked } = this.store.get(id).autonomy;
+    await restoreContext({ id, tmux: this.tmux, store: this.store, parked });
+    await this.patch(id, () => ({ lastRestartAt: new Date(this.now()).toISOString() }));
+  }
+
+  // Posts the findings in the usual conversation, then tells the founder: "do it" is read by the agent that knows the project.
+  async deliverHandoff(id) {
+    const entry = this.store.get(id);
+    const { handoff } = entry.autonomy;
+    if (entry.contextTransition || entry.restrictionRestartPending || this.isMigrating(id) || this.justStarted(entry, this.now())) return;
+    const isBusy = await this.agentBusy(id, entry);
+    if (handoff.sentAt) {
+      if (!isBusy || await this.reviews.isAnswered(entry)) await this.patch(id, () => ({ handoff: null }));
+      return;
+    }
+    if (isBusy || this.quotaBlocked(entry) || await this.cycleBusy(id, entry).catch(() => "busy")) return;
+    await this.tmux.submit(id, handoff.text);
+    await this.patch(id, () => ({ handoff: { ...handoff, sentAt: new Date(this.now()).toISOString() } }));
+    await this.reviews.report(id, entry, handoff);
   }
 
   // Founder's Go/No to a mission agent: held until the agent is free and under its cap.
@@ -412,12 +462,41 @@ export class AutonomousAgents {
     const mission = autonomy?.mission;
     return {
       enabled: Boolean(autonomy?.enabled),
-      level: validLevel(autonomy?.level),
+      level: cycleLevel(autonomy),
       mission: mission ? { text: mission.text, cadenceHours: mission.cadenceHours, budget: mission.budget, watchIncidents: Boolean(mission.watchIncidents), cycleCount: mission.cycleCount || 0 } : null,
       restrictions: entry.restrictions || null,
       allowedLevels: allowedLevels(entry.restrictions, entry.assistant),
       assistant: entry.assistant,
     };
+  }
+
+  // Makes the agent its project's manager. What it had before is shelved and comes back with stopReviews.
+  async startReviews(id, { text, cadenceHours, level }) {
+    const entry = this.store.get(id);
+    const current = entry.autonomy;
+    assertEngineAllowed(entry.restrictions, entry.assistant);
+    const isReviewing = current?.enabled && missionActive(current) && missionKind(current) === "review";
+    if (isReviewing) {
+      await this.update(id, { level, mission: { cadenceHours } });
+      return;
+    }
+    if (current?.enabled && missionActive(current)) throw new Error(`${entry.name || "This agent"} already runs a mission. Stop that mission or choose another agent.`);
+    const now = this.now();
+    const shelved = missionKind(current) === "review" ? current.shelved : { enabled: Boolean(current?.enabled), mission: current?.mission || null };
+    const base = newAutonomy({ level: current?.level }, now);
+    const mission = { ...newMission({ text, cadenceHours, watchIncidents: Boolean(shelved?.enabled) }, null, { now }), kind: "review", level: closestLevel(entry.restrictions, entry.assistant, level) };
+    const kept = current?.enabled ? { ...current, paused: false, pausedAt: null } : { appliedLevel: null, sources: current?.sources || base.sources };
+    await this.store.set(id, { ...entry, autonomy: { ...base, ...kept, mission, shelved } });
+  }
+
+  async stopReviews(id) {
+    // A review being launched would otherwise post its instructions in the conversation put back here.
+    await this.starts.get(id);
+    if (missionKind(this.store.get(id)?.autonomy) !== "review") return;
+    if (this.store.get(id).autonomy.parked) await this.resumeConversation(id).catch((error) => this.log.warn?.(`[project-manager] ${id}: ${error.message}`));
+    const entry = this.store.get(id);
+    const { mission: _review, shelved, parked: _parked, handoff: _handoff, ...rest } = entry.autonomy;
+    await this.store.set(id, { ...entry, autonomy: { ...rest, enabled: Boolean(rest.enabled && shelved?.enabled), held: null, ...(shelved?.mission ? { mission: shelved.mission } : {}) } });
   }
 
   async keepAlive(id) {
@@ -568,7 +647,8 @@ export class AutonomousAgents {
   async applyLevel(id) {
     const entry = this.store.get(id);
     const autonomy = entry?.autonomy;
-    if (!autonomy?.enabled || validLevel(autonomy.level) === autonomy.appliedLevel) return false;
+    const wanted = launchLevel(autonomy);
+    if (!wanted || autonomy.parked || wanted === autonomy.appliedLevel) return false;
     if (this.restarting.has(id) || this.delivering.has(id) || this.cycling.has(id) || this.isMigrating(id) || entry.contextTransition) return false;
     if (this.now() - (Date.parse(autonomy.lastWakeAt || "") || 0) < this.policy.wakeSettleMs) return false;
     if (await this.agentBusy(id, entry)) return false;
@@ -579,8 +659,7 @@ export class AutonomousAgents {
         ? fresh.threadId || await this.currentThread(id, fresh).catch(() => null)
         : fresh.agentSessionId || null;
       await this.tmux.restartAgent({ id, assistant: fresh.assistant, model: fresh.model, cwd: fresh.cwd, threadId, yolo: Boolean(fresh.yolo) });
-      const level = validLevel(fresh.autonomy.level);
-      await this.patch(id, () => ({ appliedLevel: level, lastError: null, lastRestartAt: new Date(this.now()).toISOString() }));
+      await this.patch(id, () => ({ appliedLevel: launchLevel(fresh.autonomy), lastError: null, lastRestartAt: new Date(this.now()).toISOString() }));
       return true;
     } catch (error) {
       await this.patch(id, () => ({ lastError: cleanTitle(error.message) }));
@@ -603,9 +682,9 @@ export class AutonomousAgents {
     return {
       enabled: true,
       paused: Boolean(autonomy.paused),
-      level: validLevel(autonomy.level),
+      level: cycleLevel(autonomy),
       appliedLevel: autonomy.appliedLevel,
-      levelPending: validLevel(autonomy.level) !== autonomy.appliedLevel,
+      levelPending: missionKind(autonomy) === "mission" && validLevel(autonomy.level) !== autonomy.appliedLevel,
       checkMinutes: validCheckMinutes(autonomy.checkMinutes),
       watch: validWatch(autonomy.watch),
       watching: { projects: scope.projectIds.length, units: scope.units.length },
@@ -637,6 +716,7 @@ export class AutonomousAgents {
     }
     return {
       text: mission.text,
+      kind: missionKind(autonomy),
       cadenceHours: mission.cadenceHours,
       nextCycleAt: mission.nextCycleAt,
       lastCycleAt: mission.lastCycleAt || null,
@@ -651,7 +731,7 @@ export class AutonomousAgents {
       boardId: mission.boardId || null,
       pendingDecisions: mission.pendingDecisions?.length || 0,
       cycles: (mission.cycles || []).slice(-5).reverse(),
-      forecast: this.estimator?.missionEstimate({ assistant: entry.assistant, levelKey: levelTurnKey(entry.assistant, autonomy.level), cadenceHours: mission.cadenceHours, cycles: mission.cycles || [], cap: mission.budget?.[entry.assistant] }) || { status: "pending" },
+      forecast: this.estimator?.missionEstimate({ assistant: entry.assistant, levelKey: levelTurnKey(entry.assistant, cycleLevel(autonomy)), cadenceHours: mission.cadenceHours, cycles: mission.cycles || [], cap: mission.budget?.[entry.assistant] }) || { status: "pending" },
     };
   }
 
@@ -659,6 +739,7 @@ export class AutonomousAgents {
   mergeMission(previous, body, now) {
     if (!previous) return newMission(body, null, { now });
     const merged = { ...previous };
+    if (body.level !== undefined) merged.level = validLevel(body.level);
     if (body.text !== undefined) merged.text = String(body.text || "").trim().slice(0, 4000);
     if (body.budget !== undefined) merged.budget = validBudget(body.budget, previous.budget);
     if (body.watchIncidents !== undefined) merged.watchIncidents = Boolean(body.watchIncidents);
@@ -692,15 +773,17 @@ export class AutonomousAgents {
       if (merged?.text && !entry.projectId) throw new Error("A mission must belong to a project: its decisions and tracking live there.");
       const level = closestLevel(entry.restrictions, entry.assistant, body.level ?? current?.level);
       const { mission: _unused, ...settings } = body;
-      const created = { ...newAutonomy({ ...settings, level }, now), ...(merged ? { mission: merged } : {}), appliedLevel: current?.appliedLevel ?? null, sources: current?.sources || { claude: [], codex: [] } };
+      const created = { ...newAutonomy({ ...settings, level }, now), ...(merged ? { mission: merged } : {}), appliedLevel: current?.appliedLevel ?? null, sources: current?.sources || { claude: [], codex: [] }, ...(current?.shelved ? { shelved: current.shelved, level: current.level } : {}), ...(current?.parked ? { parked: current.parked } : {}) };
+      if (missionKind(created) === "review") created.mission.level = level;
       await this.store.set(id, { ...entry, autonomy: created });
     } else {
       await this.patch(id, (autonomy) => {
         const change = {};
-        if (body.level !== undefined) change.level = validLevel(body.level);
+        const isReview = missionKind(autonomy) === "review";
+        if (body.level !== undefined && !isReview) change.level = validLevel(body.level);
         if (body.checkMinutes !== undefined) change.checkMinutes = validCheckMinutes(body.checkMinutes);
         if (body.watch !== undefined) change.watch = validWatch(body.watch);
-        if (body.mission) change.mission = this.mergeMission(autonomy.mission, body.mission, now);
+        if (body.mission || (isReview && body.level !== undefined)) change.mission = this.mergeMission(autonomy.mission, { ...body.mission, ...(isReview ? { level: body.level } : {}) }, now);
         if (body.paused === true && !autonomy.paused) Object.assign(change, { paused: true, pausedAt: at, held: null });
         if (body.paused === false && autonomy.paused) Object.assign(change, { paused: false, pausedAt: null, pausedMs: Number(autonomy.pausedMs || 0) + Math.max(0, now - (Date.parse(autonomy.pausedAt || "") || now)), keepAliveExhausted: false, restartsThisHour: 0 });
         return change;

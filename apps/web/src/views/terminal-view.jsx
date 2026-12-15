@@ -20,6 +20,7 @@ import { PrChips } from "../pr-chips.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { PinnedStrip } from "../conversation/pinned-strip.jsx";
 import { ThreadMenu } from "../threads/thread-menu.jsx";
+import { THREAD_TOAST_EVENT } from "../threads/thread-actions.js";
 import { EngineUpdateBar } from "../engine-controls.jsx";
 import { BrowserPreviewPanel } from "../browser-preview-panel.jsx";
 import { MissionBrowserPanel } from "../mission-browser/mission-browser-panel.jsx";
@@ -31,6 +32,7 @@ import { assistantMeta, engineOffered } from "../app/engines.js";
 import { TOUCH_MODE, confirmAction, wantsOnScreenKeyboard } from "../app/preferences.js";
 import { ProjectFilesSection } from "../app/project-files-section.jsx";
 import { AgentIcon } from "../app/project-icons.jsx";
+import { projectManagerAction } from "../app/project-manager.js";
 import { providerQuota } from "../app/quotas.js";
 import { TodoDetailOverlay } from "../app/todo-detail-overlay.jsx";
 import { ViewBoundary } from "../app/view-boundary.jsx";
@@ -605,6 +607,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     }
   }
 
+  const managerAction = projectManagerAction(session, attachedProject, api);
   const threadMenuGroups = [
     { id: "quick", label: tr("common.shortcuts"), tiles: true, items: [
       sessions.length > 1 && { id: "switch", icon: "swap", label: tr("terminal.switchAgent"), phoneOnly: true, onSelect: () => window.dispatchEvent(new Event("noyau:choose-agent")) },
@@ -621,6 +624,9 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       notShell && { id: "skills", icon: "sliders", label: tr("common.manageSkills"), onSelect: () => window.dispatchEvent(new CustomEvent("noyau:open-skills", { detail: { scopeId: `agent:${session.agentId || session.id}` } })) },
       session.managed && session.canEdit !== false && onEdit && { id: "settings", icon: "settings", label: tr("terminal.agentSettings"), onSelect: onEdit },
       session.managed && session.canEdit !== false && { id: "share", icon: "share", label: tr("terminal.shareAgentStraightApostrophe"), detail: attachedProject ? tr("common.project3", attachedProject.name) : session.shared ? tr("common.shared3") : null, disabled: Boolean(attachedProject && attachedProject.canEdit === false), onSelect: () => window.dispatchEvent(new CustomEvent("noyau:share-agent", { detail: { session } })) },
+      managerAction && { id: "manager", icon: "eye", label: managerAction.label, onSelect: async () => {
+        try { const message = await managerAction.save(); window.dispatchEvent(new CustomEvent(THREAD_TOAST_EVENT, { detail: { message } })); onRefresh?.(); } catch (error) { noyauAlert(error.message); }
+      } },
       !phone && { id: "desc", icon: "info", label: tr("common.agentDescription"), onSelect: () => setDescOpen(true) },
     ] },
     { id: "thread", label: tr("terminal.thread"), items: [

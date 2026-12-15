@@ -245,6 +245,7 @@ import { ProjectOwnerAccess } from "./projects/project-owner-access.js";
 import { ModuleTrackerStore } from "./module-tracker.js";
 import { AgentMapService, redact } from "./agent-map.js";
 import { AutonomousAgents } from "./autonomous-agents.js";
+import { ProjectManager } from "./project-manager.js";
 import { AutonomyEstimator, usagePercent } from "./autonomy-estimate.js";
 import { TeamBudgetService, combineMeasures } from "./team-budget.js";
 import { SwrCache } from "./swr-cache.js";
@@ -1644,6 +1645,7 @@ const autonomousAgents = new AutonomousAgents({
   agentBusy: agentBusyNow,
   // Block submission at the quota limit rather than sending a message that cannot be handled.
   quotaBlocked: (entry) => quotaExhausted(entry),
+  storedHistory,
   currentThread: async (id) => {
     const session = (await tmux.list()).find((item) => item.id === id);
     return session?.panePid ? usage.discoverCodexThread(session.panePid) : null;
@@ -1676,6 +1678,15 @@ const autonomousAgents = new AutonomousAgents({
   },
   lastAnswer: async (id, entry) => (await readAgentConversation(entry, { handover, agentMap, working: false })).messages?.filter((message) => message.direction === "out" && message.final !== false).at(-1)?.text || null,
 });
+const projectManager = new ProjectManager({
+  projects,
+  store,
+  autonomousAgents,
+  readMessages: async (entry) => (await readAgentConversation(entry, { handover, agentMap, working: false })).messages || [],
+  notify: inboxNotify,
+  scriptsDir: path.join(root, "scripts"),
+});
+autonomousAgents.reviews = projectManager;
 // Skip reading the transcript tail again when the file has not changed since the last poll.
 const autoFreshUsage = new Map();
 // Without a pane or PID, use only the linked transcript measurement, never an estimate.
@@ -1760,7 +1771,7 @@ async function setAgentState(sessionId, agentState) {
   await store.set(sessionId, { ...current, agentState, agentStateUpdatedAt: new Date().toISOString() });
 }
 
-const { memberProjectRoot, projectInput, projectPayload } = createProjectPayloadService({ primaryProfileId, profileService, projectAccessLevel, projectImages, workspaceRoot });
+const { memberProjectRoot, projectInput, projectPayload } = createProjectPayloadService({ managerView: (id) => projectManager.view(id), primaryProfileId, profileService, projectAccessLevel, projectImages, workspaceRoot });
 const todoRuntimeService = createTodoRuntimeService({ boardService, ensureProfileRuntime, folderSharing, foreignSharedProjects, jiraAccounts, ownedProjects, profileService, projectAccessLevel, projectPayload, projectWritable, projects, store, todoSeenService });
 const { assignTicketKeys, assertProjectWritable, projectTaskSettings, resolveFolderProjectId, saveTaskBackend, syncAllJira, syncJiraTasks, ticketToStart, todoAccessContext, todoRuntime, todoUnreadCount, todosView } = todoRuntimeService;
 
@@ -2686,7 +2697,7 @@ function requireProject(request, need = "read") {
 
 app.use(projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, trackingService }));
 
-app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, scopedProjects, store, trackingService }));
+app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, scopedProjects, sessionOwned, store, trackingService }));
 
 app.use(projectMediaRoutes({ projectImages, projectLogos, projectVisible, projects }));
 app.use(fileSortRoutes({ agentArchiveService, agentCommunication, fileSortService, projectFilesService, projects, requireProject, root, store, tmux }));

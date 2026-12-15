@@ -7,7 +7,7 @@ import { relativeDate, upcomingDate } from "./relative-date.js";
 import { SwipeRow } from "./mobile/swipe-row.jsx";
 import "./notification-center.css";
 import { runTarget } from "./playbook-links.js";
-import { AGENT_ASKS, dismissInboxItem, inboxSections, levelOf, readDismissed } from "./inbox-model.js";
+import { AGENT_ASKS, dismissInboxItem, inboxSections, levelOf, readDismissed, supersededBy } from "./inbox-model.js";
 
 const PHONE = "(max-width: 759px)";
 const POLL = 30_000;
@@ -182,7 +182,7 @@ function useDismiss(open, close, refs) {
 // ----- Inbox: the header bell -----
 
 const sessionUrl = (sessionId) => `/?session=${encodeURIComponent(sessionId)}`;
-const AGENT_STATE = { waiting: "inbox.waitingForYou", done: "inbox.finished" };
+const AGENT_STATE = { waiting: "inbox.waitingForYou", done: "inbox.finished", review: "inbox.projectReview" };
 
 // One row: what happened and who it is from, one action (open), and a way to clear it.
 function InboxRow({ entry, onOpen, onClear }) {
@@ -241,7 +241,7 @@ export function NotificationBell({ api, listen = false }) {
   const clear = (entry) => {
     if (entry.source !== "agent") return dismiss(api, entry.item.id);
     dismissInboxItem(entry.item);
-    for (const item of feed.data.items) if (item.target?.kind === "session" && item.target.id === entry.item.sessionId) dismiss(api, item.id);
+    for (const item of feed.data.items) if (supersededBy(item) === entry.item.sessionId) dismiss(api, item.id);
   };
   // Opening an entry handles it: a feed entry leaves the inbox; an agent's ask leaves once it is answered.
   const go = (entry) => {

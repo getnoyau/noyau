@@ -2,7 +2,7 @@
 // Automatic restart of a saturated agent: deterministic loop, no LLM. Same effects as the /fresh button.
 // Only an already saturated agent pays for the costly checks (terminal capture, sub-agents).
 import { contextAdvice } from "./context-advice.js";
-import { missionActive } from "./autonomy.js";
+import { cyclesOwnContext } from "./autonomy.js";
 
 const HOUR_MS = 3_600_000;
 // activeWithinMs: a dormant agent has nothing to resume, and restarting it would cost a turn for nothing.
@@ -57,7 +57,7 @@ export class ContextAutoFresh {
     const entry = this.store.get(id);
     if (!entry || !ENGINES.has(entry.assistant) || entry.autoFresh === false || !boundSource(entry)) return false;
     // A mission agent already restarts fresh every cycle; restarting it here would spend outside its cap.
-    if (entry.autonomy?.enabled && missionActive(entry.autonomy)) return false;
+    if (cyclesOwnContext(entry.autonomy)) return false;
     if (this.inFlight.has(id)) return false;
     const usage = await this.measure(session, entry);
     if (contextAdvice({ assistant: entry.assistant, usage })?.level !== "saturated") return false;

@@ -47,6 +47,23 @@ export function validBudget(value, previous = {}) {
 }
 
 export const missionActive = (autonomy) => Boolean(autonomy?.mission?.text);
+// "review": the project manager's reviews (project-manager.js); "mission": work the founder described.
+export const missionKind = (autonomy) => (autonomy?.mission?.kind === "review" ? "review" : "mission");
+
+// A review runs in a context of its own: the usual conversation is parked meanwhile, and its findings are handed to it after.
+export const reviewInProgress = (autonomy) => Boolean(autonomy?.parked || autonomy?.handoff);
+// True when cycles replace this agent's conversation, so nothing else has to trim it. A review gives it back.
+export const cyclesOwnContext = (autonomy) => Boolean(autonomy?.enabled) && missionActive(autonomy) && (missionKind(autonomy) === "mission" || reviewInProgress(autonomy));
+// Level the next launch runs at; null leaves the agent its own model and effort. A review's level never outlives the review.
+export function launchLevel(autonomy) {
+  if (missionKind(autonomy) !== "review") return autonomy?.enabled ? validLevel(autonomy.level) : null;
+  if (autonomy.parked) return validLevel(autonomy.mission.level);
+  return autonomy.enabled && autonomy.shelved?.enabled ? validLevel(autonomy.level) : null;
+}
+// Recorded after a launch, so a later level change knows whether a restart is needed.
+export const recordedLevel = (autonomy) => (missionKind(autonomy) === "review" ? launchLevel(autonomy) : autonomy?.level ?? null);
+// The level the agent's settings show and change: the cycles', which for a manager means its reviews'.
+export const cycleLevel = (autonomy) => validLevel(missionKind(autonomy) === "review" ? autonomy.mission.level : autonomy?.level);
 
 // firstCycleAt: a creation starts right away, an activation on an existing agent waits for the due time.
 export function newMission({ text = "", cadenceHours, budget, watchIncidents } = {}, previous = null, { now = Date.now(), firstCycleAt = null } = {}) {

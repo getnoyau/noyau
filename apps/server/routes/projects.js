@@ -9,7 +9,7 @@ import { createRouter } from "./router.js";
 
 const MAX_PROJECT_ORDER = 200;
 
-export function projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, scopedProjects, store, trackingService }) {
+export function projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, scopedProjects, sessionOwned, store, trackingService }) {
   const router = createRouter();
   router.get("/api/projects", async (request, response, next) => {
     try {
@@ -75,6 +75,19 @@ export function projectRoutes({ adminShareList, announceShares, assertProjectOwn
         if (agents.length) await store.setMany(agents.map(([id, session]) => [id, { ...session, shared: Boolean(project.shared) }]));
       }
       response.json({ project: projectPayload(request.params.id, project, request.profile.id) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // The agent that reviews the project on its own; the owner chooses it among their agents, an agent never does.
+  router.put("/api/projects/:id/manager", async (request, response, next) => {
+    try {
+      const { id } = request.params;
+      const { sessionId, cadenceHours, level, prepareFixes } = request.body || {};
+      assertProjectOwned(request.profile.id, id);
+      if (sessionId && !sessionOwned(request.profile.id, sessionId)) return response.status(404).json({ error: "Agent not found." });
+      response.json({ manager: await projectManager.set(id, { sessionId, cadenceHours, level, prepareFixes }) });
     } catch (error) {
       next(error);
     }

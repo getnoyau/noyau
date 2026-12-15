@@ -70,7 +70,9 @@ export function collectAgentAlerts(sessions, states, now) {
   const alerts = [];
   for (const session of sessions) {
     const transition = advanceAgentAlert(states.get(session.id), session.agentStatus?.state || "available", now);
-    if (transition.alert) alerts.push({ sessionId: session.id, kind: transition.alert, session });
+    // The end of a scheduled cycle is nobody's news: what it found, if anything, arrives in the inbox.
+    const isCycleEnd = transition.alert === "done" && session.autonomous?.cycleRunning;
+    if (transition.alert && !isCycleEnd) alerts.push({ sessionId: session.id, kind: transition.alert, session });
     states.set(session.id, transition);
   }
   return alerts;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { publicError } from "./http-error.js";
 // Automatic compaction by Noyau, the same for all engines: only between two turns, never during work.
-import { missionActive } from "./autonomy.js";
+import { cyclesOwnContext } from "./autonomy.js";
 import { boundSource } from "./context-autofresh.js";
 import { optimizeCommand } from "./context-advice.js";
 
@@ -95,7 +95,7 @@ export class ContextAutoCompact {
     if (!entry || !ENGINES.has(entry.assistant)) return false;
     if (!boundSource(entry)) return "conversation not identified";
     // A mission agent already restarts fresh every cycle.
-    if (entry.autonomy?.enabled && missionActive(entry.autonomy)) return "autonomous mission: starts fresh each cycle";
+    if (cyclesOwnContext(entry.autonomy)) return "autonomous mission: starts fresh each cycle";
     const limit = this.threshold(entry);
     if (!limit) return "automatic compaction disabled";
     const usage = await this.measure(session, entry);

@@ -60,6 +60,7 @@ const textFrom = (body) => { try { const value = JSON.parse(body || "{}"); retur
 function demoFeed(state, at) {
   state.feed ||= { items: localized([
     { id: "demo-feed-1", kind: "agent", level: "info", target: { kind: "session", id: "demo-atlas-checkout", state: "done" }, title: "Atlas a terminé la revue du paiement", body: "3 fichiers modifiés, tests au vert", at: at - 4 * 60_000, readAt: null },
+    { id: "demo-feed-4", kind: "agent", level: "info", target: { kind: "session", id: "demo-atlas-checkout", state: "review" }, title: "Atlas : 2 constats", body: "La page Remboursements promet 14 jours, la politique en dit 30 · Le total ignore les frais d'annulation tardive", url: "/?session=demo-atlas-checkout", at: at - 30 * 60_000, readAt: null },
     { id: "demo-feed-2", kind: "reminder", level: "action", title: "Rappel : relire la note Orbit", body: "Prévu à 14 h", at: at - 50 * 60_000, readAt: null },
     { id: "demo-feed-3", kind: "agent", level: "info", title: "Orbit attend une réponse", body: "Choix du fournisseur d'envoi", at: at - 3 * 3600_000, readAt: at - 2 * 3600_000 },
   ]) };
@@ -341,6 +342,15 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       const id = decodeURIComponent(layoutPath[1]);
       state.projects = state.projects.map((project) => project.id === id ? { ...project, layout: parsed } : project);
       return { project: state.projects.find((project) => project.id === id) };
+    }
+    const managerPath = pathname.match(/^\/api\/projects\/([^/]+)\/manager$/);
+    if (managerPath && method === "PUT") {
+      const id = decodeURIComponent(managerPath[1]);
+      const previous = state.projects.find((project) => project.id === id)?.manager;
+      const nextReviewAt = new Date(now() + (parsed.cadenceHours || previous?.cadenceHours || 24) * 3600_000).toISOString();
+      const manager = parsed.sessionId === null ? null : { cadenceHours: 24, prepareFixes: false, level: "normal", isPaused: false, isRunning: false, ...previous, ...parsed, nextReviewAt };
+      state.projects = state.projects.map((project) => (project.id === id ? { ...project, manager } : project));
+      return { manager };
     }
     // The demo's free Codex reset: spent once, then gone from the quota row.
     if (pathname === "/api/quotas/codex/reset" && method === "POST") {

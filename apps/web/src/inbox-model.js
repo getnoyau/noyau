@@ -21,7 +21,8 @@ export function dismissInboxItem(items) {
   try { localStorage.setItem(DISMISSED_KEY, JSON.stringify(Object.fromEntries(Object.entries(dismissed).slice(-300)))); } catch {}
   window.dispatchEvent(new Event("noyau:inbox-seen"));
 }
-const sessionOf = (item) => (item.target?.kind === "session" ? item.target.id : null);
+// The agent whose live state replaces this entry; a project review is news of its own and stays until it is opened.
+export const supersededBy = (item) => (item.target?.kind === "session" && item.target.state !== "review" ? item.target.id : null);
 // Entries written before levels existed: agent news was a result, anything else asked for a look.
 export const levelOf = (item) => item.level || (item.kind === "agent" || item.kind === "share" ? "info" : "action");
 
@@ -30,13 +31,13 @@ export function inboxSections({ agents = [], feed = [], dismissed = {} } = {}) {
   const asking = agents.filter((item) => AGENT_ASKS[item.kind] && !dismissed[agentKey(item)]);
   const waiting = new Set(asking.map((item) => item.sessionId));
   // An agent's own entry is superseded by its live state: shown once while it waits, a past event once it moved on.
-  const pending = (item) => !item.readAt && levelOf(item) !== "info" && !sessionOf(item);
+  const pending = (item) => !item.readAt && levelOf(item) !== "info" && !supersededBy(item);
   const needs = [
     ...asking.map((item) => ({ source: "agent", key: `agent-${agentKey(item)}`, item })),
     ...feed.filter(pending).map((item) => ({ source: "feed", key: item.id, item })),
   ];
   const recent = feed
-    .filter((item) => !pending(item) && !waiting.has(sessionOf(item)))
+    .filter((item) => !pending(item) && !waiting.has(supersededBy(item)))
     .slice(0, RECENT_LIMIT)
     .map((item) => ({ source: "feed", key: item.id, item }));
   return { needs, recent, unreadRecent: recent.filter((entry) => !entry.item.readAt).length };

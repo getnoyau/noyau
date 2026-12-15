@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.pw-manager { display: grid; margin-bottom: 16px; padding: 4px 16px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.pw-manager-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-width: 0; padding: 12px 0; }
+.pw-manager-row + .pw-manager-row { border-top: 1px solid var(--ny-border); }
+.pw-manager-row > span { display: grid; flex: 1 1 auto; gap: 2px; min-width: 0; }
+.pw-manager strong { color: var(--ny-text); font-size: 13px; font-weight: 600; }
+.pw-manager small, .pw-manager-note { color: var(--ny-text-muted); font-size: 12px; line-height: 1.45; }
+.pw-manager .ny-menu-select { flex: none; max-width: 240px; }
+.pw-manager .ny-menu-select-trigger { width: 100%; height: 32px; min-height: 32px; justify-content: space-between; }
+.pw-manager .ny-menu-select-trigger > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pw-manager-controls { display: flex; flex: none; align-items: center; gap: 8px; }
+.pw-manager-button { height: 32px; padding: 0 12px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.pw-manager-button:hover:not(:disabled) { background: var(--ny-surface-hover); }
+.pw-manager-button:disabled { opacity: .5; cursor: default; }
+.pw-manager-check { cursor: pointer; }
+.pw-manager-check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--ny-accent); }
+.pw-manager-note { margin: 0; padding: 12px 0; border-top: 1px solid var(--ny-border); }
+.pw-manager-error { margin: 0; padding: 0 0 12px; color: var(--ny-state-error); font-size: 12px; }
+
+@media (max-width: 720px) {
+  .pw-manager-row:not(.pw-manager-check) { flex-direction: column; align-items: stretch; gap: 8px; }
+  .pw-manager .ny-menu-select { flex: 1 1 auto; max-width: none; }
+  .pw-manager .ny-menu-select-trigger, .pw-manager-button { height: 40px; min-height: 40px; }
+}

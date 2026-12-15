@@ -70,3 +70,16 @@ test("collected alerts: waiting at once, done only after a settled idle, transie
   assert.deepEqual(collectAgentAlerts([session("a", "available"), session("b", "waiting")], states, 6000), []);
   assert.deepEqual(collectAgentAlerts([session("a", "available"), session("b", "waiting")], states, 26_000).map((alert) => [alert.sessionId, alert.kind]), [["a", "done"]]);
 });
+
+test("the end of a scheduled cycle is silent, a question asked during it is not", () => {
+  const during = (state) => ({ ...session("a", state), autonomous: { mission: true, paused: false, cycleRunning: true } });
+  const run = (make, end) => {
+    const states = new Map();
+    let alerts = [];
+    for (const [index, state] of ["available", "working", "working", end, end, end].entries()) alerts = alerts.concat(collectAgentAlerts([make(state)], states, index * 60_000));
+    return alerts.map((alert) => alert.kind);
+  };
+  assert.deepEqual(run((state) => session("a", state), "available"), ["done"]);
+  assert.deepEqual(run(during, "available"), []);
+  assert.deepEqual(run(during, "waiting"), ["waiting"]);
+});

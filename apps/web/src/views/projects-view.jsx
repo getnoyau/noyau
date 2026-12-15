@@ -21,6 +21,7 @@ import { AgentIcon, ProjectIcon } from "../app/project-icons.jsx";
 import { AgentStateText } from "../app/dashboard-cards.jsx";
 import { cachedView, storeView, useCachedView } from "../app/view-cache.js";
 import { ProjectModule } from "./projects/project-module.jsx";
+import { ProjectManagerSection } from "./projects/project-manager.jsx";
 import { ProjectPlanning, ProjectReporting } from "./projects/project-planning.jsx";
 import { projectMonthlyBudget, ProjectBudgetSection } from "./projects/project-budget.jsx";
 
@@ -309,7 +310,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
               </div>
               <ProjectTeams project={project} api={api} />
             </ProjectTabPanel>}
-            {tab === "agents" && <ProjectTabPanel key="agents"><div className="project-agents">
+            {tab === "agents" && <ProjectTabPanel key="agents"><ProjectManagerSection project={project} agents={agents} onRefresh={onRefresh} /><div className="project-agents">
               {renderTeamGroups(agents, (session) => <button key={session.id} onClick={() => onOpenAgent(session.id)}><AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small /><span><strong>{session.favorite && <i className="favorite-star">★</i>}{session.name}</strong><small><AgentStateText session={session} />{assistantMeta[session.assistant]?.label}</small></span><b>›</b></button>)}
               {!agents.length && <span className="project-empty">{tr("projects.noAttachedAgent")}</span>}
             </div><div className="pw-secondary"><ProjectReporting project={project} agents={agents} todos={projectTodos} onRefresh={onRefresh} /></div></ProjectTabPanel>}

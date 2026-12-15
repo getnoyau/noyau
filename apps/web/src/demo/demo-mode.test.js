@@ -82,8 +82,8 @@ test("router completes and deletes todos in memory", () => {
 test("router keeps a fictional notification feed with read and remove", () => {
   const route = createDemoRouter(demoData(), () => 10_000_000);
   const feed = route("GET", "/api/notifications/feed?limit=60");
-  assert.equal(feed.unread, 2);
-  assert.equal(route("POST", "/api/notifications/feed/read", JSON.stringify({ ids: ["demo-feed-1"] })).unread, 1);
+  assert.equal(feed.unread, 3);
+  assert.equal(route("POST", "/api/notifications/feed/read", JSON.stringify({ ids: ["demo-feed-1"] })).unread, 2);
   assert.equal(route("DELETE", "/api/notifications/feed/demo-feed-3").items.some((item) => item.id === "demo-feed-3"), false);
 });
 

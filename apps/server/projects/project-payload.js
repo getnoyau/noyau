@@ -51,6 +51,7 @@ export function normalizeProjectBudget(raw) {
 
 // Project serialization, input validation, and member project root allocation.
 export function createProjectPayloadService({
+  managerView,
   primaryProfileId,
   profileService,
   projectAccessLevel,
@@ -70,6 +71,7 @@ export function createProjectPayloadService({
       canEdit: ownerId === profileId,
       trustedCommands: project.trustedCommands === true,
       agentIsolation: PROJECT_MODES.includes(project.agentIsolation) ? project.agentIsolation : null,
+      manager: managerView(id),
       access: projectAccessLevel(profileId, id),
       sharing: ownerId === profileId ? project.sharing : undefined,
       owner: { id: owner.id, name: owner.name },

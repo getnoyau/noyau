@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Engines and models an agent is allowed to use. Pure, no dependencies: tmux.js reads it on every launch,
 // so the ban is enforced here, whatever path restarts the agent.
-import { AUTONOMY_LEVELS, levelLaunch, validLevel } from "./autonomy.js";
+import { AUTONOMY_LEVELS, launchLevel, levelLaunch, validLevel } from "./autonomy.js";
 import { GENERIC_ENGINES } from "./engine-registry.js";
 
 // Registry engines come after the three original ones: the order is the fallback order (agent-tools).
@@ -119,7 +119,8 @@ function effortArgs(assistant, effort, autonomy) {
 
 export function launchPlan({ assistant, model = null, autonomy = null, restrictions = null, strict = false, effort = null }) {
   assertEngineAllowed(restrictions, assistant);
-  const effective = autonomy?.enabled ? { ...autonomy, level: closestLevel(restrictions, assistant, autonomy.level) } : autonomy;
+  const wanted = launchLevel(autonomy);
+  const effective = wanted ? { enabled: true, level: closestLevel(restrictions, assistant, wanted) } : null;
   const level = levelLaunch(assistant, effective);
-  return { model: resolveModel(restrictions, assistant, level.model || model, { strict: strict && !level.model }), args: [...level.args, ...effortArgs(assistant, effort, autonomy)] };
+  return { model: resolveModel(restrictions, assistant, level.model || model, { strict: strict && !level.model }), args: [...level.args, ...effortArgs(assistant, effort, effective)] };
 }

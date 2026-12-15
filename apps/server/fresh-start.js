@@ -64,3 +64,13 @@ export async function replaceContext({ id, tmux, store, messages, paneState, bui
     throw error;
   }) };
 }
+
+// Puts back the conversation a review had set aside, at the agent's usual engine and model. Written before the restart:
+// if that fails, the pending flag makes the next tick relaunch the agent on the thread saved here.
+export async function restoreContext({ id, tmux, store, parked }) {
+  const { threadId: _thread, agentSessionId: _session, transcriptPath: _transcript, conversationId: _conversation, ...kept } = store.get(id);
+  const { history, thread, ...fields } = parked;
+  await store.set(id, { ...kept, ...fields, conversationHistory: history, contextTransition: null, autonomy: { ...kept.autonomy, parked: null }, restrictionRestartPending: true });
+  await tmux.restartAgent({ id, assistant: parked.assistant, model: parked.model, cwd: kept.cwd, threadId: thread, yolo: Boolean(kept.yolo), resume: Boolean(thread) });
+  await store.set(id, { ...store.get(id), restrictionRestartPending: false });
+}

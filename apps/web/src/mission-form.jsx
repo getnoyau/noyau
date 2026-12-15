@@ -5,7 +5,7 @@ import { tr, LOCALE } from "./i18n.js";
 import { missionParts, toggleMission } from "../../../packages/shared/mission-text.js";
 
 const LEVELS = ["eco", "normal", "max"];
-const LEVEL_LABELS = { eco: () => tr("common.economy"), normal: () => tr("common.normal"), max: () => tr("common.maximum") };
+export const LEVEL_LABELS = { eco: () => tr("common.economy"), normal: () => tr("common.normal"), max: () => tr("common.maximum") };
 const CADENCES = [[24, () => tr("common.everyDay")], [168, () => tr("common.everyWeek")], ["hours", () => tr("mission.everyNHours")]];
 const CLAUDE_MODEL = { eco: "haiku", normal: "sonnet", max: "opus" };
 const CLAUDE_FAMILIES = ["haiku", "sonnet", "opus", "fable"];

@@ -7,6 +7,7 @@ import { applyThreadAction, threadLane } from "../../../../packages/shared/threa
 import { parseSnooze, wakeLabel } from "../../../../packages/shared/snooze-time.js";
 import { snoozeLabel } from "./snooze-label.js";
 import { THREAD_MENU_EVENT, THREAD_ACTION_EVENT, THREAD_TOAST_EVENT, runThreadAction, setThreadSettings, useThreadSettings, threadReference, threadLink } from "./thread-actions.js";
+import { projectManagerAction } from "../app/project-manager.js";
 import { ThreadIcon } from "./thread-icons.jsx";
 
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
@@ -124,6 +125,11 @@ export function ThreadsHost({ api, sessions, projects = [], interactions = {}, o
           onRefresh?.();
         } catch (error) { show({ message: error.message, tone: "error" }); }
       }}
+      manager={projectManagerAction(live, projects.find((project) => project.id === live.projectId), api)}
+      onManager={async (action) => {
+        setMenu(null);
+        try { show({ message: await action.save() }); onRefresh?.(); } catch (error) { show({ message: error.message, tone: "error" }); }
+      }}
       onShare={() => { setMenu(null); setSharing(live); }}
       onArchive={() => { setMenu(null); onArchive?.(live); }}
       onDelete={() => { setMenu(null); onDelete?.(live); }} />}
@@ -159,7 +165,7 @@ function AgentShare({ api, session, projects, onPatch, onRefresh, onDone, onClos
   </React.Suspense>;
 }
 
-function ThreadMenu({ session, x, y, sub, lane, presets, projects, pinned, onSub, onClose, onAction, onCopy, onProject, onShare, onArchive, onDelete }) {
+function ThreadMenu({ session, x, y, sub, lane, presets, projects, pinned, manager, onSub, onClose, onAction, onCopy, onProject, onManager, onShare, onArchive, onDelete }) {
   const ref = useRef(null);
   const [position, setPosition] = useState({ left: x, top: y });
   const [custom, setCustom] = useState("");
@@ -243,6 +249,7 @@ function ThreadMenu({ session, x, y, sub, lane, presets, projects, pinned, onSub
           {projects.filter((project) => project.id !== session.projectId && project.canEdit !== false).map((project) => item("folder", project.name, () => onProject(project.id)))}
         </div>}
       </>}
+      {manager && item("manager", manager.label, () => onManager(manager))}
       {owner && (() => {
         const target = agentShareTarget(session, projects);
         const shared = target.kind === "project" ? target.project.shared : target.sharing.mode !== "private";
