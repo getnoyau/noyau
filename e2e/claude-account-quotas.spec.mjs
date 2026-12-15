@@ -30,7 +30,7 @@ for (const width of [320, 390, 1280]) test(`Claude quotas per profile visible at
   const agy = width <= 390 ? scope.locator("article").filter({ hasText: "Antigravity" }) : scope.locator(".quota-board-antigravity");
   // Weekly limit used up: agy pauses the 5 h window, the card says when it resumes.
   await expect(agy).toContainText("0%");
-  await expect(agy).toContainText(/Limite hebdomadaire épuisée\. La fenêtre de 5 h reprend le \d{2}\/\d{2} \d{2}:\d{2}\./);
+  await expect(agy).toContainText(/Limite hebdomadaire (Gemini )?épuisée\. (La|Sa) fenêtre de 5 h reprend le \d{2}\/\d{2} \d{2}:\d{2}\./);
   await expect(agy).not.toContainText("Désactivé");
   await expect(agy).not.toContainText("—");
   expect(await auditUi(page, { scope: width <= 390 ? ".mobile-home-quotas" : ".quota-board" })).toEqual([]);
