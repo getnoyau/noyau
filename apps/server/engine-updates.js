@@ -25,6 +25,11 @@ export function compareVersions(left, right) {
 
 export const parseVersion = (text) => String(text || "").match(/\d+\.\d+\.\d+/)?.[0] || null;
 
+// Process start times are only known to the second (btime in /proc/stat, ps on macOS): an agent launched
+// in the same second as the install must not count as running the replaced version.
+const START_PRECISION_MS = 1000;
+export const startedBeforeInstall = (startedMs, installedMs) => Boolean(startedMs) && startedMs + START_PRECISION_MS < installedMs;
+
 // Process start time, from /proc/<pid>/stat (field 22, after the name in parentheses).
 export function processStartMs(statText, bootSeconds, hertz = LINUX_CLOCK_TICKS) {
   const fields = String(statText).slice(String(statText).lastIndexOf(")") + 2).split(" ");
@@ -133,7 +138,7 @@ export class EngineUpdates {
         this.bootSeconds ??= Number((await fs.readFile("/proc/stat", "utf8")).match(/^btime (\d+)/m)?.[1]) || null;
         started = processStartMs(await fs.readFile(`/proc/${panePid}/stat`, "utf8"), this.bootSeconds);
       } else started = await platform.processStartMs(panePid);
-      return Boolean(started && started < await this.installedAt(engine));
+      return startedBeforeInstall(started, await this.installedAt(engine));
     } catch {
       return false;
     }

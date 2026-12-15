@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { composeModel, currentSelection, defaultModelEntry, parseAntigravityModels, parseCodexModels, transcriptModel } from "../apps/server/engine-catalog.js";
-import { compareVersions, EngineUpdates, parseVersion, processStartMs } from "../apps/server/engine-updates.js";
+import { compareVersions, EngineUpdates, parseVersion, processStartMs, startedBeforeInstall } from "../apps/server/engine-updates.js";
 import { launchPlan } from "../apps/server/agent-restrictions.js";
 
 test("groups Antigravity models by effort encoded in their id", () => {
@@ -32,6 +32,13 @@ test("compares versions and reads process start time", () => {
   assert.equal(parseVersion("codex-cli 0.164.0"), "0.164.0");
   const stat = `42 (a b) c) S ${Array.from({ length: 18 }, () => "0").join(" ")} 500 0`;
   assert.equal(processStartMs(stat, 1000), 1005000);
+});
+
+test("an agent launched in the same second as the install is not outdated", () => {
+  assert.equal(startedBeforeInstall(1_000_000, 1_000_800), false);
+  assert.equal(startedBeforeInstall(1_000_000, 1_001_000), false);
+  assert.equal(startedBeforeInstall(1_000_000, 1_001_001), true);
+  assert.equal(startedBeforeInstall(null, 1_001_001), false);
 });
 
 test("an update is proposed once and not again if the engine channel stays behind", async () => {
