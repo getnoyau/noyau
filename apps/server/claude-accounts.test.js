@@ -147,6 +147,22 @@ test("token renewal runs a minimal Claude Code turn in the account's profile, fr
   await assert.rejects(service.renewToken(""), /Claude account not found/);
 });
 
+test("simultaneous renewals of one account share a single Claude Code run", async () => {
+  const id = "claude-0123456789abcdef01234567";
+  let runs = 0;
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const service = new ClaudeAccounts({ store: { get: () => ({ name: "test" }) }, run: async () => { runs += 1; await gate; return { stdout: "{}" }; } });
+  const first = service.renewToken(id);
+  const second = service.renewToken(id);
+  const other = service.renewToken("claude-89abcdef0123456789abcdef");
+  release();
+  await Promise.all([first, second, other]);
+  assert.equal(runs, 2);
+  await service.renewToken(id);
+  assert.equal(runs, 3);
+});
+
 test("credential stamp changes when an account signs in again", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-account-stamp-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

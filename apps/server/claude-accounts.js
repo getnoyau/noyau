@@ -67,6 +67,7 @@ export class ClaudeAccounts {
     this.sharedRoot = path.resolve(sharedRoot);
     this.run = run;
     this.isEnabled = () => true;
+    this.renewals = new Map();
   }
 
   directory(id) {
@@ -309,7 +310,15 @@ export class ClaudeAccounts {
     return this.renewWith(env);
   }
 
-  async renewWith(env) {
+  // One renewal at a time per sign-in: two Claude Code processes refreshing the same rotating refresh token
+  // make Anthropic refuse the second, and Claude Code then blanks the account's tokens (a new login is needed).
+  renewWith(env) {
+    const key = env.CLAUDE_CONFIG_DIR || "default";
+    if (!this.renewals.has(key)) this.renewals.set(key, this.runRenewal(env).finally(() => this.renewals.delete(key)));
+    return this.renewals.get(key);
+  }
+
+  async runRenewal(env) {
     for (const key of CLAUDE_ACCOUNT_PROVIDER_ENV) delete env[key];
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-renew-"));
     try {
