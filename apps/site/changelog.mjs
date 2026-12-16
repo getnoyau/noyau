@@ -12,6 +12,8 @@ export const CHANGELOG = [
       "Reaching the Gemini limit no longer blocks Claude or GPT.",
       "When an agent passes on files another agent has just made for you, they now appear as attachments under its reply.",
       "Clicking a pinned message now always brings you to it, even one from far back in the conversation or pinned with an earlier version, and Noyau tells you when the message no longer exists.",
+      "The weekly quota on the home page reads “7d” in English instead of the French “7j”, and follows your language elsewhere too.",
+      "In the demo, agent states are translated into English, Spanish and German, and the site's English screenshots no longer show French words.",
     ] },
     fr: { title: "Connexions Claude prolongées", items: [
       "Reconnectez un compte Claude supplémentaire pour un an maximum. Un rappel apparaît sept jours avant l’échéance.",
@@ -19,6 +21,8 @@ export const CHANGELOG = [
       "Atteindre la limite Gemini ne bloque plus Claude ou GPT.",
       "Quand un agent vous transmet des fichiers qu’un autre agent vient de préparer, ils apparaissent désormais en pièces jointes sous sa réponse.",
       "Cliquer sur un message épinglé vous y amène désormais toujours, même s’il est très ancien dans la conversation ou épinglé avec une version précédente, et Noyau vous prévient quand le message n’existe plus.",
+      "Sur l’accueil, le quota hebdomadaire s’affiche dans votre langue : « 7d » en anglais, et non plus « 7j ».",
+      "Dans la démo, l’état des agents est traduit en anglais, espagnol et allemand, et les captures anglaises du site ne montrent plus de mots français.",
     ] },
     es: { title: "Sesiones de Claude más largas", items: [
       "Vuelve a conectar una cuenta adicional de Claude hasta por un año. Verás un aviso siete días antes del vencimiento.",
@@ -26,6 +30,8 @@ export const CHANGELOG = [
       "Alcanzar el límite de Gemini ya no bloquea Claude ni GPT.",
       "Cuando un agente te transmite archivos que otro agente acaba de preparar para ti, ahora aparecen como adjuntos bajo su respuesta.",
       "Al hacer clic en un mensaje fijado ahora siempre llegas a él, aunque esté muy atrás en la conversación o se haya fijado con una versión anterior, y Noyau te avisa cuando el mensaje ya no existe.",
+      "En el inicio, la cuota semanal se muestra en tu idioma: «7d» en español y en inglés, en lugar del «7j» francés.",
+      "En la demo, el estado de los agentes está traducido al inglés, español y alemán, y las capturas en inglés del sitio ya no muestran palabras en francés.",
     ] },
     de: { title: "Längere Claude-Anmeldungen", items: [
       "Melde ein zusätzliches Claude-Konto für bis zu ein Jahr neu an. Sieben Tage vor Ablauf erscheint ein Hinweis.",
@@ -33,6 +39,8 @@ export const CHANGELOG = [
       "Das Gemini-Limit blockiert Claude und GPT nicht mehr.",
       "Gibt ein Agent Dateien weiter, die ein anderer Agent gerade für dich erstellt hat, erscheinen sie jetzt als Anhänge unter seiner Antwort.",
       "Ein Klick auf eine angeheftete Nachricht führt dich jetzt immer zu ihr, auch wenn sie weit zurückliegt oder mit einer früheren Version angeheftet wurde, und Noyau sagt dir, wenn es die Nachricht nicht mehr gibt.",
+      "Auf der Startseite erscheint das Wochenkontingent in deiner Sprache: „7T“ auf Deutsch statt des französischen „7j“.",
+      "In der Demo sind die Agentenzustände auf Englisch, Spanisch und Deutsch übersetzt, und die englischen Screenshots der Website zeigen keine französischen Wörter mehr.",
     ] },
   },
   {

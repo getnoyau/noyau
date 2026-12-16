@@ -19,7 +19,7 @@ test("accounts, agents, disk, duration", () => {
 });
 
 test("commande de sauvegarde", () => {
-  assert.equal(backupCommand("/srv/noyau/.data"), 'tar czf "noyau-sauvegarde-$(date +%F).tar.gz" -C /srv/noyau .data');
+  assert.equal(backupCommand("/srv/noyau/.data"), 'tar czf "noyau-backup-$(date +%F).tar.gz" -C /srv/noyau .data');
   assert.match(backupCommand("/home/a b/.data/"), /-C '\/home\/a b' \.data$/);
   assert.equal(backupCommand(""), "");
 });

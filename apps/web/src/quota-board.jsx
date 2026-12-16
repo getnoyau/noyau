@@ -2,11 +2,12 @@
 import { LimitResetChip } from "./limit-reset-chip.jsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
-import { tr } from "./i18n.js";
+import { LANGUAGE, tr } from "./i18n.js";
+import { quotaWindowLabel } from "./mobile/quota-format.js";
 import { quotaTone } from "./quota-tone.js";
 import { PlanBadge } from "./plan-badge.jsx";
 
-const short = (label) => String(label || "").replace(/^(\d+)\s+([a-z])$/i, "$1$2");
+const short = (label) => quotaWindowLabel(label, LANGUAGE).replace(/^(\d+)\s+([a-z])$/i, "$1$2");
 
 // Added Codex accounts (the default account stays the one from quotas.codex); main profile only, silent otherwise.
 // One poll for every mounted reader (home board, top bar rings).

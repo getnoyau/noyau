@@ -28,7 +28,7 @@ The exact path is shown in **Administration > Storage and backups**, under **Dat
 The same section gives a ready-to-copy command with your real path, under "Dated archive, to run on the machine (Noyau can keep running)". With the default installer path, it is:
 
 ```bash
-tar czf "noyau-sauvegarde-$(date +%F).tar.gz" -C ~/.noyau data
+tar czf "noyau-backup-$(date +%F).tar.gz" -C ~/.noyau data
 ```
 
 Then move the archive off the machine: another disk, a NAS or online storage. An archive that stays on the same disk does not protect you from a disk failure.
@@ -40,7 +40,7 @@ Noyau does not schedule backups. You can use your system's scheduler, for exampl
 ```bash
 crontab -e
 # every day at 03:00, archive into ~/backups
-0 3 * * * tar czf "$HOME/backups/noyau-sauvegarde-$(date +\%F).tar.gz" -C "$HOME/.noyau" data
+0 3 * * * tar czf "$HOME/backups/noyau-backup-$(date +\%F).tar.gz" -C "$HOME/.noyau" data
 ```
 
 Remove old archives from time to time so they do not fill the disk. The **Storage and backups** section shows how much disk space Noyau uses.
@@ -59,7 +59,7 @@ With Docker, the data lives in named volumes. `noyau-data` holds settings, conve
 
 ```bash
 docker run --rm -v noyau-data:/data -v "$PWD":/backup alpine \
-  tar czf "/backup/noyau-sauvegarde-$(date +%F).tar.gz" -C / data
+  tar czf "/backup/noyau-backup-$(date +%F).tar.gz" -C / data
 ```
 
 Check the exact volume names with `docker volume ls`: Compose may prefix them with the project name.
@@ -81,7 +81,7 @@ Noyau has no restore command. A restore is a plain file copy, done while Noyau i
 3. Extract the archive in the parent folder:
 
    ```bash
-   tar xzf noyau-sauvegarde-2026-11-28.tar.gz -C ~/.noyau
+   tar xzf noyau-backup-2026-11-28.tar.gz -C ~/.noyau
    ```
 
 4. Start Noyau again with the command from the table.

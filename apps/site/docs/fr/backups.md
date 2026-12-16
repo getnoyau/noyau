@@ -28,7 +28,7 @@ Le chemin exact est affiché dans Administration > Stockage et sauvegardes, sous
 La même section donne une commande prête à copier avec votre vrai chemin, sous « Archive datée, à lancer sur la machine (Noyau peut rester allumé) : ». Avec le chemin par défaut de l'installeur, elle s'écrit :
 
 ```bash
-tar czf "noyau-sauvegarde-$(date +%F).tar.gz" -C ~/.noyau data
+tar czf "noyau-backup-$(date +%F).tar.gz" -C ~/.noyau data
 ```
 
 Déplacez ensuite l'archive hors de la machine : autre disque, NAS ou stockage en ligne. Une archive restée sur le même disque ne protège pas d'une panne de ce disque.
@@ -40,7 +40,7 @@ Noyau ne planifie pas les sauvegardes. Vous pouvez utiliser le planificateur du 
 ```bash
 crontab -e
 # chaque jour à 03:00, archive dans ~/sauvegardes
-0 3 * * * tar czf "$HOME/sauvegardes/noyau-sauvegarde-$(date +\%F).tar.gz" -C "$HOME/.noyau" data
+0 3 * * * tar czf "$HOME/sauvegardes/noyau-backup-$(date +\%F).tar.gz" -C "$HOME/.noyau" data
 ```
 
 Supprimez de temps en temps les anciennes archives pour ne pas remplir le disque. La section Stockage et sauvegardes indique la place occupée par Noyau.
@@ -59,7 +59,7 @@ Avec Docker, les données vivent dans des volumes nommés. `noyau-data` contient
 
 ```bash
 docker run --rm -v noyau-data:/data -v "$PWD":/backup alpine \
-  tar czf "/backup/noyau-sauvegarde-$(date +%F).tar.gz" -C / data
+  tar czf "/backup/noyau-backup-$(date +%F).tar.gz" -C / data
 ```
 
 Vérifiez les noms exacts avec `docker volume ls` : Compose peut les préfixer du nom du projet.
@@ -81,7 +81,7 @@ Noyau n'a pas de commande de restauration. Restaurer revient à copier des fichi
 3. Extrayez l'archive dans le dossier parent :
 
    ```bash
-   tar xzf noyau-sauvegarde-2026-11-28.tar.gz -C ~/.noyau
+   tar xzf noyau-backup-2026-11-28.tar.gz -C ~/.noyau
    ```
 
 4. Redémarrez Noyau avec la commande du tableau.

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Demo mission browser: the checkout agent tests the Atlas payment page in its own browser.
 // Same routes and shapes as apps/server/routes (mission browser); the page frame is drawn on a canvas, no image ships with the app.
+import { LOCALE } from "../i18n.js";
 import { localized } from "./demo-english.js";
 
 const AGENT = "demo-atlas-checkout";
 const WIDTH = 1280, HEIGHT = 800;
+const euros = (amount) => new Intl.NumberFormat(LOCALE, { style: "currency", currency: "EUR" }).format(amount);
 const URL_SHOWN = "http://localhost:5173/checkout";
 
 // The Atlas checkout page the agent is testing, as a JPEG data string (base64), or null outside a browser.
@@ -31,7 +33,7 @@ export function checkoutFrame(texts) {
   text(texts.title, 96, 140, 34, 700, "#1d1b26");
   text(texts.step, 96, 172, 16, 400, "#6b6777");
   box(96, 204, 560, 300, 18, "#ffffff", "#e7e4de");
-  const rows = [[texts.item1, "89,00 €"], [texts.item2, "24,00 €"], [texts.shipping, "0,00 €"]];
+  const rows = [[texts.item1, euros(89)], [texts.item2, euros(24)], [texts.shipping, euros(0)]];
   rows.forEach(([label, price], index) => {
     const y = 252 + index * 56;
     box(124, y - 28, 40, 40, 10, ["#ece9ff", "#e6f4ea", "#f2f0ec"][index]);
@@ -40,7 +42,7 @@ export function checkoutFrame(texts) {
   });
   g.fillStyle = "#e7e4de"; g.fillRect(124, 430, 504, 1);
   text(texts.total, 124, 470, 19, 700, "#1d1b26");
-  text("113,00 €", 628, 470, 22, 700, "#1d1b26", "right");
+  text(euros(113), 628, 470, 22, 700, "#1d1b26", "right");
   // Payment
   box(704, 120, 480, 560, 18, "#ffffff", "#e7e4de");
   text(texts.pay, 736, 170, 21, 700, "#1d1b26");

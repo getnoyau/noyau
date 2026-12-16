@@ -258,6 +258,8 @@ const EN = {
   "Famille": "Family",
   "Voyage à Lisbonne": "Lisbon trip",
   "Travaille": "Working",
+  "Disponible": "Available",
+  "Limite atteinte": "Limit reached",
   "Où en est la refonte du tableau de bord ?": "How is the dashboard redesign going?",
   "Les graphiques sont finis et testés. Il reste l'export CSV, prévu pour demain.": "The charts are done and tested. The CSV export is left, planned for tomorrow.",
   // Plans (plans-demo.js)
@@ -566,6 +568,8 @@ const ES = {
   "Famille": "Familia",
   "Voyage à Lisbonne": "Viaje a Lisboa",
   "Travaille": "Trabaja",
+  "Disponible": "Disponible",
+  "Limite atteinte": "Límite alcanzado",
   "Où en est la refonte du tableau de bord ?": "¿Cómo va el rediseño del panel?",
   "Les graphiques sont finis et testés. Il reste l'export CSV, prévu pour demain.": "Los gráficos están terminados y probados. Falta la exportación CSV, prevista para mañana.",
   // Plans (plans-demo.js)
@@ -874,6 +878,8 @@ const DE = {
   "Famille": "Familie",
   "Voyage à Lisbonne": "Lissabon-Reise",
   "Travaille": "Arbeitet",
+  "Disponible": "Verfügbar",
+  "Limite atteinte": "Limit erreicht",
   "Où en est la refonte du tableau de bord ?": "Wie weit ist die Überarbeitung des Dashboards?",
   "Les graphiques sont finis et testés. Il reste l'export CSV, prévu pour demain.": "Die Diagramme sind fertig und getestet. Es fehlt noch der CSV-Export, geplant für morgen.",
   // Plans (plans-demo.js)

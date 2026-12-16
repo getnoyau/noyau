@@ -229,6 +229,9 @@ test("demo content is translated into every UI language, not left in English", (
   assert.deepEqual(descriptions("en"), ["Booking mobile app", "SaaS website and dashboard", "Data pipeline and API", "Marketing and content"]);
   assert.deepEqual(descriptions("es"), ["App móvil de reservas", "Web y panel SaaS", "Pipeline de datos y API", "Marketing y contenidos"]);
   assert.deepEqual(descriptions("de"), ["Mobile Buchungs-App", "SaaS-Website und Dashboard", "Datenpipeline und API", "Marketing und Inhalte"]);
+  // Agent states are shown as is on the home: none may stay in French.
+  const french = new Set(demoData(0).sessions.map((session) => session.agentStatus.label).filter((label) => label !== "Waiting for you"));
+  for (const label of french) for (const language of ["en", "es", "de"]) assert.ok(Object.hasOwn(DEMO_TABLES[language], label), `${language}: untranslated agent state ${label}`);
   assert.equal(inEnglish("Texte absent", "es"), "Texte absent");
 });
 

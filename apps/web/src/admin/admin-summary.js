@@ -53,5 +53,5 @@ export function backupCommand(dataDir) {
   const parent = clean.slice(0, clean.lastIndexOf("/")) || "/";
   const name = clean.slice(clean.lastIndexOf("/") + 1);
   const quote = (value) => (/^[\w./-]+$/.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`);
-  return `tar czf "noyau-sauvegarde-$(date +%F).tar.gz" -C ${quote(parent)} ${quote(name)}`;
+  return `tar czf "noyau-backup-$(date +%F).tar.gz" -C ${quote(parent)} ${quote(name)}`;
 }

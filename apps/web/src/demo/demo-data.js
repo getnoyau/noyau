@@ -43,7 +43,7 @@ export function demoData(now = Date.now()) {
     agent("lumen-blog", "Articles de lancement", "lumen", "claude", "available", "Disponible", 260, { favorite: true, threadRank: 1 }),
     agent("lumen-newsletter", "Newsletter de mars", "lumen", "gemini", "available", "Disponible", 30, { snoozedUntil: ago(-14 * 60), snoozedAt: ago(30) }),
     agent("orbit-seo", "Audit SEO", "orbit", "claude", "available", "Disponible", 1500, { settledAt: ago(400), settledBy: "founder" }),
-    agent("scratch-idee", "Idée d'extension navigateur", null, "codex", "available", "Disponible", 70, { scratch: true, cwd: "~/.noyau/scratch/idee-extension" }),
+    agent("scratch-idee", "Idée d'extension navigateur", null, "codex", "available", "Disponible", 70, { scratch: true, cwd: "~/.noyau/scratch/browser-extension" }),
     agent("shell", "Terminal", null, "shell", "available", "Disponible", 600),
   ];
   const conversations = {
