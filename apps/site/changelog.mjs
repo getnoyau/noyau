@@ -17,7 +17,7 @@ export const CHANGELOG = [
     ] },
     fr: { title: "Connexions Claude prolongées", items: [
       "Reconnectez un compte Claude supplémentaire pour un an maximum. Un rappel apparaît sept jours avant l’échéance.",
-      "Claude in Chrome exige une connexion ordinaire : cochez « Keep Claude in Chrome » en reconnectant un compte qui l’utilise.",
+      "Claude in Chrome exige une connexion ordinaire : cochez « Garder Claude in Chrome » en reconnectant un compte qui l’utilise.",
       "Atteindre la limite Gemini ne bloque plus Claude ou GPT.",
       "Quand un agent vous transmet des fichiers qu’un autre agent vient de préparer, ils apparaissent désormais en pièces jointes sous sa réponse.",
       "Cliquer sur un message épinglé vous y amène désormais toujours, même s’il est très ancien dans la conversation ou épinglé avec une version précédente, et Noyau vous prévient quand le message n’existe plus.",
@@ -26,7 +26,7 @@ export const CHANGELOG = [
     ] },
     es: { title: "Sesiones de Claude más largas", items: [
       "Vuelve a conectar una cuenta adicional de Claude hasta por un año. Verás un aviso siete días antes del vencimiento.",
-      "Claude in Chrome necesita una sesión normal: marca «Keep Claude in Chrome» al volver a conectar una cuenta que lo use.",
+      "Claude in Chrome necesita una sesión normal: marca «Mantener Claude in Chrome» al volver a conectar una cuenta que lo use.",
       "Alcanzar el límite de Gemini ya no bloquea Claude ni GPT.",
       "Cuando un agente te transmite archivos que otro agente acaba de preparar para ti, ahora aparecen como adjuntos bajo su respuesta.",
       "Al hacer clic en un mensaje fijado ahora siempre llegas a él, aunque esté muy atrás en la conversación o se haya fijado con una versión anterior, y Noyau te avisa cuando el mensaje ya no existe.",
@@ -35,7 +35,7 @@ export const CHANGELOG = [
     ] },
     de: { title: "Längere Claude-Anmeldungen", items: [
       "Melde ein zusätzliches Claude-Konto für bis zu ein Jahr neu an. Sieben Tage vor Ablauf erscheint ein Hinweis.",
-      "Claude in Chrome braucht eine normale Anmeldung: Aktiviere beim erneuten Anmelden „Keep Claude in Chrome“, wenn das Konto es nutzt.",
+      "Claude in Chrome braucht eine normale Anmeldung: Aktiviere beim erneuten Anmelden „Claude in Chrome behalten“, wenn das Konto es nutzt.",
       "Das Gemini-Limit blockiert Claude und GPT nicht mehr.",
       "Gibt ein Agent Dateien weiter, die ein anderer Agent gerade für dich erstellt hat, erscheinen sie jetzt als Anhänge unter seiner Antwort.",
       "Ein Klick auf eine angeheftete Nachricht führt dich jetzt immer zu ihr, auch wenn sie weit zurückliegt oder mit einer früheren Version angeheftet wurde, und Noyau sagt dir, wenn es die Nachricht nicht mehr gibt.",
