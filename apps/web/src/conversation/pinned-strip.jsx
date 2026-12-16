@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { tr } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";
+import { requestPinJump } from "./pin-jump-request.js";
 
 const INLINE_PINS = 3;
 const CHIP_SLOT = 150;
@@ -45,7 +46,7 @@ export function PinnedStrip({ session, onReveal }) {
   const jump = (pin) => {
     setOpen(false);
     onReveal?.();
-    window.dispatchEvent(new CustomEvent("noyau:jump-pin", { detail: { sessionId: session.id, pinId: pin.id } }));
+    requestPinJump(session.id, pin);
   };
   const remove = (pin) => window.dispatchEvent(new CustomEvent("noyau:remove-pin", { detail: { sessionId: session.id, pinId: pin.id } }));
   const preview = (pin) => pin.preview || tr("conversation.pinnedMessage");

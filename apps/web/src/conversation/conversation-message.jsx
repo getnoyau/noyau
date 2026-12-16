@@ -220,13 +220,14 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
       <>
         <div className={`agent-chat-context-marker kind-${kind}${manual ? " manual" : ""}`} role="separator" data-chat-id={message.stableId} title={command || undefined}>
           <span>
-            {kind === "rewind" ? tr("conversation.conversationRestartedHereWhatFollowed")
+            {kind === "gap" ? tr("conversation.messagesNotLoadedHere")
+              : kind === "rewind" ? tr("conversation.conversationRestartedHereWhatFollowed")
               : kind === "clear" ? tr("conversation.newSessionHereAgentStarts")
               : kind === "compact" && manual ? tr("conversation.contextCompactedHereRequest")
               : kind === "compact" ? tr("conversation.contextCompactedAutomaticallyHere")
               : auto ? tr("conversation.contextFullAutomaticRestartHere")
               : tr("conversation.contextRefreshedHereAgentResumed")}
-            {message.at ? ` · ${messageTime(message.at, LOCALE)}` : ""}
+            {message.at && kind !== "gap" ? ` · ${messageTime(message.at, LOCALE)}` : ""}
           </span>
         </div>
         {skillCards}

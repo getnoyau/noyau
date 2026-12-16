@@ -13,10 +13,10 @@ export function visibleCalls(calls, level) {
 }
 
 // Zen: only requests and final answers remain; intermediate notes disappear,
-// except in the turn still without a final answer, where a note may be a question to the user.
+// except pinned ones and in the turn still without a final answer, where a note may be a question to the user.
 export function visibleMessages(feed, level) {
   if (level !== "zen") return feed;
-  const isNote = (item) => item.direction === "out" && item.final === false && !item.toolGroup;
+  const isNote = (item) => item.direction === "out" && item.final === false && !item.toolGroup && !item.pinId;
   const lastRequest = feed.findLastIndex((item) => item.direction === "in" && !item.toolGroup && !item.queuedItem && !item.pending);
   const answered = feed.some((item, index) => index > lastRequest && item.direction === "out" && item.final !== false && !item.toolGroup && !item.pending);
   return feed.filter((item, index) => !isNote(item) || (!answered && index > lastRequest));

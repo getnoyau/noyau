@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Finished turns: intermediate notes and tool groups folded into one line before the final answer.
+// Finished turns: intermediate notes (pinned ones aside) and tool groups folded into one line before the final answer.
 const time = (value) => (typeof value === "number" ? value : Date.parse(value || "") || 0);
 const isUser = (item) => item.direction === "in" && !item.toolGroup && !item.queuedItem && !item.pending;
-const isWork = (item) => Boolean(item.toolGroup) || (item.direction === "out" && item.final === false);
+const isWork = (item) => Boolean(item.toolGroup) || (item.direction === "out" && item.final === false && !item.pinId);
+// Messages are missing at a gap: what follows is not part of the turn before it.
+const isTurnStart = (item) => isUser(item) || item.contextEvent?.kind === "gap";
 const isAnswer = (item) => item.direction === "out" && item.final !== false && !item.toolGroup && !item.pending;
 
 export function foldTurns(feed, { open = new Set(), disabled = false } = {}) {
   if (disabled || !feed?.length) return feed;
   const starts = [];
-  feed.forEach((item, index) => { if (isUser(item)) starts.push(index); });
+  feed.forEach((item, index) => { if (isTurnStart(item)) starts.push(index); });
   if (!starts.length) return feed;
   const out = feed.slice(0, starts[0]);
   starts.forEach((start, turn) => {

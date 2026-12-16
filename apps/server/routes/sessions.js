@@ -197,6 +197,20 @@ export function sessionRoutes({
     }
   });
 
+  // The pinned message with its neighbours, for a pin older than what the conversation loads.
+  router.get("/api/sessions/:id/pins/:pinId/messages", async (request, response, next) => {
+    try {
+      const id = request.params.id;
+      if (!validSessionId(id) || !sessionVisible(request.profile.id, id)) {
+        return response.status(404).json({ error: "Agent not found." });
+      }
+      const pin = (store.get(id)?.pinnedMessages || []).find((item) => item.id === request.params.pinId);
+      response.set("Cache-Control", "no-store").json({ messages: pin ? await conversationService.messagesAroundPin(id, pin) : [] });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.delete("/api/sessions/:id/pins/:pinId", async (request, response, next) => {
     try {
       const id = request.params.id;

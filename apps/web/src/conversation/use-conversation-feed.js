@@ -35,6 +35,10 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
   // The server read only the end of a long transcript: scrolling up asks it to read further back.
   const [moreOnServer, setMoreOnServer] = useState(() => cachedInit?.more === true);
   const [messages, setMessages] = useState(() => cachedInit?.messages || []);
+  // Page size of the messages shown (0 before the first answer); it differs from feedLimit while older ones load.
+  const [loadedLimit, setLoadedLimit] = useState(0);
+  // Messages around a pin older than the server's window, shown before the loaded ones.
+  const [pinWindow, setPinWindow] = useState([]);
   const [pendingMessages, setPendingMessages] = useState(() => storedPending(session.id));
   const [available, setAvailable] = useState(null);
   const [partial, setPartial] = useState(() => cachedInit?.partial ?? true);
@@ -66,6 +70,8 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     setMessages(cached?.messages || []);
     setMessagesTotal(cached?.total || 0);
     setMoreOnServer(cached?.more === true);
+    setLoadedLimit(0);
+    setPinWindow([]);
     feedLimit.current = cached?.limit || FEED_PAGE;
     olderAnchor.current = null;
     setQuota(null);
@@ -128,6 +134,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
           if (syncingAt) settle(serverList);
           setMessagesTotal(result.total ?? serverList.length);
           setMoreOnServer(result.more === true);
+          setLoadedLimit(limit);
           rememberConversation(session.id, {
             messages: serverList,
             available: result.available,
@@ -228,6 +235,7 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
       persistConversations();
       setMessages([]);
       setMessagesTotal(0);
+      setPinWindow([]);
       setPendingMessages([]);
       setAvailable(true);
       refreshNow.current?.();
@@ -237,12 +245,23 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
   }, [session.id]);
 
   const olderMessages = Math.max(0, messagesTotal - messages.length) || (moreOnServer && messages.length >= feedLimit.current ? FEED_PAGE : 0);
-  const showOlder = () => {
+  const growTo = (limit) => {
     if (!olderMessages || olderAnchor.current !== null) return;
     olderAnchor.current = scrollRef.current?.scrollHeight ?? 0;
-    feedLimit.current += FEED_PAGE;
+    feedLimit.current = limit;
     stickRef.current = false;
     refreshNow.current?.();
+  };
+  const showOlder = () => growTo(feedLimit.current + FEED_PAGE);
+  // Looking for one message far back: doubling keeps it to a few requests.
+  const showManyOlder = () => growTo(feedLimit.current * 2);
+  const sessionIdRef = useRef(session.id);
+  sessionIdRef.current = session.id;
+  const loadPinWindow = async (pinId) => {
+    const result = await api(`/api/sessions/${encodeURIComponent(session.id)}/pins/${encodeURIComponent(pinId)}/messages`, { signal: AbortSignal.timeout?.(REQUEST_TIMEOUT_MS) });
+    const found = Array.isArray(result?.messages) ? result.messages : [];
+    if (found.length && sessionIdRef.current === session.id) setPinWindow(found);
+    return found;
   };
 
   useLayoutEffect(() => {
@@ -288,6 +307,10 @@ export function useConversationFeed({ session, api, scrollRef, stickRef, answere
     tools,
     olderMessages,
     showOlder,
+    showManyOlder,
+    isLoadingOlder: loadedLimit !== feedLimit.current,
+    pinWindow,
+    loadPinWindow,
     refreshNow,
   };
 }

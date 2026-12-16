@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { readAgentConversation, liveActivity, codexPaneQuotaExhausted, paneQuotaError, paneEngineError } from "../agent-conversation.js";
+import { readAgentConversation, readMessagesAroundPin, liveActivity, codexPaneQuotaExhausted, paneQuotaError, paneEngineError } from "../agent-conversation.js";
 import { agentStatus, paneAgentState } from "../agent-status.js";
 import { phaseTimer, slowSummary } from "../conversation-timing.js";
 import { engineSetupPending } from "../engine-setup.js";
@@ -102,6 +102,10 @@ export class ConversationService {
       this.responses.delete(memoKey);
     });
     return { promise, waited: 0 };
+  }
+
+  messagesAroundPin(sessionId, pin) {
+    return readMessagesAroundPin(this.store.get(sessionId), pin, { handover: this.handover, agentMap: this.agentMap });
   }
 
   invalidate(sessionId) {

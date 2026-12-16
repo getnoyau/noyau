@@ -15,6 +15,7 @@ export function splitInterAgent(messages) {
   let current = null;
   let founderOpen = false;
   for (const message of messages) {
+    if (message.afterGap) current = null;
     if (message.direction === "in" && message.kind === "agent") {
       current = { id: message.stableId, message, replies: [] };
       exchanges.push(current);
@@ -28,7 +29,7 @@ export function splitInterAgent(messages) {
       main.push(message);
     } else if (current && !founderOpen) {
       current.replies.push(message);
-      if (message.final !== false && showToFounder(message.text)) main.push({ ...message, answersAgent: current.message.from || null });
+      if (message.pinId || (message.final !== false && showToFounder(message.text))) main.push({ ...message, answersAgent: current.message.from || null });
     } else {
       if (message.final !== false) founderOpen = false;
       main.push(message);

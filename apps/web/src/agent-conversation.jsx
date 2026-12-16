@@ -43,6 +43,7 @@ import { isSlashCommand, slashSuggestions } from "../../../packages/shared/slash
 import { PLAN_APPROVED, planAwaiting, planRequest, stripPlanInstruction } from "../../../packages/shared/plan-mode.js";
 import { JumpToLatest } from "./jump-to-latest.jsx";
 import { ImageLightbox } from "./image-lightbox.jsx";
+import { markPinned, withOlderWindow } from "../../../packages/shared/pinned-messages.js";
 import { foldTurns } from "../../../packages/shared/turn-fold.js";
 import { ThreadMinimap } from "./thread-minimap.jsx";
 import { uploadPreview } from "./message-attachments.js";
@@ -74,6 +75,7 @@ import { usePersona } from "./use-persona.js";
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
 import { useGoogleApprovals } from "./google-approvals.jsx";
 import { useConversationFeed } from "./conversation/use-conversation-feed.js";
+import { usePinnedMessages } from "./conversation/use-pinned-messages.js";
 import { useConversationSideData } from "./conversation/use-conversation-side-data.js";
 // Keep conversation stylesheets after component imports so they override shared UI rules in the same cascade order.
 import "./agent-conversation.css";
@@ -489,17 +491,21 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     return () => { cancelAnimationFrame(frame); mutations.disconnect(); resize?.disconnect(); feedEl.removeEventListener("load", follow, true); };
   }, []);
 
-  const displayMessages = useMemo(() => {
+  const { displayMessages, gapAt } = useMemo(() => {
     const offset = Math.max(0, feed.messagesTotal - feed.messages.length);
-    return mergePendingTimeline(feed.messages, [
+    const withoutPlan = (message) => (message.direction === "in" && typeof message.text === "string" ? stripPlanInstruction(message.text) : {});
+    const loaded = mergePendingTimeline(feed.messages, [
       ...feed.pendingMessages,
       ...queue.map((item, index) => ({ id: item.id || `queued-${index}`, direction: "in", from: tr("common.you"), text: parseDelegate(item.text).text, at: item.createdAt, queuedItem: true, queueIndex: index })),
     ]).map((message, idx) => ({
       ...message,
-      ...(message.direction === "in" && typeof message.text === "string" ? stripPlanInstruction(message.text) : {}),
+      ...withoutPlan(message),
       stableId: message.id || `msg-${message.direction || "u"}-${idx + offset}-${String(message.at ?? "").replace(/[^a-zA-Z0-9]/g, "_")}`,
     }));
-  }, [feed.messages, feed.pendingMessages, feed.messagesTotal, queue]);
+    const older = feed.pinWindow.map((message, index) => ({ ...message, ...withoutPlan(message), stableId: `window-${message.direction}-${index}-${stamp(message.at)}` }));
+    const { messages, gapAt } = withOlderWindow(older, loaded);
+    return { displayMessages: markPinned(messages, feed.pinnedMessages), gapAt };
+  }, [feed.messages, feed.pendingMessages, feed.messagesTotal, feed.pinWindow, feed.pinnedMessages, queue]);
 
   const transitionCandidate = feed.contextTransition || localTransition;
   const transition = transitionCandidate && !feed.contextEvents.some((event) => (
@@ -513,8 +519,12 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     [displayMessages, feed.contextEvents],
   );
   const contextFeed = useMemo(
-    () => mergeContextEvents(splitMessages, transition ? [...feed.contextEvents, { ...transition, at: transition.startedAt, loading: true }] : feed.contextEvents),
-    [splitMessages, feed.contextEvents, transition],
+    () => mergeContextEvents(splitMessages, [
+      ...(gapAt ? [{ kind: "gap", manual: true, at: gapAt }] : []),
+      ...feed.contextEvents,
+      ...(transition ? [{ ...transition, at: transition.startedAt, loading: true }] : []),
+    ]),
+    [splitMessages, feed.contextEvents, transition, gapAt],
   );
   const shownTools = useMemo(() => visibleCalls(feed.tools, displayLevel), [feed.tools, displayLevel]);
   const toggleTurn = useCallback((id) => setOpenTurns((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; }), []);
@@ -903,63 +913,11 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     dismissSecret(id);
     if (connected && prompt) { stick.current = true; registerPendingPrompt(prompt); }
   };
-  const pinnedSet = useMemo(() => new Set((feed.pinnedMessages || []).map((item) => item.id)), [feed.pinnedMessages]);
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("noyau:pins-changed", { detail: { sessionId: session.id, pinnedMessages: feed.pinnedMessages || [] } }));
-  }, [session.id, feed.pinnedMessages]);
-  const togglePinMessage = useCallback(async (message) => {
-    const pinId = message?.stableId || message?.id;
-    if (!pinId) return;
-    const prev = Array.isArray(feed.pinnedMessages) ? feed.pinnedMessages : [];
-    const already = prev.some((item) => item.id === pinId);
-    const optimistic = already
-      ? prev.filter((item) => item.id !== pinId)
-      : [{ id: pinId, at: message.at || null, direction: message.direction || "out", preview: String(message.text || "").replace(/\s+/g, " ").trim().slice(0, 220), pinnedAt: new Date().toISOString() }, ...prev];
-    feed.setPinnedMessages(optimistic);
-    try {
-      const res = await api(`/api/sessions/${encodeURIComponent(session.id)}/pins`, {
-        method: "POST",
-        body: JSON.stringify({ messageId: pinId, at: message.at || null, direction: message.direction || "out", preview: String(message.text || "").slice(0, 220) }),
-      });
-      if (Array.isArray(res?.pinnedMessages)) feed.setPinnedMessages(res.pinnedMessages);
-    } catch (failure) {
-      feed.setPinnedMessages(prev);
-      setSubmitError(failure?.message || tr("common.error"));
-    }
-  }, [api, session.id, feed]);
-  const removePinById = useCallback(async (pinId) => {
-    const prev = Array.isArray(feed.pinnedMessages) ? feed.pinnedMessages : [];
-    feed.setPinnedMessages(prev.filter((item) => item.id !== pinId));
-    try {
-      const res = await api(`/api/sessions/${encodeURIComponent(session.id)}/pins/${encodeURIComponent(pinId)}`, { method: "DELETE" });
-      if (Array.isArray(res?.pinnedMessages)) feed.setPinnedMessages(res.pinnedMessages);
-    } catch (failure) {
-      feed.setPinnedMessages(prev);
-      setSubmitError(failure?.message || tr("common.error"));
-    }
-  }, [api, session.id, feed]);
-  const jumpToPinned = useCallback((pinId) => {
-    const target = scroll.current?.querySelector(`[data-chat-id="${CSS.escape(pinId)}"]`);
-    if (!target) return;
-    target.scrollIntoView({ behavior: "smooth", block: "center" });
-    target.classList.add("is-pin-flash");
-    setTimeout(() => target.classList.remove("is-pin-flash"), 1400);
-  }, []);
-  useEffect(() => {
-    const onJump = (event) => {
-      if (event?.detail?.sessionId === session.id && event?.detail?.pinId) {
-        setTimeout(() => jumpToPinned(event.detail.pinId), 60);
-      }
-    };
-    const onRemove = (event) => {
-      if (event?.detail?.sessionId === session.id && event?.detail?.pinId) {
-        void removePinById(event.detail.pinId);
-      }
-    };
-    window.addEventListener("noyau:jump-pin", onJump);
-    window.addEventListener("noyau:remove-pin", onRemove);
-    return () => { window.removeEventListener("noyau:jump-pin", onJump); window.removeEventListener("noyau:remove-pin", onRemove); };
-  }, [session.id, jumpToPinned, removePinById]);
+  const { togglePin, pinNotice } = usePinnedMessages({
+    session, api, feed, messages: displayMessages, scrollRef: scroll, stickRef: stick,
+    onJumpStart: () => { if (narrowSide) setTimelineOpen(false); },
+    onError: setSubmitError,
+  });
   const composerFocus = (event) => { clearTimeout(composerBlurTimer.current); if (event.target.tagName === "TEXTAREA") setComposerFocused(true); };
   const composerBlur = (event) => { if (event.currentTarget.contains(event.relatedTarget)) return; clearTimeout(composerBlurTimer.current); composerBlurTimer.current = setTimeout(() => setComposerFocused(false), 250); };
   const hasDroppedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
@@ -972,7 +930,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     removePending: (id) => feed.setPendingMessages((old) => keepPending(session.id, old.filter((item) => item.id !== id))),
     sendQueueItemNow, editQueueItem, cancelQueueItem, startRewind,
     reuseMessage: (text) => { updateDraft(text); input.current?.focus(); },
-    togglePinMessage,
+    togglePin,
   };
   const stableActions = useMemo(() => ({
     toggleTurn: (...a) => itemActionsRef.current.toggleTurn(...a),
@@ -990,7 +948,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     cancelQueueItem: (...a) => itemActionsRef.current.cancelQueueItem(...a),
     startRewind: (...a) => itemActionsRef.current.startRewind(...a),
     reuseMessage: (...a) => itemActionsRef.current.reuseMessage(...a),
-    togglePinMessage: (...a) => itemActionsRef.current.togglePinMessage(...a),
+    togglePin: (...a) => itemActionsRef.current.togglePin(...a),
   }), []);
 
   // Inter-agent messages carry only the sender's name: its session gives the logo. An agent of this project wins a shared name, then one with a logo or core mark.
@@ -1049,15 +1007,15 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       onCancelQueueItem={stableActions.cancelQueueItem}
       onStartRewind={stableActions.startRewind}
       onReuseMessage={stableActions.reuseMessage}
-      isPinned={pinnedSet.has(message.stableId)}
-      onTogglePin={session.canEdit !== false ? stableActions.togglePinMessage : null}
+      isPinned={Boolean(message.pinId)}
+      onTogglePin={session.canEdit !== false ? stableActions.togglePin : null}
     />
   )), [
     feedMessages, session, api, connected, agentBusy, feed.activity, findOpen,
     isWorkingOnLastMsg, lastUserMsgIndex, skillAnchorMap, streamingId, rewindCut,
     rewinding, side.focusedExchange, sidePane, timelineOpen, projectId, side.projectFiles,
     messageFiles, side.todoRefs, side.questionsByMessage, forcedIds, lastPendingId,
-    pendingIds.length, pinnedSet, stableActions, agentsByName,
+    pendingIds.length, stableActions, agentsByName,
   ]);
 
   const pendingQuestions = useMemo(() => [...side.questionsByMessage.values()].flat().filter((item) => !item.answered), [side.questionsByMessage]);
@@ -1307,6 +1265,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             </div>
           </div>
         )}
+        {pinNotice && <div className="agent-chat-held-notice" role="status"><AppIcon name="pin" size={14} /> {pinNotice}</div>}
         {commandNotice && <div className="agent-chat-held-notice" role="status"><AppIcon name="terminal" size={14} /> {tr("agent.commandSentTerminalReplyAppears", commandNotice)}</div>}
         {!nextPrompt && feed.available !== null && shouldOfferCoreStarters({ session, lastAt: stamp(displayMessages.at(-1)?.at), draft, busy: agentBusy }) && <CoreAgentStarters personal={Boolean(session.corePersonal)} onPick={(text) => { updateDraft(text); input.current?.focus(); }} />}
         {nextPrompt && !draft && <div className="agent-chat-next-chip"><button type="button" className="agent-chat-next-use" aria-label={tr("agent.useSuggestion", nextPrompt.text)} onClick={() => { updateDraft(nextPrompt.text); input.current?.focus(); }}><AppIcon name="edit" size={14} /><span>{nextPrompt.text}</span></button><button type="button" className="agent-chat-next-dismiss" aria-label={tr("agent.dismissSuggestion")} onClick={dismissNextPrompt}>×</button></div>}

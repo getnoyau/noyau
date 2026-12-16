@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import { readAntigravityFts } from "./antigravity-fts.js";
 import { antigravityUserText } from "./handover.js";
 import { readGzipLines } from "./storage-maintenance.js";
+import { findPinnedMessage } from "../../packages/shared/pinned-messages.js";
 import { TranscriptCache, entryBytes, MAX_TRANSCRIPT_BYTES } from "./transcript-cache.js";
 const conversationCache = new TranscriptCache();
 // One read per file at a time: screens and profiles opening the same agent share it instead of each parsing the file.
@@ -23,6 +24,9 @@ const MAX_APPEND_BYTES = 32 * 1024 * 1024;
 // Messages read per role on a first read; scrolling up asks for more (`depth`), up to what the client can show.
 const TAIL_PER_ROLE = 20;
 const MAX_PER_ROLE = 200;
+// A pin can be far behind those messages: this bounds how far back its transcript is read, and how many neighbours come with it.
+const MAX_PIN_READ_BYTES = 512 * 1024 * 1024;
+const PIN_NEIGHBOURS = 10;
 // Older transcripts contain French handovers without a resume marker.
 const UNMARKED_HANDOVER = /^(?:Tu es (?:Codex|Claude) et tu reprends le travail d.un agent|Tu reprends (?:le )?travail d.un autre agent|Tu reprends le travail d.un agent .+ dans .+ Aucun historique lisible|You are taking over from a .+ agent in .+\. No readable history was found\.)/i;
 
@@ -149,6 +153,28 @@ export async function agentTranscriptFile(metadata, handover) {
     : metadata.assistant === "antigravity" ? await handover.antigravityFile(args) : null;
 }
 
+function displayedMessages(events, previous) {
+  const messages = events.map(({ direction, kind, from, text, at, final, delegated }) => ({ ...(delegated ? { delegated: true } : {}), direction, kind, from, text: text.slice(0, 16384), truncated: text.length > 16384, at, final }));
+  return previous.length ? messages.filter((message) => !(message.direction === "in" && (message.text?.startsWith(RESUME_MARKER) || UNMARKED_HANDOVER.test(message.text)))) : messages;
+}
+
+// The pinned message and its neighbours, wherever it is in the history; empty when it is really gone.
+export async function readMessagesAroundPin(metadata, pin, { handover, agentMap }) {
+  const around = (messages) => {
+    const index = messages.indexOf(findPinnedMessage(pin, messages));
+    return index < 0 ? [] : messages.slice(Math.max(0, index - PIN_NEIGHBOURS), index + PIN_NEIGHBOURS + 1);
+  };
+  const [file, previous] = await Promise.all([agentTranscriptFile(metadata, handover), storedHistory(metadata)]);
+  const stored = around(previous);
+  if (stored.length) return stored;
+  const since = typeof pin.at === "number" ? pin.at : Date.parse(pin.at || "") || 0;
+  if (!since) return [];
+  const entries = file
+    ? await shared(`${file}|pin|${since}`, () => readConversationTail(file, metadata.assistant, { since, olderEntries: PIN_NEIGHBOURS, maxBytes: MAX_PIN_READ_BYTES }).catch(() => transcriptEntries(file, metadata.assistant, agentMap, { depth: MAX_PER_ROLE })))
+    : metadata.assistant === "antigravity" ? await readAntigravityFts(metadata.conversationId, { userText: antigravityUserText }).catch(() => null) : null;
+  return around(displayedMessages(conversationEvents(entries || [], { notes: true }), previous));
+}
+
 // `tools` adds the tool calls read from the same transcript (the conversation's activity log).
 // `depth`: how many recent messages the client wants (its page size grows as it scrolls up).
 // A `working` option from callers is ignored: progress notes always show the last reply, working or not.
@@ -161,8 +187,7 @@ export async function readAgentConversation(metadata, { handover, agentMap, tool
   const entries = fts || await transcriptEntries(file, metadata.assistant, agentMap, { depth });
   // With notes the last reply is always flushed: `working` changes nothing, so the transcript never waits for the pane capture.
   const events = conversationEvents(entries, { working: false, notes: true });
-  const messages = events.slice(-200).map(({ direction, kind, from, text, at, final, delegated }) => ({ ...(delegated ? { delegated: true } : {}), direction, kind, from, text: text.slice(0, 16384), truncated: text.length > 16384, at, final }));
-  const current = previous.length ? messages.filter((message) => !(message.direction === "in" && (message.text?.startsWith(RESUME_MARKER) || UNMARKED_HANDOVER.test(message.text)))) : messages;
+  const current = displayedMessages(events.slice(-200), previous);
   const calls = toolsRead ? (await toolsRead)?.list() || [] : undefined;
   // "Older messages" banner only when something was really left out.
   const partial = Boolean(entries.partial) || events.length > 200 || previous.length + current.length > 200;
