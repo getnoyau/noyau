@@ -23,7 +23,7 @@ export default {
       dl: {"play":"Disponible sur Google Play","macos":"Télécharger pour macOS","windows":"Télécharger pour Windows","linux":"Télécharger pour Linux"},
       eyebrow: "Open source · Auto-hébergé · Multi-utilisateur",
       title: "L'espace de travail auto-hébergé de vos agents IA.",
-      accent: "espace de travail",
+      accent: "L'espace de travail",
       lead: "Pilotez Claude Code, Codex et 25+ moteurs IA sur votre machine — seul ou en équipe, du PC au téléphone.",
       tour: "Démo en direct", install: "Obtenir Noyau gratuitement",
       phone: "Sur téléphone dès aujourd'hui : l'application Android sur Google Play, l'application web sur iPhone.", phoneLink: "Application mobile",

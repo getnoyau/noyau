@@ -12,7 +12,7 @@ export const appWindow = (pic, name, focus = "") => `<div class="app-win${focus 
 export const phones = (pic, ...names) => `<div class="phones">${names.map((name) => `<div class="phone-frame">${pic(name)}</div>`).join("")}</div>`;
 
 // Logo rendered in 3D (scripts/site-logo): one still per theme, the loop is added by site.js once the page has loaded.
-export const logo3d = (media, size, eager) => `<div class="logo3d" aria-hidden="true"${eager ? ` data-dark="${media["logo3d-dark.mp4"]}" data-light="${media["logo3d-light.mp4"]}"` : ""}>${["dark", "light"].map((theme) => `<img class="on-${theme}" src="${media[`logo3d-${theme}.webp`]}" ${size[`logo3d-${theme}.webp`]} alt="" decoding="async"${eager && theme === "dark" ? ' fetchpriority="high"' : ' loading="lazy"'}>`).join("")}</div>`;
+export const logo3d = (media, size, eager) => `<div class="logo3d" aria-hidden="true">${["dark", "light"].map((theme) => `<img class="on-${theme}" src="${media[`logo3d-${theme}.webp`]}" ${size[`logo3d-${theme}.webp`]} alt="" decoding="async"${eager ? ` data-loop="${media[`logo3d-loop-${theme}.avif`]}"` : ""}${eager && theme === "dark" ? ' fetchpriority="high"' : ' loading="lazy"'}>`).join("")}</div>`;
 
 // What each command-line tool prints: [engine, folder, command name, screen]. Their interface is in English in every language.
 const TERMINALS = [

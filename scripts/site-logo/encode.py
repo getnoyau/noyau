@@ -3,7 +3,6 @@
 Usage: python3 encode.py <dark|light> <frames dir> <media dir>
 """
 import glob
-import subprocess
 import sys
 from multiprocessing import Pool
 
@@ -16,6 +15,7 @@ GLOW_TINT = np.array([0.75, 1, 0.45])
 # Blur radius as a share of the height, strength.
 GLOW_LAYERS = ((0.012, 0.22), (0.045, 0.26), (0.14, 0.42))
 FPS = 30
+LOOP_SIZE = (1080, 960)
 
 
 def finish(path):
@@ -32,15 +32,10 @@ def finish(path):
     return Image.fromarray((np.clip(color, 0, 1) * 255).astype("uint8"))
 
 
-paths = sorted(glob.glob(f"{FRAMES_DIR}/*.png"))
-first = finish(paths[0])
-first.save(f"{MEDIA_DIR}/logo3d-{THEME}.webp", quality=88, method=6)
-bt709 = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
-command = ["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{first.width}x{first.height}", "-r", str(FPS), "-i", "-"]
-command += ["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", *bt709, "-c:v", "libx264", "-preset", "veryslow", "-crf", "24", "-an", "-movflags", "+faststart", f"{MEDIA_DIR}/logo3d-{THEME}.mp4"]
-encoder = subprocess.Popen(command, stdin=subprocess.PIPE)
-with Pool() as pool:
-    for image in pool.imap(finish, paths):
-        encoder.stdin.write(image.tobytes())
-encoder.stdin.close()
-sys.exit(encoder.wait())
+if __name__ == "__main__":
+    paths = sorted(glob.glob(f"{FRAMES_DIR}/*.png"))
+    with Pool() as pool:
+        frames = pool.map(finish, paths)
+    frames[0].save(f"{MEDIA_DIR}/logo3d-{THEME}.webp", quality=88, method=6)
+    # An animated image, not a video: phones open some muted videos in their full-screen player.
+    frames[0].resize(LOOP_SIZE, Image.LANCZOS).save(f"{MEDIA_DIR}/logo3d-loop-{THEME}.avif", save_all=True, append_images=[frame.resize(LOOP_SIZE, Image.LANCZOS) for frame in frames[1:]], duration=round(1000 / FPS), loop=0, quality=62, speed=5)

@@ -197,8 +197,7 @@ const CLOSE_UPS = {
       return { x: card.x, y: top.y - 10, width: card.width };
     },
   },
-  // The drawer, with a strip of the dimmed board behind it.
-  review: { ...SCENES.review, width: 1280, clip: async () => ({ x: 1280 - 680, y: 0, width: 680 }) },
+  review: { ...SCENES.review, width: 1280, clip: async (page) => { const drawer = await page.locator(".task-review-drawer").boundingBox(); return { x: drawer.x, y: 0, width: drawer.width }; } },
   browser: { ...SCENES.browser, width: 1440, clip: async (page) => { const pane = await page.locator(".agent-workbench").boundingBox(); return { x: pane.x, y: pane.y, width: pane.width }; } },
 };
 for (const lang of LANGS) {

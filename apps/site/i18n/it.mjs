@@ -54,7 +54,7 @@ export default {
       },
       eyebrow: "Open source · Self-hosted · Multiutente",
       title: "Lo spazio di lavoro self-hosted per i tuoi agenti IA.",
-      accent: "spazio di lavoro self-hosted",
+      accent: "Lo spazio di lavoro self-hosted",
       lead: "Esegui Claude Code, Codex e oltre 25 motori IA sulla tua macchina — da solo o in team, dal computer al telefono.",
       tour: "Demo dal vivo",
       install: "Ottieni Noyau gratis",

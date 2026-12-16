@@ -5,6 +5,25 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.311.8", to: "0.311.8", start: "2026-12-17", end: "2026-12-17",
+    en: { title: "Homepage fixes on phones", items: [
+      "On getnoyau.com, the turning 3D logo no longer opens the phone's video player, and its icons stay inside the screen.",
+      "The highlighted words of the homepage title are complete in French and Italian.",
+    ] },
+    fr: { title: "Corrections de l’accueil sur téléphone", items: [
+      "Sur getnoyau.com, le logo 3D qui tourne n’ouvre plus le lecteur vidéo du téléphone, et ses icônes restent dans l’écran.",
+      "Les mots surlignés du titre de l’accueil sont complets en français et en italien.",
+    ] },
+    es: { title: "Correcciones de la portada en el móvil", items: [
+      "En getnoyau.com, el logotipo 3D giratorio ya no abre el reproductor de vídeo del teléfono y sus iconos quedan dentro de la pantalla.",
+      "Las palabras resaltadas del título de la portada están completas en francés e italiano.",
+    ] },
+    de: { title: "Korrekturen der Startseite auf dem Handy", items: [
+      "Auf getnoyau.com öffnet das drehende 3D-Logo nicht mehr den Videoplayer des Telefons, und seine Symbole bleiben im Bildschirm.",
+      "Die hervorgehobenen Wörter im Titel der Startseite sind auf Französisch und Italienisch vollständig.",
+    ] },
+  },
+  {
     from: "0.309.2", to: "0.311.7", start: "2026-12-16", end: "2026-12-17",
     en: { title: "Project manager agents and longer Claude sign-ins", items: [
       "Make an agent the manager of a project: it reviews the project on its own, and writes to your inbox only when it finds something worth your time. It can prepare fixes on its own local branch, and never merges, pushes or publishes.",

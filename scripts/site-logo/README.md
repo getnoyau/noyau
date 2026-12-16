@@ -1,7 +1,7 @@
 # 3D logo of the homepage
 
-Seamless 10 s loop (300 frames, 30 fps), one per theme, published as `apps/site/media/logo3d-{dark,light}.{mp4,webp}`.
-Needs Blender 5.2 with an OptiX GPU, then Python with `pillow`, `numpy` and `ffmpeg`.
+Seamless 10 s loop (300 frames, 30 fps), one per theme, published as `apps/site/media/logo3d-{dark,light}.webp` (still) and `logo3d-loop-{dark,light}.avif`.
+Needs Blender 5.2 with an OptiX GPU, then Python with `pillow` (AVIF) and `numpy`.
 
 ```bash
 node scripts/site-logo/icons.mjs /tmp/logo/icons

@@ -15,8 +15,6 @@
 .logo3d{position:absolute;top:0;left:calc(50% - 8px);width:min(760px,54vw);aspect-ratio:9/8;pointer-events:none;mix-blend-mode:lighten;-webkit-mask:radial-gradient(closest-side,#000 86%,transparent);mask:radial-gradient(closest-side,#000 86%,transparent)}
 :root[data-theme=light] .logo3d{mix-blend-mode:darken}
 .logo3d>*{position:absolute;inset:0;width:100%;height:100%}
-.logo3d video{opacity:0;transition:opacity .5s}
-.logo3d video.is-on{opacity:1}
 .logo3d .on-light,:root[data-theme=light] .logo3d .on-dark{display:none}
 :root[data-theme=light] .logo3d .on-light{display:block}
 .text-link{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;color:var(--text);font-weight:600;text-decoration:none}
@@ -26,7 +24,7 @@
 .os-row a{display:grid;place-items:center;width:44px;height:44px;color:inherit}
 .os-row a:hover{color:var(--accent)}
 .os-row svg{width:20px;height:20px}
-.home-scenes{padding:36px 0 0}
+.home-scenes{padding:64px 0 0}
 .home-points,.home-phone{padding:clamp(88px,10vw,150px) 0 0}
 
 /* Captures of the demo workspace in a window frame; the capture stays dark in both themes, like the app by default. */
@@ -115,7 +113,7 @@
   .home-hero .lead{margin:16px auto 0}
   .home-hero .actions,.home-hero .os-row{justify-content:center}
   .home-hero .os-row{margin:10px 0 0}
-  .home-hero .logo3d{position:relative;left:auto;width:min(560px,116vw);margin:-36px calc(50% - min(280px,58vw)) -44px}
+  .home-hero .logo3d{position:relative;left:auto;width:min(560px,100vw);margin:-30px calc(50% - min(280px,50vw)) -36px}
   .home-hero{display:flex;flex-direction:column-reverse}
   .home-scenes{padding-top:30px}
   .point,.point:nth-child(even){grid-template-columns:1fr;gap:22px;text-align:center}

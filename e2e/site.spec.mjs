@@ -388,8 +388,7 @@ test("scenes: tabs, keyboard, pause and auto-advance on desktop", async ({ page 
   const box = page.locator(".showcase");
   await expect(box.locator('[role="tab"]')).toHaveCount(5);
   await expect(tab(page, "merge")).toHaveAttribute("aria-selected", "true");
-  await expect(box).not.toHaveClass(/\blive\b/);
-  await box.scrollIntoViewIfNeeded();
+  // The first scene already plays on arrival: its top shows under the hero.
   await expect(box).toHaveClass(/\blive\b/);
   // The terminals come first, then the window they merge into.
   await expect(box.locator(".term").first()).toHaveCSS("opacity", "1", { timeout: 3000 });
@@ -497,26 +496,21 @@ test("home hero: one button, one text link, no command line", async ({ page }) =
   }
 });
 
-// The 3D logo: one still per theme, then its loop, which follows the theme and stays away under reduced motion.
+// The 3D logo: one still per theme, replaced by its animated image. Never a video: phones may open one in their player.
 test("3D logo: loop in the current theme, still under reduced motion", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${site}/`);
-  const logo = page.locator(".home-hero .logo3d"), loop = logo.locator("video");
-  await expect(logo.locator("img:visible")).toHaveCount(1);
-  expect(await loop.evaluate((v) => v.muted && v.loop && v.playsInline)).toBe(true);
-  // Playwright's own Chromium has no H.264: there the still simply stays in place.
-  if (await loop.evaluate((v) => v.canPlayType('video/mp4; codecs="avc1.640028"') !== "")) await expect(loop).toHaveClass("is-on", { timeout: 15000 });
-  const dark = await logo.getAttribute("data-dark"), light = await logo.getAttribute("data-light");
-  await expect(loop).toHaveAttribute("src", dark);
+  const logo = page.locator(".home-hero .logo3d"), shown = logo.locator("img:visible");
+  await expect(page.locator("main video")).toHaveCount(0);
+  await expect(shown).toHaveCount(1);
+  await expect(shown).toHaveAttribute("src", /logo3d-loop-dark\..*avif$/);
+  const box = await logo.boundingBox();
+  expect(box.x >= 0 && box.x + box.width <= 390).toBe(true);
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
-  await expect(loop).toHaveAttribute("src", light);
-  await expect(logo.locator("img:visible")).toHaveClass("on-light");
-  await page.locator("footer").scrollIntoViewIfNeeded();
-  await expect.poll(() => loop.evaluate((v) => v.paused)).toBe(true);
+  await expect(shown).toHaveAttribute("src", /logo3d-loop-light\..*avif$/);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${site}/`, { waitUntil: "load" });
-  await expect(logo.locator("img:visible")).toHaveCount(1);
-  await expect(loop).toHaveCount(0);
+  await expect(shown).toHaveAttribute("src", /logo3d-dark\..*webp$/);
 });
 
 test("official engine marks on the terminals", async ({ page }) => {

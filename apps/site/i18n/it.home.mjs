@@ -2,7 +2,7 @@
 // Italian copy of the homepage and its scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { title: "Lo spazio di lavoro self-hosted per i tuoi agenti IA.", accent: "spazio di lavoro self-hosted", lead: "Claude Code, Codex e oltre 25 motori, sulla tua macchina." },
+    hero: { title: "Lo spazio di lavoro self-hosted per i tuoi agenti IA.", accent: "Lo spazio di lavoro self-hosted", lead: "Claude Code, Codex e oltre 25 motori, sulla tua macchina." },
     demo: "Prova la demo",
     platforms: { web: "App web per telefono" },
     points: { engines: "I tuoi abbonamenti, qualsiasi motore.", review: "Un secondo modello controlla il lavoro.", browser: "Agenti che usano il web." },
