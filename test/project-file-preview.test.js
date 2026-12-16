@@ -91,3 +91,17 @@ test("attachFileDeliveries matches a same-second deposit when the engine truncat
   const attached = attachFileDeliveries(messages, deliveries);
   assert.deepEqual(attached.get("out-1")?.map((file) => file.name), ["pack.zip"]);
 });
+
+test("attachFileDeliveries puts a relayed file on the reply the server chose, once", () => {
+  const messages = [
+    { direction: "in", at: 100, stableId: "a" },
+    { direction: "out", at: 200, stableId: "b", text: "Working on it" },
+    { direction: "out", at: 400, stableId: "c", text: "Here is clip.mp4" },
+  ];
+  const own = { projectId: "p", name: "clip.mp4", at: 300 };
+  const relayed = { projectId: "q", name: "clip.mp4", at: 150, replyAt: 400 };
+  assert.deepEqual([...attachFileDeliveries(messages, [relayed])], [["c", [relayed]]]);
+  assert.deepEqual(attachFileDeliveries(messages, [own, relayed]).get("c"), [own]);
+  // The reply is not on the loaded page.
+  assert.equal(attachFileDeliveries(messages, [{ ...relayed, replyAt: 50 }]).size, 0);
+});

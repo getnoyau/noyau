@@ -3,7 +3,7 @@ import { readAgentConversation, liveActivity, codexPaneQuotaExhausted, paneQuota
 import { agentStatus, paneAgentState } from "../agent-status.js";
 import { phaseTimer, slowSummary } from "../conversation-timing.js";
 import { engineSetupPending } from "../engine-setup.js";
-import { deliveriesFromCalls, readFileDeliveries } from "../file-deliveries.js";
+import { deliveriesFromCalls, readFileDeliveries, readRelayedFiles } from "../file-deliveries.js";
 import { parsePanePrompt } from "../pane-prompt.js";
 import { detectSecretRequest } from "../secret-request.js";
 import { latestPlanSteps, parsePanePlanSteps, toolsForWindow } from "../tool-activity.js";
@@ -201,12 +201,18 @@ export class ConversationService {
       ...item,
       lastText: String(item.lastText || "").slice(0, SUBAGENT_TEXT_MAX_CHARS),
     }));
-    const fileDeliveries = await readFileDeliveries(this.dataDir, metadata?.agentId || sessionId, {
+    const sessionProjectId = session?.projectId || metadata?.projectId || null;
+    const ownDeliveries = await readFileDeliveries(this.dataDir, metadata?.agentId || sessionId, {
       allowProject: (projectId) => this.projectVisible(profileId, projectId),
       extra: deliveriesFromCalls(calls, {
         projects: this.projects.all(),
-        defaultProjectId: session?.projectId || metadata?.projectId || null,
+        defaultProjectId: sessionProjectId,
       }),
+    });
+    const relayedFiles = await readRelayedFiles(this.dataDir, {
+      messages: result.messages,
+      projectIds: [sessionProjectId, ...Object.keys(this.projects.all())].filter((projectId) => projectId && this.projectVisible(profileId, projectId)),
+      own: ownDeliveries,
     });
     const transitionAgeMs = Date.now() - Date.parse(metadata.contextTransition?.startedAt || 0);
     const contextTransition = transitionAgeMs < this.contextTransitionMaxMs ? metadata.contextTransition : null;
@@ -241,7 +247,7 @@ export class ConversationService {
       engineSetup,
       addedSkills: Array.isArray(metadata?.addedSkills) ? metadata.addedSkills : [],
       pinnedMessages: Array.isArray(metadata?.pinnedMessages) ? metadata.pinnedMessages : [],
-      fileDeliveries,
+      fileDeliveries: [...ownDeliveries, ...relayedFiles],
       contextEvents: metadata.contextEvents || [],
       contextTransition,
       activity: state === "working" ? liveActivity(pane) : "",

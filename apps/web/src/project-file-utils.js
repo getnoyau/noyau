@@ -2,6 +2,7 @@
 import { isNative, shareNativeProjectFile } from "./native-mobile.js";
 import { tr } from "./i18n.js";
 import { sessionAuthHeaders } from "./session-token.js";
+import { depositPrecedes, timeOf } from "../../../packages/shared/file-delivery-time.js";
 
 export function formatFileBytes(bytes) {
   if (!bytes || bytes === 0) return "0 o";
@@ -198,22 +199,22 @@ export function mergeFiles(mentioned, delivered = []) {
 // Ties each dropped file to the reply that follows the drop, or to the last one if the agent has not replied yet.
 export function attachFileDeliveries(messages, deliveries, files = []) {
   const attached = new Map();
-  const time = (value) => (typeof value === "number" ? value : Date.parse(value) || 0);
   const replies = messages.filter((message) => message.direction === "out" && message.at && message.stableId);
   if (!replies.length || !deliveries.length) return attached;
   const live = new Map(files.map((file) => [fileKey(file), file]));
-  const oldest = time(messages[0].at);
+  const oldest = timeOf(messages[0].at);
   for (const delivery of deliveries) {
-    const at = time(delivery.at);
+    // Relayed from another agent: the server already chose the reply that names the file.
+    if (delivery.replyAt) {
+      const reply = replies.find((message) => timeOf(message.at) === timeOf(delivery.replyAt) && String(message.text || "").includes(delivery.name));
+      const list = attached.get(reply?.stableId) || [];
+      if (reply && !list.some((file) => file.name === delivery.name)) attached.set(reply.stableId, [...list, live.get(fileKey(delivery)) || delivery]);
+      continue;
+    }
     // Drop older than the loaded page: it will reappear when scrolling up the thread.
-    if (at < oldest) continue;
+    if (timeOf(delivery.at) < oldest) continue;
     // No reply yet after the drop: it will show on the next one, not on an unrelated older one.
-    // Some engines (e.g. Antigravity) truncate transcript timestamps to whole seconds (.000Z): match same-second deposits.
-    const floorSec = Math.floor(at / 1000) * 1000;
-    const target = replies.find((message) => {
-      const mt = time(message.at);
-      return mt >= at || (mt % 1000 === 0 && mt >= floorSec);
-    });
+    const target = replies.find((message) => depositPrecedes(delivery.at, message.at));
     if (!target) continue;
     const list = attached.get(target.stableId) || [];
     list.push(live.get(fileKey(delivery)) || delivery);

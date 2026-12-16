@@ -562,3 +562,24 @@ for (const [width, theme] of [[1280, 'noyau'], [390, 'light']]) test(`plan steps
   await page.evaluate(() => { window.fixtureExtra = { planSteps: { done: 3, total: 3, steps: [{ title: 'Lire le code', status: 'done' }, { title: 'Corriger le calcul du prix', status: 'done' }, { title: 'Lancer les tests', status: 'done' }] } }; });
   await expect(steps.locator('.agent-chat-steps-head strong')).toHaveText('3/3 étapes', { timeout: 15000 });
 });
+
+for (const width of [1280, 390]) test(`a file relayed from another agent attaches to the reply that names it (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 860 });
+  await page.addInitScript(() => {
+    window.fixtureMessages = [
+      { direction: 'in', kind: 'founder', text: 'Prépare la vidéo', at: 1000 },
+      { direction: 'out', kind: 'reply', text: 'Un agent dédié s’en occupe.', at: 2000, final: true },
+      { direction: 'in', kind: 'agent', from: 'Motion', text: 'Terminé : clip.mp4', at: 4000 },
+      { direction: 'out', kind: 'reply', text: 'La vidéo est prête : clip.mp4 et planche.jpg. Elle remplace ancien.mp4.', at: 5000, final: true },
+    ];
+    const relayed = (name, extension) => ({ projectId: 'ailleurs', name, size: 2048, extension, at: new Date(3000).toISOString(), replyAt: 5000 });
+    window.fixtureExtra = { fileDeliveries: [relayed('clip.mp4', '.mp4'), relayed('planche.jpg', '.jpg')] };
+  });
+  await page.goto('/e2e/agent-conversation.html');
+  const reply = page.locator('.agent-chat-message.assistant').filter({ hasText: 'La vidéo est prête' });
+  await expect(reply.locator('.agent-chat-file-card')).toHaveCount(2);
+  await expect(page.locator('.agent-chat-file-card')).toHaveCount(2);
+  await expect(page.locator('.agent-chat-file-card', { hasText: 'ancien.mp4' })).toHaveCount(0);
+  expect(await auditUi(page, { scope: '.agent-chat-message.assistant', ...(width === 390 ? { touchMin: 40 } : {}) })).toEqual([]);
+  await page.screenshot({ path: shotPath(`relayed-files-${width}.png`) });
+});
