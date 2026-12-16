@@ -739,7 +739,7 @@ export default {
           "Zezwól na powiadomienia w aplikacji webowej, w aplikacji desktopowej (macOS, Windows, Linux) lub na telefonie po sparowaniu go przez `noyau qr`.",
         ],
         [
-          "Odpowiadaj z powiadomienia",
+          "Otwórz powiadomienie",
           "Stuknij je, żeby otworzyć wątek agenta: odpowiedz na pytanie, zatwierdź lub odrzuć akcję albo przeczytaj końcową odpowiedź.",
         ],
       ],
@@ -874,7 +874,7 @@ export default {
         ],
         [
           "Określ, co może robić sam",
-          "Wybierz jeden z czterech trybów zatwierdzania; o wszystko spoza niego agent zapyta, a ty odpowiesz z powiadomienia.",
+          "Wybierz jeden z czterech trybów zatwierdzania; o wszystko spoza niego agent zapyta, a powiadomienie zaprowadzi cię do jego pytania.",
         ],
       ],
       faq: [

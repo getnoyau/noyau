@@ -69,8 +69,8 @@ export default {
     mobileSec: {
       eyebrow: "iOS & Android",
       title: "Longe da mesa. Ainda no comando.",
-      lead: "Cada agente vai com você: as aprovações chegam à tela de bloqueio e um toque basta para responder.",
-      points: ["Notificações push com resposta direta", "Face ID e passkeys", "Acesso privado via Tailscale ou WireGuard"],
+      lead: "Cada agente vai com você: as aprovações chegam à tela de bloqueio e um toque abre a conversa.",
+      points: ["Notificações push que abrem a conversa certa", "Face ID e passkeys", "Acesso privado via Tailscale ou WireGuard"],
       cta: "O app para celular",
     },
     show: {

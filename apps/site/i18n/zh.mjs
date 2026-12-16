@@ -69,8 +69,8 @@ export default {
     mobileSec: {
       eyebrow: "iOS 与 Android",
       title: "人不在电脑前，一切照样掌控。",
-      lead: "每个智能体都随身跟着你：审批请求直达锁屏，轻点一下就能回复。",
-      points: ["推送通知，可直接回复", "Face ID 与通行密钥", "通过 Tailscale 或 WireGuard 私密访问"],
+      lead: "每个智能体都随身跟着你：审批请求直达锁屏，轻点一下即可打开对话。",
+      points: ["推送通知，直达对应的对话", "Face ID 与通行密钥", "通过 Tailscale 或 WireGuard 私密访问"],
       cta: "移动应用",
     },
     show: {

@@ -69,8 +69,8 @@ export default {
     mobileSec: {
       eyebrow: "iOS & Android",
       title: "Niet achter je bureau. Toch aan het roer.",
-      lead: "Elke agent gaat met je mee: goedkeuringen verschijnen op je vergrendelscherm en met één tik geef je antwoord.",
-      points: ["Pushmeldingen met direct antwoorden", "Face ID en passkeys", "Privétoegang via Tailscale of WireGuard"],
+      lead: "Elke agent gaat met je mee: goedkeuringen verschijnen op je vergrendelscherm en met één tik open je het gesprek.",
+      points: ["Pushmeldingen die het juiste gesprek openen", "Face ID en passkeys", "Privétoegang via Tailscale of WireGuard"],
       cta: "De mobiele app",
     },
     show: {

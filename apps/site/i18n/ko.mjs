@@ -69,8 +69,8 @@ export default {
     mobileSec: {
       eyebrow: "iOS & Android",
       title: "자리를 비워도 지휘는 계속.",
-      lead: "모든 에이전트가 나를 따라옵니다. 승인 요청은 잠금 화면에 도착하고, 탭 한 번으로 응답할 수 있습니다.",
-      points: ["바로 답장할 수 있는 푸시 알림", "Face ID와 패스키", "Tailscale 또는 WireGuard를 통한 비공개 접속"],
+      lead: "모든 에이전트가 나를 따라옵니다. 승인 요청은 잠금 화면에 도착하고, 탭 한 번이면 대화가 열립니다.",
+      points: ["해당 대화를 바로 여는 푸시 알림", "Face ID와 패스키", "Tailscale 또는 WireGuard를 통한 비공개 접속"],
       cta: "모바일 앱",
     },
     show: {

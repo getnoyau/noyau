@@ -743,7 +743,7 @@ export default {
           "Consenti le notifiche nell'app web, nell'app desktop (macOS, Windows, Linux) o sul telefono dopo averlo abbinato con `noyau qr`.",
         ],
         [
-          "Rispondi dalla notifica",
+          "Apri la notifica",
           "Toccala per aprire il thread dell'agente: rispondi alla sua domanda, approva o rifiuta l'azione oppure leggi la risposta finale.",
         ],
       ],
@@ -878,7 +878,7 @@ export default {
         ],
         [
           "Scegli cosa può fare da solo",
-          "Scegli una delle quattro modalità di approvazione; per tutto ciò che esce da quei confini l'agente chiede prima, e tu rispondi dalla notifica.",
+          "Scegli una delle quattro modalità di approvazione; per tutto ciò che esce da quei confini l'agente chiede prima, e una notifica ti porta alla sua domanda.",
         ],
       ],
       faq: [

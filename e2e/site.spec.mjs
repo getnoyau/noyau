@@ -5,6 +5,7 @@ import { DESKTOP, PLAY_STORE, desktopUrl } from "../apps/site/constants.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { HOME_COPY } from "../apps/site/home-copy.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
+import { ROUTES } from "../apps/site/routes.mjs";
 import fs from "node:fs";
 
 const registry = JSON.parse(fs.readFileSync(new URL("../apps/site/plugins-registry.json", import.meta.url), "utf8"));
@@ -530,6 +531,35 @@ test("Linux download card is detected, links to a published package, and the hom
       await expect(button).toContainText("Linux");
       await context.close();
     }
+  }
+});
+
+test("download cards stay inside the page column", async ({ page }) => {
+  test.slow();
+  for (const [lang, route] of Object.entries(ROUTES.download)) {
+    for (const width of [390, 700, 800, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(site + route);
+      const overflow = await page.locator(".dl-grid").evaluate((grid) => {
+        const right = grid.getBoundingClientRect().right;
+        const inside = (box, limit) => box.getBoundingClientRect().right <= limit + 1;
+        return [...grid.children].filter((card) => !inside(card, right) || [...card.querySelectorAll(".btn")].some((btn) => !inside(btn, card.getBoundingClientRect().right - 16))).map((card) => card.dataset.os);
+      });
+      expect(overflow, `${lang} ${width}`).toEqual([]);
+      if (width === 390 || width === 1280) expect(await audit(page, "main"), `${lang} ${width}`).toEqual([]);
+    }
+  }
+});
+
+test("hero: the highlighted words use the Noyau green", async ({ browser }) => {
+  for (const [colorScheme, color] of [["dark", "rgb(184, 255, 94)"], ["light", "rgb(58, 117, 9)"]]) {
+    const page = await browser.newPage({ colorScheme });
+    await page.goto(`${site}/`);
+    await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, colorScheme);
+    const words = page.locator(".home-hero h1 .grad");
+    await expect(words).toHaveCSS("color", color);
+    await expect(words).toHaveCSS("background-image", "none");
+    await page.close();
   }
 });
 

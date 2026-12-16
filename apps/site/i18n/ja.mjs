@@ -69,8 +69,8 @@ export default {
     mobileSec: {
       eyebrow: "iOS & Android",
       title: "デスクを離れても、指揮はあなたに。",
-      lead: "すべてのエージェントがあなたについてきます。承認依頼はロック画面に届き、タップ 1 回で返答できます。",
-      points: ["そのまま返信できるプッシュ通知", "Face ID とパスキー", "Tailscale や WireGuard 経由のプライベートアクセス"],
+      lead: "すべてのエージェントがあなたについてきます。承認依頼はロック画面に届き、タップ 1 回で会話が開きます。",
+      points: ["該当する会話が開くプッシュ通知", "Face ID とパスキー", "Tailscale や WireGuard 経由のプライベートアクセス"],
       cta: "モバイルアプリ",
     },
     show: {

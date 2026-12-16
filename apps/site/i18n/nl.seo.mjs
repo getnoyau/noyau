@@ -739,7 +739,7 @@ export default {
           "Sta meldingen toe in de webapp, in de desktopapp (macOS, Windows, Linux) of op je telefoon zodra die gekoppeld is met `noyau qr`.",
         ],
         [
-          "Antwoord vanuit de melding",
+          "Open de melding",
           "Tik erop om de thread van de agent te openen: beantwoord zijn vraag, keur de actie goed of weiger die, of lees het eindantwoord.",
         ],
       ],
@@ -874,7 +874,7 @@ export default {
         ],
         [
           "Kies wat hij zelfstandig mag doen",
-          "Kies een van de vier goedkeuringsmodi; de agent vraagt het voor alles daarbuiten, en jij antwoordt vanuit de melding.",
+          "Kies een van de vier goedkeuringsmodi; de agent vraagt het voor alles daarbuiten, en een melding brengt je naar zijn vraag.",
         ],
       ],
       faq: [

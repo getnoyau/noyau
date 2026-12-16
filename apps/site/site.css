@@ -407,9 +407,7 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 /* Home: animated decor (grid, engine tiles, illustrations, figures, final call). */
 .home-hero{position:relative;isolation:isolate}
 .hero-grid{position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:56px 56px;opacity:.45;-webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 30%,#000 20%,transparent 75%);mask-image:radial-gradient(ellipse 70% 60% at 50% 30%,#000 20%,transparent 75%)}
-.home-hero h1 .grad{background:linear-gradient(100deg,var(--accent) 10%,#5eead4 55%,#60a5fa 95%);-webkit-background-clip:text;background-clip:text;color:transparent;background-size:200% 100%;animation:grad-pan 8s ease-in-out infinite alternate}
-:root[data-theme=light] .home-hero h1 .grad{background-image:linear-gradient(100deg,#3a7509 10%,#0f766e 55%,#1d4ed8 95%)}
-@keyframes grad-pan{to{background-position:100% 0}}
+.home-hero h1 .grad{color:var(--accent);text-shadow:0 0 60px color-mix(in srgb,var(--accent) 35%,transparent)}
 
 .tile{position:absolute;display:grid;place-items:center;width:78px;height:78px;border-radius:22px;background:linear-gradient(160deg,color-mix(in srgb,var(--panel) 92%,#fff 8%),var(--panel));border:1px solid var(--line2);box-shadow:0 18px 40px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06);animation:tile-float 7s ease-in-out infinite;color:var(--text)}
 .tile svg{width:34px;height:34px}
@@ -461,7 +459,7 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 .rv:not(.in):not(.sd) *{animation-play-state:paused!important}
 .rv.sd{opacity:1;transform:none;transition:none;animation:rv-sd linear both;animation-timeline:view();animation-range:entry 0% entry 80%}
 @keyframes rv-sd{from{opacity:.2;transform:translateY(28px)}}
-@media (prefers-reduced-motion:reduce){.tile,.home-hero h1 .grad,.art *,.art{animation:none!important}.rv{opacity:1;transform:none;transition:none}}
+@media (prefers-reduced-motion:reduce){.tile,.art *,.art{animation:none!important}.rv{opacity:1;transform:none;transition:none}}
 @media (min-width:1001px){#features~section .grid>:last-child:nth-child(3n+1){grid-column:2}}
 
 /* All pages: glowing grid and halo drifting behind the title, cascading entrance at the top of the page. */
@@ -484,9 +482,8 @@ footer .wrap{grid-template-columns:1fr 1fr}.foot-brand{grid-column:1/-1}
 @media (prefers-reduced-motion:reduce){.hero .wrap>*,.split-hero .wrap>*>*,.hero:not(.home-hero)::after{animation:none!important}.rv-d1,.rv-d2,.rv-d3{transition-delay:0s}}
 
 /* Download: cards per system, direct installer */
-.dl-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-@media (max-width:1100px){.dl-grid{grid-template-columns:repeat(2,1fr)}}
-@media (max-width:640px){.dl-grid{grid-template-columns:1fr}}
+.dl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:760px){.dl-grid{grid-template-columns:minmax(0,1fr)}}
 .dl-card{display:flex;flex-direction:column;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px}
 .dl-card.is-detected{order:-1;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .dl-card header{display:flex;align-items:center;gap:10px}

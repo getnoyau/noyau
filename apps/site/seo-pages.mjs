@@ -138,13 +138,13 @@ export const SEO_COPY = {
         eyebrow: "Noyau vs Timon",
         h1: "Noyau vs Timon",
         lead: "Both run the agent CLIs you already pay for on your own machine, with a Kanban board, a worktree per task, second-model review and overnight runs. Noyau goes further on what you feel every day as a developer: each agent keeps one memory when it changes engine or account, keeps working on your next account when a quota runs out, runs your Plans overnight, and lets you answer it or take over its browser from your phone. No telemetry, and when you invite someone, accounts, SSO and a sandbox each are free.",
-        citable: "In short: Noyau gives a solo developer one persistent memory per agent that follows it across Claude Code, Codex and other engines; several accounts per engine with live 5-hour and weekly quotas, and an agent that continues on your next account at the limit; Plans that run overnight at your quotas' pace with a morning summary; push replies and browser take-over from your phone, plus a Telegram bot; an encrypted vault that imports Bitwarden, KeePass and 1Password; a Chrome extension, Gmail/Calendar/Drive connectors with approval cards and a plugin catalog with a signed registry and an MIT SDK; and no telemetry. Multi-user with roles, OIDC SSO, passkeys and a Linux sandbox per member are free when you grow. Timon (AGPL-3.0 with a plugin exception, CLA, reserved trademarks) is a polished workstation with a native background service on Windows, macOS and Linux, an orchestrator, visual workflows and computer use; it shares anonymous usage statistics by default, and multi-user needs a Pro licence.",
+        citable: "In short: Noyau gives a solo developer one persistent memory per agent that follows it across Claude Code, Codex and other engines; several accounts per engine with live 5-hour and weekly quotas, and an agent that continues on your next account at the limit; Plans that run overnight at your quotas' pace with a morning summary; push notifications and browser take-over on your phone, plus a Telegram bot; an encrypted vault that imports Bitwarden, KeePass and 1Password; a Chrome extension, Gmail/Calendar/Drive connectors with approval cards and a plugin catalog with a signed registry and an MIT SDK; and no telemetry. Multi-user with roles, OIDC SSO, passkeys and a Linux sandbox per member are free when you grow. Timon (AGPL-3.0 with a plugin exception, CLA, reserved trademarks) is a polished workstation with a native background service on Windows, macOS and Linux, an orchestrator, visual workflows and computer use; it shares anonymous usage statistics by default, and multi-user needs a Pro licence.",
         head: ["Capability", "Noyau", "Timon"],
         rows: [
           ["Memory across engines", "One persistent memory per agent, read back when it moves to another engine or account; the thread's history is handed over", "Agent memory: learned rules and notes are injected into later missions; the conversation moves to the next backend at a quota limit"],
           ["Accounts & quotas", "Several accounts for Claude Code, Codex and OpenCode, with live 5-hour and weekly quotas for Claude Code and Codex; at the limit the agent continues on your next account, or on another engine if you opt in", "Several Claude and Codex accounts, each with its own gauge; a mission set on an account never changes account on its own (only the orchestrator piloting a series may)"],
           ["Overnight work", "Plans split a job into ordered parts with an engine each; run now or in an overnight window paced to your quotas, with a morning summary; scheduled missions and cron", "Orchestrator splits a job into Kanban tasks with a model per role; routines, cron, GitHub/GitLab webhooks, visual workflows, overnight series paced to quotas"],
-          ["Phone", "Installable web app and Android app on Google Play (APK also available), with Face ID; answer push notifications directly; take over the agent's browser with gestures, keyboard and the vault; Telegram bot; private access over Tailscale or WireGuard", "Web interface on the phone with push notifications; Telegram"],
+          ["Phone", "Installable web app and Android app on Google Play (APK also available), with Face ID; push notifications that open the right conversation; take over the agent's browser with gestures, keyboard and the vault; Telegram bot; private access over Tailscale or WireGuard", "Web interface on the phone with push notifications; Telegram"],
           ["Browser", "A browser per mission you can take over, annotate and record; Chrome extension that attaches a page or lends a tab with per-site approval (not on the Chrome Web Store yet); control of desktop apps on Linux X11 only, off until you allow an agent, watched and taken back from your phone", "Built-in browser per mission with annotations and recordings; Chrome extension (not on the Chrome Web Store yet); computer use of desktop apps"],
           ["Passwords & sign-ins", "Encrypted vault per project; import and export Bitwarden, KeePass, 1Password and CSV; an agent types a secret or a generated password into a page without reading it", "No password vault in its documentation"],
           ["Usage data", "No telemetry", "Anonymous usage statistics, on by default, can be turned off"],
@@ -474,7 +474,7 @@ export const SEO_COPY = {
         steps: [
           ["Start your agents in Noyau", "One command installs Noyau as a background service; launch Claude Code, Codex or Gemini CLI from it, each in its own tmux session on your machine."],
           ["Turn on notifications", "Allow notifications in the web app, in the desktop app (macOS, Windows, Linux) or on your phone once it is paired with `noyau qr`."],
-          ["Answer from the notification", "Tap it to open the agent's thread: answer its question, approve or refuse the action, or read the final reply."],
+          ["Open the notification", "Tap it to open the agent's thread: answer its question, approve or refuse the action, or read the final reply."],
         ],
         faq: [
           ["How do I know when Claude Code is done without watching the terminal?", "Run it in Noyau. Claude Code's hooks report each turn end and each approval request; Noyau sets them up for you and turns them into push notifications on every device you paired, with a link back to the thread."],
@@ -550,7 +550,7 @@ export const SEO_COPY = {
         steps: [
           ["Pick the project and the engine", "Choose where the agent works and whether Claude Code, Codex or another engine runs it."],
           ["Schedule a prompt or set a mission", "Create a recurring prompt (every night, every Monday…), a webhook trigger, or a mission with a goal the agent pursues in cycles."],
-          ["Choose what it may do alone", "Pick one of four approval modes; the agent asks before anything outside it, and you answer from the notification."],
+          ["Choose what it may do alone", "Pick one of four approval modes; the agent asks before anything outside it, and a notification takes you to its question."],
         ],
         faq: [
           ["Can Claude Code run on a cron schedule?", "Claude Code has no scheduler of its own. A cron job running `claude -p` works but only leaves logs behind. Noyau schedules the prompt in a real agent thread you can read and continue, with approvals and notifications."],
@@ -864,13 +864,13 @@ export const SEO_COPY = {
         eyebrow: "Noyau vs Timon",
         h1: "Noyau vs Timon",
         lead: "Les deux font tourner sur votre machine les CLI d'agents que vous payez déjà, avec un tableau Kanban, un worktree par tâche, une relecture par un second modèle et du travail de nuit. Noyau va plus loin sur ce que vous ressentez chaque jour en tant que développeur : chaque agent garde une seule mémoire quand il change de moteur ou de compte, continue sur votre compte suivant quand un quota est épuisé, exécute vos Plans pendant la nuit, et vous lui répondez ou reprenez la main sur son navigateur depuis votre téléphone. Aucune télémétrie, et le jour où vous invitez quelqu'un, les comptes, le SSO et un bac à sable chacun sont gratuits.",
-        citable: "En bref : Noyau donne à un développeur seul une mémoire persistante par agent, qui le suit de Claude Code à Codex et aux autres moteurs ; plusieurs comptes par moteur avec quotas 5 heures et hebdomadaires en direct, et un agent qui continue sur votre compte suivant à la limite ; des Plans qui tournent la nuit au rythme de vos quotas, avec un bilan au réveil ; des réponses aux notifications et la reprise du navigateur depuis le téléphone, plus un bot Telegram ; un coffre chiffré qui importe Bitwarden, KeePass et 1Password ; une extension Chrome, des connecteurs Gmail/Agenda/Drive avec cartes d'approbation et un catalogue de plugins avec registre signé et SDK MIT ; et aucune télémétrie. Le multi-utilisateur avec rôles, le SSO OIDC, les passkeys et un bac à sable Linux par membre sont gratuits quand vous grandissez. Timon (AGPL-3.0 avec exception pour les plugins, CLA, marques réservées) est un poste soigné avec un service natif en arrière-plan sous Windows, macOS et Linux, un orchestrateur, des workflows visuels et le pilotage d'applications de bureau ; il partage par défaut des statistiques d'usage anonymes, et le multi-utilisateur demande une licence Pro.",
+        citable: "En bref : Noyau donne à un développeur seul une mémoire persistante par agent, qui le suit de Claude Code à Codex et aux autres moteurs ; plusieurs comptes par moteur avec quotas 5 heures et hebdomadaires en direct, et un agent qui continue sur votre compte suivant à la limite ; des Plans qui tournent la nuit au rythme de vos quotas, avec un bilan au réveil ; des notifications et la reprise du navigateur sur le téléphone, plus un bot Telegram ; un coffre chiffré qui importe Bitwarden, KeePass et 1Password ; une extension Chrome, des connecteurs Gmail/Agenda/Drive avec cartes d'approbation et un catalogue de plugins avec registre signé et SDK MIT ; et aucune télémétrie. Le multi-utilisateur avec rôles, le SSO OIDC, les passkeys et un bac à sable Linux par membre sont gratuits quand vous grandissez. Timon (AGPL-3.0 avec exception pour les plugins, CLA, marques réservées) est un poste soigné avec un service natif en arrière-plan sous Windows, macOS et Linux, un orchestrateur, des workflows visuels et le pilotage d'applications de bureau ; il partage par défaut des statistiques d'usage anonymes, et le multi-utilisateur demande une licence Pro.",
         head: ["Critère", "Noyau", "Timon"],
         rows: [
           ["Mémoire entre moteurs", "Une mémoire persistante par agent, relue quand il passe à un autre moteur ou un autre compte ; l'historique du fil est transmis", "Mémoire d'agent : règles apprises et notes injectées dans les missions suivantes ; la conversation passe au moteur suivant quand un quota est atteint"],
           ["Comptes et quotas", "Plusieurs comptes pour Claude Code, Codex et OpenCode, avec quotas 5 heures et hebdomadaires en direct pour Claude Code et Codex ; à la limite, l'agent continue sur votre compte suivant, ou sur un autre moteur si vous l'autorisez", "Plusieurs comptes Claude et Codex, chacun avec sa jauge ; une mission liée à un compte n'en change jamais d'elle-même (seul l'orchestrateur qui pilote une série le peut)"],
           ["Travail de nuit", "Les Plans découpent un travail en parties ordonnées, chacune avec son moteur ; lancement immédiat ou dans une fenêtre de nuit au rythme des quotas, avec un bilan au réveil ; missions et crons planifiés", "L'orchestrateur découpe le travail en tâches Kanban avec un modèle par rôle ; routines, cron, webhooks GitHub/GitLab, workflows visuels, séries de nuit au rythme des quotas"],
-          ["Téléphone", "Application web installable et app Android sur Google Play (APK aussi disponible), avec Face ID ; réponse directe aux notifications ; reprise du navigateur de l'agent avec gestes, clavier et coffre ; bot Telegram ; accès privé par Tailscale ou WireGuard", "Interface web sur le téléphone avec notifications push ; Telegram"],
+          ["Téléphone", "Application web installable et app Android sur Google Play (APK aussi disponible), avec Face ID ; notifications qui ouvrent la bonne conversation ; reprise du navigateur de l'agent avec gestes, clavier et coffre ; bot Telegram ; accès privé par Tailscale ou WireGuard", "Interface web sur le téléphone avec notifications push ; Telegram"],
           ["Navigateur", "Un navigateur par mission, que vous pouvez reprendre en main, annoter et enregistrer ; extension Chrome qui joint une page ou prête un onglet avec approbation par site (pas encore sur le Chrome Web Store) ; pilotage des applications de bureau sous Linux X11 uniquement, désactivé tant que vous ne l'autorisez pas pour un agent, suivi et repris depuis votre téléphone", "Navigateur intégré par mission, avec annotations et enregistrements ; extension Chrome (pas encore sur le Chrome Web Store) ; pilotage d'applications de bureau"],
           ["Mots de passe et connexions", "Coffre chiffré par projet ; import et export Bitwarden, KeePass, 1Password et CSV ; un agent saisit un secret ou un mot de passe généré dans une page sans le lire", "Pas de coffre de mots de passe dans sa documentation"],
           ["Données d'usage", "Aucune télémétrie", "Statistiques d'usage anonymes, activées par défaut, désactivables"],
@@ -1200,7 +1200,7 @@ export const SEO_COPY = {
         steps: [
           ["Lancez vos agents dans Noyau", "Une commande installe Noyau comme service ; lancez-y Claude Code, Codex ou Gemini CLI, chacun dans sa session tmux sur votre machine."],
           ["Activez les notifications", "Autorisez-les dans l'app web, dans l'app de bureau (macOS, Windows, Linux) ou sur votre téléphone une fois relié avec `noyau qr`."],
-          ["Répondez depuis la notification", "Touchez-la pour ouvrir le fil de l'agent : répondez à sa question, validez ou refusez l'action, ou lisez sa réponse finale."],
+          ["Ouvrez la notification", "Touchez-la pour ouvrir le fil de l'agent : répondez à sa question, validez ou refusez l'action, ou lisez sa réponse finale."],
         ],
         faq: [
           ["Comment savoir quand Claude Code a fini sans surveiller le terminal ?", "Lancez-le dans Noyau. Les hooks de Claude Code signalent chaque fin de tour et chaque demande de validation ; Noyau les configure pour vous et les transforme en notifications push sur tous les appareils reliés, avec un lien vers le fil."],
@@ -1276,7 +1276,7 @@ export const SEO_COPY = {
         steps: [
           ["Choisissez le projet et le moteur", "Indiquez où l'agent travaille et quel moteur le fait tourner : Claude Code, Codex ou un autre."],
           ["Programmez un prompt ou fixez une mission", "Créez un prompt récurrent (chaque nuit, chaque lundi…), un déclencheur webhook, ou une mission avec un objectif que l'agent poursuit par cycles."],
-          ["Choisissez ce qu'il peut faire seul", "Prenez l'un des quatre modes de validation ; l'agent demande avant tout le reste, et vous répondez depuis la notification."],
+          ["Choisissez ce qu'il peut faire seul", "Prenez l'un des quatre modes de validation ; l'agent demande avant tout le reste, et une notification vous mène à sa question."],
         ],
         faq: [
           ["Claude Code peut-il tourner avec cron ?", "Claude Code n'a pas de planificateur. Un cron qui lance `claude -p` fonctionne mais ne laisse que des journaux. Noyau programme le prompt dans un vrai fil d'agent que vous pouvez lire et poursuivre, avec validations et notifications."],
@@ -1857,7 +1857,7 @@ export const SEO_COPY = {
         steps: [
           ["Lanza tus agentes en Noyau", "Un comando instala Noyau como servicio; lanza ahí Claude Code, Codex o Gemini CLI, cada uno en su sesión tmux en tu máquina."],
           ["Activa las notificaciones", "Permítelas en la app web, en la app de escritorio (macOS, Windows, Linux) o en tu móvil, una vez vinculado con `noyau qr`."],
-          ["Responde desde la notificación", "Tócala para abrir el hilo del agente: responde a su pregunta, aprueba o rechaza la acción, o lee su respuesta final."],
+          ["Abre la notificación", "Tócala para abrir el hilo del agente: responde a su pregunta, aprueba o rechaza la acción, o lee su respuesta final."],
         ],
         faq: [
           ["¿Cómo sé que Claude Code ha terminado sin vigilar la terminal?", "Ejecútalo en Noyau. Los hooks de Claude Code indican cada fin de turno y cada petición de aprobación; Noyau los configura por ti y los convierte en notificaciones push en todos los dispositivos vinculados, con un enlace al hilo."],
@@ -1933,7 +1933,7 @@ export const SEO_COPY = {
         steps: [
           ["Elige el proyecto y el motor", "Indica dónde trabaja el agente y qué motor lo ejecuta: Claude Code, Codex u otro."],
           ["Programa un prompt o fija una misión", "Crea un prompt recurrente (cada noche, cada lunes…), un disparador por webhook o una misión con un objetivo que el agente persigue por ciclos."],
-          ["Decide qué puede hacer solo", "Elige uno de los cuatro modos de aprobación; el agente pregunta antes de todo lo demás y respondes desde la notificación."],
+          ["Decide qué puede hacer solo", "Elige uno de los cuatro modos de aprobación; el agente pregunta antes de todo lo demás y una notificación te lleva a su pregunta."],
         ],
         faq: [
           ["¿Puede Claude Code ejecutarse con cron?", "Claude Code no tiene planificador propio. Un cron que lanza `claude -p` funciona, pero solo deja registros. Noyau programa el prompt en un hilo de agente real que puedes leer y continuar, con aprobaciones y notificaciones."],
@@ -2512,7 +2512,7 @@ export const SEO_COPY = {
         steps: [
           ["Starte deine Agenten in Noyau", "Ein Befehl installiert Noyau als Dienst; starte dort Claude Code, Codex oder Gemini CLI, jeden in seiner eigenen tmux-Sitzung auf deinem Rechner."],
           ["Schalte Benachrichtigungen ein", "Erlaube sie in der Web-App, in der Desktop-App (macOS, Windows, Linux) oder auf dem Handy, sobald es mit `noyau qr` gekoppelt ist."],
-          ["Antworte aus der Benachrichtigung", "Tippe darauf, um den Verlauf des Agenten zu öffnen: Frage beantworten, Aktion freigeben oder ablehnen, oder die letzte Antwort lesen."],
+          ["Öffne die Benachrichtigung", "Tippe darauf, um den Verlauf des Agenten zu öffnen: Frage beantworten, Aktion freigeben oder ablehnen, oder die letzte Antwort lesen."],
         ],
         faq: [
           ["Wie merke ich, dass Claude Code fertig ist, ohne das Terminal zu beobachten?", "Starte es in Noyau. Die Hooks von Claude Code melden jedes Zugende und jede Freigabeanfrage; Noyau richtet sie für dich ein und macht daraus Push-Benachrichtigungen auf allen gekoppelten Geräten, mit einem Link zum Verlauf."],
@@ -2588,7 +2588,7 @@ export const SEO_COPY = {
         steps: [
           ["Projekt und Engine wählen", "Lege fest, wo der Agent arbeitet und welche Engine ihn ausführt: Claude Code, Codex oder eine andere."],
           ["Prompt planen oder Mission festlegen", "Lege einen wiederkehrenden Prompt an (jede Nacht, jeden Montag …), einen Webhook-Auslöser oder eine Mission mit einem Ziel, das der Agent in Zyklen verfolgt."],
-          ["Festlegen, was er allein darf", "Wähle einen der vier Freigabemodi; für alles andere fragt der Agent nach, und du antwortest aus der Benachrichtigung."],
+          ["Festlegen, was er allein darf", "Wähle einen der vier Freigabemodi; für alles andere fragt der Agent nach, und eine Benachrichtigung bringt dich zu seiner Frage."],
         ],
         faq: [
           ["Kann Claude Code per Cron laufen?", "Claude Code hat keinen eigenen Planer. Ein Cronjob mit `claude -p` funktioniert, hinterlässt aber nur Logs. Noyau plant den Prompt in einem echten Agentenverlauf, den du lesen und fortsetzen kannst, mit Freigaben und Benachrichtigungen."],

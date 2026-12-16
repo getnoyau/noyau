@@ -69,8 +69,8 @@ export default {
     mobileSec: {
       eyebrow: "iOS & Android",
       title: "Lontano dalla scrivania. Sempre al comando.",
-      lead: "Ogni agente ti segue: le approvazioni arrivano sulla schermata di blocco e basta un tocco per rispondere.",
-      points: ["Notifiche push con risposta diretta", "Face ID e passkey", "Accesso privato tramite Tailscale o WireGuard"],
+      lead: "Ogni agente ti segue: le approvazioni arrivano sulla schermata di blocco e basta un tocco per aprire la conversazione.",
+      points: ["Notifiche push che aprono la conversazione giusta", "Face ID e passkey", "Accesso privato tramite Tailscale o WireGuard"],
       cta: "L'app mobile",
     },
     show: {

@@ -739,7 +739,7 @@ export default {
           "Permita as notificações no app web, no app desktop (macOS, Windows, Linux) ou no celular, depois de pareá-lo com `noyau qr`.",
         ],
         [
-          "Responda pela notificação",
+          "Abra a notificação",
           "Toque nela para abrir a conversa do agente: responda à pergunta, aprove ou recuse a ação, ou leia a resposta final.",
         ],
       ],
@@ -874,7 +874,7 @@ export default {
         ],
         [
           "Escolha o que ele pode fazer sozinho",
-          "Escolha um dos quatro modos de aprovação; o agente pede permissão antes de qualquer coisa fora dele, e você responde pela notificação.",
+          "Escolha um dos quatro modos de aprovação; o agente pede permissão antes de qualquer coisa fora dele, e uma notificação leva você à pergunta dele.",
         ],
       ],
       faq: [

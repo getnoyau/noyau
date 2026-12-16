@@ -69,8 +69,8 @@ export default {
     mobileSec: {
       eyebrow: "iOS i Android",
       title: "Z dala od biurka. Wciąż masz kontrolę.",
-      lead: "Każdy agent idzie za Tobą: prośby o zgodę trafiają na ekran blokady, a odpowiadasz jednym dotknięciem.",
-      points: ["Powiadomienia push z szybką odpowiedzią", "Face ID i passkeys", "Prywatny dostęp przez Tailscale lub WireGuard"],
+      lead: "Każdy agent idzie za Tobą: prośby o zgodę trafiają na ekran blokady, a jedno dotknięcie otwiera rozmowę.",
+      points: ["Powiadomienia push, które otwierają właściwą rozmowę", "Face ID i passkeys", "Prywatny dostęp przez Tailscale lub WireGuard"],
       cta: "Aplikacja mobilna",
     },
     show: {
