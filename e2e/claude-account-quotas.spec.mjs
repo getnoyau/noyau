@@ -29,7 +29,7 @@ for (const width of [320, 390, 1280]) test(`Claude quotas per profile visible at
   const scope = width <= 390 ? page.locator(".mobile-home-quotas") : page.locator(".quota-board");
   const agy = width <= 390 ? scope.locator("article").filter({ hasText: "Antigravity" }) : scope.locator(".quota-board-antigravity");
   await expect(agy).toContainText("100%");
-  await expect(agy).toContainText(/Gemini: Limite hebdomadaire épuisée\. La fenêtre de 5 h reprend le .*\d{2}:\d{2}/);
+  await expect(agy).toContainText(/Gemini : limite hebdomadaire atteinte\. Réinitialisation .*\d{2}:\d{2}/);
   await agy.screenshot({ path: test.info().outputPath("antigravity.png") });
   await expect(agy).not.toContainText("Désactivé");
   await expect(agy).not.toContainText("—");
