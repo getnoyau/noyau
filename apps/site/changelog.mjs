@@ -5,50 +5,9 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.311.3", to: "0.311.6", start: "2026-12-16", end: "2026-12-16",
-    en: { title: "A calmer homepage", items: [
-      "The getnoyau.com homepage says much less and shows more: the Noyau logo in 3D with the engines in orbit, then five short scenes made with real views of the app, starting with your terminals merging into one window.",
-      "The full comparison table is now on the Compare page, and the frequent questions have their own page in every language.",
-      "The site now says what a phone notification really does: one tap opens the right conversation, where you answer.",
-      "The download cards no longer run past the edge of the page on large screens.",
-    ] },
-    fr: { title: "Une page d’accueil plus calme", items: [
-      "La page d’accueil de getnoyau.com dit beaucoup moins et montre plus : le logo Noyau en 3D avec les moteurs en orbite, puis cinq courtes scènes faites de vraies vues de l’app, dont la première réunit vos terminaux dans une seule fenêtre.",
-      "Le tableau comparatif complet est désormais sur la page Comparer, et les questions fréquentes ont leur propre page dans chaque langue.",
-      "Le site dit maintenant ce que fait vraiment une notification sur le téléphone : un geste ouvre la bonne conversation, où vous répondez.",
-      "Les cartes de téléchargement ne dépassent plus du bord de la page sur les grands écrans.",
-    ] },
-    es: { title: "Una portada más tranquila", items: [
-      "La portada de getnoyau.com dice mucho menos y muestra más: el logotipo de Noyau en 3D con los motores en órbita y cinco escenas breves hechas con vistas reales de la app, empezando por tus terminales que se reúnen en una sola ventana.",
-      "La tabla comparativa completa está ahora en la página Comparar, y las preguntas frecuentes tienen su propia página en cada idioma.",
-      "El sitio dice ahora lo que hace de verdad una notificación en el teléfono: un toque abre la conversación correcta, donde respondes.",
-      "Las tarjetas de descarga ya no se salen del borde de la página en pantallas grandes.",
-    ] },
-    de: { title: "Eine ruhigere Startseite", items: [
-      "Die Startseite von getnoyau.com sagt viel weniger und zeigt mehr: das Noyau-Logo in 3D mit den Engines im Orbit, dann fünf kurze Szenen aus echten Ansichten der App, beginnend mit deinen Terminals, die zu einem einzigen Fenster verschmelzen.",
-      "Die vollständige Vergleichstabelle steht jetzt auf der Vergleichsseite, und die häufigen Fragen haben in jeder Sprache eine eigene Seite.",
-      "Die Website sagt jetzt, was eine Benachrichtigung auf dem Handy wirklich tut: Ein Tippen öffnet die richtige Unterhaltung, in der du antwortest.",
-      "Die Download-Karten ragen auf großen Bildschirmen nicht mehr über den Seitenrand hinaus.",
-    ] },
-  },
-  {
-    from: "0.311.2", to: "0.311.2", start: "2026-12-16", end: "2026-12-16",
-    en: { title: "Clearer Antigravity quota", items: [
-      "When Gemini's weekly limit is used up, the Antigravity card now gives the date that limit renews, instead of suggesting the 5 h gauges shown (Claude and GPT) are paused.",
-    ] },
-    fr: { title: "Quota Antigravity plus clair", items: [
-      "Quand la limite hebdomadaire de Gemini est épuisée, la carte Antigravity indique la date de son renouvellement, au lieu de laisser croire que les jauges affichées (Claude et GPT) sont en pause.",
-    ] },
-    es: { title: "Cuota de Antigravity más clara", items: [
-      "Cuando se agota el límite semanal de Gemini, la tarjeta de Antigravity indica la fecha en que se renueva, en lugar de dar a entender que los indicadores mostrados (Claude y GPT) están en pausa.",
-    ] },
-    de: { title: "Klareres Antigravity-Kontingent", items: [
-      "Ist das Wochenlimit von Gemini aufgebraucht, nennt die Antigravity-Karte jetzt das Datum der Erneuerung, statt den Eindruck zu erwecken, die angezeigten Anzeigen (Claude und GPT) seien pausiert.",
-    ] },
-  },
-  {
-    from: "0.309.2", to: "0.311.1", start: "2026-12-16", end: "2026-12-16",
-    en: { title: "Longer Claude sign-ins", items: [
+    from: "0.309.2", to: "0.311.7", start: "2026-12-16", end: "2026-12-17",
+    en: { title: "Project manager agents and longer Claude sign-ins", items: [
+      "Make an agent the manager of a project: it reviews the project on its own, and writes to your inbox only when it finds something worth your time. It can prepare fixes on its own local branch, and never merges, pushes or publishes.",
       "Reconnect an additional Claude account for up to a year. A reminder appears seven days before expiry.",
       "Claude in Chrome needs an ordinary sign-in: tick “Keep Claude in Chrome” when reconnecting an account that uses it.",
       "Reaching the Gemini limit no longer blocks Claude or GPT.",
@@ -57,8 +16,19 @@ export const CHANGELOG = [
       "The weekly quota on the home page reads “7d” in English instead of the French “7j”, and follows your language elsewhere too.",
       "In the demo, agent states are translated into English, Spanish and German, and the site's English screenshots no longer show French words.",
       "The pricing page now says plainly that Noyau works fully without Noyau Connect, over Tailscale, WireGuard or your own proxy.",
+      "When Gemini's weekly limit is used up, the Antigravity card now gives the date that limit renews, instead of suggesting the 5 h gauges shown (Claude and GPT) are paused.",
+      "Claude accounts are no longer signed out when several agents renew the same sign-in at once.",
+      "A permission alert names the agent that is asking, and tapping it opens that agent even when the app was closed.",
+      "An agent can store a value it holds in the vault. It only fills in missing values and never replaces one you saved.",
+      "A Chrome tab you lend to an agent stays visible from Noyau in more cases, and a Show in Chrome button appears when there is no picture.",
+      "The engine update bar no longer covers the first message, a narrow sidebar keeps its buttons in place, and the changes panel shows placeholders while it loads.",
+      "The getnoyau.com homepage says much less and shows more: the Noyau logo in 3D with the engines in orbit, then five short scenes made with real views of the app, starting with your terminals merging into one window.",
+      "The full comparison table is now on the Compare page, and the frequent questions have their own page in every language.",
+      "The site now says what a phone notification really does: one tap opens the right conversation, where you answer.",
+      "The download cards no longer run past the edge of the page on large screens.",
     ] },
-    fr: { title: "Connexions Claude prolongées", items: [
+    fr: { title: "Agents gestionnaires de projet et connexions Claude prolongées", items: [
+      "Nommez un agent gestionnaire d’un projet : il le passe en revue de lui-même et n’écrit dans votre boîte de réception que s’il trouve quelque chose qui mérite votre attention. Il peut préparer des corrections sur sa propre branche locale, et ne fusionne, ne pousse ni ne publie jamais.",
       "Reconnectez un compte Claude supplémentaire pour un an maximum. Un rappel apparaît sept jours avant l’échéance.",
       "Claude in Chrome exige une connexion ordinaire : cochez « Garder Claude in Chrome » en reconnectant un compte qui l’utilise.",
       "Atteindre la limite Gemini ne bloque plus Claude ou GPT.",
@@ -67,8 +37,19 @@ export const CHANGELOG = [
       "Sur l’accueil, le quota hebdomadaire s’affiche dans votre langue : « 7d » en anglais, et non plus « 7j ».",
       "Dans la démo, l’état des agents est traduit en anglais, espagnol et allemand, et les captures anglaises du site ne montrent plus de mots français.",
       "La page des tarifs dit désormais clairement que Noyau marche entièrement sans Noyau Connect, via Tailscale, WireGuard ou votre propre proxy.",
+      "Quand la limite hebdomadaire de Gemini est épuisée, la carte Antigravity indique la date de son renouvellement, au lieu de laisser croire que les jauges affichées (Claude et GPT) sont en pause.",
+      "Un compte Claude n’est plus déconnecté quand plusieurs agents renouvellent la même connexion en même temps.",
+      "Une alerte d’autorisation nomme l’agent qui la demande, et la toucher ouvre cet agent même si l’application était fermée.",
+      "Un agent peut enregistrer dans le coffre une valeur qu’il détient. Il complète seulement les valeurs manquantes et ne remplace jamais celle que vous avez enregistrée.",
+      "Un onglet Chrome prêté à un agent reste visible depuis Noyau dans plus de cas, et un bouton pour l’afficher dans Chrome apparaît quand il n’y a pas d’image.",
+      "La barre de mise à jour des moteurs ne couvre plus le premier message, une barre latérale étroite garde ses boutons en place, et le panneau des modifications affiche des emplacements pendant son chargement.",
+      "La page d’accueil de getnoyau.com dit beaucoup moins et montre plus : le logo Noyau en 3D avec les moteurs en orbite, puis cinq courtes scènes faites de vraies vues de l’app, dont la première réunit vos terminaux dans une seule fenêtre.",
+      "Le tableau comparatif complet est désormais sur la page Comparer, et les questions fréquentes ont leur propre page dans chaque langue.",
+      "Le site dit maintenant ce que fait vraiment une notification sur le téléphone : un geste ouvre la bonne conversation, où vous répondez.",
+      "Les cartes de téléchargement ne dépassent plus du bord de la page sur les grands écrans.",
     ] },
-    es: { title: "Sesiones de Claude más largas", items: [
+    es: { title: "Agentes gestores de proyecto y sesiones de Claude más largas", items: [
+      "Convierte a un agente en gestor de un proyecto: lo revisa por su cuenta y solo escribe en tu bandeja de entrada cuando encuentra algo que merece tu tiempo. Puede preparar correcciones en su propia rama local, y nunca fusiona, sube ni publica nada.",
       "Vuelve a conectar una cuenta adicional de Claude hasta por un año. Verás un aviso siete días antes del vencimiento.",
       "Claude in Chrome necesita una sesión normal: marca «Mantener Claude in Chrome» al volver a conectar una cuenta que lo use.",
       "Alcanzar el límite de Gemini ya no bloquea Claude ni GPT.",
@@ -77,8 +58,19 @@ export const CHANGELOG = [
       "En el inicio, la cuota semanal se muestra en tu idioma: «7d» en español y en inglés, en lugar del «7j» francés.",
       "En la demo, el estado de los agentes está traducido al inglés, español y alemán, y las capturas en inglés del sitio ya no muestran palabras en francés.",
       "La página de precios ahora dice claramente que Noyau funciona por completo sin Noyau Connect, con Tailscale, WireGuard o tu propio proxy.",
+      "Cuando se agota el límite semanal de Gemini, la tarjeta de Antigravity indica la fecha en que se renueva, en lugar de dar a entender que los indicadores mostrados (Claude y GPT) están en pausa.",
+      "Una cuenta de Claude ya no se desconecta cuando varios agentes renuevan la misma sesión a la vez.",
+      "Una alerta de permiso indica qué agente lo pide, y al tocarla se abre ese agente aunque la aplicación estuviera cerrada.",
+      "Un agente puede guardar en la caja fuerte un valor que tiene. Solo completa los valores que faltan y nunca sustituye uno que hayas guardado.",
+      "Una pestaña de Chrome prestada a un agente sigue visible desde Noyau en más casos, y aparece un botón para mostrarla en Chrome cuando no hay imagen.",
+      "La barra de actualización de motores ya no tapa el primer mensaje, una barra lateral estrecha mantiene sus botones en su sitio y el panel de cambios muestra marcadores mientras carga.",
+      "La portada de getnoyau.com dice mucho menos y muestra más: el logotipo de Noyau en 3D con los motores en órbita y cinco escenas breves hechas con vistas reales de la app, empezando por tus terminales que se reúnen en una sola ventana.",
+      "La tabla comparativa completa está ahora en la página Comparar, y las preguntas frecuentes tienen su propia página en cada idioma.",
+      "El sitio dice ahora lo que hace de verdad una notificación en el teléfono: un toque abre la conversación correcta, donde respondes.",
+      "Las tarjetas de descarga ya no se salen del borde de la página en pantallas grandes.",
     ] },
-    de: { title: "Längere Claude-Anmeldungen", items: [
+    de: { title: "Projektmanager-Agenten und längere Claude-Anmeldungen", items: [
+      "Mach einen Agenten zum Manager eines Projekts: Er prüft es selbstständig und schreibt nur dann in deinen Posteingang, wenn er etwas findet, das deine Zeit wert ist. Er kann Korrekturen in seinem eigenen lokalen Branch vorbereiten und mergt, pusht oder veröffentlicht nie.",
       "Melde ein zusätzliches Claude-Konto für bis zu ein Jahr neu an. Sieben Tage vor Ablauf erscheint ein Hinweis.",
       "Claude in Chrome braucht eine normale Anmeldung: Aktiviere beim erneuten Anmelden „Claude in Chrome behalten“, wenn das Konto es nutzt.",
       "Das Gemini-Limit blockiert Claude und GPT nicht mehr.",
@@ -87,6 +79,16 @@ export const CHANGELOG = [
       "Auf der Startseite erscheint das Wochenkontingent in deiner Sprache: „7T“ auf Deutsch statt des französischen „7j“.",
       "In der Demo sind die Agentenzustände auf Englisch, Spanisch und Deutsch übersetzt, und die englischen Screenshots der Website zeigen keine französischen Wörter mehr.",
       "Die Preisseite sagt jetzt deutlich, dass Noyau auch ganz ohne Noyau Connect funktioniert, über Tailscale, WireGuard oder deinen eigenen Proxy.",
+      "Ist das Wochenlimit von Gemini aufgebraucht, nennt die Antigravity-Karte jetzt das Datum der Erneuerung, statt den Eindruck zu erwecken, die angezeigten Anzeigen (Claude und GPT) seien pausiert.",
+      "Ein Claude-Konto wird nicht mehr abgemeldet, wenn mehrere Agenten dieselbe Anmeldung gleichzeitig erneuern.",
+      "Eine Berechtigungsanfrage nennt den Agenten, der fragt, und ein Tippen öffnet ihn, auch wenn die App geschlossen war.",
+      "Ein Agent kann einen Wert, den er hat, im Tresor speichern. Er ergänzt nur fehlende Werte und ersetzt nie einen, den du gespeichert hast.",
+      "Ein Chrome-Tab, den du einem Agenten leihst, bleibt in mehr Fällen in Noyau sichtbar, und ohne Bild erscheint eine Schaltfläche, um ihn in Chrome zu zeigen.",
+      "Die Leiste für Engine-Updates verdeckt die erste Nachricht nicht mehr, eine schmale Seitenleiste behält ihre Schaltflächen an ihrem Platz, und der Bereich mit den Änderungen zeigt beim Laden Platzhalter.",
+      "Die Startseite von getnoyau.com sagt viel weniger und zeigt mehr: das Noyau-Logo in 3D mit den Engines im Orbit, dann fünf kurze Szenen aus echten Ansichten der App, beginnend mit deinen Terminals, die zu einem einzigen Fenster verschmelzen.",
+      "Die vollständige Vergleichstabelle steht jetzt auf der Vergleichsseite, und die häufigen Fragen haben in jeder Sprache eine eigene Seite.",
+      "Die Website sagt jetzt, was eine Benachrichtigung auf dem Handy wirklich tut: Ein Tippen öffnet die richtige Unterhaltung, in der du antwortest.",
+      "Die Download-Karten ragen auf großen Bildschirmen nicht mehr über den Seitenrand hinaus.",
     ] },
   },
   {

@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { ResizeHandle } from "../ui/resize-handle.jsx";
+import { Skeleton } from "../ui/skeleton.jsx";
 import { useSidebarLayout } from "../shell/sidebar-layout.js";
 import { tr } from "../i18n.js";
 import { describePrompt } from "../../../../packages/shared/approval-card.js";
@@ -201,7 +202,7 @@ export function DiffPane({ api, sessionId, onOpenChanges }) {
     return () => clearInterval(timer);
   }, [load]);
   if (error) return <Empty icon="alert">{error}</Empty>;
-  if (!state || !files) return <Empty icon="spinner">{tr("common.loading")}</Empty>;
+  if (!state || !files) return <Skeleton kind="nav" count={3} className="agent-workbench-loading" />;
   const totals = files.reduce((sum, file) => ({ added: sum.added + (file.added || 0), removed: sum.removed + (file.removed || 0) }), { added: 0, removed: 0 });
   return (
     <div className="agent-workbench-diff">

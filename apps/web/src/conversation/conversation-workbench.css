@@ -93,6 +93,7 @@
 
 /* Changed files. */
 .agent-workbench-diff { display: flex; flex-direction: column; }
+.agent-workbench-loading { padding: 4px 6px 8px; }
 .agent-workbench-branch { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; padding: 12px 14px 8px; color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); }
 .agent-workbench-branch code { color: var(--ny-text); font: 12px var(--ny-font-mono, ui-monospace, monospace); }
 .agent-workbench-totals { margin-left: auto; font: 11px var(--ny-font-mono, ui-monospace, monospace); white-space: nowrap; }

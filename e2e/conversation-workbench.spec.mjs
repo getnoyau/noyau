@@ -145,3 +145,23 @@ for (const theme of ["noyau", "light"]) {
     await expect(workbench(page).locator(".agent-workbench-pending-item.is-question")).toHaveCount(0);
   });
 }
+
+for (const { width, theme } of [{ width: 1280, theme: "noyau" }, { width: 1280, theme: "light" }, { width: 390, theme: "noyau" }, { width: 390, theme: "light" }]) {
+  test(`the changes module shows a skeleton until Git answers (${width}px, ${theme})`, async ({ page }) => {
+    await page.addInitScript(() => {
+      window.fixturePrs = [];
+      const held = new Promise((resolve) => { window.releaseGit = resolve; });
+      window.fixtureApi = (url) => (url.endsWith("/git/state") ? held.then(() => ({ repo: true, branch: "main", onBase: true, dirty: false })) : null);
+    });
+    await open(page, { width, theme });
+    if (width < 600) await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:open-timeline", { detail: { pane: "diff" } })));
+    const panel = workbench(page);
+    await expect(panel.locator(".agent-workbench-loading")).toBeVisible();
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`workbench-changes-loading-${width}-${theme}.png`) });
+    expect(await auditUi(page, { scope: ".agent-workbench" })).toEqual([]);
+    await page.evaluate(() => window.releaseGit());
+    await expect(panel.locator(".agent-workbench-loading")).toHaveCount(0);
+    await expect(panel.locator(".agent-workbench-branch")).toContainText("main");
+  });
+}
