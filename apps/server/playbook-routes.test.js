@@ -79,7 +79,7 @@ async function setup() {
     const response = await fetch(base + url, { method, headers: { "content-type": "application/json", "x-noyau-vault": token, ...headers }, body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: await response.json() };
   };
-  return { dir, repo, base, vault, token, cache, seen, call, playbooks, browsers, close: async () => { server.close(); await fs.rm(dir, { recursive: true, force: true }); } };
+  return { dir, repo, base, vault, token, cache, seen, call, playbooks, browsers, close: async () => { server.close(); server.closeAllConnections(); await fs.rm(dir, { recursive: true, force: true }); } };
 }
 
 test("the access session stores the token, verifies it and never sends it back", async () => {
