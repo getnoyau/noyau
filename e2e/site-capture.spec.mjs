@@ -183,6 +183,39 @@ for (const lang of LANGS) {
   });
 }
 
+// Homepage differentiators: the panel itself, close enough to read at half the page width.
+const CLOSE_UPS = {
+  engines: {
+    url: "/?view=settings&section=moteurs", width: 1280,
+    async open() {},
+    // From the subscriptions, in their order of use, down to the other engines.
+    async clip(page) {
+      const list = page.locator(".nysub-order-head");
+      await list.evaluate((element) => { element.style.scrollMarginTop = "90px"; element.scrollIntoView({ block: "start" }); });
+      await page.waitForTimeout(400);
+      const card = await page.locator("#abonnements").boundingBox(), top = await list.boundingBox();
+      return { x: card.x, y: top.y - 10, width: card.width };
+    },
+  },
+  // The drawer, with a strip of the dimmed board behind it.
+  review: { ...SCENES.review, width: 1280, clip: async () => ({ x: 1280 - 680, y: 0, width: 680 }) },
+  browser: { ...SCENES.browser, width: 1440, clip: async (page) => { const pane = await page.locator(".agent-workbench").boundingBox(); return { x: pane.x, y: pane.y, width: pane.width }; } },
+};
+for (const lang of LANGS) {
+  capture(`homepage close-ups, ${lang}`, async ({ page }) => {
+    test.setTimeout(120000);
+    for (const [key, scene] of Object.entries(CLOSE_UPS)) {
+      await seedStorage(page, { lang, demo: true, tourSeen: true, local: scene.local || {} });
+      await page.setViewportSize({ width: scene.width, height: 900 });
+      await ready(page, scene.url);
+      await scene.open(page, lang);
+      await page.waitForTimeout(600);
+      const area = await scene.clip(page);
+      await save(page, `home-${key}-${lang}`, 1280, { ...area, height: area.width / 1.6 });
+    }
+  });
+}
+
 // Cockpit: a conversation full window, agent chips on top, tool chips in the thread, side panel open.
 for (const lang of LANGS) {
   capture(`cockpit, ${lang}`, async ({ page }) => {

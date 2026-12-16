@@ -5,27 +5,27 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.311.3", to: "0.311.4", start: "2026-12-16", end: "2026-12-16",
+    from: "0.311.3", to: "0.311.5", start: "2026-12-16", end: "2026-12-16",
     en: { title: "A calmer homepage", items: [
-      "The getnoyau.com homepage says much less and shows more: five short animated scenes, starting with your terminals merging into one Noyau window.",
+      "The getnoyau.com homepage says much less and shows more: the Noyau logo in 3D with the engines in orbit, then five short scenes made with real views of the app, starting with your terminals merging into one window.",
       "The full comparison table is now on the Compare page, and the frequent questions have their own page in every language.",
       "The site now says what a phone notification really does: one tap opens the right conversation, where you answer.",
       "The download cards no longer run past the edge of the page on large screens.",
     ] },
     fr: { title: "Une page d’accueil plus calme", items: [
-      "La page d’accueil de getnoyau.com dit beaucoup moins et montre plus : cinq courtes scènes animées, dont la première réunit vos terminaux dans une seule fenêtre Noyau.",
+      "La page d’accueil de getnoyau.com dit beaucoup moins et montre plus : le logo Noyau en 3D avec les moteurs en orbite, puis cinq courtes scènes faites de vraies vues de l’app, dont la première réunit vos terminaux dans une seule fenêtre.",
       "Le tableau comparatif complet est désormais sur la page Comparer, et les questions fréquentes ont leur propre page dans chaque langue.",
       "Le site dit maintenant ce que fait vraiment une notification sur le téléphone : un geste ouvre la bonne conversation, où vous répondez.",
       "Les cartes de téléchargement ne dépassent plus du bord de la page sur les grands écrans.",
     ] },
     es: { title: "Una portada más tranquila", items: [
-      "La portada de getnoyau.com dice mucho menos y muestra más: cinco escenas animadas breves, empezando por tus terminales que se reúnen en una sola ventana de Noyau.",
+      "La portada de getnoyau.com dice mucho menos y muestra más: el logotipo de Noyau en 3D con los motores en órbita y cinco escenas breves hechas con vistas reales de la app, empezando por tus terminales que se reúnen en una sola ventana.",
       "La tabla comparativa completa está ahora en la página Comparar, y las preguntas frecuentes tienen su propia página en cada idioma.",
       "El sitio dice ahora lo que hace de verdad una notificación en el teléfono: un toque abre la conversación correcta, donde respondes.",
       "Las tarjetas de descarga ya no se salen del borde de la página en pantallas grandes.",
     ] },
     de: { title: "Eine ruhigere Startseite", items: [
-      "Die Startseite von getnoyau.com sagt viel weniger und zeigt mehr: fünf kurze animierte Szenen, beginnend mit deinen Terminals, die zu einem einzigen Noyau-Fenster verschmelzen.",
+      "Die Startseite von getnoyau.com sagt viel weniger und zeigt mehr: das Noyau-Logo in 3D mit den Engines im Orbit, dann fünf kurze Szenen aus echten Ansichten der App, beginnend mit deinen Terminals, die zu einem einzigen Fenster verschmelzen.",
       "Die vollständige Vergleichstabelle steht jetzt auf der Vergleichsseite, und die häufigen Fragen haben in jeder Sprache eine eigene Seite.",
       "Die Website sagt jetzt, was eine Benachrichtigung auf dem Handy wirklich tut: Ein Tippen öffnet die richtige Unterhaltung, in der du antwortest.",
       "Die Download-Karten ragen auf großen Bildschirmen nicht mehr über den Seitenrand hinaus.",

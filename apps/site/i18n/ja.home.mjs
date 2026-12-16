@@ -10,6 +10,7 @@ export default {
   },
   scenes: {
     label: "Noyau をシーンごとに", play: "再生", pause: "一時停止",
+    tabs: { merge: "ひとつの画面", away: "夜間", quota: "クォータ", handoff: "引き継ぎ", phone: "スマホ" },
     caps: {
       merge: "全員をひとつの画面に。",
       away: "離れている間も、働き続ける。",
@@ -18,11 +19,5 @@ export default {
       phone: "スマホからでも。",
     },
     mergeLead: "どのエージェントも、エンジン、残りクォータ、待っていることまで一か所に。デスクからでもスマホからでも返答できます。",
-    states: { working: "作業中", waiting: "確認待ち", done: "完了" },
-    chat: { ask: "決済に Apple Pay を追加して。", did: "完了。テスト 48 件が成功。", ship: "公開して。", shipped: "プルリクエスト作成、CI 成功。" },
-    plan: ["請求書を書き出す", "テストを書く", "コードをレビュー", "プルリクエストを作成"],
-    quota: { before: "テスト 14 件が成功。次へ進みます。", note: "「個人」の上限に到達。「チーム」に切り替えました。", after: "同じスレッド、同じメモリで続けます。", accounts: ["個人", "チーム"] },
-    handoff: { ask: "ドキュメントを公開しました。確認してもらえますか？", reply: "どちらの例も動きました。" },
-    phone: { ask: "決済テストを実行しますか？", allow: "許可", deny: "拒否", reply: "実行中です。" },
   },
 };

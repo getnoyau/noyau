@@ -2,8 +2,8 @@
 // Copy of the homepage around its scenes (hero, differentiators, trust strip). A missing language falls back to English.
 import { homeI18n } from "./i18n/home.mjs";
 
-// The three differentiators, in order, each linked to its feature page.
-export const HOME_POINTS = [["engines", "accounts"], ["review", "collaboration"], ["browser", "collaboration"]];
+// The three differentiators, in order: [copy key, feature page it links to, capture shown].
+export const HOME_POINTS = [["engines", "accounts", "home-engines"], ["review", "collaboration", "home-review"], ["browser", "collaboration", "home-browser"]];
 
 const en = {
   hero: { title: "The self-hosted workspace for your AI agents.", accent: "self-hosted workspace", lead: "Claude Code, Codex and 25+ engines, on your machine." },

@@ -355,7 +355,14 @@ test("homepage: six blocks, few words, comparison and questions on their own pag
   for (const route of ["/", "/fr/", "/es/", "/de/", "/it/", "/pt/", "/nl/", "/pl/"]) {
     await page.goto(site + route);
     await expect(page.locator("main > section")).toHaveCount(6);
-    const text = await page.locator("main").innerText();
+    // What the drawn terminals print is part of the picture, not copy to read.
+    const text = await page.locator("main").evaluate((main) => {
+      const pictures = [...main.querySelectorAll('[aria-hidden="true"]')];
+      pictures.forEach((el) => { el.hidden = true; el.style.display = "none"; });
+      const copy = main.innerText;
+      pictures.forEach((el) => { el.hidden = false; el.style.display = ""; });
+      return copy;
+    });
     expect(text.split(/\s+/).length, route).toBeLessThan(300);
     expect(text).not.toMatch(/Open WebUI|LibreChat|T3 Code|Timon|Paseo|Orca/i);
     const tall = await page.locator("main p").evaluateAll((items) => items.filter((p) => p.checkVisibility({ visibilityProperty: true }) && p.getBoundingClientRect().height > 2.2 * parseFloat(getComputedStyle(p).lineHeight)).map((p) => p.textContent));
@@ -372,22 +379,21 @@ test("homepage: six blocks, few words, comparison and questions on their own pag
   expect(graph["@graph"].some((n) => n["@type"] === "FAQPage" && n.mainEntity.length >= 5)).toBe(true);
 });
 
-// Homepage scenes: redrawn in HTML, one per tab, advancing on their own until paused.
+// Homepage scenes: terminals, then captures of the app, one per tab, advancing on their own until paused.
 const CAPS = SCENES_COPY.fr.caps;
-const tab = (page, key) => page.getByRole("tab", { name: CAPS[key] });
+const tab = (page, key) => page.getByRole("tab", { name: SCENES_COPY.fr.tabs[key], exact: true });
 test("scenes: tabs, keyboard, pause and auto-advance on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(`${site}/fr/`);
   const box = page.locator(".showcase");
   await expect(box.locator('[role="tab"]')).toHaveCount(5);
-  await expect(box.locator("video, img")).toHaveCount(0);
   await expect(tab(page, "merge")).toHaveAttribute("aria-selected", "true");
   await expect(box).not.toHaveClass(/\blive\b/);
   await box.scrollIntoViewIfNeeded();
   await expect(box).toHaveClass(/\blive\b/);
   // The terminals come first, then the window they merge into.
-  await expect(box.locator(".mk-term").first()).toHaveCSS("opacity", "1", { timeout: 3000 });
-  await expect(box.locator(".mk-merge .mk-win")).toHaveCSS("opacity", "1", { timeout: 8000 });
+  await expect(box.locator(".term").first()).toHaveCSS("opacity", "1", { timeout: 3000 });
+  await expect(box.locator(".sc-merge .app-win")).toHaveCSS("opacity", "1", { timeout: 8000 });
   await tab(page, "quota").click();
   await expect(box).toHaveAttribute("data-on", "quota");
   await expect(page.locator("#sc-pane-quota .sc-cap h2")).toHaveText(CAPS.quota);
@@ -416,16 +422,15 @@ for (const [width, height] of [[1280, 860], [390, 844]]) {
       await page.goto(`${site}/fr/`);
       const box = page.locator(".showcase");
       await expect(box.locator(".sc-pause")).toBeHidden();
-      await expect(box.locator(".mk-term").first()).toHaveCSS("opacity", "0");
-      await expect(box.locator(".mk-merge .mk-win")).toHaveCSS("opacity", "1");
+      await expect(box.locator(".term").first()).toHaveCSS("opacity", "0");
+      await expect(box.locator(".sc-merge .app-win")).toHaveCSS("opacity", "1");
       for (const key of Object.keys(CAPS)) {
         await tab(page, key).click();
         await expect(page.locator(`#sc-pane-${key} .sc-cap h2`)).toBeVisible();
-        // No text of a drawing is cut: each piece stays inside its window.
-        expect(await page.locator(`#sc-pane-${key} .mk`).evaluate((mk) => [...mk.querySelectorAll(".mk-row, .mk-msg, .mk-note, .mk-bubble, .mk-acc, .mk-ask span")].filter((el) => {
-          const inner = el.getBoundingClientRect(), outer = (el.closest(".mk-win, .mk-screen")).getBoundingClientRect();
-          return inner.width && getComputedStyle(el).opacity !== "0" && (inner.left < outer.left || inner.right > outer.right || inner.top < outer.top || inner.bottom > outer.bottom || el.scrollWidth > el.clientWidth + 1);
-        }).map((el) => el.textContent))).toEqual([]);
+        // Every capture shown is loaded and fills its frame.
+        const pictures = page.locator(`#sc-pane-${key} .sc-stage img:visible`);
+        await expect.poll(() => pictures.evaluateAll((items) => items.length > 0 && items.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
+        expect(await pictures.evaluateAll((items) => items.every((img) => img.getBoundingClientRect().width >= img.parentElement.clientWidth - 1))).toBe(true);
         expect(await audit(page, ".showcase")).toEqual([]);
         await box.screenshot({ path: shotPath(`scene-${key}-${width}-${scheme}.png`) });
       }
@@ -488,18 +493,37 @@ test("home hero: one button, one text link, no command line", async ({ page }) =
     await expect(hero.locator(".btn")).toHaveCount(1);
     await expect(hero.locator(".text-link")).toHaveText(HOME_COPY.en.demo);
     await expect(hero.locator("code")).toHaveCount(0);
-    await expect(hero.locator(".mk-hero")).toBeVisible();
-    await expect(hero.getByText(SCENES_COPY.en.chat.shipped)).toHaveCSS("opacity", "1", { timeout: 9000 });
     expect(await audit(page, ".home-hero")).toEqual([]);
   }
 });
 
-// Engines appear under their official marks, in the first scene and in the differentiators.
-test("official engine marks", async ({ page }) => {
+// The 3D logo: one still per theme, then its loop, which follows the theme and stays away under reduced motion.
+test("3D logo: loop in the current theme, still under reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto(`${site}/`);
+  const logo = page.locator(".home-hero .logo3d"), loop = logo.locator("video");
+  await expect(logo.locator("img:visible")).toHaveCount(1);
+  expect(await loop.evaluate((v) => v.muted && v.loop && v.playsInline)).toBe(true);
+  // Playwright's own Chromium has no H.264: there the still simply stays in place.
+  if (await loop.evaluate((v) => v.canPlayType('video/mp4; codecs="avc1.640028"') !== "")) await expect(loop).toHaveClass("is-on", { timeout: 15000 });
+  const dark = await logo.getAttribute("data-dark"), light = await logo.getAttribute("data-light");
+  await expect(loop).toHaveAttribute("src", dark);
+  await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
+  await expect(loop).toHaveAttribute("src", light);
+  await expect(logo.locator("img:visible")).toHaveClass("on-light");
+  await page.locator("footer").scrollIntoViewIfNeeded();
+  await expect.poll(() => loop.evaluate((v) => v.paused)).toBe(true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`${site}/`, { waitUntil: "load" });
+  await expect(logo.locator("img:visible")).toHaveCount(1);
+  await expect(loop).toHaveCount(0);
+});
+
+test("official engine marks on the terminals", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${site}/`);
-  await expect(page.locator(".mk-marks .mk-eng svg")).toHaveCount(8);
-  expect(await page.locator(".mk-eng").evaluateAll((items) => items.every((item) => item.querySelector("svg path")))).toBe(true);
+  await expect(page.locator(".term .win-bar svg path").first()).toBeAttached();
+  expect(await page.locator(".term .win-bar").evaluateAll((bars) => bars.length === 5 && bars.every((bar) => bar.querySelector("svg path")))).toBe(true);
 });
 
 test("legal pages show only the current language", async ({ page }) => {

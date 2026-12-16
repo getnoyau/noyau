@@ -10,6 +10,7 @@ export default {
   },
   scenes: {
     label: "Noyau, scène voor scène", play: "Afspelen", pause: "Pauzeren",
+    tabs: { merge: "Eén scherm", away: "'s Nachts", quota: "Quota", handoff: "Overdracht", phone: "Telefoon" },
     caps: {
       merge: "Eén scherm voor allemaal.",
       away: "Ze werken door als jij weg bent.",
@@ -18,11 +19,5 @@ export default {
       phone: "Vanaf je telefoon.",
     },
     mergeLead: "Elke agent, zijn engine, zijn quota en waar hij op wacht, op één plek. Antwoord vanaf je bureau of je telefoon.",
-    states: { working: "Bezig", waiting: "Wacht op jou", done: "Klaar" },
-    chat: { ask: "Voeg Apple Pay toe aan de checkout.", did: "Klaar. 48 tests slagen.", ship: "Zet maar live.", shipped: "Pull request open, CI groen." },
-    plan: ["Facturen exporteren", "Tests schrijven", "Code reviewen", "Pull request openen"],
-    quota: { before: "14 tests slagen. Ik ga door.", note: "Quota van Privé is op. Overgestapt op Team.", after: "Zelfde thread, zelfde geheugen. Ik ga verder.", accounts: ["Privé", "Team"] },
-    handoff: { ask: "De docs-pagina staat live. Kun jij hem testen?", reply: "Beide voorbeelden werken." },
-    phone: { ask: "Betaaltest starten?", allow: "Toestaan", deny: "Weigeren", reply: "Hij loopt." },
   },
 };

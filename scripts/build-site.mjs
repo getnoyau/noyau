@@ -25,7 +25,7 @@ import { validateManifest } from "../packages/shared/plugin-manifest.js";
 import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
 import { HOME_COPY, HOME_POINTS } from "../apps/site/home-copy.mjs";
-import { POINT_ART, heroWindow, phoneAgents, scenePlayer } from "../apps/site/scenes.mjs";
+import { appWindow, logo3d, phones, scenePlayer } from "../apps/site/scenes.mjs";
 import { ogJob, renderOgImages } from "./og-images.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -385,29 +385,30 @@ const platforms = (c, p) => `<ul class="os-row" aria-label="${esc(p.label)}">${[
 function home(c) {
   const h = c.home, x = HOME_COPY[c.lang], t = SCENES_COPY[c.lang];
   const actions = `<div class="actions">${OS_BUTTON(c, c.nav.download)}<a class="text-link" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(x.demo)}${ICON.arrow}</a></div>${osNote(c)}`;
-  const points = HOME_POINTS.map(([key, feature]) => `<a class="point" href="${url(`feature-${feature}`, c.lang)}"><div aria-hidden="true">${POINT_ART[key]()}</div><h2>${esc(x.points[key])}</h2></a>`).join("\n");
-  const body = `<section class="hero home-hero"><div class="wrap">
+  // Captures exist in French and English: every other language shows the English app.
+  const pic = (name) => { const key = pickMedia(name, c.lang); return `<img src="${media[key]}" ${size[key]} alt="" loading="lazy" decoding="async">`; };
+  const points = HOME_POINTS.map(([key, feature, capture]) => `<a class="point" href="${url(`feature-${feature}`, c.lang)}"><h2>${esc(x.points[key])}${ICON.arrow}</h2><div aria-hidden="true">${appWindow(pic, capture, key)}</div></a>`).join("\n");
+  const body = `<section class="hero home-hero">${logo3d(media, size, true)}<div class="wrap">
 <h1>${accent(x.hero.title, x.hero.accent)}</h1>
 <p class="lead">${esc(x.hero.lead)}</p>
 ${actions}
 ${platforms(c, x.platforms)}
-${heroWindow(t)}
 </div></section>
 <section id="scenes" class="home-scenes"><div class="wrap">
-${scenePlayer(t)}
+${scenePlayer(t, pic)}
 </div></section>
 <section id="points" class="home-points"><div class="wrap points">
 ${points}
 </div></section>
 <section id="mobile" class="home-phone"><div class="wrap">
 <div><h2>${esc(h.mobileSec.title)}</h2><a class="text-link" href="${url("mobile", c.lang)}">${esc(h.mobileSec.cta)}${ICON.arrow}</a></div>
-${phoneAgents(t)}
+<div aria-hidden="true">${phones(pic, "hero-home-m", "hero-chat-m")}</div>
 </div></section>
 <section id="trust" class="home-trust"><div class="wrap">
 <ul>${x.trust.map((item) => `<li>${ICON.check}${esc(item)}</li>`).join("")}</ul>
 <p><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("faq", c.lang)}">${esc(c.footer.faq)}</a></p>
 </div></section>
-<section class="cta home-cta"><div class="wrap">
+<section class="cta home-cta">${logo3d(media, size)}<div class="wrap">
 <h2>${esc(h.cta.title)}</h2>
 ${actions}
 </div></section>`;

@@ -10,6 +10,7 @@ export default {
   },
   scenes: {
     label: "Noyau, scena po scenie", play: "Odtwórz", pause: "Pauza",
+    tabs: { merge: "Jeden ekran", away: "W nocy", quota: "Limity", handoff: "Przekazywanie", phone: "Telefon" },
     caps: {
       merge: "Jeden ekran dla wszystkich.",
       away: "Pracują, gdy Cię nie ma.",
@@ -18,11 +19,5 @@ export default {
       phone: "Z Twojego telefonu.",
     },
     mergeLead: "Każdy agent, jego silnik, limit i to, na co czeka, w jednym miejscu. Odpowiadaj z biurka albo z telefonu.",
-    states: { working: "Pracuje", waiting: "Czeka na Ciebie", done: "Gotowe" },
-    chat: { ask: "Dodaj Apple Pay do płatności.", did: "Gotowe. 48 testów przechodzi.", ship: "Wdrażaj.", shipped: "Pull request otwarty, CI na zielono." },
-    plan: ["Eksport faktur", "Napisanie testów", "Przegląd kodu", "Otwarcie pull requesta"],
-    quota: { before: "14 testów przechodzi. Idę dalej.", note: "Limit konta Prywatne wyczerpany. Przejście na Zespół.", after: "Ten sam wątek, ta sama pamięć. Kontynuuję.", accounts: ["Prywatne", "Zespół"] },
-    handoff: { ask: "Strona dokumentacji już działa. Sprawdzisz ją?", reply: "Oba przykłady działają." },
-    phone: { ask: "Uruchomić test płatności?", allow: "Zezwól", deny: "Odrzuć", reply: "Już działa." },
   },
 };

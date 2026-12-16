@@ -175,6 +175,20 @@
     video.addEventListener("dblclick", full);
   });
 
+  // Homepage 3D logo: its loop replaces the still once the page has loaded, in the current theme, on screen only.
+  var logo = $(".logo3d[data-dark]"), connection = navigator.connection;
+  if (logo && !still && !(connection && connection.saveData) && "IntersectionObserver" in window) addEventListener("load", function () {
+    var loop = document.createElement("video"), shown = false;
+    loop.muted = loop.loop = loop.playsInline = true;
+    loop.addEventListener("playing", function () { loop.classList.add("is-on"); });
+    var run = function () { if (shown) loop.play().catch(function () {}); else loop.pause(); };
+    var load = function () { loop.classList.remove("is-on"); loop.src = html.dataset.theme === "light" ? logo.dataset.light : logo.dataset.dark; run(); };
+    logo.appendChild(loop);
+    load();
+    new MutationObserver(load).observe(html, { attributes: true, attributeFilter: ["data-theme"] });
+    new IntersectionObserver(function (entries) { shown = entries[entries.length - 1].isIntersecting; run(); }).observe(logo);
+  });
+
   // Homepage scenes: the progress bar of the shown tab ends, the next scene starts; they run on screen only (.live) and stop on pause (.hold).
   var watch = function (el) {
     if (!("IntersectionObserver" in window)) { el.classList.add("live"); return; }
