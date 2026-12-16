@@ -293,7 +293,7 @@ export default {
     },
     compare: {
       title: "Hoe het zich verhoudt",
-      lead: "Feiten zoals elk project ze in november 2026 publiceerde. Lees de volledige vergelijking.",
+      lead: "Feiten zoals elk project ze in november 2026 publiceerde.",
       head: ["", "Noyau", "Open WebUI", "T3 Code", "Timon", "Paseo", "Alleen Claude Code"],
       rows: [
         [

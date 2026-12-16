@@ -293,7 +293,7 @@ export default {
     },
     compare: {
       title: "Il confronto",
-      lead: "Dati pubblicati da ciascun progetto a novembre 2026. Leggi il confronto completo.",
+      lead: "Dati pubblicati da ciascun progetto a novembre 2026.",
       head: ["", "Noyau", "Open WebUI", "T3 Code", "Timon", "Paseo", "Solo Claude Code"],
       rows: [
         [

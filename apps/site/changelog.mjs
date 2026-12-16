@@ -5,6 +5,25 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.311.3", to: "0.311.3", start: "2026-12-16", end: "2026-12-16",
+    en: { title: "A calmer homepage", items: [
+      "The getnoyau.com homepage says much less and shows more: five short animated scenes, starting with your terminals merging into one Noyau window.",
+      "The full comparison table is now on the Compare page, and the frequent questions have their own page in every language.",
+    ] },
+    fr: { title: "Une page d’accueil plus calme", items: [
+      "La page d’accueil de getnoyau.com dit beaucoup moins et montre plus : cinq courtes scènes animées, dont la première réunit vos terminaux dans une seule fenêtre Noyau.",
+      "Le tableau comparatif complet est désormais sur la page Comparer, et les questions fréquentes ont leur propre page dans chaque langue.",
+    ] },
+    es: { title: "Una portada más tranquila", items: [
+      "La portada de getnoyau.com dice mucho menos y muestra más: cinco escenas animadas breves, empezando por tus terminales que se reúnen en una sola ventana de Noyau.",
+      "La tabla comparativa completa está ahora en la página Comparar, y las preguntas frecuentes tienen su propia página en cada idioma.",
+    ] },
+    de: { title: "Eine ruhigere Startseite", items: [
+      "Die Startseite von getnoyau.com sagt viel weniger und zeigt mehr: fünf kurze animierte Szenen, beginnend mit deinen Terminals, die zu einem einzigen Noyau-Fenster verschmelzen.",
+      "Die vollständige Vergleichstabelle steht jetzt auf der Vergleichsseite, und die häufigen Fragen haben in jeder Sprache eine eigene Seite.",
+    ] },
+  },
+  {
     from: "0.311.2", to: "0.311.2", start: "2026-12-16", end: "2026-12-16",
     en: { title: "Clearer Antigravity quota", items: [
       "When Gemini's weekly limit is used up, the Antigravity card now gives the date that limit renews, instead of suggesting the 5 h gauges shown (Claude and GPT) are paused.",

@@ -18,7 +18,7 @@ const VIEW_LOAD_SETTLE_MS = 1800;
 
 // Real app screenshots (demo data) for getnoyau.com, in one command:
 //   SITE_CAPTURE=apps/site/media npx playwright test site-capture
-// Loops (clip-*.mp4, demo-*.mp4) need ffmpeg with libx264: add FFMPEG=/path/to/ffmpeg. SITE_ONLY=<regex> keeps matching tests.
+// The loop (demo-*.mp4) needs ffmpeg with libx264: add FFMPEG=/path/to/ffmpeg. SITE_ONLY=<regex> keeps matching tests.
 const dir = process.env.SITE_CAPTURE;
 const ffmpeg = process.env.FFMPEG;
 test.skip(!dir, "captures only on demand");
@@ -85,7 +85,7 @@ const openAtlas = async (page) => {
 };
 
 // "Built for the job" scenes: each opens the app where the feature is, then names what to frame.
-// The same scene is used for the 16:10 still (shot-<key>) and, with FFMPEG, the loop (clip-<key>) and its poster.
+// Each gives a 16:10 still (shot-<key>).
 const SCENES = {
   // Board of a code project: branches, diff stats, CI, PR and review pills on the cards.
   board: {
@@ -95,36 +95,6 @@ const SCENES = {
       await fold(page);
     },
     area: (page) => [page.locator(".todo-board-card").first(), page.locator(".todo-board-card").last(), page.locator(".todo-board-column").last()],
-    async film(d, page) {
-      const card = page.locator(".todo-board-card").filter({ has: page.locator(".task-key-pill", { hasText: /^ATL-15$/ }) }).first();
-      const target = page.locator(".todo-board-column").nth(2);
-      await d.move(card, { seconds: 0.9, dy: 0.25 }); await d.wait(300);
-      // The card goes to "To review" by the same drag the founder would do, from its grip.
-      const from = await card.boundingBox(), to = await target.boundingBox();
-      const start = { x: from.x + 22, y: from.y + from.height / 2 }, end = { x: to.x + to.width / 2, y: to.y + to.height * 0.75 };
-      await page.mouse.move(start.x, start.y);
-      await page.mouse.down();
-      // Screenshots never show the browser's native drag image: a lifted copy of the card follows the cursor instead.
-      await card.evaluate((el) => {
-        const r = el.getBoundingClientRect(), ghost = el.cloneNode(true);
-        ghost.id = "drag-ghost";
-        Object.assign(ghost.style, { position: "fixed", left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, margin: "0", zIndex: "2147483646", pointerEvents: "none", transform: "rotate(2deg) scale(1.03)", boxShadow: "0 24px 50px rgba(0,0,0,.55)", transition: "none" });
-        el.parentElement.append(ghost);
-        el.style.opacity = ".35";
-      });
-      for (let step = 1; step <= 20; step += 1) {
-        const x = start.x + (end.x - start.x) * (step / 20), y = start.y + (end.y - start.y) * (step / 20);
-        await page.mouse.move(x, y);
-        await page.evaluate(([dx, dy]) => { document.getElementById("drag-ghost").style.transform = `translate(${dx}px,${dy}px) rotate(2deg) scale(1.03)`; }, [x - start.x, y - start.y]);
-        await d.cursorTo(x, y, 0.03);
-      }
-      await page.evaluate(() => document.getElementById("drag-ghost")?.remove());
-      await page.mouse.up();
-      await card.evaluate((el) => { el.style.opacity = ""; }).catch(() => {});
-      await expect(target.locator(".task-key-pill", { hasText: /^ATL-15$/ })).toBeVisible();
-      await d.wait(1400);
-      await d.move(page.locator(".task-review-pill").first(), { seconds: 0.8 }); await d.wait(1600);
-    },
   },
   // Plans: the overnight run, its parts and engines.
   plans: {
@@ -136,21 +106,6 @@ const SCENES = {
       await waitForAnimations(page);
     },
     area: (page) => [page.locator(".npl-list"), page.locator(".npl-live")],
-    async film(d, page, lang) {
-      const field = page.getByRole("textbox", { name: t(lang, "Describe the job", "Décris le travail") });
-      await d.click(field, { seconds: 0.8 });
-      await field.fill(t(lang, "Add a CSV export of invoices. Write tests for the export.", "Ajoute un export CSV des factures. Écris les tests de l’export."));
-      await d.wait(500);
-      await d.click(page.getByRole("button", { name: t(lang, "Propose a plan", "Proposer un plan") }), { seconds: 0.7 });
-      await d.wait(1400);
-      // Tonight, in the overnight window, then back to the plan running since last night.
-      await d.click(page.locator(".npl-modes label").nth(1), { seconds: 0.9 });
-      await d.wait(900);
-      await d.click(page.getByRole("button", { name: t(lang, "Schedule", "Programmer"), exact: true }), { seconds: 0.9 });
-      await d.wait(1200);
-      await d.click(page.getByRole("button", { name: t(lang, /Orbit annual plans/, /Plans annuels Orbit/) }).first(), { seconds: 0.9 });
-      await d.wait(1800);
-    },
   },
   // Code review of a task: findings with severity and place, in the task drawer.
   review: {
@@ -193,17 +148,6 @@ const SCENES = {
     async open(page) { await page.locator(".multichat-grid .multichat-cell").first().waitFor(); await fold(page); },
     area: (page) => [page.locator(".multichat")],
     pad: 0,
-    async film(d, page, lang) {
-      const composer = page.locator(".multichat-cell").first().getByLabel(t(lang, "Message to the agent", "Message à l’agent"));
-      await d.click(composer, { seconds: 0.9 });
-      await composer.fill(t(lang, "Ready for the iPhone test?", "Prêt pour le test iPhone ?"));
-      await d.wait(500);
-      await composer.press("Enter");
-      await d.wait(2600);
-      const task = page.locator(".multichat-cell.is-notes input[type=checkbox]").nth(1);
-      if (await task.count()) { await d.click(task, { seconds: 0.9 }); }
-      await d.wait(1800);
-    },
   },
   // Team accounts: who may use which engines, with their limits.
   team: {
@@ -247,30 +191,6 @@ for (const lang of LANGS) {
     await ready(page, "/?session=demo-atlas-checkout");
     await page.waitForTimeout(STORY_SETTLE_MS);
     await save(page, `shot-cockpit-${lang}`, 1600);
-  });
-}
-
-// Homepage layers cut from the app at 2x (crop-<name>): the usage popover and the review drawer.
-const crop = async (page, name, box) => save(page, `crop-${name}`, Math.round(box.width * 2), { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) });
-for (const lang of LANGS) {
-  capture(`homepage layers, ${lang}`, async ({ page }) => {
-    test.setTimeout(120000);
-    await seedStorage(page, { lang, demo: true, tourSeen: true });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    // Usage popover of the top bar, down to its second account.
-    await ready(page, "/");
-    await page.locator(".nyq-trigger").first().click();
-    const panel = page.locator(".nyq-panel");
-    await expect(panel.locator(".nyq-account").nth(1)).toBeVisible();
-    await waitForAnimations(page);
-    const top = await panel.boundingBox(), second = await panel.locator(".nyq-account").nth(1).boundingBox();
-    await crop(page, `quota-${lang}`, { x: top.x, y: top.y, width: top.width, height: second.y + second.height - top.y });
-    // Review drawer: verdict, reviewer and the first finding.
-    await ready(page, SCENES.review.url);
-    await SCENES.review.open(page);
-    const drawer = page.locator(".task-review-drawer");
-    const box = await drawer.boundingBox(), finding = await drawer.locator(".task-review-finding").first().boundingBox();
-    await crop(page, `review-${lang}`, { x: box.x, y: box.y, width: box.width, height: finding.y + finding.height + 6 - box.y });
   });
 }
 
@@ -383,24 +303,6 @@ const glide = (locator, seconds = 1) => locator.evaluate((element, ms) => new Pr
 // The app runs SLOW times slower and frames are retimed, so a busy machine still yields smooth 30 fps.
 const SLOW = 3;
 const LOOPS = {
-  cockpit: { url: "/?session=demo-atlas-checkout", width: 1440, height: 900, out: 1280, crf: 23,
-    async film(d, page, lang) {
-      const composer = page.getByLabel(t(lang, "Message to the agent", "Message à l’agent")).first();
-      await d.click(composer, { seconds: 0.9 });
-      await d.type(composer, t(lang, "Run the iPhone payment test again", "Relance le test de paiement sur iPhone"));
-      await composer.press("Enter");
-      await d.wait(5200);
-    } },
-  // Phone: filmed at 2x with taps instead of a mouse pointer.
-  phone: { url: "/?session=demo-helix-api", width: 390, height: 844, scale: 2, out: 780, crf: 24, touch: true,
-    async film(d, page, lang) {
-      await d.wait(1200);
-      const composer = page.getByLabel(t(lang, "Message to the agent", "Message à l’agent")).first();
-      await d.click(composer, { seconds: 0.8 });
-      await d.type(composer, t(lang, "Status?", "On en est où ?"));
-      await composer.press("Enter");
-      await d.wait(5000);
-    } },
   // Accounts and memory page (demo-<lang>): the agent moves to the next account, then to Codex, and its memory is still there.
   memory: { url: "/?session=demo-helix-api", width: 1280, height: 800, scale: 2, out: 1280, crf: 18, file: "demo",
     async open(page) {
@@ -415,7 +317,6 @@ const LOOPS = {
       await d.click(page.locator(".ny-mem-tab").nth(2), { seconds: 0.6 }); await d.wait(400);
       await d.click(page.locator(".ny-mem-modal").getByText(t(lang, "Handoff from Claude to Codex", "Passation de Claude à Codex")), { seconds: 0.5 }); await d.wait(1500);
     } },
-  ...Object.fromEntries(["board", "plans", "multichat"].map((key) => [key, { ...SCENES[key], width: 1440, height: 900, out: 1200, crf: 23, still: true }])),
 };
 for (const lang of LANGS) {
   for (const [key, loop] of Object.entries(LOOPS)) {
@@ -424,8 +325,7 @@ for (const lang of LANGS) {
     test(name, async ({ browser }) => {
       test.setTimeout(300000);
       const context = await browser.newContext({ viewport: { width: loop.width, height: loop.height }, deviceScaleFactor: loop.scale || 1, serviceWorkers: "block", reducedMotion: "no-preference", baseURL: test.info().project.use.baseURL });
-      await seedStorage(context, { lang, demo: true, tourSeen: true, local: loop.local || {} });
-      if (loop.clock) await context.addInitScript(shiftClock, loop.clock);
+      await seedStorage(context, { lang, demo: true, tourSeen: true, local: {} });
       await context.addInitScript(slowClock, SLOW);
       const page = await context.newPage();
       await page.goto(loop.url);
@@ -433,14 +333,11 @@ for (const lang of LANGS) {
       await page.addStyleTag({ content: CLEAN });
       await page.waitForTimeout(STORY_SETTLE_MS * SLOW);
       if (loop.open) await loop.open(page, lang);
-      // Stills framed on a region are filmed on that same region, so the poster and the still match.
-      const area = loop.still ? await frame(page, loop.area(page), loop.pad ?? 24) : null;
       const d = director(page, null, 0, { W: loop.width, H: loop.height, SLOW });
       await d.mount();
-      if (loop.touch) await page.addStyleTag({ content: "#mo .cur{visibility:hidden}" });
-      const { frames, start, clipEnd } = await recordClip({ context, page, W: loop.width, H: loop.height, SCALE: loop.scale || 1, SLOW, area, run: async (begin) => { d.start = begin; await loop.film(d, page, lang); } });
+      const { frames, start, clipEnd } = await recordClip({ context, page, W: loop.width, H: loop.height, SCALE: loop.scale || 1, SLOW, run: async (begin) => { d.start = begin; await loop.film(d, page, lang); } });
       await context.close();
-      const file = `${loop.file || `clip-${key}`}-${lang}`, out = path.join(dir, `${file}.mp4`);
+      const file = `${loop.file}-${lang}`, out = path.join(dir, `${file}.mp4`);
       encodeClip({ frames, clipEnd, dir: fs.mkdtempSync(path.join(os.tmpdir(), "noyau-loop-")), out, ffmpeg, crf: loop.crf, width: loop.out });
       await sharp(Buffer.from(frames[0].data, "base64")).resize({ width: loop.out }).webp({ quality: 78 }).toFile(path.join(dir, `${file}.webp`));
       const seconds = clipEnd - start, size = fs.statSync(out).size;

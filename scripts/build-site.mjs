@@ -3,7 +3,6 @@
 // English at the root, other languages under /fr/, /es/, /de/, /it/, /pt/, /nl/, /pl/, /ja/, /ko/, /zh/; docs, changelog and mobile page in English
 // and French; static demo under /demo/ (unless --no-demo). No third-party script, no tracker.
 // Deployment (outside this script): node scripts/deploy-site.mjs
-import { engineBrandSvg } from "../packages/shared/engine-brands.js";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -25,8 +24,8 @@ import { pluginTypes } from "../apps/web/src/plugins/catalog-model.js";
 import { validateManifest } from "../packages/shared/plugin-manifest.js";
 import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
-import { HOME_COPY, HOME_JOBS } from "../apps/site/home-copy.mjs";
-import { terminals } from "../apps/site/scenes.mjs";
+import { HOME_COPY, HOME_POINTS } from "../apps/site/home-copy.mjs";
+import { POINT_ART, heroWindow, phoneAgents, scenePlayer } from "../apps/site/scenes.mjs";
 import { ogJob, renderOgImages } from "./og-images.mjs";
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -48,13 +47,6 @@ const out = path.resolve(root, option("--out", "dist-site"));
 const withDemo = !process.argv.includes("--no-demo");
 const esc = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const logo = '<svg aria-hidden="true" focusable="false" viewBox="88 88 336 336" width="28" height="28"><circle cx="256" cy="256" r="64" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1-128-222"/></g></svg>';
-const ENGINE_BADGES = [[/claude/i, "claude"], [/codex/i, "codex"], [/gemini/i, "gemini"], [/antigravity/i, "antigravity"], [/opencode/i, "opencode"], [/cursor/i, "cursor"], [/copilot/i, "copilot"], [/kiro/i, "kiro"], [/\bpi\b/i, "pi"], [/\bACP\b|Agent Client Protocol/i, "acp"]];
-function engineBadge(name) {
-  const hit = ENGINE_BADGES.find(([re]) => re.test(name));
-  const cls = hit ? ` class="eng-${hit[1]}"` : "";
-  const svg = hit ? engineBrandSvg(hit[1]) : "";
-  return `<b${cls}>${svg}<span>${esc(name)}</span></b>`;
-}
 const COPY = Object.fromEntries(await Promise.all(LANGS.map(async (lang) => [lang, (await import(`../apps/site/i18n/${lang}.mjs`)).default])));
 
 fs.rmSync(out, { recursive: true, force: true });
@@ -95,7 +87,7 @@ const ogJobs = new Map();
 const mediaByUrl = Object.fromEntries(Object.entries(media).map(([name, href]) => [href, name]));
 const pickMedia = (name, lang) => [`${name}-${lang}.webp`, `${name}-en.webp`].find((file) => media[file]) || null;
 const OG_HOME = { en: "Agent workspace", fr: "Espace de travail des agents", es: "Espacio de trabajo de agentes", de: "Agenten-Workspace", it: "Spazio di lavoro per agenti", pt: "Espaço de trabalho de agentes", nl: "Werkplek voor agents", pl: "Przestrzeń dla agentów", ja: "エージェントのワークスペース", ko: "에이전트 워크스페이스", zh: "智能体工作区" };
-const OG_SHOT = { home: "hero-home", features: "shot-agents", pricing: "shot-quota", download: "shot-engines", personal: "hero-note", mobile: "hero-home-m", changelog: "shot-log", docs: "shot-agents", plugins: "shot-plugins", compare: "hero-chat", usecases: "hero-chat", "usecase-phone": "hero-home-m", "usecase-quota": "shot-quota", "usecase-team": "shot-team" };
+const OG_SHOT = { home: "hero-home", features: "shot-agents", pricing: "shot-quota", download: "shot-engines", personal: "hero-note", mobile: "hero-home-m", changelog: "shot-log", docs: "shot-agents", plugins: "shot-plugins", compare: "hero-chat", faq: "hero-chat", usecases: "hero-chat", "usecase-phone": "hero-home-m", "usecase-quota": "shot-quota", "usecase-team": "shot-team" };
 function ogEyebrow(key, c) {
   const s = SEO_COPY[c.lang] || SEO_COPY.en;
   if (key === "home") return OG_HOME[c.lang] || OG_HOME.en;
@@ -103,7 +95,7 @@ function ogEyebrow(key, c) {
   if (key === "docs" || key.startsWith("doc-")) return c.nav.docs;
   if (key.startsWith("compare")) return s.navCompare;
   if (key.startsWith("usecase")) return s.navUsecases;
-  return { pricing: c.nav.pricing, download: c.nav.download, personal: c.nav.personal, mobile: c.footer.mobile, changelog: c.footer.changelog, plugins: (PLUGINS_COPY[c.lang] || PLUGINS_COPY.en).nav, contact: (CONTACT_COPY[c.lang] || CONTACT_COPY.en).eyebrow }[key] || null;
+  return { pricing: c.nav.pricing, download: c.nav.download, personal: c.nav.personal, mobile: c.footer.mobile, changelog: c.footer.changelog, faq: c.footer.faq, plugins: (PLUGINS_COPY[c.lang] || PLUGINS_COPY.en).nav, contact: (CONTACT_COPY[c.lang] || CONTACT_COPY.en).eyebrow }[key] || null;
 }
 const plainText = (html) => String(html).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 function og({ c, key, title, description, body, preload }) {
@@ -139,10 +131,6 @@ const demoLang = (lang) => (["en", "fr", "es", "de"].includes(lang) ? lang : "en
 const fallback = (key, lang) => !ROUTES[key][lang];
 const line = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
-  server: line('<rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>'),
-  code: line('<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>'),
-  seal: line('<path d="M12 3l7 3v5.5c0 4.3-2.9 8-7 9.5-4.1-1.5-7-5.2-7-9.5V6z"/><path d="m9 12 2 2 4-4"/>'),
-  gift: line('<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M12 9v11M4 13h16M12 9c-1.5-3-5-3.5-5-1.2C7 9 9.5 9 12 9zm0 0c1.5-3 5-3.5 5-1.2C17 9 14.5 9 12 9z"/>'),
   github: '<svg aria-hidden="true" viewBox="0 0 16 16" width="20" height="20"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>',
   theme: '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="moon" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>',
   check: '<svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m5 10 3.5 3.5L15 7"/></svg>',
@@ -152,7 +140,7 @@ const ICON = {
   play: '<svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><path fill="currentColor" d="M4 2.8v10.4c0 .6.6.9 1.1.6l8.2-5.2a.7.7 0 0 0 0-1.2L5.1 2.2C4.6 1.9 4 2.2 4 2.8Z"/></svg>',
   search: '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
 };
-const ticks = (items) => `<ul class="ticks">${items.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("")}</ul>`;
+const ticks = (items, extra = "") => `<ul class="ticks${extra}">${items.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("")}</ul>`;
 // Link to a page that only exists in English: hreflang and a short notice in the page's language.
 const pageLink = (key, c, label, extra = "") => `<a href="${url(key, c.lang)}"${fallback(key, c.lang) ? ' hreflang="en"' : ""}${extra}>${esc(label)}${fallback(key, c.lang) && c.common.onlyEnglish ? ` <small class="en">${esc(c.common.onlyEnglish)}</small>` : ""}</a>`;
 
@@ -229,7 +217,7 @@ ${body}
 <footer><div class="wrap">
 <div class="foot-brand"><a class="brand" href="${url("home", c.lang)}">${logo}<span>Noyau</span></a><p>${esc(f.tagline)}</p><p class="small">${esc(f.notrack)}</p></div>
 <nav aria-label="${esc(f.product)}"><h2>${esc(f.product)}</h2><a href="${url("features", c.lang)}">${esc(c.nav.features)}</a><a href="${url("plugins", c.lang)}">${esc(PLUGINS_COPY[c.lang].nav)}</a><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("usecases", c.lang)}">${esc(SEO_COPY[c.lang].navUsecases)}</a><a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a><a href="${url("download", c.lang)}">${esc(c.nav.download)}</a>${pageLink("mobile", c, f.mobile)}${pageLink("changelog", c, f.changelog)}<a href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(c.nav.demo)}</a></nav>
-<nav aria-label="${esc(f.resources)}"><h2>${esc(f.resources)}</h2>${pageLink("docs", c, c.nav.docs)}${pageLink("doc-install", c, f.install)}${pageLink("doc-faq", c, f.faq)}${pageLink("doc-why-noyau", c, f.why)}${pageLink("doc-api", c, "API · MCP")}</nav>
+<nav aria-label="${esc(f.resources)}"><h2>${esc(f.resources)}</h2>${pageLink("docs", c, c.nav.docs)}${pageLink("doc-install", c, f.install)}<a href="${url("faq", c.lang)}">${esc(f.faq)}</a>${pageLink("doc-why-noyau", c, f.why)}${pageLink("doc-api", c, "API · MCP")}</nav>
 <nav aria-label="${esc(f.community)}"><h2>${esc(f.community)}</h2><a href="${REPO}">${esc(f.github)}</a>${pageLink("doc-contributing", c, f.contributing)}<a href="${REPO}/issues">${esc(f.issues)}</a><a href="${url("contact", c.lang)}">${esc(f.contact)}</a></nav>
 <nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="${url("notice", c.lang)}">${esc(f.notice)}</a><a href="${url("terms", c.lang)}">${esc(f.terms)}</a><a href="${url("privacy", c.lang)}">${esc(f.privacy)}</a><a href="${url("support", c.lang)}">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
 <div class="foot-bottom"><p class="copyright">© 2026 Noyau · AGPL-3.0</p><div class="foot-prefs"><nav class="foot-langs" aria-label="${esc(f.language)}">${footLangList.join("")}</nav><button type="button" class="theme foot-theme">${ICON.theme}<span>${esc(f.theme)}</span></button></div></div>
@@ -254,8 +242,6 @@ const hero = (h, actions = "") => `<p class="eyebrow">${esc(h.eyebrow)}</p>
 ${h.motto ? `<p class="motto">${esc(h.motto)}</p>
 ` : ""}<p class="lead">${esc(h.lead)}</p>
 ${actions ? `<div class="actions">${actions}</div>` : ""}`;
-// Orbit of the logo, drawn large behind the homepage hero (decor).
-const ORBIT = '<svg class="orbit" aria-hidden="true" focusable="false" viewBox="0 0 512 512"><g fill="none" stroke="currentColor" transform="rotate(-35 256 256)"><circle cx="256" cy="256" r="148" stroke-width="1.2" stroke-dasharray="2 6"/><path d="M256 108a148 148 0 0 1 128 222" stroke-width="2.4"/><path d="M256 404a148 148 0 0 1-128-222" stroke-width="2.4"/><circle cx="256" cy="256" r="222" stroke-width="1" opacity=".45"/></g></svg>';
 const cta = (block, actions, extra = "") => `<section class="cta${extra ? " cta-big" : ""}"><div class="wrap">${extra}
 <h2>${esc(block.title)}</h2>
 <p class="lead">${esc(block.lead)}</p>
@@ -264,73 +250,6 @@ const cta = (block, actions, extra = "") => `<section class="cta${extra ? " cta-
 const poster = (c) => media[`demo-${c.lang}.webp`] || media["demo-en.webp"];
 const ICON_APPLE = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>';
 const ICON_ANDROID = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>';
-// Homepage scene player: one real capture per tab (a loop, else a still) with its caption.
-const SCENE_SECONDS = 9;
-const SCENE_MEDIA = { cockpit: "cockpit", models: "quota", board: "board", plans: "plans", multi: "multichat", browser: "browser" };
-const sceneMedia = (key, lang) => {
-  const name = SCENE_MEDIA[key] || key, clip = loopName(name, lang);
-  return clip ? loop(clip, "sc-loop") : shot(jobShot(`shot-${name}`, lang), "");
-};
-// Hero image that site.css hides on phones (max-width:700px): they get an empty pixel instead of downloading it.
-const desktopShot = (file, extra = "") => `<picture><source media="(max-width:700px)" srcset="data:image/gif;base64,R0lGODlhAQABAAAAACw=">${shot(file, "", extra)}</picture>`;
-// Image taken from the app (crop-<name>-<lang>.webp, English fallback), decorative where it is layered.
-const appCrop = (name, lang, cls) => { const file = jobShot(`crop-${name}`, lang); return file ? `<div class="fl ${cls}">${desktopShot(file)}</div>` : ""; };
-function heroShow(c) {
-  const t = SCENES_COPY[c.lang] || SCENES_COPY.en;
-  const tabs = t.tabs.map(([key, label], i) => `<button type="button" role="tab" id="sc-tab-${key}" aria-controls="sc-pane-${key}" aria-selected="${i ? "false" : "true"}"${i ? ' tabindex="-1"' : ""} style="--sc-d:${SCENE_SECONDS}s"><span>${esc(label)}</span><i aria-hidden="true"></i></button>`).join("");
-  const cap = (key) => (t.caps[key] ? `<div class="sc-cap"><b>${esc(t.caps[key][0])}</b><span>${esc(t.caps[key][1])}</span></div>` : "");
-  const panes = t.tabs.map(([key], i) => `<div class="sc-pane${i ? "" : " on"}" role="tabpanel" id="sc-pane-${key}" aria-labelledby="sc-tab-${key}"><div class="sc-media">${sceneMedia(key, c.lang)}</div>${cap(key)}</div>`).join("");
-  const pause = `<button type="button" class="sc-pause" aria-pressed="true" aria-label="${esc(t.pause)}" data-play="${esc(t.play)}" data-pause="${esc(t.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>`;
-  return `<div class="showcase cine scenes" data-on="${t.tabs[0][0]}">
-<div class="sc-head"><div class="sc-tabs" role="tablist" aria-label="${esc(t.label)}">${tabs}</div>${pause}</div>
-<div class="sc-stage"><div class="sc-frame"><div class="sc-bar" aria-hidden="true"><i></i><i></i><i></i><span class="sc-title">Noyau · <span>${esc(t.tabs[0][1])}</span></span></div>
-<div class="sc-panes">${panes}</div></div></div></div>`;
-}
-// Phone frame around a phone capture: bezel, status bar with the island, rounded screen and a home bar under the app.
-const STATUS_ICONS = '<svg viewBox="0 0 68 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx=".6"/><rect x="4.5" y="6" width="3" height="6" rx=".6"/><rect x="9" y="3.5" width="3" height="8.5" rx=".6"/><rect x="13.5" y="1" width="3" height="11" rx=".6"/><path d="M28.5 3.6a10 10 0 0 1 13 0l-1.5 1.6a7.8 7.8 0 0 0-10 0zM31 6.4a6.2 6.2 0 0 1 8 0l-1.5 1.6a4 4 0 0 0-5 0zM35 11.6l-2-2.1a2.9 2.9 0 0 1 4 0z"/><rect x="46.5" y=".5" width="18" height="11" rx="3.2" fill="none" stroke="currentColor" opacity=".45"/><rect x="48.5" y="2.5" width="12" height="7" rx="1.7"/><path d="M66 4.3v3.4c.8-.3 1.3-1 1.3-1.7s-.5-1.4-1.3-1.7z" opacity=".45"/></svg>';
-const phoneFrame = (inner, cls = "", extra = "") => `<div class="dev-phone${cls ? ` ${cls}` : ""}"><div class="dev-screen"><div class="dev-status" aria-hidden="true"><b>9:41</b><i class="dev-island"></i>${STATUS_ICONS}</div>${inner}${extra}<i class="dev-home" aria-hidden="true"></i></div></div>`;
-// Window chrome of the product shots outside the scene player: traffic lights and the app name.
-const winBar = () => '<div class="px-bar" aria-hidden="true"><i></i><i></i><i></i><span>Noyau</span></div>';
-// Hero product shot, all taken from the app: the agent conversation, the phone loop, the usage popover and a review.
-function heroStage(c) {
-  const phone = loopName("phone", c.lang);
-  return `<div class="px-stage" aria-hidden="true"><div class="px-horizon"></div>
-<div class="px-win">${winBar()}<div class="px-pane">${desktopShot(jobShot("shot-cockpit", c.lang), ' fetchpriority="high"')}</div></div>
-${phone ? phoneFrame(loop(phone, "phone-loop", "poster"), "px-phone") : ""}
-${appCrop("quota", c.lang, "fl-quota")}${appCrop("review", c.lang, "fl-review")}</div>`;
-}
-// The "a" logo the terminals are pulled into: core and orbits apart, so the orbits can open onto the home screen.
-const MERGE_LOGO = '<svg class="stk-logo" aria-hidden="true" focusable="false" viewBox="88 88 336 336"><circle class="stk-core" cx="256" cy="256" r="64" fill="currentColor"/><g class="stk-orbits"><g fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" transform="rotate(-35 256 256)"><path d="M256 108a148 148 0 0 1 128 222"/><path d="M256 404a148 148 0 0 1-128-222"/></g></g></svg>';
-// Pinned moment: five illustrative terminals are pulled into the Noyau logo, which opens onto the real home screen as the page scrolls (CSS scroll timeline, static without it).
-function stackSection(c, x) {
-  const t = SCENES_COPY[c.lang] || SCENES_COPY.en;
-  const s = x.stack;
-  return `<section id="why" class="stk-band"><div class="stk-pin">
-<div class="wrap stk-head"><p class="kicker">${esc(s.kicker)}</p><div class="stk-titles"><div class="stk-before" aria-hidden="true"><h2>${esc(s.before)}</h2><p class="lead">${esc(s.beforeLead)}</p></div><div class="stk-after"><h2>${esc(s.after)}</h2><p class="lead">${esc(s.afterLead)}</p></div></div></div>
-<div class="stk-stage">${terminals(t)}${MERGE_LOGO}<div class="stk-win">${winBar()}<div class="stk-pane">${shot(jobShot("hero-home", c.lang), "")}</div></div></div>
-</div></section>`;
-}
-// Section that introduces the scene player: kicker pill, two-tone title, lead.
-function workspaceSection(c) {
-  const t = (SCENES_COPY[c.lang] || SCENES_COPY.en).section;
-  return `<section id="workspace" class="scene-band"><div class="wrap">
-<div class="section-head center kick"><p class="kicker">${esc(t.kicker)}</p><h2>${esc(t.title)} <span>${esc(t.accent)}</span></h2><p class="lead">${esc(t.lead)}</p></div>
-${heroShow(c)}
-</div></section>`;
-}
-// Push notification that drops onto the phone now and then, as an agent waiting for you shows it.
-const pushBanner = (c) => { const p = { ...HOME_COPY.en, ...(HOME_COPY[c.lang] || {}) }.push; return `<div class="dev-push" aria-hidden="true"><span class="dev-push-ico">${logo}</span><div><p><b>${esc(p.app)}</b><small>${esc(p.when)}</small></p><strong>${esc(p.title)}</strong><span>${esc(p.body)}</span></div></div>`; };
-// Phone section: the recorded phone loop next to the mobile promises.
-function mobileSection(c) {
-  const m = c.home.mobileSec;
-  if (!m) return "";
-  return `<section id="mobile" class="mobile-band"><div class="wrap mobile-grid">
-<div class="mobile-copy"><p class="kicker">${esc(m.eyebrow)}</p><h2>${esc(m.title)}</h2><p class="lead">${esc(m.lead)}</p>
-<ul class="mobile-points">${m.points.map((point) => `<li>${ICON.check}<span>${esc(point)}</span></li>`).join("")}</ul>
-<a class="btn" href="${url("mobile", c.lang)}">${esc(m.cta)}${ICON.arrow}</a></div>
-<div class="mobile-device"><div class="mobile-glow"></div>${phoneFrame(loopName("phone", c.lang) ? loop(loopName("phone", c.lang), "phone-loop") : shot(shotName("phone", c.lang), ""), "mobile-phone", pushBanner(c))}</div>
-</div></section>`;
-}
 const player = (h, { src, cover, width, height, label, clip = false }) => clip
   ? `<div class="video clip"><video muted loop playsinline preload="metadata" poster="${cover}" data-src="${src}" width="${width}" height="${height}" aria-label="${esc(label)}"></video><button type="button" class="play" aria-pressed="false" aria-label="${esc(h.play)}" data-play="${esc(h.play)}" data-pause="${esc(h.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button><button type="button" class="play full" aria-label="${esc(h.fullscreen)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>`
   : `<div class="video player"><video src="${src}" poster="${cover}" width="${width}" height="${height}" controls muted loop playsinline preload="metadata" aria-label="${esc(label)}"></video></div>`;
@@ -458,85 +377,55 @@ ${docSearch(c, "q-home")}
 }
 
 // ---------- Site pages ----------
-// Comparison rows shown in the homepage teaser; the full grid lives on /compare/ (and in llms.txt).
-const HOME_ROWS = 5;
 const OS_BUTTON = (c, label) => `<a class="btn primary" data-os-download${dlData(c)} href="${url("download", c.lang)}">${Object.entries(OS_ICONS).map(([os, icon]) => `<span class="dl-os" data-os="${os}" hidden>${icon}</span>`).join("")}<span class="dl-label">${esc(label)}</span>${ICON.arrow}</a>`;
-const heroCmd = (c, id) => `<div class="hero-cmd"><span aria-hidden="true">$</span><code id="${id}">${esc(INSTALL.unix)}</code><button type="button" class="hc-copy" data-copy-target="${id}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>`;
-const accent = (title, part) => (part && title.includes(part) ? esc(title).replace(esc(part), `<span class="grad">${esc(part)}</span>`) : esc(title));
-// First published still among a job's candidates, in the page's language, then in English.
-const jobShot = (name, lang) => [`${name}-${lang}.webp`, `${name}-en.webp`].find((file) => media[file]);
-// Short muted loop (clip-<key>-<lang>.mp4 and its .webp poster), loaded and played by site.js only once on screen.
-const loopName = (key, lang) => [`clip-${key}-${lang}`, `clip-${key}-en`].find((name) => media[`${name}.mp4`] && media[`${name}.webp`]);
-// Below the fold the poster waits too (data-poster, set by site.js), so it does not compete with the first screen.
-const loop = (name, cls, poster = "data-poster") => `<video class="${cls}" muted loop playsinline preload="none" ${poster}="${media[`${name}.webp`]}" data-src="${media[`${name}.mp4`]}" ${size[`${name}.webp`]} aria-hidden="true"></video>`;
-
-// Systems Noyau runs on, as icons: the three desktops, the phone web app, Google Play, the App Store app still to come.
-const platforms = (p) => `<ul class="os-row" aria-label="${esc(p.label)}">${[["Windows", ICON_WINDOWS], ["macOS", ICON_APPLE], ["Linux", ICON_LINUX]].map(([name, icon]) => `<li class="os-ico" title="${name}">${icon}<span class="sr">${name}</span></li>`).join("")}<li class="os-sep" aria-hidden="true"></li><li>${ICON_PHONE}<span>${esc(p.web)}</span></li><li class="os-play"><a href="${PLAY_STORE}" rel="noopener">${ICON_ANDROID}<span>${esc(p.play)}</span></a></li><li class="os-soon"><span>${esc(p.stores)}</span><b>${esc(p.soon)}</b></li></ul>`;
+// Title with its accented phrase; a hyphenated word ("self-hosted") never breaks at its hyphen.
+const accent = (title, part) => esc(title).replace(esc(part), `<span class="grad">${esc(part)}</span>`).replace(/\p{L}+-\p{L}+/gu, '<span class="nobr">$&</span>');
+// Systems Noyau runs on, as icons: the three desktops, the Android app and the phone web app.
+const platforms = (c, p) => `<ul class="os-row" aria-label="${esc(p.label)}">${[["Windows", ICON_WINDOWS], ["macOS", ICON_APPLE], ["Linux", ICON_LINUX]].map(([name, icon]) => `<li title="${name}">${icon}<span class="sr">${name}</span></li>`).join("")}<li class="os-play"><a href="${PLAY_STORE}" rel="noopener" title="${esc(p.play)}" aria-label="${esc(p.play)}">${ICON_ANDROID}</a></li><li><a href="${url("mobile", c.lang)}" title="${esc(p.web)}" aria-label="${esc(p.web)}">${ICON_PHONE}</a></li></ul>`;
 function home(c) {
-  const h = c.home;
-  const x = { ...HOME_COPY.en, ...(HOME_COPY[c.lang] || {}) };
-  const demo = (label) => `<a class="btn" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${ICON.play}${esc(label)}</a>`;
-  const proof = h.hero.proof.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("");
-  const engineTrack = h.engines.list.map(engineBadge).join(" ");
-  const jobs = HOME_JOBS.map(({ key, img, feature }, index) => {
-    const [tag, title, text] = x.jobs.items[key];
-    const file = jobShot(img[0], c.lang);
-    const clip = loopName(key, c.lang);
-    return `<a class="job job-${key}${index < 2 ? " wide" : index === HOME_JOBS.length - 1 ? " full" : ""}" href="${url(`feature-${feature}`, c.lang)}">
-<div class="job-text"><p class="tag">${esc(tag)}</p><h3>${esc(title)}</h3><p>${esc(text)}</p><span class="more">${esc(c.common.learnMore)} ${ICON.arrow}</span></div>
-<div class="job-shot">${clip ? loop(clip, "job-loop") : shot(file, "")}</div>
-</a>`;
-  }).join("\n");
-  const TRUST_ICONS = [ICON.server, ICON.code, ICON.seal, ICON.gift];
-  const trust = x.trust.items.map(([title, text], i) => `<li><span class="trust-ico">${TRUST_ICONS[i]}</span><h3>${esc(title)}</h3><p>${esc(text)}</p></li>`).join("");
-  const head = h.compare.head.map((cell) => `<th scope="col">${esc(cell)}</th>`).join("");
-  const table = `<div class="table compare-teaser" tabindex="0" role="region" aria-label="${esc(h.compare.title)}"><table><thead><tr>${head}</tr></thead><tbody>
-${h.compare.rows.slice(0, HOME_ROWS).map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("\n")}
-</tbody></table></div>`;
-  const faq = h.faq.items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n");
-  const body = `<section class="hero home-hero sig px-hero"><div class="px-glow" aria-hidden="true"></div><div class="wrap px-grid">
-<div class="hero-copy">
-<p class="eyebrow">${esc(x.hero.eyebrow)}</p>
+  const h = c.home, x = HOME_COPY[c.lang], t = SCENES_COPY[c.lang];
+  const actions = `<div class="actions">${OS_BUTTON(c, c.nav.download)}<a class="text-link" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(x.demo)}${ICON.arrow}</a></div>${osNote(c)}`;
+  const points = HOME_POINTS.map(([key, feature]) => `<a class="point" href="${url(`feature-${feature}`, c.lang)}"><div aria-hidden="true">${POINT_ART[key]()}</div><h2>${esc(x.points[key])}</h2></a>`).join("\n");
+  const body = `<section class="hero home-hero"><div class="wrap">
 <h1>${accent(x.hero.title, x.hero.accent)}</h1>
 <p class="lead">${esc(x.hero.lead)}</p>
-${platforms(x.platforms)}
-<div class="actions">${OS_BUTTON(c, h.hero.install)}${demo(h.hero.tour)}</div>${osNote(c)}
-${heroCmd(c, "hero-cmd")}
-<ul class="proof">${proof}</ul>
-</div>
-${heroStage(c)}
-</div>
-<div class="wrap"><div class="marquee-wrap" aria-label="${esc(h.engines.label)}"><p class="marquee-label">${esc(h.engines.label)}</p><div class="marquee"><div class="marquee-track engines-track">${engineTrack}<span aria-hidden="true" class="marquee-dup">${engineTrack}</span></div></div></div></div>
-</section>
-${workspaceSection(c)}
-${stackSection(c, x)}
-<section id="jobs" class="jobs-band"><div class="wrap">
-<div class="section-head center kick"><p class="kicker">${esc(x.jobs.kicker)}</p><h2>${esc(x.jobs.title)} <span>${esc(x.jobs.accent)}</span></h2><p class="lead">${esc(x.jobs.lead)}</p></div>
-<div class="jobs">${jobs}</div>
+${actions}
+${platforms(c, x.platforms)}
+${heroWindow(t)}
 </div></section>
-${mobileSection(c)}
-<section id="trust" class="trust-band"><div class="wrap">
-<div class="section-head center kick"><p class="kicker">${esc(x.trust.kicker)}</p><h2>${esc(x.trust.title)} <span>${esc(x.trust.accent)}</span></h2></div>
-<ul class="trust">${trust}</ul>
-<p class="trust-links"><a href="${REPO}">GitHub ${ICON.arrow}</a>${pageLink("doc-why-noyau", c, c.footer.why)}<a href="${url("pricing", c.lang)}">${esc(c.nav.pricing)}</a></p>
+<section id="scenes" class="home-scenes"><div class="wrap">
+${scenePlayer(t)}
 </div></section>
-<section id="compare" class="compare-band"><div class="wrap">
-<div class="section-head center"><h2>${esc(h.compare.title)}</h2><p class="lead">${esc(h.compare.lead)}</p></div>
-${table}
-<p class="citable">${esc(SEO_COPY[c.lang].homeCitable)}</p>
-<p class="center-cta"><a class="btn" href="${url("compare", c.lang)}">${esc(x.compareCta)}${ICON.arrow}</a></p>
+<section id="points" class="home-points"><div class="wrap points">
+${points}
 </div></section>
-<section id="faq" class="band"><div class="wrap narrow">
-<h2>${esc(h.faq.title)}</h2>
-<div class="faq">${faq}</div>
+<section id="mobile" class="home-phone"><div class="wrap">
+<div><h2>${esc(h.mobileSec.title)}</h2><a class="text-link" href="${url("mobile", c.lang)}">${esc(h.mobileSec.cta)}${ICON.arrow}</a></div>
+${phoneAgents(t)}
 </div></section>
-<section class="cta final-cta"><div class="cta-core" aria-hidden="true">${ORBIT}</div><div class="wrap">
+<section id="trust" class="home-trust"><div class="wrap">
+<ul>${x.trust.map((item) => `<li>${ICON.check}${esc(item)}</li>`).join("")}</ul>
+<p><a href="${url("compare", c.lang)}">${esc(SEO_COPY[c.lang].navCompare)}</a><a href="${url("faq", c.lang)}">${esc(c.footer.faq)}</a></p>
+</div></section>
+<section class="cta home-cta"><div class="wrap">
 <h2>${esc(h.cta.title)}</h2>
-<p class="lead">${esc(h.cta.lead)}</p>
-<div class="actions">${OS_BUTTON(c, h.cta.install)}${demo(h.cta.tour)}</div>${osNote(c)}
-${heroCmd(c, "cta-cmd")}
+${actions}
 </div></section>`;
-  return page({ c, key: "home", title: h.title, description: h.description, body, schema: { software: true, faqItems: h.faq.items } });
+  return page({ c, key: "home", title: h.title, description: h.description, body, schema: { software: true } });
+}
+
+// Questions people ask before installing, once at the bottom of the homepage.
+function faqPage(c) {
+  const { title, items } = c.home.faq;
+  const body = `<section class="hero"><div class="wrap narrow">
+<h1>${esc(title)}</h1>
+<p class="citable">${esc(SEO_COPY[c.lang].homeCitable)}</p>
+</div></section>
+<section class="tight"><div class="wrap narrow">
+<div class="faq">${items.map(([question, answer]) => `<details><summary>${esc(question)}</summary><p>${esc(answer)}</p></details>`).join("\n")}</div>
+${pageLink("doc-faq", c, `${c.nav.docs} →`, ' class="more"')}
+</div></section>`;
+  return page({ c, key: "faq", title: `${title} · Noyau`, description: items.slice(0, 3).map(([question]) => question).join(" "), body, schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.footer.faq, `${SITE}${url("faq", c.lang)}`]], faqItems: items } });
 }
 
 function featuresIndex(c) {
@@ -706,6 +595,7 @@ ${ticks(s.points)}
   const cli = d.cli.rows.map(([cmd, text]) => `<tr><th scope="row"><code>${esc(cmd)}</code></th><td>${esc(text)}</td></tr>`).join("");
   const body = `<section class="hero"><div class="wrap narrow">
 ${hero(d.hero)}
+${ticks(c.home.hero.proof, " row")}
 </div></section>
 <section class="tight"><div class="wrap">
 ${dlCards(c)}
@@ -818,6 +708,10 @@ function compareHub(c) {
   const hub = s.compareHub;
   const cards = hub.cards.map((item) => `<a class="card link-card" href="${url(`compare-${item.key}`, c.lang)}"><h3>${esc(item.title)}</h3><p>${esc(item.summary)}</p><span class="go" aria-hidden="true">→</span></a>`).join("\n");
   const qa = hub.faq.map(([q, a]) => `<article><h3>${esc(q)}</h3><p>${esc(a)}</p></article>`).join("\n");
+  const grid = c.home.compare;
+  const table = `<div class="table" tabindex="0" role="region" aria-label="${esc(grid.title)}"><table><thead><tr>${grid.head.map((cell) => `<th scope="col">${esc(cell)}</th>`).join("")}</tr></thead><tbody>
+${grid.rows.map(([label, ...cells]) => `<tr><th scope="row">${esc(label)}</th>${cells.map((cell) => `<td>${esc(cell)}</td>`).join("")}</tr>`).join("\n")}
+</tbody></table></div>`;
   const body = `<section class="hero"><div class="wrap narrow">
 <p class="eyebrow">${esc(hub.eyebrow)}</p>
 <h1>${esc(hub.h1)}</h1>
@@ -827,6 +721,11 @@ function compareHub(c) {
 <section class="tight"><div class="wrap">
 <h2>${esc(hub.cardsTitle)}</h2>
 <div class="grid three auto-grid">${cards}</div>
+</div></section>
+<section id="table" class="tight"><div class="wrap">
+<h2>${esc(grid.title)}</h2>
+<p class="lead">${esc(grid.lead)}</p>
+${table}
 </div></section>
 <section class="band"><div class="wrap narrow">
 <h2>${esc(s.faqTitle)}</h2>
@@ -1002,6 +901,7 @@ function contactPage(c) {
 for (const lang of LANGS) {
   const c = COPY[lang];
   write(`${url("home", lang)}index.html`, home(c));
+  write(`${url("faq", lang)}index.html`, faqPage(c));
   write(`${url("contact", lang)}index.html`, contactPage(c));
   write(`${url("features", lang)}index.html`, featuresIndex(c));
   write(`${url("plugins", lang)}index.html`, pluginsPage(c));

@@ -293,7 +293,7 @@ export default {
     },
     compare: {
       title: "横向对比",
-      lead: "以下信息均来自各项目在 2026 年 11 月公开发布的内容。请查看完整对比。",
+      lead: "以下信息均来自各项目在 2026 年 11 月公开发布的内容。",
       head: ["", "Noyau", "Open WebUI", "T3 Code", "Timon", "Paseo", "仅用 Claude Code"],
       rows: [
         [

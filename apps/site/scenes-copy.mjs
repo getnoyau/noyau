@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Copy of the homepage scene player and the pinned terminals (apps/site/scenes.mjs). A missing language falls back to English.
+// Copy of the homepage scenes (apps/site/scenes.mjs): one caption per scene, and the few words said inside them.
+// A missing language falls back to English.
 import { homeI18n } from "./i18n/home.mjs";
 
 const en = {
-  section: { kicker: "The product", title: "See it work.", accent: "Scene by scene.", lead: "Recorded in the app, in demo mode: your agents, their progress and the decisions that wait for you." },
   label: "Noyau, scene by scene", play: "Play", pause: "Pause",
-  tabs: [["cockpit", "Agents"], ["models", "Any engine"], ["board", "Board with Git"], ["plans", "Overnight plans"], ["multi", "Multichat"], ["browser", "Mission browser"]],
   caps: {
-    cockpit: ["Every agent in one place.", "The conversation in the middle, its Overview on the side."],
-    models: ["Out of quota? Same thread, next engine.", "Noyau moves the agent to another account or engine, with the same memory."],
-    board: ["The board tracks the code.", "Branch, PR, CI and a second-model review on each card."],
-    plans: ["Describe it tonight. Read it tomorrow.", "Noyau splits the job into parts and runs them while you sleep."],
-    multi: ["Four panes, any mix.", "Threads from different projects, and a module beside them."],
-    browser: ["The agent drives a real browser.", "You watch live, pin a note, or take the wheel."],
+    merge: "One screen for all of them.",
+    away: "They keep working while you're away.",
+    quota: "Out of quota? Next account.",
+    handoff: "Agents hand work to each other.",
+    phone: "From your phone.",
   },
-  terms: [
-    ["claude", "~/atlas", ["› add Apple Pay to checkout", "  edited PaymentSheet.tsx +48 −2", "? allow Bash: npm run e2e  [y/n]"]],
-    ["codex", "~/orbit", ["› prorate annual plans", "  14 of 22 cases passing", "  running vitest…"]],
-    ["gemini", "~/lumen", ["› draft the launch article", "  section 3 of 5 written"]],
-    ["opencode", "~/helix", ["› paginate API v2", "! rate limit reached, retry in 2 h"]],
-    ["copilot", "~/atlas", ["› end-to-end tests", "? which card should fail?  [1/2/3]"]],
-  ],
+  mergeLead: "Every agent, its engine, its quota and what it waits for, in one place. Answer from your desk or your phone.",
+  states: { working: "Working", waiting: "Needs you", done: "Done" },
+  chat: { ask: "Add Apple Pay to checkout.", did: "Done. 48 tests pass.", ship: "Ship it.", shipped: "Pull request open, CI green." },
+  plan: ["Export invoices", "Write the tests", "Review the code", "Open the pull request"],
+  quota: { before: "14 tests pass. Moving on.", note: "Personal is out of quota. Moved to Team.", after: "Same thread, same memory. Carrying on.", accounts: ["Personal", "Team"] },
+  handoff: { ask: "The docs page is live. Can you test it?", reply: "Both examples work." },
+  phone: { ask: "Run the payment test?", allow: "Allow", deny: "Deny", reply: "Running it now." },
 };
 
 export const SCENES_COPY = { en, ...homeI18n("scenes", en) };

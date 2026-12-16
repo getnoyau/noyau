@@ -1,41 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Spanish copy of the homepage and its scene player, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
+// Spanish copy of the homepage and its scenes, translated from the `en` blocks of home-copy.mjs and scenes-copy.mjs.
 export default {
   home: {
-    hero: { eyebrow: "Open source · Autoalojado · Multiusuario", title: "El espacio autoalojado para tus agentes de IA.", accent: "espacio autoalojado", lead: "Ejecuta Claude Code, Codex y 25+ motores de IA en tu máquina — solo o en equipo, del escritorio al móvil." },
-    jobs: {
-      kicker: "Hecho para el trabajo real", title: "Del primer prompt", accent: "a la rama fusionada.",
-      lead: "Los desarrolladores ven ramas, pull requests y CI. Los demás ven el mismo avance en palabras sencillas: lo decide el perfil que eliges al instalar.",
-      items: {
-        board: ["Tablero", "Cada tarjeta conoce su rama.", "Rama, pull request, CI y revisión aparecen en la tarjeta mientras el agente trabaja, y la tarjeta avanza sola."],
-        plans: ["Planes", "Déjaselo por la noche.", "Describe el trabajo, revisa las partes y Noyau las ejecuta dentro de la franja horaria que fijes."],
-        review: ["Revisión", "Un segundo modelo revisa el trabajo.", "Otro motor revisa cada cambio antes de que te llegue y ordena lo que hay que corregir por gravedad."],
-        browser: ["Navegador de misión", "Agentes que usan la web.", "El agente maneja un navegador real mientras miras. Fija una nota en la página o toma el control con un clic."],
-        multichat: ["Multichat", "Cuatro hilos, una pantalla.", "Sigue agentes de varios proyectos lado a lado, con notas, el tablero o tu calendario en el panel de al lado."],
-        team: ["Equipo", "Un servidor para todo el equipo.", "Cuentas, SSO y sandboxes en tu propio hardware. Cada persona tiene sus agentes y tú guardas las llaves."],
-      },
-    },
-    trust: {
-      kicker: "Tuyo de verdad", title: "Nada que creer a ciegas.", accent: "Compruébalo tú mismo.",
-      items: [
-        ["Autoalojado", "Noyau funciona en tu máquina o en tu servidor. Tu código, tus prompts y tu memoria nunca pasan por los nuestros."],
-        ["Código abierto", "AGPL-3.0. Lee cada línea, haz un fork o audítalo antes de instalarlo."],
-        ["Firmado", "Apps de escritorio firmadas y notarizadas, etiquetas de versión firmadas y un instalador que rechaza todo lo que no esté firmado."],
-        ["Gratis", "Todas las funciones son gratis en tu propio hardware. Noyau Connect, el acceso remoto sin VPN, es la única opción de pago."],
-      ],
-    },
-    compareCta: "Ver la comparación completa",
+    hero: { title: "El espacio autoalojado para tus agentes de IA.", accent: "espacio autoalojado", lead: "Claude Code, Codex y 25+ motores, en tu máquina." },
+    demo: "Probar la demo",
+    platforms: { web: "App web móvil" },
+    points: { engines: "Tus suscripciones, cualquier motor.", review: "Un segundo modelo revisa el trabajo.", browser: "Agentes que usan la web." },
+    trust: ["Open source", "Autoalojado", "Cero telemetría"],
   },
   scenes: {
-    section: { kicker: "El producto", title: "Míralo en acción.", accent: "Escena a escena." },
     label: "Noyau, escena a escena", play: "Reproducir", pause: "Pausa",
-    tabs: [["cockpit", "Agentes"], ["models", "Cualquier motor"], ["board", "Tablero con Git"], ["plans", "Planes nocturnos"], ["multi", "Multichat"], ["browser", "Navegador de misión"]],
     caps: {
-      models: ["Cambia de motor a mitad del hilo.", "Elige otro modelo u otro motor; el hilo conserva su memoria."],
-      board: ["El tablero sigue el código.", "Rama, PR, CI y revisión de un segundo modelo en cada tarjeta."],
-      plans: ["Descríbelo esta noche. Léelo mañana.", "Noyau divide el trabajo en partes y las ejecuta mientras duermes."],
-      multi: ["Cuatro paneles, como quieras.", "Hilos de distintos proyectos y un módulo al lado."],
-      browser: ["El agente maneja un navegador real.", "Lo ves en directo, fijas una nota o tomas el volante."],
+      merge: "Una sola pantalla para todos.",
+      away: "Siguen trabajando cuando no estás.",
+      quota: "¿Sin cuota? Siguiente cuenta.",
+      handoff: "Los agentes se pasan el trabajo.",
+      phone: "Desde tu móvil.",
     },
+    mergeLead: "Cada agente, su motor, su cuota y lo que espera, en un solo lugar. Responde desde tu escritorio o tu móvil.",
+    states: { working: "Trabajando", waiting: "Te espera", done: "Listo" },
+    chat: { ask: "Añade Apple Pay al pago.", did: "Hecho. Pasan 48 tests.", ship: "Publícalo.", shipped: "Pull request abierta, CI en verde." },
+    plan: ["Exportar las facturas", "Escribir los tests", "Revisar el código", "Abrir la pull request"],
+    quota: { before: "Pasan 14 tests. Sigo.", note: "Personal se quedó sin cuota. Cambio a Equipo.", after: "Mismo hilo, misma memoria. Continúo.", accounts: ["Personal", "Equipo"] },
+    handoff: { ask: "La página de docs ya está en línea. ¿La pruebas?", reply: "Los dos ejemplos funcionan." },
+    phone: { ask: "¿Lanzo la prueba de pago?", allow: "Permitir", deny: "Rechazar", reply: "En marcha." },
   },
 };

@@ -10,6 +10,7 @@ export const ROUTES = {
   download: { en: "/download/", fr: "/fr/telecharger/", es: "/es/descargar/", de: "/de/download/", it: "/it/scarica/", pt: "/pt/baixar/", nl: "/nl/downloaden/", pl: "/pl/pobierz/", ja: "/ja/download/", ko: "/ko/download/", zh: "/zh/download/" },
   compare: { en: "/compare/", fr: "/fr/comparer/", es: "/es/comparar/", de: "/de/vergleich/", it: "/it/confronto/", pt: "/pt/comparar/", nl: "/nl/vergelijken/", pl: "/pl/porownanie/", ja: "/ja/compare/", ko: "/ko/compare/", zh: "/zh/compare/" },
   usecases: { en: "/use-cases/", fr: "/fr/cas-usage/", es: "/es/casos-de-uso/", de: "/de/anwendungsfaelle/", it: "/it/casi-d-uso/", pt: "/pt/casos-de-uso/", nl: "/nl/toepassingen/", pl: "/pl/zastosowania/", ja: "/ja/use-cases/", ko: "/ko/use-cases/", zh: "/zh/use-cases/" },
+  faq: { en: "/faq/", fr: "/fr/faq/", es: "/es/faq/", de: "/de/faq/", it: "/it/faq/", pt: "/pt/faq/", nl: "/nl/faq/", pl: "/pl/faq/", ja: "/ja/faq/", ko: "/ko/faq/", zh: "/zh/faq/" },
   mobile: { en: "/mobile/", fr: "/fr/mobile/" },
   changelog: { en: "/changelog/", fr: "/fr/nouveautes/" },
   docs: { en: "/docs/", fr: "/fr/docs/" },

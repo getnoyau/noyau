@@ -293,7 +293,7 @@ export default {
     },
     compare: {
       title: "Jak wypada na tle innych",
-      lead: "Fakty według informacji publikowanych przez każdy projekt w listopadzie 2026. Przeczytaj pełne porównanie.",
+      lead: "Fakty według informacji publikowanych przez każdy projekt w listopadzie 2026.",
       head: ["", "Noyau", "Open WebUI", "T3 Code", "Timon", "Paseo", "Sam Claude Code"],
       rows: [
         [

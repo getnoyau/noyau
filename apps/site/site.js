@@ -175,83 +175,45 @@
     video.addEventListener("dblclick", full);
   });
 
-  // Loops (clip-*.mp4): the file loads only when first needed; nothing plays off screen; the poster stays under reduced motion.
-  function showPoster(video) {
-    if (!video.poster && video.dataset.poster) video.poster = video.dataset.poster;
-  }
-  // Posters below the fold: fetched when they come near the screen, or all at once when the page has loaded.
-  var posters = $$("video[data-poster]");
-  function showPosters() { posters.forEach(showPoster); }
-  if (document.readyState === "complete" || !("IntersectionObserver" in window)) showPosters();
-  else {
-    addEventListener("load", showPosters);
-    var near = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) { if (entry.isIntersecting) showPoster(entry.target); });
-    }, { rootMargin: "200px 0px" });
-    posters.forEach(function (video) { near.observe(video); });
-  }
-  function playLoop(video, restart) {
-    showPoster(video);
-    if (!video.src) video.src = video.dataset.src;
-    if (restart) video.currentTime = 0;
-    video.play().catch(function () {});
-  }
-  var watch = function (el, onChange) {
-    if (!("IntersectionObserver" in window)) { el.classList.add("live"); onChange(true); return; }
+  // Homepage scenes: the progress bar of the shown tab ends, the next scene starts; they run on screen only (.live) and stop on pause (.hold).
+  var watch = function (el) {
+    if (!("IntersectionObserver" in window)) { el.classList.add("live"); return; }
     new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) { el.classList.toggle("live", entry.isIntersecting); onChange(entry.isIntersecting); });
-    }, { threshold: 0.2 }).observe(el);
+      entries.forEach(function (entry) { el.classList.toggle("live", entry.isIntersecting); });
+    }, { threshold: 0.35 }).observe(el);
   };
-  if (!still) $$("video.job-loop, video.phone-loop").forEach(function (video) {
-    watch(video, function (on) { if (on) playLoop(video); else if (!video.paused) video.pause(); });
-  });
-  // Scene player: tabs, caption, window title, progress underline, pause, auto-advance looping through the scenes.
-  $$(".showcase.scenes").forEach(function (box) {
-    var tabs = $$('[role="tab"]', box), panes = $$(".sc-pane", box), pause = $(".sc-pause", box), title = $(".sc-title span", box);
+  $$(".showcase").forEach(function (box) {
+    var tabs = $$('[role="tab"]', box), panes = $$(".sc-pane", box), pause = $(".sc-pause", box);
     var current = 0;
-    // Only the shown tab's loop plays, from its start when the tab changes.
-    function sync(restart) {
-      panes.forEach(function (pane, i) {
-        var video = $("video", pane);
-        if (!video) return;
-        if (!still && i === current && box.classList.contains("live") && !box.classList.contains("hold")) playLoop(video, restart);
-        else if (!video.paused) video.pause();
-      });
-    }
+    // Removing .on before adding it back restarts the scene and its progress bar, even when the same tab is chosen again.
     function select(index, focus) {
       current = index;
-      tabs.forEach(function (tab, i) {
-        tab.setAttribute("aria-selected", i === index ? "true" : "false");
-        tab.tabIndex = i === index ? 0 : -1;
-        var bar = $("i", tab); bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = "";
-      });
-      panes.forEach(function (pane, i) { pane.classList.toggle("on", i === index); });
-      sync(true);
+      tabs.forEach(function (tab, i) { tab.setAttribute("aria-selected", "false"); tab.tabIndex = i === index ? 0 : -1; });
+      panes.forEach(function (pane) { pane.classList.remove("on"); });
+      void box.offsetWidth;
+      tabs[index].setAttribute("aria-selected", "true");
+      panes[index].classList.add("on");
       box.setAttribute("data-on", tabs[index].id.replace("sc-tab-", ""));
-      if (title) title.textContent = $("span", tabs[index]).textContent;
       if (focus) tabs[index].focus();
-      var tab = tabs[index];
-      if (tab.scrollIntoView && box.classList.contains("live")) { var row = tab.parentElement; row.scrollTo({ left: tab.offsetLeft - (row.clientWidth - tab.clientWidth) / 2, behavior: "smooth" }); }
     }
     function setPaused(paused) {
       box.classList.toggle("hold", paused);
       pause.setAttribute("aria-pressed", String(!paused));
       pause.setAttribute("aria-label", paused ? pause.dataset.play : pause.dataset.pause);
-      sync(false);
     }
     tabs.forEach(function (tab, i) {
-      tab.addEventListener("click", function () { select(i); });
+      tab.addEventListener("click", function () { select(i); if (!still) setPaused(false); });
       tab.addEventListener("keydown", function (event) {
         var step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
         if (!step) return;
         event.preventDefault(); select((current + step + tabs.length) % tabs.length, true);
       });
-      $("i", tab).addEventListener("animationend", function () { if (i === current && !still) select((i + 1) % tabs.length); });
+      $("i", tab).addEventListener("animationend", function () { if (i === current) select((i + 1) % tabs.length); });
     });
-    if (still) { box.classList.add("still", "live"); pause.hidden = true; return; }
+    if (still) { box.classList.add("live"); pause.hidden = true; return; }
     box.classList.add("auto");
     pause.addEventListener("click", function () { setPaused(!box.classList.contains("hold")); });
-    watch(box, function () { sync(false); });
+    watch(box);
   });
   // Halo following the mouse on cards.
   if (!still) $$(".card").forEach(function (card) {
@@ -265,7 +227,7 @@
   if (!still && "IntersectionObserver" in window) {
     var scrollDriven = window.CSS && CSS.supports("animation-timeline: view()");
     var seen = new IntersectionObserver(function (entries) { entries.forEach(function (entry) { if (entry.isIntersecting) { entry.target.classList.add("in"); seen.unobserve(entry.target); } }); }, { threshold: 0.12, rootMargin: "0px 0px -40px 0px" });
-    $$(".section-head, .feature, .stats, .pains li, .home-steps li, .home-install, .grid > *, .faq, .cta-big .wrap, #compare .table, main section:not(.hero) .card, main section:not(.hero) .shot, main section:not(.hero) .video, .code-card, .steps > *, .feature-text, .geo-qa, .ticks li, .doc-links > *, .doc-body > h2, .doc-body > pre, .doc-body > .table, .band .wrap > h2, .band .wrap > .lead, .pager, .citable").forEach(function (el) {
+    $$(".section-head, .feature, .stats, .pains li, .grid > *, .faq, .cta-big .wrap, main section:not(.hero) .card, main section:not(.hero) .shot, main section:not(.hero) .video, .code-card, .steps > *, .feature-text, .geo-qa, .ticks li, .doc-links > *, .doc-body > h2, .doc-body > pre, .doc-body > .table, .band .wrap > h2, .band .wrap > .lead, .pager, .citable").forEach(function (el) {
       if (el.getBoundingClientRect().top < innerHeight || (el.parentElement && el.parentElement.closest(".rv"))) return;
       var index = Array.prototype.indexOf.call(el.parentElement.children, el) % 4;
       el.classList.add("rv");
