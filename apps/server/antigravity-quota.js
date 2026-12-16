@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { antigravityFamily } from "../../packages/shared/antigravity-family.js";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { HOURLY, swallow } from "./observability.js";
@@ -31,11 +32,7 @@ export function parseAntigravityUsage(output) {
     return [{ family: match[1].trim(), label: weekly ? "7 j" : "5 h", windowMinutes: weekly ? 10_080 : 300, disabled: true }];
   });
   if (!windows.length && !disabled.length) return null;
-  // Gemini models carry the plan quota: they are shown first.
-  // A separate Gemini model ("Gemini 4 Argon") has its own quota: the plan stays at two windows, 5 h and 7 d.
-  const plan = windows.filter(({ family }) => /^gemini models$/i.test(family));
-  const primary = plan.length ? plan : windows.filter(({ family }) => /gemini/i.test(family));
-  return { windows: (primary.length ? primary : windows).sort((left, right) => left.windowMinutes - right.windowMinutes), families: windows, unavailableWindows: disabled.filter(({ family }) => /^gemini models$/i.test(family)) };
+  return antigravityFamily({ windows, families: windows, disabledFamilies: disabled, unavailableWindows: disabled });
 }
 
 export class AntigravityQuotaService {
@@ -73,7 +70,7 @@ export class AntigravityQuotaService {
     const quota = parseAntigravityUsage(stdout);
     if (!quota) throw new Error("Antigravity reading unreadable.");
     await this.store.set("antigravity", { ...quota, updatedAt: new Date().toISOString() });
-    this.scheduleRenewal(quota.windows);
+    this.scheduleRenewal(quota.families);
     return quota;
   }
 }

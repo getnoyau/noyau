@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./threadpool.js";
+import { antigravityFamily } from "../../packages/shared/antigravity-family.js";
 import { EngineHealth } from "./engine-health.js";
 import { setHostExecPolicy } from "./host-exec-guard.js";
 import { httpErrorStatus, logHttpError, publicError, publicErrorMessage } from "./http-error.js";
@@ -1585,7 +1586,8 @@ const sessionHandover = new SessionHandover({
 const quotaExhausted = (entry) => {
   // Read quota for the specific Claude account, not the primary profile.
   const key = entry.assistant === "claude" && entry.claudeAccountId ? `claude-account:${entry.claudeAccountId}` : entry.assistant;
-  const quota = refreshExpiredQuota(providerState.get(key));
+  const reading = providerState.get(key);
+  const quota = refreshExpiredQuota(key === "antigravity" ? antigravityFamily(reading, entry.model) : reading);
   const windows = entry.assistant === "claude" ? [quota?.fiveHour, quota?.sevenDay] : quota?.windows || [];
   return windows.some((window) => window && window.remainingPercent === 0);
 };

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Overnight series: when each ready part may start, given the time window and the quota left per engine.
+import { antigravityFamily, usesGemini } from "../../packages/shared/antigravity-family.js";
 import { quotaConfirmed, quotaWindows } from "../../packages/shared/quota-fallback.js";
 import { readyParts } from "./orchestrator-plan.js";
 
@@ -50,9 +51,10 @@ function resetOf(quota, reserve) {
 }
 
 // Capacity of one engine over all its connected accounts: the quota switch moves an agent to the roomiest one.
-export function engineCapacity(quotas, engine, { now = Date.now(), reservePercent = PACING.reservePercent } = {}) {
+export function engineCapacity(quotas, engine, { model, now = Date.now(), reservePercent = PACING.reservePercent } = {}) {
   if (!QUOTA_ENGINES.includes(engine)) return { engine, available: true, known: false, remainingPercent: null, resetsAt: null };
-  const candidates = [quotas?.[engine], ...(quotas?.[ACCOUNTS[engine]] || []).filter((account) => account?.connected !== false && !account?.duplicateOf).map((account) => account.quota)].filter(Boolean);
+  const primary = engine === "antigravity" ? antigravityFamily(quotas?.[engine], model) : quotas?.[engine];
+  const candidates = [primary, ...(quotas?.[ACCOUNTS[engine]] || []).filter((account) => account?.connected !== false && !account?.duplicateOf).map((account) => account.quota)].filter(Boolean);
   // A reading up to 6 h old still says whether a window ran dry: overnight, pollers slow down.
   const recent = (quota) => { const updated = Date.parse(quota.updatedAt || ""); return Number.isFinite(updated) && now - updated <= 6 * 3_600_000; };
   const confirmed = candidates.filter((quota) => quotaWindows(quota).length && recent(quota));
@@ -92,8 +94,10 @@ export function paceDecision({ plan, now = Date.now(), capacities = {}, pacing =
   const used = new Map();
   for (const part of ready) {
     if (slots <= 0) break;
+    const requested = capacities[part.engine];
+    const own = part.engine === "antigravity" && usesGemini(part.model) ? requested?.gemini ?? requested : requested;
     const pick = (engine) => {
-      const capacity = capacities[engine];
+      const capacity = engine === part.engine ? own : capacities[engine];
       if (!capacity?.available) return null;
       // Unread quota: one part at a time on that engine, never a burst.
       if (!capacity.known && (used.get(engine) || 0) + running.filter((item) => item.engine === engine).length >= 1) return null;
@@ -107,7 +111,6 @@ export function paceDecision({ plan, now = Date.now(), capacities = {}, pacing =
       if (alternative) { engine = alternative.engine; capacity = alternative; fallback = true; }
     }
     if (!capacity) {
-      const own = capacities[part.engine];
       blockedResets.push(own?.resetsAt ? Date.parse(own.resetsAt) : null);
       continue;
     }

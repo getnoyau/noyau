@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { tr } from "../i18n.js";
 import { antigravityNotice, quotaAccounts, tightestWindow } from "./quotas.js";
 
 const quotas = {
@@ -44,4 +45,20 @@ test("the Antigravity notice flags a reading older than an hour and stays empty 
   assert.equal(antigravityNotice({ windows: [weekly(80)], updatedAt: "2026-12-13T11:56:00Z" }, now), "");
   assert.ok(antigravityNotice({ windows: [weekly(80)], updatedAt: "2026-12-13T10:30:00Z" }, now));
   assert.equal(antigravityNotice(null, now), "");
+});
+
+test("Gemini exhaustion is secondary to funded Claude windows", () => {
+  const antigravity = { families: [{ family: "Gemini Models", windowMinutes: 10080, remainingPercent: 0 }, { family: "Claude and GPT models", windowMinutes: 300, remainingPercent: 100 }] };
+  const row = quotaAccounts({ antigravity }).find((item) => item.key === "antigravity");
+  assert.equal(row.windows[0].remainingPercent, 100);
+  assert.equal(row.notice, tr("app.geminiWeeklySpent"));
+});
+
+test("a paused Claude and GPT window is still announced next to the Gemini line", () => {
+  const notice = antigravityNotice({
+    families: [{ family: "Gemini Models", label: "7 j", windowMinutes: 10080, remainingPercent: 40 }, { family: "Claude and GPT models", label: "7 j", windowMinutes: 10080, remainingPercent: 0 }],
+    disabledFamilies: [{ family: "Claude and GPT models", label: "5 h", windowMinutes: 300, disabled: true }],
+  });
+  assert.ok(notice.startsWith(`${tr("app.antigravityPaused")} Gemini: `));
+  assert.match(notice, /40%$/);
 });

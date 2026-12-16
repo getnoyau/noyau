@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { antigravityFamily, usesGemini } from "../../../packages/shared/antigravity-family.js";
 import { quotaConfirmed, quotaExhausted, quotaFallbacks, quotaWindows, subscriptionKey } from "../../../packages/shared/quota-fallback.js";
 import { assertEngineAllowed } from "../agent-restrictions.js";
 import { paneAgentState } from "../agent-status.js";
@@ -129,10 +130,11 @@ export function createQuotaSwitchService({
   }
 
   // Accounts with an agent showing its engine's limit screen: exhausted whatever the readings say.
-  async function limitedAccounts(engine) {
+  async function limitedAccounts(engine, model) {
     const key = engine === "claude" ? "claudeAccountId" : engine === "codex" ? "codexAccountId" : "engineAccountId";
     if (!tmux?.list) return new Set();
-    const sessions = (await tmux.list().catch(() => [])).filter((session) => session.managed && session.assistant === engine);
+    const sessions = (await tmux.list().catch(() => [])).filter((session) => session.managed && session.assistant === engine &&
+      (engine !== "antigravity" || usesGemini(store?.get(session.id)?.model ?? session.model) === usesGemini(model)));
     const hits = await Promise.all(sessions.map(async (session) => (
       paneAgentState(await tmux.captureVisible(session.id).catch(() => "")) === "limited" ? store?.get(session.id)?.[key] || "primary" : null
     )));
@@ -140,8 +142,8 @@ export function createQuotaSwitchService({
   }
 
   // account: one subscription only ("primary" or an id), as a row of the saved priority; it is exhausted when unusable.
-  async function engineQuota(engine, { profileId = primaryProfileId, account: only = null } = {}) {
-    const limited = await limitedAccounts(engine);
+  async function engineQuota(engine, { profileId = primaryProfileId, model, account: only = null } = {}) {
+    const limited = await limitedAccounts(engine, model);
     const rank = accountRank(profileId || primaryProfileId, engine);
     const funded = (accounts) => {
       if (!only) return firstFunded(accounts, limited, rank);
@@ -165,7 +167,7 @@ export function createQuotaSwitchService({
     }
     if (engine === "antigravity") {
       if (!canUseSubscription(profileId, "antigravity") || !subscriptions.enabled("antigravity")) return { exhausted: false };
-      return { exhausted: limited.has("primary") || quotaExhausted(providerState.get("antigravity")) };
+      return { exhausted: limited.has("primary") || quotaExhausted(antigravityFamily(providerState.get("antigravity"), model)) };
     }
     return { exhausted: false };
   }
@@ -198,7 +200,7 @@ export function createQuotaSwitchService({
   async function engineAccountCandidates(metadata) {
     const own = await engineAccountRoutes.candidates(metadata);
     if (metadata.assistant !== "antigravity" || !canUseSubscription(ownerOf(metadata), "antigravity")) return own;
-    const quota = providerState.get("antigravity");
+    const quota = antigravityFamily(providerState.get("antigravity"), metadata.model);
     return [
       { id: "primary", name: null, connected: Boolean(quota), enabled: subscriptions.enabled("antigravity"), quota },
       ...own,
@@ -381,7 +383,7 @@ export function createQuotaSwitchService({
       claudeAccounts: claudeAccountQuotas.view().filter((account) => usable(`claude:${account.id}`)),
       codexAccounts: (codexAccountRoutes.knownQuotas?.() || []).filter((account) => usable(`codex:${account.id}`)),
       engineAccounts: engineAccountRoutes.knownQuotas?.(profileId) || [],
-      antigravity: usable("antigravity") ? withHostManualPlan("antigravity", refreshExpiredQuota(providerState.get("antigravity")) || null) : null,
+      antigravity: usable("antigravity") ? withHostManualPlan("antigravity", refreshExpiredQuota(antigravityFamily(providerState.get("antigravity"))) || null) : null,
     };
   }
 
@@ -404,7 +406,7 @@ export function createQuotaSwitchService({
     for (const account of claudeAccountQuotas.view()) left.set(subscriptionKey("claude", account.id === "primary" ? null : account.id), quotaLeft(refreshExpiredQuota(account.quota)));
     left.set(subscriptionKey("codex"), quotaLeft(codexQuotaView(providerState.get("codex"))));
     for (const account of codexAccountRoutes.knownQuotas?.() || []) left.set(subscriptionKey("codex", account.id), quotaLeft(account));
-    left.set(subscriptionKey("antigravity"), quotaLeft(refreshExpiredQuota(providerState.get("antigravity"))));
+    left.set(subscriptionKey("antigravity"), quotaLeft(refreshExpiredQuota(antigravityFamily(providerState.get("antigravity")))));
     for (const account of engineAccountRoutes.knownQuotas?.(profileId) || []) left.set(subscriptionKey(account.engine, account.id), quotaLeft(account));
     return left;
   }

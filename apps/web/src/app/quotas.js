@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { tr, LOCALE } from "../i18n.js";
+import { antigravityFamily } from "../../../../packages/shared/antigravity-family.js";
+import { quotaWindowLabel } from "../mobile/quota-format.js";
+import { tr, LANGUAGE, LOCALE } from "../i18n.js";
 import { claudeAccountView, freshClaudeLimitResets, sameClaudeAccountAs, visibleClaudeAccounts } from "../claude-account-view.js";
 
 export function providerQuota(quotas, assistant) {
@@ -16,7 +18,7 @@ export function providerQuota(quotas, assistant) {
     return { percent: min.remainingPercent, resetsAt: min.resetsAt };
   }
   if (assistant === "antigravity") {
-    const windows = quotas?.antigravity?.windows || [];
+    const windows = antigravityFamily(quotas?.antigravity)?.windows || [];
     if (!windows.length) return null;
     const min = windows.reduce((prev, curr) => (Number(curr.remainingPercent) < Number(prev.remainingPercent) ? curr : prev), windows[0]);
     return { percent: min.remainingPercent, resetsAt: min.resetsAt };
@@ -37,9 +39,29 @@ const ANTIGRAVITY_STALE_MS = 60 * 60_000;
 // Why the Antigravity card lacks a current 5 h window: old reading, weekly limit used up, or a window agy does not report.
 export function antigravityNotice(quota, now = Date.now()) {
   if (now - Date.parse(quota?.updatedAt || "") > ANTIGRAVITY_STALE_MS) return tr("app.quotaUnavailableOutdated");
+  const used = antigravityFamily(quota);
+  return [unavailableNotice(used), secondaryGeminiNotice(used)].filter(Boolean).join(" ");
+}
+
+function unavailableNotice(quota) {
   if (!quota?.unavailableWindows?.length) return "";
   const spent = (quota.windows || []).find((window) => window.remainingPercent === 0);
-  if (!spent) return tr("app.antigravityWindowNotReported");
+  return spent ? pausedNotice(spent) : tr("app.antigravityWindowNotReported");
+}
+
+// The Gemini family has its own limits: a second line when the card shows the Claude and GPT one.
+function secondaryGeminiNotice(quota) {
+  const gemini = antigravityFamily(quota, "gemini");
+  if (gemini?.windows?.[0]?.family === quota?.windows?.[0]?.family) return "";
+  const weekly = gemini.windows.find((item) => item.windowMinutes === 10_080);
+  if (weekly?.remainingPercent === 0) {
+    if (gemini.unavailableWindows.length) return `Gemini: ${pausedNotice(weekly)}`;
+    return weekly.resetsAt ? tr("app.geminiWeeklyReset", resetDate(weekly.resetsAt)) : tr("app.geminiWeeklySpent");
+  }
+  return `Gemini: ${gemini.windows.map((item) => `${quotaWindowLabel(item.label, LANGUAGE)} ${item.remainingPercent}%`).join(" · ")}`;
+}
+
+function pausedNotice(spent) {
   return Number.isFinite(Date.parse(spent.resetsAt || "")) ? tr("app.antigravityPausedUntil", resetDate(spent.resetsAt)) : tr("app.antigravityPaused");
 }
 
@@ -100,7 +122,7 @@ export function engineCardStatus(id, assistants, quotas) {
 
 // Readings per engine as the home board shows them: 7-day Codex label, Antigravity windows, Claude accounts.
 export function quotaSources(quotas = {}) {
-  const antigravityWindows = quotas.antigravity?.windows || [];
+  const antigravityWindows = antigravityFamily(quotas.antigravity)?.windows || [];
   const codexWindows = (quotas.codex?.windows || []).map((item) => ({ ...item, label: item.windowMinutes >= 10_080 ? "7 j" : item.label }));
   const claudeAccounts = visibleClaudeAccounts(quotas.claudeAccounts);
   const multiClaude = claudeAccounts.length > 1;

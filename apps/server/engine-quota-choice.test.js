@@ -101,7 +101,7 @@ test("quota service probe: primary first, then a funded account, live Claude rea
     codexAccountRoutes: { snapshot: async () => codexAccounts },
     engineAccountRoutes: {},
     installedAssistants: {},
-    providerState: { get: (key) => key === "codex" ? codexPrimary : key === "antigravity" ? { updatedAt: now, windows: [{ remainingPercent: 0 }] } : null },
+    providerState: { get: (key) => key === "codex" ? codexPrimary : key === "antigravity" ? { updatedAt: now, families: [{ family: "Gemini Models", remainingPercent: 0 }, { family: "Claude and GPT models", remainingPercent: 100 }] } : null },
     subscriptions: { enabled: () => true, disabledKeys: () => [], mode: () => "account" },
     primaryProfileId: "owner",
   });
@@ -116,7 +116,9 @@ test("quota service probe: primary first, then a funded account, live Claude rea
   assert.deepEqual(await service.engineQuota("codex"), { exhausted: false, accountId: "work" });
   codexAccounts = [];
   assert.deepEqual(await service.engineQuota("codex"), { exhausted: true });
-  assert.deepEqual(await service.engineQuota("antigravity"), { exhausted: true });
+  assert.deepEqual(await service.engineQuota("antigravity"), { exhausted: false });
+  assert.deepEqual(await service.engineQuota("antigravity", { model: "claude-opus" }), { exhausted: false });
+  assert.deepEqual(await service.engineQuota("antigravity", { model: "gemini-pro" }), { exhausted: true });
 });
 
 test("team: a member's own strict engine is kept, the others fall back and report it", async () => {

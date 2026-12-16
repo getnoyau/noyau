@@ -73,3 +73,13 @@ test("paceDecision finishes when nothing is ready nor running; the summary lists
   assert.deepEqual(summary.failed, [{ title: "pb", error: "tests failed", errorCode: null }]);
   assert.deepEqual(summary.open, [{ title: "pc", state: "pending" }]);
 });
+
+test("a Gemini part waits even when the default Antigravity family is funded", () => {
+  const now = Date.now();
+  const quotas = { antigravity: { updatedAt: iso(now), families: [{ family: "Gemini Models", remainingPercent: 0 }, { family: "Claude and GPT models", remainingPercent: 100 }] } };
+  const antigravity = engineCapacity(quotas, "antigravity", { now });
+  antigravity.gemini = engineCapacity(quotas, "antigravity", { now, model: "gemini-pro" });
+  assert.equal(antigravity.available, true);
+  const plan = { parts: [{ ...part("a", [], "pending", "antigravity"), model: "gemini-pro" }] };
+  assert.equal(paceDecision({ plan, now, capacities: { antigravity } }).action, "pause");
+});

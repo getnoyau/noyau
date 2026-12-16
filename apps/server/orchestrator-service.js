@@ -245,7 +245,11 @@ export class PlanService {
     const quotas = await this.quotas(profileId);
     const engines = await this.engines(profileId);
     const now = this.now();
-    return Object.fromEntries(engines.filter((engine) => engine.installed !== false).map((engine) => [engine.id, engineCapacity(quotas, engine.id, { now })]));
+    return Object.fromEntries(engines.filter((engine) => engine.installed !== false).map((engine) => {
+      const capacity = engineCapacity(quotas, engine.id, { now });
+      if (engine.id === "antigravity") capacity.gemini = engineCapacity(quotas, engine.id, { now, model: "gemini" });
+      return [engine.id, capacity];
+    }));
   }
 
   async advance(plan) {

@@ -5,6 +5,13 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.309.2", to: "0.309.2", start: "2026-12-16", end: "2026-12-16",
+    en: { title: "Antigravity quotas by model family", items: ["Reaching the Gemini limit no longer blocks Claude or GPT."] },
+    fr: { title: "Quotas Antigravity par famille de modèles", items: ["Atteindre la limite Gemini ne bloque plus Claude ou GPT."] },
+    es: { title: "Cuotas de Antigravity por familia de modelos", items: ["Alcanzar el límite de Gemini ya no bloquea Claude ni GPT."] },
+    de: { title: "Antigravity-Kontingente nach Modellfamilie", items: ["Das Gemini-Limit blockiert Claude und GPT nicht mehr."] },
+  },
+  {
     from: "0.309.1", to: "0.309.1", start: "2026-12-14", end: "2026-12-14",
     en: { title: "The desktop app rests when hidden in the tray", items: [
       "Hidden in the tray, the desktop app stops drawing and polling and uses almost no CPU, while agent alerts still arrive.",

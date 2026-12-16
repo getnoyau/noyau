@@ -437,7 +437,7 @@ export class AgentCommunicationService {
         return true;
       };
       const order = this.engineQuota.priority?.(owner) || undefined;
-      const choice = await chooseEngine({ requested: requestedEngine, strict: engineStrict === true, allowed, skip, order, probe: (engine, account) => this.engineQuota.probe(engine, { profileId: owner, ...(account ? { account } : {}) }) });
+      const choice = await chooseEngine({ requested: requestedEngine, strict: engineStrict === true, allowed, skip, order, probe: (engine, account) => this.engineQuota.probe(engine, { profileId: owner, ...(engine === targetAssistant && model ? { model } : {}), ...(account ? { account } : {}) }) });
       if (choice.engine !== targetAssistant) model = null; // a model id of one engine means nothing to another
       targetAssistant = choice.engine;
       claudeAccountId = choice.accountId && targetAssistant === "claude" ? choice.accountId : null;

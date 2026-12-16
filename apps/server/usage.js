@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { antigravityFamily } from "../../packages/shared/antigravity-family.js";
 import { parseAcpUsage } from "./acp-client.js";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -141,6 +142,7 @@ export function refreshExpiredQuota(quota, now = Date.now()) {
   if (!quota) return quota;
   const next = { ...quota };
   if (Array.isArray(quota.windows)) next.windows = quota.windows.map((window) => refreshExpiredWindow(window, now));
+  if (Array.isArray(quota.families)) next.families = quota.families.map((window) => refreshExpiredWindow(window, now));
   // Windows paused by a used-up limit are no longer paused once it renewed.
   if (quota.unavailableWindows?.length && next.windows?.some((window) => window.renewed)) next.unavailableWindows = [];
   if (quota.fiveHour) next.fiveHour = refreshExpiredWindow(quota.fiveHour, now);
@@ -465,7 +467,7 @@ export class UsageService {
       if (session.assistant === "antigravity") {
         const conversationId = session.conversationId || await this.discoverAntigravityConversation(session.panePid, session.cwd);
         if (conversationId) {
-          const rateQuota = this.providerState ? this.providerState.get("antigravity") : null;
+          const rateQuota = this.providerState ? antigravityFamily(this.providerState.get("antigravity"), session.model) : null;
           const dbFile = path.join(this.antigravityRoot, "conversations", `${conversationId}.db`);
           try {
             const handle = await fs.open(dbFile, "r");

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { antigravityFamily } from "../../../packages/shared/antigravity-family.js";
 import crypto from "node:crypto";
 import { readAgentConversation, storedHistory } from "../agent-conversation.js";
 import { permissionModeOf } from "../../../packages/shared/permission-modes.js";
@@ -48,7 +49,7 @@ export class SessionHandover {
     }
     const provider = this.providerState.get(session.assistant === "claude-design" ? "claude" : session.assistant);
     const windows = session.assistant === "antigravity"
-      ? (provider?.windows || []).map((window) => window.remainingPercent)
+      ? (antigravityFamily(provider, metadata.model ?? session.model)?.windows || []).map((window) => window.remainingPercent)
       : [provider?.fiveHour?.remainingPercent, provider?.sevenDay?.remainingPercent];
     const values = windows.filter((value) => Number.isFinite(value));
     return values.length ? Math.min(...values) : null;

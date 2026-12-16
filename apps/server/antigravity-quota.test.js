@@ -10,10 +10,10 @@ const SAMPLE = [
   "Claude and GPT models\tFive Hour Limit Remaining\t100%\t2026-08-30T18:20:03Z",
 ].join("\n");
 
-test("the Antigravity reading gives the Gemini windows, shortest first", () => {
+test("the Antigravity reading gives the Claude and GPT windows, shortest first", () => {
   const quota = parseAntigravityUsage(SAMPLE);
-  assert.deepEqual(quota.windows.map(({ label, remainingPercent }) => [label, remainingPercent]), [["5 h", 77], ["7 j", 96]]);
-  assert.equal(quota.windows[0].resetsAt, "2026-08-30T17:44:54.000Z");
+  assert.deepEqual(quota.windows.map(({ label, remainingPercent }) => [label, remainingPercent]), [["5 h", 100], ["7 j", 100]]);
+  assert.equal(quota.windows[0].resetsAt, "2026-08-30T18:20:03.000Z");
   assert.equal(quota.families.length, 4);
 
   const spacedSample = [
@@ -39,7 +39,7 @@ test("the reading is stored as-is for the UI", async () => {
     run: async () => ({ stdout: SAMPLE }),
   });
   await service.refresh();
-  assert.equal(saved.antigravity.windows[0].remainingPercent, 77);
+  assert.equal(saved.antigravity.windows[0].remainingPercent, 100);
   assert.match(saved.antigravity.updatedAt, /^\d{4}-\d{2}-\d{2}T/);
 });
 
@@ -48,10 +48,9 @@ test("the plan shows two windows even when a separate Gemini model has its own",
     "Gemini Models  5-hour  96%  2026-11-01T22:59:02Z",
     "Gemini Models  Weekly  83%  2026-11-06T22:05:33Z",
     "Gemini 4 Argon  Weekly  100%  2026-11-08T19:05:46Z",
-    "Claude and GPT models  Weekly  100%  2026-11-08T19:05:46Z",
   ].join("\n"));
   assert.deepEqual(usage.windows.map((item) => [item.family, item.label]), [["Gemini Models", "5 h"], ["Gemini Models", "7 j"]]);
-  assert.equal(usage.families.length, 4);
+  assert.equal(usage.families.length, 3);
 });
 
 
@@ -59,7 +58,6 @@ test("Gemini disabled five-hour window stays visible as disabled without a fabri
   const quota = parseAntigravityUsage([
     "Gemini Models\tFive Hour Limit Remaining\tdisabled\t",
     "Gemini Models\tWeekly Limit Remaining\t0%\t2026-11-07T00:00:00Z",
-    "Claude and GPT models\tFive Hour Limit Remaining\t100%\t2026-11-07T02:00:00Z",
   ].join("\n"));
   assert.equal(quota.windows.length, 1);
   assert.deepEqual(quota.unavailableWindows, [{ family: "Gemini Models", label: "5 h", windowMinutes: 300, disabled: true }]);
@@ -72,7 +70,7 @@ test("an unused window without a renewal date is kept", () => {
     "Gemini Models\tFive Hour Limit Remaining\t100%\t2026-12-13T01:17:19Z",
     "Claude and GPT models\tWeekly Limit Remaining\t100%\t",
   ].join("\n"));
-  assert.deepEqual(quota.windows.map(({ label, remainingPercent, resetsAt }) => [label, remainingPercent, resetsAt]), [["5 h", 100, "2026-12-13T01:17:19.000Z"], ["7 j", 100, null]]);
+  assert.deepEqual(quota.windows.map(({ label, remainingPercent, resetsAt }) => [label, remainingPercent, resetsAt]), [["7 j", 100, null]]);
   assert.equal(quota.families.length, 3);
 });
 
