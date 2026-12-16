@@ -62,7 +62,7 @@ for (const width of [1280, 390]) test(`keeping Claude in Chrome restarts the sig
   await page.goto("/e2e/claude-accounts.html?duplicate");
   await page.getByRole("button", { name: "Reconnecter" }).click();
   const dialog = page.getByRole("dialog");
-  const option = dialog.getByRole("checkbox", { name: "Keep Claude in Chrome (sign in again every week)" });
+  const option = dialog.getByRole("checkbox", { name: "Garder Claude in Chrome (reconnexion chaque semaine)" });
   const starts = () => page.evaluate(() => window.logins.filter(([method]) => method === "POST").map((login) => login[3]?.keepChrome === true));
   await expect(option).not.toBeChecked();
   await expect(dialog.getByText("ABCD-1234")).toBeVisible();
@@ -81,7 +81,7 @@ for (const width of [1280, 390]) test(`Claude setup expiry at ${width}px`, async
   await page.setViewportSize({ width, height: 900 });
   await seedStorage(page);
   await page.goto("/e2e/claude-accounts.html?expiry");
-  await expect(page.getByText(/Signed in until/)).toContainText("Reconnect soon.");
+  await expect(page.getByText(/Connecté jusqu’au/)).toContainText("Reconnecte-toi bientôt.");
   await expect(page.getByText("Jeton expiré")).toHaveCount(0);
   expect(await auditUi(page, { scope: ".engine-rows" })).toEqual([]);
 });
