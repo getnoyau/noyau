@@ -1003,7 +1003,7 @@ export default {
         badge: "출시 예정",
         price: "€7.50",
         per: "월 요금, 또는 연 €75",
-        text: "VPN 없이 원격 접속과 알림. 설정 없이 어디서든 Noyau에 접속하세요.",
+        text: "선택 사항입니다. Noyau는 Tailscale, WireGuard 또는 직접 운영하는 프록시로 그대로 쓸 수 있습니다. Connect는 이를 대신 해 줍니다. VPN도 설정도 필요 없습니다.",
         items: ["호스팅 원격 릴레이", "VPN 불필요", "포트 개방 불필요", "푸시 알림 서비스", "출시 시 14일 무료 체험"],
         cta: "대기자 명단 등록",
         href: "/ko/contact/?topic=waitlist",

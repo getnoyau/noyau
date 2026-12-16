@@ -1003,7 +1003,7 @@ export default {
         badge: "即将推出",
         price: "€7.50",
         per: "每月，或每年 €75",
-        text: "远程访问和通知，无需 VPN。随时随地访问你的 Noyau，无需任何配置。",
+        text: "可选：不用它，Noyau 也能通过 Tailscale、WireGuard 或你自己的代理完整使用。Connect 替你搞定：无需 VPN，无需配置。",
         items: ["托管的远程中继", "无需 VPN", "无需开放端口", "推送通知服务", "上线时提供 14 天免费试用"],
         cta: "加入候补名单",
         href: "/zh/contact/?topic=waitlist",

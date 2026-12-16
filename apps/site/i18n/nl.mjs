@@ -1003,7 +1003,7 @@ export default {
         badge: "Binnenkort",
         price: "€ 7,50",
         per: "per maand, of € 75 per jaar",
-        text: "Remote access en meldingen, zonder VPN. Bereik je Noyau overal vandaan, zonder setup.",
+        text: "Optioneel: Noyau werkt ook volledig zonder, via Tailscale, WireGuard of je eigen proxy. Connect regelt het voor je: geen VPN, geen setup.",
         items: ["Gehoste remote relay", "Geen VPN nodig", "Geen open poorten", "Pushmeldingsdienst", "14 dagen gratis proberen bij de lancering"],
         cta: "Op de wachtlijst",
         href: "/nl/contact/?topic=waitlist",

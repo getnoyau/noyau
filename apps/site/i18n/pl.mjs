@@ -1003,7 +1003,7 @@ export default {
         badge: "Wkrótce",
         price: "7,50 €",
         per: "miesięcznie lub 75 € rocznie",
-        text: "Dostęp zdalny i powiadomienia, bez VPN. Łącz się ze swoim Noyau skądkolwiek, bez konfiguracji.",
+        text: "Opcjonalnie: Noyau działa w pełni i bez tego, przez Tailscale, WireGuard albo własne proxy. Connect zrobi to za ciebie: bez VPN, bez konfiguracji.",
         items: ["Hostowany przekaźnik zdalny", "Bez VPN", "Bez otwartych portów", "Usługa powiadomień push", "14 dni za darmo na start"],
         cta: "Zapisz się na listę",
         href: "/pl/kontakt/?topic=waitlist",

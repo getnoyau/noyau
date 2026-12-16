@@ -1003,7 +1003,7 @@ export default {
         badge: "近日公開",
         price: "€7.50",
         per: "/月、または年額 €75",
-        text: "VPN 不要のリモートアクセスと通知。設定なしで、どこからでも Noyau にアクセス。",
+        text: "任意です。Noyau は Tailscale、WireGuard、自前のプロキシでそのまま使えます。Connect はそれを代わりに行います。VPN も設定も不要。",
         items: ["ホスティング型リモートリレー", "VPN 不要", "ポート開放不要", "プッシュ通知サービス", "公開時は 14 日間の無料トライアル"],
         cta: "ウェイトリストに登録",
         href: "/ja/contact/?topic=waitlist",

@@ -1003,7 +1003,7 @@ export default {
         badge: "In arrivo",
         price: "7,50 €",
         per: "al mese, o 75 € all'anno",
-        text: "Accesso remoto e notifiche, senza VPN. Raggiungi il tuo Noyau da ovunque, senza configurazione.",
+        text: "Facoltativo: Noyau funziona anche senza, con Tailscale, WireGuard o il tuo proxy. Connect lo fa per te: senza VPN, senza configurazione.",
         items: ["Relay remoto ospitato", "Nessuna VPN necessaria", "Nessuna porta aperta", "Servizio di notifiche push", "14 giorni di prova gratuita al lancio"],
         cta: "Entra in lista d'attesa",
         href: "/it/contatti/?topic=waitlist",
