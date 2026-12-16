@@ -54,6 +54,15 @@ test("Gemini exhaustion is secondary to funded Claude windows", () => {
   assert.equal(row.notice, tr("app.geminiWeeklySpent"));
 });
 
+test("a spent Gemini week with its 5 h window paused names the weekly renewal, not the 5 h window", () => {
+  const notice = antigravityNotice({
+    families: [{ family: "Gemini Models", label: "7 j", windowMinutes: 10080, remainingPercent: 0, resetsAt: "2026-12-19T23:18:04Z" }, { family: "Claude and GPT models", label: "5 h", windowMinutes: 300, remainingPercent: 100 }, { family: "Claude and GPT models", label: "7 j", windowMinutes: 10080, remainingPercent: 100 }],
+    disabledFamilies: [{ family: "Gemini Models", label: "5 h", windowMinutes: 300, disabled: true }],
+  });
+  assert.ok(notice.startsWith(tr("app.geminiWeeklySpent").slice(0, -1)));
+  assert.ok(!notice.includes("5 h"));
+});
+
 test("a paused Claude and GPT window is still announced next to the Gemini line", () => {
   const notice = antigravityNotice({
     families: [{ family: "Gemini Models", label: "7 j", windowMinutes: 10080, remainingPercent: 40 }, { family: "Claude and GPT models", label: "7 j", windowMinutes: 10080, remainingPercent: 0 }],

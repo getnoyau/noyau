@@ -54,10 +54,8 @@ function secondaryGeminiNotice(quota) {
   const gemini = antigravityFamily(quota, "gemini");
   if (gemini?.windows?.[0]?.family === quota?.windows?.[0]?.family) return "";
   const weekly = gemini.windows.find((item) => item.windowMinutes === 10_080);
-  if (weekly?.remainingPercent === 0) {
-    if (gemini.unavailableWindows.length) return `Gemini: ${pausedNotice(weekly)}`;
-    return weekly.resetsAt ? tr("app.geminiWeeklyReset", resetDate(weekly.resetsAt)) : tr("app.geminiWeeklySpent");
-  }
+  // The date is the weekly renewal: Gemini's 5 h window only pauses until then, it is not the one that resets.
+  if (weekly?.remainingPercent === 0) return Number.isFinite(Date.parse(weekly.resetsAt || "")) ? tr("app.geminiWeeklyReset", resetDate(weekly.resetsAt)) : tr("app.geminiWeeklySpent");
   return `Gemini: ${gemini.windows.map((item) => `${quotaWindowLabel(item.label, LANGUAGE)} ${item.remainingPercent}%`).join(" · ")}`;
 }
 

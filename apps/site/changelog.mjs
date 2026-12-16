@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.311.2", to: "0.311.2", start: "2026-12-16", end: "2026-12-16",
+    en: { title: "Clearer Antigravity quota", items: [
+      "When Gemini's weekly limit is used up, the Antigravity card now gives the date that limit renews, instead of suggesting the 5 h gauges shown (Claude and GPT) are paused.",
+    ] },
+    fr: { title: "Quota Antigravity plus clair", items: [
+      "Quand la limite hebdomadaire de Gemini est épuisée, la carte Antigravity indique la date de son renouvellement, au lieu de laisser croire que les jauges affichées (Claude et GPT) sont en pause.",
+    ] },
+    es: { title: "Cuota de Antigravity más clara", items: [
+      "Cuando se agota el límite semanal de Gemini, la tarjeta de Antigravity indica la fecha en que se renueva, en lugar de dar a entender que los indicadores mostrados (Claude y GPT) están en pausa.",
+    ] },
+    de: { title: "Klareres Antigravity-Kontingent", items: [
+      "Ist das Wochenlimit von Gemini aufgebraucht, nennt die Antigravity-Karte jetzt das Datum der Erneuerung, statt den Eindruck zu erwecken, die angezeigten Anzeigen (Claude und GPT) seien pausiert.",
+    ] },
+  },
+  {
     from: "0.309.2", to: "0.311.1", start: "2026-12-16", end: "2026-12-16",
     en: { title: "Longer Claude sign-ins", items: [
       "Reconnect an additional Claude account for up to a year. A reminder appears seven days before expiry.",
