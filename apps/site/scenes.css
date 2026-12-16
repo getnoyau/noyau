@@ -3,7 +3,7 @@
    Resting styles are the last frame of each scene. Animations only bring elements there, so reduced motion needs no other layout. */
 
 /* Hero: text on the left, 3D logo on the right; it starts under the floating bar (66px). */
-.home-hero{margin-top:-66px;padding:calc(66px + 72px) 0 0;min-height:min(680px,56vw);background:none;text-align:left;overflow:hidden}
+.home-hero{margin-top:-66px;padding:calc(66px + 72px) 0 0;min-height:min(580px,46vw);background:none;text-align:left;overflow-x:clip}
 .home-hero .wrap{position:relative}
 .home-hero h1{max-width:9.4em;margin:0;font-size:clamp(40px,5.1vw,74px);font-weight:650;line-height:1.04;letter-spacing:-.045em;text-wrap:balance}
 .home-hero h1 .nobr{white-space:nowrap}
@@ -26,7 +26,7 @@
 .os-row a{display:grid;place-items:center;width:44px;height:44px;color:inherit}
 .os-row a:hover{color:var(--accent)}
 .os-row svg{width:20px;height:20px}
-.home-scenes{padding:56px 0 0}
+.home-scenes{padding:36px 0 0}
 .home-points,.home-phone{padding:clamp(88px,10vw,150px) 0 0}
 
 /* Captures of the demo workspace in a window frame; the capture stays dark in both themes, like the app by default. */
@@ -115,7 +115,7 @@
   .home-hero .lead{margin:16px auto 0}
   .home-hero .actions,.home-hero .os-row{justify-content:center}
   .home-hero .os-row{margin:10px 0 0}
-  .home-hero .logo3d{position:relative;left:auto;width:min(560px,116vw);margin:0 calc(50% - min(280px,58vw)) -10px}
+  .home-hero .logo3d{position:relative;left:auto;width:min(560px,116vw);margin:-36px calc(50% - min(280px,58vw)) -44px}
   .home-hero{display:flex;flex-direction:column-reverse}
   .home-scenes{padding-top:30px}
   .point,.point:nth-child(even){grid-template-columns:1fr;gap:22px;text-align:center}

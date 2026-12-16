@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.311.3", to: "0.311.5", start: "2026-12-16", end: "2026-12-16",
+    from: "0.311.3", to: "0.311.6", start: "2026-12-16", end: "2026-12-16",
     en: { title: "A calmer homepage", items: [
       "The getnoyau.com homepage says much less and shows more: the Noyau logo in 3D with the engines in orbit, then five short scenes made with real views of the app, starting with your terminals merging into one window.",
       "The full comparison table is now on the Compare page, and the frequent questions have their own page in every language.",
