@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Guided sign-in of an engine account from the assistant: the engine's login command runs in a
 // hidden tmux terminal; Noyau reads its screen to show the link and the code, and forwards the pasted code.
-// Noyau never reads or copies the credentials: only the engine writes them, in its own folder.
+// Noyau never reads the credentials on this screen: the engine writes them in its own folder, and Claude's long-lived token
+// stays inside claude-token-login.js, which seals it.
 import crypto from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -120,6 +121,7 @@ export class LoginJobs {
     catch { raw = null; }
     const screen = raw === null ? null : readLoginScreen(raw);
     if (screen) Object.assign(job, { url: screen.url, userCode: screen.userCode, needsCode: screen.needsCode, lines: screen.lines });
+    if (screen) logSetupToken(job);
     const ended = raw === null || screen.exitCode !== null;
     // Signed in: when reconnecting an already-connected account, wait until the login command exits cleanly; otherwise check at exit or every 3 s.
     const mayCheckConnected = job.waitForExit ? (ended && (screen?.exitCode === 0 || raw === null)) : (ended || this.now() - job.checkedAt >= CONNECTED_CHECK_MS);
@@ -161,4 +163,13 @@ export class LoginJobs {
   }
 
   async stopAll() { await Promise.all([...this.jobs.keys()].map((key) => this.stop(key))); }
+}
+
+// How the long-lived Claude sign-in ended, once per attempt; the line holds no secret.
+function logSetupToken(job) {
+  if (job.engine !== "claude" || job.setupLogged) return;
+  const line = job.lines.find((item) => item.startsWith("[claude.setup-token] "));
+  if (!line) return;
+  job.setupLogged = true;
+  console.info("[claude.setup-token]", job.account, line.endsWith(" saved") ? "saved" : "failed; using auth login");
 }

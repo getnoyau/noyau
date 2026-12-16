@@ -14,6 +14,8 @@ const execFileAsync = promisify(execFile);
 // No browser opens on the server: the sign-in link shows in the assistant instead.
 const LOGIN_ENV = "BROWSER=true NO_BROWSER=true";
 const CLAUDE_UNSET = CLAUDE_ACCOUNT_PROVIDER_ENV.map((key) => `-u ${key}`).join(" ");
+// Settings accounts sign in for about a year; the machine's own ~/.claude keeps its ordinary sign-in.
+const TOKEN_LOGIN = path.resolve(import.meta.dirname, "../claude-token-login.js");
 const CODEX_STATUS_TIMEOUT_MS = 20_000;
 const CODEX_STATUS_MAX_BYTES = 256 * 1024;
 const MAIN_ACCOUNT = { id: "main", name: "Compte principal", main: true };
@@ -75,12 +77,14 @@ export function createEngineLoginAdapters({ antigravityBinary, claudeAccounts, c
       const state = await claudeAccounts.inspect(id === "main" ? null : id);
       return { connected: state.connected, plan: state.plan };
     },
-    loginCommand: async (id) => {
+    // keepChrome: Claude in Chrome only works with the ordinary sign-in, which the helper then runs directly.
+    loginCommand: async (id, { keepChrome = false } = {}) => {
       const bin = shellQuote(await engineBin(claudeBinary, "claude"));
       const dir = id === "main" ? "-u CLAUDE_CONFIG_DIR" : `CLAUDE_CONFIG_DIR=${shellQuote(claudeAccounts.directory(id))}`;
       const accountName = id && id !== "main" ? String(claudeAccounts.list().find((item) => item.id === id)?.name || "").trim() : "";
       const emailArg = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(accountName) ? ` --email ${shellQuote(accountName)}` : "";
-      return `${LOGIN_ENV} env ${CLAUDE_UNSET} ${dir} ${bin} auth login --claudeai${emailArg}`;
+      const helper = id === "main" ? "" : `${shellQuote(process.execPath)} ${shellQuote(TOKEN_LOGIN)} ${keepChrome ? "--ordinary " : ""}`;
+      return `${LOGIN_ENV} env ${CLAUDE_UNSET} ${dir} ${helper}${bin} auth login --claudeai${emailArg}`;
     },
     add: (name, profileId) => claudeAccounts.add(name, profileId),
     remove: async (id) => {

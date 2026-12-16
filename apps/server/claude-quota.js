@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseClaudeLimitResets, parseClaudeRateLimits } from "./usage.js";
 import { claudePlan } from "./subscription-plan.js";
+import { readToken } from "./claude-long-token.js";
 
 const PRIMARY_CREDENTIALS = path.join(os.homedir(), ".claude", ".credentials.json");
 
@@ -15,7 +16,13 @@ async function oauthProfile(file) {
 const HOUR = 60 * 60_000;
 // skip_spend trims the reply; cedar_ember adds limit-reset grants, which the endpoint only lists for the Claude Code client.
 const USAGE_URL = "https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1";
+const MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const FALLBACK_CLI_VERSION = "2.1.0";
+const REQUEST_TIMEOUT_MS = 8000;
+// A long-lived token's quota costs a (one-token) request. While an agent runs on the account: every 10 min, with room for timer drift.
+// On an idle account: only when an account has to be chosen, at most once an hour.
+const PROBE_EVERY_MS = 9 * 60_000;
+const IDLE_PROBE_EVERY_MS = HOUR;
 // Renew ahead of CredentialMirror's 10 min warning window so shared accounts refresh silently.
 const RENEW_AHEAD = 20 * 60_000;
 
@@ -28,10 +35,43 @@ export function retryAfterMs(value, now = Date.now()) {
   return Number.isFinite(at) ? Math.max(0, at - now) : null;
 }
 
+const oauthHeaders = (token, cliVersion) => ({
+  authorization: `Bearer ${token}`,
+  "content-type": "application/json",
+  "anthropic-beta": "oauth-2025-04-20",
+  "user-agent": `claude-cli/${cliVersion || FALLBACK_CLI_VERSION} (external, cli)`,
+});
+
+/**
+ * Smallest possible request with a setup token, which only has the user:inference scope (the usage endpoint wants user:profile):
+ * the answer's headers give the 5 h and 7 d windows and the organization the token belongs to.
+ */
+export async function probeClaudeToken(token, { fetchImpl = fetch, cliVersion = null } = {}) {
+  const response = await fetchImpl(MESSAGES_URL, {
+    method: "POST",
+    headers: { ...oauthHeaders(token, cliVersion), "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  await response.body?.cancel();
+  const window = (name) => {
+    const field = (key) => response.headers.get(`anthropic-ratelimit-unified-${name}-${key}`);
+    return field("utilization") === null ? null : { utilization: Number(field("utilization")) * 100, resets_at: field("reset") };
+  };
+  return {
+    status: response.status,
+    organizationId: response.headers.get("anthropic-organization-id"),
+    quota: parseClaudeRateLimits({ five_hour: window("5h"), seven_day: window("7d") }, { utilizationPercent: true }),
+  };
+}
+
 export class ClaudeQuotaService {
   // profileFile: .claude.json beside the profile (home for ~/.claude), read for the plan badge only.
+  // setupDir: account folder that may hold a long-lived token, which then wins over credentialsFile.
+  // running: whether an agent, of any kind, runs on the account.
   // renew: has Claude Code itself renew an expired access token; canRenew says the account is idle.
-  constructor({ store, credentialsFile = PRIMARY_CREDENTIALS, profileFile = null, fetchImpl = fetch, interval = 5 * 60 * 1000, storeKey = "claude", renew = null, canRenew = async () => true, now = () => Date.now(), log = console, cliVersion = () => null, onLimitResetsGained = null }) {
+  constructor({ setupDir = null, store, credentialsFile = PRIMARY_CREDENTIALS, profileFile = null, fetchImpl = fetch, interval = 5 * 60 * 1000, storeKey = "claude", renew = null, canRenew = async () => true, running = async () => true, now = () => Date.now(), log = console, cliVersion = () => null, onLimitResetsGained = null }) {
+    this.setupDir = setupDir;
     this.store = store;
     const credentialsPath = credentialsFile instanceof URL ? fileURLToPath(credentialsFile) : String(credentialsFile);
     this.profileFile = profileFile || (path.resolve(credentialsPath) === PRIMARY_CREDENTIALS ? path.join(os.homedir(), ".claude.json") : path.join(path.dirname(credentialsPath), ".claude.json"));
@@ -40,12 +80,14 @@ export class ClaudeQuotaService {
     this.fetch = fetchImpl;
     this.interval = interval;
     this.timer = null;
-    Object.assign(this, { renew, canRenew, now, log, cliVersion, onLimitResetsGained });
+    Object.assign(this, { renew, canRenew, running, now, log, cliVersion, onLimitResetsGained });
     this.renewedAt = 0;
     this.renewFailed = false;
     this.tokenExpired = false;
     this.throttledUntil = 0;
     this.throttles = 0;
+    this.probedAt = 0;
+    this.refusedToken = null;
   }
 
   start() {
@@ -56,6 +98,8 @@ export class ClaudeQuotaService {
   }
 
   async credentials() {
+    const setup = this.setupDir && await readToken(this.setupDir);
+    if (setup) return { claudeAiOauth: setup, longLived: true };
     return JSON.parse(await fs.readFile(this.credentialsFile, "utf8"));
   }
 
@@ -81,7 +125,8 @@ export class ClaudeQuotaService {
     return this.renewFailed ? { oauth: renewed || oauth, expired: true, final: true } : { oauth: renewed, expired: false, renewed: true };
   }
 
-  async refresh() {
+  // choosing: an account is being chosen now, so an idle one may be measured too.
+  async refresh({ choosing = false } = {}) {
     let credentials;
     try {
       credentials = await this.credentials();
@@ -103,15 +148,8 @@ export class ClaudeQuotaService {
     if (renewal.renewed) this.throttledUntil = 0;
     if (this.now() < this.throttledUntil) return this.store.get(this.storeKey);
 
-    const response = await this.fetch(USAGE_URL, {
-      headers: {
-        authorization: `Bearer ${token}`,
-        "content-type": "application/json",
-        "anthropic-beta": "oauth-2025-04-20",
-        "user-agent": `claude-cli/${this.cliVersion() || FALLBACK_CLI_VERSION} (external, cli)`,
-      },
-      signal: AbortSignal.timeout(8000),
-    });
+    const response = await this.fetch(USAGE_URL, { headers: oauthHeaders(token, this.cliVersion()), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    if (credentials.longLived && [401, 403].includes(response.status)) return this.refreshFromProbe(token, choosing);
     if (response.ok) {
       this.throttles = 0;
       const body = await response.json();
@@ -144,5 +182,25 @@ export class ClaudeQuotaService {
       return;
     }
     throw new Error(`Claude quota check: HTTP ${response.status}`);
+  }
+
+  async refreshFromProbe(token, choosing) {
+    const previous = this.store.get(this.storeKey);
+    // Revoked on claude.ai: only a reconnection helps.
+    this.tokenExpired = this.refusedToken === token;
+    const running = await this.running();
+    if (!running && !choosing) return previous;
+    const readAt = previous?.fiveHour || previous?.sevenDay ? Date.parse(previous.updatedAt) || 0 : 0;
+    // The stored reading of an earlier probe still counts after a restart; one from an agent's status line cost nothing.
+    const probedAt = Math.max(this.probedAt, previous?.source === "usage-live" ? readAt : 0);
+    if (this.now() - readAt < PROBE_EVERY_MS || this.now() - probedAt < (running ? PROBE_EVERY_MS : IDLE_PROBE_EVERY_MS)) return previous;
+    this.probedAt = this.now();
+    const { status, quota } = await probeClaudeToken(token, { fetchImpl: this.fetch, cliVersion: this.cliVersion() });
+    this.refusedToken = status === 401 ? token : null;
+    this.tokenExpired = status === 401;
+    if (!quota) return previous;
+    const reading = { ...quota, source: "usage-live" };
+    await this.store.set(this.storeKey, reading);
+    return reading;
   }
 }

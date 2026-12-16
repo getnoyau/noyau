@@ -221,3 +221,20 @@ test("quota service: one row's account, the saved order inside an engine, and th
   order = ["codex:primary", "claude:a"];
   assert.deepEqual(await service.quotaEngineTarget(session, {}), { target: "codex" });
 });
+
+test("an idle Claude account is measured before another engine is preferred to it", async () => {
+  const { createQuotaSwitchService } = await import("./quotas/quota-switch-service.js");
+  const at = (age) => ({ source: "usage-live", updatedAt: new Date(Date.now() - age).toISOString(), fiveHour: { remainingPercent: 80 }, sevenDay: { remainingPercent: 60 } });
+  let claude = [{ id: "acct-2", connected: true, quota: at(3 * 3_600_000) }], measured = 0;
+  const service = createQuotaSwitchService({
+    adminDisabledEngines: () => [],
+    claudeAccountQuotas: { snapshot: () => claude, refreshToChoose: async () => { measured += 1; claude = [{ ...claude[0], quota: at(0) }]; } },
+    installedAssistants: {},
+    providerState: { get: () => null },
+    subscriptions: { enabled: () => true, disabledKeys: () => [], mode: () => "engine" },
+    primaryProfileId: "owner",
+  });
+  assert.deepEqual(await service.reviewerEngines({ assistant: "codex" }), ["claude:acct-2"]);
+  await service.reviewerEngines({ assistant: "codex" });
+  assert.equal(measured, 1, "a recent reading is used as is");
+});

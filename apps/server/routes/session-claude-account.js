@@ -34,7 +34,7 @@ export function sessionClaudeAccountRoutes({ claudeAccountQuotas, claudeAccounts
       const pick = () => selectClaudeFallback(usable(request.profile.id), { currentId: metadata.claudeAccountId || "primary" });
       let target = pick();
       // Stale readings make a funded account look unavailable: read them again before answering "none".
-      if (!target) { await Promise.race([claudeAccountQuotas.refresh().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 8_000).unref?.())]); target = pick(); }
+      if (!target) { await Promise.race([claudeAccountQuotas.refreshToChoose().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 8_000).unref?.())]); target = pick(); }
       response.set("Cache-Control", "no-store").json({ available: Boolean(target), autoSwitch: metadata.autoClaudeSwitch !== false && subscriptions.mode(request.profile.id) !== "off" });
     } catch (error) { next(error); }
   });

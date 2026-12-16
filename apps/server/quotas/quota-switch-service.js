@@ -73,12 +73,19 @@ export function createQuotaSwitchService({
     ].filter((account) => canUseSubscription(profileId, `codex:${account.id}`));
   }
 
-  function claudeEngineAccount(profileId) {
-    const eligible = claudeAccountQuotas
-      .snapshot()
+  // Idle accounts are only measured when one is needed: select() gets a second look at fresh readings before answering "none".
+  async function chooseClaude(select) {
+    const found = select(claudeAccountQuotas.snapshot());
+    if (found) return found;
+    await claudeAccountQuotas.refreshToChoose().catch(swallow("claude-quotas.choose", { repeatMs: HOURLY }));
+    return select(claudeAccountQuotas.snapshot());
+  }
+
+  const claudeEngineAccount = (profileId) => chooseClaude((accounts) => {
+    const eligible = accounts
       .filter((account) => account.id !== "primary" && canUseSubscription(profileId, `claude:${account.id}`) && !account.router && account.enabled !== false && claudeQuotaTrusted(account));
     return selectClaudeAccount(eligible, { currentId: null, rank: accountRank(profileId, "claude") });
-  }
+  });
 
   const engineAllowedFor = (metadata, id) => (
     installedAssistants[id] !== false
@@ -101,7 +108,7 @@ export function createQuotaSwitchService({
     const rank = keyRank(ownerOf(metadata));
     if (fallbacks[0] && !rank) return { target: fallbacks[0] };
     // Falling back to Claude: an enabled settings account with a live quota that the owner may use.
-    const account = session.assistant !== "claude" && engineAllowedFor(metadata, "claude") ? claudeEngineAccount(ownerOf(metadata)) : null;
+    const account = session.assistant !== "claude" && engineAllowedFor(metadata, "claude") ? await claudeEngineAccount(ownerOf(metadata)) : null;
     if (!rank) return account ? { target: "claude", claudeAccountId: account.id } : null;
     // Saved priority: the first of every funded option, whatever its engine.
     const options = [
@@ -173,11 +180,11 @@ export function createQuotaSwitchService({
   }
 
   // Second-model review: every other engine with confirmed quota, best first (a funded Claude settings account as "claude:<id>").
-  function reviewerEngines(metadata) {
+  async function reviewerEngines(metadata) {
     const assistants = { ...installedAssistants, adminDisabled: adminDisabledEngines(), disabledSubscriptions: subscriptions.disabledKeys() };
     const engines = quotaFallbacks({ assistant: metadata.assistant, assistants, restrictions: metadata.restrictions, quotas: { claude: providerState.get("claude"), codex: liveCodexQuota(), antigravity: providerState.get("antigravity") } });
     if (metadata.assistant !== "claude" && !engines.some((id) => id.startsWith("claude")) && engineAllowedFor(metadata, "claude")) {
-      const account = claudeEngineAccount(ownerOf(metadata));
+      const account = await claudeEngineAccount(ownerOf(metadata));
       if (account) engines.unshift(`claude:${account.id}`);
     }
     return engines;
@@ -187,8 +194,7 @@ export function createQuotaSwitchService({
     const profileId = ownerOf(metadata);
     if (subscriptions.mode(profileId) === "off") return false;
     if (session.assistant === "claude") {
-      const usable = claudeAccountQuotas.snapshot().filter((account) => canUseSubscription(profileId, `claude:${account.id}`));
-      return Boolean(selectClaudeFallback(usable, { currentId: metadata.claudeAccountId || "primary" }));
+      return Boolean(await chooseClaude((accounts) => selectClaudeFallback(accounts.filter((account) => canUseSubscription(profileId, `claude:${account.id}`)), { currentId: metadata.claudeAccountId || "primary" })));
     }
     if (session.assistant === "codex") {
       return Boolean(pickAccount(await codexAccountCandidates(metadata), { currentId: metadata.codexAccountId }));

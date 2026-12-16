@@ -7,6 +7,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
 import { claudePlan } from "./subscription-plan.js";
+import { readToken, tokenFile } from "./claude-long-token.js";
 import { swallow } from "./observability.js";
 import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 
@@ -15,6 +16,8 @@ const exec = promisify(execFile);
 // Subscription type shown next to the account: { id: "max_5x", label: "Max 5x" } (see subscription-plan.js).
 const claudeAccountPlan = (status = {}, profile = null) => claudePlan({ status, profile });
 export const claudePlanLabel = (status = {}, profile = null) => claudeAccountPlan(status, profile)?.label || null;
+
+const identityOf = (email, organization) => crypto.createHash("sha256").update(`${email}\0${organization}`).digest("hex");
 
 async function readJson(file) {
   try { const value = JSON.parse(await fs.readFile(file, "utf8")); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; }
@@ -57,8 +60,8 @@ export function routerBaseUrl(preset, value) {
 const ROUTER_MODEL = /^[\w.:/@-]{1,120}$/;
 const ROUTER_TOKEN = /^[\x21-\x7e]{8,512}$/;
 
-// Store labels only. Claude Code owns authentication and its isolated directory;
-// Noyau must never import, export, print or receive OAuth credentials.
+// Store labels only. Claude Code owns the ordinary sign-in and its isolated directory; a long-lived token is the one
+// credential Noyau keeps, sealed (claude-long-token.js). Never print, log or return either.
 export class ClaudeAccounts {
   constructor({ store, root = path.join(os.homedir(), ".local", "share", "noyau", "claude-accounts"), sharedRoot = path.join(os.homedir(), ".claude"), binary = "claude", run = exec } = {}) {
     this.store = store;
@@ -166,6 +169,7 @@ export class ClaudeAccounts {
     if (Object.values(sessions).some((session) => session?.claudeAccountId === id)) throw new Error("This account is used by an agent. Change that agent's account first.");
     // Keep authentication and conversation files on disk for recovery; a provider key is erased.
     if (this.isRouter(id)) await this.writeRouterSettings(id, { baseUrl: null }).catch(swallow("claude-accounts.router.reset", { ignore: ["ENOENT"] }));
+    await fs.rm(tokenFile(this.directory(id)), { force: true });
     await this.store.remove(id);
   }
 
@@ -259,10 +263,10 @@ export class ClaudeAccounts {
   // (a Node start, ~130 ms of CPU) while nothing changed. Hashed, so no account detail is held in clear.
   async credentialStamp(id = null) {
     if (id && (!this.store.get(id) || this.isRouter(id))) return null;
-    const credentials = path.join(id ? this.directory(id) : path.join(os.homedir(), ".claude"), ".credentials.json");
-    const stat = await fs.stat(credentials).catch(() => null);
+    const directory = id ? this.directory(id) : path.join(os.homedir(), ".claude");
+    const files = await Promise.all([path.join(directory, ".credentials.json"), tokenFile(directory)].map((file) => fs.stat(file).catch(() => null)));
     const account = (await readJson(path.join(id ? this.directory(id) : os.homedir(), ".claude.json"))).oauthAccount || {};
-    const parts = [stat ? `${stat.mtimeMs}:${stat.size}` : "-", account.accountUuid, account.emailAddress, account.organizationUuid];
+    const parts = [...files.map((stat) => (stat ? `${stat.mtimeMs}:${stat.size}` : "-")), account.accountUuid, account.emailAddress, account.organizationUuid];
     return crypto.createHash("sha256").update(parts.map((part) => String(part ?? "")).join("\0")).digest("hex");
   }
 
@@ -272,6 +276,8 @@ export class ClaudeAccounts {
     if (id && !this.store.get(id)) throw new Error("Claude account not found.");
     // Provider: "connected" = key saved; no identity, hence never chosen by the automatic switch.
     if (id && this.isRouter(id)) return { connected: await this.routerTokenSet(id), identity: null, plan: null };
+    const setup = id && await readToken(this.directory(id));
+    if (setup) return { connected: true, ...await this.longLivedIdentity(id, setup), loginExpiresAt: setup.expiresAt };
     const env = { ...process.env, ...(id ? { CLAUDE_CONFIG_DIR: this.directory(id) } : {}) };
     if (!id) delete env.CLAUDE_CONFIG_DIR;
     for (const key of CLAUDE_ACCOUNT_PROVIDER_ENV) delete env[key];
@@ -281,13 +287,32 @@ export class ClaudeAccounts {
       const connected = status.loggedIn === true && status.authMethod === "claude.ai";
       const email = typeof status.email === "string" ? status.email.trim().toLowerCase() : "";
       const organization = typeof status.orgId === "string" ? status.orgId.trim() : "";
-      const identity = connected && email && organization ? crypto.createHash("sha256").update(`${email}\0${organization}`).digest("hex") : null;
+      const identity = connected && email && organization ? identityOf(email, organization) : null;
       const config = await readJson(path.join(id ? this.directory(id) : os.homedir(), ".claude.json"));
       const profile = String(config.oauthAccount?.emailAddress || "").trim().toLowerCase() === email ? config.oauthAccount : null;
-      const storedName = id ? String(this.store.get(id)?.name || "").trim().toLowerCase() : "";
-      const nameMatchesEmail = Boolean(connected && email && storedName && storedName.includes(email));
-      return { connected, identity, ...(nameMatchesEmail ? { nameMatchesEmail: true } : {}), plan: connected ? claudeAccountPlan(status, profile) : null, ...(!connected && await this.sessionErased(id) ? { sessionLost: true } : {}) };
+      const nameMatchesEmail = connected && this.namedAfter(id, email);
+      const loginExpiresAt = connected ? Date.parse(status.loginExpiresAt || "") : NaN;
+      return { connected, identity, ...(nameMatchesEmail ? { nameMatchesEmail: true } : {}), plan: connected ? claudeAccountPlan(status, profile) : null, ...(Number.isFinite(loginExpiresAt) ? { loginExpiresAt } : {}), ...(!connected && await this.sessionErased(id) ? { sessionLost: true } : {}) };
     } catch { return { connected: false, identity: null, plan: null, ...(await this.sessionErased(id) ? { sessionLost: true } : {}) }; }
+  }
+
+  namedAfter(id, email) {
+    return Boolean(id && email && String(this.store.get(id)?.name || "").toLowerCase().includes(email));
+  }
+
+  // `auth status` names nobody for a setup token. The organization Anthropic answered is looked up in the profiles of the
+  // ordinary sign-ins on this machine, so that the account keeps the identity it had, and a wrong login shows as a duplicate.
+  async longLivedIdentity(id, { organizationId }) {
+    const directories = [this.directory(id), os.homedir(), ...this.list().map((account) => this.directory(account.id))];
+    const profiles = (await Promise.all(directories.map((directory) => readJson(path.join(directory, ".claude.json"))))).map((config) => config.oauthAccount || {});
+    const profile = organizationId ? profiles.find((item) => item.organizationUuid === organizationId) : profiles[0];
+    const email = String(profile?.emailAddress || "").trim().toLowerCase();
+    const organization = organizationId || profile?.organizationUuid || "";
+    return {
+      identity: organization ? identityOf(email, organization) : null,
+      plan: claudeAccountPlan({}, profile || null),
+      ...(this.namedAfter(id, email) ? { nameMatchesEmail: true } : {}),
+    };
   }
 
   // Claude Code blanks the tokens but keeps the file when Anthropic refuses a renewal: the account was signed in and needs a new login.
@@ -320,6 +345,8 @@ export class ClaudeAccounts {
 
   async runRenewal(env) {
     for (const key of CLAUDE_ACCOUNT_PROVIDER_ENV) delete env[key];
+    const setup = env.CLAUDE_CONFIG_DIR && await readToken(env.CLAUDE_CONFIG_DIR);
+    if (setup) env.CLAUDE_CODE_OAUTH_TOKEN = setup.accessToken;
     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-renew-"));
     try {
       await this.run(this.binary, ["-p", "ok", "--model", "haiku", "--max-turns", "1", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "project", "--output-format", "json"], { env, cwd, timeout: 90_000, maxBuffer: 256 * 1024 });

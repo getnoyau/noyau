@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { designEnv } from "./claude-design-tool.js";
+import { withToken } from "./claude-long-token.js";
 
 const DEFAULT_TIMEOUT_MS = 10 * 60_000;
 const MAX_OUTPUT = 400_000;
@@ -18,7 +19,8 @@ export function reviewerCommand({ engine, model = null, scratch, outputFile, bin
   if (name === "claude") {
     const args = ["-p", "--output-format", "text", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "project", ...(model ? ["--model", model] : [])];
     const config = account ? claudeConfigFor(account) : null;
-    return { file: binaries.claude || "claude", args, env: config ? { CLAUDE_CONFIG_DIR: config } : {}, stdin: true };
+    const [file, ...rest] = withToken([binaries.claude || "claude", ...args], config);
+    return { file, args: rest, env: config ? { CLAUDE_CONFIG_DIR: config } : {}, stdin: true };
   }
   if (name === "codex") {
     const args = ["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "-C", scratch, "-o", outputFile, ...(model ? ["-m", model] : []), "-"];

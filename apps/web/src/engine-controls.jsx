@@ -295,6 +295,8 @@ export function EngineSettings({ api }) {
   </div></article>;
 }
 
+const LOGIN_WARNING_MS = 7 * 86_400_000;
+
 export function ClaudeAccountsSettings({ api }) {
   const [accounts, setAccounts] = useState(null);
   const [name, setName] = useState("");
@@ -336,6 +338,9 @@ export function ClaudeAccountsSettings({ api }) {
     <AddClaudeRouterAccount api={api} onDone={() => { load(); changed(); }}/>
     <div className="engine-rows">{(accounts || []).map((account) => <div className="engine-row" key={account.id}>
       <div>{editing === account.id ? <input aria-label={tr("common.claudeAccountName")} maxLength={60} value={editName} onChange={(event) => setEditName(event.target.value)} /> : <b>{account.name}<PlanBadge plan={account.connected ? account.plan : null} provider="claude"/></b>}<small>{account.router ? (account.connected ? tr("common.keySaved") : tr("engine.keyMissing")) : account.duplicateOf ? tr("common.reconnectionRequired") : account.tokenExpired ? tr("common.tokenExpired") : account.connected ? tr("common.connected") : tr("common.signPending")}</small>
+        {account.connected && account.loginExpiresAt && !account.tokenExpired && <small>{tr("common.loginUntil", new Date(account.loginExpiresAt).toLocaleDateString())}
+          {account.loginExpiresAt - Date.now() <= LOGIN_WARNING_MS && <strong> {tr("common.loginWarning")}</strong>}
+        </small>}
         {account.router && <ClaudeRouterSummary router={account.router}/>}
         {editingRouter === account.id && <EditClaudeRouter api={api} account={account} onCancel={() => setEditingRouter(null)} onDone={() => { setEditingRouter(null); load(); changed(); }}/>}
       </div>

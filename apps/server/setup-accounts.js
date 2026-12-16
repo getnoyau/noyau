@@ -6,7 +6,7 @@ const MAIN = "main";
 const STATUS_MS = 10_000;
 
 /**
- * adapters: { [engine]: { multi, list({ profileId, primary }), connected(accountId), loginCommand(accountId), add?(name, profileId), remove?(accountId) } }
+ * adapters: { [engine]: { multi, list({ profileId, primary }), connected(accountId), loginCommand(accountId, { keepChrome }), add?(name, profileId), remove?(accountId) } }
  * engines(): the guide's engines ({ id, label, installed, version, install, docs }); logins: LoginJobs.
  */
 export function registerSetupAccountRoutes(app, { isPrimary, canManage = isPrimary, engines, adapters, logins, now = Date.now }) {
@@ -85,7 +85,7 @@ export function registerSetupAccountRoutes(app, { isPrimary, canManage = isPrima
     const adapter = adapterOf(engine);
     await accountOf(request, engine, account);
     if (!logins.available) throw fail(409, "Guided sign-in is unavailable on this machine.");
-    const command = await adapter.loginCommand(account);
+    const command = await adapter.loginCommand(account, { keepChrome: request.body?.keepChrome === true });
     if (!command) throw fail(409, "This engine signs in during its first conversation: start an agent with it and follow the card in the thread.");
     forget(engine, account);
     response.status(202).json({ login: await logins.start({ engine, account, command, connected: async () => { forget(engine, account); return (await connected(engine, account)).connected; } }) });

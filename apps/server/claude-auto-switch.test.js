@@ -113,12 +113,22 @@ test("viewers and autonomy no longer prevent switching an exhausted account", as
   }
 });
 
+test("finished agent on an exhausted account: idle accounts are measured to find the next one", async () => {
+  const f = fixture();
+  f.state.accounts[1].quota.updatedAt = new Date(now - 3 * 3600_000).toISOString();
+  f.registry.refresh = async () => {};
+  f.registry.refreshToChoose = async () => { f.state.accounts[1].quota = quota(70, 80); };
+  assert.equal(await f.service.tick(), 1);
+  assert.deepEqual(f.state.calls, ["second"]);
+});
+
 test("agent stopped by the limit: target account reading refreshed before giving up", async () => {
   const f = fixture();
   f.state.limited = true;
   f.state.accounts[1].quota.updatedAt = new Date(now - 3 * 3600_000).toISOString();
   let refreshed = 0;
-  f.registry.refresh = async () => { refreshed += 1; f.state.accounts[1].quota = quota(70, 80); };
+  f.registry.refresh = async () => {};
+  f.registry.refreshToChoose = async () => { refreshed += 1; f.state.accounts[1].quota = quota(70, 80); };
   const warn = console.warn; console.warn = () => {};
   try { assert.equal(await f.service.tick(), 1); } finally { console.warn = warn; }
   assert.equal(refreshed, 1);

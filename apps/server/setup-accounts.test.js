@@ -28,7 +28,7 @@ async function serve(t, { primary = true } = {}) {
         multi: true,
         list: async () => [...accounts, ...added],
         connected: async (id) => ({ connected: signedIn.has(`claude:${id}`), plan: id === "main" ? "Pro" : null }),
-        loginCommand: async (id) => `claude-login ${id}`,
+        loginCommand: async (id, { keepChrome } = {}) => `claude-login ${id}${keepChrome ? " ordinary" : ""}`,
         add: async (name) => { if (!name) throw new Error("Nom requis."); const account = { id: `acc-${added.length + 1}`, name }; added.push(account); return account; },
         remove: async (id) => { added.splice(added.findIndex((item) => item.id === id), 1); },
       },
@@ -71,6 +71,8 @@ test("adds a second account, starts and cancels its guided sign-in, then removes
   assert.equal(begin.status, 202);
   assert.equal(begin.data.login.userCode, "ABCD-1234");
   assert.equal(started[0].command, `claude-login ${account.id}`);
+  await call("POST", `/api/setup/accounts/claude/${account.id}/login`, { keepChrome: true });
+  assert.equal(started[1].command, `claude-login ${account.id} ordinary`);
   const listed = (await call("GET", "/api/setup/accounts")).data.engines[0].accounts[1];
   assert.equal(listed.login.state, "waiting");
   assert.equal((await call("DELETE", `/api/setup/accounts/claude/${account.id}/login`)).status, 200);

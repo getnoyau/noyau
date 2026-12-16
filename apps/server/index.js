@@ -95,6 +95,7 @@ import { ClaudeAccountQuotas } from "./claude-account-quotas.js";
 import { Subscriptions } from "./quota-switch.js";
 import { subscriptionKey } from "../../packages/shared/quota-fallback.js";
 import { ClaudeAccounts } from "./claude-accounts.js";
+import { readToken } from "./claude-long-token.js";
 import { CodexQuotaService } from "./codex-quota.js";
 import { optimizeCommand } from "./context-advice.js";
 import { ContextAudit } from "./context-audit.js";
@@ -654,14 +655,18 @@ await applyCoreAgent();
 const claudeCliVersion = () => engineUpdates.view("claude")?.installed;
 const notifyLimitResets = (name, left) => quotaNotifier.notifyLimitResets({ name, left });
 const claudeQuota = new ClaudeQuotaService({ store: providerState, cliVersion: claudeCliVersion, onLimitResetsGained: (left) => notifyLimitResets("Primary account", left) });
-const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota, accountInUse: claudeAccountInUse, cliVersion: claudeCliVersion, onLimitResetsGained: notifyLimitResets });
+const claudeAccountQuotas = new ClaudeAccountQuotas({ accounts: claudeAccounts, store: providerState, primaryQuota: claudeQuota, accountInUse: claudeAccountInUse, accountRunning: async (id) => (await claudeAgentsOn(id).catch(() => [])).length > 0, cliVersion: claudeCliVersion, onLimitResetsGained: notifyLimitResets });
+// Live agents of an account, sandboxed ones included.
+async function claudeAgentsOn(accountId) {
+  const live = new Set((await tmux.list()).map((session) => session.id));
+  return Object.entries(store.all()).filter(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id)).map(([, entry]) => entry);
+}
 // Token renewal leaves alone an account a non-sandboxed agent runs on, or one a switch is moving to; unknown counts as in use.
 // Sandboxed agents (members', or isolated ones) only read the credential mirror and cannot renew the host file themselves.
 async function claudeAccountInUse(accountId) {
   try {
     if ([...migrations.values()].some((migration) => migration.claudeAccountId === accountId)) return true;
-    const live = new Set((await tmux.list()).map((session) => session.id));
-    return Object.entries(store.all()).some(([id, entry]) => entry?.assistant === "claude" && entry.claudeAccountId === accountId && live.has(id) && !entry.isolated && !tmux.sandbox?.applies(entry.profileId));
+    return (await claudeAgentsOn(accountId)).some((entry) => !entry.isolated && !tmux.sandbox?.applies(entry.profileId));
   } catch {
     return true;
   }
@@ -977,6 +982,8 @@ function agentSandbox() {
     const claudeAccount = engine === "claude"
       ? claudeAccounts.list().find((account) => path.resolve(claudeAccounts.configFor(account.id), ".credentials.json") === resolvedSource) || null
       : null;
+    // Its agents run on a long-lived token: the ordinary sign-in is left to lapse.
+    if (claudeAccount && await longLivedSignIn(claudeAccounts.configFor(claudeAccount.id))) return;
     // The machine's own Claude sign-in: no agent outside the sandbox may be left to renew it.
     if (engine === "claude" && !claudeAccount && ownIsolation.inUse() && resolvedSource === path.join(os.homedir(), ".claude", ".credentials.json")) {
       if (expiry > Date.now()) throw new Error("renewal waits for the token to lapse");
@@ -1050,7 +1057,7 @@ function agentSandbox() {
       const genericEngine = engine ? null : genericEngineOf(command);
       const hostKey = engine || genericEngine ? subscriptionKey(engine || genericEngine) : null;
       const share = accountKey ? true : Boolean(hostKey && canUseSubscription(profileId, hostKey));
-      const credentials = memberCredentials({ hostHome: os.homedir(), share, engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] });
+      const credentials = memberCredentials({ hostHome: os.homedir(), share: share && !(await longLivedSignIn(accountDir)), engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] });
       // Other engines signed in on the machine: their own sign-in files, read-only.
       if (share && genericEngine && !accountKey) credentials.credentialFiles.push(...(engineEntry(genericEngine)?.login?.files || []).map((file) => path.join(os.homedir(), file)));
       const base = { ...options(cwd, home, command), credentialMirror, credentialEngine: engine, mountCredentialMirror: !agentIsolation, ...credentials };
@@ -1084,7 +1091,7 @@ function agentSandbox() {
       const genericEngine = engine ? null : genericEngineOf(command);
       const hostKey = engine || genericEngine ? subscriptionKey(engine || genericEngine) : null;
       const share = settingsAccountKey(accountDir) ? true : Boolean(hostKey && canUseSubscription(profileId, hostKey));
-      const credentials = memberCredentials({ hostHome: os.homedir(), share, engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] });
+      const credentials = memberCredentials({ hostHome: os.homedir(), share: share && !(await longLivedSignIn(accountDir)), engine, accountDir, overlayRoot: sandboxAccounts(profileId), accountRoots: [claudeAccounts.root, codexAccounts.root] });
       if (share && genericEngine && !settingsAccountKey(accountDir)) credentials.credentialFiles.push(...(engineEntry(genericEngine)?.login?.files || []).map((file) => path.join(os.homedir(), file)));
       // An expired copy does not stop the owner's own agent: the engine renews it in memory, or asks to sign in.
       const ownMirror = { file: (file) => credentialMirror.file(file), assertFresh: (file, name) => credentialMirror.file(file, name) };
@@ -1156,6 +1163,8 @@ function settingsAccountKey(dir) {
   }
   return null;
 }
+// The account runs on its long-lived token, handed over at launch: its ordinary sign-in, probably lapsed, stays out of the sandbox.
+async function longLivedSignIn(dir) { return Boolean(dir && await readToken(dir).catch(() => null)); }
 // Every settings account a launch command points at (CLAUDE_CONFIG_DIR, CODEX_HOME, an engine account's folders).
 const settingsAccountKeys = (command) => [...new Set(commandEnv(command).pairs.map(([, value]) => settingsAccountKey(value)).filter(Boolean))];
 
@@ -3006,6 +3015,7 @@ const EXPIRED_CLAUDE_COOLDOWN_MS = 10 * 60_000;
 async function claudeCredentialsFresh(accountId = null) {
   const dir = accountId ? claudeAccounts.configFor(accountId) : path.join(os.homedir(), ".claude");
   if (!dir) return false;
+  if (await longLivedSignIn(accountId && dir)) return true;
   const raw = await fs.readFile(path.join(dir, ".credentials.json"), "utf8").catch(() => "");
   if (!raw) return false;
   try {

@@ -113,6 +113,9 @@
 .setup-account-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .setup-guide :where(.setup-account-actions button, .setup-add-account, .setup-add-form button, .setup-login-row button, .setup-login-actions button, .setup-login-open),
 .sign-in-modal :where(.setup-login-row button, .setup-login-actions button, .setup-login-open) { min-height: 38px; padding: 6px 12px; box-sizing: border-box; line-height: 1.2; }
+.sign-in-modal .checkbox-option { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; min-height: 32px; margin: 0 0 8px; font-size: var(--ny-text-sm); line-height: 1.4; color: var(--ny-text); cursor: pointer; }
+.sign-in-modal .checkbox-option input { flex: none; width: 16px; height: 16px; min-width: 16px; margin: 0; accent-color: var(--ny-accent); cursor: inherit; }
+.sign-in-modal .checkbox-option:has(input:disabled) { cursor: default; }
 .sign-in-modal .setup-login-row { align-items: center; }
 .sign-in-modal .setup-login-row button, .sign-in-modal .setup-login-row input { height: 38px; min-height: 38px; margin: 0; }
 .sign-in-modal :where(button.ghost) { border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text); font: inherit; cursor: pointer; }
@@ -166,6 +169,7 @@
   .setup-progress button { flex: none; }
   .setup-done-list button, .setup-cta button, .setup-actions-end button { min-height: 40px; }
   .setup-guide .setup-phone button, .setup-guide .setup-command button, .setup-guide .setup-account-actions button, .setup-guide .setup-add-account, .setup-guide .setup-add-form button, .setup-guide .setup-add-form input, .setup-guide .setup-login-row button, .setup-guide .setup-login-row input, .setup-guide .setup-login-actions button, .setup-guide .setup-login-open, .setup-guide .setup-summary button, .setup-guide .setup-more > summary, .sign-in-modal .setup-login-row button, .sign-in-modal .setup-login-row input, .sign-in-modal .setup-login-actions button, .sign-in-modal .setup-login-open { min-height: 40px; }
+  .sign-in-modal .checkbox-option { min-height: 40px; }
   .setup-summary li { flex-wrap: wrap; }
   /* The current step is named by its title and the highlighted chip: the chips fit without scrolling. */
   .setup-progress { justify-content: space-between; }

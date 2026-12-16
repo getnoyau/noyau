@@ -4,6 +4,8 @@ import { copyClaudeTranscript } from "./claude-transcript-move.js";
 import { canonicalPath } from "./real-path.js";
 import { launchPlan, normalizeRestrictions } from "./agent-restrictions.js";
 import { recordedLevel } from "./autonomy.js";
+import { withToken } from "./claude-long-token.js";
+import { commandEnv } from "./sandbox.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -462,6 +464,8 @@ export class TmuxController {
     let index = 1;
     while (index < args.length && String(args[index]).startsWith("-")) index += TMUX_VALUE_FLAGS.has(args[index]) ? 2 : 1;
     let command = args.slice(index);
+    const { pairs, skip } = commandEnv(command);
+    const tokenDir = command[skip] === this.commands?.claude ? pairs.find(([key]) => key === "CLAUDE_CONFIG_DIR")?.[1] : null;
     // Non-admin account: the program (shell included) runs in bwrap, with no access to the machine.
     const owner = profileId === undefined ? this.store.get?.(target)?.profileId : profileId;
     const stored = this.store.get?.(target) || null;
@@ -476,11 +480,16 @@ export class TmuxController {
         const match = args[position - 1] === "-e" ? /^([^=]+)=(.*)$/s.exec(String(args[position])) : null;
         if (match) env[match[1]] = match[2];
       }
+      // Its environment starts empty: unsetting the variable there would only drop the token handed over below.
+      const unset = tokenDir ? command.indexOf("CLAUDE_CODE_OAUTH_TOKEN") : -1;
+      if (unset > 0 && unset < skip) command = command.toSpliced(unset - 1, 2);
       command = isolated
         ? await this.sandbox.wrapOwn(command, { cwd, profileId: owner, id: target, env, projectId: (launch || stored)?.projectId || null, stored })
         : await this.sandbox.wrap(command, { cwd, profileId: owner, id: target, env });
-      args = [...args.slice(0, index), ...command];
-    }
+      // Outside the sandbox, which cannot read the sealed token.
+      command = withToken(command, tokenDir);
+    } else if (tokenDir) command = [...command.slice(0, skip), ...withToken(command.slice(skip), tokenDir)];
+    args = [...args.slice(0, index), ...command];
     if (!isolated && stored?.isolated) this.ownIsolation?.onReleased?.(target, stored);
     const result = await this.launch(args, index, command);
     // What the running agent got, not what the setting says now: the app shows this one.

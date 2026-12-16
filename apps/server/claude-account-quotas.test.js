@@ -108,3 +108,18 @@ test("duplicate identity flags the account whose name does not match the signed-
   assert.equal(one.duplicateOf, "two");
   assert.equal(two.duplicateOf, null);
 });
+
+test("choosing an account also measures idle ones, once for callers arriving together, never a disabled one", async () => {
+  let now = 1_000_000;
+  const asked = [];
+  const accounts = { list: () => [{ id: "claude-a" }, { id: "claude-off", enabled: false }], inspect: async () => ({ connected: true, identity: null }) };
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: () => null, set: async () => {} }, primaryQuota: { refresh: async () => {} }, quotaFactory: (id) => ({ refresh: async ({ choosing }) => { asked.push([id, choosing]); } }), now: () => now });
+  const background = service.refresh();
+  await Promise.all([background, service.refreshToChoose(), service.refreshToChoose()]);
+  assert.deepEqual(asked, [["claude-a", false], ["claude-off", false], ["claude-a", true], ["claude-off", false]]);
+  await service.refreshToChoose();
+  assert.equal(asked.length, 4, "just measured");
+  now += 2 * 60_000;
+  await service.refreshToChoose();
+  assert.equal(asked.length, 6);
+});

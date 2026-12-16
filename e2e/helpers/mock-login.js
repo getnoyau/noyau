@@ -5,7 +5,7 @@ const LOGIN = /\/api\/setup\/accounts\/([^/]+)\/([^/]+)\/login(\/input)?$/;
 export function mockLogin(url, options = {}, onConnected) {
   const match = String(url).match(LOGIN);
   if (!match) return null;
-  (window.logins ||= []).push([options.method || "GET", decodeURIComponent(match[1]), decodeURIComponent(match[2])]);
+  (window.logins ||= []).push([options.method || "GET", decodeURIComponent(match[1]), decodeURIComponent(match[2]), ...(options.body && !match[3] ? [JSON.parse(options.body)] : [])]);
   if (options.method === "DELETE") return { ok: true };
   if (match[3]) {
     const body = options.body ? JSON.parse(options.body) : {};

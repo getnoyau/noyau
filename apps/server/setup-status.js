@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import platform from "./platform/index.js";
 
 import { setupAgents } from "./engine-registry.js";
+import { tokenFile } from "./claude-long-token.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -41,7 +42,7 @@ async function noyauClaudeAccounts(home) {
   const root = path.join(home, ".local/share/noyau/claude-accounts");
   try {
     const entries = await fs.readdir(root);
-    for (const entry of entries) if (await exists(path.join(root, entry, ".credentials.json"))) return true;
+    for (const entry of entries) if (await exists(path.join(root, entry, ".credentials.json")) || await exists(tokenFile(path.join(root, entry)))) return true;
   } catch { /* none */ }
   return false;
 }

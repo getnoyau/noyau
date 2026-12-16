@@ -31,10 +31,10 @@ export class ClaudeAutoSwitch {
     if (!last || last.reason !== reason || this.now() - last.at > 10 * 60_000) console.warn(`[Claude switch] ${id} stays on its account: ${reason}`);
   }
   // Agent already stopped by the limit: a reading older than 15 min must not leave it blocked for hours.
-  async freshen() {
+  async freshen({ choosing = false } = {}) {
     if (this.now() - this.refreshedAt < 2 * 60_000 || typeof this.registry.refresh !== "function") return false;
     this.refreshedAt = this.now();
-    await this.registry.refresh().catch(() => {});
+    await (choosing ? this.registry.refreshToChoose() : this.registry.refresh()).catch(() => {});
     return true;
   }
   start() { if (!this.timer) { this.timer = setInterval(() => { void this.tick().catch(() => {}); }, this.interval); this.timer.unref?.(); } }
@@ -69,7 +69,8 @@ export class ClaudeAutoSwitch {
         return { current, target: selectClaudeAccount(alternatives, { currentId, now: this.now(), rank: this.rank(profileId) }) };
       };
       let { current, target } = candidates();
-      if (limited && (!target || !current?.identity) && await this.freshen()) { accounts = this.registry.snapshot(); ({ current, target } = candidates()); }
+      // Idle accounts are not measured in the background: they are now that one is needed.
+      if ((limited || claudeQuotaExhausted(current?.quota, now)) && (!target || !current?.identity) && await this.freshen({ choosing: true })) { accounts = this.registry.snapshot(); ({ current, target } = candidates()); }
       if (!current?.connected || !current.identity) { if (limited) this.skip(id, "current account not identified"); continue; }
       if (!limited && !claudeQuotaExhausted(current.quota, now)) continue;
       if (!target) { if (limited) this.skip(id, "no other account with recently measured quota"); continue; }

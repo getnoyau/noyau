@@ -2871,6 +2871,7 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
   .settings-list > .mobile-release-row { padding-left: 20px; }
   .settings-list > .mobile-release-row > a.button { grid-column: 2; width: 100%; margin: 3px 0 0; }
   .settings-list .engine-row { align-items: stretch; }
+  .settings-list .claude-accounts-settings .engine-row > button { min-height: 40px; margin-left: 0; }
   .settings-list .engine-row-actions { width: 100%; }
   .settings-list .engine-row-actions button { width: auto; flex: 1 1 auto; }
 }

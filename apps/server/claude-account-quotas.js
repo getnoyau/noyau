@@ -5,6 +5,7 @@ import { refreshExpiredWindow } from "./usage.js";
 import { planBadge } from "./subscription-plan.js";
 
 const IDENTITY_MAX_AGE = 5 * 60_000;
+const CHOOSE_EVERY_MS = 2 * 60_000;
 
 export function claudeStatusQuotaKey(managed, bound) {
   const metadata = managed || bound;
@@ -18,19 +19,30 @@ export function claudeStatusQuotaKey(managed, bound) {
 // in memory and are never returned to clients or written to disk.
 export class ClaudeAccountQuotas {
   // accountInUse(id): an agent runs on that account, so its token is left to that agent.
+  // accountRunning(id): any agent runs on that account, sandboxed ones included.
   // onLimitResetsGained(name, left): the account named was granted more limit resets than last read.
-  constructor({ accounts, store, primaryQuota, quotaFactory, interval = 5 * 60_000, now = () => Date.now(), accountInUse = async () => true, cliVersion, onLimitResetsGained = () => {} }) {
+  constructor({ accounts, store, primaryQuota, quotaFactory, interval = 5 * 60_000, now = () => Date.now(), accountInUse = async () => true, accountRunning = async () => false, cliVersion, onLimitResetsGained = () => {} }) {
     Object.assign(this, { accounts, store, primaryQuota, interval, now });
     this.quotaFactory = quotaFactory || ((id) => new ClaudeQuotaService({
-      store, storeKey: `claude-account:${id}`, credentialsFile: path.join(accounts.configFor(id), ".credentials.json"),
-      renew: accounts.renewToken ? () => accounts.renewToken(id) : null, canRenew: async () => !(await accountInUse(id)),
+      setupDir: accounts.configFor(id), store, storeKey: `claude-account:${id}`, credentialsFile: path.join(accounts.configFor(id), ".credentials.json"),
+      renew: accounts.renewToken ? () => accounts.renewToken(id) : null, canRenew: async () => !(await accountInUse(id)), running: () => accountRunning(id),
       cliVersion, onLimitResetsGained: (left) => onLimitResetsGained(this.entries().find((entry) => entry.id === id)?.name || id, left),
     }));
-    this.statuses = new Map(); this.services = new Map(); this.inspected = new Map(); this.checkedAt = null; this.pending = null; this.identityPending = null; this.timer = null; this.identityTimer = null;
+    this.statuses = new Map(); this.services = new Map(); this.inspected = new Map(); this.checkedAt = null; this.pending = null; this.choosing = null; this.choseAt = 0; this.identityPending = null; this.timer = null; this.identityTimer = null;
   }
   key(id) { return id === "primary" ? "claude" : `claude-account:${id}`; }
   entries() { return [{ id: "primary", name: "Primary account" }, ...this.accounts.list()]; }
-  async refresh({ includePrimary = false } = {}) {
+  // For a caller about to choose an account: also measures idle accounts. The readings of the last two minutes are reused.
+  refreshToChoose() {
+    if (this.choosing) return this.choosing;
+    if (this.choseAt && this.now() - this.choseAt < CHOOSE_EVERY_MS) return Promise.resolve();
+    this.choosing = (async () => {
+      while (this.pending) await this.pending.catch(() => {});
+      await this.refresh({ choosing: true });
+    })().finally(() => { this.choseAt = this.now(); this.choosing = null; });
+    return this.choosing;
+  }
+  async refresh({ includePrimary = false, choosing = false } = {}) {
     if (this.pending) return this.pending;
     this.pending = (async () => {
       await this.refreshIdentities();
@@ -40,7 +52,7 @@ export class ClaudeAccountQuotas {
         if (account.router) continue;
         try {
           if (!this.services.has(account.id)) this.services.set(account.id, this.quotaFactory(account.id));
-          await this.services.get(account.id).refresh();
+          await this.services.get(account.id).refresh({ choosing: choosing && account.enabled !== false });
         } catch { /* A missing or expired profile must not break the others. */ }
       }
       return this.view();
@@ -107,7 +119,7 @@ export class ClaudeAccountQuotas {
       const existing = canonicalByIdentity.get(account.identity);
       if (!existing || (!existing.nameMatchesEmail && account.nameMatchesEmail)) canonicalByIdentity.set(account.identity, account);
     }
-    return visible.map(({ id, name, enabled, connected, identity, plan, quota, router, sessionLost }) => {
+    return visible.map(({ id, name, enabled, connected, identity, plan, quota, router, sessionLost, loginExpiresAt }) => {
       const effectiveQuota = identity && freshestByIdentity.has(identity)
         && (!quota?.updatedAt || Date.parse(freshestByIdentity.get(identity).updatedAt) > Date.parse(quota.updatedAt))
         ? freshestByIdentity.get(identity)
@@ -118,7 +130,7 @@ export class ClaudeAccountQuotas {
       const safeQuota = effectiveQuota ? { fiveHour: window(refreshExpiredWindow(effectiveQuota.fiveHour, this.now())), sevenDay: window(refreshExpiredWindow(effectiveQuota.sevenDay, this.now())), updatedAt: typeof effectiveQuota.updatedAt === "string" ? effectiveQuota.updatedAt : null, status: effectiveQuota.status === "loggedOut" ? "loggedOut" : null, source: ["usage-live", "statusline-live", "usage-poll-throttled"].includes(effectiveQuota.source) ? effectiveQuota.source : null, ...(effectiveQuota.limitResets ? { limitResets: effectiveQuota.limitResets, limitResetsUpdatedAt: effectiveQuota.limitResetsUpdatedAt } : {}) } : null;
       if (router) return { id, name, connected, plan: planBadge(router.preset || "api", router.label), router, identityKnown: false, duplicateOf: null, quota: null, checkedAt: this.statuses.has(id) ? this.checkedAt : null };
       const service = id === "primary" ? this.primaryQuota : this.services.get(id);
-      return { id, name, ...(enabled === false ? { enabled: false } : {}), connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null, ...(service?.tokenExpired || (!connected && sessionLost) ? { tokenExpired: true } : {}) };
+      return { id, name, ...(loginExpiresAt ? { loginExpiresAt } : {}), ...(enabled === false ? { enabled: false } : {}), connected, plan: plan || null, identityKnown: Boolean(identity), duplicateOf, quota: safeQuota, checkedAt: this.statuses.has(id) ? this.checkedAt : null, ...(service?.tokenExpired || (!connected && sessionLost) ? { tokenExpired: true } : {}) };
     });
   }
   start() {

@@ -5,11 +5,27 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.309.2", to: "0.309.2", start: "2026-12-16", end: "2026-12-16",
-    en: { title: "Antigravity quotas by model family", items: ["Reaching the Gemini limit no longer blocks Claude or GPT."] },
-    fr: { title: "Quotas Antigravity par famille de modèles", items: ["Atteindre la limite Gemini ne bloque plus Claude ou GPT."] },
-    es: { title: "Cuotas de Antigravity por familia de modelos", items: ["Alcanzar el límite de Gemini ya no bloquea Claude ni GPT."] },
-    de: { title: "Antigravity-Kontingente nach Modellfamilie", items: ["Das Gemini-Limit blockiert Claude und GPT nicht mehr."] },
+    from: "0.309.2", to: "0.311.1", start: "2026-12-16", end: "2026-12-16",
+    en: { title: "Longer Claude sign-ins", items: [
+      "Reconnect an additional Claude account for up to a year. A reminder appears seven days before expiry.",
+      "Claude in Chrome needs an ordinary sign-in: tick “Keep Claude in Chrome” when reconnecting an account that uses it.",
+      "Reaching the Gemini limit no longer blocks Claude or GPT.",
+    ] },
+    fr: { title: "Connexions Claude prolongées", items: [
+      "Reconnectez un compte Claude supplémentaire pour un an maximum. Un rappel apparaît sept jours avant l’échéance.",
+      "Claude in Chrome exige une connexion ordinaire : cochez « Keep Claude in Chrome » en reconnectant un compte qui l’utilise.",
+      "Atteindre la limite Gemini ne bloque plus Claude ou GPT.",
+    ] },
+    es: { title: "Sesiones de Claude más largas", items: [
+      "Vuelve a conectar una cuenta adicional de Claude hasta por un año. Verás un aviso siete días antes del vencimiento.",
+      "Claude in Chrome necesita una sesión normal: marca «Keep Claude in Chrome» al volver a conectar una cuenta que lo use.",
+      "Alcanzar el límite de Gemini ya no bloquea Claude ni GPT.",
+    ] },
+    de: { title: "Längere Claude-Anmeldungen", items: [
+      "Melde ein zusätzliches Claude-Konto für bis zu ein Jahr neu an. Sieben Tage vor Ablauf erscheint ein Hinweis.",
+      "Claude in Chrome braucht eine normale Anmeldung: Aktiviere beim erneuten Anmelden „Keep Claude in Chrome“, wenn das Konto es nutzt.",
+      "Das Gemini-Limit blockiert Claude und GPT nicht mehr.",
+    ] },
   },
   {
     from: "0.309.1", to: "0.309.1", start: "2026-12-14", end: "2026-12-14",

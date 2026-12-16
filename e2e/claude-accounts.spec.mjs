@@ -55,3 +55,33 @@ test("reconnection detected automatically in settings", async ({ page }) => {
   await expect(page.getByText("Reconnexion nécessaire", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Connecté", { exact: true })).toBeVisible();
 });
+
+for (const width of [1280, 390]) test(`keeping Claude in Chrome restarts the sign-in at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await seedStorage(page);
+  await page.goto("/e2e/claude-accounts.html?duplicate");
+  await page.getByRole("button", { name: "Reconnecter" }).click();
+  const dialog = page.getByRole("dialog");
+  const option = dialog.getByRole("checkbox", { name: "Keep Claude in Chrome (sign in again every week)" });
+  const starts = () => page.evaluate(() => window.logins.filter(([method]) => method === "POST").map((login) => login[3]?.keepChrome === true));
+  await expect(option).not.toBeChecked();
+  await expect(dialog.getByText("ABCD-1234")).toBeVisible();
+  expect(await starts()).toEqual([false]);
+  await option.check();
+  await expect(option).toBeEnabled();
+  await expect(dialog.getByText("ABCD-1234")).toBeVisible();
+  expect(await starts()).toEqual([false, true]);
+  expect(await auditUi(page, { scope: ".sign-in-modal" })).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath(`keep-chrome-${width}.png`) });
+  await option.uncheck();
+  await expect.poll(starts).toEqual([false, true, false]);
+});
+
+for (const width of [1280, 390]) test(`Claude setup expiry at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await seedStorage(page);
+  await page.goto("/e2e/claude-accounts.html?expiry");
+  await expect(page.getByText(/Signed in until/)).toContainText("Reconnect soon.");
+  await expect(page.getByText("Jeton expiré")).toHaveCount(0);
+  expect(await auditUi(page, { scope: ".engine-rows" })).toEqual([]);
+});
