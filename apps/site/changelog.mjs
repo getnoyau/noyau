@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.312.2", to: "0.312.2", start: "2026-12-17", end: "2026-12-17",
+    from: "0.312.2", to: "0.312.3", start: "2026-12-17", end: "2026-12-17",
     en: { title: "Demo server for app review", items: [
       "Store reviewers can try the phone app on a demo Noyau server: they scan its QR code, sign in with a demo account and find sample projects, agents, tasks and notes.",
     ] },
