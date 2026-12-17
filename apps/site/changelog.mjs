@@ -5,6 +5,25 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.313.2", to: "0.313.2", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Quieter agent tools", items: [
+      "Noyau's command-line tools for agents no longer print a security warning on every call, and --json gives a compact one-line answer that costs agents fewer tokens.",
+      "The instructions Noyau gives each agent at launch are about half as long: browsing rules moved into the browser tool's help, where agents read them when they need them.",
+    ] },
+    fr: { title: "Des outils d’agents plus discrets", items: [
+      "Les outils en ligne de commande de Noyau pour les agents n’affichent plus d’avertissement de sécurité à chaque appel, et --json donne une réponse compacte sur une ligne, qui coûte moins de jetons aux agents.",
+      "Les consignes que Noyau donne à chaque agent au lancement sont environ deux fois plus courtes : les règles de navigation sont passées dans l’aide de l’outil navigateur, que les agents lisent quand ils en ont besoin.",
+    ] },
+    es: { title: "Herramientas de agentes más discretas", items: [
+      "Las herramientas de línea de comandos de Noyau para agentes ya no muestran un aviso de seguridad en cada llamada, y --json da una respuesta compacta en una línea que cuesta menos tokens a los agentes.",
+      "Las instrucciones que Noyau da a cada agente al iniciarse son aproximadamente la mitad de largas: las reglas de navegación pasaron a la ayuda de la herramienta de navegador, donde los agentes las leen cuando las necesitan.",
+    ] },
+    de: { title: "Leisere Agent-Werkzeuge", items: [
+      "Die Kommandozeilenwerkzeuge von Noyau für Agenten zeigen nicht mehr bei jedem Aufruf eine Sicherheitswarnung, und --json liefert eine kompakte einzeilige Antwort, die Agenten weniger Tokens kostet.",
+      "Die Anweisungen, die Noyau jedem Agenten beim Start gibt, sind etwa halb so lang: Die Regeln zum Surfen stehen jetzt in der Hilfe des Browser-Werkzeugs, wo Agenten sie bei Bedarf lesen.",
+    ] },
+  },
+  {
     from: "0.311.8", to: "0.313.1", start: "2026-12-17", end: "2026-12-17",
     en: { title: "A clearer project manager and tidier iPad and phone layouts", items: [
       "The bar above a project manager now shows its role, when its next review starts and how much of its weekly budget is used, with the last findings and its settings one click away.",

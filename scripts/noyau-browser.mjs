@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The agent's browser: the user's own Chrome (open --chrome, through Noyau for Chrome) or the isolated mission Chromium
 // on the Noyau server; either way the user watches it live and can take over.
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { BOT_CHECK_HINT } from "../apps/server/mission-browser/bot-check.js";
@@ -33,7 +33,23 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   save-secret --name <ENTRY> --secret <NAME> --selector <css>
                            store the value a field or text on the page shows (API key, client secret) in the project
                            vault under ENTRY / NAME, without seeing it
-  close`;
+  close
+
+Rules:
+  - The user watches live and can take over: an action refused with "taken over" means wait.
+  - A Chrome tab the user lent you: open answers "lent": true; screenshot and record are unavailable; never type into
+    password or payment fields; a site refused as "not allowed yet" needs the user's Allow in the panel; close hands it back.
+  - Cookie banners: refuse the optional cookies when one click does it, otherwise accept. Tick sign-up terms yourself.
+  - Only a person may solve a captcha, enter an SMS or e-mail code, pass a face or ID check or type a sign-in password:
+    use ask, never try yourself.
+  - A bot check (read or ask reports it; the user's click fails too): do not ask again in a loop; use the site's CLI or
+    device web login (e.g. npm login --auth-type=web), or one ask the user can continue in their own Chrome.
+  - Sign-up passwords: fill-secret --generate --name <ENTRY>; you only ever get the entry name.
+  - A public link you cannot read (login wall, JavaScript-only page, blocked fetch): try read-only mirrors before giving up.
+    X/Twitter: https://api.fxtwitter.com/<user>/status/<id>, then api.vxtwitter.com with the same path. Reddit: append
+    .json to the post URL, or old.reddit.com. Any page: https://r.jina.ai/<full url>, the Wayback Machine
+    (https://web.archive.org/web/2/<url>), or a web search for the exact title. Say which source you used; never sign
+    in or work around a paywall.`;
 const ASK_POLL_MS = 50_000;
 const botCheckLine = (kind) => (kind ? `[bot check: ${kind}] ${BOT_CHECK_HINT}` : "");
 const DEFAULT_ASK_MINUTES = 30;
@@ -52,7 +68,6 @@ async function api(pathname, { method = "GET", body, raw = false } = {}) {
   return raw ? Buffer.from(await response.arrayBuffer()) : response.json();
 }
 
-const print = (data) => process.stdout.write(`${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`);
 const action = (body) => api("/action", { method: "POST", body }).then(({ step, state }) => print({ step, url: state.url }));
 
 function formatPage(page) {

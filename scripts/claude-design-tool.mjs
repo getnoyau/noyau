@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentContext } from "../apps/server/agent-context.js";
@@ -42,7 +42,7 @@ try {
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || `Noyau: error ${response.status}`);
-  process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+  print(payload);
 } catch (error) {
   process.stderr.write(`${error.message}\n`);
   process.exitCode = 1;

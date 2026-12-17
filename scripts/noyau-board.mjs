@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Noyau tracking pages: each agent keeps its board (planned / in progress / for the user to decide / done, KPIs, reports).
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 // Noyau runs locally with a self-signed certificate: Node's TLS warning would only pollute the output.
 process.emitWarning = () => {};
 import fs from "node:fs/promises";
@@ -80,7 +80,6 @@ async function context(projectOption) {
   return { api, agentId: owner?.[0] || null, agentName: owner?.[1]?.name || null };
 }
 
-const print = (data) => process.stdout.write(`${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`);
 const seg = (value) => encodeURIComponent(String(value || "").replace(/^#/, ""));
 const need = (value, message) => { if (!value) throw new Error(`${message}\n\n${USAGE}`); return value; };
 

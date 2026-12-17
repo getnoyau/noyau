@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,9 +55,6 @@ function printEngineFallback({ from, to, reason }, name = null) {
   process.stderr.write(`Engine fallback${name ? ` for ${name}` : ""}: ${from} -> ${to} (${reason}). Pass --engine-strict to keep ${from}.\n`);
 }
 
-function print(data) {
-  process.stdout.write(`${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`);
-}
 
 try {
   const { api, token, sessions, profileId, callerSessionId, callerName } = await getClient();

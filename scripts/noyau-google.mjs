@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 // Gmail, Calendar and Drive for agents, on their owner's Google account only (the agent's own token decides whose).
 // Sends, event changes and uploads wait for the owner's approval in Noyau; this script waits with them.
 import fs from "node:fs/promises";
@@ -13,7 +13,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = process.env.NOYAU_DATA_DIR || path.join(root, ".data");
 const apiUrl = process.env.NOYAU_API_URL || "https://127.0.0.1:4242";
 const APPROVAL_WAIT_MS = 30 * 60_000;
-const print = (value) => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 
 // --key value pairs; numbers and booleans as their own type when the schema says so.
 export function parseFlags(tool, argv) {

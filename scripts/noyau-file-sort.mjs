@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sorting of Noyau shared files: scan, justified move to trash (restorable for 30 days), final report.
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 // Noyau runs locally with a self-signed certificate: Node's TLS warning would only pollute the output.
 process.emitWarning = () => {};
 import path from "node:path";
@@ -33,7 +33,6 @@ function parse(argv) {
   return { positional, options };
 }
 
-const print = (data) => process.stdout.write(`${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`);
 
 try {
   const { positional, options } = parse(process.argv.slice(2));

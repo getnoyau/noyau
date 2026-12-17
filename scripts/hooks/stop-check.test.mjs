@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { versionProblems, targetedTests, needsBuild, acquireLock, commitCache, cachedVerdict } from "./stop-check.mjs";
+
+const hook = path.join(path.dirname(fileURLToPath(import.meta.url)), "stop-check.mjs");
+
+test("version: must rise above origin/main, in package.json and both package-lock.json fields", () => {
+  assert.deepEqual(versionProblems({ baseVersion: "0.313.1", version: "0.313.2", lockVersions: ["0.313.2", "0.313.2"] }), []);
+  assert.deepEqual(versionProblems({ baseVersion: "0.313.1", version: "0.314.0", lockVersions: ["0.314.0", "0.314.0"] }), []);
+  assert.match(versionProblems({ baseVersion: "0.313.1", version: "0.313.1", lockVersions: ["0.313.1", "0.313.1"] })[0], /not above origin\/main's 0\.313\.1/);
+  assert.match(versionProblems({ baseVersion: "0.313.10", version: "0.313.9", lockVersions: ["0.313.9", "0.313.9"] })[0], /bump/);
+  assert.match(versionProblems({ baseVersion: "0.313.1", version: "0.313.2", lockVersions: ["0.313.2", "0.313.1"] })[0], /package-lock\.json says 0\.313\.2 \/ 0\.313\.1/);
+});
+
+test("targeted tests: changed tests, sibling tests, tests importing the file, changelog test on a bump; never e2e specs or journeys", () => {
+  const present = new Set(["apps/server/a.test.js", "test/b.test.js", "test/changelog.test.js", "scripts/c.test.mjs", "test/imports-d.test.js"]);
+  const exists = (file) => present.has(file);
+  const mentioning = (file) => file === "apps/server/d.js" ? ["test/imports-d.test.js"] : [];
+  const files = ["apps/server/a.js", "apps/server/b.js", "scripts/c.mjs", "apps/server/d.js", "e2e/x.spec.mjs", "test/journey/y.js", "README.md", "package.json", "test/gone.test.js"];
+  assert.deepEqual(targetedTests(files, { exists, mentioning }), ["apps/server/a.test.js", "test/b.test.js", "scripts/c.test.mjs", "test/imports-d.test.js", "test/changelog.test.js"]);
+  assert.deepEqual(targetedTests(["docs/x.md"], { exists, mentioning }), []);
+});
+
+test("build only when the web app or its shared package changed", () => {
+  assert.equal(needsBuild(["apps/server/a.js", "docs/b.md"]), false);
+  assert.equal(needsBuild(["apps/web/src/app.jsx"]), true);
+  assert.equal(needsBuild(["packages/shared/i18n.js"]), true);
+});
+
+const scratch = (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-stop-check-unit-"));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  return directory;
+};
+
+test("lock: one holder at a time, waiters give up after the wait, a dead holder's lock is taken over", (t) => {
+  const file = path.join(scratch(t), "lock");
+  const release = acquireLock(file, { waitMs: 0, pid: 101, alive: () => true });
+  assert.equal(typeof release, "function");
+  assert.equal(fs.readFileSync(file, "utf8"), "101");
+  const started = Date.now();
+  assert.equal(acquireLock(file, { waitMs: 120, pollMs: 20, pid: 102, alive: () => true }), null);
+  assert.ok(Date.now() - started >= 100, "waited before giving up");
+  const takeover = acquireLock(file, { waitMs: 0, pid: 103, alive: (pid) => pid !== 101 });
+  assert.equal(fs.readFileSync(file, "utf8"), "103");
+  release();
+  assert.equal(fs.readFileSync(file, "utf8"), "103", "a former holder never removes someone else's lock");
+  takeover();
+  assert.equal(fs.existsSync(file), false);
+});
+
+test("cache: a passed commit passes at once, a failing one blocks again until the third block, then lets go", (t) => {
+  const cache = commitCache(scratch(t));
+  assert.equal(cache.get("a..b"), null);
+  assert.equal(cachedVerdict(null), null);
+  cache.set("a..b", { ok: true, problems: [], blocks: 0 });
+  assert.deepEqual(cachedVerdict(cache.get("a..b")), { exit: 0 });
+  assert.deepEqual(cachedVerdict({ ok: false, problems: ["x"], blocks: 1 }), { exit: 2, block: true });
+  assert.deepEqual(cachedVerdict({ ok: false, problems: ["x"], blocks: 2 }), { exit: 2, block: true });
+  assert.deepEqual(cachedVerdict({ ok: false, problems: ["x"], blocks: 3 }), { exit: 0, warning: true });
+});
+
+function repo(t) {
+  const root = scratch(t);
+  const state = scratch(t);
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+  const version = (value) => { write("package.json", JSON.stringify({ version: value })); write("package-lock.json", JSON.stringify({ version: value, packages: { "": { version: value } } })); };
+  const git = (...args) => execFileSync("git", ["-c", "user.email=t@example.test", "-c", "user.name=t", ...args], { cwd: root, stdio: "pipe" });
+  const commit = (message) => { git("add", "."); git("commit", "-qm", message); };
+  version("1.0.0");
+  write("apps/site/changelog.mjs", "export const CHANGELOG = [];\n");
+  write("lib/sum.js", "export const sum = (a, b) => a + b;\n");
+  write("lib/sum.test.js", 'import test from "node:test"; import assert from "node:assert"; import { sum } from "./sum.js";\ntest("sum", () => assert.equal(sum(1, 2), 3));\n');
+  git("init", "-q"); commit("init"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const env = { ...process.env, NOYAU_STOP_CHECK: "", NOYAU_STOP_CACHE_DIR: path.join(state, "cache"), NOYAU_STOP_LOCK_FILE: path.join(state, "lock") };
+  const stop = (extra = {}) => spawnSync(process.execPath, [hook], { cwd: root, input: JSON.stringify({ cwd: root }), encoding: "utf8", env: { ...env, ...extra } });
+  return { write, version, commit, stop, state };
+}
+
+test("hook: uncommitted changes never block; a new failing commit blocks three times, then lets go; a fixed commit passes", (t) => {
+  const { write, version, commit, stop } = repo(t);
+  assert.equal(stop().status, 0);
+  write("lib/sum.js", "export const sum = (a, b) => a - b;\n");
+  assert.equal(stop().status, 0, "uncommitted only");
+  commit("break sum");
+  let result = stop();
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /version 1\.0\.0 is not above/);
+  assert.match(result.stderr, /Unit tests fail \(node --test lib\/sum\.test\.js\): sum/);
+  assert.match(result.stderr, /block 1\/3/);
+  assert.match(stop().stderr, /block 2\/3/);
+  assert.equal(stop().status, 2);
+  result = stop();
+  assert.equal(result.status, 0, "the fourth stop on the same commit lets go");
+  assert.match(result.stderr, /letting you stop/);
+  assert.equal(stop().status, 0);
+  version("1.0.1");
+  write("lib/sum.js", "export const sum = (a, b) => a + b;\n");
+  commit("fix");
+  result = stop();
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("hook: while another check holds the lock, a bump problem still blocks but tests are skipped with a warning", (t) => {
+  const { write, commit, stop, state } = repo(t);
+  fs.writeFileSync(path.join(state, "lock"), String(process.pid));
+  write("lib/sum.js", "export const sum = (a, b) => a - b;\n");
+  commit("break sum");
+  const result = stop({ NOYAU_STOP_LOCK_WAIT_MS: "200" });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /tests and build skipped/);
+  assert.doesNotMatch(result.stderr, /Unit tests fail/);
+  fs.rmSync(path.join(state, "lock"));
+  assert.match(stop().stderr, /Unit tests fail/, "not cached: checked again once the lock is free");
+});

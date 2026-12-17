@@ -88,3 +88,9 @@ test("noyau-browser read and ask say when the page is a bot check, so the agent 
   assert.match(asked.stderr, /\[bot check: cloudflare\] .*their own browser/);
   assert.equal(JSON.parse(asked.stdout).status, "done");
 });
+
+test("noyau-browser help carries the browsing rules the launch prompt points to, without Node's TLS warning", async () => {
+  const { stdout, stderr } = await run(process.execPath, [script, "help"]);
+  for (const rule of [/taken over/, /"lent": true/, /Cookie banners/, /captcha/, /bot check/, /fill-secret --generate/, /api\.fxtwitter\.com/, /r\.jina\.ai/]) assert.match(stdout, rule);
+  assert.doesNotMatch(stderr, /NODE_TLS_REJECT_UNAUTHORIZED/);
+});

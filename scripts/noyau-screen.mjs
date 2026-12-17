@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The computer's real screen, mouse and keyboard, for agents their owner allowed (agent settings > Control this
 // computer's screen). Coordinates are those of the screenshots, whatever the real resolution is.
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 
@@ -42,7 +42,6 @@ async function api(pathname, { method = "GET", body } = {}) {
   return response.headers.get("content-type")?.startsWith("image/") ? response : response.json();
 }
 
-const print = (data) => process.stdout.write(`${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`);
 const action = (body) => api("/action", { method: "POST", body }).then(({ step }) => print(step));
 
 function numbers(values, names) {

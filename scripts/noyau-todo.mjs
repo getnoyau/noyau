@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -85,9 +85,6 @@ function stamp() {
   return new Date().toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 }
 
-function print(data) {
-  process.stdout.write(`${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`);
-}
 
 function match(todos, needle) {
   const query = String(needle || "").trim().toLowerCase().replace(/^[*#]/, "");

@@ -1,0 +1,30 @@
+{
+  "retries": 2,
+  "tests": [
+    {
+      "id": "e2e/agent-toasts.spec.mjs:88",
+      "title": "toasts of one agent stack, expand, snooze and dismiss with Escape",
+      "date": "2026-12-17",
+      "owner": "integrator",
+      "reason": "Fires the first toast after a fixed 200 ms clock wait without waiting for the page; missed once on a loaded machine, then 150/150 alone.",
+      "issue": "todo *B859"
+    },
+    {
+      "id": "e2e/service-worker-offline.spec.mjs:12",
+      "title": "public app shell opens offline without caching account responses",
+      "date": "2026-12-17",
+      "owner": "integrator",
+      "reason": "offline-stale-build.spec.mjs swaps the shared dist/index.html during full runs, which can break this isolated-server test.",
+      "issue": "todo *E6DD (NOY-660)"
+    }
+  ],
+  "resolved": [
+    {
+      "id": "e2e/site.spec.mjs:372",
+      "title": "homepage: six blocks, few words, comparison and questions on their own pages",
+      "date": "2026-12-17",
+      "reason": "Firefox only: /compare/ row count read before the table rendered.",
+      "fix": "4d7776e4 (0.312.14), expect.poll; 366/366 in Firefox and WebKit"
+    }
+  ]
+}

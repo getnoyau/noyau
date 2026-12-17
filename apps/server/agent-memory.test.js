@@ -453,3 +453,11 @@ test("daily backup ignores a truncated historical snapshot without discarding it
   assert.equal((await memory.readVersion(id, versions[0].id)).notes, "Current notes");
   assert.equal(await fs.readFile(damaged, "utf8"), '{"id":');
 });
+
+test("launch rules stay short: procedures live in each CLI's help, the prompt keeps one-line pointers", async (t) => {
+  const { memory, metadata } = await fixture(t);
+  const { instructions } = await memory.prepare(id, metadata);
+  const rules = instructions.slice(0, instructions.indexOf("<noyau_memory_data>"));
+  assert.ok(rules.length < 3000, `launch rules are ${rules.length} characters`);
+  for (const pointer of [/noyau-browser\.mjs.*help/, /noyau-file\.mjs" put/, /chrome --wait/, /chrome --release/, /--engine-strict/, /```copy/, /Never enter a password/]) assert.match(rules, pointer);
+});

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import { accessSync, constants as fsConstants } from "node:fs";
 import path from "node:path";
@@ -105,9 +105,6 @@ async function ensureProjectDir(projectId) {
   return dir;
 }
 
-function print(data) {
-  process.stdout.write(`${typeof data === "string" ? data : JSON.stringify(data, null, 2)}\n`);
-}
 
 // Sandboxed agents (non-admin accounts) see an empty .data: they go through the server API with their own token.
 const apiBase = process.env.NOYAU_API_URL || "https://127.0.0.1:4242";

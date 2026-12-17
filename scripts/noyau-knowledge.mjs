@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+import { print } from "./agent-cli.mjs";
 // Read-only access for agents to the knowledge sources (public Google Drive, Notion) installed as project modules.
 // Goes through the API with the agent's own token: it sees only the modules its account reaches, sandboxed or not.
 import path from "node:path";
@@ -14,7 +14,6 @@ const apiUrl = process.env.NOYAU_API_URL || "https://127.0.0.1:4242";
 const args = process.argv.slice(2);
 const projectFlag = args.indexOf("--project");
 const projectFilter = projectFlag >= 0 ? String(args.splice(projectFlag, 2)[1] || "").toLowerCase() : "";
-const print = (value) => process.stdout.write(`${JSON.stringify(value, null, 2)}\n`);
 
 try {
   const { token } = await agentContext({ dataDir });
