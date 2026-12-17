@@ -241,7 +241,8 @@ import { sessionPromptRoutes } from "./routes/session-prompts.js";
 import { autonomyRoutes } from "./routes/autonomy.js";
 import { TurnHooks, claudeAccountOfPath } from "./sessions/turn-hooks.js";
 import { quotaRoutes } from "./routes/quotas.js";
-import { listPanePids } from "./system/process-control.js";
+import { listPanePids, terminateProcesses } from "./system/process-control.js";
+import { eraseProfileData } from "./profile-erase.js";
 import { createEngineLoginAdapters } from "./setup/engine-login-adapters.js";
 import { ProjectOwnerAccess } from "./projects/project-owner-access.js";
 import { ModuleTrackerStore } from "./module-tracker.js";
@@ -336,7 +337,7 @@ import { StorageUsage } from "./storage-usage.js";
 import { StorageMaintenance, CATEGORIES as STORAGE_CATEGORIES } from "./storage-maintenance.js";
 import { PowerService } from "./power-service.js";
 import { HardwareService } from "./hardware-service.js";
-import { SystemResourcesService } from "./system-resources.js";
+import { SystemResourcesService, processTable, sessionProcesses } from "./system-resources.js";
 import { LoginSessions } from "./login-sessions.js";
 import { createVoiceBroadcast } from "./voice-broadcast.js";
 import { identifierThrottleKey, rememberKnownDevice } from "./known-device.js";
@@ -2525,14 +2526,28 @@ async function forgetProfileAccess(id) {
   await profileAvatars.remove(id);
 }
 
-async function removeProfileEverywhere(id, { actorId, action }) {
+// Agents stop like "Quit completely": no archive, and the processes they started stop too.
+async function stopAgentCompletely(id) {
+  const { kill } = await sessionProcesses(await processTable(), id, await listPanePids(tmux, id));
+  await tmux.kill(id);
+  await terminateProcesses(kill);
+  await missionBrowsers.purge(id).catch(swallow("profile-erase.mission-browser"));
+  await screenControl.purge(id).catch(swallow("profile-erase.screen-control"));
+}
+
+async function removeProfileEverywhere(id, { actorId, action, erase = false }) {
   const removed = profileService.getPublic(id);
   await profileService.remove(id);
+  const erased = erase ? await eraseProfileData(id, {
+    store, projects, archives: agentArchiveService, stopAgent: stopAgentCompletely, profilesDir: path.join(dataDir, "profiles"),
+    forgetProject: (projectId, project) => (project.gitRemote ? gitRemote.remove(projectId) : null),
+  }) : null;
+  if (erase) profileRuntimes.delete(id);
   await loginSessions.revokeProfile(id);
   await forgetProfileAccess(id);
   await invitations.revoke(id);
   await profileActivity.forget(id);
-  await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name } });
+  await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name, ...(erased ? { erased } : {}) } });
 }
 
 // Profile photo: same rights as editing the profile (oneself, or an admin for another account); any signed-in account sees it, as it sees the name.

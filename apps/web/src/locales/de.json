@@ -3416,7 +3416,6 @@
   "delete.exporting": "Export…",
   "delete.ownServerAccountManagesOthers": "Du bist der Eigentümer dieses Servers: Dein Konto verwaltet die anderen und lässt sich nicht in der App löschen. Um alles zu löschen, exportiere zuerst deine Daten, deinstalliere dann Noyau auf dem Computer und lösche seinen Datenordner.",
   "delete.profileSignedDevicesProjectsAgents": "Profil, angemeldete Geräte, Projekte, Agenten, Aufgaben, Notizen, Erinnerungen und Freigaben als JSON-Datei. Keine Passwörter oder Tokens.",
-  "delete.signsOutAllSessionsRemoves": "Meldet alle deine Sitzungen ab und entfernt dein Konto von diesem Server. Dein Administrator kann das nicht rückgängig machen.",
   "demo.front": "Front",
   "demo.review": "Review",
   "demo.reviewsTeammatesWorkReportsBugs": "Prüft die Arbeit der Teamkollegen und meldet Bugs",

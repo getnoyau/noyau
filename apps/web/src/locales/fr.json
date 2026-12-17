@@ -3416,7 +3416,6 @@
   "delete.exporting": "Export…",
   "delete.ownServerAccountManagesOthers": "Tu es le propriétaire de ce serveur : ton compte administre les autres et ne se supprime pas depuis l'app. Pour tout effacer, exporte d'abord tes données, puis désinstalle Noyau sur l'ordinateur et supprime son dossier de données.",
   "delete.profileSignedDevicesProjectsAgents": "Profil, appareils connectés, projets, agents, tâches, notes, rappels et partages, dans un fichier JSON. Aucun mot de passe ni jeton.",
-  "delete.signsOutAllSessionsRemoves": "Ferme toutes tes sessions et retire ton compte de ce serveur. Ton administrateur ne pourra pas l'annuler.",
   "demo.front": "Front",
   "demo.review": "Revue",
   "demo.reviewsTeammatesWorkReportsBugs": "Relit le travail des coéquipiers et signale les bugs",

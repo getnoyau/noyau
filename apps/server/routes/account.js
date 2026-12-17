@@ -72,7 +72,7 @@ export function accountRoutes({
       loginThrottle.clear(remote);
       const id = request.profile.id;
       await signOutEverywhere(id);
-      await removeProfileEverywhere(id, { actorId: id, action: "user.self-remove" });
+      await removeProfileEverywhere(id, { actorId: id, action: "user.self-remove", erase: true });
       response.setHeader("Set-Cookie", CLEAR_SESSION_COOKIE);
       response.json({ ok: true });
     } catch (error) {

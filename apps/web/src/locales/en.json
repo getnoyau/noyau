@@ -3418,7 +3418,7 @@
   "delete.exporting": "Exporting…",
   "delete.ownServerAccountManagesOthers": "You own this server: your account manages the others and cannot be deleted from the app. To erase everything, export your data first, then uninstall Noyau on the computer and delete its data folder.",
   "delete.profileSignedDevicesProjectsAgents": "Profile, signed-in devices, projects, agents, tasks, notes, reminders and shares, in a JSON file. No passwords or tokens.",
-  "delete.signsOutAllSessionsRemoves": "Signs out all your sessions and removes your account from this server. Your administrator cannot undo it.",
+  "delete.signsOutAllSessionsRemoves": "Signs out all your sessions and removes your account from this server, with your agents, projects and tasks. Your administrator cannot undo it.",
   "demo.front": "Front",
   "demo.review": "Review",
   "demo.reviewsTeammatesWorkReportsBugs": "Reviews teammates' work and reports bugs",

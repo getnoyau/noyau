@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.312.7", to: "0.312.7", start: "2026-12-17", end: "2026-12-17",
+    en: { title: "Deleting your account deletes your work too", items: [
+      "When a member deletes their own account, their agents stop and their projects and tasks are deleted with it. An administrator who removes a member still keeps that member's work.",
+    ] },
+    fr: { title: "Supprimer son compte supprime aussi son travail", items: [
+      "Quand un membre supprime son propre compte, ses agents s’arrêtent et ses projets et tâches sont supprimés avec lui. Un administrateur qui retire un membre garde toujours le travail de ce membre.",
+    ] },
+    es: { title: "Eliminar tu cuenta elimina también tu trabajo", items: [
+      "Cuando un miembro elimina su propia cuenta, sus agentes se detienen y sus proyectos y tareas se eliminan con ella. Un administrador que retira a un miembro sigue conservando el trabajo de ese miembro.",
+    ] },
+    de: { title: "Wer sein Konto löscht, löscht auch seine Arbeit", items: [
+      "Löscht ein Mitglied sein eigenes Konto, stoppen seine Agenten und seine Projekte und Aufgaben werden mitgelöscht. Entfernt ein Administrator ein Mitglied, bleibt dessen Arbeit weiterhin erhalten.",
+    ] },
+  },
+  {
     from: "0.312.2", to: "0.312.6", start: "2026-12-17", end: "2026-12-17",
     en: { title: "Demo server for app review", items: [
       "Store reviewers can try the phone app on a demo Noyau server: they scan its QR code, sign in with a demo account and find sample projects, agents, tasks and notes.",
