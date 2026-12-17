@@ -9,6 +9,13 @@ import { bundledServerConfig, iosInfoPlistProfile } from "../scripts/mobile-stor
 const read = (file) => fs.readFile(file, "utf8");
 const memory = (initial = {}) => { const map = new Map(Object.entries(initial)); return { get length() { return map.size; }, key: (index) => [...map.keys()][index] ?? null, getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key), keys: () => [...map.keys()].sort() }; };
 
+test("review notes fit App Store Connect's 4,000-character Notes field, QR steps included", async () => {
+  const notes = (await read("docs/store/review-notes.md")).match(/```text\n([\s\S]*?)```/)[1];
+  // Placeholders become an email, a password and a code: keep room for them.
+  assert.ok(notes.length <= 3900, `${notes.length} characters`);
+  assert.match(notes, /Scan the QR code/); assert.match(notes, /review\.getnoyau\.com/); assert.match(notes, /Try the demo/);
+});
+
 test("QR code: HTTPS address shown by Noyau or noyau:// link, nothing else", () => {
   assert.equal(serverFromScan("https://192.168.1.42:4443/"), "https://192.168.1.42:4443");
   assert.equal(serverFromScan("  https://noyau.example.com/?view=setup#phone "), "https://noyau.example.com");
