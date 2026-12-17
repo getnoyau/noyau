@@ -60,6 +60,19 @@ test("an agent that fails to stop does not keep the rest of the account", async 
   await assert.rejects(fs.access(path.join(ctx.profilesDir, "leaver")));
 });
 
+test("a failing archive or project store still erases everything else and counts the failures", async (t) => {
+  const ctx = await setup();
+  t.after(() => fs.rm(ctx.dir, { recursive: true, force: true }));
+  const warnings = [];
+  const archives = { ...ctx.archives, remove: async () => { throw new Error("disk full"); } };
+  const projects = { ...ctx.projects, remove: async () => { throw new Error("read-only"); } };
+  const result = await eraseProfileData("leaver", { ...ctx, archives, projects, log: { warn: (message) => warnings.push(message) } });
+  assert.deepEqual(result, { agents: 2, projects: 1, failures: 2 });
+  assert.equal(warnings.length, 2);
+  assert.deepEqual(ctx.stopped.sort(), ["noyau-a", "noyau-core"]);
+  await assert.rejects(fs.access(path.join(ctx.profilesDir, "leaver")));
+});
+
 test("a profile id that escapes the profiles folder never deletes anything outside it", async (t) => {
   const ctx = await setup();
   t.after(() => fs.rm(ctx.dir, { recursive: true, force: true }));

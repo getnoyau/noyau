@@ -2538,15 +2538,16 @@ async function stopAgentCompletely(id) {
 async function removeProfileEverywhere(id, { actorId, action, erase = false }) {
   const removed = profileService.getPublic(id);
   await profileService.remove(id);
+  // Access goes before the data: whatever the erase meets, the account is signed out and its invitations revoked.
+  await loginSessions.revokeProfile(id);
+  await forgetProfileAccess(id);
+  await invitations.revoke(id);
+  await profileActivity.forget(id);
   const erased = erase ? await eraseProfileData(id, {
     store, projects, archives: agentArchiveService, stopAgent: stopAgentCompletely, profilesDir: path.join(dataDir, "profiles"),
     forgetProject: (projectId, project) => (project.gitRemote ? gitRemote.remove(projectId) : null),
   }) : null;
   if (erase) profileRuntimes.delete(id);
-  await loginSessions.revokeProfile(id);
-  await forgetProfileAccess(id);
-  await invitations.revoke(id);
-  await profileActivity.forget(id);
   await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name, ...(erased ? { erased } : {}) } });
 }
 

@@ -5,22 +5,26 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.312.8", to: "0.312.8", start: "2026-12-17", end: "2026-12-17",
+    from: "0.312.8", to: "0.312.9", start: "2026-12-17", end: "2026-12-17",
     en: { title: "Tidier iPad and phone layouts", items: [
       "On an iPad in portrait, Notes shows the list and then the open note, instead of squeezing three columns, and Tasks no longer leaves an empty band above its toolbar.",
       "The top bar no longer pushes the notifications button past the edge, the Exit demo button is easier to tap, and in Signed-in devices each Close button stays beside its device on a phone.",
+      "Deleting your own account signs you out everywhere first, and a file that cannot be removed no longer stops the rest of your work from being deleted.",
     ] },
     fr: { title: "Affichage plus net sur iPad et téléphone", items: [
       "Sur un iPad en portrait, Notes affiche la liste puis la note ouverte au lieu de serrer trois colonnes, et Tâches ne laisse plus de bande vide au-dessus de sa barre d’outils.",
       "La barre du haut ne pousse plus le bouton des notifications hors de l’écran, le bouton Quitter la démo se touche plus facilement, et dans Appareils connectés chaque bouton Fermer reste à côté de son appareil sur téléphone.",
+      "Supprimer son propre compte déconnecte d’abord partout, et un fichier impossible à retirer n’empêche plus la suppression du reste de son travail.",
     ] },
     es: { title: "Diseño más limpio en iPad y teléfono", items: [
       "En un iPad en vertical, Notas muestra la lista y luego la nota abierta en lugar de apretar tres columnas, y Tareas ya no deja una franja vacía sobre su barra de herramientas.",
       "La barra superior ya no empuja el botón de notificaciones fuera de la pantalla, el botón Salir de la demo es más fácil de pulsar y, en Dispositivos conectados, cada botón Cerrar queda junto a su dispositivo en el teléfono.",
+      "Eliminar tu propia cuenta cierra primero la sesión en todas partes, y un archivo que no se puede quitar ya no impide borrar el resto de tu trabajo.",
     ] },
     de: { title: "Aufgeräumtere Ansicht auf iPad und Telefon", items: [
       "Auf einem iPad im Hochformat zeigt Notizen erst die Liste und dann die geöffnete Notiz, statt drei Spalten zu quetschen, und Aufgaben lässt über der Werkzeugleiste keinen leeren Streifen mehr.",
       "Die obere Leiste schiebt den Benachrichtigungsknopf nicht mehr über den Rand, der Knopf „Demo beenden“ ist leichter zu treffen, und unter Angemeldete Geräte bleibt jeder Schließen-Knopf auf dem Telefon neben seinem Gerät.",
+      "Wer sein eigenes Konto löscht, wird zuerst überall abgemeldet, und eine Datei, die sich nicht entfernen lässt, verhindert nicht mehr das Löschen der übrigen Arbeit.",
     ] },
   },
   {
