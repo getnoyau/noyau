@@ -331,15 +331,13 @@ body:has(.nyn-phone .nyn-rich:focus-within) .ny-dock { visibility: hidden; }
 .nyn-items .ny-swipe-tone-danger { background: color-mix(in srgb, var(--ny-state-error) 14%, var(--ny-surface-raised)); color: var(--ny-state-error); }
 .nyn-items .ny-swipe[data-armed] .ny-swipe-tone-danger { background: var(--ny-state-error); color: white; }
 
-/* Phone: 40 px touch targets; filters keep their compact pill, the hit area is enlarged. */
-@media (max-width: 759px) {
-  .nyn-search, .nyn .nyn-new { min-height: 40px; }
-  .nyn-search input { align-self: stretch; }
-  /* Import/export: lone floating icon next to the title -> outlined button, same height as "New note". */
-  .nyn-phone .nyn-list-title .nyn-icon { width: 40px; height: 40px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); color: var(--ny-text); }
-  .nyn-scopes button { position: relative; }
-  .nyn-scopes button::before { content: ""; position: absolute; inset: -5px 0; }
-}
+/* Phone layout (a phone, or Notes too narrow for three columns): 40 px touch targets; filters keep their compact pill, the hit area is enlarged. */
+.nyn-phone .nyn-search, .nyn-phone .nyn-new { min-height: 40px; }
+.nyn-phone .nyn-search input { align-self: stretch; }
+/* Import/export: lone floating icon next to the title -> outlined button, same height as "New note". */
+.nyn-phone .nyn-list-title .nyn-icon { width: 40px; height: 40px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); color: var(--ny-text); }
+.nyn-phone .nyn-scopes button { position: relative; }
+.nyn-phone .nyn-scopes button::before { content: ""; position: absolute; inset: -5px 0; }
 
 /* Obsidian extensions of the visual editor. */
 .nyn-callout { margin: 0 0 .8em; padding: 12px; border-left: 3px solid var(--ny-accent); border-radius: var(--ny-radius-sm); background: var(--ny-surface-raised); }

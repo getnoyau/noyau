@@ -202,6 +202,8 @@
 .ny-topbar .ny-topbar-actions { margin-left: auto; display: flex; align-items: center; gap: var(--ny-space-2); }
 .ny-topbar .ny-topbar-actions > * { flex-shrink: 0; white-space: nowrap; }
 @media (max-width: 1439px) { .ny-topbar .ny-topbar-title { flex: none; } .ny-topbar .ny-topbar-title p:not(.native-header-network) { display: none; } }
+/* The network line shrinks with an ellipsis rather than pushing the actions past the edge (iPad in portrait). */
+@media (max-width: 1439px) { .ny-topbar .ny-topbar-title:has(.native-header-network) { flex: 0 1 auto; } }
 .ny-topbar .ny-topbar-actions > button {
   min-height: 32px; height: 32px; padding: 0 var(--ny-space-3); border-radius: var(--ny-radius-md);
   display: inline-flex; align-items: center; gap: var(--ny-space-2); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans);

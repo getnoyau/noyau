@@ -27,7 +27,7 @@ async function open(page, section) {
   await expect(page.locator(`#reglages-${section}`)).toBeVisible();
 }
 
-for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
+for (const theme of ["noyau", "light"]) for (const width of [1280, 820, 390]) {
   test(`settings cards stay clean (${theme}, ${width}px)`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
     await boot(page, theme);
@@ -61,6 +61,10 @@ for (const theme of ["noyau", "light"]) for (const width of [1280, 390]) {
     await expect(drawer.locator(".nymy-list strong").nth(3)).toHaveText("Unknown");
     await expect(drawer.locator(".nymy-list strong").nth(4)).toHaveText("Noyau app · iOS");
     await expect(drawer).not.toContainText("Navigateur");
+    // Close sits beside its device on every width, never across the name (the phone rule for setting buttons once stretched it).
+    const rows = await drawer.locator(".nymy-list li:has(button)").evaluateAll((items) => items.map((item) => { const text = item.querySelector(":scope > span").getBoundingClientRect(); const button = item.querySelector(":scope > button").getBoundingClientRect(); return { textRight: text.right, buttonLeft: button.left, buttonHeight: button.height, textWidth: text.width }; }));
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) { expect(row.buttonLeft).toBeGreaterThanOrEqual(row.textRight - 1); expect(row.textWidth).toBeGreaterThan(120); if (width === 390) expect(row.buttonHeight).toBeGreaterThanOrEqual(40); }
     expect(await auditUi(page, { scope: ".nymy-row" })).toEqual([]);
   });
 }

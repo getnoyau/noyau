@@ -75,6 +75,9 @@
 .nymy-list strong em { margin-left: var(--ny-space-2); padding: 1px var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-accent-soft); color: var(--ny-accent); font-style: normal; font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
 .nymy-list small { color: var(--ny-text-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 759px) { .nymy-list li { padding: var(--ny-space-2) var(--ny-space-3); } }
+/* The phone rule for setting buttons (full width, second column) must not reach the device rows: Close stays beside its device. */
+.settings-page .settings-list .nymy-list li > span { flex: 1 1 auto; }
+.settings-page .settings-list .nymy-list li > button { flex: none; width: auto; min-width: 0; margin: 0; white-space: nowrap; grid-column: auto; }
 /* Plugin access (device tokens) */
 .nyplugdev { display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3) 0; border-bottom: 1px solid var(--ny-border-subtle); }
 .nyplugdev:first-child { padding-top: 0; }

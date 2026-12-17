@@ -63,6 +63,22 @@ function MoreMenu({ items }) {
   </div>;
 }
 
+// Three columns (200 + 240 px + editor) need room: Notes narrower than this (an iPad in portrait beside the sidebar) shows the list, then the note, like a phone.
+const NARROW_NOTES_PX = 720;
+function useNarrow(root) {
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    const node = root.current;
+    if (!node || typeof ResizeObserver !== "function") return undefined;
+    const update = () => setNarrow(node.getBoundingClientRect().width < NARROW_NOTES_PX);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [root]);
+  return narrow;
+}
+
 function usePhone() {
   const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia(PHONE).matches);
   useEffect(() => {
@@ -168,9 +184,11 @@ function Preview({ body, onLink, labels }) {
 
 // embedded: inside a Multichat slot, the list then the note (like the phone), sized by the slot; the opened note is reported to onSelectNote.
 export function NotesView({ api, cache = null, sessions = [], projects = [], onOpenSession, profileId: activeProfile, embedded = false, initialNoteId = null, onSelectNote }) {
-  const phone = usePhone();
-  const single = phone || embedded;
   const root = useRef(null);
+  const phoneScreen = usePhone();
+  const narrow = useNarrow(root);
+  const phone = phoneScreen || narrow;
+  const single = phone || embedded;
   const search = useRef(null);
   const editor = useRef(null);
   const titleInput = useRef(null);

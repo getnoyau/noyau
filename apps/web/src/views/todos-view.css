@@ -931,11 +931,12 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todo-subfolder-edit-btn:focus-visible,
 .todo-subfolder-del-btn:focus-visible { outline-offset: -2px; }
 .todo-subfolder-edit-btn, .todo-subfolder-del-btn { min-width: 28px; min-height: var(--todo-control-h); color: var(--c-8d9690); }
+/* Same width as the column .hero-row (styles.css): stacked, a 220 px basis would be a height and leave a gap above the toolbar. */
 @media (max-width: 900px) {
   .todo-command-bar { justify-content: flex-start; }
+  .todos-hero > div:first-child { flex: none; }
 }
 @media (max-width: 800px) {
-  .todos-hero > div:first-child { flex: none; }
   .todo-command-bar { width: 100%; }
   .todo-view-switcher { flex: 1 1 100%; }
   .todo-sort-switcher { flex: 1 1 150px; }
