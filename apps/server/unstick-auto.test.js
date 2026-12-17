@@ -22,7 +22,12 @@ test("unstick-auto: resend of text never typed, then refusal of an immediate sec
     try { const message = JSON.parse(text); if (message.type === "unstick-result") results.push(message); else if (typeof message.data === "string") screen += message.data; } catch { screen += text; }
   });
   await new Promise((resolve, reject) => { socket.once("open", resolve); socket.once("error", reject); });
-  await until(() => screen.length > 0);
+  // Wait for a shell prompt that runs commands: before it, zsh's first-run menu eats keys and typed text can land twice on the pane.
+  for (let attempt = 0; attempt < 20 && !screen.includes("ready-2"); attempt += 1) {
+    socket.send(JSON.stringify({ type: "input", data: "echo ready-$((1+1))\r" }));
+    await until(() => screen.includes("ready-2"), 1500);
+  }
+  assert.ok(screen.includes("ready-2"), `shell never ready: ${JSON.stringify(screen.slice(-300))}`);
   const waitResult = async (count) => { await until(() => results.length >= count); return results[count - 1]; };
   socket.send(JSON.stringify({ type: "unstick-auto", data: "echo reprise-$((40+2))", submitId: "pending-a" }));
   assert.deepEqual(await waitResult(1), { type: "unstick-result", submitId: "pending-a", outcome: "resend" }, `écran : ${JSON.stringify(screen.slice(-400))}`);

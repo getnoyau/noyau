@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.313.2", to: "0.313.2", start: "2026-12-18", end: "2026-12-18",
+    from: "0.313.2", to: "0.313.3", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Quieter agent tools", items: [
       "Noyau's command-line tools for agents no longer print a security warning on every call, and --json gives a compact one-line answer that costs agents fewer tokens.",
       "The instructions Noyau gives each agent at launch are about half as long: browsing rules moved into the browser tool's help, where agents read them when they need them.",
