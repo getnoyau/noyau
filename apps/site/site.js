@@ -204,6 +204,8 @@
       fetch(image.dataset.loop).then(function (response) { return response.arrayBuffer(); }).then(function (file) {
         if (over) return;
         decoder = new ImageDecoder({ data: file, type: "image/avif" });
+        // Closing the decoder rejects this promise too, which nothing else here waits for.
+        decoder.tracks.ready.catch(function () {});
         return decoder.completed.then(function () { return step(0, performance.now()); });
       }).catch(giveUp);
       return function () { over = true; clearTimeout(timer); canvas.remove(); if (undo) undo(); if (decoder) decoder.close(); };

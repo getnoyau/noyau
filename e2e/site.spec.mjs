@@ -370,7 +370,7 @@ test("homepage: six blocks, few words, comparison and questions on their own pag
   }
   await page.goto(`${site}/`);
   await page.locator('#trust a[href="/compare/"]').click();
-  expect(await page.locator("#table tbody tr").count()).toBeGreaterThan(5);
+  await expect.poll(() => page.locator("#table tbody tr").count()).toBeGreaterThan(5);
   await page.goto(`${site}/`);
   await page.locator('#trust a[href="/faq/"]').click();
   await page.locator(".faq summary").first().click();
