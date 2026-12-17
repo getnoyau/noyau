@@ -427,6 +427,21 @@ test("scenes: tabs, keyboard, pause, seek, double speed and auto-advance on desk
   await expect(box).toHaveAttribute("data-on", "notes", { timeout: 15000 });
 });
 
+test("scenes: off screen nothing is drawn, and they still play without their worker", async ({ page }) => {
+  await page.addInitScript(() => { window.frames2d = 0; const { clearRect } = CanvasRenderingContext2D.prototype; CanvasRenderingContext2D.prototype.clearRect = function (...args) { window.frames2d++; return clearRect.apply(this, args); }; });
+  await page.route(/film-images\.\w+\.js/, (route) => route.abort());
+  await page.goto(`${site}/fr/`);
+  await page.locator(".sc-stage").scrollIntoViewIfNeeded();
+  await expect.poll(() => page.locator(".sc-seek").inputValue().then(Number)).toBeGreaterThan(0.5);
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  await expect(page.locator(".showcase")).not.toHaveClass(/\blive\b/);
+  // The next scene's captures may still arrive, each redrawing once: wait for them, then nothing moves.
+  await page.waitForTimeout(1500);
+  const before = await page.evaluate(() => window.frames2d);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.frames2d)).toBe(before);
+});
+
 for (const [width, height] of [[1280, 860], [390, 844]]) {
   test(`scenes: every one draws and fits at ${width}px`, async ({ page }) => {
     const errors = [];

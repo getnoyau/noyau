@@ -75,6 +75,7 @@ const baseCss = ["site.css", "scenes.css"].map((name) => fs.readFileSync(path.jo
 const css = CSS_MARK;
 const js = file("apps/site/site.js");
 const filmJs = file("apps/site/film.js");
+const filmWorker = file("apps/site/film-images.js");
 const media = {};
 const size = {};
 for (const name of fs.readdirSync(path.join(root, "apps/site/media")).sort()) {
@@ -396,7 +397,7 @@ ${actions}
 ${platforms(c, x.platforms)}
 </div></section>
 <section id="scenes" class="home-scenes"><div class="wrap">
-${scenePlayer(t, c.lang, media)}
+${scenePlayer(t, c.lang, media, filmWorker)}
 </div></section>
 <section id="points" class="home-points"><div class="wrap points">
 ${points}

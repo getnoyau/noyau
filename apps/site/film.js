@@ -25,7 +25,7 @@
     if (focus) tabs[next].focus({ preventScroll: true });
     if (still) return;
     caption(data.scenes[next]);
-    load(next); load((next + 1) % tabs.length);
+    load([data.scenes[next], data.scenes[(next + 1) % tabs.length]]);
     seek.max = data.scenes[next].d;
     draw();
   }
@@ -38,18 +38,47 @@
   });
   if (still || !ctx) { still = true; return; }
 
-  // ---- Images: those of the scene shown and of the next one.
-  var images = {}, icons = {}, logo = null;
-  function picture(url) { var image = new Image(); image.decoding = "async"; image.src = url; image.decode().then(function () { image.ready = true; draw(); }, function () { image.ready = image.naturalWidth > 0; }); return image; }
-  function load(i) {
-    var scene = data.scenes[i];
-    scene.wins.forEach(function (win) { (win.shots || []).forEach(function (shot) { if (!images[shot[0]]) images[shot[0]] = picture(data.shots[shot[0]]); }); });
-    if (scene.merge && !logo) logo = picture(data.logo);
+  // ---- Images: those of the scene shown and of the next one, decoded once by a worker (film-images.js).
+  // Drawing an <img> would decode it inside the frame, again each time the browser drops its pixels.
+  var images = {}, icons = {}, LOGO = "logo", waiting = {}, worker = null;
+  function decode(url) {
+    var image = new Image(); image.src = url;
+    return image.decode().then(function () { return image; });
   }
-  function ready(scene) {
-    if (scene.merge && !(logo && logo.ready)) return false;
-    return scene.wins.every(function (win) { return (win.shots || []).every(function (shot) { return images[shot[0]] && images[shot[0]].ready; }); });
+  function settle(url, bitmap) {
+    var resolve = waiting[url]; delete waiting[url];
+    if (resolve) resolve(bitmap || decode(url)); else if (bitmap) bitmap.close();
   }
+  try {
+    if (window.OffscreenCanvas && OffscreenCanvas.prototype.transferToImageBitmap) {
+      worker = new Worker(data.worker);
+      worker.onmessage = function (event) { settle(event.data.url, event.data.bitmap); };
+      worker.onerror = function () { worker = null; Object.keys(waiting).forEach(function (url) { settle(url); }); };
+    }
+  } catch (error) { worker = null; }
+  function picture(url) {
+    var entry = { bitmap: null, dropped: false };
+    (worker ? new Promise(function (resolve) { var before = waiting[url]; waiting[url] = resolve; if (!before) worker.postMessage(url); }) : decode(url)).then(function (bitmap) {
+      if (entry.dropped) { if (bitmap.close) bitmap.close(); return; }
+      entry.bitmap = bitmap; draw();
+    }, function () {});
+    return entry;
+  }
+  function needs(scene) {
+    var names = scene.merge ? [LOGO] : [];
+    scene.wins.forEach(function (win) { (win.shots || []).forEach(function (shot) { names.push(shot[0]); }); });
+    return names;
+  }
+  function load(scenes) {
+    var kept = [].concat.apply([], scenes.map(needs));
+    Object.keys(images).forEach(function (name) {
+      if (kept.indexOf(name) >= 0) return;
+      var entry = images[name]; entry.dropped = true; delete images[name];
+      if (entry.bitmap && entry.bitmap.close) entry.bitmap.close();
+    });
+    kept.forEach(function (name) { if (!images[name]) images[name] = picture(name === LOGO ? data.logo : data.shots[name]); });
+  }
+  function ready(scene) { return needs(scene).every(function (name) { return images[name] && images[name].bitmap; }); }
 
   // ---- Motion helpers
   function clamp(value, low, high) { return Math.min(high, Math.max(low, value)); }
@@ -94,7 +123,7 @@
   function boxOf(win) { return win.box || [0, 0, 1200, 750]; }
   // Part of a capture (world box `from`) drawn at `to`.
   function crop(name, win, from, to) {
-    var image = images[name], area = boxOf(win), k = image.naturalWidth / area[2];
+    var image = images[name].bitmap, area = boxOf(win), k = image.width / area[2];
     ctx.drawImage(image, (from[0] - area[0]) * k, (from[1] - area[1]) * k, from[2] * k, from[3] * k, to[0], to[1], to[2], to[3]);
   }
   function lights(x, y, size) { ["#ff5f57", "#febc2e", "#28c840"].forEach(function (color, i) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x + i * size * 1.8, y, size / 2, 0, 7); ctx.fill(); }); }
@@ -313,7 +342,7 @@
       // It turns faster as it feeds, then gathers itself before opening.
       var spin = Math.max(0, t - 3.35), turn = spin * 18 + spin * spin * 3.6, frames = 60, cell = Math.floor(turn) % frames;
       var pulse = 1; scene.merge.forEach(function (item, i) { var q = part(t, TERM.suck + i * TERM.gap + 0.75, 0.5); pulse += Math.sin(Math.PI * q) * 0.09; });
-      var gather = ease(part(t, TERM.burst - 0.45, 0.45)), size = unit * 1.06 * appear * pulse * (1 + eaten * 0.02) * (1 - gather * 0.42) * (1 + burst * 3), cw = logo.naturalWidth / 8, ch = logo.naturalHeight / 8, tallness = (size * ch) / cw;
+      var gather = ease(part(t, TERM.burst - 0.45, 0.45)), size = unit * 1.06 * appear * pulse * (1 + eaten * 0.02) * (1 - gather * 0.42) * (1 + burst * 3), logo = images[LOGO].bitmap, cw = logo.width / 8, ch = logo.height / 8, tallness = (size * ch) / cw;
       ctx.globalAlpha = 1 - burst / 0.45; ctx.drawImage(logo, (cell % 8) * cw, Math.floor(cell / 8) * ch, cw, ch, cx - size / 2, cy - tallness / 2, size, tallness); ctx.globalAlpha = 1;
     }
     if (burst && burst < 1) {

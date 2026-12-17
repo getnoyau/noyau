@@ -109,7 +109,7 @@ export const SCENE_KEYS = Object.keys(SCRIPTS);
 export const STILLS = { merge: "home", tasks: "tasks-4", flows: "flows-3", away: "night-3", quota: "quota-1", handoff: "talk-3", notes: "notes-2", plugins: "plugins-3", team: "people-4", phone: "phone-desk-2" };
 
 // Data of the player for a language: scripts with their captions, and the address of every capture they use.
-export function filmData(t, lang, media) {
+export function filmData(t, lang, media, worker) {
   const shown = media["film-home-" + lang + ".avif"] ? lang : "en";
   const shots = {};
   const scenes = SCENE_KEYS.map((key) => {
@@ -117,6 +117,6 @@ export function filmData(t, lang, media) {
     for (const win of script.wins) for (const [name] of win.shots || []) shots[name] = media[`film-${name}-${shown}.avif`];
     return { key, whole: APP, ...script, say: script.say.map((time, i) => [time, t.says[key][i]]) };
   });
-  return { scenes, shots, logo: media["film-logo.avif"] };
+  return { scenes, shots, worker, logo: media["film-logo.avif"] };
 }
 export const stillOf = (key, lang, media) => media[`film-${STILLS[key]}-${lang}.avif`] || media[`film-${STILLS[key]}-en.avif`];
