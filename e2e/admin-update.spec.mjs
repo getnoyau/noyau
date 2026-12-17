@@ -151,7 +151,7 @@ for (const [width, theme, lang] of [[1280, "noyau", "fr"], [1280, "light", "en"]
     await expect(section.locator(".nyupd-notes")).toBeVisible();
     expect(await auditUi(page, { scope: "#reglages-mise-a-jour" })).toEqual([]);
     if (SHOTS) await page.screenshot({ path: shotPath(`section-${width}-${theme}-${lang}.png`, SHOTS), fullPage: width < 500 });
-    await section.locator(".nyupd-actions .nyadm-primary").click();
+    await section.locator(".nyupd-actions .nyp-primary").click();
     await expect(section.locator(".nyupd-confirm")).toBeVisible();
     expect(await auditUi(page, { scope: "#reglages-mise-a-jour" })).toEqual([]);
     if (SHOTS) await section.screenshot({ path: shotPath(`confirmation-${width}-${theme}-${lang}.png`, SHOTS) });

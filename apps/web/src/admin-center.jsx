@@ -14,15 +14,16 @@ import OllamaPanel from "./admin-ollama.jsx";
 import { AvatarFace } from "./user-avatar.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { auditPhrase, deviceLabel, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
+import { Button } from "./ui/button.jsx";
+import { Card } from "./ui/card.jsx";
+import { Switch } from "./ui/switch.jsx";
 import { SubscriptionSharesGiven, SubscriptionSharesReceived, useSubscriptionShares } from "./subscription-shares.jsx";
 
 // Admin control center: accounts, invites, shares and log. The admin governs access, it does not read content.
 const ago = (value) => (value ? compactRelativeTime(value, Date.now(), LOCALE, { now: tr("common.justNow"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") }) : "");
 const roleOptions = () => [{ value: "user", label: tr("common.user") }, { value: "admin", label: tr("common.administrator") }];
 
-export function Switch({ checked, onChange, label, disabled }) {
-  return <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} className={`ny-switch${checked ? " on" : ""}`} onClick={() => onChange(!checked)}><span aria-hidden="true" /></button>;
-}
+export { Switch };
 
 // SEC-05: how members' agents reach the engines. Shared subscription is the default, like auto-switch, under a permanent warning.
 export const SUBSCRIPTION_SHARE_WARNING = "Sharing your Claude, Codex or Antigravity subscription with other people may breach the terms of use of Anthropic and other providers, which reserve a subscription for its holder. Your credential files also remain readable from a member's sandbox: their agents and the programs they run can copy them. Turning it on is your sole responsibility; you can turn it off at any time.";
@@ -49,7 +50,7 @@ function ApiKeyEditor({ status, busy, onSave, onClear }) {
     {status?.configured && <span className="nyadm-chip accent" title={tr("admin.onlyLast4CharactersShown")}>{tr("admin.key", status.hint)}</span>}
     <form className="nyadm-inline" onSubmit={submit}>
       <input type="password" value={value} onChange={(event) => setValue(event.target.value)} placeholder={status?.configured ? tr("admin.replaceKey") : "sk-ant-…"} aria-label={tr("admin.consoleApiKey")} autoComplete="off" spellCheck={false} />
-      {value.trim() && <button className="nyadm-ghost" disabled={busy}>{tr("common.save")}</button>}
+      {value.trim() && <Button type="submit" disabled={busy}>{tr("common.save")}</Button>}
     </form>
     {status?.configured && <ConfirmButton label={tr("common.remove")} confirmLabel={tr("admin.removeKey2")} disabled={busy} onConfirm={onClear} />}
   </span>;
@@ -58,7 +59,7 @@ function ApiKeyEditor({ status, busy, onSave, onClear }) {
 function CopyField({ value, label }) {
   const [done, setDone] = useState(false);
   const copy = async () => { try { await navigator.clipboard.writeText(value); setDone(true); setTimeout(() => setDone(false), 1600); } catch { setDone(false); } };
-  return <div className="nyadm-copy"><code>{value}</code><button type="button" className="nyadm-ghost" onClick={copy} aria-label={label}>{done ? tr("common.copied") : tr("common.copy")}</button></div>;
+  return <div className="nyadm-copy"><code>{value}</code><Button onClick={copy} aria-label={label}>{done ? tr("common.copied") : tr("common.copy")}</Button></div>;
 }
 
 const ENGINE_OPTIONS = [["claude", "Claude"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
@@ -68,7 +69,7 @@ function LinkReveal({ user, invitation, onClose }) {
   return <div className="nyadm-reveal" role="status">
     <p><b>{reset ? tr("admin.resetLink", user.name) : tr("admin.invitationLink2", user.name)}</b> {reset ? tr("admin.sendThroughTrustedChannelWorks") : tr("admin.sendOverTrustedChannelWorks")}</p>
     <CopyField value={inviteLink(window.location.origin, invitation.code)} label={reset ? tr("admin.copyResetLink") : tr("admin.copyInvitationLink")} />
-    <div className="nyadm-actions"><button type="button" className="nyadm-ghost" onClick={onClose}>{tr("admin.iveCopiedLink")}</button></div>
+    <div className="nyadm-actions"><Button onClick={onClose}>{tr("admin.iveCopiedLink")}</Button></div>
   </div>;
 }
 
@@ -101,14 +102,14 @@ function NewUserForm({ api, onCreated, onCancel }) {
     </fieldset>
     {method === "password" && <label className="nyadm-field">{tr("common.password")}<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" required /></label>}
     {error && <p className="nyadm-error" role="alert">{error}</p>}
-    <div className="nyadm-actions"><button type="button" className="nyadm-ghost" onClick={onCancel}>{tr("common.cancel")}</button><button className="nyadm-primary" disabled={busy || !name.trim()}>{method === "invite" ? tr("admin.createInvite") : tr("admin.createAccount")}</button></div>
+    <div className="nyadm-actions"><Button onClick={onCancel}>{tr("common.cancel")}</Button><Button type="submit" variant="primary" disabled={busy || !name.trim()}>{method === "invite" ? tr("admin.createInvite") : tr("admin.createAccount")}</Button></div>
   </form>;
 }
 
 // Two-step button: the first click arms, the second confirms; leaving the button disarms it.
-function ConfirmButton({ label, confirmLabel, onConfirm, disabled, className = "nyadm-danger" }) {
+function ConfirmButton({ label, confirmLabel, onConfirm, disabled, variant = "danger" }) {
   const [armed, setArmed] = useState(false);
-  return <button type="button" className={`${className}${armed ? " confirm" : ""}`} disabled={disabled} onBlur={() => setArmed(false)} onClick={() => { if (!armed) { setArmed(true); return; } setArmed(false); onConfirm(); }}>{armed ? confirmLabel : label}</button>;
+  return <Button variant={armed ? "danger" : variant} className={armed ? "confirm" : ""} disabled={disabled} onBlur={() => setArmed(false)} onClick={() => { if (!armed) { setArmed(true); return; } setArmed(false); onConfirm(); }}>{armed ? confirmLabel : label}</Button>;
 }
 
 function EmailEditor({ user, onSave, busy }) {
@@ -117,7 +118,7 @@ function EmailEditor({ user, onSave, busy }) {
   const dirty = value.trim() !== (user.email || "");
   return <form className="nyadm-inline" onSubmit={(event) => { event.preventDefault(); if (dirty) onSave(value.trim() || null); }}>
     <input type="email" value={value} onChange={(event) => setValue(event.target.value)} placeholder={tr("admin.noAddress")} aria-label={tr("admin.sEmail", user.name)} autoComplete="off" />
-    {dirty && <button className="nyadm-ghost" disabled={busy}>{tr("common.save")}</button>}
+    {dirty && <Button type="submit" disabled={busy}>{tr("common.save")}</Button>}
   </form>;
 }
 
@@ -139,7 +140,7 @@ function LimitsEditor({ user, onSave, busy }) {
       {ENGINE_OPTIONS.map(([id, label]) => <button key={id} type="button" className={`nyadm-toggle${allowed(id) ? " on" : ""}`} aria-pressed={allowed(id)} onClick={() => toggle(id)}>{label}</button>)}
     </div>
     <label className="nyadm-cap">{tr("admin.concurrentAgents")}<input type="number" min="0" max="999" inputMode="numeric" value={maxAgents} placeholder={tr("admin.noLimit")} onChange={(event) => setMaxAgents(event.target.value)} /></label>
-    {dirty && <button type="button" className="nyadm-ghost" disabled={busy} onClick={() => onSave({ engines, maxAgents: cap })}>{tr("common.save")}</button>}
+    {dirty && <Button disabled={busy} onClick={() => onSave({ engines, maxAgents: cap })}>{tr("common.save")}</Button>}
   </div>;
 }
 
@@ -225,7 +226,7 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false, access =
       {user.pending && <article className="nyadm-approve"><div><strong>{tr("admin.signUpReview")}</strong><small>{tr("admin.requestedAccountUntilApproveSign", user.name, user.email ? ` (${user.email})` : "")}</small></div>
         <span className="nyadm-row-actions">
           <ConfirmButton label={tr("common.decline")} confirmLabel={tr("admin.declineDelete")} disabled={busy} onConfirm={remove} />
-          <button type="button" className="nyadm-primary" disabled={busy} onClick={approve}>{tr("common.approve")}</button>
+          <Button variant="primary" disabled={busy} onClick={approve}>{tr("common.approve")}</Button>
         </span>
       </article>}
       <article><div><strong>{tr("common.email")}</strong><small>{tr("admin.usedSignAdditionAccountName", user.id)}</small></div>
@@ -239,21 +240,21 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false, access =
       </article>
       {!user.primary && !self && !user.pending && !user.hasPassword && <article><div><strong>{tr("common.invitation")}</strong><small>{user.invitation ? tr("admin.linkPendingExpires", new Date(user.invitation.expiresAt).toLocaleDateString(LOCALE, { day: "numeric", month: "long" })) : tr("admin.sendLinkSoTheyCan")}</small></div>
         <span className="nyadm-row-actions">
-          {user.invitation && <button type="button" className="nyadm-ghost" disabled={busy} onClick={cancelInvite}>{tr("admin.cancelLink")}</button>}
-          <button type="button" className="nyadm-ghost" disabled={busy || user.disabled} onClick={invite}>{user.invitation ? tr("admin.newLink") : tr("admin.createLink")}</button>
+          {user.invitation && <Button disabled={busy} onClick={cancelInvite}>{tr("admin.cancelLink")}</Button>}
+          <Button disabled={busy || user.disabled} onClick={invite}>{user.invitation ? tr("admin.newLink") : tr("admin.createLink")}</Button>
         </span>
       </article>}
       {!self && !user.pending && user.hasPassword && <article><div><strong>{tr("admin.forgottenPassword")}</strong><small>{user.invitation?.kind === "reset" ? tr("admin.resetLinkPendingValidUntil", new Date(user.invitation.expiresAt).toLocaleString(LOCALE, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })) : tr("admin.createsSingleUseLinkValid")}</small></div>
         <span className="nyadm-row-actions">
-          {user.invitation?.kind === "reset" && <button type="button" className="nyadm-ghost" disabled={busy} onClick={cancelInvite}>{tr("admin.cancelLink")}</button>}
-          <button type="button" className="nyadm-ghost" disabled={busy || user.disabled} onClick={resetLink}>{user.invitation?.kind === "reset" ? tr("admin.newLink") : tr("admin.createResetLink")}</button>
+          {user.invitation?.kind === "reset" && <Button disabled={busy} onClick={cancelInvite}>{tr("admin.cancelLink")}</Button>}
+          <Button disabled={busy || user.disabled} onClick={resetLink}>{user.invitation?.kind === "reset" ? tr("admin.newLink") : tr("admin.createResetLink")}</Button>
         </span>
       </article>}
       {!self && user.avatarUrl && <article><div><strong>{tr("common.profilePhoto")}</strong><small>{tr("admin.removeInappropriatePhotoInitialTakes")}</small></div>
-        <ConfirmButton className="nyadm-ghost" label={tr("admin.removePhoto")} confirmLabel={tr("admin.confirmRemoval")} disabled={busy} onConfirm={removePhoto} />
+        <ConfirmButton variant="secondary" label={tr("admin.removePhoto")} confirmLabel={tr("admin.confirmRemoval")} disabled={busy} onConfirm={removePhoto} />
       </article>}
       <article><div><strong>{tr("common.signedDevices")}</strong><small>{devices === 0 ? tr("admin.noOpenSession") : devices === 1 ? tr("admin.1OpenSession") : tr("admin.openSessions", devices)} {self ? tr("admin.currentSessionStaysOpen") : tr("admin.alsoClosesTerminalsTokensAlready")}</small></div>
-        <ConfirmButton className="nyadm-ghost" label={self ? tr("admin.signOutMyOtherDevices") : tr("admin.signOutEverywhere")} confirmLabel={tr("common.confirmSignOut")} disabled={busy || (devices === 0 && !self)} onConfirm={signOut} />
+        <ConfirmButton variant="secondary" label={self ? tr("admin.signOutMyOtherDevices") : tr("admin.signOutEverywhere")} confirmLabel={tr("common.confirmSignOut")} disabled={busy || (devices === 0 && !self)} onConfirm={signOut} />
       </article>
       <article className="nyadm-grants-row"><div><strong>{tr("common.accessRights")}</strong><small>{user.role === "admin" ? tr("admin.administratorHasEveryRight") : tr("admin.newAccountHasNoneThese")}</small></div>
         {user.role !== "admin" && <GrantsEditor user={user} busy={busy} sandbox={sandbox} onSave={(change) => patch({ grants: change })} />}
@@ -297,8 +298,7 @@ export function AccessPanel({ settings, api, onChanged }) {
     try { await api("/api/admin/settings", { method: "PUT", body: JSON.stringify(changes) }); await onChanged(); return true; } catch (failure) { setError(failure.message); return false; } finally { setBusy(false); }
   };
   const mode = settings.memberAccess || "subscription";
-  return <section className="panel nyadm-card nyadm-access">
-    <header className="nyadm-head"><div><strong>{tr("admin.signSignUps")}</strong><p>{tr("admin.whatSomeoneSeesWhenThey")}</p></div></header>
+  return <Card className="nyadm-card nyadm-access" title={tr("admin.signSignUps")} description={tr("admin.whatSomeoneSeesWhenThey")}>
     <div className="nyadm-settings">
       <article><div><strong>{tr("admin.signUps")}</strong><small>{settings.signup === "open" ? tr("admin.anyoneWhoReachesAddressCan") : settings.signup === "approval" ? tr("admin.requestsShowUpHereNobody") : tr("admin.onlyPeopleInviteCanHave")}</small></div>
         <MenuSelect className="setting-select" value={settings.signup} onChange={(signup) => save({ signup })} label={tr("admin.signUps")} options={signupOptions()} />
@@ -315,7 +315,7 @@ export function AccessPanel({ settings, api, onChanged }) {
       </article>
     </div>
     {error && <p className="nyadm-error" role="alert">{error}</p>}
-  </section>;
+  </Card>;
 }
 
 export function SessionsPanel({ sessions, api, onChanged }) {
@@ -324,8 +324,7 @@ export function SessionsPanel({ sessions, api, onChanged }) {
     setError("");
     try { await api(`/api/admin/sessions/${encodeURIComponent(session.id)}`, { method: "DELETE" }); await onChanged(); } catch (failure) { setError(failure.message); }
   };
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head"><div><strong>{tr("admin.activeSessions")}</strong><p>{tr("admin.everyOpenSignPerDevice")}</p></div></header>
+  return <Card className="nyadm-card" title={tr("admin.activeSessions")} description={tr("admin.everyOpenSignPerDevice")}>
     {error && <p className="nyadm-error" role="alert">{error}</p>}
     {sessions.length === 0 ? <p className="nyadm-empty">{tr("admin.noOpenSession")}</p> : <ol className="nyadm-sessions">
       {sessions.map((session) => <li key={session.id}>
@@ -333,10 +332,10 @@ export function SessionsPanel({ sessions, api, onChanged }) {
           <strong>{session.name}<span className="nyadm-device">{deviceLabel(session.device, tr)}</span></strong>
           <small>{[session.address, tr("common.active2", ago(session.lastSeenAt)), session.remember ? tr("common.remembered30Days") : tr("common.12Hours")].filter(Boolean).join(" · ")}</small>
         </span>
-        {session.current ? <span className="nyadm-chip accent">{tr("admin.session")}</span> : <ConfirmButton className="nyadm-ghost" label={tr("common.close")} confirmLabel={tr("common.close2")} onConfirm={() => revoke(session)} />}
+        {session.current ? <span className="nyadm-chip accent">{tr("admin.session")}</span> : <ConfirmButton variant="secondary" label={tr("common.close")} confirmLabel={tr("common.close2")} onConfirm={() => revoke(session)} />}
       </li>)}
     </ol>}
-  </section>;
+  </Card>;
 }
 
 export function SharesPanel({ shares, shareableAgents = [], settings = null, users, api, onChanged }) {
@@ -386,13 +385,8 @@ export function SharesPanel({ shares, shareableAgents = [], settings = null, use
   const visibleShares = shares.filter(matchesFilter);
   const showSubscriptions = Boolean(subscriptions.data?.people?.length && (filter === "all" || filter === "subscriptions"));
 
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head">
-      <div><strong>{tr("common.shares")}</strong><p>{tr("admin.whoSeesWhatWhoseRemoving")}</p></div>
-      {shareableAgents.length > 0 && members.length > 0 && (
-        <button type="button" className="nyadm-primary" onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : tr("admin.shareAnAgent")}</button>
-      )}
-    </header>
+  return <Card className="nyadm-card" title={tr("common.shares")} description={tr("admin.whoSeesWhatWhoseRemoving")}
+    actions={shareableAgents.length > 0 && members.length > 0 && <Button variant="primary" onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : tr("admin.shareAnAgent")}</Button>}>
     <div className="nyadm-share-filters" role="tablist" aria-label={tr("common.shares")}>
       {[
         ["all", tr("common.all")],
@@ -417,7 +411,7 @@ export function SharesPanel({ shares, shareableAgents = [], settings = null, use
         <option value="read">{tr("common.read")}</option>
         <option value="write">{tr("admin.write")}</option>
       </select>
-      <button type="submit" className="nyadm-primary" disabled={busyKey === "add-agent" || !agentId || !targetUserId}>{tr("common.share")}</button>
+      <Button type="submit" variant="primary" disabled={busyKey === "add-agent" || !agentId || !targetUserId}>{tr("common.share")}</Button>
     </form>}
     {error && <p className="nyadm-error" role="alert">{error}</p>}
     {filter !== "subscriptions" && (visibleShares.length === 0 ? <p className="nyadm-empty">{tr("admin.nothingSharedEveryoneSeesOnly")}</p> : <div className="nyadm-list nyadm-shares-scroll">
@@ -452,23 +446,22 @@ export function SharesPanel({ shares, shareableAgents = [], settings = null, use
       <span className="nyss-section">{tr("subshare.sharedWithMe")}</span>
       <SubscriptionSharesReceived data={subscriptions.data}/>
     </div>}
-  </section>;
+  </Card>;
 }
 
 export function AuditPanel({ entries, users }) {
   const nameOf = (id) => users.find((user) => user.id === id)?.name || id || "—";
   const [all, setAll] = useState(false);
   const shown = all ? entries : entries.slice(0, 12);
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head"><div><strong>{tr("admin.adminLog")}</strong><p>{tr("admin.everyActionAccountsSharesTimestamped")}</p></div></header>
+  return <Card className="nyadm-card" title={tr("admin.adminLog")} description={tr("admin.everyActionAccountsSharesTimestamped")}>
     {entries.length === 0 ? <p className="nyadm-empty">{tr("admin.noActionsYet")}</p> : <ol className="nyadm-audit">
       {shown.map((entry, index) => <li key={`${entry.at}-${index}`}>
         <span>{auditPhrase(entry, nameOf, tr)}</span>
         <time dateTime={entry.at} title={new Date(entry.at).toLocaleString(LOCALE)}>{ago(entry.at)}</time>
       </li>)}
     </ol>}
-    {entries.length > 12 && <button type="button" className="nyadm-ghost nyadm-more" onClick={() => setAll(!all)}>{all ? tr("common.collapse") : tr("common.showAll", entries.length)}</button>}
-  </section>;
+    {entries.length > 12 && <Button variant="ghost" className="nyadm-more" onClick={() => setAll(!all)}>{all ? tr("common.collapse") : tr("common.showAll", entries.length)}</Button>}
+  </Card>;
 }
 
 // Data shared by the Administration page and the old center (tests): accounts, shares, log, sessions, access settings.
@@ -492,7 +485,7 @@ export function useAdminData(api, onProfilesChanged) {
 }
 
 export function AdminLoading({ error }) {
-  return <section className="panel nyadm-card">{error ? <p className="nyadm-error" role="alert">{error}</p> : <AdminSkeleton kind="list" count={4} />}</section>;
+  return <Card className="nyadm-card">{error ? <p className="nyadm-error" role="alert">{error}</p> : <AdminSkeleton kind="list" count={4} />}</Card>;
 }
 
 export function UsersPanel({ data, error, api, profileId, onChanged }) {
@@ -503,11 +496,9 @@ export function UsersPanel({ data, error, api, profileId, onChanged }) {
   const waiting = data.users.filter((user) => user.pending).length;
   const disk = data.users.reduce((sum, user) => sum + (user.usage?.disk?.total || 0), 0);
   const users = [...data.users].sort((a, b) => Number(Boolean(b.pending)) - Number(Boolean(a.pending)));
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head">
-      <div><strong>{tr("admin.users")}</strong><p>{tr("admin.activeAdminsDisk", active, data.users.length, admins, formatBytes(disk, LOCALE, tr))}{waiting > 0 && <span className="nyadm-waiting">{waiting === 1 ? tr("admin.1SignUpReview") : tr("admin.signUpsReview", waiting)}</span>}</p></div>
-      {!creating && <button type="button" className="nyadm-primary" onClick={() => { setCreating(true); setRevealed(null); }}>{tr("admin.newUser")}</button>}
-    </header>
+  return <Card className="nyadm-card" title={tr("admin.users")}
+    description={<>{tr("admin.activeAdminsDisk", active, data.users.length, admins, formatBytes(disk, LOCALE, tr))}{waiting > 0 && <span className="nyadm-waiting">{waiting === 1 ? tr("admin.1SignUpReview") : tr("admin.signUpsReview", waiting)}</span>}</>}
+    actions={!creating && <Button variant="primary" onClick={() => { setCreating(true); setRevealed(null); }}>{tr("admin.newUser")}</Button>}>
     {error && <p className="nyadm-error" role="alert">{error}</p>}
     {data?.settings?.sandbox === false && <div className="nyadm-unisolated" role="alert">
       <strong>{tr("admin.multiUserModeNotIsolated")}</strong>
@@ -519,7 +510,7 @@ export function UsersPanel({ data, error, api, profileId, onChanged }) {
     <div className="nyadm-list">
       {users.map((user) => <UserRow key={user.id} user={user} self={user.id === profileId} sandbox={data?.settings?.sandbox} access={data?.settings} api={api} onChanged={onChanged} onLink={(target, invitation) => setRevealed({ user: target, invitation })} />)}
     </div>
-  </section>;
+  </Card>;
 }
 
 export default function AdminCenter({ api, profileId, onProfilesChanged }) {

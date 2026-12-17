@@ -20,7 +20,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     const card = admin.locator(".nyadm-health");
     await expect(card).toBeVisible();
     await expect(card).toContainText("Santé du serveur");
-    await expect(card.locator(".nyadm-head .nyadm-badge")).toHaveText("1 tâche en échec");
+    await expect(card.locator(".nyp-card-head .nyadm-badge")).toHaveText("1 tâche en échec");
     await expect(card).toContainText("38.4 ms");
     const triage = card.locator(".nyadm-health-tasks li", { hasText: "Tri des tâches" });
     await expect(triage).toContainText("3 échecs de suite");

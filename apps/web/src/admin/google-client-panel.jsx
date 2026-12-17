@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useState } from "react";
+import { Button } from "../ui/button.jsx";
+import { Card } from "../ui/card.jsx";
+import { Switch } from "../ui/switch.jsx";
 import { GOOGLE_CONNECTORS, GOOGLE_IDENTITY_SCOPES, shortScope } from "../../../../packages/shared/google-connectors.js";
 import { tr } from "../i18n.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
-import { SettingSwitch } from "../shell/setting-switch.jsx";
 
 // Every scope a member may grant: the consent screen must list them all.
 const ALL_SCOPES = [...GOOGLE_IDENTITY_SCOPES, ...GOOGLE_CONNECTORS.flatMap((connector) => [...connector.read, ...connector.write])];
@@ -20,7 +22,7 @@ function CopyValue({ label, value }) {
     <div className="nyadm-oidc-callback">
       <span className="nyadm-oidc-callback-label">{label}</span>
       <code>{value}</code>
-      <button type="button" className="nyadm-ghost" onClick={copy}>{copied ? tr("common.copied") : tr("common.copy")}</button>
+      <Button onClick={copy}>{copied ? tr("common.copied") : tr("common.copy")}</Button>
     </div>
   );
 }
@@ -72,18 +74,12 @@ export function GoogleClientPanel({ api }) {
   };
 
   if (!form) {
-    return <section className="panel nyadm-card"><header className="nyadm-head"><div><strong>Google</strong><p>{error || tr("common.loading")}</p></div></header></section>;
+    return <Card className="nyadm-card" title="Google" description={error || tr("common.loading")} />;
   }
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
   return (
-    <section className="panel nyadm-card nyadm-google">
-      <header className="nyadm-head">
-        <div>
-          <strong>{tr("googleAdmin.title")}</strong>
-          <p>{tr("googleAdmin.description")}</p>
-        </div>
-        <span className={`nyadm-chip${form.configured ? " accent" : ""}`}>{form.configured ? tr("googleAdmin.linkedAccounts", form.linkedAccounts) : tr("googleAdmin.notSetUp")}</span>
-      </header>
+    <Card className="nyadm-card nyadm-google" title={tr("googleAdmin.title")} description={tr("googleAdmin.description")}
+      actions={<span className={`nyadm-chip${form.configured ? " accent" : ""}`}>{form.configured ? tr("googleAdmin.linkedAccounts", form.linkedAccounts) : tr("googleAdmin.notSetUp")}</span>}>
       <form className="nyadm-oidc-form" onSubmit={save}>
         <SetupGuide form={form} />
         <div className="nyadm-oidc-grid">
@@ -103,7 +99,7 @@ export function GoogleClientPanel({ api }) {
             <span>{tr("googleAdmin.clientSecret")}</span>
             <div className="nyadm-oidc-secret">
               <input type="password" value={form.clientSecret} onChange={set("clientSecret")} placeholder={form.hasClientSecret ? tr("oidc.clientSecretSaved") : tr("oidc.clientSecretPaste")} autoComplete="new-password" />
-              {form.hasClientSecret && <button type="button" className="nyadm-ghost" disabled={busy} onClick={() => save(null, { clearClientSecret: true })}>{tr("common.clear")}</button>}
+              {form.hasClientSecret && <Button disabled={busy} onClick={() => save(null, { clearClientSecret: true })}>{tr("common.clear")}</Button>}
             </div>
           </label>
         </div>
@@ -112,14 +108,14 @@ export function GoogleClientPanel({ api }) {
             <strong>{tr("googleAdmin.testingMode")}</strong>
             <small>{tr("googleAdmin.testingModeHint")}</small>
           </div>
-          <SettingSwitch checked={form.testing} disabled={busy} label={tr("googleAdmin.testingMode")} onChange={(testing) => setForm((current) => ({ ...current, testing }))} />
+          <Switch checked={form.testing} disabled={busy} label={tr("googleAdmin.testingMode")} onChange={(testing) => setForm((current) => ({ ...current, testing }))} />
         </div>
         {error && <p className="nyadm-error" role="alert">{error}</p>}
         {notice && <p className="nyadm-oidc-notice" role="status">{notice}</p>}
         <div className="nyadm-oidc-actions">
-          <button type="submit" className="nyadm-primary" disabled={busy || !form.clientId.trim()}>{busy ? tr("common.saving") : tr("common.save")}</button>
+          <Button type="submit" variant="primary" disabled={busy || !form.clientId.trim()}>{busy ? tr("common.saving") : tr("common.save")}</Button>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }

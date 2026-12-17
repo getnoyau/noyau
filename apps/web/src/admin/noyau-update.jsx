@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Button } from "../ui/button.jsx";
+import { Card } from "../ui/card.jsx";
+import { Switch } from "../ui/switch.jsx";
 import { Markdown } from "../lazy-markdown.jsx";
 import { LOCALE, tr, trCount, trKey } from "../i18n.js";
 import { openAdminSection } from "../shell/settings-sections.jsx";
@@ -61,7 +64,7 @@ function Progress({ status }) {
 
 function Outcome({ status, onReload }) {
   if (status.state === "running") return null;
-  if (status.state === "done") return <div className="nyupd-outcome ok" role="status"><strong>{tr("admin.noyauInstalled", status.to)}</strong><span>{tr("admin.reloadPageUseNewVersion")}</span><button type="button" className="nyadm-primary" onClick={onReload}>{tr("common.reload")}</button></div>;
+  if (status.state === "done") return <div className="nyupd-outcome ok" role="status"><strong>{tr("admin.noyauInstalled", status.to)}</strong><span>{tr("admin.reloadPageUseNewVersion")}</span><Button variant="primary" onClick={onReload}>{tr("common.reload")}</Button></div>;
   return <div className="nyupd-outcome danger" role="alert">
     <strong>{status.state === "rolled-back" ? tr("admin.failedRolledBackNoyau", status.from) : tr("admin.updateNotApplied", status.to)}</strong>
     <span>{status.error}</span>
@@ -93,7 +96,7 @@ function Confirm({ api, data, sessions, onStarted }) {
     } catch (failure) { if (!cancelledByUser(failure)) setError(friendlyError(failure, tr)); setBusy(false); }
   };
   if (!open) return <div className="nyupd-actions">
-    <button type="button" className="nyadm-primary" onClick={() => setOpen(true)}>{tr("admin.update", data.latest.version)}</button>
+    <Button variant="primary" onClick={() => setOpen(true)}>{tr("admin.update", data.latest.version)}</Button>
   </div>;
   return <form className="nyupd-confirm" onSubmit={(event) => { event.preventDefault(); if (password) void start({ password }); }}>
     {working > 0 && <p className="nyupd-warn" role="alert">{trCount(working, "admin.agentWorkRestartCutsOff", "admin.agentsWorkRestartCutsOff")}</p>}
@@ -101,9 +104,9 @@ function Confirm({ api, data, sessions, onStarted }) {
     {data.confirm?.password && <label className="nyadm-field">{tr("admin.confirmPassword")}<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} autoFocus /></label>}
     {error && <p className="nyadm-error" role="alert">{error}</p>}
     <div className="nyupd-actions">
-      {data.confirm?.password && <button type="submit" className="nyadm-primary" disabled={!password || busy}>{busy ? tr("common.starting") : tr("admin.confirmUpdate")}</button>}
-      {data.confirm?.passkeys > 0 && <button type="button" className={data.confirm?.password ? "nyadm-ghost" : "nyadm-primary"} disabled={busy} onClick={withPasskey}>{tr("admin.confirmPasskey")}</button>}
-      <button type="button" className="nyadm-ghost" disabled={busy} onClick={() => { setOpen(false); setError(""); setPassword(""); }}>{tr("common.cancel")}</button>
+      {data.confirm?.password && <Button type="submit" variant="primary" disabled={!password || busy}>{busy ? tr("common.starting") : tr("admin.confirmUpdate")}</Button>}
+      {data.confirm?.passkeys > 0 && <Button variant={data.confirm?.password ? "secondary" : "primary"} disabled={busy} onClick={withPasskey}>{tr("admin.confirmPasskey")}</Button>}
+      <Button disabled={busy} onClick={() => { setOpen(false); setError(""); setPassword(""); }}>{tr("common.cancel")}</Button>
     </div>
     {!data.confirm?.password && !data.confirm?.passkeys && <p className="nyupd-muted">{tr("admin.accountHasNeitherPasswordNor")}</p>}
   </form>;
@@ -157,20 +160,15 @@ export function UpdatePanel({ api, sessions, onFinished }) {
     setSaving(true); setError("");
     try { apply(await api("/api/admin/update/settings", { method: "PUT", body: JSON.stringify(change) })); } catch (failure) { setError(friendlyError(failure, tr)); } finally { setSaving(false); }
   };
-  if (!data) return <section className="panel nyadm-card">{error ? <p className="nyadm-error" role="alert">{error}</p> : <AdminSkeleton kind="rows" count={3} />}</section>;
+  if (!data) return <Card className="nyadm-card">{error ? <p className="nyadm-error" role="alert">{error}</p> : <AdminSkeleton kind="rows" count={3} />}</Card>;
   const { settings, latest, install } = data;
   const running = status?.state === "running";
   return <div className="nyadm">
-    <section className="panel nyadm-card nyupd">
-      <header className="nyadm-head">
-        <div>
-          <strong>{data.available ? tr("admin.noyauAvailable", latest.version) : tr("common.noyau2", data.current)}</strong>
-          <p>{!settings.enabled ? tr("admin.checkingNewVersionsTurnedOff")
-            : data.available ? tr("admin.havePublished", data.current, when(latest.publishedAt) || "—")
-              : data.checkedAt ? tr("admin.upDateLastChecked", when(data.checkedAt)) : tr("admin.notCheckedYet")}</p>
-        </div>
-        {settings.enabled && <button type="button" className="nyadm-ghost" disabled={checking || running} onClick={check}>{checking ? tr("common.verifying") : tr("admin.checkNow")}</button>}
-      </header>
+    <Card className="nyadm-card nyupd" title={data.available ? tr("admin.noyauAvailable", latest.version) : tr("common.noyau2", data.current)}
+      description={!settings.enabled ? tr("admin.checkingNewVersionsTurnedOff")
+        : data.available ? tr("admin.havePublished", data.current, when(latest.publishedAt) || "—")
+          : data.checkedAt ? tr("admin.upDateLastChecked", when(data.checkedAt)) : tr("admin.notCheckedYet")}
+      actions={settings.enabled && <Button busy={checking} disabled={running} onClick={check}>{tr("admin.checkNow")}</Button>}>
       {error && <p className="nyadm-error" role="alert">{error}</p>}
       {data.error && settings.enabled && <p className="nyupd-muted nyupd-pad">{tr("admin.lastCheckFailed", data.error)}</p>}
       {showStatus(status) && <div className="nyupd-pad">
@@ -189,18 +187,15 @@ export function UpdatePanel({ api, sessions, onFinished }) {
           : install.inPlace ? <NotInPlace install={{ reason: tr("admin.noyauIsntRunningServiceRun"), command: "noyau update" }} />
             : <NotInPlace install={install} />}
       </div>}
-    </section>
-    <section className="panel nyadm-card">
-      <header className="nyadm-head"><div><strong>{tr("admin.newVersionCheck")}</strong>
-        <p>{tr("admin.noyauAsksGithubLatestRelease", settings.repo)}</p></div>
-        <button type="button" role="switch" aria-checked={settings.enabled} aria-label={tr("admin.checkNewVersions")} disabled={saving || settings.lockedByEnv} className={`ny-switch nyupd-switch${settings.enabled ? " on" : ""}`} onClick={() => save({ enabled: !settings.enabled })}><span aria-hidden="true" /></button>
-      </header>
+    </Card>
+    <Card className="nyadm-card" title={tr("admin.newVersionCheck")} description={tr("admin.noyauAsksGithubLatestRelease", settings.repo)}
+      actions={<Switch className="nyupd-switch" checked={settings.enabled} label={tr("admin.checkNewVersions")} disabled={saving || settings.lockedByEnv} onChange={() => save({ enabled: !settings.enabled })} />}>
       {settings.lockedByEnv && <p className="nyupd-muted nyupd-pad">{tr("admin.turnedOffNoyauUpdateCheck")}</p>}
       <div className="nyupd-row">
         <div><strong>{tr("common.channel")}</strong><small>{tr("admin.betaAlsoOffersPrereleasesWhich")}</small></div>
         <MenuSelect className="setting-select" value={settings.channel} disabled={saving || !settings.enabled} label={tr("admin.updateChannel")} onChange={(channel) => save({ channel })}
           options={[{ value: "stable", label: tr("admin.stable") }, { value: "beta", label: tr("admin.beta") }, { value: "development", label: tr("admin.development") }]} />
       </div>
-    </section>
+    </Card>
   </div>;
 }

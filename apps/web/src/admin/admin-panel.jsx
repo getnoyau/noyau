@@ -14,7 +14,6 @@ import { OwnAgentIsolationCard } from "./own-agent-isolation-card.jsx";
 import { GoogleClientPanel } from "./google-client-panel.jsx";
 import { SettingsLayout, SettingsSection, openAdminSection, openSettingsSection } from "../shell/settings-sections.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
-import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { compactRelativeTime } from "../shell/relative-time.js";
 import { setModules } from "../app-modules.js";
 import EnginesPanel from "../admin-engines.jsx";
@@ -25,6 +24,10 @@ import { friendlyError, withFriendlyErrors } from "./friendly-error.js";
 import { accountSummary, agentSummary, backupCommand, diskSummary, formatUptime, quotaSummary } from "./admin-summary.js";
 import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import { UpdateBanner, UpdatePanel } from "./noyau-update.jsx";
+import { Button } from "../ui/button.jsx";
+import { Card } from "../ui/card.jsx";
+import { SettingsRow } from "../ui/settings-row.jsx";
+import { Switch } from "../ui/switch.jsx";
 import { useUpdateAvailability } from "./update-store.js";
 
 const PluginManager = React.lazy(() => import("../plugins/manager.jsx"));
@@ -49,7 +52,7 @@ function useJson(api, path) {
 function Tile({ label, value, detail, level = "", section, children }) {
   // Value not known yet: skeleton bar sized like the number, the tile keeps its height.
   const shown = value ?? <span className="nysk-bar nyadm-tile-wait" aria-label={tr("common.loading")} />;
-  const body = <><span className="nyadm-tile-label">{label}</span><strong className="nyadm-tile-value">{shown}</strong><small>{detail || "\u00a0"}</small>{children}</>;
+  const body = <><span className="nyadm-tile-label">{label}</span><strong className="nyadm-tile-value">{shown}</strong><small title={typeof detail === "string" ? detail : undefined}>{detail || "\u00a0"}</small>{children}</>;
   return section
     ? <button type="button" className={`nyadm-tile ${level}`} onClick={() => openAdminSection(section)}>{body}</button>
     : <div className={`nyadm-tile ${level}`}>{body}</div>;
@@ -83,25 +86,23 @@ function Overview({ api, data, sessions, quotas, onUsage }) {
       <Tile label={tr("admin.updates")} value={engines.data ? (updates.length ? updates.length : tr("common.upDate")) : engines.error ? "—" : null} section="moteurs" level={updates.length ? "warn" : ""}
         detail={engines.error || (updates.length ? updates.map((engine) => `${engine.label} ${engine.latest}`).join(" · ") : tr("common.agentEngines"))} />
     </div>
-    <section className="panel nyadm-card">
-      <header className="nyadm-head"><div><strong>{tr("admin.engineQuotas")}</strong><p>{tr("admin.remainingShareEachEnginesTightest")}</p></div>
-        {onUsage && <button type="button" className="nyadm-ghost" onClick={onUsage}>{tr("common.usageCosts")}</button>}</header>
+    <Card className="nyadm-card" title={tr("admin.engineQuotas")} description={tr("admin.remainingShareEachEnginesTightest")}
+      actions={onUsage && <Button onClick={onUsage}>{tr("common.usageCosts")}</Button>}>
       {quotaRows.length ? <ul className="nyadm-quotas">
         {quotaRows.map((row) => <li key={row.key} className={row.remaining < 15 ? "danger" : row.remaining < 35 ? "warn" : ""}>
           <span>{row.name}</span><span className="nyadm-meter" aria-hidden="true"><i style={{ width: `${row.remaining}%` }} /></span><b>{tr("common.left", row.remaining)}</b>
         </li>)}
       </ul> : quotas == null ? <AdminSkeleton kind="line" className="nyadm-quota-wait" /> : <p className="nyadm-empty">{tr("admin.noReadingYetArrivesSoon")}</p>}
-    </section>
+    </Card>
     <ServerHealthCard api={api} />
-    <section className="panel nyadm-card">
-      <header className="nyadm-head"><div><strong>{tr("common.installation")}</strong><p>{tr("admin.versionMachineHostingNoyau")}</p></div></header>
+    <Card className="nyadm-card" title={tr("common.installation")} description={tr("admin.versionMachineHostingNoyau")}>
       <dl className="nyadm-facts">
         <div><dt>{tr("admin.version")}</dt><dd>{version?.version || RUNNING_VERSION}</dd></div>
         <div><dt>{tr("common.machine")}</dt><dd>{system.data || system.error ? system.data?.hostname || "—" : <span className="nysk-bar nyadm-fact-wait" />}</dd></div>
         <div><dt>{tr("common.system")}</dt><dd>{system.data || system.error ? system.data?.platform || "—" : <span className="nysk-bar nyadm-fact-wait" />}</dd></div>
         <div><dt>{tr("admin.started")}</dt><dd>{startedAt ? new Date(startedAt).toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" }) : system.error ? "—" : <span className="nysk-bar nyadm-fact-wait" />}</dd></div>
       </dl>
-    </section>
+    </Card>
   </div>;
 }
 
@@ -117,11 +118,8 @@ function ServerHealthCard({ api }) {
   const failing = tasks.filter((task) => task.failures > 0);
   const pending = data ? (data.writes?.json?.inFlight || 0) + (data.writes?.stores || 0) : 0;
   const fact = (value) => (data ? value : health.error ? "—" : <span className="nysk-bar nyadm-fact-wait" />);
-  return <section className="panel nyadm-card nyadm-health" aria-busy={!data && !health.error}>
-    <header className="nyadm-head">
-      <div><strong>{tr("admin.serverHealth")}</strong><p>{tr("admin.responsivenessMemoryPendingWritesBackground")}</p></div>
-      {data && <span className={`nyadm-badge ${failing.length ? "warn" : "ok"}`}>{failing.length ? trCount(failing.length, "admin.failingJob", "admin.failingJobs") : tr("admin.allGood")}</span>}
-    </header>
+  return <Card className="nyadm-card nyadm-health" aria-busy={!data && !health.error} title={tr("admin.serverHealth")} description={tr("admin.responsivenessMemoryPendingWritesBackground")}
+    actions={data && <span className={`nyadm-badge ${failing.length ? "warn" : "ok"}`}>{failing.length ? trCount(failing.length, "admin.failingJob", "admin.failingJobs") : tr("admin.allGood")}</span>}>
     {health.error && <p className="nyadm-error" role="alert">{health.error}</p>}
     <dl className="nyadm-facts">
       <div><dt>{tr("admin.eventLoopDelayP99")}</dt><dd>{fact(loop ? <span className={`nyadm-health-value ${delayLevel(loop.p99)}`}>{tr("admin.ms", loop.p99)}</span> : "—")}</dd></div>
@@ -143,7 +141,7 @@ function ServerHealthCard({ api }) {
         </li>;
       })}
     </ul>}
-  </section>;
+  </Card>;
 }
 
 const ROLE_MODULE_ROWS = [["projects", trKey("common.projects"), trKey("admin.foldersSharedFilesAgentMap")], ["todos", trKey("common.tasks"), trKey("admin.eachAccountsTaskListsTask")], ["notes", trKey("common.notes"), trKey("admin.notebooksSharedNotes")]];
@@ -162,8 +160,7 @@ function ModulesPanel({ api }) {
     } catch (failure) { setError(friendlyError(failure, tr)); } finally { setBusy(""); }
   };
   const audience = () => [{ value: "members", label: tr("common.everyone") }, { value: "admins", label: tr("admin.administratorsOnlyShort") }];
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head"><div><strong>{tr("admin.coreModules")}</strong><p>{tr("admin.offWholeInstallationWhomCalendar")}</p></div></header>
+  return <Card className="nyadm-card" title={tr("admin.coreModules")} description={tr("admin.offWholeInstallationWhomCalendar")}>
     {error && <p className="nyadm-error" role="alert">{error}</p>}
     {!state ? !error && <AdminSkeleton kind="list" count={4} /> : <div className="nyadm-modules">
       {ROLE_MODULE_ROWS.map(([id, label, hint]) => {
@@ -171,11 +168,11 @@ function ModulesPanel({ api }) {
         return <article key={id} className="nyadm-module" data-module={id}>
           <div><strong>{tr(label)}</strong><small>{tr(hint)}</small></div>
           <MenuSelect className="nyadm-module-audience" value={state.roles?.[id] || "members"} disabled={!on || busy === id} label={tr("admin.whoSees", tr(label))} options={audience()} onChange={(value) => save(id, { roles: { [id]: value } })} />
-          <button type="button" role="switch" aria-checked={on} aria-label={tr("common.turn", tr(label))} disabled={busy === id} className={`ny-switch${on ? " on" : ""}`} onClick={() => save(id, { modules: { [id]: !on } })}><span aria-hidden="true" /></button>
+          <Switch checked={on} label={tr("common.turn", tr(label))} disabled={busy === id} onChange={() => save(id, { modules: { [id]: !on } })} />
         </article>;
       })}
     </div>}
-  </section>;
+  </Card>;
 }
 
 const OUTCOME = { ok: [trKey("admin.succeededFeminine"), "ok"], failed: [trKey("admin.refused"), "warn"], blocked: [trKey("admin.blocked"), "danger"] };
@@ -186,11 +183,8 @@ function LoginAttemptsPanel({ api }) {
   const [onlyFailures, setOnlyFailures] = useState(true);
   const attempts = (data?.attempts || []).filter((entry) => !onlyFailures || entry.outcome !== "ok");
   const summary = data?.summary;
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head">
-      <div><strong>{tr("admin.signAttempts")}</strong><p>{summary ? trCount(summary.addresses, "admin.last24HoursSucceededRefused", "admin.last24HoursSucceededRefusedBlocked", summary.ok, summary.failed, summary.blocked) : tr("admin.failuresBlocksSinceNoyauLast")}</p></div>
-      <span className="nyadm-check">{tr("admin.failuresOnly")}<SettingSwitch checked={onlyFailures} onChange={setOnlyFailures} label={tr("admin.failuresOnly")} /></span>
-    </header>
+  return <Card className="nyadm-card" title={tr("admin.signAttempts")} description={summary ? trCount(summary.addresses, "admin.last24HoursSucceededRefused", "admin.last24HoursSucceededRefusedBlocked", summary.ok, summary.failed, summary.blocked) : tr("admin.failuresBlocksSinceNoyauLast")}
+    actions={<span className="nyadm-check">{tr("admin.failuresOnly")}<Switch checked={onlyFailures} onChange={setOnlyFailures} label={tr("admin.failuresOnly")} /></span>}>
     {error && <p className="nyadm-error" role="alert">{error}</p>}
     {data && (attempts.length ? <ol className="nyadm-attempts">
       {attempts.slice(0, 40).map((entry, index) => {
@@ -202,28 +196,28 @@ function LoginAttemptsPanel({ api }) {
         </li>;
       })}
     </ol> : <p className="nyadm-empty">{onlyFailures ? tr("admin.noFailuresSinceLastStart") : tr("admin.noSignInsSinceLast")}</p>)}
-  </section>;
+  </Card>;
 }
 
 function PasskeysNote() {
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head"><div><strong>{tr("admin.passkeys")}</strong><p>{tr("admin.everyoneAddsRemovesTheirOwn")}</p></div>
-      <button type="button" className="nyadm-ghost" onClick={() => { openSettingsSection("compte"); window.dispatchEvent(new CustomEvent("noyau:open-view", { detail: "settings" })); }}>{tr("admin.myPasskeys")}</button></header>
-  </section>;
+  return <Card className="nyadm-card nyadm-card-solo">
+    <SettingsRow label={tr("admin.passkeys")} hint={tr("admin.everyoneAddsRemovesTheirOwn")}>
+      <Button onClick={() => { openSettingsSection("compte"); window.dispatchEvent(new CustomEvent("noyau:open-view", { detail: "settings" })); }}>{tr("admin.myPasskeys")}</Button>
+    </SettingsRow>
+  </Card>;
 }
 
 function BackupCard({ api }) {
   const { data } = useJson(api, "/api/admin/system");
   const command = backupCommand(data?.dataDir);
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head"><div><strong>{tr("common.backups")}</strong><p>{tr("admin.noyauDoesNotBackItself")}</p></div></header>
+  return <Card className="nyadm-card" title={tr("common.backups")} description={tr("admin.noyauDoesNotBackItself")}>
     <dl className="nyadm-facts">
       <div><dt>{tr("admin.dataFolder")}</dt><dd><code>{data?.dataDir || "…"}</code></dd></div>
       <div><dt>{tr("admin.holds")}</dt><dd>{tr("admin.accountsSettingsConversationsNotesTasks")}</dd></div>
       <div><dt>{tr("admin.separately")}</dt><dd>{tr("admin.projectsCodeStaysTheirGit")}</dd></div>
     </dl>
     {command && <div className="nyadm-backup-command"><small>{tr("admin.datedArchiveRunMachineNoyau")}</small><Copy block>{command}</Copy></div>}
-  </section>;
+  </Card>;
 }
 
 // Agents run under a separate Unix user: status only, enabling needs root once (scripts/enable-agent-user.sh).
@@ -244,11 +238,8 @@ function AgentUserCard({ api }) {
   const { data, error } = useJson(api, "/api/system/agent-user");
   const state = !data ? null : data.mode === "error" ? "error" : data.mode !== "isolated" ? "off" : data.active ? "active" : "down";
   const [label, level] = state ? AGENT_USER_STATE[state] : [];
-  return <section className="panel nyadm-card" aria-busy={!data && !error}>
-    <header className="nyadm-head">
-      <div><strong>{tr("admin.separateUserAgents")}</strong><p>{tr("admin.agentsCommandsRunProjectsUse")}</p></div>
-      {state && <span className={`nyadm-badge ${level}`}>{tr(label)}</span>}
-    </header>
+  return <Card className="nyadm-card" aria-busy={!data && !error} title={tr("admin.separateUserAgents")} description={tr("admin.agentsCommandsRunProjectsUse")}
+    actions={state && <span className={`nyadm-badge ${level}`}>{tr(label)}</span>}>
     {error && <p className="nyadm-error" role="alert">{error}</p>}
     {!data && !error && <AdminSkeleton kind="rows" count={2} />}
     {data && <>
@@ -264,7 +255,7 @@ function AgentUserCard({ api }) {
         <Copy block>{state === "off" ? data.enableCommand : data.disableCommand}</Copy>
       </div>
     </>}
-  </section>;
+  </Card>;
 }
 
 const SANDBOX_REASON = {
@@ -279,11 +270,8 @@ function CommandSandboxCard({ api }) {
   const { data, error } = useJson(api, "/api/system/command-sandbox");
   const state = !data ? null : data.available ? "active" : data.reason === "agent-user" ? "runner" : "off";
   const badge = { active: [tr("common.on"), "ok"], runner: [tr("admin.separateUser"), "ok"], off: [tr("admin.unavailable"), "warn"] }[state] || [];
-  return <section className="panel nyadm-card command-sandbox-card" aria-busy={!data && !error}>
-    <header className="nyadm-head">
-      <div><strong>{tr("admin.projectCommandIsolation")}</strong><p>{tr("admin.projectsGitHooksScriptsPreviews")}</p></div>
-      {state && <span className={`nyadm-badge ${badge[1]}`}>{badge[0]}</span>}
-    </header>
+  return <Card className="nyadm-card command-sandbox-card" aria-busy={!data && !error} title={tr("admin.projectCommandIsolation")} description={tr("admin.projectsGitHooksScriptsPreviews")}
+    actions={state && <span className={`nyadm-badge ${badge[1]}`}>{badge[0]}</span>}>
     {error && <p className="nyadm-error" role="alert">{error}</p>}
     {!data && !error && <AdminSkeleton kind="rows" count={2} />}
     {data && <>
@@ -297,7 +285,7 @@ function CommandSandboxCard({ api }) {
         <Copy block>{data.installCommand}</Copy>
       </div>}
     </>}
-  </section>;
+  </Card>;
 }
 
 function PowerModeAdminCard({ api }) {
@@ -323,18 +311,12 @@ function PowerModeAdminCard({ api }) {
     }
   };
   const enabled = power?.featureEnabled !== false;
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head">
-      <div>
-        <strong>{tr("admin.ecoSleepMode")}</strong>
-        <p>{tr("admin.enableDisableManualNightlyEco")}</p>
-      </div>
-      <div className="nyadm-actions">
-        <SettingSwitch checked={enabled} disabled={!power || busy} onChange={toggle} label={tr("admin.ecoSleepMode")} />
-      </div>
-    </header>
+  return <Card className="nyadm-card nyadm-card-solo">
+    <SettingsRow label={tr("admin.ecoSleepMode")} hint={tr("admin.enableDisableManualNightlyEco")}>
+      <Switch checked={enabled} disabled={!power || busy} onChange={toggle} label={tr("admin.ecoSleepMode")} />
+    </SettingsRow>
     {error && <p className="nyadm-error" role="alert">{error}</p>}
-  </section>;
+  </Card>;
 }
 
 export default function AdminPanel({ api: rawApi, profile, profileId, onProfilesChanged, sessions, quotas, onUsage, onView }) {
@@ -348,7 +330,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
     window.addEventListener("noyau:open-view", onOpen);
     return () => window.removeEventListener("noyau:open-view", onOpen);
   }, [onView]);
-  if (profile && !isAdmin) return <section className="panel nyadm-card nyadm-denied"><strong>{tr("admin.administratorsOnly")}</strong><p>{tr("admin.accountCannotAccessInstallationsAdministration")}</p><button type="button" className="nyadm-ghost" onClick={() => onView?.("settings")}>{tr("admin.backSettingsVerb")}</button></section>;
+  if (profile && !isAdmin) return <Card className="nyadm-card nyadm-denied" title={tr("admin.administratorsOnly")} description={tr("admin.accountCannotAccessInstallationsAdministration")} actions={<Button onClick={() => onView?.("settings")}>{tr("admin.backSettingsVerb")}</Button>} />;
   const ready = (render) => (data ? render() : <AdminLoading error={error} />);
   const group = { instance: tr("admin.installation"), people: tr("admin.people"), engines: tr("admin.engines"), system: tr("common.system") };
   return <SettingsLayout scope="admin" title={tr("common.administration")} className="ny-admin"
@@ -408,7 +390,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
           <summary><strong>{tr("admin.otherMethodsAdvanced")}</strong><small>{tr("admin.localNetworkVpnTunnelDirect")}</small><span className="nyadm-advanced-chevron"><AppIcon name="chevron-down" size={16} /></span></summary>
           <div className="nyadm-advanced-body">
             {lazy(<ExposurePanel api={api} recommend={false} />, "cards", 4)}
-            <section className="panel nyadm-card">{lazy(<ServerSettings api={api} />, "rows", 4)}</section>
+            <Card className="nyadm-card">{lazy(<ServerSettings api={api} />, "rows", 4)}</Card>
           </div>
         </details>
       </div>
@@ -418,10 +400,10 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
     </SettingsSection>
     <SettingsSection id="stockage" group={group.system} title={tr("admin.storageBackups")} description={tr("admin.diskSpaceUsedWhatBack")} bare>
       <div className="nyadm">
-        <ToolImportCard api={api} />
-        <PowerModeAdminCard api={api} />
+        <Card className="nyadm-card nyadm-flat"><StorageDetails api={api} /></Card>
         <BackupCard api={api} />
-        <section className="panel settings-list nyadm-flat"><StorageDetails api={api} /></section>
+        <PowerModeAdminCard api={api} />
+        <ToolImportCard api={api} />
       </div>
     </SettingsSection>
   </SettingsLayout>;

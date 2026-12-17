@@ -18,13 +18,9 @@
 .settings-page .ny-settings-body button.nyadm-tile:hover { background: var(--ny-surface-hover); border-color: var(--ny-border-strong, var(--ny-border)); }
 .nyadm-tile-label { font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
 .nyadm-tile-value { font-size: var(--ny-text-xl); font-weight: var(--ny-weight-strong); letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
-.nyadm-tile small { display: -webkit-box; max-width: 100%; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; min-height: 2.8em; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.nyadm-tile small { display: block; max-width: 100%; color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nyadm-tile-value { display: flex; align-items: center; justify-content: center; min-height: 1.3em; line-height: 1.2; }
 .nyadm-tile-wait { width: 64px; height: 22px; }
-@media (max-width: 759px) {
-  .nyadm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .nyadm-tiles > .nyadm-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
-}
 .nyadm-tile.ok .nyadm-tile-value { color: var(--ny-state-available); }
 .nyadm-tile.live .nyadm-tile-value { color: var(--ny-state-working); }
 .nyadm-tile.warn .nyadm-tile-value { color: var(--ny-state-waiting); }
@@ -55,10 +51,10 @@
 .nyadm-module > div { flex: 1 1 240px; min-width: 0; display: grid; gap: 2px; }
 .nyadm-module small { color: var(--ny-text-muted); }
 .nyadm-module .ny-menu-select { min-width: 220px; }
-.nyadm-module > .ny-switch.ny-switch { display: inline-block; width: 34px; min-width: 34px; height: 20px; padding: 0; flex: none; }
+.nyadm-module > .nyp-switch { flex: none; }
 
 /* Tentatives de connexion */
-.nyadm-check { display: inline-flex; align-items: center; gap: var(--ny-space-2); white-space: nowrap; color: var(--ny-text-muted); }
+.nyadm-check { display: inline-flex; flex: none; padding-inline-end: var(--ny-space-2); align-items: center; gap: var(--ny-space-2); white-space: nowrap; color: var(--ny-text-muted); }
 .nyadm-attempts { display: grid; margin: 0; padding: 0; list-style: none; }
 .nyadm-attempts li { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: var(--ny-space-3); min-height: 52px; padding: var(--ny-space-2) var(--ny-settings-pad, var(--ny-space-5)); border-bottom: 1px solid var(--ny-border-subtle); }
 .nyadm-attempts li:last-child { border-bottom: 0; }
@@ -88,7 +84,7 @@
 .nyadm-denied button { justify-self: start; }
 
 @media (max-width: 759px) {
-  .nyadm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ny-space-2); }
+  .nyadm-tiles { gap: var(--ny-space-2); }
   .settings-page .ny-settings-body .nyadm-tile, .nyadm-tile { min-height: 96px; padding: var(--ny-space-3); }
   .nyadm-quotas li { grid-template-columns: 88px minmax(0, 1fr) auto; gap: var(--ny-space-3); padding-inline: var(--ny-space-4); }
   .nyadm-module .ny-menu-select { flex: 1 1 100%; min-width: 0; order: 3; }
@@ -96,7 +92,6 @@
   .nyadm-attempts li > .nyadm-badge { grid-column: 2; grid-row: 1; justify-self: end; }
   .nyadm-attempts li > .nyadm-attempt-main { grid-column: 1; grid-row: 1 / span 2; }
   .nyadm-attempts li > time { grid-column: 2; grid-row: 2; justify-self: end; }
-  .nyadm-check { white-space: normal; }
 }
 
 /* Storage in administration: card margins, flat tree rows (the Settings button rule boxed them), UI font. */
@@ -111,9 +106,49 @@
 
 /* Phone: every administration control 44 px tall, like the rest of the app. */
 @media (max-width: 759px) {
-  .ny-admin.ny-admin.ny-admin.ny-admin.ny-admin.ny-admin.ny-admin :is(.ny-settings-body, .ny-m-settings-body) :is(button, input:not([type="checkbox"], [type="radio"], [type="range"]), select):not(.ny-switch) { min-height: 44px; }
+  .ny-admin.ny-admin.ny-admin.ny-admin.ny-admin.ny-admin.ny-admin :is(.ny-settings-body, .ny-m-settings-body) :is(button, input:not([type="checkbox"], [type="radio"], [type="range"]), select):not(.ny-switch, .nyp-switch, .nyp-button) { min-height: 44px; }
   .ny-admin .storage-row.storage-row.storage-row.storage-row.storage-row.storage-row.storage-row, .ny-admin .resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize.resources-optimize { min-height: 44px; }
 }
 /* Install facts pending: a bar at text height, not a misleading dash. */
 .nyadm-fact-wait { display: block; width: 120px; max-width: 100%; height: 14px; margin-top: 4px; }
 .nyadm-quota-wait { padding: var(--ny-space-4) var(--ny-settings-pad, var(--ny-space-4)); }
+
+/* Settings anatomy (docs/ui-norms.md): the section description stays visible, cards share one rhythm. */
+.ny-admin .ny-settings-section.bare > .ny-settings-section-head p { display: block; }
+.nyadm-card.nyp-card { display: block; }
+.nyadm-card .nyp-card-head .nyadm-badge, .nyadm-card .nyp-card-head .nyadm-chip { white-space: nowrap; }
+.nyadm-card-solo > .nyp-row { min-height: calc(var(--ny-control-md) + var(--ny-space-8)); }
+.nyadm-import-group { display: grid; gap: var(--ny-space-2); margin-top: var(--ny-space-3); }
+.nyadm-import-item { display: flex; align-items: center; gap: var(--ny-space-2); }
+.nyadm-import-actions { justify-content: flex-start; margin-top: var(--ny-space-4); }
+
+/* Facts read as rows: label left, value right, one hairline between them. */
+.nyadm-facts { display: grid; grid-template-columns: none; gap: 0; padding: 0; }
+.nyadm-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ny-space-2) var(--ny-space-6); padding: var(--ny-space-3) var(--ny-space-5); }
+.nyadm-facts > div + div { border-top: 1px solid var(--ny-border-subtle); }
+.nyadm-facts dt { flex: 0 1 auto; font-size: var(--ny-text-sm); color: var(--ny-text); }
+.nyadm-facts dd { flex: 1 1 50%; min-width: 0; margin: 0; text-align: right; color: var(--ny-text-muted); }
+.nyadm-facts .nyadm-fact-wait { margin: 0 0 0 auto; }
+@container (max-width: 480px) {
+  .nyadm-facts > div { flex-direction: column; align-items: stretch; padding: var(--ny-space-3) var(--ny-space-4); }
+  .nyadm-facts dd { text-align: left; }
+  .nyadm-facts .nyadm-fact-wait { margin: 0; }
+}
+
+/* Overview tiles: five in a row, else three over two, else two per row; never one tile alone beside a gap. */
+.nyadm-overview { container-type: inline-size; }
+.nyadm-tiles.nyadm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.nyadm-tiles.nyadm-tiles > .nyadm-tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@container (min-width: 520px) {
+  .nyadm-tiles.nyadm-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .nyadm-tiles.nyadm-tiles > .nyadm-tile.nyadm-tile { grid-column: span 2; }
+  .nyadm-tiles.nyadm-tiles > .nyadm-tile.nyadm-tile:nth-child(n + 4) { grid-column: span 3; }
+}
+@container (min-width: 760px) {
+  .nyadm-tiles.nyadm-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .nyadm-tiles.nyadm-tiles > .nyadm-tile.nyadm-tile:nth-child(n) { grid-column: auto; }
+}
+
+/* A select keeps its value on one line: long options ellipsize, the full text stays in the menu. */
+.ny-admin .ny-menu-select-trigger > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ny-admin .xp-secondary { white-space: nowrap; }

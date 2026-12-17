@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState } from "react";
+import { Card } from "../ui/card.jsx";
+import { Switch } from "../ui/switch.jsx";
 import { tr, trKey } from "../i18n.js";
-import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { AdminSkeleton } from "./admin-skeleton.jsx";
 
 const ENDPOINT = "/api/system/agent-isolation";
@@ -29,14 +30,9 @@ export function OwnAgentIsolationCard({ api, useJson }) {
     } catch (reason) { setFailure(reason.message || tr("common.actionFailed")); } finally { setBusy(false); }
   };
   const blocked = (data?.blockedProjects || []).filter((project) => project.isolation !== "off").map((project) => project.name);
-  return <section className="panel nyadm-card own-isolation-card" aria-busy={!data && !error}>
-    <header className="nyadm-head">
-      <div><strong>{tr("admin.ownIsolation")}</strong><p>{tr("admin.ownIsolationHint")}</p></div>
-      <div className="nyadm-actions">
-        {/* Once on, it can always be turned off, even if the sandbox has gone missing since. */}
-        <SettingSwitch checked={data?.enabled === true} disabled={!data || busy || (!data.available && !data.enabled)} onChange={toggle} label={tr("admin.ownIsolation")} />
-      </div>
-    </header>
+  // Once on, it can always be turned off, even if the sandbox has gone missing since.
+  return <Card className="nyadm-card own-isolation-card" aria-busy={!data && !error} title={tr("admin.ownIsolation")} description={tr("admin.ownIsolationHint")}
+    actions={<Switch checked={data?.enabled === true} disabled={!data || busy || (!data.available && !data.enabled)} onChange={toggle} label={tr("admin.ownIsolation")} />}>
     {(error || failure) && <p className="nyadm-error" role="alert">{error || failure}</p>}
     {!data && !error && <AdminSkeleton kind="rows" count={2} />}
     {data && <dl className="nyadm-facts own-isolation-facts">
@@ -47,5 +43,5 @@ export function OwnAgentIsolationCard({ api, useJson }) {
       {data.available && blocked.length > 0 && <div><dt>{tr("admin.ownIsolationBlocked")}</dt><dd>{tr("admin.ownIsolationBlockedHint", blocked.join(", "))}</dd></div>}
       {data.isolatedAgents > 0 && <div><dt>{tr("admin.ownIsolationAgents")}</dt><dd>{data.isolatedAgents}</dd></div>}
     </dl>}
-  </section>;
+  </Card>;
 }

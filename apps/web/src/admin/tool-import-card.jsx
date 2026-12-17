@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Open WebUI export file. Timon, T3 Code, Claude Code and Codex are read from this machine by ToolImportPanel (Settings).
+import { Button } from "../ui/button.jsx";
+import { Card } from "../ui/card.jsx";
 import React, { useRef, useState } from "react";
 import { tr } from "../i18n.js";
 
@@ -67,17 +69,9 @@ export function ToolImportCard({ api }) {
 
   const totalSelected = selectedProjects.size + selectedProviders.size + selectedNotes.size;
 
-  return <section className="panel nyadm-card">
-    <header className="nyadm-head">
-      <div>
-        <strong>{tr("toolImport.openWebUiTitle")}</strong>
-        <p>{tr("toolImport.openWebUiHint")}</p>
-      </div>
-      <div className="nyadm-actions">
-        <button type="button" className="ghost" disabled={busy} onClick={() => fileRef.current?.click()}>{tr("admin.importOpenWebuiJson")}</button>
-        <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={onOpenWebUiFile} />
-      </div>
-    </header>
+  return <Card className="nyadm-card" title={tr("toolImport.openWebUiTitle")} description={tr("toolImport.openWebUiHint")}
+    actions={<><Button disabled={busy} onClick={() => fileRef.current?.click()}>{tr("admin.importOpenWebuiJson")}</Button>
+      <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={onOpenWebUiFile} /></>}>
 
     {error && <p className="nyadm-error" role="alert">{error}</p>}
     {result && <p className="nyadm-note" role="status">{tr("admin.importFinishedProjectSProvider", result.importedProjects || 0, result.importedProviders || 0, result.importedNotes || 0)}</p>}
@@ -87,34 +81,34 @@ export function ToolImportCard({ api }) {
         {preview.sources?.length ? tr("admin.detectedSources", preview.sources.join(", ")) : tr("admin.noNewConfigurationDetected")}
       </p>
 
-      {preview.projects?.length > 0 && <div style={{ marginTop: 10 }}>
+      {preview.projects?.length > 0 && <div className="nyadm-import-group">
         <strong>{tr("admin.projects", preview.projects.length)}</strong>
-        {preview.projects.map((p) => <label key={p.path} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
+        {preview.projects.map((p) => <label key={p.path} className="nyadm-import-item">
           <input type="checkbox" checked={selectedProjects.has(p.path)} onChange={() => toggle(setSelectedProjects, p.path)} />
           <span><strong>{p.name}</strong> <small className="nyadm-muted">{p.path} · {p.sources.join(", ")}</small></span>
         </label>)}
       </div>}
 
-      {preview.providers?.length > 0 && <div style={{ marginTop: 10 }}>
+      {preview.providers?.length > 0 && <div className="nyadm-import-group">
         <strong>{tr("admin.v1Providers", preview.providers.length)}</strong>
-        {preview.providers.map((p) => <label key={p.baseUrl} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
+        {preview.providers.map((p) => <label key={p.baseUrl} className="nyadm-import-item">
           <input type="checkbox" checked={selectedProviders.has(p.baseUrl)} onChange={() => toggle(setSelectedProviders, p.baseUrl)} />
           <span><strong>{p.name}</strong> <small className="nyadm-muted">{p.baseUrl}</small></span>
         </label>)}
       </div>}
 
-      {preview.notes?.length > 0 && <div style={{ marginTop: 10 }}>
+      {preview.notes?.length > 0 && <div className="nyadm-import-group">
         <strong>{tr("admin.promptsArchivedNotes", preview.notes.length)}</strong>
-        {preview.notes.slice(0, 20).map((n, idx) => <label key={idx} style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
+        {preview.notes.slice(0, 20).map((n, idx) => <label key={idx} className="nyadm-import-item">
           <input type="checkbox" checked={selectedNotes.has(idx)} onChange={() => toggle(setSelectedNotes, idx)} />
           <span><strong>{n.title}</strong> <small className="nyadm-muted">{n.kind === "prompt" ? tr("admin.prompt") : tr("admin.archiveNoun")}</small></span>
         </label>)}
       </div>}
 
-      {totalSelected > 0 && <div style={{ marginTop: 14, display: "flex", gap: 8 }}>
-        <button type="button" className="primary" disabled={busy} onClick={applyImport}>{busy ? tr("admin.importing") : tr("admin.importSelected", totalSelected)}</button>
-        <button type="button" className="ghost" disabled={busy} onClick={() => setPreview(null)}>{tr("common.cancel")}</button>
+      {totalSelected > 0 && <div className="nyadm-actions nyadm-import-actions">
+        <Button variant="primary" disabled={busy} onClick={applyImport}>{busy ? tr("admin.importing") : tr("admin.importSelected", totalSelected)}</Button>
+        <Button disabled={busy} onClick={() => setPreview(null)}>{tr("common.cancel")}</Button>
       </div>}
     </div>}
-  </section>;
+  </Card>;
 }

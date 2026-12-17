@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useState } from "react";
+import { Button } from "../ui/button.jsx";
+import { Card } from "../ui/card.jsx";
+import { Switch } from "../ui/switch.jsx";
 import { LOCALE, tr } from "../i18n.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
-import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { keepsStoredKey } from "../../../../packages/shared/stored-key.js";
 
 const PROVISIONING_OPTIONS = [
@@ -43,8 +45,8 @@ function OidcLinkRequests({ api }) {
             <small>{tr("oidc.linkSubject", request.sub)}</small>
           </div>
           <div className="nyadm-oidc-actions">
-            <button type="button" className="nyadm-ghost" disabled={Boolean(busy)} onClick={() => resolve(request, "dismiss")}>{tr("common.dismiss")}</button>
-            <button type="button" className="nyadm-ghost" disabled={Boolean(busy)} onClick={() => resolve(request, "link")}>{tr("oidc.linkTo", request.profile.name)}</button>
+            <Button disabled={Boolean(busy)} onClick={() => resolve(request, "dismiss")}>{tr("common.dismiss")}</Button>
+            <Button disabled={Boolean(busy)} onClick={() => resolve(request, "link")}>{tr("oidc.linkTo", request.profile.name)}</Button>
           </div>
         </article>
       ))}
@@ -171,14 +173,8 @@ export function OidcSsoPanel({ api }) {
   const showDetails = form.enabled || expanded || form.enabled !== initialEnabled;
 
   return (
-    <section className="panel nyadm-card nyadm-oidc">
-      <header className="nyadm-head">
-        <div>
-          <strong>SSO (OpenID Connect)</strong>
-          <p>{tr("oidc.desc")}</p>
-        </div>
-        <span className={`nyadm-chip${form.enabled ? " accent" : ""}`}>{form.enabled ? tr("common.active") : tr("common.off")}</span>
-      </header>
+    <Card className="nyadm-card nyadm-oidc" title="SSO (OpenID Connect)" description={tr("oidc.desc")}
+      actions={<span className={`nyadm-chip${form.enabled ? " accent" : ""}`}>{form.enabled ? tr("common.active") : tr("common.off")}</span>}>
       <OidcLinkRequests api={api} />
       {loading ? (
         <p className="nyadm-empty">{tr("oidc.loading")}</p>
@@ -189,7 +185,7 @@ export function OidcSsoPanel({ api }) {
               <strong>{tr("oidc.enable")}</strong>
               <small>{tr("oidc.enableHint", form.providerName || "SSO")}</small>
             </div>
-            <SettingSwitch
+            <Switch
               checked={form.enabled}
               disabled={busy}
               label={tr("oidc.enable")}
@@ -202,9 +198,9 @@ export function OidcSsoPanel({ api }) {
 
           {!showDetails ? (
             <div className="nyadm-oidc-collapsed">
-              <button type="button" className="nyadm-ghost" onClick={() => setExpanded(true)}>
+              <Button onClick={() => setExpanded(true)}>
                 {tr("oidc.configure")}
-              </button>
+              </Button>
             </div>
           ) : (
             <>
@@ -225,7 +221,7 @@ export function OidcSsoPanel({ api }) {
                   <span>{tr("oidc.clientSecret")}</span>
                   <div className="nyadm-oidc-secret">
                     <input type="password" value={form.clientSecret} onChange={(e) => setForm((p) => ({ ...p, clientSecret: e.target.value }))} placeholder={form.hasClientSecret ? (keepsStoredKey(savedIssuer, form.issuer) ? tr("oidc.clientSecretSaved") : tr("common.keyAgainNewAddress")) : tr("oidc.clientSecretPaste")} autoComplete="new-password" />
-                    {form.hasClientSecret && <button type="button" className="nyadm-ghost" disabled={busy} onClick={() => save(null, { clearClientSecret: true })}>{tr("common.clear")}</button>}
+                    {form.hasClientSecret && <Button disabled={busy} onClick={() => save(null, { clearClientSecret: true })}>{tr("common.clear")}</Button>}
                   </div>
                 </label>
                 <div className="nyadm-field">
@@ -241,24 +237,24 @@ export function OidcSsoPanel({ api }) {
               <div className="nyadm-oidc-callback">
                 <span className="nyadm-oidc-callback-label">{tr("oidc.callbackUri")}</span>
                 <code>{form.callbackUrl}</code>
-                <button type="button" className="nyadm-ghost" onClick={copyCallback}>{copied ? tr("common.copied") : tr("common.copy")}</button>
+                <Button onClick={copyCallback}>{copied ? tr("common.copied") : tr("common.copy")}</Button>
               </div>
 
               {error && <p className="nyadm-error" role="alert">{error}</p>}
               {notice && <p className="nyadm-oidc-notice" role="status">{notice}</p>}
 
               <div className="nyadm-oidc-actions">
-                <button type="button" className="nyadm-ghost" disabled={testing || busy || !form.issuer.trim()} onClick={testDiscovery}>
+                <Button disabled={testing || busy || !form.issuer.trim()} onClick={testDiscovery}>
                   {testing ? tr("oidc.testing") : tr("oidc.testDiscovery")}
-                </button>
-                <button type="submit" className="nyadm-primary" disabled={busy}>
+                </Button>
+                <Button type="submit" variant="primary" disabled={busy}>
                   {busy ? tr("common.saving") : tr("oidc.save")}
-                </button>
+                </Button>
               </div>
             </>
           )}
         </form>
       )}
-    </section>
+    </Card>
   );
 }

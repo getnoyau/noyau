@@ -5,18 +5,22 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.315.2", to: "0.315.2", start: "2026-12-18", end: "2026-12-18",
+    from: "0.315.2", to: "0.315.3", start: "2026-12-18", end: "2026-12-18",
     en: { title: "One set of buttons and fields", items: [
       "Noyau now has one shared set of buttons, fields, switches, tabs, chips, cards and banners with fixed heights for each density, so screens moved onto it line up the same way on a computer and a phone.",
+      "Administration now follows the same layout as Settings: every section shows its description, each card has a titled header with its action on the right, settings sit in rows with their control on one edge, and the overview tiles never leave one tile alone on a tablet.",
     ] },
     fr: { title: "Un seul jeu de boutons et de champs", items: [
       "Noyau a maintenant un jeu commun de boutons, champs, interrupteurs, onglets, pastilles, cartes et bandeaux, avec des hauteurs fixes pour chaque densité : les écrans qui l’adoptent s’alignent de la même façon sur ordinateur et sur téléphone.",
+      "L’Administration suit maintenant la même mise en page que les Réglages : chaque section affiche sa description, chaque carte a un en-tête titré avec son action à droite, les réglages sont en lignes avec leur contrôle sur un même bord, et les tuiles de la vue d’ensemble ne laissent plus une tuile seule sur tablette.",
     ] },
     es: { title: "Un solo juego de botones y campos", items: [
       "Noyau tiene ahora un juego común de botones, campos, interruptores, pestañas, etiquetas, tarjetas y avisos con alturas fijas para cada densidad, así que las pantallas que lo usan se alinean igual en el ordenador y en el teléfono.",
+      "La Administración sigue ahora la misma disposición que los Ajustes: cada sección muestra su descripción, cada tarjeta tiene un encabezado con título y su acción a la derecha, los ajustes van en filas con el control en un mismo borde, y los mosaicos del resumen ya no dejan uno solo en una tableta.",
     ] },
     de: { title: "Ein einheitlicher Satz Schaltflächen und Felder", items: [
       "Noyau hat jetzt einen gemeinsamen Satz Schaltflächen, Felder, Schalter, Tabs, Chips, Karten und Hinweise mit festen Höhen für jede Dichte, sodass Bildschirme, die ihn nutzen, auf dem Computer und dem Telefon gleich ausgerichtet sind.",
+      "Die Verwaltung folgt jetzt demselben Aufbau wie die Einstellungen: Jeder Bereich zeigt seine Beschreibung, jede Karte hat eine Überschrift mit ihrer Aktion rechts, Einstellungen stehen in Zeilen mit dem Bedienelement an einer Kante, und die Kacheln der Übersicht lassen auf dem Tablet keine Kachel mehr allein stehen.",
     ] },
   },
   {
