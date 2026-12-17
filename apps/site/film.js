@@ -25,9 +25,10 @@
     if (focus) tabs[next].focus({ preventScroll: true });
     if (still) return;
     caption(data.scenes[next]);
-    load([data.scenes[next], data.scenes[(next + 1) % tabs.length]]);
+    cache = {}; ahead = false;
+    load([data.scenes[next]]);
     seek.max = data.scenes[next].d;
-    draw();
+    draw(); run();
   }
   tabs.forEach(function (tab, i) {
     tab.addEventListener("click", function () { select(i); if (!still) setPlaying(true); });
@@ -38,47 +39,52 @@
   });
   if (still || !ctx) { still = true; return; }
 
-  // ---- Images: those of the scene shown and of the next one, decoded once by a worker (film-images.js).
-  // Drawing an <img> would decode it inside the frame, again each time the browser drops its pixels.
+  // ---- Images: those of the scene shown, then of the next one, decoded once by a worker (film-images.js).
+  // Each holds 20 MB of graphics memory or more: nothing else is kept, and nothing at all while the player is out of sight.
   var images = {}, icons = {}, LOGO = "logo", waiting = {}, worker = null;
   function decode(url) {
     var image = new Image(); image.src = url;
-    return image.decode().then(function () { return image; });
+    return image.decode().then(function () { return { full: image }; });
   }
-  function settle(url, bitmap) {
+  function release(pixels) { [pixels.full, pixels.half].forEach(function (bitmap) { if (bitmap && bitmap.close) bitmap.close(); }); }
+  function settle(url, pixels) {
     var resolve = waiting[url]; delete waiting[url];
-    if (resolve) resolve(bitmap || decode(url)); else if (bitmap) bitmap.close();
+    if (resolve) resolve(pixels.full ? pixels : decode(url)); else release(pixels);
   }
   try {
     if (window.OffscreenCanvas && OffscreenCanvas.prototype.transferToImageBitmap) {
       worker = new Worker(data.worker);
-      worker.onmessage = function (event) { settle(event.data.url, event.data.bitmap); };
-      worker.onerror = function () { worker = null; Object.keys(waiting).forEach(function (url) { settle(url); }); };
+      worker.onmessage = function (event) { settle(event.data.url, event.data); };
+      worker.onerror = function () { worker = null; Object.keys(waiting).forEach(function (url) { settle(url, {}); }); };
     }
   } catch (error) { worker = null; }
-  function picture(url) {
-    var entry = { bitmap: null, dropped: false };
-    (worker ? new Promise(function (resolve) { var before = waiting[url]; waiting[url] = resolve; if (!before) worker.postMessage(url); }) : decode(url)).then(function (bitmap) {
-      if (entry.dropped) { if (bitmap.close) bitmap.close(); return; }
-      entry.bitmap = bitmap; draw();
+  function picture(name) {
+    var url = name === LOGO ? data.logo : data.shots[name], entry = { pixels: null, dropped: false };
+    (worker ? new Promise(function (resolve) { var before = waiting[url]; waiting[url] = resolve; if (!before) worker.postMessage({ url: url, half: name !== LOGO }); }) : decode(url)).then(function (pixels) {
+      if (entry.dropped) { release(pixels); return; }
+      entry.pixels = pixels;
+      if (!raf) draw();
     }, function () {});
     return entry;
   }
+  // Images a scene uses, with the second each one is first drawn.
   function needs(scene) {
-    var names = scene.merge ? [LOGO] : [];
-    scene.wins.forEach(function (win) { (win.shots || []).forEach(function (shot) { names.push(shot[0]); }); });
-    return names;
+    var list = scene.merge ? [[LOGO, 3.3]] : [];
+    scene.wins.forEach(function (win) { (win.shots || []).forEach(function (shot) { list.push([shot[0], scene.merge ? win.in : shot[1]]); }); });
+    return list.sort(function (a, b) { return a[1] - b[1]; });
   }
   function load(scenes) {
-    var kept = [].concat.apply([], scenes.map(needs));
+    var kept = [].concat.apply([], scenes.map(needs)).map(function (need) { return need[0]; });
     Object.keys(images).forEach(function (name) {
       if (kept.indexOf(name) >= 0) return;
       var entry = images[name]; entry.dropped = true; delete images[name];
-      if (entry.bitmap && entry.bitmap.close) entry.bitmap.close();
+      if (entry.pixels) release(entry.pixels);
     });
-    kept.forEach(function (name) { if (!images[name]) images[name] = picture(name === LOGO ? data.logo : data.shots[name]); });
+    kept.forEach(function (name) { if (!images[name]) images[name] = picture(name); });
   }
-  function ready(scene) { return needs(scene).every(function (name) { return images[name] && images[name].bitmap; }); }
+  // A field starts filling up to 2 s before the capture it is cut from shows.
+  var AHEAD_SECONDS = 2.2;
+  function ready(scene) { return needs(scene).every(function (need) { return need[1] > time + AHEAD_SECONDS || (images[need[0]] && images[need[0]].pixels); }); }
 
   // ---- Motion helpers
   function clamp(value, low, high) { return Math.min(high, Math.max(low, value)); }
@@ -123,11 +129,28 @@
   function boxOf(win) { return win.box || [0, 0, 1200, 750]; }
   // Part of a capture (world box `from`) drawn at `to`.
   function crop(name, win, from, to) {
-    var image = images[name].bitmap, area = boxOf(win), k = image.width / area[2];
+    var pixels = images[name].pixels, image = pixels.full, area = boxOf(win), k = image.width / area[2];
+    // Far views are drawn from the half-size copy: shrinking the whole one at each frame would rebuild its reductions each time.
+    if (pixels.half && (ctx.getTransform().a * to[2]) / (from[2] * k) < 0.56) { image = pixels.half; k /= 2; }
     ctx.drawImage(image, (from[0] - area[0]) * k, (from[1] - area[1]) * k, from[2] * k, from[3] * k, to[0], to[1], to[2], to[3]);
   }
   function lights(x, y, size) { ["#ff5f57", "#febc2e", "#28c840"].forEach(function (color, i) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x + i * size * 1.8, y, size / 2, 0, 7); ctx.fill(); }); }
-  function shadowed(alpha, blur, y, fill) { ctx.save(); ctx.shadowColor = "rgba(0,0,0," + alpha + ")"; ctx.shadowBlur = blur * dpr; ctx.shadowOffsetY = y * dpr; ctx.fillStyle = fill; ctx.fill(); ctx.restore(); }
+// Shadows come from one blurred square, stretched by its nine parts: a live blur this wide is the costliest thing a canvas can draw.
+  var shade = null, SHADE = 44;
+  function shadowed(area, alpha, blur, drop, fill) {
+    if (!shade) {
+      shade = document.createElement("canvas"); shade.width = shade.height = SHADE * 6;
+      var pen = shade.getContext("2d"); pen.shadowColor = "#000"; pen.shadowBlur = 40; pen.shadowOffsetX = 1000; pen.fillRect(SHADE - 1000, SHADE, SHADE * 4, SHADE * 4);
+    }
+    var c = Math.min(blur * 1.1, area[2] / 2, area[3] / 2), y = area[1] + drop, cut = [0, SHADE * 2, SHADE * 4, SHADE * 6];
+    var across = [area[0] - c, area[0] + c, area[0] + area[2] - c, area[0] + area[2] + c], down = [y - c, y + c, y + area[3] - c, y + area[3] + c];
+    ctx.save(); ctx.globalAlpha *= alpha;
+    for (var i = 0; i < 9; i++) {
+      var col = i % 3, row = (i / 3) | 0, w = across[col + 1] - across[col], h = down[row + 1] - down[row];
+      if (w > 0 && h > 0) ctx.drawImage(shade, cut[col], cut[row], SHADE * 2, SHADE * 2, across[col], down[row], w, h);
+    }
+    ctx.restore(); ctx.fillStyle = fill; ctx.fill();
+  }
   function windowFrame(scene, win, t) {
     var area = boxOf(win), x = area[0], y = area[1], w = area[2], h = area[3], show = out(part(t, win.in || 0, 0.6)), leave = win.out ? ease(part(t, win.out, 0.5)) : 0;
     // The merge scene opens its own window, out of the logo.
@@ -138,7 +161,7 @@
     ctx.translate(0, (1 - show) * 60 + leave * 60);
     var edge = win.phone ? 9 : 0, bar = win.phone ? 0 : BAR, radius = win.phone ? 50 : 14;
     round(x - edge, y - bar - edge, w + edge * 2, h + bar + edge * 2, radius);
-    shadowed(0.7, 50, 24, win.phone ? "#222926" : "#171c19");
+    shadowed([x - edge, y - bar - edge, w + edge * 2, h + bar + edge * 2], 0.7, 50, 24, win.phone ? "#222926" : "#171c19");
     ctx.lineWidth = 1.2; ctx.strokeStyle = "rgba(232,237,233,.22)"; ctx.stroke();
     if (bar) lights(x + 20, y - bar / 2, 10);
     ctx.save();
@@ -199,7 +222,7 @@
       ctx.save();
       ctx.translate(mix(from[0], to[0], p) + from[2] / 2, mix(from[1], to[1], p) + from[3] / 2 - lift * 26);
       ctx.rotate(lift * 0.055); ctx.scale(1 + lift * 0.07, 1 + lift * 0.07);
-      round(-from[2] / 2, -from[3] / 2, from[2], from[3], 8); shadowed(0.75, 34, 18, "#1a1f1c"); ctx.save(); ctx.clip();
+      round(-from[2] / 2, -from[3] / 2, from[2], from[3], 8); shadowed([-from[2] / 2, -from[3] / 2, from[2], from[3]], 0.75, 34, 18, "#1a1f1c"); ctx.save(); ctx.clip();
       crop(key[2], main, from, [-from[2] / 2, -from[3] / 2, from[2], from[3]]); ctx.restore();
       ctx.lineWidth = 2; ctx.strokeStyle = "#b8ff5e"; ctx.stroke();
       ctx.restore();
@@ -207,8 +230,9 @@
     (scene.ring || []).forEach(function (key) {
       var p = spring(part(t, key[0], 0.7)) * (1 - part(t, key[1], 0.3)), area = key[2], gap = (1 - p) * 14;
       if (t < key[0] || p <= 0) return;
-      ctx.save(); ctx.globalAlpha *= clamp(p, 0, 1); ctx.shadowColor = "#b8ff5e"; ctx.shadowBlur = 18 * dpr; ctx.lineWidth = 2.2; ctx.strokeStyle = "#b8ff5e";
-      round(area[0] - gap, area[1] - gap, area[2] + gap * 2, area[3] + gap * 2, 10); ctx.stroke(); ctx.restore();
+      ctx.save(); ctx.globalAlpha *= clamp(p, 0, 1); ctx.strokeStyle = "#b8ff5e";
+      round(area[0] - gap, area[1] - gap, area[2] + gap * 2, area[3] + gap * 2, 10);
+      [[12, 0.1], [7, 0.16], [2.2, 1]].forEach(function (line) { ctx.globalAlpha = clamp(p, 0, 1) * line[1]; ctx.lineWidth = line[0]; ctx.stroke(); }); ctx.restore();
     });
     (scene.link || []).forEach(function (key) {
       if (t < key[0] || t > key[1]) return;
@@ -228,7 +252,7 @@
       var reach = (area[2] * zoom) / 2 + 8, middle = area[0] + area[2] / 2;
       if (reach * 2 < app[2]) middle = mix(middle, clamp(middle, app[0] + reach, app[0] + app[2] - reach), shown);
       ctx.save(); ctx.translate(middle, area[1] + area[3] / 2 - 6 * shown); ctx.scale(zoom, zoom);
-      round(-area[2] / 2, -area[3] / 2, area[2], area[3], 10); shadowed(0.8 * shown, 46, 22, "#141816"); ctx.save(); ctx.clip();
+      round(-area[2] / 2, -area[3] / 2, area[2], area[3], 10); shadowed([-area[2] / 2, -area[3] / 2, area[2], area[3]], 0.8 * shown, 46, 22, "#141816"); ctx.save(); ctx.clip();
       crop(key[2], main, area, [-area[2] / 2, -area[3] / 2, area[2], area[3]]); ctx.restore();
       ctx.lineWidth = 2 / zoom; ctx.strokeStyle = "rgba(184,255,94," + shown + ")"; ctx.stroke(); ctx.restore();
     });
@@ -253,9 +277,8 @@
     });
     var size = (W < 620 ? 0.95 : 1.25) * (1 - press * 0.16);
     ctx.scale(size, size);
-    ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 8 * dpr; ctx.shadowOffsetY = 3 * dpr;
     if (scene.touch) { ctx.globalAlpha = 0.45 + press * 0.4; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, 17, 0, 7); ctx.fill(); }
-    else { ctx.translate(-3, -1.5); ctx.fillStyle = "#fff"; ctx.fill(arrow); ctx.shadowColor = "transparent"; ctx.lineWidth = 1.4; ctx.strokeStyle = "#0a0d0c"; ctx.stroke(arrow); }
+    else { ctx.translate(-2, 1.5); ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fill(arrow); ctx.translate(-1, -3); ctx.fillStyle = "#fff"; ctx.fill(arrow); ctx.lineWidth = 1.4; ctx.strokeStyle = "#0a0d0c"; ctx.stroke(arrow); }
     ctx.restore();
   }
 
@@ -310,7 +333,7 @@
       if (!gone) {
         var sway = Math.sin(t * 1.3 + i * 2) * 3;
         ctx.save(); ctx.globalAlpha = clamp(part(t, start, 0.25), 0, 1); ctx.translate(x + width / 2, y + sway + (TERM.h * k) / 2); ctx.scale(k * (0.86 + show * 0.14), k * (0.86 + show * 0.14)); ctx.translate(-TERM.w / 2, -TERM.h / 2);
-        round(0, 0, TERM.w, TERM.h, 12); shadowed(0.75, 40, 20, "#0f1211"); terminal(item, t, start); ctx.restore();
+        round(0, 0, TERM.w, TERM.h, 12); shadowed([0, 0, TERM.w, TERM.h], 0.75, 40, 20, "#0f1211"); terminal(item, t, start); ctx.restore();
         return;
       }
       // Swallowed: the terminal is cut into thin bands, the nearest to the logo leaves first and narrows on its way in.
@@ -342,7 +365,7 @@
       // It turns faster as it feeds, then gathers itself before opening.
       var spin = Math.max(0, t - 3.35), turn = spin * 18 + spin * spin * 3.6, frames = 60, cell = Math.floor(turn) % frames;
       var pulse = 1; scene.merge.forEach(function (item, i) { var q = part(t, TERM.suck + i * TERM.gap + 0.75, 0.5); pulse += Math.sin(Math.PI * q) * 0.09; });
-      var gather = ease(part(t, TERM.burst - 0.45, 0.45)), size = unit * 1.06 * appear * pulse * (1 + eaten * 0.02) * (1 - gather * 0.42) * (1 + burst * 3), logo = images[LOGO].bitmap, cw = logo.width / 8, ch = logo.height / 8, tallness = (size * ch) / cw;
+      var gather = ease(part(t, TERM.burst - 0.45, 0.45)), size = unit * 1.06 * appear * pulse * (1 + eaten * 0.02) * (1 - gather * 0.42) * (1 + burst * 3), logo = images[LOGO].pixels.full, cw = logo.width / 8, ch = logo.height / 8, tallness = (size * ch) / cw;
       ctx.globalAlpha = 1 - burst / 0.45; ctx.drawImage(logo, (cell % 8) * cw, Math.floor(cell / 8) * ch, cw, ch, cx - size / 2, cy - tallness / 2, size, tallness); ctx.globalAlpha = 1;
     }
     if (burst && burst < 1) {
@@ -387,14 +410,18 @@
   function draw() {
     var scene = data.scenes[index];
     if (!W) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.imageSmoothingQuality = "high";
-    captions(time);
+        captions(time);
     var p = time / scene.d;
     tabs[index].querySelector("i").style.transform = "scaleX(" + p + ")";
     if (document.activeElement !== seek || playing) seek.value = time;
     seek.style.setProperty("--at", p * 100 + "%");
     clock.textContent = "0:" + String(Math.floor(time)).padStart(2, "0") + " / 0:" + String(Math.round(scene.d)).padStart(2, "0");
-    if (!ready(scene)) return;
+    var waits = !ready(scene);
+    // Back in sight, the last picture stays until its captures are there again.
+    if (waits && shown === index) return;
+    shown = index;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H); ctx.imageSmoothingQuality = "low";
+    if (waits) return;
     box.classList.add("is-drawn");
     var t = time, view = camera(scene, t);
     if (scene.merge) merge(scene, t);
@@ -413,18 +440,33 @@
     ctx.restore();
   }
 
+  // The loop only exists while a scene plays in sight. Fast screens get every second or third frame: more would only heat the computer.
+  var raf = 0, shown = -1, ahead = false, MIN_FRAME_MS = 11;
+  function active() { return visible && playing && !document.hidden; }
+  function run() { if (!raf && active()) { last = performance.now(); raf = requestAnimationFrame(tick); } }
   function tick(now) {
+    raf = 0;
+    if (!active()) return;
+    raf = requestAnimationFrame(tick);
+    if (now - last < MIN_FRAME_MS) return;
     var scene = data.scenes[index], step = Math.min(0.1, (now - last) / 1000);
     last = now;
-    if (visible && playing && !document.hidden) {
-      if (ready(scene)) time += step * rate;
-      if (time >= scene.d) select((index + 1) % tabs.length); else draw();
-    }
-    requestAnimationFrame(tick);
+    if (ready(scene)) time += step * rate;
+    if (time >= scene.d) { select((index + 1) % tabs.length); return; }
+    if (!ahead && time > scene.d / 2) { ahead = true; load([scene, data.scenes[(index + 1) % tabs.length]]); }
+    draw();
+  }
+  // Out of sight for a few seconds, the player gives its graphics memory back; it downloads nothing again, the browser keeps the files.
+  var REST_MS = 4000, rest = 0;
+  function watch() {
+    clearTimeout(rest);
+    if (visible && !document.hidden) { if (!Object.keys(images).length) { ahead = false; load([data.scenes[index]]); } run(); }
+    else rest = setTimeout(function () { load([]); cache = {}; }, REST_MS);
   }
   function setPlaying(next) {
     playing = next; box.classList.toggle("hold", !next);
     pause.setAttribute("aria-pressed", String(next)); pause.setAttribute("aria-label", next ? pause.dataset.pause : pause.dataset.play);
+    run();
   }
   pause.addEventListener("click", function () { setPlaying(!playing); });
   stage.addEventListener("click", function () { setPlaying(!playing); });
@@ -433,14 +475,18 @@
   seek.addEventListener("input", function () { if (playing) { resume = true; setPlaying(false); } time = clamp(Number(seek.value), 0, data.scenes[index].d - 0.01); draw(); });
   seek.addEventListener("change", function () { if (resume) { resume = false; setPlaying(true); } });
   function measure() {
-    W = stage.clientWidth; H = stage.clientHeight; dpr = Math.min(2.5, window.devicePixelRatio || 1);
-    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); cache = {}; draw();
+    W = stage.clientWidth; H = stage.clientHeight; dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr); cache = {}; shown = -1; draw();
   }
+  var started = false;
   box.classList.add("is-film");
+  document.addEventListener("visibilitychange", function () { if (started) watch(); });
+  // The graphics card was reset (sleep, driver, memory): every picture it held is blank.
+  canvas.addEventListener("contextrestored", function () { load([]); cache = {}; shade = null; shown = -1; watch(); });
   new ResizeObserver(measure).observe(stage);
-  new IntersectionObserver(function (entries) { visible = entries[entries.length - 1].isIntersecting; box.classList.toggle("live", visible); }, { threshold: 0.1 }).observe(stage);
+  new IntersectionObserver(function (entries) { visible = entries[entries.length - 1].isIntersecting; box.classList.toggle("live", visible); if (started) watch(); }, { threshold: 0.1 }).observe(stage);
   // Captures load when the player comes near, never on a page left at its top on a slow line.
-  var near = new IntersectionObserver(function (entries) { if (entries.some(function (entry) { return entry.isIntersecting; })) { near.disconnect(); select(0); measure(); requestAnimationFrame(function (now) { last = now; tick(now); }); } }, { rootMargin: "400px" });
+  var near = new IntersectionObserver(function (entries) { if (entries.some(function (entry) { return entry.isIntersecting; })) { near.disconnect(); started = true; select(0); measure(); watch(); } }, { rootMargin: "200px" });
   near.observe(stage);
   // Test hook: the exact moment a capture of the page must show.
   box.filmAt = function (i, t) { setPlaying(false); select(i); time = t; draw(); return ready(data.scenes[i]); };

@@ -428,18 +428,22 @@ test("scenes: tabs, keyboard, pause, seek, double speed and auto-advance on desk
 });
 
 test("scenes: off screen nothing is drawn, and they still play without their worker", async ({ page }) => {
-  await page.addInitScript(() => { window.frames2d = 0; const { clearRect } = CanvasRenderingContext2D.prototype; CanvasRenderingContext2D.prototype.clearRect = function (...args) { window.frames2d++; return clearRect.apply(this, args); }; });
+  await page.addInitScript(() => { window.frames2d = window.ticks = 0; const request = window.requestAnimationFrame; window.requestAnimationFrame = (run) => { window.ticks++; return request(run); }; const { clearRect } = CanvasRenderingContext2D.prototype; CanvasRenderingContext2D.prototype.clearRect = function (...args) { window.frames2d++; return clearRect.apply(this, args); }; });
   await page.route(/film-images\.\w+\.js/, (route) => route.abort());
   await page.goto(`${site}/fr/`);
   await page.locator(".sc-stage").scrollIntoViewIfNeeded();
   await expect.poll(() => page.locator(".sc-seek").inputValue().then(Number)).toBeGreaterThan(0.5);
   await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
   await expect(page.locator(".showcase")).not.toHaveClass(/\blive\b/);
-  // The next scene's captures may still arrive, each redrawing once: wait for them, then nothing moves.
+  // The loop itself stops, not only the drawing.
   await page.waitForTimeout(1500);
-  const before = await page.evaluate(() => window.frames2d);
+  const count = () => page.evaluate(() => window.frames2d + window.ticks);
+  const before = await count();
   await page.waitForTimeout(500);
-  expect(await page.evaluate(() => window.frames2d)).toBe(before);
+  expect(await count()).toBe(before);
+  // Back in sight, it goes on from where it was.
+  await page.locator(".sc-stage").scrollIntoViewIfNeeded();
+  await expect.poll(count).toBeGreaterThan(before + 20);
 });
 
 for (const [width, height] of [[1280, 860], [390, 844]]) {
@@ -452,10 +456,13 @@ for (const [width, height] of [[1280, 860], [390, 844]]) {
     await box.locator(".sc-pause").click();
     const scenes = JSON.parse(await page.locator(".sc-data").textContent()).scenes;
     for (const [index, scene] of scenes.entries()) {
+      // Out of sight, the player gives its captures back.
+      await page.locator(".sc-stage").scrollIntoViewIfNeeded();
       const at = (time) => box.evaluate((el, [i, t]) => el.filmAt(i, t), [index, time]);
       await expect.poll(() => at(scene.d / 2)).toBe(true);
       for (const [time, line] of scene.say) {
-        await at(time + 1);
+        // Captures arrive as the scene needs them.
+        await expect.poll(() => at(time + 1)).toBe(true);
         expect(await shownLine(page)).toBe(line.replaceAll("*", ""));
         // The line fits on the stage, in its own band.
         expect(await page.locator(".sc-say").evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 2)).toBe(true);
@@ -553,13 +560,18 @@ test("3D logo: loop in the current theme, still under reduced motion", async ({ 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${site}/`);
   const logo = page.locator(".home-hero .logo3d"), shown = logo.locator("img:visible");
+  // Drawn on a canvas where the browser decodes frames one by one, else shown as an image.
+  const loops = () => logo.evaluate((el) => [...el.querySelectorAll("canvas")].map((canvas) => canvas.dataset.loop).concat([...el.querySelectorAll("img")].filter((img) => img.offsetWidth).map((img) => img.getAttribute("src"))).filter((src) => src.includes("-loop-")).join());
   await expect(page.locator("main video")).toHaveCount(0);
   await expect(shown).toHaveCount(1);
-  await expect(shown).toHaveAttribute("src", /logo3d-loop-dark\..*avif$/);
+  await expect.poll(loops).toMatch(/^[^,]*logo3d-loop-dark\.[^,]*avif$/);
   const box = await logo.boundingBox();
   expect(box.x >= 0 && box.x + box.width <= 390).toBe(true);
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; });
-  await expect(shown).toHaveAttribute("src", /logo3d-loop-light\..*avif$/);
+  await expect.poll(loops).toMatch(/^[^,]*logo3d-loop-light\.[^,]*avif$/);
+  // Out of sight, the loop is gone.
+  await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+  await expect.poll(loops).toBe("");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${site}/`, { waitUntil: "load" });
   await expect(shown).toHaveAttribute("src", /logo3d-dark\..*webp$/);

@@ -15,7 +15,7 @@ GLOW_TINT = np.array([0.75, 1, 0.45])
 # Blur radius as a share of the height, strength.
 GLOW_LAYERS = ((0.012, 0.22), (0.045, 0.26), (0.14, 0.42))
 FPS = 30
-LOOP_SIZE = (1080, 960)
+LOOP_SIZE = (864, 768)
 
 
 def finish(path):

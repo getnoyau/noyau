@@ -175,20 +175,61 @@
     video.addEventListener("dblclick", full);
   });
 
-  // Homepage 3D logo: its loop, an animated image, replaces the still of the current theme once the page has loaded.
+  // Homepage 3D logo: its loop, an animated image that starts on the still, covers it once the page has loaded, while the logo is in sight.
   // Not a video: some phone browsers open even a muted one in their full-screen player.
-  var connection = navigator.connection;
-  if (!still && !(connection && connection.saveData)) addEventListener("load", function () {
-    var animate = function () {
-      var image = $(".home-hero .logo3d .on-" + (html.dataset.theme === "light" ? "light" : "dark"));
-      if (!image || !image.dataset.loop) return;
-      var loop = new Image(), source = image.dataset.loop;
-      image.removeAttribute("data-loop");
-      loop.onload = function () { image.src = source; };
-      loop.src = source;
-    };
-    animate();
+  var connection = navigator.connection, hero = $(".home-hero .logo3d");
+  if (hero && !still && !(connection && connection.saveData) && "IntersectionObserver" in window) addEventListener("load", function () {
+    var inSight = false, stop = null, shown = "";
+    // One frame held at a time, its pixels copied to a canvas kept off the graphics card.
+    // As an animated image, or through drawImage or a bitmap, frames pile up in the browser's caches: 300 MB or more.
+    function play(image) {
+      var canvas = document.createElement("canvas"), pen = canvas.getContext("2d", { alpha: false, willReadFrequently: true }), pixels = null;
+      var over = false, decoder = null, timer = 0, undo = null;
+      canvas.dataset.loop = image.dataset.loop;
+      function step(index, due) {
+        return decoder.decode({ frameIndex: index }).then(function (result) {
+          var frame = result.image, ms = (frame.duration || 33333) / 1000;
+          if (!pixels) { canvas.width = frame.displayWidth; canvas.height = frame.displayHeight; pixels = new ImageData(canvas.width, canvas.height); }
+          return frame.copyTo(pixels.data, { format: "RGBA" }).finally(function () { frame.close(); }).then(function () {
+            if (over) return;
+            timer = setTimeout(function () {
+              pen.putImageData(pixels, 0, 0);
+              if (!canvas.isConnected) hero.append(canvas);
+              step((index + 1) % decoder.tracks.selectedTrack.frameCount, Math.max(due + ms, performance.now())).catch(giveUp);
+            }, Math.max(0, due - performance.now()));
+          });
+        });
+      }
+      function giveUp() { if (!over && !undo) { canvas.remove(); undo = swap(image); } }
+      fetch(image.dataset.loop).then(function (response) { return response.arrayBuffer(); }).then(function (file) {
+        if (over) return;
+        decoder = new ImageDecoder({ data: file, type: "image/avif" });
+        return decoder.completed.then(function () { return step(0, performance.now()); });
+      }).catch(giveUp);
+      return function () { over = true; clearTimeout(timer); canvas.remove(); if (undo) undo(); if (decoder) decoder.close(); };
+    }
+    // Browsers without a frame decoder swap the image itself.
+    function swap(image) {
+      var before = image.src, over = false, loop = new Image();
+      loop.onload = function () { if (!over) image.src = loop.src; };
+      loop.src = image.dataset.loop;
+      return function () { over = true; image.src = before; };
+    }
+    var decodes = "ImageDecoder" in window ? ImageDecoder.isTypeSupported("image/avif").catch(function () { return false; }) : Promise.resolve(false);
+    function animate() {
+      decodes.then(function (can) {
+        var theme = inSight && !document.hidden ? (html.dataset.theme === "light" ? "light" : "dark") : "";
+        if (theme === shown) return;
+        shown = theme;
+        if (stop) { stop(); stop = null; }
+        if (!theme) return;
+        var image = $(".on-" + theme, hero);
+        stop = can ? play(image) : swap(image);
+      });
+    }
+    new IntersectionObserver(function (entries) { inSight = entries[entries.length - 1].intersectionRatio > 0.25; animate(); }, { threshold: [0, 0.25, 0.3] }).observe(hero);
     new MutationObserver(animate).observe(html, { attributes: true, attributeFilter: ["data-theme"] });
+    document.addEventListener("visibilitychange", animate);
   });
 
   // Halo following the mouse on cards.
