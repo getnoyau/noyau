@@ -70,17 +70,35 @@ for (const theme of THEMES) for (const width of WIDTHS) {
     expect(await auditUi(page, { scope: ".ny-settings" })).toEqual([]);
   });
 
-  test(`map at ${width}px, ${theme}`, async ({ page }) => {
-    await open(page, { width, theme, url: "/?demo=1&view=map&project=atlas", ready: ".amap-panel .amap-item" });
-    if (width > 900) {
-      // Desktop side panel: the figures and the legend end before it.
-      const panel = await page.locator(".amap-panel").boundingBox();
-      for (const selector of [".amap-kpis", ".amap-legend"]) {
-        const box = await page.locator(selector).boundingBox();
-        expect(box.x + box.width, `${selector} runs under the panel`).toBeLessThanOrEqual(panel.x);
-      }
+  test(`map at ${width}px, ${theme}`, async ({ page }) => mapCase(page, width, theme));
+}
+
+// The map also at 1440 px, where its labels sit on the widest canvas.
+for (const theme of THEMES) test(`map at 1440px, ${theme}`, async ({ page }) => mapCase(page, 1440, theme));
+
+function luminance([r, g, b]) {
+  const channel = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+async function mapCase(page, width, theme) {
+  await open(page, { width, theme, url: "/?demo=1&view=map&project=atlas", ready: ".amap-panel .amap-item" });
+  if (width > 900) {
+    // Desktop side panel: the figures and the legend end before it.
+    const panel = await page.locator(".amap-panel").boundingBox();
+    for (const selector of [".amap-kpis", ".amap-legend"]) {
+      const box = await page.locator(selector).boundingBox();
+      expect(box.x + box.width, `${selector} runs under the panel`).toBeLessThanOrEqual(panel.x);
     }
-    await page.screenshot({ path: shotPath(`map-${width}-${theme}.png`, SHOT_DIR) });
-    expect(await auditUi(page, { scope: ".amap" })).toEqual([]);
+  }
+  // Node labels (SVG, outside the audit's contrast check): at least 4.5:1 on the map background.
+  const colors = await page.evaluate(() => {
+    const rgb = (value) => { const probe = document.createElement("canvas").getContext("2d"); probe.fillStyle = value; probe.fillRect(0, 0, 1, 1); return [...probe.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+    const label = getComputedStyle(document.querySelector(".amap-label"));
+    return { fill: rgb(label.fill), background: rgb(getComputedStyle(document.querySelector(".amap")).getPropertyValue("--am-bg").trim()) };
   });
+  const [light, dark] = [luminance(colors.fill), luminance(colors.background)].sort((a, b) => b - a);
+  expect((light + 0.05) / (dark + 0.05), `label ${colors.fill} on ${colors.background}`).toBeGreaterThanOrEqual(4.5);
+  await page.screenshot({ path: shotPath(`map-${width}-${theme}.png`, SHOT_DIR) });
+  expect(await auditUi(page, { scope: ".amap" })).toEqual([]);
 }

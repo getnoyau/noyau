@@ -97,13 +97,9 @@
   }
 }
 
-/* Map and Projects. The map stays a dark scene in every theme: its tokens point to its palette. */
+/* Map and Projects. The map's --am-* palette reads the theme tokens (agent-map.css): never point those tokens back at it, the cycle voids both. */
 @media all {
   .amap {
-    --ny-text: var(--am-text);
-    --ny-text-muted: color-mix(in srgb, var(--am-text) 62%, var(--am-bg));
-    --ny-text-faint: var(--am-muted);
-    --ny-border: var(--am-line);
     --ny-surface-hover: color-mix(in srgb, var(--am-text) 5%, transparent);
     --ny-surface-active: color-mix(in srgb, var(--am-text) 10%, transparent);
   }
