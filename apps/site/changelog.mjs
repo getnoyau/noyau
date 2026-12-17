@@ -5,141 +5,90 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.313.0", to: "0.313.0", start: "2026-12-17", end: "2026-12-17",
-    en: { title: "A clearer project manager", items: [
+    from: "0.311.8", to: "0.313.1", start: "2026-12-17", end: "2026-12-17",
+    en: { title: "A clearer project manager and tidier iPad and phone layouts", items: [
       "The bar above a project manager now shows its role, when its next review starts and how much of its weekly budget is used, with the last findings and its settings one click away.",
       "A project manager wears an eye badge everywhere agents are listed, so you can tell it from an agent on a mission, which keeps its robot.",
       "Scheduled reviews and missions start again for agents on an added Claude account: Noyau now reads that account's usage instead of waiting for the main one.",
       "A manager's weekly budget counts only its reviews, no longer your everyday conversation with the agent.",
       "A review whose time has come says what it is waiting for, instead of showing a past date as the next one.",
-    ] },
-    fr: { title: "Un responsable de projet plus lisible", items: [
-      "La barre au-dessus d’un responsable de projet affiche son rôle, le moment de sa prochaine revue et la part de budget hebdomadaire utilisée, avec les derniers constats et ses réglages à un clic.",
-      "Un responsable de projet porte un badge en forme d’œil partout où les agents sont listés, pour le distinguer d’un agent en mission, qui garde son robot.",
-      "Les revues et missions planifiées repartent pour les agents d’un compte Claude ajouté : Noyau lit désormais l’usage de ce compte au lieu d’attendre celui du compte principal.",
-      "Le budget hebdomadaire d’un responsable ne compte que ses revues, et plus vos conversations de tous les jours avec l’agent.",
-      "Une revue dont l’heure est venue dit ce qu’elle attend, au lieu d’afficher une date passée comme prochaine date.",
-    ] },
-    es: { title: "Un responsable de proyecto más claro", items: [
-      "La barra sobre un responsable de proyecto muestra su función, cuándo empieza su próxima revisión y cuánto presupuesto semanal ha usado, con los últimos hallazgos y sus ajustes a un clic.",
-      "Un responsable de proyecto lleva una insignia con un ojo en todas las listas de agentes, para distinguirlo de un agente en misión, que conserva su robot.",
-      "Las revisiones y misiones programadas vuelven a arrancar para los agentes de una cuenta de Claude añadida: Noyau lee ahora el uso de esa cuenta en lugar de esperar el de la principal.",
-      "El presupuesto semanal de un responsable solo cuenta sus revisiones, ya no tus conversaciones diarias con el agente.",
-      "Una revisión cuya hora ha llegado dice a qué espera, en lugar de mostrar una fecha pasada como la próxima.",
-    ] },
-    de: { title: "Ein übersichtlicherer Projektmanager", items: [
-      "Die Leiste über einem Projektmanager zeigt seine Rolle, den Beginn der nächsten Prüfung und den verbrauchten Teil des Wochenbudgets; die letzten Befunde und seine Einstellungen sind einen Klick entfernt.",
-      "Ein Projektmanager trägt überall, wo Agenten aufgelistet sind, ein Augen-Abzeichen und unterscheidet sich so von einem Agenten auf Mission, der seinen Roboter behält.",
-      "Geplante Prüfungen und Missionen starten wieder für Agenten eines hinzugefügten Claude-Kontos: Noyau liest jetzt die Nutzung dieses Kontos, statt auf die des Hauptkontos zu warten.",
-      "Das Wochenbudget eines Managers zählt nur seine Prüfungen, nicht mehr die alltägliche Unterhaltung mit dem Agenten.",
-      "Eine fällige Prüfung sagt, worauf sie wartet, statt ein vergangenes Datum als nächstes anzuzeigen.",
-    ] },
-  },
-  {
-    from: "0.312.8", to: "0.312.14", start: "2026-12-17", end: "2026-12-17",
-    en: { title: "Tidier iPad and phone layouts", items: [
       "On an iPad in portrait, Notes shows the list and then the open note, instead of squeezing three columns, and Tasks no longer leaves an empty band above its toolbar.",
       "The top bar no longer pushes the notifications button past the edge, the Exit demo button is easier to tap, and in Signed-in devices each Close button stays beside its device on a phone.",
       "Deleting your own account signs you out everywhere first, and a file that cannot be removed no longer stops the rest of your work from being deleted.",
       "The Noyau Connect account page, its sign-in email and its error pages are now in English by default, and in French when the browser prefers French.",
       "The getnoyau.com homepage is much lighter on the computer: it uses about half the graphics memory, and its animations stop completely when they are out of sight.",
+      "When a member deletes their own account, their agents stop and their projects and tasks are deleted with it. An administrator who removes a member still keeps that member's work.",
+      "Store reviewers can try the phone app on a demo Noyau server: they scan its QR code, sign in with a demo account and find sample projects, agents, tasks and notes.",
+      "The getnoyau.com homepage now shows Noyau in ten animated scenes instead of five: your terminals merging into one screen, tasks, workflows, night plans, quotas, handoffs between agents, notes synced with Obsidian, plugins, team accounts and the phone.",
+      "Each scene can be paused, moved forward or back, and played twice as fast.",
+      "Close-ups stay sharp, and each step is explained in a few words on the picture.",
+      "The scenes play more smoothly, above all on phones: their pictures are now prepared in the background.",
+      "On getnoyau.com, the turning 3D logo no longer opens the phone's video player, and its icons stay inside the screen.",
+      "The highlighted words of the homepage title are complete in French and Italian.",
+      "Everything added in this release is translated into French, Spanish and German, including the project manager panel and the account deletion warning.",
     ] },
-    fr: { title: "Affichage plus net sur iPad et téléphone", items: [
+    fr: { title: "Un responsable de projet plus lisible et des écrans iPad et téléphone plus nets", items: [
+      "La barre au-dessus d’un responsable de projet affiche son rôle, le moment de sa prochaine revue et la part de budget hebdomadaire utilisée, avec les derniers constats et ses réglages à un clic.",
+      "Un responsable de projet porte un badge en forme d’œil partout où les agents sont listés, pour le distinguer d’un agent en mission, qui garde son robot.",
+      "Les revues et missions planifiées repartent pour les agents d’un compte Claude ajouté : Noyau lit désormais l’usage de ce compte au lieu d’attendre celui du compte principal.",
+      "Le budget hebdomadaire d’un responsable ne compte que ses revues, et plus vos conversations de tous les jours avec l’agent.",
+      "Une revue dont l’heure est venue dit ce qu’elle attend, au lieu d’afficher une date passée comme prochaine date.",
       "Sur un iPad en portrait, Notes affiche la liste puis la note ouverte au lieu de serrer trois colonnes, et Tâches ne laisse plus de bande vide au-dessus de sa barre d’outils.",
       "La barre du haut ne pousse plus le bouton des notifications hors de l’écran, le bouton Quitter la démo se touche plus facilement, et dans Appareils connectés chaque bouton Fermer reste à côté de son appareil sur téléphone.",
       "Supprimer son propre compte déconnecte d’abord partout, et un fichier impossible à retirer n’empêche plus la suppression du reste de son travail.",
       "La page de compte Noyau Connect, son e-mail de connexion et ses pages d’erreur sont désormais en anglais par défaut, et en français quand le navigateur le demande.",
       "La page d’accueil de getnoyau.com est bien plus légère pour l’ordinateur : elle utilise environ deux fois moins de mémoire graphique, et ses animations s’arrêtent complètement hors de l’écran.",
+      "Quand un membre supprime son propre compte, ses agents s’arrêtent et ses projets et tâches sont supprimés avec lui. Un administrateur qui retire un membre garde toujours le travail de ce membre.",
+      "Les relecteurs des stores peuvent essayer l’app téléphone sur un serveur Noyau de démo : ils scannent son QR code, se connectent avec un compte de démo et trouvent des projets, agents, tâches et notes d’exemple.",
+      "L’accueil de getnoyau.com montre maintenant Noyau en dix scènes animées au lieu de cinq : vos terminaux réunis sur un seul écran, les tâches, les workflows, les plans de nuit, les quotas, le relais entre agents, les notes synchronisées avec Obsidian, les plugins, les comptes d’équipe et le téléphone.",
+      "Chaque scène peut être mise en pause, avancée, reculée et lue deux fois plus vite.",
+      "Les gros plans restent nets, et chaque étape est expliquée en quelques mots sur l’image.",
+      "Les scènes sont plus fluides, surtout sur téléphone : leurs images sont maintenant préparées en arrière-plan.",
+      "Sur getnoyau.com, le logo 3D qui tourne n’ouvre plus le lecteur vidéo du téléphone, et ses icônes restent dans l’écran.",
+      "Les mots surlignés du titre de l’accueil sont complets en français et en italien.",
+      "Tout ce qui arrive dans cette version est traduit en français, espagnol et allemand, y compris le panneau du responsable de projet et l’avertissement de suppression du compte.",
     ] },
-    es: { title: "Diseño más limpio en iPad y teléfono", items: [
+    es: { title: "Un responsable de proyecto más claro y pantallas más limpias en iPad y teléfono", items: [
+      "La barra sobre un responsable de proyecto muestra su función, cuándo empieza su próxima revisión y cuánto presupuesto semanal ha usado, con los últimos hallazgos y sus ajustes a un clic.",
+      "Un responsable de proyecto lleva una insignia con un ojo en todas las listas de agentes, para distinguirlo de un agente en misión, que conserva su robot.",
+      "Las revisiones y misiones programadas vuelven a arrancar para los agentes de una cuenta de Claude añadida: Noyau lee ahora el uso de esa cuenta en lugar de esperar el de la principal.",
+      "El presupuesto semanal de un responsable solo cuenta sus revisiones, ya no tus conversaciones diarias con el agente.",
+      "Una revisión cuya hora ha llegado dice a qué espera, en lugar de mostrar una fecha pasada como la próxima.",
       "En un iPad en vertical, Notas muestra la lista y luego la nota abierta en lugar de apretar tres columnas, y Tareas ya no deja una franja vacía sobre su barra de herramientas.",
       "La barra superior ya no empuja el botón de notificaciones fuera de la pantalla, el botón Salir de la demo es más fácil de pulsar y, en Dispositivos conectados, cada botón Cerrar queda junto a su dispositivo en el teléfono.",
       "Eliminar tu propia cuenta cierra primero la sesión en todas partes, y un archivo que no se puede quitar ya no impide borrar el resto de tu trabajo.",
       "La página de cuenta de Noyau Connect, su correo de inicio de sesión y sus páginas de error están ahora en inglés por defecto y en francés cuando el navegador prefiere el francés.",
       "La página de inicio de getnoyau.com es mucho más ligera para el ordenador: usa cerca de la mitad de memoria gráfica y sus animaciones se detienen por completo cuando no están a la vista.",
+      "Cuando un miembro elimina su propia cuenta, sus agentes se detienen y sus proyectos y tareas se eliminan con ella. Un administrador que retira a un miembro sigue conservando el trabajo de ese miembro.",
+      "Los revisores de las tiendas pueden probar la app del móvil en un servidor Noyau de demostración: escanean su código QR, inician sesión con una cuenta de demostración y encuentran proyectos, agentes, tareas y notas de ejemplo.",
+      "La portada de getnoyau.com muestra ahora Noyau en diez escenas animadas en lugar de cinco: tus terminales reunidas en una pantalla, las tareas, los flujos, los planes nocturnos, las cuotas, los relevos entre agentes, las notas sincronizadas con Obsidian, los plugins, las cuentas de equipo y el móvil.",
+      "Cada escena se puede pausar, adelantar, retroceder y reproducir al doble de velocidad.",
+      "Los primeros planos se mantienen nítidos y cada paso se explica en pocas palabras sobre la imagen.",
+      "Las escenas van más fluidas, sobre todo en el móvil: sus imágenes se preparan ahora en segundo plano.",
+      "En getnoyau.com, el logotipo 3D giratorio ya no abre el reproductor de vídeo del teléfono y sus iconos quedan dentro de la pantalla.",
+      "Las palabras resaltadas del título de la portada están completas en francés e italiano.",
+      "Todo lo nuevo de esta versión está traducido al francés, el español y el alemán, incluido el panel del responsable de proyecto y el aviso de eliminación de la cuenta.",
     ] },
-    de: { title: "Aufgeräumtere Ansicht auf iPad und Telefon", items: [
+    de: { title: "Ein übersichtlicherer Projektmanager und aufgeräumtere Ansichten auf iPad und Telefon", items: [
+      "Die Leiste über einem Projektmanager zeigt seine Rolle, den Beginn der nächsten Prüfung und den verbrauchten Teil des Wochenbudgets; die letzten Befunde und seine Einstellungen sind einen Klick entfernt.",
+      "Ein Projektmanager trägt überall, wo Agenten aufgelistet sind, ein Augen-Abzeichen und unterscheidet sich so von einem Agenten auf Mission, der seinen Roboter behält.",
+      "Geplante Prüfungen und Missionen starten wieder für Agenten eines hinzugefügten Claude-Kontos: Noyau liest jetzt die Nutzung dieses Kontos, statt auf die des Hauptkontos zu warten.",
+      "Das Wochenbudget eines Managers zählt nur seine Prüfungen, nicht mehr die alltägliche Unterhaltung mit dem Agenten.",
+      "Eine fällige Prüfung sagt, worauf sie wartet, statt ein vergangenes Datum als nächstes anzuzeigen.",
       "Auf einem iPad im Hochformat zeigt Notizen erst die Liste und dann die geöffnete Notiz, statt drei Spalten zu quetschen, und Aufgaben lässt über der Werkzeugleiste keinen leeren Streifen mehr.",
       "Die obere Leiste schiebt den Benachrichtigungsknopf nicht mehr über den Rand, der Knopf „Demo beenden“ ist leichter zu treffen, und unter Angemeldete Geräte bleibt jeder Schließen-Knopf auf dem Telefon neben seinem Gerät.",
       "Wer sein eigenes Konto löscht, wird zuerst überall abgemeldet, und eine Datei, die sich nicht entfernen lässt, verhindert nicht mehr das Löschen der übrigen Arbeit.",
       "Die Noyau-Connect-Kontoseite, ihre Anmelde-E-Mail und ihre Fehlerseiten sind jetzt standardmäßig auf Englisch und auf Französisch, wenn der Browser Französisch bevorzugt.",
       "Die Startseite von getnoyau.com belastet den Computer deutlich weniger: Sie braucht etwa halb so viel Grafikspeicher, und ihre Animationen halten außerhalb des Sichtbereichs vollständig an.",
-    ] },
-  },
-  {
-    from: "0.312.7", to: "0.312.7", start: "2026-12-17", end: "2026-12-17",
-    en: { title: "Deleting your account deletes your work too", items: [
-      "When a member deletes their own account, their agents stop and their projects and tasks are deleted with it. An administrator who removes a member still keeps that member's work.",
-    ] },
-    fr: { title: "Supprimer son compte supprime aussi son travail", items: [
-      "Quand un membre supprime son propre compte, ses agents s’arrêtent et ses projets et tâches sont supprimés avec lui. Un administrateur qui retire un membre garde toujours le travail de ce membre.",
-    ] },
-    es: { title: "Eliminar tu cuenta elimina también tu trabajo", items: [
-      "Cuando un miembro elimina su propia cuenta, sus agentes se detienen y sus proyectos y tareas se eliminan con ella. Un administrador que retira a un miembro sigue conservando el trabajo de ese miembro.",
-    ] },
-    de: { title: "Wer sein Konto löscht, löscht auch seine Arbeit", items: [
       "Löscht ein Mitglied sein eigenes Konto, stoppen seine Agenten und seine Projekte und Aufgaben werden mitgelöscht. Entfernt ein Administrator ein Mitglied, bleibt dessen Arbeit weiterhin erhalten.",
-    ] },
-  },
-  {
-    from: "0.312.2", to: "0.312.6", start: "2026-12-17", end: "2026-12-17",
-    en: { title: "Demo server for app review", items: [
-      "Store reviewers can try the phone app on a demo Noyau server: they scan its QR code, sign in with a demo account and find sample projects, agents, tasks and notes.",
-    ] },
-    fr: { title: "Serveur de démo pour la relecture des stores", items: [
-      "Les relecteurs des stores peuvent essayer l’app téléphone sur un serveur Noyau de démo : ils scannent son QR code, se connectent avec un compte de démo et trouvent des projets, agents, tâches et notes d’exemple.",
-    ] },
-    es: { title: "Servidor de demostración para la revisión de las tiendas", items: [
-      "Los revisores de las tiendas pueden probar la app del móvil en un servidor Noyau de demostración: escanean su código QR, inician sesión con una cuenta de demostración y encuentran proyectos, agentes, tareas y notas de ejemplo.",
-    ] },
-    de: { title: "Demo-Server für die Store-Prüfung", items: [
       "Store-Prüfer können die Handy-App auf einem Noyau-Demo-Server ausprobieren: Sie scannen seinen QR-Code, melden sich mit einem Demo-Konto an und finden Beispielprojekte, Agenten, Aufgaben und Notizen.",
-    ] },
-  },
-  {
-    from: "0.312.0", to: "0.312.1", start: "2026-12-17", end: "2026-12-17",
-    en: { title: "Ten animated scenes on the homepage", items: [
-      "The getnoyau.com homepage now shows Noyau in ten animated scenes instead of five: your terminals merging into one screen, tasks, workflows, night plans, quotas, handoffs between agents, notes synced with Obsidian, plugins, team accounts and the phone.",
-      "Each scene can be paused, moved forward or back, and played twice as fast.",
-      "Close-ups stay sharp, and each step is explained in a few words on the picture.",
-      "The scenes play more smoothly, above all on phones: their pictures are now prepared in the background.",
-    ] },
-    fr: { title: "Dix scènes animées sur l’accueil", items: [
-      "L’accueil de getnoyau.com montre maintenant Noyau en dix scènes animées au lieu de cinq : vos terminaux réunis sur un seul écran, les tâches, les workflows, les plans de nuit, les quotas, le relais entre agents, les notes synchronisées avec Obsidian, les plugins, les comptes d’équipe et le téléphone.",
-      "Chaque scène peut être mise en pause, avancée, reculée et lue deux fois plus vite.",
-      "Les gros plans restent nets, et chaque étape est expliquée en quelques mots sur l’image.",
-      "Les scènes sont plus fluides, surtout sur téléphone : leurs images sont maintenant préparées en arrière-plan.",
-    ] },
-    es: { title: "Diez escenas animadas en la portada", items: [
-      "La portada de getnoyau.com muestra ahora Noyau en diez escenas animadas en lugar de cinco: tus terminales reunidas en una pantalla, las tareas, los flujos, los planes nocturnos, las cuotas, los relevos entre agentes, las notas sincronizadas con Obsidian, los plugins, las cuentas de equipo y el móvil.",
-      "Cada escena se puede pausar, adelantar, retroceder y reproducir al doble de velocidad.",
-      "Los primeros planos se mantienen nítidos y cada paso se explica en pocas palabras sobre la imagen.",
-      "Las escenas van más fluidas, sobre todo en el móvil: sus imágenes se preparan ahora en segundo plano.",
-    ] },
-    de: { title: "Zehn animierte Szenen auf der Startseite", items: [
       "Die Startseite von getnoyau.com zeigt Noyau jetzt in zehn statt fünf animierten Szenen: deine Terminals auf einem Bildschirm vereint, Aufgaben, Workflows, Nachtpläne, Kontingente, Übergaben zwischen Agenten, mit Obsidian synchronisierte Notizen, Plugins, Teamkonten und das Handy.",
       "Jede Szene lässt sich anhalten, vor- und zurückspulen und doppelt so schnell abspielen.",
       "Nahaufnahmen bleiben scharf, und jeder Schritt wird im Bild mit wenigen Worten erklärt.",
       "Die Szenen laufen flüssiger, vor allem auf dem Handy: Ihre Bilder werden jetzt im Hintergrund vorbereitet.",
-    ] },
-  },
-  {
-    from: "0.311.8", to: "0.311.8", start: "2026-12-17", end: "2026-12-17",
-    en: { title: "Homepage fixes on phones", items: [
-      "On getnoyau.com, the turning 3D logo no longer opens the phone's video player, and its icons stay inside the screen.",
-      "The highlighted words of the homepage title are complete in French and Italian.",
-    ] },
-    fr: { title: "Corrections de l’accueil sur téléphone", items: [
-      "Sur getnoyau.com, le logo 3D qui tourne n’ouvre plus le lecteur vidéo du téléphone, et ses icônes restent dans l’écran.",
-      "Les mots surlignés du titre de l’accueil sont complets en français et en italien.",
-    ] },
-    es: { title: "Correcciones de la portada en el móvil", items: [
-      "En getnoyau.com, el logotipo 3D giratorio ya no abre el reproductor de vídeo del teléfono y sus iconos quedan dentro de la pantalla.",
-      "Las palabras resaltadas del título de la portada están completas en francés e italiano.",
-    ] },
-    de: { title: "Korrekturen der Startseite auf dem Handy", items: [
       "Auf getnoyau.com öffnet das drehende 3D-Logo nicht mehr den Videoplayer des Telefons, und seine Symbole bleiben im Bildschirm.",
       "Die hervorgehobenen Wörter im Titel der Startseite sind auf Französisch und Italienisch vollständig.",
+      "Alles Neue in dieser Version ist ins Französische, Spanische und Deutsche übersetzt, auch das Projektmanager-Panel und der Hinweis beim Löschen des Kontos.",
     ] },
   },
   {
