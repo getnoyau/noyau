@@ -64,7 +64,7 @@ test("no manager by default; the designated agent reviews daily, at the normal l
   const { manager, store } = harness();
   assert.equal(manager.view("atlas"), null);
   const view = await manager.set("atlas", { sessionId: "a" });
-  assert.deepEqual(view, { sessionId: "a", prepareFixes: false, cadenceHours: 24, level: "normal", nextReviewAt: new Date(START + DAY_MINUTES * MINUTE_MS).toISOString(), isPaused: false, isRunning: false });
+  assert.deepEqual(view, { sessionId: "a", prepareFixes: false, cadenceHours: 24, level: "normal", nextReviewAt: new Date(START + DAY_MINUTES * MINUTE_MS).toISOString(), heldReason: null, isPaused: false, isRunning: false });
   assert.equal(store.get("a").autonomy.mission.watchIncidents, false);
   assert.equal(manager.view("orbit"), null);
 });
@@ -99,6 +99,34 @@ test("the weekly cap holds a review", async () => {
   await manager.set("atlas", { sessionId: "a" });
   await advance(DAY_MINUTES);
   assert.equal(state.started.length, 0);
+});
+
+test("each agent is measured by the estimator of its own account: a dead primary login holds nobody else", async () => {
+  const { manager, service, store, state, advance } = harness();
+  const readable = service.estimator;
+  const unread = { ...readable, measure: () => ({ status: "unmeasurable", reason: "no-quota" }) };
+  let workAccountReady = false;
+  service.estimatorFor = (entry) => (entry.claudeAccountId === "work" && workAccountReady ? readable : unread);
+  await store.set("a", { ...store.get("a"), claudeAccountId: "work" });
+  await manager.set("atlas", { sessionId: "a" });
+  await advance(DAY_MINUTES + 60);
+  assert.equal(state.started.length, 0);
+  assert.equal(manager.view("atlas").heldReason, "measure");
+  assert.ok(Date.parse(manager.view("atlas").nextReviewAt) < START + (DAY_MINUTES + 60) * MINUTE_MS, "the review stays due");
+  workAccountReady = true;
+  await advance(1);
+  assert.equal(state.started.length, 1);
+  assert.equal(manager.view("atlas").heldReason, null);
+  assert.ok(Date.parse(manager.view("atlas").nextReviewAt) > START + DAY_MINUTES * MINUTE_MS);
+});
+
+test("a finished review keeps its findings' titles for the panel", async () => {
+  const { manager, service, review } = harness();
+  await manager.set("atlas", { sessionId: "a" });
+  await review(FINDING);
+  assert.deepEqual(service.view("a").mission.cycles[0].findings, ["The refund page promises 14 days"]);
+  await review("Nothing to report.");
+  assert.deepEqual(service.view("a").mission.cycles[0].findings, []);
 });
 
 test("nothing found, no heading or an engine error: the founder hears nothing", async () => {

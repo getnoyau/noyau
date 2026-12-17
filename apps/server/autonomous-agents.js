@@ -5,6 +5,7 @@ import { restoreContext } from "./fresh-start.js";
 import { allowedLevels, assertEngineAllowed, closestLevel, engineAllowed, launchPlan, normalizeRestrictions } from "./agent-restrictions.js";
 
 const HOUR_MS = 3_600_000;
+const WEEK_MS = 168 * HOUR_MS;
 export const AUTONOMY_POLICY = {
   tickMs: 60_000,
   // Lets a normal restart pass before waking an agent.
@@ -34,6 +35,8 @@ const cleanSummary = (value, max) => {
   const text = String(value || "").trim();
   return text ? (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text) : null;
 };
+// A manager's weekly cap is the sum of its cycles: none of the week's may be dropped, however short the cadence.
+const recentCycles = (cycles, now, policy) => cycles.filter((cycle, index) => index >= cycles.length - policy.maxCyclesKept || now - Date.parse(cycle.finishedAt) < WEEK_MS);
 const cleanTitle = (value) => String(value || "").replace(/\s+/g, " ").trim().slice(0, 200);
 
 // Updates the incident registry. A source in error proves nothing: its incidents stay open.
@@ -127,8 +130,8 @@ export function cycleMessage({ mission, n, name, journal, board, boardCommand, m
 const slug = (value) => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 
 export class AutonomousAgents {
-  constructor({ store, tmux, sources = {}, agentBusy = async () => false, cycleBusy = async () => null, quotaBlocked = () => false, isMigrating = () => false, currentThread = async () => null, notify = async () => {}, estimator = null, freshStart = null, journal = null, ensureBoard = null, lastAnswer = async () => null, storedHistory = async () => null, reviews = null, boardCommand = "scripts/noyau-board.mjs", now = () => Date.now(), policy = AUTONOMY_POLICY, log = console }) {
-    Object.assign(this, { store, tmux, sources, agentBusy, cycleBusy, quotaBlocked, isMigrating, currentThread, notify, estimator, freshStart, journal, ensureBoard, lastAnswer, storedHistory, reviews, boardCommand, now, policy, log });
+  constructor({ store, tmux, sources = {}, agentBusy = async () => false, cycleBusy = async () => null, quotaBlocked = () => false, isMigrating = () => false, currentThread = async () => null, notify = async () => {}, estimator = null, estimatorFor = null, freshStart = null, journal = null, ensureBoard = null, lastAnswer = async () => null, storedHistory = async () => null, reviews = null, boardCommand = "scripts/noyau-board.mjs", now = () => Date.now(), policy = AUTONOMY_POLICY, log = console }) {
+    Object.assign(this, { store, tmux, sources, agentBusy, cycleBusy, quotaBlocked, isMigrating, currentThread, notify, estimator, estimatorFor, freshStart, journal, ensureBoard, lastAnswer, storedHistory, reviews, boardCommand, now, policy, log });
     this.timer = null;
     this.running = null;
     this.delivering = new Set();
@@ -140,6 +143,17 @@ export class AutonomousAgents {
 
   entries() {
     return Object.entries(this.store.all()).filter(([, entry]) => entry?.autonomy?.enabled || entry?.autonomy?.parked);
+  }
+
+  // Limits are per account: an agent is measured on the one it runs on.
+  estimatorOf(entry) {
+    return this.estimatorFor ? this.estimatorFor(entry) : this.estimator;
+  }
+
+  async refreshEstimators() {
+    const entries = this.entries().map(([, entry]) => entry);
+    const agents = entries.map((entry) => entry.autonomy);
+    for (const estimator of new Set(entries.map((entry) => this.estimatorOf(entry)))) await estimator?.refresh({ agents });
   }
 
   start() {
@@ -184,7 +198,7 @@ export class AutonomousAgents {
       }
     }
     // Outside the loop turn: the first transcript scan can take long and must not delay any wake-up.
-    void this.estimator?.refresh({ agents: this.entries().map(([, entry]) => entry.autonomy) }).catch((error) => this.log.warn?.(`[autonomie] estimation: ${error.message}`));
+    void this.refreshEstimators().catch((error) => this.log.warn?.(`[autonomie] estimation: ${error.message}`));
   }
 
   async tickAgent(id, live) {
@@ -216,7 +230,7 @@ export class AutonomousAgents {
   budgetGate(entry) {
     const provider = entry.assistant;
     const cap = entry.autonomy.mission.budget?.[provider];
-    const measure = this.estimator?.measure(entry.autonomy, provider) || { status: "unmeasurable", reason: "pending" };
+    const measure = this.estimatorOf(entry)?.measure(entry.autonomy, provider) || { status: "unmeasurable", reason: "pending" };
     if (measure.status !== "ok") return { status: "unmeasurable", reason: measure.reason, provider, cap };
     return { status: measure.percent >= cap ? "capped" : "ok", provider, cap, percent: measure.percent, resetsAt: measure.resetsAt, measure };
   }
@@ -312,7 +326,7 @@ export class AutonomousAgents {
       ...this.countWake(autonomy, now),
       lastError: null,
       ...(parked ? { parked } : {}),
-      mission: { ...autonomy.mission, boardId, cycleCount: n, lastCycleAt: at, nextCycleAt: new Date(now + autonomy.mission.cadenceHours * HOUR_MS).toISOString(), requestedAt: null, held: null, current: { n, startedAt: at, usage: this.estimator.snapshot(autonomy) } },
+      mission: { ...autonomy.mission, boardId, cycleCount: n, lastCycleAt: at, nextCycleAt: new Date(now + autonomy.mission.cadenceHours * HOUR_MS).toISOString(), requestedAt: null, held: null, current: { n, startedAt: at, usage: this.estimatorOf(entry).snapshot(autonomy) } },
     }));
     const delivery = (async () => {
       const journal = await this.journal(entry);
@@ -344,7 +358,7 @@ export class AutonomousAgents {
       await this.patchMission(id, (mission) => ({ current: { ...mission.current, idleAt: new Date(now).toISOString() } }));
       return;
     }
-    if ((this.estimator?.lastPassAt || 0) <= Date.parse(current.idleAt)) return;
+    if ((this.estimatorOf(entry)?.lastPassAt || 0) <= Date.parse(current.idleAt)) return;
     const isReview = missionKind(entry.autonomy) === "review";
     const review = isReview ? await this.reviews.outcome(id, entry, await this.journal(entry)) : null;
     const summary = cleanSummary(isReview ? review.answer : await this.lastAnswer(id, entry).catch(() => null), this.policy.summaryChars);
@@ -352,9 +366,10 @@ export class AutonomousAgents {
     const autonomy = latest?.autonomy;
     if (!autonomy?.mission?.current) return;
     const provider = latest.assistant;
-    const usage = this.estimator?.cycleUsage(autonomy, current.usage, provider) || { fresh: 0, cached: 0, messages: 0 };
-    const record = { n: current.n, startedAt: current.startedAt, finishedAt: new Date(now).toISOString(), provider, tokens: usage.fresh + usage.cached, freshTokens: usage.fresh, messages: usage.messages, percent: this.estimator?.usageToPercent(usage, provider) ?? null, summary };
-    await this.patch(id, ({ mission }) => ({ ...(review ? { handoff: review.handoff } : {}), mission: { ...mission, current: null, cycles: [...(mission.cycles || []), record].slice(-this.policy.maxCyclesKept) } }));
+    const estimator = this.estimatorOf(latest);
+    const usage = estimator?.cycleUsage(autonomy, current.usage, provider) || { fresh: 0, cached: 0, messages: 0 };
+    const record = { n: current.n, startedAt: current.startedAt, finishedAt: new Date(now).toISOString(), provider, tokens: usage.fresh + usage.cached, freshTokens: usage.fresh, messages: usage.messages, percent: estimator?.usageToPercent(usage, provider) ?? null, summary, ...(isReview ? { findings: (review.handoff?.findings || []).map((finding) => finding.title) } : {}) };
+    await this.patch(id, ({ mission }) => ({ ...(review ? { handoff: review.handoff } : {}), mission: { ...mission, current: null, cycles: recentCycles([...(mission.cycles || []), record], now, this.policy) } }));
     if (isReview) await this.resumeConversation(id);
   }
 
@@ -698,7 +713,7 @@ export class AutonomousAgents {
       firstActive: active[0]?.title || null,
       keepAliveExhausted: Boolean(autonomy.keepAliveExhausted),
       lastError: autonomy.lastError || null,
-      estimate: this.estimator?.estimate(id, autonomy) || { status: "pending" },
+      estimate: this.estimatorOf(entry)?.estimate(id, autonomy) || { status: "pending" },
       allowedLevels: allowedLevels(entry.restrictions, entry.assistant),
       restrictions: entry.restrictions || null,
       mission: this.missionView(entry),
@@ -710,9 +725,10 @@ export class AutonomousAgents {
     if (!missionActive(autonomy)) return null;
     const { mission } = autonomy;
     const budgets = {};
+    const estimator = this.estimatorOf(entry);
     for (const provider of AUTONOMY_ASSISTANTS) {
       if (!engineAllowed(entry.restrictions, provider)) continue;
-      budgets[provider] = { cap: mission.budget?.[provider], ...(this.estimator?.measure(autonomy, provider) || { status: "unmeasurable", reason: "pending" }) };
+      budgets[provider] = { cap: mission.budget?.[provider], ...(estimator?.measure(autonomy, provider) || { status: "unmeasurable", reason: "pending" }) };
     }
     return {
       text: mission.text,
@@ -731,7 +747,7 @@ export class AutonomousAgents {
       boardId: mission.boardId || null,
       pendingDecisions: mission.pendingDecisions?.length || 0,
       cycles: (mission.cycles || []).slice(-5).reverse(),
-      forecast: this.estimator?.missionEstimate({ assistant: entry.assistant, levelKey: levelTurnKey(entry.assistant, cycleLevel(autonomy)), cadenceHours: mission.cadenceHours, cycles: mission.cycles || [], cap: mission.budget?.[entry.assistant] }) || { status: "pending" },
+      forecast: estimator?.missionEstimate({ assistant: entry.assistant, levelKey: levelTurnKey(entry.assistant, cycleLevel(autonomy)), cadenceHours: mission.cadenceHours, cycles: mission.cycles || [], cap: mission.budget?.[entry.assistant] }) || { status: "pending" },
     };
   }
 

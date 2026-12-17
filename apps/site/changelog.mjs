@@ -5,6 +5,37 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.313.0", to: "0.313.0", start: "2026-12-17", end: "2026-12-17",
+    en: { title: "A clearer project manager", items: [
+      "The bar above a project manager now shows its role, when its next review starts and how much of its weekly budget is used, with the last findings and its settings one click away.",
+      "A project manager wears an eye badge everywhere agents are listed, so you can tell it from an agent on a mission, which keeps its robot.",
+      "Scheduled reviews and missions start again for agents on an added Claude account: Noyau now reads that account's usage instead of waiting for the main one.",
+      "A manager's weekly budget counts only its reviews, no longer your everyday conversation with the agent.",
+      "A review whose time has come says what it is waiting for, instead of showing a past date as the next one.",
+    ] },
+    fr: { title: "Un responsable de projet plus lisible", items: [
+      "La barre au-dessus d’un responsable de projet affiche son rôle, le moment de sa prochaine revue et la part de budget hebdomadaire utilisée, avec les derniers constats et ses réglages à un clic.",
+      "Un responsable de projet porte un badge en forme d’œil partout où les agents sont listés, pour le distinguer d’un agent en mission, qui garde son robot.",
+      "Les revues et missions planifiées repartent pour les agents d’un compte Claude ajouté : Noyau lit désormais l’usage de ce compte au lieu d’attendre celui du compte principal.",
+      "Le budget hebdomadaire d’un responsable ne compte que ses revues, et plus vos conversations de tous les jours avec l’agent.",
+      "Une revue dont l’heure est venue dit ce qu’elle attend, au lieu d’afficher une date passée comme prochaine date.",
+    ] },
+    es: { title: "Un responsable de proyecto más claro", items: [
+      "La barra sobre un responsable de proyecto muestra su función, cuándo empieza su próxima revisión y cuánto presupuesto semanal ha usado, con los últimos hallazgos y sus ajustes a un clic.",
+      "Un responsable de proyecto lleva una insignia con un ojo en todas las listas de agentes, para distinguirlo de un agente en misión, que conserva su robot.",
+      "Las revisiones y misiones programadas vuelven a arrancar para los agentes de una cuenta de Claude añadida: Noyau lee ahora el uso de esa cuenta en lugar de esperar el de la principal.",
+      "El presupuesto semanal de un responsable solo cuenta sus revisiones, ya no tus conversaciones diarias con el agente.",
+      "Una revisión cuya hora ha llegado dice a qué espera, en lugar de mostrar una fecha pasada como la próxima.",
+    ] },
+    de: { title: "Ein übersichtlicherer Projektmanager", items: [
+      "Die Leiste über einem Projektmanager zeigt seine Rolle, den Beginn der nächsten Prüfung und den verbrauchten Teil des Wochenbudgets; die letzten Befunde und seine Einstellungen sind einen Klick entfernt.",
+      "Ein Projektmanager trägt überall, wo Agenten aufgelistet sind, ein Augen-Abzeichen und unterscheidet sich so von einem Agenten auf Mission, der seinen Roboter behält.",
+      "Geplante Prüfungen und Missionen starten wieder für Agenten eines hinzugefügten Claude-Kontos: Noyau liest jetzt die Nutzung dieses Kontos, statt auf die des Hauptkontos zu warten.",
+      "Das Wochenbudget eines Managers zählt nur seine Prüfungen, nicht mehr die alltägliche Unterhaltung mit dem Agenten.",
+      "Eine fällige Prüfung sagt, worauf sie wartet, statt ein vergangenes Datum als nächstes anzuzeigen.",
+    ] },
+  },
+  {
     from: "0.312.8", to: "0.312.14", start: "2026-12-17", end: "2026-12-17",
     en: { title: "Tidier iPad and phone layouts", items: [
       "On an iPad in portrait, Notes shows the list and then the open note, instead of squeezing three columns, and Tasks no longer leaves an empty band above its toolbar.",

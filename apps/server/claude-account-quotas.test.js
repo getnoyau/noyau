@@ -97,6 +97,22 @@ test("identities are re-inspected only when credentials change or after five min
   assert.equal(inspections, 6);
 });
 
+test("reading: the account's own quota, or the freshest one of the same Claude login", async () => {
+  const quotas = {
+    claude: { sevenDay: { remainingPercent: 94 }, updatedAt: "2026-12-07T00:00:00Z" },
+    "claude-account:one": { sevenDay: { remainingPercent: 62 }, updatedAt: "2026-12-17T19:00:00Z" },
+  };
+  const identities = { one: "alice", two: "bob" };
+  const accounts = { list: () => [{ id: "one", name: "One" }, { id: "two", name: "Two" }], inspect: async (id) => ({ connected: true, identity: identities[id] || "alice" }) };
+  const service = new ClaudeAccountQuotas({ accounts, store: { get: (key) => quotas[key] || null, set: async () => {} }, primaryQuota: { refresh: async () => {} } });
+  assert.equal(service.reading(null).sevenDay.remainingPercent, 94);
+  await service.refreshIdentities();
+  assert.equal(service.reading("one").sevenDay.remainingPercent, 62);
+  assert.equal(service.reading(null).sevenDay.remainingPercent, 62, "the hidden profile shares the named account's login");
+  assert.equal(service.reading("two"), null);
+  assert.equal(service.reading("gone"), null);
+});
+
 test("duplicate identity flags the account whose name does not match the signed-in email", async () => {
   const accounts = {
     list: () => [{ id: "one", name: "alice@example.com" }, { id: "two", name: "bob@example.com" }],

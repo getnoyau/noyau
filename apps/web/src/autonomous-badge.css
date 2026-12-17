@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.autonomous-badge { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--green); color: var(--ny-accent-contrast); vertical-align: middle; }
+.autonomous-badge.manager { background: var(--ny-text); color: var(--ny-canvas); }
+.autonomous-badge.paused { background: var(--muted); }
+.autonomous-badge.labelled { display: inline-flex; gap: 4px; width: auto; height: 18px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.autonomous-badge.manager.labelled { border: 1px solid var(--ny-border); background: var(--ny-surface-hover); color: var(--ny-text); }
+.autonomous-badge.manager.paused.labelled { color: var(--ny-text-muted); }
+/* The header's identity line shrinks and clips its spans: the label keeps its full width. */
+.terminal-toolbar .terminal-identity strong > .autonomous-badge, .terminal-toolbar .terminal-identity strong > .autonomous-badge > span { flex: none; overflow: visible; }
+.agent-icon-autonomous { position: relative; display: inline-flex; flex: none; }
+.agent-icon-autonomous > .agent-icon { box-shadow: 0 0 0 2px var(--green); }
+.agent-icon-autonomous.manager > .agent-icon { box-shadow: 0 0 0 1px var(--ny-border); }
+.agent-icon-autonomous.paused:not(.manager) > .agent-icon { box-shadow: 0 0 0 2px var(--muted); }
+.agent-icon-autonomous > .autonomous-badge { position: absolute; right: -5px; bottom: -5px; box-shadow: 0 0 0 2px var(--surface); }
+.terminal-agent-switcher button .autonomous-badge { margin-left: 5px; }

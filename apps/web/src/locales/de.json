@@ -8360,8 +8360,6 @@
   "projects.managerHint": "Schaut sich das Projekt selbstständig an und schreibt dir nur, wenn er etwas findet, das deine Zeit wert ist.",
   "projects.managerNone": "Keine",
   "projects.managerCadence": "Prüfungen",
-  "projects.managerNextReview": "Nächste Prüfung: {0}",
-  "projects.managerReviewing": "Prüfung läuft gerade oder startet gleich",
   "projects.managerPaused": "Pausiert. Fortsetzen über die Konversation des Agenten.",
   "projects.managerReviewNow": "Jetzt prüfen",
   "projects.managerLevel": "Prüfstufe",

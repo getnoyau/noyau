@@ -59,7 +59,7 @@
   .dashboard .agent-grid > .agent-card { background: transparent; border-right: 1px solid var(--ny-border); border-bottom: 1px solid var(--ny-border); backdrop-filter: none; -webkit-backdrop-filter: none; min-height: 0; transition: background var(--ny-duration) var(--ny-ease); }
   .dashboard .agent-grid > .agent-card:hover { background: var(--ny-surface-hover); }
   .dashboard .agent-card-open { padding: var(--ny-space-4) var(--ny-space-5); gap: var(--ny-space-3); align-items: flex-start; }
-  .dashboard .agent-card-open > :first-child { width: 32px; height: 32px; min-width: 32px; font-size: var(--ny-text-sm); border-radius: var(--ny-radius-lg); }
+  .dashboard .agent-card-open > :first-child, .dashboard .agent-card-open > .agent-icon-autonomous > .agent-icon { width: 32px; height: 32px; min-width: 32px; font-size: var(--ny-text-sm); border-radius: var(--ny-radius-lg); }
   .dashboard .agent-card .agent-info strong { font-size: var(--ny-text-md); font-weight: var(--ny-weight-medium); gap: 6px; }
   .dashboard .agent-card .assistant-chip { display: none; }
   .dashboard .agent-card .agent-desc-btn { opacity: 0; transition: opacity var(--ny-duration) var(--ny-ease); }

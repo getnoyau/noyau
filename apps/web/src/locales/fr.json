@@ -8360,8 +8360,6 @@
   "projects.managerHint": "Examine le projet de lui-même et ne t’écrit que lorsqu’il trouve quelque chose qui vaut ton temps.",
   "projects.managerNone": "Aucun",
   "projects.managerCadence": "Revues",
-  "projects.managerNextReview": "Prochaine revue : {0}",
-  "projects.managerReviewing": "Revue en cours ou sur le point de commencer",
   "projects.managerPaused": "En pause. Reprends depuis la conversation de l’agent.",
   "projects.managerReviewNow": "Lancer la revue",
   "projects.managerLevel": "Niveau de revue",

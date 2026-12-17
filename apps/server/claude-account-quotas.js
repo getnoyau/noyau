@@ -100,15 +100,22 @@ export class ClaudeAccountQuotas {
   snapshot() {
     return this.entries().map((entry) => ({ ...entry, ...(this.statuses.get(entry.id) || { connected: false, identity: null }), quota: this.store.get(this.key(entry.id)) || null }));
   }
+  // If two profiles share the same Claude login (e.g. hidden primary + named Claude 1), share the freshest reading so a 429 on one does not stale the other.
+  freshestQuota({ identity, quota }, accounts) {
+    if (!identity) return quota;
+    return accounts.reduce((freshest, account) => {
+      if (account.identity !== identity || !account.quota?.updatedAt) return freshest;
+      return !freshest?.updatedAt || Date.parse(account.quota.updatedAt) > Date.parse(freshest.updatedAt) ? account.quota : freshest;
+    }, quota);
+  }
+  // What the quota cards show for this account, for whoever has to decide on it. id: null for the primary profile.
+  reading(id) {
+    const accounts = this.snapshot();
+    const account = accounts.find((entry) => entry.id === (id || "primary"));
+    return account ? this.freshestQuota(account, accounts) : null;
+  }
   view() {
     const accounts = this.snapshot();
-    // If two profiles share the same Claude login (e.g. hidden primary + named Claude 1), share the freshest reading so a 429 on one does not stale the other.
-    const freshestByIdentity = new Map();
-    for (const account of accounts) {
-      if (!account.identity || !account.quota?.updatedAt) continue;
-      const current = freshestByIdentity.get(account.identity);
-      if (!current || Date.parse(account.quota.updatedAt) > Date.parse(current.updatedAt || 0)) freshestByIdentity.set(account.identity, account.quota);
-    }
     // Only the accounts from settings are shown; the hidden profile is only used when there is no account.
     const visible = accounts.length > 1 ? accounts.filter((account) => account.id !== "primary") : accounts;
     // When two entries share the same Claude login, keep the one whose label matches the signed-in email as canonical
@@ -120,10 +127,7 @@ export class ClaudeAccountQuotas {
       if (!existing || (!existing.nameMatchesEmail && account.nameMatchesEmail)) canonicalByIdentity.set(account.identity, account);
     }
     return visible.map(({ id, name, enabled, connected, identity, plan, quota, router, sessionLost, loginExpiresAt }) => {
-      const effectiveQuota = identity && freshestByIdentity.has(identity)
-        && (!quota?.updatedAt || Date.parse(freshestByIdentity.get(identity).updatedAt) > Date.parse(quota.updatedAt))
-        ? freshestByIdentity.get(identity)
-        : quota;
+      const effectiveQuota = this.freshestQuota({ identity, quota }, accounts);
       const canonical = identity ? canonicalByIdentity.get(identity) : null;
       const duplicateOf = canonical && canonical.id !== id ? canonical.id : null;
       const window = (value) => value && typeof value === "object" ? { remainingPercent: Number.isFinite(value.remainingPercent) && value.remainingPercent >= 0 && value.remainingPercent <= 100 ? value.remainingPercent : null, resetsAt: typeof value.resetsAt === "string" ? value.resetsAt : null } : null;

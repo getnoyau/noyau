@@ -27,3 +27,15 @@ export function upcomingDate(at, now = Date.now()) {
   if (days > 1 && days < 7) return `${date.toLocaleDateString(LOCALE, { weekday: "long" })} ${time}`;
   return `${date.toLocaleDateString(LOCALE, { day: "numeric", month: "short", ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}) })} ${time}`;
 }
+
+// Distance from now in words: "in 5 hours", "3 days ago".
+export function relativeToNow(at, now = Date.now()) {
+  const formatter = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" });
+  const seconds = Math.round((new Date(at).getTime() - now) / 1000);
+  if (Math.abs(seconds) < 60) return formatter.format(seconds, "second");
+  const minutes = Math.round(seconds / 60);
+  if (Math.abs(minutes) < 60) return formatter.format(minutes, "minute");
+  const hours = Math.round(minutes / 60);
+  if (Math.abs(hours) < 24) return formatter.format(hours, "hour");
+  return formatter.format(Math.round(hours / 24), "day");
+}

@@ -24,6 +24,7 @@ import { createPlansDemo } from "./plans-demo.js";
 import { createBrowserDemo } from "./browser-demo.js";
 import { TASK_SCENE_STEPS, TEAM_ID, seededTeam, teamConversation, teamSessions, teamTodos } from "./team-demo.js";
 import { applyThreadAction, organizeSnapshot } from "../../../../packages/shared/thread-lanes.js";
+import { demoManagerAutonomy } from "./manager-demo.js";
 
 // Thread organization in the demo: same rules as the server, applied in memory.
 function demoOrganize(state, body, at) {
@@ -319,7 +320,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (session?.[2] === "engine-options" && state.sessions.find((item) => item.id === decodeURIComponent(session[1]))?.assistant === "codex") return { models: DEMO_CODEX_MODELS, defaults: { modelId: "gpt-5.5", effort: "high" }, current: { model: "gpt-5.5", effort: "high", label: "GPT-5.5" } };
       if (session?.[2] === "engine-options") return { models: DEMO_MODELS, defaults: { modelId: "sonnet", effort: "medium" }, current: { model: "opus", effort: "high", label: "Opus 5.5" } };
       if (session?.[2] === "conversation" && session[1] === "demo-team-1" && state.team) { const messages = sceneElapsed("tasks") != null ? teamConversation(state.sessions, sceneElapsed("tasks"), now(), "tasks") : teamConversation(state.sessions, sceneElapsed("team"), now()); return { available: true, messages, total: messages.length, contextEvents: [] }; }
-      if (session?.[2] === "conversation") return { available: true, messages: state.conversations[decodeURIComponent(session[1])] || [], total: (state.conversations[decodeURIComponent(session[1])] || []).length, contextEvents: state.contextEvents[decodeURIComponent(session[1])] || [] };
+      if (session?.[2] === "conversation") return { available: true, messages: state.conversations[decodeURIComponent(session[1])] || [], total: (state.conversations[decodeURIComponent(session[1])] || []).length, contextEvents: state.contextEvents[decodeURIComponent(session[1])] || [], autonomy: demoManagerAutonomy(state, decodeURIComponent(session[1]), now()) };
       return {};
     }
     if (pathname === "/api/config/context-compact" && method === "PUT") return (state.compact = { enabled: false, thresholdTokens: 200000, admin: true, ...state.compact, ...parsed });
@@ -350,7 +351,18 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       const nextReviewAt = new Date(now() + (parsed.cadenceHours || previous?.cadenceHours || 24) * 3600_000).toISOString();
       const manager = parsed.sessionId === null ? null : { cadenceHours: 24, prepareFixes: false, level: "normal", isPaused: false, isRunning: false, ...previous, ...parsed, nextReviewAt };
       state.projects = state.projects.map((project) => (project.id === id ? { ...project, manager } : project));
+      const autonomous = { mission: true, isManager: true, paused: false, cycleRunning: false };
+      state.sessions = state.sessions.map((item) => (item.id === manager?.sessionId ? { ...item, autonomous } : item.id === previous?.sessionId ? { ...item, autonomous: null } : item));
       return { manager };
+    }
+    const autonomyPath = pathname.match(/^\/api\/sessions\/([^/]+)\/autonomy(\/cycle)?$/);
+    const managed = autonomyPath && state.projects.find((project) => project.manager?.sessionId === decodeURIComponent(autonomyPath[1]));
+    if (managed) {
+      const { paused: isPaused = managed.manager.isPaused, level = managed.manager.level, mission } = parsed;
+      const manager = { ...managed.manager, isPaused, level, ...mission, isRunning: managed.manager.isRunning || Boolean(autonomyPath[2]) };
+      state.projects = state.projects.map((project) => (project.id === managed.id ? { ...project, manager } : project));
+      state.sessions = state.sessions.map((item) => (item.id === manager.sessionId ? { ...item, autonomous: { ...item.autonomous, paused: isPaused, cycleRunning: manager.isRunning } } : item));
+      return { autonomy: demoManagerAutonomy(state, manager.sessionId, now()) };
     }
     // The demo's free Codex reset: spent once, then gone from the quota row.
     if (pathname === "/api/quotas/codex/reset" && method === "POST") {

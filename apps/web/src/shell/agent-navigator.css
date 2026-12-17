@@ -54,6 +54,7 @@
   .ny-sidebar .ny-agent-nav .ny-thread.unread strong, .ny-sidebar .ny-agent-nav .ny-thread.active strong { font-weight: var(--ny-weight-medium); color: var(--ny-text); }
   .ny-sidebar .ny-agent-nav .ny-thread strong .favorite-star { margin-right: 4px; }
   .ny-sidebar .ny-agent-nav .ny-row-name .shared-star { flex: none; max-width: 72px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ny-text-faint); font: var(--ny-weight-regular) 10px/1 var(--ny-font-sans); }
+  .ny-row-manager { display: inline-grid; flex: none; place-items: center; width: 16px; height: 16px; color: var(--ny-text-muted); }
   .ny-unread-dot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ny-accent); }
   .ny-sidebar .ny-agent-nav .ny-thread-engine { flex: none; margin: 0; color: var(--ny-text-faint); opacity: .8; transition: margin-right var(--ny-duration) var(--ny-ease); }
   .ny-sidebar .ny-agent-nav .ny-thread-row:hover .ny-thread-engine,

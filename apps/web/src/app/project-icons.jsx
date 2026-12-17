@@ -78,7 +78,7 @@ export function AgentIcon({ assistant, small = false, logoUrl = null, autonomous
       ? <span className={`agent-icon engine-brand ${meta.color} ${small ? "small" : ""}`}><EngineLogo id={assistant} size={small ? 16 : 22} /></span>
       : <span className={`agent-icon ${meta.color} ${small ? "small" : ""}`}>{meta.glyph}</span>;
   if (!autonomous) return icon;
-  return <span className={`agent-icon-autonomous${autonomous.paused ? " paused" : ""}`}>{icon}<AutonomousBadge autonomous={autonomous}/></span>;
+  return <span className={`agent-icon-autonomous${autonomous.isManager ? " manager" : ""}${autonomous.paused ? " paused" : ""}`}>{icon}<AutonomousBadge autonomous={autonomous}/></span>;
 }
 
 export function ProjectIcon({ project, small = false }) {

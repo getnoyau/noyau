@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { refreshExpiredWindow } from "./usage.js";
+import { missionKind } from "./autonomy.js";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { HOURLY, swallow } from "./observability.js";
 
@@ -192,12 +193,14 @@ export class AutonomyEstimator {
     claudeRoot = path.join(os.homedir(), ".claude", "projects"),
     codexRoot = path.join(os.homedir(), ".codex", "sessions"),
     quota = () => null,
+    // False for a transcript billed to another Claude account, which has its own limit and its own estimator.
+    ownsTranscript = () => true,
     now = () => Date.now(),
     policy = ESTIMATE_POLICY,
     fullScanMs = FULL_SCAN_MS,
     yieldFile = null,
   } = {}) {
-    Object.assign(this, { roots: { claude: claudeRoot, codex: codexRoot }, quota, now, policy, fullScanMs, yieldFile });
+    Object.assign(this, { roots: { claude: claudeRoot, codex: codexRoot }, quota, ownsTranscript, now, policy, fullScanMs, yieldFile });
     this.savedYields = {};
     this.yieldsLoaded = false;
     this.lastPassAt = 0;
@@ -296,7 +299,7 @@ export class AutonomyEstimator {
     return { claude: weeklyWindow("claude", this.quota("claude"), now), codex: weeklyWindow("codex", this.quota("codex"), now) };
   }
 
-  // Background task, never called from a request. One pass at a time.
+  // Background task, never called from a request. One pass at a time, always with every agent: lastPassAt vouches for them all.
   refresh({ agents = [], force = false } = {}) {
     if (this.scanning) return this.scanning;
     this.scanning = this.runRefresh(agents, force).finally(() => { this.scanning = null; });
@@ -364,8 +367,22 @@ export class AutonomyEstimator {
     if (!window) return { status: "unmeasurable", reason: "no-quota" };
     const value = this.budgetYield(provider, now);
     if (value.reason) return { status: "unmeasurable", reason: value.reason };
-    const usage = this.agentUsage(autonomy, window.start, provider);
+    const usage = this.budgetUsage(autonomy, window.start, provider);
     return { status: "ok", percent: Math.ceil(this.toPercent(usage, value) * 10) / 10, tokens: usage.fresh + usage.cached, messages: usage.messages, resetsAt: new Date(window.resetsAt).toISOString(), yieldSource: value.source, measuredAt: new Date(this.lastPassAt).toISOString() };
+  }
+
+  // What the cap applies to: everything a mission agent consumes, but only its reviews for a project's manager,
+  // which is also the agent the founder works with all day.
+  budgetUsage(autonomy, since, provider) {
+    if (missionKind(autonomy) !== "review") return this.agentUsage(autonomy, since, provider);
+    const total = { fresh: 0, cached: 0, messages: 0 };
+    for (const cycle of autonomy.mission.cycles || []) {
+      if (cycle.provider !== provider || Date.parse(cycle.finishedAt) < since) continue;
+      total.fresh += cycle.freshTokens;
+      total.cached += cycle.tokens - cycle.freshTokens;
+      total.messages += cycle.messages;
+    }
+    return total;
   }
 
   yieldsLoadedOrUnused() {
@@ -443,7 +460,7 @@ export class AutonomyEstimator {
 
   async agentFiles(agent) {
     const files = [];
-    for (const transcript of agent.sources?.claude || []) {
+    for (const transcript of (agent.sources?.claude || []).filter(this.ownsTranscript)) {
       files.push([transcript, "claude"]);
       const directory = path.join(transcript.replace(/\.jsonl$/, ""), "subagents");
       for (const entry of await fs.readdir(directory).catch(() => [])) if (entry.endsWith(".jsonl")) files.push([path.join(directory, entry), "claude"]);

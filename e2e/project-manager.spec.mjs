@@ -35,7 +35,7 @@ for (const theme of ["noyau", "light"]) for (const [device, viewport] of [["desk
     const name = await choices.nth(1).innerText();
     await choices.nth(1).click();
     await expect(picker).toContainText(name);
-    await expect(section.getByText(/^Next review: /)).toBeVisible();
+    await expect(section.getByText(/^Next review /)).toBeVisible();
     await section.getByRole("checkbox", { name: /Prepare fixes on a branch/ }).click();
     await expect(section.getByRole("checkbox")).toBeChecked();
     await section.getByRole("button", { name: /Reviews/ }).click();

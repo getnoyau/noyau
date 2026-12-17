@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { engineOf } from "../agent-restrictions.js";
 import { agentStatus, statusDetails, withSubagents } from "../agent-status.js";
-import { missionActive, missionStatus, reviewInProgress } from "../autonomy.js";
+import { missionActive, missionKind, missionStatus, reviewInProgress } from "../autonomy.js";
 import { contextAdvice } from "../context-advice.js";
 
 const CLAUDE_ASSISTANTS = new Set(["claude", "claude-design"]);
@@ -145,7 +145,7 @@ export function createSessionsView({
       engineUpdate,
       agentStatus: finalStatus,
       autonomous: metadata.autonomy?.enabled
-        ? { mission: missionActive(metadata.autonomy), paused: Boolean(metadata.autonomy.paused), cycleRunning: Boolean(metadata.autonomy.mission?.current || reviewInProgress(metadata.autonomy)) }
+        ? { mission: missionActive(metadata.autonomy), isManager: missionActive(metadata.autonomy) && missionKind(metadata.autonomy) === "review", paused: Boolean(metadata.autonomy.paused), cycleRunning: Boolean(metadata.autonomy.mission?.current || reviewInProgress(metadata.autonomy)) }
         : null,
       restrictions: metadata.restrictions || null,
       autoFresh: metadata.autoFresh !== false,

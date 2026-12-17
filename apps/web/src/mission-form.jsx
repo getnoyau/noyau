@@ -6,6 +6,11 @@ import { missionParts, toggleMission } from "../../../packages/shared/mission-te
 
 const LEVELS = ["eco", "normal", "max"];
 export const LEVEL_LABELS = { eco: () => tr("common.economy"), normal: () => tr("common.normal"), max: () => tr("common.maximum") };
+
+export function modelLabel(assistant, level) {
+  if (assistant === "codex") return { eco: tr("autonomy.lowEffort"), normal: tr("autonomy.mediumEffort"), max: tr("autonomy.highEffort") }[level];
+  return { eco: "Haiku", normal: "Sonnet", max: "Opus" }[level];
+}
 const CADENCES = [[24, () => tr("common.everyDay")], [168, () => tr("common.everyWeek")], ["hours", () => tr("mission.everyNHours")]];
 const CLAUDE_MODEL = { eco: "haiku", normal: "sonnet", max: "opus" };
 const CLAUDE_FAMILIES = ["haiku", "sonnet", "opus", "fable"];

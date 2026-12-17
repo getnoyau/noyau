@@ -520,7 +520,7 @@ function roomSeats(names, width, height) {
 function AgentFigure({ name, seat, logo, status, active, speaking, count, foreign, autonomous, onPick, onHover }) {
   const [failed, setFailed] = useState(false);
   return (
-    <button type="button" className={`amap-room-agent ${status || "idle"} ${active ? "on" : ""} ${speaking ? "speaking" : ""} ${autonomous ? `autonomous${autonomous.paused ? " paused" : ""}` : ""}`} style={{ left: seat.x, top: seat.y }} onClick={() => onPick(name)} onPointerEnter={() => onHover(name)} onPointerLeave={() => onHover(null)} aria-label={tr("agent.viewExchanges", name)} aria-pressed={active}>
+    <button type="button" className={`amap-room-agent ${status || "idle"} ${active ? "on" : ""} ${speaking ? "speaking" : ""} ${autonomous ? `autonomous${autonomous.isManager ? " manager" : ""}${autonomous.paused ? " paused" : ""}` : ""}`} style={{ left: seat.x, top: seat.y }} onClick={() => onPick(name)} onPointerEnter={() => onHover(name)} onPointerLeave={() => onHover(null)} aria-label={tr("agent.viewExchanges", name)} aria-pressed={active}>
       <span className="amap-room-figure" aria-hidden="true">
         <span className="amap-room-head">{logo && !failed ? <img src={logo} alt="" onError={() => setFailed(true)} /> : <b>{initials(name)}</b>}<i /><AutonomousBadge autonomous={autonomous}/></span>
         <span className="amap-room-body" />

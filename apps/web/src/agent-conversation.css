@@ -1151,21 +1151,14 @@
 .mission-suggest-card.added button { background: var(--green); color: var(--ny-accent-contrast); }
 .mission-suggest-card small { color: var(--muted); font-size: 11.5px; }
 
-.autonomous-badge { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--green); color: var(--ny-accent-contrast); vertical-align: middle; }
-.autonomous-badge.paused { background: var(--muted); }
-.autonomous-badge.labelled { display: inline-flex; gap: 4px; width: auto; height: 18px; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
 .isolated-badge { display: inline-flex; align-items: center; flex: none; gap: 4px; height: 18px; padding: 0 7px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); color: var(--ny-text-muted); font-size: 10.5px; font-weight: var(--ny-weight-medium); line-height: 1; white-space: nowrap; }
 .terminal-toolbar .terminal-identity strong > .isolated-badge { flex: none; }
-.agent-icon-autonomous { position: relative; display: inline-flex; flex: none; }
-.agent-icon-autonomous > .agent-icon { box-shadow: 0 0 0 2px var(--green); }
-.agent-icon-autonomous.paused > .agent-icon { box-shadow: 0 0 0 2px var(--muted); }
-.agent-icon-autonomous > .autonomous-badge { position: absolute; right: -5px; bottom: -5px; box-shadow: 0 0 0 2px var(--surface); }
-.terminal-agent-switcher button .autonomous-badge { margin-left: 5px; }
 .amap-exchange-route .autonomous-badge { margin-left: 3px; }
 .amap-room-agent.autonomous .amap-room-head { box-shadow: 0 0 0 2px var(--green), 0 0 14px #b8ff5e66; }
+.amap-room-agent.autonomous.manager .amap-room-head { box-shadow: 0 0 0 2px var(--ny-text); }
 .amap-room-agent.autonomous.paused .amap-room-head { box-shadow: 0 0 0 2px var(--muted); }
 .amap-room-agent.autonomous strong { color: var(--green); }
-.amap-room-agent.autonomous.paused strong { color: inherit; }
+.amap-room-agent.autonomous:is(.paused, .manager) strong { color: inherit; }
 .amap-room-head > .autonomous-badge { position: absolute; right: -6px; bottom: -4px; z-index: 2; box-shadow: 0 0 0 2px #101412; }
 .pane-prompt { --pp-tone: var(--ny-state-waiting, var(--orange)); display: grid; gap: var(--ny-space-3, 12px); padding: var(--ny-space-3, 12px) var(--ny-space-4, 16px) var(--ny-space-4, 16px); border: 1px solid color-mix(in srgb, var(--pp-tone) 35%, transparent); border-radius: var(--ny-radius-lg, 12px); background: color-mix(in srgb, var(--pp-tone) 8%, var(--ny-canvas, transparent)); color: var(--ny-text, var(--text)); }
 .pane-prompt.question { --pp-tone: var(--ny-accent, var(--green)); }

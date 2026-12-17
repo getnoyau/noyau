@@ -1070,7 +1070,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       onDrop={(event) => { if (!hasDroppedFiles(event)) return; event.preventDefault(); dragDepth.current = 0; setDragOver(false); if (session.canEdit === false) return; const files = [...(event.dataTransfer?.files || [])]; if (files.length) void addFiles(files); }}
     >
       {dragOver && <div className="agent-chat-dropzone" aria-live="polite"><div className="agent-chat-dropzone-card"><AppIcon name="paperclip" size={26} /><strong>{tr("agent.dropFilesHere")}</strong><span>{tr("agent.theyWillAttachedNextMessage", session.name)}</span></div></div>}
-      {feed.autonomy && <AutonomyBanner session={session} autonomy={feed.autonomy} api={api} onChange={feed.setAutonomy} />}
+      {feed.autonomy && <AutonomyBanner session={session} autonomy={feed.autonomy} api={api} onChange={feed.setAutonomy} messages={splitMessages} onShowMessage={scrollToMessage} />}
       {/* Conversation column (thread + composer) beside the side panel, which runs the full height. */}
       <div className="agent-chat-split">
       <div className="agent-chat-column">

@@ -2,21 +2,13 @@
 import "./project-manager.css";
 import React, { useState } from "react";
 import { tr } from "../../i18n.js";
-import { cadenceLabel, levelsFor, LEVEL_LABELS } from "../../mission-form.jsx";
-import { upcomingDate } from "../../relative-date.js";
+import { levelsFor, LEVEL_LABELS } from "../../mission-form.jsx";
+import { cadenceOptions, managerStatus } from "../../manager/manager-model.js";
 import { MenuSelect } from "../../shell/menu-select.jsx";
 import { api } from "../../app/api.js";
 import { canManageProjects, saveProjectManager } from "../../app/project-manager.js";
 
-const CADENCE_HOURS = [24, 168];
 const NO_MANAGER = "";
-const cadenceOption = (hours) => ({ value: hours, label: hours === 24 ? tr("common.everyDay") : hours === 168 ? tr("common.everyWeek") : cadenceLabel(hours) });
-
-function reviewStatus(manager) {
-  if (manager.isPaused) return tr("projects.managerPaused");
-  if (manager.isRunning) return tr("projects.managerReviewing");
-  return tr("projects.managerNextReview", upcomingDate(Date.parse(manager.nextReviewAt)));
-}
 
 export function ProjectManagerSection({ project, agents, onRefresh }) {
   const [isBusy, setIsBusy] = useState(false);
@@ -39,7 +31,7 @@ export function ProjectManagerSection({ project, agents, onRefresh }) {
   };
   const agent = agents.find((session) => session.id === manager?.sessionId);
   const save = (change) => run(() => saveProjectManager(api, project.id, change));
-  const cadences = manager && !CADENCE_HOURS.includes(manager.cadenceHours) ? [...CADENCE_HOURS, manager.cadenceHours] : CADENCE_HOURS;
+  const status = manager && managerStatus(manager);
 
   return (
     <section className="pw-manager" aria-label={tr("projects.manager")}>
@@ -50,10 +42,10 @@ export function ProjectManagerSection({ project, agents, onRefresh }) {
       </div>
       {manager && <>
         <div className="pw-manager-row">
-          <span><strong>{tr("projects.managerCadence")}</strong><small>{reviewStatus(manager)}</small></span>
+          <span><strong>{tr("projects.managerCadence")}</strong><small>{manager.isPaused ? tr("projects.managerPaused") : status.label}</small></span>
           <div className="pw-manager-controls">
             <MenuSelect label={tr("projects.managerCadence")} value={manager.cadenceHours} disabled={isBusy} onChange={(cadenceHours) => save({ cadenceHours })}
-              options={cadences.map(cadenceOption)}/>
+              options={cadenceOptions(manager.cadenceHours)}/>
             <button type="button" className="pw-manager-button" disabled={isBusy || manager.isPaused || manager.isRunning} onClick={() => run(() => api(`/api/sessions/${encodeURIComponent(manager.sessionId)}/autonomy/cycle`, { method: "POST" }))}>{tr("projects.managerReviewNow")}</button>
           </div>
         </div>

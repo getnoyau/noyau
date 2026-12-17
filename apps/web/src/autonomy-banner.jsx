@@ -2,10 +2,10 @@
 import React, { useEffect, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr, LOCALE } from "./i18n.js";
-import { ForecastLine, MEASURE_REASONS, cadenceLabel } from "./mission-form.jsx";
+import { ManagerPanel } from "./manager/manager-panel.jsx";
+import { ForecastLine, LEVEL_LABELS, MEASURE_REASONS, cadenceLabel, modelLabel } from "./mission-form.jsx";
 
 const LEVELS = ["eco", "normal", "max"];
-const LEVEL_LABELS = { eco: () => tr("common.economy"), normal: () => tr("common.normal"), max: () => tr("common.maximum") };
 const PROVIDERS = [["claude", "Claude"], ["codex", "Codex"]];
 const CHECKS = [[0, () => tr("common.disabled")], [60, () => tr("autonomy.everyHourAllHours")], [360, () => tr("autonomy.every6H")], [1440, () => tr("autonomy.onceDay")]];
 
@@ -17,11 +17,6 @@ const formatTokens = (value) => {
   return String(tokens);
 };
 const formatTime = (at) => new Date(at).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-
-function modelLabel(assistant, level) {
-  if (assistant === "codex") return { eco: tr("autonomy.lowEffort"), normal: tr("autonomy.mediumEffort"), max: tr("autonomy.highEffort") }[level];
-  return { eco: "Haiku", normal: "Sonnet", max: "Opus" }[level];
-}
 
 function stateOf(autonomy) {
   if (autonomy.keepAliveExhausted) return { tone: "bad", label: tr("autonomy.restartGivenUp") };
@@ -82,6 +77,7 @@ function missionState(autonomy) {
   if (held === "busy") return { tone: "warn", label: tr("autonomy.agentBusyCycleWaiting") };
   if (held === "quota") return { tone: "warn", label: tr("autonomy.limitReachedCycleWaiting") };
   if (held === "hourly") return { tone: "warn", label: tr("autonomy.wakeUpCapReachedCycle") };
+  if (mission.requested || Date.parse(mission.nextCycleAt) <= Date.now()) return { tone: "ok", label: tr("autonomy.cycleStartingSoon") };
   return { tone: "ok", label: tr("autonomy.missionActive") };
 }
 
@@ -183,7 +179,7 @@ function WatchPanel({ autonomy, api, onPatch, disabled, sessionProjectId }) {
   </div>;
 }
 
-export function AutonomyBanner({ session, autonomy, api, onChange }) {
+export function AutonomyBanner({ session, autonomy, api, onChange, messages, onShowMessage }) {
   const [open, setOpen] = useState(false);
   const [level, setLevel] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -233,10 +229,17 @@ export function AutonomyBanner({ session, autonomy, api, onChange }) {
       </label>
       {autonomy.levelPending && !level && <span className="autonomy-pending">{tr("autonomy.appliedWhenTurnEnds")}</span>}
   </>;
+  if (autonomy.mission?.kind === "review") {
+    return <ManagerPanel session={session} autonomy={autonomy} messages={messages} error={error} isBusy={busy || cycleBusy} isDisabled={disabled} onReview={runCycle} onTogglePause={togglePause} onShowMessage={onShowMessage}
+      onPatch={(change) => { setError(""); return patch(change).catch((reason) => setError(reason.message)); }}>
+      {autonomy.mission.watchIncidents && <WatchPanel autonomy={autonomy} api={api} onPatch={patch} disabled={disabled} sessionProjectId={session.projectId || null}/>}
+    </ManagerPanel>;
+  }
   if (hasMission) {
     const { mission } = autonomy;
     const plainActive = state.label === tr("autonomy.missionActive");
-    const next = mission.running ? null : tr("autonomy.nextCycle", whenLabel(mission.nextCycleAt), cadenceLabel(mission.cadenceHours));
+    const isDue = Date.parse(mission.nextCycleAt) <= Date.now();
+    const next = mission.running ? null : isDue ? cadenceLabel(mission.cadenceHours) : tr("autonomy.nextCycle", whenLabel(mission.nextCycleAt), cadenceLabel(mission.cadenceHours));
     const cycleBlocked = disabled || cycleBusy || mission.running || mission.requested || autonomy.paused || mission.budgetState?.status === "capped";
     const budget = mission.budgets[autonomy.assistant];
     return <section className={`autonomy-banner mbar tone-${state.tone}${mission.running ? " running" : ""}`} aria-label={tr("common.autonomousAgent")}>

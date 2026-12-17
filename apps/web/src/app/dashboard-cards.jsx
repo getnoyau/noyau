@@ -1,26 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { noyauConfirm } from "../dialog-host.jsx";
 import { useEscape } from "../use-dismiss.js";
-import { tr, LOCALE } from "../i18n.js";
+import { tr } from "../i18n.js";
 import { assistantMeta } from "./engines.js";
 import { api } from "./api.js";
 import { AgentIcon } from "./project-icons.jsx";
 import { visibleStateLabel } from "../shell/state-words.js";
 import { formatCommentDate } from "./comments.jsx";
+import { relativeToNow } from "../relative-date.js";
 
-function RelativeTime({ date }) {
-  const formatter = useMemo(() => new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" }), []);
-  if (!date) return "inconnue";
-  const seconds = Math.round((new Date(date).getTime() - Date.now()) / 1000);
-  if (Math.abs(seconds) < 60) return formatter.format(seconds, "second");
-  const minutes = Math.round(seconds / 60);
-  if (Math.abs(minutes) < 60) return formatter.format(minutes, "minute");
-  const hours = Math.round(minutes / 60);
-  if (Math.abs(hours) < 24) return formatter.format(hours, "hour");
-  return formatter.format(Math.round(hours / 24), "day");
-}
+const RelativeTime = ({ date }) => (date ? relativeToNow(date) : "inconnue");
 
 const CONTEXT_GAUGE_STEPS = 10;
 

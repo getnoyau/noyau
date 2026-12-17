@@ -23,7 +23,7 @@ async function readCodexModels() {
 }
 
 // Autonomous missions of an agent: its settings, restrictions, cost estimate and the engines it may use.
-export function autonomyRoutes({ autonomousAgents, autonomyEstimator, engineEnabled, installedAssistants, projectVisible, sessionOwned, sessionVisible, store }) {
+export function autonomyRoutes({ autonomousAgents, engineEnabled, estimatorForAccount, installedAssistants, newAgentAccount, projectVisible, sessionOwned, sessionVisible, store }) {
   const router = createRouter();
   let codexModelsCache = { at: 0, models: [] };
   const codexModels = async () => {
@@ -71,13 +71,15 @@ export function autonomyRoutes({ autonomousAgents, autonomyEstimator, engineEnab
       const entry = id && validSessionId(id) && sessionVisible(request.profile.id, id) ? store.get(id) : null;
       const assistant = AUTONOMY_ASSISTANTS.includes(request.query.assistant) ? request.query.assistant : entry?.assistant;
       if (!AUTONOMY_ASSISTANTS.includes(assistant)) return response.json({ estimate: { status: "unavailable" } });
-      if (Date.now() - autonomyEstimator.lastPassAt > ESTIMATE_REFRESH_MS) {
+      // An agent not created yet is measured on the account it would start on.
+      const estimator = entry ? autonomousAgents.estimatorOf(entry) : estimatorForAccount(newAgentAccount(request.profile.id));
+      if (Date.now() - estimator.lastPassAt > ESTIMATE_REFRESH_MS) {
         const agents = autonomousAgents.entries().map(([, item]) => item.autonomy);
-        void autonomyEstimator.refresh({ agents }).catch((error) => console.warn(`[autonomie] estimation: ${error.message}`));
+        void estimator.refresh({ agents }).catch((error) => console.warn(`[autonomie] estimation: ${error.message}`));
       }
       const mission = entry?.autonomy?.mission;
       const budget = request.query.budget ? { [assistant]: request.query.budget } : mission?.budget;
-      const estimate = autonomyEstimator.missionEstimate({
+      const estimate = estimator.missionEstimate({
         assistant,
         levelKey: levelTurnKey(assistant, request.query.level),
         cadenceHours: validCadence(request.query.cadenceHours),

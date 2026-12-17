@@ -136,6 +136,7 @@ export class ProjectManager {
       cadenceHours: mission.cadenceHours,
       level: cycleLevel(autonomy),
       nextReviewAt: mission.nextCycleAt,
+      heldReason: mission.held?.reason || null,
       isPaused: Boolean(autonomy.paused),
       isRunning: Boolean(mission.current || mission.requestedAt || (autonomy.handoff && !autonomy.handoff.sentAt)),
     };

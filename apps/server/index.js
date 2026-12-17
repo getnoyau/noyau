@@ -249,6 +249,7 @@ import { ModuleTrackerStore } from "./module-tracker.js";
 import { AgentMapService, redact } from "./agent-map.js";
 import { AutonomousAgents } from "./autonomous-agents.js";
 import { ProjectManager } from "./project-manager.js";
+import { AccountEstimator } from "./account-estimator.js";
 import { AutonomyEstimator, usagePercent } from "./autonomy-estimate.js";
 import { TeamBudgetService, combineMeasures } from "./team-budget.js";
 import { SwrCache } from "./swr-cache.js";
@@ -1601,7 +1602,25 @@ const quotaExhausted = (entry) => {
   const windows = entry.assistant === "claude" ? [quota?.fiveHour, quota?.sevenDay] : quota?.windows || [];
   return windows.some((window) => window && window.remainingPercent === 0);
 };
-const autonomyEstimator = new AutonomyEstimator({ quota: (provider) => providerState.get(provider), yieldFile: path.join(dataDir, "autonomy-yields.json") });
+// Also matches a sandboxed member's own copy of the account folder.
+const accountOfTranscript = (file) => String(file).match(/\/(claude-[a-f0-9]{24})\//)?.[1] || null;
+const autonomyEstimator = new AutonomyEstimator({
+  quota: (provider) => (provider === "claude" ? claudeAccountQuotas.reading(null) : providerState.get(provider)),
+  ownsTranscript: (file) => !accountOfTranscript(file),
+  yieldFile: path.join(dataDir, "autonomy-yields.json"),
+});
+const accountEstimators = new Map();
+function estimatorForAccount(accountId) {
+  if (!accountId) return autonomyEstimator;
+  if (!accountEstimators.has(accountId)) accountEstimators.set(accountId, new AccountEstimator({
+    machine: autonomyEstimator,
+    claudeRoot: path.join(claudeAccounts.directory(accountId), "projects"),
+    quota: (provider) => (provider === "claude" ? claudeAccountQuotas.reading(accountId) : null),
+    ownsTranscript: (file) => accountOfTranscript(file) === accountId,
+    yieldFile: path.join(dataDir, `team-yields-${accountId}.json`),
+  }));
+  return accountEstimators.get(accountId);
+}
 const quotaLinks = new QuotaLinks({ file: path.join(dataDir, "quota-links.json") });
 const quotaStats = new QuotaStatsService({
   links: quotaLinks,
@@ -1630,7 +1649,7 @@ const sendPending = async (id) => Boolean(tmux.inputGate?.busy(id) || tmux.submi
 const autonomousAgents = new AutonomousAgents({
   store,
   tmux,
-  estimator: autonomyEstimator,
+  estimatorFor: (entry) => estimatorForAccount(entry.claudeAccountId),
   isMigrating: (id) => migrations.has(id),
   sources: {
     modules: async (projectId, entry) => (scopedProjects(entry.profileId)[projectId] ? moduleService.failedModules([projectId]) : []),
@@ -2756,7 +2775,7 @@ const turnHooks = new TurnHooks({ activeDevice, agentMemory, agentWorking, claud
 app.use(hookRoutes({ turnHooks }));
 
 app.use(sessionPromptRoutes({ promptWatcher, relaunchAgent, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => switchExpiredClaudeAccount(id), tmux }));
-app.use(autonomyRoutes({ autonomousAgents, autonomyEstimator, engineEnabled, installedAssistants, projectVisible, sessionOwned, sessionVisible, store }));
+app.use(autonomyRoutes({ autonomousAgents, engineEnabled, estimatorForAccount, installedAssistants, newAgentAccount: (profileId) => bestClaudeAccount({ profileId }), projectVisible, sessionOwned, sessionVisible, store }));
 
 const usagePrices = new UsagePrices({ file: path.join(dataDir, "usage-prices.json") });
 await usagePrices.load();
@@ -3118,18 +3137,6 @@ const notQuestionsFor = (profileId) => {
   return notQuestionStores.get(dir);
 };
 app.use(agentSelfRoutes({ LLM_PROXY_URL, agentMap, aiJobs, assertSessionOwned, dataDir, handover, notQuestionsFor, projectAccessLevel, projectVisible, projects, scopedProjects, store, trackingService }));
-// Team caps: each Claude account has its own weekly limit, hence its own tokens-per-percent yield.
-const teamEstimators = new Map();
-function teamEstimator(provider, accountId) {
-  if (provider !== "claude" || !accountId) return autonomyEstimator;
-  if (!teamEstimators.has(accountId)) teamEstimators.set(accountId, new AutonomyEstimator({
-    claudeRoot: path.join(claudeAccounts.directory(accountId), "projects"),
-    codexRoot: path.join(dataDir, "no-codex"),
-    quota: (name) => name === "claude" ? providerState.get(`claude-account:${accountId}`) : null,
-    yieldFile: path.join(dataDir, `team-yields-${accountId}.json`),
-  }));
-  return teamEstimators.get(accountId);
-}
 async function measureTeam(sources, since) {
   const groups = [];
   const byAccount = new Map();
@@ -3142,8 +3149,8 @@ async function measureTeam(sources, since) {
   if (sources.codex?.length) groups.push({ provider: "codex", account: null, sources: { claude: [], codex: sources.codex } });
   const parts = [];
   for (const group of groups) {
-    const estimator = teamEstimator(group.provider, group.account);
-    await estimator.refresh({ agents: [{ sources: group.sources }] });
+    const estimator = estimatorForAccount(group.account);
+    await estimator.refresh({ agents: [...autonomousAgents.entries().map(([, entry]) => entry.autonomy), { sources: group.sources }] });
     const window = estimator.windows()[group.provider];
     const value = estimator.budgetYield(group.provider);
     if (!estimator.lastScan || !window || value.reason) { parts.push({ status: "unmeasurable", reason: value.reason || (window ? "pending" : "no-quota"), provider: group.provider, account: group.account }); continue; }
