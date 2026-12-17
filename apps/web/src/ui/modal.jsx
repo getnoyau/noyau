@@ -128,7 +128,8 @@ export function Modal({
     pick.focus?.({ preventScroll: true });
   }, [open]);
 
-  useEffect(() => {
+  // Layout effect: a window loaded on demand paints before passive effects run, and Escape pressed then was lost.
+  useLayoutEffect(() => {
     if (!open) return undefined;
     const onKey = (event) => {
       const root = layer.current;

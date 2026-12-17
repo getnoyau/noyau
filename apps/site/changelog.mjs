@@ -5,13 +5,14 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.315.12", to: "0.315.13", start: "2026-12-18", end: "2026-12-18",
+    from: "0.315.12", to: "0.315.14", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Tidier tablet layouts", items: [
       "On a tablet or a narrow window, Multichat shows one conversation or module at a time at full width, picked from tabs, instead of squeezing a grid of unreadable columns.",
       "The section strip at the top of Settings fades on the side that hides more sections, keeps the open section in view and offers arrows to scroll it with a mouse.",
       "On the Map, the project and type filters fade where more are hidden, and the figures and legend no longer slide under the side panel.",
       "In the calendar, the selected project filter and today's date are readable in the light theme.",
       "The names under the Map's nodes are readable again in the dark theme, along with the Map's secondary text and borders.",
+      "A window that has just opened, such as New agent, now closes with Escape even when pressed in its very first instant.",
     ] },
     fr: { title: "Des mises en page plus nettes sur tablette", items: [
       "Sur une tablette ou une fenêtre étroite, Multichat affiche une conversation ou un module à la fois, en pleine largeur, choisi dans des onglets, au lieu de serrer une grille de colonnes illisibles.",
@@ -19,6 +20,7 @@ export const CHANGELOG = [
       "Sur la Carte, les filtres de projets et de types s’estompent là où d’autres sont cachés, et les chiffres et la légende ne passent plus sous le panneau latéral.",
       "Dans le calendrier, le filtre de projet choisi et la date du jour sont lisibles en thème clair.",
       "Les noms sous les nœuds de la Carte sont de nouveau lisibles en thème sombre, comme ses textes secondaires et ses bordures.",
+      "Une fenêtre qui vient de s’ouvrir, comme Nouvel agent, se ferme désormais avec Échap même si la touche est pressée dès le premier instant.",
     ] },
     es: { title: "Diseños más limpios en tableta", items: [
       "En una tableta o una ventana estrecha, Multichat muestra una conversación o un módulo a la vez, a todo el ancho, elegido en pestañas, en lugar de apretar una cuadrícula de columnas ilegibles.",
@@ -26,6 +28,7 @@ export const CHANGELOG = [
       "En el Mapa, los filtros de proyectos y de tipos se difuminan donde hay más ocultos, y las cifras y la leyenda ya no pasan bajo el panel lateral.",
       "En el calendario, el filtro de proyecto seleccionado y la fecha de hoy se leen bien en el tema claro.",
       "Los nombres bajo los nodos del Mapa vuelven a leerse en el tema oscuro, igual que sus textos secundarios y bordes.",
+      "Una ventana recién abierta, como Nuevo agente, ahora se cierra con Escape aunque se pulse en el primer instante.",
     ] },
     de: { title: "Aufgeräumtere Ansichten auf dem Tablet", items: [
       "Auf einem Tablet oder in einem schmalen Fenster zeigt Multichat eine Unterhaltung oder ein Modul nach dem anderen in voller Breite, gewählt über Tabs, statt ein Raster unlesbarer Spalten zu quetschen.",
@@ -33,6 +36,7 @@ export const CHANGELOG = [
       "Auf der Karte werden die Projekt- und Typfilter dort ausgeblendet, wo weitere verborgen sind, und Kennzahlen und Legende rutschen nicht mehr unter das Seitenpanel.",
       "Im Kalender sind der gewählte Projektfilter und das heutige Datum im hellen Design gut lesbar.",
       "Die Namen unter den Knoten der Karte sind im dunklen Design wieder lesbar, ebenso ihre Nebentexte und Rahmen.",
+      "Ein gerade geöffnetes Fenster wie Neuer Agent schließt sich jetzt auch dann mit Escape, wenn die Taste im allerersten Moment gedrückt wird.",
     ] },
   },
   {
