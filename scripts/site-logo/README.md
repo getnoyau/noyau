@@ -9,4 +9,6 @@ for theme in dark light; do
   blender -b --factory-startup --python-exit-code 1 -P scripts/site-logo/render.py -- $theme /tmp/logo/icons /tmp/logo/$theme
   python3 scripts/site-logo/encode.py $theme /tmp/logo/$theme apps/site/media
 done
+# Transparent frames the first homepage scene turns at its own pace (apps/site/film.js)
+python3 scripts/site-logo/sprite.py /tmp/logo/dark apps/site/media
 ```

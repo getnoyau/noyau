@@ -268,8 +268,8 @@ for (const lang of LANGS) {
   });
 }
 
-// Home showcase: four screens (overview, conversation, exchanges, open note), on desktop and phone.
-const SHOWCASE = { home: "/", chat: "/?session=demo-helix-api", talk: "/?view=map", note: "/?view=notes" };
+// Home showcase: three screens (overview, conversation, open note), on desktop and phone.
+const SHOWCASE = { home: "/", chat: "/?session=demo-helix-api", note: "/?view=notes" };
 for (const lang of LANGS) {
   capture(`home showcase, ${lang}`, async ({ page }) => {
     test.setTimeout(180000);
@@ -280,12 +280,6 @@ for (const lang of LANGS) {
         await page.goto(url);
         await expect(page.locator("#root")).not.toBeEmpty();
         await page.waitForTimeout(STORY_SETTLE_MS);
-        if (name === "talk") {
-          await page.getByRole("tab", { name: "Helix", exact: true }).or(page.getByRole("button", { name: "Helix", exact: true })).first().click();
-          await page.locator("button").filter({ hasText: t(lang, /^Exchanges/, /^Échanges/) }).first().click();
-          await page.getByRole("tab", { name: t(lang, "All projects", "Tous les projets") }).or(page.getByRole("button", { name: t(lang, "All projects", "Tous les projets") })).first().click();
-          await page.waitForTimeout(STORY_SETTLE_MS);
-        }
         if (name === "note") {
           await page.getByRole("button", { name: t(lang, /^Atlas launch plan/, /^Plan de lancement Atlas/) }).first().click();
           await page.waitForTimeout(THREAD_SETTLE_MS);

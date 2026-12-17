@@ -379,59 +379,96 @@ test("homepage: six blocks, few words, comparison and questions on their own pag
   expect(graph["@graph"].some((n) => n["@type"] === "FAQPage" && n.mainEntity.length >= 5)).toBe(true);
 });
 
-// Homepage scenes: terminals, then captures of the app, one per tab, advancing on their own until paused.
-const CAPS = SCENES_COPY.fr.caps;
-const tab = (page, key) => page.getByRole("tab", { name: SCENES_COPY.fr.tabs[key], exact: true });
-test("scenes: tabs, keyboard, pause and auto-advance on desktop", async ({ page }) => {
+// Homepage scenes: drawn on a canvas from one clock, one per tab, advancing on their own until paused.
+const SCENES_FR = SCENES_COPY.fr;
+const tab = (page, key) => page.getByRole("tab", { name: SCENES_FR.tabs[key], exact: true });
+const shownLine = (page) => page.locator(".sc-line").evaluateAll((lines) => lines.find((line) => line.style.visibility === "visible")?.textContent || "");
+// Share of the stage that is not the same colour as its first pixel: a blank canvas gives 0.
+const drawnShare = (page) => page.locator(".sc-canvas").evaluate((canvas) => {
+  const { data } = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+  let drawn = 0;
+  for (let i = 3; i < data.length; i += 400) if (data[i] > 200) drawn++;
+  return drawn / (data.length / 400);
+});
+test("scenes: tabs, keyboard, pause, seek, double speed and auto-advance on desktop", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto(`${site}/fr/`);
-  const box = page.locator(".showcase");
-  await expect(box.locator('[role="tab"]')).toHaveCount(5);
+  const box = page.locator(".showcase"), seek = box.locator(".sc-seek"), pause = box.locator(".sc-pause"), speed = box.locator(".sc-speed");
+  await expect(box.locator('[role="tab"]')).toHaveCount(10);
   await expect(tab(page, "merge")).toHaveAttribute("aria-selected", "true");
   // The first scene already plays on arrival: its top shows under the hero.
   await expect(box).toHaveClass(/\blive\b/);
-  // The terminals come first, then the window they merge into.
-  await expect(box.locator(".term").first()).toHaveCSS("opacity", "1", { timeout: 3000 });
-  await expect(box.locator(".sc-merge .app-win")).toHaveCSS("opacity", "1", { timeout: 8000 });
+  await expect.poll(() => seek.inputValue().then(Number)).toBeGreaterThan(0.5);
+  await expect.poll(() => shownLine(page)).toBe(SCENES_FR.says.merge[0]);
   await tab(page, "quota").click();
   await expect(box).toHaveAttribute("data-on", "quota");
-  await expect(page.locator("#sc-pane-quota .sc-cap h2")).toHaveText(CAPS.quota);
+  await expect.poll(() => drawnShare(page)).toBeGreaterThan(0.5);
   await page.keyboard.press("ArrowRight");
   await expect(box).toHaveAttribute("data-on", "handoff");
   await expect(tab(page, "handoff")).toBeFocused();
-  // Pause holds the scene and its progress bar; play resumes.
-  const pause = box.locator(".sc-pause");
+  // Pause holds the clock; a click on the picture resumes.
   await pause.click();
-  await expect(box).toHaveClass(/\bhold\b/);
   await expect(pause).toHaveAttribute("aria-pressed", "false");
-  await expect(pause).toHaveAttribute("aria-label", SCENES_COPY.fr.play);
-  expect(await box.evaluate((el) => el.getAnimations({ subtree: true }).filter((a) => a.animationName && a.playState === "running").length)).toBe(0);
-  await pause.click();
-  await expect(box).not.toHaveClass(/\bhold\b/);
-  // Without a click, the next scene comes once the progress bar is full.
-  await expect(box).toHaveAttribute("data-on", "phone", { timeout: 15000 });
+  await expect(pause).toHaveAttribute("aria-label", SCENES_FR.play);
+  const held = await seek.inputValue();
+  await page.waitForTimeout(400);
+  expect(await seek.inputValue()).toBe(held);
+  // Moving the bar shows that moment, forwards or backwards.
+  await seek.fill("9");
+  expect(await shownLine(page)).toBe(SCENES_FR.says.handoff[2].replaceAll("*", ""));
+  await seek.fill("1");
+  expect(await shownLine(page)).toBe(SCENES_FR.says.handoff[0].replaceAll("*", ""));
+  await speed.click();
+  await expect(speed).toHaveText("x2");
+  await expect(speed).toHaveAttribute("aria-pressed", "true");
+  await box.locator(".sc-stage").click();
+  await expect(pause).toHaveAttribute("aria-pressed", "true");
+  // Without a click, the next scene comes once the bar is full.
+  await expect(box).toHaveAttribute("data-on", "notes", { timeout: 15000 });
 });
 
 for (const [width, height] of [[1280, 860], [390, 844]]) {
+  test(`scenes: every one draws and fits at ${width}px`, async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.setViewportSize({ width, height });
+    await page.goto(`${site}/fr/`);
+    const box = page.locator(".showcase");
+    await box.locator(".sc-pause").click();
+    const scenes = JSON.parse(await page.locator(".sc-data").textContent()).scenes;
+    for (const [index, scene] of scenes.entries()) {
+      const at = (time) => box.evaluate((el, [i, t]) => el.filmAt(i, t), [index, time]);
+      await expect.poll(() => at(scene.d / 2)).toBe(true);
+      for (const [time, line] of scene.say) {
+        await at(time + 1);
+        expect(await shownLine(page)).toBe(line.replaceAll("*", ""));
+        // The line fits on the stage, in its own band.
+        expect(await page.locator(".sc-say").evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 2)).toBe(true);
+      }
+      expect(await drawnShare(page)).toBeGreaterThan(0.35);
+      expect(await audit(page, ".showcase")).toEqual([]);
+      await box.screenshot({ path: shotPath(`scene-${scene.key}-${width}.png`) });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(errors).toEqual([]);
+  });
   for (const scheme of ["dark", "light"]) {
-    test(`scenes under reduced motion: last frame of each, no pause button, at ${width}px in ${scheme}`, async ({ page }) => {
+    test(`scenes under reduced motion: a capture and its caption, no controls, at ${width}px in ${scheme}`, async ({ page }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       if (scheme === "light") await page.addInitScript(() => localStorage.setItem("noyau-site-theme", "light"));
       await page.setViewportSize({ width, height });
       await page.goto(`${site}/fr/`);
       const box = page.locator(".showcase");
-      await expect(box.locator(".sc-pause")).toBeHidden();
-      await expect(box.locator(".term").first()).toHaveCSS("opacity", "0");
-      await expect(box.locator(".sc-merge .app-win")).toHaveCSS("opacity", "1");
-      for (const key of Object.keys(CAPS)) {
+      await expect(box.locator(".sc-bar")).toBeHidden();
+      for (const [key, caption] of Object.entries(SCENES_FR.caps)) {
         await tab(page, key).click();
-        await expect(page.locator(`#sc-pane-${key} .sc-cap h2`)).toBeVisible();
-        // Every capture shown is loaded and fills its frame.
-        const pictures = page.locator(`#sc-pane-${key} .sc-stage img:visible`);
-        await expect.poll(() => pictures.evaluateAll((items) => items.length > 0 && items.every((img) => img.complete && img.naturalWidth > 0))).toBe(true);
-        expect(await pictures.evaluateAll((items) => items.every((img) => img.getBoundingClientRect().width >= img.parentElement.clientWidth - 1))).toBe(true);
+        await expect(page.locator(`#sc-pane-${key} h2`)).toHaveText(caption);
+        await expect(page.locator(`#sc-pane-${key} h2`)).toBeVisible();
+        const picture = box.locator(".sc-still:visible");
+        await expect(picture).toHaveCount(1);
+        await expect.poll(() => picture.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
         expect(await audit(page, ".showcase")).toEqual([]);
-        await box.screenshot({ path: shotPath(`scene-${key}-${width}-${scheme}.png`) });
+        await box.screenshot({ path: shotPath(`scene-still-${key}-${width}-${scheme}.png`) });
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     });
@@ -516,8 +553,9 @@ test("3D logo: loop in the current theme, still under reduced motion", async ({ 
 test("official engine marks on the terminals", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${site}/`);
-  await expect(page.locator(".term .win-bar svg path").first()).toBeAttached();
-  expect(await page.locator(".term .win-bar").evaluateAll((bars) => bars.length === 5 && bars.every((bar) => bar.querySelector("svg path")))).toBe(true);
+  const { merge } = JSON.parse(await page.locator(".sc-data").textContent()).scenes[0];
+  expect(merge).toHaveLength(5);
+  expect(merge.every(({ brand }) => brand.paths.length > 0)).toBe(true);
 });
 
 test("legal pages show only the current language", async ({ page }) => {

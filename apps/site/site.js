@@ -191,46 +191,6 @@
     new MutationObserver(animate).observe(html, { attributes: true, attributeFilter: ["data-theme"] });
   });
 
-  // Homepage scenes: the progress bar of the shown tab ends, the next scene starts; they run on screen only (.live) and stop on pause (.hold).
-  var watch = function (el) {
-    if (!("IntersectionObserver" in window)) { el.classList.add("live"); return; }
-    new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) { el.classList.toggle("live", entry.isIntersecting); });
-    }, { threshold: 0.1 }).observe(el);
-  };
-  $$(".showcase").forEach(function (box) {
-    var tabs = $$('[role="tab"]', box), panes = $$(".sc-pane", box), pause = $(".sc-pause", box);
-    var current = 0;
-    // Removing .on before adding it back restarts the scene and its progress bar, even when the same tab is chosen again.
-    function select(index, focus) {
-      current = index;
-      tabs.forEach(function (tab, i) { tab.setAttribute("aria-selected", "false"); tab.tabIndex = i === index ? 0 : -1; });
-      panes.forEach(function (pane) { pane.classList.remove("on"); });
-      void box.offsetWidth;
-      tabs[index].setAttribute("aria-selected", "true");
-      panes[index].classList.add("on");
-      box.setAttribute("data-on", tabs[index].id.replace("sc-tab-", ""));
-      if (focus) tabs[index].focus();
-    }
-    function setPaused(paused) {
-      box.classList.toggle("hold", paused);
-      pause.setAttribute("aria-pressed", String(!paused));
-      pause.setAttribute("aria-label", paused ? pause.dataset.play : pause.dataset.pause);
-    }
-    tabs.forEach(function (tab, i) {
-      tab.addEventListener("click", function () { select(i); if (!still) setPaused(false); });
-      tab.addEventListener("keydown", function (event) {
-        var step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-        if (!step) return;
-        event.preventDefault(); select((current + step + tabs.length) % tabs.length, true);
-      });
-      $("i", tab).addEventListener("animationend", function () { if (i === current) select((i + 1) % tabs.length); });
-    });
-    if (still) { box.classList.add("live"); pause.hidden = true; return; }
-    box.classList.add("auto");
-    pause.addEventListener("click", function () { setPaused(!box.classList.contains("hold")); });
-    watch(box);
-  });
   // Halo following the mouse on cards.
   if (!still) $$(".card").forEach(function (card) {
     card.addEventListener("pointermove", function (event) {

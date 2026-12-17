@@ -5,6 +5,29 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.312.0", to: "0.312.0", start: "2026-12-17", end: "2026-12-17",
+    en: { title: "Ten animated scenes on the homepage", items: [
+      "The getnoyau.com homepage now shows Noyau in ten animated scenes instead of five: your terminals merging into one screen, tasks, workflows, night plans, quotas, handoffs between agents, notes synced with Obsidian, plugins, team accounts and the phone.",
+      "Each scene can be paused, moved forward or back, and played twice as fast.",
+      "Close-ups stay sharp, and each step is explained in a few words on the picture.",
+    ] },
+    fr: { title: "Dix scènes animées sur l’accueil", items: [
+      "L’accueil de getnoyau.com montre maintenant Noyau en dix scènes animées au lieu de cinq : vos terminaux réunis sur un seul écran, les tâches, les workflows, les plans de nuit, les quotas, le relais entre agents, les notes synchronisées avec Obsidian, les plugins, les comptes d’équipe et le téléphone.",
+      "Chaque scène peut être mise en pause, avancée, reculée et lue deux fois plus vite.",
+      "Les gros plans restent nets, et chaque étape est expliquée en quelques mots sur l’image.",
+    ] },
+    es: { title: "Diez escenas animadas en la portada", items: [
+      "La portada de getnoyau.com muestra ahora Noyau en diez escenas animadas en lugar de cinco: tus terminales reunidas en una pantalla, las tareas, los flujos, los planes nocturnos, las cuotas, los relevos entre agentes, las notas sincronizadas con Obsidian, los plugins, las cuentas de equipo y el móvil.",
+      "Cada escena se puede pausar, adelantar, retroceder y reproducir al doble de velocidad.",
+      "Los primeros planos se mantienen nítidos y cada paso se explica en pocas palabras sobre la imagen.",
+    ] },
+    de: { title: "Zehn animierte Szenen auf der Startseite", items: [
+      "Die Startseite von getnoyau.com zeigt Noyau jetzt in zehn statt fünf animierten Szenen: deine Terminals auf einem Bildschirm vereint, Aufgaben, Workflows, Nachtpläne, Kontingente, Übergaben zwischen Agenten, mit Obsidian synchronisierte Notizen, Plugins, Teamkonten und das Handy.",
+      "Jede Szene lässt sich anhalten, vor- und zurückspulen und doppelt so schnell abspielen.",
+      "Nahaufnahmen bleiben scharf, und jeder Schritt wird im Bild mit wenigen Worten erklärt.",
+    ] },
+  },
+  {
     from: "0.311.8", to: "0.311.8", start: "2026-12-17", end: "2026-12-17",
     en: { title: "Homepage fixes on phones", items: [
       "On getnoyau.com, the turning 3D logo no longer opens the phone's video player, and its icons stay inside the screen.",

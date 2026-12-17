@@ -74,6 +74,7 @@ const icon = file("apps/web/public/icon.svg", "icon.svg");
 const baseCss = ["site.css", "scenes.css"].map((name) => fs.readFileSync(path.join(root, "apps/site", name), "utf8")).join("\n").replace("/assets/inter.woff2", fonts.inter).replace("/assets/inter-ext.woff2", fonts.interExt).replace("/assets/mono.woff2", fonts.mono);
 const css = CSS_MARK;
 const js = file("apps/site/site.js");
+const filmJs = file("apps/site/film.js");
 const media = {};
 const size = {};
 for (const name of fs.readdirSync(path.join(root, "apps/site/media")).sort()) {
@@ -144,7 +145,7 @@ const ticks = (items, extra = "") => `<ul class="ticks${extra}">${items.map((ite
 // Link to a page that only exists in English: hreflang and a short notice in the page's language.
 const pageLink = (key, c, label, extra = "") => `<a href="${url(key, c.lang)}"${fallback(key, c.lang) ? ' hreflang="en"' : ""}${extra}>${esc(label)}${fallback(key, c.lang) && c.common.onlyEnglish ? ` <small class="en">${esc(c.common.onlyEnglish)}</small>` : ""}</a>`;
 
-function page({ c, key, title, description, body, preload = "", main = "", schema = null, noindex = false, lastmod = null }) {
+function page({ c, key, title, description, body, preload = "", main = "", schema = null, noindex = false, lastmod = null, script = "" }) {
   const self = key && !noindex ? url(key, c.lang) : null;
   const canonical = self ? `${SITE}${self}` : null;
   const versions = key && !noindex ? Object.entries(ROUTES[key]).filter(([lang]) => !key.startsWith("doc-") || DOCS[lang]?.find((d) => `doc-${d.slug}` === key)?.translated !== false) : [];
@@ -222,7 +223,7 @@ ${body}
 <nav aria-label="${esc(f.legal)}"><h2>${esc(f.legal)}</h2><a href="${url("notice", c.lang)}">${esc(f.notice)}</a><a href="${url("terms", c.lang)}">${esc(f.terms)}</a><a href="${url("privacy", c.lang)}">${esc(f.privacy)}</a><a href="${url("support", c.lang)}">${esc(f.support)}</a><a href="${REPO}/blob/main/LICENSE">${esc(f.licence)}</a><a href="${REPO}/blob/main/COMMERCIAL.md">${esc(f.commercial)}</a><a href="${REPO}/blob/main/TRADEMARK.md">${esc(f.trademark)}</a></nav>
 <div class="foot-bottom"><p class="copyright">© 2026 Noyau · AGPL-3.0</p><div class="foot-prefs"><nav class="foot-langs" aria-label="${esc(f.language)}">${footLangList.join("")}</nav><button type="button" class="theme foot-theme">${ICON.theme}<span>${esc(f.theme)}</span></button></div></div>
 </div></footer>
-<script src="${js}" defer></script>
+<script src="${js}" defer></script>${script && `\n<script src="${script}" defer></script>`}
 </body>
 </html>
 `);
@@ -395,7 +396,7 @@ ${actions}
 ${platforms(c, x.platforms)}
 </div></section>
 <section id="scenes" class="home-scenes"><div class="wrap">
-${scenePlayer(t, pic)}
+${scenePlayer(t, c.lang, media)}
 </div></section>
 <section id="points" class="home-points"><div class="wrap points">
 ${points}
@@ -412,7 +413,7 @@ ${points}
 <h2>${esc(h.cta.title)}</h2>
 ${actions}
 </div></section>`;
-  return page({ c, key: "home", title: h.title, description: h.description, body, schema: { software: true } });
+  return page({ c, key: "home", title: h.title, description: h.description, body, script: filmJs, schema: { software: true } });
 }
 
 // Questions people ask before installing, once at the bottom of the homepage.
