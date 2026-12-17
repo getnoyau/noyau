@@ -4,8 +4,12 @@
 .mcp-settings-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .mcp-settings-head strong { display: block; font-size: 14px; font-weight: var(--ny-weight-medium, 500); }
 .mcp-settings-head small { display: block; color: var(--ny-text-muted, var(--muted)); font-size: 12.5px; margin-top: 2px; line-height: 1.45; }
-.mcp-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
-.t3-checks-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+.mcp-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 0 1 auto; max-width: 100%; }
+/* Phone: the card's actions share the full width instead of running past its edge. */
+@media (max-width: 759px) { .mcp-settings-actions { flex: 1 1 100%; } .mcp-settings-actions > button { flex: 1 1 auto; min-width: 0; } }
+.t3-switch-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.t3-switch-rows > li { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-4); min-height: var(--ny-control-lg); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.t3-switch-rows > li + li { border-top: 1px solid var(--ny-border-subtle); }
 .t3-kb-textarea { width: 100%; box-sizing: border-box; font-family: var(--ny-font-mono, monospace); font-size: 12.5px; line-height: 1.5; padding: 10px 12px; border-radius: var(--ny-radius-md, 8px); border: 1px solid var(--ny-input-border, var(--ny-border-subtle, var(--line))); background: var(--ny-canvas, transparent); color: var(--ny-text, var(--text)); resize: vertical; }
 .t3-kb-textarea:focus-visible { outline: none; border-color: color-mix(in srgb, var(--ny-focus, var(--ny-accent)) 60%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-focus, var(--ny-accent)) 14%, transparent); }
 .t3-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
@@ -22,7 +26,7 @@
 .mcp-check { display: inline-flex !important; align-items: center; gap: 10px; min-height: 36px; padding: 6px 10px; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: var(--ny-radius-md, 8px); background: var(--ny-canvas, transparent); color: var(--ny-text, var(--text)) !important; font-size: 13px; cursor: pointer; }
 .mcp-check:hover { background: var(--ny-surface-hover); }
 .mcp-check input[type="checkbox"] { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--ny-accent); cursor: pointer; }
-@media (max-width: 680px) { .t3-checks-grid { grid-template-columns: 1fr; } }
+
 .mcp-form-foot { display: flex; justify-content: flex-end; }
 .mcp-table { display: grid; border: 1px solid var(--ny-border-subtle, var(--line)); border-radius: 10px; overflow: hidden; }
 .mcp-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) minmax(160px, 2fr) 104px 44px 30px; gap: 10px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--ny-border-subtle, var(--line)); font-size: 12.5px; }

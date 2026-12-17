@@ -52,7 +52,7 @@ export function PluginCatalog({ api }) {
 
   return <section className="panel nyadm-card nyplug-manager nyplug-member" data-testid="plugin-catalog">
     <header className="nyadm-head">
-      <div><strong>{tr("common.plugins")}</strong>{data ? <p>{tr("plugins.memberSummary", available, plugins.length - available)}</p> : <p>{tr("plugins.installedAdministratorEachPluginOnly")}</p>}</div>
+      <div>{data ? <p>{tr("plugins.memberSummary", available, plugins.length - available)}</p> : <p>{tr("plugins.installedAdministratorEachPluginOnly")}</p>}</div>
     </header>
     {plugins.length >= SEARCH_FROM && <div className="nyplug-toolbar">
       <label className="nyplug-search"><AppIcon name="search" size={15} /><input type="search" className="nyplug-search-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("plugins.searchPlugins")} aria-label={tr("plugins.searchPlugins")} /></label>

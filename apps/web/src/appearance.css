@@ -6,8 +6,6 @@
 :root[data-font="serif"] { --ny-font-sans: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif; font-family: var(--ny-font-sans); }
 :root[data-font="mono"] { --ny-font-sans: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-family: var(--ny-font-sans); }
 .settings-page .nyap.nyap.nyap.nyap.nyap .nyap-swatch.theme { background: conic-gradient(#b8ff5e 0 33%, #3f7d12 0 66%, #e1b047 0); }
-.settings-page .nyap.nyap.nyap.nyap.nyap.nyap-segment button { min-height: 28px; padding: 0 var(--ny-space-3); border: 0; border-radius: var(--ny-radius-md); background: transparent; color: var(--ny-text-muted); }
-.settings-page .nyap.nyap.nyap.nyap.nyap.nyap-segment button[aria-checked="true"] { background: var(--ny-surface-active); color: var(--ny-text); }
 /* Unsaved preview bar: stays visible at the bottom while scrolling the settings. */
 /* overflow: hidden on the panel would make it the scroll container and the bar would no longer stick; clip keeps the rounded corners. */
 .settings-page .settings-list:has(> .nyap-draft) { overflow: clip; }
@@ -15,6 +13,5 @@
 .settings-page .settings-list > .nyap-draft.nyap-draft.nyap-draft.nyap-draft button.primary { background: var(--ny-accent); border-color: var(--ny-accent); color: var(--ny-accent-contrast); }
 @media (max-width: 759px) {
   .settings-page .settings-list > .nyap-draft button { flex: 1; min-height: 40px; }
-  .settings-page .nyap.nyap.nyap.nyap.nyap.nyap-segment button { flex: 1 1 0; min-width: 0; padding: 0 var(--ny-space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Ten swatches and the "+" fit on one line at 390 px. */
 }

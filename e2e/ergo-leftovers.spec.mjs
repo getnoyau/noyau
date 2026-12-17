@@ -50,7 +50,7 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
       expect(await auditUi(page, { touchMin })).toEqual([]);
 
       await page.goto("/?demo=1&view=settings&section=fils");
-      const presets = page.locator(".ny-snooze-presets li > span");
+      const presets = page.locator(".ny-snooze-presets .ny-snooze-label");
       await expect(presets.first()).toBeVisible({ timeout: 60000 });
       expect(await presets.allInnerTexts()).toEqual(["1 heure", "3 heures", "ce soir 19:00", "demain 9:00", "lundi 9:00"]);
       expect(await auditUi(page, { touchMin })).toEqual([]);
@@ -62,7 +62,7 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
 test("snooze presets translated to English", async ({ page }) => {
   await seedStorage(page, { lang: "en", demo: true });
   await page.goto("/?demo=1&view=settings&section=fils");
-  const presets = page.locator(".ny-snooze-presets li > span");
+  const presets = page.locator(".ny-snooze-presets .ny-snooze-label");
   await expect(presets.first()).toBeVisible({ timeout: 60000 });
   const labels = await presets.allInnerTexts();
   expect(labels[0]).toBe("1 hour");

@@ -4,6 +4,7 @@ import "./appearance.css";
 import { ACCENTS, applyAppearance, currentAppearance, normalizeAppearance } from "./appearance.js";
 import { tr } from "./i18n.js";
 import { MenuSelect } from "./shell/menu-select.jsx";
+import { Segmented } from "./ui/segmented.jsx";
 
 // Profile theme and appearance. Each choice previews right away across the whole UI; nothing is saved before "Apply".
 const lookOf = (profile) => ({ theme: profile?.theme || "noyau", appearance: normalizeAppearance(profile?.appearance) });
@@ -81,19 +82,13 @@ export default function AppearanceSettings({ profile, profiles = [], themes = []
       </div>
     </article>
     <article><div><strong>{tr("appearance.density")}</strong><small>{tr("appearance.spacingListsCardsMenus")}</small></div>
-      <div className="nyap nyap-segment" role="radiogroup" aria-label={tr("appearance.density")}>
-        {densities.map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={look.density === value} onClick={() => look.density !== value && update({ density: value })}>{label}</button>)}
-      </div>
+      <Segmented label={tr("appearance.density")} value={look.density} onChange={(density) => look.density !== density && update({ density })} options={densities.map(([value, label]) => ({ value, label }))} />
     </article>
     <article><div><strong>{tr("appearance.threadWidth")}</strong><small>{tr("appearance.readingColumnConversationsLargeScreens")}</small></div>
-      <div className="nyap nyap-segment" role="radiogroup" aria-label={tr("appearance.threadWidth")}>
-        {widths.map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={look.threadWidth === value} onClick={() => look.threadWidth !== value && update({ threadWidth: value })}>{label}</button>)}
-      </div>
+      <Segmented label={tr("appearance.threadWidth")} value={look.threadWidth} onChange={(threadWidth) => look.threadWidth !== threadWidth && update({ threadWidth })} options={widths.map(([value, label]) => ({ value, label }))} />
     </article>
     <article><div><strong>{tr("appearance.conversationText")}</strong><small>{tr("appearance.sizeMessagesRepliesRestInterface")}</small></div>
-      <div className="nyap nyap-segment" role="radiogroup" aria-label={tr("appearance.conversationText")}>
-        {texts.map(([value, label]) => <button type="button" key={value} role="radio" aria-checked={look.threadText === value} onClick={() => look.threadText !== value && update({ threadText: value })}>{label}</button>)}
-      </div>
+      <Segmented label={tr("appearance.conversationText")} value={look.threadText} onChange={(threadText) => look.threadText !== threadText && update({ threadText })} options={texts.map(([value, label]) => ({ value, label }))} />
     </article>
     <article className="setting-select-row nyap-persona"><div><strong>{tr("appearance.workspaceProfile")}</strong><small>{tr("appearance.workspaceProfileHint")}</small></div>
       <MenuSelect className="setting-select" value={look.persona} onChange={(persona) => update({ persona })} label={tr("appearance.workspaceProfile")} options={personas.map(([value, label]) => ({ value, label }))} />

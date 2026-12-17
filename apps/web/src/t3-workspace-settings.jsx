@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import "./mcp-servers-settings.css";
 import { api } from "./app/api.js";
 import { tr } from "./i18n.js";
+import { SettingSwitch } from "./shell/setting-switch.jsx";
 import { useThreadRowPrefs } from "./thread-row-prefs.js";
 import { readKeybindings, resetKeybindings, saveKeybindingsJson } from "./keybindings.js";
 
@@ -34,19 +35,19 @@ export function ThreadRowAndKeybindingsSettings() {
           <small>{tr("t3.threadRowDetailsDesc")}</small>
         </div>
       </div>
-      <div className="t3-checks-grid">
+      <ul className="t3-switch-rows">
         {[
           ["showEngine", tr("t3.showEngineLogo")],
           ["showPrevEngine", tr("t3.showPrevEngine")],
           ["showTime", tr("t3.showTime")],
           ["showProject", tr("t3.showProjectIcon")],
         ].map(([key, label]) => (
-          <label key={key} className="mcp-check">
-            <input type="checkbox" checked={Boolean(prefs[key])} onChange={(e) => updatePrefs({ [key]: e.target.checked })} />
+          <li key={key}>
             <span>{label}</span>
-          </label>
+            <SettingSwitch checked={Boolean(prefs[key])} onChange={(value) => updatePrefs({ [key]: value })} label={label} />
+          </li>
         ))}
-      </div>
+      </ul>
 
       <div className="t3-divider" aria-hidden="true" />
 

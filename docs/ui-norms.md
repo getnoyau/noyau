@@ -58,6 +58,7 @@ Danger zone last: red-bordered card, danger button right, confirmation
 - At most one primary button per section, in the header on the right; full width under the description on a phone.
 - On/off → `Switch`; 2–4 exclusive choices → `Segmented`; more → `Select`; independent options → one `Switch` row each (no checkbox grids).
 - Rich lists (machines, accounts) keep the same header and use one card per item, rows inside, no nested card.
+- Code: `<SettingsSection title description>` wraps rows in one card; `plain` lets the child draw its own single-level cards. A child puts its actions in the header with `<SectionActions>` (`shell/section-actions.jsx`), never in an intro card of its own. A form or list shown inside a card is a tinted well, not a bordered box.
 
 **List / detail.** List on the left (about 320 px), detail on the right; under 760 px the list opens the detail as its own screen with a back button.
 

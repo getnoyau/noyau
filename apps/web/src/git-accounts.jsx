@@ -3,6 +3,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "./git-accounts.css";
 import { tr, LOCALE } from "./i18n.js";
+import { Button } from "./ui/button.jsx";
+import { SectionActions } from "./shell/section-actions.jsx";
 import { AppIcon } from "./app-icon.jsx";
 
 const PROVIDERS = [
@@ -55,13 +57,7 @@ export default function GitAccountsSettings({ api }) {
 
   return (
     <section className="panel gac">
-      <header className="gac-head">
-        <div>
-          <strong>{tr("common.gitRepositories")}</strong>
-          <small>{tr("git.connectGithubGitlabTokenClone")}</small>
-        </div>
-        {!form && <button type="button" className="gac-primary" onClick={() => { setForm({ provider: "github", token: "", baseUrl: "" }); setNotice(""); }}>{tr("common.connectAccount")}</button>}
-      </header>
+      {!form && <SectionActions><Button variant="primary" onClick={() => { setForm({ provider: "github", token: "", baseUrl: "" }); setNotice(""); }}>{tr("common.connectAccount")}</Button></SectionActions>}
       {error && <p className="gac-error" role="alert">{error}</p>}
       {notice && <p className="gac-ok" role="status">{notice}</p>}
 

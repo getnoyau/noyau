@@ -38,7 +38,23 @@
 .ny-settings-body { min-width: 0; }
 .ny-settings-section { min-width: 0; scroll-margin-top: calc(var(--ny-topbar-height) + var(--ny-space-4)); }
 .ny-settings-section[hidden] { display: none !important; }
-.ny-settings-section-head { margin: 0 0 var(--ny-space-4); }
+.ny-settings-section-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ny-space-3) var(--ny-space-4); margin: 0 0 var(--ny-space-4); }
+.ny-settings-section-title { flex: 1 1 320px; min-width: 0; }
+/* One primary action at most, right of the title; secondary actions sit before it. */
+.ny-settings-section-actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); max-width: 100%; }
+.ny-settings-section-actions:empty { display: none; }
+/* plain: the child brings its own single-level cards under the shared header. */
+.ny-settings-section.plain { display: grid; gap: var(--ny-space-4); }
+.ny-settings-section.plain > .ny-settings-section-head { margin: 0; }
+.ny-settings-section.plain > .panel, .ny-settings-section.plain > .nyim { padding: var(--ny-settings-pad); gap: var(--ny-space-4); font-size: var(--ny-text-sm); }
+.ny-settings-section.plain > .nyim { border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); background: var(--ny-surface); }
+/* One card level: blocks that were cards inside the section's card become tinted wells or plain groups. */
+.ny-settings-section.plain :is(.panel, .mcp-settings) :is(.nya-form, .nya-reveal, .mcp-form) { border: 0; border-radius: var(--ny-radius-lg); background: var(--ny-surface-hover); }
+.ny-settings-section.plain .panel .nyca { border: 0; border-radius: 0; }
+.ny-settings-section.plain .panel .nyca-row { padding-inline: 0; }
+/* Lists inside a row (devices, subscriptions, engines): a tinted well, not a second card. */
+.settings-page .settings-list :is(.nymy-list, .nysub-list, .engine-row) { border: 0; background: var(--ny-surface-hover); }
+.ny-settings-section.plain .panel .nyg-summary > span { border: 0; background: var(--ny-surface-hover); }
 .ny-settings-section-head h2 { margin: 0; font-size: var(--ny-text-xl); font-weight: var(--ny-weight-strong); letter-spacing: -.015em; color: var(--ny-text); }
 .ny-settings-section-head p { margin: var(--ny-space-1) 0 0; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
 
@@ -68,9 +84,9 @@
 .settings-page .settings-list .module-settings > div:first-of-type:has(+ .checkbox-option:last-child) { flex-basis: 0; }
 
 /* Buttons, select lists, fields (subscription modes are full-fledged cards, the priority list styles its own icon buttons) */
-.settings-page .ny-settings-body :is(button, .button, a.ghost):not(.nyp, .ny-switch, .nyap-swatch, .ny-chip-remove, .xp-card, .nh-card, .nyupd-banner, [role="switch"], [role="tab"]):not(.ny-theme-option):not(.ny-menu-select-trigger):not(.nysub-mode, .ny-tip-btn, .nysub-grip, .nysub-step, .nysub-reset),
-.settings-page .ny-m-settings-body :is(button, .button, a.ghost):not(.nyp, .ny-switch, .nyap-swatch, .ny-chip-remove, .xp-card, .nh-card, .nyupd-banner, [role="switch"], [role="tab"]):not(.ny-theme-option):not(.ny-menu-select-trigger):not(.nysub-mode, .ny-tip-btn, .nysub-grip, .nysub-step, .nysub-reset) { min-height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); box-shadow: none; text-transform: none; letter-spacing: 0; }
-.settings-page :is(.ny-settings-body, .ny-m-settings-body) :is(button, .button, a.ghost):not(.nyp, .ny-switch, .nyap-swatch, .ny-chip-remove, .xp-card, .nh-card, .nyupd-banner, [role="switch"], [role="tab"]):not(.ny-theme-option):not(:disabled):hover { background: var(--ny-surface-hover); }
+.settings-page .ny-settings-body :is(button, .button, a.ghost):not(.nyp, .nyp *, .ny-switch, .nyap-swatch, .ny-chip-remove, .xp-card, .nh-card, .nyupd-banner, [role="switch"], [role="tab"]):not(.ny-theme-option):not(.ny-menu-select-trigger):not(.nysub-mode, .ny-tip-btn, .nysub-grip, .nysub-step, .nysub-reset),
+.settings-page .ny-m-settings-body :is(button, .button, a.ghost):not(.nyp, .nyp *, .ny-switch, .nyap-swatch, .ny-chip-remove, .xp-card, .nh-card, .nyupd-banner, [role="switch"], [role="tab"]):not(.ny-theme-option):not(.ny-menu-select-trigger):not(.nysub-mode, .ny-tip-btn, .nysub-grip, .nysub-step, .nysub-reset) { min-height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); color: var(--ny-text); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); box-shadow: none; text-transform: none; letter-spacing: 0; }
+.settings-page :is(.ny-settings-body, .ny-m-settings-body) :is(button, .button, a.ghost):not(.nyp, .nyp *, .ny-switch, .nyap-swatch, .ny-chip-remove, .xp-card, .nh-card, .nyupd-banner, [role="switch"], [role="tab"]):not(.ny-theme-option):not(:disabled):hover { background: var(--ny-surface-hover); }
 .settings-page :is(.ny-settings-body, .ny-m-settings-body) :is(button, .button):disabled { opacity: .5; cursor: default; }
 /* One main action per zone, in the accent colour; the class is repeated to outrank (0,7,0) the generic button rule above. */
 .settings-page.settings-page.settings-page.settings-page.settings-page.settings-page :is(.ny-settings-body, .ny-m-settings-body) :is(.aiw-primary, .nyt-primary, .nya-primary, .nyr-primary, .nyadm-primary, .primary) { border-color: transparent; background: var(--ny-accent); color: var(--ny-accent-contrast); }
@@ -113,13 +129,14 @@
 /* Theme: three preview cards (each theme's own colors, the only exception to the tokens). */
 .settings-page .settings-list > article > .ny-theme-options { flex: 1 1 100%; margin: var(--ny-space-1) 0 0; }
 
-/* Standalone sections (workers, automations, API access, runners, gateway): the card keeps the margin of the other sections,
-   its header becomes the full-width action row; the title repeats the section's, so it is hidden. */
+/* Administration sections drawn bare: the card keeps the margin of the other sections,
+   its header becomes the full-width action row; the title repeats the section's, so it is hidden.
+   A second card of a plain section (MCP servers, Linear) keeps the same header row with its own title. */
 .ny-settings-section.bare > .panel:not(.nyadm-card) { padding: var(--ny-settings-pad); gap: var(--ny-space-4); font-size: var(--ny-text-sm); }
-.ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) { margin: calc(-1 * var(--ny-settings-pad)) calc(-1 * var(--ny-settings-pad)) 0; padding: var(--ny-space-4) var(--ny-settings-pad); border-bottom: 1px solid var(--ny-border); gap: var(--ny-space-4); align-items: center; }
+.ny-settings-section:is(.bare, .plain) > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) { margin: calc(-1 * var(--ny-settings-pad)) calc(-1 * var(--ny-settings-pad)) 0; padding: var(--ny-space-4) var(--ny-settings-pad); border-bottom: 1px solid var(--ny-border); gap: var(--ny-space-4); align-items: center; }
 .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > div > strong { display: none; }
-.ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) small { margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
-.ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > div:not(:first-child) { flex: none; display: flex; flex-wrap: nowrap; gap: var(--ny-space-2); }
+.ny-settings-section:is(.bare, .plain) > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) small { margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
+.ny-settings-section:is(.bare, .plain) > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > div:not(:first-child) { flex: none; display: flex; flex-wrap: nowrap; gap: var(--ny-space-2); }
 .ny-settings-section.bare > .ny-settings-section-head p { display: none; }
 /* Tabs (gateway, hookups, runners): segmented control, the active tab on the active surface. */
 .settings-page :is(.nya-tabs, .nyr-tabs) { display: inline-flex; width: max-content; max-width: 100%; padding: 2px; gap: 2px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); }
@@ -182,7 +199,13 @@
   .settings-page .settings-list .setting-threshold input { height: 40px; font-size: var(--ny-text-lg); }
   .ny-settings-search input { font-size: var(--ny-text-lg); }
   .ny-settings:has(.ny-m-settings-page) > .ny-settings-side { display: none; }
+  /* The sub-page shows title and description already: only the section's actions stay, full width. */
   .ny-m-settings-body > .ny-settings-section > .ny-settings-section-head { display: none; }
+  .ny-m-settings-body > .ny-settings-section > .ny-settings-section-head:has(> .ny-settings-section-actions:not(:empty)) { display: flex; margin-bottom: var(--ny-space-4); }
+  .ny-m-settings-body > .ny-settings-section.plain > .ny-settings-section-head:has(> .ny-settings-section-actions:not(:empty)) { margin-bottom: 0; }
+  .ny-m-settings-body > .ny-settings-section > .ny-settings-section-head > .ny-settings-section-title { display: none; }
+  .ny-m-settings-body .ny-settings-section-actions { flex: 1 1 100%; }
+  .ny-m-settings-body .ny-settings-section-actions > * { flex: 1 1 auto; }
   .ny-settings-saved { right: 50%; transform: translate(50%, 6px); bottom: calc(var(--ny-space-6) + var(--ny-safe-bottom) + 56px); }
   .ny-settings-saved.shown { transform: translate(50%, 0); }
   .settings-page .settings-list > article > :is(a.button, label, .setting-select, .ny-menu-select):not(.checkbox-option) { margin-left: 0; }
@@ -197,14 +220,14 @@
 
 /* Phone: settings buttons, lists and fields at 40 px for the finger (the 32 px rule above targets desktop). Repeated class to win over it. */
 @media (max-width: 759px) {
-  .settings-page.settings-page.settings-page.settings-page :is(.ny-settings-body, .ny-m-settings-body, .settings-search, .ny-settings-search) :is(button, .button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])):not(.nyp, .ny-switch, .nyap-swatch, .ny-chip-remove, [role="switch"], .ny-tip-btn, .nysub-mode) { min-height: 40px; }
+  .settings-page.settings-page.settings-page.settings-page :is(.ny-settings-body, .ny-m-settings-body, .settings-search, .ny-settings-search) :is(button, .button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"])):not(.nyp, .nyp *, .ny-switch, .nyap-swatch, .ny-chip-remove, [role="switch"], .ny-tip-btn, .nysub-mode) { min-height: 40px; }
   .settings-page.settings-page :is(.ny-menu-select-trigger, select.setting-select) { min-height: 40px; }
   /* Same top margin as the other phone pages (title 24 px from the edge). */
   .ny-settings.phone > .ny-settings-side { padding-top: 24px; }
-  /* Standalone sections: description above, full-width actions below. */
-  .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) { flex-direction: column; align-items: stretch; }
-  .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > div:not(:first-child) { flex-wrap: wrap; }
-  .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > :not(:first-child) > *, .ny-settings-section.bare > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > button { flex: 1 1 auto; }
+  /* Card headers: description above, full-width actions below. */
+  .ny-settings-section:is(.bare, .plain) > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) { flex-direction: column; align-items: stretch; }
+  .ny-settings-section:is(.bare, .plain) > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > div:not(:first-child) { flex-wrap: wrap; }
+  .ny-settings-section:is(.bare, .plain) > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > :not(:first-child) > *, .ny-settings-section:is(.bare, .plain) > .panel > :is(.aiw-head, .nyt-head, .nya-head, .nyr-head, .panel-head) > button { flex: 1 1 auto; }
   .settings-page :is(.nya-tabs, .nyr-tabs) { display: flex; width: 100%; }
   .settings-page :is(.nya, .nyr) :is(.nya-tabs, .nyr-tabs) button { flex: 1 1 0; min-height: 36px; }
 }

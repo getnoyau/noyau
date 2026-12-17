@@ -4,6 +4,8 @@ import "./api-access.css";
 import "./chrome-extension-settings.css";
 import { ChromeAgentsPanel } from "./chrome-agents.jsx";
 import { tr, LOCALE } from "./i18n.js";
+import { Button } from "./ui/button.jsx";
+import { SectionActions } from "./shell/section-actions.jsx";
 
 export const PRIVACY_URL = "https://getnoyau.com/docs/chrome-extension-privacy/";
 const day = (ms) => (ms ? new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }) : "");
@@ -113,13 +115,7 @@ export default function ChromeExtensionSettings({ api }) {
 
   return (
     <section className="panel nya nyce" data-testid="chrome-extension-settings">
-      <header className="nya-head">
-        <div>
-          <strong>{tr("chromeExtension.title")}</strong>
-          <small>{tr("chromeExtension.intro")}</small>
-        </div>
-        {!pairing && <button type="button" className="nya-primary" onClick={connect} disabled={busy}>{tr("chromeExtension.connect")}</button>}
-      </header>
+      {!pairing && <SectionActions><Button variant="primary" onClick={connect} busy={busy}>{tr("chromeExtension.connect")}</Button></SectionActions>}
       {error && <p className="nya-error" role="alert">{error}</p>}
       <ChromeAgentsPanel api={api} />
       <AccessRequests api={api} onApproved={() => setTimeout(() => { void load(); }, 3500)} />

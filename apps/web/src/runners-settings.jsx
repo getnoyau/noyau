@@ -4,6 +4,8 @@ import "./runners.css";
 import { tr, LOCALE } from "./i18n.js";
 import { writeClipboard } from "./copy-text.js";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
+import { Button } from "./ui/button.jsx";
+import { SectionActions } from "./shell/section-actions.jsx";
 import { assistantItems, osLabel, resourceSummary, runnerState, secondsLeft, shareCommand } from "./runner-assistant.js";
 
 const EVENTS = { pair: "Pairing", connect: "Connection", disconnect: "Disconnection", open: "Opened", close: "api.closedNoun", denied: "Denied", mcp: "MCP tool", revoke: "Revocation" };
@@ -238,21 +240,15 @@ export default function RunnersSettings({ api }) {
   }
 
   return (
-    <section className="panel nyr">
-      <header className="nyr-head">
-        <div>
-          <strong>{tr("common.runners")}</strong>
-          <small>{tr("runners.machinesLendTheirSoftwareAgents")}</small>
-        </div>
-        {!pairing && <button type="button" className="nyr-primary" onClick={createCode} disabled={busy}>{tr("runners.linkMachine")}</button>}
-      </header>
+    <div className="nyr">
+      {!pairing && <SectionActions><Button variant="primary" onClick={createCode} busy={busy}>{tr("runners.linkMachine")}</Button></SectionActions>}
       {error && <p className="nyr-error" role="alert">{error}</p>}
       {pairing && <Pairing pairing={pairing} onClose={() => setPairing(null)} />}
-      {runners === null && <AdminSkeleton kind="list" count={2} />}
-      {runners?.length === 0 && !pairing && <p className="nyr-empty">{tr("runners.noMachineLinkedLinkPc")}</p>}
-      <div className="nyr-list">
-        {runners?.map((runner) => <RunnerCard key={runner.id} api={api} runner={runner} profiles={profiles} onChanged={load} onError={setError} />)}
-      </div>
-    </section>
+      {runners === null && <div className="panel nyr-card"><AdminSkeleton kind="list" count={2} /></div>}
+      {runners?.length === 0 && !pairing && <p className="panel nyr-card nyr-empty">{tr("runners.noMachineLinkedLinkPc")}</p>}
+      {runners?.length > 0 && <div className="nyr-list">
+        {runners.map((runner) => <RunnerCard key={runner.id} api={api} runner={runner} profiles={profiles} onChanged={load} onError={setError} />)}
+      </div>}
+    </div>
   );
 }

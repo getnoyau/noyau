@@ -37,6 +37,9 @@
 .nyr .nyr-tabs button.active { color: var(--ny-text); border-color: var(--ny-border); background: var(--ny-surface-active); }
 
 .nyr-list { display: grid; gap: var(--ny-space-3); }
+/* Settings > Runners: the list sits under the section header, one card per machine (no outer card). */
+.ny-settings-section.plain > .nyr { padding: 0; }
+.ny-settings-section.plain > .nyr .nyr-runner, .nyr-card { padding: var(--ny-settings-pad, var(--ny-space-5)); border-color: var(--ny-border); border-radius: var(--ny-radius-xl); background: var(--ny-surface); }
 .nyr-runner { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-4); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
 .nyr-runner-head { display: flex; gap: var(--ny-space-3); align-items: center; }
 .nyr-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ny-state-asleep); }

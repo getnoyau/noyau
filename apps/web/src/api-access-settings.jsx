@@ -2,6 +2,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "./api-access.css";
 import { tr, LOCALE } from "./i18n.js";
+import { Button } from "./ui/button.jsx";
+import { SectionActions } from "./shell/section-actions.jsx";
 
 const SCOPES = [
   { id: "read", label: "Read", help: "Read threads, todos, projects and usage. Starts nothing." },
@@ -76,13 +78,7 @@ export default function ApiAccessSettings({ api }) {
 
   return (
     <section className="panel nya">
-      <header className="nya-head">
-        <div>
-          <strong>{tr("common.apiMcpAccess")}</strong>
-          <small>{tr("api.oneTokenPerOutsideClient")}</small>
-        </div>
-        {!form && <button type="button" className="nya-primary" onClick={() => { setForm({ name: "", scope: "agents", days: 90 }); setCreated(null); }}>{tr("api.newToken")}</button>}
-      </header>
+      {!form && <SectionActions><Button variant="primary" onClick={() => { setForm({ name: "", scope: "agents", days: 90 }); setCreated(null); }}>{tr("api.newToken")}</Button></SectionActions>}
       {error && <p className="nya-error" role="alert">{error}</p>}
 
       {form && (

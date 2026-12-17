@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { listenCreate } from "./create-intents.js";
 import "./automations.css";
 import { tr, LOCALE } from "./i18n.js";
+import { Button } from "./ui/button.jsx";
+import { SectionActions } from "./shell/section-actions.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { Modal, useDirty } from "./ui/modal.jsx";
 import { cronToSchedule, joinInterval, scheduleToCron, splitInterval, WEEK_ORDER } from "./automation-schedule.js";
@@ -408,16 +410,10 @@ export default function AutomationsSettings({ api }) {
 
   return (
     <section className="panel nyt">
-      <header className="nyt-head">
-        <div>
-          <strong>{tr("common.automations")}</strong>
-          <small>{tr("automations.promptSentThreadScheduleSoon")}</small>
-        </div>
-        <div className="nyt-actions">
-          <button type="button" className="ghost" onClick={() => window.dispatchEvent(new CustomEvent("noyau:open-workflows"))}>{tr("common.durableWorkflows")}</button>
-          {!editing && <button type="button" className="nyt-primary" onClick={() => { setEditing(blank()); setCreated(null); }}>{tr("automations.newAutomation")}</button>}
-        </div>
-      </header>
+      <SectionActions>
+        <Button onClick={() => window.dispatchEvent(new CustomEvent("noyau:open-workflows"))}>{tr("common.durableWorkflows")}</Button>
+        {!editing && <Button variant="primary" onClick={() => { setEditing(blank()); setCreated(null); }}>{tr("automations.newAutomation")}</Button>}
+      </SectionActions>
       {error && <p className="nyt-error" role="alert">{error}</p>}
       {editing && <Editor api={api} projects={projects} initial={editing} onCancel={() => setEditing(null)} onSaved={(result) => { setEditing(null); if (result.secret || (!editing.id && result.task.webhook)) setCreated(result); void load(); }} />}
       {created && <Reveal origin={origin} created={created} onClose={() => setCreated(null)} />}

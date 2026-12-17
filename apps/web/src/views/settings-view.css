@@ -16,7 +16,9 @@
 
 /* From appearance.css */
 /* Appearance settings. styles.css gives flex: 1 1 0 to row divs: controls get their size back. */
-.settings-page .nyap.nyap.nyap.nyap.nyap.nyap-swatches, .settings-page .nyap.nyap.nyap.nyap.nyap.nyap-segment { flex: none; max-width: 100%; }
+.settings-page .nyap.nyap.nyap.nyap.nyap.nyap-swatches { flex: none; max-width: 100%; }
+/* Segmented choices in a settings row: on the right edge, full width on phone. */
+.settings-page .settings-list > article > .nyp-segmented { flex: none; margin-left: auto; }
 .settings-page .nyap.nyap.nyap.nyap.nyap.nyap-swatches { max-width: 260px; justify-content: flex-end; }
 .nyap-swatches { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); align-items: center; margin-left: auto; }
 .settings-page .nyap.nyap.nyap.nyap.nyap .nyap-swatch { all: unset; box-sizing: border-box; position: relative; width: 26px; height: 26px; border-radius: 50%; background: var(--nyap-swatch); border: 2px solid var(--ny-surface); box-shadow: 0 0 0 1px var(--ny-border); cursor: pointer; }
@@ -26,7 +28,6 @@
 .nyap-custom.active { border-style: solid; box-shadow: 0 0 0 2px var(--ny-text); }
 .nyap-custom input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
 .nyap-custom span { margin: auto; font-size: var(--ny-text-xs); color: var(--ny-text-muted); pointer-events: none; }
-.nyap-segment { display: inline-flex; margin-left: auto; padding: 2px; gap: 2px; border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); }
 .nyap-preview { display: grid; grid-template-columns: 120px minmax(0, 1fr); min-height: 132px; margin: var(--ny-space-1) 0 0; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); overflow: hidden; background: var(--ny-canvas); font-family: var(--ny-font-sans); }
 .nyap-preview nav { display: grid; align-content: start; gap: 2px; padding: var(--ny-space-2); border-right: 1px solid var(--ny-border-subtle); }
 .nyap-preview nav span { display: flex; align-items: center; gap: var(--ny-space-2); height: var(--ny-row-height); padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-md); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
@@ -51,9 +52,9 @@
   .nyap-draft > span { flex: 1 1 100%; }
 }
 @media (max-width: 759px) {
-  .nyap-swatches, .nyap-segment { margin-left: 0; }
+  .nyap-swatches { margin-left: 0; }
+  .settings-page .settings-list > article > .nyp-segmented { display: flex; flex: 1 1 100%; margin-left: 0; }
   .settings-page .nyap.nyap.nyap.nyap.nyap.nyap-swatches { flex: 1 1 100%; max-width: none; justify-content: flex-start; }
-  .settings-page .nyap.nyap.nyap.nyap.nyap.nyap-segment { display: flex; flex: 1 1 100%; }
 }
 @media (max-width: 759px) {
   .settings-page .nyap.nyap.nyap.nyap.nyap.nyap-swatches { gap: 6px; justify-content: space-between; }
@@ -117,7 +118,8 @@
 .settings-page .settings-list .setting-wait.text { width: min(360px, 80%); }
 .settings-page .settings-list article small.error-text { color: var(--ny-state-error); }
 .settings-page .setting-push-actions > b { white-space: nowrap; }
-.ny-theme-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--ny-space-3); flex-basis: 100%; }
+/* Narrow enough that the three themes share one row from tablet width up, never two plus a lone card. */
+.ny-theme-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: var(--ny-space-3); flex-basis: 100%; }
 .settings-page .ny-theme-options .ny-theme-option { all: unset; box-sizing: border-box; width: auto; margin: 0; display: grid; gap: var(--ny-space-2); padding: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); cursor: pointer; font-size: var(--ny-text-sm); color: var(--ny-text-muted); transition: border-color var(--ny-duration) var(--ny-ease); }
 .settings-page .ny-theme-options .ny-theme-option:hover { border-color: var(--ny-input-border); color: var(--ny-text); }
 .settings-page .ny-theme-options .ny-theme-option.active { border-color: var(--ny-accent); color: var(--ny-text); box-shadow: 0 0 0 1px var(--ny-accent); }
@@ -184,19 +186,14 @@
 .ny-snooze-presets input { flex: 1 1 180px; min-width: 0; }
 .ny-snooze-presets input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
 .ny-snooze-presets ul { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); margin: var(--ny-space-2) 0; padding: 0; list-style: none; }
-.ny-snooze-presets li { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-height: 28px; padding: 0 2px 0 var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); font-size: var(--ny-text-sm); }
-.ny-snooze-presets li small { color: var(--ny-text-faint); }
+.ny-snooze-presets li { display: contents; }
+.settings-page .ny-snooze-presets .nyp-chip small { display: inline; margin: 0 0 0 var(--ny-space-1); color: var(--ny-text-faint); font-size: inherit; }
 .ny-snooze-presets form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); }
 .ny-snooze-presets small.invalid { color: var(--ny-state-error); }
 .settings-list article.ny-snooze-presets > div { flex: 1; min-width: 0; }
-.ny-snooze-presets .ny-chip-remove { display: inline-grid; place-items: center; width: 22px; height: 22px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font-size: var(--ny-text-md); line-height: 1; cursor: pointer; }
-.ny-snooze-presets .ny-chip-remove:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
-.ny-snooze-presets .ny-chip-remove:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
 .settings-list .ny-snooze-presets form button { width: auto; margin: 0; }
 @media (max-width: 759px) {
   .ny-snooze-presets input { min-height: 40px; }
-  .ny-snooze-presets li { min-height: 44px; }
-  .ny-snooze-presets .ny-chip-remove { width: 40px; height: 40px; }
 }
 
 /* From setup-guide.css */

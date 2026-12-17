@@ -2,6 +2,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "./ai-workers.css";
 import { tr, LOCALE } from "./i18n.js";
+import { Button } from "./ui/button.jsx";
+import { SectionActions } from "./shell/section-actions.jsx";
 import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
 const STATUS = { queued: "Queued", running: "In progress", done: "Done", failed: "Failed", canceled: "Canceled" };
@@ -63,10 +65,7 @@ export default function AiWorkersSettings({ api }) {
 
   return (
     <section className="panel aiw">
-      <header className="aiw-head">
-        <div><strong>{tr("common.aiWorkers")}</strong><small>{tr("ai.computeMachinesSharedEveryProject")}</small></div>
-        {!editing && <button className="aiw-primary" onClick={() => setEditing(blank)}>{tr("ai.addWorker")}</button>}
-      </header>
+      {!editing && <SectionActions><Button variant="primary" onClick={() => setEditing(blank)}>{tr("ai.addWorker")}</Button></SectionActions>}
       {error && <p className="aiw-error">{error}</p>}
       {editing && <WorkerForm key={editing.id || "new"} initial={editing} onSave={save} onCancel={() => setEditing(null)} />}
       <div className="aiw-list">

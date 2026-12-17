@@ -4,8 +4,10 @@
 .nyg-grow { flex: 1 1 220px; min-width: 0; }
 .nyg-empty { margin: 0; color: var(--ny-text-muted); padding: var(--ny-space-3) 0; }
 .nyg-ok { margin: 0; color: var(--ny-state-success, var(--ny-text)); }
-.nyg-banner { margin: 0; padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); color: var(--ny-text-muted); line-height: 1.5; }
+.nyg-banner { margin: 0; padding: var(--ny-space-2) var(--ny-space-3); border: 0; border-radius: var(--ny-radius-md); background: var(--ny-surface-hover); color: var(--ny-text-muted); line-height: 1.5; }
 .nyg-summary, .nyg-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--ny-space-2); }
+/* Always three counters: one row at every width, never a lone tile on its own line. */
+.nyg-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .nyg-summary span, .nyg-stat { display: grid; gap: var(--ny-space-1); padding: var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); min-width: 0; }
 .nyg-summary small, .nyg-stat small { color: var(--ny-text-muted); }
 .nyg-summary b, .nyg-stat b { font-weight: var(--ny-weight-strong); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -51,7 +53,4 @@
   .nyg-row > .nya-field { flex: 1 1 140px; }
 }
 
-/* Phone (2 columns): a lone last counter takes the full row. */
-@media (max-width: 759px) {
-  .nyg-summary > span:last-child:nth-child(odd) { grid-column: 1 / -1; }
-}
+

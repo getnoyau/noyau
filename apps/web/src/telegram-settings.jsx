@@ -88,23 +88,13 @@ export default function TelegramSettings({ api }) {
   const unlink = (chatId) => confirmThen(chatId, () => api(`/api/telegram/chats/${encodeURIComponent(chatId)}`, { method: "DELETE" }));
   const setWebhook = (enabled) => run(() => api("/api/telegram/webhook", { method: "PUT", body: JSON.stringify({ enabled }) }));
 
-  const head = (
-    <header className="nya-head">
-      <div>
-        <strong>Telegram</strong>
-        <small>{tr("telegram.intro")}</small>
-      </div>
-    </header>
-  );
-
   if (!status) {
-    return <section className="panel nya nytg">{head}{error ? <p className="nya-error" role="alert">{error}</p> : <div className="nytg-skeleton" aria-busy="true" aria-label={tr("common.loading")} />}</section>;
+    return <section className="panel nya nytg">{error ? <p className="nya-error" role="alert">{error}</p> : <div className="nytg-skeleton" aria-busy="true" aria-label={tr("common.loading")} />}</section>;
   }
 
   if (!status.configured) {
     return (
       <section className="panel nya nytg">
-        {head}
         {error && <p className="nya-error" role="alert">{error}</p>}
         {status.allowed === false ? <p className="nya-empty">{tr("telegram.notAllowed")}</p> : <ConnectForm busy={busy} onConnect={connect} />}
       </section>
@@ -115,7 +105,6 @@ export default function TelegramSettings({ api }) {
   const state = status.error ? "error" : status.running ? "ok" : "idle";
   return (
     <section className="panel nya nytg">
-      {head}
       {error && <p className="nya-error" role="alert">{error}</p>}
 
       <article className="nya-token nytg-bot">

@@ -5,6 +5,7 @@ import { parseSnooze, snoozeKey, wakeLabel, DEFAULT_SNOOZE_PRESETS } from "../..
 import { snoozeLabel } from "./snooze-label.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
+import { Chip } from "../ui/chip.jsx";
 import { setThreadSettings, useThreadSettings, showThreadToast } from "./thread-actions.js";
 
 // Items of the "Threads" settings section (rendered in SettingsSection): auto-resolve, pause presets, "Working" section.
@@ -47,8 +48,14 @@ export function ThreadSettingsPanel({ api }) {
           <strong>{tr("threads.snoozePresets")}</strong>
           <small>{tr("threads.offeredThreadsMenuDuration2")}</small>
           <ul>
-            {presets.map((preset) => <li key={preset}><span>{snoozeLabel(preset)}</span><small>{wakeLabel(parseSnooze(preset), Date.now(), LOCALE, { tomorrow: tr("common.tomorrow") })}</small>
-              <button type="button" className="ny-chip-remove" aria-label={tr("common.remove2", snoozeLabel(preset))} onClick={() => save({ snoozePresets: presets.filter((item) => item !== preset) })}>×</button></li>)}
+            {presets.map((preset) => {
+              const label = snoozeLabel(preset);
+              const wake = wakeLabel(parseSnooze(preset), Date.now(), LOCALE, { tomorrow: tr("common.tomorrow") });
+              // "tonight 19:00" already says when it wakes: the time is shown only when the label does not hold it.
+              return <li key={preset}><Chip onRemove={() => save({ snoozePresets: presets.filter((item) => item !== preset) })} removeLabel={tr("common.remove2", label)}>
+                <span className="ny-snooze-label">{label}</span>{!label.includes(wake.split(" ").pop()) && <small>{wake}</small>}
+              </Chip></li>;
+            })}
           </ul>
           <form onSubmit={addPreset}>
             <input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder={tr("threads.addFriday1400")} aria-label={tr("threads.newPreset")} maxLength={40} />

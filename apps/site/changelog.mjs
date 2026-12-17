@@ -5,26 +5,38 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.315.2", to: "0.315.7", start: "2026-12-18", end: "2026-12-18",
+    from: "0.315.2", to: "0.315.8", start: "2026-12-18", end: "2026-12-18",
     en: { title: "One set of buttons and fields", items: [
       "Noyau now has one shared set of buttons, fields, switches, tabs, chips, cards and banners with fixed heights for each density, so screens moved onto it line up the same way on a computer and a phone.",
       "Administration now follows the same layout as Settings: every section shows its description, each card has a titled header with its action on the right, settings sit in rows with their control on one edge, and the overview tiles never leave one tile alone on a tablet.",
       "Home, Projects, Tasks, Notes, Shares, Playbooks, Missions and Plans open with the same page header: the title appears once, at the same place and height, with the page's own buttons on its right.",
+      "Every Settings section now opens with its title, a short description and its main action at the top right, such as Add worker, New token or Connect account, instead of a second title inside the card.",
+      "Settings no longer stacks boxes inside boxes: forms and lists inside a card sit on a light background, and each runner is its own card.",
+      "Thread row details are on/off switches, the Appearance density and width choices always show the selected option, and pause presets are chips that no longer repeat their time.",
     ] },
     fr: { title: "Un seul jeu de boutons et de champs", items: [
       "Noyau a maintenant un jeu commun de boutons, champs, interrupteurs, onglets, pastilles, cartes et bandeaux, avec des hauteurs fixes pour chaque densité : les écrans qui l’adoptent s’alignent de la même façon sur ordinateur et sur téléphone.",
       "L’Administration suit maintenant la même mise en page que les Réglages : chaque section affiche sa description, chaque carte a un en-tête titré avec son action à droite, les réglages sont en lignes avec leur contrôle sur un même bord, et les tuiles de la vue d’ensemble ne laissent plus une tuile seule sur tablette.",
       "Accueil, Projets, Tâches, Notes, Partages, Playbooks, Missions et Plans s’ouvrent sur le même en-tête : le titre n’apparaît qu’une fois, au même endroit et à la même hauteur, avec les boutons de la page à sa droite.",
+      "Chaque section des Réglages commence par son titre, une courte description et son action principale en haut à droite, comme Ajouter un worker, Nouveau jeton ou Connecter un compte, au lieu d’un second titre dans la carte.",
+      "Les Réglages n’empilent plus des cadres dans des cadres : les formulaires et listes d’une carte reposent sur un fond léger, et chaque runner a sa propre carte.",
+      "Les détails des lignes de fil sont des interrupteurs, les choix de densité et de largeur de l’Apparence montrent toujours l’option choisie, et les pauses prédéfinies sont des pastilles qui ne répètent plus leur heure.",
     ] },
     es: { title: "Un solo juego de botones y campos", items: [
       "Noyau tiene ahora un juego común de botones, campos, interruptores, pestañas, etiquetas, tarjetas y avisos con alturas fijas para cada densidad, así que las pantallas que lo usan se alinean igual en el ordenador y en el teléfono.",
       "La Administración sigue ahora la misma disposición que los Ajustes: cada sección muestra su descripción, cada tarjeta tiene un encabezado con título y su acción a la derecha, los ajustes van en filas con el control en un mismo borde, y los mosaicos del resumen ya no dejan uno solo en una tableta.",
       "Inicio, Proyectos, Tareas, Notas, Compartidos, Playbooks, Misiones y Planes se abren con el mismo encabezado: el título aparece una sola vez, en el mismo sitio y a la misma altura, con los botones de la página a su derecha.",
+      "Cada sección de Ajustes empieza ahora con su título, una breve descripción y su acción principal arriba a la derecha, como Añadir worker, Nuevo token o Conectar cuenta, en lugar de un segundo título dentro de la tarjeta.",
+      "Ajustes ya no apila cajas dentro de cajas: los formularios y listas de una tarjeta se apoyan en un fondo suave, y cada runner tiene su propia tarjeta.",
+      "Los detalles de las filas de hilo son interruptores, las opciones de densidad y anchura de Apariencia siempre muestran la elegida, y las pausas predefinidas son etiquetas que ya no repiten su hora.",
     ] },
     de: { title: "Ein einheitlicher Satz Schaltflächen und Felder", items: [
       "Noyau hat jetzt einen gemeinsamen Satz Schaltflächen, Felder, Schalter, Tabs, Chips, Karten und Hinweise mit festen Höhen für jede Dichte, sodass Bildschirme, die ihn nutzen, auf dem Computer und dem Telefon gleich ausgerichtet sind.",
       "Die Verwaltung folgt jetzt demselben Aufbau wie die Einstellungen: Jeder Bereich zeigt seine Beschreibung, jede Karte hat eine Überschrift mit ihrer Aktion rechts, Einstellungen stehen in Zeilen mit dem Bedienelement an einer Kante, und die Kacheln der Übersicht lassen auf dem Tablet keine Kachel mehr allein stehen.",
       "Startseite, Projekte, Aufgaben, Notizen, Freigaben, Playbooks, Missionen und Pläne beginnen mit derselben Kopfzeile: Der Titel erscheint nur einmal, an derselben Stelle und in derselben Höhe, mit den Schaltflächen der Seite rechts daneben.",
+      "Jeder Bereich der Einstellungen beginnt jetzt mit Titel, kurzer Beschreibung und seiner Hauptaktion oben rechts, etwa Worker hinzufügen, Neues Token oder Konto verbinden, statt mit einem zweiten Titel in der Karte.",
+      "Die Einstellungen stapeln keine Kästen mehr in Kästen: Formulare und Listen in einer Karte liegen auf einem hellen Hintergrund, und jeder Runner hat seine eigene Karte.",
+      "Details der Thread-Zeilen sind Schalter, die Auswahl von Dichte und Breite unter Darstellung zeigt immer die gewählte Option, und vordefinierte Pausen sind Chips, die ihre Uhrzeit nicht mehr wiederholen.",
     ] },
   },
   {

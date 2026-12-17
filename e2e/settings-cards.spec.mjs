@@ -48,8 +48,9 @@ for (const theme of ["noyau", "light"]) for (const width of [1280, 820, 390]) {
     const [r, s] = [await reset.boundingBox(), await save.boundingBox()];
     expect(Math.abs(r.y - s.y)).toBeLessThan(2);
     expect(s.x - (r.x + r.width)).toBeLessThan(16);
-    const checks = await card.locator(".mcp-check").evaluateAll((labels) => labels.map((label) => getComputedStyle(label).borderTopWidth));
-    expect(checks.every((w) => w === "1px")).toBe(true);
+    // Independent on/off choices are switches in rows, not a grid of checkboxes.
+    await expect(card.getByRole("switch")).toHaveCount(4);
+    await expect(card.locator("input[type=checkbox]")).toHaveCount(0);
     expect(await auditUi(page, { scope: "#reglages-fils" })).toEqual([]);
     await page.locator("#reglages-fils").screenshot({ path: info.outputPath(`fils-${theme}-${width}.png`) });
 

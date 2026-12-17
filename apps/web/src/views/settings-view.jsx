@@ -465,7 +465,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       <SettingsSection id="aide" group={tr("settings.general")} title={tr("common.helpGettingStarted")} description={tr("settings.guidedTourFeatureCardsSetup")}>
         <GuideSettings onView={onView} projects={projects} sessions={sessions} />
       </SettingsSection>
-      {isAdmin && <SettingsSection id="import" group={tr("settings.general")} title={tr("toolImport.title")} description={tr("toolImport.description")} bare><React.Suspense fallback={null}><ToolImportPanel api={api} onOpenView={onView} /></React.Suspense></SettingsSection>}
+      {isAdmin && <SettingsSection id="import" group={tr("settings.general")} title={tr("toolImport.title")} description={tr("toolImport.description")} plain><React.Suspense fallback={null}><ToolImportPanel api={api} onOpenView={onView} /></React.Suspense></SettingsSection>}
       <SettingsSection id="accueil" group={tr("settings.general")} title={tr("common.home")} description={tr("settings.widgetsShownHomePageComputer")}>
         <HomeWidgetsSettings profile={activeProfile} isAdmin={isAdmin} onProfilesChanged={onProfilesChanged} onSaved={announceSettingsSaved} />
       </SettingsSection>
@@ -501,15 +501,15 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       </SettingsSection>
       {activeProfile?.primary && <SettingsSection id="skills" group={tr("common.agents")} title={tr("common.skills")} description={tr("settings.agentSkillsGlobalPerEngine")} onOpen={() => onView("skills")} />}
       <SettingsSection id="fils" group={tr("common.agents")} title={tr("common.threads")} description={tr("settings.autoSettleSnoozesWorkingSection")}><ThreadSettingsPanel api={api} /><React.Suspense fallback={null}><ThreadRowAndKeybindingsSettings /></React.Suspense></SettingsSection>
-      <SettingsSection id="workers" group={tr("common.agents")} title={tr("common.aiWorkers")} description={tr("settings.remoteMachinesRunImageText")} bare><React.Suspense fallback={null}><AiWorkersSettings api={api} /></React.Suspense></SettingsSection>
-      <SettingsSection id="automations" group={tr("common.agents")} title={tr("common.automations")} description={tr("settings.scheduledTasksHandedAgents")} bare><React.Suspense fallback={null}><AutomationsSettings api={api} /></React.Suspense></SettingsSection>
-      <SettingsSection id="api" group={tr("common.access")} title={tr("common.apiMcpAccess")} description={tr("settings.keysDriveNoyauOtherTools")} bare><React.Suspense fallback={null}><ApiAccessSettings api={api} /><McpServersSettings /></React.Suspense></SettingsSection>
-      <SettingsSection id="chrome" group={tr("common.access")} title={tr("chromeExtension.section")} description={tr("chromeExtension.description")} bare><React.Suspense fallback={null}><ChromeExtensionSettings api={api} /></React.Suspense></SettingsSection>
+      <SettingsSection id="workers" group={tr("common.agents")} title={tr("common.aiWorkers")} description={tr("settings.remoteMachinesRunImageText")} plain><React.Suspense fallback={null}><AiWorkersSettings api={api} /></React.Suspense></SettingsSection>
+      <SettingsSection id="automations" group={tr("common.agents")} title={tr("common.automations")} description={tr("settings.scheduledTasksHandedAgents")} plain><React.Suspense fallback={null}><AutomationsSettings api={api} /></React.Suspense></SettingsSection>
+      <SettingsSection id="api" group={tr("common.access")} title={tr("common.apiMcpAccess")} description={tr("settings.keysDriveNoyauOtherTools")} plain><React.Suspense fallback={null}><ApiAccessSettings api={api} /><McpServersSettings /></React.Suspense></SettingsSection>
+      <SettingsSection id="chrome" group={tr("common.access")} title={tr("chromeExtension.section")} description={tr("chromeExtension.description")} plain><React.Suspense fallback={null}><ChromeExtensionSettings api={api} /></React.Suspense></SettingsSection>
       <SettingsSection id="connections" group={tr("common.access")} title={tr("settings.connections")} description={tr("settings.connectionsDescription")}><React.Suspense fallback={null}><GoogleConnectionsSettings api={api} isAdmin={isAdmin} onOpenAdmin={() => toAdmin("google")} /></React.Suspense></SettingsSection>
-      <SettingsSection id="telegram" group={tr("common.access")} title="Telegram" description={tr("telegram.sectionDescription")} bare><React.Suspense fallback={null}><TelegramSettings api={api} /></React.Suspense></SettingsSection>
-      <SettingsSection id="passerelle" group={tr("common.access")} title={tr("common.modelGateway")} description={tr("settings.openaiCompatibleApiConnectOpencode")} bare><React.Suspense fallback={null}><GatewaySettings api={api} isAdmin={false} /></React.Suspense></SettingsSection>
-      <SettingsSection id="runners" group={tr("common.access")} title={tr("common.runners")} description={tr("settings.machinesLendBlenderUnityLocal")} bare><React.Suspense fallback={null}><RunnersSettings api={api} /><LinkedEnvironmentsAndSimulatorsSettings /></React.Suspense></SettingsSection>
-      <SettingsSection id="depots" group={tr("common.access")} title={tr("common.gitRepositories")} description={tr("settings.githubGitlabAccountsClonePush")} bare><React.Suspense fallback={null}><GitAccountsSettings api={api} /><LinearSettings /></React.Suspense></SettingsSection>
+      <SettingsSection id="telegram" group={tr("common.access")} title="Telegram" description={tr("telegram.sectionDescription")} plain><React.Suspense fallback={null}><TelegramSettings api={api} /></React.Suspense></SettingsSection>
+      <SettingsSection id="passerelle" group={tr("common.access")} title={tr("common.modelGateway")} description={tr("settings.openaiCompatibleApiConnectOpencode")} plain><React.Suspense fallback={null}><GatewaySettings api={api} isAdmin={false} /></React.Suspense></SettingsSection>
+      <SettingsSection id="runners" group={tr("common.access")} title={tr("common.runners")} description={tr("settings.machinesLendBlenderUnityLocal")} plain><React.Suspense fallback={null}><RunnersSettings api={api} /><LinkedEnvironmentsAndSimulatorsSettings /></React.Suspense></SettingsSection>
+      <SettingsSection id="depots" group={tr("common.access")} title={tr("common.gitRepositories")} description={tr("settings.githubGitlabAccountsClonePush")} plain><React.Suspense fallback={null}><GitAccountsSettings api={api} /><LinearSettings /></React.Suspense></SettingsSection>
       {STORE_APP && NOYAU_HOME_APP && <SettingsSection id="noyau-home" group={tr("common.access")} title="Noyau Connect" description={tr("settings.computerReachableAnywhereWithoutVpn")}>
         <NoyauHomeSettings open={openNoyauHome} openLink={openRetailer} />
       </SettingsSection>}
@@ -522,7 +522,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
       {isAdmin && <SettingsSection id="administration" group={tr("common.access")} title={tr("common.administration")} description={tr("settings.accountsEnginesModulesOutsideAccess")}>
         <article><span className="setting-symbol"><SettingsIcon id="administration" /></span><div><strong>{tr("settings.administrationPanel")}</strong><small>{tr("settings.separatePageAdministratorsOnly")}</small></div><button type="button" className="ghost" onClick={() => onView("admin")}>{tr("common.open")}</button></article>
       </SettingsSection>}
-      {!isAdmin && <SettingsSection id="plugins" group={tr("common.access")} title={tr("common.plugins")} description={tr("settings.pluginsInstalledInstanceRequestOnes")} bare><PluginCatalog api={api} /></SettingsSection>}
+      {!isAdmin && <SettingsSection id="plugins" group={tr("common.access")} title={tr("common.plugins")} description={tr("settings.pluginsInstalledInstanceRequestOnes")} plain><PluginCatalog api={api} /></SettingsSection>}
       <SettingsSection id="machine" group={tr("common.system")} title={tr("common.machine")} description={tr("settings.sleepPowerUseMicrophonePc")}>
         {power?.featureEnabled !== false && <article className="setting-select-row">
           <span className="setting-symbol"><AppIcon name="settings"/></span>

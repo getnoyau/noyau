@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { tr } from "../i18n.js";
 import { PhoneSettings } from "../mobile/settings-phone.jsx";
 import { NyMark } from "../mobile/space-screen.jsx";
+import { SectionSlotContext } from "./section-actions.jsx";
 
 // Settings: grouped navigation + search on the left, one section at a time on the right (>= 760 px).
 // Phone (< 760 px): PhoneSettings (apps/web/src/mobile) shows the section list then a sub-page, with native back.
@@ -82,18 +83,26 @@ export function SettingsIcon({ id }) {
   );
 }
 
-// A section: title, help sentence, rows in a single panel.
-// bare: the child already provides its panel (profiles, AI workers, automations, API access); its header becomes the first row.
+// A section: title, help sentence and its actions in the header, then rows in a single panel.
+// plain: the child draws its own single-level cards (rich lists: machines, keys, servers) under the same header.
+// bare (Administration only, until it moves to plain): the child draws its own header and panel.
 // onOpen: the section is a link to another page (no content of its own): its entry opens that page.
-export function SettingsSection({ id, title, description, bare = false, hidden = false, onOpen = null, children }) {
+export function SettingsSection({ id, title, description, plain = false, bare = false, hidden = false, onOpen = null, children }) {
+  const [slot, setSlot] = useState(null);
   if (onOpen) return null;
+  const free = plain || bare;
   return (
-    <section className={`ny-settings-section${bare ? " bare" : ""}`} id={`reglages-${id}`} hidden={hidden} aria-labelledby={`reglages-${id}-titre`}>
+    <section className={`ny-settings-section${plain ? " plain" : ""}${bare ? " bare" : ""}`} id={`reglages-${id}`} hidden={hidden} aria-labelledby={`reglages-${id}-titre`}>
       <header className="ny-settings-section-head">
-        <h2 id={`reglages-${id}-titre`}>{title}</h2>
-        {description && <p>{description}</p>}
+        <div className="ny-settings-section-title">
+          <h2 id={`reglages-${id}-titre`}>{title}</h2>
+          {description && <p>{description}</p>}
+        </div>
+        <div className="ny-settings-section-actions" ref={setSlot} />
       </header>
-      {bare ? children : <div className="panel settings-list">{children}</div>}
+      <SectionSlotContext.Provider value={slot}>
+        {free ? children : <div className="panel settings-list">{children}</div>}
+      </SectionSlotContext.Provider>
     </section>
   );
 }
