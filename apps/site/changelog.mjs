@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.312.8", to: "0.312.11", start: "2026-12-17", end: "2026-12-17",
+    from: "0.312.8", to: "0.312.12", start: "2026-12-17", end: "2026-12-17",
     en: { title: "Tidier iPad and phone layouts", items: [
       "On an iPad in portrait, Notes shows the list and then the open note, instead of squeezing three columns, and Tasks no longer leaves an empty band above its toolbar.",
       "The top bar no longer pushes the notifications button past the edge, the Exit demo button is easier to tap, and in Signed-in devices each Close button stays beside its device on a phone.",

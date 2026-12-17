@@ -2538,17 +2538,22 @@ async function stopAgentCompletely(id) {
 async function removeProfileEverywhere(id, { actorId, action, erase = false }) {
   const removed = profileService.getPublic(id);
   await profileService.remove(id);
+  // The profile is gone, so nobody can retry: each step is logged when it fails and never skips the next ones.
   // Access goes before the data: whatever the erase meets, the account is signed out and its invitations revoked.
-  await loginSessions.revokeProfile(id);
-  await forgetProfileAccess(id);
-  await invitations.revoke(id);
-  await profileActivity.forget(id);
-  const erased = erase ? await eraseProfileData(id, {
+  const failed = [];
+  const step = async (name, run) => {
+    try { return await run(); } catch (error) { failed.push(name); console.warn(`Remove account ${id}: ${name}: ${error.message}`); return null; }
+  };
+  await step("sessions", () => loginSessions.revokeProfile(id));
+  await step("access", () => forgetProfileAccess(id));
+  await step("invitations", () => invitations.revoke(id));
+  await step("activity", () => profileActivity.forget(id));
+  const erased = erase ? await step("erase", () => eraseProfileData(id, {
     store, projects, archives: agentArchiveService, stopAgent: stopAgentCompletely, profilesDir: path.join(dataDir, "profiles"),
     forgetProject: (projectId, project) => (project.gitRemote ? gitRemote.remove(projectId) : null),
-  }) : null;
+  })) : null;
   if (erase) profileRuntimes.delete(id);
-  await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name, ...(erased ? { erased } : {}) } });
+  await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name, ...(erased ? { erased } : {}), ...(failed.length ? { failed } : {}) } });
 }
 
 // Profile photo: same rights as editing the profile (oneself, or an admin for another account); any signed-in account sees it, as it sees the name.
