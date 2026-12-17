@@ -136,7 +136,8 @@ function auditInPage({ scope, ignore, touchMin, INTERACTIVE }) {
     const style = getComputedStyle(el);
     const box = el.getBoundingClientRect();
     if (shown(el).right > vw + 1) add("texte hors écran", el, `${Math.round(box.right)} / ${vw}`);
-    if (el.scrollWidth > el.clientWidth + 1 && style.overflowX !== "auto" && style.overflowX !== "scroll" && style.textOverflow !== "ellipsis" && el.clientWidth > 0) add("texte qui déborde", el, `${el.scrollWidth} px dans ${el.clientWidth} px`);
+    // SVG text has no CSS box: its scrollWidth and clientWidth are not comparable, only "off screen" applies.
+    if (!(el instanceof SVGElement) && el.scrollWidth > el.clientWidth + 1 && style.overflowX !== "auto" && style.overflowX !== "scroll" && style.textOverflow !== "ellipsis" && el.clientWidth > 0) add("texte qui déborde", el, `${el.scrollWidth} px dans ${el.clientWidth} px`);
     // Text contrast on its real background (WCAG: 3 minimum for secondary or large text).
     const bg = !el.closest(":disabled, [aria-disabled=true], .disabled") && backdrop(el);
     const fg = rgba(style.color);

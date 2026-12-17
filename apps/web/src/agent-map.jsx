@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { forceCollide, forceLink, forceManyBody, forceRadial, forceSimulation, forceX, forceY } from "d3-force";
 import "./agent-map.css";
 import { Modal } from "./ui/modal.jsx";
+import { useScrollEdges } from "./ui/scroll-edges.jsx";
 import { tr, LOCALE, trCount } from "./i18n.js";
 import { AutonomousBadge } from "./autonomous-badge.jsx";
 
@@ -945,6 +946,9 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
   const [span, setSpan] = useState(prefs.window === "7d" ? "7d" : "24h");
   const [filter, setFilter] = useState(null);
   const [panelOpen, setPanelOpen] = useState(prefs.panelOpen !== false);
+  // Chip strips fade on the side that hides more chips.
+  const [projectStripRef] = useScrollEdges();
+  const [typeStripRef] = useScrollEdges();
   const [mode, setMode] = useState(initialMode);
   useEffect(() => setMode(initialMode), [initialMode]);
   const [roomItems, setRoomItems] = useState(null);
@@ -1126,12 +1130,12 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
     <section className={`amap ${room ? "room-mode has-panel" : panelOpen ? "has-panel" : "panel-collapsed"}`}>
       {exploring && activeProject && <ScanDialog projectId={activeProject} projectName={data?.project?.name || ""} api={api} onClose={() => { setExploring(false); void load(); }} onApplied={load} />}
       <div className="amap-toolbar">
-        <div className="amap-chips amap-projects" role="tablist" aria-label={tr("common.project")}>
+        <div className="amap-chips amap-projects ny-scroll-fade" ref={projectStripRef} role="tablist" aria-label={tr("common.project")}>
           {projectList.map((project) => (
             <button key={project.id} type="button" role="tab" aria-selected={project.id === activeProject} className={`amap-chip ${project.id === activeProject ? "on" : ""}`} onClick={() => { setProjectId(project.id); onProjectChange?.(project.id); }}>{project.name}</button>
           ))}
         </div>
-        {!room && <div className="amap-chips amap-types" aria-label={tr("agent.nodeTypes")}>
+        {!room && <div className="amap-chips amap-types ny-scroll-fade" ref={typeStripRef} aria-label={tr("agent.nodeTypes")}>
           {TYPES.map((type) => (
             <button key={type.id} className={`amap-chip ${filter === type.id ? "on" : ""}`} onClick={() => pickFilter(type.id)} aria-pressed={filter === type.id}><i className={`tone-${type.tone}`} />{type.label}{data ? <small>{data.nodes.filter((node) => matchesFilter(node, type.id)).length}</small> : null}</button>
           ))}

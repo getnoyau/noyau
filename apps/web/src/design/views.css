@@ -219,6 +219,7 @@
     color: var(--ny-text);
   }
   .nyn .nyn-editor-bar .nyn-icon { width: 36px; height: 36px; }
+  .nyn .nyn-back { min-height: 40px; }
   /* Retour, point d'état, bascule, épingle et « ••• » tiennent dans 375 px (notes.css). */
   .nyn-phone .nyn-editor-bar { gap: 2px; padding-right: var(--ny-space-1); }
     .nyn-phone .nyn-editor-bar .nyn-seg { margin-right: 0; }

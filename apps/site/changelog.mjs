@@ -5,6 +5,33 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.315.12", to: "0.315.12", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Tidier tablet layouts", items: [
+      "On a tablet or a narrow window, Multichat shows one conversation or module at a time at full width, picked from tabs, instead of squeezing a grid of unreadable columns.",
+      "The section strip at the top of Settings fades on the side that hides more sections, keeps the open section in view and offers arrows to scroll it with a mouse.",
+      "On the Map, the project and type filters fade where more are hidden, and the figures and legend no longer slide under the side panel.",
+      "In the calendar, the selected project filter and today's date are readable in the light theme.",
+    ] },
+    fr: { title: "Des mises en page plus nettes sur tablette", items: [
+      "Sur une tablette ou une fenêtre étroite, Multichat affiche une conversation ou un module à la fois, en pleine largeur, choisi dans des onglets, au lieu de serrer une grille de colonnes illisibles.",
+      "La bande des sections en haut des Réglages s’estompe du côté qui cache d’autres sections, garde la section ouverte visible et propose des flèches pour la faire défiler à la souris.",
+      "Sur la Carte, les filtres de projets et de types s’estompent là où d’autres sont cachés, et les chiffres et la légende ne passent plus sous le panneau latéral.",
+      "Dans le calendrier, le filtre de projet choisi et la date du jour sont lisibles en thème clair.",
+    ] },
+    es: { title: "Diseños más limpios en tableta", items: [
+      "En una tableta o una ventana estrecha, Multichat muestra una conversación o un módulo a la vez, a todo el ancho, elegido en pestañas, en lugar de apretar una cuadrícula de columnas ilegibles.",
+      "La franja de secciones en la parte superior de Ajustes se difumina en el lado que oculta más secciones, mantiene visible la sección abierta y ofrece flechas para desplazarla con el ratón.",
+      "En el Mapa, los filtros de proyectos y de tipos se difuminan donde hay más ocultos, y las cifras y la leyenda ya no pasan bajo el panel lateral.",
+      "En el calendario, el filtro de proyecto seleccionado y la fecha de hoy se leen bien en el tema claro.",
+    ] },
+    de: { title: "Aufgeräumtere Ansichten auf dem Tablet", items: [
+      "Auf einem Tablet oder in einem schmalen Fenster zeigt Multichat eine Unterhaltung oder ein Modul nach dem anderen in voller Breite, gewählt über Tabs, statt ein Raster unlesbarer Spalten zu quetschen.",
+      "Die Abschnittsleiste oben in den Einstellungen wird auf der Seite ausgeblendet, die weitere Abschnitte verbirgt, hält den geöffneten Abschnitt im Blick und bietet Pfeile zum Blättern mit der Maus.",
+      "Auf der Karte werden die Projekt- und Typfilter dort ausgeblendet, wo weitere verborgen sind, und Kennzahlen und Legende rutschen nicht mehr unter das Seitenpanel.",
+      "Im Kalender sind der gewählte Projektfilter und das heutige Datum im hellen Design gut lesbar.",
+    ] },
+  },
+  {
     from: "0.315.2", to: "0.315.11", start: "2026-12-18", end: "2026-12-18",
     en: { title: "One set of buttons and fields", items: [
       "Noyau now has one shared set of buttons, fields, switches, tabs, chips, cards and banners with fixed heights for each density, so screens moved onto it line up the same way on a computer and a phone.",

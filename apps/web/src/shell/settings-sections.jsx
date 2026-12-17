@@ -4,6 +4,7 @@ import { tr } from "../i18n.js";
 import { PhoneSettings } from "../mobile/settings-phone.jsx";
 import { NyMark } from "../mobile/space-screen.jsx";
 import { SectionSlotContext } from "./section-actions.jsx";
+import { ScrollArrows, useScrollEdges } from "../ui/scroll-edges.jsx";
 
 // Settings: grouped navigation + search on the left, one section at a time on the right (>= 760 px).
 // Phone (< 760 px): PhoneSettings (apps/web/src/mobile) shows the section list then a sub-page, with native back.
@@ -183,6 +184,7 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
   const [saved, setSaved] = useState(false);
   const [indexVersion, setIndexVersion] = useState(0);
   const root = useRef(null);
+  const [tocRef, tocEdges, toc] = useScrollEdges();
   const searchInput = useRef(null);
   const pending = useRef(null);
   const indexRoot = useRef(null);
@@ -193,6 +195,15 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
     const timers = [150, 600, 1500].map((delay) => setTimeout(() => setIndexVersion((value) => value + 1), delay));
     return () => timers.forEach(clearTimeout);
   }, [phone, searching]);
+
+  // Strip navigation (tablet): the active section is always in view, clear of the faded ends.
+  useEffect(() => {
+    const button = toc?.querySelector("button.active");
+    if (!button || toc.scrollWidth <= toc.clientWidth) return;
+    const box = button.getBoundingClientRect(), strip = toc.getBoundingClientRect(), margin = 48;
+    if (box.left < strip.left + margin) toc.scrollLeft -= strip.left + margin - box.left;
+    else if (box.right > strip.right - margin) toc.scrollLeft += box.right - (strip.right - margin);
+  }, [toc, active]);
 
   // Only writes that follow a gesture in Settings trigger "Saved" (not background requests).
   const touched = useRef(0);
@@ -330,7 +341,8 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
             )) : <li className="ny-settings-empty" role="presentation">{text.empty}</li>}
           </ul>
         ) : !phone && (
-          <nav className="ny-settings-toc" aria-label={text.nav}>
+          <div className="ny-settings-toc-wrap">
+          <nav className="ny-settings-toc ny-scroll-fade" aria-label={text.nav} ref={tocRef}>
             {groups.map((group) => (
               <div className="ny-settings-group" key={group.title || group.items[0].id}>
                 {group.title && <h3>{group.title}</h3>}
@@ -343,6 +355,8 @@ export function SettingsLayout({ children, scope = "settings", title = "", class
               </div>
             ))}
           </nav>
+          <ScrollArrows target={toc} edges={tocEdges} />
+          </div>
         )}
       </aside>
       {phone ? (

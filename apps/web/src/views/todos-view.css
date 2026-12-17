@@ -1314,7 +1314,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   background: var(--c-242d27);
 }
 .cal-filter-chip.active {
-  color: #ffffff;
+  color: var(--ny-text);
   border-color: var(--ny-state-working);
   background: rgba(56, 189, 248, 0.16);
   font-weight: 700;
@@ -1429,7 +1429,8 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 .day-number.is-today {
   background: var(--ny-state-available);
-  color: #0a0e0c;
+  /* The page background reads on the green in every theme: dark on lime, white on forest green. */
+  color: var(--ny-canvas);
   font-weight: 800;
 }
 .cal-cell-today-pill {

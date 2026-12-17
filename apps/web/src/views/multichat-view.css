@@ -109,21 +109,21 @@ main.content:has(> .multichat) { display: flex; flex-direction: column; min-widt
 .agent-conversation.is-cell { --ny-thread-width: 100%; background: transparent; }
 .agent-conversation.is-cell .agent-chat-bottom { padding-inline: 8px; }
 
-/* Phone: the agents become a strip, the conversations a horizontal swipe. */
-.multichat.is-phone .multichat-body { flex-direction: column; }
-.multichat.is-phone .multichat-agents { width: auto; max-height: none; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); scrollbar-width: none; }
-.multichat.is-phone .multichat-agents > header { display: none; }
-.multichat.is-phone .multichat-group { display: flex; align-items: center; gap: 6px; }
-.multichat.is-phone .multichat-group h3 { display: none; }
-.multichat.is-phone :is(.multichat-group ul, .multichat-modules) { display: flex; gap: 6px; }
-.multichat.is-phone :is(.multichat-group, .multichat-modules) button { width: auto; min-height: 44px; padding: 4px 10px 4px 6px; border-color: color-mix(in srgb, var(--project) 35%, var(--ny-border-subtle, transparent)); border-radius: var(--ny-radius-pill, 999px); cursor: pointer; }
-.multichat.is-phone .multichat-agent-name small { display: none; }
-.multichat.is-phone .multichat-agent-name { flex: none; max-width: 150px; }
-.multichat.is-phone .multichat-agents > *, .multichat.is-phone :is(.multichat-group, .multichat-modules) li { flex: none; }
-.multichat.is-phone .multichat-agents::-webkit-scrollbar, .multichat-switcher::-webkit-scrollbar { display: none; }
-/* Phone: one slot at a time, switched from the tabs in the toolbar. */
+/* Single slot (tablet and phone): the agents become a strip, the conversations a horizontal swipe. */
+.multichat.is-single .multichat-body { flex-direction: column; }
+.multichat.is-single .multichat-agents { width: auto; max-height: none; display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 8px 10px; border-right: 0; border-bottom: 1px solid var(--ny-border-subtle, var(--line)); scrollbar-width: none; }
+.multichat.is-single .multichat-agents > header { display: none; }
+.multichat.is-single .multichat-group { display: flex; align-items: center; gap: 6px; }
+.multichat.is-single .multichat-group h3 { display: none; }
+.multichat.is-single :is(.multichat-group ul, .multichat-modules) { display: flex; gap: 6px; }
+.multichat.is-single :is(.multichat-group, .multichat-modules) button { width: auto; min-height: 44px; padding: 4px 10px 4px 6px; border-color: color-mix(in srgb, var(--project) 35%, var(--ny-border-subtle, transparent)); border-radius: var(--ny-radius-pill, 999px); cursor: pointer; }
+.multichat.is-single .multichat-agent-name small { display: none; }
+.multichat.is-single .multichat-agent-name { flex: none; max-width: 150px; }
+.multichat.is-single .multichat-agents > *, .multichat.is-single :is(.multichat-group, .multichat-modules) li { flex: none; }
+.multichat.is-single .multichat-agents::-webkit-scrollbar, .multichat-switcher::-webkit-scrollbar { display: none; }
+/* Single slot: one at a time, switched from the tabs in the toolbar. */
 .multichat-switcher { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.multichat.is-phone .multichat-toolbar button { height: 36px; }
+.multichat.is-single .multichat-toolbar button { height: 36px; }
 .multichat-switcher button { flex: none; max-width: 160px; overflow: hidden; font-family: var(--ny-font-sans, inherit); white-space: nowrap; text-overflow: ellipsis; }
 .multichat-switcher button[aria-selected="true"] { border-color: color-mix(in srgb, var(--ny-accent) 45%, transparent); background: var(--ny-accent-soft, transparent); color: var(--ny-text); }
 .multichat-single { flex: 1; min-width: 0; min-height: 0; display: flex; padding: 8px; }

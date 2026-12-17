@@ -153,6 +153,11 @@
 .amap-panel { position: absolute; top: 0; right: 0; bottom: 0; width: 340px; z-index: 4; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--am-line); background: color-mix(in srgb, var(--am-surface) 95%, transparent); backdrop-filter: blur(10px); box-shadow: -18px 0 40px var(--ny-overlay); }
 .amap.has-panel .amap-zoom { right: 352px; }
 .amap.panel-collapsed .amap-zoom { right: 52px; }
+/* Desktop side panel: the floating figures and legend stop at its edge instead of running under it. */
+@media (min-width: 901px) {
+  .amap.has-panel .amap-kpis { max-width: calc(100% - 340px - 28px); }
+  .amap.has-panel .amap-legend { max-width: calc(100% - 340px - 76px); }
+}
 .amap.has-panel .amap-updated { display: none; }
 .amap-panel-head { position: relative; padding: 14px 16px 12px; border-bottom: 1px solid var(--am-line); }
 .amap-kind { font: 600 10px "JetBrains Mono", ui-monospace, monospace; letter-spacing: .12em; color: var(--am-muted); text-transform: uppercase; padding-right: 30px; }

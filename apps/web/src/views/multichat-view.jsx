@@ -9,7 +9,8 @@ import { usePersona } from "../use-persona.js";
 import { usePluginContributions } from "../plugins/views.jsx";
 import { getCalendarProjectColor } from "./todos/todo-helpers.js";
 import { agentChipStatus, AgentStateLabel } from "../terminal-agent-switcher.jsx";
-import { usePhone } from "../use-phone.js";
+import { useMediaQuery } from "../use-phone.js";
+import { useScrollEdges } from "../ui/scroll-edges.jsx";
 import { MULTICHAT_LAYOUTS, DEFAULT_LAYOUT, fitSlots, itemKey, placeItem, updateSlot } from "./multichat-layout.js";
 import { availableModules, moduleItem } from "./multichat-modules.js";
 import { AGENT_DRAG, AgentAvatar, ModuleSlot, SlotFrame, SlotPicker, acceptsDrop, droppedItem, moduleLabel, startModuleDrag } from "./multichat-slots.jsx";
@@ -42,8 +43,10 @@ function useMultichatLayout(knownIds) {
 }
 
 function SourceList({ groups, modules, placedKeys, onPick }) {
+  // Single slot: the list is a horizontal strip, faded on the side that hides more.
+  const [stripRef] = useScrollEdges();
   return (
-    <aside className="multichat-agents" aria-label={tr("multichat.sources")}>
+    <aside className="multichat-agents ny-scroll-fade" ref={stripRef} aria-label={tr("multichat.sources")}>
       <header><strong>{tr("multichat.modules")}</strong><small>{tr("multichat.dragHint")}</small></header>
       <ul className="multichat-modules">
         {modules.map((entry) => {
@@ -138,9 +141,12 @@ function FilledSlot({ onDrop, children }) {
   return <div className={`multichat-slot-wrap${over ? " is-over" : ""}`} {...handlers}>{children}</div>;
 }
 
+const SINGLE_QUERY = "(max-width: 899px)";
+
 // Several live conversations and workspace modules side by side: pick a grid, drop agents or modules into it.
 export default function MultichatView({ api, sessions, projects, onOpenSession, onView = () => {}, quotas = {}, assistants = [] }) {
-  const phone = usePhone();
+  // Under 900 px the grid cells get too narrow to read: one slot at a time, picked from tabs.
+  const single = useMediaQuery(SINGLE_QUERY);
   const workspaceModules = useModules();
   const { technical } = usePersona();
   const { plugins = [] } = usePluginContributions();
@@ -175,12 +181,12 @@ export default function MultichatView({ api, sessions, projects, onOpenSession, 
     setSlots(placed);
     // Phone: show what was just placed.
     const changed = placed.findIndex((entry, i) => entry && entry !== slots[i]);
-    if (phone && changed >= 0) setCurrent(changed);
+    if (single && changed >= 0) setCurrent(changed);
   };
   const remove = (index) => { setSlots(slots.map((item, i) => (i === index ? null : item))); if (expanded === index) setExpanded(null); };
   const toggle = (item) => {
     const index = slots.findIndex((entry) => visible(entry) && sourceKey(entry) === sourceKey(item));
-    if (index >= 0 && !phone) remove(index);
+    if (index >= 0 && !single) remove(index);
     else if (index >= 0) setCurrent(index);
     else place(item);
   };
@@ -202,15 +208,16 @@ export default function MultichatView({ api, sessions, projects, onOpenSession, 
   };
 
   const shown = filled.find((entry) => entry.index === current) || filled[0];
+  const [switcherRef] = useScrollEdges();
   return (
-    <div className={`multichat${phone ? " is-phone" : ""}`}>
+    <div className={`multichat${single ? " is-single" : ""}`}>
       <div className="multichat-toolbar" role="toolbar" aria-label={tr("multichat.layout")}>
-        {!phone && <span className="multichat-toolbar-label">{tr("multichat.layout")}</span>}
-        {!phone && Object.keys(MULTICHAT_LAYOUTS).map((key) => (
+        {!single && <span className="multichat-toolbar-label">{tr("multichat.layout")}</span>}
+        {!single && Object.keys(MULTICHAT_LAYOUTS).map((key) => (
           <button type="button" key={key} aria-pressed={layout === key} onClick={() => setLayout(key)}>{key.replace("x", "×")}</button>
         ))}
-        {phone && (
-          <div className="multichat-switcher" role="tablist" aria-label={tr("multichat.switcher")}>
+        {single && (
+          <div className="multichat-switcher ny-scroll-fade" ref={switcherRef} role="tablist" aria-label={tr("multichat.switcher")}>
             {filled.map(({ item, index }) => (
               <button type="button" role="tab" key={`${index}:${itemKey(item)}`} aria-selected={shown?.index === index} onClick={() => setCurrent(index)}>{titleOf(item)}</button>
             ))}
@@ -220,7 +227,7 @@ export default function MultichatView({ api, sessions, projects, onOpenSession, 
       </div>
       <div className="multichat-body">
         <SourceList groups={groups} modules={modules} placedKeys={placedKeys} onPick={toggle} />
-        {phone ? (
+        {single ? (
           <div className="multichat-single">
             {shown ? <React.Fragment key={shown.index}>{renderSlot(shown.item, shown.index, { isExpanded: false, onExpand: null })}</React.Fragment>
               : <p className="multichat-empty">{tr("multichat.phoneEmpty")}</p>}

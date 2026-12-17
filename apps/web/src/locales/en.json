@@ -2933,6 +2933,8 @@
   "common.newMessages": "{0} new messages",
   "common.newPassword": "New password",
   "common.next": "Next",
+  "common.scrollBack": "Scroll back",
+  "common.scrollForward": "Scroll forward",
   "common.no": "No",
   "common.noAdditionalAccountsAdded": "No additional accounts added.",
   "common.noCommentsYet": "No comments yet.",

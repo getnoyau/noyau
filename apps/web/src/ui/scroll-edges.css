@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Fade on the side of a horizontal strip that hides more content (flags set by useScrollEdges). */
+.ny-scroll-fade { --ny-scroll-fade: 40px; }
+.ny-scroll-fade[data-more-end] { -webkit-mask-image: linear-gradient(to right, black calc(100% - var(--ny-scroll-fade)), transparent); mask-image: linear-gradient(to right, black calc(100% - var(--ny-scroll-fade)), transparent); }
+.ny-scroll-fade[data-more-start] { -webkit-mask-image: linear-gradient(to left, black calc(100% - var(--ny-scroll-fade)), transparent); mask-image: linear-gradient(to left, black calc(100% - var(--ny-scroll-fade)), transparent); }
+.ny-scroll-fade[data-more-start][data-more-end] { -webkit-mask-image: linear-gradient(to right, transparent, black var(--ny-scroll-fade), black calc(100% - var(--ny-scroll-fade)), transparent); mask-image: linear-gradient(to right, transparent, black var(--ny-scroll-fade), black calc(100% - var(--ny-scroll-fade)), transparent); }
+
+/* Arrows beside the strip (flex siblings, the start one placed first), for a mouse without a horizontal wheel; touch screens swipe. */
+.ny-scroll-arrow { display: none; }
+@media (hover: hover) {
+  .ny-scroll-arrow { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill, 999px); background: var(--ny-surface); color: var(--ny-text-muted); cursor: pointer; }
+  .ny-scroll-arrow:hover { border-color: var(--ny-border); color: var(--ny-text); }
+  .ny-scroll-arrow:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
+  .ny-scroll-arrow.start { order: -1; }
+  .ny-scroll-arrow.start svg { transform: scaleX(-1); }
+}
