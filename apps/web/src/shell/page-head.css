@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Main page header under the top bar: same place, height and margins on every main page. */
+.content > .ny-page-head { margin: 0; padding: var(--ny-space-6) var(--ny-space-6) var(--ny-space-5); align-items: center; }
+/* The description gives way (ellipsis) before the actions wrap under the title, so the height never changes. */
+.ny-page-head .nyp-page-title { flex: 1 1 0; min-width: 10rem; }
+.ny-page-head .nyp-page-title p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ny-page-head > .nyp-actions { flex: none; display: flex; align-items: center; }
+.ny-page-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--ny-space-2); }
+.ny-page-actions:empty, .ny-page-head > .nyp-actions:has(> .ny-page-actions:empty) { display: none; }
+/* The view's own top padding would double the gap under the header. */
+@media (min-width: 760px) { .content > .ny-page-head + * { padding-top: 0; margin-top: 0; } }
+/* Phone: the view bar carries the title; the header keeps only the page actions, or nothing. */
+@media (max-width: 759px) {
+  .content > .ny-page-head { padding: var(--ny-space-2) var(--ny-space-3) var(--ny-space-3); }
+  .ny-page-head > .nyp-page-title { display: none; }
+  .ny-page-head > .nyp-actions, .ny-page-actions { flex: 1 1 100%; justify-content: flex-start; }
+  .content > .ny-page-head:not(:has(.ny-page-actions > *)) { display: none; }
+}

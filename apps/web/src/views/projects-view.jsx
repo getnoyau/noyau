@@ -198,7 +198,6 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
 
   if (!selectedProjectId) return (
     <div className="page projects-page workspace-index-page">
-      <section className="pw-list-head"><h1>{tr("common.projects")}</h1><small>{projects.length} · {tr("projects.agentsTasksModulesProject")}</small></section>
       <div className="pw-grid">
         {shown.map((project) => {
           const agents = sessions.filter((session) => session.projectId === project.id);

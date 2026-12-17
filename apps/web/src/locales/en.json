@@ -7629,6 +7629,7 @@
   "todos.nothingScheduledDate": "Nothing scheduled for this date.",
   "todos.off": "OFF",
   "todos.overdue": "Overdue · {0}",
+  "todos.pageDescription": "Every project's tasks, kept as Markdown",
   "todos.previousMonth": "Previous month",
   "todos.priority": "Priority",
   "todos.privateTaskClickShare": "Private task (click to share)",

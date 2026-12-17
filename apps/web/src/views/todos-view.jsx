@@ -336,7 +336,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
         {sharedOverlays}
         <section className="hero-row todos-hero">
           <div>
-            <h1>{tr("common.tasks")}</h1>
             <p className="muted">
               {openCount}{" "}{tr("common.do2")}
               {reviewCount > 0 ? tr("todos.check", reviewCount) : ""}
@@ -491,7 +490,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
           <button className="todo-back" onClick={() => selectFolder(null)}>{tr("todos.allFolders")}</button>
           <div className="todo-header-title-row">
             {folderLogoUrl && <ProjectImage src={folderLogoUrl} alt="" className="todo-header-project-logo" />}
-            <h1>{folder.name}</h1>
+            <h2>{folder.name}</h2>
           </div>
           <p className="muted">
             {readOnlyFolder && <span className="todo-readonly-badge" title={tr("todos.sharedReadOnly", folder.ownerName || "")}>{tr("common.readOnly")}</span>}

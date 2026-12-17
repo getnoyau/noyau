@@ -10,7 +10,7 @@
  .mobile-home-agents { overflow: hidden; border: 1px solid var(--ny-border-subtle); border-radius: 18px; background: var(--ny-surface); }
   .page.workspace-index-page, .projects-page, .todos-page { max-width: 580px; margin: 0 auto; width: 100%; box-sizing: border-box; }
   .projects-page .hero-row, .todos-page .hero-row { display: block; margin-bottom: 16px; }
-  .projects-page .hero-row h1, .todos-page .hero-row h1 { font-size: 26px; line-height: 1.15; }
+  .todos-page .hero-row h2 { font-size: 26px; line-height: 1.15; }
   .projects-page .project-module > summary { min-height: 50px; padding: 8px 10px; }
   /* Only the label ellipsizes: the unread badge after a long name stays visible. */
   /* Compact list: discreet trash (40 px hit area), inline badges; "+ Subfolder" stays in the open folder. */

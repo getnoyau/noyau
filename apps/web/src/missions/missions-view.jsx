@@ -10,6 +10,8 @@ import { usePersona } from "../use-persona.js";
 import { TaskGitStrip, useTaskGit } from "../views/todos/task-git.jsx";
 import { TaskReviewBadge } from "../tasks/task-review-badge.jsx";
 import { buildMissions, MISSION_FILTERS, MISSION_STEPS } from "./missions-model.js";
+import { PageActions } from "../shell/page-head.jsx";
+import { Button } from "../ui/button.jsx";
 import "./missions-view.css";
 
 const POLL_MS = 15_000;
@@ -154,13 +156,7 @@ export function MissionsView({ sessions = [], projects = [], onOpenAgent, onView
 
   return (
     <div className="page missions-page">
-      <section className="missions-hero">
-        <div>
-          <h1>{tr("missions.title")}</h1>
-          <p>{tr("missions.subtitle")}</p>
-        </div>
-        {onView && <button type="button" className="ghost missions-board-link" onClick={() => onView("todos")}><AppIcon name="board" size={16} /><span>{tr("missions.openBoard")}</span></button>}
-      </section>
+      {onView && <PageActions><Button variant="secondary" icon={<AppIcon name="board" size={16} />} onClick={() => onView("todos")}>{tr("missions.openBoard")}</Button></PageActions>}
 
       <div className="missions-filters" role="tablist" aria-label={tr("missions.filters")}>
         {FILTERS.map(([id, label]) => (

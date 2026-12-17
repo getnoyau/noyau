@@ -19,7 +19,7 @@ test("the sidebar leads to the views and marks the current page", async ({ page 
   for (const [label, title] of [["Projets", "Projets"], ["Tâches", "Tâches"], ["Accueil", "Accueil"]]) {
     await nav.getByRole("button", { name: label }).click();
     await expect(nav.getByRole("button", { name: label })).toHaveAttribute("aria-current", "page");
-    if (label !== "Accueil") await expect(page.locator(".ny-topbar-title h2")).toContainText(title);
+    await expect(page.locator(".ny-page-head h1")).toHaveText(title);
   }
   await page.locator(".ny-foot-settings:not(.ny-foot-admin)").click();
   await expect(page.locator(".settings-page")).toBeVisible();
@@ -79,18 +79,28 @@ test("the sidebar footer fits on one line, Administration included", async ({ pa
   expect(new Set(tops).size, `vertical centers: ${tops}`).toBe(1);
 });
 
-test("the page header keeps the view name whole: the subtitle gives way below 1440 px", async ({ page }) => {
-  for (const view of ["plans", "missions", "playbooks", "skills"]) {
-    await page.setViewportSize({ width: 1280, height: 800 });
+test("the top bar keeps the view name whole: the subtitle gives way below 1440 px", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/?view=skills");
+  const title = page.locator(".ny-topbar-title h2");
+  await expect(title).toBeVisible();
+  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(page.locator(".ny-topbar-title p")).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await expect(page.locator(".ny-topbar-title p")).toBeVisible();
+});
+
+test("main pages carry their title in the page header, not in the top bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  for (const view of ["plans", "missions", "playbooks"]) {
     await page.goto(`/?view=${view}`);
-    const title = page.locator(".ny-topbar-title h2");
+    const title = page.locator(".ny-page-head h1");
     await expect(title).toBeVisible();
     expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await expect(page.locator(".ny-topbar-title p")).toBeHidden();
+    await expect(page.locator(".ny-page-head .nyp-page-title p")).toBeVisible();
+    await expect(page.locator(".ny-topbar-title")).toHaveCount(0);
     // Header buttons stay on one line.
     const tall = await page.locator(".ny-topbar-actions > *").evaluateAll((items) => items.filter((el) => el.getBoundingClientRect().height > 40).length);
     expect(tall).toBe(0);
-    await page.setViewportSize({ width: 1440, height: 800 });
-    await expect(page.locator(".ny-topbar-title p")).toBeVisible();
   }
 });

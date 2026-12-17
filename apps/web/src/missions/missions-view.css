@@ -1,10 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Missions: a calm list of agent jobs, most urgent first. */
 .missions-page { max-width: 980px; }
-.missions-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-.missions-hero h1 { margin: 0 0 4px; }
-.missions-hero p { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
-.missions-board-link { display: inline-flex; align-items: center; gap: 7px; flex: none; }
 
 .missions-filters { display: flex; gap: 6px; margin-bottom: 16px; overflow-x: auto; scrollbar-width: none; }
 .missions-filters button { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 34px; padding: 0 12px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: inherit; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); cursor: pointer; }
@@ -78,11 +74,8 @@
 .missions-empty p { max-width: 380px; margin: 0 0 8px; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 
 @media (max-width: 759px) {
-  .missions-hero { margin-bottom: 14px; }
-  .missions-board-link { min-height: 40px; }
-  .missions-hero > div { display: none; }
   .missions-filters { gap: 4px; }
-  .missions-filters button { flex: 1 1 auto; justify-content: center; gap: 5px; min-width: 0; min-height: 40px; padding: 0 8px; white-space: nowrap; font-size: 12px; }
+  .missions-filters button { flex: 1 0 auto; justify-content: center; gap: 5px; min-height: 40px; padding: 0 8px; white-space: nowrap; font-size: 12px; }
   .mission-card { padding: 13px 14px; }
   .mission-card-head { flex-wrap: wrap; }
   .mission-card-title { flex-basis: calc(100% - 46px); }

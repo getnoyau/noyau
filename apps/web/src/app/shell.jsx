@@ -3,7 +3,8 @@ import { refreshUpdateAvailability, setUpdateAvailability, useUpdateAvailability
 import { AvatarFace } from "../user-avatar.jsx";
 import { useEffect, useRef, useState } from "react";
 import { ShellSidebar } from "../shell/sidebar.jsx";
-import { PageHeader } from "../shell/page-header.jsx";
+import { TopBar } from "../shell/top-bar.jsx";
+import { PageHead } from "../shell/page-head.jsx";
 import { openSettingsSection, openAdminSection } from "../shell/settings-sections.jsx";
 import { NewMenuButton } from "../new-menu.jsx";
 import { Mark } from "../noyau-mark.jsx";
@@ -87,10 +88,11 @@ export function Sidebar({ playbookLeft = 0, sessions, projects = [], activeId, v
     renderAgentIcon={(session) => <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />} renderProjectIcon={(project) => <ProjectIcon project={project} small />} renderTeamGroups={renderTeamGroups} agentLabel={(session) => assistantMeta[session.assistant]?.label || session.assistant || ""} />;
 }
 
-export function Header({ title, subtitle, onMenu, actionLabel = tr("common.newAgent"), onAction, onCreate, onBack, backLabel, phoneBar = true }) {
+// pageHead: a main page; the title moves from the top bar to the page header under it (one title per page).
+export function Header({ title, subtitle, onMenu, actionLabel = tr("common.newAgent"), onAction, onCreate, onBack, backLabel, phoneBar = true, pageHead = false }) {
   const [network, setNetwork] = useState(null);
   useEffect(() => { if (!isNative) return; let disposed = false; const update = () => nativeNetworkStatus().then((value) => { if (!disposed) setNetwork(value); }).catch(() => {}); update(); window.addEventListener("noyau:network-return", update); return () => { disposed = true; window.removeEventListener("noyau:network-return", update); }; }, []);
-  return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<PageHeader title={title} subtitle={subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><UsageRings api={api} /><NotificationBell api={api} /></>} /></>;
+  return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<TopBar title={pageHead ? null : title} subtitle={subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><UsageRings api={api} /><NotificationBell api={api} /></>} />{pageHead && <PageHead title={title} description={subtitle} />}</>;
 }
 
 // Native fullscreen: available on the PC (Firefox, Chrome), missing on iOS where the API does not exist.

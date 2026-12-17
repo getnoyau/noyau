@@ -219,7 +219,6 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
   const now = new Date();
   const weekday = new Intl.DateTimeFormat(LOCALE, { weekday: "long" }).format(now).toLocaleUpperCase(LOCALE);
   const greeting = now.getHours() < 12 ? tr("app.goodMorning") : now.getHours() < 18 ? tr("app.goodAfternoon") : tr("app.goodEvening");
-  const DesktopHeading = isNarrowDashboard ? "h2" : "h1";
   return (
     <div className="page dashboard">
       {quotaStatsOpen && <QuotaStatsDialog api={api} onClose={() => setQuotaStatsOpen(false)}/>}
@@ -231,7 +230,7 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
         <div>
           <p className="eyebrow">{weekday}{" "}{tr("app.commandCenter")}</p>
           <div className="hero-title">
-            <DesktopHeading>{greeting}</DesktopHeading>
+            <h2>{greeting}</h2>
             {isNative && (widgets.weather || widgets.sensors) && <div className="native-dashboard-sensors">{widgets.weather && <span className={`weather-inline ${weather?.isDay ? "day" : "night"}`}><i /><b>{weather ? `${Math.round(weather.temperature)}°` : "—"}</b><span>{weather ? weatherLabel(weather.code) : tr("common.weather")}</span></span>}{widgets.sensors && <span className={`hardware-inline ${hardware?.state || "normal"}`}><i className="hardware-pulse-dot" /><b>{hardware?.cpuTemp != null ? `${hardware.cpuTemp}°` : "—"}</b><span>{tr("app.cpu")}</span></span>}</div>}
             {!isNative && widgets.weather && weather && <span className={`weather-inline ${weather.isDay ? "day" : "night"}`} title={`Ressenti ${Math.round(weather.apparentTemperature)}°C`}><i /><b>{Math.round(weather.temperature)}°</b><span>{weatherLabel(weather.code)}</span><small>{tr("app.openMeteo")}</small></span>}
             {!isNative && widgets.sensors && hardware?.cpuTemp != null && (

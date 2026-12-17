@@ -986,7 +986,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   gap: 12px;
   min-width: 0;
 }
-.todo-header-title-row h1 {
+.todo-header-title-row h2 {
   margin: 0;
   font-size: clamp(22px, calc(6vw / var(--ny-zoom, 1)), 32px);
   line-height: 1.15;

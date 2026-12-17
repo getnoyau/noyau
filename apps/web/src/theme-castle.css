@@ -63,13 +63,13 @@
 :root[data-theme="moving-castle"] h2,
 :root[data-theme="moving-castle"] .brand span,
 :root[data-theme="moving-castle"] .ny-modal-title,
-:root[data-theme="moving-castle"] .hero-row h1 {
+:root[data-theme="moving-castle"] .hero-row h2 {
   font-family: var(--castle-display);
   font-weight: 600;
   letter-spacing: 0;
 }
-:root[data-theme="moving-castle"] .hero-row h1 { font-size: 41px; }
-:root[data-theme="moving-castle"] .hero-row h1::after { content: " ✧"; color: var(--castle-brass); font-size: .55em; vertical-align: super; }
+:root[data-theme="moving-castle"] .hero-row h2 { font-size: 41px; }
+:root[data-theme="moving-castle"] .hero-row h2::after { content: " ✧"; color: var(--castle-brass); font-size: .55em; vertical-align: super; }
 :root[data-theme="moving-castle"] .brand span { font-size: 21px; }
 
 :root[data-theme="moving-castle"] .eyebrow,
@@ -174,5 +174,5 @@
 @media (max-width: 900px) {
   :root[data-theme="moving-castle"] body::before { background-position: 69% center; }
   :root[data-theme="moving-castle"] .brand span { font-size: 19px; }
-  :root[data-theme="moving-castle"] .hero-row h1 { font-size: 34px; }
+  :root[data-theme="moving-castle"] .hero-row h2 { font-size: 34px; }
 }

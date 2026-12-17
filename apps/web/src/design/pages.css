@@ -1,15 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Content pages (Todo, Projects, Calendar, Budget...) on desktop, on --ny-* tokens. Phone stays on Parity-mobile; the Castle theme keeps its titles. */
 @media (min-width: 760px) {
-  .content .hero-row h1,
-  .content .pw-list-head h1 {
-    font-size: var(--ny-text-2xl);
-    line-height: 1.15;
-    letter-spacing: -.02em;
-    font-weight: var(--ny-weight-strong);
-    margin: 0 0 var(--ny-space-1);
-  }
-
   /* Todo controls: same segmented toggle as the home agent sort. */
   .todos-page { --todo-control-h: 32px; }
 }

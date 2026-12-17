@@ -14,6 +14,8 @@ import { SERVICE_LOGOS } from "./service-logos.js";
 import { findSkill, openSkill } from "./skill-links.js";
 import { Modal } from "./ui/modal.jsx";
 import { ProjectMenu } from "./playbook-project-menu.jsx";
+import { PageActions } from "./shell/page-head.jsx";
+import { Button } from "./ui/button.jsx";
 import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
 import "./vault.css";
 import "./playbooks.css";
@@ -841,16 +843,10 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
       reviewOf={reviewOf} onReview={(id) => setScreen({ name: "reviews", focus: id, back: { name: "run", runId: screen.runId, initial: list(runs).find((run) => run.id === screen.runId) } })} /></div>;
   }
   return <div className="pb-view">
-    <header className="pb-head">
-      <div>
-        <h2>{tr("common.playbooks")}</h2>
-        <p className="pb-muted">{tr("playbooks.completeGoalAppliedProjectPrerequisites")}</p>
-      </div>
-      {projects.length > 0 && <div className="pb-head-actions">
-        {project && <button type="button" className="ghost pb-rv-open" onClick={() => setScreen({ name: "reviews" })}><AppIcon name="eye" size={14} />{tr("common.review")}{reviewsWaiting.length > 0 && <span className="pb-count">{reviewsWaiting.length}</span>}</button>}
-        <ProjectMenu projects={projects} projectId={projectId} onChange={setProjectId} />
-      </div>}
-    </header>
+    {projects.length > 0 && <PageActions><div className="pb-head-actions">
+      {project && <Button className="pb-rv-open" icon={<AppIcon name="eye" size={14} />} iconEnd={reviewsWaiting.length > 0 ? <span className="pb-count">{reviewsWaiting.length}</span> : null} onClick={() => setScreen({ name: "reviews" })}>{tr("common.review")}</Button>}
+      <ProjectMenu projects={projects} projectId={projectId} onChange={setProjectId} />
+    </div></PageActions>}
     {error && <p className="pb-error" role="alert">{error}</p>}
     {(list(runs).length > 0 || todo.length > 0 || otherRuns.some((run) => run.projectId !== projectId)) && <div className="pb-home-top">
       {list(runs).length > 0 && <section className="pb-running" aria-label={tr("playbooks.runningProject")}>
