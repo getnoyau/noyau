@@ -276,7 +276,11 @@ import { createGitRemote } from "./git-remote.js";
 import { PrLinks, PrWatcher, watchSnapshot } from "./pr-watch.js";
 import { ghRunner, mergePullRequest, pullRequestForBranch, pullRequestSummary } from "./git-hosting.js";
 import { TaskGitService, localBranchDiff } from "./task-git.js";
-import { TaskReviewService } from "./task-review.js";
+import { TaskReviewService, targetsDefaultBranch } from "./task-review.js";
+import { agentGuardrails, migrateAgentSecrets } from "./agent-guardrails.js";
+import { checkFinishRules, finishMessage } from "./finish-check.js";
+import { applySecretAccessDecision, secretAccessRoutes } from "./secret-access.js";
+import { hasFinishRules } from "../../packages/shared/agent-guardrails.js";
 import { TaskReviewerRunner } from "./task-reviewer-runner.js";
 import { withGitScope } from "./agent-changes.js";
 import { PreviewService } from "./agent-preview.js";
@@ -639,6 +643,14 @@ if (legacyProjects.length) await projects.setMany(legacyProjects);
   if (trusted.length) await projects.setMany(trusted);
   if (!marker?.migratedAt) await featureStore.set("command-sandbox", { migratedAt: new Date().toISOString(), trusted: trusted.length });
 }
+// Projects from before secret protection keep their agents' access (owner's choice); new projects ask.
+{
+  const marker = featureStore.get("agent-secrets");
+  const opened = migrateAgentSecrets(projects.all(), { migrated: Boolean(marker?.migratedAt) });
+  if (opened.length) await projects.setMany(opened);
+  if (!marker?.migratedAt) await featureStore.set("agent-secrets", { migratedAt: new Date().toISOString(), allowed: opened.length });
+}
+const guardrailsOf = (agent) => agentGuardrails({ agent, project: agent?.projectId ? projects.get(agent.projectId) || null : null });
 const { projectAccessLevel, projectVisible, projectWritable, projectOwned, scopedProjects, ownedProjects, foreignSharedProjects, sessionVisible, sessionWritable, sessionOwned, migrateLegacySharing } = createProjectAccess({ projects, sessions: store, profiles: profileService, primaryProfileId: () => primaryProfileId, sandboxed: (profileId) => Boolean(tmux.sandbox?.applies(profileId)) });
 await migrateLegacySharing();
 // Protect the core agent from deletion because it works on the Noyau repository itself.
@@ -969,6 +981,7 @@ const tmux = new TmuxController({
   // Keep the tmux server outside noyau.service so a crash or OOM kill does not terminate the agents.
   serverScope: process.platform === "linux" && process.env.NOYAU_AGENTS_SCOPE !== "0" && !testInstance ? { unit: "noyau-agents" } : null,
   sandbox: agentSandbox(),
+  guardrailsFor: guardrailsOf,
 });
 const sandboxHome = (profileId) => path.join(dataDir, "sandbox-homes", String(profileId).replace(/[^\w-]/g, "_"));
 // A member's private copies of the owner's Claude/Codex accounts: outside its HOME so it cannot redirect where they are created.
@@ -2223,7 +2236,7 @@ app.use("/api/sessions", toolActivityRoutes({ visible: (request, id) => validSes
 const vault = new VaultService({ dataDir });
 const ownerAccess = new ProjectOwnerAccess({ projects, projectVisible, primaryProfileId, store });
 const vaultTransfer = new VaultTransfer({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
-app.use(vaultRoutes({ vault, transfer: vaultTransfer, passkeys: passkeyAuth, relyingParty, ownerAccess }));
+app.use(vaultRoutes({ vault, transfer: vaultTransfer, passkeys: passkeyAuth, relyingParty, ownerAccess, secretsProtected: (meta) => guardrailsOf(meta).secrets }));
 app.use(googleRoutes({ connect: googleConnect, tools: googleTools, store }));
 
 // Playbooks: the founder drives runs from the interface; agents only read their project's runs and move their own steps.
@@ -2245,12 +2258,26 @@ app.use("/api/agent/reviews", agentReviewRoutes({
   reviews, callerProject: playbookCaller,
   linkStep: ({ projectId, runId, stepId }) => playbooks.setStep(projectId, runId, stepId, { state: "waiting", by: "agent" }),
 }));
+app.use(secretAccessRoutes({
+  reviews, callerProject: playbookCaller,
+  secretsProtected: (agentId) => guardrailsOf(store.get(agentId)).secrets,
+  notify: ({ projectId, agentId, item }) => {
+    const ownerId = projects.get(projectId)?.profileId || primaryProfileId;
+    void inboxNotify(ownerId, { kind: "agent", title: "Your OK is needed", body: `${store.get(agentId)?.name || "An agent"} asks to read this project's secrets: ${item.text.slice(0, 160)}`, group: `agent:${agentId}`, url: "/?view=playbooks" }).catch(swallow("secret-access.notify"));
+  },
+}));
+const restartWithNewSettings = async (id) => {
+  const entry = store.get(id);
+  if (!entry || !["claude", "claude-design"].includes(entry.assistant)) return;
+  await tmux.restartAgent({ id, assistant: entry.assistant, cwd: entry.cwd, threadId: entry.agentSessionId, yolo: permissionModeOf(entry) === "full" });
+};
 app.use("/api", reviewRoutes({
   reviews,
   readProject: (request) => requireProject(request, "read"),
   ownerProject: (request) => ownerAccess.requireOwner(request),
   onComment: ({ profileId, item, comment }) => item.status === "pending" && tellReviewer(profileId, item, `Commentaire du fondateur sur « ${item.title} » (${item.id}) : ${comment.text}`),
   onDecided: async ({ profileId, projectId, item }) => {
+    if (await applySecretAccessDecision({ item, store, restart: restartWithNewSettings, send: async (id, message) => tmux.deliverWhenReady(id, message) })) return;
     const approved = item.status === "approved";
     if (item.runId && item.stepId) await playbooks.setStep(projectId, item.runId, item.stepId, { state: approved ? "done" : "doing", by: "founder", note: approved ? `Approved: ${item.title}` : `Rejected: ${item.title}` }).catch(swallow("playbooks.setStep"));
     if (!approved) await tellReviewer(profileId, item, `The founder rejected "${item.title}" (${item.id}). Rework it according to the comments, then submit it again with review --id ${item.id}.`);
@@ -2691,7 +2718,7 @@ const taskReviews = new TaskReviewService({
     if (!session?.cwd || session.assistant === "shell") return null;
     const result = await withGitScope(memberGitRoots(session), () => diffSource(session.cwd, { source: "base" }));
     if (!result?.repo) return null;
-    return { base: result.base, branch: result.branch, head: result.head, files: result.files.map((file) => ({ path: file.path })), patch: result.files.map((file) => file.patch).join("\n") };
+    return { base: result.base, branch: result.branch, head: result.head, targetsDefault: targetsDefaultBranch(result), files: result.files.map((file) => ({ path: file.path })), patch: result.files.map((file) => file.patch).join("\n") };
   },
   engines: async ({ session }) => quotaSwitchService.reviewerEngines(session),
   run: ({ engine, model, prompt }) => taskReviewer.run({ engine, model, prompt }),
@@ -2783,7 +2810,17 @@ const agentWorking = async (id) => {
   ]);
   return subagents.some((item) => item.running) || pending.length > 0;
 };
-const turnHooks = new TurnHooks({ activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, notifyChannels, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
+// Codex has no blocking Stop hook: Noyau checks the project's rules at the end of its turn and sends back what fails.
+const codexFinishStates = new Map();
+async function codexFinishCheck(sessionId, source, metadata) {
+  if (source !== "codex" || !metadata?.cwd || tmux.sandbox?.applies(metadata.profileId)) return;
+  const { rules } = guardrailsOf(metadata);
+  if (!hasFinishRules(rules)) return;
+  const result = await checkFinishRules({ cwd: metadata.cwd, rules, state: codexFinishStates.get(sessionId) || {} });
+  codexFinishStates.set(sessionId, result.state);
+  if (!result.ok && !result.isGivingUp) tmux.deliverWhenReady(sessionId, finishMessage(result.reasons));
+}
+const turnHooks = new TurnHooks({ finishCheck: codexFinishCheck, activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, notifyChannels, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
 app.use(hookRoutes({ turnHooks }));
 
 app.use(sessionPromptRoutes({ promptWatcher, relaunchAgent, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => switchExpiredClaudeAccount(id), tmux }));

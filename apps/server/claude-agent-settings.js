@@ -67,6 +67,19 @@ async function writeSettings(file, settings, { dirMode, fileMode }) {
   }
 }
 
+// Guardrails (deny rules, PreToolUse and Stop hooks) added on top of the agent's own settings; hooks only when allowed.
+function withGuardrails(settings, hooks, guardrails, { canHook = true } = {}) {
+  const base = canHook ? { ...settings, hooks } : settings;
+  if (!guardrails) return base;
+  const permissions = isPlainObject(settings.permissions) ? settings.permissions : {};
+  const deny = [...new Set([...(Array.isArray(permissions.deny) ? permissions.deny : []), ...guardrails.deny])];
+  const withDeny = deny.length ? { ...base, permissions: { ...permissions, deny } } : base;
+  if (!canHook) return withDeny;
+  const merged = { ...hooks };
+  for (const [event, groups] of Object.entries(guardrails.hooks || {})) merged[event] = [...(Array.isArray(merged[event]) ? merged[event] : []), ...groups];
+  return { ...withDeny, hooks: merged };
+}
+
 // A named account does not inherit ~/.claude/settings.json: its hook groups are copied in, unless already there.
 function mergeSharedHooks(hooks, shared) {
   for (const [event, groups] of Object.entries(shared?.hooks || {})) {
@@ -81,7 +94,7 @@ function mergeSharedHooks(hooks, shared) {
  * Settings for an agent on a named Claude account. Any doubt about its hooks or provider cancels the launch:
  * an account switch must never start an agent that Noyau cannot follow, or that talks to another provider.
  */
-export async function accountSettingsArgs({ file, runtimeFile, dirMode, fileMode }) {
+export async function accountSettingsArgs({ file, runtimeFile, dirMode, fileMode, guardrails = null }) {
   let settings = {};
   try {
     settings = JSON.parse(await fs.readFile(file, "utf8"));
@@ -104,7 +117,7 @@ export async function accountSettingsArgs({ file, runtimeFile, dirMode, fileMode
     const isPresent = existing.some((group) => group.hooks?.some((hook) => hook.command === command || String(hook.command || "").includes(script)));
     if (!isPresent) hooks[event] = [...existing, { hooks: [{ type: "command", command }] }];
   }
-  await writeSettings(runtimeFile, { ...settings, hooks }, { dirMode, fileMode });
+  await writeSettings(runtimeFile, withGuardrails(settings, hooks, guardrails), { dirMode, fileMode });
   return ["--settings", runtimeFile];
 }
 
@@ -112,12 +125,16 @@ export async function accountSettingsArgs({ file, runtimeFile, dirMode, fileMode
  * Default account: ~/.claude/settings.json already applies, but a fresh install has no Noyau hook in it.
  * Only what is missing is added; settings Noyau cannot safely extend are passed on untouched.
  */
-export async function defaultSettingsArgs({ file, runtimeFile, dirMode, fileMode }) {
+export async function defaultSettingsArgs({ file, runtimeFile, dirMode, fileMode, guardrails = null }) {
   const ownFileArgs = () => fs.access(file).then(() => ["--settings", file], () => []);
   const own = await fs.readFile(file, "utf8").then(JSON.parse, (error) => (error.code === "ENOENT" ? {} : null));
-  if (!acceptsHooks(own)) return ownFileArgs();
-  const shared = await readSharedSettings();
-  if (shared?.disableAllHooks) return ownFileArgs();
+  const shared = acceptsHooks(own) ? await readSharedSettings() : null;
+  // Hooks are off for this agent: deny rules still apply, they are permissions.
+  if (!acceptsHooks(own) || shared?.disableAllHooks) {
+    if (!guardrails?.deny?.length || !isPlainObject(own)) return ownFileArgs();
+    await writeSettings(runtimeFile, withGuardrails(own, own.hooks, guardrails, { canHook: false }), { dirMode, fileMode });
+    return ["--settings", runtimeFile];
+  }
 
   const hooks = { ...(own.hooks || {}) };
   let isChanged = false;
@@ -129,8 +146,8 @@ export async function defaultSettingsArgs({ file, runtimeFile, dirMode, fileMode
     isChanged = true;
   }
   const statusLine = own.statusLine || shared?.statusLine ? null : defaultStatusLine();
-  if (!isChanged && !statusLine) return ownFileArgs();
-  await writeSettings(runtimeFile, { ...own, hooks, ...(statusLine ? { statusLine } : {}) }, { dirMode, fileMode });
+  if (!isChanged && !statusLine && !guardrails) return ownFileArgs();
+  await writeSettings(runtimeFile, withGuardrails({ ...own, ...(statusLine ? { statusLine } : {}) }, hooks, guardrails), { dirMode, fileMode });
   return ["--settings", runtimeFile];
 }
 

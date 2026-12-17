@@ -9,6 +9,8 @@ import { createRouter } from "./router.js";
 
 const MAX_PROJECT_ORDER = 200;
 
+const GUARDRAIL_FIELDS = ["permissionPreset", "agentSecrets", "finishRules", "defaultPermissionMode", "taskReview"];
+
 export function projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, scopedProjects, sessionOwned, store, trackingService }) {
   const router = createRouter();
   router.get("/api/projects", async (request, response, next) => {
@@ -58,6 +60,8 @@ export function projectRoutes({ adminShareList, announceShares, assertProjectOwn
       const isolation = request.body?.agentIsolation;
       if (isolation !== undefined && (request.agentSessionId || request.apiTokenId || !isAdminRequest(request))) throw forbidden("Only an administrator can change the isolation of a project's agents.");
       if (isolation != null && !PROJECT_MODES.includes(isolation)) throw new Error("Invalid isolation mode.");
+      // Guardrails bind the project's agents: only the owner, from the interface, may loosen them.
+      if (GUARDRAIL_FIELDS.some((field) => request.body?.[field] !== undefined) && (request.agentSessionId || request.apiTokenId)) throw forbidden("Only the project owner can change its agent guardrails, from Noyau.");
       // An admin may flip it on a member's project; any other change still needs ownership.
       const onlyTrust = trust !== undefined && Object.keys(request.body).length === 1;
       if (!onlyTrust) assertProjectOwned(request.profile.id, request.params.id);

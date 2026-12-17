@@ -121,15 +121,16 @@ export function TaskReviewDrawer({ todo, technical, onClose }) {
   );
 }
 
-// Project setting, in the task settings panel: off, suggest (runs, never blocks) or required (locks the merge).
+// Project setting, in the task settings panel: off, suggest (never blocks), required (locks the merge) or main (required for work going to the default branch, the default).
 export function TaskReviewSettings({ project, onSaveProject }) {
-  const review = { mode: "off", maxRounds: 3, autoMerge: false, ...(project?.taskReview || {}) };
+  const review = { mode: "main", maxRounds: 3, autoMerge: false, ...(project?.taskReview || {}) };
   const save = (change) => onSaveProject({ taskReview: { ...review, ...change } });
   return (
     <>
       <label>
         <span>{tr("taskReview.settingMode")}</span>
         <select value={review.mode} onChange={(event) => save({ mode: event.target.value })} data-testid="task-review-mode">
+          <option value="main">{tr("taskReview.modeMain")}</option>
           <option value="off">{tr("taskReview.modeOff")}</option>
           <option value="suggest">{tr("taskReview.modeSuggest")}</option>
           <option value="required">{tr("taskReview.modeRequired")}</option>
@@ -148,6 +149,7 @@ export function TaskReviewSettings({ project, onSaveProject }) {
             <span>{tr("taskReview.settingAutoMerge")}</span>
           </label>
           <p className="task-settings-hint">{tr("taskReview.settingHint")}</p>
+          <p className="task-settings-hint" data-testid="task-review-cost">{tr("taskReview.settingCost", review.maxRounds)}</p>
         </>
       )}
     </>

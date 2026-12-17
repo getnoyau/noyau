@@ -150,6 +150,7 @@ export class TurnHooks {
     }
     void promptTriage.settleTurnTodos(sessionId, store.get(sessionId) || metadata, lastMessage).catch((error) => logEvent("warn", "agent_turn_todos_failed", { sessionId, message: error.message }));
     void projectSetup.onSettle(sessionId, store.get(sessionId) || metadata).catch((error) => logEvent("warn", "agent_turn_scripts_failed", { sessionId, message: error.message }));
+    void Promise.resolve(this.deps.finishCheck?.(sessionId, source, store.get(sessionId) || metadata)).catch((error) => logEvent("warn", "agent_finish_check_failed", { sessionId, message: error.message }));
   }
 
   // excerpt: what the agent said or asks, shown by the toast, the push and the desktop alert instead of a generic line.

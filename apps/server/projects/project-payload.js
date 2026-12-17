@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { normalizeProjectLayout } from "../../../packages/shared/project-layout.js";
 import { validPermissionMode } from "../../../packages/shared/permission-modes.js";
+import { PRESET_PERMISSION_MODE, SECRET_MODES, finishRules, projectPreset, projectSecretMode, validPreset } from "../../../packages/shared/agent-guardrails.js";
 import { isShared, normalizeSharing, sharingFromLegacy } from "../access-control.js";
 import { folderName } from "../agent-directory.js";
 import { PROJECT_MODES } from "../own-agent-isolation.js";
@@ -71,6 +72,9 @@ export function createProjectPayloadService({
       canEdit: ownerId === profileId,
       trustedCommands: project.trustedCommands === true,
       agentIsolation: PROJECT_MODES.includes(project.agentIsolation) ? project.agentIsolation : null,
+      permissionPreset: projectPreset(project),
+      agentSecrets: projectSecretMode(project),
+      finishRules: finishRules(project.finishRules),
       manager: managerView(id),
       access: projectAccessLevel(profileId, id),
       sharing: ownerId === profileId ? project.sharing : undefined,
@@ -154,9 +158,15 @@ export function createProjectPayloadService({
       }
     }
     const budget = body?.budget !== undefined ? normalizeProjectBudget(body.budget) : (current.budget || { items: [] });
-    const defaultPermissionMode = body?.defaultPermissionMode === undefined
-      ? validPermissionMode(current.defaultPermissionMode)
-      : validPermissionMode(body.defaultPermissionMode);
+    // A preset sets the default mode of new agents; the mode alone is still accepted from older clients.
+    const permissionPreset = body?.permissionPreset === undefined ? validPreset(current.permissionPreset) : validPreset(body.permissionPreset);
+    const defaultPermissionMode = body?.permissionPreset !== undefined && permissionPreset
+      ? PRESET_PERMISSION_MODE[permissionPreset]
+      : body?.defaultPermissionMode === undefined
+        ? validPermissionMode(current.defaultPermissionMode)
+        : validPermissionMode(body.defaultPermissionMode);
+    const agentSecrets = SECRET_MODES.includes(body?.agentSecrets) ? body.agentSecrets : projectSecretMode(current);
+    const projectFinishRules = body?.finishRules === undefined ? (current.finishRules ? finishRules(current.finishRules) : null) : finishRules(body.finishRules);
     const taskMode = body?.taskMode === undefined
       ? current.taskMode ?? null
       : body.taskMode === null || TASK_MODES.includes(body.taskMode)
@@ -179,6 +189,9 @@ export function createProjectPayloadService({
       logoPath,
       budget,
       defaultPermissionMode,
+      permissionPreset,
+      agentSecrets,
+      finishRules: projectFinishRules,
       taskMode,
       ticketPrefix: prefix,
       taskReview,

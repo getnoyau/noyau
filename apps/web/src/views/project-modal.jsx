@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useState, useEffect, useCallback } from "react";
 import { tr, trKey } from "../i18n.js";
-import { validPermissionMode } from "../../../../packages/shared/permission-modes.js";
 import { projectFolder } from "../../../../packages/shared/project-folder.js";
 import { useDirty, Modal } from "../ui/modal.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { NoyauLoading } from "../noyau-loader.jsx";
-import { PermissionModeField } from "../permission-modes.jsx";
+import { GuardrailsFields } from "../agent-guardrails.jsx";
 import { ProjectSetupPanel } from "../project-setup-panel.jsx";
 import { api } from "../app/api.js";
 import { ShareDialog } from "../app/lazy-views.jsx";
@@ -16,6 +15,15 @@ import { ProjectImage } from "../app/project-icons.jsx";
 import { ImageCandidateGrid } from "../ui/image-candidate-grid.jsx";
 
 const RepoPicker = React.lazy(() => import("../git-accounts.jsx").then((module) => ({ default: module.RepoPicker })));
+
+// Only what changed is sent: a preset sent unchanged would reset a project's finer default mode.
+function guardrailsBody(next, initial) {
+  const body = {};
+  if (!initial || next.permissionPreset !== initial.permissionPreset) body.permissionPreset = next.permissionPreset;
+  if (!initial || next.agentSecrets !== initial.agentSecrets) body.agentSecrets = next.agentSecrets;
+  if (!initial || JSON.stringify(next.finishRules) !== JSON.stringify(initial.finishRules)) body.finishRules = next.finishRules;
+  return body;
+}
 
 function sharingSummary(sharing) {
   const level = (access) => (access === "read" ? tr("common.read") : tr("common.edit3"));
@@ -83,7 +91,9 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
   const [sharing, setSharing] = useState(project?.sharing || null);
   const [sharingOpen, setSharingOpen] = useState(false);
   const [todoTracking, setTodoTracking] = useState(project?.todoTracking !== false);
-  const [defaultPermissionMode, setDefaultPermissionMode] = useState(validPermissionMode(project?.defaultPermissionMode));
+  const initialGuardrails = { permissionPreset: project?.permissionPreset || "auto", agentSecrets: project?.agentSecrets || "ask", finishRules: project?.finishRules || null };
+  const [guardrails, setGuardrails] = useState(initialGuardrails);
+  const canEditGuardrails = !project || project.canEdit !== false;
   const [logoPath, setLogoPath] = useState(project?.logoPath || null);
   const [showPicker, setShowPicker] = useState(false);
   const [error, setError] = useState("");
@@ -107,7 +117,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
     try {
       const result = await api(project ? `/api/projects/${project.id}` : "/api/projects", {
         method: project ? "PATCH" : "POST",
-        body: JSON.stringify({ name, rootPath: rootPath.trim() || null, ...(project ? {} : { shared }), todoTracking, logoPath, defaultPermissionMode }),
+        body: JSON.stringify({ name, rootPath: rootPath.trim() || null, ...(project ? {} : { shared }), todoTracking, logoPath, ...(canEditGuardrails ? guardrailsBody(guardrails, project ? initialGuardrails : null) : {}) }),
       });
       onSaved(result.project);
     } catch (reason) {
@@ -117,7 +127,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
     }
   }
 
-  const dirty = useDirty({ name: name.trim(), rootPath: rootPath.trim(), shared, sharing, todoTracking, defaultPermissionMode, logoPath });
+  const dirty = useDirty({ name: name.trim(), rootPath: rootPath.trim(), shared, sharing, todoTracking, guardrails, logoPath });
   return (
     <>
     <Modal onClose={onClose} size="md" phone="full" className="project-modal ny-create-modal" titleId="project-modal-title"
@@ -213,9 +223,11 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
           {isAdmin && project?.id && <TrustedCommandsSwitch project={project} />}
           {isAdmin && project?.id && project.canEdit !== false && <AgentIsolationSelect project={project} />}
           </div>
-          <details className="new-agent-options" open={Boolean(defaultPermissionMode)}><summary>{tr("projects.permissionsNewAgents")}</summary>
-            <PermissionModeField value={defaultPermissionMode || "full"} onChange={setDefaultPermissionMode} name="project-permission-mode" legend="Default mode"/>
-          </details>
+          {canEditGuardrails && (
+            <details className="new-agent-options" data-testid="project-guardrails-section"><summary>{tr("guardrails.section")}</summary>
+              <GuardrailsFields value={guardrails} onChange={setGuardrails}/>
+            </details>
+          )}
           {project?.id && (
             <details className="project-setup-wrap">
               <summary>{tr("projects.worktreesScriptsRepositoriesNoyauJson")}</summary>

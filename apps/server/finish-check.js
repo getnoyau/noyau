@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Project rules an agent must satisfy before it ends a turn: targeted tests, a build when the interface changed,
+// a version and changelog bump, custom commands. Fast by design: nothing runs when no file changed since the last
+// passing check, and every command has a time limit.
+import { spawn } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { finishRules } from "../../packages/shared/agent-guardrails.js";
+
+const TEST_TIMEOUT_MS = 120_000;
+const BUILD_TIMEOUT_MS = 300_000;
+const COMMAND_TIMEOUT_MS = 120_000;
+const GIT_TIMEOUT_MS = 15_000;
+const OUTPUT_TAIL_CHARS = 1_500;
+const MAX_OUTPUT_CHARS = 200_000;
+// After this many refusals in a row the agent may stop anyway: a rule it cannot satisfy must not trap it forever.
+export const MAX_CONSECUTIVE_BLOCKS = 3;
+const SOURCE_FILE = /\.(c|m)?(j|t)sx?$/;
+const TEST_FILE = /\.test\.(c|m)?(j|t)sx?$/;
+const NODE_TEST_FILE = /\.test\.(c|m)?js$/;
+const INTERFACE_FILE = /\.(jsx|tsx|vue|svelte|css|scss|less|html)$/;
+
+/** Runs a command without a shell (unless asked), kills its process group on timeout. Resolves { code, output }. */
+export function runCommand(command, args, { cwd, timeoutMs, shell = false } = {}) {
+  return new Promise((resolve) => {
+    let output = "";
+    let isTimedOut = false;
+    // Inside a test runner, NODE_TEST_CONTEXT would make a nested `node --test` report to the parent instead of failing.
+    const { NODE_TEST_CONTEXT: _testContext, ...env } = process.env;
+    const child = spawn(command, args, { cwd, shell, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...env, CI: "1" } });
+    const collect = (chunk) => { output = `${output}${chunk}`.slice(-MAX_OUTPUT_CHARS); };
+    child.stdout.on("data", collect);
+    child.stderr.on("data", collect);
+    const timer = setTimeout(() => {
+      isTimedOut = true;
+      try { process.kill(-child.pid, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+    }, timeoutMs);
+    child.on("error", (error) => { clearTimeout(timer); resolve({ code: 127, output: error.message }); });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code: isTimedOut ? 124 : code ?? 1, output: isTimedOut ? `${output}\n[stopped after ${Math.round(timeoutMs / 1000)} s]` : output });
+    });
+  });
+}
+
+/**
+ * Checks the project rules in cwd. state ({ base, versionBase, lastOk, blocks }) is read and returned updated:
+ * the caller stores it between turns. Resolves { ok, skipped, reasons, state }.
+ */
+export async function checkFinishRules({ cwd, rules: rawRules, state = {}, run = runCommand } = {}) {
+  const rules = finishRules(rawRules);
+  const git = async (args) => {
+    const result = await run("git", args, { cwd, timeoutMs: GIT_TIMEOUT_MS });
+    return result.code === 0 ? result.output.trim() : null;
+  };
+  const top = await git(["rev-parse", "--show-toplevel"]);
+  if (!top) return { ok: true, skipped: "no-repository", reasons: [], state };
+  const head = await git(["rev-parse", "HEAD"]) || "";
+  const status = await git(["status", "--porcelain"]) || "";
+  const fingerprint = crypto.createHash("sha256").update(`${head}\0${status}`).digest("hex").slice(0, 16);
+  if (state.lastOk === fingerprint) return { ok: true, skipped: "unchanged", reasons: [], state: { ...state, blocks: 0 } };
+  const firstBase = state.base || await startingPoint(git) || head;
+  const versionBase = state.versionBase || firstBase;
+  const changed = await changedFiles(git, firstBase);
+  if (!changed.length) return { ok: true, skipped: "no-change", reasons: [], state: { ...state, base: firstBase, versionBase, lastOk: fingerprint, blocks: 0 } };
+
+  const reasons = [];
+  const packageJson = await readJson(path.join(top, "package.json"));
+  if (rules.version) reasons.push(...await versionReasons({ git, versionBase, changed, packageJson }));
+  if (rules.tests) {
+    const tests = await targetedTests(top, changed);
+    if (tests.length) {
+      const result = await run(process.execPath, ["--test", ...tests], { cwd: top, timeoutMs: TEST_TIMEOUT_MS });
+      if (result.code !== 0) reasons.push(`Tests fail (node --test ${tests.join(" ")}):\n${tail(result.output)}`);
+    }
+  }
+  if (rules.build && packageJson?.scripts?.build && changed.some((file) => INTERFACE_FILE.test(file))) {
+    const result = await run("npm", ["run", "build"], { cwd: top, timeoutMs: BUILD_TIMEOUT_MS });
+    if (result.code !== 0) reasons.push(`The build fails (npm run build):\n${tail(result.output)}`);
+  }
+  for (const command of rules.commands) {
+    const result = await run(command, [], { cwd: top, timeoutMs: COMMAND_TIMEOUT_MS, shell: true });
+    if (result.code !== 0) reasons.push(`\`${command}\` fails:\n${tail(result.output)}`);
+  }
+  if (!reasons.length) return { ok: true, skipped: null, reasons, state: { ...state, base: head || firstBase, versionBase, lastOk: fingerprint, blocks: 0 } };
+  const blocks = (Number(state.blocks) || 0) + 1;
+  return { ok: false, skipped: null, reasons, isGivingUp: blocks >= MAX_CONSECUTIVE_BLOCKS, state: { ...state, base: firstBase, versionBase, blocks: blocks >= MAX_CONSECUTIVE_BLOCKS ? 0 : blocks } };
+}
+
+/** The message an agent reads when it may not finish yet. */
+export function finishMessage(reasons) {
+  return [
+    "The project's rules are not met yet, so you cannot finish. Fix the following, then end your turn again:",
+    ...reasons.map((reason) => `- ${reason}`),
+  ].join("\n");
+}
+
+// Where this branch left the default branch (or its upstream): commits made during the task count as changes.
+async function startingPoint(git) {
+  for (const ref of ["@{upstream}", "origin/HEAD"]) {
+    const base = await git(["merge-base", "HEAD", ref]);
+    if (base) return base;
+  }
+  return null;
+}
+
+async function changedFiles(git, base) {
+  const [tracked, untracked] = await Promise.all([
+    base ? git(["diff", "--name-only", base]) : git(["diff", "--name-only", "HEAD"]),
+    git(["ls-files", "--others", "--exclude-standard"]),
+  ]);
+  return [...new Set(`${tracked || ""}\n${untracked || ""}`.split("\n").map((line) => line.trim()).filter(Boolean))];
+}
+
+async function versionReasons({ git, versionBase, changed, packageJson }) {
+  const reasons = [];
+  if (packageJson?.version) {
+    const before = await git(["show", `${versionBase}:package.json`]);
+    let previous = null;
+    try { previous = JSON.parse(before || "{}").version || null; } catch { previous = null; }
+    if (previous && previous === packageJson.version) reasons.push(`Bump the version in package.json (still ${previous}).`);
+  }
+  const changelogs = (await git(["ls-files"]) || "").split("\n").filter((file) => /changelog/i.test(path.basename(file)) && !TEST_FILE.test(file));
+  if (changelogs.length && !changed.some((file) => changelogs.includes(file))) reasons.push(`Add a changelog entry (${changelogs.slice(0, 2).join(" or ")}).`);
+  return reasons;
+}
+
+// Tests next to the changed files (foo.js -> foo.test.js), plus changed test files; only what Node can run directly.
+async function targetedTests(top, changed) {
+  const tests = new Set();
+  for (const file of changed) {
+    if (NODE_TEST_FILE.test(file)) { tests.add(file); continue; }
+    if (!SOURCE_FILE.test(file)) continue;
+    const stem = file.replace(SOURCE_FILE, "");
+    for (const extension of [".test.js", ".test.mjs", ".test.cjs"]) tests.add(`${stem}${extension}`);
+  }
+  const existing = [];
+  for (const file of tests) if (await fs.stat(path.join(top, file)).then((stat) => stat.isFile(), () => false)) existing.push(file);
+  return existing.sort();
+}
+
+async function readJson(file) {
+  try { return JSON.parse(await fs.readFile(file, "utf8")); } catch { return null; }
+}
+
+function tail(output) {
+  const text = String(output || "").trim();
+  return text.length > OUTPUT_TAIL_CHARS ? `…${text.slice(-OUTPUT_TAIL_CHARS)}` : text;
+}

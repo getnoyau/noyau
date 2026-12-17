@@ -5,7 +5,10 @@
 import crypto from "node:crypto";
 import { SessionStore } from "./session-store.js";
 
-export const REVIEW_MODES = ["off", "suggest", "required"];
+// "main": required for a task whose branch goes to the default branch, off otherwise. The default.
+export const REVIEW_MODES = ["off", "suggest", "required", "main"];
+export const DEFAULT_REVIEW_MODE = "main";
+const DEFAULT_BRANCHES = ["main", "master"];
 export const REVIEW_STATES = ["running", "approved", "changes", "exhausted", "failed", "unavailable"];
 export const SEVERITIES = ["blocker", "major", "minor", "nit"];
 export const DEFAULT_MAX_ROUNDS = 3;
@@ -18,18 +21,30 @@ const MODEL = /^[a-zA-Z0-9._:/-]{1,100}$/;
 const text = (value, max) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const engineOf = (value) => String(value || "").split(":")[0];
 
-/** Project setting `taskReview`, cleaned: off by default since every review spends another engine's quota. */
+/** Project setting `taskReview`, cleaned. Every review spends another engine's quota: only work bound for the default branch by default. */
 export function reviewSettings(input) {
   const value = input && typeof input === "object" ? input : {};
   const rounds = Number(value.maxRounds);
   const engine = ENGINES.includes(value.engine) ? value.engine : null;
   return {
-    mode: REVIEW_MODES.includes(value.mode) ? value.mode : "off",
+    mode: REVIEW_MODES.includes(value.mode) ? value.mode : DEFAULT_REVIEW_MODE,
     maxRounds: Number.isInteger(rounds) && rounds >= 1 && rounds <= MAX_ROUNDS_LIMIT ? rounds : DEFAULT_MAX_ROUNDS,
     autoMerge: value.autoMerge === true,
     engine,
     model: engine && MODEL.test(String(value.model || "")) ? String(value.model) : null,
   };
+}
+
+/** A task branch targets the default branch when its base is main/master, or when it is worked on main/master itself. */
+export function targetsDefaultBranch({ base = null, branch = null } = {}) {
+  const name = String(base || branch || "").replace(/^origin\//, "");
+  return DEFAULT_BRANCHES.includes(name);
+}
+
+/** Mode applied to one change: "main" resolves to required or off from where the branch goes. */
+export function effectiveReviewMode(mode, diff) {
+  if (mode !== "main") return mode;
+  return diff?.targetsDefault ? "required" : "off";
 }
 
 /**
@@ -131,9 +146,10 @@ export function reviewPrompt({ task, branch, base, files = [], patch = "", round
   const earlier = previous.length ? `\nFindings from the previous round (check they are fixed):\n${previous.map((item) => `- ${item.file ? `${item.file}${item.line ? `:${item.line}` : ""} ` : ""}${item.message}`).join("\n")}\n` : "";
   return [
     "You are the second reviewer of a change written by another AI agent. Review the diff below before it is merged.",
-    "Look for correctness bugs, security problems, data loss, broken behaviour and missing tests for risky logic. Ignore style preferences.",
+    "Check the change against the task brief below: does it do what was asked, completely and without breaking anything else? Ignore style.",
+    "Look for correctness bugs, security problems, data loss, broken behaviour and missing tests for risky logic.",
     "Approve unless you found at least one blocker or major issue.",
-    `Task: ${text(task, 500) || "(no title)"}`,
+    `Task brief: ${text(task, 500) || "(no title)"}`,
     `Branch ${branch || "(current)"} against ${base || "the base branch"} · review round ${round} of ${maxRounds} · ${files.length} file(s) changed.`,
     earlier,
     "Reply with ONE JSON object and nothing else:",
@@ -201,12 +217,14 @@ export class TaskReviewService {
     const previous = force && stored ? { ...stored, fingerprint: null, ...(stored.state === "exhausted" ? { state: "restart", round: 1 } : {}) } : stored;
     const diff = await this.diff({ todo, session });
     if (!diff?.files?.length) return null;
+    const mode = effectiveReviewMode(settings.mode, diff);
+    if (mode === "off") return null;
     // The same change is never reviewed twice; a new change after "changes" opens the next round.
     const fingerprint = crypto.createHash("sha256").update(`${diff.head || ""}\0${diff.patch || ""}`).digest("hex").slice(0, 16);
     if (previous && previous.fingerprint === fingerprint && ["approved", "changes", "exhausted"].includes(previous.state)) return previous;
     if (previous?.state === "exhausted") return previous;
     const round = previous?.state === "changes" ? previous.round + 1 : previous?.state === "approved" ? 1 : Math.max(1, previous?.round || 1);
-    const base = { todoId: todo.id, projectId: todo.projectId || null, sessionId: session.id || todo.sessionId || null, mode: settings.mode, maxRounds: settings.maxRounds, round, fingerprint, head: diff.head || null, branch: diff.branch || null, base: diff.base || null, author: { engine: session.assistant || null, model: session.model || null }, findings: [], summary: "" };
+    const base = { todoId: todo.id, projectId: todo.projectId || null, sessionId: session.id || todo.sessionId || null, mode, maxRounds: settings.maxRounds, round, fingerprint, head: diff.head || null, branch: diff.branch || null, base: diff.base || null, author: { engine: session.assistant || null, model: session.model || null }, findings: [], summary: "" };
     const reviewer = pickReviewer({ author: base.author, available: await this.engines({ todo, session }).catch(() => []), preferred: settings });
     if (!reviewer) return this.save(service, todo, { ...base, state: "unavailable", reviewer: null, summary: "No other AI engine with available quota to review this change.", at: new Date(this.now()).toISOString() });
     await this.save(service, todo, { ...base, state: "running", reviewer, at: new Date(this.now()).toISOString() });
@@ -248,7 +266,7 @@ export class TaskReviewService {
   /** Refusal message when the project requires an approved review before merging this task, null when merging is allowed. */
   mergeRefusal(todos = []) {
     for (const todo of todos) {
-      if (this.settings(todo.projectId).mode !== "required") continue;
+      if (!["required", "main"].includes(this.settings(todo.projectId).mode)) continue;
       const record = this.get(todo.id);
       if (record?.state !== "approved") return `The second AI review has not approved "${text(todo.text, 80)}" yet: merging is locked for this project.`;
     }

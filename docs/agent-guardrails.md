@@ -1,0 +1,34 @@
+# Agent guardrails
+
+Project settings (`permissionPreset`, `agentSecrets`, `finishRules`, `taskReview`), editable by the owner only; agents and API tokens get 403.
+
+## Presets
+
+| Preset | Engine mode | Deny rules | Finish rules |
+|---|---|---|---|
+| `safe` | supervised (engine asks) | secrets (if `ask`) + dangerous commands | yes |
+| `auto` | full (yolo) | secrets (if `ask`) + dangerous commands | yes |
+| `free` | full (yolo) | none | none |
+
+Projects without a saved preset: `auto` when their mode is empty or `full`, `safe` otherwise. An agent may override the project preset.
+
+## Secrets
+
+- `ask` (new projects): `.env*` (not `.example/.sample/.template/.dist`), `.data/**`, `~/.ssh/**`, `release-keys/**`, `cv-secret get`, `vault inject` blocked. The agent runs `node scripts/noyau-secrets.mjs request "<why>"`; the owner approves in « À valider »; access lasts 1 h, the agent restarts with it.
+- `allow`: no secret rule. Existing projects were migrated to `allow` (`agent-secrets` marker).
+
+## Per engine
+
+| | Claude | Codex | Antigravity |
+|---|---|---|---|
+| Deny rules | `permissions.deny` + PreToolUse hook | none written (no deny config) | none |
+| Vault inject blocked | server | server | server |
+| Finish rules | `Stop` hook, exit 2, 3 blocks max | server check after each turn, failures sent as next message; skipped when sandboxed | none |
+
+Known gaps: indirect reads (`grep -r` over a folder, scripts that read files) are not caught; a secret grant ends at the next restart, not exactly after 1 h.
+
+## Starter packs
+
+`apps/server/project-stack.js`:
+- `detectProjectStack(dir)` → `{ stacks, finishRules }` from `package.json` scripts, `composer.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`.
+- `guardrailPack({ preset, secrets, rules, review })` → project body fields to merge into a create or PATCH body.

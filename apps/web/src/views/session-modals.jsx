@@ -10,6 +10,8 @@ import { showThreadToast } from "../threads/thread-actions.js";
 import { Modal, useDirty } from "../ui/modal.jsx";
 import { EngineTile } from "../engine-mark.jsx";
 import { PermissionModeField } from "../permission-modes.jsx";
+import { PresetField } from "../agent-guardrails.jsx";
+import { PRESET_PERMISSION_MODE, projectPreset } from "../../../../packages/shared/agent-guardrails.js";
 import { noyauConfirm, noyauAlert } from "../dialog-host.jsx";
 import { api } from "../app/api.js";
 import { ScreenControlOption } from "../screen-control/screen-control-option.jsx";
@@ -172,6 +174,7 @@ export function EditSessionModal({ session, projects, onClose, onSaved }) {
   const [suggesting, setSuggesting] = useState(false);
   const [assistant, setAssistant] = useState(session.assistant);
   const [permissionMode, setPermissionMode] = useState(permissionModeOf(session));
+  const [permissionPreset, setPermissionPreset] = useState(session.permissionPreset || null);
   const yolo = permissionMode === "full";
   const [editRegistry] = useEngineRegistry(api);
   const editYoloFlag = yoloFlagFor(session.assistant, editRegistry, assistantMeta[session.assistant]?.label);
@@ -223,6 +226,7 @@ export function EditSessionModal({ session, projects, onClose, onSaved }) {
           description: description.trim(),
           assistant,
           permissionMode,
+          ...(permissionPreset !== (session.permissionPreset || null) ? { permissionPreset } : {}),
           projectLogo,
           projectId: projectId || null,
           favorite,
@@ -242,7 +246,7 @@ export function EditSessionModal({ session, projects, onClose, onSaved }) {
     }
   }
 
-  const fieldsDirty = useDirty({ name, description, assistant, permissionMode, projectLogo, projectId, favorite, shared, todoTracking, autoFresh });
+  const fieldsDirty = useDirty({ name, description, assistant, permissionMode, permissionPreset, projectLogo, projectId, favorite, shared, todoTracking, autoFresh });
   const controlsDirty = useDirty({ autonomy, restrictions }, autonomy !== null);
   return (
     <Modal onClose={onClose} size="md" phone="full" as="form" onSubmit={submit} className="edit-agent-modal" title={tr("common.editVerbEdit")} dirty={!loading && (fieldsDirty || controlsDirty)}
@@ -292,6 +296,8 @@ export function EditSessionModal({ session, projects, onClose, onSaved }) {
             setProjectId(nextProj);
             if (nextProj) setProjectLogo(true);
           }}><option value="">{tr("common.noProject")}</option>{projects.map((project) => <option value={project.id} key={project.id}>{project.name}</option>)}</select>
+          {session.assistant !== "shell" && session.canEdit !== false && <PresetField value={permissionPreset} name="edit-permission-preset" projectDefault={projectPreset(projects.find((project) => project.id === projectId) || null)}
+            onChange={(preset) => { setPermissionPreset(preset); if (preset) setPermissionMode(PRESET_PERMISSION_MODE[preset]); }}/>}
           {session.assistant !== "shell" && <PermissionModeField value={permissionMode} onChange={setPermissionMode} assistant={session.assistant} yoloAvailable={Boolean(editYoloFlag)} name="edit-permission-mode"/>}
           <label className="checkbox-option"><input type="checkbox" checked={projectLogo} onChange={(event) => setProjectLogo(event.target.checked)} /><span><strong>{tr("session.autoProjectLogo")}</strong><small>{tr("session.replacesAgentIconIfLogo")}</small></span></label>
           <label className="checkbox-option"><input type="checkbox" checked={favorite} onChange={(event) => setFavorite(event.target.checked)} /><span><strong>{tr("session.favoriteAgent")}</strong><small>{tr("session.shownBeforeOtherAgents")}</small></span></label>

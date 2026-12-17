@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What a Claude agent's settings enforce from its project's guardrails: deny rules, a PreToolUse guard and a Stop check.
+// Deny rules hold even with --dangerously-skip-permissions; the PreToolUse guard also covers shell commands and says
+// how to ask for access; the Stop check refuses to finish while a project rule fails (exit code 2).
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { agentPreset, finishRules, hasFinishRules, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
+import { shellQuote } from "./tmux-commands.js";
+
+const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
+export const GUARDRAIL_HOOK_SCRIPT = "guardrail-hook.js";
+// Seconds: targeted tests, a build and a few custom commands must fit, the hook's own budget stays below it.
+const STOP_HOOK_TIMEOUT_SECONDS = 600;
+export const SECRET_ACCESS_COMMAND = `node ${shellQuote(path.resolve(SERVER_DIR, "../../scripts/noyau-secrets.mjs"))} request "why you need it"`;
+
+export const SECRET_DENY_RULES = [
+  "Read(**/.env)",
+  "Read(**/.env.*)",
+  "Read(**/.data/**)",
+  "Read(~/.ssh/**)",
+  "Read(**/release-keys/**)",
+  "Edit(**/.data/**)",
+  "Edit(~/.ssh/**)",
+  "Edit(**/release-keys/**)",
+  "Bash(cv-secret get:*)",
+];
+export const DANGER_DENY_RULES = [
+  "Bash(rm -rf /:*)",
+  "Bash(rm -rf ~:*)",
+  "Bash(tmux kill-server:*)",
+];
+
+// Example files carry no secret: reading .env.example stays allowed for shell commands.
+const SECRET_PATTERNS = [
+  /(^|[\s'"=/:(<])\.env(\.(?!example\b|sample\b|template\b|dist\b)[\w.-]+)?(?=$|[\s'";|&)>])/,
+  /(^|[\s'"=:(<]|\/)\.data(\/|(?=$|[\s'";|&)>]))/,
+  /(^|[\s'"=:(<])~?\/?([\w.-]+\/)*\.ssh(\/|(?=$|[\s'";|&)>]))/,
+  /(^|[\s'"=/:(<])release-keys(\/|(?=$|[\s'";|&)>]))/,
+  /\bcv-secret\s+get\b/,
+  /\bvault\s+inject\b/,
+];
+const DANGER_PATTERNS = [
+  [/\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+)+(--\s+)?(\/|~|\$HOME)\/?\*?(?=$|[\s;|&])/, "Deleting the whole disk or home folder is blocked."],
+  [/\bgit\s+push\b[^;|&]*\s(--force|-f)(?=$|[\s;|&])/, "Force-pushing is blocked: push a new commit, or use --force-with-lease on your own branch."],
+  [/\btmux\s+kill-server\b/, "Stopping the tmux server would stop every agent: it is blocked."],
+];
+const PATH_FIELDS = ["file_path", "path", "notebook_path", "pattern"];
+
+/** Guardrails of one agent: what its Claude settings must enforce. */
+export function agentGuardrails({ agent = {}, project = null, now = Date.now() } = {}) {
+  const preset = agentPreset(agent, project);
+  const isSecretAccessGranted = Number(agent?.secretAccessUntil) > now;
+  const secrets = preset !== "free" && projectSecretMode(project) === "ask" && !isSecretAccessGranted;
+  const danger = preset !== "free";
+  const rules = preset === "free" ? finishRules(null) : finishRules(project?.finishRules);
+  return { preset, secrets, danger, rules };
+}
+
+/** Claude settings fragment: permissions.deny plus the PreToolUse and Stop hooks, or null when nothing applies. */
+export function claudeGuardrailSettings(guardrails, { stateFile, serverDir = SERVER_DIR } = {}) {
+  if (!guardrails) return null;
+  const deny = [...(guardrails.secrets ? SECRET_DENY_RULES : []), ...(guardrails.danger ? DANGER_DENY_RULES : [])];
+  const hooks = {};
+  const script = shellQuote(path.join(serverDir, GUARDRAIL_HOOK_SCRIPT));
+  if (guardrails.secrets || guardrails.danger) {
+    const config = encodeConfig({ secrets: guardrails.secrets, danger: guardrails.danger });
+    hooks.PreToolUse = [{ matcher: "Bash|Read|Edit|Write|MultiEdit|Grep|Glob|NotebookEdit", hooks: [{ type: "command", command: `node ${script} pre ${config}` }] }];
+  }
+  if (hasFinishRules(guardrails.rules) && stateFile) {
+    const config = encodeConfig({ rules: guardrails.rules, stateFile });
+    hooks.Stop = [{ hooks: [{ type: "command", command: `node ${script} stop ${config}`, timeout: STOP_HOOK_TIMEOUT_SECONDS }] }];
+  }
+  if (!deny.length && !Object.keys(hooks).length) return null;
+  return { deny, hooks };
+}
+
+/** Why a tool call is refused, or null. toolInput is the hook's tool_input. */
+export function blockedToolCall(toolName, toolInput = {}, { secrets = false, danger = false } = {}) {
+  const command = toolName === "Bash" ? String(toolInput?.command || "") : "";
+  // Grep's pattern is the searched text, not a path.
+  const fields = toolName === "Bash" ? [] : toolName === "Grep" ? ["path"] : PATH_FIELDS;
+  const paths = fields.map((field) => toolInput?.[field]).filter((value) => typeof value === "string");
+  if (secrets) {
+    const targets = command ? [command] : paths.map((value) => ` ${value}`);
+    if (targets.some((target) => SECRET_PATTERNS.some((pattern) => pattern.test(target)))) {
+      return `This project protects secrets (.env files, .data, ~/.ssh, release keys, the vault). Ask the project owner for access: ${SECRET_ACCESS_COMMAND}. Noyau tells you when it is granted.`;
+    }
+  }
+  if (danger && command) {
+    const match = DANGER_PATTERNS.find(([pattern]) => pattern.test(command));
+    if (match) return `${match[1]} The project's guardrails refuse it.`;
+  }
+  return null;
+}
+
+/** Projects that existed before secret protection keep agents' access (owner's choice); new projects default to "ask". */
+export function migrateAgentSecrets(projects = {}, { migrated = false } = {}) {
+  if (migrated) return [];
+  return Object.entries(projects)
+    .filter(([, project]) => project && typeof project === "object" && !project.agentSecrets)
+    .map(([id, project]) => [id, { ...project, agentSecrets: "allow" }]);
+}
+
+export function encodeConfig(value) {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
+export function decodeConfig(text) {
+  try { return JSON.parse(Buffer.from(String(text || ""), "base64url").toString("utf8")) || {}; } catch { return {}; }
+}

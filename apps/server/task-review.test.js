@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compactReview, feedbackMessage, parseVerdict, pickReviewer, reviewSettings, TaskReviewService } from "./task-review.js";
+import { compactReview, effectiveReviewMode, feedbackMessage, parseVerdict, pickReviewer, reviewPrompt, reviewSettings, targetsDefaultBranch, TaskReviewService } from "./task-review.js";
 import { reviewerCommand } from "./task-reviewer-runner.js";
 import { readLinks } from "./todo-document.js";
 
@@ -54,8 +54,9 @@ test("reviewer is never the author's engine and model", () => {
   assert.deepEqual(pickReviewer({ author: { engine: "codex" }, available: ["claude:acct-1"] }), { engine: "claude:acct-1", model: null }, "a Claude settings account counts as Claude");
 });
 
-test("settings default to off and clamp rounds", () => {
-  assert.deepEqual(reviewSettings(null), { mode: "off", maxRounds: 3, autoMerge: false, engine: null, model: null });
+test("settings default to a review required before the default branch, and clamp rounds", () => {
+  assert.deepEqual(reviewSettings(null), { mode: "main", maxRounds: 3, autoMerge: false, engine: null, model: null });
+  assert.equal(reviewSettings({ mode: "off" }).mode, "off");
   assert.equal(reviewSettings({ mode: "required", maxRounds: 9 }).maxRounds, 3);
   assert.equal(reviewSettings({ mode: "required", maxRounds: 2 }).maxRounds, 2);
   assert.equal(reviewSettings({ engine: "codex", model: "bad model!" }).model, null);
@@ -75,6 +76,31 @@ test("mode off never runs a reviewer", async () => {
   const h = harness({ settings: { mode: "off" }, replies: [reply("approve")] });
   assert.equal(await h.ready(), null);
   assert.equal(h.runs.length, 0);
+});
+
+test("main mode requires the review for work bound for the default branch and skips the rest", async () => {
+  assert.equal(targetsDefaultBranch({ base: "main", branch: "feat/x" }), true);
+  assert.equal(targetsDefaultBranch({ base: "origin/master" }), true);
+  assert.equal(targetsDefaultBranch({ base: null, branch: "main" }), true, "working on main itself");
+  assert.equal(targetsDefaultBranch({ base: "dev", branch: "feat/x" }), false);
+  assert.equal(effectiveReviewMode("main", { targetsDefault: true }), "required");
+  assert.equal(effectiveReviewMode("main", { targetsDefault: false }), "off");
+  assert.equal(effectiveReviewMode("suggest", { targetsDefault: false }), "suggest");
+
+  const toMain = harness({ settings: { mode: "main" }, diff: { base: "main", branch: "feat/a", targetsDefault: true, head: "a1", files: [{ path: "a.js" }], patch: "+a" }, replies: [new Error("quota")] });
+  const record = await toMain.ready();
+  assert.equal(record.mode, "required");
+  assert.match(toMain.reviews.mergeRefusal([toMain.service.todo]), /merging is locked/);
+  const elsewhere = harness({ settings: { mode: "main" }, diff: { base: "dev", branch: "feat/b", targetsDefault: false, head: "b1", files: [{ path: "b.js" }], patch: "+b" }, replies: [reply("approve")] });
+  assert.equal(await elsewhere.ready(), null);
+  assert.equal(elsewhere.runs.length, 0, "no quota spent on a branch that does not go to the default branch");
+});
+
+test("the reviewer checks the change against the brief and ignores style", () => {
+  const prompt = reviewPrompt({ task: "Add a logout button", branch: "feat/logout", base: "main", files: [{ path: "a.js" }], patch: "+x" });
+  assert.match(prompt, /against the task brief/);
+  assert.match(prompt, /Ignore style/);
+  assert.match(prompt, /Task brief: Add a logout button/);
 });
 
 test("approve records the verdict on the task, compact for cards", async () => {

@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Agent guardrails: project settings and per-agent override. --ny-* tokens with fallback. */
+.guardrails-fields { display: grid; gap: var(--ny-space-4, 16px); }
+.guardrail-finish { display: grid; gap: var(--ny-space-2, 8px); margin: 0; padding: 0; border: 0; min-width: 0; }
+.guardrail-finish legend { margin-bottom: var(--ny-space-1, 4px); padding: 0; font-weight: var(--ny-weight-medium, 560); }
+.guardrail-check { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--ny-space-2, 8px); min-height: 32px; font-size: var(--ny-text-sm, 13px); cursor: pointer; }
+.guardrail-check input { margin: 0; }
+.guardrail-commands { display: grid; gap: var(--ny-space-1, 4px); font-size: var(--ny-text-sm, 13px); }
+.guardrail-commands textarea { width: 100%; min-height: 72px; box-sizing: border-box; font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-xs, 12px); resize: vertical; }
+.guardrail-note { color: var(--ny-text-muted, var(--muted)); font-size: var(--ny-text-2xs, 11px); line-height: 1.4; }
+.guardrail-field .preset-free svg { color: var(--ny-state-waiting); }
+@media (max-width: 720px) {
+  .guardrail-check { min-height: 44px; }
+}

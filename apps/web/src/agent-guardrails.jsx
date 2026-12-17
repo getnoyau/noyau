@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React from "react";
+import { AppIcon } from "./app-icon.jsx";
+import { tr } from "./i18n.js";
+import { MAX_FINISH_COMMANDS, PERMISSION_PRESETS, finishRules } from "../../../packages/shared/agent-guardrails.js";
+import "./permission-modes.css";
+import "./agent-guardrails.css";
+
+export const PRESET_META = {
+  safe: { icon: "lock", label: "guardrails.presetSafe", hint: "guardrails.presetSafeHint" },
+  auto: { icon: "check", label: "guardrails.presetAuto", hint: "guardrails.presetAutoHint" },
+  free: { icon: "alert", label: "guardrails.presetFree", hint: "guardrails.presetFreeHint" },
+};
+
+const FINISH_CHECKS = [
+  ["tests", "guardrails.checkTests"],
+  ["build", "guardrails.checkBuild"],
+  ["version", "guardrails.checkVersion"],
+];
+
+// Choice of permission preset: project settings, and the per-agent override (with "project default").
+export function PresetField({ value, onChange, name = "permission-preset", legend = "guardrails.permissions", projectDefault = null }) {
+  const options = projectDefault ? [null, ...PERMISSION_PRESETS] : PERMISSION_PRESETS;
+  return <fieldset className="permission-mode-field guardrail-field">
+    <legend>{tr(legend)}</legend>
+    {options.map((preset) => {
+      const meta = preset ? PRESET_META[preset] : null;
+      return <label key={preset || "default"} className={`${value === preset ? "active" : ""} preset-${preset || "default"}`}>
+        <input type="radio" name={name} value={preset || ""} checked={value === preset} onChange={() => onChange(preset)}/>
+        {meta && <AppIcon name={meta.icon} size={15}/>}
+        <span><strong>{meta ? tr(meta.label) : tr("guardrails.projectDefault")}</strong><small>{meta ? tr(meta.hint) : tr("guardrails.projectDefaultHint", tr(PRESET_META[projectDefault].label))}</small></span>
+      </label>;
+    })}
+  </fieldset>;
+}
+
+// Project guardrails: preset, secret protection and what an agent must do before it finishes.
+export function GuardrailsFields({ value, onChange }) {
+  const rules = finishRules(value.finishRules);
+  const setRules = (change) => onChange({ ...value, finishRules: { ...rules, ...change } });
+  return <div className="guardrails-fields" data-testid="project-guardrails">
+    <PresetField value={value.permissionPreset} onChange={(permissionPreset) => onChange({ ...value, permissionPreset })}/>
+    <fieldset className="permission-mode-field guardrail-field">
+      <legend>{tr("guardrails.secrets")}</legend>
+      {[["ask", "guardrails.secretsAsk", "guardrails.secretsAskHint"], ["allow", "guardrails.secretsAllow", "guardrails.secretsAllowHint"]].map(([mode, label, hint]) => (
+        <label key={mode} className={value.agentSecrets === mode ? "active" : ""}>
+          <input type="radio" name="agent-secrets" value={mode} checked={value.agentSecrets === mode} onChange={() => onChange({ ...value, agentSecrets: mode })}/>
+          <span><strong>{tr(label)}</strong><small>{tr(hint)}</small></span>
+        </label>
+      ))}
+    </fieldset>
+    <fieldset className="guardrail-field guardrail-finish">
+      <legend>{tr("guardrails.finishTitle")}</legend>
+      {FINISH_CHECKS.map(([key, label]) => (
+        <label key={key} className="guardrail-check">
+          <input type="checkbox" checked={rules[key]} onChange={(event) => setRules({ [key]: event.target.checked })}/>
+          <span>{tr(label)}</span>
+        </label>
+      ))}
+      <label className="guardrail-commands">
+        <span>{tr("guardrails.commands")}</span>
+        <textarea rows={3} value={(value.finishRules?.commands || []).join("\n")} placeholder="npm run lint" spellCheck={false}
+          onChange={(event) => setRules({ commands: event.target.value.split("\n").slice(0, MAX_FINISH_COMMANDS) })}/>
+      </label>
+      <small className="guardrail-note">{tr("guardrails.finishNote")}</small>
+    </fieldset>
+  </div>;
+}

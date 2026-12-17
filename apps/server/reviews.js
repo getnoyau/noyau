@@ -67,7 +67,8 @@ export class ReviewService {
   }
 
   // Idempotent submit: an id, or the same run step, reopens the item it names (new revision) instead of adding a duplicate.
-  async submit(projectId, input = {}, by = {}) {
+  // purpose is set by Noyau itself (a secret access request), never by the agent's input.
+  async submit(projectId, input = {}, by = {}, { purpose = null } = {}) {
     const runId = clean(input.runId, 80) || null;
     const stepId = clean(input.stepId, 80) || null;
     const existing = input.id ? this.get(projectId, String(input.id))
@@ -90,6 +91,7 @@ export class ReviewService {
       text: clean(input.text, LIMITS.text), caption: clean(input.caption, LIMITS.caption), media,
       scheduledAt: cleanTime(input.scheduledAt) ?? null, status: "pending", comments: [], revisions: [],
       createdBy: { agentId: by.agentId || null, name: clean(by.name, LIMITS.name) || "agent" }, createdAt: at, updatedAt: at, decidedAt: null,
+      ...(purpose ? { purpose } : {}),
     };
     await this.prune(projectId);
     return this.save(item);

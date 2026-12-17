@@ -11,6 +11,9 @@ import { worktreePrompt } from "../agent-tools.js";
 import { AUTONOMY_ASSISTANTS, missionActive, newAutonomy } from "../autonomy.js";
 import { validSessionId } from "../tmux.js";
 import { effectivePermissionMode, permissionModeOf, resolvePermissionMode, validPermissionMode } from "../../../packages/shared/permission-modes.js";
+import { PRESET_PERMISSION_MODE, validPreset } from "../../../packages/shared/agent-guardrails.js";
+
+const GUARDRAIL_REFUSAL = "Only a person can change an agent's guardrails, from Noyau.";
 import { assistantLabel } from "../sessions/assistants.js";
 import { createRouter } from "./router.js";
 
@@ -30,6 +33,7 @@ const SESSION_CREATE_FIELDS = [
   "cwd",
   "prompt",
   "permissionMode",
+  "permissionPreset",
   "yolo",
   "customCommand",
   "projectLogo",
@@ -298,6 +302,10 @@ export function sessionRoutes({
       if ((body.permissionMode === "full" || body.yolo === true) && !profileService.can(profileId, "fullAccess")) {
         throw Object.assign(new Error(FULL_ACCESS_REFUSAL), { statusCode: 403 });
       }
+      // An agent must not start another agent with looser guardrails than its project's.
+      if (body.permissionPreset != null && (request.agentSessionId || request.apiTokenId)) throw Object.assign(new Error(GUARDRAIL_REFUSAL), { statusCode: 403 });
+      const permissionPreset = validPreset(body.permissionPreset);
+      if (permissionPreset && !validPermissionMode(body.permissionMode)) body.permissionMode = PRESET_PERMISSION_MODE[permissionPreset];
       if (body.cwd) {
         const resolvedCwd = path.resolve(workspaceRoot, String(body.cwd).trim().replace(/^~(?=$|\/)/, os.homedir()));
         assertDirectoryAllowed(profileId, resolvedCwd);
@@ -383,6 +391,7 @@ export function sessionRoutes({
         ...body,
         prompt,
         permissionMode,
+        permissionPreset: permissionPreset || undefined,
         yolo: permissionMode === "full",
         claudeAccountId: null,
         newClaudeSessionId: null,
@@ -462,6 +471,11 @@ export function sessionRoutes({
       const name = request.body?.name === undefined ? current.name : String(request.body.name).trim().slice(0, MAX_SESSION_NAME_CHARS);
       if (!name) throw new Error("Name required.");
       const yoloCapable = PERMISSION_ASSISTANTS.has(session.assistant) || Boolean(engineEntry(session.assistant)?.capabilities?.yolo);
+      const presetChange = request.body?.permissionPreset !== undefined;
+      if (presetChange && (request.agentSessionId || request.apiTokenId)) throw Object.assign(new Error(GUARDRAIL_REFUSAL), { statusCode: 403 });
+      const permissionPreset = presetChange ? validPreset(request.body.permissionPreset) : validPreset(current.permissionPreset);
+      // Picking a preset without a mode sets the matching mode; null goes back to the project's preset.
+      if (presetChange && permissionPreset && !validPermissionMode(request.body?.permissionMode)) request.body.permissionMode = PRESET_PERMISSION_MODE[permissionPreset];
       const requestedMode = validPermissionMode(request.body?.permissionMode)
         || (request.body?.yolo === undefined
           ? permissionModeOf(current)
@@ -525,6 +539,7 @@ export function sessionRoutes({
         description,
         yolo,
         permissionMode,
+        permissionPreset,
         projectLogo,
         projectId,
         favorite,
@@ -536,7 +551,9 @@ export function sessionRoutes({
         scratch: projectId ? false : Boolean(current.scratch),
       };
       const runningMode = validPermissionMode(current.runningPermissionMode) || (current.runningYolo ? "full" : "supervised");
-      const permissionChanged = PERMISSION_ASSISTANTS.has(session.assistant) && permissionMode !== runningMode;
+      // Guardrails live in the Claude settings written at launch: a new preset needs a restart too.
+      const guardrailsChanged = ["claude", "claude-design"].includes(session.assistant) && permissionPreset !== validPreset(current.permissionPreset);
+      const permissionChanged = PERMISSION_ASSISTANTS.has(session.assistant) && (permissionMode !== runningMode || guardrailsChanged);
       let restarted = false;
       if (permissionChanged) {
         let threadId = session.assistant === "codex" ? current.threadId : current.agentSessionId;

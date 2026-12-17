@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { SECRET_ACCESS_COMMAND } from "../agent-guardrails.js";
 import { createRouter } from "./router.js";
 
 // One vault per project: the interface reads and writes with the token handed out at unlock;
@@ -35,14 +36,14 @@ function transferRoute(work) {
   });
 }
 
-export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingParty = null, ownerAccess }) {
+export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingParty = null, ownerAccess, secretsProtected = () => false }) {
   const router = createRouter();
   const ownedScope = (request) => vaultScope(ownerAccess.requireOwner(request));
   const caller = (request) => {
     const { id, meta } = ownerAccess.agentCaller(request);
     ownerAccess.requireKnownAgent(meta);
     const project = ownerAccess.callerProject(request, meta, NO_PROJECT);
-    return { name: meta.name || id, cwd: meta.cwd, scope: vaultScope(meta.projectId), project: project.name };
+    return { name: meta.name || id, cwd: meta.cwd, scope: vaultScope(meta.projectId), project: project.name, isProtected: secretsProtected(meta) };
   };
 
   router.get(`${VAULT}/status`, vaultRoute((request) => vault.status(ownedScope(request), vaultToken(request))));
@@ -136,6 +137,8 @@ export function vaultRoutes({ vault, transfer = null, passkeys = null, relyingPa
   }));
   router.post("/api/vault/inject", vaultRoute((request) => {
     const agent = caller(request);
+    // Injecting writes the value where the agent can read it: refused while the project protects its secrets.
+    if (agent.isProtected) throw Object.assign(new Error(`This project protects its secrets: ask the owner first with ${SECRET_ACCESS_COMMAND}`), { statusCode: 403 });
     const body = request.body;
     return vault.inject(agent.scope, { entry: body?.entry, name: String(body?.name || ""), envKey: body?.key, file: body?.file || ".env", cwd: agent.cwd, agent: agent.name });
   }));

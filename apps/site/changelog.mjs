@@ -5,6 +5,37 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.315.0", to: "0.315.0", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Guardrails for your agents", items: [
+      "Each project now has agent guardrails. Pick Safe (the agent asks before commands and file changes), Auto (no questions, but blocked actions stay blocked) or Free (nothing blocked, only for agents in a container). An agent can override its project's choice.",
+      "New projects protect secrets: agents cannot read .env files, ~/.ssh, release keys or the vault until you approve their request in the To review queue. Approved access lasts one hour. Your existing projects keep letting agents read them.",
+      "Auto agents can no longer wipe a disk, force-push or stop every agent at once, even when they run without approval prompts.",
+      "Choose what an agent must do before it finishes: run the tests of the files it changed, build when the interface changed, bump the version and changelog, or run your own commands. A Claude agent cannot end its turn while one fails; a Codex agent gets the failure as its next message.",
+      "The second AI review is now required by default for work going to main, and checks the change against the task brief rather than style. The setting shows how much quota it uses.",
+    ] },
+    fr: { title: "Des garde-fous pour vos agents", items: [
+      "Chaque projet a maintenant des garde-fous pour ses agents. Choisissez Prudent (l’agent demande avant les commandes et les changements de fichiers), Auto (aucune question, mais les actions bloquées restent bloquées) ou Libre (rien n’est bloqué, seulement pour des agents dans un conteneur). Un agent peut remplacer le choix de son projet.",
+      "Les nouveaux projets protègent les secrets : les agents ne peuvent pas lire les fichiers .env, ~/.ssh, les clés de publication ni le coffre tant que vous n’avez pas accepté leur demande dans la file À valider. L’accès accordé dure une heure. Vos projets existants laissent toujours les agents les lire.",
+      "Les agents en Auto ne peuvent plus effacer un disque, forcer un push ni arrêter tous les agents d’un coup, même quand ils tournent sans demande d’autorisation.",
+      "Choisissez ce qu’un agent doit faire avant de finir : lancer les tests des fichiers modifiés, construire l’app quand l’interface a changé, monter la version et le changelog, ou lancer vos propres commandes. Un agent Claude ne peut pas finir son tour tant que l’une échoue ; un agent Codex reçoit l’échec comme message suivant.",
+      "La relecture par une seconde IA est maintenant obligatoire par défaut pour ce qui va dans main, et vérifie le changement par rapport au brief de la tâche plutôt que le style. Le réglage indique le quota qu’elle consomme.",
+    ] },
+    es: { title: "Límites para tus agentes", items: [
+      "Cada proyecto tiene ahora límites para sus agentes. Elige Seguro (el agente pregunta antes de comandos y cambios de archivos), Auto (sin preguntas, pero las acciones bloqueadas siguen bloqueadas) o Libre (nada bloqueado, solo para agentes en un contenedor). Un agente puede cambiar la elección de su proyecto.",
+      "Los proyectos nuevos protegen los secretos: los agentes no pueden leer archivos .env, ~/.ssh, claves de publicación ni la bóveda hasta que apruebes su solicitud en la cola Por revisar. El acceso aprobado dura una hora. Tus proyectos existentes siguen dejando que los agentes los lean.",
+      "Los agentes en Auto ya no pueden borrar un disco, forzar un push ni detener todos los agentes a la vez, aunque trabajen sin pedir permiso.",
+      "Elige lo que un agente debe hacer antes de terminar: ejecutar las pruebas de los archivos que cambió, compilar cuando cambió la interfaz, subir la versión y el registro de cambios, o ejecutar tus propios comandos. Un agente Claude no puede terminar su turno mientras uno falle; un agente Codex recibe el fallo como siguiente mensaje.",
+      "La segunda revisión por IA es ahora obligatoria por defecto para lo que va a main, y compara el cambio con el encargo de la tarea en lugar del estilo. El ajuste muestra cuánta cuota usa.",
+    ] },
+    de: { title: "Leitplanken für deine Agenten", items: [
+      "Jedes Projekt hat jetzt Leitplanken für seine Agenten. Wähle Sicher (der Agent fragt vor Befehlen und Dateiänderungen), Auto (keine Fragen, aber blockierte Aktionen bleiben blockiert) oder Frei (nichts blockiert, nur für Agenten in einem Container). Ein Agent kann die Wahl seines Projekts überschreiben.",
+      "Neue Projekte schützen Geheimnisse: Agenten können .env-Dateien, ~/.ssh, Release-Schlüssel und den Tresor erst lesen, wenn du ihre Anfrage in der Prüfliste genehmigst. Genehmigter Zugriff gilt eine Stunde. Deine bestehenden Projekte lassen Agenten sie weiterhin lesen.",
+      "Agenten im Modus Auto können keine Festplatte mehr löschen, keinen Force-Push machen und nicht alle Agenten auf einmal stoppen, auch wenn sie ohne Rückfragen laufen.",
+      "Lege fest, was ein Agent vor dem Abschluss tun muss: die Tests der geänderten Dateien ausführen, bauen, wenn sich die Oberfläche geändert hat, Version und Changelog erhöhen oder eigene Befehle ausführen. Ein Claude-Agent kann seinen Zug nicht beenden, solange einer fehlschlägt; ein Codex-Agent bekommt den Fehler als nächste Nachricht.",
+      "Die zweite KI-Prüfung ist jetzt standardmäßig Pflicht für alles, was nach main geht, und prüft die Änderung am Auftrag der Aufgabe statt am Stil. Die Einstellung zeigt, wie viel Kontingent sie verbraucht.",
+    ] },
+  },
+  {
     from: "0.314.1", to: "0.314.5", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Sleep mode resumes every container", items: [
       "When sleep mode starts a second time during the night, waking up now resumes every Docker container it paused, including those paused the first time.",
