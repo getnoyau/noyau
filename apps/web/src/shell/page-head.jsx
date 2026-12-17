@@ -16,8 +16,9 @@ const setActionsSlot = (node) => {
 const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
 const readSlot = () => actionsSlot;
 
-export function PageHead({ title, description }) {
-  return <PageHeader className="ny-page-head" title={title} description={description} actions={<div className="ny-page-actions" ref={setActionsSlot} />} />;
+// desktopOnly: the page has its own phone heading (Home), so the header shows from 760 px up.
+export function PageHead({ title, description, desktopOnly = false }) {
+  return <PageHeader className={desktopOnly ? "ny-page-head ny-page-head-desktop" : "ny-page-head"} title={title} description={description} actions={<div className="ny-page-actions" ref={setActionsSlot} />} />;
 }
 
 export function PageActions({ children }) {

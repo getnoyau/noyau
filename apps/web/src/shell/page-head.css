@@ -9,10 +9,13 @@
 .ny-page-actions:empty, .ny-page-head > .nyp-actions:has(> .ny-page-actions:empty) { display: none; }
 /* The view's own top padding would double the gap under the header. */
 @media (min-width: 760px) { .content > .ny-page-head + * { padding-top: 0; margin-top: 0; } }
-/* Phone: the view bar carries the title; the header keeps only the page actions, or nothing. */
+/* Phone: the view bar carries the title; the header keeps the description (wrapped, never cut) and the page actions.
+   Pages without a view bar (Home) have their own phone heading, so the header steps aside. */
 @media (max-width: 759px) {
-  .content > .ny-page-head { padding: var(--ny-space-2) var(--ny-space-3) var(--ny-space-3); }
-  .ny-page-head > .nyp-page-title { display: none; }
-  .ny-page-head > .nyp-actions, .ny-page-actions { flex: 1 1 100%; justify-content: flex-start; }
-  .content > .ny-page-head:not(:has(.ny-page-actions > *)) { display: none; }
+  .content > .ny-page-head { flex-direction: column; align-items: stretch; gap: var(--ny-space-3); padding: 0 var(--ny-space-3) var(--ny-space-3); }
+  .ny-page-head .nyp-page-title { flex: none; min-width: 0; }
+  .ny-page-head .nyp-page-title > :is(h1, h2) { display: none; }
+  .ny-page-head .nyp-page-title p { margin: 0; white-space: normal; }
+  .ny-page-head > .nyp-actions, .ny-page-actions { flex: none; justify-content: flex-start; }
+  .content > .ny-page-head.ny-page-head-desktop { display: none; }
 }

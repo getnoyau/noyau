@@ -29,6 +29,11 @@ for (const viewport of VIEWPORTS) {
         const label = `${view} ${viewport.width}px ${theme}`;
         await page.goto(`/?demo=1&theme=${theme}&view=${view}`, { waitUntil: "domcontentloaded" });
         await page.locator(ready).first().waitFor({ state: "visible", timeout: 60_000 });
+        // Lazy images on screen (playbook covers) finish loading before the capture.
+        await page.waitForFunction(() => [...document.querySelectorAll(".content img")].every((img) => {
+          const box = img.getBoundingClientRect();
+          return box.bottom < 0 || box.top > innerHeight || box.width === 0 || (img.complete && img.naturalWidth > 0);
+        }), null, { timeout: 30_000 });
         await waitForAnimations(page);
         expect(await page.locator("h1:visible").count(), `${label}: one visible title`).toBe(1);
         if (!phone) {
@@ -39,6 +44,7 @@ for (const viewport of VIEWPORTS) {
           const box = await head.boundingBox();
           boxes.push({ view, x: Math.round(box.x), y: Math.round(box.y), height: Math.round(box.height) });
         }
+        if (phone && view !== "dashboard") await expect(page.locator(".ny-page-head .nyp-page-title p"), `${label}: description stays on the phone`).toBeVisible();
         await page.screenshot({ path: info.outputPath(`${view}-${theme}.png`) });
         expect(await auditUi(page, { scope: phone ? ".content" : ".content > .ny-page-head" }), `auditUi ${label}`).toEqual([]);
       }
