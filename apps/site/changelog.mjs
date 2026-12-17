@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.312.2", to: "0.312.2", start: "2026-12-17", end: "2026-12-17",
+    en: { title: "Demo server for app review", items: [
+      "Store reviewers can try the phone app on a demo Noyau server: they scan its QR code, sign in with a demo account and find sample projects, agents, tasks and notes.",
+    ] },
+    fr: { title: "Serveur de démo pour la relecture des stores", items: [
+      "Les relecteurs des stores peuvent essayer l’app téléphone sur un serveur Noyau de démo : ils scannent son QR code, se connectent avec un compte de démo et trouvent des projets, agents, tâches et notes d’exemple.",
+    ] },
+    es: { title: "Servidor de demostración para la revisión de las tiendas", items: [
+      "Los revisores de las tiendas pueden probar la app del móvil en un servidor Noyau de demostración: escanean su código QR, inician sesión con una cuenta de demostración y encuentran proyectos, agentes, tareas y notas de ejemplo.",
+    ] },
+    de: { title: "Demo-Server für die Store-Prüfung", items: [
+      "Store-Prüfer können die Handy-App auf einem Noyau-Demo-Server ausprobieren: Sie scannen seinen QR-Code, melden sich mit einem Demo-Konto an und finden Beispielprojekte, Agenten, Aufgaben und Notizen.",
+    ] },
+  },
+  {
     from: "0.312.0", to: "0.312.1", start: "2026-12-17", end: "2026-12-17",
     en: { title: "Ten animated scenes on the homepage", items: [
       "The getnoyau.com homepage now shows Noyau in ten animated scenes instead of five: your terminals merging into one screen, tasks, workflows, night plans, quotas, handoffs between agents, notes synced with Obsidian, plugins, team accounts and the phone.",
