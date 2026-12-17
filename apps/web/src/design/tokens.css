@@ -70,6 +70,13 @@
   --ny-topbar-height: 52px;
   --ny-row-height: 32px;
   --ny-touch-target: 44px;
+
+  /* Control heights: every button, field, select and segment uses one of these (docs/ui-norms.md) */
+  --ny-control-sm: 28px;
+  --ny-control-md: 32px;
+  --ny-control-lg: 40px;
+  /* Finger-sized minimum under 760 px or with a coarse pointer */
+  --ny-control-touch: 40px;
   --ny-safe-top: var(--safe-top, env(safe-area-inset-top, 0px));
   --ny-safe-bottom: env(safe-area-inset-bottom, 0px);
   --ny-safe-left: env(safe-area-inset-left, 0px);

@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.315.2", to: "0.315.2", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "One set of buttons and fields", items: [
+      "Noyau now has one shared set of buttons, fields, switches, tabs, chips, cards and banners with fixed heights for each density, so screens moved onto it line up the same way on a computer and a phone.",
+    ] },
+    fr: { title: "Un seul jeu de boutons et de champs", items: [
+      "Noyau a maintenant un jeu commun de boutons, champs, interrupteurs, onglets, pastilles, cartes et bandeaux, avec des hauteurs fixes pour chaque densité : les écrans qui l’adoptent s’alignent de la même façon sur ordinateur et sur téléphone.",
+    ] },
+    es: { title: "Un solo juego de botones y campos", items: [
+      "Noyau tiene ahora un juego común de botones, campos, interruptores, pestañas, etiquetas, tarjetas y avisos con alturas fijas para cada densidad, así que las pantallas que lo usan se alinean igual en el ordenador y en el teléfono.",
+    ] },
+    de: { title: "Ein einheitlicher Satz Schaltflächen und Felder", items: [
+      "Noyau hat jetzt einen gemeinsamen Satz Schaltflächen, Felder, Schalter, Tabs, Chips, Karten und Hinweise mit festen Höhen für jede Dichte, sodass Bildschirme, die ihn nutzen, auf dem Computer und dem Telefon gleich ausgerichtet sind.",
+    ] },
+  },
+  {
     from: "0.315.0", to: "0.315.1", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Guardrails for your agents", items: [
       "Each project now has agent guardrails. Pick Safe (the agent asks before commands and file changes), Auto (no questions, but blocked actions stay blocked) or Free (nothing blocked, only for agents in a container). An agent can override its project's choice.",
