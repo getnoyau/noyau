@@ -10,6 +10,7 @@ import { usePersona } from "./use-persona.js";
 import { useBackLayer } from "./mobile/use-back-layer.js";
 import { ACTIVE_PART, EngineSelect, LIVE, PLAN_STATE, ProgressRing, StatePill, doneCount, engineName, planStatusLine } from "./plans-common.jsx";
 import { PlanLive } from "./plans-flow.jsx";
+import { QuotaForecast } from "./quota-forecast.jsx";
 
 export { planStatusLine };
 
@@ -152,6 +153,7 @@ function PlanEditor({ plan, engines, api, onChanged, onRemoved }) {
     <ScheduleFields schedule={draft.schedule} onChange={(schedule) => setDraft((value) => ({ ...value, schedule }))} />
     {error && <p className="nyt-error" role="alert">{error}</p>}
     {missing && <p className="nyt-warn">{tr("plans.pickEngineEach")}</p>}
+    {draft.parts.length > 1 && <QuotaForecast api={api} agents={draft.parts.length} />}
     <div className="nyt-actions npl-launch">
       <button type="button" className="nyt-danger" disabled={busy} onClick={discard}>{tr("plans.discard")}</button>
       <button type="button" className="nyt-ghost" disabled={busy} onClick={save}>{tr("plans.saveDraft")}</button>

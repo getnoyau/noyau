@@ -98,6 +98,9 @@ export const AGENT_ROUTES = [
   rule("PATCH DELETE", `/api/projects/${ID}/tracking/${ID}/items/${ID}`),
   rule("DELETE", `/api/projects/${ID}/tracking/${ID}/reports/${ID}`),
   rule("GET", `/api/projects/${ID}/tracking/${ID}/files/${ID}`),
+  // Mission progress and spec submission; approving a spec stays the founder's.
+  rule("PUT", `/api/projects/${ID}/tracking/${ID}/(?:features|spec)`),
+  rule("DELETE", `/api/projects/${ID}/tracking/${ID}/features/${ID}`),
 ];
 
 export function agentRouteAllowed(method, pathname) {

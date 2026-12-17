@@ -3,6 +3,8 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { writeJsonAtomic } from "./json-file.js";
+import { normalizeFeatures, progressCounts, removeFeature, upsertFeature } from "./mission-progress.js";
+import { acceptanceCriteria, normalizeSpec, transitionSpec } from "./spec-state.js";
 
 // Tracking pages kept by the agents: one JSON per board in <dir>/<project>/<board>.json,
 // local reports alongside in <board>.files/ (read-only on the interface side).
@@ -82,13 +84,16 @@ function normalizeBoard(value, slug) {
     kpis: cleanKpis(board.kpis),
     items: (Array.isArray(board.items) ? board.items : []).filter((item) => item?.id && item?.title && COLUMNS.includes(item.column)).slice(0, MAX_ITEMS),
     reports: (Array.isArray(board.reports) ? board.reports : []).filter((report) => report?.id && report?.title && (report.url || report.file)).slice(0, MAX_REPORTS),
+    features: normalizeFeatures(board.features),
+    spec: normalizeSpec(board.spec),
   };
 }
 
 function boardSummary(board) {
   const counts = Object.fromEntries(COLUMNS.map((column) => [column, 0]));
   for (const item of board.items) counts[item.column] += 1;
-  return { id: board.id, title: board.title, objective: board.objective, agentId: board.agentId, agentName: board.agentName, updatedAt: board.updatedAt, counts, reports: board.reports.length, kpis: board.kpis.slice(0, 4) };
+  const progress = progressCounts(board.features);
+  return { id: board.id, title: board.title, objective: board.objective, agentId: board.agentId, agentName: board.agentName, updatedAt: board.updatedAt, counts, reports: board.reports.length, kpis: board.kpis.slice(0, 4), progress: progress.total ? progress : null, spec: board.spec ? { status: board.spec.status, version: board.spec.version } : null };
 }
 
 export class TrackingService {
@@ -161,14 +166,15 @@ export class TrackingService {
     boards.sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
     const waiting = boards.flatMap((board) => board.items.filter((item) => item.column === "waiting").map((item) => ({ ...item, boardId: board.id, boardTitle: board.title, agentId: board.agentId, agentName: board.agentName })));
     waiting.sort((a, b) => Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0));
-    return { boards: boards.map(boardSummary), waiting };
+    const specs = boards.filter((board) => board.spec?.status === "pending").map((board) => ({ boardId: board.id, boardTitle: board.title, agentId: board.agentId, agentName: board.agentName, version: board.spec.version, submittedAt: board.spec.submittedAt }));
+    return { boards: boards.map(boardSummary), waiting, specs };
   }
 
   // Boards and decisions waiting, per project, kept in memory until a board changes: the project list ships them with each card.
   async counts(projectId) {
     if (this.countCache.has(projectId)) return this.countCache.get(projectId);
-    const { boards, waiting } = await this.list(projectId);
-    const counts = { boards: boards.length, waiting: waiting.length };
+    const { boards, waiting, specs } = await this.list(projectId);
+    const counts = { boards: boards.length, waiting: waiting.length + specs.length };
     this.countCache.set(projectId, counts);
     return counts;
   }
@@ -248,6 +254,64 @@ export class TrackingService {
       item.column = decision === "go" ? "inProgress" : "done";
       item.updatedAt = item.decision.at;
       return { item, board: { id: board.id, title: board.title, agentId: board.agentId, agentName: board.agentName } };
+    });
+  }
+
+  async setFeature(projectId, slug, ref, value = {}) {
+    return this.#mutate(projectId, slug, (board) => {
+      const { features, feature, created } = upsertFeature(board.features, ref, value);
+      board.features = features;
+      return { feature, created, progress: progressCounts(features) };
+    });
+  }
+
+  async removeFeature(projectId, slug, ref) {
+    return this.#mutate(projectId, slug, (board) => {
+      const { features, feature } = removeFeature(board.features, ref);
+      board.features = features;
+      return feature;
+    });
+  }
+
+  // Missions an agent owns in a project, by its stable id or any of its session ids.
+  async progressOf(projectId, agentIds) {
+    const ids = new Set((agentIds || []).filter(Boolean));
+    if (!ids.size || !PROJECT_ID.test(String(projectId || ""))) return [];
+    const names = await fs.readdir(this.#projectDir(projectId)).catch(() => []);
+    const boards = [];
+    for (const name of names.filter((entry) => entry.endsWith(".json"))) {
+      const slug = name.slice(0, -5);
+      if (!SLUG.test(slug)) continue;
+      const board = await this.#read(projectId, slug).catch(() => null);
+      if (board && ids.has(board.agentId) && (board.features.length || board.spec)) boards.push(board);
+    }
+    return boards.sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
+  }
+
+  async submitSpec(projectId, slug, { text: specText, agentId, agentName, by } = {}) {
+    return this.#mutate(projectId, slug, (board) => {
+      if (!board.agentId && agentId) { board.agentId = text(agentId, 80); board.agentName = text(agentName, 80) || null; }
+      board.spec = transitionSpec(board.spec, "submit", { text: specText, by: by || agentName });
+      return board.spec;
+    }, { create: true });
+  }
+
+  // Approve (with the founder's edits, if any) seeds the feature list from the acceptance criteria when it is empty.
+  async decideSpec(projectId, slug, { decision, text: edited, note, by } = {}) {
+    if (!["approve", "reject"].includes(decision)) throw new Error("Expected decision: approve or reject.");
+    return this.#mutate(projectId, slug, (board) => {
+      board.spec = transitionSpec(board.spec, decision, { text: edited, note, by });
+      if (decision === "approve" && !board.features.length) {
+        for (const criterion of acceptanceCriteria(board.spec.text)) board.features = upsertFeature(board.features, criterion, { title: criterion }).features;
+      }
+      return { spec: board.spec, board: { id: board.id, title: board.title, agentId: board.agentId, agentName: board.agentName } };
+    });
+  }
+
+  async markSpecStarted(projectId, slug, { sessionId } = {}) {
+    return this.#mutate(projectId, slug, (board) => {
+      board.spec = transitionSpec(board.spec, "start", { sessionId });
+      return board.spec;
     });
   }
 

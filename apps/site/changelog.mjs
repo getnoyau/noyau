@@ -5,6 +5,29 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.314.0", to: "0.314.0", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Specs to approve, missions with proof", items: [
+      "Before a large piece of work, an agent can write a spec (goal, scope, acceptance criteria) and send it to you in Planning. You approve it, edit it first or reject it with a note; once approved, the agent starts again in a fresh session that builds exactly that spec.",
+      "Each mission now lists its features, their state and the proof that they work: a test, a commit or a capture. A feature only counts as done with a proof, and an agent that resumes after a quota switch or a long conversation sees the list again.",
+      "Before launching a playbook, a plan with several parts or a workflow, Noyau shows a plain estimate of the weekly quota the agents are likely to use, based on what your agents used last week.",
+    ] },
+    fr: { title: "Des specs à valider, des missions avec preuves", items: [
+      "Avant un gros chantier, un agent peut rédiger une spec (objectif, périmètre, critères d’acceptation) et vous l’envoyer dans Planification. Vous l’approuvez, la modifiez d’abord ou la refusez avec une note ; une fois approuvée, l’agent repart dans une session neuve qui construit exactement cette spec.",
+      "Chaque mission liste désormais ses fonctionnalités, leur état et la preuve qu’elles marchent : un test, un commit ou une capture. Une fonctionnalité ne compte comme faite qu’avec une preuve, et un agent qui reprend après un changement de quota ou une longue conversation retrouve la liste.",
+      "Avant de lancer un playbook, un plan en plusieurs parties ou un workflow, Noyau affiche une estimation simple du quota hebdomadaire que les agents risquent d’utiliser, d’après ce que vos agents ont consommé la semaine dernière.",
+    ] },
+    es: { title: "Especificaciones para aprobar, misiones con pruebas", items: [
+      "Antes de un trabajo grande, un agente puede redactar una especificación (objetivo, alcance, criterios de aceptación) y enviártela en Planificación. La apruebas, la editas antes o la rechazas con una nota; una vez aprobada, el agente vuelve a empezar en una sesión nueva que construye exactamente esa especificación.",
+      "Cada misión muestra ahora sus funciones, su estado y la prueba de que funcionan: una prueba, un commit o una captura. Una función solo cuenta como hecha con una prueba, y un agente que retoma tras un cambio de cuota o una conversación larga vuelve a ver la lista.",
+      "Antes de lanzar un playbook, un plan de varias partes o un workflow, Noyau muestra una estimación sencilla de la cuota semanal que probablemente usarán los agentes, según lo que tus agentes usaron la semana pasada.",
+    ] },
+    de: { title: "Spezifikationen zur Freigabe, Missionen mit Nachweis", items: [
+      "Vor einer großen Arbeit kann ein Agent eine Spezifikation (Ziel, Umfang, Abnahmekriterien) schreiben und dir in der Planung vorlegen. Du gibst sie frei, bearbeitest sie vorher oder lehnst sie mit einer Notiz ab; nach der Freigabe startet der Agent in einer neuen Sitzung, die genau diese Spezifikation umsetzt.",
+      "Jede Mission listet jetzt ihre Funktionen, ihren Stand und den Nachweis, dass sie funktionieren: einen Test, einen Commit oder eine Aufnahme. Eine Funktion gilt nur mit Nachweis als erledigt, und ein Agent, der nach einem Kontingentwechsel oder einer langen Unterhaltung weitermacht, sieht die Liste wieder.",
+      "Vor dem Start eines Playbooks, eines Plans mit mehreren Teilen oder eines Workflows zeigt Noyau eine einfache Schätzung des Wochenkontingents, das die Agenten voraussichtlich verbrauchen, anhand dessen, was deine Agenten letzte Woche genutzt haben.",
+    ] },
+  },
+  {
     from: "0.313.2", to: "0.313.3", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Quieter agent tools", items: [
       "Noyau's command-line tools for agents no longer print a security warning on every call, and --json gives a compact one-line answer that costs agents fewer tokens.",

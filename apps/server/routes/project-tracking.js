@@ -2,11 +2,12 @@
 import path from "node:path";
 import { createRouter } from "./router.js";
 import { sendConfined } from "../safe-file.js";
+import { specPrompt } from "../spec-state.js";
 
 // Days shown by the project planning.
 const PLANNING_DAYS = 3;
 
-export function projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, trackingService }) {
+export function projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, startFromSpec = null, trackingService }) {
   const router = createRouter();
   router.get("/api/projects/:id/chat", async (request, response, next) => {
     try {
@@ -139,6 +140,58 @@ export function projectTrackingRoutes({ agentCommunication, autonomousAgents, mo
         notified = held || await agentCommunication.send(board.agentId, { message, callerName, profileId: request.profile.id }).then(() => true, () => false);
       }
       response.json({ item, notified });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Mission progress: one feature at a time, addressed in the body (titles may hold slashes).
+  router.put("/api/projects/:id/tracking/:board/features", async (request, response, next) => {
+    try {
+      const { feature, title, status, test, commit, capture, note } = request.body || {};
+      response.json(await trackingService.setFeature(trackingProject(request), request.params.board, feature ?? title, { title, status, test, commit, capture, note }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.delete("/api/projects/:id/tracking/:board/features/:feature", async (request, response, next) => {
+    try {
+      response.json(await trackingService.removeFeature(trackingProject(request), request.params.board, request.params.feature));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.put("/api/projects/:id/tracking/:board/spec", async (request, response, next) => {
+    try {
+      const { text, agentId, agentName } = request.body || {};
+      response.json(await trackingService.submitSpec(trackingProject(request), request.params.board, { text, agentId, agentName }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Approve starts the owning agent afresh from the approved text; reject sends it the founder's note.
+  router.post("/api/projects/:id/tracking/:board/spec/decision", async (request, response, next) => {
+    try {
+      const projectId = trackingProject(request);
+      const decision = String(request.body?.decision || "");
+      const note = String(request.body?.note || "");
+      const { spec, board } = await trackingService.decideSpec(projectId, request.params.board, { decision, text: request.body?.text, note, by: request.profile.name });
+      const target = board.agentId ? await agentCommunication.resolve(board.agentId, { profileId: request.profile.id }).catch(() => null) : null;
+      const reachable = Boolean(target && sessionWritable(request.profile.id, target.sessionId));
+      let started = false;
+      let notified = false;
+      if (decision === "approve" && reachable && startFromSpec) {
+        await startFromSpec(target.sessionId, specPrompt({ spec, board, boardCommand: path.join(root, "scripts/noyau-board.mjs") }));
+        await trackingService.markSpecStarted(projectId, board.id, { sessionId: target.sessionId });
+        started = true;
+      } else if (decision === "reject" && reachable) {
+        const message = [`The founder rejected the spec of your "${board.title}" board (version ${spec.version}).`, note.trim() ? `Note: ${note.trim()}` : null, "Do not build it. Rewrite SPEC.md and submit it again if the work is still needed."].filter(Boolean).join("\n");
+        notified = await agentCommunication.send(board.agentId, { message, callerName: `Tracking · ${request.profile.name || "founder"}`, profileId: request.profile.id }).then(() => true, () => false);
+      }
+      response.json({ spec: started ? (await trackingService.get(projectId, board.id)).spec : spec, started, notified });
     } catch (error) {
       next(error);
     }

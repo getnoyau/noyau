@@ -46,6 +46,23 @@ test("only an agent allowed on the real screen is told about noyau-screen", asyn
   assert.match(await told((sessionId) => sessionId === id), /noyau-screen\.mjs.*Never type a password/s);
 });
 
+test("the agent's mission progress is in its injected context and in memory read", async (t) => {
+  const { store, options } = await fixture(t);
+  const asked = [];
+  const missionProgress = async (projectId, agentIds) => { asked.push({ projectId, agentIds }); return "### CSV (board csv) · 1/2 done\n- [done] Export (#abc123) · commit abc1234"; };
+  const memory = new AgentMemoryService({ ...options, missionProgress });
+  const { instructions } = await memory.prepare(id, store.get(id));
+  assert.match(instructions, /<noyau_memory_data>[\s\S]*## Mission progress \(features and proofs\)\n### CSV \(board csv\) · 1\/2 done[\s\S]*<\/noyau_memory_data>/);
+  assert.match(instructions, /noyau-board\.mjs" spec <board> submit/);
+  assert.deepEqual(asked[0], { projectId: "project-one", agentIds: [id, id] });
+  const tmux = { list: async () => [{ ...store.get(id), id, managed: true }] };
+  const read = await new AgentCommunicationService({ store, tmux, memory }).readMemory(alias, { profileId: "owner" });
+  assert.match(read.text, /## Mission progress[\s\S]*\[done\] Export/);
+  // A failing lookup never blocks the agent's start.
+  const broken = new AgentMemoryService({ ...options, missionProgress: async () => { throw new Error("disk"); } });
+  assert.doesNotMatch((await broken.prepare(id, store.get(id))).instructions, /## Mission progress/);
+});
+
 test("memory is isolated by agent, project, workspace and owner profile", async (t) => {
   const { memory, store, metadata } = await fixture(t);
   await memory.writeNotes(id, { text: "private state" });

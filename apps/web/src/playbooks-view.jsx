@@ -17,6 +17,7 @@ import { ProjectMenu } from "./playbook-project-menu.jsx";
 import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
 import "./vault.css";
 import "./playbooks.css";
+import { QuotaForecast } from "./quota-forecast.jsx";
 
 const COVERS = import.meta.glob("../../../playbooks/covers/*.{webp,png,jpg}", { eager: true, query: "?url", import: "default" });
 const pick = (text) => (typeof text === "string" ? text : text?.[LANGUAGE] || text?.en || text?.fr || "");
@@ -688,6 +689,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
         <button type="button" className="ghost" onClick={() => setRemoving(true)}><AppIcon name="trash" size={14} />{tr("common.remove")}</button>
       </div>
     </header>
+    {view.status === "active" && !view.launchedAt && list(view.playbook.agents).length > 0 && <QuotaForecast api={api} agents={list(view.playbook.agents).length} />}
     {error && <p className="pb-error" role="alert">{error}</p>}
     {notice && <p className={`pb-result pb-run-notice ${notice.tone}`} role="status" data-testid="playbook-run-notice"><span>{notice.text}</span><button type="button" className="ghost" aria-label={tr("common.close")} onClick={() => setNotice(null)}><AppIcon name="close" size={14} /></button></p>}
     <RunQuestions view={view} onAnswer={onAnswer} onUndo={onUndoAnswer} busy={busy} />

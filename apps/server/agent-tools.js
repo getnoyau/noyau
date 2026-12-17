@@ -702,7 +702,8 @@ export class AgentCommunicationService {
     const metadata = this.store.get(agent.sessionId);
     await this.memory.prepare(agent.sessionId, metadata);
     const state = await this.memory.read(agent.sessionId, metadata);
-    return { ...state, text: this.memory.render(state) };
+    const progress = await this.memory.progress?.(agent.sessionId, metadata).catch(() => "") || "";
+    return { ...state, text: `${this.memory.render(state)}${progress ? `\n${progress}` : ""}` };
   }
 
   async writeMemory(query, options, { profileId = null } = {}) {

@@ -5,6 +5,7 @@ import { tr, LOCALE, trCount } from "./i18n.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauPrompt, noyauAlert } from "./dialog-host.jsx";
 import { Modal } from "./ui/modal.jsx";
+import { Markdown } from "./lazy-markdown.jsx";
 
 const COLUMNS = [
   { id: "waiting", label: tr("projects.decide") },
@@ -13,6 +14,8 @@ const COLUMNS = [
   { id: "done", label: tr("common.doneTaskState") },
 ];
 const REFRESH_MS = 60_000;
+const FEATURE_STATUS = { planned: tr("tracking.statusPlanned"), inProgress: tr("tracking.statusInProgress"), done: tr("tracking.statusDone"), blocked: tr("tracking.statusBlocked") };
+const SPEC_STATUS = { pending: tr("tracking.specPending"), approved: tr("tracking.specApproved"), rejected: tr("tracking.specRejected"), started: tr("tracking.specStarted") };
 
 function ago(value) {
   if (!value) return tr("projects.never");
@@ -85,6 +88,100 @@ function ItemCard({ item, projectId, boardId, api, onChanged }) {
   );
 }
 
+function ProofChips({ proof = {} }) {
+  const chips = [];
+  if (proof.test) chips.push(<span key="test" className="tracking-proof" title={proof.test}><em>{tr("tracking.proofTest")}</em><code>{proof.test}</code></span>);
+  if (proof.commit) chips.push(<span key="commit" className="tracking-proof" title={proof.commit}><em>{tr("tracking.proofCommit")}</em><code>{proof.commit.slice(0, 8)}</code></span>);
+  if (proof.capture) {
+    const link = /^https:\/\//.test(proof.capture);
+    chips.push(<span key="capture" className="tracking-proof" title={proof.capture}><em>{tr("tracking.proofCapture")}</em>{link ? <a href={proof.capture} target="_blank" rel="noreferrer">{tr("projects.open")}</a> : <code>{proof.capture}</code>}</span>);
+  }
+  return chips.length ? <span className="tracking-proofs">{chips}</span> : <span className="tracking-proofs empty">{tr("tracking.noProof")}</span>;
+}
+
+// Mission features with their proof: what the agent has built and how it showed it works.
+function MissionProgress({ features }) {
+  const done = features.filter((feature) => feature.status === "done").length;
+  return (
+    <section className="tracking-progress" data-testid="tracking-progress">
+      <h4>{tr("tracking.progress")}<b>{tr("tracking.progressDone", done, features.length)}</b></h4>
+      <div className="tracking-progress-bar" role="progressbar" aria-label={tr("tracking.progress")} aria-valuemin={0} aria-valuemax={features.length} aria-valuenow={done}><i style={{ width: `${Math.round((done / features.length) * 100)}%` }} /></div>
+      <ul>
+        {features.map((feature) => (
+          <li key={feature.id} className={`tracking-feature ${feature.status}`}>
+            <span className="tracking-feature-status">{FEATURE_STATUS[feature.status]}</span>
+            <span className="tracking-feature-main"><strong>{feature.title}</strong>{feature.note && <small>{feature.note}</small>}</span>
+            <ProofChips proof={feature.proof} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// Spec mode: the founder approves (as is or after editing) or rejects the agent's SPEC.md.
+function SpecPanel({ spec, base, api, agentName, onChanged }) {
+  const [mode, setMode] = useState("");
+  const [draft, setDraft] = useState(spec.text);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  useEffect(() => { if (!mode) setDraft(spec.text); }, [spec.text, mode]);
+  async function decide(decision) {
+    setBusy(decision);
+    setError("");
+    try {
+      const body = decision === "approve" ? { decision, ...(mode === "edit" ? { text: draft } : {}) } : { decision, note };
+      const result = await api(`${base}/spec/decision`, { method: "POST", body: JSON.stringify(body) });
+      setMode("");
+      setNote("");
+      setNotice(decision === "reject" ? tr("tracking.specRejectedNotice") : result.started ? tr("tracking.specStartedNotice", agentName || tr("tracking.theAgent")) : tr("tracking.specApprovedNotice"));
+      onChanged?.();
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusy("");
+    }
+  }
+  const pending = spec.status === "pending";
+  return (
+    <section className={`tracking-spec ${spec.status}`} data-testid="tracking-spec">
+      <header>
+        <h4>{tr("tracking.spec")}<b>{tr("tracking.specVersion", spec.version)}</b></h4>
+        <span className={`tracking-spec-state ${spec.status}`}>{SPEC_STATUS[spec.status]}</span>
+      </header>
+      {mode === "edit"
+        ? <textarea className="tracking-spec-editor" aria-label={tr("tracking.specText")} value={draft} onChange={(event) => setDraft(event.target.value)} rows={14} />
+        : <div className="tracking-spec-text"><Markdown skipHtml>{spec.text}</Markdown></div>}
+      {!pending && spec.note && <p className="tracking-note">{tr("projects.note")}{" "}{spec.note}</p>}
+      {pending && mode === "reject" && (
+        <label className="tracking-spec-reason">
+          <span>{tr("tracking.rejectNote")}</span>
+          <textarea value={note} onChange={(event) => setNote(event.target.value)} rows={3} />
+        </label>
+      )}
+      {error && <p className="tracking-spec-error" role="alert">{error}</p>}
+      {notice && <p className="tracking-spec-notice" role="status">{notice}</p>}
+      {pending && (
+        <footer>
+          {!mode && <p>{tr("tracking.approveHint", agentName || tr("tracking.theAgent"))}</p>}
+          <span className="tracking-spec-actions">
+            {!mode && <>
+              <button type="button" className="ghost" disabled={Boolean(busy)} onClick={() => setMode("reject")}>{tr("tracking.reject")}</button>
+              <button type="button" className="ghost" disabled={Boolean(busy)} onClick={() => setMode("edit")}>{tr("common.edit")}</button>
+              <button type="button" className="primary" disabled={Boolean(busy)} onClick={() => decide("approve")}>{busy === "approve" ? "…" : tr("common.approve")}</button>
+            </>}
+            {mode && <button type="button" className="ghost" disabled={Boolean(busy)} onClick={() => { setMode(""); setError(""); }}>{tr("common.cancel")}</button>}
+            {mode === "edit" && <button type="button" className="primary" disabled={Boolean(busy) || !draft.trim()} onClick={() => decide("approve")}>{busy ? "…" : tr("tracking.saveApprove")}</button>}
+            {mode === "reject" && <button type="button" className="ghost danger" disabled={Boolean(busy)} onClick={() => decide("reject")}>{busy ? "…" : tr("tracking.confirmReject")}</button>}
+          </span>
+        </footer>
+      )}
+    </section>
+  );
+}
+
 function ReportViewer({ report, src, onClose }) {
   const kind = reportKind(report);
   return (
@@ -121,11 +218,13 @@ function BoardModal({ projectId, boardId, api, onClose, onOpenAgent, onChanged }
       {error && <p className="tracking-empty">{error}</p>}
       {!board && !error && <NoyauLoading size={36} label={tr("common.loading")}/>}
       {board?.objective && <p className="tracking-objective">{board.objective}</p>}
+      {board?.spec && <SpecPanel spec={board.spec} base={base} api={api} agentName={board.agentName} onChanged={changed} />}
       {board?.kpis?.length > 0 && (
         <div className="tracking-kpis">
           {board.kpis.map((kpi) => <div key={kpi.label} title={kpi.note || undefined}><small>{kpi.label}</small><strong>{kpi.value}</strong>{kpi.note && <em>{kpi.note}</em>}</div>)}
         </div>
       )}
+      {board?.features?.length > 0 && <MissionProgress features={board.features} />}
       {board && (
         <>
           <nav className="tracking-tabs" aria-label={tr("projects.columns")}>
@@ -190,20 +289,31 @@ export default function ProjectTracking({ project, api, onOpenAgent, storageKey,
   }, [load]);
   const boards = data?.boards || [];
   const waiting = data?.waiting || [];
+  const specs = data?.specs || [];
+  const decisions = waiting.length + specs.length;
   if (!boards.length && !publications && !error) return data ? <div className="pw-section-empty"><strong>{tr("projects.noTrackingBoard")}</strong><p>{tr("projects.whenGiveMissionAutonomousAgent")}</p></div> : null;
   const parts = [boards.length ? `${boards.length} tableau${boards.length > 1 ? "x" : ""}` : null, publications ? "publications" : null].filter(Boolean).join(" · ");
   return (
     <details className="project-modules project-tracking" open={open} onToggle={toggle}>
       <summary>
         <span>{tr("projects.planning")}</span>
-        <small>{waiting.length > 0 && <em className="tracking-pending">{trCount(waiting.length, "projects.decisionMake", "projects.decisionsMake")}</em>}{parts}</small>
+        <small>{decisions > 0 && <em className="tracking-pending">{trCount(decisions, "projects.decisionMake", "projects.decisionsMake")}</em>}{parts}</small>
         <b>›</b>
       </summary>
       <div className="tracking-body">
         {error && <p className="tracking-empty">{error}</p>}
-        {waiting.length > 0 && (
+        {decisions > 0 && (
           <section className="tracking-waiting">
-            <h4>{tr("projects.pendingDecisions")}<b>{waiting.length}</b></h4>
+            <h4>{tr("projects.pendingDecisions")}<b>{decisions}</b></h4>
+            {specs.map((spec) => (
+              <article key={`spec-${spec.boardId}`} className="tracking-waiting-item" data-testid="tracking-spec-waiting">
+                <div>
+                  <button type="button" className="tracking-waiting-board" onClick={() => setOpenBoard(spec.boardId)}>{spec.boardTitle}{spec.agentName ? ` · ${spec.agentName}` : ""}</button>
+                  <strong>{tr("tracking.specToReview", spec.version)}</strong>
+                </div>
+                <span className="tracking-decide"><button type="button" className="go" onClick={() => setOpenBoard(spec.boardId)}>{tr("tracking.review")}</button></span>
+              </article>
+            ))}
             {waiting.map((item) => (
               <article key={`${item.boardId}-${item.id}`} className="tracking-waiting-item">
                 <div>
@@ -221,7 +331,7 @@ export default function ProjectTracking({ project, api, onOpenAgent, storageKey,
           {publications}
           {boards.map((board) => (
             <button type="button" key={board.id} className="tracking-board" onClick={() => setOpenBoard(board.id)}>
-              <span className="tracking-board-title"><strong>{board.title}</strong><small>{board.agentName ? `${board.agentName} · ` : ""}{ago(board.updatedAt)}</small></span>
+              <span className="tracking-board-title"><strong>{board.title}</strong><small>{board.agentName ? `${board.agentName} · ` : ""}{ago(board.updatedAt)}{board.progress ? ` · ${tr("tracking.progressDone", board.progress.done, board.progress.total)}` : ""}{board.spec ? ` · ${tr("tracking.spec")}: ${SPEC_STATUS[board.spec.status] || ""}` : ""}</small></span>
               <span className="tracking-counts">
                 {COLUMNS.map((column) => <i key={column.id} className={`${column.id} ${board.counts[column.id] ? "" : "zero"}`} title={column.label}>{board.counts[column.id]}</i>)}
               </span>

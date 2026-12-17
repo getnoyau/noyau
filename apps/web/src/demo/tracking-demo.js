@@ -65,6 +65,14 @@ function demoBoards(at, sessions) {
       item("fonts", "done", "Polices hébergées localement", { updatedAt: iso(2_000) }),
       item("queries", "done", "Requêtes SQL du résumé regroupées", { updatedAt: iso(3_100), detail: "Neuf requêtes remplacées par une seule vue matérialisée." }),
     ],
+    // Mission progress: each feature with the proof the agent attached (test, commit, capture).
+    features: [
+      { id: "f-split", title: "Découpage du code par page", status: "done", proof: { test: "e2e/dashboard-load.spec.mjs", commit: "4f9c2a1e7b" } },
+      { id: "f-fonts", title: "Polices hébergées localement", status: "done", proof: { commit: "b81d03c9aa", capture: "lighthouse-fonts.png" } },
+      { id: "f-queries", title: "Requêtes SQL du résumé regroupées", status: "done", proof: { test: "test/summary-view.test.js" } },
+      { id: "f-cache", title: "Cache des indicateurs côté serveur", status: "inProgress", proof: {} },
+      { id: "f-images", title: "Images des avatars en WebP", status: "planned", proof: {} },
+    ].map((feature) => ({ ...feature, note: "", createdAt: iso(5_000), updatedAt: iso(300) })),
     reports: [{ id: "lighthouse", title: "Mesures de chargement avant et après", date: iso(300), rows: [["Affichage médian", "2,9 s → 1,4 s"], ["Requêtes", "41 → 23"], ["JavaScript", "664 Ko → 412 Ko"]] }],
   };
   return [launch, perf].map((board) => localized({
@@ -82,14 +90,15 @@ export function createTrackingDemo({ now = () => Date.now(), sessions = () => []
     return boards;
   };
   const summary = (board) => ({ id: board.id, title: board.title, agentId: board.agentId, agentName: board.agentName, updatedAt: board.updatedAt,
-    counts: Object.fromEntries(COLUMNS.map((column) => [column, board.items.filter((entry) => entry.column === column).length])) });
+    counts: Object.fromEntries(COLUMNS.map((column) => [column, board.items.filter((entry) => entry.column === column).length])),
+    progress: board.features?.length ? { done: board.features.filter((feature) => feature.status === "done").length, total: board.features.length } : null });
   return function route(method, url, parsed) {
     const { pathname } = new URL(url, "http://demo.local");
     const match = pathname.match(/^\/api\/projects\/([^/]+)\/tracking(?:\/([^/]+)(?:\/items\/([^/]+)\/decision)?)?$/);
     if (!match || decodeURIComponent(match[1]) !== PROJECT) return undefined;
     const [, , boardId, itemId] = match.map((part) => part && decodeURIComponent(part));
     if (method === "GET" && !boardId) {
-      return { boards: all().map(summary), waiting: all().flatMap((board) => board.items.filter((entry) => entry.column === "waiting").map((entry) => ({ ...entry, boardId: board.id, boardTitle: board.title, agentName: board.agentName }))) };
+      return { boards: all().map(summary), specs: [], waiting: all().flatMap((board) => board.items.filter((entry) => entry.column === "waiting").map((entry) => ({ ...entry, boardId: board.id, boardTitle: board.title, agentName: board.agentName }))) };
     }
     const board = all().find((entry) => entry.id === boardId);
     if (!board) return undefined;

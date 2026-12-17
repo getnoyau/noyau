@@ -80,6 +80,7 @@ import { AgentArchiveService } from "./agent-archive-service.js";
 import { BoardService, TASK_MODES } from "./board-service.js";
 import { TaskLifecycle, gitTurnChanges, isOpen } from "./task-lifecycle.js";
 import { TrackingService, MAX_REPORT_BYTES } from "./tracking-service.js";
+import { renderProgress } from "./mission-progress.js";
 import { TodoSeenService } from "./todo-seen-service.js";
 import { VoiceService } from "./voice-service.js";
 import { readFileDeliveries } from "./file-deliveries.js";
@@ -900,7 +901,7 @@ const screenControlEnabled = (sessionId) => {
   const entry = store.get(sessionId);
   return entry?.screenControl === true && (entry.profileId || primaryProfileId) === primaryProfileId;
 };
-const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: (sessionId) => screenControlEnabled(sessionId) });
+const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: (sessionId) => screenControlEnabled(sessionId), missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
 setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
 const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Memory backup" });
@@ -1646,6 +1647,13 @@ async function agentBusyNow(id, metadata) {
 }
 // Restarting could lose a draft or queued message, or mix it into the resume prompt.
 const sendPending = async (id) => Boolean(tmux.inputGate?.busy(id) || tmux.submitQueues?.has(id));
+// Replaces the agent's context with a single prompt: mission cycles and approved specs start from it.
+async function freshStartSession(id, text) {
+  const current = store.get(id);
+  const { messages = [] } = await readAgentConversation(current, { handover, agentMap, working: false }).catch(async () => ({ messages: await storedHistory(current) }));
+  const { delivered } = await replaceContext({ id, tmux, store, messages, paneState: paneAgentState, buildPrompt: () => text });
+  await delivered;
+}
 const autonomousAgents = new AutonomousAgents({
   store,
   tmux,
@@ -1690,12 +1698,7 @@ const autonomousAgents = new AutonomousAgents({
     const last = messages.filter((message) => !(message.direction === "in" && message.kind === "incident")).at(-1);
     return last?.direction === "in" && last.kind === "founder" ? "founder" : null;
   },
-  freshStart: async (id, text) => {
-    const current = store.get(id);
-    const { messages = [] } = await readAgentConversation(current, { handover, agentMap, working: false }).catch(async () => ({ messages: await storedHistory(current) }));
-    const { delivered } = await replaceContext({ id, tmux, store, messages, paneState: paneAgentState, buildPrompt: () => text });
-    await delivered;
-  },
+  freshStart: freshStartSession,
   // Key the journal by agent identity so it survives engine switches and disabling.
   journal: async (entry) => {
     await fs.mkdir(missionJournalDir, { recursive: true });
@@ -2746,7 +2749,7 @@ function requireProject(request, need = "read") {
   return request.params.id;
 }
 
-app.use(projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, trackingService }));
+app.use(projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, startFromSpec: freshStartSession, trackingService }));
 
 app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, scopedProjects, sessionOwned, store, trackingService }));
 

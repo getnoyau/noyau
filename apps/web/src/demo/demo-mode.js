@@ -295,6 +295,10 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/system/hardware") return state.hardware || {};
       if (pathname === "/api/system/resources") return state.resources || {};
       if (pathname === "/api/quota-stats") return demoQuotaStats(url, { now: now(), sessions: state.sessions, projects: state.projects });
+      if (pathname === "/api/quota-forecast") {
+        const agents = Math.min(Math.max(Number(new URL(url, "http://demo.local").searchParams.get("agents")) || 1, 1), 20);
+        return { agents, available: true, reason: null, providers: [{ provider: "claude", basis: 14, perAgent: { low: 3, typical: 5, high: 9 }, total: { low: 3 * agents, typical: 5 * agents, high: 9 * agents } }] };
+      }
       if (pathname === "/api/projects/orbit/chat") return { messages: demoProjectChat(now()), pending: false };
       if (pathname === "/api/map") return withMachineScene(state.map(new URL(url, "http://demo.local").searchParams.get("project")), now());
       if (pathname === "/api/agents/archives") return { archives: [] };

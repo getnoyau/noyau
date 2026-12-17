@@ -3,6 +3,7 @@ import path from "node:path";
 import { claudeStatusQuotaKey } from "../claude-account-quotas.js";
 import { HOURLY, swallow } from "../observability.js";
 import { addQuotaEstimates, filterQuotaStats, parseQuotaPeriod } from "../quota-stats-service.js";
+import { forecastQuota } from "../quota-forecast.js";
 import { validSessionId } from "../tmux.js";
 import { parseClaudeRateLimits } from "../usage.js";
 import { createRouter } from "./router.js";
@@ -91,6 +92,24 @@ export function quotaRoutes({ antigravityQuota, claudeAccountQuotas, claudeQuota
       }
       const yields = visible.status === "ok" ? await quotaStats.yields({ quota: (provider) => providerState.get(provider), savedFile: path.join(dataDir, "autonomy-yields.json") }) : {};
       response.set("Cache-Control", "no-store").json({ ...addQuotaEstimates(visible, yields), period: period.period, canSeeFolders: profileId === primaryProfileId });
+    } catch (error) {
+      next(error);
+    }
+  });
+  // Before a multi-agent launch: per-agent usage over the past week, cached so the stats worker is not woken on every render.
+  const forecastCache = new Map();
+  router.get("/api/quota-forecast", async (request, response, next) => {
+    try {
+      const profileId = request.profile.id;
+      const cached = forecastCache.get(profileId);
+      let stats = cached && Date.now() - cached.at < 10 * 60_000 ? cached.stats : null;
+      if (!stats) {
+        const visible = filterQuotaStats(await quotaStats.query(parseQuotaPeriod({ period: "7d" })), { canSeeFolders: false, isAgentVisible: (row) => rowVisible(profileId, row) });
+        const yields = visible.status === "ok" ? await quotaStats.yields({ quota: (provider) => providerState.get(provider), savedFile: path.join(dataDir, "autonomy-yields.json") }) : {};
+        stats = addQuotaEstimates(visible, yields);
+        forecastCache.set(profileId, { at: Date.now(), stats });
+      }
+      response.set("Cache-Control", "no-store").json(forecastQuota(stats, { agents: request.query.agents }));
     } catch (error) {
       next(error);
     }

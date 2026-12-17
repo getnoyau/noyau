@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Noyau tracking pages: each agent keeps its board (planned / in progress / for the user to decide / done, KPIs, reports).
-import { print } from "./agent-cli.mjs";
+import { compactJson, print } from "./agent-cli.mjs";
 // Noyau runs locally with a self-signed certificate: Node's TLS warning would only pollute the output.
 process.emitWarning = () => {};
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentContext } from "../apps/server/agent-context.js";
+import { progressCounts, renderProgress } from "../apps/server/mission-progress.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
@@ -28,8 +29,16 @@ const USAGE = `Usage: node scripts/noyau-board.mjs <command> [...] [--project <n
   report-rm <board> <report-id>
   delete-board <board>
 
+  progress <board> [--json]              Feature list of a mission, with proofs
+  progress <board> set <feature> [--status planned|inProgress|done|blocked] [--test T] [--commit SHA] [--capture C] [--note N] [--title T] [--json]
+  progress <board> rm <feature>
+  spec <board> [--json]                  Show the mission spec and its state (pending, approved, rejected, started)
+  spec <board> submit [--file SPEC.md]   Submit the spec for the founder's approval
+
 Columns: planned · inProgress · waiting (for a user decision) · done
 <board> = short lowercase ID (e.g. marketing-auto). <item> = ID (#a1b2c3) or unique part of the title.`;
+
+const FLAGS = new Set(["remove", "help"]);
 
 function parse(argv) {
   const positional = [];
@@ -39,7 +48,7 @@ function parse(argv) {
     if (arg.startsWith("--")) {
       const key = arg.slice(2);
       const next = argv[index + 1];
-      if (next === undefined || next.startsWith("--")) options[key] = true;
+      if (FLAGS.has(key) || next === undefined || next.startsWith("--")) options[key] = true;
       else { options[key] = next; index += 1; }
     } else positional.push(arg);
   }
@@ -77,7 +86,8 @@ async function context(projectOption) {
     return payload;
   }
 
-  return { api, agentId: owner?.[0] || null, agentName: owner?.[1]?.name || null };
+  // The stable agent id outlives engine switches; older boards hold the session id.
+  return { api, agentId: owner?.[1]?.agentId || owner?.[0] || null, agentName: owner?.[1]?.name || null };
 }
 
 const seg = (value) => encodeURIComponent(String(value || "").replace(/^#/, ""));
@@ -138,10 +148,40 @@ try {
     print({ report: report.id, title: report.title, url: report.url, file: report.file });
   } else if (command === "report-rm") {
     print(await api(`/${seg(need(board, "Board required."))}/reports/${seg(need(positional[2], "Report ID required."))}`, { method: "DELETE" }));
+  } else if (command === "progress") {
+    const id = seg(need(board, "Board required."));
+    const action = (positional[2] || "show").toLowerCase();
+    if (action === "show" || action === "list") {
+      const current = await api(`/${id}`);
+      const counts = progressCounts(current.features);
+      print(compactJson ? { board: current.id, title: current.title, progress: counts, features: current.features } : renderProgress([current]) || `No features on ${current.id} yet. Add one: progress ${current.id} set "<feature>" --status planned`);
+    } else if (action === "set") {
+      const feature = need(positional.slice(3).join(" "), "Feature required.");
+      const body = { feature };
+      for (const key of ["status", "test", "commit", "capture", "note", "title"]) if (options[key] !== undefined) body[key] = options[key] === true ? "" : String(options[key]);
+      const result = await api("/" + id + "/features", send("PUT", body));
+      print(compactJson ? result : `${result.created ? "Added" : "Updated"} #${result.feature.id} [${result.feature.status}] ${result.feature.title} · ${result.progress.done}/${result.progress.total} done`);
+    } else if (action === "rm") {
+      const removed = await api(`/${id}/features/${seg(need(positional.slice(3).join(" "), "Feature required."))}`, { method: "DELETE" });
+      print(compactJson ? removed : `Removed #${removed.id} ${removed.title}`);
+    } else throw new Error(`Unknown progress action: ${action}\n\n${USAGE}`);
+  } else if (command === "spec") {
+    const id = seg(need(board, "Board required."));
+    const action = (positional[2] || "show").toLowerCase();
+    if (action === "submit") {
+      const file = path.resolve(String(options.file && options.file !== true ? options.file : "SPEC.md"));
+      const text = await fs.readFile(file, "utf8").catch(() => { throw new Error(`Cannot read ${file}. Write SPEC.md (goal, scope, acceptance criteria) or pass --file.`); });
+      const spec = await api(`/${id}/spec`, send("PUT", { text, agentId, agentName }));
+      print(compactJson ? spec : `Spec version ${spec.version} submitted: waiting for the founder's approval in Suivi. Do not start building before it is approved.`);
+    } else if (action === "show") {
+      const { spec = null } = await api(`/${id}`).catch((error) => (/not found/.test(error.message) ? {} : Promise.reject(error)));
+      if (compactJson) print({ spec });
+      else print(spec ? `Spec version ${spec.version} · ${spec.status}${spec.note ? ` · note: ${spec.note}` : ""}\n\n${spec.text}` : `No spec on ${board} yet. Submit one: spec ${board} submit --file SPEC.md`);
+    } else throw new Error(`Unknown spec action: ${action}\n\n${USAGE}`);
   } else if (command === "delete-board") {
     print(await api(`/${seg(need(board, "Board required."))}`, { method: "DELETE" }));
   } else {
-    throw new Error(`Commande inconnue : ${command}\n\n${USAGE}`);
+    throw new Error(`Unknown command: ${command}\n\n${USAGE}`);
   }
 } catch (error) {
   process.stderr.write(`${error.message}\n`);

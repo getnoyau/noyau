@@ -4,6 +4,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { tr } from "./i18n.js";
 import { Modal } from "./ui/modal.jsx";
+import { QuotaForecast } from "./quota-forecast.jsx";
 
 export function WorkflowsModal({ api, onClose }) {
   const [data, setData] = useState(null);
@@ -83,6 +84,7 @@ export function WorkflowsModal({ api, onClose }) {
             </div>
             <div>
               <h3 style={{ margin: "0 0 8px", fontSize: 13 }}>{tr("workflows.definitionsNoyauWorkflows")}</h3>
+              {definitions.length > 0 && <QuotaForecast api={api} agents={1} className="workflows-forecast" />}
               {definitions.length === 0 ? (
                 <p style={{ margin: 0, fontSize: 13, color: "var(--ny-text-muted)" }}>{tr("workflows.noMjsJsFilesFound")}</p>
               ) : (
