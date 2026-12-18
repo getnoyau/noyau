@@ -6,22 +6,26 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { failedTestFiles, parseAffected, pickSpecs, SMOKE_SPECS } from "./merge-gate.mjs";
-import { isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
+import { isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { cleanMessage, commitVersion, git, mergeKnown, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 
 // --- Batches: a fake gate that is red as long as the tree holds a faulty branch.
 
-function fakeQueue({ faulty = [], isMainBroken = false, conflicts = {}, movesOnce = false } = {}) {
-  const state = { main: [], gates: [], ejected: [], moves: movesOnce ? 1 : 0 };
+// flakyGates: gate runs that fail once whatever the tree holds. movesAt: the merge attempt that finds main moved.
+function fakeQueue({ faulty = [], isMainBroken = false, conflicts = {}, movesAt = 0, flakyGates = 0 } = {}) {
+  const state = { main: [], gates: [], ejected: [], merges: 0, flaky: flakyGates };
+  const isRed = (kept) => state.flaky-- > 0 || isMainBroken || kept.some((entry) => faulty.includes(entry));
+  const gate = async ({ kept }) => { state.gates.push(kept.join("")); return { ok: !isRed(kept), reason: "red", steps: [] }; };
   const ops = {
     prepare: async (entries) => {
       const kept = [];
       const refused = [];
       for (const entry of entries) (conflicts[entry] && [...state.main, ...kept].includes(conflicts[entry]) ? refused.push({ entry, reason: "conflict" }) : kept.push(entry));
-      return { kept, refused };
+      return { kept, refused, main: state.main.join(), tip: [...state.main, ...kept].join() };
     },
-    gate: async ({ kept }) => { state.gates.push(kept.join("")); return { ok: !isMainBroken && !kept.some((entry) => faulty.includes(entry)), reason: "red", steps: [] }; },
-    merge: async ({ kept }) => { if (state.moves-- > 0) return false; state.main.push(...kept); return true; },
+    gate,
+    confirm: async (prepared, verdict) => (flakyGates ? gate(prepared) : verdict),
+    merge: async ({ kept }) => { if (++state.merges === movesAt) { state.main.push("*"); return false; } state.main.push(...kept); return true; },
     isMainRed: async () => isMainBroken,
     eject: async (entry) => { state.ejected.push(entry); },
   };
@@ -61,9 +65,27 @@ test("batch: a conflict with a branch not merged yet waits for the next round, o
 });
 
 test("batch: when main moves during the gate, the batch is replayed and gated again", async () => {
-  const { state, ops } = fakeQueue({ movesOnce: true });
+  const { state, ops } = fakeQueue({ movesAt: 1 });
   await landBatch(["a"], ops);
-  assert.deepEqual([state.main, state.gates], [["a"], ["a", "a"]]);
+  assert.deepEqual([state.main, state.gates], [["*", "a"], ["a", "a"]]);
+});
+
+test("batch: when main moves while the first half lands, the second half is gated again instead of being blamed", async () => {
+  const { state, ops } = fakeQueue({ flakyGates: 1, movesAt: 1 });
+  await landBatch(["a", "b"], ops);
+  assert.deepEqual([state.main, state.ejected], [["*", "a", "b"], []]);
+  assert.deepEqual(state.gates, ["ab", "a", "a", "b"]);
+});
+
+test("batch: a lone branch is gated once more before it is ejected for a failure of the machine", async () => {
+  const { state, ops } = fakeQueue({ flakyGates: 1 });
+  await landBatch(["a"], ops);
+  assert.deepEqual([state.main, state.ejected, state.gates], [["a"], [], ["a", "a"]]);
+  const step = (name, ok, isConfirmed) => ({ name, ok, isConfirmed, failures: [] });
+  assert.equal(isConfirmedFailure({ steps: [step("build", false)] }), false);
+  assert.equal(isConfirmedFailure({ steps: [step("build", true), step("unit", false, true)] }), true);
+  assert.equal(isConfirmedFailure({ steps: [step("unit", false, true), step("e2e", false, false)] }), false);
+  assert.equal(isConfirmedFailure({ steps: [], isExportProblem: true }), true);
 });
 
 test("a branch is not blamed for failures main has too", () => {
@@ -141,7 +163,7 @@ test("replay: a fragment branch and an old-style one that bumped the version its
   const main = resetToMain(clone);
   const one = await replayBranch(clone, { sha: queued("new") });
   const two = await replayBranch(clone, { sha: queued("old"), mergedShas: [queued("new")] });
-  const release = await commitVersion(clone, [...one.fragments, ...two.fragments], { date: "2026-01-09" });
+  const release = await commitVersion(clone, [one.legacyNotes, two.legacyNotes].filter(Boolean), { date: "2026-01-09" });
 
   assert.equal(release.version, "1.1.0");
   assert.deepEqual([read("package.json"), read("package-lock.json")].map((source) => source.match(/"version": "1\.1\.0"/g).length), [1, 2]);
@@ -172,18 +194,55 @@ test("replay: a conflicting branch or one without notes is refused and leaves th
 });
 
 test("replay: a branch stacked on one already merged brings only its own commits and notes", async (t) => {
-  const { work, clone, write, commit, branch, queued } = origin(t);
+  const { work, clone, write, commit, branch, queued, published } = origin(t);
   branch("base");
   write("b.txt", "1\n"); write("changelog.d/base.json", '{"kind":"minor","en":"Base."}'); commit("feat: base");
   branch("top", "base");
   write("b.txt", "2\n"); write("changelog.d/top.json", '{"kind":"patch","en":"Top."}'); commit("fix: top");
   resetToMain(clone);
   const merged = queued("base");
-  await commitVersion(clone, (await replayBranch(clone, { sha: merged })).fragments, { date: "2026-01-02" });
+  await replayBranch(clone, { sha: merged });
+  await commitVersion(clone, [], { date: "2026-01-02" });
   git(work, ["checkout", "-q", "--detach"]);
   git(clone, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
   resetToMain(clone);
   const top = await replayBranch(clone, { sha: queued("top"), mergedShas: [merged] });
   assert.equal(top.commits, 1);
-  assert.deepEqual(top.fragments.map((fragment) => fragment.items), [["Top."]]);
+  assert.equal(top.legacyNotes, null);
+  await commitVersion(clone, [], { date: "2026-01-03" });
+  assert.deepEqual((await published())[0].en.items, ["Base.", "Top."]);
+});
+
+test("version commit: a fragment that reached main by hand is published, not dropped", async (t) => {
+  const { clone, write, run, commit, branch, queued, published } = origin(t);
+  write("changelog.d/by-hand.json", '{"kind":"minor","en":"By hand."}'); commit("feat: by hand");
+  branch("next");
+  write("b.txt", "b\n"); write("changelog.d/next.json", '{"kind":"patch","en":"Next."}'); commit("fix: next");
+  run("checkout", "-q", "main");
+  resetToMain(clone);
+  await replayBranch(clone, { sha: queued("next") });
+  const { version } = await commitVersion(clone, [], { date: "2026-01-02" });
+  assert.equal(version, "1.1.0");
+  assert.deepEqual((await published())[0].en.items, ["By hand.", "Next."]);
+});
+
+test("version commit: an English-only entry under a newer one stops the queue", async (t) => {
+  const { clone, changelog, commit, first } = origin(t);
+  const open = { from: "1.0.1", to: "1.0.1", start: "x", end: "x", en: { title: "Open", items: ["O."] } };
+  changelog({ ...first, from: "1.0.2", to: "1.0.2" }, open, first); commit("feat: landed by hand");
+  resetToMain(clone);
+  await assert.rejects(commitVersion(clone, [], { date: "2026-01-02" }), QueueStop);
+});
+
+test("replay: the repository's hooks run on every replayed commit", async (t) => {
+  const { clone, write, run, commit, branch, queued } = origin(t);
+  write(".githooks/commit-msg", '#!/bin/sh\nif grep -q private "$1"; then echo "BLOCKED private word" >&2; exit 1; fi\n');
+  fs.chmodSync(path.join(clone, "..", "work", ".githooks", "commit-msg"), 0o755);
+  commit("chore: hooks");
+  branch("leak");
+  write("b.txt", "b\n"); write("changelog.d/leak.json", '{"kind":"patch","en":[]}'); commit("fix: private name");
+  run("checkout", "-q", "main");
+  const main = resetToMain(clone);
+  await assert.rejects(replayBranch(clone, { sha: queued("leak") }), /refused by the repository's hooks:\nBLOCKED private word/);
+  assert.equal(git(clone, ["rev-parse", "HEAD"]), main);
 });

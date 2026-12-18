@@ -9,7 +9,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
 import { VERDICT_PREFIX } from "./merge-gate.mjs";
-import { describeSteps, failureReason, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
+import { describeSteps, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 import { agentsForBranch, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
 
@@ -60,8 +60,9 @@ try {
 
 function add(branch) {
   if (!branch || branch === "main") throw new BranchError("add needs a branch");
-  const clone = openQueueClone();
-  const sha = fetchBranch(clone, branch);
+  // Only reads origin and writes the queue file: a run may be using the clone.
+  const sha = parseLsRemote(git(MAIN_REPO, ["ls-remote", "origin", `refs/heads/${branch}`]))[branch];
+  if (!sha) throw new BranchError(`${branch}: no such branch on origin`);
   const agent = options.agent || authorOf(branch);
   const entry = { branch, sha, agent, addedAt: readQueue().find((other) => other.branch === branch)?.addedAt || new Date().toISOString() };
   writeJson(queueFile(branch), entry);
@@ -84,7 +85,8 @@ function status() {
 async function preview(branch) {
   const release = lockQueue();
   try {
-    const entry = { branch, sha: fetchBranch(openQueueClone(), branch) };
+    const entry = { branch, sha: parseLsRemote(git(MAIN_REPO, ["ls-remote", "origin", `refs/heads/${branch}`]))[branch] };
+    if (!entry.sha) throw new BranchError(`${branch}: no such branch on origin`);
     const prepared = await prepare([entry]);
     if (prepared.refused.length) throw new BranchError(prepared.refused[0].reason);
     const { version, entry: changelog } = prepared.release;
@@ -108,7 +110,7 @@ async function run() {
       const batch = waiting.slice(0, MAX_BATCH);
       if (options["dry-run"]) return await dryRun(batch);
       log(`batch: ${batch.map((entry) => `${entry.branch}@${shortSha(entry.sha)}`).join(", ")}`);
-      const outcome = await landBatch(batch, { prepare, gate, merge, isMainRed, eject });
+      const outcome = await landBatch(batch, { prepare, gate, confirm, merge, isMainRed, eject });
       const key = batch.map((entry) => entry.sha).join();
       // Nothing left the queue twice in a row for the same batch: do not spin.
       if (!outcome.merged.length && !outcome.ejected.length && seen.has(key)) throw new QueueStop("no progress on this batch");
@@ -147,11 +149,13 @@ async function prepare(entries) {
   openQueueClone();
   const main = resetToMain(CLONE);
   const merged = readHistory().filter((item) => item.status === "merged").map((item) => item.sha);
-  const [kept, refused, fragments] = [[], [], []];
+  const [kept, refused, legacyNotes] = [[], [], []];
+  pruneQueueRefs();
   for (const entry of entries) {
     try {
+      fetchReviewed(entry);
       const replayed = await replayBranch(CLONE, { sha: entry.sha, mergedShas: [...merged, ...kept.map((other) => other.sha)] });
-      fragments.push(...replayed.fragments);
+      if (replayed.legacyNotes) legacyNotes.push(replayed.legacyNotes);
       kept.push(entry);
     } catch (error) {
       if (!(error instanceof BranchError)) throw error;
@@ -169,7 +173,7 @@ async function prepare(entries) {
     const rest = await prepare(others);
     return { ...rest, refused: [...catalogRefused, ...rest.refused] };
   }
-  const release = await commitVersion(CLONE, fragments, { date: new Date().toLocaleDateString("sv-SE"), extraFiles: async () => { if (isCatalogTouched) signCatalog(); } });
+  const release = await commitVersion(CLONE, legacyNotes, { date: new Date().toLocaleDateString("sv-SE"), extraFiles: async () => { if (isCatalogTouched) signCatalog(); } });
   return { main, kept, refused, tip: release.sha, release };
 }
 
@@ -201,9 +205,11 @@ async function gateOn(sha, request) {
   log(`gate ${shortSha(sha)} on ${name}`);
   let verdict;
   try {
-    ssh(`mkdir -p ${REMOTE_ROOT}/bin ${REMOTE_ROOT}/export && (test -d ${REMOTE_ROOT}/repo.git || git init -q --bare ${REMOTE_ROOT}/repo.git)`);
+    const incoming = `incoming-${process.pid}-${Date.now()}`;
+    // Directories of gates that died before the swap go after a day.
+    ssh(`mkdir -p ${REMOTE_ROOT}/${incoming}/export ${REMOTE_ROOT}/${incoming}/bin && find ${REMOTE_ROOT} -maxdepth 1 -name 'incoming-*' -mtime +0 -exec rm -rf {} + && (test -d ${REMOTE_ROOT}/repo.git || git init -q --bare ${REMOTE_ROOT}/repo.git)`);
     git(CLONE, ["push", "--quiet", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate-${sha}`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
-    verdict = await remoteGate(sha, request);
+    verdict = await remoteGate(sha, request, incoming);
   } catch (error) {
     throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);
   }
@@ -211,13 +217,12 @@ async function gateOn(sha, request) {
   return { ...verdict, ok: verdict.status === "pass", reason: failureReason(verdict) };
 }
 
-// The export and the scripts are copied under the lock: another gate may still use the previous ones.
-function remoteGate(sha, request) {
-  const id = `incoming-${process.pid}`;
+// The export and the scripts are copied aside, then swapped in under the lock: another gate may still use the previous ones.
+function remoteGate(sha, request, incoming) {
   const rsyncSsh = ["ssh", ...SSH_OPTIONS].join(" ");
-  execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${id}/`], { stdio: ["ignore", "ignore", "pipe"] });
-  execFileSync("rsync", ["-a", "-e", rsyncSsh, ...["merge-gate.mjs", "suites-queue.mjs"].map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
-  const script = `cd ~/${REMOTE_ROOT} && rm -rf export && mv ${id} export && PATH="${REMOTE_PATH}" exec node bin/merge-gate.mjs "$1"`;
+  execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/export/`], { stdio: ["ignore", "ignore", "pipe"] });
+  execFileSync("rsync", ["-a", "-e", rsyncSsh, ...["merge-gate.mjs", "suites-queue.mjs"].map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
+  const script = `cd ~/${REMOTE_ROOT} && rm -rf export bin && mv ${incoming}/export ${incoming}/bin . && rmdir ${incoming} && PATH="${REMOTE_PATH}" exec node bin/merge-gate.mjs "$1"`;
   return new Promise((resolve, reject) => {
     // stdin stays open while the gate runs: the remote side stops when it closes.
     const child = spawn("ssh", [...SSH_OPTIONS, CONFIG.host, `flock ${MACHINE_LOCK} bash -c ${shellQuote(script)} gate ${shellQuote(JSON.stringify({ sha, ...request }))}`], { stdio: ["pipe", "pipe", "pipe"] });
@@ -233,14 +238,20 @@ function remoteGate(sha, request) {
   });
 }
 
+// A build, a crash or a timeout may come from the machine: the whole gate runs once more before a lone branch is blamed.
+// Named tests were already run twice inside the gate.
+async function confirm(prepared, verdict) {
+  if (isConfirmedFailure(verdict)) return verdict;
+  log("red without a test failing twice: gating once more");
+  return gateOn(prepared.tip, { base: prepared.main, isFailFast: true });
+}
+
 // Repeats on main only what failed, so a broken main or machine never ejects a branch.
 async function isMainRed(prepared, verdict) {
   if (verdict.isExportProblem) {
     git(CLONE, ["checkout", "--quiet", "--force", "--detach", prepared.main]);
     return exportTree() !== null;
   }
-  const lastGreen = readHistory().findLast((item) => item.status === "merged")?.mainSha;
-  if (lastGreen === prepared.main) return false;
   const failed = verdict.steps.filter((step) => !step.ok);
   const specs = [...new Set(failed.flatMap((step) => step.failures).map((failure) => failure.id.replace(/:\d+$/, "")).filter((id) => id.startsWith("e2e/")))]
     .filter((file) => git(CLONE, ["ls-tree", "--name-only", prepared.main, file]) !== "");
@@ -294,13 +305,18 @@ function openQueueClone() {
   return CLONE;
 }
 
-function fetchBranch(clone, branch) {
-  try {
-    git(clone, ["fetch", "--quiet", "origin", `+refs/heads/${branch}:refs/queue/${branch}`]);
-  } catch {
-    throw new BranchError(`${branch}: no such branch on origin`);
-  }
-  return git(clone, ["rev-parse", `refs/queue/${branch}`]);
+// The reviewed commit, not the branch's head: it may have moved since.
+function fetchReviewed({ branch, sha }) {
+  if (spawnSync("git", ["cat-file", "-e", `${sha}^{commit}`], { cwd: CLONE }).status === 0) return;
+  const result = spawnSync("git", ["fetch", "--quiet", "origin", `+${sha}:refs/queue/${branch}`], { cwd: CLONE, encoding: "utf8" });
+  if (result.status === 0) return;
+  if (parseLsRemote(git(CLONE, ["ls-remote", "origin", `refs/heads/${branch}`]))[branch] === sha) throw new QueueStop(`origin did not send ${branch}: ${result.stderr.trim()}`);
+  throw new BranchError(`the reviewed commit ${shortSha(sha)} is no longer on origin: review and add the branch again`);
+}
+
+function pruneQueueRefs() {
+  const waiting = new Set(readQueue().map((entry) => `refs/queue/${entry.branch}`));
+  for (const ref of git(CLONE, ["for-each-ref", "--format=%(refname)", "refs/queue/"]).split("\n")) if (ref && !waiting.has(ref)) git(CLONE, ["update-ref", "-d", ref]);
 }
 
 function authorOf(branch) {

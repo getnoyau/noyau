@@ -134,6 +134,7 @@ async function runUnit({ cwd, log, only = [] }) {
   if (!only.length && files.length && files.length <= MAX_RERUN_TESTS) {
     const again = await runUnit({ cwd, log: log.replace(/\.txt$/, "-rerun.txt"), only: files });
     if (again.ok) return { ok: true, counts: parsed.counts, failures: [], flaky: parsed.failures };
+    return { ok: false, counts: parsed.counts, failures: again.failures.length ? again.failures : parsed.failures, isConfirmed: again.failures.length > 0 };
   }
   return { ok: false, counts: parsed.counts, failures: parsed.failures };
 }
@@ -153,6 +154,7 @@ async function runSpecs({ name, specs, env = {}, runDir, quarantine, isRerun = f
   if (!isRerun && blocking.length && blocking.length <= MAX_RERUN_TESTS && !parsed.errors.length) {
     const again = await runSpecs({ name, specs: blocking.map((failure) => failure.id), env, runDir, quarantine, isRerun: true });
     if (again.ok) return { ...outcome, ok: true, failures: [], flaky: [...parsed.flaky, ...blocking] };
+    return { ...outcome, ok: false, failures: again.failures.length ? again.failures : blocking, isConfirmed: again.failures.length > 0 };
   }
   return { ...outcome, ok: false, failures: blocking };
 }
@@ -185,7 +187,7 @@ async function runExport(runDir) {
   git(["-c", "user.name=merge-gate", "-c", "user.email=merge-gate@localhost", "commit", "--quiet", "-m", "export"], EXPORT);
   const code = await run(["bash", "-c", EXPORT_CHECKS.join(" && ")], { cwd: EXPORT, log: path.join(runDir, "export-checks.txt") });
   const unit = await runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt") });
-  return { ...unit, ok: code === 0 && unit.ok, failures: [...(code ? [{ id: "export-checks", title: "lint, types or architecture on the exported tree" }] : []), ...unit.failures] };
+  return { ...unit, ok: code === 0 && unit.ok, isConfirmed: code === 0 && unit.isConfirmed, failures: [...(code ? [{ id: "export-checks", title: "lint, types or architecture on the exported tree" }] : []), ...unit.failures] };
 }
 
 // only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.

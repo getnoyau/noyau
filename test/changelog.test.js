@@ -28,7 +28,7 @@ test("changelog entries are complete in every language and ordered newest first"
     // Between releases the merge queue writes the newest entry in English only; a release translates it (scripts/release-notes.mjs
     // refuses the rest). Older entries predate the Spanish and German site (it falls back to English).
     for (const lang of !index && isOpenEntry(entry) ? ["en"] : index ? ["en", "fr", ...["es", "de"].filter((code) => entry[code])] : ["en", "fr", "es", "de"]) {
-      assert.ok(entry[lang]?.title && entry[lang].items.length, `${entry.to} ${lang}`);
+      assert.ok(entry[lang]?.title && entry[lang].items.length, `${entry.to} ${lang}${index && isOpenEntry(entry) ? ": an English-only entry may only be the newest one, fold it into the entry above" : ""}`);
       assert.equal(entry[lang].items.length, entry.en.items.length, `${entry.to} ${lang} item count`);
     }
   });

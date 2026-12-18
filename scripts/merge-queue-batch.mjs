@@ -10,6 +10,7 @@ const MAX_MAIN_MOVES = 5;
  * Lands entries in order. ops:
  *   prepare(entries) -> { tip, main, kept, refused: [{ entry, reason }] }  replayed on the latest main
  *   gate(prepared)   -> { ok, reason, steps }
+ *   confirm(prepared, verdict) -> the verdict on a lone red branch, gated again when the failure may be the machine's
  *   merge(prepared, verdict) -> true, or false when main moved meanwhile
  *   isMainRed(prepared, verdict) -> whether main fails the same way without the branch
  *   eject(entry, reason)
@@ -19,9 +20,9 @@ export async function landBatch(entries, ops) {
   const outcome = { merged: [], ejected: [], deferred: [] };
   const eject = async (entry, reason) => { outcome.ejected.push(entry); await ops.eject(entry, reason); };
 
-  // redVerdict: the batch these entries end is already known to fail on the current main.
-  // Returns whether every entry landed.
-  const land = async (list, redVerdict = null, moves = 0) => {
+  // red: { verdict, main } when these entries are already known to fail on that exact main.
+  // Returns { main, tip } when every entry landed: the main they were replayed on, and the one they made.
+  const land = async (list, red = null, moves = 0) => {
     const prepared = await ops.prepare(list);
     for (const { entry, reason } of prepared.refused) {
       // It may only conflict with a branch before it that is not on main yet: judged again on the next round.
@@ -29,26 +30,30 @@ export async function landBatch(entries, ops) {
       else await eject(entry, reason);
     }
     const kept = prepared.kept;
-    if (!kept.length) return false;
+    if (!kept.length) return null;
     const isWhole = kept.length === list.length;
-    const verdict = (isWhole && redVerdict) || await ops.gate(prepared);
+    const isKnownRed = red && isWhole && red.main === prepared.main;
+    let verdict = isKnownRed ? red.verdict : await ops.gate(prepared);
+    if (!verdict.ok && kept.length === 1) verdict = await ops.confirm(prepared, verdict);
     if (verdict.ok) {
       if (!await ops.merge(prepared, verdict)) {
         if (moves >= MAX_MAIN_MOVES) throw new QueueStop("main keeps moving: someone else pushes to it");
-        return await land(kept, null, moves + 1) && isWhole;
+        const landed = await land(kept, null, moves + 1);
+        return isWhole ? landed : null;
       }
       outcome.merged.push(...kept);
-      return isWhole;
+      return isWhole ? { main: prepared.main, tip: prepared.tip } : null;
     }
     if (kept.length === 1) {
       if (await ops.isMainRed(prepared, verdict)) throw new QueueStop(`main itself is red: ${verdict.reason}`);
       await eject(kept[0], verdict.reason);
-      return false;
+      return null;
     }
     const middle = Math.ceil(kept.length / 2);
-    const isFirstHalfIn = await land(kept.slice(0, middle));
-    await land(kept.slice(middle), isFirstHalfIn ? verdict : null);
-    return false;
+    const first = await land(kept.slice(0, middle));
+    // The second half is to blame only if the first landed on the main this batch was gated on.
+    await land(kept.slice(middle), first?.main === prepared.main ? { verdict, main: first.tip } : null);
+    return null;
   };
 
   await land(entries);
@@ -72,6 +77,11 @@ export function failureReason(verdict) {
     return failures.length ? failures : [`- [${step.name}] failed`];
   });
   return [...lines, ...(verdict.logDir ? [`Logs on the CI machine: ${verdict.logDir}`] : [])].join("\n");
+}
+
+/** Whether every failure is a named test that failed again when run alone: otherwise the machine may be the cause. */
+export function isConfirmedFailure(verdict) {
+  return Boolean(verdict.isExportProblem) || verdict.steps.filter((step) => !step.ok).every((step) => step.isConfirmed);
 }
 
 /** Whether main's own verdict has every failure of the branch's. */

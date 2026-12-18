@@ -7,7 +7,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { bumpVersion, FRAGMENT_DIR, highestKind, isFragmentPath, isOpenEntry, legacyFragment, nextEntry, parseFragment, setVersion, writeEntry } from "./changelog-fragments.mjs";
+import { QueueStop } from "./merge-queue-batch.mjs";
+import { bumpVersion, FRAGMENT_DIR, highestKind, isFragmentPath, isOpenEntry, legacyFragment, nextEntry, parseFragment, readFragments, setVersion, writeEntry } from "./changelog-fragments.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const CHANGELOG_FILE = "apps/site/changelog.mjs";
@@ -59,6 +60,8 @@ export function openClone(directory, { origin, reference, user }) {
   const config = {
     "user.name": user.name,
     "user.email": user.email,
+    // The repository's own hooks check every replayed commit (public hygiene, AI attribution).
+    "core.hooksPath": ".githooks",
     "merge.noyau-version.driver": `"${process.execPath}" "${SELF}" merge-version %O %A %B`,
     "merge.noyau-known.driver": `"${process.execPath}" "${SELF}" merge-known %O %A %B`,
     "merge.noyau-ours.driver": "true",
@@ -90,7 +93,7 @@ async function changelogAt(clone, rev) {
 
 const versionAt = (clone, rev) => JSON.parse(show(clone, rev, "package.json")).version;
 
-// Fragments a branch brings, or the notes of an old-style branch that bumped the version itself.
+// Checks that a branch brings a fragment. Returns the notes of an old-style branch that bumped the version itself, or null.
 async function branchNotes(clone, base, sha) {
   const names = (rev) => (git(clone, ["ls-tree", "--name-only", rev, `${FRAGMENT_DIR}/`]) || "").split("\n").filter(isFragmentPath);
   const before = new Set(names(base));
@@ -99,10 +102,10 @@ async function branchNotes(clone, base, sha) {
   const legacy = legacyFragment({ base: { version: baseVersion, changelog: await changelogAt(clone, base) }, branch: { version, changelog: await changelogAt(clone, sha) } });
   const fragments = added.map((file) => parseFragment(show(clone, sha, file), file));
   if (!fragments.length && !legacy) throw new BranchError(`no changelog fragment: run node scripts/changelog-fragments.mjs new --kind patch|minor "What changes for users."`);
-  return { fragments: legacy?.items.length || !fragments.length ? [...fragments, legacy] : fragments, isLegacy: Boolean(legacy) };
+  return { legacyNotes: legacy?.items.length || !fragments.length ? legacy : null, isLegacy: Boolean(legacy) };
 }
 
-/** Replays a branch's own commits on HEAD (no merge commit, AI trailers removed). Returns its changelog fragments. */
+/** Replays a branch's own commits on HEAD (no merge commit, AI trailers removed). Returns { legacyNotes, commits }; its fragments are in the tree. */
 export async function replayBranch(clone, { sha, mergedShas = [] }) {
   const start = git(clone, ["rev-parse", "HEAD"]);
   const base = git(clone, ["merge-base", "refs/remotes/origin/main", sha]);
@@ -128,7 +131,7 @@ export async function replayBranch(clone, { sha, mergedShas = [] }) {
     git(clone, ["clean", "-ffdq"]);
     throw error;
   }
-  return { fragments: notes.fragments, commits: replayed };
+  return { legacyNotes: notes.legacyNotes, commits: replayed };
 }
 
 function replayCommit(clone, commit, { version, isLegacy }) {
@@ -147,14 +150,23 @@ function replayCommit(clone, commit, { version, isLegacy }) {
   if (succeeds(clone, ["diff", "--cached", "--quiet"])) return 0; // only a version bump, or already on main
   const [name, email, date] = git(clone, ["log", "-1", "--format=%an%x00%ae%x00%aI", commit]).split("\0");
   const message = cleanMessage(git(clone, ["log", "-1", "--format=%B", commit]));
-  git(clone, ["commit", "--quiet", "--cleanup=verbatim", "-F", "-"], { input: `${message}\n`, env: { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date } });
+  try {
+    git(clone, ["commit", "--quiet", "--cleanup=verbatim", "-F", "-"], { input: `${message}\n`, env: { GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_AUTHOR_DATE: date } });
+  } catch (error) {
+    throw new BranchError(`commit ${subject} is refused by the repository's hooks:\n${String(error.stderr).trim()}`);
+  }
   return 1;
 }
 
-/** Version, lock file and changelog entry in one commit on top of the replayed branches; the fragments are consumed. */
-export async function commitVersion(clone, fragments, { date, extraFiles = async () => {} }) {
+/**
+ * Version, lock file and changelog entry in one commit on top of the replayed branches. Every fragment of the tree is
+ * consumed, one that reached main by hand included, plus the notes of old-style branches.
+ */
+export async function commitVersion(clone, legacyNotes, { date, extraFiles = async () => {} }) {
+  const fragments = [...readFragments(clone), ...legacyNotes];
   const version = bumpVersion(versionAt(clone, "HEAD"), highestKind(fragments.map((fragment) => fragment.kind)));
   const changelog = await changelogAt(clone, "HEAD");
+  if (changelog.slice(1).some(isOpenEntry)) throw new QueueStop(`${CHANGELOG_FILE}: an English-only entry sits under a newer one on main. Fold it into the newest entry (docs/merge-queue.md, By hand), then run again`);
   const entry = nextEntry(changelog, fragments, { version, date });
   const edit = (file, change) => fs.writeFileSync(path.join(clone, file), change(fs.readFileSync(path.join(clone, file), "utf8")));
   for (const file of VERSION_FILES) edit(file, (text) => setVersion(text, version));
