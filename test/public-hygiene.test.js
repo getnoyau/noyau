@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { checkFiles, scanText } from "../scripts/check-public-hygiene.mjs";
+import { attributionProblems, checkFiles, scanText } from "../scripts/check-public-hygiene.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -40,4 +40,20 @@ test("tracked public files contain no secrets, forbidden files or personal home 
   }
   const { problems } = await checkFiles({ root: REPO_ROOT, files, skipPrefixes });
   assert.deepEqual(problems, []);
+});
+
+test("commit messages: AI attribution lines are refused, people and prose are not", () => {
+  const refused = [
+    "feat: a\n\nCo-Authored-By: Claude <noreply@anthropic.com>",
+    "feat: a\n\nco-authored-by: Codex <codex@example.com>",
+    "feat: a\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+  ];
+  const allowed = [
+    "feat: a\n\nCo-authored-by: Lea <lea@example.com>",
+    "fix(hooks): refuse Co-Authored-By: Claude lines",
+    "docs: images generated with claude design are kept",
+    "fix: b\n\n# ------------------------ >8 ------------------------\n+Generated with Claude Code\nGenerated with Claude Code",
+  ];
+  for (const message of refused) assert.equal(attributionProblems(message).length, 1, message);
+  for (const message of allowed) assert.deepEqual(attributionProblems(message), [], message);
 });

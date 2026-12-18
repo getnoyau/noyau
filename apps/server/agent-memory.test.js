@@ -380,7 +380,7 @@ test("new agents inherit durable notes of other agents of the same project, boun
   const fsp = fs;
   const root = await fsp.mkdtemp(path.join(os.tmpdir(), "mem-know-"));
   const write = async (agent, scope, notes) => { const dir = path.join(root, agent, "a".repeat(24)); await fsp.mkdir(dir, { recursive: true }); await fsp.writeFile(path.join(dir, "memory.json"), JSON.stringify({ scope, notes })); };
-  await write("noyau-agent-one", { projectId: "p1", cwd: "/x" }, "Déploiement via deploy.sh\nNe jamais toucher prod");
+  await write("noyau-agent-one", { projectId: "p1", cwd: "/x" }, "### Règles\n- ### Git\nDéploiement via deploy.sh\nNe jamais toucher prod");
   await write("noyau-agent-two", { projectId: "p1", cwd: "/y" }, "déploiement   via deploy.sh");
   await write("noyau-agent-other", { projectId: "p2", cwd: "/x" }, "Secret projet 2");
   const memory = new AgentMemoryService({ root, store: { get: () => null } });

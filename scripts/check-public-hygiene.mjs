@@ -93,6 +93,15 @@ export function scanText(text, { file = "<text>", blocklistRegex = null, checkHo
   return problems;
 }
 
+const AI_NAMES = "claude|anthropic|codex|openai|chatgpt|gpt-|copilot|cursor|gemini|antigravity";
+const ATTRIBUTION_LINE = new RegExp(`^\\s*co-authored-by:.*(?:${AI_NAMES})|^[^\\p{L}\\p{N}]*generated (?:with|by) .*(?:${AI_NAMES})`, "iu");
+
+/** AI attribution in a commit message: whole lines only, so prose quoting these words passes. The diff of `git commit -v` is ignored. */
+export function attributionProblems(message, file = "<message>") {
+  const [body] = message.split(/^# -+ >8 -+$/m);
+  return body.split("\n").flatMap((line, index) => ATTRIBUTION_LINE.test(line) ? [{ file, line: index + 1, issue: "AI attribution line, remove it" }] : []);
+}
+
 /** Checks a list of repository-relative files on disk (or via a custom reader for staged index content). */
 export async function checkFiles({ root = REPO_ROOT, files, readFile = null, blocklist = { terms: [], allowPaths: [] }, skipPrefixes = [] }) {
   const problems = [];
@@ -152,7 +161,7 @@ async function main() {
 
   if (commitMsgFile) {
     const message = await fs.readFile(commitMsgFile, "utf8");
-    const problems = scanText(message, { file: commitMsgFile, blocklistRegex: buildBlocklistRegex(blocklist.terms) });
+    const problems = [...scanText(message, { file: commitMsgFile, blocklistRegex: buildBlocklistRegex(blocklist.terms) }), ...attributionProblems(message, commitMsgFile)];
     if (problems.length) {
       for (const p of problems) console.error(`BLOCKED commit message (line ${p.line}): ${p.issue}`);
       process.exit(1);
