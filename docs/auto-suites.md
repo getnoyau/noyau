@@ -18,11 +18,11 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 | Rule | Detail |
 |---|---|
 | One job at a time | The runner never starts a second job. |
-| Machine lock | Each job holds `~/.suite.lock` (flock) on the CI machine, shared with the integrator's manual runs: they queue instead of overlapping. |
+| Machine lock | Each job holds `~/.suite.lock` (flock) on the CI machine, shared with the integrator's manual runs: they queue instead of overlapping. A manual run waiting for the lock goes first: within 10 s the runner stops its job, releases the lock and queues the job again (waiters are read from `/proc/locks`). |
 | Newest push wins | A newer push of a branch drops its queued job and cancels its running job. |
-| Skipped by the poller | A head already contained in main, and `integrate/*` branches (the integrator runs them under the lock himself) unless queued by hand with `enqueue`. |
-| Dropped by the runner | A queued or running job whose branch was deleted on origin or whose commit is now in main. Checked on every new request, before taking a job, before each step and every 10 s while it runs. The poller sends origin's heads and main (`sync-refs`) on each poll, before queuing; "deleted" is only trusted from a list under 10 min old. |
-| main first | The latest main runs before any other branch, then branches in push order. |
+| Skipped by the poller | A head already contained in main or in a live `integrate/*` branch (the integrator tests the stack together), and `integrate/*` branches (the integrator runs them under the lock himself) unless queued by hand with `enqueue`. |
+| Dropped by the runner | A queued or running job whose branch was deleted on origin or whose commit is now in main or in a live `integrate/*` branch (jobs queued by hand excepted). Checked on every new request, before taking a job, before each step and every 10 s while it runs. The poller sends origin's heads and main (`sync-refs`) on each poll, before queuing, and pushes the `integrate/*` heads to the CI repo; "deleted" and "stacked" are only trusted from a list under 10 min old. |
+| Order | `integrate/*` jobs queued by hand first, then branches in push order. main runs only when nothing else waits (the integrator runs the full suite before pushing it): a branch job drops a queued main and stops a running one, a main push is not queued while a branch job waits, and a newer main replaces an older one. |
 | First poll | Records the current heads and queues main only, so later branches have a main run to compare with. |
 
 ## Job steps

@@ -23,47 +23,75 @@ export function jobId(branch, sha, now = new Date()) {
 
 // state: { queue: Job[], running: Job | null }, Job: { id, branch, sha, pushedAt }.
 // The newest push of a branch wins: older queued jobs of that branch are dropped, and a running one is cancelled.
+// main runs only when nothing else waits (the integrator runs the full suite before pushing it): a branch job drops a
+// queued main and stops a running one, and main is not queued while a branch job waits.
 export function enqueueJob(state, job) {
   const queue = state.queue || [];
   const running = state.running || null;
   const isKnown = (other) => other.branch === job.branch && other.sha === job.sha;
   if ((running && isKnown(running)) || queue.some(isKnown)) return { state, dropped: [], isDuplicate: true, shouldCancelRunning: false };
-  const dropped = queue.filter((other) => other.branch === job.branch);
-  const nextQueue = [...queue.filter((other) => other.branch !== job.branch), job];
-  const shouldCancelRunning = Boolean(running && running.branch === job.branch);
+  const isMain = job.branch === MAIN_BRANCH;
+  const yieldsToJob = (other) => other.branch === job.branch || (!isMain && other.branch === MAIN_BRANCH);
+  const kept = queue.filter((other) => !yieldsToJob(other));
+  const isMainBehindBranch = isMain && kept.length > 0;
+  const dropped = [...queue.filter(yieldsToJob), ...(isMainBehindBranch ? [job] : [])];
+  const nextQueue = isMainBehindBranch ? kept : [...kept, job];
+  const shouldCancelRunning = Boolean(running && !isMainBehindBranch && yieldsToJob(running));
   return { state: { ...state, queue: nextQueue }, dropped, isDuplicate: false, shouldCancelRunning };
 }
 
-// Latest main always first, then the other branches in push order.
+// integrate/* jobs queued by hand first, then branches in push order; main last, when it is all that is left.
 export function nextJob(queue) {
   if (!queue?.length) return null;
-  const main = queue.find((job) => job.branch === MAIN_BRANCH);
-  if (main) return main;
-  return [...queue].sort((a, b) => String(a.pushedAt).localeCompare(String(b.pushedAt)))[0];
+  const integrate = queue.filter((job) => job.branch.startsWith(INTEGRATE_PREFIX));
+  const branches = queue.filter((job) => job.branch !== MAIN_BRANCH);
+  const candidates = integrate.length ? integrate : branches.length ? branches : queue;
+  return [...candidates].sort((a, b) => String(a.pushedAt).localeCompare(String(b.pushedAt)))[0];
 }
 
 export function takeNextJob(state) {
   const job = nextJob(state.queue);
   if (!job) return { state, job: null };
-  return { state: { ...state, queue: state.queue.filter((other) => other !== job), running: job }, job };
+  const queue = state.queue.filter((other) => other !== job && !(job.branch !== MAIN_BRANCH && other.branch === MAIN_BRANCH));
+  return { state: { ...state, queue, running: job }, job };
 }
 
 // Why the poller must not queue a new head, or null to queue it. integrate/* branches are run by the integrator
-// under the machine lock himself; they are queued only by hand.
-export function skipReason(branch, { isMergedIntoMain = false, isManual = false } = {}) {
+// under the machine lock; they are queued only by hand. stackedIn: the integrate/* branch that already contains the
+// head, since the integrator tests the stack together.
+export function skipReason(branch, { isMergedIntoMain = false, isManual = false, stackedIn = null } = {}) {
   if (branch === MAIN_BRANCH) return null;
   if (!isManual && branch.startsWith(INTEGRATE_PREFIX)) return "integrate branches are run by the integrator";
   if (isMergedIntoMain) return "already in main";
+  if (stackedIn && !isManual) return `already stacked in ${stackedIn}`;
   return null;
+}
+
+// The first live integrate/* branch (other than the job's own) whose head contains sha, or null.
+export function findStackingBranch(branch, sha, heads, contains) {
+  for (const [name, head] of Object.entries(heads || {})) {
+    if (name === branch || !name.startsWith(INTEGRATE_PREFIX) || branch === MAIN_BRANCH) continue;
+    if (head === sha || contains(head, sha)) return name;
+  }
+  return null;
+}
+
+// How many processes wait for the flock on this inode, from /proc/locks (waiters are the "->" lines).
+export function countLockWaiters(procLocks, inode) {
+  return String(procLocks).split("\n").filter((line) => {
+    const fields = line.trim().split(/\s+/);
+    return fields[1] === "->" && fields[2] === "FLOCK" && fields[6]?.split(":")[2] === String(inode);
+  }).length;
 }
 
 // Why a queued or running job is no longer worth its machine time, or null. liveRefs: { main, heads, syncedAt } from
 // the last poll (null before the first one); isMergedIntoMain tells whether the job's commit is contained in main.
-export function staleReason(job, { liveRefs, isMergedIntoMain = false, now = Date.now() }) {
+export function staleReason(job, { liveRefs, isMergedIntoMain = false, stackedIn = null, now = Date.now() }) {
   if (job.branch === MAIN_BRANCH) return null;
   const isFresh = now - Date.parse(liveRefs?.syncedAt) <= LIVE_REFS_MAX_AGE_MS;
   if (isFresh && liveRefs.heads && !(job.branch in liveRefs.heads)) return "branch deleted";
   if (isMergedIntoMain) return "already in main";
+  if (isFresh && stackedIn && !job.isManual) return `already stacked in ${stackedIn}`;
   return null;
 }
 

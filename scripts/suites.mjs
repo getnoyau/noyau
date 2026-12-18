@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentsForBranch, changedRefs, failureKeys, formatStatusLine, formatSummary, MAIN_BRANCH, parseLsRemote, parseWorktreeList, skipReason } from "./suites-queue.mjs";
+import { agentsForBranch, changedRefs, failureKeys, formatStatusLine, formatSummary, findStackingBranch, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList, skipReason } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 // Machine address, name, key and integrator stay out of the repo (it is exported publicly).
@@ -88,7 +88,7 @@ function poll(...pollArgs) {
   syncLiveRefs(state, allRefs);
   for (const { branch, sha } of changes) {
     try {
-      const reason = skipReason(branch, { isMergedIntoMain: isMergedIntoMain(branch, sha, allRefs[MAIN_BRANCH]) });
+      const reason = skipReason(branch, { isMergedIntoMain: isMergedIntoMain(branch, sha, allRefs[MAIN_BRANCH]), stackedIn: stackingBranch(branch, sha, allRefs) });
       if (reason) log(`skipped ${branch}@${sha.slice(0, 8)}: ${reason}`);
       else log(`queued ${sendToQueue(branch, sha)}`);
     } catch (error) {
@@ -161,10 +161,25 @@ function isMergedIntoMain(branch, sha, mainSha) {
   return spawnSync("git", ["-C", MIRROR, "merge-base", "--is-ancestor", sha, mainSha]).status === 0;
 }
 
-// Tells the runner which branches still exist and where main is, so it drops deleted or merged jobs.
+// The integrate/* branch that already holds this head: the integrator tests that stack together.
+function stackingBranch(branch, sha, allRefs) {
+  return findStackingBranch(branch, sha, allRefs, (head, commit) => {
+    const name = Object.keys(allRefs).find((other) => allRefs[other] === head);
+    fetchIntoMirror(name, head);
+    fetchIntoMirror(branch, commit);
+    return spawnSync("git", ["-C", MIRROR, "merge-base", "--is-ancestor", commit, head]).status === 0;
+  });
+}
+
+// Tells the runner which branches still exist and where main is, so it drops deleted, merged or stacked jobs.
+// integrate/* heads go along, so the runner can tell which queued commits they already contain.
 function syncLiveRefs(state, allRefs) {
   const mainSha = allRefs[MAIN_BRANCH];
   if (!mainSha) return;
+  const integrateHeads = Object.entries(allRefs).filter(([branch]) => branch.startsWith(INTEGRATE_PREFIX));
+  const pushedIntegrate = JSON.stringify(integrateHeads);
+  if (integrateHeads.length && state.syncedIntegrate !== pushedIntegrate) pushToRunner(integrateHeads);
+  state.syncedIntegrate = pushedIntegrate;
   if (state.syncedMainSha !== mainSha) pushToRunner([[MAIN_BRANCH, mainSha]]);
   runner(["sync-refs"], JSON.stringify({ main: mainSha, heads: allRefs, syncedAt: new Date().toISOString() }));
   state.syncedMainSha = mainSha;

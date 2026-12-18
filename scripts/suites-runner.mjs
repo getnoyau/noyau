@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { cancelJobs, dropStaleJobs, enqueueJob, jobId, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { cancelJobs, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, jobId, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
 const REPO = path.join(ROOT, "repo.git");
@@ -102,9 +102,12 @@ async function serve() {
       continue;
     }
     writeState(taken.state);
-    await runJob(taken.job);
+    const isYielded = await runJob(taken.job);
     const after = readState();
-    writeState({ ...after, running: null });
+    // A job that gave the lock to a waiting suite runs again later, unless a newer push of its branch is queued.
+    const isSuperseded = after.queue.some((other) => other.branch === taken.job.branch);
+    const queue = isYielded && !isSuperseded ? [...after.queue, taken.job] : after.queue;
+    writeState({ ...after, queue, running: null });
     pruneRuns();
   }
 }
@@ -117,10 +120,10 @@ function absorbInbox() {
   let state = readState();
   for (const { file, job: entry } of readInbox()) {
     const outcome = entry.cancel ? cancelJobs(state, entry.cancel) : enqueueJob(state, entry);
-    const reason = entry.cancel ? "cancelled by hand" : "newer push";
+    const reasonFor = (other) => (entry.cancel ? "cancelled by hand" : other.branch === entry.branch && other !== entry ? "newer push" : "main runs only when no branch waits");
     state = outcome.state;
-    for (const dropped of outcome.dropped) log(`dropped ${dropped.branch}@${dropped.sha.slice(0, 8)}: ${reason}`);
-    if (outcome.shouldCancelRunning) cancelRunning(reason);
+    for (const dropped of outcome.dropped) log(`dropped ${dropped.branch}@${dropped.sha.slice(0, 8)}: ${reasonFor(dropped)}`);
+    if (outcome.shouldCancelRunning) cancelRunning(reasonFor(current?.job || {}));
     fs.rmSync(file, { force: true });
   }
   const liveRefs = readJson(LIVE_REFS_FILE);
@@ -138,7 +141,9 @@ function jobStaleReason(job, liveRefs) {
   const mainSha = liveRefs?.main;
   const isMergedIntoMain = Boolean(mainSha) && job.branch !== MAIN_BRANCH
     && spawnSync("git", ["-C", REPO, "merge-base", "--is-ancestor", job.sha, mainSha]).status === 0;
-  return staleReason(job, { liveRefs, isMergedIntoMain });
+  const contains = (head, sha) => spawnSync("git", ["-C", REPO, "merge-base", "--is-ancestor", sha, head]).status === 0;
+  const stackedIn = findStackingBranch(job.branch, job.sha, liveRefs?.heads, contains);
+  return staleReason(job, { liveRefs, isMergedIntoMain, stackedIn });
 }
 
 function cancelRunning(reason) {
@@ -259,7 +264,9 @@ async function runJob(job) {
   };
   fs.writeFileSync(path.join(runDir, "result.json"), JSON.stringify(result, null, 2));
   log(`end ${job.branch}@${job.sha.slice(0, 8)}: ${result.status}`);
+  const isYielded = Boolean(current.isYielded);
   current = null;
+  return isYielded;
 }
 
 // A branch is tested merged with the latest main: old branch code alone may run outdated, unsafe test servers.
@@ -380,7 +387,9 @@ function acquireMachineLock() {
     holder.stdout.once("data", () => {
       isHeld = true;
       clearInterval(inboxTimer);
+      const yieldTimer = setInterval(yieldToWaitingSuite, IDLE_POLL_MS);
       resolve(() => {
+        clearInterval(yieldTimer);
         holder.stdin.end();
         killGroup(holder);
       });
@@ -390,6 +399,20 @@ function acquireMachineLock() {
       if (!isHeld) resolve(null);
     });
   });
+}
+
+// A manual suite (the integrator's flock) waiting for the lock goes first: the job stops and is queued again.
+function yieldToWaitingSuite() {
+  if (!current || current.isCancelled) return;
+  let waiters = 0;
+  try {
+    waiters = countLockWaiters(fs.readFileSync("/proc/locks", "utf8"), fs.statSync(MACHINE_LOCK).ino);
+  } catch {
+    return;
+  }
+  if (!waiters) return;
+  current.isYielded = true;
+  cancelRunning("yielding the machine lock to a waiting suite");
 }
 
 // Tests leave detached processes (tmux servers in their own session and scope): kill those working inside the job's

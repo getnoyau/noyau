@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs } from "./suites-queue.mjs";
+import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters } from "./suites-queue.mjs";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -27,14 +27,33 @@ test("a newer push of the running branch asks to cancel it; the same sha again i
   assert.deepEqual(duplicate.state.queue, []);
 });
 
-test("main always runs first, then branches in push order", () => {
-  const queue = [job("fix/y", SHA_B, "2026-12-17T10:02:00Z"), job("feat/x", SHA_A, "2026-12-17T10:01:00Z"), job("main", SHA_C, "2026-12-17T10:03:00Z")];
-  assert.equal(nextJob(queue).branch, "main");
-  assert.equal(nextJob(queue.slice(0, 2)).branch, "feat/x");
+test("branches run in push order; main only when nothing else waits", () => {
+  const queue = [job("fix/y", SHA_B, "2026-12-17T10:02:00Z"), job("feat/x", SHA_A, "2026-12-17T10:01:00Z"), job("main", SHA_C, "2026-12-17T10:00:00Z")];
+  assert.equal(nextJob(queue).branch, "feat/x");
+  assert.equal(nextJob([queue[2]]).branch, "main");
   assert.equal(nextJob([]), null);
   const taken = takeNextJob({ queue, running: null });
-  assert.equal(taken.state.running.branch, "main");
-  assert.equal(taken.state.queue.length, 2);
+  assert.equal(taken.state.running.branch, "feat/x");
+  assert.deepEqual(taken.state.queue.map((queued) => queued.branch), ["fix/y"], "a queued main is dropped when a branch runs");
+});
+
+test("main yields: a branch job drops a queued main and stops a running one; main is not queued behind a branch", () => {
+  const mainJob = job("main", SHA_C, "2026-12-17T10:00:00Z");
+  const branchJob = job("feat/x", SHA_A, "2026-12-17T10:01:00Z");
+  const queuedMain = enqueueJob({ queue: [mainJob], running: null }, branchJob);
+  assert.deepEqual(queuedMain.state.queue.map((queued) => queued.branch), ["feat/x"]);
+  assert.deepEqual(queuedMain.dropped, [mainJob]);
+  assert.equal(enqueueJob({ queue: [], running: mainJob }, branchJob).shouldCancelRunning, true);
+  const behindBranch = enqueueJob({ queue: [branchJob], running: null }, mainJob);
+  assert.deepEqual(behindBranch.state.queue, [branchJob]);
+  assert.deepEqual(behindBranch.dropped, [mainJob]);
+  assert.equal(behindBranch.shouldCancelRunning, false);
+  const idle = enqueueJob({ queue: [], running: branchJob }, mainJob);
+  assert.deepEqual(idle.state.queue, [mainJob], "main waits for the running branch when nothing else is queued");
+  assert.equal(idle.shouldCancelRunning, false);
+  const newerMain = enqueueJob({ queue: [mainJob], running: null }, job("main", SHA_B, "2026-12-17T10:05:00Z"));
+  assert.deepEqual(newerMain.state.queue.map((queued) => queued.sha), [SHA_B]);
+  assert.equal(enqueueJob({ queue: [], running: mainJob }, job("main", SHA_B, "2026-12-17T10:05:00Z")).shouldCancelRunning, true);
 });
 
 test("the first poll only records heads; later polls return moved and new branches", () => {
@@ -208,4 +227,37 @@ test("cancel drops a branch's jobs and stops it when running; all clears everyth
   assert.deepEqual(all.state.queue, []);
   assert.equal(all.dropped.length, 2);
   assert.equal(all.shouldCancelRunning, true);
+});
+
+test("integrate/* jobs queued by hand run before branches", () => {
+  const queue = [job("feat/x", SHA_A, "2026-12-17T10:01:00Z"), job("integrate/batch-1", SHA_B, "2026-12-17T10:05:00Z"), job("main", SHA_C, "2026-12-17T10:00:00Z")];
+  assert.equal(nextJob(queue).branch, "integrate/batch-1");
+});
+
+test("a head already stacked in an integrate branch is skipped, unless queued by hand", () => {
+  const heads = { main: SHA_C, "feat/x": SHA_A, "integrate/batch-1": SHA_B };
+  const contains = (head, sha) => head === SHA_B && sha === SHA_A;
+  assert.equal(findStackingBranch("feat/x", SHA_A, heads, contains), "integrate/batch-1");
+  assert.equal(findStackingBranch("fix/y", SHA_C, heads, contains), null);
+  assert.equal(findStackingBranch("integrate/batch-1", SHA_B, heads, () => true), null, "an integrate branch never stacks itself");
+  assert.equal(findStackingBranch("main", SHA_C, heads, () => true), null);
+  assert.equal(skipReason("feat/x", { stackedIn: "integrate/batch-1" }), "already stacked in integrate/batch-1");
+  assert.equal(skipReason("feat/x", { stackedIn: "integrate/batch-1", isManual: true }), null);
+  const liveRefs = { main: SHA_C, heads, syncedAt: "2026-12-17T10:00:00Z" };
+  const now = Date.parse("2026-12-17T10:01:00Z");
+  assert.equal(staleReason(job("feat/x", SHA_A), { liveRefs, stackedIn: "integrate/batch-1", now }), "already stacked in integrate/batch-1");
+  assert.equal(staleReason({ ...job("feat/x", SHA_A), isManual: true }, { liveRefs, stackedIn: "integrate/batch-1", now }), null);
+  assert.equal(staleReason(job("feat/x", SHA_A), { liveRefs, stackedIn: "integrate/batch-1", now: now + 60 * 60_000 }), null, "an old ref list is not trusted");
+});
+
+test("lock waiters are the arrow lines of /proc/locks on the lock's inode", () => {
+  const procLocks = [
+    "1: FLOCK  ADVISORY  WRITE 2603107 103:04:16186491 0 EOF",
+    "1: -> FLOCK  ADVISORY  WRITE 2603126 103:04:16186491 0 EOF",
+    "2: POSIX  ADVISORY  WRITE 100 103:04:999 0 EOF",
+    "2: -> FLOCK  ADVISORY  WRITE 101 103:04:999 0 EOF",
+  ].join("\n");
+  assert.equal(countLockWaiters(procLocks, 16186491), 1);
+  assert.equal(countLockWaiters(procLocks, 42), 0);
+  assert.equal(countLockWaiters("", 16186491), 0);
 });
