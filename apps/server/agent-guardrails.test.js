@@ -130,6 +130,19 @@ test("blocked tool calls: secrets by path or command, dangerous commands, and wh
   }
 });
 
+test("git reset --hard is refused under every preset but free, through the hook Claude runs", () => {
+  const toolInput = { command: "cd app && git -C . reset --hard" };
+  const refusal = (preset) => {
+    const settings = claudeGuardrailSettings(agentGuardrails({ agent: { permissionPreset: preset } }));
+    if (!settings) return null;
+    const config = settings.hooks.PreToolUse[0].hooks[0].command.split(" pre ")[1];
+    return blockedToolCall("Bash", toolInput, decodeConfig(config));
+  };
+  assert.match(refusal("safe"), /git reset --hard is blocked/);
+  assert.match(refusal("auto"), /git reset --hard is blocked/);
+  assert.equal(refusal("free"), null);
+});
+
 test("Claude --settings files carry the guardrails on both default and named accounts", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "guardrails-"));
   const home = process.env.HOME;

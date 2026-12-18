@@ -18,6 +18,22 @@ A refused action reaches Noyau through the `PermissionDenied` hook (tool and rea
 
 Project rules (`autoMode`: `environment`, `allow`, `softDeny`, `hardDeny`; 30 sentences per list, 500 characters each) are written into the agent's runtime settings as Claude's `autoMode` block, always after `$defaults` so Claude's own rules stay. Only the owner sees and edits them.
 
+## Blocked commands
+
+`safe` and `auto` refuse commands whose effect cannot be undone (`apps/server/command-guard.js`, run by the PreToolUse hook):
+
+| Command | Still allowed |
+|---|---|
+| `git reset --hard` | `git reset`, `--soft`, `--mixed` |
+| `git checkout` of files, `-f`; `git switch --discard-changes` | changing or creating a branch |
+| `git restore` on the working tree | `git restore --staged` |
+| `git clean` | `git clean -n` |
+| `git stash drop`, `clear` | `git stash`, `pop`, `list` |
+| `git push --force`, `-f`, `+ref` | `--force-with-lease` |
+| `rm -r` on `/` or the home folder, `tmux kill-server` | any other folder, a private tmux socket (`-L`, `-S`) |
+
+The command text is parsed: options before the subcommand, wrappers (`sudo`, `env`, `timeout`, `xargs`), `sh -c`, `eval`, substitutions and heredocs given to a shell are covered; text in quotes or in a heredoc that only mentions a command passes. Not covered: scripts and git aliases, `git checkout <file>` without `--` (same syntax as a branch), commands run over SSH.
+
 ## Secrets
 
 - `ask` (new projects): `.env*` (not `.example/.sample/.template/.dist`), `.data/**`, `~/.ssh/**`, `release-keys/**`, `cv-secret get`, `vault inject` blocked. The agent runs `node scripts/noyau-secrets.mjs request "<why>"`; the owner approves in « À valider »; access lasts 1 h, the agent restarts with it.

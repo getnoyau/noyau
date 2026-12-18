@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentPreset, autoModeRules, finishRules, hasFinishRules, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
+import { destructiveCommand } from "./command-guard.js";
 import { shellQuote } from "./tmux-commands.js";
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -25,10 +26,15 @@ export const SECRET_DENY_RULES = [
   "Edit(**/release-keys/**)",
   "Bash(cv-secret get:*)",
 ];
+// The plainest forms only, in case the hook cannot run: command-guard.js covers the rest without refusing harmless variants.
 export const DANGER_DENY_RULES = [
   "Bash(rm -rf /:*)",
   "Bash(rm -rf ~:*)",
   "Bash(tmux kill-server:*)",
+  "Bash(git reset --hard:*)",
+  "Bash(git checkout -- :*)",
+  "Bash(git stash drop:*)",
+  "Bash(git stash clear:*)",
 ];
 
 // Example files carry no secret: reading .env.example stays allowed for shell commands.
@@ -39,11 +45,6 @@ const SECRET_PATTERNS = [
   /(^|[\s'"=/:(<])release-keys(\/|(?=$|[\s'";|&)>]))/,
   /\bcv-secret\s+get\b/,
   /\bvault\s+inject\b/,
-];
-const DANGER_PATTERNS = [
-  [/\brm\s+(-[a-zA-Z]*[rR][a-zA-Z]*\s+)+(--\s+)?(\/|~|\$HOME)\/?\*?(?=$|[\s;|&])/, "Deleting the whole disk or home folder is blocked."],
-  [/\bgit\s+push\b[^;|&]*\s(--force|-f)(?=$|[\s;|&])/, "Force-pushing is blocked: push a new commit, or use --force-with-lease on your own branch."],
-  [/\btmux\s+kill-server\b/, "Stopping the tmux server would stop every agent: it is blocked."],
 ];
 const PATH_FIELDS = ["file_path", "path", "notebook_path", "pattern"];
 
@@ -117,8 +118,8 @@ export function blockedToolCall(toolName, toolInput = {}, { secrets = false, dan
     }
   }
   if (danger && command) {
-    const match = DANGER_PATTERNS.find(([pattern]) => pattern.test(command));
-    if (match) return `${match[1]} The project's guardrails refuse it.`;
+    const reason = destructiveCommand(command);
+    if (reason) return `${reason} The project's guardrails refuse it.`;
   }
   return null;
 }
