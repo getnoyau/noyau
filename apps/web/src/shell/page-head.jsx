@@ -2,6 +2,7 @@
 import React, { useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { PageHeader } from "../ui/page-header.jsx";
+import { useMediaQuery } from "../use-phone.js";
 import "./page-head.css";
 
 // The shell owns the title and description of a main page; the view, mounted beside it, sends its page actions
@@ -16,9 +17,13 @@ const setActionsSlot = (node) => {
 const subscribe = (listener) => { listeners.add(listener); return () => listeners.delete(listener); };
 const readSlot = () => actionsSlot;
 
-// desktopOnly: the page has its own phone heading (Home), so the header shows from 760 px up.
-export function PageHead({ title, description, desktopOnly = false }) {
-  return <PageHeader className={desktopOnly ? "ny-page-head ny-page-head-desktop" : "ny-page-head"} title={title} description={description} actions={<div className="ny-page-actions" ref={setActionsSlot} />} />;
+// On a phone the view bar names the page, so no second heading is rendered (not even hidden).
+// desktopOnly: the page has its own phone heading (Home). phoneDescription false: a full-height view (Notes)
+// keeps its whole height on a phone.
+export function PageHead({ title, description, desktopOnly = false, phoneDescription = true }) {
+  const phone = useMediaQuery("(max-width: 759px)");
+  if (phone && desktopOnly) return null;
+  return <PageHeader className="ny-page-head" title={phone ? null : title} description={phone && !phoneDescription ? null : description} actions={<div className="ny-page-actions" ref={setActionsSlot} />} />;
 }
 
 export function PageActions({ children }) {

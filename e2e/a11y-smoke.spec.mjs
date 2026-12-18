@@ -37,7 +37,7 @@ for (const vp of VIEWPORTS) {
     for (const theme of ["noyau", "light"]) {
       await page.goto(`/?demo=1&theme=${theme}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await page.locator(".page.dashboard").waitFor({ state: "visible", timeout: 30_000 });
-      expect(await page.locator("h1:visible").count(), `home h1 count (${vp.name}, ${theme})`).toBe(1);
+      expect(await page.locator("h1").count(), `home h1 count (${vp.name}, ${theme})`).toBe(1);
       await expectNoSeriousAxeViolations(page, `home (${vp.name}, ${theme})`);
       expect(await auditUi(page), `auditUi home (${vp.name}, ${theme})`).toEqual([]);
     }

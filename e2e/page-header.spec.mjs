@@ -19,14 +19,16 @@ const PAGES = [
 const VIEWPORTS = [{ width: 1280, height: 800 }, { width: 768, height: 1024 }, { width: 390, height: 844 }];
 
 for (const viewport of VIEWPORTS) {
-  test(`main pages share one page header at ${viewport.width}px`, async ({ page }, info) => {
+  test(`main pages share one page header at ${viewport.width}px`, async ({ context }, info) => {
     test.setTimeout(300_000);
-    await page.setViewportSize(viewport);
     const phone = viewport.width < 760;
     for (const theme of ["noyau", "light"]) {
       const boxes = [];
       for (const { view, ready } of PAGES) {
         const label = `${view} ${viewport.width}px ${theme}`;
+        // One fresh page per view: Firefox aborts a navigation that lands while the previous page is still busy.
+        const page = await context.newPage();
+        await page.setViewportSize(viewport);
         await page.goto(`/?demo=1&theme=${theme}&view=${view}`, { waitUntil: "domcontentloaded" });
         await page.locator(ready).first().waitFor({ state: "visible", timeout: 60_000 });
         // Lazy images on screen (playbook covers) finish loading before the capture.
@@ -44,9 +46,11 @@ for (const viewport of VIEWPORTS) {
           const box = await head.boundingBox();
           boxes.push({ view, x: Math.round(box.x), y: Math.round(box.y), height: Math.round(box.height) });
         }
-        if (phone && view !== "dashboard") await expect(page.locator(".ny-page-head .nyp-page-title p"), `${label}: description stays on the phone`).toBeVisible();
+        if (phone) expect(await page.locator("h1").count(), `${label}: the view bar (or the phone home) is the only title, not even a hidden one`).toBe(1);
+        if (phone && !["dashboard", "notes"].includes(view)) await expect(page.locator(".ny-page-head .nyp-page-title p"), `${label}: description stays on the phone`).toBeVisible();
         await page.screenshot({ path: info.outputPath(`${view}-${theme}.png`) });
         expect(await auditUi(page, { scope: phone ? ".content" : ".content > .ny-page-head" }), `auditUi ${label}`).toEqual([]);
+        await page.close();
       }
       if (!phone) {
         const [first] = boxes;
