@@ -33,12 +33,15 @@ export function missingLanguages(version, changelog = CHANGELOG) {
   return RELEASE_LANGUAGES.filter((lang) => !entry?.[lang]?.title || entry[lang].items.length !== entry.en.items.length);
 }
 
+// GitHub turns "@name" into a mention and lists that account among the release's contributors.
+export const unmention = (text) => text.replace(/(^|[^\w`])@([A-Za-z0-9][\w-]*)/g, "$1`@$2`");
+
 export function releaseNotes(version, changelog = CHANGELOG) {
   const entry = changelog.find((item) => item.to === version);
   if (!entry) return null;
   const range = entry.from === entry.to ? entry.to : `${entry.from} → ${entry.to}`;
   const link = `https://getnoyau.com/changelog/#v${entry.to.replace(/\./g, "-")}`;
-  return [...downloadTable(entry.to), `## ${entry.en.title}`, "", ...entry.en.items.map((item) => `- ${item}`), "", `Versions ${range} · [Changelog](${link})`, ""].join("\n");
+  return [...downloadTable(entry.to), `## ${entry.en.title}`, "", ...entry.en.items.map((item) => `- ${unmention(item)}`), "", `Versions ${range} · [Changelog](${link})`, ""].join("\n");
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
