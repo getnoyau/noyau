@@ -31,6 +31,10 @@ A repository with its own Claude Stop hook (`.claude/settings.json` or `settings
 
 Known gaps: indirect reads (`grep -r` over a folder, scripts that read files) are not caught; a secret grant ends at the next restart, not exactly after 1 h.
 
+## In this repository
+
+Noyau's own `.claude/settings.json` applies to every Claude session here, whatever the preset: deny rules, plus `scripts/hooks/git-guard.mjs`, which refuses git commands that destroy uncommitted work in the forms deny rules miss (`git -C dir clean`, `env` or `sh -c` wrappers).
+
 ## Starter packs
 
 `apps/server/project-stack.js`:

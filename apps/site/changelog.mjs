@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.317.8", to: "0.317.8", start: "2026-12-18", end: "2026-12-18",
+    from: "0.317.8", to: "0.317.9", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Shorter instructions for your agents", items: [
       "Noyau gives agents a shorter set of rules when they start, and leaves empty headings out of the project notes it shares with them, so more of their memory is free for your task.",
     ] },
