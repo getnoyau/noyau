@@ -1,0 +1,49 @@
+diff --git a/apps/server/claude-accounts.js b/apps/server/claude-accounts.js
+index 15f43ddb..05b76d7a 100644
+--- a/apps/server/claude-accounts.js
++++ b/apps/server/claude-accounts.js
+@@ -61,17 +61,16 @@ const ROUTER_TOKEN = /^[\x21-\x7e]{8,512}$/;
+ export class ClaudeAccounts {
+   constructor({ store, root = path.join(os.homedir(), ".local", "share", "noyau", "claude-accounts"), sharedRoot = path.join(os.homedir(), ".claude"), binary = "claude", run = exec } = {}) {
+     this.store = store;
+     this.root = path.resolve(root);
+     this.binary = binary;
+     this.sharedRoot = path.resolve(sharedRoot);
+     this.run = run;
+     this.isEnabled = () => true;
+-    this.renewals = new Map();
+   }
+ 
+   directory(id) {
+     if (!ID.test(String(id))) throw new Error("Claude account not found.");
+     return path.join(this.root, id);
+   }
+ 
+   configFor(id) {
+@@ -304,25 +303,17 @@ export class ClaudeAccounts {
+ 
+   /** The machine's own sign-in (~/.claude), when every agent using it is isolated and cannot renew it. */
+   async renewDefaultToken() {
+     const env = { ...process.env };
+     delete env.CLAUDE_CONFIG_DIR;
+     return this.renewWith(env);
+   }
+ 
+-  // One renewal at a time per sign-in: two Claude Code processes refreshing the same rotating refresh token
+-  // make Anthropic refuse the second, and Claude Code then blanks the account's tokens (a new login is needed).
+-  renewWith(env) {
+-    const key = env.CLAUDE_CONFIG_DIR || "default";
+-    if (!this.renewals.has(key)) this.renewals.set(key, this.runRenewal(env).finally(() => this.renewals.delete(key)));
+-    return this.renewals.get(key);
+-  }
+-
+-  async runRenewal(env) {
++  async renewWith(env) {
+     for (const key of CLAUDE_ACCOUNT_PROVIDER_ENV) delete env[key];
+     const cwd = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-renew-"));
+     try {
+       await this.run(this.binary, ["-p", "ok", "--model", "haiku", "--max-turns", "1", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--disable-slash-commands", "--setting-sources", "project", "--output-format", "json"], { env, cwd, timeout: 90_000, maxBuffer: 256 * 1024 });
+     } finally {
+       await fs.rm(cwd, { recursive: true, force: true });
+     }
+   }

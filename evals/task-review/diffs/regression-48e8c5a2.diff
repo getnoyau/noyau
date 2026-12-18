@@ -1,0 +1,23 @@
+diff --git a/apps/server/routes/modules.js b/apps/server/routes/modules.js
+index 0d74c2f2..0ace7386 100644
+--- a/apps/server/routes/modules.js
++++ b/apps/server/routes/modules.js
+@@ -239,17 +239,17 @@ export function moduleRoutes({ assertModuleWritable, buildGrantSecret, httpsOrig
+   });
+ 
+   router.get("/api/modules/:id/knowledge/pages", async (request, response, next) => {
+     try {
+       // Lists every page the owner's Notion integration reaches: part of configuring, not of reading.
+       assertModuleWritable(request.profile.id, request.params.id);
+       const module = moduleService.get(request.params.id);
+       if (module.knowledge?.provider !== "notion") throw new Error("Configuration unavailable.");
+-      response.json({ pages: await knowledgeService.availablePages(module.id) });
++      response.json({ pages: await knowledgeService.availablePages(module.id, { token: request.query.token }) });
+     } catch (error) {
+       next(error);
+     }
+   });
+ 
+   router.patch("/api/modules/:id/knowledge/config", async (request, response, next) => {
+     try {
+       assertModuleWritable(request.profile.id, request.params.id);

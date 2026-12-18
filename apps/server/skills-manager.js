@@ -24,7 +24,7 @@ export const MAX_IMPORT_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 500;
 const MAX_DEPTH = 8;
 
-class SkillError extends Error {
+export class SkillError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
 }
 

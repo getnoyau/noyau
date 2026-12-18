@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Certified skills catalogue, project starter packs and playbook rehearsals ("Run 3 times"), in the demo.
+// Each screen passes the UI audit at desktop and phone widths.
+import { test, expect } from "@playwright/test";
+import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+
+// Let a dialog finish opening before the capture.
+const MODAL_SETTLE_MS = 300;
+const SIZES = [[1280, 860], [390, 844]];
+// The first test of a run waits for the dev server to compile the app.
+
+async function start(page, w, h, view = "") {
+  await page.setViewportSize({ width: w, height: h });
+  await seedStorage(page, { demo: true, lang: "en", tourSeen: true, local: { "noyau:guide": JSON.stringify({ tourDone: true, tourSeen: true }) } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto(`/?demo=1${view ? `&view=${view}` : ""}`);
+  return errors;
+}
+
+for (const [w, h] of SIZES) test(`certified catalogue ${w}`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const phone = w < 760;
+  const errors = await start(page, w, h, "skills");
+  await page.getByTestId("skills-certified-entry").click({ timeout: 60_000 });
+  const view = page.getByTestId("certified-catalogue");
+  await expect(view.getByTestId("certified-webapp-testing")).toBeVisible();
+  await expect(view.locator(".skc-card")).toHaveCount(6);
+
+  await view.getByRole("searchbox", { name: "Search the catalogue" }).fill("playwright");
+  await expect(view.locator(".skc-card")).toHaveCount(1);
+  await view.getByRole("searchbox", { name: "Search the catalogue" }).fill("");
+  await view.getByRole("button", { name: "Not code", exact: true }).click();
+  await expect(view.locator(".skc-card")).toHaveCount(3);
+  await view.getByRole("button", { name: "All", exact: true }).click();
+
+  const card = view.getByTestId("certified-webapp-testing");
+  await card.getByRole("button", { name: "Turn on" }).click();
+  await expect(card.getByRole("button", { name: "Turn off" })).toBeVisible();
+  await card.locator(".skc-details summary").click();
+  await expect(card.locator(".skc-details")).toContainText("runs-commands");
+  await page.screenshot({ path: shotPath(`skills-catalogue-${w}.png`), fullPage: !phone });
+  expect(await auditUi(page, { scope: ".skills-page", touchMin: phone ? 40 : 28 })).toEqual([]);
+
+  await card.getByRole("button", { name: "Turn off" }).click();
+  await expect(card.getByRole("button", { name: "Turn on" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+for (const [w, h] of SIZES) test(`starter pack at project creation ${w}`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const phone = w < 760;
+  const errors = await start(page, w, h);
+  const modal = page.locator(".project-modal");
+  // The app listens for the event only once it has booted: send it again until the dialog shows.
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("noyau:create", { detail: { kind: "project" } })));
+    await expect(modal).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 60_000 });
+  const section = modal.getByTestId("project-starter-pack-section");
+  await section.locator("summary").click();
+  const fields = section.getByTestId("starter-pack");
+  await expect(fields.getByRole("radio", { name: "No pack" })).toBeChecked();
+  await fields.getByRole("radio", { name: "Not code" }).check();
+  await expect(fields.getByRole("checkbox", { name: /Brief writer/ })).toBeChecked();
+  await expect(fields).toContainText("Permissions: Safe");
+  await fields.getByRole("radio", { name: "Web app" }).check();
+  await expect(fields.getByRole("checkbox", { name: /Web app testing/ })).toBeChecked();
+  await fields.getByRole("checkbox", { name: /Skill creator/ }).uncheck();
+  await expect(fields.getByRole("checkbox", { name: /Second AI review/ })).toBeChecked();
+
+  await modal.getByTestId("project-guardrails-section").locator("summary").click();
+  await expect(modal.getByTestId("project-guardrails").getByRole("radio", { name: /^Auto/ })).toBeChecked();
+  await section.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(MODAL_SETTLE_MS);
+  await page.screenshot({ path: shotPath(`starter-pack-create-${w}.png`), fullPage: true });
+  expect(await auditUi(page, { scope: ".project-modal", touchMin: phone ? 40 : 28 })).toEqual([]);
+
+  await modal.getByRole("textbox", { name: "Name", exact: true }).fill("Pack demo");
+  await modal.getByRole("button", { name: "Create project" }).click();
+  await expect(modal).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+for (const [w, h] of SIZES) test(`starter pack in project settings ${w}`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const phone = w < 760;
+  const errors = await start(page, w, h, "projects");
+  await page.locator(".pw-card-open", { hasText: "Atlas" }).first().click({ timeout: 60_000 });
+  const head = page.locator(".pw-head");
+  if (phone) {
+    await head.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("dialog", { name: "Project actions for Atlas" }).getByRole("button", { name: "Edit", exact: true }).click();
+  } else await head.getByRole("button", { name: "Edit", exact: true }).click();
+  const modal = page.locator(".project-modal");
+  const settings = modal.getByTestId("project-starter-pack-settings");
+  await settings.locator("summary").click();
+  await expect(settings).toContainText("Found node: looks like a Web app project.");
+  const fields = settings.getByTestId("starter-pack");
+  await expect(fields.getByRole("radio", { name: "Web app" })).toBeChecked();
+  await expect(fields).toContainText("Found in the folder: tests, build, npm run lint.");
+  await page.waitForTimeout(MODAL_SETTLE_MS);
+  await page.screenshot({ path: shotPath(`starter-pack-settings-${w}.png`), fullPage: true });
+  expect(await auditUi(page, { scope: ".project-modal", touchMin: phone ? 40 : 28 })).toEqual([]);
+  await settings.getByTestId("starter-pack-apply").click();
+  await expect(settings.getByRole("status")).toHaveText("Pack applied.");
+  await expect(fields.locator(".spk-tag").first()).toHaveText("Already on");
+  expect(errors).toEqual([]);
+});
+
+for (const [w, h] of SIZES) test(`playbook rehearsal ${w}`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const phone = w < 760;
+  const errors = await start(page, w, h, "playbooks");
+  await page.locator(".pb-card", { hasText: "security" }).or(page.locator(".pb-card").first()).first().click({ timeout: 60_000 });
+  const panel = page.locator(".pb-rehearsal");
+  await expect(panel).toBeVisible();
+  await panel.getByRole("button", { name: "Run 3 times" }).click();
+  await expect(panel.locator(".pb-rh-score")).toHaveText("2 of 3 rehearsals succeeded", { timeout: 30_000 });
+  await expect(panel.locator(".pb-rh-badge")).toHaveText("Not constant over 3 runs");
+  await panel.getByText("Rehearsal 2 failed: see what went wrong").click();
+  await expect(panel.locator(".pb-rh-checks")).toContainText("founder approval skipped on publish");
+  await panel.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: shotPath(`playbook-rehearsal-${w}.png`), fullPage: true });
+  expect(await auditUi(page, { scope: ".pb-view", touchMin: phone ? 40 : 28 })).toEqual([]);
+  expect(errors).toEqual([]);
+});

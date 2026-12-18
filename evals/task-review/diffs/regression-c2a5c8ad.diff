@@ -1,0 +1,43 @@
+diff --git a/apps/server/routes/session-preview.js b/apps/server/routes/session-preview.js
+index eaa506cf..42a3edde 100644
+--- a/apps/server/routes/session-preview.js
++++ b/apps/server/routes/session-preview.js
+@@ -1,17 +1,15 @@
+ import fs from "node:fs/promises";
+ import path from "node:path";
+ import { createRouter } from "./router.js";
+ import { registerBrowserPreviewRoutes } from "../browser-preview-routes.js";
+ import { projectServers } from "../project-servers.js";
+ import { registerProjectSetupRoutes } from "../project-setup.js";
+ import { PROJECT_PATTERN } from "../projects/project-id.js";
+-import { sendConfined } from "../safe-file.js";
+-import { SVG_SANDBOX } from "../http/headers.js";
+ import { validSessionId } from "../tmux.js";
+ 
+ export function sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }) {
+   const router = createRouter();
+   registerProjectSetupRoutes(router, {
+     setup: projectSetup,
+     canView: (request, id) => PROJECT_PATTERN.test(id) && projectVisible(request.profile.id, id),
+     canEdit: (request, id) => PROJECT_PATTERN.test(id) && (projects.get(id)?.profileId || primaryProfileId) === request.profile.id,
+@@ -36,19 +34,17 @@ export function sessionPreviewRoutes({ assertSessionWritable, changesSession, ht
+       if (/(^|\/)(\.env($|\.)|\.git\/|\.data\/|.*\.pem$|.*\.key$)/i.test(rel)) {
+         return response.status(403).json({ error: "Sensitive file cannot be previewed." });
+       }
+       const stat = await fs.stat(realTarget);
+       if (!stat.isFile() || stat.size > 2 * 1024 * 1024) {
+         return response.status(400).json({ error: "File is unavailable or too large to preview." });
+       }
+       response.set("Cache-Control", "no-store");
+-      // Agent-written content on the app origin: never a runnable type, always sandboxed.
+-      response.set("Content-Security-Policy", SVG_SANDBOX);
+-      await sendConfined(request, response, realTarget, [realCwd]);
++      response.sendFile(realTarget);
+     } catch (error) {
+       next(error);
+     }
+   });
+   router.get("/api/sessions/:id/preview", (request, response, next) => {
+     try {
+       changesSession(request);
+       response.set("Cache-Control", "no-store").json(previews.status(request.params.id));

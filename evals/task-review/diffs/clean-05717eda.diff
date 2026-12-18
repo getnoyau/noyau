@@ -1,0 +1,42 @@
+diff --git a/apps/server/vault.js b/apps/server/vault.js
+index 86b953ac..76281670 100644
+--- a/apps/server/vault.js
++++ b/apps/server/vault.js
+@@ -15,16 +15,18 @@ const CHECK = "noyau-vault-v1";
+ const VAULT_IDLE_MS = 15 * 60_000;
+ const MIN_PASSWORD = 8;
+ const ENV_FILE = /^\.env(\.[\w.-]+)?$/;
+ const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
+ const SECRET_NAME = /^[\w .@:/+-]{1,64}$/;
+ const FILE_NAME = /^[^\\/\x00-\x1f]{1,120}$/;
+ const MAX_VAULT_FILE_BYTES = 2 * 1024 * 1024;
+ const MAX_VAULT_FILES = 20;
++// How a revealed value leaves the vault, as the audit log names it; anything else logs as "reveal".
++const REVEAL_ACTIONS = new Set(["reveal", "copy", "bitwarden"]);
+ 
+ const vaultError = (message, status = 400) => Object.assign(new Error(message), { statusCode: status });
+ const locked = () => vaultError("Vault locked: the founder must unlock it in Noyau (project Vault tab).", 423);
+ 
+ function deriveKey(password, salt, params = KDF) {
+   return new Promise((resolve, reject) => crypto.scrypt(String(password).normalize("NFC"), Buffer.from(salt, "base64"), params.keyLen || 32, { N: params.N, r: params.r, p: params.p, maxmem: KDF.maxmem }, (error, key) => error ? reject(error) : resolve(key)));
+ }
+ 
+@@ -364,17 +366,17 @@ export class VaultService {
+ 
+   async reveal(profileId, token, id, name, { action = "reveal" } = {}) {
+     const { key } = this.requireUi(profileId, token);
+     const vault = await this.read(profileId);
+     const entry = vault?.entries.find((item) => item.id === id);
+     if (!entry) throw vaultError("Entry not found.", 404);
+     const value = entry.data ? open(key, entry.data).values?.[name] : undefined;
+     if (value === undefined) throw vaultError("This value has not been filled in yet.", 404);
+-    await this.log(profileId, { action: action === "copy" ? "copy" : "reveal", actor: "fondateur", entryId: id, service: entry.service, secret: name });
++    await this.log(profileId, { action: REVEAL_ACTIONS.has(action) ? action : "reveal", actor: "fondateur", entryId: id, service: entry.service, secret: name });
+     return { value };
+   }
+ 
+   // Server-side check of a token just pasted (playbook access session): values go to the provider's API, never back to a client.
+   async verificationValues(profileId, token, id) {
+     const { key } = this.requireUi(profileId, token);
+     const vault = await this.read(profileId);
+     const entry = vault?.entries.find((item) => item.id === id);

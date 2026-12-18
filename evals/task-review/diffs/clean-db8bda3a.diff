@@ -1,0 +1,43 @@
+diff --git a/apps/server/quota-stats.js b/apps/server/quota-stats.js
+index a40b0352..9eea30dc 100644
+--- a/apps/server/quota-stats.js
++++ b/apps/server/quota-stats.js
+@@ -100,17 +100,18 @@ export function decodeAntigravityStep(buffer) {
+   const fields = protoFields(buffer);
+   if (!fields) return null;
+   const usageBytes = fields.find(([field, value]) => field === 9 && Buffer.isBuffer(value))?.[1];
+   const stamp = fields.find(([field, value]) => field === 1 && Buffer.isBuffer(value))?.[1];
+   if (!usageBytes || !stamp) return null;
+   const seconds = protoFields(stamp)?.find(([field]) => field === 1)?.[1];
+   const usage = new Map(protoFields(usageBytes) || []);
+   const id = usage.get(7);
+-  if (!seconds || !Buffer.isBuffer(id) || !id.toString("latin1").startsWith("bot-")) return null;
++  // Response ids were "bot-…" until late November 2026, then opaque tokens: any printable id identifies the response.
++  if (!seconds || !Buffer.isBuffer(id) || !/^[\x21-\x7e]{4,}$/.test(id.toString("latin1"))) return null;
+   const num = (field) => (typeof usage.get(field) === "number" ? usage.get(field) : 0);
+   return { id: id.toString("latin1"), at: seconds * 1000, fresh: num(2) + num(3) + num(4), cached: num(5), input: num(2), output: num(3), cacheWrite: num(4) };
+ }
+ 
+ // mode=ro creates -wal/-shm next to an idle database: it is only opened that way if a live writer already created them.
+ const SQLITE_READER = String.raw`
+ import base64, json, os, re, sqlite3, sys, urllib.parse
+ for line in sys.stdin:
+@@ -127,17 +128,17 @@ for line in sys.stdin:
+         if found: out["cwd"] = urllib.parse.unquote(found.group(1).decode("utf8", "ignore"))
+         gen = db.execute("select data from gen_metadata where instr(data, ?) > 0 limit 1", (b"root_cascade_id",)).fetchone()
+         found = re.search(rb"root_cascade_id\x12.([0-9a-f-]{36})", gen[0], re.S) if gen else None
+         if found: out["root"] = found.group(1).decode()
+         markers = (b"[noyau:memory]", "MÉMOIRE NOYAU COMMUNE".encode())
+         first = db.execute("select data from gen_metadata where instr(data, ?) > 0 or instr(data, ?) > 0 order by idx limit 1", markers).fetchone()
+         found = re.search(b"(?:" + b"|".join(map(re.escape, markers)) + b")" + rb"[\s\S]{0,500}?\bmemory (noyau-[a-z0-9-]+?) read\b", first[0]) if first else None
+         if found: out["marker"] = found.group(1).decode()
+-        for idx, metadata in db.execute("select idx, metadata from steps where idx > ? and instr(metadata, ?) > 0 order by idx", (req["after"], b"bot-")):
++        for idx, metadata in db.execute("select idx, metadata from steps where idx > ? and length(metadata) > 0 order by idx", (req["after"],)):
+             out["rows"].append([idx, base64.b64encode(metadata).decode()])
+         db.close()
+     except Exception as error:
+         out["error"] = type(error).__name__
+     print(json.dumps(out), flush=True)
+ `;
+ 
+ async function pathStat(file) {

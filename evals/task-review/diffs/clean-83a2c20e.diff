@@ -1,0 +1,43 @@
+diff --git a/apps/server/cli-maintenance.js b/apps/server/cli-maintenance.js
+index 3ae2dbd9..43101bb8 100644
+--- a/apps/server/cli-maintenance.js
++++ b/apps/server/cli-maintenance.js
+@@ -83,17 +83,18 @@ async function strayServers(appDir, processes = listProcesses) {
+ }
+ 
+ /** The `noyau` command placed by the installer for this application: link (old versions) or sh launcher. */
+ async function installerLink(link, appDir) {
+   const inside = (target) => path.resolve(path.dirname(link), target).startsWith(path.resolve(appDir) + path.sep);
+   const target = await fs.readlink(link).catch(() => null);
+   if (target) return inside(target);
+   const text = await fs.readFile(link, "utf8").catch(() => "");
+-  if (!text.includes("# noyau: lanceur de l'installeur")) return false;
++  // French marker: launchers written by installers before 0.305.
++  if (!text.includes("# noyau: installer launcher") && !text.includes("# noyau: lanceur de l'installeur")) return false;
+   return cliEntries(appDir).some((entry) => text.includes(`"${entry}"`));
+ }
+ 
+ /**
+  * Uninstalls: service, `noyau` command, application. Data stays unless purged.
+  * A folder outside the installer prefix (development repo) is never deleted.
+  */
+ export async function uninstall({ appDir, implementation, home = os.homedir(), env = process.env, purge = false, force = false, log = console.log, processes = listProcesses, kill = process.kill }) {
+@@ -101,17 +102,17 @@ export async function uninstall({ appDir, implementation, home = os.homedir(), e
+   const done = [];
+   if (implementation.service.kind) {
+     const result = await implementation.service.uninstall({ force }).catch((error) => ({ error }));
+     if (result.error) log(`Service left in place: ${result.error.message}`);
+     else if (result.removed) done.push(`service ${result.file}`);
+   }
+   if (isInside(path.resolve(appDir), prefix)) {
+     for (const { pid } of await strayServers(appDir, processes)) {
+-      try { kill(pid, "SIGTERM"); done.push(`serveur (processus ${pid})`); } catch { /* already stopped */ }
++      try { kill(pid, "SIGTERM"); done.push(`server (process ${pid})`); } catch { /* already stopped */ }
+     }
+   }
+   const link = path.join(home, ".local", "bin", "noyau");
+   if (await installerLink(link, appDir)) {
+     await fs.rm(link, { force: true }); done.push(link);
+     // PATH line added by the installer (marked "# noyau: PATH"), only if the command was ours.
+     for (const rc of [".bashrc", ".zshrc"].map((name) => path.join(home, name))) {
+       const text = await fs.readFile(rc, "utf8").catch(() => null);

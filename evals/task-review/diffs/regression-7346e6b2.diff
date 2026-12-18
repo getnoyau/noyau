@@ -1,0 +1,23 @@
+diff --git a/apps/server/ws/realtime-sockets.js b/apps/server/ws/realtime-sockets.js
+index 6db82cf5..05af9828 100644
+--- a/apps/server/ws/realtime-sockets.js
++++ b/apps/server/ws/realtime-sockets.js
+@@ -245,17 +245,17 @@ export function createRealtimeSockets({
+     const verified = nativeTicket || authenticated(request);
+     const requestedProfileId = url.searchParams.get("profile");
+     const resolved = verified ? profileService.resolve(nativeTicket?.profileId || request.sessionProfileId) : null;
+     const profile = resolved && profileService.isActive(resolved.id) ? resolved : null;
+     const profileMatches = Boolean(profile) && (!requestedProfileId || requestedProfileId === profile.id);
+     const validOrigin = nativeTicket || sameWebSocketOrigin({ origin: request.headers.origin, host: request.headers.host, secure });
+ 
+     if (url.pathname === "/ws/voice") {
+-      if (!(secure && validOrigin && verified && !request.agentSessionId && profileMatches)) {
++      if (!(secure && validOrigin && verified && profileMatches)) {
+         socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+         socket.destroy();
+         return;
+       }
+       request.profileId = profile.id;
+       voiceSockets.handleUpgrade(request, socket, head, (websocket) => voiceSockets.emit("connection", websocket, request));
+       return;
+     }

@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Certified catalogue view of the skills manager. */
+@media (min-width: 760px) {
+  .skills-shell > .skc-view { grid-column: 2 / -1; border-right: 0; }
+}
+.skc-view { overflow: auto; }
+.skc-toolbar > select { max-width: 260px; min-width: 0; height: 32px; }
+.skc-kinds { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); padding: var(--ny-space-2) var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); }
+.skc-kinds button { min-height: 28px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.skc-kinds button.active { border-color: var(--ny-accent); background: var(--ny-accent-soft); color: var(--ny-text); font-weight: var(--ny-weight-medium); }
+.skc-list { list-style: none; margin: 0; padding: var(--ny-space-3); display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: var(--ny-space-3); }
+.skc-card { display: grid; gap: var(--ny-space-2); align-content: start; padding: var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); min-width: 0; }
+.skc-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ny-space-2); flex-wrap: wrap; }
+.skc-card-title { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ny-space-1) var(--ny-space-2); min-width: 0; flex: 1 1 160px; }
+.skc-card-title strong { font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
+.skc-badge { display: inline-flex; align-items: center; gap: 4px; min-height: 20px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-accent-soft); color: var(--ny-text); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
+.skc-badge.is-update { background: var(--ny-warning-surface, var(--ny-surface-hover)); }
+.skc-actions { display: flex; gap: var(--ny-space-1); flex: none; }
+.skc-actions button { min-height: 32px; padding: 0 var(--ny-space-3); font-size: var(--ny-text-sm); }
+.skc-desc { margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm); line-height: 1.45; }
+.skc-meta { display: flex; flex-wrap: wrap; gap: var(--ny-space-1) var(--ny-space-3); margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.skc-meta a { color: inherit; overflow-wrap: anywhere; }
+.skc-details summary { display: flex; align-items: center; min-height: 28px; cursor: pointer; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.skc-details ul { margin: var(--ny-space-1) 0 0; padding-left: var(--ny-space-4); display: grid; gap: var(--ny-space-1); font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
+@media (max-width: 759px) {
+  .skc-list { grid-template-columns: minmax(0, 1fr); }
+  .skc-toolbar { flex-wrap: wrap; }
+  .skc-toolbar > select { max-width: none; flex: 1 1 100%; height: 44px; }
+  .skc-kinds button, .skc-actions button, .skc-details summary { min-height: 44px; }
+}

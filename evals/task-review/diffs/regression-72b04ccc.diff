@@ -1,0 +1,50 @@
+diff --git a/apps/server/mission-browser/session.js b/apps/server/mission-browser/session.js
+index 144de685..7cd13810 100644
+--- a/apps/server/mission-browser/session.js
++++ b/apps/server/mission-browser/session.js
+@@ -21,25 +21,17 @@ const MAX_TEXT_CHARS = 20_000;
+ const MAX_CONTROLS = 150;
+ const MAX_TYPED_CHARS = 5000;
+ const MAX_SCROLL_PX = 5000;
+ const FRAME_QUALITY = 60;
+ const SMALL_FRAME_QUALITY = 50;
+ const MIN_FRAME_WIDTH_PX = 240;
+ const MAX_FRAME_WIDTH_PX = 4096;
+ const BOT_CHECK_SETTLE_MS = 400;
+-// URL already normalizes other IPv4 and IPv6 spellings.
+-const isLoopbackHost = (hostname) => {
+-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, "");
+-  if (host === "localhost" || host.endsWith(".localhost") || host === "localhost.localdomain") return true;
+-  if (host === "::" || host === "::1") return true;
+-  const mapped = /^::(?:ffff:)?([0-9a-f]{1,4}):[0-9a-f]{1,4}$/.exec(host);
+-  if (mapped) return Number.parseInt(mapped[1], 16) >> 8 === 127 || host === "::ffff:0:0";
+-  return /^(?:127\.\d+\.\d+\.\d+|0\.0\.0\.0)$/.test(host);
+-};
++const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]", "0.0.0.0"]);
+ export const ALLOWED_KEYS = /^(?:(?:Control|Shift|Alt|Meta)\+)*(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|F\d{1,2})$/;
+ 
+ const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+ 
+ // Any web page, but never Noyau itself: the mission page must not reach the server that hosts it.
+ export function missionBrowserUrl(rawUrl, blockedPorts = []) {
+   const text = String(rawUrl || "").trim();
+   if (!text) return null;
+@@ -49,17 +41,17 @@ export function missionBrowserUrl(rawUrl, blockedPorts = []) {
+   } catch {
+     return null;
+   }
+   if (!["http:", "https:"].includes(parsed.protocol)) return null;
+   return isBlockedTarget(parsed, blockedPorts) ? null : parsed;
+ }
+ 
+ export function isBlockedTarget(parsed, blockedPorts = []) {
+-  if (!isLoopbackHost(parsed.hostname)) return false;
++  if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())) return false;
+   const portNumber = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
+   return blockedPorts.map(Number).includes(portNumber);
+ }
+ 
+ export class MissionBrowserSession {
+   constructor({ sessionId, browser, dir, blockedPorts = [], viewport = "desktop", now = () => Date.now() }) {
+     this.sessionId = sessionId;
+     this.browser = browser;

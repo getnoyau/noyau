@@ -1,0 +1,32 @@
+diff --git a/apps/server/quotas/quota-switch-service.js b/apps/server/quotas/quota-switch-service.js
+index 76374076..7dac130c 100644
+--- a/apps/server/quotas/quota-switch-service.js
++++ b/apps/server/quotas/quota-switch-service.js
+@@ -276,25 +276,21 @@ export function createQuotaSwitchService({
+     return plan ? { ...quota, plan } : quota;
+   }
+ 
+   // A member on the owner's shared subscription runs on these accounts: they see their quotas, not the API routers.
+   const sharesOwnerSubscription = (profileId) => Boolean(memberSharesSubscription?.(profileId));
+   const memberClaudeAccounts = () => claudeAccountQuotas.view().filter((account) => !account.router);
+ 
+   function hostQuotas(profileId, codexState) {
+-    // A member on their own accounts or an API key must not see the owner's subscriptions or their quotas.
+-    if (profileId !== primaryProfileId && !sharesOwnerSubscription(profileId)) {
+-      return { codex: null, claude: null, claudeAccounts: [], codexAccounts: [], engineAccounts: engineAccountRoutes.knownQuotas?.(profileId) || [], antigravity: null };
+-    }
+     return {
+       codex: codexQuotaView(codexState),
+       claude: refreshExpiredQuota(providerState.get("claude")) || null,
+-      claudeAccounts: profileId === primaryProfileId ? claudeAccountQuotas.view() : memberClaudeAccounts(),
+-      codexAccounts: codexAccountRoutes.knownQuotas?.() || [],
++      claudeAccounts: profileId === primaryProfileId ? claudeAccountQuotas.view() : sharesOwnerSubscription(profileId) ? memberClaudeAccounts() : [],
++      codexAccounts: profileId === primaryProfileId || sharesOwnerSubscription(profileId) ? codexAccountRoutes.knownQuotas?.() || [] : [],
+       engineAccounts: engineAccountRoutes.knownQuotas?.(profileId) || [],
+       antigravity: withHostManualPlan("antigravity", refreshExpiredQuota(providerState.get("antigravity")) || null),
+     };
+   }
+ 
+   function withManualPlan(item) {
+     const manual = item.manual !== undefined ? item.manual : subscriptions.manualPlan(item.key);
+     const detected = item.plan && !item.plan.manual ? item.plan : null;

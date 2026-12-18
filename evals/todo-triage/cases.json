@@ -1,0 +1,59 @@
+{
+  "feature": "todo-triage",
+  "description": "A founder prompt sent to an agent: does it become a task, a comment on an existing task (duplicate), or nothing? Prompts are real, anonymised (names, hosts, files and other projects replaced), typos kept.",
+  "contexts": {
+    "noyau": {
+      "tasks": [
+        { "ref": "6E51", "text": "Optimise SEO and GEO" },
+        { "ref": "DC5A", "text": "Reduce space on top header for single screen" },
+        { "ref": "A259", "text": "Share individual subscriptions to followers" },
+        { "ref": "3CFA", "text": "Manage skills button does not work on mobile" },
+        { "ref": "9CE8", "text": "Default to mirror content for external links" },
+        { "ref": "5A22", "text": "Send notification for working status instead of frequent responses" },
+        { "ref": "21C9", "text": "Reduce the space of the home, tasks and calendar menu on desktop to free room for the agent list" },
+        { "ref": "50DF", "text": "Enable public repository creation for members" },
+        { "ref": "E8BC", "text": "Automate versioning and migrations" },
+        { "ref": "B0C0", "text": "Move the menu to the right" },
+        { "ref": "5B10", "text": "Category archive missing on mobile" },
+        { "ref": "808D", "text": "Fix horizontal scroll on the Face ID page on iOS" }
+      ],
+      "folders": [
+        { "name": "Development" },
+        { "name": "Design" },
+        { "name": "Marketing" }
+      ]
+    }
+  },
+  "cases": [
+    { "id": "status-question", "context": "noyau", "prompt": "ten est ou", "expect": { "follow": false } },
+    { "id": "compare-competitor", "context": "noyau", "prompt": "Ok bon bah voir competitor-ai et dis moi la diff entre eux et noyau stp", "expect": { "follow": false } },
+    { "id": "git-force-push", "context": "noyau", "prompt": "Oui réécris les commits avec push force", "expect": { "follow": false } },
+    { "id": "compliance-question", "context": "noyau", "prompt": "Nous on est compliant et on risque rien ? Rien ne transit par nos données ?", "expect": { "follow": false } },
+    { "id": "progress-question", "context": "noyau", "prompt": "Il reste quoi à faire niveau features ? Et niveau tests des cours tout est au vert mtn ?", "expect": { "follow": false } },
+    { "id": "chat-remark", "context": "noyau", "prompt": "cest chatgpt qui ma berné", "expect": { "follow": false } },
+    { "id": "restart-agents", "context": "noyau", "prompt": "Relance les agents qui travaillent plus j’en ai switch sous agy juste met leur le bon modèle", "expect": { "follow": false } },
+    { "id": "machine-on", "context": "noyau", "prompt": "c bno jai alluemd esktop-pc", "expect": { "follow": false } },
+    { "id": "nothing-to-fix-question", "context": "noyau", "prompt": "donc yavait rien a corrigr-er niveau code des achats / paniers??", "expect": { "follow": false } },
+    { "id": "npm-link-question", "context": "noyau", "prompt": "ok cool mtn jai quoia. afire la, donne le lien pour npm", "expect": { "follow": false } },
+    { "id": "download-icon", "context": "noyau", "prompt": "Rajoute un petit logo genre avant le download for macos tu mets l’icône", "expect": { "follow": true, "duplicate": null, "type": "evolution" } },
+    { "id": "ubuntu-logo-spinner", "context": "noyau", "prompt": "le logo ubuntu charge a l'infini actuelllement", "expect": { "follow": true, "duplicate": null, "type": "bug" }, "note": "Attached to 9CE8 in production: a wrong duplicate." },
+    { "id": "site-dark-default", "context": "noyau", "prompt": "Getnoyau met par défaut en dark mode stp", "expect": { "follow": true, "duplicate": null, "type": "evolution" }, "note": "Attached to E8BC in production: a wrong duplicate." },
+    { "id": "og-image-logos", "context": "noyau", "prompt": "Refais l’og image avec au lieu d’écrire Claude code Gemini etc tu mets leur logo, un peu comme ta fais avec la banner ad de l'autre projet", "expect": { "follow": true, "duplicate": null, "type": "evolution" }, "note": "Attached to 50DF in production: a wrong duplicate." },
+    { "id": "delegation-quota", "context": "noyau", "prompt": "Autre bug des fois je te demande de déléguer à un agent et tu le délégue à un agent qui a plus de quota. À moins que je le spécifie faut que tu choisisses un agent qui a du quota", "expect": { "follow": true, "duplicate": null, "type": "bug" }, "note": "Attached to 3CFA in production: a wrong duplicate." },
+    { "id": "attachment-editor-buttons", "context": "noyau", "prompt": "Quand tu joins un fichier le bouton crayon est super loin de la croix. Ajoute un icône à undo et clear dans cet éditeur stp aussi", "expect": { "follow": true, "duplicate": null } },
+    { "id": "sso-ergonomics", "context": "noyau", "prompt": "Toute la partie SSO est full bug d’ergo  Attached file: screenshot.png", "expect": { "follow": true, "duplicate": null, "type": "bug" } },
+    { "id": "page-horizontal-scroll", "context": "noyau", "prompt": "Cette page est buguee et en plus tu peux scroller horizontalement à l’infini et c’est pas correctement y’a un big gap en haut pour rien bref  Attached file: screenshot.png", "expect": { "follow": true, "duplicate": null, "type": "bug" } },
+    { "id": "shared-link-queued", "context": "noyau", "prompt": "Y’a un bug quand je te partage un lien ça met « 1 queued snooze » et t’arrive même pas à le lire, lis le direct", "expect": { "follow": true, "duplicate": null, "type": "bug" } },
+    { "id": "widgets-android", "context": "noyau", "prompt": "Ah oui les widgets faut que ça soit dispo sur android et apple hein pas que apple et refais des widgets plsu élaborés plus jolis et fonctionnel", "expect": { "follow": true, "duplicate": null, "type": "evolution" } },
+    { "id": "search-icon-palette", "context": "noyau", "prompt": "pq  la loupe dans la lsite des agents pour chercher un agent ouvre pas le ctrl + k, fais en sorte qu'il ouvre le ctrl k", "expect": { "follow": true, "duplicate": null } },
+    { "id": "quota-card-stale", "context": "noyau", "prompt": "Antigravity Google AI Pro* 5h — Désactivé 7j 0% renouvel labonneemt agy est bguué ya aucune inforamtion a jorue tc, corrig stp", "expect": { "follow": true, "duplicate": null, "type": "bug" } },
+    { "id": "seo-report", "context": "noyau", "prompt": "fais les seo geo etc du rapport qu'on avait vu stp pour linstant", "expect": { "follow": true, "duplicate": "6E51" } },
+    { "id": "single-screen-bar", "context": "noyau", "prompt": "et descends un peu la barre one screen du header stp cest trop collé la", "expect": { "follow": true, "duplicate": "DC5A" } },
+    { "id": "share-all-subscriptions", "context": "noyau", "prompt": "ou direct partager tous mes abonenements sinon, et inversement que la personne puisse me partager des abonenements aussi", "expect": { "follow": true, "duplicate": "A259" } },
+    { "id": "desktop-menu-space", "context": "noyau", "prompt": "Sur desktop la liste des « accueil, tâches, calendrier etc » prend bcp de places et laisse bcp moin de place à la liste des agents, faut réduire ça", "expect": { "follow": true, "duplicate": "21C9" } },
+    { "id": "manage-skills-mobile", "context": "noyau", "prompt": "Bug trouvé sur mobile je clique sur un agent je fais « manage skills » et il se passe rien ?", "expect": { "follow": true, "duplicate": "3CFA" } },
+    { "id": "faceid-scroll", "context": "noyau", "prompt": "Y’a un scrollable sur iOS sur la page de faceid on peut scroll  à gauche et à droite mdr", "expect": { "follow": true, "duplicate": "808D" } },
+    { "id": "notification-spam", "context": "noyau", "prompt": "Sur mobile ça me spam de noyau finished replying en gros chaque réponse intermédiaire envoie une notification faut envoyer une notif que quand c'est fini", "expect": { "follow": true, "duplicate": "5A22" } },
+    { "id": "link-mirrors", "context": "noyau", "prompt": "Faudrait que quand j’envoie un lien à un agent genre un lien X ou Twitter bah il utilise des mirrors pour voir le contenu", "expect": { "follow": true, "duplicate": "9CE8" } }
+  ]
+}

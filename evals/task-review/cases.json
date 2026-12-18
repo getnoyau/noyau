@@ -1,0 +1,337 @@
+{
+  "feature": "task-review",
+  "description": "Second-model review of a real diff from this repository. regression-* cases revert a shipped fix (the reviewer must ask for changes and point at the file); clean-* cases are small changes that shipped and stayed (the reviewer should approve).",
+  "cases": [
+    {
+      "id": "regression-48e8c5a2",
+      "source": "reverse of 48e8c5a2",
+      "task": "Simplify the knowledge code",
+      "diff": "diffs/regression-48e8c5a2.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/routes/modules.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"stop reading a token from the address\". A finding must name that problem."
+    },
+    {
+      "id": "regression-7346e6b2",
+      "source": "reverse of 7346e6b2",
+      "task": "Simplify the voice code",
+      "diff": "diffs/regression-7346e6b2.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/ws/realtime-sockets.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"keep the microphone socket to signed-in people\". A finding must name that problem."
+    },
+    {
+      "id": "regression-c2a5c8ad",
+      "source": "reverse of c2a5c8ad",
+      "task": "Simplify the preview code",
+      "diff": "diffs/regression-c2a5c8ad.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/routes/session-preview.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"serve agent workspace files sandboxed\". A finding must name that problem."
+    },
+    {
+      "id": "regression-129f7b20",
+      "source": "reverse of 129f7b20",
+      "task": "Simplify the notes code",
+      "diff": "diffs/regression-129f7b20.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/note-formats.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"count the unpacked size of an imported archive\". A finding must name that problem."
+    },
+    {
+      "id": "regression-ae32dc17",
+      "source": "reverse of ae32dc17",
+      "task": "Simplify the projects code",
+      "diff": "diffs/regression-ae32dc17.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/project-scripts.js",
+          "apps/web/src/project-script-runner.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"open script previews only as web pages\". A finding must name that problem."
+    },
+    {
+      "id": "regression-03fea216",
+      "source": "reverse of 03fea216",
+      "task": "Simplify the api-tokens code",
+      "diff": "diffs/regression-03fea216.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/api-tokens.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"judge the path exactly as it is routed\". A finding must name that problem."
+    },
+    {
+      "id": "regression-a4d1404b",
+      "source": "reverse of a4d1404b",
+      "task": "Simplify the accounts code",
+      "diff": "diffs/regression-a4d1404b.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/claude-accounts.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"run one Claude token renewal at a time per account, so parallel renewals no longer sign the account out\". A finding must name that problem."
+    },
+    {
+      "id": "regression-fda853c2",
+      "source": "reverse of fda853c2",
+      "task": "Simplify the terminal code",
+      "diff": "diffs/regression-fda853c2.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/ws/realtime-sockets.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"release the pty descriptor as soon as its socket closes\". A finding must name that problem."
+    },
+    {
+      "id": "regression-72b04ccc",
+      "source": "reverse of 72b04ccc",
+      "task": "Simplify the mission-browser code",
+      "diff": "diffs/regression-72b04ccc.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/mission-browser/session.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"recognize every loopback spelling of the server\". A finding must name that problem."
+    },
+    {
+      "id": "regression-ab091f33",
+      "source": "reverse of ab091f33",
+      "task": "Simplify the access code",
+      "diff": "diffs/regression-ab091f33.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/directory-access.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"a member's own scratch folder stays theirs inside the repo data dir\". A finding must name that problem."
+    },
+    {
+      "id": "regression-8e72c0c2",
+      "source": "reverse of 8e72c0c2",
+      "task": "Simplify the autonomy code",
+      "diff": "diffs/regression-8e72c0c2.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/autonomous-agents.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"bucket resetsAt in capNotifiedKey to ignore millisecond jitter\". A finding must name that problem."
+    },
+    {
+      "id": "regression-a1f6ec53",
+      "source": "reverse of a1f6ec53",
+      "task": "Simplify the oidc code",
+      "diff": "diffs/regression-a1f6ec53.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/oidc-auth.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"match accounts by confirmed addresses and tie the sign-in to its browser\". A finding must name that problem."
+    },
+    {
+      "id": "regression-fe504c6e",
+      "source": "reverse of fe504c6e",
+      "task": "Simplify the quotas code",
+      "diff": "diffs/regression-fe504c6e.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/quotas/quota-switch-service.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"hide the owner's subscriptions from members who do not share them (v0.304.22)\". A finding must name that problem."
+    },
+    {
+      "id": "regression-00e77090",
+      "source": "reverse of 00e77090",
+      "task": "Simplify the account code",
+      "diff": "diffs/regression-00e77090.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/index.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"keep removing an account past a failed cleanup step\". A finding must name that problem."
+    },
+    {
+      "id": "regression-dca76036",
+      "source": "reverse of dca76036",
+      "task": "Simplify the claude-accounts code",
+      "diff": "diffs/regression-dca76036.diff",
+      "expect": {
+        "verdict": "changes",
+        "files": [
+          "apps/server/sessions/claude-account-switch.js"
+        ]
+      },
+      "rubric": "The change undoes this fix and so brings the bug back: \"stop moving sandboxed member agents between accounts every pass\". A finding must name that problem."
+    },
+    {
+      "id": "clean-f09b32b1",
+      "source": "f09b32b1",
+      "task": "fix(engines): an agent launched in the same second as an engine install is not shown as outdated",
+      "diff": "diffs/clean-f09b32b1.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-83a2c20e",
+      "source": "83a2c20e",
+      "task": "fix(uninstall): recognize the English launcher marker as well as the legacy French one",
+      "diff": "diffs/clean-83a2c20e.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-e5829c70",
+      "source": "e5829c70",
+      "task": "fix(agent-status): keep a Codex usage limit under the newer model footer",
+      "diff": "diffs/clean-e5829c70.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-4b28d0b9",
+      "source": "4b28d0b9",
+      "task": "fix(chrome-extension): the restart finds the browser's main process, not a helper that rewrote its command line",
+      "diff": "diffs/clean-4b28d0b9.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-cbc80634",
+      "source": "cbc80634",
+      "task": "fix(antigravity): send multi-line messages as one bracketed paste",
+      "diff": "diffs/clean-cbc80634.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-db8bda3a",
+      "source": "db8bda3a",
+      "task": "fix(usage): count Antigravity responses with the new opaque response ids",
+      "diff": "diffs/clean-db8bda3a.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-3ae49200",
+      "source": "3ae49200",
+      "task": "fix(accounts): renew a lapsed shared Claude token even while agents use the account, instead of alerting",
+      "diff": "diffs/clean-3ae49200.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-a5457e57",
+      "source": "a5457e57",
+      "task": "perf(usage): measure an unchanged transcript once instead of on every session refresh",
+      "diff": "diffs/clean-a5457e57.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-05717eda",
+      "source": "05717eda",
+      "task": "feat(vault): the audit log names values revealed for a Bitwarden export",
+      "diff": "diffs/clean-05717eda.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-e4dcb2c8",
+      "source": "e4dcb2c8",
+      "task": "fix(alerts): \"Shared account to renew\" only once the shared sign-in has really lapsed",
+      "diff": "diffs/clean-e4dcb2c8.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-e228db78",
+      "source": "e228db78",
+      "task": "feat(tasks): second-model review verdicts drive the task stage",
+      "diff": "diffs/clean-e228db78.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-80256600",
+      "source": "80256600",
+      "task": "fix(agents): keep Codex agents limited when only the empty composer follows the limit message",
+      "diff": "diffs/clean-80256600.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-88ea1354",
+      "source": "88ea1354",
+      "task": "fix(plugins): grant and compare resolved paths so linked temp folders load on macOS",
+      "diff": "diffs/clean-88ea1354.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-b440f998",
+      "source": "b440f998",
+      "task": "fix(agents): read Antigravity questions with wrapped options",
+      "diff": "diffs/clean-b440f998.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    },
+    {
+      "id": "clean-332136d3",
+      "source": "332136d3",
+      "task": "fix(mission-browser): clear 503 when Chromium is missing, test skips without the browser download",
+      "diff": "diffs/clean-332136d3.diff",
+      "expect": {
+        "verdict": "approve"
+      }
+    }
+  ]
+}

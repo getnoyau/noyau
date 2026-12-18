@@ -13,7 +13,9 @@ import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { Skeleton } from "./ui/skeleton.jsx";
 import { openPlaybook, playbooksUsing } from "./skill-links.js";
+import { CertifiedCatalogue } from "./skills-certified.jsx";
 import "./skills-manager.css";
+import "./skills-certified.css";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const enc = encodeURIComponent;
@@ -30,6 +32,8 @@ const GROUP_HINTS = {
   advanced: "Skill folders of each engine and Claude account",
 };
 const SHORT_LIST = 5;
+// Sidebar entries that are views, not scopes: they take the list and editor columns.
+const SPECIAL_VIEWS = new Set(["trash", "certified"]);
 
 function formatSize(bytes) {
   if (bytes < 1024) return `${bytes} o`;
@@ -130,7 +134,7 @@ function ScopeIcon({ scope, renderScopeIcon }) {
   if (engine && hasEngineLogo(engine)) return <span className={`skills-scope-icon brand ${engine}`} aria-hidden="true"><EngineLogo id={engine} size={14} /></span>;
   const custom = (scope.kind === "agent" || scope.kind === "project") && renderScopeIcon?.(scope);
   if (custom) return <span className="skills-scope-icon custom" aria-hidden="true">{custom}</span>;
-  const name = scope.kind === "global" ? "share" : scope.kind === "trash" ? "trash" : scope.kind === "engine" ? "robot" : scope.kind === "account" ? "people" : "folder";
+  const name = scope.kind === "global" ? "share" : scope.kind === "trash" ? "trash" : scope.kind === "certified" ? "star" : scope.kind === "engine" ? "robot" : scope.kind === "account" ? "people" : "folder";
   return <span className={`skills-scope-icon ${scope.kind}`} aria-hidden="true"><AppIcon name={name} /></span>;
 }
 
@@ -576,7 +580,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
   // Editor → list → scopes (phone) → original view. A cancelled confirmation re-registers the layers.
   const [backGeneration, setBackGeneration] = useState(0);
   const fromBack = (go) => (dirty ? setDialog({ kind: "discard", go, fromBack: true }) : go());
-  const editorOpen = narrow ? pane === "editor" : Boolean(selected) && scopeId !== "trash";
+  const editorOpen = narrow ? pane === "editor" : Boolean(selected) && !SPECIAL_VIEWS.has(scopeId);
   useEffect(() => listenBack(), []);
   useBackLayer(Boolean(onExit), () => fromBack(() => { setDirty(false); onExit(); }), backGeneration);
   useBackLayer(narrow && pane !== "scopes", () => fromBack(() => { setDirty(false); setPane("scopes"); }), backGeneration);
@@ -746,6 +750,11 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
           {showAdvanced && advancedScopes.map((candidate) => scopeRow(candidate))}
         </section>
       )}
+      <section className="skills-scope-group skills-scope-certified">
+        <button type="button" className={`skills-scope${scopeId === "certified" ? " active" : ""}`} onClick={() => openScope("certified")} data-testid="skills-certified-entry">
+          <ScopeIcon scope={{ kind: "certified" }} /><span className="skills-scope-label"><span>{tr("skillsCatalogue.title")}</span></span>{narrow && <AppIcon name="chevron" />}
+        </button>
+      </section>
       <section className="skills-scope-group skills-scope-trash">
         <button type="button" className={`skills-scope${scopeId === "trash" ? " active" : ""}`} onClick={() => openScope("trash")}>
           <ScopeIcon scope={{ kind: "trash" }} /><span className="skills-scope-label"><span>{tr("common.trash")}</span></span>{trash.length > 0 && <b>{trash.length}</b>}{narrow && <AppIcon name="chevron" />}
@@ -771,7 +780,8 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
       : scope.kind === "engine" ? tr("skills.skillsAllAccountsProjects", scope.label)
         : scope.kind === "account" ? tr("skills.skillsClaudeAccountOnly")
           : tr("skills.skillsVersionedProject");
-  const listPane = scopeId === "trash" ? <TrashView api={api} items={trash} onChanged={load} notify={notify} narrow={narrow} onBack={requestBack} /> : (
+  const listPane = scopeId === "trash" ? <TrashView api={api} items={trash} onChanged={load} notify={notify} narrow={narrow} onBack={requestBack} />
+    : scopeId === "certified" ? <CertifiedCatalogue api={api} scopes={scopes} initialTarget={initialScope} notify={notify} narrow={narrow} onBack={requestBack} onChanged={load} /> : (
     <div className="skills-list">
       <header className="skills-list-head">
         {narrow && <button type="button" className="ghost skills-icon-button" onClick={requestBack} aria-label={tr("skills.backScopes")}><AppIcon name="chevron-left" /></button>}
@@ -861,7 +871,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
       )}
     </div>
   );
-  const editorPane = selected && scopeId !== "trash"
+  const editorPane = selected && !SPECIAL_VIEWS.has(scopeId)
     ? <SkillEditor key={`${selected.scope}|${selected.root}|${selected.name}`} api={api} skillRef={selected} item={selectedItem} scope={scopes.find((candidate) => candidate.id === selected.scope)} scopes={scopes} data={data} onChanged={load} onSelect={select} onBack={requestBack} narrow={narrow} notify={notify} setDirty={setDirty} askFolder={askFolder} />
     : <div className="skills-editor skills-editor-empty"><AppIcon name="code" /><p>{tr("skills.pickSkillEditCreateOne")}</p></div>;
 
@@ -871,7 +881,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
       <div className="skills-shell">
         {(!narrow || pane === "scopes") && <aside className="skills-sidebar">{narrow && <div className="skills-mobile-title-row">{onExit && <button type="button" className="ghost skills-icon-button" onClick={() => window.dispatchEvent(new Event(SKILLS_EXIT_EVENT))} aria-label={exitLabel || tr("common.back")}><AppIcon name="chevron-left" /></button>}<h1 className="skills-mobile-title">{tr("common.skills")}</h1></div>}{narrow && <label className="skills-search skills-search-global"><AppIcon name="search" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("skills.searchSkills")} aria-label={tr("skills.searchSkills")} /></label>}{sidebar}</aside>}
         {(!narrow || pane === "list") && listPane}
-        {(!narrow || pane === "editor") && scopeId !== "trash" && editorPane}
+        {(!narrow || pane === "editor") && !SPECIAL_VIEWS.has(scopeId) && editorPane}
       </div>
       {toast && <div className={`skills-toast${toast.isError ? " is-error" : ""}`} role="status">{toast.message}</div>}
 

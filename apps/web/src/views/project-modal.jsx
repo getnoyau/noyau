@@ -7,6 +7,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { NoyauLoading } from "../noyau-loader.jsx";
 import { GuardrailsFields } from "../agent-guardrails.jsx";
+import { StarterPackFields, StarterPackPanel, packBody } from "../starter-pack.jsx";
 import { ProjectSetupPanel } from "../project-setup-panel.jsx";
 import { api } from "../app/api.js";
 import { ShareDialog } from "../app/lazy-views.jsx";
@@ -94,12 +95,21 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
   const initialGuardrails = { permissionPreset: project?.permissionPreset || "auto", agentSecrets: project?.agentSecrets || "ask", finishRules: project?.finishRules || null };
   const [guardrails, setGuardrails] = useState(initialGuardrails);
   const canEditGuardrails = !project || project.canEdit !== false;
+  const [packOffer, setPackOffer] = useState(null);
+  const [packChoice, setPackChoice] = useState(null);
   const [logoPath, setLogoPath] = useState(project?.logoPath || null);
   const [showPicker, setShowPicker] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   useEffect(() => { api("/api/config").then((config) => setWorkspaceRoot(config.workspaceRoot || null)).catch(() => {}); }, []);
+  // The starter pack is offered at creation only; it stays hidden when the catalogue cannot be verified.
+  useEffect(() => { if (!project) api("/api/starter-packs").then(setPackOffer, () => {}); }, [project]);
+  const choosePack = (choice) => {
+    setPackChoice(choice);
+    const preset = choice?.kind ? packOffer?.packs[choice.kind]?.preset : null;
+    if (preset) setGuardrails((current) => ({ ...current, permissionPreset: preset }));
+  };
   const automaticFolder = projectFolder({ name }, workspaceRoot).path;
 
   // Images of the project, a page at a time, for the logo picker.
@@ -119,6 +129,9 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
         method: project ? "PATCH" : "POST",
         body: JSON.stringify({ name, rootPath: rootPath.trim() || null, ...(project ? {} : { shared }), todoTracking, logoPath, ...(canEditGuardrails ? guardrailsBody(guardrails, project ? initialGuardrails : null) : {}) }),
       });
+      const pack = !project && packChoice?.kind ? packOffer?.packs[packChoice.kind] : null;
+      const packRequest = packBody(packChoice, pack);
+      if (packRequest) await api(`/api/projects/${encodeURIComponent(result.project.id)}/starter-pack`, { method: "POST", body: JSON.stringify(packRequest) }).catch(() => {});
       onSaved(result.project);
     } catch (reason) {
       setError(reason.message);
@@ -223,6 +236,17 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
           {isAdmin && project?.id && <TrustedCommandsSwitch project={project} />}
           {isAdmin && project?.id && project.canEdit !== false && <AgentIsolationSelect project={project} />}
           </div>
+          {!project && packOffer && (
+            <details className="new-agent-options" data-testid="project-starter-pack-section"><summary>{tr("starterPack.section")}</summary>
+              <StarterPackFields kinds={packOffer.kinds} packs={packOffer.packs} skills={packOffer.skills} value={packChoice} onChange={choosePack} />
+            </details>
+          )}
+          {project?.id && project.canEdit !== false && (
+            <details className="project-setup-wrap" data-testid="project-starter-pack-settings">
+              <summary>{tr("starterPack.section")}</summary>
+              <StarterPackPanel api={api} projectId={project.id} onApplied={(next) => next && setGuardrails((current) => ({ ...current, permissionPreset: next.permissionPreset || current.permissionPreset, finishRules: next.finishRules || current.finishRules }))} />
+            </details>
+          )}
           {canEditGuardrails && (
             <details className="new-agent-options" data-testid="project-guardrails-section"><summary>{tr("guardrails.section")}</summary>
               <GuardrailsFields value={guardrails} onChange={setGuardrails} ownStopHook={project?.ownStopHook === true}/>

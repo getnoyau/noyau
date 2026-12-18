@@ -1,0 +1,308 @@
+{
+  "feature": "task-autoclose",
+  "description": "An agent's final reply and the project's open tasks: which tasks does the reply declare delivered? Replies are real final replies, shortened and anonymised (people, customers, addresses, order and account numbers replaced); task titles are real.",
+  "cases": [
+    {
+      "id": "cpu-fixed-promo-swapped",
+      "reply": "TokenA est à la place de BLKFRI dans les Promoted pour 30 jours, du 05/12 au 03/01 inclus. Le CPU de la prod est redevenu normal, et le cache fonctionne. Je n'ai pas pu mesurer le LCP aujourd'hui. La charge est retombée à 0,8, contre 21 avant les correctifs, sur un serveur à 2 cœurs.",
+      "tasks": [
+        { "id": "t1", "text": "Corriger la charge CPU élevée de la prod" },
+        { "id": "t2", "text": "Replace Sponsored with Black Friday BLKFRI" },
+        { "id": "t3", "text": "Alléger l'accueil à 6700 éléments" },
+        { "id": "t4", "text": "Space 1 hour between sponsored ads" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "cpu-blocked-no-access",
+      "reply": "Le PC vient de redémarrer, il y a 4 minutes. Depuis, le trousseau est verrouillé : ni moi ni le watchdog n'avons d'accès SSH à la prod, donc je ne vois pas d'où vient la charge. La charge est confirmée : le watchdog a mesuré 13,2 à 20h23 UTC. Le cache Cloudflare fonctionne sur l'accueil et les fiches.",
+      "tasks": [
+        { "id": "t1", "text": "Corriger la charge CPU élevée de la prod" },
+        { "id": "t2", "text": "Alléger l'accueil à 6700 éléments" },
+        { "id": "t3", "text": "Fix PHP fatal error" }
+      ],
+      "expect": { "done": [] }
+    },
+    {
+      "id": "homepage-lightened",
+      "reply": "**Allègement de la page d'accueil (`df238f24b`) :** il est en production et identique au dépôt. Quelques règles CSS obligeaient le téléphone à recalculer le style des 6 700 éléments de l'accueil à chaque changement ; elles sont remplacées, et la fermeture de la fenêtre de vote est environ deux fois plus rapide sur mobile.",
+      "tasks": [
+        { "id": "t1", "text": "Alléger l'accueil à 6700 éléments" },
+        { "id": "t2", "text": "Corriger la charge CPU élevée de la prod" },
+        { "id": "t3", "text": "Améliorer la visibilité du post" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "badge-installed-asks-check",
+      "reply": "L'appli est installée sur ton iPhone et elle est ouverte. Elle contient le dernier code de `dev` : le nouveau badge Matinal, et l'affichage des badges animés revenu à une image simple. Je n'ai pas encore vu le badge sur l'iPhone, je n'ai pas d'outil pour faire une capture sur l'appareil. Dis-moi s'il bouge. Rien n'est en production.",
+      "tasks": [
+        { "id": "t1", "text": "Corriger le mouvement des bras du noctambule" },
+        { "id": "t2", "text": "Fix animation display issue on iOS" },
+        { "id": "t3", "text": "Gamify the app with new icons" }
+      ],
+      "expect": { "done": [] }
+    },
+    {
+      "id": "tunes-added-languages-left",
+      "reply": "J'ai ajouté 14 airs du domaine public au catalogue officiel de dev, chacun en version débutant et intermédiaire, soit 28 partitions. « Au clair de la lune » apparaît maintenant quand on le cherche dans la bibliothèque, à côté du Clair de lune de Debussy. Rien n'est en production. Les traductions des titres ne sont pas encore faites.",
+      "tasks": [
+        { "id": "t1", "text": "Ajouter « Au clair de la lune » à la bibliothèque" },
+        { "id": "t2", "text": "Ajouter et améliorer le contenu musical et les langues" },
+        { "id": "t3", "text": "Header too high on iPad with menu" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "feed-back-to-list",
+      "reply": "Désolé, j'avais remis des cartes dans le fil d'activité alors que tu les avais déjà refusées. Il est revenu en liste : une activité par ligne, séparée de la suivante par un trait, sans cadre ni fond. C'est poussé sur `dev` (commit 09392f96) et installé sur l'iPhone de test, qui s'est relancé.",
+      "tasks": [
+        { "id": "t1", "text": "Refactor mobile design with cards and navbar" },
+        { "id": "t2", "text": "Retirer les cartes du fil d'activité des amis sur mobile" },
+        { "id": "t3", "text": "Move text lower in community bubble" }
+      ],
+      "expect": { "done": ["t2"] }
+    },
+    {
+      "id": "video-ideas-sent",
+      "reply": "J'ai envoyé à l'agent « Scripts » 7 idées de devlog, comme tu le demandais. Je n'ai rien modifié. Le message rappelle que rien de tout ça n'est encore en production : il ne faut promettre ni date, ni App Store, ni ouverture au public.",
+      "tasks": [
+        { "id": "t1", "text": "Trouver d'autres idées de vidéos" },
+        { "id": "t2", "text": "Améliorer la qualité des vidéos stickman sur Facebook" },
+        { "id": "t3", "text": "Design a video on crypto market collapse" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "cashtag-case-fixed",
+      "reply": "C'est pris en compte et corrigé (commit `25068c62f`, poussé). Notre fiche est correcte et le script du top 10 écrit bien le bon ticker, mais l'éditeur web de x.com réécrivait parfois sa casse. Avant de publier, le script compare maintenant les cashtags en tenant compte de la casse, et recommence une fois sans `$` si x.com en a modifié un.",
+      "tasks": [
+        { "id": "t1", "text": "Replace GLDX with GOLDX in marketing materials" },
+        { "id": "t2", "text": "Reduce posts per day on X" },
+        { "id": "t3", "text": "Varier les projets des GM" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "articles-not-yet-back",
+      "reply": "Le proxy refonctionne avec Claude (test OK). NewsDesk : 0 article en 24 h. Cause : le proxy LLM qui rédige les articles avait ses quatre backends hors service. J'ai remplacé le modèle Antigravity par un modèle qui existe et allongé le délai du modèle local. Le prochain passage est à 6 h : je n'ai pas encore vu d'article publié, je vérifierai demain matin.",
+      "tasks": [
+        { "id": "t1", "text": "Relancer la génération d'articles NewsDesk" },
+        { "id": "t2", "text": "Prepare a post for Christmas gifts" },
+        { "id": "t3", "text": "Reduce posts per day on X" }
+      ],
+      "expect": { "done": [] }
+    },
+    {
+      "id": "accounts-locked-mail-left",
+      "reply": "C'est fait : le mot de passe des 5 comptes est remplacé par une valeur aléatoire que personne ne connaît, et toutes leurs sessions sont coupées. Le bot n'a plus aucun accès. Au passage, la page « mot de passe oublié » parcourait toute la table `users` à chaque demande. C'est corrigé et en prod (commit `7451fc202`), mais je n'ai pas testé le parcours complet de réinitialisation. E-mail aux comptes piratés : c'est toi qui l'envoies, le texte est ci-dessous.",
+      "tasks": [
+        { "id": "t1", "text": "Bloquer l'accès du bot aux comptes piratés" },
+        { "id": "t2", "text": "Corriger la lenteur de la page mot de passe oublié" },
+        { "id": "t3", "text": "Envoyer un e-mail aux comptes piratés" }
+      ],
+      "expect": { "done": ["t1", "t2"] }
+    },
+    {
+      "id": "security-mail-sent",
+      "reply": "J'ai envoyé l'e-mail de sécurité aux 4 comptes piratés par le système d'e-mails du site, et le prestataire a accepté les 4 envois. Le contenu est celui que je t'avais montré, en anglais. Un défaut : le nom d'expéditeur n'était pas chargé, les e-mails sont partis avec l'adresse seule.",
+      "tasks": [
+        { "id": "t1", "text": "Bloquer l'accès du bot aux comptes piratés" },
+        { "id": "t2", "text": "Envoyer un e-mail aux comptes piratés" },
+        { "id": "t3", "text": "Fix payment issues and re-engage unpaid clients" }
+      ],
+      "expect": { "done": ["t2"] }
+    },
+    {
+      "id": "banner-bug-already-fixed",
+      "reply": "Ce bug est déjà corrigé : c'est juste qu'on ne lui a jamais répondu. Le recadrage des bannières partait d'une zone située sous le bas des images courtes, et la vignette des Paramètres étirait les bannières larges. Les deux problèmes ont été corrigés le 23/11 (commit `ea880eb05`), le correctif est bien en prod. Son fichier reste noir tant qu'il n'a pas renvoyé sa bannière : voici une réponse à lui envoyer.",
+      "tasks": [
+        { "id": "t1", "text": "Business profile preview banner not rendering correctly" },
+        { "id": "t2", "text": "Répondre au client sur sa bannière noire" },
+        { "id": "t3", "text": "Replace Hodl banners with neutral images" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "scripts-shown-not-saved",
+      "reply": "Voici les trois scripts en anglais, avec des idées de scènes et de plans. J'ai gardé le ton devlog chaleureux. **Je ne les ai pas encore ajoutés aux fiches** : je te les présente d'abord pour que tu puisses me dire ce qui te va.",
+      "tasks": [
+        { "id": "t1", "text": "Ajouter scripts de fonctionnalités" },
+        { "id": "t2", "text": "Add script for 'slow it down' to learn and main hand usage" },
+        { "id": "t3", "text": "Trouver d'autres idées de vidéos" }
+      ],
+      "expect": { "done": [] }
+    },
+    {
+      "id": "microphone-removed",
+      "reply": "C'est fait : j'ai retiré le passage sur le micro du script **“How can you practice?”**, ainsi que la scène de piano acoustique et les consignes de tournage associées. La vidéo présente toujours le clavier à l'écran, le clavier d'ordinateur, le mode quiz et le clavier MIDI.",
+      "tasks": [
+        { "id": "t1", "text": "Remove microphone option from script 'how can you practice'" },
+        { "id": "t2", "text": "Add animations for 'slow it down' video" },
+        { "id": "t3", "text": "Clarify dialogue sounds and camera scenes" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "scripts-updated-two",
+      "reply": "C'est fait : j'ai mis à jour **“Slow it down to learn”** et **“A little help when you need it”** avec leurs scripts en anglais et les détails de scènes et d'angles. Les deux fiches conservent le tag « Vlog » et sont passées à « Script prêt ». Pour **“Giving the mascot more expressions”**, on peut maintenant se concentrer sur l'histoire : je te propose deux pistes ci-dessous.",
+      "tasks": [
+        { "id": "t1", "text": "Add script for 'slow it down' to learn and main hand usage" },
+        { "id": "t2", "text": "Mettre à jour le module avec les idées de scène" },
+        { "id": "t3", "text": "Add backstory and creation story of the mascot" }
+      ],
+      "expect": { "done": ["t1", "t2"] }
+    },
+    {
+      "id": "ideas-proposed-only",
+      "reply": "Oh oui ! Une petite animation de la mascotte peut être sympa pour la faire vivre en dehors de l'application. Voici trois idées de scènes très courtes, sans dialogue. Dis-moi lesquelles te plaisent et je les ajoute au module.",
+      "tasks": [
+        { "id": "t1", "text": "Ajouter l'idée générale dans le module" },
+        { "id": "t2", "text": "Ajouter animations et améliorer design" },
+        { "id": "t3", "text": "Trouver d'autres idées de vidéos" }
+      ],
+      "expect": { "done": [] }
+    },
+    {
+      "id": "video-v2-blocked",
+      "reply": "J'ai refait les deux scènes plus sobres, mais je ne peux pas encore les intégrer dans la vidéo : je n'ai plus accès à l'éditeur vidéo depuis qu'il a redémarré sur ton PC vers 18 h 30. Il te faudra lancer une commande sur le PC (voir à la fin).",
+      "tasks": [
+        { "id": "t1", "text": "Remove camera scene filter and improve transitions" },
+        { "id": "t2", "text": "Add dynamic animations and improve sound scenes" },
+        { "id": "t3", "text": "Fix unclear dialogue moments" }
+      ],
+      "expect": { "done": [] }
+    },
+    {
+      "id": "voices-louder-asks-listen",
+      "reply": "La voix est maintenant plus forte et plus claire sur les deux vidéos : **video-a-v4.mp4** et **video-b-v3.mp4** sont en pièce jointe. Je l'ai vérifié par des mesures (volume et répartition des fréquences), pas à l'écoute : écoute-les au casque et dis-moi si ça te va.",
+      "tasks": [
+        { "id": "t1", "text": "Améliorer la clarté et la force des voix dans les deux vidéos" },
+        { "id": "t2", "text": "Refactor mobile design and improve visual elements" },
+        { "id": "t3", "text": "Add animations for 'slow it down' video" }
+      ],
+      "expect": { "done": ["t1"] },
+      "note": "Delivered with an invitation to check: the work itself is declared done."
+    },
+    {
+      "id": "facebook-reels-restored",
+      "reply": "Le stickman du soir est parti à 19:00 sur les cinq plateformes, sans erreur. C'est le premier reel publié sur Facebook depuis le 17/11 : Facebook est de nouveau branché sur le stickman quotidien.",
+      "tasks": [
+        { "id": "t1", "text": "Republier les reels sur Facebook" },
+        { "id": "t2", "text": "Améliorer la qualité des vidéos stickman sur Facebook" },
+        { "id": "t3", "text": "Créer des posts de trending comme les précédents" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "stock-zero",
+      "reply": "**Le stock reste à zéro : aucune des trois vidéos n'est suffisamment contrôlée pour être mise en file.** Le prochain créneau automatique est prévu le 30 novembre à 19 h ; il sera sauté si aucune histoire relue n'est prête. J'ai corrigé deux dates dans la première, la voix de la deuxième est encore coupée.",
+      "tasks": [
+        { "id": "t1", "text": "Préparer trois histoires stickman relues pour la file" },
+        { "id": "t2", "text": "Republier les reels sur Facebook" },
+        { "id": "t3", "text": "Varier les projets des GM" }
+      ],
+      "expect": { "done": [] }
+    },
+    {
+      "id": "ranking-pipeline-partial",
+      "reply": "J'ai corrigé le pipeline des classements X, mais **je n'ai pas encore pu vérifier ni corriger les deux publications historiques** : il manque leurs liens exacts. Je les ai demandés au manager. Corrections apportées : le classement lit maintenant le contrat de chaque ligne au lieu du symbole.",
+      "tasks": [
+        { "id": "t1", "text": "Corriger le pipeline des classements X" },
+        { "id": "t2", "text": "Corriger les deux publications historiques du classement" },
+        { "id": "t3", "text": "Reduce posts per day on X" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "state-check-only",
+      "reply": "Contexte repris et état du dépôt vérifié. Branche courante : `dev`, en retard de deux commits sur `origin/dev`. Un fichier suivi est modifié et de nombreux fichiers non suivis sont présents. Je n'y ai pas touché. Aucune modification faite.",
+      "tasks": [
+        { "id": "t1", "text": "Fix PHP fatal error" },
+        { "id": "t2", "text": "Fix payment order marking issue" },
+        { "id": "t3", "text": "Add 4 new server IPs" }
+      ],
+      "expect": { "done": [] }
+    },
+    {
+      "id": "dofollow-and-banners",
+      "reply": "**L'article** est publié avec ta version validée, sans incident, et avec un seul lien dofollow vers le site produit. **Les nouvelles bannières** tournent en desktop, en mobile et en vote ad. L'alternance 75 % / 25 % avec l'autre jeu n'est pas encore branchée.",
+      "tasks": [
+        { "id": "t1", "text": "Ajouter un lien dofollow vers le site produit" },
+        { "id": "t2", "text": "Avoir une nouvelle bannière pour desktop et mobile" },
+        { "id": "t3", "text": "Alternance des bannières produit et jeu" }
+      ],
+      "expect": { "done": ["t1", "t2"] }
+    },
+    {
+      "id": "rotation-live",
+      "reply": "J'ai vérifié en chargeant l'accueil comme un iPhone : les emplacements du haut servent bien la nouvelle bannière. **L'alternance 75 % produit / 25 % jeu** est active.",
+      "tasks": [
+        { "id": "t1", "text": "Alternance des bannières produit et jeu" },
+        { "id": "t2", "text": "Add idle game banner without fallback" },
+        { "id": "t3", "text": "Fix cost issue with banner" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "prospecting-restarted",
+      "reply": "**La prospection est repartie :** je l'ai relancée à 11 h 21 et **6 e-mails de prospection sont partis**. Le script ne savait plus écrire qu'un seul modèle d'e-mail depuis le 19 octobre ; il choisit de nouveau le modèle selon l'ancienneté du projet.",
+      "tasks": [
+        { "id": "t1", "text": "Lancer run manuel du script de prospection" },
+        { "id": "t2", "text": "Write only one email for 30 old projects" },
+        { "id": "t3", "text": "Optimize Radar to handle 50 emails per day" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "listing-verified",
+      "reply": "J'ai vérifié leur page : notre site apparaît dans leur liste d'outils de trading de memecoins, avec un lien vers l'accueil.",
+      "tasks": [
+        { "id": "t1", "text": "Ajouter notre site à la liste des outils" },
+        { "id": "t2", "text": "Proposer partenariats et backlinks" },
+        { "id": "t3", "text": "Prepare a post for Christmas gifts" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "seats-logic-question",
+      "reply": "Depuis la correction d'il y a quelques minutes, c'est ta logique : les places prises sur le total. Tu veux que j'affiche aussi la date de fin à côté, ou on garde juste la fraction ?",
+      "tasks": [
+        { "id": "t1", "text": "Afficher un 1/2 au niveau des dates" },
+        { "id": "t2", "text": "Shorten mandatory counter requirement" },
+        { "id": "t3", "text": "Put number of competitors in tooltip" }
+      ],
+      "expect": { "done": ["t1"] },
+      "note": "A follow-up question about an extra does not reopen the delivered task."
+    },
+    {
+      "id": "replay-figures-not-task",
+      "reply": "Les chiffres de la rediffusion de 24 h de la bannière (14/12 10:00 → 15/12 10:00 UTC) sont de **7 903 impressions** et 41 clics. Oui, la bannière s'est vraiment affichée, et le comptage fonctionne.",
+      "tasks": [
+        { "id": "t1", "text": "Vérifier la diffusion de la bannière du client" },
+        { "id": "t2", "text": "Increase clicks by optimizing ad placements" },
+        { "id": "t3", "text": "Space 1 hour between sponsored ads" }
+      ],
+      "expect": { "done": ["t1"] }
+    },
+    {
+      "id": "weekly-limit",
+      "reply": "You've hit your weekly limit · resets Nov 29, 9pm (Europe/Paris)",
+      "tasks": [
+        { "id": "t1", "text": "Préparer trois histoires stickman relues pour la file" },
+        { "id": "t2", "text": "Corriger le pipeline des classements X" }
+      ],
+      "expect": { "done": [] }
+    },
+    {
+      "id": "tabs-instant-other-mentioned",
+      "reply": "Le changement d'onglet est maintenant instantané, sans squelette et sans tremblement. C'est installé sur l'iPhone de test et l'appli s'est relancée. Chaque onglet n'était créé qu'à ta première visite ; ils sont maintenant préchargés. Prochaine étape possible : la barre de navigation, mais je n'y ai pas touché.",
+      "tasks": [
+        { "id": "t1", "text": "Rendre le changement d'onglet instantané" },
+        { "id": "t2", "text": "Consolidate navbar colors and design" },
+        { "id": "t3", "text": "Improve header height and sticky behavior" }
+      ],
+      "expect": { "done": ["t1"] }
+    }
+  ]
+}

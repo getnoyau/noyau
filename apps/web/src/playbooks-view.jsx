@@ -7,6 +7,7 @@ import { LockScreen, vaultSessions } from "./vault-view.jsx";
 import { planCounts } from "../../../packages/shared/playbook-plan.js";
 import AccountForm from "./playbook-account-form.jsx";
 import ReviewQueue from "./playbooks-reviews.jsx";
+import RehearsalPanel from "./playbook-rehearsal.jsx";
 import { RunBrowsers, useRunBrowsers } from "./playbook-run-browser.jsx";
 import { QuestionCard, RunQuestions } from "./playbook-run-questions.jsx";
 import { agentPhase, openConversation } from "./playbook-run-agent-live.jsx";
@@ -272,6 +273,7 @@ function Detail({ api, card, projects, projectId, onProject, onApply, onApplied,
         <h3>{tr("playbooks.recommendedStack")}</h3>
         <ul className="pb-plain pb-stack">{list(card.stack).map((item) => <li key={item.label}><b>{item.label}</b><span className="pb-muted">{pick(item.why)}</span></li>)}</ul>
       </section>}
+      <RehearsalPanel api={api} card={card} projectId={projectId} />
     </div>
   </div>;
 }

@@ -1,0 +1,70 @@
+diff --git a/apps/server/task-git.js b/apps/server/task-git.js
+index 8acb59be..4c37e092 100644
+--- a/apps/server/task-git.js
++++ b/apps/server/task-git.js
+@@ -27,17 +27,21 @@ export function shapeTaskPr(pr, fallback = null) {
+     review: pr?.reviewDecision || null,
+     mergeCommit: pr?.mergeCommit || null,
+     mergedAt: pr?.mergedAt || null,
+     updatedAt: pr?.updatedAt || null,
+   };
+ }
+ 
+ // What the founder needs to know, in one word, whatever the profile: the client turns it into plain language or git detail.
+-export function taskGitStage({ pr, diff, branch, commit }) {
++export function taskGitStage({ pr, diff, branch, commit, aiReview }) {
++  const settled = pr?.state === "MERGED" || pr?.state === "CLOSED" || pr?.checks?.state === "failed";
++  // Second-model review: only its verdicts move the stage (mergeBlocked is also true while it runs or is unavailable).
++  if (!settled && ["changes", "exhausted"].includes(aiReview?.state)) return "changes-requested";
++  if (!settled && aiReview?.state === "running" && pr?.review !== "CHANGES_REQUESTED") return "checking";
+   if (pr) {
+     if (pr.state === "MERGED") return "merged";
+     if (pr.state === "CLOSED") return "closed";
+     if (pr.checks?.state === "failed") return "ci-failed";
+     if (pr.review === "CHANGES_REQUESTED") return "changes-requested";
+     if (pr.state === "DRAFT") return "draft";
+     if (pr.review === "APPROVED") return pr.checks?.state === "pending" ? "checking" : "approved";
+     if (pr.checks?.state === "pending") return "checking";
+@@ -66,17 +70,18 @@ export class TaskGitService {
+     if (!promise) {
+       promise = this.build(todo);
+       this.cache.set(key, { at: this.now(), promise });
+       promise.catch(() => this.cache.delete(key));
+       if (this.cache.size > MAX_ENTRIES) this.cache.delete(this.cache.keys().next().value);
+     }
+     // Second-model review lives on the task itself: read live, never from the git cache.
+     const summary = await promise;
+-    return { ...summary, aiReview: todo.aiReview || null };
++    const aiReview = todo.aiReview || null;
++    return { ...summary, aiReview, stage: taskGitStage({ ...summary, aiReview }) };
+   }
+ 
+   async build(todo) {
+     const branch = todo.branch || null;
+     const commit = todo.commit || null;
+     let pr = null;
+     let diff = null;
+     let error = null;
+diff --git a/apps/web/src/views/todos/task-git.jsx b/apps/web/src/views/todos/task-git.jsx
+index b3a118a9..0b7a438b 100644
+--- a/apps/web/src/views/todos/task-git.jsx
++++ b/apps/web/src/views/todos/task-git.jsx
+@@ -47,16 +47,18 @@ export function useTaskGit(todo, { enabled = true } = {}) {
+   return git;
+ }
+ 
+ // Stage from what the task alone says, until the server answer arrives (and when git is unreachable).
+ export function fallbackStage(todo) {
+   const state = todo?.pr?.state;
+   if (state === "MERGED") return "merged";
+   if (state === "CLOSED") return "closed";
++  if (["changes", "exhausted"].includes(todo?.aiReview?.state)) return "changes-requested";
++  if (todo?.aiReview?.state === "running") return "checking";
+   if (state === "DRAFT") return "draft";
+   if (state === "OPEN") return "in-review";
+   return todo?.branch || todo?.commit ? "started" : "none";
+ }
+ 
+ const STAGE = {
+   started: { tone: "info", label: () => tr("board.stageStarted") },
+   working: { tone: "info", label: () => tr("board.stageWorking") },

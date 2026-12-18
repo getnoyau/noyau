@@ -1,0 +1,47 @@
+diff --git a/apps/server/index.js b/apps/server/index.js
+index 053cec4f..177bc0d9 100644
+--- a/apps/server/index.js
++++ b/apps/server/index.js
+@@ -908,17 +908,21 @@ function agentSandbox() {
+   }
+   const credentialMirror = new CredentialMirror(path.join(dataDir, "credential-mirrors"), { enabled: () => subscriptionShared(authSettingsStore), onExpiring: async (engine, expiry, source) => {
+     // Defer past synchronous loadIndex() during TmuxManager/CredentialMirror construction.
+     await Promise.resolve();
+     const resolvedSource = path.resolve(source);
+     const claudeAccount = engine === "claude"
+       ? claudeAccounts.list().find((account) => path.resolve(claudeAccounts.configFor(account.id), ".credentials.json") === resolvedSource) || null
+       : null;
+-    if (claudeAccount && !(await claudeAccountInUse(claudeAccount.id))) {
++    const inUse = claudeAccount ? await claudeAccountInUse(claudeAccount.id) : false;
++    // A live agent on this account renews the token itself on its next request: the mirror retries each minute and
++    // only alerts once the token has really lapsed (a rejected promise lets it try again).
++    if (inUse && expiry > Date.now()) throw new Error("renewal pending on a live agent");
++    if (claudeAccount && !inUse) {
+       try {
+         await claudeAccounts.renewToken(claudeAccount.id);
+         credentialMirror.refresh(resolvedSource);
+         const renewedExpiry = credentialMirror.expiryFor(resolvedSource);
+         if (renewedExpiry != null && renewedExpiry > Date.now() + 10 * 60_000) return;
+       } catch (error) {
+         logEvent("warn", "shared_credential_renew_failed", { engine, accountId: claudeAccount.id, message: String(error?.message || error).split("\n")[0].slice(0, 200) });
+       }
+@@ -928,17 +932,18 @@ function agentSandbox() {
+     const activeMemberOnAccount = Object.entries(store.all()).some(([id, entry]) => {
+       if (!live.has(id) || !entry?.profileId || profileService.isAdmin(entry.profileId)) return false;
+       if (memberAccess(authSettingsStore, entry.profileId) !== "subscription") return false;
+       if (entry.assistant !== engine) return false;
+       return !claudeAccount || entry.claudeAccountId === claudeAccount.id;
+     });
+     if (!activeMemberOnAccount) return;
+     const name = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" }[engine] || engine;
+-    return credentialNotify({ kind: "info", title: "Shared account to renew", body: `The shared account ${name} is expiring. Open an agent with this account to renew it.`, tag: `shared-credential-${crypto.createHash("sha256").update(`${source}:${expiry}`).digest("hex").slice(0, 16)}`, url: "/" });
++    const state = expiry <= Date.now() ? "has expired" : "is expiring";
++    return credentialNotify({ kind: "info", title: "Shared account to renew", body: `The shared account ${name} ${state}. Open an agent with this account to renew it.`, tag: `shared-credential-${crypto.createHash("sha256").update(`${source}:${expiry}`).digest("hex").slice(0, 16)}`, url: "/" });
+   } });
+   for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => credentialMirror.close());
+   credentialBroker = new CredentialBroker({ apiKey: (engine) => brokerKeys.get(engine), enabled: (grant) => memberAccess(authSettingsStore, grant.profileId) === "apiKey" && !profileService.get(grant.profileId)?.disabled, stateFile: path.join(dataDir, "credential-broker", "grants.json") });
+   const realDir = (binary) => { try { return path.dirname(realpathSync(binary)); } catch { return null; } };
+   const prefix = scopePrefix();
+   if (!prefix) logEvent("warn", "landlock_unavailable", { message: "Host display remains reachable from the sandbox" });
+   const options = (cwd, home, command) => ({
+     cwd, home, hostHome: os.homedir(), root, dataDir,

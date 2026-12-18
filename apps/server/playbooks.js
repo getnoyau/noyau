@@ -631,6 +631,21 @@ export class PlaybookService {
     });
   }
 
+  // Launch briefs of a fresh run that is never saved: what a rehearsal hands to an engine, with the steps each role must cover.
+  // A playbook with a sign-up form is refused: its brief only makes sense with the founder's answers and a real account.
+  rehearsal(profileId, projectId, playbookId) {
+    const book = this.book(playbookId);
+    if (book.form) throw fail("This playbook signs up an account: it cannot be rehearsed.", 409);
+    const run = { id: "pbr-rehearsal", playbookId, version: book.version || 1, projectId, profileId, status: "rehearsal", settings: this.cleanSettings(book, {}), gates: {}, steps: {}, access: {}, created: [], agentIds: {}, prereqs: {} };
+    for (const step of book.steps) run.steps[step.id] = { state: "todo", by: null, at: null, note: "" };
+    const view = this.view(run);
+    return list(book.agents).map((role) => ({
+      role: role.role,
+      brief: this.brief(run, book, role),
+      steps: this.roleSteps(view, role).map((step) => ({ id: step.id, approve: step.gate === "approve" })),
+    })).filter((item) => item.steps.length);
+  }
+
   footer(run) {
     return [
       `Playbook ${run.playbookId} (run ${run.id}).`,
@@ -643,9 +658,14 @@ export class PlaybookService {
     ].join("\n");
   }
 
+  // Open agent steps of a role, as the role's brief lists them.
+  roleSteps(view, role) {
+    return view.steps.filter((step) => step.owner === "agent" && (!list(role.steps).length || role.steps.includes(step.id)) && !["done", "skipped"].includes(step.state));
+  }
+
   brief(run, book, role) {
     const view = this.view(run);
-    const mine = view.steps.filter((step) => step.owner === "agent" && (!list(role.steps).length || role.steps.includes(step.id)) && !["done", "skipped"].includes(step.state));
+    const mine = this.roleSteps(view, role);
     const lines = [
       `# ${pick(book.title)} — ${pick(role.title) || role.role}`,
       pick(role.prompt) || "",

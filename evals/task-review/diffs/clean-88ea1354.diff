@@ -1,0 +1,77 @@
+diff --git a/apps/server/plugins/runtime.js b/apps/server/plugins/runtime.js
+index c2a3980a..5f3b5932 100644
+--- a/apps/server/plugins/runtime.js
++++ b/apps/server/plugins/runtime.js
+@@ -1,43 +1,48 @@
+ // Isolated worker pool for third-party plugins: Node permission model, empty env, stdio JSON-RPC,
+ // per-call timeouts, idle shutdown, exponential crash backoff and auto-disable after 5 crashes.
+ import { spawn } from "node:child_process";
+ import crypto from "node:crypto";
++import fs from "node:fs";
+ import path from "node:path";
+ import { fileURLToPath } from "node:url";
+ 
+ const HOST_FILE = fileURLToPath(new URL("./host.mjs", import.meta.url));
+ const TIMEOUTS = { route: 10_000, action: 10_000, view: 10_000, widget: 10_000, tool: 60_000, hook: 5_000, init: 10_000, schedule: 600_000 };
+ const IDLE_MS = 10 * 60_000;
+ const MAX_CRASHES = 5;
+ 
+ // Node 20-21 uses --experimental-permission; Node 22+ uses --permission.
+ export function permissionFlag(nodeVersion = process.versions.node) {
+   return Number(String(nodeVersion).split(".")[0]) >= 22 ? "--permission" : "--experimental-permission";
+ }
+ 
++// On macOS /var and /tmp link to /private/...: grant both spellings, the host and Node's loader each use one.
++const realPath = (file) => { try { return fs.realpathSync.native(file); } catch { return file; } };
++
+ // Separate flag per path because Node 20 does not split comma-separated allow lists.
+-export function hostArgs({ codeDir, memoryMb = 128, nodeVersion = process.versions.node, hostFile = HOST_FILE }) {
++export function hostArgs({ codeDir: rawCodeDir, memoryMb = 128, nodeVersion = process.versions.node, hostFile: rawHostFile = HOST_FILE }) {
++  const reads = [...new Set([path.join(rawCodeDir, "*"), path.join(realPath(rawCodeDir), "*"), rawHostFile, realPath(rawHostFile)])];
+   return [
+     permissionFlag(nodeVersion),
+-    `--allow-fs-read=${path.join(codeDir, "*")}`,
+-    `--allow-fs-read=${hostFile}`,
++    ...reads.map((file) => `--allow-fs-read=${file}`),
+     `--max-old-space-size=${memoryMb}`,
+     "--disable-proto=delete",
+     "--no-warnings",
+-    hostFile,
++    rawHostFile,
+   ];
+ }
+ 
+ const fail = (message, code) => Object.assign(new Error(message), { code });
+ 
+ class PluginProcess {
+   constructor({ id, version, codeDir, entry, handle, idleMs = IDLE_MS, memoryMb = 128, timeouts = TIMEOUTS, onExit = () => {}, spawnImpl = spawn }) {
+-    Object.assign(this, { id, version, codeDir, entry, handle, idleMs, memoryMb, timeouts, onExit, spawnImpl });
++    // Resolved once: Node's permission model refuses a plugin loaded through a linked path (macOS /var, /tmp).
++    Object.assign(this, { id, version, codeDir: realPath(codeDir), entry: entry && realPath(entry), handle, idleMs, memoryMb, timeouts, onExit, spawnImpl });
+     this.child = null;
+     this.ready = null;
+     this.pending = new Map();
+     this.calls = new Map();
+     this.nextId = 1;
+     this.logs = [];
+     this.idleTimer = null;
+     this.stopping = false;
+@@ -160,17 +165,17 @@ export class PluginRuntime {
+   status(id) {
+     const health = this.health.get(id) || { crashes: 0, retryAt: 0 };
+     const proc = this.processes.get(id);
+     return { running: Boolean(proc?.running), crashes: health.crashes, retryAt: health.retryAt || null, logs: proc?.logs.length ? proc.logs.slice(-20) : health.lastCrashLogs || [] };
+   }
+ 
+   process(plugin) {
+     const current = this.processes.get(plugin.id);
+-    if (current && current.version === plugin.version && current.codeDir === plugin.codeDir) return current;
++    if (current && current.version === plugin.version && current.codeDir === realPath(plugin.codeDir)) return current;
+     current?.stop();
+     const proc = new PluginProcess({
+       id: plugin.id, version: plugin.version, codeDir: plugin.codeDir, entry: plugin.entry, idleMs: this.idleMs, timeouts: this.timeouts, spawnImpl: this.spawnImpl,
+       handle: (method, params, context) => this.handle(method, params, context),
+       onExit: ({ crashed, code, signal, logs }) => {
+         if (crashed) this.crashed(plugin.id, [...logs, `Worker exited (${signal || code || "unknown"})`]);
+       },
+     });

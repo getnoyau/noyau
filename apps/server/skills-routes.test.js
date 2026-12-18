@@ -88,3 +88,33 @@ test("an agent's skills follow that agent's sharing, the primary profile include
   await call("bob", "DELETE", "/api/skills/agent%3Ab1/0/mine");
   assert.deepEqual((await (await call("admin", "GET", "/api/skills/trash")).json()).items, []);
 });
+
+test("certified skills turn on only where the member can write", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-skills-certified-"));
+  const calls = [];
+  const certified = {
+    listing: async () => ({ skills: [{ id: "demo" }], packs: {} }),
+    installed: async (scope) => ({ demo: { scope } }),
+    enableMany: async (scope, ids) => { calls.push(["enable", scope, ids]); return ids.map((id) => ({ id, ok: true })); },
+    disable: async (scope, id) => { calls.push(["disable", scope, id]); return { id, roots: [0] }; },
+  };
+  const app = express();
+  app.use((request, _response, next) => { request.profile = { id: request.get("x-test-profile") }; next(); });
+  const manager = new SkillsManager({ dataDir: path.join(root, "data"), home: path.join(root, "home") });
+  registerSkillsRoutes(app, {
+    manager, certified, isPrimary: (request) => request.profile.id === "admin", canAccess: () => true,
+    projectVisible: (profileId) => profileId === "bob", projectWritable: () => false,
+    agentVisible: (profileId, agentId) => agentId === "b1" && profileId === "bob", agentWritable: (profileId, agentId) => agentId === "b1" && profileId === "bob",
+  });
+  const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+  t.after(async () => { server.close(); await fs.rm(root, { recursive: true, force: true }); });
+  const call = (method, url, body) => fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { "x-test-profile": "bob", "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  assert.deepEqual((await (await call("GET", "/api/skills/certified")).json()).skills, [{ id: "demo" }]);
+  assert.equal((await call("POST", "/api/skills/certified/agent%3Ab1", { ids: ["demo"] })).status, 200);
+  assert.equal((await call("POST", "/api/skills/certified/agent%3Aa1", { ids: ["demo"] })).status, 404);
+  assert.equal((await call("POST", "/api/skills/certified/project%3Ap1", { ids: ["demo"] })).status, 403);
+  assert.equal((await call("POST", "/api/skills/certified/global", { ids: ["demo"] })).status, 403);
+  assert.equal((await call("GET", "/api/skills/certified/project%3Ap1")).status, 200);
+  assert.equal((await call("DELETE", "/api/skills/certified/agent%3Ab1/demo")).status, 200);
+  assert.deepEqual(calls, [["enable", "agent:b1", ["demo"]], ["disable", "agent:b1", "demo"]]);
+});

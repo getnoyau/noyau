@@ -1,0 +1,48 @@
+diff --git a/apps/server/sessions/claude-account-switch.js b/apps/server/sessions/claude-account-switch.js
+index 45fe12ee..d48ea29b 100644
+--- a/apps/server/sessions/claude-account-switch.js
++++ b/apps/server/sessions/claude-account-switch.js
+@@ -117,24 +117,20 @@ export function createClaudeAccountSwitchService({
+       const env = await platform.processEnv(pid).catch(() => null);
+       if (!env) continue;
+       const dir = env.find((line) => line.startsWith("CLAUDE_CONFIG_DIR="))?.slice("CLAUDE_CONFIG_DIR=".length);
+       return dir ? claudeAccountOfPath(`${dir}/`) : null;
+     }
+     return undefined;
+   }
+ 
+-  const memberSandboxed = (entry) => Boolean(entry?.profileId && tmux.sandbox?.applies?.(entry.profileId));
+-
+   // Realigns stored account metadata with the actual running Claude process and migrates legacy primary sessions when idle.
+   async function reconcileClaudeAccounts() {
+     for (const [id, entry] of Object.entries(store.all())) {
+       if (entry?.assistant !== "claude" || Date.now() - (claudeAccountSwitching.get(id) || 0) < SWITCH_COOLDOWN_MS) continue;
+-      // Sandboxed member agents run on a per-member credential mirror: their path never names an account.
+-      if (memberSandboxed(entry)) continue;
+       const live = await liveClaudeAccount(id);
+       if (live === undefined || live === (entry.claudeAccountId || null)) continue;
+       const root = live ? claudeAccounts.directory(live) : path.join(os.homedir(), ".claude");
+       const marker = `${path.sep}projects${path.sep}`;
+       const at = String(entry.transcriptPath || "").lastIndexOf(marker);
+       const candidate = at >= 0 ? path.join(root, entry.transcriptPath.slice(at + 1)) : null;
+       const transcriptPath = candidate && await fs.stat(candidate).then(() => true, () => false)
+         ? candidate
+@@ -144,17 +140,17 @@ export function createClaudeAccountSwitchService({
+       }
+       await store.set(id, { ...store.get(id), claudeAccountId: live, transcriptPath });
+     }
+ 
+     // Legacy agents still on the hidden default profile: move at most two per pass when completely idle.
+     let moved = 0;
+     for (const [id, entry] of Object.entries(store.all())) {
+       if (moved >= MAX_RECONCILE_MOVES_PER_PASS) break;
+-      if (entry?.assistant !== "claude" || entry.claudeAccountId || memberSandboxed(entry)) continue;
++      if (entry?.assistant !== "claude" || entry.claudeAccountId) continue;
+       if (Date.now() - (claudeAccountSwitching.get(id) || 0) < SWITCH_COOLDOWN_MS) continue;
+       if (await liveClaudeAccount(id) !== null) continue;
+       if (inputGate.busy(id) || tmux.submitQueues?.has(id) || entry.agentState === "working") continue;
+       const pane = await tmux.captureVisible(id);
+       if (paneAgentState(pane) === "working" || parsePanePrompt(pane)) continue;
+       const accounts = claudeAccountQuotas.snapshot();
+       const primary = accounts.find((account) => account.id === "primary");
+       const profileId = entry.profileId || primaryProfileId;

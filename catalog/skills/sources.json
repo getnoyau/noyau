@@ -1,0 +1,68 @@
+{
+  "about": "Certified skills catalogue sources. scripts/skills-catalog.mjs build pins, hashes, license-checks and reviews them into index.json, then sign signs it. See docs/skills-catalogue.md.",
+  "skills": [
+    {
+      "id": "brief-writer", "title": "Brief writer", "kinds": ["web-app", "website", "api", "mobile", "scripts", "non-code"],
+      "description": "Write a clear task brief for another agent: goal, scope, limits and acceptance criteria anyone can check.",
+      "source": { "repo": "local", "path": "noyau/brief-writer", "license": { "spdx": "MIT", "file": "noyau/LICENSE" } }
+    },
+    {
+      "id": "mission-progress", "title": "Mission progress", "kinds": ["web-app", "website", "api", "mobile", "scripts", "non-code"],
+      "description": "Keep a feature list with status and proof, so long tasks resume from facts after a pause.",
+      "source": { "repo": "local", "path": "noyau/mission-progress", "license": { "spdx": "MIT", "file": "noyau/LICENSE" } }
+    },
+    {
+      "id": "flaky-triage", "title": "Flaky test triage", "kinds": ["web-app", "website", "mobile"],
+      "description": "Tell a flaky end-to-end test from a real bug, then fix it or quarantine it with an owner.",
+      "source": { "repo": "local", "path": "noyau/flaky-triage", "license": { "spdx": "MIT", "file": "noyau/LICENSE" } }
+    },
+    {
+      "id": "frontend-design", "title": "Frontend design", "kinds": ["web-app", "website", "mobile"],
+      "description": "Build distinctive, production-grade interfaces instead of generic-looking ones.",
+      "source": { "repo": "anthropics/skills", "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0", "path": "skills/frontend-design", "license": { "spdx": "Apache-2.0", "file": "skills/frontend-design/LICENSE.txt" } }
+    },
+    {
+      "id": "webapp-testing", "title": "Web app testing", "kinds": ["web-app", "website"],
+      "description": "Test a local web app with Playwright: start the server, click through, read console logs, take screenshots.",
+      "source": { "repo": "anthropics/skills", "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0", "path": "skills/webapp-testing", "license": { "spdx": "Apache-2.0", "file": "skills/webapp-testing/LICENSE.txt" } }
+    },
+    {
+      "id": "skill-creator", "title": "Skill creator", "kinds": ["web-app", "website", "api", "mobile", "scripts", "non-code"],
+      "description": "Create and improve skills, and measure whether they trigger and help.",
+      "source": { "repo": "anthropics/skills", "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0", "path": "skills/skill-creator", "license": { "spdx": "Apache-2.0", "file": "skills/skill-creator/LICENSE.txt" } }
+    },
+    {
+      "id": "mcp-builder", "title": "MCP server builder", "kinds": ["api", "scripts"],
+      "description": "Build a good MCP server so agents can use an API or a service.",
+      "source": { "repo": "anthropics/skills", "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0", "path": "skills/mcp-builder", "license": { "spdx": "Apache-2.0", "file": "skills/mcp-builder/LICENSE.txt" } }
+    },
+    {
+      "id": "systematic-debugging", "title": "Systematic debugging", "kinds": ["web-app", "website", "api", "mobile", "scripts"],
+      "description": "Find the root cause of a bug before changing code, in four phases.",
+      "source": { "repo": "obra/superpowers", "commit": "522986dabe61efd8bee711a6ffe30df679cf6195", "path": "skills/systematic-debugging", "license": { "spdx": "MIT", "file": "LICENSE" } }
+    },
+    {
+      "id": "test-driven-development", "title": "Test-driven development", "kinds": ["web-app", "api", "scripts"],
+      "description": "Write the failing test first, then the code that makes it pass.",
+      "source": { "repo": "obra/superpowers", "commit": "522986dabe61efd8bee711a6ffe30df679cf6195", "path": "skills/test-driven-development", "license": { "spdx": "MIT", "file": "LICENSE" } }
+    },
+    {
+      "id": "verification-before-completion", "title": "Verify before saying done", "kinds": ["web-app", "website", "api", "mobile", "scripts"],
+      "description": "Run the checks and read their output before claiming work is finished.",
+      "source": { "repo": "obra/superpowers", "commit": "522986dabe61efd8bee711a6ffe30df679cf6195", "path": "skills/verification-before-completion", "license": { "spdx": "MIT", "file": "LICENSE" } }
+    },
+    {
+      "id": "writing-plans", "title": "Writing plans", "kinds": ["web-app", "website", "api", "mobile", "scripts", "non-code"],
+      "description": "Turn a spec into a step-by-step implementation plan before touching code.",
+      "source": { "repo": "obra/superpowers", "commit": "522986dabe61efd8bee711a6ffe30df679cf6195", "path": "skills/writing-plans", "license": { "spdx": "MIT", "file": "LICENSE" } }
+    }
+  ],
+  "packs": {
+    "web-app": { "skills": ["brief-writer", "mission-progress", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], "preset": "auto", "review": "main" },
+    "website": { "skills": ["brief-writer", "mission-progress", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], "preset": "auto", "review": "main" },
+    "api": { "skills": ["brief-writer", "mission-progress", "skill-creator"], "preset": "auto", "review": "main" },
+    "mobile": { "skills": ["brief-writer", "mission-progress", "flaky-triage", "frontend-design", "skill-creator"], "preset": "auto", "review": "main" },
+    "scripts": { "skills": ["brief-writer", "mission-progress", "skill-creator"], "preset": "auto", "review": "main" },
+    "non-code": { "skills": ["brief-writer", "mission-progress", "skill-creator"], "preset": "safe", "review": "suggest" }
+  }
+}

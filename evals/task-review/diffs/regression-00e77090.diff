@@ -1,0 +1,44 @@
+diff --git a/apps/server/index.js b/apps/server/index.js
+index 9b1c3c86..b0452660 100644
+--- a/apps/server/index.js
++++ b/apps/server/index.js
+@@ -2532,32 +2532,27 @@ async function stopAgentCompletely(id) {
+   await terminateProcesses(kill);
+   await missionBrowsers.purge(id).catch(swallow("profile-erase.mission-browser"));
+   await screenControl.purge(id).catch(swallow("profile-erase.screen-control"));
+ }
+ 
+ async function removeProfileEverywhere(id, { actorId, action, erase = false }) {
+   const removed = profileService.getPublic(id);
+   await profileService.remove(id);
+-  // The profile is gone, so nobody can retry: each step is logged when it fails and never skips the next ones.
+   // Access goes before the data: whatever the erase meets, the account is signed out and its invitations revoked.
+-  const failed = [];
+-  const step = async (name, run) => {
+-    try { return await run(); } catch (error) { failed.push(name); console.warn(`Remove account ${id}: ${name}: ${error.message}`); return null; }
+-  };
+-  await step("sessions", () => loginSessions.revokeProfile(id));
+-  await step("access", () => forgetProfileAccess(id));
+-  await step("invitations", () => invitations.revoke(id));
+-  await step("activity", () => profileActivity.forget(id));
+-  const erased = erase ? await step("erase", () => eraseProfileData(id, {
++  await loginSessions.revokeProfile(id);
++  await forgetProfileAccess(id);
++  await invitations.revoke(id);
++  await profileActivity.forget(id);
++  const erased = erase ? await eraseProfileData(id, {
+     store, projects, archives: agentArchiveService, stopAgent: stopAgentCompletely, profilesDir: path.join(dataDir, "profiles"),
+     forgetProject: (projectId, project) => (project.gitRemote ? gitRemote.remove(projectId) : null),
+-  })) : null;
++  }) : null;
+   if (erase) profileRuntimes.delete(id);
+-  await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name, ...(erased ? { erased } : {}), ...(failed.length ? { failed } : {}) } });
++  await adminAudit.record({ actorId, action, targetId: id, details: { name: removed?.name, ...(erased ? { erased } : {}) } });
+ }
+ 
+ // Profile photo: same rights as editing the profile (oneself, or an admin for another account); any signed-in account sees it, as it sees the name.
+ async function sendAvatar(request, response, profile) {
+   const file = profile.avatarVersion ? await profileAvatars.thumbnail(profile.id, request.query.s) : null;
+   if (!file) return response.status(404).end();
+   response.setHeader("Cache-Control", request.query.v === profile.avatarVersion ? "private, max-age=31536000, immutable" : "private, no-cache");
+   response.setHeader("X-Content-Type-Options", "nosniff");

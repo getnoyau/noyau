@@ -1,0 +1,24 @@
+diff --git a/apps/server/index.js b/apps/server/index.js
+index d6bd9279..143a2019 100644
+--- a/apps/server/index.js
++++ b/apps/server/index.js
+@@ -950,17 +950,18 @@ function agentSandbox() {
+     const resolvedSource = path.resolve(source);
+     const claudeAccount = engine === "claude"
+       ? claudeAccounts.list().find((account) => path.resolve(claudeAccounts.configFor(account.id), ".credentials.json") === resolvedSource) || null
+       : null;
+     const inUse = claudeAccount ? await claudeAccountInUse(claudeAccount.id) : false;
+     // A live agent on this account renews the token itself on its next request: the mirror retries each minute and
+     // only alerts once the token has really lapsed (a rejected promise lets it try again).
+     if (inUse && expiry > Date.now()) throw new Error("renewal pending on a live agent");
+-    if (claudeAccount && !inUse) {
++    // Once the token has lapsed, renew it even while agents use the account: idle agents would otherwise leave it expired.
++    if (claudeAccount && (!inUse || expiry <= Date.now())) {
+       try {
+         await claudeAccounts.renewToken(claudeAccount.id);
+         credentialMirror.refresh(resolvedSource);
+         const renewedExpiry = credentialMirror.expiryFor(resolvedSource);
+         if (renewedExpiry != null && renewedExpiry > Date.now() + 10 * 60_000) return;
+       } catch (error) {
+         logEvent("warn", "shared_credential_renew_failed", { engine, accountId: claudeAccount.id, message: String(error?.message || error).split("\n")[0].slice(0, 200) });
+       }

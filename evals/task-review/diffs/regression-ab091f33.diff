@@ -1,0 +1,29 @@
+diff --git a/apps/server/directory-access.js b/apps/server/directory-access.js
+index 6b3834db..b3817b14 100644
+--- a/apps/server/directory-access.js
++++ b/apps/server/directory-access.js
+@@ -7,22 +7,20 @@ export function createDirectoryAllowed({ isAdmin, allProjects, projectRootOf, pr
+   return function directoryAllowed(profileId, directory) {
+     if (!directory || isAdmin(profileId)) return true;
+     const target = canonicalPath(directory);
+     const real = (base) => canonicalPath(base);
+     const inside = (base) => Boolean(base) && insidePath(target, real(base));
+     const contains = (base) => Boolean(base) && real(base).startsWith(target + path.sep);
+     // A folder that touches another account's project (inside or above) is refused, even if it is also in an allowed project.
+     const broad = (base) => insidePath(real(workspaceRoot), real(base));
+-    // The data folder may sit inside the Noyau repository: a member's own scratch space stays theirs all the same.
+-    const ownScratch = inside(path.join(dataDir, "scratch", scratchOwner(profileId)));
+     for (const [id, project] of Object.entries(allProjects())) {
+       const base = projectRootOf(project);
+       if (!base || broad(base) || projectWritable(profileId, id)) continue;
+-      if ((inside(base) && !ownScratch) || contains(base)) return false;
++      if (inside(base) || contains(base)) return false;
+     }
+-    if (ownScratch) return true;
++    if (inside(path.join(dataDir, "scratch", scratchOwner(profileId)))) return true;
+     for (const [id, project] of Object.entries(allProjects())) {
+       if (projectWritable(profileId, id) && inside(projectRootOf(project))) return true;
+     }
+     return Object.values(allSessions()).some((session) => session.profileId === profileId && session.cwd && inside(session.cwd));
+   };
+ }

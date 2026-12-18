@@ -130,6 +130,7 @@ import { VaultService } from "./vault.js";
 import { VaultTransfer } from "./vault-transfer/service.js";
 import { PlaybookService } from "./playbooks.js";
 import { agentPlaybookRoutes, playbookOAuthCallback, playbookRoutes } from "./playbook-routes.js";
+import { PlaybookEvalService } from "./playbook-evals.js";
 import { CALLBACK_PATH as PLAYBOOK_OAUTH_PATH, PlaybookOAuth } from "./playbook-oauth.js";
 import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
@@ -313,6 +314,8 @@ import { registerNativeSessionRoutes } from "./native-session-routes.js";
 import { SkillsManager } from "./skills-manager.js";
 import { clearSkillsCache } from "./skills-catalog.js";
 import { registerSkillsRoutes } from "./skills-routes.js";
+import { CertifiedSkills } from "./certified-skills.js";
+import { starterPackRoutes } from "./starter-packs.js";
 import { CodexAccounts } from "./codex-accounts.js";
 import { LoginJobs } from "./setup-login.js";
 import { registerSetupAccountRoutes } from "./setup-accounts.js";
@@ -1505,6 +1508,15 @@ const playbooks = new PlaybookService({
   },
 });
 await playbooks.load();
+// "Run 3 times" on a playbook: rehearsals on the owner's engines with quota, through the headless reviewer runner (declared below).
+const playbookEvals = new PlaybookEvalService({
+  file: path.join(dataDir, "playbook-evals.json"),
+  playbooks,
+  engines: (profileId) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }),
+  run: ({ engine, prompt }) => taskReviewer.run({ engine, prompt }),
+  log: (message) => console.warn(message),
+});
+await playbookEvals.load();
 // Project notebook permissions follow project access.
 const notes = new NotesService({
   dir: dataDir,
@@ -2284,7 +2296,7 @@ app.use("/api", reviewRoutes({
   },
 }));
 app.use("/api", playbookRoutes({
-  playbooks, vault, vaultToken, vaultScope, cloudflareCache: playbookCloudflare,
+  playbooks, playbookEvals, vault, vaultToken, vaultScope, cloudflareCache: playbookCloudflare,
   agentBrowser: async (recorded) => {
     const running = await tmux.list().catch(() => []);
     // The run keeps the id it was given; an engine switch or a restart moved the agent to a session that names it.
@@ -3506,7 +3518,9 @@ const agentSkillAccess = (profileId, agentId, { write = false } = {}) => {
   }
   return false;
 };
+const certifiedSkills = new CertifiedSkills({ manager: skillsManager, log: (message) => console.warn(message) });
 registerSkillsRoutes(app, {
+  certified: certifiedSkills,
   isPrimary: (request) => request.profile?.id === primaryProfileId,
   canAccess: (request) => request.profile?.id === primaryProfileId || profileService.can(request.profile?.id, "agents"),
   projectVisible,
@@ -3515,6 +3529,7 @@ registerSkillsRoutes(app, {
   agentWritable: (profileId, agentId) => agentSkillAccess(profileId, agentId, { write: true }),
   manager: skillsManager,
 });
+app.use(starterPackRoutes({ projects, projectInput, projectPayload, assertProjectOwned, forbidden, projectRoot: projectRootOf, certified: certifiedSkills }));
 registerNativeSessionRoutes(app, {
   nativeSessions: new NativeSessions({ claudeRoots: () => claudeAccounts.list().map((account) => claudeAccounts.directory(account.id)) }),
   store, tmux, projectVisible,

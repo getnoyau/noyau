@@ -1,0 +1,24 @@
+diff --git a/apps/server/ws/realtime-sockets.js b/apps/server/ws/realtime-sockets.js
+index a3581ad5..13da8485 100644
+--- a/apps/server/ws/realtime-sockets.js
++++ b/apps/server/ws/realtime-sockets.js
+@@ -632,18 +632,17 @@ export function createRealtimeSockets({
+       }
+     });
+ 
+     websocket.on("close", () => {
+       socketClosed = true;
+       terminalClients.get(request.sessionId)?.delete(websocket);
+       if (!terminalClients.get(request.sessionId)?.size) terminalClients.delete(request.sessionId);
+       void scroller.leaveCopyMode();
+-      // destroy() closes the pty stream first, then SIGHUPs: on macOS kill() alone leaves the descriptor open until the client exits.
+-      if (typeof terminal.destroy === "function") terminal.destroy(); else terminal.kill();
++      terminal.kill();
+     });
+   });
+ 
+   return {
+     probeSockets,
+     sessionChangeSockets,
+     sessionChanges,
+     sockets,

@@ -1,0 +1,69 @@
+diff --git a/apps/server/project-scripts.js b/apps/server/project-scripts.js
+index 63c06b6a..0867edcf 100644
+--- a/apps/server/project-scripts.js
++++ b/apps/server/project-scripts.js
+@@ -7,21 +7,16 @@ import { isApproved } from "./project-config.js";
+ 
+ const LOG_MAX = 12_000;
+ const SYNC_TIMEOUT_MS = 10 * 60_000;
+ 
+ const scriptKey = (scope, id) => `${scope}::${id}`;
+ const needsPort = (script) => /\{port\}/.test(script.command) || /\{port\}/.test(script.previewUrl || "");
+ const fill = (value, vars) => String(value || "").replace(/\{(port|branch|worktree|project)\}/g, (_, key) => vars[key] ?? "");
+ 
+-// The app opens this address itself: only a web page qualifies.
+-export function webPreviewUrl(value) {
+-  try { return ["http:", "https:"].includes(new URL(value).protocol) ? value : null; } catch { return null; }
+-}
+-
+ // A script from the versioned file that starts without a click must be approved; a local script or a click is enough.
+ export function canAutoRun(script, approvals) {
+   return script.origin !== "file" || isApproved(approvals, `script.${script.id}`, script.command);
+ }
+ 
+ export class ProjectScriptsService {
+   // gate/innerPort: like PreviewService, the public port goes through the Host check and the script listens on 127.0.0.1.
+   constructor({ ports = [5400, 5499], spawnProcess = projectSpawn, isOpen = portOpen, now = () => Date.now(), readyTimeoutMs = 90_000, onEvent = () => {}, gate = null, innerPort = null } = {}) {
+@@ -62,17 +57,17 @@ export class ProjectScriptsService {
+     const target = port && this.gate ? await this.innerPort() : port;
+     const values = { ...vars, port: target ? String(target) : "" };
+     const command = fill(script.command, values);
+     const runCwd = script.cwd ? path.join(cwd, script.cwd) : cwd;
+     const env = { ...process.env, ...script.env, NOYAU_SCRIPT_ID: script.id, ...(target ? { PORT: String(target) } : {}), ...(target && target !== port ? { HOST: "127.0.0.1" } : {}), ...(vars.branch ? { NOYAU_WORKTREE_BRANCH: vars.branch } : {}), ...(vars.worktree ? { NOYAU_WORKTREE_ROOT: vars.worktree } : {}) };
+     const shell = process.platform === "win32" ? ["cmd.exe", ["/d", "/s", "/c", command]] : ["/bin/sh", ["-c", command]];
+     const run = {
+       scope, script, command, cwd: runCwd, port, trigger, state: "starting", log: "",
+-      previewUrl: script.previewUrl ? webPreviewUrl(fill(script.previewUrl, { ...values, port: port ? String(port) : "" })) : null, target,
++      previewUrl: script.previewUrl ? fill(script.previewUrl, { ...values, port: port ? String(port) : "" }) : null, target,
+       startedAt: new Date(this.now()).toISOString(),
+     };
+     const append = (chunk) => { run.log = (run.log + String(chunk).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")).slice(-LOG_MAX * 2); };
+     if (target && target !== port) run.gate = await this.gate({ port, target });
+     let child;
+     try {
+       child = this.spawnProcess(shell[0], shell[1], { cwd: runCwd, env, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
+     } catch (error) {
+diff --git a/apps/web/src/project-script-runner.js b/apps/web/src/project-script-runner.js
+index 010c7601..c6658ad1 100644
+--- a/apps/web/src/project-script-runner.js
++++ b/apps/web/src/project-script-runner.js
+@@ -17,18 +17,17 @@ export async function runProjectScript(api, projectId, scriptId, { sessionId = n
+ async function waitThenOpen(api, projectId, scriptId, sessionId, preview, url) {
+   for (let attempt = 0; attempt < 90; attempt += 1) {
+     const { runs = [] } = await api(`/api/projects/${projectId}/scripts${sessionId ? `?sessionId=${encodeURIComponent(sessionId)}` : ""}`).catch(() => ({}));
+     const current = runs.find((item) => item.id === scriptId);
+     if (!current || ["ready", "failed", "succeeded", "stopped"].includes(current.state)) break;
+     if (current.state === "running" && !current.port) break;
+     await new Promise((resolve) => setTimeout(resolve, 1000));
+   }
+-  if (preview.closed) return;
+-  if (/^https?:\/\//i.test(url)) preview.location.href = url; else preview.close();
++  if (!preview.closed) preview.location.href = url;
+ }
+ 
+ export function shortcutMatches(shortcut, event) {
+   const parts = String(shortcut || "").split("+");
+   const key = parts.pop();
+   const mods = new Set(parts);
+   const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
+   const want = {

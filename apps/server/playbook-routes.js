@@ -99,8 +99,8 @@ async function saveUpload(root, { name, data, mime }) {
 
 // /api/projects/:id/playbooks… : reading needs project read access; every change is the project owner's, from the interface.
 // agentBrowser(sessionId) = { name, open, ask } for one of the run's agents, as the conversation shows it.
-// projectRoot(projectId) = the project folder; listImages(roots, { offset, limit, search }) = the project logo service's listing.
-export function playbookRoutes({ playbooks, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl, agentBrowser = () => null, projectRoot = () => null, listImages = async () => ({ images: [], hasMore: false }) }) {
+// playbookEvals = rehearsals ("Run 3 times"); projectRoot(projectId) = the project folder; listImages(roots, { offset, limit, search }) = the project logo service's listing.
+export function playbookRoutes({ playbooks, playbookEvals = null, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl, agentBrowser = () => null, projectRoot = () => null, listImages = async () => ({ images: [], hasMore: false }) }) {
   const router = express.Router();
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request, response)); }
@@ -118,6 +118,14 @@ export function playbookRoutes({ playbooks, vault, readProject, ownerProject, va
   router.get("/projects/:id/todo-founder", handle(async (request) => ({ items: await playbooks.founderTodo(readProject(request)) })));
   router.get(`${P}/marks`, handle((request) => ({ marks: playbooks.marksOf(readProject(request)) })));
   router.put(`${P}/marks/:playbook`, handle(async (request) => ({ marks: await playbooks.setMark(owner(request), request.params.playbook, request.body?.mark ?? null) })));
+  // Rehearsals: each launch brief goes to one of the owner's engines k times; the result says whether it held every time.
+  router.get(`${P}/evals`, handle((request) => ({ evals: playbookEvals ? playbookEvals.list(readProject(request)) : [] })));
+  router.get(`${P}/evals/:playbook`, handle((request) => ({ eval: playbookEvals?.latest(readProject(request), request.params.playbook) || null })));
+  router.post(`${P}/evals/:playbook`, handle(async (request) => {
+    const projectId = owner(request);
+    if (!playbookEvals) throw refuse("Playbook rehearsals are not available.", 503);
+    return { eval: await playbookEvals.start(request.profile.id, projectId, request.params.playbook, { trials: request.body?.trials }) };
+  }));
   router.get(`${P}/form/:playbook`, handle((request) => playbooks.prefill(readProject(request), request.params.playbook, { language: String(request.query.lang || "") })));
   // Candidates for the typed brand and wishes, each with its public availability where the network allows a check.
   router.get(`${P}/form/:playbook/handles`, handle(async (request) => {

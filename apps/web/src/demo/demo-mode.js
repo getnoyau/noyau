@@ -18,6 +18,7 @@ import { profileCacheKeyFor } from "../app/profile.js";
 import { createMapDemo, demoScene, setDemoScene, withMachineScene } from "./map-demo.js";
 import { skillsDemo, terminalScreen } from "./skills-demo.js";
 import { createPlaybooksDemo } from "./playbooks-demo.js";
+import { createCatalogueDemo } from "./catalogue-demo.js";
 import { demoQuotaStats } from "./quota-stats-demo.js";
 import { createTrackingDemo } from "./tracking-demo.js";
 import { createPlansDemo } from "./plans-demo.js";
@@ -165,6 +166,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   const runners = createRunnersDemo({ now: now() });
   const notesDemo = createNotesDemo({ me: data.profile?.id, now: now() });
   const filesDemo = createFilesDemo({ now: now() });
+  const catalogueDemo = createCatalogueDemo({ project: (id) => state.projects.find((project) => project.id === id) || null });
   const playbooksDemo = createPlaybooksDemo({ now, project: (id) => state.projects.find((project) => project.id === id) || null });
   const trackingDemo = createTrackingDemo({ now, sessions: () => state.sessions });
   const plansDemo = createPlansDemo({ now });
@@ -245,6 +247,8 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     }
     if (voicePath === "/api/voice/start" && method === "POST") return (state.voice = { ...state.voice, enabled: true, listening: true, dictation: null });
     if (voicePath === "/api/voice/stop" && method === "POST") return (state.voice = { ...state.voice, enabled: false, listening: false, dictation: null });
+    const catalogueReply = catalogueDemo(method, url, parsed);
+    if (catalogueReply !== undefined) return catalogueReply;
     const skillsReply = skillsDemo(method, url, state.sessions, now());
     if (skillsReply !== undefined) return skillsReply;
     const adminReply = adminDemo(state, method, url, parsed, now);

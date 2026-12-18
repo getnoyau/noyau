@@ -1,0 +1,130 @@
+diff --git a/apps/server/oidc-auth.js b/apps/server/oidc-auth.js
+index a251f500..fe5dc70c 100644
+--- a/apps/server/oidc-auth.js
++++ b/apps/server/oidc-auth.js
+@@ -1,12 +1,11 @@
+ import crypto from "node:crypto";
+ import path from "node:path";
+ import express from "express";
+-import { parseCookies } from "./cookies.js";
+ import { SecretBox } from "./secret-box.js";
+ import { SessionStore } from "./session-store.js";
+ import { createSessionToken, SESSION_MAX_AGE_SECONDS } from "./security.js";
+ 
+ // Standard OpenID Connect 1.0 SSO (Authorization Code + PKCE S256 + JWKS JWT verification).
+ // Compatible with Authentik, Keycloak, Google Workspace, Okta, Microsoft Entra ID, Zitadel, Authelia, Pocket ID, GitLab.
+ const STATE_TTL_MS = 10 * 60 * 1000;
+ const DISCOVERY_TTL_MS = 10 * 60 * 1000;
+@@ -387,44 +386,37 @@ export class OidcAuthService {
+       expectedIssuer: config.issuer,
+       expectedClientId: config.clientId,
+       expectedNonce: pending.nonce,
+       jwksUri: doc.jwks_uri,
+     });
+ 
+     let email = typeof claims.email === "string" ? claims.email.trim().toLowerCase() : "";
+     let emailVerified = claims.email_verified;
+-    const claimed = (value) => (value === undefined || value === null ? null : value === true || value === "true");
+     let displayName = String(claims.name || claims.preferred_username || "").trim();
+ 
+     if (!email && tokenResponse.access_token && doc.userinfo_endpoint) {
+       try {
+         const userinfo = await this.#fetchJson(doc.userinfo_endpoint, {
+           headers: { Authorization: `Bearer ${tokenResponse.access_token}`, Accept: "application/json" },
+         });
+         if (userinfo.sub && userinfo.sub === claims.sub) {
+           if (typeof userinfo.email === "string") email = userinfo.email.trim().toLowerCase();
+           if (userinfo.email_verified !== undefined) emailVerified = userinfo.email_verified;
+           if (!displayName) displayName = String(userinfo.name || userinfo.preferred_username || "").trim();
+         }
+       } catch { /* userinfo is best effort */ }
+     }
+ 
+-    // true, false, or null when the provider does not say: an address known to be unverified identifies nobody.
+-    const verified = claimed(emailVerified);
+-    if (verified === false) email = "";
+-
+     const linkKey = `${config.issuer}|${claims.sub}`;
+     const existingLink = this.linksStore.get(linkKey);
+     let profileId = existingLink?.profileId && this.profiles.get(existingLink.profileId) ? existingLink.profileId : null;
+ 
+-    if (!profileId && email) {
++    if (!profileId && email && emailVerified !== false) {
+       const matched = Object.entries(this.profiles.store.all()).find(([, profile]) => profile.email && profile.email.toLowerCase() === email);
+-      const administrator = matched && (matched[1].primary || matched[1].role === "admin");
+-      if (administrator && verified !== true) throw fail("Your SSO provider does not confirm this email address: sign in to this administrator account with its password.", 403, "email-unverified");
+       if (matched) profileId = matched[0];
+     }
+ 
+     if (!profileId) {
+       if (config.provisioning === "existing") {
+         throw fail("No Noyau account matches this SSO identity. Ask an administrator for access.", 403, "no-account");
+       }
+       if (config.allowedDomains.length) {
+@@ -464,64 +456,54 @@ export class OidcAuthService {
+ 
+   async removeProfileLinks(profileId) {
+     for (const [key, link] of Object.entries(this.linksStore.all())) {
+       if (link?.profileId === profileId) await this.linksStore.remove(key);
+     }
+   }
+ }
+ 
+-// Ties the callback to the browser that started the sign-in. Lax: the provider's redirect is a cross-site navigation.
+-const STATE_COOKIE = "noyau_oidc";
+-const stateDigest = (state) => crypto.createHash("sha256").update(String(state)).digest("base64url");
+-const stateCookie = (value, maxAge, secure) => `${STATE_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/api/auth/oidc; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
+-
+ const sessionCookie = (token, secure) => `noyau_session=${encodeURIComponent(token)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MAX_AGE_SECONDS}${secure ? "; Secure" : ""}`;
+ 
+ export function oidcPublicRoutes({ service, secret, throttle, openSession = null, secureCookie = () => true, originOf = requestOrigin }) {
+   const router = express.Router();
+   const remoteKey = (request) => `oidc:${request.ip || request.socket.remoteAddress || "unknown"}`;
+ 
+   router.get("/status", (_request, response) => {
+     response.set("Cache-Control", "no-store").json(service.publicStatus());
+   });
+ 
+   router.get("/start", async (request, response) => {
+     response.set("Cache-Control", "no-store");
+     const retry = throttle?.retryAfter?.(remoteKey(request)) || 0;
+     if (retry) return response.redirect(302, `/?oidc_error=${encodeURIComponent("Too many attempts. Try again later.")}`);
+     try {
+-      const { authorizeUrl, state } = await service.beginLogin({ origin: originOf(request) });
+-      response.set("Set-Cookie", stateCookie(stateDigest(state), STATE_TTL_MS / 1000, secureCookie(request)));
++      const { authorizeUrl } = await service.beginLogin({ origin: originOf(request) });
+       response.redirect(302, authorizeUrl);
+     } catch (error) {
+       response.redirect(302, `/?oidc_error=${encodeURIComponent(error.message || "SSO sign-in failed.")}`);
+     }
+   });
+ 
+   router.get("/callback", async (request, response) => {
+     response.set("Cache-Control", "no-store");
+-    const clearState = stateCookie("", 0, secureCookie(request));
+-    response.set("Set-Cookie", clearState);
+     try {
+-      const started = parseCookies(request.headers.cookie)[STATE_COOKIE];
+-      if (typeof request.query.state !== "string" || started !== stateDigest(request.query.state)) throw fail("Sign-in session expired. Try again.", 401, "state-expired");
+       const result = await service.completeLogin({
+         code: typeof request.query.code === "string" ? request.query.code : "",
+         state: typeof request.query.state === "string" ? request.query.state : "",
+         error: typeof request.query.error === "string" ? request.query.error : "",
+         errorDescription: typeof request.query.error_description === "string" ? request.query.error_description : "",
+       });
+       throttle?.clear?.(remoteKey(request));
+       const session = openSession ? await openSession(request, result.profileId, "oidc") : null;
+       const token = createSessionToken({
+         profileId: result.profileId,
+         ...(session ? { issuedAt: session.createdAt, sessionId: session.id } : {}),
+       }, secret);
+-      response.set("Set-Cookie", [clearState, sessionCookie(token, secureCookie(request))]);
++      response.set("Set-Cookie", sessionCookie(token, secureCookie(request)));
+       response.redirect(302, "/");
+     } catch (error) {
+       if (error.statusCode === 401) throttle?.fail?.(remoteKey(request));
+       response.redirect(302, `/?oidc_error=${encodeURIComponent(error.message || "SSO sign-in failed.")}`);
+     }
+   });
+ 
+   return router;

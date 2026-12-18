@@ -1,0 +1,87 @@
+diff --git a/apps/server/usage.js b/apps/server/usage.js
+index 123a2158..72562e3f 100644
+--- a/apps/server/usage.js
++++ b/apps/server/usage.js
+@@ -1,16 +1,17 @@
+ import { parseAcpUsage } from "./acp-client.js";
+ import fs from "node:fs/promises";
+ import os from "node:os";
+ import path from "node:path";
+ import platform from "./platform/index.js";
+ import { readLastBytes } from "./platform/file-range.js";
+ 
+ const TAIL_BYTES = 512 * 1024;
++const MAX_MEASURES = 500;
+ 
+ // End of a transcript as is (usage only needs the latest entries; a cut first line fails to parse and is skipped).
+ async function readTail(file, bytes = TAIL_BYTES) {
+   if (!file) return "";
+   return (await readLastBytes(file, bytes)).text;
+ }
+ 
+ function jsonLines(text) {
+@@ -257,16 +258,31 @@ export class UsageService {
+   } = {}) {
+     this.acpRoot = acpRoot;
+     this.codexRoot = codexRoot;
+     this.claudeRoot = claudeRoot;
+     this.claudeRootForAccount = claudeRootForAccount;
+     this.antigravityRoot = antigravityRoot;
+     this.providerState = providerState;
+     this.codexFiles = new Map();
++    this.measures = new Map();
++  }
++
++  // Usage read from the end of a transcript, reused while the file is unchanged: the session list asks every agent's
++  // usage every few seconds although most transcripts have not moved for hours. `variant`: anything else the result depends on.
++  async measured(file, variant, read) {
++    const { ino, size, mtimeMs } = await fs.stat(file);
++    const key = `${ino}:${size}:${mtimeMs}:${variant}`;
++    const known = this.measures.get(file);
++    if (known?.key === key) return known.value;
++    const value = await read();
++    this.measures.delete(file);
++    this.measures.set(file, { key, value });
++    if (this.measures.size > MAX_MEASURES) this.measures.delete(this.measures.keys().next().value);
++    return value;
+   }
+ 
+   async processTree(pid, seen = new Set()) {
+     if (!pid || seen.has(pid)) return [];
+     seen.add(pid);
+     const children = await platform.childPids(pid).catch(() => []);
+     const descendants = await Promise.all(children.map((child) => this.processTree(child, seen)));
+     return [pid, ...descendants.flat()];
+@@ -424,27 +440,29 @@ export class UsageService {
+         const parsed = parseAcpUsage(state);
+         if (parsed) return parsed;
+       }
+       if (session.assistant === "codex") {
+         const threadId = session.threadId || (session.panePid ? await this.discoverCodexThread(session.panePid) : null);
+         if (threadId) {
+           const file = await this.codexFile(threadId);
+           if (file) {
+-            const parsed = parseCodexUsage(await readTail(file));
++            const parsed = await this.measured(file, "", async () => parseCodexUsage(await readTail(file)));
+             if (parsed) return parsed;
+           }
+         }
+       }
+       if (["claude", "claude-design"].includes(session.assistant)) {
+         const transcriptPath = session.transcriptPath || await this.discoverClaudeTranscript(session.cwd, session.agentSessionId, session.claudeAccountId);
+         if (transcriptPath) {
+-          const text = await this.readClaudeUsageTail(transcriptPath);
+           const contextWindow = session.claudeContextWindow || null;
+-          const parsed = parseClaudeUsage(text, contextWindow) || parseFreshClaudeUsage(text, contextWindow);
++          const parsed = await this.measured(transcriptPath, String(contextWindow), async () => {
++            const text = await this.readClaudeUsageTail(transcriptPath);
++            return parseClaudeUsage(text, contextWindow) || parseFreshClaudeUsage(text, contextWindow);
++          });
+           if (parsed) return parsed;
+         }
+       }
+       if (session.assistant === "antigravity") {
+         const conversationId = session.conversationId || await this.discoverAntigravityConversation(session.panePid, session.cwd);
+         if (conversationId) {
+           const rateQuota = this.providerState ? this.providerState.get("antigravity") : null;
+           const dbFile = path.join(this.antigravityRoot, "conversations", `${conversationId}.db`);

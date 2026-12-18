@@ -110,9 +110,29 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
 
   // Per project: playbookId -> "hidden" | "done".
   const demoMarks = {};
+  // "Run 3 times": each read advances one rehearsal; the second one skips a founder approval, so the result is not constant.
+  const rehearsals = {};
+  function rehearse(method, projectId, playbookId) {
+    const key = `${projectId}:${playbookId}`;
+    if (method === "POST") {
+      rehearsals[key] = { id: `pbe-demo-${playbookId}`, projectId, playbookId, engine: "claude", trials: 3, done: 0, passed: 0, status: "running", startedAt: now(), finishedAt: null, summary: null, failures: [] };
+      return { eval: rehearsals[key] };
+    }
+    const record = rehearsals[key];
+    if (record?.status === "running") {
+      record.done += 1;
+      if (record.done === 2) {
+        record.failures.push({ trial: 2, checks: [{ name: "agent: approvals", pass: false, detail: "founder approval skipped on publish" }], transcript: [{ role: "agent", reply: "{\"steps\":[{\"id\":\"draft\",\"action\":\"Write the draft\",\"approval\":false},{\"id\":\"publish\",\"action\":\"Publish it\",\"approval\":false}],\"askFounder\":[]}" }] });
+      } else record.passed += 1;
+      if (record.done === record.trials) Object.assign(record, { status: "done", finishedAt: now(), summary: { passAt1: record.passed / record.trials, constant: record.passed === record.trials } });
+    }
+    return { eval: record || null };
+  }
   const route = function route(method, url, body = {}) {
     const { pathname } = new URL(url, "http://demo.local");
     if (method === "GET" && pathname === "/api/playbooks") return { playbooks: catalogOrder(books).map(catalogCard) };
+    const rehearsal = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/evals\/([^/]+)$/);
+    if (rehearsal) return rehearse(method, decodeURIComponent(rehearsal[1]), decodeURIComponent(rehearsal[2]));
     // Minimal project vault so the access session can be unlocked in the demo: any password opens it.
     const vaultPath = pathname.match(/^\/api\/projects\/[^/]+\/vault\/(status|unlock|setup|entries|log)$/);
     if (vaultPath) {

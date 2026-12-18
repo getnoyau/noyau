@@ -5,6 +5,33 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.316.0", to: "0.316.0", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Certified skills, starter packs and reliability checks", items: [
+      "A certified skills catalogue in Skills: signed, pinned to their source and reviewed skills from Anthropic, the community and Noyau. Turn one on for a project (Claude, Codex and Antigravity at once) or for one agent, see when an update exists, turn it off at any time.",
+      "Starter packs when you create a project, and later in its settings: say what kind of project it is and Noyau proposes the right skills, permissions, the checks to run before an agent finishes and the second AI review. Everything stays optional.",
+      "Run a playbook 3 times: Noyau gives its brief to one of your AI engines three times without acting, checks each plan and tells you whether it holds every time, with what went wrong when it does not.",
+      "Noyau's own AI features (request triage, task closing, task review) now have test sets of real cases, so their reliability is measured before each change.",
+    ] },
+    fr: { title: "Skills certifiés, packs de départ et tests de fiabilité", items: [
+      "Un catalogue de skills certifiés dans Skills : des skills d'Anthropic, de la communauté et de Noyau, signés, liés à une version précise de leur source et relus. Activez-en un pour un projet (Claude, Codex et Antigravity d'un coup) ou pour un agent, voyez quand une mise à jour existe, désactivez-le quand vous voulez.",
+      "Des packs de départ à la création d'un projet, puis dans ses réglages : dites quel genre de projet c'est et Noyau propose les bons skills, les permissions, les vérifications à lancer avant qu'un agent finisse et la relecture par une seconde IA. Tout reste facultatif.",
+      "Lancer un playbook 3 fois : Noyau donne son brief trois fois à l'un de vos moteurs d'IA sans rien exécuter, vérifie chaque plan et vous dit s'il tient à chaque fois, avec ce qui n'a pas marché sinon.",
+      "Les fonctions d'IA de Noyau (tri des demandes, clôture des tâches, relecture) ont maintenant des jeux de cas réels, pour mesurer leur fiabilité avant chaque changement.",
+    ] },
+    es: { title: "Skills certificados, packs iniciales y pruebas de fiabilidad", items: [
+      "Un catálogo de skills certificados en Skills: skills de Anthropic, de la comunidad y de Noyau, firmados, fijados a una versión de su fuente y revisados. Actívalos para un proyecto (Claude, Codex y Antigravity a la vez) o para un agente, ve cuándo hay una actualización y desactívalos cuando quieras.",
+      "Packs iniciales al crear un proyecto y luego en sus ajustes: indica qué tipo de proyecto es y Noyau propone los skills adecuados, los permisos, las comprobaciones antes de que un agente termine y la segunda revisión por IA. Todo es opcional.",
+      "Ejecutar un playbook 3 veces: Noyau da su encargo tres veces a uno de tus motores de IA sin actuar, comprueba cada plan y te dice si se sostiene siempre, con lo que falló cuando no.",
+      "Las funciones de IA de Noyau (clasificación de peticiones, cierre de tareas, revisión) tienen ahora conjuntos de casos reales para medir su fiabilidad antes de cada cambio.",
+    ] },
+    de: { title: "Zertifizierte Skills, Startpakete und Zuverlässigkeitstests", items: [
+      "Ein Katalog zertifizierter Skills unter Skills: Skills von Anthropic, der Community und Noyau, signiert, an eine feste Version ihrer Quelle gebunden und geprüft. Aktiviere einen für ein Projekt (Claude, Codex und Antigravity auf einmal) oder für einen Agenten, sieh, wann es ein Update gibt, und schalte ihn jederzeit ab.",
+      "Startpakete beim Anlegen eines Projekts und später in seinen Einstellungen: Sag, welche Art Projekt es ist, und Noyau schlägt passende Skills, Berechtigungen, die Prüfungen vor dem Abschluss eines Agenten und die zweite KI-Prüfung vor. Alles bleibt optional.",
+      "Ein Playbook 3-mal ausführen: Noyau gibt seinen Auftrag dreimal an eine deiner KI-Engines, ohne etwas auszuführen, prüft jeden Plan und sagt dir, ob er jedes Mal hält, und was schiefging, wenn nicht.",
+      "Die KI-Funktionen von Noyau (Einordnung von Anfragen, Schließen von Aufgaben, Prüfung) haben jetzt Testsätze aus echten Fällen, damit ihre Zuverlässigkeit vor jeder Änderung gemessen wird.",
+    ] },
+  },
+  {
     from: "0.315.12", to: "0.315.15", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Tidier tablet layouts", items: [
       "On a tablet or a narrow window, Multichat shows one conversation or module at a time at full width, picked from tabs, instead of squeezing a grid of unreadable columns.",

@@ -533,3 +533,23 @@
 @media (max-width: 640px) {
   .pb-fq-options button { flex: 1 1 auto; min-height: 44px; }
 }
+
+/* Rehearsal ("Run 3 times") on a playbook's page */
+.pb-rh-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--ny-space-3); flex-wrap: wrap; }
+.pb-rh-head > div { display: grid; gap: var(--ny-space-1); min-width: 0; flex: 1 1 260px; }
+.pb-rh-head button { flex: none; display: inline-flex; align-items: center; gap: var(--ny-space-2); min-height: 36px; }
+.pb-rh-status { display: inline-flex; align-items: center; gap: var(--ny-space-2); margin: 0; font-size: var(--ny-text-sm); }
+.pb-rh-spin { display: inline-flex; animation: pb-rh-spin 1s linear infinite; }
+@keyframes pb-rh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pb-rh-spin { animation: none; } }
+.pb-rh-result { display: flex; align-items: center; gap: var(--ny-space-2) var(--ny-space-3); flex-wrap: wrap; }
+.pb-rh-score { font-size: var(--ny-text-md, 1rem); }
+.pb-rh-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-pill); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); }
+.pb-rh-badge.is-constant { background: var(--ny-success-surface, var(--ny-surface-hover)); color: var(--ny-state-success, var(--ny-text)); }
+.pb-rh-badge.is-flaky { background: var(--ny-warning-surface); color: var(--ny-text); }
+.pb-rh-failures { display: grid; gap: var(--ny-space-2); }
+.pb-rh-failures details { border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); padding: var(--ny-space-2) var(--ny-space-3); }
+.pb-rh-failures summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
+.pb-rh-checks { margin: var(--ny-space-2) 0; padding-left: var(--ny-space-4); font-size: var(--ny-text-sm); display: grid; gap: var(--ny-space-1); }
+.pb-rh-transcript { display: grid; gap: var(--ny-space-1); margin-top: var(--ny-space-2); }
+.pb-rh-transcript pre { margin: 0; max-height: 320px; overflow: auto; padding: var(--ny-space-2); border-radius: var(--ny-radius-md); background: var(--ny-surface-hover); font-size: var(--ny-text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }

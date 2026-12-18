@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Starter pack: project kind, certified skills, finish checks and review, in the project form and settings. */
+.spk-fields { display: grid; gap: var(--ny-space-4, 16px); }
+.spk-fields fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.spk-fields legend { margin-bottom: var(--ny-space-2, 8px); padding: 0; font-size: var(--ny-text-sm, 13px); font-weight: var(--ny-weight-medium, 560); }
+.spk-kind-list { display: flex; flex-wrap: wrap; gap: var(--ny-space-2, 8px); }
+.spk-kind-list label { position: relative; display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--ny-space-3, 12px); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill, 999px); background: var(--ny-surface); font-size: var(--ny-text-sm, 13px); cursor: pointer; }
+.spk-kind-list label.active { border-color: var(--ny-accent); background: var(--ny-accent-soft); color: var(--ny-text); font-weight: var(--ny-weight-medium, 560); }
+.spk-kind-list label:focus-within { outline: 2px solid var(--ny-focus, var(--ny-accent)); outline-offset: 2px; }
+.spk-kind-list input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.spk-group { display: grid; gap: var(--ny-space-1, 4px); }
+.spk-check { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--ny-space-2, 8px); min-height: 32px; padding: var(--ny-space-1, 4px) 0; cursor: pointer; }
+.spk-check input { margin: 3px 0 0; }
+.spk-check span { display: grid; gap: 2px; min-width: 0; }
+.spk-check strong { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2, 8px); font-size: var(--ny-text-sm, 13px); font-weight: var(--ny-weight-medium, 560); }
+.spk-check small, .spk-note { color: var(--ny-text-muted); font-size: var(--ny-text-xs, 12px); line-height: 1.4; }
+.spk-note { margin: var(--ny-space-1, 4px) 0 0; }
+.spk-tag { padding: 0 var(--ny-space-2, 8px); border-radius: var(--ny-radius-pill, 999px); background: var(--ny-surface-hover); color: var(--ny-text-muted); font-size: var(--ny-text-2xs, 11px); font-style: normal; font-weight: var(--ny-weight-regular, 400); }
+.spk-panel { display: grid; gap: var(--ny-space-3, 12px); }
+.spk-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-3, 12px); }
+.spk-actions button { min-height: 36px; }
+.spk-done { color: var(--ny-text-muted); font-size: var(--ny-text-sm, 13px); }
+@media (max-width: 720px) {
+  .spk-kind-list label { min-height: 44px; }
+  .spk-check { min-height: 44px; }
+  .spk-actions button { min-height: 44px; flex: 1 1 auto; }
+}

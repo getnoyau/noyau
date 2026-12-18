@@ -969,6 +969,13 @@ for (const [srcRel, dstRel] of [
   const srcPath = path.join(root, srcRel);
   if (fs.existsSync(srcPath)) fs.copyFileSync(srcPath, path.join(out, dstRel));
 }
+// Signed certified skills catalogue (docs/skills-catalogue.md): Noyau servers read the newest verified index from here.
+const skillsCatalog = path.join(root, "catalog/skills");
+if (fs.existsSync(path.join(skillsCatalog, "index.json.sig"))) {
+  fs.mkdirSync(path.join(out, "skills-catalog"), { recursive: true });
+  for (const name of ["index.json", "index.json.sig"]) fs.copyFileSync(path.join(skillsCatalog, name), path.join(out, "skills-catalog", name));
+  fs.cpSync(path.join(skillsCatalog, "noyau"), path.join(out, "skills-catalog", "noyau"), { recursive: true });
+}
 
 const ogImages = await renderOgImages([...ogJobs.values()], { root, mediaDir: path.join(root, "apps/site/media"), cacheDir: path.join(root, ".cache/og-images"), fallback: fs.readFileSync(path.join(root, "apps/site/media/og-en.png")) });
 for (const [href, png] of ogImages) write(href, png);

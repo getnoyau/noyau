@@ -7,7 +7,7 @@ const json = express.json({ limit: "1mb" });
 const bigJson = express.json({ limit: `${Math.ceil((MAX_IMPORT_BYTES * 4) / 3 / 1024 / 1024) + 2}mb` });
 const zip = express.raw({ type: () => true, limit: MAX_IMPORT_BYTES });
 
-export function registerSkillsRoutes(app, { manager, isPrimary, canAccess = isPrimary, projectVisible = () => true, projectWritable = () => true, agentVisible = () => true, agentWritable = () => true }) {
+export function registerSkillsRoutes(app, { manager, certified = null, isPrimary, canAccess = isPrimary, projectVisible = () => true, projectWritable = () => true, agentVisible = () => true, agentWritable = () => true }) {
   const guard = (request, response, next) => (canAccess(request) ? next() : response.status(403).json({ error: "Access to skills denied." }));
   const assertScope = (request, scopeId, { write = false } = {}) => {
     // The primary profile manages machine-wide scopes; an agent's or a project's skills follow that agent's or project's sharing for everyone.
@@ -80,6 +80,16 @@ export function registerSkillsRoutes(app, { manager, isPrimary, canAccess = isPr
     await trashItem(request);
     return manager.purge(request.params.id);
   }));
+  // Certified catalogue (docs/skills-catalogue.md): turned on per project (every engine) or per agent, by whoever can write there.
+  if (certified) {
+    app.get("/api/skills/certified", guard, handle(() => certified.listing()));
+    app.get("/api/skills/certified/:scope", guard, scopeGuard(), handle(async (request) => ({ installed: await certified.installed(request.params.scope) })));
+    app.post("/api/skills/certified/:scope", guard, scopeGuard({ write: true }), json, handle(async (request) => {
+      const ids = Array.isArray(request.body?.ids) ? request.body.ids.slice(0, 50) : [];
+      return { results: await certified.enableMany(request.params.scope, ids, { author: authorOf(request) }), installed: await certified.installed(request.params.scope) };
+    }));
+    app.delete("/api/skills/certified/:scope/:id", guard, scopeGuard({ write: true }), handle(async (request) => ({ ...await certified.disable(request.params.scope, String(request.params.id)), installed: await certified.installed(request.params.scope) })));
+  }
   app.post("/api/skills/folders", guard, primaryOnly, json, handle((request) => manager.folders(request.body?.action, request.body?.name, request.body?.newName)));
 
   app.post("/api/skills/:scope/:root", guard, scopeGuard({ write: true }), json, handle((request) => manager.create(request.params.scope, Number(request.params.root), { ...(request.body || {}), author: authorOf(request) })));

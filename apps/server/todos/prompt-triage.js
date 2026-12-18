@@ -86,7 +86,7 @@ export class PromptTriage {
       catch (error) { this.backgroundTasks.fail("todo-triage", error); return; }
       this.backgroundTasks.succeed("todo-triage");
       if (!verdict.follow) return;
-      this.markDuplicate(verdict, scoped, text, projectId);
+      markDuplicate(verdict, scoped, text, projectId);
       const session = sessionId ? this.store.get(sessionId) : null;
       const agentSession = session && session.assistant !== "shell" && !session.archived ? sessionId : null;
       const targetFolderId = targetFolder(verdict, candidateFolders) || rootFolder.id;
@@ -95,16 +95,6 @@ export class PromptTriage {
     } catch (error) {
       console.warn(`Tri to-do impossible: ${error.message}`);
     }
-  }
-
-  // Same title as an open task of the project: comment that one, never a duplicate on every pass.
-  markDuplicate(verdict, scoped, text, projectId) {
-    if (verdict.duplicate || !verdict.title) return;
-    const inProject = scoped.map((todo) => ({ ...todo, projectId }));
-    const same = scoped.find((todo) => todo.status !== "done" && !todo.completed && sameTodoTitle(todo.text, verdict.title))
-      || findDuplicate(verdict.title, inProject, { projectId })
-      || findDuplicate(text.slice(0, DUPLICATE_SEARCH_CHARS), inProject, { projectId });
-    if (same) verdict.duplicate = { id: same.id, text: same.text };
   }
 
   async commentDuplicate(profile, duplicate, text, agentSession) {
@@ -135,6 +125,17 @@ export class PromptTriage {
       await runtime.todoService.addComment(added.todo.id, { text: text.slice(0, ORIGINAL_PROMPT_COMMENT_CHARS), author, kind: "user" });
     }
   }
+}
+
+// Same title as an open task of the project: comment that one, never a duplicate on every pass.
+export function markDuplicate(verdict, scoped, text, projectId) {
+  if (verdict.duplicate || !verdict.title) return verdict;
+  const inProject = scoped.map((todo) => ({ ...todo, projectId }));
+  const same = scoped.find((todo) => todo.status !== "done" && !todo.completed && sameTodoTitle(todo.text, verdict.title))
+    || findDuplicate(verdict.title, inProject, { projectId })
+    || findDuplicate(text.slice(0, DUPLICATE_SEARCH_CHARS), inProject, { projectId });
+  if (same) verdict.duplicate = { id: same.id, text: same.text };
+  return verdict;
 }
 
 // Sub-folder named by the model (id, exact or partial name), if any.

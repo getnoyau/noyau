@@ -1,0 +1,28 @@
+diff --git a/apps/server/mission-browser/manager.js b/apps/server/mission-browser/manager.js
+index 57279022..2a430e03 100644
+--- a/apps/server/mission-browser/manager.js
++++ b/apps/server/mission-browser/manager.js
+@@ -10,17 +10,22 @@ const MAX_OPEN_BROWSERS = 6;
+ 
+ async function defaultLaunch() {
+   let chromium;
+   try {
+     ({ chromium } = await import("playwright"));
+   } catch {
+     throw Object.assign(new Error("The mission browser needs Chromium (playwright), which is not installed on this server."), { statusCode: 503 });
+   }
+-  return chromium.launch({ headless: true, args: ["--disable-background-networking", "--disable-sync", "--no-first-run", "--disable-features=DnsOverHttps"] });
++  try {
++    return await chromium.launch({ headless: true, args: ["--disable-background-networking", "--disable-sync", "--no-first-run", "--disable-features=DnsOverHttps"] });
++  } catch (error) {
++    if (!/Executable doesn't exist/.test(error?.message || "")) throw error;
++    throw Object.assign(new Error("The mission browser needs Chromium: run `npx playwright install chromium` on this server."), { statusCode: 503 });
++  }
+ }
+ 
+ export class MissionBrowsers {
+   constructor({ dataDir, blockedPorts = [], launch = defaultLaunch, now = () => Date.now() }) {
+     this.root = path.join(dataDir, "mission-browser");
+     this.blockedPorts = blockedPorts;
+     this.launch = launch;
+     this.now = now;
