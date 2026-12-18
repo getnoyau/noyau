@@ -55,6 +55,7 @@ import { configureProjectExec } from "./project-exec.js";
 import { migrateTrustedProjects, probeBwrap } from "./project-sandbox.js";
 import { conversationMounts, gitEnvironment, gitIdentity, instructionMounts, isolatedAgentGate, OwnAgentIsolation, ownWritableDirs, releaseCodexThread, sshMount } from "./own-agent-isolation.js";
 import { SshAgentRelay } from "./ssh-agent-relay.js";
+import { NetworkGate, strictNetwork, strictSandboxOf } from "./net-gate.js";
 import { resolveAgentUser } from "./agent-user.js";
 import { shareOwnFiles } from "./agent-runner.mjs";
 import { TmuxController, validSessionId } from "./tmux.js";
@@ -964,6 +965,7 @@ ownIsolation.onReleased = (id, entry) => {
   if (entry.assistant === "codex") releaseCodexThread({ configDir: entry.codexAccountId ? codexAccounts.homeFor(entry.codexAccountId) : path.join(os.homedir(), ".codex"), agentKey: entry.agentId || id, threadId: entry.threadId });
 };
 const sshRelay = new SshAgentRelay({ dir: path.join(dataDir, "ssh-relay"), privateDir: path.join(dataDir, "ssh-agent"), gitHosts: () => gitAccounts.hosts() });
+const networkGate = new NetworkGate({ dir: path.join(dataDir, "net-gate"), api: { host: localApiHost, port }, hostsFor: (projectId) => strictSandboxOf(projects.get(projectId)).hosts, log: (message) => logEvent("info", "strict_sandbox_refused", { message }) });
 const tmux = new TmuxController({
   isolation: agentIsolation,
   ownIsolation,
@@ -1132,8 +1134,13 @@ function agentSandbox() {
 
       const configDir = accountDir || (engine === "claude" ? path.join(os.homedir(), ".claude") : path.join(os.homedir(), ".codex"));
       const ssh = await sshRelay.start();
+      const git = gitEnvironment({ identity: await gitIdentity({ home: os.homedir() }), hosts: ssh.hosts, ssh: ssh.available });
+      // Strict sandbox, per project: no network but the allowed hosts and the Noyau API, .env hidden, parent folders read-only.
+      const strict = project && strictSandboxOf(project).on ? await networkGate.open(projectId) : null;
+      const network = strict ? strictNetwork({ apiPort: port, apiProtocol: new URL(localApiUrl).protocol.replace(":", ""), sshCommand: git.GIT_SSH_COMMAND || null }) : null;
       return sandboxCommand(command, {
         ...base,
+        ...(strict ? { strict: { netDir: strict.dir }, prefix: [...base.prefix, ...network.prefix] } : {}),
         // Projects kept outside the home folder: only this one shows.
         masked: path.dirname(path.resolve(workspaceRoot)) !== path.resolve(workspaceRoot) && !insidePath(workspaceRoot, os.homedir()) && !insidePath(os.homedir(), workspaceRoot) ? [workspaceRoot] : [],
         writable: ownWritableDirs({ cwd: real, rootPath, extra: projectSetup.externalFolders(projectId) }).filter(allowed),
@@ -1143,7 +1150,7 @@ function agentSandbox() {
           ...(ssh.available ? [sshMount(sshRelay.dir)] : []),
         ],
         readable: [...base.readable, uploadDir, skillsDir],
-        env: { ...env, ...gitEnvironment({ identity: await gitIdentity({ home: os.homedir() }), hosts: ssh.hosts, ssh: ssh.available }) },
+        env: { ...env, ...git, ...(network?.env || {}) },
       });
     },
     // Run one-off server commands in the member's mounted workspace, starting in the target subfolder.
@@ -1157,7 +1164,9 @@ function agentSandbox() {
 
 // Agents started before a restart keep using the relay folder: it listens again as soon as one of them may need it.
 if (tmux.sandbox && (ownIsolation.inUse() || Object.values(store.all()).some((entry) => entry?.isolated))) void sshRelay.start();
-for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => sshRelay.close());
+// Same for the strict sandboxes: their sockets sit at the same path, so running agents get their network back.
+for (const projectId of new Set(Object.values(store.all()).filter((entry) => entry?.isolated && entry.projectId && strictSandboxOf(projects.get(entry.projectId)).on).map((entry) => entry.projectId))) void networkGate.open(projectId).catch(swallow("strict-sandbox.reopen"));
+for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { sshRelay.close(); networkGate.close(); });
 async function ownIsolationStatus() {
   const reason = ownIsolation.unavailable();
   const ssh = reason ? { available: false, reason: null, hosts: [] } : await sshRelay.start();

@@ -32,6 +32,7 @@ async function server(t, env = {}) {
         const folder = path.join(home, "projects", name);
         await fs.mkdir(folder, { recursive: true });
         execFileSync("git", ["init", "-q", folder]);
+        await fs.writeFile(path.join(folder, ".env"), "TEST_SECRET=1\n");
       }
       const projects = JSON.parse(await fs.readFile(path.join(data, "projects.json"), "utf8"));
       projects[ATLAS].rootPath = path.join(home, "projects", "atlas");
@@ -103,4 +104,20 @@ test("without the sandbox: the setting says why, and an agent that must be isola
   assert.deepEqual([refused.status, refused.data.code], [409, "isolation-unavailable"]);
   assert.equal((await app.alex("PATCH", `/api/projects/${ORBIT}`, { json: { agentIsolation: "on" } })).status, 200);
   assert.equal((await app.create(ORBIT)).status, 409, "never started without its walls");
+});
+
+test("strict sandbox: no network but the gate, nothing written above the project, .env hidden", { skip, timeout: 180_000 }, async (t) => {
+  const app = await server(t);
+  assert.equal((await app.sam("PATCH", `/api/projects/${ATLAS}`, { json: { strictSandbox: { on: true } } })).status, 403);
+  assert.equal((await app.alex("PATCH", `/api/projects/${ATLAS}`, { json: { agentIsolation: "on" } })).status, 200);
+  const saved = await app.alex("PATCH", `/api/projects/${ATLAS}`, { json: { strictSandbox: { on: true, hosts: "https://api.example.com/v1, 10.0.0.1" } } });
+  assert.deepEqual(saved.data.project.strictSandbox, { on: true, hosts: ["api.example.com"] });
+
+  const id = idOf(await app.create(ATLAS));
+  const probe = "touch ../above && echo ABOVE-WRITTEN || echo ABOVE-REFUSED; touch ./inside && echo INSIDE-OK; test -s .env && echo ENV-SEEN || echo ENV-HIDDEN; "
+    + "curl -s -m 5 -o /dev/null https://example.com && echo PROXY-OPEN || echo PROXY-CLOSED; curl -s -m 5 --noproxy '*' -o /dev/null https://example.com && echo NET-OPEN || echo NET-CLOSED; "
+    + 'curl -sk -m 5 -o /dev/null -w "API-%{http_code}\\n" -H "authorization: Bearer $NOYAU_AGENT_TOKEN" "$NOYAU_API_URL/api/sessions"';
+  const screen = await app.ask(id, `clear; ${probe}`);
+  for (const line of ["ABOVE-REFUSED", "INSIDE-OK", "ENV-HIDDEN", "PROXY-CLOSED", "NET-CLOSED", "API-200"]) assert.match(screen, new RegExp(`^${line}$`, "m"), screen);
+  assert.equal((await app.session(id)).isolated, true);
 });

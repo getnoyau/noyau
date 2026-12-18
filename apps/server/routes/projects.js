@@ -5,6 +5,7 @@ import { swallow } from "../observability.js";
 import { normalizeProjectOrder, sortProjects } from "../project-order.js";
 import { PROJECT_PATTERN } from "../projects/project-id.js";
 import { PROJECT_MODES } from "../own-agent-isolation.js";
+import { cleanHosts } from "../net-gate.js";
 import { createRouter } from "./router.js";
 
 const MAX_PROJECT_ORDER = 200;
@@ -60,6 +61,9 @@ export function projectRoutes({ adminShareList, announceShares, assertProjectOwn
       const isolation = request.body?.agentIsolation;
       if (isolation !== undefined && (request.agentSessionId || request.apiTokenId || !isAdminRequest(request))) throw forbidden("Only an administrator can change the isolation of a project's agents.");
       if (isolation != null && !PROJECT_MODES.includes(isolation)) throw new Error("Invalid isolation mode.");
+      const strict = request.body?.strictSandbox;
+      if (strict !== undefined && (request.agentSessionId || request.apiTokenId || !isAdminRequest(request))) throw forbidden("Only an administrator can change the strict sandbox of a project's agents.");
+      if (strict != null && (typeof strict !== "object" || Array.isArray(strict))) throw new Error("Invalid strict sandbox.");
       // Guardrails bind the project's agents: only the owner, from the interface, may loosen them.
       if (GUARDRAIL_FIELDS.some((field) => request.body?.[field] !== undefined) && (request.agentSessionId || request.apiTokenId)) throw forbidden("Only the project owner can change its agent guardrails, from Noyau.");
       // An admin may flip it on a member's project; any other change still needs ownership.
@@ -70,6 +74,7 @@ export function projectRoutes({ adminShareList, announceShares, assertProjectOwn
       const project = onlyTrust ? { ...previous, updatedAt: new Date().toISOString() } : await projectInput(request.body, previous, { projectId: request.params.id });
       if (trust !== undefined) project.trustedCommands = trust === true;
       if (isolation !== undefined) project.agentIsolation = isolation;
+      if (strict !== undefined) project.strictSandbox = strict ? { on: strict.on === true, hosts: cleanHosts(strict.hosts) } : null;
       const before = request.body?.sharing !== undefined || request.body?.shared !== undefined ? await adminShareList() : null;
       await projects.set(request.params.id, project);
       if (before) announceShares(before);

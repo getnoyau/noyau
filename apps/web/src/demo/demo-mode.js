@@ -396,7 +396,9 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (editedProject) {
       const autoLogoUrl = editedProject.autoLogoUrl || editedProject.logoUrl;
       const pick = "logoPath" in parsed ? parsed.logoPath || null : editedProject.logoPath || null;
-      const next = { ...editedProject, ...Object.fromEntries(["name", "rootPath", "todoTracking", "defaultPermissionMode", "permissionPreset", "agentSecrets", "finishRules", "autoMode", "trustedCommands", "agentIsolation", "sharing"].filter((key) => key in parsed).map((key) => [key, parsed[key]])), autoLogoUrl, logoPath: pick, logoUrl: (pick && playbooksDemo.imageUrl(editedProject.id, pick)) || autoLogoUrl };
+      const next = { ...editedProject, ...Object.fromEntries(["name", "rootPath", "todoTracking", "defaultPermissionMode", "permissionPreset", "agentSecrets", "finishRules", "autoMode", "trustedCommands", "agentIsolation", "strictSandbox", "sharing"].filter((key) => key in parsed).map((key) => [key, parsed[key]])), autoLogoUrl, logoPath: pick, logoUrl: (pick && playbooksDemo.imageUrl(editedProject.id, pick)) || autoLogoUrl };
+      // Same cleaning as the server: lowercase host names, no scheme, no path.
+      if (parsed.strictSandbox) next.strictSandbox = { on: parsed.strictSandbox.on === true, hosts: String(parsed.strictSandbox.hosts || "").split(/[\s,]+/).map((host) => host.toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")).filter(Boolean) };
       state.projects = state.projects.map((item) => (item.id === next.id ? next : item));
       return { project: next };
     }

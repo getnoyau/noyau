@@ -10,6 +10,7 @@ import { isShared, normalizeSharing, sharingFromLegacy } from "../access-control
 import { folderName } from "../agent-directory.js";
 import { repositoryStopHook } from "../agent-guardrails.js";
 import { PROJECT_MODES } from "../own-agent-isolation.js";
+import { strictSandboxOf } from "../net-gate.js";
 import { TASK_MODES } from "../board-service.js";
 import { IMAGE_EXTENSIONS } from "../project-logo.js";
 import { insidePath } from "../real-path.js";
@@ -73,6 +74,7 @@ export function createProjectPayloadService({
       canEdit: ownerId === profileId,
       trustedCommands: project.trustedCommands === true,
       agentIsolation: PROJECT_MODES.includes(project.agentIsolation) ? project.agentIsolation : null,
+      strictSandbox: strictSandboxOf(project),
       permissionPreset: projectPreset(project),
       agentSecrets: projectSecretMode(project),
       finishRules: finishRules(project.finishRules),

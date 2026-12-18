@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { bwrapAvailable, referencedFiles, sandboxCommand, SCOPE_SCRIPT as SCOPE, scopePrefix } from "./sandbox.js";
+import { bwrapAvailable, referencedFiles, sandboxCommand, SCOPE_SCRIPT as SCOPE, scopePrefix, strictMounts } from "./sandbox.js";
 
 const base = { hostHome: "/home/u", root: "/home/u/noyau", dataDir: "/home/u/noyau/.data", home: "/home/u/noyau/.data/sandbox-homes/p1", uid: 1000, exists: () => true, realpath: (p) => p };
 const pairs = (args, flag) => args.flatMap((value, index) => (value === flag ? [`${args[index + 1]}>${args[index + 2]}`] : []));
@@ -117,4 +117,20 @@ test("engine launched via a link in the HOME (~/bin/claude): the link is mounted
   assert.ok(!binds.includes("--ro-bind /home/u/bin"), "pas tout ~/bin");
   assert.ok(!binds.includes("--ro-bind /home/u/.local/bin/claude"), "déjà dans ~/.local/bin monté en lecture seule : ne pas remonter le lien (bwrap échouerait)");
   assert.ok(!binds.includes("--ro-bind /usr/local/bin/codex"), "hors HOME : déjà visible, pas de montage (bwrap échouerait sur un lien)");
+});
+
+test("strict sandbox: no network, the folder above the project read-only, .env files read as empty", () => {
+  const { parents, envFiles } = strictMounts({ dirs: ["/home/u/work/site", "/home/u/work/site/sub", "/home/u/notes", "/srv/app"], hostHome: "/home/u", list: (dir) => (dir === "/home/u/work/site" ? [".env", ".env.local", ".envrc", "src"] : []) });
+  assert.deepEqual(parents, ["/home/u/work"]);
+  assert.deepEqual(envFiles, ["/home/u/work/site/.env", "/home/u/work/site/.env.local"]);
+
+  const plain = sandboxCommand([], { ...base, cwd: "/home/u/work/site" });
+  assert.ok(!plain.includes("--unshare-net") && !plain.includes("--remount-ro"));
+  const args = sandboxCommand(["claude"], { ...base, cwd: "/home/u/work/site", strict: { netDir: "/home/u/noyau/.data/net-gate/abc" } });
+  assert.ok(args.includes("--unshare-net"));
+  assert.ok(pairs(args, "--ro-bind").includes("/home/u/noyau/.data/net-gate/abc>/tmp/noyau-net"));
+  const tmpfs = args.indexOf("/home/u/work", args.indexOf("--tmpfs"));
+  assert.equal(args[tmpfs - 1], "--tmpfs");
+  assert.ok(tmpfs < args.indexOf("/home/u/work/site"), "the read-only parent is mounted before the project");
+  assert.equal(args[args.indexOf("--remount-ro") + 1], "/home/u/work");
 });

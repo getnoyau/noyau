@@ -9,6 +9,7 @@ import { NoyauLoading } from "../noyau-loader.jsx";
 import { GuardrailsFields } from "../agent-guardrails.jsx";
 import { StarterPackFields, StarterPackPanel, packBody } from "../starter-pack.jsx";
 import { BugPatternPanel } from "../bug-patterns.jsx";
+import { StrictSandboxSettings } from "../strict-sandbox.jsx";
 import { ProjectSetupPanel } from "../project-setup-panel.jsx";
 import { api } from "../app/api.js";
 import { ShareDialog } from "../app/lazy-views.jsx";
@@ -237,6 +238,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
           <label className="checkbox-option"><span><strong>{tr("common.trackRequestsTasks")}</strong><small>{tr("projects.whenAskProjectAgentChange")}</small></span><input type="checkbox" role="switch" className="project-switch" checked={todoTracking} onChange={(event) => setTodoTracking(event.target.checked)} /></label>
           {isAdmin && project?.id && <TrustedCommandsSwitch project={project} />}
           {isAdmin && project?.id && project.canEdit !== false && <AgentIsolationSelect project={project} />}
+          {isAdmin && project?.id && project.canEdit !== false && <StrictSandboxSettings project={project} />}
           </div>
           {!project && packOffer && (
             <details className="new-agent-options" data-testid="project-starter-pack-section"><summary>{tr("starterPack.section")}</summary>

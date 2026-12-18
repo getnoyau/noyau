@@ -145,6 +145,31 @@ for (const [w, h] of SIZES) test(`bug-pattern pass in project settings ${w}`, as
   expect(errors).toEqual([]);
 });
 
+for (const [w, h] of SIZES) test(`strict sandbox in project settings ${w}`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const phone = w < 760;
+  const errors = await start(page, w, h, "projects");
+  await page.locator(".pw-card-open", { hasText: "Atlas" }).first().click({ timeout: 60_000 });
+  const head = page.locator(".pw-head");
+  if (phone) {
+    await head.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("dialog", { name: "Project actions for Atlas" }).getByRole("button", { name: "Edit", exact: true }).click();
+  } else await head.getByRole("button", { name: "Edit", exact: true }).click();
+  const modal = page.locator(".project-modal");
+  const strict = modal.getByRole("switch", { name: "Strict sandbox" });
+  await strict.click();
+  await expect(strict).toBeChecked();
+  const hosts = modal.getByRole("textbox", { name: /Extra allowed hosts/ });
+  await hosts.fill("https://API.example.com/v1, *.example.org");
+  await modal.getByRole("button", { name: "Save hosts" }).click();
+  await expect(hosts).toHaveValue("api.example.com, *.example.org");
+  await modal.locator(".project-strict-hosts").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(MODAL_SETTLE_MS);
+  await page.screenshot({ path: shotPath(`strict-sandbox-${w}.png`) });
+  expect(await auditUi(page, { scope: ".project-modal", touchMin: phone ? 40 : 28 })).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 for (const [w, h] of SIZES) test(`playbook rehearsal ${w}`, async ({ page }) => {
   test.setTimeout(180_000);
   const phone = w < 760;

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ACCOUNT_DIR_ENV } from "./engine-accounts.js";
 import { canonicalPath } from "./real-path.js";
+import { SANDBOX_NET_DIR } from "./net-gate.js";
 
 // Agents' sandbox (batch U3): bubblewrap, no root. The system is read-only, the HOME belongs
 // to the account, only the working folder and the engine account folders are writable.
@@ -76,14 +77,29 @@ export function workingDirectoryAllowed(real, { hostHome, root, dataDir, realpat
     || (homes.some((dir) => inside(real, dir) && /^\./.test(path.relative(dir, real))) && !dataWork));
 }
 
+const ENV_FILE = /^\.env(\..*)?$/;
+
+/**
+ * Strict mode: what a project's writable folders hide and lock. Their .env files read as empty; the folder holding
+ * each one is read-only when it lies inside the HOME (elsewhere the read-only root already covers it).
+ */
+export function strictMounts({ dirs, hostHome, list = safeList }) {
+  const top = dirs.map((dir) => path.resolve(dir)).filter((dir, index, all) => !all.some((other, at) => at !== index && other !== dir && inside(dir, other)));
+  const home = path.resolve(hostHome);
+  const parents = [...new Set(top.map((dir) => path.dirname(dir)))].filter((dir) => dir !== home && inside(dir, home) && !top.some((other) => inside(dir, other)));
+  const envFiles = [...new Set(dirs.map((dir) => path.resolve(dir)))].flatMap((dir) => list(dir).filter((name) => ENV_FILE.test(name)).map((name) => path.join(dir, name)));
+  return { parents, envFiles };
+}
+
 // binds: folders seen at another path, or read-only ([{ source, dest, readOnly }]), chosen by the server only.
-export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, uid = process.getuid?.() ?? 1000, readable = [], launchers = [], writable = [], binds = [], accountRoots = [], credentialFiles = [], privateAccounts = null, credentialMirror = null, credentialEngine = null, mountCredentialMirror = true, accountEnv = null, env = null, tools: extraTools = [], masked = [], prefix = [], chdir = null, binary = "bwrap", exists = fs.existsSync, mkdir = (dir) => fs.mkdirSync(dir, { recursive: true, mode: 0o700 }), realpath = (p) => canonicalPath(p) }) {
+// strict: { netDir } for a strict sandbox (no network but the gate's sockets, .env hidden, parent folders read-only).
+export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, uid = process.getuid?.() ?? 1000, readable = [], launchers = [], writable = [], binds = [], accountRoots = [], credentialFiles = [], privateAccounts = null, credentialMirror = null, credentialEngine = null, mountCredentialMirror = true, accountEnv = null, env = null, tools: extraTools = [], masked = [], prefix = [], chdir = null, strict = null, binary = "bwrap", exists = fs.existsSync, mkdir = (dir) => fs.mkdirSync(dir, { recursive: true, mode: 0o700 }), realpath = (p) => canonicalPath(p) }) {
   if (!cwd || !home || !hostHome || !root || !dataDir) throw new Error("Sandbox: required paths are missing.");
   const work = path.resolve(cwd);
   const real = realpath(work);
   const data = path.resolve(dataDir);
   if (!workingDirectoryAllowed(real, { hostHome, root, dataDir, realpath })) throw new Error("Sandbox: working directory is not allowed.");
-  const args = [binary, "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"];
+  const args = [binary, "--die-with-parent", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup-try", ...(strict ? ["--unshare-net"] : []), "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"];
   const mirroredFile = (file) => {
     if (!credentialMirror) return file;
     const mirror = credentialEngine ? credentialMirror.assertFresh(file, credentialEngine) : credentialMirror.file(file);
@@ -140,10 +156,19 @@ export function sandboxCommand(command, { cwd, home, hostHome, root, dataDir, ui
   for (const dir of [...writable, ...accounts]) if (exists(dir)) mount("--bind", dir);
   for (const { source, dest, readOnly } of binds) if (exists(source)) mount(readOnly ? "--ro-bind" : "--bind", source, dest);
   mount("--bind", real, work);
+  const locked = [];
+  if (strict) {
+    const { parents, envFiles } = strictMounts({ dirs: [work, ...writable.filter((dir) => exists(dir))], hostHome });
+    // An empty tmpfs under the folders that come back above it, made read-only once they are all mounted.
+    for (const dir of parents) { mount("--tmpfs", null, dir); locked.push(dir); }
+    for (const file of envFiles) mount("--ro-bind", "/dev/null", file);
+    if (strict.netDir) mount("--ro-bind", strict.netDir, SANDBOX_NET_DIR);
+  }
   // From parent to child, whatever the layout (HOME in .data, project in the HOME…); for equal paths, the mask first.
   const depth = (dest) => dest.split(path.sep).filter(Boolean).length;
   mounts.map((item, order) => ({ ...item, order })).sort((a, b) => depth(a.dest) - depth(b.dest) || (a.flag === "--tmpfs" ? 0 : 1) - (b.flag === "--tmpfs" ? 0 : 1) || a.order - b.order)
     .forEach(({ flag, source, dest }) => args.push(...(flag === "--tmpfs" ? [flag, dest] : [flag, source, dest])));
+  for (const dir of locked) args.push("--remount-ro", dir);
   if (env) {
     args.push("--clearenv");
     const host = Object.entries(process.env).filter(([key]) => HOST_ENV.includes(key) || HOST_ENV_PATTERN.test(key));
