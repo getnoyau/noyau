@@ -2,14 +2,14 @@
 // "Dépôts Git" settings and the "Depuis un dépôt" picker: per-profile GitHub/GitLab accounts; a saved token is never shown again.
 import React, { useCallback, useEffect, useState } from "react";
 import "./git-accounts.css";
-import { tr, LOCALE } from "./i18n.js";
+import { tr, LOCALE, trKey } from "./i18n.js";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
 import { AppIcon } from "./app-icon.jsx";
 
 const PROVIDERS = [
-  { id: "github", label: "GitHub", help: "Fine-grained token: Contents and Pull requests read-write; Metadata, Actions and Commit statuses read-only." },
-  { id: "gitlab", label: "GitLab", help: "Personal access token with the api scope: repository read and write, merge requests and pipelines." },
+  { id: "github", label: "GitHub", help: trKey("misc.fineGrainedTokenContentsPull") },
+  { id: "gitlab", label: "GitLab", help: trKey("misc.personalAccessTokenApiScope") },
 ];
 const providerLabel = (id) => PROVIDERS.find((provider) => provider.id === id)?.label || id;
 const day = (ms) => (ms ? new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }) : "");

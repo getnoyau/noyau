@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { tr } from "../i18n.js";
+import { tr, trKey } from "../i18n.js";
 import { PhoneSettings } from "../mobile/settings-phone.jsx";
 import { NyMark } from "../mobile/space-screen.jsx";
 import { SectionSlotContext } from "./section-actions.jsx";
@@ -23,14 +23,14 @@ export function openSettingsSection(id, scope = "settings") {
 export const openAdminSection = (id) => openSettingsSection(id, "admin");
 // Sections offered by the Ctrl+K palette; the order follows the Settings navigation.
 export const SETTINGS_SECTION_LINKS = [
-  ["compte", "My account"], ["general", "General"], ["aide", "Help and getting started"], ["import", "Import from another tool"], ["accueil", "Home"], ["apparence", "Appearance"], ["notifications", "Notifications"],
-  ["moteurs", "Accounts and engines"], ["agents", "Agent behaviour"], ["fils", "Threads"], ["workers", "AI workers"], ["automations", "Automations"],
-  ["api", "API and MCP access"], ["chrome", "Chrome extension"], ["connections", "Connections"], ["telegram", "Telegram"], ["passerelle", "Model gateway"], ["runners", "Runners"], ["depots", "Git repositories"], ["appareil", "This device"], ["machine", "Machine"], ["stockage", "Storage"],
+  ["compte", trKey("common.myAccount")], ["general", trKey("settings.general")], ["aide", trKey("common.helpGettingStarted")], ["import", trKey("toolImport.title")], ["accueil", trKey("common.home")], ["apparence", trKey("settings.appearance")], ["notifications", trKey("common.notifications")],
+  ["moteurs", trKey("settings.accountsEngines")], ["agents", trKey("settings.agentBehaviour")], ["fils", trKey("common.threads")], ["workers", trKey("common.aiWorkers")], ["automations", trKey("common.automations")],
+  ["api", trKey("common.apiMcpAccess")], ["chrome", trKey("settings.chromeExtension")], ["connections", trKey("settings.connections")], ["telegram", trKey("settings.telegram")], ["passerelle", trKey("common.modelGateway")], ["runners", trKey("common.runners")], ["depots", trKey("common.gitRepositories")], ["appareil", trKey("settings.device")], ["machine", trKey("common.machine")], ["stockage", trKey("common.storage")],
 ];
 // Administration sections offered by the palette (admins only).
 export const ADMIN_SECTION_LINKS = [
-  ["apercu", "Overview"], ["comptes", "Accounts"], ["moteurs", "Engines"], ["ollama", "Ollama"], ["passerelle", "Model gateway"],
-  ["modules", "Plugins and modules"], ["connect", "Noyau Connect"], ["google", "Google"], ["exterieur", "Remote access"], ["securite", "Security"], ["journal", "Log"], ["stockage", "Storage and backups"],
+  ["apercu", trKey("admin.overview")], ["comptes", trKey("admin.accounts")], ["moteurs", trKey("admin.engines")], ["ollama", trKey("admin.ollama")], ["passerelle", trKey("common.modelGateway")],
+  ["modules", trKey("admin.pluginsModules")], ["connect", trKey("api.noyauConnect")], ["google", trKey("tool.chip.google")], ["exterieur", trKey("admin.remoteAccess")], ["securite", trKey("common.security")], ["journal", trKey("common.log")], ["stockage", trKey("admin.storageBackups")],
 ];
 export function announceSettingsSaved() {
   if (typeof window !== "undefined") window.dispatchEvent(new Event(SETTINGS_SAVED_EVENT));

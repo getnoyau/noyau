@@ -232,7 +232,7 @@ export function Dashboard({ primaryProfile = false, sessions, projects, onProjec
           <div className="hero-title">
             <h2>{greeting}</h2>
             {isNative && (widgets.weather || widgets.sensors) && <div className="native-dashboard-sensors">{widgets.weather && <span className={`weather-inline ${weather?.isDay ? "day" : "night"}`}><i /><b>{weather ? `${Math.round(weather.temperature)}°` : "—"}</b><span>{weather ? weatherLabel(weather.code) : tr("common.weather")}</span></span>}{widgets.sensors && <span className={`hardware-inline ${hardware?.state || "normal"}`}><i className="hardware-pulse-dot" /><b>{hardware?.cpuTemp != null ? `${hardware.cpuTemp}°` : "—"}</b><span>{tr("app.cpu")}</span></span>}</div>}
-            {!isNative && widgets.weather && weather && <span className={`weather-inline ${weather.isDay ? "day" : "night"}`} title={`Ressenti ${Math.round(weather.apparentTemperature)}°C`}><i /><b>{Math.round(weather.temperature)}°</b><span>{weatherLabel(weather.code)}</span><small>{tr("app.openMeteo")}</small></span>}
+            {!isNative && widgets.weather && weather && <span className={`weather-inline ${weather.isDay ? "day" : "night"}`} title={tr("dashboard.feelsLikeC", Math.round(weather.apparentTemperature))}><i /><b>{Math.round(weather.temperature)}°</b><span>{weatherLabel(weather.code)}</span><small>{tr("app.openMeteo")}</small></span>}
             {!isNative && widgets.sensors && hardware?.cpuTemp != null && (
               <span
                 className={`hardware-inline ${hardware.state || "normal"}`}

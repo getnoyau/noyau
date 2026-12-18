@@ -3,7 +3,7 @@ import { flushSync } from "react-dom";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { listenCreate } from "./create-intents.js";
 import "./automations.css";
-import { tr, LOCALE } from "./i18n.js";
+import { tr, LOCALE, trKey } from "./i18n.js";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
 import { AppIcon } from "./app-icon.jsx";
@@ -11,23 +11,23 @@ import { Modal, useDirty } from "./ui/modal.jsx";
 import { cronToSchedule, joinInterval, scheduleToCron, splitInterval, WEEK_ORDER } from "./automation-schedule.js";
 
 const TRIGGERS = [
-  ["cron", "clock", "At a set time", "Every day, weekdays, every Monday…"],
-  ["every", "refresh", "Regularly", "Every N minutes, hours or days"],
-  ["once", "calendar", "Just once", "At a specific date and time"],
-  ["webhook", "globe", "When a service calls", "GitHub, Stripe, a CI… (webhook)"],
+  ["cron", "clock", trKey("misc.setTime"), trKey("misc.everyDayWeekdaysEveryMonday")],
+  ["every", "refresh", trKey("misc.regularly"), trKey("misc.everyNMinutesHoursDays")],
+  ["once", "calendar", trKey("misc.justOnce"), trKey("misc.specificDateTime")],
+  ["webhook", "globe", trKey("misc.whenServiceCalls"), trKey("misc.githubStripeCiWebhook")],
 ];
-const FREQUENCY_LABELS = [["daily", "Every day"], ["weekdays", "Monday to Friday"], ["weekly", "Some days of the week"], ["monthly", "Every month"], ["hourly", "Every hour"]];
-const INTERVAL_LABELS = [["minutes", "minutes"], ["hours", "hours"], ["days", "days"]];
+const FREQUENCY_LABELS = [["daily", trKey("common.everyDay")], ["weekdays", trKey("misc.mondayFriday")], ["weekly", trKey("misc.someDaysWeek")], ["monthly", trKey("notification.everyMonth")], ["hourly", trKey("misc.everyHour")]];
+const INTERVAL_LABELS = [["minutes", trKey("api.minutes")], ["hours", trKey("api.hours")], ["days", trKey("api.days")]];
 const DESTINATIONS = [
-  ["new", "New thread each run", "Each run starts from scratch in its own thread."],
-  ["continue", "Always the same thread", "The conversation continues: the agent remembers previous runs."],
-  ["fresh", "Same thread, fresh session", "The previous thread is stopped and relaunched on each run."],
+  ["new", trKey("misc.newThreadEachRun"), trKey("misc.eachRunStartsScratchOwn")],
+  ["continue", trKey("misc.alwaysSameThread"), trKey("misc.conversationContinuesAgentRemembersPrevious")],
+  ["fresh", trKey("misc.sameThreadFreshSession"), trKey("misc.previousThreadStoppedRelaunchedEach")],
 ];
 const ASSISTANTS = [["claude", "Claude"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
-const FILTER_OPS = [["equals", "equals"], ["not_equals", "is not"], ["in", "is one of"], ["contains", "contains"], ["exists", "exists"]];
+const FILTER_OPS = [["equals", trKey("api.equals")], ["not_equals", trKey("api.not")], ["in", trKey("misc.one")], ["contains", trKey("api.contains")], ["exists", trKey("api.exists")]];
 const STATUS = {
-  ok: "Succeeded", error: "Failed", skipped: "api.skippedSkipped", accepted: "Launched", filtered: "Filtered", duplicate: "Duplicate",
-  coalesced: "Coalesced", rejected: "Rejected", paused: "Paused", limited: "Rate-limited", busy: "Busy",
+  ok: trKey("misc.succeeded"), error: trKey("admin.failed"), skipped: trKey("api.skippedSkipped"), accepted: trKey("agent.launched"), filtered: trKey("misc.filtered"), duplicate: trKey("api.duplicate"),
+  coalesced: trKey("api.coalesced"), rejected: trKey("playbooks.rejected"), paused: trKey("admin.paused"), limited: trKey("misc.rateLimited"), busy: trKey("api.busy"),
 };
 const GOOD = new Set(["ok", "accepted", "coalesced"]);
 const BAD = new Set(["error", "rejected", "limited"]);
@@ -321,7 +321,7 @@ function Reveal({ origin, created, onClose }) {
     <div className="nyt-reveal" role="status">
       <p><b>{tr("automations.ready", created.task.name)}</b> {created.secret ? tr("automations.copySecretNowNoyauKeeps") : tr("automations.keepUrlPrivateEnoughTrigger")}</p>
       {url && <div className="nyt-code"><span className="nyt-k">{tr("common.url")}</span><code>{url}</code><CopyButton text={url} /></div>}
-      {created.secret && <div className="nyt-code nyt-secret"><span className="nyt-k">{tr("automations.secret")}</span><code>{created.secret}</code><CopyButton text={created.secret} label="Copy secret" /></div>}
+      {created.secret && <div className="nyt-code nyt-secret"><span className="nyt-k">{tr("automations.secret")}</span><code>{created.secret}</code><CopyButton text={created.secret} label={trKey("misc.copySecret")} /></div>}
       {created.secret && <p className="nyt-muted">{tr("automations.githubSettingsWebhooksPayloadUrl")}</p>}
       <div className="nyt-actions"><button type="button" className="nyt-ghost" onClick={onClose}>{tr("common.gotNoted")}</button></div>
     </div>

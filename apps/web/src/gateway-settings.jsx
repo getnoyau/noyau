@@ -2,11 +2,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "./api-access.css";
 import "./gateway.css";
-import { tr, LOCALE } from "./i18n.js";
+import { tr, LOCALE, trKey } from "./i18n.js";
 import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
-const LIFETIMES = [[30, "30 days"], [90, "90 days"], [365, "1 year"], [7, "7 days"], [0, "No expiry"]];
-const KINDS = [["ollama", "Ollama"], ["openai", "OpenAI-compatible API"]];
+const LIFETIMES = [[30, trKey("api.30Days")], [90, trKey("misc.90Days")], [365, trKey("misc.1Year")], [7, trKey("api.7Days")], [0, trKey("common.noExpiry")]];
+const KINDS = [["ollama", "Ollama"], ["openai", trKey("api.openaiCompatibleApi")]];
 const day = (ms) => (ms ? new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }) : "");
 const when = (ms) => (ms ? new Date(ms).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
 const num = (value) => Number(value || 0).toLocaleString(LOCALE);
@@ -96,7 +96,7 @@ function Keys({ api, status, origin }) {
     </form>}
     {created?.key && <div className="nya-reveal" role="status">
       <p><b>{tr("gateway.copyKeyNow")}</b> {tr("gateway.noyauOnlyKeepsFingerprintWont")}</p>
-      <div className="nya-code nya-secret"><code>{created.key}</code><CopyButton text={created.key} label="Copy key" /></div>
+      <div className="nya-code nya-secret"><code>{created.key}</code><CopyButton text={created.key} label={trKey("misc.copyKey")} /></div>
       <Snippets origin={origin} models={models} secret={created.key} />
       <div className="nya-actions"><button type="button" className="nya-ghost" onClick={() => setCreated(null)}>{tr("gateway.iCopiedKey")}</button></div>
     </div>}
@@ -149,7 +149,7 @@ function Usage({ api, admin, profiles }) {
     </div>
     {error && <p className="nya-error" role="alert">{error}</p>}
     {totals && <div className="nyg-stats">
-      {[["Requests", totals.requests], ["Tokens sent", totals.promptTokens], ["Tokens received", totals.completionTokens], ["Errors", totals.errors]].map(([label, value]) => <div key={label} className="nyg-stat"><small>{tr(label)}</small><b>{num(value)}</b></div>)}
+      {[[trKey("gateway.requests"), totals.requests], [trKey("misc.tokensSent"), totals.promptTokens], [trKey("misc.tokensReceived"), totals.completionTokens], [trKey("gateway.errors"), totals.errors]].map(([label, value]) => <div key={label} className="nyg-stat"><small>{tr(label)}</small><b>{num(value)}</b></div>)}
       {totals.cost !== null && totals.cost !== undefined && <div className="nyg-stat"><small>{tr("common.apiEquivalentCost")}</small><b><Cost value={totals.cost} estimated={totals.estimated} from={totals.estimatedFrom}/></b>{totals.estimated && <small>{tr("gateway.includesEstimatedPricing")}</small>}</div>}
     </div>}
     {totals?.requests === 0 && <p className="nyg-empty">{tr("gateway.noCallsPeriod")}</p>}

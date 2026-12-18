@@ -8528,5 +8528,10 @@
   "voice.to": "A {0}: «{1}»",
   "voice.restart": "Reinicia {0}",
   "native.unknownPlan": "Plan desconocido.",
-  "projects.egNoyau": "Ej. Noyau"
+  "projects.egNoyau": "Ej. Noyau",
+  "settings.httpsRequired": "Se requiere HTTPS",
+  "dashboard.feelsLikeC": "Sensación {0}°C",
+  "mcp.mcpOauthFailed": "Falló el OAuth de MCP.",
+  "settings.chromeExtension": "Extensión de Chrome",
+  "settings.telegram": "Telegram"
 }

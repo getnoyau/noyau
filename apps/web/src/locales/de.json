@@ -8528,5 +8528,10 @@
   "voice.to": "An {0}: „{1}“",
   "voice.restart": "Neustart {0}",
   "native.unknownPlan": "Unbekannter Tarif.",
-  "projects.egNoyau": "z. B. Noyau"
+  "projects.egNoyau": "z. B. Noyau",
+  "settings.httpsRequired": "HTTPS erforderlich",
+  "dashboard.feelsLikeC": "Gefühlt {0}°C",
+  "mcp.mcpOauthFailed": "MCP-OAuth fehlgeschlagen.",
+  "settings.chromeExtension": "Chrome-Erweiterung",
+  "settings.telegram": "Telegram"
 }

@@ -8650,5 +8650,10 @@
   "prReview.secret": "Secret",
   "prReview.start": "Review this PR",
   "prReview.webhookSteps": "On GitHub, in {0} › Settings › Webhooks › Add webhook: paste this address and this secret, choose application/json, then “Let me select individual events” › Issue comments.",
-  "prReview.webhookTitle": "GitHub webhook"
+  "prReview.webhookTitle": "GitHub webhook",
+  "settings.chromeExtension": "Chrome extension",
+  "settings.telegram": "Telegram",
+  "settings.httpsRequired": "HTTPS required",
+  "dashboard.feelsLikeC": "Feels like {0}°C",
+  "mcp.mcpOauthFailed": "MCP OAuth failed."
 }

@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.316.8", to: "0.316.8", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Settings and Administration in your language", items: [
+      "Automation triggers and statuses, account switching modes, API and gateway key lifetimes, runner logs, home widgets and Settings section names now follow the language you picked.",
+    ] },
+    fr: { title: "Réglages et Administration dans votre langue", items: [
+      "Les déclencheurs et statuts des automatisations, les modes de bascule de compte, les durées des clés d’API et de passerelle, le journal des runners, les widgets d’accueil et les noms des sections des Réglages suivent maintenant la langue choisie.",
+    ] },
+    es: { title: "Ajustes y Administración en tu idioma", items: [
+      "Los disparadores y estados de las automatizaciones, los modos de cambio de cuenta, la duración de las claves de API y de la pasarela, el registro de los runners, los widgets de inicio y los nombres de las secciones de Ajustes siguen ahora el idioma elegido.",
+    ] },
+    de: { title: "Einstellungen und Administration in deiner Sprache", items: [
+      "Auslöser und Status von Automatisierungen, Kontowechsel-Modi, Laufzeiten von API- und Gateway-Schlüsseln, das Runner-Protokoll, Startseiten-Widgets und die Namen der Einstellungsbereiche folgen jetzt der gewählten Sprache.",
+    ] },
+  },
+  {
     from: "0.316.7", to: "0.316.7", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Note links work in Safari", items: [
       "In Safari on iPhone, iPad and Mac, linking a thread, task or note from a note's Link picker now inserts the link at the cursor; it used to do nothing.",

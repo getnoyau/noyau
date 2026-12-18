@@ -27,7 +27,7 @@ export function McpServersSettings() {
         setError("");
         load();
       } else {
-        setError(event.data.message || "MCP OAuth failed.");
+        setError(event.data.message || tr("mcp.mcpOauthFailed"));
       }
     };
     window.addEventListener("message", onMessage);

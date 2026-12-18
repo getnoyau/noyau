@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./runners.css";
-import { tr, LOCALE } from "./i18n.js";
+import { tr, LOCALE, trKey } from "./i18n.js";
 import { writeClipboard } from "./copy-text.js";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
 import { assistantItems, osLabel, resourceSummary, runnerState, secondsLeft, shareCommand } from "./runner-assistant.js";
 
-const EVENTS = { pair: "Pairing", connect: "Connection", disconnect: "Disconnection", open: "Opened", close: "api.closedNoun", denied: "Denied", mcp: "MCP tool", revoke: "Revocation" };
-const STATES = { running: "Launched", installed: "Installed", absent: "Not detected" };
+const EVENTS = { pair: trKey("api.pairing"), connect: trKey("common.connection"), disconnect: trKey("misc.disconnection"), open: trKey("api.opened"), close: "api.closedNoun", denied: trKey("api.denied"), mcp: trKey("api.mcpTool"), revoke: trKey("misc.revocation") };
+const STATES = { running: trKey("agent.launched"), installed: trKey("common.installed"), absent: trKey("common.notDetected") };
 const time = (ms) => new Date(ms).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const bytes = (value = 0) => (value < 1024 ? `${value} o` : value < 1048576 ? `${(value / 1024).toFixed(1)} Ko` : `${(value / 1048576).toFixed(1)} Mo`);
 function ago(ms) {
@@ -45,7 +45,7 @@ function Pairing({ pairing, onClose }) {
         <span className="nyr-code-chip" aria-label={tr("common.pairingCode")}>{pairing.code}</span>
       </div>
       <div className="nyr-tabs" role="tablist" aria-label={tr("common.system")}>
-        {[["unix", "Linux and macOS"], ["windows", "Windows (PowerShell)"]].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={os === id} className={os === id ? "active" : ""} onClick={() => setOs(id)}>{tr(label)}</button>)}
+        {[["unix", trKey("api.linuxMacos")], ["windows", trKey("misc.windowsPowershell")]].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={os === id} className={os === id ? "active" : ""} onClick={() => setOs(id)}>{tr(label)}</button>)}
       </div>
       <Command text={os === "windows" ? pairing.commands.windows : pairing.commands.unix} />
       <div className="nyr-pairing-foot">
@@ -154,7 +154,7 @@ function RunnerCard({ api, runner, profiles, onChanged, onError }) {
     try { await api(`/api/runners/${runner.id}`, { method: "DELETE" }); await onChanged(); } catch (failure) { onError(failure.message); }
   }
   const toggle = (id) => patch({ disabled: runner.disabled.includes(id) ? runner.disabled.filter((item) => item !== id) : [...runner.disabled, id] });
-  const tabs = [["assistant", "Share software"], ...(owner ? [["sharing", "Access"], ["audit", "Log"]] : [])];
+  const tabs = [["assistant", trKey("misc.shareSoftware")], ...(owner ? [["sharing", trKey("common.access")], ["audit", trKey("common.log")]] : [])];
   return (
     <article className={`nyr-runner ${state.tone}`}>
       <header className="nyr-runner-head">
@@ -188,8 +188,8 @@ function RunnerCard({ api, runner, profiles, onChanged, onError }) {
                 <small className={!off && summary.where && resource.kind !== "mcp-stdio" ? "nyr-address" : ""}>{off ? tr("runners.disabledNoyau") : summary.where ? (resource.kind === "mcp-stdio" ? tr("runners.toolsAgents", resource.id) : summary.where) : tr("runners.availableWhenMachineOnline")}</small>
               </div>
               <div className="nyr-resource-actions">
-                {!off && key && <Copy text={key} label="Copy key" />}
-                {!off && mcp && <Copy text={mcp} label="Copy MCP URL" />}
+                {!off && key && <Copy text={key} label={trKey("misc.copyKey")} />}
+                {!off && mcp && <Copy text={mcp} label={trKey("misc.copyMcpUrl")} />}
                 {owner && <button type="button" className={`nyr-switch${off ? "" : " on"}`} role="switch" aria-checked={!off} aria-label={tr("runners.allow", resource.label || resource.id)} onClick={() => toggle(resource.id)}><span /></button>}
               </div>
             </li>

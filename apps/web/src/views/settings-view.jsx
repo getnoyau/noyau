@@ -2,7 +2,7 @@
 import "./settings-view.css";
 import React, { useState, useEffect } from "react";
 import { friendlyError } from "../admin/friendly-error.js";
-import { tr, trCount, currentLanguage, setLanguage, LOCALE } from "../i18n.js";
+import { tr, trCount, currentLanguage, setLanguage, LOCALE, trKey } from "../i18n.js";
 import { NativePushRow } from "./native-push-row.jsx";
 import { AvatarFace, AvatarEditor } from "../user-avatar.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
@@ -189,7 +189,7 @@ function ClearHistoryModal({ profile, onClose, onCleared }) {
         { key: "ok", type: "submit", variant: "danger", busy, disabled: busy || !password, label: busy ? tr("settings.purging") : tr("settings.purgeHistories") },
       ]}>
           <p>
-            {tr("settings.clearsTmuxScrollbackResetsConversations")}{" "}<strong>{profile?.name || "actif"}</strong>{" "}{tr("settings.wellSharedAgentsHandoversAutomatic")}
+            {tr("settings.clearsTmuxScrollbackResetsConversations")}{" "}<strong>{profile?.name || tr("app.active")}</strong>{" "}{tr("settings.wellSharedAgentsHandoversAutomatic")}
           </p>
           <label htmlFor="clear-history-pwd">{tr("settings.confirmationPassword")}{profile?.name || tr("common.profile")})</label>
           <input
@@ -209,9 +209,9 @@ function ClearHistoryModal({ profile, onClose, onCleared }) {
 
 // Settings · Home: each profile picks its widgets; an admin can hide some for everyone.
 const HOME_WIDGET_ROWS = [
-  ["weather", "weather", "Weather", "Temperature and sky near you (Open-Meteo). Your location is only asked for when you turn it on."],
-  ["sensors", "thermometer", "PC sensors", "Processor and chassis temperature, fan speed."],
-  ["resources", "gauge", "Resources", "Processor, memory, storage and graphics card, with the most demanding programs."],
+  ["weather", "weather", trKey("common.weather"), trKey("misc.temperatureSkyNearOpenMeteo")],
+  ["sensors", "thermometer", trKey("api.pcSensors"), trKey("misc.processorChassisTemperatureFanSpeed")],
+  ["resources", "gauge", trKey("app.resources"), trKey("misc.processorMemoryStorageGraphicsCard")],
 ];
 
 function HomeWidgetsSettings({ profile, isAdmin, onProfilesChanged, onSaved }) {
@@ -429,7 +429,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
     } catch { /* stockage optionnel */ }
     announceSettingsSaved();
   }
-  const notificationLabel = { active: tr("common.testNotification"), local: tr("settings.localAlerts"), insecure: "HTTPS requis", denied: tr("settings.alertsBlocked") }[permission] || tr("common.enableAlerts");
+  const notificationLabel = { active: tr("common.testNotification"), local: tr("settings.localAlerts"), insecure: tr("settings.httpsRequired"), denied: tr("settings.alertsBlocked") }[permission] || tr("common.enableAlerts");
   useEffect(() => {
     fetch("/version.json", { cache: "no-store" }).then((response) => response.ok ? response.json() : null).then(setVersionInfo).catch(() => {});
   }, []);

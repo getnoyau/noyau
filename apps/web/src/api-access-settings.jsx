@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useState } from "react";
 import "./api-access.css";
-import { tr, LOCALE } from "./i18n.js";
+import { tr, LOCALE, trKey } from "./i18n.js";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
 
 const SCOPES = [
-  { id: "read", label: "Read", help: "Read threads, todos, projects and usage. Starts nothing." },
-  { id: "agents", label: "Supervised agents", help: "Start and drive threads that ask before acting, manage todos." },
-  { id: "full", label: "api.fullComplete", help: "Also drive autonomous threads and put the machine to sleep. Never any access to the terminal, vault or finances." },
+  { id: "read", label: trKey("share.read"), help: trKey("misc.readThreadsTodosProjectsUsage") },
+  { id: "agents", label: trKey("misc.supervisedAgents"), help: trKey("misc.startDriveThreadsAskBefore") },
+  { id: "full", label: "api.fullComplete", help: trKey("misc.alsoDriveAutonomousThreadsPut") },
 ];
-const LIFETIMES = [[30, "30 days"], [90, "90 days"], [365, "1 year"], [0, "No expiry"]];
+const LIFETIMES = [[30, trKey("api.30Days")], [90, trKey("misc.90Days")], [365, trKey("misc.1Year")], [0, trKey("common.noExpiry")]];
 const scopeLabel = (id) => tr(SCOPES.find((scope) => scope.id === id)?.label || id);
 const day = (ms) => (ms ? new Date(ms).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" }) : "");
 
@@ -105,7 +105,7 @@ export default function ApiAccessSettings({ api }) {
       {created && (
         <div className="nya-reveal" role="status">
           <p><b>{tr("api.tokenCreated", created.name)}</b> {tr("api.copyNowNoyauOnlyKeeps")}</p>
-          <div className="nya-code nya-secret"><code>{created.token}</code><CopyButton text={created.token} label="Copy token" /></div>
+          <div className="nya-code nya-secret"><code>{created.token}</code><CopyButton text={created.token} label={trKey("plugins.copyToken")} /></div>
           <Snippets origin={origin} token={created.token} />
           <div className="nya-actions"><button type="button" className="nya-ghost" onClick={() => setCreated(null)}>{tr("api.iCopiedToken")}</button></div>
         </div>

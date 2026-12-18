@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useState } from "react"
 import { onCachedUpdate, peekCached } from "./admin/admin-cache.js";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import "./admin-center.css";
-import { LOCALE, tr } from "./i18n.js";
+import { LOCALE, tr, trKey } from "./i18n.js";
 import { MenuSelect } from "./shell/menu-select.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { compactRelativeTime } from "./shell/relative-time.js";
@@ -26,7 +26,7 @@ const roleOptions = () => [{ value: "user", label: tr("common.user") }, { value:
 export { Switch };
 
 // SEC-05: how members' agents reach the engines. Shared subscription is the default, like auto-switch, under a permanent warning.
-export const SUBSCRIPTION_SHARE_WARNING = "Sharing your Claude, Codex or Antigravity subscription with other people may breach the terms of use of Anthropic and other providers, which reserve a subscription for its holder. Your credential files also remain readable from a member's sandbox: their agents and the programs they run can copy them. Turning it on is your sole responsibility; you can turn it off at any time.";
+export const SUBSCRIPTION_SHARE_WARNING = trKey("misc.sharingClaudeCodexAntigravitySubscription");
 const accessOptions = (apiKeyReady) => [
   { value: "subscription", label: tr("admin.sharedSubscriptionRecommended") },
   { value: "apiKey", label: apiKeyReady ? tr("admin.consoleApiKey") : tr("admin.consoleApiKeyNotSet") },

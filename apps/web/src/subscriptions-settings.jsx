@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./subscriptions-settings.css";
 import { AppIcon } from "./app-icon.jsx";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { ManualPlanSelect, PlanBadge } from "./plan-badge.jsx";
 import { InfoTip } from "./info-tip.jsx";
 import { SignInModal } from "./sign-in-modal.jsx";
@@ -13,13 +13,13 @@ import { moveTo, useSortable } from "./ui/use-sortable.js";
 const ENGINE = { claude: "Claude", codex: "Codex", antigravity: "Antigravity", gemini: "Gemini CLI", opencode: "OpenCode", cursor: "Cursor", grok: "Grok", pi: "Pi" };
 // [mode, label, what it does, short label for the compact Settings control]
 const MODES = [
-  ["off", "todos.disabledFeminine", "The agent stops at its limit; the thread offers options.", "todos.disabledFeminine"],
-  ["account", "Another account of the same engine", "Another account on the same engine, with confirmed quota.", "Another account"],
-  ["engine", "Another account, then another engine", "With no other account, another engine takes over the thread with its history.", "Another account or engine"],
+  ["off", "todos.disabledFeminine", trKey("misc.agentStopsLimitThreadOffers"), "todos.disabledFeminine"],
+  ["account", trKey("api.anotherAccountSameEngine"), trKey("misc.anotherAccountSameEngineConfirmed"), trKey("api.anotherAccount")],
+  ["engine", trKey("misc.anotherAccountThenAnotherEngine"), trKey("misc.noOtherAccountAnotherEngine"), trKey("misc.anotherAccountEngine")],
 ];
 
 // Switching accounts or engines on quota may breach a provider's terms: the user decides, knowingly.
-export const TERMS_WARNING = "Switching accounts or engines automatically when a quota runs out may breach the terms of service of Anthropic, OpenAI or other providers, for example on using several accounts. Check their terms: turning it on is your sole responsibility.";
+export const TERMS_WARNING = trKey("misc.switchingAccountsEnginesAutomaticallyWhen");
 
 // compact: one line in Settings, the full text behind the "i".
 export function TermsWarning({ compact = false }) {

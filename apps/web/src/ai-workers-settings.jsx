@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useState } from "react";
 import "./ai-workers.css";
-import { tr, LOCALE } from "./i18n.js";
+import { tr, LOCALE, trKey } from "./i18n.js";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
 import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
-const STATUS = { queued: "Queued", running: "In progress", done: "Done", failed: "Failed", canceled: "Canceled" };
+const STATUS = { queued: trKey("api.queued"), running: trKey("common.progress"), done: trKey("toast.done"), failed: trKey("admin.failed"), canceled: trKey("admin.canceled") };
 const when = (value) => value ? new Date(value).toLocaleString(LOCALE, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 const blank = { name: "", mode: "ssh", host: "", port: "8790", key: "~/.ssh/id_ed25519", url: "", token: "", rank: "10" };
 
