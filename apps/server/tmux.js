@@ -26,6 +26,7 @@ import { runnerCall } from "./project-exec.js";
 import { swallow } from "./observability.js";
 import { accountSettingsArgs, defaultSettingsArgs } from "./claude-agent-settings.js";
 import { claudeGuardrailSettings, repositoryStopHook } from "./agent-guardrails.js";
+import { createAutoModeDetector } from "./claude-auto-mode.js";
 import { STEER_SETTLE_MS, TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands, shellQuote, steerKeys, submitTextCommands, tmuxArgument } from "./tmux-commands.js";
 
 // apps/server/index.js imports these from here.
@@ -126,7 +127,7 @@ function claudeChromeArgs(env = process.env) {
 }
 
 export class TmuxController {
-  constructor({ binary = "tmux", store, workspaceRoot, codexBinary = "codex", claudeBinary = "claude", antigravityBinary = "antigravity", antigravityArgs = [], codexSessionsRoot = path.join(os.homedir(), ".codex", "sessions"), agentSettingsRoot = null, memory = null, launchRoot = null, claudeConfigForAccount = null, codexConfigFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), serverScope = null, acpStateRoot = null, agentToken = null, fullAccessAllowed = null, agentsAllowed = null, terminalAllowed = null, launchAllowed = null, sandbox = null, ownIsolation = null, agentEnv = {}, isolation = null, guardrailsFor = null }) {
+  constructor({ binary = "tmux", store, workspaceRoot, codexBinary = "codex", claudeBinary = "claude", antigravityBinary = "antigravity", antigravityArgs = [], codexSessionsRoot = path.join(os.homedir(), ".codex", "sessions"), agentSettingsRoot = null, memory = null, launchRoot = null, claudeConfigForAccount = null, codexConfigFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), serverScope = null, acpStateRoot = null, agentToken = null, fullAccessAllowed = null, agentsAllowed = null, terminalAllowed = null, launchAllowed = null, sandbox = null, ownIsolation = null, agentEnv = {}, isolation = null, guardrailsFor = null, claudeAutoMode = null }) {
     this.binary = binary;
     // Isolated agent user ({ tmuxSocket, runnerSocket }): agents live in a tmux server owned by that user, reached by socket path.
     this.isolation = isolation;
@@ -139,6 +140,7 @@ export class TmuxController {
     this.agentToken = agentToken;
     this.fullAccessAllowed = fullAccessAllowed;
     this.guardrailsFor = guardrailsFor;
+    this.claudeAutoMode = claudeAutoMode || createAutoModeDetector({ binary: claudeBinary });
     this.agentsAllowed = agentsAllowed;
     this.terminalAllowed = terminalAllowed;
     // launchAllowed(profileId, { cwd, projectId }): the owner may still work in that folder and project.
@@ -362,6 +364,14 @@ export class TmuxController {
     // The account's Chrome profile is loaded on every launch, without waiting: Claude in Chrome finds its browser.
     if (claudeChromeArgs().length) Promise.resolve(this.ensureChromeForAccount?.(accountId)).catch(() => {});
     return accountSettingsArgs({ ...options, runtimeFile: path.join(this.agentSettingsRoot, `${id}.account-runtime.json`) });
+  }
+
+  // Full access means Claude's own auto mode (a classifier reviews each action) unless the preset is "free",
+  // the only one that skips every check, or the installed Claude Code has no auto mode.
+  async claudePermissionArgs(assistant, mode, agent) {
+    if (mode !== "full") return permissionArgs(assistant, mode);
+    const preset = (await this.guardrailsFor?.(agent))?.preset || "free";
+    return preset !== "free" && await this.claudeAutoMode() ? permissionArgs(assistant, "auto") : ["--dangerously-skip-permissions"];
   }
 
   // The project's guardrails for this agent, as Claude settings (deny rules, PreToolUse and Stop hooks).
@@ -743,8 +753,7 @@ export class TmuxController {
       } else if (["claude", "claude-design"].includes(entry.assistant)) {
         args.push(this.commands.claude, ...(model ? ["--model", String(model)] : []), ...level.args, ...(await this.agentSettingsArgs(id, entry.claudeAccountId, entry)), ...claudeChromeArgs());
         args.push(...memory.args);
-        if (entry.yolo) args.push("--dangerously-skip-permissions");
-        else args.push(...permissionArgs(entry.assistant, permissionModeOf(entry)));
+        args.push(...await this.claudePermissionArgs(entry.assistant, entry.yolo ? "full" : permissionModeOf(entry), entry));
         // A thread file gone from where Claude reads it ends the CLI at once ("No conversation found"): start afresh instead.
         const resumable = entry.agentSessionId && (!entry.transcriptPath || await fs.stat(entry.transcriptPath).then(() => true, () => false));
         if (entry.agentSessionId && !resumable) console.warn(`[agents] ${id}: thread ${entry.agentSessionId} not found, restarted without it`);
@@ -842,10 +851,10 @@ export class TmuxController {
       if (["claude", "claude-design"].includes(assistant)) {
         if (assistant === "claude" && launchModel) args.push("--model", String(launchModel));
         if (assistant === "claude") args.push(...level.args);
-        args.push(...(await this.agentSettingsArgs(id, accountId, { ...(previous || {}), projectId: projectId || null, profileId: profileId ?? previous?.profileId ?? null, ...(permissionPreset !== undefined ? { permissionPreset } : {}) })), ...claudeChromeArgs());
+        const agent = { ...(previous || {}), projectId: projectId || null, profileId: profileId ?? previous?.profileId ?? null, ...(permissionPreset !== undefined ? { permissionPreset } : {}) };
+        args.push(...(await this.agentSettingsArgs(id, accountId, agent)), ...claudeChromeArgs());
         args.push(...memory.args);
-        if (unrestricted) args.push("--dangerously-skip-permissions");
-        else args.push(...permissionArgs(assistant, mode));
+        args.push(...await this.claudePermissionArgs(assistant, mode, agent));
         if (newClaudeSessionId) args.push("--session-id", newClaudeSessionId);
         if (agentSessionId) args.push("--resume", String(agentSessionId));
         else if (forkFrom) args.push("--resume", String(forkFrom), "--fork-session");
@@ -1177,8 +1186,7 @@ export class TmuxController {
       if (assistant === "claude") args.push(...level.args);
       args.push(...(await this.agentSettingsArgs(id, metadata.claudeAccountId, metadata)), ...claudeChromeArgs());
       args.push(...memory.args);
-      if (yolo) args.push("--dangerously-skip-permissions");
-      else args.push(...permissionArgs(assistant, mode));
+      args.push(...await this.claudePermissionArgs(assistant, mode, metadata));
       if (resume) {
         if (threadId) args.push("--resume", String(threadId));
         else if (assistant === "claude-design") args.push(CLAUDE_DESIGN_PROMPT);

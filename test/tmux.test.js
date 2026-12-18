@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { TmuxController, classifyAssistant, createSessionId, validSessionId } from "../apps/server/tmux.js";
 import { TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands } from "../apps/server/tmux-commands.js";
+import { agentGuardrails } from "../apps/server/agent-guardrails.js";
 
 test("session identifiers stay tmux-safe", () => {
   const id = createSessionId("codex");
@@ -89,6 +90,46 @@ test("unrestricted mode uses agent-specific CLI flag", async () => {
   await controller.create({ assistant: "claude", cwd: os.tmpdir(), yolo: true });
   const claudeCommand = lastCreation();
   assert.deepEqual(claudeCommand.slice(claudeCommand.indexOf("claude")), ["claude", "--chrome", "--dangerously-skip-permissions"]);
+});
+
+test("a full-access Claude agent runs in native auto mode unless its preset is free", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-auto-mode-"));
+  const data = {};
+  const store = { all: () => data, get: (id) => data[id], set: async (id, value) => { data[id] = value; } };
+  const permissionFlags = async ({ preset, hasAutoMode = true, permissionMode = "full", assistant = "claude" }) => {
+    const controller = new TmuxController({
+      store, workspaceRoot: os.tmpdir(), agentSettingsRoot: directory, claudeAutoMode: async () => hasAutoMode,
+      guardrailsFor: async (agent) => agentGuardrails({ agent, project: { permissionPreset: preset, agentSecrets: "allow" } }),
+    });
+    const commands = [];
+    controller.run = async (args) => { commands.push(args); return { stdout: "" }; };
+    controller.exists = async () => true;
+    controller.list = async () => [];
+    const last = () => {
+      const args = commands.filter((command) => command.includes(assistant)).at(-1);
+      const index = args.findIndex((arg) => arg === "--permission-mode" || arg === "--dangerously-skip-permissions");
+      return args.slice(index, args[index] === "--permission-mode" ? index + 2 : index + 1).join(" ");
+    };
+    const { id } = await controller.create({ assistant, cwd: os.tmpdir(), permissionMode });
+    const created = last();
+    await controller.restartAgent({ id, assistant, cwd: os.tmpdir(), threadId: null, yolo: permissionMode === "full" });
+    const restarted = last();
+    const entry = { ...data[id], autoRestore: true };
+    for (const key of Object.keys(data)) delete data[key];
+    data[id] = entry;
+    const { failed } = await controller.restorePersisted({ spacingMs: 0 });
+    assert.deepEqual(failed, []);
+    const restored = last();
+    assert.deepEqual([restarted, restored], [created, created]);
+    return created;
+  };
+  assert.equal(await permissionFlags({ preset: "auto" }), "--permission-mode auto");
+  assert.equal(await permissionFlags({ preset: "safe" }), "--permission-mode auto");
+  assert.equal(await permissionFlags({ preset: "free" }), "--dangerously-skip-permissions");
+  assert.equal(await permissionFlags({ preset: "auto", hasAutoMode: false }), "--dangerously-skip-permissions");
+  assert.equal(await permissionFlags({ preset: "safe", permissionMode: "supervised" }), "--permission-mode manual");
+  assert.equal(await permissionFlags({ preset: "auto", assistant: "antigravity" }), "--dangerously-skip-permissions");
+  await fs.rm(directory, { recursive: true, force: true });
 });
 
 test("agent creation defaults projectLogo to true when projectId is set", async () => {

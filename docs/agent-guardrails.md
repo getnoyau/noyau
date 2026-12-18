@@ -7,10 +7,12 @@ Project settings (`permissionPreset`, `agentSecrets`, `finishRules`, `taskReview
 | Preset | Engine mode | Deny rules | Finish rules |
 |---|---|---|---|
 | `safe` | supervised (engine asks) | secrets (if `ask`) + dangerous commands | yes |
-| `auto` | full (yolo) | secrets (if `ask`) + dangerous commands | yes |
-| `free` | full (yolo) | none | none |
+| `auto` | full: Claude's native auto mode (`--permission-mode auto`), yolo for the other engines | secrets (if `ask`) + dangerous commands | yes |
+| `free` | full (`--dangerously-skip-permissions`, yolo) | none | none |
 
 Projects without a saved preset: `auto` when their mode is empty or `full`, `safe` otherwise. An agent may override the project preset.
+
+Auto mode: a classifier built into Claude Code reviews each action. Noyau asks the installed CLI once whether it has it (`claude --help`, `apps/server/claude-auto-mode.js`); an older CLI keeps `--dangerously-skip-permissions`. The deny rules and the PreToolUse guard run before the classifier. Running agents move to it at their next restart.
 
 ## Secrets
 

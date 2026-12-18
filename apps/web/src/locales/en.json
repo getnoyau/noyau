@@ -8458,7 +8458,7 @@
   "guardrails.presetSafe": "Safe",
   "guardrails.presetSafeHint": "The agent asks you before running commands or changing files.",
   "guardrails.presetAuto": "Auto",
-  "guardrails.presetAutoHint": "The agent works without asking, but blocked actions stay blocked.",
+  "guardrails.presetAutoHint": "The agent works without asking. Claude reviews each action itself and stops risky ones; blocked actions stay blocked.",
   "guardrails.presetFree": "Free",
   "guardrails.presetFreeHint": "Nothing asked, nothing blocked. Only for agents in a container.",
   "guardrails.checkTests": "Run the tests of the files it changed",

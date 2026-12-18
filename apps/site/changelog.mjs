@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.318.0", to: "0.318.0", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Safer automatic agents", items: [
+      "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. The Free preset is unchanged, and running agents switch at their next restart.",
+    ] },
+    fr: { title: "Des agents automatiques plus sûrs", items: [
+      "Les agents Claude réglés sur Auto utilisent maintenant le mode automatique de Claude : ils travaillent toujours sans demander, mais Claude vérifie chaque action et arrête celles qui sont risquées. Le réglage Libre ne change pas, et les agents déjà lancés basculent à leur prochain redémarrage.",
+    ] },
+    es: { title: "Agentes automáticos más seguros", items: [
+      "Los agentes Claude en Auto usan ahora el modo automático de Claude: siguen trabajando sin preguntar, pero Claude revisa cada acción y detiene las arriesgadas. El ajuste Libre no cambia, y los agentes en marcha pasan a él en su próximo reinicio.",
+    ] },
+    de: { title: "Sicherere automatische Agenten", items: [
+      "Claude-Agenten mit der Einstellung Auto laufen jetzt im eigenen Auto-Modus von Claude: Sie arbeiten weiterhin ohne zu fragen, aber Claude prüft jede Aktion und stoppt riskante. Die Einstellung Frei bleibt unverändert, und laufende Agenten wechseln beim nächsten Neustart.",
+    ] },
+  },
+  {
     from: "0.317.10", to: "0.317.13", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Steadier screens on every size", items: [
       "On/off switches now look the same everywhere in the app, instead of showing the browser's plain checkbox outside Settings.",

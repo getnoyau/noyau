@@ -8409,7 +8409,7 @@
   "guardrails.presetSafe": "Sicher",
   "guardrails.presetSafeHint": "Der Agent fragt dich, bevor er Befehle ausführt oder Dateien ändert.",
   "guardrails.presetAuto": "Auto",
-  "guardrails.presetAutoHint": "Der Agent arbeitet ohne zu fragen, aber blockierte Aktionen bleiben blockiert.",
+  "guardrails.presetAutoHint": "Der Agent arbeitet ohne zu fragen. Claude prüft jede Aktion selbst und stoppt riskante; blockierte Aktionen bleiben blockiert.",
   "guardrails.presetFree": "Frei",
   "guardrails.presetFreeHint": "Nichts wird gefragt, nichts blockiert. Nur für Agenten in einem Container.",
   "guardrails.checkTests": "Die Tests der geänderten Dateien ausführen",
