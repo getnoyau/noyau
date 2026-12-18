@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.316.0", to: "0.316.0", start: "2026-12-18", end: "2026-12-18",
+    from: "0.316.0", to: "0.316.1", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Certified skills, starter packs and reliability checks", items: [
       "A certified skills catalogue in Skills: signed, pinned to their source and reviewed skills from Anthropic, the community and Noyau. Turn one on for a project (Claude, Codex and Antigravity at once) or for one agent, see when an update exists, turn it off at any time.",
       "Starter packs when you create a project, and later in its settings: say what kind of project it is and Noyau proposes the right skills, permissions, the checks to run before an agent finishes and the second AI review. Everything stays optional.",

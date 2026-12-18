@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generatedAt": "2026-12-17T23:05:37.924Z",
+  "generatedAt": "2026-12-18T05:38:05.180Z",
   "skills": {
     "brief-writer": {
       "title": "Brief writer",
@@ -16,7 +16,7 @@
       "license": "MIT",
       "source": {
         "repo": "local",
-        "commit": "e43d89a4be7db7d1e8de2db7a2f80fad56d89380",
+        "commit": "e2774ada770d47a4c37db3eb96e12ec19f1a65c4",
         "path": "noyau/brief-writer",
         "url": ""
       },
@@ -59,7 +59,7 @@
       "license": "MIT",
       "source": {
         "repo": "local",
-        "commit": "e43d89a4be7db7d1e8de2db7a2f80fad56d89380",
+        "commit": "e2774ada770d47a4c37db3eb96e12ec19f1a65c4",
         "path": "noyau/mission-progress",
         "url": ""
       },
@@ -99,7 +99,7 @@
       "license": "MIT",
       "source": {
         "repo": "local",
-        "commit": "e43d89a4be7db7d1e8de2db7a2f80fad56d89380",
+        "commit": "e2774ada770d47a4c37db3eb96e12ec19f1a65c4",
         "path": "noyau/flaky-triage",
         "url": ""
       },
