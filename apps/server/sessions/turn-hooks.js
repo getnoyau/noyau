@@ -16,6 +16,7 @@ const NOTIFICATION_BODY_CHARS = 220;
 // An engine reports a turn end each time it stops, even when a Stop hook, a background task or a queued message
 // starts it again at once: the "done" alert waits this long and rings only if the agent is still idle.
 const DONE_SETTLE_MS = 20_000;
+const MAX_DENIAL_REASON_CHARS = 130;
 const CLAUDE_ACCOUNT_IN_PATH = /\/claude-accounts\/(claude-[a-f0-9]{24})\//;
 
 // Account of a Claude transcript from its folder: accounts/<id>/projects/... or ~/.claude (primary profile).
@@ -42,12 +43,26 @@ export function endsWithQuestion(text) {
   return paragraphs.length > 0 && extractQuestions(paragraphs.at(-1)).length > 0;
 }
 
+// What auto mode refused, in one line for the alert. Claude lets the action through once its owner's message names it.
+function blockedText({ tool, reason }) {
+  const why = /^\[No rule named\]/i.test(reason) ? "" : alertExcerpt(reason, MAX_DENIAL_REASON_CHARS).replace(/[.…]+$/, "");
+  return `Claude's auto mode blocked ${tool || "an action"}${why ? `: ${why}` : ""}. To allow it, reply and name the action.`;
+}
+
 // Engine hooks (Claude Stop/Notification, Codex turn-complete) report a turn: update the agent, follow up, and notify.
 export class TurnHooks {
   constructor(deps, { doneSettleMs = DONE_SETTLE_MS } = {}) {
     this.deps = deps;
     this.doneSettleMs = doneSettleMs;
     this.pendingDone = new Map();
+    this.denials = new Map();
+  }
+
+  // The last action auto mode refused in this turn, forgotten once read. A permission prompt already asks for it.
+  takeDenial(sessionId) {
+    const denial = this.denials.get(sessionId) || null;
+    this.denials.delete(sessionId);
+    return denial;
   }
 
   // Each new report restarts the wait, so a run of intermediate stops ends in at most one alert.
@@ -154,7 +169,7 @@ export class TurnHooks {
   }
 
   // excerpt: what the agent said or asks, shown by the toast, the push and the desktop alert instead of a generic line.
-  alertPayload(source, event, metadata, kinds, lastMessage = "") {
+  alertPayload(source, event, metadata, kinds, lastMessage = "", denial = null) {
     const projectName = metadata.projectId ? this.deps.projects.get(metadata.projectId)?.name : null;
     const title = agentAlertTitle(projectName, metadata.name);
     if (kinds.attention) {
@@ -169,15 +184,16 @@ export class TurnHooks {
       };
     }
     if (kinds.completion) {
-      const asks = endsWithQuestion(lastMessage);
+      const asks = Boolean(denial) || endsWithQuestion(lastMessage);
+      const text = [denial ? blockedText(denial) : "", String(lastMessage || "")].filter(Boolean).join("\n\n");
       return {
         title,
         body: agentAlertBody(asks ? "waiting" : "done", metadata.name),
         kind: "done",
         ...(asks ? { ask: "question" } : {}),
-        excerpt: alertExcerpt(lastMessage),
+        excerpt: alertExcerpt(text),
         // The whole reply, for chat channels (Telegram); never put in a push, whose payload is capped at 4 KB.
-        message: String(lastMessage || ""),
+        message: text,
         tag: `${source}-${event["thread-id"] || event.session_id || "complete"}`,
       };
     }
@@ -266,6 +282,11 @@ export class TurnHooks {
     const existing = sessionId && validSessionId(sessionId) ? store.get(sessionId) : null;
     const ignored = this.ignoredReason(source, event, existing);
     if (ignored) return { status: 202, body: { sent: false, reason: ignored } };
+    if (source === "claude" && event.hook_event_name === "PermissionDenied") {
+      this.denials.set(sessionId, { tool: String(event.tool_name || ""), reason: String(event.reason || "") });
+      return { status: 202, body: { sent: false, reason: "denial-recorded" } };
+    }
+    const denial = kinds.completion || kinds.attention ? this.takeDenial(sessionId) : null;
     const metadata = await this.recordTurn(sessionId, source, event, existing, kinds);
     const migrationPending = kinds.completion && migrations.has(sessionId);
     const permissionRestart = kinds.completion && metadata.permissionRestartPending && !migrationPending
@@ -275,14 +296,15 @@ export class TurnHooks {
       ? event.last_assistant_message || await lastClaudeMessage(event.transcript_path)
       : event["last-assistant-message"] || "";
     if (kinds.completion) await this.afterCompletion(sessionId, source, metadata, lastMessage);
-    let payload = this.alertPayload(source, event, metadata, kinds, lastMessage);
+    let payload = this.alertPayload(source, event, metadata, kinds, lastMessage, denial);
     if (payload?.excerpt) await this.rememberAlert(sessionId, payload);
     if (!payload) return { status: 202, body: { sent: false } };
     const after = permissionRestart?.threadId ? () => schedulePermissionRestart(sessionId, permissionRestart) : null;
     if (kinds.completion && migrations.has(sessionId)) payload = (await this.finishMigration(sessionId, lastMessage)) || payload;
     else if (payload.kind === "done") {
       this.cancelDone(sessionId);
-      if (await this.isUnattendedTurn(metadata)) return { status: 202, body: { sent: false, reason: "inter-agent" }, after };
+      // Blocked in a turn nobody follows: only its owner can allow the action, so the alert still goes out.
+      if (!denial && await this.isUnattendedTurn(metadata)) return { status: 202, body: { sent: false, reason: "inter-agent" }, after };
       this.deferDone(payload, sessionId, metadata);
       return { status: 202, body: { sent: false, deferred: true }, after };
     }

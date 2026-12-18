@@ -100,6 +100,37 @@ test("a question rings at once and replaces the pending done", async () => {
   assert.deepEqual(pushes.map((payload) => payload.kind), ["waiting"]);
 });
 
+test("an action refused by auto mode asks the owner once, when the turn ends", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-turn-denied-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "transcript.jsonl");
+  await fs.writeFile(file, `${JSON.stringify({ type: "user", message: { content: "[Message inter-agent de « Atlas »]:\nDeploy it." } })}\n`);
+  const { pushes, feed, report } = hooksWith({ transcriptFile: () => file });
+  const denied = await report({ hook_event_name: "PermissionDenied", tool_name: "Bash", reason: "Deploys to production without being asked." });
+  assert.deepEqual(denied.body, { sent: false, reason: "denial-recorded" });
+  assert.equal(feed.length, 0, "the turn goes on: the agent may find another way");
+  await report({ hook_event_name: "Stop", last_assistant_message: "I could not deploy." });
+  await settle();
+  assert.equal(pushes.length, 1);
+  assert.equal(feed[0].level, "action");
+  assert.equal(feed[0].target.ask, "question");
+  assert.equal(pushes[0].body, "Claude's auto mode blocked Bash: Deploys to production without being asked. To allow it, reply and name the action. I could not deploy.");
+  assert.equal((await report({ hook_event_name: "Stop", last_assistant_message: "Done." })).body.reason, "inter-agent", "the next turn starts clean");
+  await report({ hook_event_name: "PermissionDenied", tool_name: "Bash", reason: "[No rule named] No rule or reason came with this block." });
+  await report({ hook_event_name: "Stop", last_assistant_message: "" });
+  await settle();
+  assert.equal(pushes[1].body, "Claude's auto mode blocked Bash. To allow it, reply and name the action.");
+});
+
+test("a permission prompt already asks for the refused action: the end of the turn does not ask again", async () => {
+  const { feed, report } = hooksWith();
+  await report({ hook_event_name: "PermissionDenied", tool_name: "Bash", reason: "Risky." });
+  await report({ hook_event_name: "Notification", notification_type: "permission_prompt", message: "Claude needs your permission to use Bash" });
+  await report({ hook_event_name: "Stop", last_assistant_message: "Done." });
+  await settle();
+  assert.deepEqual(feed.map((entry) => entry.target.ask), ["approval", undefined]);
+});
+
 for (const assistant of ["claude", "codex"]) {
   test(`${assistant}: turns started by another agent or by Noyau make no entry`, async (t) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-turn-hooks-"));

@@ -28,6 +28,8 @@ try {
         title: event.title,
         message: event.message,
         notification_type: event.notification_type,
+        // Auto mode refused an action. The command itself stays out: it may hold a secret.
+        ...(event.hook_event_name === "PermissionDenied" ? { tool_name: event.tool_name, reason: event.reason } : {}),
       };
   // In the sandbox, .data is hidden: the agent reports with its own token.
   const token = process.env.NOYAU_SANDBOX === "1" ? process.env.NOYAU_AGENT_TOKEN : (await fs.readFile(`${dataDir}/access-token`, "utf8")).trim();

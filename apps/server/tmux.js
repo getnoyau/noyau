@@ -24,7 +24,7 @@ import { engineEntry, genericLaunchArgs, isGenericEngine, normalizeCustomCommand
 import { scrubServerEnvCommands, tmuxClientEnv } from "./agent-env.js";
 import { runnerCall } from "./project-exec.js";
 import { swallow } from "./observability.js";
-import { accountSettingsArgs, defaultSettingsArgs } from "./claude-agent-settings.js";
+import { accountSettingsArgs, autoModeHooks, defaultSettingsArgs } from "./claude-agent-settings.js";
 import { claudeGuardrailSettings, repositoryStopHook } from "./agent-guardrails.js";
 import { createAutoModeDetector } from "./claude-auto-mode.js";
 import { STEER_SETTLE_MS, TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands, shellQuote, steerKeys, submitTextCommands, tmuxArgument } from "./tmux-commands.js";
@@ -351,19 +351,26 @@ export class TmuxController {
   }
 
   // The agent's own settings file ({id}.json, written from its context-trimming options); missing = the project's settings.
-  async agentSettingsArgs(id, accountId = null, entry = null) {
+  async agentSettingsArgs(id, accountId = null, entry = null, { isAutoMode = false } = {}) {
     if (!this.agentSettingsRoot || !validSessionId(id)) {
       if (accountId) throw new Error("Agent settings unavailable: account switch cancelled.");
       return [];
     }
     const file = path.join(this.agentSettingsRoot, `${id}.json`);
-    const options = { file, dirMode: this.agentDirMode(), fileMode: this.agentFileMode(), guardrails: await this.guardrailSettings(id, entry) };
+    const options = { file, dirMode: this.agentDirMode(), fileMode: this.agentFileMode(), guardrails: await this.guardrailSettings(id, entry, { isAutoMode }) };
     if (!accountId) return defaultSettingsArgs({ ...options, runtimeFile: path.join(this.agentSettingsRoot, `${id}.default-runtime.json`) });
     // Every launch completes the account's onboarding: otherwise the theme and trust prompts block the agent.
     await this.prepareClaudeAccount?.(accountId);
     // The account's Chrome profile is loaded on every launch, without waiting: Claude in Chrome finds its browser.
     if (claudeChromeArgs().length) Promise.resolve(this.ensureChromeForAccount?.(accountId)).catch(() => {});
     return accountSettingsArgs({ ...options, runtimeFile: path.join(this.agentSettingsRoot, `${id}.account-runtime.json`) });
+  }
+
+  // Settings, Chrome, memory and permission arguments of a Claude launch (create, restart, restore).
+  async claudeLaunchArgs(id, { assistant, accountId, mode, agent, memoryArgs = [] }) {
+    const permissions = await this.claudePermissionArgs(assistant, mode, agent);
+    const settings = await this.agentSettingsArgs(id, accountId, agent, { isAutoMode: permissions.includes("auto") });
+    return [...settings, ...claudeChromeArgs(), ...memoryArgs, ...permissions];
   }
 
   // Full access means Claude's own auto mode (a classifier reviews each action) unless the preset is "free",
@@ -375,11 +382,12 @@ export class TmuxController {
   }
 
   // The project's guardrails for this agent, as Claude settings (deny rules, PreToolUse and Stop hooks).
-  async guardrailSettings(id, entry = null) {
+  async guardrailSettings(id, entry = null, { isAutoMode = false } = {}) {
     if (!this.guardrailsFor) return null;
     const agent = entry || this.store.get?.(id) || {};
     const guardrails = await this.guardrailsFor(agent);
-    return claudeGuardrailSettings(guardrails, { stateFile: path.join(this.agentSettingsRoot, `${id}.finish-state.json`), hasOwnStopHook: repositoryStopHook(agent.cwd) });
+    const settings = claudeGuardrailSettings(guardrails, { stateFile: path.join(this.agentSettingsRoot, `${id}.finish-state.json`), hasOwnStopHook: repositoryStopHook(agent.cwd) });
+    return settings && isAutoMode ? { ...settings, hooks: { ...settings.hooks, ...autoModeHooks() } } : settings;
   }
 
   // Each pane already has its tmux-spawn-* scope, but the tmux server inherited noyau.service's cgroup:
@@ -751,9 +759,8 @@ export class TmuxController {
         if (!this.memory || (entry.threadId && await this.codexThreadResumable(entry.threadId))) args.push("resume", entry.threadId ? String(entry.threadId) : "--last");
         if (memory.initial) args.push(memory.initial);
       } else if (["claude", "claude-design"].includes(entry.assistant)) {
-        args.push(this.commands.claude, ...(model ? ["--model", String(model)] : []), ...level.args, ...(await this.agentSettingsArgs(id, entry.claudeAccountId, entry)), ...claudeChromeArgs());
-        args.push(...memory.args);
-        args.push(...await this.claudePermissionArgs(entry.assistant, entry.yolo ? "full" : permissionModeOf(entry), entry));
+        args.push(this.commands.claude, ...(model ? ["--model", String(model)] : []), ...level.args);
+        args.push(...await this.claudeLaunchArgs(id, { assistant: entry.assistant, accountId: entry.claudeAccountId, mode: entry.yolo ? "full" : permissionModeOf(entry), agent: entry, memoryArgs: memory.args }));
         // A thread file gone from where Claude reads it ends the CLI at once ("No conversation found"): start afresh instead.
         const resumable = entry.agentSessionId && (!entry.transcriptPath || await fs.stat(entry.transcriptPath).then(() => true, () => false));
         if (entry.agentSessionId && !resumable) console.warn(`[agents] ${id}: thread ${entry.agentSessionId} not found, restarted without it`);
@@ -852,9 +859,7 @@ export class TmuxController {
         if (assistant === "claude" && launchModel) args.push("--model", String(launchModel));
         if (assistant === "claude") args.push(...level.args);
         const agent = { ...(previous || {}), projectId: projectId || null, profileId: profileId ?? previous?.profileId ?? null, ...(permissionPreset !== undefined ? { permissionPreset } : {}) };
-        args.push(...(await this.agentSettingsArgs(id, accountId, agent)), ...claudeChromeArgs());
-        args.push(...memory.args);
-        args.push(...await this.claudePermissionArgs(assistant, mode, agent));
+        args.push(...await this.claudeLaunchArgs(id, { assistant, accountId, mode, agent, memoryArgs: memory.args }));
         if (newClaudeSessionId) args.push("--session-id", newClaudeSessionId);
         if (agentSessionId) args.push("--resume", String(agentSessionId));
         else if (forkFrom) args.push("--resume", String(forkFrom), "--fork-session");
@@ -1184,9 +1189,7 @@ export class TmuxController {
     } else {
       if (launchModel && assistant === "claude") args.push("--model", String(launchModel));
       if (assistant === "claude") args.push(...level.args);
-      args.push(...(await this.agentSettingsArgs(id, metadata.claudeAccountId, metadata)), ...claudeChromeArgs());
-      args.push(...memory.args);
-      args.push(...await this.claudePermissionArgs(assistant, mode, metadata));
+      args.push(...await this.claudeLaunchArgs(id, { assistant, accountId: metadata.claudeAccountId, mode, agent: metadata, memoryArgs: memory.args }));
       if (resume) {
         if (threadId) args.push("--resume", String(threadId));
         else if (assistant === "claude-design") args.push(CLAUDE_DESIGN_PROMPT);

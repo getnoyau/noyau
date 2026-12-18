@@ -5,18 +5,22 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.318.0", to: "0.318.0", start: "2026-12-18", end: "2026-12-18",
+    from: "0.318.0", to: "0.319.0", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Safer automatic agents", items: [
       "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. The Free preset is unchanged, and running agents switch at their next restart.",
+      "When Claude refuses an action on its own, you get a notification saying what was blocked and why. Reply naming the action to allow it.",
     ] },
     fr: { title: "Des agents automatiques plus sûrs", items: [
       "Les agents Claude réglés sur Auto utilisent maintenant le mode automatique de Claude : ils travaillent toujours sans demander, mais Claude vérifie chaque action et arrête celles qui sont risquées. Le réglage Libre ne change pas, et les agents déjà lancés basculent à leur prochain redémarrage.",
+      "Quand Claude refuse de lui-même une action, vous recevez une notification qui dit ce qui a été bloqué et pourquoi. Répondez en nommant l’action pour l’autoriser.",
     ] },
     es: { title: "Agentes automáticos más seguros", items: [
       "Los agentes Claude en Auto usan ahora el modo automático de Claude: siguen trabajando sin preguntar, pero Claude revisa cada acción y detiene las arriesgadas. El ajuste Libre no cambia, y los agentes en marcha pasan a él en su próximo reinicio.",
+      "Cuando Claude rechaza una acción por su cuenta, recibes una notificación que dice qué se bloqueó y por qué. Responde nombrando la acción para permitirla.",
     ] },
     de: { title: "Sicherere automatische Agenten", items: [
       "Claude-Agenten mit der Einstellung Auto laufen jetzt im eigenen Auto-Modus von Claude: Sie arbeiten weiterhin ohne zu fragen, aber Claude prüft jede Aktion und stoppt riskante. Die Einstellung Frei bleibt unverändert, und laufende Agenten wechseln beim nächsten Neustart.",
+      "Wenn Claude von sich aus eine Aktion ablehnt, bekommst du eine Mitteilung mit dem, was blockiert wurde, und dem Grund. Antworte und nenne die Aktion, um sie zu erlauben.",
     ] },
   },
   {

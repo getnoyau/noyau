@@ -14,6 +14,8 @@ Projects without a saved preset: `auto` when their mode is empty or `full`, `saf
 
 Auto mode: a classifier built into Claude Code reviews each action. Noyau asks the installed CLI once whether it has it (`claude --help`, `apps/server/claude-auto-mode.js`); an older CLI keeps `--dangerously-skip-permissions`. The deny rules and the PreToolUse guard run before the classifier. Running agents move to it at their next restart.
 
+A refused action reaches Noyau through the `PermissionDenied` hook (tool and reason, never the command). When the turn ends, the owner gets a ringing notification, even for a turn another agent started; a reply that names the action lets Claude do it. After 3 refusals in a row Claude asks in the terminal, which rings as any permission prompt.
+
 ## Secrets
 
 - `ask` (new projects): `.env*` (not `.example/.sample/.template/.dist`), `.data/**`, `~/.ssh/**`, `release-keys/**`, `cv-secret get`, `vault inject` blocked. The agent runs `node scripts/noyau-secrets.mjs request "<why>"`; the owner approves in « À valider »; access lasts 1 h, the agent restarts with it.

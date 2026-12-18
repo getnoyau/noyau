@@ -22,6 +22,11 @@ const NOYAU_HOOKS = [
   ["UserPromptSubmit", TRACK_SCRIPT],
 ];
 
+/** Hooks an agent in auto mode needs: Noyau tells its owner when Claude's classifier refuses an action. */
+export function autoModeHooks() {
+  return { PermissionDenied: [{ hooks: [{ type: "command", command: hookCommand(NOTIFY_SCRIPT) }] }] };
+}
+
 function hookCommand(script) {
   const command = `node ${shellQuote(path.join(SERVER_DIR, script))}`;
   return script === NOTIFY_SCRIPT ? `${command} claude` : command;

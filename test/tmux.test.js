@@ -120,6 +120,10 @@ test("a full-access Claude agent runs in native auto mode unless its preset is f
     const { failed } = await controller.restorePersisted({ spacingMs: 0 });
     assert.deepEqual(failed, []);
     const restored = last();
+    if (assistant === "claude") {
+      const settings = await fs.readFile(path.join(directory, `${id}.default-runtime.json`), "utf8").then(JSON.parse, () => ({}));
+      assert.equal(Boolean(settings.hooks?.PermissionDenied), created === "--permission-mode auto", "refusals are reported in auto mode only");
+    }
     assert.deepEqual([restarted, restored], [created, created]);
     return created;
   };
