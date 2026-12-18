@@ -4,14 +4,14 @@ import fs from "node:fs/promises";
 import test from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { transformWithEsbuild } from "vite";
+import { transformWithOxc } from "vite";
 
 const source = (await fs.readFile(new URL("../apps/web/src/channel-chat.jsx", import.meta.url), "utf8"))
   .replace('import "./channel-chat.css";', "")
   // Module loaded outside Vite: i18n.js by absolute URL (French under Node), with a fixed locale.
   .replace('import { tr, trCount, LOCALE } from "./i18n.js";', `import { tr, trCount } from ${JSON.stringify(new URL("../apps/web/src/i18n.js", import.meta.url).href)}; const LOCALE = "fr-FR";`)
   .replace('from "react"', `from ${JSON.stringify(import.meta.resolve("react"))}`);
-const { code } = await transformWithEsbuild(source, "channel-chat.jsx", { jsx: "transform" });
+const { code } = await transformWithOxc(source, "channel-chat.jsx", { jsx: { runtime: "classic" } });
 const { default: ChannelChat, newMessageCount } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 const render = (props) => renderToStaticMarkup(React.createElement(ChannelChat, props));
 

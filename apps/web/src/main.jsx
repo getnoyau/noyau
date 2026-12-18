@@ -3,6 +3,7 @@ import "./storage-guard-boot.js";
 import { startRootScale } from "./shell/root-scale.js";
 import { demoReady } from "./demo/install.js";
 // Import order is the CSS cascade order: these modules bring the app's stylesheets, in this sequence.
+// A module that only lazy views use is replaced by its stylesheets, so its code stays out of the initial bundle.
 import "./quota-board.jsx";
 import "./user-avatar.jsx";
 import "./projects-workspace.css";
@@ -34,8 +35,11 @@ import "./quota-stats.css";
 import "./usage.css";
 import "./mobile-workspace.css";
 import "./engine-mark.jsx";
-import "./engine-controls.jsx";
-import "./project-chat.jsx";
+import "./setup-guide.css";
+import "./engine-accounts.css";
+import "./subscriptions-settings.css";
+import "./engine-sheet.css";
+import "./project-chat.css";
 import "./mobile-setup.jsx";
 import "./native-app-prompts.jsx";
 import "./native-biometric.jsx";

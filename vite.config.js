@@ -98,6 +98,14 @@ function e2ePages() {
   };
 }
 
+// Everything loaded before the first paint goes into one chunk: Rolldown otherwise splits it into about 110 small files, which compress worse.
+// The entry stays outside, so index.html and ui-manifest.json still name a single entry script.
+const ENTRY = /\/apps\/web\/(index\.html|src\/main\.jsx)/;
+const initialChunk = { name: "app", tags: ["$initial"], test: (id) => !ENTRY.test(id) };
+
+// Vite 7's default browsers, kept on purpose: Vite 8's rewrite `max-width` media queries to a range syntax that Safari before 16.4 ignores.
+const BROWSERS = ["chrome107", "edge107", "firefox104", "safari16"];
+
 export default defineConfig({
   root: path.join(repo, "apps/web"),
   plugins: [react(), languageTablePreload(), completeLanguageTables(), uiManifestPlugin({ version }), e2ePages()],
@@ -107,5 +115,5 @@ export default defineConfig({
   // Cache per checkout: node_modules is shared between worktrees, and a common cache rewritten by another server breaks in-flight imports.
   cacheDir: path.join(repo, ".data/vite"),
   server: { fs: { allow: [repo] }, watch: { ignored: ["**/.data/**", "**/.noyau-worktrees/**", "**/.claude/worktrees/**", "**/dist-site/**", "**/apps/desktop/app/dist/**"] } },
-  build: { sourcemap: false, outDir: path.join(repo, "dist"), emptyOutDir: true },
+  build: { target: BROWSERS, sourcemap: false, outDir: path.join(repo, "dist"), emptyOutDir: true, rolldownOptions: { output: { codeSplitting: { groups: [initialChunk] } } } },
 });

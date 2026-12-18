@@ -2,15 +2,12 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useCachedSync } from "./admin/admin-cache.js";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
+import { formatKb } from "./format-kb.js";
 import { LOCALE, tr } from "./i18n.js";
 
 const REGENERABLE = new Set(["target", "node_modules", ".cache", ".npm", "_npx", ".gradle", "caches"]);
 const name = (value) => value.split("/").filter(Boolean).pop() || "/";
 const parentOf = (value) => (value === "/" ? null : value.slice(0, value.lastIndexOf("/")) || "/");
-export const formatKb = (kb) => {
-  const gb = kb / 1048576;
-  return gb >= 1 ? tr("common.gb", gb.toLocaleString(LOCALE, { maximumFractionDigits: gb >= 10 ? 0 : 1 })) : tr("common.mb", Math.round(kb / 1024));
-};
 
 function Folder({ node, children, depth, open, onToggle }) {
   const kids = children.get(node.path) || [];

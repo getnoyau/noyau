@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useState } from "react";
-import { formatKb, StorageDetails } from "../storage-details.jsx";
+import { formatKb } from "../format-kb.js";
+import { lazyComponent } from "../lazy-component.jsx";
+import { Skeleton } from "../ui/skeleton.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { noyauConfirm, noyauAlert } from "../dialog-host.jsx";
 import { tr } from "../i18n.js";
 import { cachedView, storeView } from "./view-cache.js";
 import { profileCacheKey } from "./profile.js";
 import { api } from "./api.js";
+
+// Downloaded when the storage tab opens, behind the same skeleton it shows while its data loads.
+const StorageDetails = lazyComponent(() => import("../storage-details.jsx"), "StorageDetails", <Skeleton kind="rows" count={5} />);
 
 function formatMb(value) {
   if (value === null || value === undefined) return "—";
