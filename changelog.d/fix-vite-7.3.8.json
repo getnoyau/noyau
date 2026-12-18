@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Security: the development server is updated to Vite 7.3.8, which closes a remote code execution flaw when it listens on the network."
+  ]
+}
