@@ -45,7 +45,8 @@ test("as a hook: exit 2 with the reason, exit 0 otherwise or without readable in
   assert.equal(run("not json").status, 0);
 });
 
-test("the project settings run it before every Bash command", () => {
+// .claude/ stays private: the public export has no project settings to check.
+test("the project settings run it before every Bash command", { skip: !fs.existsSync(settingsFile) && "no .claude/settings.json in this tree" }, () => {
   const { hooks } = JSON.parse(fs.readFileSync(settingsFile, "utf8"));
   assert.ok(hooks.PreToolUse.some(({ matcher, hooks: list }) => matcher === "Bash" && list.some(({ command }) => command.includes("scripts/hooks/git-guard.mjs"))));
 });

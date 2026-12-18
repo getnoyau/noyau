@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.317.10", to: "0.317.12", start: "2026-12-18", end: "2026-12-18",
+    from: "0.317.10", to: "0.317.13", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Steadier screens on every size", items: [
       "On/off switches now look the same everywhere in the app, instead of showing the browser's plain checkbox outside Settings.",
       "A long button label or menu choice ends in an ellipsis instead of spilling out of its button, and the Missions filters no longer squeeze their labels on a phone.",
