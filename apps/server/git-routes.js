@@ -45,7 +45,8 @@ async function assertPushable(context, branch) {
 // thread) would act on GitHub as the machine's owner.
 // provider(request, current): connected-account context of the session's project, null for the gh path, or { denied } when
 // the project is tied to an account the caller may not use.
-export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghRunner(), snapshot = null, hostGitHub = () => true, provider = async () => null, mergeGate = async () => null }) {
+// prReview: PrReviewService ("Review this PR" in the Guide tab); projectOf(id) gives its settings.
+export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghRunner(), snapshot = null, hostGitHub = () => true, provider = async () => null, mergeGate = async () => null, prReview = null, projectOf = () => null }) {
   const router = express.Router();
   let ghCache = null;
   const ghInfo = async () => {
@@ -217,6 +218,32 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
       }
       return { ok: true, merged };
     }),
+  ));
+  // "Review this PR": another engine from the caller's accounts posts one review of the current head commit on GitHub.
+  const reviewScope = (current, id) => current.projectId || `session-${id}`;
+  const reviewView = (scope, number) => ({ review: prReview?.status(scope, number) || null, running: Boolean(prReview?.isRunning(scope, number)) });
+  const startReview = (forgeOf) => async ({ request, cwd, id, current, context }) => {
+    if (!prReview) throw Object.assign(new Error("Pull request review is unavailable on this server."), { statusCode: 501 });
+    const number = Number(request.params.pr);
+    if (!Number.isInteger(number) || number <= 0) throw Object.assign(new Error("Invalid PR number."), { statusCode: 400 });
+    if (context && context.kind !== "github") throw unsupported();
+    const scope = reviewScope(current, id);
+    const project = current.projectId ? projectOf(current.projectId) : null;
+    const work = prReview.start({ project: project ? { id: current.projectId, ...project } : null, scope, forge: forgeOf({ cwd, context }), number, profileId: request.profile?.id || null, trigger: { via: "button", login: context?.login || null } });
+    // A duplicate or an early refusal answers at once; a real review keeps running and the panel polls.
+    const early = await Promise.race([work.then((record) => ({ record }), (error) => ({ error })), new Promise((resolve) => { setTimeout(resolve, 1500, null); })]);
+    if (early?.error) throw early.error;
+    return { ...reviewView(scope, number), ...(early?.record?.duplicate ? { duplicate: true } : {}) };
+  };
+  router.get("/:id/git/prs/:pr/noyau-review", handle(({ request, id, current }) => reviewView(reviewScope(current, id), Number(request.params.pr))));
+  router.post("/:id/git/prs/:pr/noyau-review", remote(
+    startReview(({ cwd }) => ({ repo: null, api: {
+      prDetail: (_repo, number) => pullRequestDetail(cwd, number, { gh }),
+      prDiff: (_repo, number) => pullRequestDiff(cwd, number, { gh }),
+      review: (_repo, number, payload) => submitReview(cwd, number, payload, { gh }),
+      comment: (_repo, number, body) => commentPullRequest(cwd, number, body, { gh }),
+    } })),
+    startReview(({ context }) => ({ repo: context.repo, api: context.api })),
   ));
   // Failed checks and unresolved review threads, for the "send to agent" message composed by the client.
   router.get("/:id/git/prs/:pr/feedback", remote(({ request, cwd }) => ghFeedback(cwd, request.params.pr, { gh }), ({ request, context }) => context.api.feedback(context.repo, request.params.pr)));

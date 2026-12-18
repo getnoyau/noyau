@@ -60,12 +60,21 @@ function accountFor(own, link) {
  * one allowed to turn watching on for it). { denied } once that account is disconnected; null for projects on the gh path.
  */
 export function providerWatchResolver({ accounts, projectOf, sessionOf }) {
+  const forgeOf = projectForgeResolver({ accounts });
   return async (sessionId) => {
     const session = sessionOf(sessionId);
-    const link = session?.projectId ? projectOf(session.projectId)?.gitRemote : null;
-    if (!link) return null;
-    const account = link.profileId ? accountFor(accounts.list(link.profileId), link) : null;
-    if (!account) return { denied: true };
+    const project = session?.projectId ? projectOf(session.projectId) : null;
+    if (!project?.gitRemote) return null;
+    return forgeOf(project) || { denied: true };
+  };
+}
+
+/** A project's connected account used on behalf of its owner, without a request (watcher, webhook); null once disconnected. */
+export function projectForgeResolver({ accounts }) {
+  return (project) => {
+    const link = project?.gitRemote;
+    const account = link?.profileId ? accountFor(accounts.list(link.profileId), link) : null;
+    if (!account) return null;
     const { api } = accounts.client(link.profileId, account.id);
     return { kind: link.provider, repo: link.repo, login: account.login, api };
   };

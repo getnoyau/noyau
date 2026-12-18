@@ -29,6 +29,18 @@ Le chemin `gh` existant (projets GitHub sans compte connecté) ne change pas.
 
 L'interface lit ces capacités dans le détail de la PR (`can`) et dit ce qui manque.
 
+## Revue « @noyau » des pull requests GitHub
+
+| Élément | Détail |
+| --- | --- |
+| Déclencheur | Commentaire contenant `@noyau` (hors citation et code) sur une PR d'un dépôt relié au projet par un compte GitHub connecté, ou bouton « Review this PR » de l'onglet Guide. |
+| Webhook | `POST /api/webhooks/github`, événement `issue_comment`, corps brut signé `X-Hub-Signature-256` avec le secret du projet (scellé dans `<dataDir>/pr-reviews/`, clé `secret.key` 0600). Dépôt inconnu et mauvaise signature répondent pareil (401). |
+| Qui peut | `author_association` OWNER, MEMBER ou COLLABORATOR, puis permission API `admin`, `maintain` ou `write`. Les bots sont ignorés. |
+| Limites | 20 demandes par heure et par projet, 1 par minute et par PR ; livraisons rejouées (`X-GitHub-Delivery`) ignorées. |
+| Idempotence | Une revue par commit de tête ; un échec peut être relancé sur le même commit. |
+| Revue | Moteur des comptes du propriétaire du compte GitHub (réglage : n'importe lequel avec du quota, ou Claude, Codex, Antigravity), sans outils ni accès au projet. Jugée au regard de la description de la PR et de la tâche Noyau liée ; style ignoré. Publiée en une revue `COMMENT` : constats sur une ligne modifiée en commentaires de ligne, les autres dans le résumé. |
+| Réglage | Réglages des tâches du projet, visible et modifiable seulement par le propriétaire du compte GitHub du projet (`/api/projects/:id/pr-review`). |
+
 ## Sécurité
 
 - **Stockage** : jetons chiffrés en AES-256-GCM (`apps/server/secret-box.js`) dans `<dataDir>/git-accounts/accounts.json`. La clé est dans `secret.key` (mode 600), à côté. Le JSON ne contient jamais le jeton en clair.

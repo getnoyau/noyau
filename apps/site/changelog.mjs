@@ -5,6 +5,29 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.316.3", to: "0.316.5", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "@noyau reviews your GitHub pull requests", items: [
+      "Write @noyau in a comment on a pull request of a repository connected to a project: another AI from your own accounts reads the change against the pull request's description (and the linked task, if any) and posts one review on GitHub, with comments on the lines concerned. Style is ignored.",
+      "Only members and collaborators who can push to the repository can ask, each commit is reviewed once, and requests are rate-limited. Turn it on, choose the reviewer and copy the webhook address and secret in the task settings of the project.",
+      "The Guide tab of a pull request has a “Review this PR” button that does the same without leaving Noyau.",
+    ] },
+    fr: { title: "@noyau relit vos pull requests GitHub", items: [
+      "Écrivez @noyau dans un commentaire d’une pull request d’un dépôt relié à un projet : une autre IA de vos propres comptes lit le changement au regard de la description de la pull request (et de la tâche liée, s’il y en a une) et publie une revue sur GitHub, avec des commentaires sur les lignes concernées. Le style est ignoré.",
+      "Seuls les membres et collaborateurs qui peuvent pousser sur le dépôt peuvent le demander, chaque commit n’est relu qu’une fois et les demandes sont limitées. Activez-le, choisissez le relecteur et copiez l’adresse et le secret du webhook dans les réglages des tâches du projet.",
+      "L’onglet Guide d’une pull request a un bouton « Relire cette PR » qui fait la même chose sans quitter Noyau.",
+    ] },
+    es: { title: "@noyau revisa tus pull requests de GitHub", items: [
+      "Escribe @noyau en un comentario de una pull request de un repositorio conectado a un proyecto: otra IA de tus propias cuentas lee el cambio frente a la descripción de la pull request (y la tarea vinculada, si la hay) y publica una revisión en GitHub, con comentarios en las líneas afectadas. El estilo se ignora.",
+      "Solo los miembros y colaboradores que pueden hacer push al repositorio pueden pedirlo, cada commit se revisa una sola vez y las peticiones están limitadas. Actívalo, elige el revisor y copia la dirección y el secreto del webhook en los ajustes de tareas del proyecto.",
+      "La pestaña Guía de una pull request tiene un botón «Revisar esta PR» que hace lo mismo sin salir de Noyau.",
+    ] },
+    de: { title: "@noyau prüft deine GitHub-Pull-Requests", items: [
+      "Schreib @noyau in einen Kommentar zu einem Pull Request eines mit einem Projekt verbundenen Repositorys: Eine andere KI aus deinen eigenen Konten liest die Änderung anhand der Beschreibung des Pull Requests (und der verknüpften Aufgabe, falls vorhanden) und veröffentlicht ein Review auf GitHub, mit Kommentaren an den betroffenen Zeilen. Stil wird ignoriert.",
+      "Nur Mitglieder und Mitwirkende mit Schreibrecht auf das Repository können es anfordern, jeder Commit wird nur einmal geprüft und Anfragen sind begrenzt. Schalte es ein, wähle den Prüfer und kopiere Webhook-Adresse und Secret in den Aufgabeneinstellungen des Projekts.",
+      "Der Tab „Guide“ eines Pull Requests hat einen Button „Diesen PR prüfen“, der dasselbe tut, ohne Noyau zu verlassen.",
+    ] },
+  },
+  {
     from: "0.316.2", to: "0.316.2", start: "2026-12-18", end: "2026-12-18",
     en: { title: "More of the app in your language", items: [
       "Pull request messages, offline screens, biometric unlock and sign-in errors no longer show fixed English or French text: they follow the language you picked.",

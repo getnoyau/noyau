@@ -7,6 +7,7 @@ import { createFilesDemo, demoFileResponse } from "./files-demo.js";
 import { createExposureDemo } from "./exposure-demo.js";
 import { createSetupAccountsDemo } from "./setup-accounts-demo.js";
 import { createGitDemo } from "./git-demo.js";
+import { createPrReviewDemo } from "./pr-review-demo.js";
 import { createNotesDemo } from "./notes-demo.js";
 import { createRunnersDemo } from "./runners-demo.js";
 import { adminDemo } from "./admin-demo.js";
@@ -129,7 +130,7 @@ const DEMO_PROJECT_TASKS = { atlas: { mode: "kanban", prefix: "ATL", backend: "n
 
 export function heavyDemoData(data) {
   const long = "Refonte complète du tunnel de réservation multi-devises avec paiement fractionné";
-  const projects = [...data.projects.map((project, index) => index === 0 ? { ...project, taskReview: { mode: "required", maxRounds: 3, autoMerge: false }, name: "Atlas Réservations Internationales Entreprise", description: `${project.description} pour les agences, les hôtels partenaires et les clients professionnels` } : project),
+  const projects = [...data.projects.map((project, index) => index === 0 ? { ...project, taskReview: { mode: "required", maxRounds: 3, autoMerge: false }, gitRemote: { provider: "github", repo: "demo/atlas", host: "github.com", login: "camille-demo" }, name: "Atlas Réservations Internationales Entreprise", description: `${project.description} pour les agences, les hôtels partenaires et les clients professionnels` } : project),
     ...Array.from({ length: 8 }, (_, index) => ({ id: `extra-${index}`, name: `Projet client ${index + 1} avec un nom assez long`, description: "Maintenance et évolutions", rootPath: `~/code/extra-${index}`, canEdit: true }))];
   const byId = Object.fromEntries(projects.map((project) => [project.id, project]));
   const base = data.sessions[0];
@@ -163,6 +164,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   // A session working on a ticket shows the ticket's branch, not the sample repository's.
   const branchFor = (sessionId) => state.todos?.find((todo) => todo.sessionId === sessionId && todo.branch)?.branch || null;
   const git = createGitDemo({ now: now(), branchFor });
+  const prReviewDemo = createPrReviewDemo();
   const runners = createRunnersDemo({ now: now() });
   const notesDemo = createNotesDemo({ me: data.profile?.id, now: now() });
   const filesDemo = createFilesDemo({ now: now() });
@@ -253,6 +255,8 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (skillsReply !== undefined) return skillsReply;
     const adminReply = adminDemo(state, method, url, parsed, now);
     if (adminReply !== undefined) return adminReply;
+    const prReviewReply = prReviewDemo(state, method, url, parsed);
+    if (prReviewReply !== undefined) return prReviewReply;
     const { pathname } = new URL(url, "http://demo.local");
     const remoteAccess = method === "GET" && pathname.match(/^\/api\/(sessions|projects)\/([^/]+)\/remote-access$/);
     if (remoteAccess) {

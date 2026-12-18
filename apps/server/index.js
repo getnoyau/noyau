@@ -272,7 +272,8 @@ import { linearRoutes } from "./linear-routes.js";
 import { LinkedEnvironmentsStore } from "./linked-environments.js";
 import { linkedEnvironmentsRoutes } from "./linked-environments-routes.js";
 import { deviceSimulatorsRoutes } from "./device-simulators-routes.js";
-import { gitAccountRoutes, providerContextResolver, providerWatchResolver } from "./git-provider-routes.js";
+import { gitAccountRoutes, projectForgeResolver, providerContextResolver, providerWatchResolver } from "./git-provider-routes.js";
+import { SecretBox } from "./secret-box.js";
 import { createGitRemote } from "./git-remote.js";
 import { PrLinks, PrWatcher, watchSnapshot } from "./pr-watch.js";
 import { ghRunner, mergePullRequest, pullRequestForBranch, pullRequestSummary } from "./git-hosting.js";
@@ -282,6 +283,8 @@ import { agentGuardrails, migrateAgentSecrets } from "./agent-guardrails.js";
 import { checkFinishRules, finishMessage } from "./finish-check.js";
 import { applySecretAccessDecision, secretAccessRoutes } from "./secret-access.js";
 import { hasFinishRules } from "../../packages/shared/agent-guardrails.js";
+import { PrReviewService } from "./pr-review.js";
+import { GITHUB_WEBHOOK_PATH, prReviewSettingsRoutes, prReviewWebhookRoutes } from "./routes/pr-review.js";
 import { TaskReviewerRunner } from "./task-reviewer-runner.js";
 import { withGitScope } from "./agent-changes.js";
 import { PreviewService } from "./agent-preview.js";
@@ -2093,6 +2096,8 @@ const pluginReturns = pluginReturnRoutes({ service: plugins });
 app.get("/api/plugins/:id/return/*path", pluginReturns);
 app.get("/api/finance/banking/callback", pluginReturns);
 // Incoming webhooks authenticate by secret URL and, when required, an HMAC signature.
+// Mounted before the session check; the review service is created further down, with the task reviewer.
+app.use(GITHUB_WEBHOOK_PATH, prReviewWebhookRoutes({ service: { receive: (input) => prReviews.receive(input) } }));
 app.use("/api/webhooks/telegram", telegramWebhookRoutes({ telegram }));
 app.use("/api/webhooks", webhookReceiver({ automations }));
 app.get(ONENOTE_CALLBACK, oneNoteCallback({ onenote }));
@@ -2745,6 +2750,24 @@ const taskReviews = new TaskReviewService({
   log: (message) => console.warn(message),
 });
 await taskReviews.load();
+// "@noyau" on a GitHub PR (signed webhook) or "Review this PR": another engine of the owner's posts one review per head commit.
+const prReviewBox = new SecretBox(path.join(dataDir, "pr-reviews", "secret.key"));
+await prReviewBox.load();
+const prReviews = new PrReviewService({
+  file: path.join(dataDir, "pr-reviews", "state.json"),
+  box: prReviewBox,
+  projects: () => Object.entries(projects.all()).map(([id, project]) => ({ id, ...project })),
+  forgeFor: projectForgeResolver({ accounts: gitAccounts }),
+  engines: ({ profileId }) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }),
+  run: ({ engine, model, prompt }) => taskReviewer.run({ engine, model, prompt }),
+  briefFor: async ({ projectId, number }) => {
+    const project = projects.get(projectId);
+    const { todos } = await (await ensureProfileRuntime(project?.profileId || primaryProfileId)).todoService.list();
+    return todos.find((todo) => todo.projectId === projectId && todo.pr?.number === number)?.text || null;
+  },
+  log: (message) => console.warn(message),
+});
+await prReviews.load();
 // Open tasks a merge of this session's PR would land: the review gate checks them.
 async function tasksForMerge({ sessionId, prNumber }) {
   const found = [];
@@ -2799,7 +2822,8 @@ function requireProject(request, need = "read") {
 
 app.use(projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, startFromSpec: freshStartSession, trackingService }));
 
-app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, scopedProjects, sessionOwned, store, trackingService }));
+app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews, scopedProjects, sessionOwned, store, trackingService }));
+app.use(prReviewSettingsRoutes({ service: prReviews, projects, projectVisible, engines: ({ profileId }) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }) }));
 
 app.use(projectMediaRoutes({ projectImages, projectLogos, projectVisible, projects }));
 app.use(fileSortRoutes({ agentArchiveService, agentCommunication, fileSortService, projectFilesService, projects, requireProject, root, store, tmux }));
@@ -3381,7 +3405,7 @@ async function sameProjectRepo(top, project) {
   return Boolean(mine && theirs && mine === theirs);
 }
 const gitProvider = providerContextResolver({ accounts: gitAccounts, remote: gitRemote, projectOf: (id) => projects.get(id), sameRepo: sameProjectRepo });
-app.use("/api/sessions", gitRoutes({ session: changesSession, llm: localLlm, links: prLinks, watcher: prWatcher, snapshot: snapshotSessionTurn, hostGitHub: hostOwnerRequest, provider: gitProvider, mergeGate: async ({ sessionId, prNumber }) => taskReviews.mergeRefusal(await tasksForMerge({ sessionId, prNumber })) }));
+app.use("/api/sessions", gitRoutes({ session: changesSession, llm: localLlm, links: prLinks, watcher: prWatcher, snapshot: snapshotSessionTurn, hostGitHub: hostOwnerRequest, provider: gitProvider, prReview: prReviews, projectOf: (id) => projects.get(id), mergeGate: async ({ sessionId, prNumber }) => taskReviews.mergeRefusal(await tasksForMerge({ sessionId, prNumber })) }));
 
 // New project from a connected account's repo: a fresh folder under the projects root, cloned through the Noyau mirror.
 async function cloneProject({ request, account, token, info, branch, name }) {

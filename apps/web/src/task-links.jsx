@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { JiraIssueModal } from "./jira-issue-modal.jsx";
 import { tr, trCount, trKey } from "./i18n.js";
 import { TaskReviewBadge, TaskReviewSettings } from "./tasks/task-review-badge.jsx";
+import { PrReviewSettings } from "./tasks/pr-review-settings.jsx";
 import "./task-links.css";
 
 const TYPE_LABELS = { bug: trKey("api.bug"), feature: trKey("api.feature"), chore: trKey("agent.maintenance") };
@@ -206,6 +207,7 @@ export function TaskSettingsPanel({ settings, project, projectTask, api, onSave,
             </select>
           </label>
           <TaskReviewSettings project={project} onSaveProject={saveProject} />
+          {api && project.gitRemote?.provider === "github" && <PrReviewSettings api={api} project={project} />}
           {api && <JiraSource api={api} project={project} onChanged={onJiraChanged} onError={setError} />}
           {projectTask?.mode === "tickets" && projectTask?.backend !== "jira" && (
             <label>

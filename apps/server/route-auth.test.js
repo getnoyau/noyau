@@ -31,6 +31,7 @@ const PUBLIC = new Set([
   "USE /api/plugins/:id/device", // plugin device token, only the routes the plugin opened to devices
   "USE /api/webhooks", "POST /api/webhooks/:hookId", // secret URL + HMAC
   "POST /api/webhooks/telegram/:botId", // Telegram secret_token header, 404 otherwise
+  "POST /api/webhooks/github", // per-project HMAC (X-Hub-Signature-256), 401 otherwise
   "USE /v1", // gateway keys
 ]);
 const publicPath = (route) => PUBLIC.has(`${route.method} ${route.path}`) || /^\/api\/mobile\/groceries(?:\/|$)/.test(route.path) || /^\/v1(?:\/|$)/.test(route.path);

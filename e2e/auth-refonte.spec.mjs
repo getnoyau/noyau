@@ -120,7 +120,7 @@ test("boot without server says which address failed and counts down to the next 
 
 test("static offline page: explicit state, address, countdown and reload when the server answers", async ({ page }) => {
   let up = false;
-  await page.route("**/version.json", (route) => up ? route.fulfill({ json: { version: "x" } }) : route.abort("connectionrefused"));
+  await page.context().route("**/version.json", (route) => up ? route.fulfill({ json: { version: "x" } }) : route.abort("connectionrefused"));
   await page.goto("/offline.html");
   await expect(page.getByRole("heading", { name: "Serveur injoignable" })).toBeVisible();
   await expect(page.locator("#address")).toContainText("127.0.0.1");
@@ -134,10 +134,11 @@ test("static offline page: explicit state, address, countdown and reload when th
   const reload = page.waitForEvent("load");
   await page.getByRole("button", { name: "Réessayer maintenant" }).click();
   await reload;
-  // Server « absent » again and direct navigation: the « online » return and the click may each reload the page,
-  // an evaluate() would then hit a destroyed document.
+  // Server « absent » again, in a new tab: the « online » return and the click may each reload the first page,
+  // and a reload still in flight would abort a goto on it.
   up = false;
   await seedStorage(page.context(), { lang: "en" });
-  await page.goto("/offline.html");
-  await expect(page.getByRole("button", { name: "Retry now" })).toBeVisible();
+  const fresh = await page.context().newPage();
+  await fresh.goto("/offline.html");
+  await expect(fresh.getByRole("button", { name: "Retry now" })).toBeVisible();
 });

@@ -26,6 +26,7 @@ export function createGitDemo({ gh = "ok", now = Date.now(), branchFor = () => n
   ];
   const detail = { ...prs[0], body: "Ajoute les codes BIENVENUE et FIDELE au panier, avec un champ au paiement.\n\n- remise arrondie au centime\n- tests unitaires", viewer: "camille-demo", mergeState: "BLOCKED", reviews: [], latestReviews: [{ author: "sam-demo", state: "CHANGES_REQUESTED", body: "Le code devrait ignorer les espaces autour.", submittedAt: ago(40) }], comments: [{ author: "sam-demo", body: "Pense à afficher la remise à part du total.", createdAt: ago(90), url: "" }], commits: [{ hash: "c1", short: "c1a2b3c", subject: "feat(remises): codes promo de base", date: ago(200), authors: ["camille-demo"] }, { hash: "c2", short: "d4e5f6a", subject: "feat(panier): total avec code promo", date: ago(30), authors: ["camille-demo"] }], files: data.diff.base.files.map((file) => ({ path: file.path, added: file.added, removed: file.removed, viewed: "UNVIEWED" })), reviewRequests: ["sam-demo"] };
   let links = [{ number: 42, state: "OPEN", watch: true, checkedAt: ago(1) }];
+  let noyauReview = { running: false, review: null };
   const state = () => ({ ...data.state, remote: "git@github.com:demo/atelier.git", upstream: "origin/feat/remises", github: gh === "missing" ? { installed: false } : gh === "signed-out" ? { installed: true, authenticated: false } : { installed: true, authenticated: true, login: "camille-demo" }, branchPr: null, links: links.map((link) => { const item = prs.find((entry) => entry.number === link.number); return { ...link, title: item?.title, snapshot: { checks: item?.checks } }; }) });
 
   // Returns the simulated response, or undefined if the URL is not a Git route.
@@ -63,6 +64,12 @@ export function createGitDemo({ gh = "ok", now = Date.now(), branchFor = () => n
     if (/^prs\/\d+$/.test(path)) return { ...detail, ...prs.find((item) => `prs/${item.number}` === path), latestReviews: [], comments: [] };
     if (/^prs\/\d+\/diff$/.test(path)) return { files: data.diff.base.files };
     if (/^prs\/\d+\/merge$/.test(path)) return { merged: !body.auto, auto: Boolean(body.auto) };
+    // "Review this PR": running on the first answer, posted on the next poll.
+    if (/^prs\/\d+\/noyau-review$/.test(path)) {
+      if (method === "POST") noyauReview = { running: true, review: null };
+      else if (noyauReview.running) noyauReview = { running: false, review: { state: "posted", number: 42, head: detail.headOid, engine: "codex", verdict: "changes", url: "https://github.com/demo/atelier/pull/42#pullrequestreview-1", at: ago(0) } };
+      return noyauReview;
+    }
     if (/^prs\/\d+\//.test(path)) return { ok: true };
     if (path === "links" && method === "POST") { links = [...links.filter((link) => link.number !== body.number), { number: body.number, state: "OPEN", watch: false }]; return { ok: true }; }
     if (path === "links") return { links: state().links };

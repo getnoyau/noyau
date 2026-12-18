@@ -7,6 +7,7 @@ import { DiffFile } from "./git-diff.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { SignInModal } from "./sign-in-modal.jsx";
+import { NoyauReviewCard } from "./git-pr-noyau-review.jsx";
 import { feedbackMessage } from "../../../packages/shared/git-feedback.js";
 import "./git-pr-picker.css";
 
@@ -256,6 +257,7 @@ export function PrDetail({ api, base, number, linked, onBack, onSend, onInsert, 
 
       {tab === "guide" && (
         <div className="git-pr-body">
+          {pr.provider !== "gitlab" && <NoyauReviewCard api={api} url={url} pr={pr}/>}
           {guideBusy && <p className="git-note">{tr("common.loading")}</p>}
           {!guideBusy && guide && (
             <>

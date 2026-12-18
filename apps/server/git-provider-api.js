@@ -348,6 +348,22 @@ export function githubClient({ baseUrl = null, token, fetchFn = null, allowPriva
       return { commented: true };
     },
 
+    // "admin", "maintain", "write", "triage", "read" or "none": who may ask Noyau for a review on this repository.
+    async collaboratorPermission(repo, login) {
+      const { rest } = parts(repo);
+      if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})(?:\[bot\])?$/.test(String(login || ""))) return "none";
+      const out = await http.get(`${rest}/collaborators/${encodeURIComponent(login)}/permission`).catch((error) => { if (error.statusCode === 404) return null; throw error; });
+      return String(out?.role_name || out?.permission || "none");
+    },
+
+    async reactToComment(repo, commentId, content = "eyes") {
+      const { rest } = parts(repo);
+      const id = Number(commentId);
+      if (!Number.isSafeInteger(id) || id <= 0) return { reacted: false };
+      await http.get(`${rest}/issues/comments/${id}/reactions`, { method: "POST", body: { content } });
+      return { reacted: true };
+    },
+
     // Same rules as the gh path: refused if the head moved since the review, agent credits stripped from the message.
     async merge(repo, number, { method = "squash", auto = false, deleteBranch = true, expectedHead = null, stripCredits = true } = {}) {
       const { rest } = parts(repo);
