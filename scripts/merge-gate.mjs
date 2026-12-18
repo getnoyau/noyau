@@ -214,7 +214,8 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   await step("unit", (log) => runUnit({ cwd: WORK, log }));
   if (fs.existsSync(path.join(EXPORT, "package.json"))) await step("export", () => runExport(runDir));
 
-  const readAffected = () => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", "--base", base], { cwd: WORK, encoding: "utf8" })) : null);
+  // The last commit is the queue's version bump: it must not select the site suite (changelog) on every merge.
+  const readAffected = () => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", "--base", base, "--head", `${sha}^`], { cwd: WORK, encoding: "utf8" })) : null);
   const affected = onlySpecs ?? readAffected();
   const specs = pickSpecs({ affected, changed, exists });
   const isSiteChanged = changed.some((file) => SITE_SOURCES.test(file) && !VERSION_FILES.test(file));
