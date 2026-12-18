@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { enqueueJob, jobId, MAIN_BRANCH, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { cancelJobs, dropStaleJobs, enqueueJob, jobId, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
 const REPO = path.join(ROOT, "repo.git");
@@ -15,6 +15,8 @@ const INBOX = path.join(ROOT, "inbox");
 const RUNS = path.join(ROOT, "runs");
 const WORK = path.join(ROOT, "work");
 const STATE_FILE = path.join(ROOT, "state.json");
+// Origin's branch heads and main as of the last poll (scripts/suites.mjs sync-refs), to drop deleted or merged branches.
+const LIVE_REFS_FILE = path.join(ROOT, "live-refs.json");
 // Shared with the integrator's manual suites (flock ~/.suite.lock ...), so full runs queue instead of overlapping.
 const MACHINE_LOCK = process.env.NOYAU_SUITES_LOCK || path.join(os.homedir(), ".suite.lock");
 const WAITING_FOR_LOCK = "waiting for the machine lock";
@@ -35,30 +37,46 @@ const KILL_GRACE_MS = 5_000;
 
 let current = null; // { job, child, isCancelled } while a job runs
 
-const commands = { serve, enqueue, status, results, static: serveStatic };
+const commands = { serve, enqueue, cancel, "sync-refs": syncRefs, status, results, static: serveStatic };
 const [command, ...args] = process.argv.slice(2);
 if (!commands[command]) {
-  console.error("Usage: suites-runner.mjs serve | enqueue <branch> <sha> [pushedAt] | status | results [count] | static <root> <port>");
+  console.error("Usage: suites-runner.mjs serve | enqueue <branch> <sha> [pushedAt] [manual] | cancel <branch|all> | sync-refs < refs.json | status | results [count] | static <root> <port>");
   process.exit(2);
 }
 await commands[command](...args);
 
 // --- Commands -------------------------------------------------------------
 
-function enqueue(branch, sha, pushedAt = new Date().toISOString()) {
+function enqueue(branch, sha, pushedAt = new Date().toISOString(), manual) {
   if (!branch || !/^[0-9a-f]{40}$/.test(sha || "")) throw new Error("enqueue needs a branch and a full sha");
-  fs.mkdirSync(INBOX, { recursive: true });
-  const job = { id: jobId(branch, sha), branch, sha, pushedAt };
-  const tmpPath = path.join(INBOX, `.${job.id}.tmp`);
-  fs.writeFileSync(tmpPath, JSON.stringify(job));
-  fs.renameSync(tmpPath, path.join(INBOX, `${job.id}.json`));
+  const job = { id: jobId(branch, sha), branch, sha, pushedAt, isManual: manual === "manual" };
+  writeInboxEntry(job.id, job);
   console.log(job.id);
+}
+
+function cancel(target) {
+  if (!target) throw new Error("cancel needs a branch or all");
+  writeInboxEntry(jobId(`cancel-${target}`, ""), { cancel: target });
+  console.log(`cancel ${target} requested`);
+}
+
+function syncRefs() {
+  const liveRefs = JSON.parse(fs.readFileSync(0, "utf8"));
+  if (!/^[0-9a-f]{40}$/.test(liveRefs.main || "") || typeof liveRefs.heads !== "object") throw new Error("sync-refs needs { main, heads }");
+  writeJsonAtomic(LIVE_REFS_FILE, liveRefs);
+}
+
+function writeInboxEntry(name, entry) {
+  fs.mkdirSync(INBOX, { recursive: true });
+  const tmpPath = path.join(INBOX, `.${name}.tmp`);
+  fs.writeFileSync(tmpPath, JSON.stringify(entry));
+  fs.renameSync(tmpPath, path.join(INBOX, `${name}.json`));
 }
 
 function status() {
   const state = readState();
   const isServiceActive = spawnSync("systemctl", ["--user", "is-active", "--quiet", "noyau-suites.service"]).status === 0;
-  const pending = readInbox().map(({ job }) => job);
+  const pending = readInbox().map(({ job }) => job).filter((entry) => !entry.cancel);
   const [last] = readResults(1);
   console.log(JSON.stringify({ isServiceActive, running: state.running, queue: [...state.queue, ...pending], last: last || null }));
 }
@@ -93,20 +111,41 @@ async function serve() {
 
 // --- Queue ----------------------------------------------------------------
 
+// Applies queued requests (new jobs, cancels), then drops the jobs whose branch was deleted or merged into main,
+// the running one included.
 function absorbInbox() {
   let state = readState();
-  for (const { file, job } of readInbox()) {
-    const outcome = enqueueJob(state, job);
+  for (const { file, job: entry } of readInbox()) {
+    const outcome = entry.cancel ? cancelJobs(state, entry.cancel) : enqueueJob(state, entry);
+    const reason = entry.cancel ? "cancelled by hand" : "newer push";
     state = outcome.state;
-    for (const dropped of outcome.dropped) log(`dropped ${dropped.branch}@${dropped.sha.slice(0, 8)}: newer push`);
-    if (outcome.shouldCancelRunning && current) {
-      log(`cancelling ${current.job.branch}@${current.job.sha.slice(0, 8)}: newer push`);
-      current.isCancelled = true;
-      killGroup(current.child);
-    }
+    for (const dropped of outcome.dropped) log(`dropped ${dropped.branch}@${dropped.sha.slice(0, 8)}: ${reason}`);
+    if (outcome.shouldCancelRunning) cancelRunning(reason);
     fs.rmSync(file, { force: true });
   }
+  const liveRefs = readJson(LIVE_REFS_FILE);
+  const stale = dropStaleJobs(state, (job) => jobStaleReason(job, liveRefs));
+  state = stale.state;
+  for (const { job, reason } of stale.dropped) log(`dropped ${job.branch}@${job.sha.slice(0, 8)}: ${reason}`);
+  if (current && !current.isCancelled) {
+    const reason = jobStaleReason(current.job, liveRefs);
+    if (reason) cancelRunning(reason);
+  }
   writeState(state);
+}
+
+function jobStaleReason(job, liveRefs) {
+  const mainSha = liveRefs?.main;
+  const isMergedIntoMain = Boolean(mainSha) && job.branch !== MAIN_BRANCH
+    && spawnSync("git", ["-C", REPO, "merge-base", "--is-ancestor", job.sha, mainSha]).status === 0;
+  return staleReason(job, { liveRefs, isMergedIntoMain });
+}
+
+function cancelRunning(reason) {
+  if (!current || current.isCancelled) return;
+  log(`cancelling ${current.job.branch}@${current.job.sha.slice(0, 8)}: ${reason}`);
+  Object.assign(current, { isCancelled: true, cancelReason: reason });
+  killGroup(current.child);
 }
 
 function readInbox() {
@@ -132,9 +171,13 @@ function readState() {
 }
 
 function writeState(state) {
-  const tmpPath = `${STATE_FILE}.tmp`;
-  fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2));
-  fs.renameSync(tmpPath, STATE_FILE);
+  writeJsonAtomic(STATE_FILE, state);
+}
+
+function writeJsonAtomic(file, value) {
+  const tmpPath = `${file}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(value, null, 2));
+  fs.renameSync(tmpPath, file);
 }
 
 function setRunningStep(step) {
@@ -184,6 +227,7 @@ async function runJob(job) {
     mainSha = mergeMain(job, workDir, runDir);
     const quarantine = readQuarantine(workDir);
     for (const step of jobSteps(workDir, runDir)) {
+      absorbInbox(); // a branch deleted or merged meanwhile is cancelled here
       if (current.isCancelled) break;
       if (isFatal) {
         steps.push({ name: step.name, ok: false, skipped: true });
@@ -209,6 +253,7 @@ async function runJob(job) {
     finishedAt: new Date().toISOString(),
     mainSha,
     status: current.isCancelled ? "cancelled" : runStatus(steps),
+    ...(current.cancelReason ? { cancelReason: current.cancelReason } : {}),
     logDir: runDir,
     steps,
   };

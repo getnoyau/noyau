@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs } from "./suites-queue.mjs";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -172,4 +172,40 @@ test("the status line shows the running job, the queue and the last result", () 
   }, { now: Date.parse("2026-12-17T10:12:00Z") });
   assert.equal(line, "ci-machine: running main@aaaaaaaa (e2e webkit, 12 min) · queued 1: feat/x@bbbbbbbb · last fix/y@cccccccc PASS at 09:58Z");
   assert.equal(formatStatusLine({ isServiceActive: false, running: null, queue: [], last: null }), "ci-machine: service stopped · queue empty");
+});
+
+test("the poller skips heads already in main and integrate branches, unless queued by hand", () => {
+  assert.equal(skipReason("feat/x", { isMergedIntoMain: true }), "already in main");
+  assert.equal(skipReason("feat/x", { isMergedIntoMain: false }), null);
+  assert.equal(skipReason("integrate/0.316.2"), "integrate branches are run by the integrator");
+  assert.equal(skipReason("integrate/0.316.2", { isManual: true }), null);
+  assert.equal(skipReason("main", { isMergedIntoMain: true }), null);
+});
+
+test("queued and running jobs of deleted or merged branches are stale; main never is", () => {
+  const liveRefs = { main: SHA_C, heads: { main: SHA_C, "feat/x": SHA_A }, syncedAt: new Date().toISOString() };
+  assert.equal(staleReason(job("fix/gone", SHA_B), { liveRefs }), "branch deleted");
+  const oldRefs = { ...liveRefs, syncedAt: "2026-12-18T10:00:00Z" };
+  assert.equal(staleReason(job("fix/gone", SHA_B), { liveRefs: oldRefs, now: Date.parse("2026-12-18T10:11:00Z") }), null, "an old branch list is not trusted");
+  assert.equal(staleReason(job("fix/gone", SHA_B), { liveRefs: oldRefs, isMergedIntoMain: true, now: Date.parse("2026-12-18T10:11:00Z") }), "already in main");
+  assert.equal(staleReason(job("feat/x", SHA_A), { liveRefs, isMergedIntoMain: true }), "already in main");
+  assert.equal(staleReason(job("feat/x", SHA_A), { liveRefs }), null);
+  assert.equal(staleReason(job("fix/gone", SHA_B), { liveRefs: null }), null);
+  assert.equal(staleReason(job("main", SHA_C), { liveRefs: { main: SHA_C, heads: {} }, isMergedIntoMain: true }), null);
+  const state = { queue: [job("feat/x", SHA_A, "1"), job("fix/gone", SHA_B, "2")], running: null };
+  const outcome = dropStaleJobs(state, (queued) => staleReason(queued, { liveRefs }));
+  assert.deepEqual(outcome.state.queue.map((queued) => queued.branch), ["feat/x"]);
+  assert.deepEqual(outcome.dropped.map(({ job: dropped, reason }) => `${dropped.branch}: ${reason}`), ["fix/gone: branch deleted"]);
+});
+
+test("cancel drops a branch's jobs and stops it when running; all clears everything", () => {
+  const state = { queue: [job("feat/x", SHA_A, "1"), job("fix/y", SHA_B, "2")], running: job("feat/x", SHA_C, "0") };
+  const one = cancelJobs(state, "feat/x");
+  assert.deepEqual(one.state.queue.map((queued) => queued.branch), ["fix/y"]);
+  assert.equal(one.shouldCancelRunning, true);
+  assert.equal(cancelJobs(state, "fix/y").shouldCancelRunning, false);
+  const all = cancelJobs(state, "all");
+  assert.deepEqual(all.state.queue, []);
+  assert.equal(all.dropped.length, 2);
+  assert.equal(all.shouldCancelRunning, true);
 });

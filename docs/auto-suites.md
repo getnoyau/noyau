@@ -20,6 +20,8 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 | One job at a time | The runner never starts a second job. |
 | Machine lock | Each job holds `~/.suite.lock` (flock) on the CI machine, shared with the integrator's manual runs: they queue instead of overlapping. |
 | Newest push wins | A newer push of a branch drops its queued job and cancels its running job. |
+| Skipped by the poller | A head already contained in main, and `integrate/*` branches (the integrator runs them under the lock himself) unless queued by hand with `enqueue`. |
+| Dropped by the runner | A queued or running job whose branch was deleted on origin or whose commit is now in main. Checked on every new request, before taking a job, before each step and every 10 s while it runs. The poller sends origin's heads and main (`sync-refs`) on each poll, before queuing; "deleted" is only trusted from a list under 10 min old. |
 | main first | The latest main runs before any other branch, then branches in push order. |
 | First poll | Records the current heads and queues main only, so later branches have a main run to compare with. |
 
@@ -60,7 +62,8 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 | Command | Use |
 |---|---|
 | `node scripts/suites.mjs status` | One line: running job and step, queue, last result. `--json` for details. |
-| `node scripts/suites.mjs enqueue <branch> [sha]` | Queue a branch by hand. |
+| `node scripts/suites.mjs enqueue <branch> [sha]` | Queue a branch by hand (integrate/* included). |
+| `node scripts/suites.mjs cancel <branch\|all>` | Drop a branch's queued job and stop it if it runs; `all` empties the queue and stops the running job. |
 | `node scripts/suites.mjs results [count]` | Recent results as JSON. |
 | `node scripts/suites.mjs poll [--only regex]` | One poll pass. |
 | `node scripts/suites.mjs install` | Copy the runner and its unit to the CI machine and restart it (after changing `scripts/suites-*.mjs`). |

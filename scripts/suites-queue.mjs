@@ -3,6 +3,10 @@
 // Used by scripts/suites.mjs (this server) and scripts/suites-runner.mjs (CI machine); no I/O here.
 
 export const MAIN_BRANCH = "main";
+export const INTEGRATE_PREFIX = "integrate/";
+export const CANCEL_ALL = "all";
+// Older branch lists are not trusted for "deleted": the poller may be stopped or run older code.
+export const LIVE_REFS_MAX_AGE_MS = 10 * 60_000;
 export const MAX_LISTED_FAILURES = 15;
 const SHORT_SHA_LENGTH = 8;
 const MS_PER_MINUTE = 60_000;
@@ -42,6 +46,43 @@ export function takeNextJob(state) {
   const job = nextJob(state.queue);
   if (!job) return { state, job: null };
   return { state: { ...state, queue: state.queue.filter((other) => other !== job), running: job }, job };
+}
+
+// Why the poller must not queue a new head, or null to queue it. integrate/* branches are run by the integrator
+// under the machine lock himself; they are queued only by hand.
+export function skipReason(branch, { isMergedIntoMain = false, isManual = false } = {}) {
+  if (branch === MAIN_BRANCH) return null;
+  if (!isManual && branch.startsWith(INTEGRATE_PREFIX)) return "integrate branches are run by the integrator";
+  if (isMergedIntoMain) return "already in main";
+  return null;
+}
+
+// Why a queued or running job is no longer worth its machine time, or null. liveRefs: { main, heads, syncedAt } from
+// the last poll (null before the first one); isMergedIntoMain tells whether the job's commit is contained in main.
+export function staleReason(job, { liveRefs, isMergedIntoMain = false, now = Date.now() }) {
+  if (job.branch === MAIN_BRANCH) return null;
+  const isFresh = now - Date.parse(liveRefs?.syncedAt) <= LIVE_REFS_MAX_AGE_MS;
+  if (isFresh && liveRefs.heads && !(job.branch in liveRefs.heads)) return "branch deleted";
+  if (isMergedIntoMain) return "already in main";
+  return null;
+}
+
+export function dropStaleJobs(state, reasonOf) {
+  const dropped = [];
+  const queue = state.queue.filter((job) => {
+    const reason = reasonOf(job);
+    if (reason) dropped.push({ job, reason });
+    return !reason;
+  });
+  return { state: { ...state, queue }, dropped };
+}
+
+// target: a branch name or "all".
+export function cancelJobs(state, target) {
+  const isTarget = (job) => target === CANCEL_ALL || job.branch === target;
+  const dropped = state.queue.filter(isTarget);
+  const shouldCancelRunning = Boolean(state.running && isTarget(state.running));
+  return { state: { ...state, queue: state.queue.filter((job) => !isTarget(job)) }, dropped, shouldCancelRunning };
 }
 
 // Branches whose head moved since the last poll. The first poll only records the heads, so old branches are not all queued.

@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentsForBranch, changedRefs, failureKeys, formatStatusLine, formatSummary, MAIN_BRANCH, parseLsRemote, parseWorktreeList } from "./suites-queue.mjs";
+import { agentsForBranch, changedRefs, failureKeys, formatStatusLine, formatSummary, MAIN_BRANCH, parseLsRemote, parseWorktreeList, skipReason } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 // Machine address, name, key and integrator stay out of the repo (it is exported publicly).
@@ -32,11 +32,12 @@ const USAGE = `Usage: node scripts/suites.mjs <command>
   poll [--only regex]    One pass: queue new branch heads, report finished runs.
   watch [--interval s] [--only regex]
                          Poll forever (the ${POLL_UNIT_NAME} user unit runs this).
-  enqueue <branch> [sha] Queue a branch now (sha defaults to its head on origin).
+  enqueue <branch> [sha] Queue a branch now (sha defaults to its head on origin), integrate/* included.
+  cancel <branch|all>    Drop a branch's queued job and stop it if it runs; all: every job.
   results [count]        Recent results as JSON.
   install [--local]      Install or update the runner on ${HOST_NAME}; --local also installs the poll unit here.`;
 
-const commands = { status, poll, watch, enqueue, results, install };
+const commands = { status, poll, watch, enqueue, cancel, results, install };
 const [command, ...args] = process.argv.slice(2);
 if (!commands[command]) {
   console.error(USAGE);
@@ -63,21 +64,33 @@ function enqueue(branch, sha) {
   if (!branch) throw new Error("enqueue needs a branch");
   const head = sha || parseLsRemote(git(["ls-remote", "origin", `refs/heads/${branch}`]))[branch];
   if (!head) throw new Error(`${branch}: no such branch on origin`);
-  console.log(`queued ${sendToQueue(branch, head)}`);
+  const state = readState();
+  syncLiveRefs(state, parseLsRemote(git(["ls-remote", "origin", "refs/heads/*"])));
+  console.log(`queued ${sendToQueue(branch, head, { isManual: true })}`);
+}
+
+function cancel(target) {
+  if (!target) throw new Error("cancel needs a branch or all");
+  console.log(runner(["cancel", target]).trim());
 }
 
 function poll(...pollArgs) {
   const only = optionValue(pollArgs, "--only");
   const state = readState();
-  const refs = Object.fromEntries(Object.entries(parseLsRemote(git(["ls-remote", "origin", "refs/heads/*"]))).filter(([branch]) => !only || new RegExp(only).test(branch)));
+  const allRefs = parseLsRemote(git(["ls-remote", "origin", "refs/heads/*"]));
+  const refs = Object.fromEntries(Object.entries(allRefs).filter(([branch]) => !only || new RegExp(only).test(branch)));
   const isFirstPoll = !state.refs;
   if (isFirstPoll) reportResults(state);
   // The first poll queues main only (unless its head already ran), so branches have a main run to be compared with.
   const needsMainRun = refs[MAIN_BRANCH] && refs[MAIN_BRANCH] !== state.mainSha;
   const changes = isFirstPoll ? (needsMainRun ? [{ branch: MAIN_BRANCH, sha: refs[MAIN_BRANCH] }] : []) : changedRefs(state.refs, refs);
+  // Before queuing: the runner must know a new branch exists, or it would drop its job as deleted.
+  syncLiveRefs(state, allRefs);
   for (const { branch, sha } of changes) {
     try {
-      log(`queued ${sendToQueue(branch, sha)}`);
+      const reason = skipReason(branch, { isMergedIntoMain: isMergedIntoMain(branch, sha, allRefs[MAIN_BRANCH]) });
+      if (reason) log(`skipped ${branch}@${sha.slice(0, 8)}: ${reason}`);
+      else log(`queued ${sendToQueue(branch, sha)}`);
     } catch (error) {
       log(`${branch}@${sha.slice(0, 8)} not queued: ${error.message}`);
       delete refs[branch]; // retried on the next poll
@@ -122,17 +135,39 @@ function install(flag) {
 
 // Pushes the commit into the bare repo on the CI machine (refs/heads/<branch>), then queues it.
 // main goes along, since the runner tests each branch merged with it.
-function sendToQueue(branch, sha) {
-  ensureMirror();
+function sendToQueue(branch, sha, { isManual = false } = {}) {
   const mainSha = parseLsRemote(git(["ls-remote", "origin", `refs/heads/${MAIN_BRANCH}`]))[MAIN_BRANCH];
   const heads = [[branch, sha], ...(branch !== MAIN_BRANCH && mainSha ? [[MAIN_BRANCH, mainSha]] : [])];
-  for (const [name, head] of heads) {
-    if (spawnSync("git", ["-C", MIRROR, "cat-file", "-e", `${head}^{commit}`]).status === 0) continue;
-    git(["-C", MIRROR, "fetch", "--quiet", "origin", `+refs/heads/${name}:refs/heads/${name}`]);
-  }
+  pushToRunner(heads);
+  return runner(["enqueue", branch, sha, new Date().toISOString(), ...(isManual ? ["manual"] : [])]).trim();
+}
+
+function pushToRunner(heads) {
+  for (const [name, head] of heads) fetchIntoMirror(name, head);
   const remoteUrl = `ssh://${HOST}/~/${REMOTE_ROOT}/repo.git`;
   git(["-C", MIRROR, "push", "--quiet", "--force", remoteUrl, ...heads.map(([name, head]) => `${head}:refs/heads/${name}`)], { GIT_SSH_COMMAND: `ssh ${SSH_OPTIONS.join(" ")}` });
-  return runner(["enqueue", branch, sha, new Date().toISOString()]).trim();
+}
+
+function fetchIntoMirror(branch, sha) {
+  ensureMirror();
+  if (spawnSync("git", ["-C", MIRROR, "cat-file", "-e", `${sha}^{commit}`]).status === 0) return;
+  git(["-C", MIRROR, "fetch", "--quiet", "origin", `+refs/heads/${branch}:refs/heads/${branch}`]);
+}
+
+function isMergedIntoMain(branch, sha, mainSha) {
+  if (branch === MAIN_BRANCH || !mainSha) return false;
+  fetchIntoMirror(MAIN_BRANCH, mainSha);
+  fetchIntoMirror(branch, sha);
+  return spawnSync("git", ["-C", MIRROR, "merge-base", "--is-ancestor", sha, mainSha]).status === 0;
+}
+
+// Tells the runner which branches still exist and where main is, so it drops deleted or merged jobs.
+function syncLiveRefs(state, allRefs) {
+  const mainSha = allRefs[MAIN_BRANCH];
+  if (!mainSha) return;
+  if (state.syncedMainSha !== mainSha) pushToRunner([[MAIN_BRANCH, mainSha]]);
+  runner(["sync-refs"], JSON.stringify({ main: mainSha, heads: allRefs, syncedAt: new Date().toISOString() }));
+  state.syncedMainSha = mainSha;
 }
 
 function reportResults(state) {
@@ -186,9 +221,9 @@ function readConfig() {
 function readState() {
   try {
     const state = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
-    return { refs: state.refs || null, notified: state.notified || [], mainFailureKeys: state.mainFailureKeys || null, mainSha: state.mainSha || null };
+    return { refs: state.refs || null, notified: state.notified || [], mainFailureKeys: state.mainFailureKeys || null, mainSha: state.mainSha || null, syncedMainSha: state.syncedMainSha || null };
   } catch {
-    return { refs: null, notified: null, mainFailureKeys: null, mainSha: null };
+    return { refs: null, notified: null, mainFailureKeys: null, mainSha: null, syncedMainSha: null };
   }
 }
 
@@ -210,8 +245,8 @@ function git(gitArgs, env = {}) {
   return execFileSync("git", gitArgs, { cwd: REPO_ROOT, encoding: "utf8", env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
 }
 
-function runner(runnerArgs) {
-  return ssh([REMOTE_NODE, `${REMOTE_ROOT}/bin/suites-runner.mjs`, ...runnerArgs].map(shellQuote).join(" "));
+function runner(runnerArgs, input) {
+  return ssh([REMOTE_NODE, `${REMOTE_ROOT}/bin/suites-runner.mjs`, ...runnerArgs].map(shellQuote).join(" "), input);
 }
 
 function ssh(remoteCommand, input) {
