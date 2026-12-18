@@ -24,6 +24,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      # i18n-check parses the sources with @babel/parser: the root dependencies are needed.
+      - run: npm ci --include=dev --no-audit --no-fund --ignore-scripts
       - run: node scripts/release-notes.mjs "$(node -p "require('./package.json').version")"
       # Interface text is translated once per release: every English key must be in fr, es and de here.
       - run: node scripts/i18n-check.mjs --release
