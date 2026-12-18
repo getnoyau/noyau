@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generatedAt": "2026-12-18T05:38:05.180Z",
+  "generatedAt": "2026-12-18T14:16:43.716Z",
   "skills": {
     "brief-writer": {
       "title": "Brief writer",
@@ -78,6 +78,48 @@
         }
       ],
       "contentHash": "38693d0879cbfac86fe90ba76f635ac4af97668aa2e5b9808714298ee3caf1f3",
+      "review": {
+        "verdict": "passed",
+        "scripts": []
+      },
+      "engines": {
+        "claude": "full (.claude/skills)",
+        "codex": "full (.agents/skills)",
+        "antigravity": "full (.agents/skills)"
+      }
+    },
+    "verify": {
+      "title": "Verify a change for real",
+      "description": "Run the app and try a change like a user would, with a screenshot or output as proof and one case that must fail.",
+      "kinds": [
+        "web-app",
+        "website",
+        "api",
+        "mobile",
+        "scripts"
+      ],
+      "license": "MIT",
+      "source": {
+        "repo": "local",
+        "commit": "0297e187b4656a77debeca08fbcf0aaca830e156",
+        "path": "noyau/verify",
+        "url": ""
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "from": "noyau/LICENSE",
+          "sha256": "fba9a7f5b470b07a93f7d6dd8e2e3e7a5c917f0e74d87fe248d68095f948412a",
+          "bytes": 1062
+        },
+        {
+          "path": "SKILL.md",
+          "from": "noyau/verify/SKILL.md",
+          "sha256": "874bc635d26e83cd68820bcd8044f6b73eb67ec292fdc6584e43be932d7a5b62",
+          "bytes": 2769
+        }
+      ],
+      "contentHash": "08b771db7b52eb86735918ce64552ec81c05e1796466195f7fec251dc89858dc",
       "review": {
         "verdict": "passed",
         "scripts": []
@@ -756,6 +798,7 @@
       "skills": [
         "brief-writer",
         "mission-progress",
+        "verify",
         "flaky-triage",
         "frontend-design",
         "webapp-testing",
@@ -768,6 +811,7 @@
       "skills": [
         "brief-writer",
         "mission-progress",
+        "verify",
         "flaky-triage",
         "frontend-design",
         "webapp-testing",
@@ -780,6 +824,7 @@
       "skills": [
         "brief-writer",
         "mission-progress",
+        "verify",
         "skill-creator"
       ],
       "preset": "auto",
@@ -789,6 +834,7 @@
       "skills": [
         "brief-writer",
         "mission-progress",
+        "verify",
         "flaky-triage",
         "frontend-design",
         "skill-creator"
@@ -800,6 +846,7 @@
       "skills": [
         "brief-writer",
         "mission-progress",
+        "verify",
         "skill-creator"
       ],
       "preset": "auto",
