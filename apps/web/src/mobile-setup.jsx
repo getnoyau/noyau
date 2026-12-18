@@ -25,6 +25,10 @@ async function openRelease(release, platform, install = false) {
 export function MobileApplicationSettings({ api }) {
   // Store app: updates go through the store, no binary to download.
   if (STORE_BUILD && isNative) return null;
+  return <MobileReleases api={api}/>;
+}
+
+function MobileReleases({ api }) {
   const [releases, setReleases] = useState(null); const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   const load = () => { setError(""); api("/api/mobile/releases").then(setReleases).catch(() => setError(tr("mobile.serverUnreachableReconnectHomeWi"))); };
   useEffect(load, [api]);

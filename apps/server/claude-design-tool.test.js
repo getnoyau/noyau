@@ -50,7 +50,7 @@ test("Claude Design tool runs Claude live in the agent folder and returns the re
 });
 
 test("Claude Design tool resolves the cwd via projectId when available", async () => {
-  const { spawnFn, getExecuted } = createMockSpawn({ output: "Design prêt" });
+  const { spawnFn } = createMockSpawn({ output: "Design prêt" });
   const store = {
     get(id) {
       if (id === "agent-2") return { projectId: "project-1" };

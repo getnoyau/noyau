@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 export function countedTodoUnread(todo) {
   if (todo?.status === 'done' || todo?.completed === true) return 0;
   return Math.max(0, Number(todo?.unread) || 0);

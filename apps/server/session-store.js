@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import fs from "node:fs/promises";
 import path from "node:path";
 import { swallow } from "./observability.js";
@@ -31,6 +32,8 @@ export class SessionStore {
     // Keys can come from requests (ids, profile names): no prototype, so "__proto__" or "constructor" are plain missing keys.
     this.data = Object.create(null);
     this.queue = Promise.resolve();
+    /** @type {((id: string, value: any) => void) | null} Set by the owner to follow writes. */
+    this.onChange = null;
   }
 
   // A file left unreadable (power cut, full disk) falls back to the last good copy instead of stopping the server at boot.

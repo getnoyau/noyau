@@ -10,6 +10,11 @@ export function tailBudget(perRole) {
 // `since`: walk back to that date (ms), plus `olderEntries` messages before it, instead of counting messages per role.
 // Walk backwards from the end until enough real conversation is found or the byte budget is spent.
 // Lines without a message marker (tool calls, tool results: nearly all the bytes) are skipped before any decode or parse.
+/**
+ * @param {string} file
+ * @param {string} assistant
+ * @param {{ maxBytes?: number, chunkBytes?: number, perRole?: number, since?: number, olderEntries?: number, userOnly?: boolean, maxLineBytes?: number, filter?: boolean }} [options]
+ */
 export async function readConversationTail(file, assistant, { maxBytes, chunkBytes = 1024 * 1024, perRole = 20, since = 0, olderEntries = 0, userOnly = false, maxLineBytes = 2 * 1024 * 1024, filter = true } = {}) {
   const budget = maxBytes ?? tailBudget(perRole);
   const handle = await fs.open(file, 'r');

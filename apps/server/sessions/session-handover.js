@@ -84,6 +84,13 @@ export class SessionHandover {
     return currentGoal(metadata, { codexHome: metadata?.assistant === "codex" ? this.codexHome(metadata.codexAccountId || null) : null });
   }
 
+  // Switches engine from the local transcript, without asking the source agent for a recap.
+  async switchFromTranscript({ session, metadata, target, claudeAccountId = undefined, model = null, effort = null }) {
+    const { prompt, history } = await this.prompt({ session, metadata, target });
+    const created = await this.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId, model, effort, carried: history ? "history" : "none" });
+    return { history, created };
+  }
+
   // replace: the new session takes the old one's id and displayed history; otherwise both stay, linked.
   // carried: what the new agent receives ("history", "summary" or "none"); null when the caller does not know.
   async spawn({ sessionId, session, metadata, target, prompt, replace = false, claudeAccountId = undefined, model = null, effort = null, preSpawn = null, carried = null }) {

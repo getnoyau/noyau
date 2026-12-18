@@ -29,7 +29,7 @@ test("second read: old data right away, new data in the background and signaled"
 test("close re-read and refresh=1: straight to the network", async () => {
   clearAdminCache();
   let clock = 0;
-  const { api, calls } = fakeApi([{ v: 1 }, { v: 2 }, { v: 3 }, { v: 4 }]);
+  const { api } = fakeApi([{ v: 1 }, { v: 2 }, { v: 3 }, { v: 4 }]);
   const cached = cachedApi(api, { now: () => clock });
   await cached("/b");
   clock = 60_000;

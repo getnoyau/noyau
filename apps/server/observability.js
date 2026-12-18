@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import crypto from "node:crypto";
 import { writeFileSync, mkdirSync } from "node:fs";
 import fs from "node:fs/promises";
@@ -25,6 +26,11 @@ const mask = (text) => text
 // never a body, and credentials found in the message are masked.
 // ignoreMatch: a message that means a normal absence (tmux session gone); repeatMs: a background job failing on every
 // round logs the same failure once per period, not on each round.
+/**
+ * @param {string} where
+ * @param {any} error
+ * @param {{ ignore?: string[], ignoreMatch?: RegExp, repeatMs?: number, log?: Pick<Console, "warn" | "error">, now?: number }} [options]
+ */
 export function logSwallowed(where, error, { ignore = [], ignoreMatch, repeatMs = 0, log = console, now = Date.now() } = {}) {
   if (error?.code && ignore.includes(error.code)) return;
   if (ignoreMatch?.test(`${error?.message ?? error ?? ""}\n${error?.stderr ?? ""}`)) return;
@@ -68,7 +74,10 @@ export const HOURLY = 60 * 60_000;
 // only at 2, 4, 8… consecutive failures, and one when it recovers. Their state is shown to admins.
 export class BackgroundTasks {
   constructor({ now = () => Date.now(), log = console, baseMs = 60_000, maxMs = 60 * 60_000 } = {}) {
-    Object.assign(this, { now, log, baseMs, maxMs });
+    this.now = now;
+    this.log = log;
+    this.baseMs = baseMs;
+    this.maxMs = maxMs;
     this.tasks = new Map();
   }
 
@@ -131,7 +140,11 @@ const clip = (value, size) => String(value ?? "").replace(/[\u0000-\u0008\u000b-
 // Errors caught by the client's error boundaries: a short ring for /api/health, a capped rate per account.
 export class ClientErrorLog {
   constructor({ log = console, now = () => Date.now(), keep = 50, perWindow = 20, windowMs = 10 * 60_000 } = {}) {
-    Object.assign(this, { log, now, keep, perWindow, windowMs });
+    this.log = log;
+    this.now = now;
+    this.keep = keep;
+    this.perWindow = perWindow;
+    this.windowMs = windowMs;
     this.entries = [];
     this.total = 0;
     this.counters = new Map();

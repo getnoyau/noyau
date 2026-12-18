@@ -5,6 +5,25 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.316.9", to: "0.316.9", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Internal quality and five repaired actions", items: [
+      "Five actions that stopped with an error work again: restarting an agent by voice, switching an agent to another engine from the command palette, clearing recent searches, opening the Guide tab of a pull request, and moving or duplicating a skill.",
+      "Internal quality: Noyau's code is now checked automatically for type errors, mistakes and forbidden dependencies before every release. Nothing changes in use.",
+    ] },
+    fr: { title: "Qualité interne et cinq actions réparées", items: [
+      "Cinq actions qui s’arrêtaient sur une erreur fonctionnent de nouveau : relancer un agent à la voix, changer le moteur d’un agent depuis la palette de commandes, effacer les recherches récentes, ouvrir l’onglet Guide d’une pull request, et déplacer ou dupliquer une skill.",
+      "Qualité interne : le code de Noyau est désormais vérifié automatiquement (erreurs de types, fautes et dépendances interdites) avant chaque version. Rien ne change à l’usage.",
+    ] },
+    es: { title: "Calidad interna y cinco acciones reparadas", items: [
+      "Cinco acciones que se detenían con un error vuelven a funcionar: reiniciar un agente por voz, cambiar el motor de un agente desde la paleta de comandos, borrar las búsquedas recientes, abrir la pestaña Guía de una pull request y mover o duplicar una skill.",
+      "Calidad interna: el código de Noyau se comprueba ahora automáticamente (errores de tipos, fallos y dependencias prohibidas) antes de cada versión. Nada cambia en el uso.",
+    ] },
+    de: { title: "Interne Qualität und fünf reparierte Aktionen", items: [
+      "Fünf Aktionen, die mit einem Fehler abbrachen, funktionieren wieder: einen Agenten per Sprache neu starten, die Engine eines Agenten über die Befehlspalette wechseln, letzte Suchen löschen, den Guide-Tab eines Pull Requests öffnen und einen Skill verschieben oder duplizieren.",
+      "Interne Qualität: Der Code von Noyau wird jetzt vor jeder Version automatisch geprüft (Typfehler, Fehler und verbotene Abhängigkeiten). Im Gebrauch ändert sich nichts.",
+    ] },
+  },
+  {
     from: "0.316.8", to: "0.316.8", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Settings and Administration in your language", items: [
       "Automation triggers and statuses, account switching modes, API and gateway key lifetimes, runner logs, home widgets and Settings section names now follow the language you picked.",

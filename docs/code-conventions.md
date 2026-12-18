@@ -26,6 +26,8 @@ Applies to `apps/server/`, `apps/web/src/`, `packages/shared/`, `scripts/`, `e2e
 
 ## Structure
 
+Modules, data flow and who may import what: [architecture.md](architecture.md) (checked by `npm run check:architecture`).
+
 - `apps/server/routes/<area>.js`: HTTP handlers only (parse, check rights, call a service, reply).
 - `apps/server/<area>/` or `apps/server/<area>-service.js`: business logic, no `req`/`res`.
 - `apps/server/platform/`: OS, files, processes. `packages/shared/`: code used by server and client.

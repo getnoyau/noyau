@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 const LAST_PER_ROLE = 10;
 const MAX_REPLIES = 8;
 // A request left unanswered this long belongs to an earlier turn that merged several messages.

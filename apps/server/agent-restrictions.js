@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Engines and models an agent is allowed to use. Pure, no dependencies: tmux.js reads it on every launch,
 // so the ban is enforced here, whatever path restarts the agent.
 import { AUTONOMY_LEVELS, launchLevel, levelLaunch, validLevel } from "./autonomy.js";

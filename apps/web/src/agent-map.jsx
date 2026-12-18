@@ -22,7 +22,6 @@ const STATUS_LABELS = { ok: "OK", run: tr("common.progress"), err: tr("common.er
 const TYPE_LABELS = { founder: tr("agent.founder"), agent: tr("common.agent"), service: tr("common.service"), timer: tr("agent.systemdTimer"), cron: tr("agent.cronJob"), module: tr("agent.noyauModule"), api: tr("agent.externalApi"), script: tr("agent.script") };
 const ZONE_LABELS = { diffusion: tr("agent.publishingSocial"), prod: tr("common.production"), infra: tr("agent.infraPc"), external: tr("agent.externalApis") };
 const ASSISTANT_LABELS = { claude: tr("common.claude"), codex: tr("common.codex"), antigravity: tr("common.antigravity"), "claude-design": tr("common.claudeDesign") };
-const LINK_LABELS = { message: "messages", founder: "demandes", created: tr("agent.created2"), calls: "appelle", triggers: tr("agent.triggers"), controls: "pilote", declares: tr("agent.hosts") };
 const PRIORITY = { founder: 0, agent: 1, module: 2, service: 3, timer: 4, cron: 4, api: 5, script: 5 };
 
 function readPrefs() {

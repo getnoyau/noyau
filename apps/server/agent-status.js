@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import { parsePanePrompt } from "./pane-prompt.js";
 import { blockedScreen } from "./submit-confirm.js";
 import { signInBlocking } from "./engine-setup.js";

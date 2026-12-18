@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Pure playbook logic shared by the server engine and the browser demo: validation, the quiz-shaped plan, the run view.
 import { ACCOUNT_FORM, NETWORKS } from "./social-account.js";
 
@@ -192,7 +193,7 @@ export function planCounts(book, settings) {
 
 // Catalog order: complete playbooks before outlines, then by id, the same on the server and in the demo.
 export function catalogOrder(books) {
-  return [...books].sort((a, b) => (a.level === "skeleton") - (b.level === "skeleton") || a.id.localeCompare(b.id));
+  return [...books].sort((a, b) => Number(a.level === "skeleton") - Number(b.level === "skeleton") || a.id.localeCompare(b.id));
 }
 
 // Store card plus everything the detail page previews; counts use the recommended answers.

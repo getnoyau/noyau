@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 export const missionParts = (text) => String(text || "").split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
 
 export function toggleMission(text, mission, max = 4000) {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Self-made avatars and banners: one SVG composition from the brand (logo, name, tagline, colors), no external image API.
 // Pure and shared: the server rasterizes it with Chromium at the network's exact size, the demo shows the SVG as is.
 
@@ -48,6 +49,10 @@ export function luminance(hex) {
 export const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
 
 // Base, ink and the two lights of a variant, from the sampled or given colors.
+/**
+ * @param {{ accent?: string, accent2?: string, background?: string }} [colors]
+ * @param {string} [variant]
+ */
 export function palette({ accent, accent2, background } = {}, variant = "mesh") {
   const main = HEX.test(accent || "") ? accent : DEFAULT_ACCENT;
   const [h, s] = toHsl(main);

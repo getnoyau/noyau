@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Places tool calls in the conversation thread and applies the chosen display level.
 export const DISPLAY_LEVELS = ["all", "failed", "zen"];
 

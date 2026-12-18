@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Remote access in the demo (and in the wizard e2e page): same view as GET /api/exposure,
 // computed with the server logic, with no network or file.
-import { EXPOSURE_MODES, exposureCommands, nativeUrlProblem, phoneUrl, proxiedMode, securityAudit } from "../../../server/exposure-logic.js";
+import { EXPOSURE_MODES, exposureCommands, nativeUrlProblem, phoneUrl, proxiedMode, securityAudit } from "../../../../packages/shared/exposure-logic.js";
 
 const DEFAULTS = {
   mode: "local", publicUrl: null, port: 4242, httpsPort: 4243,

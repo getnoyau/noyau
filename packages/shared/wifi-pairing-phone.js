@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Phone side of Wi-Fi pairing. `call(path, body)` posts JSON over TLS and returns { status, body, spki }, where spki is
 // the server key pin measured by the native TLS stack (never by the server's own words).
 import { comparisonCode, envelopeKey, generateKeyPair, open, randomNonce, transcriptHash, verifyCommitment } from "./wifi-pairing-protocol.js";

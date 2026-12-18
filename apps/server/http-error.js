@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import { scrubPrivate } from "./observability.js";
 
 // Only explicitly public error codes may cross the API boundary.

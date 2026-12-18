@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Only the founder reads an agent's final answer: better one message too many than a decision never seen.
 const BARE_ACK = /^(?:no response requested|reçu|bien reçu|ok|okay|noté|merci|compris|c'est noté|done|fait|terminé)\b[^?]{0,60}$/i;
 

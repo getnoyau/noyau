@@ -29,7 +29,7 @@ import { SubscriptionShares } from "./subscription-shares.js";
 import { subscriptionShareRoutes } from "./routes/subscription-shares.js";
 import { SessionsStore } from "./conversation-history.js";
 import { syncExtensionCopies } from "./chrome-extension-copies.js";
-import { BackgroundTasks, ClientErrorLog, HOURLY, HealthMonitor, TMUX_GONE, logEvent, logSwallowed, recordCrash, requestIdMiddleware, swallow } from "./observability.js";
+import { BackgroundTasks, ClientErrorLog, HOURLY, HealthMonitor, logEvent, recordCrash, requestIdMiddleware, swallow } from "./observability.js";
 import { InputGate } from "./input-gate.js";
 import { resolveModules, migratedModules, applyModuleRoles } from "./app-modules.js";
 import { LoginAttempts } from "./login-attempts.js";
@@ -51,7 +51,7 @@ import { CredentialMirror } from "./credential-mirror.js";
 import { BrokerKeyStore, CredentialBroker } from "./credential-broker.js";
 import { accessOverrides, instanceAccess, memberAccess, migrateMemberAccess, setMemberAccess, subscriptionShared } from "./member-engine-access.js";
 import { accountOverlay, bwrapAvailable, commandEnv, memberCredentials, referencedFiles, sandboxCommand, SCOPE_SCRIPT, scopePrefix, seedCommand, sharedCredentialEngine, sharedCredentialConfigDirectory, workingDirectoryAllowed } from "./sandbox.js";
-import { configureProjectExec, projectExecFile } from "./project-exec.js";
+import { configureProjectExec } from "./project-exec.js";
 import { migrateTrustedProjects, probeBwrap } from "./project-sandbox.js";
 import { conversationMounts, gitEnvironment, gitIdentity, instructionMounts, isolatedAgentGate, OwnAgentIsolation, ownWritableDirs, releaseCodexThread, sshMount } from "./own-agent-isolation.js";
 import { SshAgentRelay } from "./ssh-agent-relay.js";
@@ -67,11 +67,12 @@ import { PROJECT_PATTERN } from "./projects/project-id.js";
 import { assistantIcon, assistantLabel } from "./sessions/assistants.js";
 import { SessionHandover } from "./sessions/session-handover.js";
 import { SVG_SANDBOX } from "./http/headers.js";
+import { activityTracker, heavyReadsInvalidation, httpsRedirect, securityHeaders, todoStateGeneration } from "./http/pipeline.js";
 import { sendStoredFile } from "./http/send-stored-file.js";
 import { projectFileDownload } from "./routes/project-file-download.js";
 import { ProjectFilesService } from "./project-files-service.js";
 import { FileSortService } from "./file-sort-service.js";
-import { agentNotificationTitle, PromptWatcher } from "./prompt-watcher.js";
+import { PromptWatcher } from "./prompt-watcher.js";
 import { agentAlertTitle } from "../../packages/shared/agent-alerts.js";
 import { loadUiSigningKey, uiBundleRoutes } from "./ui-bundle-routes.js";
 import { HandoverService } from "./handover.js";
@@ -116,7 +117,6 @@ import { listShares, listAgentShares, listNoteShares, withoutUser, withPaused, w
 import { cachedSizes } from "./disk-usage.js";
 import { Invitations } from "./invitations.js";
 import { ProfileActivity } from "./profile-activity.js";
-import { isShared, normalizeSharing } from "./access-control.js";
 import { newGrants, sharingAsShare, shareNotice } from "./share-notify.js";
 import { createProjectAccess } from "./project-access.js";
 import { accessError } from "./todo-access.js";
@@ -176,6 +176,7 @@ import { remindersRoutes } from "./reminders-routes.js";
 import { aiWorkerRoutes } from "./routes/ai-workers.js";
 import { storageRoutes } from "./routes/storage.js";
 import { powerRoutes } from "./routes/power.js";
+import { presenceRoutes } from "./routes/presence.js";
 import { voiceRoutes } from "./routes/voice.js";
 import { mapRoutes } from "./routes/map.js";
 import { claudeAccountRoutes } from "./routes/claude-accounts.js";
@@ -248,7 +249,7 @@ import { eraseProfileData } from "./profile-erase.js";
 import { createEngineLoginAdapters } from "./setup/engine-login-adapters.js";
 import { ProjectOwnerAccess } from "./projects/project-owner-access.js";
 import { ModuleTrackerStore } from "./module-tracker.js";
-import { AgentMapService, redact } from "./agent-map.js";
+import { AgentMapService } from "./agent-map.js";
 import { AutonomousAgents } from "./autonomous-agents.js";
 import { ProjectManager } from "./project-manager.js";
 import { AccountEstimator } from "./account-estimator.js";
@@ -292,7 +293,7 @@ import { QuotaLinks, QuotaStatsService } from "./quota-stats-service.js";
 import { UsagePrices } from "./usage-prices.js";
 import { usageRoutes } from "./usage-routes.js";
 import { missionActive } from "./autonomy.js";
-import { permissionModeOf, resolvePermissionMode, validPermissionMode } from "../../packages/shared/permission-modes.js";
+import { permissionModeOf, resolvePermissionMode } from "../../packages/shared/permission-modes.js";
 import { agentToken } from "./agent-tokens.js";
 import { agentRouteAllowed } from "./agent-route-policy.js";
 import { assertEngineAllowed, engineOf } from "./agent-restrictions.js";
@@ -799,7 +800,7 @@ const voiceService = new VoiceService({
       }
     } else if (action.action === "restart") {
       const current = store.get(action.id);
-      if (current && await restartWithSettings(action.id, current)) await voiceService.say(`Je relance ${action.name}.`);
+      if (current && await relaunchAgent(action.id).then(() => true, () => false)) await voiceService.say(`Je relance ${action.name}.`);
       else await voiceService.say(`Je n'ai pas pu relancer ${action.name}.`);
     } else if (action.action === "interrupt" && action.id) {
       try {
@@ -1466,7 +1467,7 @@ const projectSetup = new ProjectSetupService({
 });
 projectSetup.autoPull = new AutoPullService({ projects: () => projectSetup.autoPullTargets(), onPulled: ({ projectId, results }) => console.log(`[pull auto] ${projects.get(projectId)?.name || projectId} : ${results.filter((item) => item.status === "pulled").map((item) => `${path.basename(item.path)} +${item.commits}`).join(", ")}`) });
 projectSetup.autoPull.start();
-const { memoryGuard } = startAgentMemoryGuard({ promptWatcher, relaunchAgent, store, tmux });
+startAgentMemoryGuard({ promptWatcher, relaunchAgent, store, tmux });
 
 const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
 const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();
@@ -1844,7 +1845,7 @@ async function setAgentState(sessionId, agentState) {
 
 const { memberProjectRoot, projectInput, projectPayload } = createProjectPayloadService({ managerView: (id) => projectManager.view(id), primaryProfileId, profileService, projectAccessLevel, projectImages, workspaceRoot });
 const todoRuntimeService = createTodoRuntimeService({ boardService, ensureProfileRuntime, folderSharing, foreignSharedProjects, jiraAccounts, ownedProjects, profileService, projectAccessLevel, projectPayload, projectWritable, projects, store, todoSeenService });
-const { assignTicketKeys, assertProjectWritable, projectTaskSettings, resolveFolderProjectId, saveTaskBackend, syncAllJira, syncJiraTasks, ticketToStart, todoAccessContext, todoRuntime, todoUnreadCount, todosView } = todoRuntimeService;
+const { assertProjectWritable, projectTaskSettings, saveTaskBackend, syncAllJira, syncJiraTasks, ticketToStart, todoAccessContext, todoRuntime, todoUnreadCount, todosView } = todoRuntimeService;
 
 const workspacePolicy = createWorkspacePolicy({
   adminDisabledEngines, dataDir, getGitRemote: () => gitRemote, moduleStore, profileService,
@@ -1946,7 +1947,7 @@ const httpAuth = createHttpAuthService({
   getTelegramApiTokens: () => telegramApiTokens, telegramAllowed: (profileId) => Boolean(telegram.store.token(profileId)),
   primaryProfileId, profileActivity, profileService, signingSecret, store,
 });
-const { authenticated, grantedBuild, isAdminRequest, issueSession, signOutEverywhere, tokenMatches, verifyLoginToken } = httpAuth;
+const { authenticated, grantedBuild, isAdminRequest, issueSession, signOutEverywhere, tokenMatches } = httpAuth;
 
 
 const app = express();
@@ -1973,89 +1974,12 @@ app.use((request, response, next) => {
 });
 // Trust forwarded protocol, host, and address headers only from configured proxies.
 if (serverConfig.behindProxy) app.set("trust proxy", serverConfig.trustProxy.split(",").map((item) => item.trim()).filter(Boolean));
-// Invalidate cached reads after an action by a user or an agent.
-app.use((request, response, next) => {
-  if (request.method !== "GET" && request.method !== "HEAD" && request.path.startsWith("/api/") && !/^\/api\/(?:hooks|presence|voice\/events|client-log)/.test(request.path)) {
-    heavyReads.clear();
-    response.on("finish", () => heavyReads.clear());
-  }
-  next();
-});
-app.use((request, response, next) => {
-  response.setHeader("X-Content-Type-Options", "nosniff");
-  response.setHeader("X-Frame-Options", "DENY");
-  response.setHeader("Referrer-Policy", "no-referrer");
-  response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=(self)");
-  response.setHeader(
-    "Content-Security-Policy",
-    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; font-src 'self'; frame-ancestors 'none'",
-  );
-  if (request.secure) response.setHeader("Strict-Transport-Security", "max-age=31536000");
-  next();
-});
+app.use(heavyReadsInvalidation({ heavyReads }));
+app.use(securityHeaders);
 // A signed path token opens the iframe without a session; a separate CSP blocks network access.
 app.get("/plugin-frame/:token/*file", pluginFrameRoute({ service: plugins }));
-app.use((request, response, next) => {
-  if (request.secure || serverConfig.behindProxy || !process.env.NOYAU_TLS_CERT || request.path === "/noyau-ca.cer" || request.path.startsWith("/api/hooks/") || request.path.startsWith("/api/webhooks/")) return next();
-  // Noyau for Chrome on this computer: Chrome does not trust Noyau's own certificate for an extension's calls,
-  // and its bearer key never leaves this machine.
-  if (request.path.startsWith("/api/") && /^Bearer\s/i.test(request.headers.authorization || "") && loopbackRequest(request)) return next();
-  if (request.path.startsWith("/api/extension/pair") && loopbackRequest(request)) return next();
-  // Allow plaintext gateway access only locally; a redirect would already expose the key.
-  if (request.path === "/v1" || request.path.startsWith("/v1/")) {
-    if (loopbackRequest(request)) return next();
-    return response.status(403).json({ error: { message: "HTTPS is required for the Noyau model gateway: use https://<server>/v1.", type: "invalid_request_error", param: null, code: "https_required" } });
-  }
-  const host = String(request.headers.host || "");
-  if (!/^(?:[a-zA-Z0-9.-]+|\[[0-9a-fA-F:]+\])(?::\d{1,5})?$/.test(host)) return response.status(400).end();
-  response.redirect(308, `https://${host}${redirectTarget(request.originalUrl)}`);
-});
-const BACKGROUND_AUTOMATED_PATHS = new Set([
-  "/api/presence",
-  "/api/system/hardware",
-  "/api/system/resources",
-  "/api/system/power",
-  "/api/system/power/sleep",
-  "/api/system/power/wake",
-  "/api/system/power/schedule",
-  "/api/system/activity",
-  "/api/quotas",
-  "/api/sessions",
-  "/api/map",
-  "/api/todos",
-  "/api/todos/unread",
-  "/api/weather",
-  "/api/voice/status",
-  "/api/agent-settings",
-  "/api/version",
-  "/version.json",
-  "/sw.js",
-]);
-
-function isHumanActivity(request) {
-  if (BACKGROUND_AUTOMATED_PATHS.has(request.path)) return false;
-  if (request.path.startsWith("/api/system/power") || request.path.startsWith("/api/system/activity")) return false;
-  if (request.path.startsWith("/assets/") || request.path.startsWith("/fonts/") || request.path.startsWith("/icons/") || request.path.startsWith("/backgrounds/")) {
-    return false;
-  }
-  if (["POST", "PUT", "PATCH", "DELETE"].includes(request.method)) {
-    return true;
-  }
-  return false;
-}
-
-app.use((request, response, next) => {
-  if (isHumanActivity(request)) {
-    powerService.touchActivity();
-    if (powerService.canWakeOnActivity()) {
-      powerService.wakeUp().catch((error) => console.warn(`Automatic wake on activity failed: ${error.message}`));
-    }
-  }
-  if (request.path === "/sw.js" || request.headers.accept?.includes("text/html")) {
-    response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-  }
-  next();
-});
+app.use(httpsRedirect({ behindProxy: () => serverConfig.behindProxy, loopbackRequest, redirectTarget }));
+app.use(activityTracker({ powerService }));
 // Raw todo Markdown can exceed 32 KB, so only this route accepts the larger body.
 const jsonBody = express.json({ limit: "32kb" });
 const lentFrameBody = express.json({ limit: "2mb" });
@@ -2075,14 +1999,7 @@ const pluginInstallBody = express.json({ limit: "28mb" });
 const pluginRouteBody = express.json({ limit: "1mb" });
 // Drive uploads arrive as base64 (10 MB of file at most).
 const googleUploadBody = express.json({ limit: "15mb" });
-app.use((request, response, next) => {
-  if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return next();
-  // Bumped at start and end so a count computed while the write runs is not kept.
-  todoRuntimeService.bumpStateGeneration();
-  response.once("finish", () => { todoRuntimeService.bumpStateGeneration(); });
-  response.once("close", () => { todoRuntimeService.bumpStateGeneration(); });
-  return next();
-});
+app.use(todoStateGeneration({ todoRuntimeService }));
 app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/playbooks\/form\/[^/]+\/source$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/vault\/import\/preview$/.test(request.path) && request.method === "POST" ? vaultImportBody : /^\/api\/extension\/(?:lend|handover)\/[^/]+\/frame$/.test(request.path) ? lentFrameBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
 // Remove built-in plugin routes when disabled or uninstalled, including public routes and callbacks.
 app.use("/api", (request, response, next) => (plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: true }) ? next() : response.status(404).json({ error: "Plugin disabled.", code: "plugin-disabled" })));
@@ -2486,7 +2403,8 @@ registerCopilotRoutes(app, {
     if (!session || session.assistant === target || !["codex", "claude", "antigravity"].includes(session.assistant) || !["codex", "claude", "antigravity"].includes(target)) throw new Error("Invalid switch for this agent.");
     if (installedAssistants[target] === false) throw new Error(`${assistantLabel(target)} is not installed on this computer.`);
     assertEngineAllowed((store.get(id) || {}).restrictions, target);
-    return migrateByTranscript(session, target, undefined);
+    const { history, created } = await sessionHandover.switchFromTranscript({ session, metadata: store.get(id) || {}, target });
+    return { ok: true, state: "complete", mode: "transcript", history, target, session: created };
   },
 });
 app.use("/api/notes-sync", noteSyncRoutes({ notes, onenote, obsidian, files: noteFiles }));
@@ -2569,14 +2487,7 @@ app.use(setupProgressRoutes({ featureStore, isAdminRequest }));
 
 
 
-app.post("/api/presence", (request, response) => {
-  const deviceId = String(request.body?.deviceId || "").slice(0, 64);
-  const sessionId = validSessionId(String(request.body?.sessionId || "")) ? request.body.sessionId : null;
-  presence.update(request.profile.id, deviceId, sessionId, request.body?.visible !== false, Number(request.body?.idleMs));
-  // An open remote screen indicates a reader; an unattended local kiosk does not count.
-  if (request.body?.visible !== false && !loopbackRequest(request)) powerService.touchClient();
-  response.status(204).end();
-});
+app.use(presenceRoutes({ presence, powerService, loopbackRequest, validSessionId }));
 
 // Remove account access, tokens, automations, and linked data, but leave the profile directory on disk.
 // Everything that would let a removed account (or its linked services) keep acting, whichever screen removed it.

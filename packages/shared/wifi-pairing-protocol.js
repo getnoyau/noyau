@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Wi-Fi phone pairing (protocol v1): commitment-based numeric comparison over ephemeral P-256 ECDH.
 // Shared by the server (Node WebCrypto) and the app WebView; see docs/audits/wifi-pairing.md.
 const subtle = () => globalThis.crypto.subtle;
@@ -51,6 +52,7 @@ export async function commitment({ serverNonce, spki, phoneKey, serverKey }) {
   return toBase64Url(await sha256(frame(`${LABEL}/commit`, [fromBase64Url(serverNonce, { length: NONCE_BYTES }), spki, phoneKey, serverKey])));
 }
 
+/** @param {{ commitment: string, serverNonce: string, spki: any, phoneKey: any, serverKey: any }} input */
 export async function verifyCommitment({ commitment: expected, ...fields }) {
   try { return sameBytes(fromBase64Url(expected, { length: 32 }), fromBase64Url(await commitment(fields), { length: 32 })); } catch { return false; }
 }

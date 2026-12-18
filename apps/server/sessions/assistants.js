@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import { engineEntry, GENERIC_ENGINES } from "../engine-registry.js";
 
 const ASSISTANT_LABELS = {

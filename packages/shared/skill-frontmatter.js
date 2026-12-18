@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Simple YAML frontmatter of a SKILL.md (name, description...), read and edited on the server as in the browser.
 function unquoteYaml(value) {
   const text = String(value).trim();

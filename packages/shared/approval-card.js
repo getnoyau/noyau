@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Formatting of a CLI menu (permission or question) for the conversation card.
 const ACCEPT = /^(yes|oui|allow|approve|proceed|accept|autoriser|continuer)\b/i;
 const ALWAYS = /(don'?t ask again|always|for this session|toujours|ne plus demander|for all|every)/i;

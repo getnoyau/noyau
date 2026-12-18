@@ -5,7 +5,6 @@ import path from "node:path";
 import { REASONS, assistantOf, emptyBundle, isProjectFolder, mcpServer } from "./bundle.js";
 import { cleanPath, isDir, isFile, listEntries, parseJsonColumn, readJson, withSqlite } from "./files.js";
 
-const pad = (value) => String(value).padStart(2, "0");
 
 // T3 schedule_json -> Noyau trigger; null when Noyau cannot express it.
 export function t3Trigger(schedule) {

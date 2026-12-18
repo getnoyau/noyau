@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Images and attachments of imported notes. Content-addressed storage (same file = same id, stable reimport);
 // a file is readable if a note readable by the profile cites it, and is cleaned up when no note cites it anymore.
 import crypto from "node:crypto";

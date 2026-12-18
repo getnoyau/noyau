@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Prepares a Markdown message for formulas: \( \) and \[ \] become $ and $$, and a $ that does not enclose a formula
 // (amounts, "$5 and $10") is escaped. Code (blocks and `spans`) is never touched.
 const MATH_CHARS = /[\\^_={}]/;

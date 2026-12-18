@@ -54,6 +54,10 @@ export function ftsEntries(chunks, userText = (text) => text) {
   return entries;
 }
 
+/**
+ * @param {string} conversationId
+ * @param {{ root?: string, userText?: (text: string) => string }} [options]
+ */
 export async function readAntigravityFts(conversationId, { root = path.join(os.homedir(), ".gemini", "antigravity-cli"), userText } = {}) {
   if (!ID.test(String(conversationId || ""))) return null;
   const db = path.join(root, "conversation_summaries.db");

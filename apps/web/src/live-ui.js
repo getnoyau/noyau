@@ -56,9 +56,6 @@ export function createLiveUi({ plugin, webView, fs, directory, fetchImpl, localF
     return value && Number.isInteger(value.api) && !value.instance ? value : null;
   }
 
-  async function exists(path) {
-    try { await fs.stat({ path, directory }); return true; } catch { return false; }
-  }
   async function remove(path) {
     try { await fs.rmdir({ path, directory, recursive: true }); } catch { /* already gone */ }
   }

@@ -15,11 +15,7 @@ export function ModuleDeviceBuild({ module, onBuild, onRefreshBuilds }) {
   const [busy, setBusy] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const deviceBuild = module.deviceBuild;
-  if (!deviceBuild) return null;
-  const platforms = deviceBuild.platforms || (deviceBuild.platform ? [deviceBuild.platform] : ["android", "ios"]);
-  const hasAndroid = platforms.includes("android");
-  const hasIos = platforms.includes("ios");
-  const run = deviceBuild.run;
+  const run = deviceBuild?.run;
   const isRunning = run && ["queued", "building", "installing"].includes(run.state);
 
   useEffect(() => {
@@ -30,6 +26,12 @@ export function ModuleDeviceBuild({ module, onBuild, onRefreshBuilds }) {
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
   }, [isRunning, run?.startedAt, run?.requestedAt]);
+
+  // After the hooks: a module that gains or loses its device build must not change the hook order.
+  if (!deviceBuild) return null;
+  const platforms = deviceBuild.platforms || (deviceBuild.platform ? [deviceBuild.platform] : ["android", "ios"]);
+  const hasAndroid = platforms.includes("android");
+  const hasIos = platforms.includes("ios");
 
   const formatElapsed = (sec) => {
     const m = Math.floor(sec / 60);

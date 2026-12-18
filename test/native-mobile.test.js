@@ -57,7 +57,7 @@ test("native push moves a device between profiles, authenticates FCM and removes
 });
 test("native push explains each platform's source and logs registration, removal and failure without the token", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-push-log-")); t.after(() => fs.rm(dir, { recursive: true, force: true }));
-  const relay = { phase: "unpaired", push: { ios: false, android: false }, answer: { ok: true }, pushAvailable(platform) { return this.phase === "online" && this.push[platform]; }, status() { return { paired: this.phase !== "unpaired", phase: this.phase }; }, async push() { return [this.answer]; } };
+  const relay = { phase: "unpaired", available: { ios: false, android: false }, answer: { ok: true }, pushAvailable(platform) { return this.phase === "online" && this.available[platform]; }, status() { return { paired: this.phase !== "unpaired", phase: this.phase }; }, async push() { return [this.answer]; } };
   const lines = []; for (const level of ["info", "warn"]) t.mock.method(console, level, (...args) => lines.push(args.join(" ")));
   const push = new NativePushService({ file: path.join(dir, "devices.json"), fcmFile: "", apnsFile: "", relay }); await push.load();
   assert.deepEqual(new NativePushService({ file: path.join(dir, "other.json"), fcmFile: "", apnsFile: "" }).sources(), { android: "none", ios: "none" });
@@ -66,7 +66,7 @@ test("native push explains each platform's source and logs registration, removal
   await assert.rejects(push.subscribe("sam", device), /not configured/);
   relay.phase = "offline"; assert.equal(push.sources().ios, "offline");
   relay.phase = "online"; assert.equal(push.sources().ios, "offline", "relay online without APNs cannot send");
-  relay.push.ios = true; assert.deepEqual(push.sources(), { android: "offline", ios: "relay" });
+  relay.available.ios = true; assert.deepEqual(push.sources(), { android: "offline", ios: "relay" });
   await push.subscribe("sam", device); assert.equal(push.devices("sam").length, 1);
   relay.answer = { error: "relay busy" }; await assert.rejects(push.send({}, "sam"), /relay busy/); assert.equal(push.devices("sam").length, 1);
   relay.answer = { unregistered: true }; assert.equal(await push.send({}, "sam"), 0); assert.equal(push.devices("sam").length, 0);

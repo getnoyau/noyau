@@ -250,7 +250,6 @@ for (const theme of THEMES) for (const width of WIDTHS) {
       await check(ctx, { screen: "fil-terminal", ...meta });
       await toggle.click();
     } else log({ screen: "fil", ...meta, issue: "bascule Terminal/Conversation introuvable à cette largeur", file: "" });
-    const before = ctx.page.url();
     await ctx.page.goBack();
     await ctx.page.locator(".terminal-page").first().waitFor({ state: "hidden", timeout: BACK_BUDGET_MS }).catch(() => {});
     if (ctx.page.url().startsWith(server.url)) await check(ctx, { screen: "fil-retour", ...meta });

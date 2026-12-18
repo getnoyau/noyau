@@ -1,7 +1,7 @@
 {
   "name": "noyau",
   "private": true,
-  "version": "0.316.8",
+  "version": "0.316.9",
   "description": "Self-hosted control center for AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode, ACP): run agent CLIs in tmux on your machine with quota switching, cross-engine memory, Linux sandboxing and mobile steering.",
   "keywords": [
     "ai-agents",
@@ -49,7 +49,10 @@
     "check:colors": "node scripts/color-audit.mjs",
     "build:android": "node scripts/build-mobile.mjs android",
     "build:ios": "node scripts/build-mobile.mjs ios",
-    "app": "python3 scripts/noyau-app.py"
+    "app": "python3 scripts/noyau-app.py",
+    "typecheck": "node scripts/typecheck.mjs",
+    "lint": "node scripts/lint.mjs",
+    "check:architecture": "node scripts/check-architecture.mjs"
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",
@@ -110,10 +113,16 @@
     "@capacitor/android": "^7.6.11",
     "@capacitor/cli": "^7.6.11",
     "@capacitor/core": "^7.6.11",
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.65.1",
+    "@types/node": "^22.20.8",
     "@vitejs/plugin-react": "^5.0.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
     "marked": "^18.4.0",
     "three": "^0.187.0",
+    "typescript": "^5.9.3",
     "vite": "^7.1.3"
   },
   "overrides": {

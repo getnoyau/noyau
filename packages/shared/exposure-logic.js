@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Pure logic of outside access (modes, phone URL, commands, security summary),
 // shared by the server and the browser demo: no Node dependency.
 export const EXPOSURE_MODES = ["local", "vpn", "tunnel", "proxy", "direct"];
@@ -76,6 +77,7 @@ export function exposureCommands({ config, domain = "" }) {
   };
 }
 
+/** @param {{ mode: string, config: any, auth?: { signup?: string, picker?: boolean }, admins?: any[] }} input */
 export function securityAudit({ mode, config, auth = {}, admins = [] }) {
   const items = [];
   const add = (id, level, text, fix = null) => items.push({ id, level, text, fix });

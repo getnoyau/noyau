@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Team of an agent: set at creation, otherwise inferred from the name "Team·member" (Docs·writing, Docs·review).
 export function agentTeam(session) {
   if (session?.team?.id) return { key: session.team.id, name: session.team.name || session.team.id };

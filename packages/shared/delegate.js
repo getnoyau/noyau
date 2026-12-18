@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 const HEADER = "[Delegation]";
 const REQUEST_MARK = "Founder's request:\n";
 const LEGACY_HEADER = "[Délégation]";

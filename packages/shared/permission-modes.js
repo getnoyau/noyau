@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Four permission modes, from the most cautious to the freest. "full" is still carried by the legacy yolo flag.
 export const PERMISSION_MODES = ["supervised", "accept-edits", "auto", "full"];
 
@@ -40,6 +41,7 @@ export function permissionArgs(assistant, mode) {
 export const defaultsToAuto = (assistant) => assistant === "claude" || assistant === "claude-design";
 
 // Mode of a new session: explicit choice, otherwise legacy yolo boolean, otherwise project default, otherwise full access.
+/** @param {{ permissionMode?: string, yolo?: boolean, projectDefault?: string, assistant?: string, fallback?: string }} [input] */
 export function resolvePermissionMode({ permissionMode, yolo, projectDefault, assistant, fallback = "full" } = {}) {
   return validPermissionMode(permissionMode)
     || (typeof yolo === "boolean" ? (yolo ? "full" : "supervised") : null)

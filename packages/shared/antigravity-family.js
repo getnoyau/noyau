@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Unknown model ids use the default Claude Opus pool.
 export function usesGemini(model) {
   return /gemini/i.test(model || "");

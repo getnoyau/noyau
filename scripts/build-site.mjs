@@ -11,7 +11,7 @@ import hljs from "highlight.js";
 import { Marked } from "marked";
 import sharp from "sharp";
 import { CHANGELOG } from "../apps/site/changelog.mjs";
-import { CONTACT, DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, PLAY_STORE, REPO, SITE, desktopUrl, langTag, resolveDesktopReleases } from "../apps/site/constants.mjs";
+import { DEMO, DESKTOP, DOC_LANGS, INDEXNOW_KEY, INSTALL, LANGS, PLAY_STORE, REPO, SITE, desktopUrl, langTag, resolveDesktopReleases } from "../apps/site/constants.mjs";
 import { DOC_GROUPS, cleanDoc } from "../apps/site/docs/manifest.mjs";
 import { COMPARISONS, FEATURES, ROUTES, USECASES } from "../apps/site/routes.mjs";
 import { buildLlmsFullTxt, buildLlmsTxt, buildPageSchema, buildRobotsTxt, parseMarkdownFaq, safeJsonLd } from "../apps/site/seo.mjs";
@@ -131,7 +131,6 @@ const url = (key, lang) => ROUTES[key][lang] || ROUTES[key].en;
 // The demo app speaks EN, FR, ES and DE: the other site languages open it in English.
 const demoLang = (lang) => (["en", "fr", "es", "de"].includes(lang) ? lang : "en");
 const fallback = (key, lang) => !ROUTES[key][lang];
-const line = (d) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICON = {
   github: '<svg aria-hidden="true" viewBox="0 0 16 16" width="20" height="20"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.71 1.22 1.87.87 2.33.66.07-.52.28-.87.5-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>',
   theme: '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="moon" d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>',
@@ -260,11 +259,6 @@ const video = (c, h, label) => player(h, { src: media[`demo-${c.lang}.mp4`] || m
 const clipName = (key, lang) => (media[`clip-${key}-${lang}.mp4`] ? `clip-${key}-${lang}.mp4` : `clip-${key}-en.mp4`);
 const clipVideo = (c, key, label) => { const cover = shotName(key, c.lang); const [, width, height] = /width="(\d+)" height="(\d+)"/.exec(size[cover]); return player(c.home.hero, { src: media[clipName(key, c.lang)], cover: media[cover], width, height, label, clip: true }); };
 const preloadImage = (href) => `\n<link rel="preload" href="${href}" as="image" fetchpriority="high">`;
-const featureCards = (c) => Object.keys(FEATURES).map((key) => {
-  const f = c.features.pages[key];
-  return `<a class="card link-card" href="${url(`feature-${key}`, c.lang)}"><p class="tag">${esc(f.tag)}</p><h3>${esc(f.title)}</h3><p>${esc(f.summary)}</p><span class="go" aria-hidden="true">→</span></a>`;
-}).join("\n");
-
 // ---------- Documentation ----------
 const slugify = (text) => text.toLowerCase().replace(/<[^>]+>/g, "").replace(/&[a-z#0-9]+;/g, "").replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
 const DOC_SLUGS = new Set(DOC_GROUPS.flatMap((group) => group.pages.map((doc) => doc.slug)));

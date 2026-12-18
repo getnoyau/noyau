@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Commands Noyau runs inside project folders (git, project scripts, previews, worktree setup). By default they run as
 // Noyau, as before. With the isolated agent user they go through agent-runner.mjs and run as that user: a project folder
 // is writable by agents, so its git hooks, fsmonitor, filters or npm scripts must never run with Noyau's rights.
@@ -93,8 +94,9 @@ export function runnerCall(socket, request, { timeout = 15_000 } = {}) {
 }
 
 /** child_process.spawn look-alike over the runner: stdout/stderr streams, kill(), exit/close/error events. */
+/** @returns {any} */
 export function runnerSpawn(socket, file, args = [], options = {}) {
-  const child = new EventEmitter();
+  const child = /** @type {any} */ (new EventEmitter());
   child.stdout = new PassThrough();
   child.stderr = new PassThrough();
   child.stdin = null;
@@ -120,7 +122,7 @@ export function runnerSpawn(socket, file, args = [], options = {}) {
       finish(frame.code, frame.signal);
     }
   });
-  client.on("error", (error) => { if (!done) { done = true; child.stdout.end(); child.stderr.end(); child.emit("error", Object.assign(new Error(`Agent executor unreachable: ${error.code || error.message}`), { code: error.code })); } });
+  client.on("error", (/** @type {NodeJS.ErrnoException} */ error) => { if (!done) { done = true; child.stdout.end(); child.stderr.end(); child.emit("error", Object.assign(new Error(`Agent executor unreachable: ${error.code || error.message}`), { code: error.code })); } });
   client.on("close", () => { if (!done) finish(null, "SIGKILL"); });
   child.kill = (signal = "SIGTERM") => { if (done) return false; client.write(`${JSON.stringify({ t: "kill", signal })}\n`); return true; };
   // Drops the connection: the runner then stops the command, as when Noyau exits.

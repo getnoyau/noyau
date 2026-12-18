@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import { antigravityFamily } from "../../packages/shared/antigravity-family.js";
 import { parseAcpUsage } from "./acp-client.js";
 import fs from "node:fs/promises";

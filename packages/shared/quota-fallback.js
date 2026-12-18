@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Key of a subscription: an engine account, or the PC's usual account ("primary"). Antigravity only has one.
 export const subscriptionKey = (engine, accountId = null) => engine === "antigravity" && !accountId ? "antigravity" : `${engine}:${accountId || "primary"}`;
 

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 const moduleNeedsAttention = (module) => module.state === "failed" || module.setup?.status === "required";
 
 // One list, one order: what needs the founder first, then what runs in production, then the tools.

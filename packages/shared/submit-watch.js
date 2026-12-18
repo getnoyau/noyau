@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Sent message the thread does not see arrive. Before: banner after 8 s based only on the message age, hence false
 // positives (late transcript read, "working" state not yet reported) that appeared then disappeared,
 // and a wait of several minutes before a click on "Unblock".

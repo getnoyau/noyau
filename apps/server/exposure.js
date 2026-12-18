@@ -9,9 +9,9 @@ import os from "node:os";
 import path from "node:path";
 import tls from "node:tls";
 import WebSocket from "ws";
-import { EXPOSED_MODES, PROBE_PATH, PROBE_SOCKET_PATH, PROBE_COOKIE } from "./exposure-logic.js";
+import { EXPOSED_MODES, PROBE_PATH, PROBE_SOCKET_PATH, PROBE_COOKIE } from "../../packages/shared/exposure-logic.js";
 
-export * from "./exposure-logic.js";
+export * from "../../packages/shared/exposure-logic.js";
 
 /** Public instance id (not a secret): proves the tested URL leads to this Noyau. */
 export async function ensureInstanceId(dataDir) {

@@ -13,6 +13,7 @@ export const fold = (value) => String(value || "").toLocaleLowerCase("fr").norma
 export { agentKey as itemKey, dismissInboxItem };
 
 const RECENT_SEARCHES_KEY = "noyau:palette-recent-searches";
+export function clearRecentSearches() { try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch {} }
 export function readRecentSearches() { try { const v = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) || "[]"); return Array.isArray(v) ? v.filter((s) => typeof s === "string" && s.trim()).slice(0, 6) : []; } catch { return []; } }
 export function saveRecentSearch(q) {
   const clean = String(q || "").trim().slice(0, 80);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Long-lived Claude sign-in (`claude setup-token`, about a year) of a settings account, sealed beside its folder's other files.
 // Nothing here ever puts the token in a command line, a log or a clear-text file.
 import { existsSync } from "node:fs";

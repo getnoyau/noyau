@@ -17,8 +17,7 @@ export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritab
   const router = createRouter();
 
   async function switchFromTranscript({ session, metadata, target, claudeAccountId, model, effort }) {
-    const { prompt, history } = await sessionHandover.prompt({ session, metadata, target });
-    const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId, model, effort, carried: history ? "history" : "none" });
+    const { history, created } = await sessionHandover.switchFromTranscript({ session, metadata, target, claudeAccountId, model, effort });
     return { ok: true, state: "complete", mode: "transcript", history, target, session: { ...created, logoUrl: logoUrl(created) } };
   }
 

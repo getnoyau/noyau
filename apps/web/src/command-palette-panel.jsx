@@ -10,7 +10,7 @@ import { usePluginNav } from "./plugins/views.jsx";
 import { requestThreadFind } from "./thread-find.jsx";
 import { useSpeechDictation } from "./use-speech-dictation.js";
 import { AGENT_ASKS } from "./inbox-model.js";
-import { fold, itemKey, readRecentSearches, saveRecentSearch, dismissInboxItem, useInbox, isCopilotEnabled, setCopilotEnabled, isCopilotAutoDictate, setCopilotAutoDictate } from "./command-palette.jsx";
+import { fold, itemKey, clearRecentSearches, readRecentSearches, saveRecentSearch, dismissInboxItem, useInbox, isCopilotEnabled, setCopilotEnabled, isCopilotAutoDictate, setCopilotAutoDictate } from "./command-palette.jsx";
 
 export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, api, activeSessionId = null, sessions = [], projects = [], renderProjectIcon, onOpenAgent, onOpenProject, onView, onCreate, isAdmin = false }) {
   const [newMode, setNewMode] = useState(false);
@@ -177,7 +177,7 @@ export default function CommandPalettePanel({ open, setOpen, aiMode, setAiMode, 
             {recentSearches.map((item) => (
               <button key={item} type="button" className="palette-recent-chip" onClick={() => { setQuery(item); input.current?.focus(); }}>{item}</button>
             ))}
-            <button type="button" className="palette-recent-clear" onClick={() => { try { localStorage.removeItem(RECENT_SEARCHES_KEY); } catch {} setRecentSearches([]); }}>{tr("common.clear")}</button>
+            <button type="button" className="palette-recent-clear" onClick={() => { clearRecentSearches(); setRecentSearches([]); }}>{tr("common.clear")}</button>
           </div>
         )}
         {copilotPlan && (

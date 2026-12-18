@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Store apps bundle their interface, so an installed app and the user's server drift apart: each side states the oldest
 // version of the other it still works with. Raise MIN_NATIVE_APP only when a server change breaks older store apps
 // (removed or renamed API), and MIN_SERVER when the app needs an API that older servers lack.

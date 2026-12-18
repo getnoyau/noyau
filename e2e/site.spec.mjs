@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-import { DESKTOP, PLAY_STORE, desktopUrl } from "../apps/site/constants.mjs";
+import { PLAY_STORE } from "../apps/site/constants.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { HOME_COPY } from "../apps/site/home-copy.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";

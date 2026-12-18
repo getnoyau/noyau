@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 const key = (value) => String(value || "").trim();
 // The CLI sometimes reformats the text (spaces, folded paste, attachments): compare the substance, not the form.
 const loose = (value) => String(value || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");

@@ -198,7 +198,7 @@ export function localNotes(engine, ops = engine.pending("notes")) {
   for (const op of ops) {
     if (op.type === "create") {
       const data = noteChanges(op.data || {});
-      notes.set(op.target, { id: op.target, title: "", body: "", tags: [], folder: "", notebookId: null, pinned: false, access: "owner", createdAt: Date.parse(op.at), updatedAt: Date.parse(op.at), trashedAt: null, backlinks: [], links: {}, ...data, title: titleOf(data.title, data.body), localOnly: true, pendingSync: true, localEditedAt: Date.parse(op.at) });
+      notes.set(op.target, { id: op.target, body: "", tags: [], folder: "", notebookId: null, pinned: false, access: "owner", createdAt: Date.parse(op.at), updatedAt: Date.parse(op.at), trashedAt: null, backlinks: [], links: {}, ...data, title: titleOf(data.title, data.body), localOnly: true, pendingSync: true, localEditedAt: Date.parse(op.at) });
     }
     else if (op.type === "update" && notes.has(op.target)) { const note = notes.get(op.target); const next = { ...note, ...noteChanges(op.data || {}), pendingSync: true, localEditedAt: Date.parse(op.at) }; if (op.data?.title !== undefined || op.data?.body !== undefined) next.title = titleOf(op.data?.title ?? note.title, next.body); notes.set(op.target, next); }
     else if (op.type === "trash" && notes.has(op.target)) notes.set(op.target, { ...notes.get(op.target), trashedAt: Date.parse(op.at), pendingSync: true });

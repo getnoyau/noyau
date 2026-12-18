@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import { constants, existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -87,8 +88,10 @@ async function createInParent(file, realRoots, mode) {
 // Writes through a descriptor checked like openConfined; an existing file is truncated only once verified. false if refused.
 // A file created here and refused by a later check is removed, wherever its parent has moved.
 export async function writeConfined(file, roots, data, { mode = 0o644 } = {}) {
+  /** @type {any} */
   let handle = await fs.open(file, constants.O_WRONLY | NOFOLLOW).catch((error) => (error.code === "ENOENT" ? null : false));
   if (handle === false) return false;
+  /** @type {any} */
   let created = null;
   if (!handle) {
     // Checked before creating too, so a linked parent does not leave even an empty file outside.

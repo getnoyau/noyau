@@ -42,7 +42,7 @@ test("agents: installed and connected detected without running a real command", 
 });
 
 test("agents: CODEX_BIN designates the binary even outside the PATH", async () => {
-  const { home, env } = await fakeHome();
+  const { home } = await fakeHome();
   const forced = path.join(home, "outils", "mon-codex");
   await fs.mkdir(path.dirname(forced), { recursive: true });
   await fs.writeFile(forced, "#!/bin/sh\n", { mode: 0o755 });

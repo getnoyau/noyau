@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import { RESUME_MARKER } from "./resume-marker.js";
 import { readToolLog } from "./tool-activity.js";
 import { conversationEvents, parseTranscriptLine, mayHoldMessage } from "./transcript-events.js";

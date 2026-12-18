@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Thread organization (batch E): one thread = one agent. Pure functions shared by server and interface.
 // Fields stored on the agent: favorite (pinned), threadRank, settledAt, snoozedUntil, snoozedAt, autoSettle.
 

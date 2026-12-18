@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Subscription plan badge shared by every engine and account: { id, label } or null.
 //
 // Contract for an engine or connector that wants a badge:
@@ -37,6 +38,7 @@ function maxPlan(tier) {
 
 // Claude: the organization profile (~/.claude.json) wins, since auth status and the credentials file
 // can keep an older token's plan. credentials = claudeAiOauth of .credentials.json (token ignored).
+/** @param {{ status?: any, profile?: any, credentials?: any }} [input] */
 export function claudePlan({ status = {}, profile = null, credentials = null } = {}) {
   const type = String(profile?.organizationType || "").toLowerCase();
   if (type === "claude_pro") return planBadge("pro", "Pro");
@@ -77,6 +79,10 @@ export const readCodexHomePlan = async (home) => (home ? codexPlanFromAuth(await
 const field = (value, dotted) => String(dotted || "").split(".").filter(Boolean).reduce((node, key) => (node && typeof node === "object" ? node[key] : undefined), value);
 
 // Registry connector: `plan` declaration of engine-registry.js, applied to data already at hand.
+/**
+ * @param {any} engine
+ * @param {{ home?: string, statusText?: string }} [options]
+ */
 export async function registryPlan(engine, { home, statusText = "" } = {}) {
   const spec = engine?.plan;
   if (!spec) return null;

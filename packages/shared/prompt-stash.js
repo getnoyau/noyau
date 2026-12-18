@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Prompt stash: drafts set aside (text and attachments), 100 at most, never erased automatically.
 export const PROMPT_STASH_LIMIT = 100;
 export const PROMPT_STASH_KEY = "noyau:prompt-stash";

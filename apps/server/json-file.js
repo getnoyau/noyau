@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -18,6 +19,11 @@ export class CorruptJsonError extends Error {
 }
 
 // Text is written to a sibling temp file, flushed, then renamed: a power cut leaves either the old file or the new one, never half of it.
+/**
+ * @param {string} file
+ * @param {string | Uint8Array} text
+ * @param {{ mode?: number, dirMode?: number }} [options]
+ */
 export async function writeFileAtomic(file, text, { mode = 0o600, dirMode } = {}) {
   inFlight += 1;
   const temporary = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
@@ -40,6 +46,11 @@ export async function writeFileAtomic(file, text, { mode = 0o600, dirMode } = {}
   }
 }
 
+/**
+ * @param {string} file
+ * @param {unknown} value
+ * @param {{ space?: number, newline?: boolean, mode?: number, dirMode?: number }} [options]
+ */
 export function writeJsonAtomic(file, value, { space = 2, newline = true, ...options } = {}) {
   return writeFileAtomic(file, `${JSON.stringify(value, null, space)}${newline ? "\n" : ""}`, options);
 }

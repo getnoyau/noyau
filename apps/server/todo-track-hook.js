@@ -31,7 +31,6 @@ async function main() {
   const input = await readInput();
   if (!trackable(input.prompt)) return;
 
-  const cwd = path.resolve(input.cwd || process.cwd());
   // In the sandbox, .data is masked: the context comes from the API with the agent's own token.
   const { token, sessions, projects } = await agentContext({ dataDir, apiUrl: BASE, projects: true, masterToken: true });
   if (!token) return;

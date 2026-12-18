@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Noyau Connect end-to-end channel: crypto core shared by the instance (Node), the mobile app (WebView) and the desktop app (Electron main).
 // The relay only carries opaque records. Handshake (SIGMA-style, server-authenticated):
 //   C -> S  ClientHello  [1][ver][e_c:32][n_c:32]
@@ -50,13 +51,13 @@ export async function e2eSupported() {
   try {
     const pair = await subtle().generateKey({ name: "X25519" }, false, ["deriveBits"]);
     await subtle().importKey("raw", new Uint8Array(32).fill(1), { name: "Ed25519" }, false, ["verify"]);
-    return Boolean(pair.publicKey);
+    return Boolean(/** @type {CryptoKeyPair} */ (pair).publicKey);
   } catch { return false; }
 }
 
 async function ephemeral() {
   let pair;
-  try { pair = await subtle().generateKey({ name: "X25519" }, false, ["deriveBits"]); }
+  try { pair = /** @type {CryptoKeyPair} */ (await subtle().generateKey({ name: "X25519" }, false, ["deriveBits"])); }
   catch { throw new E2eError("unsupported", "X25519 unavailable in this WebCrypto."); }
   return { privateKey: pair.privateKey, publicKey: new Uint8Array(await subtle().exportKey("raw", pair.publicKey)) };
 }
@@ -88,7 +89,10 @@ class E2eSession {
   constructor(sendKey, receiveKey) {
     this.sendKey = sendKey; this.receiveKey = receiveKey;
     this.sendCounter = 0n; this.receiveCounter = 0n;
-    this.sendChain = Promise.resolve(); this.receiveChain = Promise.resolve();
+    /** @type {Promise<unknown>} */
+    this.sendChain = Promise.resolve();
+    /** @type {Promise<unknown>} */
+    this.receiveChain = Promise.resolve();
     this.broken = false;
   }
 

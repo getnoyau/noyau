@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Declarative registry of engines launched in tmux. Adding an engine = adding an entry.
 // Inspired by T3 Code's provider pages (MIT, T3 Tools Inc.); nothing is copied from them.
 // The three legacy engines (claude, codex, antigravity) keep their dedicated launch in tmux.js:

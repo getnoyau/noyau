@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Compact message timestamp: time only today, day + time this week, date only before.
 const cache = new Map();
 const format = (locale, options) => {

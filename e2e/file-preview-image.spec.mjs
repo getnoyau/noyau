@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
-import fs from "node:fs";
 import zlib from "node:zlib";
 
 // Phone portrait PNG (1206×2622): must fit whole in the preview, under the notch.

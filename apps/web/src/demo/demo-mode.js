@@ -53,7 +53,6 @@ const DEMO_MODELS = [
   { id: "haiku", label: "Haiku 5.5", efforts: ["low", "medium"], defaultEffort: "low" },
 ];
 const DEMO_CODEX_MODELS = [{ id: "gpt-5.5", label: "GPT-5.5", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" }];
-const REPO_URL = "https://github.com/getnoyau/noyau";
 
 
 const json = (body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

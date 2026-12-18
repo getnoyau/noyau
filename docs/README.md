@@ -22,6 +22,7 @@ Welcome to the Noyau documentation index.
 
 ## Contributing
 
+- [Architecture and import rules](./architecture.md) · [Decision records](./adr/README.md)
 - [Contributing guide](../CONTRIBUTING.md) · [UI guidelines](./ui-guidelines.md) · [Maintainer guide](./maintainers.md)
 
 ## Mobile & Store Releases

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Snooze presets: durations ("3 heures", "30 min", "2 jours") or times ("21:00", "demain 9:00", "lundi 9h").
 // French and English. Returns a timestamp in ms, or null if the text is not understood.
 
 // Stored presets are language-neutral keys ("3 h", "tonight 19:00", "monday 9:00"), labelled in the reader's language on display.
 export const DEFAULT_SNOOZE_PRESETS = ["1 h", "3 h", "tonight 19:00", "tomorrow 9:00", "monday 9:00"];
 
+/** @type {Array<[RegExp, number, string]>} */
 const UNITS = [
   [/^(m|min|mins|minute|minutes)$/, 60_000, "m"],
   [/^(h|heure|heures|hour|hours|hr|hrs)$/, 3_600_000, "h"],

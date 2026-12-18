@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Thread separators for context commands typed or launched from Noyau (/clear, /new, /compact).
 const CLEAR = { codex: ["/new", "/clear"], default: ["/clear"] };
 

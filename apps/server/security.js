@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import { swallow } from "./observability.js";

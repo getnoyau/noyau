@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Context references present in the draft (quote, agent, task, skill, file, model), shown as removable chips.
 const PATTERNS = [
   { kind: "agent", re: /@([^\s@*$()]{1,80}) \((?:Noyau agent:|agent Noyau :) [^)\s]{1,120}\)/gu, label: (m) => `@${m[1]}` },

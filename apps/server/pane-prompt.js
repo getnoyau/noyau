@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import crypto from "node:crypto";
 
 const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))/g;
@@ -113,6 +114,7 @@ export function answerKeys(prompt, index, text = "") {
   const target = prompt.options.find((option) => option.index === index);
   if (!target) return null;
   const from = prompt.options.find((option) => option.selected).index;
+  /** @type {Array<{ key?: string, literal?: string }>} */
   const keys = Array.from({ length: Math.abs(index - from) }, () => ({ key: index > from ? "Down" : "Up" }));
   const clean = String(text || "").replace(/[\x00-\x1f\x7f]+/g, " ").trim().slice(0, 4000);
   if (target.freeText) {

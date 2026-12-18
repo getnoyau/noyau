@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Plan first: the agent proposes a plan and stops; the founder approves or corrects it before any change.
 export const PLAN_MARKER = "PLAN FOR APPROVAL";
 const LEGACY_PLAN_MARKER = "PLAN À VALIDER";

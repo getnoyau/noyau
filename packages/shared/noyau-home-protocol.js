@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Noyau Connect protocol: outbound tunnel instance <-> relay. Shared by the Noyau server (Node) and the relay (Workers).
 // Binary frame: [type u8][stream u32 BE][payload]. Control messages: JSON text. No dependency, standard Web API.
 
@@ -27,6 +28,11 @@ export const CLOCK_SKEW_MS = 5 * 60 * 1000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+/**
+ * @param {number} type
+ * @param {number} stream
+ * @param {Uint8Array | string | object} [payload]
+ */
 export function encodeFrame(type, stream, payload = new Uint8Array(0)) {
   const body = payload instanceof Uint8Array ? payload : typeof payload === "string" ? encoder.encode(payload) : encoder.encode(JSON.stringify(payload));
   const frame = new Uint8Array(5 + body.byteLength);
@@ -40,7 +46,7 @@ export function decodeFrame(data) {
   const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
   if (bytes.byteLength < 5) throw new Error("Frame too short.");
   const type = bytes[0];
-  if (!Object.values(FRAME).includes(type)) throw new Error(`Unknown frame type: ${type}.`);
+  if (!(/** @type {number[]} */ (Object.values(FRAME))).includes(type)) throw new Error(`Unknown frame type: ${type}.`);
   return { type, stream: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(1), payload: bytes.subarray(5) };
 }
 

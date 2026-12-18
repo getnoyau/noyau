@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Brand account playbooks (Instagram, TikTok, YouTube, X): network rules, the prerequisite form, and the plan agents follow.
 // Pure and shared: the server validates with it, the browser renders the form from it, the CLI prints the plan.
 
@@ -100,11 +101,16 @@ export function presetFor(project) {
 }
 
 // Values the form opens with: the preset when the project is Noyau, else what the project already says about itself.
+/**
+ * @param {any} [project]
+ * @param {{ language?: string }} [options]
+ */
 export function prefillAccount(project = {}, { language } = {}) {
   const preset = presetFor(project);
   const defaults = Object.fromEntries(ACCOUNT_FORM.filter((field) => field.default !== undefined).map((field) => [field.id, field.default]));
   const own = { brand: text(project.name, 40), link: /^https?:\/\//.test(project.url || "") ? text(project.url, 300) : "", bio: text(project.description, 500) };
   const lang = LANGUAGES.includes(language) ? { language } : {};
+  /** @type {Record<string, any>} */
   const out = { ...defaults, ...Object.fromEntries(Object.entries(own).filter(([, value]) => value)), ...lang, ...(preset ? pickForm(preset) : {}) };
   if (project.logo && !preset) out.avatar = project.logo;
   out.email = "";

@@ -45,7 +45,7 @@ test("automatic switch: profile mode saved and read back", async ({ browser }) =
 });
 
 test("subscriptions: a disabled account leaves the suggestions and the automatic choice", async ({ browser }) => {
-  const { context, page, card } = await openSettings(browser);
+  const { context, card } = await openSettings(browser);
   const perso = card.getByRole("switch", { name: "Utiliser Claude · Pro perso" });
   const codexUsual = card.getByRole("switch", { name: "Utiliser Codex · Compte habituel de ce PC" });
   await expect(card.getByRole("switch", { name: "Utiliser Claude · Max équipe" })).toHaveAttribute("aria-checked", "true");

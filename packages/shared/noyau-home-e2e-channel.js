@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Client side of the Noyau Connect end-to-end channel: one encrypted WebSocket through the relay, carrying HTTP requests and
 // WebSockets multiplexed with the tunnel's own frame format. Used by the mobile app (WebView) and the desktop app (Electron main).
 import { CREDIT_STEP, FRAME, MAX_CHUNK, STREAM_WINDOW, creditPayload, creditValue, decodeFrame, encodeFrame, forwardableHeaders, frameJson } from "./noyau-home-protocol.js";
@@ -26,6 +27,7 @@ function makeEvent(type, fields = {}) {
 
 // Host-only cookie jar: the channel replaces the WebView or Chromium cookie store for the instance's address.
 export class CookieJar {
+  /** @param {{ load?: () => any, save?: (cookies: any[]) => void }} [storage] */
   constructor({ load = () => null, save = () => {} } = {}) {
     this.save = save; this.cookies = new Map();
     let stored = null;
@@ -67,7 +69,17 @@ export class CookieJar {
 class E2eSocket extends EventTarget {
   constructor(url, protocols) {
     super();
-    Object.assign(this, { url: String(url), readyState: STATES.CONNECTING, protocol: "", extensions: "", binaryType: "blob", bufferedAmount: 0, onopen: null, onmessage: null, onclose: null, onerror: null });
+    this.url = String(url);
+    /** @type {number} */
+    this.readyState = STATES.CONNECTING;
+    this.protocol = "";
+    this.extensions = "";
+    this.binaryType = "blob";
+    this.bufferedAmount = 0;
+    this.onopen = null;
+    this.onmessage = null;
+    this.onclose = null;
+    this.onerror = null;
     this.requested = [].concat(protocols || []).map(String);
     this.channel = null; this.stream = 0; this.chain = Promise.resolve();
   }
@@ -114,7 +126,13 @@ class E2eChannel {
   // origin: https://<instance>, the address the app talks to; the WebSocket goes to the same host through the relay.
   // appOrigin: the Origin the app's sockets present inside the channel (no ambient browser credentials ever reach it).
   constructor({ origin, WebSocketImpl = globalThis.WebSocket, pinnedKey = "", jar = null, decorate = (headers) => headers, timeoutMs = 15000, appOrigin = "" }) {
-    Object.assign(this, { origin: new URL(origin).origin, WebSocketImpl, pinnedKey, jar, decorate, timeoutMs, appOrigin });
+    this.origin = new URL(origin).origin;
+    this.WebSocketImpl = WebSocketImpl;
+    this.pinnedKey = pinnedKey;
+    this.jar = jar;
+    this.decorate = decorate;
+    this.timeoutMs = timeoutMs;
+    this.appOrigin = appOrigin;
     this.streams = new Map(); this.sockets = new Map(); this.next = 1;
     this.socket = null; this.session = null; this.closed = false; this.onclose = null;
   }
@@ -299,7 +317,14 @@ class E2eChannel {
 // unless one was pinned from the instance's QR code. onState receives { status: "e2e" | "connecting" | "error", code, fingerprint }.
 export class E2eClient {
   constructor({ origin, WebSocketImpl = globalThis.WebSocket, pins, jar = null, decorate, timeoutMs = 15000, appOrigin = "", onState = () => {} }) {
-    Object.assign(this, { origin: new URL(origin).origin, WebSocketImpl, pins, jar, decorate, timeoutMs, appOrigin, onState });
+    this.origin = new URL(origin).origin;
+    this.WebSocketImpl = WebSocketImpl;
+    this.pins = pins;
+    this.jar = jar;
+    this.decorate = decorate;
+    this.timeoutMs = timeoutMs;
+    this.appOrigin = appOrigin;
+    this.onState = /** @type {(state: any) => void} */ (onState);
     this.current = null; this.pending = null; this.state = { status: "idle", code: "", fingerprint: "" };
   }
   setState(state) { this.state = { ...this.state, ...state }; try { this.onState(this.state); } catch { /* listener errors stay local */ } }

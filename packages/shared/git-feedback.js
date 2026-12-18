@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Turns PR/MR feedback (failed checks with log tails, unresolved review threads, new comments) into one message for the agent.
 // Shared by the git panel ("Send to agent") and the server's PR watcher.
 const fill = (text, ...args) => String(text).replace(/\{(\d+)\}/g, (match, index) => (args[index] === undefined ? match : String(args[index])));

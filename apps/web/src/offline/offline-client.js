@@ -5,7 +5,7 @@ import { NetworkError, createSyncEngine, memoryStorage } from "./sync-engine.js"
 import { trEnglish } from "../i18n.js";
 import {
   applyPluginRecordOps, applyTodoOps, localNoteList, localNotes, noteOperation, notesAdapter, overlayNoteList,
-  pluginCollectionName, pluginsAdapter, rawAdapter, storeNote, storeNoteBundle, storeNoteList, todoOperation, todosAdapter,
+  pluginCollectionName, pluginsAdapter, storeNote, storeNoteBundle, storeNoteList, todoOperation, todosAdapter,
 } from "./adapters.js";
 
 // ---------- IndexedDB storage (in-memory fallback: private browsing, tests) ----------

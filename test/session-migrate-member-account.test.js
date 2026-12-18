@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import { sessionMigrateRoutes } from "../apps/server/routes/session-migrate.js";
+import { SessionHandover } from "../apps/server/sessions/session-handover.js";
 
 async function serve(t, profileId, sharing) {
   const spawned = [];
@@ -25,6 +26,7 @@ async function serve(t, profileId, sharing) {
     sessionHandover: {
       prompt: async () => ({ prompt: "p", history: [] }),
       spawn: async (input) => { spawned.push(input); return { id: "a1", assistant: "claude" }; },
+      switchFromTranscript(input) { return SessionHandover.prototype.switchFromTranscript.call(this, input); },
     },
     store: { get: (id) => meta.get(id), set: async (id, value) => meta.set(id, value) },
     subscriptions: { enabled: () => true },

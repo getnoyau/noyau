@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -27,6 +28,7 @@ const REVEAL_ACTIONS = new Set(["reveal", "copy", "bitwarden"]);
 const vaultError = (message, status = 400) => Object.assign(new Error(message), { statusCode: status });
 const locked = () => vaultError("Vault locked: the founder must unlock it in Noyau (project Vault tab).", 423);
 
+/** @param {{ N: number, r: number, p: number, keyLen?: number }} [params] */
 function deriveKey(password, salt, params = KDF) {
   return new Promise((resolve, reject) => crypto.scrypt(String(password).normalize("NFC"), Buffer.from(salt, "base64"), params.keyLen || 32, { N: params.N, r: params.r, p: params.p, maxmem: KDF.maxmem }, (error, key) => error ? reject(error) : resolve(key)));
 }

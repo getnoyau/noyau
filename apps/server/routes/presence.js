@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
+import { createRouter } from "./router.js";
+
+/**
+ * POST /api/presence: which device shows which session, and whether a remote screen keeps the machine awake.
+ * @param {{
+ *   presence: { update(profileId: string, deviceId: string, sessionId: string | null, visible: boolean, idleMs: number): void },
+ *   powerService: { touchClient(): void },
+ *   loopbackRequest: (request: import("express").Request) => boolean,
+ *   validSessionId: (id: string) => boolean,
+ * }} deps
+ */
+export function presenceRoutes({ presence, powerService, loopbackRequest, validSessionId }) {
+  const router = createRouter();
+  router.post("/api/presence", (request, response) => {
+    const deviceId = String(request.body?.deviceId || "").slice(0, 64);
+    const sessionId = validSessionId(String(request.body?.sessionId || "")) ? request.body.sessionId : null;
+    presence.update(/** @type {any} */ (request).profile.id, deviceId, sessionId, request.body?.visible !== false, Number(request.body?.idleMs));
+    // An open remote screen indicates a reader; an unattended local kiosk does not count.
+    if (request.body?.visible !== false && !loopbackRequest(request)) powerService.touchClient();
+    response.status(204).end();
+  });
+  return router;
+}

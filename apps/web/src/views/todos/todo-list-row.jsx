@@ -44,7 +44,6 @@ export function TodoListRow({
   const currentColumn = columns.find((item) => item.id === status);
   const isCustom = !isDone && !isReview && status !== "todo";
   const overdue = todo.dueDate && todo.dueDate < localIsoDate() && !isDone;
-  const commentsCount = todo.comments?.length || 0;
 
   function cycleStatus() {
     const activeColumns = columns.filter((item) => item.enabled !== false);

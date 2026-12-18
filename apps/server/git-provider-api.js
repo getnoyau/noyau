@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // GitHub and GitLab REST/GraphQL clients for connected accounts. The token only leaves this module in the Authorization header.
 import { mergeMessage, patchFiles, reviewPayload, shapePr, summarizeChecks } from "./git-hosting.js";
 import { guardedFetch } from "./git-url-guard.js";
@@ -78,7 +79,14 @@ export function retryAfterMs(headers, now = Date.now()) {
 class Http {
   // selfHosted: GitLab or GitHub Enterprise, whose address the user typed; every call re-checks it is not an internal host.
   constructor({ kind, label, apiBase, token, fetchFn, allowPrivate = false, lookup, selfHosted = kind === "gitlab" }) {
-    Object.assign(this, { kind, label, apiBase, token, fetchFn, allowPrivate, lookup, selfHosted });
+    this.kind = kind;
+    this.label = label;
+    this.apiBase = apiBase;
+    this.token = token;
+    this.fetchFn = fetchFn;
+    this.allowPrivate = allowPrivate;
+    this.lookup = lookup;
+    this.selfHosted = selfHosted;
   }
 
   headers(accept) {
@@ -87,10 +95,15 @@ class Http {
       : { "private-token": this.token, accept: accept || "application/json", "user-agent": "noyau" };
   }
 
+  /**
+   * @param {string} apiPath
+   * @param {{ method?: string, body?: any, accept?: string }} [options]
+   */
   async send(apiPath, { method = "GET", body, accept } = {}) {
     const url = new URL(`${this.apiBase}${apiPath}`);
     const headers = this.headers(accept);
     if (body !== undefined) headers["content-type"] = "application/json";
+    /** @type {RequestInit} */
     const init = { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) };
     try {
       return this.selfHosted ? await guardedFetch(url.href, init, { allowPrivate: this.allowPrivate, lookup: this.lookup, fetchFn: this.fetchFn }) : await (this.fetchFn || fetch)(url.href, init);
@@ -224,6 +237,7 @@ function githubRepoView(repo) {
 }
 
 // baseUrl: a GitHub Enterprise Server (REST at <host>/api/v3, GraphQL at <host>/api/graphql); omitted or github.com for github.com.
+/** @param {{ baseUrl?: string | null, token?: string, fetchFn?: typeof fetch | null, allowPrivate?: boolean, lookup?: Function }} [options] */
 export function githubClient({ baseUrl = null, token, fetchFn = null, allowPrivate = false, lookup } = {}) {
   const enterprise = !isGithubCom(baseUrl);
   const web = enterprise ? String(baseUrl).replace(/\/+$/, "") : GITHUB_WEB;
@@ -335,6 +349,10 @@ export function githubClient({ baseUrl = null, token, fetchFn = null, allowPriva
       };
     },
 
+    /** @param {string} repo
+     * @param {number} number
+     * @param {{ event?: string, body?: string, comments?: any[], commit?: string }} [review]
+     */
     async review(repo, number, { event, body, comments, commit } = {}) {
       const { rest } = parts(repo);
       const { kind, body: text, lines } = reviewPayload({ event, body, comments });
@@ -519,6 +537,7 @@ function gitlabRepoView(project) {
   return { path: project.path_with_namespace, name: project.name, description: project.description || "", private: project.visibility ? project.visibility !== "public" : null, defaultBranch: project.default_branch || null, webUrl: project.web_url, updatedAt: project.last_activity_at || null };
 }
 
+/** @param {{ baseUrl?: string | null, token?: string, fetchFn?: typeof fetch | null, allowPrivate?: boolean, lookup?: Function }} [options] */
 export function gitlabClient({ baseUrl, token, fetchFn = null, allowPrivate = false, lookup } = {}) {
   const http = new Http({ kind: "gitlab", label: "GitLab", apiBase: `${baseUrl}/api/v4`, token, fetchFn, allowPrivate, lookup });
   const project = (repo) => `/projects/${encodeURIComponent(validRepoPath("gitlab", repo))}`;
@@ -615,6 +634,10 @@ export function gitlabClient({ baseUrl, token, fetchFn = null, allowPrivate = fa
       return patchFiles(gitlabPatch(await diffsOf(repo, number)));
     },
 
+    /** @param {string} repo
+     * @param {number} number
+     * @param {{ event?: string, body?: string, comments?: any[], commit?: string }} [review]
+     */
     async review(repo, number, { event, body, comments, commit } = {}) {
       const { kind, body: text, lines } = reviewPayload({ event, body, comments });
       if (kind === "REQUEST_CHANGES") throw unsupportedAction("GitLab's API does not support requesting changes. Leave a comment or approve instead.");

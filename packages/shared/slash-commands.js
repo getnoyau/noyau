@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Native CLI commands, offered in the conversation-mode input (sent as is to the terminal).
 const CLAUDE = [
   ["/btw", "question", "Quick side question, without interrupting or cluttering the current work"],

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Server-side secrets at rest: AES-256-GCM with a local master key kept in its own 0600 file, apart from the sealed data.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";

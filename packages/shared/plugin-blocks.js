@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Declarative blocks of plugin views and widgets: the plugin returns JSON, Noyau cleans it then renders it (never HTML).
 const TONES = ["default", "muted", "success", "warning", "danger"];
 const FIELD_TYPES = ["text", "number", "textarea", "boolean"];

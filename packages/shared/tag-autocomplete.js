@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Only recognize a mention at a word boundary, immediately before the caret.
 export function tagAtCaret(text, caret) {
   const prefix = String(text).slice(0, caret);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import crypto from "node:crypto";
 import { SessionStore } from "./session-store.js";
 
@@ -26,7 +27,8 @@ const fail = (message, statusCode = 400) => Object.assign(new Error(message), { 
 export class ApiTokenService {
   constructor({ file, profiles, now = () => Date.now() }) {
     this.store = new SessionStore(file);
-    Object.assign(this, { profiles, now });
+    this.profiles = profiles;
+    this.now = now;
     this.queue = Promise.resolve();
   }
 
@@ -56,6 +58,10 @@ export class ApiTokenService {
     return write;
   }
 
+  /**
+   * @param {string} profileId
+   * @param {{ name?: string, scope?: string, days?: number }} [options]
+   */
   async create(profileId, { name, scope = "agents", days = DEFAULT_LIFETIME_DAYS } = {}) {
     if (!this.profiles.get(profileId)) throw fail("Unknown profile.", 404);
     const label = String(name || "").trim().replace(/\s+/g, " ").slice(0, 80);
@@ -135,6 +141,7 @@ export class ApiTokenService {
 // Each rule: [methods, pattern, minimum scope]. Paths are normalised before matching.
 const RANK = { read: 0, agents: 1, full: 2 };
 const READ = ["GET", "HEAD"];
+/** @type {Array<[string[], RegExp, string]>} */
 const RULES = [
   [["POST"], /^\/api\/mcp$/, "read"],
   [READ, /^\/api\/(?:projects|inbox|sessions|engines|quotas|quota-stats)$/, "read"],
@@ -165,6 +172,7 @@ const RULES = [
 ];
 
 // The side panel's needs only: agents, their conversations and questions, starting one, attaching a page. Never settings or tokens.
+/** @type {Array<[string[], RegExp]>} */
 const EXTENSION_RULES = [
   [READ, /^\/api\/(?:sessions|inbox|projects|engines)$/],
   [READ, /^\/api\/sessions\/[^/]+\/(?:conversation|prompt)$/],

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Compact elapsed duration: "12 s", "3 min 05", "1 h 02".
 export function formatElapsed(ms, lang = "fr") {
   const total = Math.max(0, Math.floor(Number(ms || 0) / 1000));

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Long paste: beyond the threshold, or if it no longer fits in the message, it becomes an attachment.
 export const COMPOSER_LIMIT = 16384;
 const PASTE_ATTACHMENT_THRESHOLD = 8000;

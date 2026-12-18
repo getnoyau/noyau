@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 const parse = (value) => { try { return new URL(String(value || "").trim()); } catch { return null; } };
 
 // A key saved for one server is not offered to another: changing the host, or dropping TLS, asks for the key again.

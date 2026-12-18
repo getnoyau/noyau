@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Finished turns: intermediate notes (pinned ones aside) and tool groups folded into one line before the final answer.
 const time = (value) => (typeof value === "number" ? value : Date.parse(value || "") || 0);
 const isUser = (item) => item.direction === "in" && !item.toolGroup && !item.queuedItem && !item.pending;

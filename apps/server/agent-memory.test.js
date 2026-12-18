@@ -445,7 +445,7 @@ test("full memory with no summary possible: the note goes through, the oldest ar
 });
 
 test("memory backups: manual deletion and automatic purge (30 max / 30 days)", async (t) => {
-  const { memory, communication } = await fixture(t);
+  const { communication } = await fixture(t);
   for (let i = 0; i < 34; i += 1) {
     await communication.writeMemory(alias, { text: `Version ${i}` }, { profileId: "owner" });
   }

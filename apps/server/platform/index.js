@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Platform layer: processes, memory, CPU, priorities, network, URL opening and service, per system.
 // On a system with no equivalent, the function returns a neutral value (empty list, null): the caller disables itself.
 import { spawn } from "node:child_process";

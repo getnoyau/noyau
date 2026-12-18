@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One mission's browser: an isolated Chromium context the agent drives and the user watches, takes over and annotates.
-import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { detectBotCheck } from "./bot-check.js";

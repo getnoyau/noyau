@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 import { effectivePermissionMode, permissionArgs, permissionModeOf } from "../../packages/shared/permission-modes.js";
 import { copyClaudeTranscript } from "./claude-transcript-move.js";
 import { canonicalPath } from "./real-path.js";
@@ -155,6 +156,33 @@ export class TmuxController {
     this.antigravityArgs = antigravityArgs;
     this.launchRoot = launchRoot || agentSettingsRoot || path.join(os.tmpdir(), "noyau");
     this.acpStateRoot = acpStateRoot || path.join(this.launchRoot, "acp");
+
+    // Hooks wired by index.js after construction, and lazy state created on first use: declared for the type checker only.
+    /** @type {((entry: any) => Promise<string | null>) | undefined} */ this.defaultClaudeAccount;
+    /** @type {((profileId: string, accountDir: string) => any) | undefined} */ this.memberAccountDir;
+    /** @type {((accountId: string) => any) | undefined} */ this.prepareClaudeAccount;
+    /** @type {(() => number | null) | undefined} */ this.autoCompactTokens;
+    /** @type {((accountId: string) => string) | undefined} */ this.codexHomeForAccount;
+    /** @type {((accountId: string) => any) | undefined} */ this.prepareCodexAccount;
+    /** @type {((accountId: string, assistant: string) => Promise<Record<string, string>>) | undefined} */ this.engineAccountEnvironment;
+    /** @type {((accountId: string) => any) | undefined} */ this.ensureChromeForAccount;
+    /** @type {((id: string) => string | null) | undefined} */ this.engineBinary;
+    /** @type {((id: string) => Record<string, string>) | undefined} */ this.engineEnvironment;
+    /** @type {any} */ this.engineHealth;
+    /** @type {any} */ this.inputGate;
+    /** @type {((target: string) => Promise<void>) | undefined} */ this.memoryGate;
+    /** @type {((id: string) => void) | undefined} */ this.onStopped;
+    /** @type {((id: string, entry: any) => boolean) | undefined} */ this.restoreAsleep;
+    /** @type {((id: string) => Promise<any>) | undefined} */ this.wake;
+    /** @type {number | undefined} */ this.launchWindowMs;
+    /** @type {number | undefined} */ this.launchPollMs;
+    /** @type {Promise<any> | undefined} */ this.socketDirReady;
+    /** @type {Map<string, any> | undefined} */ this.readCache;
+    /** @type {Map<string, number> | undefined} */ this.outputAt;
+    /** @type {Map<string, Promise<any>> | undefined} */ this.launches;
+    /** @type {Map<string, Promise<any>> | undefined} */ this.submitQueues;
+    /** @type {Map<string, Promise<any>> | undefined} */ this.waking;
+    /** @type {Array<{ target: string, resolve: Function, reject: Function }> | undefined} */ this.captureQueue;
   }
 
   // Only the accounts from the settings are used: the shared ~/.claude profile changes identity on any /login.
@@ -353,8 +381,9 @@ export class TmuxController {
   }
 
   // Environment of every tmux client Noyau runs: a server it starts copies it, so it is the allowlist, never Noyau's own.
+  /** @returns {NodeJS.ProcessEnv} */
   clientEnv() {
-    return tmuxClientEnv(process.env, { isolated: Boolean(this.isolation) });
+    return /** @type {NodeJS.ProcessEnv} */ (tmuxClientEnv(process.env, { isolated: Boolean(this.isolation) }));
   }
 
   // A server started by an older Noyau holds Noyau's whole environment and hands it to every new pane: drop what is not allowed.
@@ -466,6 +495,10 @@ export class TmuxController {
   }
 
   // Launches an agent; a command too long (memory, handover) goes through a one-shot script.
+  /**
+   * @param {string[]} args
+   * @param {{ profileId?: string | null, launch?: any }} [options]
+   */
   async spawn(args, { profileId, launch = null } = {}) {
     const target = args.find((value, position) => position > 0 && args[position - 1] === "-s") || String(args.find((value) => String(value).startsWith("=")) || "").replace(/^=|:.*$/g, "");
     if (this.memoryGate) await this.memoryGate(target || "agent");
@@ -662,6 +695,7 @@ export class TmuxController {
 
   // A failed boot restore (tmux or a mount not ready yet, a startup bug fixed by the next deploy) is retried:
   // after a crash, an agent must never stay missing just because its first relaunch failed.
+  /** @param {{ delays?: number[], onResult?: (result: any) => void }} [options] */
   retryFailedRestores({ delays = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000], onResult = () => {} } = {}) {
     const [delay, ...later] = delays;
     if (delay === undefined) return null;

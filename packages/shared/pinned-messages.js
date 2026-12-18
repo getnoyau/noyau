@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Pinned messages: a key that survives index shifts, and the way back from a saved pin to its message.
 const PREVIEW_MAX_CHARS = 220;
 

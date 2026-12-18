@@ -23,7 +23,9 @@ const PASTED = /\[Pasted (?:text|Content)\b|\[Pasted ~\d+ lines?\]|\[\+\d+ ligne
 // Invisible characters (Unicode tags, bidi marks, zero-width, variation selectors) that Claude Code strips from a paste:
 // it then holds the message ("Removed 1 invisible character · review and press Enter to send") and ignores our Enter.
 // Joiners and selectors right after an emoji, keycap base or another selector stay: they build composed emojis.
+// eslint-disable-next-line no-misleading-character-class -- lone joiners and selectors are what this strips
 const INVISIBLE = /[\u{E0000}-\u{E007F}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069\u200B\u200C\u2060\uFEFF\u180B-\u180D\u180F\u{E0100}-\u{E01EF}]/gu;
+// eslint-disable-next-line no-misleading-character-class -- lone joiners and selectors are what this strips
 const LOOSE_JOINER = /(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}0-9#*\uFE0F])[\u200D\uFE00-\uFE0F]/gu;
 export const stripInvisible = (value) => String(value ?? "").replace(INVISIBLE, "").replace(LOOSE_JOINER, "");
 // Claude Code's hold notice after it removed invisible characters: the message waits in the input for Enter.

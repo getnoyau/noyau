@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Project layout specific to each profile: tab order, including modules added as full tabs.
 export const PROJECT_TABS = ["overview", "agents", "modules", "planning", "budget", "files", "vault", "chat"];
 // Optional sections: visible if the project uses them, unless the profile chose explicitly (added or hidden).

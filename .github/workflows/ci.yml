@@ -44,6 +44,12 @@ jobs:
       # SEC-07: dependency install scripts off; only the native terminal and the bundler are rebuilt.
       - run: npm ci --include=dev --ignore-scripts
       - run: npm rebuild node-pty esbuild
+      - name: Type check (files with // @ts-check)
+        run: npm run typecheck
+      - name: Lint (real-error rules only)
+        run: npm run lint
+      - name: Dependency rules (docs/architecture.md)
+        run: npm run check:architecture
       - run: node scripts/i18n-check.mjs
       - run: npm run check:colors
       - run: npm audit --audit-level=high --omit=dev
@@ -56,6 +62,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y tmux iproute2
       - name: Isolated server stress smoke
         run: PERF_PORT=5310 node scripts/perf/server.mjs 2 10
+      - run: npx playwright install --with-deps chromium
+      - name: Performance budgets (lazy views, server start, demo heap)
+        run: node scripts/perf/budgets.mjs
 
   e2e-smoke:
     name: E2E smoke (Playwright)

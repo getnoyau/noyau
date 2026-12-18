@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // "Work on it": editor URIs, SSH, tmux attach and clone commands for a session or project folder.
 // Shared by the server route (credential stripping) and the client dialog (command building).
 

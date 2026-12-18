@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import qrcode from "qrcode-generator";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { setModules } from "./app-modules.js";
 import { applyAppearance, currentAppearance } from "./appearance.js";
 import { tr, trCount, trKey } from "./i18n.js";
 import { projectFolder } from "../../../packages/shared/project-folder.js";
 import { startTour } from "./guide/tour.jsx";
-import ExposurePanel from "./exposure-panel.jsx";
-import NoyauHomePanel from "./noyau-home-panel.jsx";
-import { isNativeBillingPlatform } from "./native-billing.js";
 import AccountsStep, { Chip, Code } from "./setup-accounts.jsx";
 import ToolImportPanel from "./tool-import-panel.jsx";
 import { AutoSwitchStep } from "./subscriptions-settings.jsx";
@@ -33,23 +29,6 @@ async function savePersona(api, persona) {
   applyAppearance(localStorage.getItem("noyau:theme") || "noyau", appearance);
   const profileId = localStorage.getItem("noyau:profile");
   if (profileId) await api(`/api/profiles/${encodeURIComponent(profileId)}`, { method: "PATCH", body: JSON.stringify({ appearance: { persona } }) }).catch(() => {});
-}
-
-const MODULES = [
-  ["projects", trKey("common.projects"), trKey("misc.groupAgentsFilesVaultTracking")],
-  ["todos", trKey("common.tasks"), trKey("misc.taskListSharedAgents")],
-  ["notes", trKey("common.notes"), trKey("setup.notesModuleHint")],
-  ["budget", trKey("common.budget"), trKey("misc.spendingSavingsBankConnections")],
-];
-
-function Qr({ value }) {
-  const svg = useMemo(() => {
-    const qr = qrcode(0, "M");
-    qr.addData(value);
-    qr.make();
-    return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-  }, [value]);
-  return <div className="setup-qr" role="img" aria-label={tr("common.qrCode", value)} dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
 // Large checkable choice: one card per option, recommended first.
@@ -91,36 +70,6 @@ function MachineCard({ system }) {
   </article>;
 }
 
-function PhoneCard({ status }) {
-  const url = status.phoneUrl || `https://${status.lan?.[0] || location.hostname}:${status.securePort || status.port}`;
-  return <div className="setup-phone">
-    <Qr value={url} />
-    <div>
-      <strong>{tr("setup.phone")}</strong>
-      <small className="muted">{tr("setup.sameWiFiScanCode")}</small>
-      <Code>{url}</Code>
-      <p className={`setup-live${status.phoneSeenAt ? " ok" : ""}`} role="status"><i aria-hidden="true" />{status.phoneSeenAt ? tr("setup.phoneHasAlreadyOpenedNoyau") : tr("common.waitingPhone")}</p>
-      <button type="button" className="ghost" onClick={() => window.dispatchEvent(new Event("noyau:open-install"))}>{tr("common.downloadAndroidIphoneApp")}</button>
-    </div>
-  </div>;
-}
-
-// Noyau Connect first: the paid relay is the easy path, the free ones stay one tap away. Store apps never show the card price (App Store 3.1.3).
-function AccessStep({ api, status, access, onAccess, onApplied, store = isNativeBillingPlatform() }) {
-  const configurable = api && !status.unchecked;
-  return <>
-    <Choice name={tr("setup.whereOpenNoyau")} value={access} onChange={onAccess} options={[
-      { id: "noyau-home", recommended: true, title: tr("setup.anywhereNoyauConnect2"), text: store ? tr("setup.phoneWhereverNoVpnOpen") : tr("setup.phoneWhereverNoVpnOpenPort") },
-      { id: "home", title: tr("setup.onlyHome"), text: tr("setup.freeComputerDevicesSameWi") },
-      { id: "away", title: tr("setup.myOwnVpnTunnel"), text: tr("setup.freeAdvancedUsersWireguardTailscale") },
-    ]} />
-    {access === "home" ? <PhoneCard status={status} />
-      : !configurable ? <p className="setup-note">{tr("setup.setAdministratorAccountAdministrationRemote")}</p>
-      : access === "noyau-home" ? <NoyauHomePanel api={api} />
-      : <ExposurePanel api={api} onApplied={(view) => onApplied(view.mode)} />}
-  </>;
-}
-
 function ProjectStep({ projects, createdProject, workspaceRoot, onNewProject }) {
   // The project just created goes to the top of the list.
   const shown = createdProject ? [createdProject, ...projects.filter((project) => project.id !== createdProject.id)] : projects;
@@ -144,17 +93,6 @@ function ImportStep({ api, onOpenView }) {
     <summary><strong>{tr("toolImport.title")}</strong><small>{tr("toolImport.description")}</small></summary>
     {open && <ToolImportPanel api={api} onOpenView={onOpenView} />}
   </details>;
-}
-
-function ModulesStep({ modules, onToggle }) {
-  return <div className="setup-modules">
-    {MODULES.map(([id, label, text]) => (
-      <label key={id} className={modules[id] ? "on" : ""}>
-        <input type="checkbox" checked={Boolean(modules[id])} onChange={() => onToggle(id)} />
-        <span><strong>{tr(label)}</strong><small>{tr(text)}</small></span>
-      </label>
-    ))}
-  </div>;
 }
 
 // Beyond that, the check is abandoned: an engine or network that does not answer no longer blocks the assistant.
@@ -182,7 +120,6 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
   const [status, setStatus] = useState(null);
   const [setup, setSetup] = useState({ completed: false, remote: null, audience: null, skipped: [] });
   const [error, setError] = useState("");
-  const [access, setAccess] = useState(null);
   const [workspaceRoot, setWorkspaceRoot] = useState(null);
   const [visited, setVisited] = useState(() => new Set());
   useEffect(() => { Promise.resolve().then(() => api("/api/config")).then((config) => setWorkspaceRoot(config?.workspaceRoot || null)).catch(() => {}); }, [api]);
@@ -201,7 +138,6 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
       setStatus({ ...next, agents: next.agents || [], lan: next.lan || [], remote: next.remote || {} }); setError(""); setCheckFailed("");
       if (!loaded.current) {
         setSetup((current) => ({ ...current, ...(next.setup || {}), skipped: next.setup?.skipped || [] }));
-        setAccess((current) => current || (next.setup?.remote === "noyau-home" || next.noyauHomeUrl ? "noyau-home" : next.exposure && next.exposure !== "local" ? "away" : "home"));
       }
       loaded.current = true;
     } catch (failure) {
@@ -227,11 +163,6 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
     return true;
   }, [api, setup]);
 
-  async function toggleModule(key) {
-    const modules = { ...status.modules, [key]: !status.modules[key] };
-    setStatus((current) => ({ ...current, modules }));
-    try { const result = await api("/api/config/modules", { method: "PUT", body: JSON.stringify({ modules }) }); setModules(result.modules); } catch (failure) { setError(failure.message); }
-  }
   const [preset, setPreset] = useState(() => currentAppearance().persona);
   async function applyPreset(nextPreset) {
     setPreset(nextPreset);
@@ -297,7 +228,7 @@ export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onO
               <p className="setup-check-hint">{tr("setup.noyauMayStillStartingUp")}</p>
               <div className="setup-check-actions">
                 <button type="button" className="primary" onClick={retry}>{tr("common.retry")}</button>
-                <button type="button" className="ghost" onClick={() => { setCheckFailed(""); setStatus(UNCHECKED_STATUS); setAccess((current) => current || "home"); }}>{tr("setup.continueWithoutChecking")}</button>
+                <button type="button" className="ghost" onClick={() => { setCheckFailed(""); setStatus(UNCHECKED_STATUS); }}>{tr("setup.continueWithoutChecking")}</button>
               </div>
             </div>
           : <p className="muted setup-checking" role="status"><span className="setup-spinner" aria-hidden="true" />{slow ? tr("setup.checkingMachineTakingLongerThan") : tr("setup.checkingMachine")}</p>) : <>

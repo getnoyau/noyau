@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Live interface of the native apps: the server publishes the files of its current web build (ui-manifest.json), the
 // app downloads them over its authenticated API channel, checks every sha256 and loads them instead of its bundled UI.
 // Only HTML/JS/CSS and static assets travel this way (App Store 2.5.2 / 3.3.1(B)): native code changes need a store update.
@@ -7,7 +8,7 @@
 // NATIVE_UI_API_REQUIRED when the UI starts calling a native method that older binaries lack, and raise NATIVE_UI_API
 // in NoyauLiveUiPlugin (iOS and Android) together with the new native code.
 // 2: NoyauLiveUi checks the server's signature before loading a downloaded UI (pin, reset).
-const NATIVE_UI_API = 2;
+export const NATIVE_UI_API = 2;
 export const NATIVE_UI_API_REQUIRED = 1;
 export const UI_MANIFEST_FILE = "ui-manifest.json";
 export const UI_SNAPSHOTS = "NoCloud/ionic_built_snapshots";

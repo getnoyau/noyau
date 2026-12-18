@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Single validator of the noyau-plugin.json manifest: server, SDK and registry CI (docs/plugins.md).
 export const MANIFEST_FILE = "noyau-plugin.json";
 export const MANIFEST_VERSION = 1;

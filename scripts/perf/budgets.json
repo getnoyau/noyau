@@ -1,0 +1,64 @@
+{
+  "lazyViews": {
+    "tolerance": 0.05,
+    "enforce": false,
+    "views": {
+      "chunk:admin-panel": 61365,
+      "chunk:demo-tour": 41317,
+      "chunk:flowDiagram-JAYNFW54": 191674,
+      "chunk:jsQR": 47190,
+      "chunk:mermaid.core": 167954,
+      "chunk:notes": 82640,
+      "chunk:todos-view": 55394,
+      "chunk:vault-view": 14053,
+      "src/admin-ollama.jsx": 65111,
+      "src/agent-map.jsx": 28904,
+      "src/ai-workers-settings.jsx": 16696,
+      "src/automations-settings.jsx": 10198,
+      "src/connect-phone.jsx": 10560,
+      "src/demo/demo-mode.js": 241890,
+      "src/gateway-settings.jsx": 22884,
+      "src/git-panel.jsx": 242214,
+      "src/locales/de.json": 197418,
+      "src/locales/en.json": 148160,
+      "src/locales/es.json": 194205,
+      "src/locales/fr.json": 194745,
+      "src/markdown-renderer.jsx": 50853,
+      "src/mermaid-sanitize.js": 12704,
+      "src/mission-browser/mission-browser-panel.jsx": 57764,
+      "src/missions/missions-view.jsx": 15261,
+      "src/note-rich-editor.jsx": 289969,
+      "src/noyau-home-panel.jsx": 65616,
+      "src/plans-view.jsx": 16985,
+      "src/playbooks-view.jsx": 89265,
+      "src/plugins/manager.jsx": 10553,
+      "src/project-files/project-files.jsx": 23633,
+      "src/screen-control/screen-panel.jsx": 38054,
+      "src/server-settings.jsx": 63780,
+      "src/setup-guide.jsx": 17546,
+      "src/skills-manager.jsx": 16041,
+      "src/unified-issues-panel.jsx": 58372,
+      "src/views/multichat-view.jsx": 235417,
+      "src/views/project-modal.jsx": 14206,
+      "src/views/projects-view.jsx": 61100,
+      "src/views/session-modals.jsx": 15019,
+      "src/views/settings-view.jsx": 54653,
+      "src/views/terminal-view.jsx": 380272
+    }
+  },
+  "serverStartMs": {
+    "budget": 4500,
+    "tolerance": 0.5,
+    "enforce": false
+  },
+  "demoHeapBytes": {
+    "budget": 9000000,
+    "tolerance": 0.15,
+    "enforce": false
+  },
+  "siteHeapBytes": {
+    "budget": 1500000,
+    "tolerance": 0.2,
+    "enforce": false
+  }
+}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // The instance's network settings (<data>/server.json): ports, listen address, reverse proxy mode.
 // Priority: environment variables > server.json > defaults.
 import fs from "node:fs/promises";
@@ -32,6 +33,10 @@ export const listensOnLan = (host) => !isLoopback(host);
  * Pins the former 0.0.0.0 default in server.json for an install that already ran, so the new loopback default
  * never cuts off paired phones, LAN or VPN access. Fresh installs, proxied setups and explicit hosts are left alone.
  * Returns true when it wrote server.json.
+ */
+/**
+ * @param {string} dataDir
+ * @param {{ env?: NodeJS.ProcessEnv, hostname?: string, log?: (message: string) => void }} [options]
  */
 export async function migrateListenHost(dataDir, { env = process.env, hostname = os.hostname(), log = () => {} } = {}) {
   const file = await readServerConfig(dataDir);

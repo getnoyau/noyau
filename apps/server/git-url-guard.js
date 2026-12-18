@@ -74,6 +74,11 @@ export async function assertPublicHost(hostname, { allowPrivate = false, lookup 
  * so a second DNS answer (rebinding) cannot send the request, and its token, into the local network.
  * An injected fetchFn (tests) or an admin-allowed private host keeps the plain fetch.
  */
+/**
+ * @param {string | URL} value
+ * @param {RequestInit} [init]
+ * @param {{ allowPrivate?: boolean, lookup?: Function, fetchFn?: typeof fetch | null, request?: Function, maxBytes?: number }} [options]
+ */
 export async function guardedFetch(value, init = {}, { allowPrivate = false, lookup, fetchFn = null, request = pinnedHttpsRequest, maxBytes = 32 * 1024 * 1024 } = {}) {
   const url = new URL(value);
   const target = await assertPublicHost(url.hostname, { allowPrivate, ...(lookup ? { lookup } : {}) });

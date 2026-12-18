@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Key of each plain English text of the catalog.
 // Same English under several keys: the shortest one is the plain sense, the others carry a context (activeFemininePlural).
 export function englishKeys(EN) {

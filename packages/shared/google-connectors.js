@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Gmail, Calendar and Drive for agents: scopes per connector and the tools they unlock.
 // Read scopes are asked by default; write scopes only once the member allows writes for that connector.
 const SCOPE = "https://www.googleapis.com/auth/";

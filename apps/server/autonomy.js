@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Pure settings of an autonomous agent, no dependencies: tmux.js reads them on every launch.
 export const AUTONOMY_LEVELS = ["eco", "normal", "max"];
 export const AUTONOMY_ASSISTANTS = ["claude", "codex"];
@@ -66,6 +67,7 @@ export const recordedLevel = (autonomy) => (missionKind(autonomy) === "review" ?
 export const cycleLevel = (autonomy) => validLevel(missionKind(autonomy) === "review" ? autonomy.mission.level : autonomy?.level);
 
 // firstCycleAt: a creation starts right away, an activation on an existing agent waits for the due time.
+/** @param {{ text?: string, cadenceHours?: number, budget?: any, watchIncidents?: boolean }} [input] */
 export function newMission({ text = "", cadenceHours, budget, watchIncidents } = {}, previous = null, { now = Date.now(), firstCycleAt = null } = {}) {
   const cadence = validCadence(cadenceHours ?? previous?.cadenceHours);
   return {
@@ -92,6 +94,7 @@ export function nextCycleAfter(mission, cadenceHours, now = Date.now()) {
   return new Date(Number.isFinite(last) ? Math.max(now, last + cadenceHours * HOUR_MS) : now + cadenceHours * HOUR_MS).toISOString();
 }
 
+/** @param {{ level?: string, checkMinutes?: number, watch?: any, mission?: any }} [input] */
 export function newAutonomy({ level, checkMinutes, watch, mission } = {}, now = Date.now(), { firstCycleAt = null } = {}) {
   const chosen = validLevel(level);
   return {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Shared access model for every resource that can be shared (projects, todo folders, notes...).
 // A resource carries { ownerId, sharing }; sharing = { mode: "private"|"everyone"|"users", users: [{ id, access: "read"|"write" }] }.
 // Admins get no implicit access to other people's content: the admin centre sees counts, not data.

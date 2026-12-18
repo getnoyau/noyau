@@ -97,7 +97,7 @@ function match(todos, needle) {
 }
 
 try {
-  const { api, projectId, agentName } = await getClient();
+  const { api, projectId, agentName, userName } = await getClient();
   const view = await api("/api/todos");
   const folder = projectId ? (view.folders || []).find((item) => item.projectId === projectId) : null;
   const scoped = folder ? (view.todos || []).filter((todo) => todo.folderId === folder.id) : (view.todos || []);

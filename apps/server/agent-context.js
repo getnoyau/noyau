@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Context of the agent running a Noyau script or hook (sessions, projects, profiles, token).
 // Outside the sandbox it reads .data as before; inside it (.data is an empty tmpfs) it asks the API with the agent's own token.
 import { accessSync, constants } from "node:fs";
@@ -13,8 +14,13 @@ export function inSandbox(dataDir, env = process.env) {
   return env.NOYAU_SANDBOX === "1" || env.NOYAU_AGENT_ISOLATED === "1" || Boolean(env.NOYAU_AGENT_TOKEN && !readable());
 }
 
+/**
+ * @param {{ dataDir?: string, apiUrl?: string, projects?: boolean, profiles?: boolean, masterToken?: boolean, env?: NodeJS.ProcessEnv, fetchImpl?: typeof fetch }} [options]
+ * @returns {Promise<any>}
+ */
 export async function agentContext({ dataDir, apiUrl = process.env.NOYAU_API_URL || "https://127.0.0.1:4242", projects: wantProjects = false, profiles: wantProfiles = false, masterToken = false, env = process.env, fetchImpl = fetch } = {}) {
   if (!inSandbox(dataDir, env)) {
+    /** @type {[string, any, any, any]} */
     const [master, sessions, projects, profiles] = await Promise.all([
       fs.readFile(path.join(dataDir, "access-token"), "utf8").then((value) => value.trim()).catch(() => ""),
       readJson(path.join(dataDir, "sessions.json")),

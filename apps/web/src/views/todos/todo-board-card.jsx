@@ -63,7 +63,6 @@ export function TodoBoardCard({
   const isDone = column?.kind === "done";
   const isReview = column?.kind === "review";
   const overdue = todo.dueDate && todo.dueDate < localIsoDate() && !isDone;
-  const commentsCount = todo.comments?.length || 0;
   const folderObj = folders.find((item) => item.id === (todo.folderId || ROOT_FOLDER));
   const reference = todoRef(todo.id);
   const git = useTaskGit(todo);

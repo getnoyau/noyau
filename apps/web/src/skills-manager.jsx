@@ -23,6 +23,8 @@ const skillPath = (ref) => `/api/skills/${enc(ref.scope)}/${ref.root}/${enc(ref.
 const sameRef = (a, b) => Boolean(a && b && a.scope === b.scope && Number(a.root) === Number(b.root) && a.name === b.name);
 const shortRoot = (root) => String(root || "").split("/").slice(-2).join("/");
 const validName = (name) => NAME.test(name) && !name.includes("..");
+// Destination scopes of a move or duplicate, grouped by kind.
+const GROUPS = [["global", "skills.global"], ["project", "common.projects"], ["agent", "common.agents"], ["engine", "admin.engines"], ["account", "Claude accounts"]];
 const TARGET_STATE = { installed: trKey("common.installed"), absent: trKey("misc.notInstalledAbsent"), conflict: trKey("common.conflict"), unavailable: trKey("misc.engineNotInstalled") };
 // Most useful first: shared skills, then the agents you work with, then projects; engine plumbing stays folded.
 const GROUP_LABELS = { agent: trKey("common.agents"), project: trKey("common.projects"), advanced: trKey("misc.enginesAccounts") };

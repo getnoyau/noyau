@@ -249,8 +249,8 @@ export function PrDetail({ api, base, number, linked, onBack, onSend, onInsert, 
           setTab(value);
           if (value === "guide" && !guide && !guideBusy) {
             setGuideBusy(true);
-            api(`/api/sessions/${encodeURIComponent(sessionId)}/git/prs/${pr.number}/guide`).then((res) => setGuide(res?.guide || null)).catch(() => {}).finally(() => setGuideBusy(false));
-            api(`/api/sessions/${encodeURIComponent(sessionId)}/git/prs/${pr.number}/stack`).then((res) => setStack(res?.stack || [])).catch(() => {});
+            api(`${url}/guide`).then((res) => setGuide(res?.guide || null)).catch(() => {}).finally(() => setGuideBusy(false));
+            api(`${url}/stack`).then((res) => setStack(res?.stack || [])).catch(() => {});
           }
         }}>{value === "checks" && <ChecksDot checks={pr.checks}/>}{label}</button>)}
       </div>
