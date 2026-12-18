@@ -8,6 +8,8 @@ import { isApproved } from "./project-config.js";
 
 const LOG_MAX = 12_000;
 const SYNC_TIMEOUT_MS = 10 * 60_000;
+// After exit, output still in the pipes is read before runToEnd returns; a daemon that keeps them open is not waited for.
+const DRAIN_MS = 1000;
 
 const scriptKey = (scope, id) => `${scope}::${id}`;
 const needsPort = (script) => /\{port\}/.test(script.command) || /\{port\}/.test(script.previewUrl || "");
@@ -92,7 +94,12 @@ export class ProjectScriptsService {
         run.endedAt = new Date(this.now()).toISOString();
         if (run.state !== "stopped") run.state = run.exitCode === 0 ? "succeeded" : "failed";
         this.onEvent({ type: "script.exit", run: this.view(run) });
-        resolve(run);
+        // "exit" can come before the last stdout chunk is read (seen on macOS): resolve once the streams end, briefly.
+        const open = [child.stdout, child.stderr].filter((stream) => stream && stream.readableEnded === false && !stream.destroyed);
+        if (!open.length) return resolve(run);
+        let timer;
+        const drained = Promise.all(open.map((stream) => new Promise((done) => { stream.once("end", done); stream.once("close", done); })));
+        Promise.race([drained, new Promise((done) => { timer = setTimeout(done, DRAIN_MS); timer.unref?.(); })]).then(() => { clearTimeout(timer); resolve(run); });
       };
       child.on("exit", finish);
       child.on("error", (error) => { append(`${error.message}\n`); finish(-1); });

@@ -29,6 +29,25 @@ test("script: variables, port, logs and exit code", async () => {
   await fs.rm(dir, { recursive: true, force: true });
 });
 
+test("script: output read after the exit event still reaches the log", async () => {
+  const { EventEmitter } = await import("node:events");
+  const { PassThrough } = await import("node:stream");
+  // A child whose exit event comes before its last stdout chunk, as on macOS.
+  const spawnProcess = () => {
+    const child = new EventEmitter();
+    child.stdout = new PassThrough(); child.stderr = new PassThrough();
+    setTimeout(() => {
+      child.emit("exit", 0);
+      setTimeout(() => { child.stdout.end("late line\n"); child.stderr.end(); }, 20);
+    }, 5);
+    return child;
+  };
+  const service = new ProjectScriptsService({ spawnProcess, isOpen: async () => false });
+  const done = await service.runToEnd({ scope: "a", script: script({ name: "Late", command: "echo late" }), cwd: os.tmpdir() });
+  assert.equal(done.state, "succeeded");
+  assert.match(done.log, /late line/);
+});
+
 test("approval: file script refused without fingerprint, local one accepted", () => {
   const fromFile = script({ name: "Setup", command: "npm ci" }, "file");
   assert.equal(canAutoRun(fromFile, {}), false);
