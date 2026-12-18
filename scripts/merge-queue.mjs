@@ -202,7 +202,7 @@ async function gateOn(sha, request) {
   let verdict;
   try {
     ssh(`mkdir -p ${REMOTE_ROOT}/bin ${REMOTE_ROOT}/export && (test -d ${REMOTE_ROOT}/repo.git || git init -q --bare ${REMOTE_ROOT}/repo.git)`);
-    git(CLONE, ["push", "--quiet", "--force", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate`, `${request.base}:refs/heads/main`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
+    git(CLONE, ["push", "--quiet", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate-${sha}`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
     verdict = await remoteGate(sha, request);
   } catch (error) {
     throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);

@@ -202,6 +202,8 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   const command = (argv) => (log) => run(argv, { cwd: WORK, log });
 
   checkout(sha);
+  // Each commit comes on its own ref: drop the earlier ones.
+  for (const ref of git(["for-each-ref", "--format=%(refname)", "refs/heads/gate-*"], REPO).split("\n").filter((name) => name && !name.endsWith(sha))) git(["update-ref", "-d", ref], REPO);
   const changed = git(["diff", "--name-only", base, sha]).split("\n").filter(Boolean);
   const exists = (file) => fs.existsSync(path.join(WORK, file));
   const quarantine = exists("e2e/quarantine.json") ? loadQuarantine(JSON.parse(fs.readFileSync(path.join(WORK, "e2e/quarantine.json"), "utf8"))) : [];
