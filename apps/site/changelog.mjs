@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.328.14", start: "2026-12-18", end: "2026-12-18",
+    from: "0.328.14", to: "0.328.15", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Latest improvements", items: [
       "The download page links to the newest desktop installers again after a deploy.",
     ] },
