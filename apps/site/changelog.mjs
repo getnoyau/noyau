@@ -5,22 +5,26 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.314.1", to: "0.314.1", start: "2026-12-18", end: "2026-12-18",
+    from: "0.314.1", to: "0.314.2", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Sleep mode resumes every container", items: [
       "When sleep mode starts a second time during the night, waking up now resumes every Docker container it paused, including those paused the first time.",
       "Containers labelled noyau.keep-awake=true, or named in NOYAU_POWER_KEEP_AWAKE, are never paused by sleep mode.",
+      "A Noyau started by a test no longer pauses your Docker containers or turns your screen off at night, and it stops as soon as the test that started it ends.",
     ] },
     fr: { title: "La veille relance tous les conteneurs", items: [
       "Quand la veille se déclenche une deuxième fois dans la nuit, le réveil relance désormais tous les conteneurs Docker qu’elle a mis en pause, y compris ceux de la première fois.",
       "Les conteneurs portant le label noyau.keep-awake=true, ou nommés dans NOYAU_POWER_KEEP_AWAKE, ne sont jamais mis en pause par la veille.",
+      "Un Noyau lancé par un test ne met plus vos conteneurs Docker en pause et n’éteint plus votre écran la nuit, et il s’arrête dès que le test qui l’a lancé se termine.",
     ] },
     es: { title: "El modo reposo reanuda todos los contenedores", items: [
       "Cuando el modo reposo se activa una segunda vez durante la noche, al despertar ahora se reanudan todos los contenedores Docker que pausó, incluidos los de la primera vez.",
       "Los contenedores con la etiqueta noyau.keep-awake=true, o nombrados en NOYAU_POWER_KEEP_AWAKE, nunca se pausan en modo reposo.",
+      "Un Noyau iniciado por una prueba ya no pausa tus contenedores Docker ni apaga tu pantalla por la noche, y se detiene en cuanto termina la prueba que lo inició.",
     ] },
     de: { title: "Der Ruhemodus setzt alle Container fort", items: [
       "Wenn der Ruhemodus nachts ein zweites Mal startet, setzt das Aufwachen jetzt alle Docker-Container fort, die er pausiert hat, auch die vom ersten Mal.",
       "Container mit dem Label noyau.keep-awake=true oder in NOYAU_POWER_KEEP_AWAKE genannt werden vom Ruhemodus nie pausiert.",
+      "Ein von einem Test gestartetes Noyau pausiert nachts keine Docker-Container mehr und schaltet den Bildschirm nicht mehr aus, und es beendet sich, sobald der Test endet, der es gestartet hat.",
     ] },
   },
   {

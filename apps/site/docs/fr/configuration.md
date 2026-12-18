@@ -58,6 +58,7 @@ Une variable d'environnement l'emporte toujours sur `server.json`. Définissez-l
 |---|---|
 | `NOYAU_DATA_DIR` | Dossier de données. L'installeur utilise `~/.noyau/data` ; un serveur lancé depuis un clone utilise `.data/` |
 | `NOYAU_WORKSPACE_ROOT` | Dossier qui contient vos projets (`~/projects` par défaut) |
+| `NOYAU_POWER` | `off` désactive la veille, `on` la garde sur une instance de test. Un Noyau avec `NODE_ENV=test` ou un dossier de données dans le dossier temporaire est une instance de test : pas de veille, et il s'arrête quand le processus qui l'a lancé se termine |
 | `NOYAU_POWER_KEEP_AWAKE` | Conteneurs Docker que la veille ne met jamais en pause, par nom, séparés par des virgules. Un conteneur portant le label `noyau.keep-awake=true` n'est jamais mis en pause non plus |
 | `NOYAU_TOKEN` | Jeton d'accès exigé par l'API et l'application web |
 | `NOYAU_ENABLED_MODULES`, `NOYAU_DISABLED_MODULES` | Plugins facultatifs à activer ou désactiver, séparés par des virgules |

@@ -39,9 +39,12 @@ export class PowerService {
     loadRatio = defaultLoadRatio,
     now = () => Date.now(),
     keepAwake = [],
+    enabled = true,
   } = {}) {
     this.file = file ? path.resolve(file) : null;
-    this.exec = exec;
+    this.enabled = enabled;
+    // Disabled (test servers): no docker, no xset, no gdbus can run, whatever path asks for it.
+    this.exec = enabled ? exec : async (command) => { throw new Error(`Power actions are off on this instance (${command})`); };
     this.agentWorkingChecker = agentWorkingChecker;
     this.loadRatio = loadRatio;
     this.now = now;
@@ -208,20 +211,21 @@ export class PowerService {
       const working = this.agentWorkingChecker ? await this.agentWorkingChecker() : [];
       const containers = await this.getRunningContainers();
       return {
-        featureEnabled: state.featureEnabled !== false,
+        featureEnabled: this.enabled && state.featureEnabled !== false,
         sleeping: Boolean(state.sleeping),
         sleepingSince: state.sleepingSince,
         autoTriggered: Boolean(state.autoTriggered),
         pausedContainers: state.pausedContainers || [],
         schedule: state.schedule,
         workingAgents: working,
-        canSleep: state.featureEnabled !== false && working.length === 0,
+        canSleep: this.enabled && state.featureEnabled !== false && working.length === 0,
         runningContainersCount: containers.filter((c) => !c.isPaused).length,
       };
     });
   }
 
   async enterSleep({ auto = false, reason = null } = {}) {
+    if (!this.enabled) return { ok: false, sleeping: false, disabled: true, pausedContainers: [] };
     return this.enqueue(async () => {
       const state = await this.read();
       // Automatic sleep must fail closed when an agent is busy or status cannot be checked.
@@ -316,6 +320,7 @@ export class PowerService {
   }
 
   async tick(now = new Date(this.now())) {
+    if (!this.enabled) return;
     const state = await this.read();
     if (state.featureEnabled === false || !state.schedule?.enabled) return;
 

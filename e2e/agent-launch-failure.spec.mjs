@@ -45,7 +45,7 @@ test("a CLI that dies at launch: fallback reported, strict agent kept with its e
   const mainPort = await port();
   let securePort = await port();
   while (securePort === mainPort) securePort = await port();
-  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: directory, TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_DATA_DIR: directory, NOYAU_TOKEN: "isolated-test-only", NOYAU_URL: `https://127.0.0.1:${mainPort}`, PORT: String(mainPort), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(securePort), CLAUDE_BIN: claude, CODEX_BIN: codex, NODE_ENV: "production" };
+  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: directory, TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_POWER: "off", NOYAU_DATA_DIR: directory, NOYAU_TOKEN: "isolated-test-only", NOYAU_URL: `https://127.0.0.1:${mainPort}`, PORT: String(mainPort), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(securePort), CLAUDE_BIN: claude, CODEX_BIN: codex, NODE_ENV: "production" };
   for (const key of ["TMUX", "TMUX_PANE", "NOYAU_TLS_CERT", "NOYAU_TLS_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "NOYAU_AGENT_TOKEN", "NOYAU_SESSION_ID"]) delete env[key];
   const server = spawn(process.execPath, ["apps/server/index.js"], { cwd: process.cwd(), env, stdio: "ignore" });
   const cli = async (...args) => {

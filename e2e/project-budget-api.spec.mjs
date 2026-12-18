@@ -30,7 +30,7 @@ test("budget API preserves unrelated fields and rejects an invalid edit", async 
   await fs.mkdir(bin);
   await fs.symlink(process.execPath, path.join(bin, "node"));
   const port = await freePort(); let secure = await freePort(); while (secure === port) secure = await freePort();
-  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: directory, LANG: "C.UTF-8", TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_DATA_DIR: directory, NOYAU_TOKEN: "isolated-budget-test", NOYAU_URL: `https://127.0.0.1:${port}`, PORT: String(port), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(secure), NODE_ENV: "production" };
+  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: directory, LANG: "C.UTF-8", TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_POWER: "off", NOYAU_DATA_DIR: directory, NOYAU_TOKEN: "isolated-budget-test", NOYAU_URL: `https://127.0.0.1:${port}`, PORT: String(port), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(secure), NODE_ENV: "production" };
   const server = spawn(process.execPath, ["apps/server/index.js"], { cwd: process.cwd(), env, stdio: "ignore" });
   const http = await playwrightRequest.newContext({ ignoreHTTPSErrors: true });
   try {

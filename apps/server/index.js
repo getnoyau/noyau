@@ -338,6 +338,7 @@ import { engineEntry, GENERIC_ENGINES } from "./engine-registry.js";
 import { StorageUsage } from "./storage-usage.js";
 import { StorageMaintenance, CATEGORIES as STORAGE_CATEGORIES } from "./storage-maintenance.js";
 import { PowerService } from "./power-service.js";
+import { exitWithParent, isTestInstance, powerAllowed } from "./host-effects.js";
 import { HardwareService } from "./hardware-service.js";
 import { SystemResourcesService, processTable, sessionProcesses } from "./system-resources.js";
 import { LoginSessions } from "./login-sessions.js";
@@ -351,6 +352,12 @@ const root = path.resolve(here, "..", "..");
 const packageMetadata = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"));
 const appVersion = String(packageMetadata.version || "0.0.0");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
+const testInstance = isTestInstance({ dataDir });
+const powerEnabled = powerAllowed({ testInstance });
+if (testInstance) {
+  console.log(`Test instance (${dataDir}): no sleep mode, no systemd scope; exits with its parent process.`);
+  exitWithParent();
+}
 const crashFile = path.join(dataDir, "last-crash.json");
 // Monitor only: Node's default handler still prints the stack and exits, systemd restarts the service.
 process.on("uncaughtExceptionMonitor", (error, origin) => {
@@ -960,7 +967,7 @@ const tmux = new TmuxController({
   terminalAllowed: (profileId) => profileService.can(profileId, "terminal"),
   launchAllowed: (profileId, target) => launchAllowed(profileId, target),
   // Keep the tmux server outside noyau.service so a crash or OOM kill does not terminate the agents.
-  serverScope: process.platform === "linux" && process.env.NOYAU_AGENTS_SCOPE !== "0" ? { unit: "noyau-agents" } : null,
+  serverScope: process.platform === "linux" && process.env.NOYAU_AGENTS_SCOPE !== "0" && !testInstance ? { unit: "noyau-agents" } : null,
   sandbox: agentSandbox(),
 });
 const sandboxHome = (profileId) => path.join(dataDir, "sandbox-homes", String(profileId).replace(/[^\w-]/g, "_"));
@@ -1758,6 +1765,7 @@ let powerAgentSnapshot = null; let powerAgentSnapshotAt = 0;
 const powerService = new PowerService({
   file: path.join(dataDir, "power-state.json"),
   keepAwake: process.env.NOYAU_POWER_KEEP_AWAKE || "",
+  enabled: powerEnabled,
   agentWorkingChecker: async ({ fresh = false } = {}) => {
     if (!fresh && powerAgentSnapshot && Date.now() - powerAgentSnapshotAt < 20000) return powerAgentSnapshot;
     const sessions = await tmux.list();
@@ -1771,7 +1779,7 @@ const powerService = new PowerService({
     return powerAgentSnapshot;
   },
 });
-setInterval(() => {
+if (powerEnabled) setInterval(() => {
   powerService.tick().catch(swallow("power.tick", { repeatMs: HOURLY }));
 }, 60_000);
 const hardwareService = new HardwareService();

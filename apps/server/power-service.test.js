@@ -340,3 +340,19 @@ test("containers labelled noyau.keep-awake=true or named in keepAwake are never 
     assert.deepEqual(again.pausedContainers.map((c) => c.name), ["watcher"]);
   } finally { await cleanup(); }
 });
+
+test("a disabled power service never runs a command, whatever is asked", async () => {
+  const calls = [];
+  const service = new PowerService({ enabled: false, exec: async (cmd, args) => { calls.push([cmd, ...args].join(" ")); return { stdout: "c1\tshop\tUp 1 hour\t\n" }; }, loadRatio: () => 0, now: () => at("2026-09-14T03:00:00") });
+  const sleep = await service.enterSleep({ auto: true, reason: "night" });
+  assert.equal(sleep.sleeping, false);
+  assert.equal(sleep.disabled, true);
+  service.lastBusyAt = 0;
+  await service.tick(new Date("2026-09-14T03:00:00"));
+  await service.wakeUp();
+  const status = await service.getStatus();
+  assert.equal(status.sleeping, false);
+  assert.equal(status.canSleep, false);
+  assert.equal(status.featureEnabled, false);
+  assert.deepEqual(calls, []);
+});

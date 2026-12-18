@@ -244,7 +244,7 @@ test("first run: a one-time setup code, separate from the access key, creates th
   const data = path.join(dir, "data");
   for (const sub of ["home", "tmux", "data"]) await fs.mkdir(path.join(dir, sub), { recursive: true });
   const port = await freePort();
-  const env = { PATH: process.env.PATH, HOME: path.join(dir, "home"), TMUX_TMPDIR: path.join(dir, "tmux"), NOYAU_DATA_DIR: data, PORT: String(port), NOYAU_HTTPS_PORT: String(await freePort()), HOST: "127.0.0.1", NODE_ENV: "test" };
+  const env = { PATH: process.env.PATH, HOME: path.join(dir, "home"), TMUX_TMPDIR: path.join(dir, "tmux"), NOYAU_POWER: "off", NOYAU_DATA_DIR: data, PORT: String(port), NOYAU_HTTPS_PORT: String(await freePort()), HOST: "127.0.0.1", NODE_ENV: "test" };
   const child = spawn(process.execPath, ["apps/server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "ignore"] });
   t.after(async () => { const exited = new Promise((resolve) => child.once("exit", resolve)); child.kill(); await exited; spawnSync("tmux", ["kill-server"], { env }); await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
   for (const deadline = Date.now() + 75_000; Date.now() < deadline && !(await request(port, "", "GET", "/api/auth/status").then(() => true, () => false));) await new Promise((resolve) => setTimeout(resolve, 250));

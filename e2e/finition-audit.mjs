@@ -117,7 +117,7 @@ async function startServer() {
   const bin = path.join(directory, "bin");
   await fs.mkdir(bin);
   await fs.symlink(process.execPath, path.join(bin, "node"));
-  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: directory, TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_DATA_DIR: directory, NOYAU_TOKEN: TOKEN, NOYAU_URL: `https://127.0.0.1:${PORT}`, PORT: String(PORT), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(PORT + 1), CLAUDE_BIN: binary, CODEX_BIN: binary, NODE_ENV: "production", NOYAU_MEMORY_GUARD: "off", NOYAU_STORAGE_MAINTENANCE: "off" };
+  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: directory, TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_POWER: "off", NOYAU_DATA_DIR: directory, NOYAU_TOKEN: TOKEN, NOYAU_URL: `https://127.0.0.1:${PORT}`, PORT: String(PORT), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(PORT + 1), CLAUDE_BIN: binary, CODEX_BIN: binary, NODE_ENV: "production", NOYAU_MEMORY_GUARD: "off", NOYAU_STORAGE_MAINTENANCE: "off" };
   for (const key of ["TMUX", "TMUX_PANE", "NOYAU_TLS_CERT", "NOYAU_TLS_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[key];
   const server = spawn(process.execPath, ["apps/server/index.js"], { cwd: process.cwd(), env, stdio: ["ignore", "ignore", "pipe"] });
   let errors = ""; server.stderr.on("data", (c) => { errors = (errors + c).slice(-4000); });
