@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.316.7", to: "0.316.7", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Note links work in Safari", items: [
+      "In Safari on iPhone, iPad and Mac, linking a thread, task or note from a note's Link picker now inserts the link at the cursor; it used to do nothing.",
+    ] },
+    fr: { title: "Les liens de note fonctionnent dans Safari", items: [
+      "Dans Safari sur iPhone, iPad et Mac, lier un fil, une tâche ou une note depuis le sélecteur « Lier » d’une note insère maintenant le lien au curseur ; avant, rien ne se passait.",
+    ] },
+    es: { title: "Los enlaces de nota funcionan en Safari", items: [
+      "En Safari en iPhone, iPad y Mac, enlazar un hilo, una tarea o una nota desde el selector «Enlazar» de una nota ahora inserta el enlace en el cursor; antes no pasaba nada.",
+    ] },
+    de: { title: "Notizlinks funktionieren in Safari", items: [
+      "In Safari auf iPhone, iPad und Mac fügt die Verknüpfungsauswahl einer Notiz einen Thread, eine Aufgabe oder eine Notiz jetzt an der Cursorposition ein; vorher passierte nichts.",
+    ] },
+  },
+  {
     from: "0.316.6", to: "0.316.6", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Readable reminders panel in a conversation", items: [
       "In a conversation, the notifications panel opened from the bell shows its \"Get reminders on this device\" help at its normal size and contrast, instead of tiny grey text.",

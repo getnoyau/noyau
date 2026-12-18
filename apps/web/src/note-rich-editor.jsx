@@ -17,6 +17,13 @@ import { KIND_ICON, internalHref, internalTarget, linkLabel } from "./note-links
 import { isNoteFile, useNoteFile } from "./note-file.jsx";
 import { Callout, NoteLinkBase, OBSIDIAN_EXTENSIONS, STARTER, TaskList, markdownFidelity, tidyMarkdown as tidyObsidianMarkdown } from "./note-markdown.js";
 
+// Insert at the kept cursor, then focus: from another field (picker, upload), Safari's focus inside a chain
+// dispatches its own selection first and the chain throws "Applying a mismatched transaction", losing the insert.
+function insertThenFocus(editor, content, options) {
+  editor.commands.insertContent(content, options);
+  editor.commands.focus();
+}
+
 // Note link: internal links (?session=, ?todo=, ?note=) become chips.
 const NoteLink = NoteLinkBase.extend({
   renderHTML({ HTMLAttributes }) {
@@ -265,9 +272,9 @@ const RichEditorInner = forwardRef(function RichEditor({ value, onChange, placeh
       const { $from } = editor.state.selection;
       const before = $from.parent.textBetween(Math.max(0, $from.parentOffset - 1), $from.parentOffset, "", " ");
       const lead = before && !/\s/.test(before) ? [{ type: "text", text: " " }] : [];
-      editor.chain().focus().insertContent([...lead, { type: "text", text: linkLabel(label), marks: [{ type: "link", attrs: { href } }] }, { type: "text", text: " " }]).run();
+      insertThenFocus(editor, [...lead, { type: "text", text: linkLabel(label), marks: [{ type: "link", attrs: { href } }] }, { type: "text", text: " " }]);
     },
-    insertMarkdown: (markdown) => editor?.chain().focus().insertContent(markdown, { contentType: "markdown" }).run(),
+    insertMarkdown: (markdown) => editor && insertThenFocus(editor, markdown, { contentType: "markdown" }),
     get editor() { return editor; },
   }), [editor]);
 
