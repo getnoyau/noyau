@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.315.2", to: "0.315.9", start: "2026-12-18", end: "2026-12-18",
+    from: "0.315.2", to: "0.315.10", start: "2026-12-18", end: "2026-12-18",
     en: { title: "One set of buttons and fields", items: [
       "Noyau now has one shared set of buttons, fields, switches, tabs, chips, cards and banners with fixed heights for each density, so screens moved onto it line up the same way on a computer and a phone.",
       "Administration now follows the same layout as Settings: every section shows its description, each card has a titled header with its action on the right, settings sit in rows with their control on one edge, and the overview tiles never leave one tile alone on a tablet.",

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .aiw { margin-top: 14px; padding: 18px 20px; display: grid; gap: 12px; font-size: 12px; }
-.aiw button:not(.nyp, .nyp *), .aiw input, .aiw select { font: inherit; font-size: 12px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; }
-.aiw button:not(.nyp, .nyp *) { cursor: pointer; }
+.aiw button:where(:not(.nyp, .nyp *)), .aiw input, .aiw select { font: inherit; font-size: 12px; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 7px; padding: 6px 10px; }
+.aiw button:where(:not(.nyp, .nyp *)) { cursor: pointer; }
 .aiw button:hover { border-color: var(--green); }
 .aiw .aiw-primary { background: var(--green); color: var(--bg); border-color: var(--green); font-weight: 600; }
 .aiw .danger:hover { border-color: var(--red); color: var(--red); }
