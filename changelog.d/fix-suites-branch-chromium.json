@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Automatic test runs on a branch whose change touches everything now run the full suite in Chromium only; WebKit and Firefox keep running on main each night."
-  ]
-}

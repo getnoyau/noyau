@@ -5,10 +5,11 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.4", to: "0.328.7", start: "2026-12-18", end: "2026-12-18",
+    from: "0.328.4", to: "0.328.8", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Latest improvements", items: [
       "The finish check of a project accepts a changelog fragment (changelog.d or .changeset) instead of a version bump, for projects whose merge tool sets the version.",
       "Security: the development server is updated to Vite 7.3.8, which closes a remote code execution flaw when it listens on the network.",
+      "Automatic test runs on a branch whose change touches everything now run the full suite in Chromium only; WebKit and Firefox keep running on main each night.",
     ] },
   },
   {
