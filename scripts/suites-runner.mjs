@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, parseListeners, pickPorts, PORT_IN_USE, RUNNER_PORT_RANGE, takenPortsMessage, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
 const REPO = path.join(ROOT, "repo.git");
@@ -28,16 +28,13 @@ const E2E_WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 8;
 const BROWSERS = ["chromium", "webkit", "firefox"];
 // The full app suite is written for Chromium: WebKit and Firefox runs are reported against main, never gating.
 const GATING_E2E_BROWSER = "chromium";
-// Ports apart from the integrator's manual runs (4381-4384), so both can run side by side.
-const APP_PORT = 4391;
-const SITE_PORT = 4393;
-const DEMO_PORT = 4394;
 const SERVER_WAIT_MS = 90_000;
 const MINUTE_MS = 60_000;
 const STEP_TIMEOUT_MS = { install: 20 * MINUTE_MS, e2e: 120 * MINUTE_MS, other: 30 * MINUTE_MS };
 const KILL_GRACE_MS = 5_000;
 
 let current = null; // { job, child, isCancelled } while a job runs
+let ports = null; // { app, site, demo }: picked free in RUNNER_PORT_RANGE when a job takes the lock
 
 const commands = { serve, enqueue, cancel, "sync-refs": syncRefs, status, results, static: serveStatic };
 const [command, ...args] = process.argv.slice(2);
@@ -273,6 +270,7 @@ async function runJob(job) {
       mainSha = mergeMain(job, workDir, runDir);
       scope = selectScope(job, workDir, runDir, mainSha);
     }
+    ports = pickJobPorts();
     const quarantine = readQuarantine(workDir);
     const finished = new Set(steps.map((step) => step.name));
     for (const step of jobSteps(workDir, runDir, scope ?? { isFull: true })) {
@@ -290,7 +288,7 @@ async function runJob(job) {
       if (!outcome.ok && step.isFatal) isFatal = true;
     }
   } catch (error) {
-    steps.push({ name: error.step || "checkout", ok: false, log: path.join(runDir, "runner.txt") });
+    steps.push({ name: error.step || "checkout", ok: false, log: path.join(runDir, "runner.txt"), ...(error.isEnvironmentError ? { isEnvironmentError: true, error: error.message } : {}) });
     fs.appendFileSync(path.join(runDir, "runner.txt"), `${error.stack || error}\n`);
   } finally {
     if (current.isYielded) killLeftovers(workDir);
@@ -352,9 +350,9 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
     kind: "e2e",
     isGating: browser === GATING_E2E_BROWSER,
     argv: ["npx", "playwright", "test", ...(scope.isFull ? [] : scope.appSpecs), ...browserFlag(browser), `--workers=${E2E_WORKERS}`, "--reporter=line,json"],
-    env: { PW_BROWSER: browser, PW_PORT: String(APP_PORT), PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `e2e-${browser}.json`) },
+    env: { PW_BROWSER: browser, PW_PORT: String(ports.app), PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `e2e-${browser}.json`) },
   }));
-  const siteEnv = { PW_PORT: String(APP_PORT), SITE_URL: `http://127.0.0.1:${SITE_PORT}`, DEMO_URL: `http://127.0.0.1:${DEMO_PORT}` };
+  const siteEnv = { PW_PORT: String(ports.app), SITE_URL: `http://127.0.0.1:${ports.site}`, DEMO_URL: `http://127.0.0.1:${ports.demo}` };
   const site = browsers.map((browser) => ({
     name: `site ${browser}`,
     browser,
@@ -385,14 +383,58 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
   ];
 }
 
+// Other agents run servers on this machine: a job takes the first three free ports of its range.
+function pickJobPorts() {
+  const picked = pickPorts(listeners());
+  if (!picked) throw Object.assign(new Error(`no three free ports in ${RUNNER_PORT_RANGE.join("-")}: ${takenPortsMessage(rangePorts(), listeners(), describeProcess)}`), { step: "ports", isEnvironmentError: true });
+  return picked;
+}
+
+function rangePorts() {
+  return Array.from({ length: RUNNER_PORT_RANGE[1] - RUNNER_PORT_RANGE[0] + 1 }, (_, index) => RUNNER_PORT_RANGE[0] + index);
+}
+
+function listeners() {
+  return parseListeners(spawnSync("ss", ["-ltnpH"], { encoding: "utf8" }).stdout || "");
+}
+
+function describeProcess(pid) {
+  const cmd = readText(`/proc/${pid}/cmdline`).split("\0").filter(Boolean).join(" ").slice(0, 120);
+  let cwd = "";
+  try {
+    cwd = fs.readlinkSync(`/proc/${pid}/cwd`);
+  } catch {}
+  return cmd ? `${cmd}${cwd ? ` in ${cwd}` : ""}` : null;
+}
+
+// The previous step's servers may take a moment to close: wait for them before blaming another process.
+async function waitForFreePorts(wanted, timeoutMs = 10_000) {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const taken = takenPortsMessage(wanted, listeners(), describeProcess);
+    if (!taken || Date.now() > deadline) return taken;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
+function stepPorts(step) {
+  return step.kind === "e2e" ? [ports.app, ...(step.needsSiteServers ? [ports.site, ports.demo] : [])] : [];
+}
+
 async function runStep(step, workDir, runDir, quarantine) {
   const logName = `${step.name.replace(/\s+/g, "-")}.txt`;
   const logPath = path.join(runDir, logName);
   const started = Date.now();
+  const takenBefore = await waitForFreePorts(stepPorts(step));
+  if (takenBefore) return environmentError(step, logPath, started, takenBefore);
   const servers = step.needsSiteServers ? await startSiteServers(workDir, runDir) : [];
   const exitCode = await runLogged(step.argv, { cwd: workDir, env: step.env, logPath, timeoutMs: STEP_TIMEOUT_MS[step.kind] || STEP_TIMEOUT_MS.other });
   for (const server of servers) killGroup(server);
   const outcome = { name: step.name, ok: exitCode === 0, exitCode, durationMs: Date.now() - started, log: logPath, isGating: step.isGating !== false };
+  // Taken between the check and Playwright's start: still the machine, not the branch.
+  if (exitCode !== 0 && PORT_IN_USE.test(readText(logPath))) {
+    return environmentError(step, logPath, started, takenPortsMessage(stepPorts(step), listeners(), describeProcess) || "a port of this step was in use when Playwright started");
+  }
   if (step.kind === "unit") return withFailures(outcome, parseTap(fs.readFileSync(logPath, "utf8")), [], null);
   if (step.kind === "e2e") {
     const report = readJson(step.env.PLAYWRIGHT_JSON_OUTPUT_NAME);
@@ -400,6 +442,11 @@ async function runStep(step, workDir, runDir, quarantine) {
     return withFailures(outcome, parsePlaywrightReport(report), quarantine, step.browser);
   }
   return outcome;
+}
+
+function environmentError(step, logPath, started, message) {
+  fs.appendFileSync(logPath, `\n[suites] ${message}\n`);
+  return { name: step.name, ok: false, isEnvironmentError: true, error: message, durationMs: Date.now() - started, log: logPath, isGating: step.isGating !== false };
 }
 
 // The step passes when its only failures are quarantined; a crash with no failing test stays red.
@@ -410,9 +457,9 @@ function withFailures(outcome, parsed, quarantine, browser) {
 }
 
 async function startSiteServers(workDir, runDir) {
-  const site = spawnLogged([process.execPath, path.join(import.meta.dirname, "suites-runner.mjs"), "static", path.join(workDir, "dist-site"), String(SITE_PORT)], { cwd: workDir, logPath: path.join(runDir, "site-server.txt") });
-  const demo = spawnLogged([process.execPath, "node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(DEMO_PORT), "--strictPort"], { cwd: workDir, env: { VITE_NOYAU_DEMO: "1" }, logPath: path.join(runDir, "demo-server.txt") });
-  await Promise.all([waitForUrl(`http://127.0.0.1:${SITE_PORT}/`), waitForUrl(`http://127.0.0.1:${DEMO_PORT}/`)]);
+  const site = spawnLogged([process.execPath, path.join(import.meta.dirname, "suites-runner.mjs"), "static", path.join(workDir, "dist-site"), String(ports.site)], { cwd: workDir, logPath: path.join(runDir, "site-server.txt") });
+  const demo = spawnLogged([process.execPath, "node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(ports.demo), "--strictPort"], { cwd: workDir, env: { VITE_NOYAU_DEMO: "1" }, logPath: path.join(runDir, "demo-server.txt") });
+  await Promise.all([waitForUrl(`http://127.0.0.1:${ports.site}/`), waitForUrl(`http://127.0.0.1:${ports.demo}/`)]);
   return [site, demo];
 }
 

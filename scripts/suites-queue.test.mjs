@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import path from "node:path";
-import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript } from "./suites-queue.mjs";
+import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE } from "./suites-queue.mjs";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -321,4 +321,32 @@ test("every npm script and file the runner calls exists in this tree", () => {
   for (const name of [...called, ...CHECKS.filter((check) => check.npmScript).map((check) => check.npmScript)]) assert.ok(scripts[name], `npm script ${name} is missing from package.json`);
   assert.ok(runner.includes('"npm", "test"') && scripts.test, "npm test");
   for (const check of CHECKS.filter((check) => check.file)) assert.ok(fs.existsSync(path.join(root, check.file)), `${check.file} is missing`);
+});
+
+test("a job takes free ports in its range and blames the machine, not the branch, for a port in use", () => {
+  const ss = [
+    'LISTEN 0 511 127.0.0.1:4390 0.0.0.0:* users:(("node",pid=41,fd=20))',
+    'LISTEN 0 511 [::1]:4392 [::]:* users:(("vite",pid=42,fd=21))',
+    "LISTEN 0 128 0.0.0.0:22 0.0.0.0:*",
+    "",
+  ].join("\n");
+  const listeners = parseListeners(ss);
+  assert.deepEqual(listeners.get(4390), { pid: 41, name: "node" });
+  assert.deepEqual(listeners.get(22), { pid: null, name: null });
+  assert.deepEqual(pickPorts(listeners), { app: 4391, site: 4393, demo: 4394 });
+  assert.equal(pickPorts(listeners, [4390, 4393]), null);
+  assert.ok(RUNNER_PORT_RANGE[1] < AGENT_PORT_RANGE[0], "agents' servers stay out of the runner's range");
+  assert.equal(takenPortsMessage([4391, 4393], listeners), null);
+  assert.equal(takenPortsMessage([4390, 4392], listeners, (pid) => (pid === 42 ? "vite --port 4392 in /home/ci/other" : null)),
+    "port 4390 taken by pid 41 (node); port 4392 taken by pid 42 (vite --port 4392 in /home/ci/other)");
+  assert.match("Error: http://127.0.0.1:4391/e2e/admin-center.html is already used, make sure that nothing is running on the port/url or set reuseExistingServer:true in config.webServer.", PORT_IN_USE);
+
+  const portError = { name: "e2e chromium", ok: false, isEnvironmentError: true, error: "port 4391 taken by pid 42 (vite)" };
+  assert.equal(runStatus([{ name: "unit", ok: true }, portError]), "error");
+  assert.equal(runStatus([{ name: "unit", ok: false }, portError]), "fail", "a real failure still blames the branch");
+  assert.equal(runStatus([{ name: "ports", ok: false, isEnvironmentError: true }, { name: "unit", ok: false, skipped: true }]), "error");
+  const summary = formatSummary({ ...RESULT, status: "error", steps: [{ name: "unit", ok: true }, portError] });
+  assert.match(summary, /: ERROR in /);
+  assert.match(summary, /- e2e chromium: CI machine error, not the branch: port 4391 taken by pid 42 \(vite\)/);
+  assert.match(summary, /node scripts\/suites\.mjs enqueue feat\/x/);
 });

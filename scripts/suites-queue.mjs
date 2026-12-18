@@ -13,6 +13,12 @@ export const NIGHTLY_HOUR = 2;
 const NIGHTLY_WINDOW_HOURS = 4;
 // Served by a static dist-site and a demo vite: run in the site step, not with the app's e2e.
 export const SITE_SPECS = ["e2e/site.spec.mjs", "e2e/demo-tour.spec.mjs"];
+// Ports on the CI machine: the runner picks its free ones in its range at each job; agents' own servers there use
+// AGENT_PORT_RANGE and the integrator's manual runs 4381-4384.
+export const RUNNER_PORT_RANGE = [4390, 4399];
+export const AGENT_PORT_RANGE = [4500, 4599];
+// Playwright's message when its web server port is already taken by another process.
+export const PORT_IN_USE = /is already used, make sure that nothing is running on the port/;
 const SHORT_SHA_LENGTH = 8;
 const MS_PER_MINUTE = 60_000;
 
@@ -272,8 +278,42 @@ export function splitQuarantined(failures, entries, browser) {
 }
 
 // A run passes when every gating step passed; report-only steps (isGating false) and quarantined failures never block.
+// "error" when only the CI machine is at fault (a port taken by another process), so the branch is not blamed.
 export function runStatus(steps) {
-  return steps.filter((step) => step.isGating !== false).every((step) => step.ok) ? "pass" : "fail";
+  const failing = steps.filter((step) => step.isGating !== false && !step.ok && !step.skipped);
+  if (!failing.length) return steps.some((step) => step.isGating !== false && step.skipped) ? "fail" : "pass";
+  return failing.every((step) => step.isEnvironmentError) ? "error" : "fail";
+}
+
+// `ss -ltnpH` output -> Map of listening port -> { pid, name } (pid null when the process belongs to another user).
+export function parseListeners(output) {
+  const listeners = new Map();
+  for (const line of String(output).split("\n")) {
+    const fields = line.trim().split(/\s+/);
+    const port = Number(fields[3]?.split(":").pop());
+    if (!Number.isInteger(port) || port <= 0) continue;
+    const pid = line.match(/pid=(\d+)/)?.[1];
+    listeners.set(port, { pid: pid ? Number(pid) : null, name: line.match(/\(\("([^"]+)"/)?.[1] ?? null });
+  }
+  return listeners;
+}
+
+// The first free app, site and demo ports of the range, or null when fewer than three are free.
+export function pickPorts(listeners, [first, last] = RUNNER_PORT_RANGE) {
+  const free = [];
+  for (let port = first; port <= last && free.length < 3; port += 1) if (!listeners.has(port)) free.push(port);
+  return free.length === 3 ? { app: free[0], site: free[1], demo: free[2] } : null;
+}
+
+// "port 4391 taken by pid 123 (vite ...)" for each of the ports another process listens on, or null.
+// describe(pid) gives the holder's command line and folder when known.
+export function takenPortsMessage(ports, listeners, describe = () => null) {
+  const taken = ports.filter((port) => listeners.has(port)).map((port) => {
+    const { pid, name } = listeners.get(port);
+    const detail = (pid && describe(pid)) || name || "another user's process";
+    return `port ${port} taken by ${pid ? `pid ${pid} ` : ""}(${detail})`;
+  });
+  return taken.length ? taken.join("; ") : null;
 }
 
 export function stepLine(step) {
@@ -317,7 +357,10 @@ export function formatSummary(result, { baselineKeys = null, host = "ci-machine"
     lines.push(...listFailures(gating));
   }
   const broken = result.steps.filter((step) => step.isGating !== false && !step.ok && !step.failures?.length && !step.skipped);
-  for (const step of broken) lines.push(`- ${step.name} failed: see ${step.log}`);
+  for (const step of broken) {
+    lines.push(step.isEnvironmentError ? `- ${step.name}: CI machine error, not the branch: ${step.error}` : `- ${step.name} failed: see ${step.log}`);
+  }
+  if (result.status === "error") lines.push(`Nothing points at the branch: queue it again with \`node scripts/suites.mjs enqueue ${result.branch}\` once the port is free.`);
   const { reportOnly, fresh, onMain, isComparable } = compareWithMain(result, baselineKeys);
   if (reportOnly.length) {
     if (result.branch === MAIN_BRANCH) lines.push(`Report only, WebKit/Firefox e2e: ${countByStep(reportOnly)} (the baseline for branches).`);

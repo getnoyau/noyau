@@ -62,7 +62,8 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 
 On a branch: browsers is Chromium only, site build and the site step run only for a selected site spec, e2e chromium gets the spec list, WebKit and Firefox are skipped.
 
-- Ports 4391 (app), 4393 (site), 4394 (demo): apart from the integrator's manual runs on 4381-4384.
+- Ports: each job takes the first three free ports of 4390-4399 (app, site, demo), read with `ss -ltnp` once it holds the lock. The integrator's manual runs use 4381-4384, agents' own servers 4500-4599.
+- A port another process holds (checked before each e2e step, or Playwright's "is already used") fails the step as a CI machine error naming the pid, command and folder; with no other failure the run is `ERROR`, not `FAIL`, and the summary says to queue the branch again.
 - `PW_BROWSER` keeps the config quarantine on (quarantined tests run with retries); branches whose config predates it get `--browser=`.
 - `e2e/quarantine.json` of the tested commit is honoured: a quarantined failure is listed but never fails the run. Entries are an array or `{ "tests": [...] }`; each names a test by `id` (`agent-toasts.spec:88`, `e2e/site.spec.mjs` for a whole file) or `title` (substring), with an optional `browser`. Other fields (date, owner, reason, issue) are free.
 - Each step kills only the process group it started. After the job, any process still working inside the job's folder (tests leave detached tmux servers) is killed, found by `/proc/<pid>/cwd`, never by name.
