@@ -5,7 +5,7 @@ import { test } from "@playwright/test";
 import { DEMO_VIEWS, newDemoPage, openDemoView } from "./helpers/demo-views.mjs";
 import { isUntranslated } from "../scripts/untranslated-words.mjs";
 
-// Pseudo-locale run (?lang=en-XA): catalog texts come out as ⟦Ŝéţţîñĝš~~~⟧, so plain ASCII on screen was never translated,
+// Pseudo-locale run (?lang=en-XA): catalog texts come out accented, padded and wrapped in double brackets, so plain ASCII on screen was never translated,
 // and the ~35 % padding shows what a longer language breaks. Report only: UI_PSEUDO=1 npx playwright test e2e/pseudo-locale.spec.mjs
 // Writes .data/pseudo-locale/untranslated.json and the contact sheet .data/pseudo-locale/sheet.png (docs/ui-quality.md).
 const OUTPUT_DIR = path.join(import.meta.dirname, "../.data/pseudo-locale");
