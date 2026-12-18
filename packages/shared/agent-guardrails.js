@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // Agent guardrails a project owner chooses: a permission preset, secret protection, and rules checked before an agent finishes.
 import { validPermissionMode } from "./permission-modes.js";
 

@@ -1,7 +1,7 @@
 {
   "apps/web/src/admin-center.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 66
+      "count": 65
     }
   },
   "apps/web/src/admin-engines.css": {
@@ -67,7 +67,7 @@
       "count": 3
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/web/src/auth-screens.css": {
@@ -322,7 +322,7 @@
   },
   "apps/web/src/mcp-servers-settings.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 54
+      "count": 52
     }
   },
   "apps/web/src/mermaid-block.css": {
@@ -427,7 +427,7 @@
   },
   "apps/web/src/playbooks.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 110
+      "count": 114
     }
   },
   "apps/web/src/pr-chips.css": {
@@ -690,7 +690,7 @@
   },
   "apps/web/src/admin/admin-panel.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 23
+      "count": 22
     }
   },
   "apps/web/src/admin/noyau-update.css": {
@@ -738,7 +738,7 @@
   },
   "apps/web/src/design/views.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 57
+      "count": 58
     }
   },
   "apps/web/src/guide/guide.css": {
@@ -802,7 +802,7 @@
   },
   "apps/web/src/missions/missions-view.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 62
+      "count": 56
     }
   },
   "apps/web/src/mobile/home.css": {
@@ -931,7 +931,7 @@
       "count": 7
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 513
+      "count": 510
     },
     "function-disallowed-list": {
       "count": 7
@@ -947,7 +947,7 @@
       "count": 15
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 66
+      "count": 59
     },
     "function-disallowed-list": {
       "count": 1
@@ -989,6 +989,39 @@
     },
     "declaration-property-unit-disallowed-list": {
       "count": 35
+    }
+  },
+  "apps/web/src/agent-guardrails.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 11
+    }
+  },
+  "apps/web/src/skills-certified.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    }
+  },
+  "apps/web/src/starter-pack.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 22
+    }
+  },
+  "apps/web/src/tasks/pr-review-settings.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "apps/web/src/ui/primitives.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 14
+    }
+  },
+  "apps/web/src/ui/scroll-edges.css": {
+    "color-named": {
+      "count": 8
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
     }
   }
 }

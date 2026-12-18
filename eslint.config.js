@@ -38,7 +38,7 @@ const ERROR_RULES = {
 export default [
   {
     ignores: [
-      "**/node_modules/**", "dist/**", "dist-*/**", ".dist*/**", "build/**", "coverage/**", "test-results/**",
+      "**/node_modules/**", ".data/**", "dist/**", "dist-*/**", ".dist*/**", "build/**", "coverage/**", "test-results/**",
       "android/**", "ios/**", "desktop/**", "x64/**", "server/**", "packages/plugin-kit/**",
       "apps/desktop/**", "apps/mobile/**", "apps/connect/**", "apps/site/**", "apps/chrome-extension/**", "relay/**",
       "**/*.min.js", "apps/web/public/**",

@@ -57,7 +57,11 @@ export function agentGuardrails({ agent = {}, project = null, now = Date.now() }
   return { preset, secrets, danger, rules };
 }
 
-/** Claude settings fragment: permissions.deny plus the PreToolUse and Stop hooks, or null when nothing applies. */
+/**
+ * Claude settings fragment: permissions.deny plus the PreToolUse and Stop hooks, or null when nothing applies.
+ * @param {any} guardrails
+ * @param {{ stateFile?: string, serverDir?: string, hasOwnStopHook?: boolean }} [options]
+ */
 export function claudeGuardrailSettings(guardrails, { stateFile, serverDir = SERVER_DIR, hasOwnStopHook = false } = {}) {
   if (!guardrails) return null;
   const deny = [...(guardrails.secrets ? SECRET_DENY_RULES : []), ...(guardrails.danger ? DANGER_DENY_RULES : [])];

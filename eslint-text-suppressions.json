@@ -9,6 +9,11 @@
       "count": 3
     }
   },
+  "apps/web/src/agent-guardrails.jsx": {
+    "i18next/no-literal-string": {
+      "count": 5
+    }
+  },
   "apps/web/src/agent-map.jsx": {
     "i18next/no-literal-string": {
       "count": 1
@@ -19,16 +24,6 @@
       "count": 2
     }
   },
-  "apps/web/src/api-access-settings.jsx": {
-    "i18next/no-literal-string": {
-      "count": 1
-    }
-  },
-  "apps/web/src/app/shell.jsx": {
-    "i18next/no-literal-string": {
-      "count": 1
-    }
-  },
   "apps/web/src/appearance-settings.jsx": {
     "i18next/no-literal-string": {
       "count": 1
@@ -36,7 +31,7 @@
   },
   "apps/web/src/automations-settings.jsx": {
     "i18next/no-literal-string": {
-      "count": 8
+      "count": 7
     }
   },
   "apps/web/src/claude-router-accounts.jsx": {
@@ -54,16 +49,6 @@
       "count": 2
     }
   },
-  "apps/web/src/conversation/conversation-side-panel.jsx": {
-    "i18next/no-literal-string": {
-      "count": 1
-    }
-  },
-  "apps/web/src/copy-block.jsx": {
-    "i18next/no-literal-string": {
-      "count": 4
-    }
-  },
   "apps/web/src/engine-providers.jsx": {
     "i18next/no-literal-string": {
       "count": 2
@@ -76,22 +61,17 @@
   },
   "apps/web/src/gateway-settings.jsx": {
     "i18next/no-literal-string": {
-      "count": 14
+      "count": 9
     }
   },
   "apps/web/src/git-pr.jsx": {
-    "i18next/no-literal-string": {
-      "count": 5
-    }
-  },
-  "apps/web/src/html-render-block.jsx": {
     "i18next/no-literal-string": {
       "count": 1
     }
   },
   "apps/web/src/jira-issue-modal.jsx": {
     "i18next/no-literal-string": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/web/src/mcp-servers-settings.jsx": {
@@ -116,7 +96,7 @@
   },
   "apps/web/src/notes-import.jsx": {
     "i18next/no-literal-string": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/web/src/playbooks-view.jsx": {
@@ -149,16 +129,6 @@
       "count": 2
     }
   },
-  "apps/web/src/runners-settings.jsx": {
-    "i18next/no-literal-string": {
-      "count": 3
-    }
-  },
-  "apps/web/src/setup-accounts.jsx": {
-    "i18next/no-literal-string": {
-      "count": 1
-    }
-  },
   "apps/web/src/setup-guide.jsx": {
     "i18next/no-literal-string": {
       "count": 1
@@ -184,17 +154,7 @@
       "count": 3
     }
   },
-  "apps/web/src/usage.jsx": {
-    "i18next/no-literal-string": {
-      "count": 2
-    }
-  },
   "apps/web/src/vault-view.jsx": {
-    "i18next/no-literal-string": {
-      "count": 1
-    }
-  },
-  "apps/web/src/views/project-modal.jsx": {
     "i18next/no-literal-string": {
       "count": 1
     }
@@ -202,16 +162,6 @@
   "apps/web/src/views/projects/module-device-build.jsx": {
     "i18next/no-literal-string": {
       "count": 1
-    }
-  },
-  "apps/web/src/views/projects/module-knowledge.jsx": {
-    "i18next/no-literal-string": {
-      "count": 1
-    }
-  },
-  "apps/web/src/views/projects/project-budget.jsx": {
-    "i18next/no-literal-string": {
-      "count": 2
     }
   },
   "apps/web/src/views/settings-view.jsx": {
@@ -224,19 +174,9 @@
       "count": 5
     }
   },
-  "apps/web/src/views/todos/todo-board-card.jsx": {
-    "i18next/no-literal-string": {
-      "count": 1
-    }
-  },
   "apps/web/src/views/todos/todo-calendar.jsx": {
     "i18next/no-literal-string": {
       "count": 2
-    }
-  },
-  "apps/web/src/views/todos/todo-raw-view.jsx": {
-    "i18next/no-literal-string": {
-      "count": 1
     }
   }
 }
