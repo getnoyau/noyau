@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { isolateTmux } from "./test-support/isolated-tmux.js";
 import { TmuxController } from "./tmux.js";
 import { SessionStore } from "./session-store.js";
 import { AgentCommunicationService } from "./agent-tools.js";
@@ -17,17 +18,13 @@ test("real tmux switches providers in place on an isolated socket", async (t) =>
   try { await run("tmux", ["-V"]); } catch { t.skip("tmux unavailable"); return; }
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-switch-test-"));
   const socket = path.join(directory, "tmux.sock");
-  t.after(async () => {
-    await run("tmux", ["-S", socket, "kill-server"]).catch(() => {});
-    await fs.rm(directory, { recursive: true, force: true });
-  });
   // Stand-in providers accept all CLI arguments without running a real AI or using credentials.
   const provider = path.join(directory, "provider.sh");
   await fs.writeFile(provider, '#!/bin/sh\nprintf "%s\\n" "$@" > "$PWD/launch-args"\nprintf "session=%s\\n" "$NOYAU_SESSION_ID"\nexec sleep 60\n', { mode: 0o700 });
   const store = new SessionStore(path.join(directory, "sessions.json"));
   const memory = new AgentMemoryService({ root: path.join(directory, "memory"), claudeRoot: path.join(directory, "claude"), store });
   const controller = new TmuxController({ store, workspaceRoot: directory, codexBinary: provider, claudeBinary: provider, antigravityBinary: provider, memory, codexConfigFile: path.join(directory, "absent-config") });
-  controller.run = (args) => run("tmux", ["-S", socket, ...args]);
+  isolateTmux(t, controller, socket, directory);
   controller.acceptTrustPrompt = async () => {};
   const service = new AgentCommunicationService({ store, tmux: controller });
   const first = await controller.create({ name: "Test", assistant: "claude", cwd: directory });

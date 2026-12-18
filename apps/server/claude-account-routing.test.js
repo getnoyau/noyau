@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { isolateTmux } from "./test-support/isolated-tmux.js";
 import { TmuxController } from "./tmux.js";
 import { SessionStore } from "./session-store.js";
 import { HandoverService } from "./handover.js";
@@ -38,11 +39,10 @@ test("real tmux uses account configuration only in the target Claude process", a
   try { await run("tmux", ["-V"]); } catch { t.skip("tmux unavailable"); return; }
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-env-"));
   const socket = path.join(dir, "tmux.sock"), provider = path.join(dir, "provider.sh"), output = path.join(dir, "seen");
-  t.after(async () => { await run("tmux", ["-S", socket, "kill-server"]).catch(() => {}); await fs.rm(dir, { recursive: true, force: true }); });
   await fs.writeFile(provider, '#!/bin/sh\nprintf "%s\\n" "$@" > "$PWD/args"\nprintf "%s" "${CLAUDE_CONFIG_DIR:-}" > "$PWD/seen"\nexec sleep 30\n', { mode: 0o700 });
   const store = new SessionStore(path.join(dir, "sessions.json"));
   const controller = new TmuxController({ store, workspaceRoot: dir, claudeBinary: provider, agentSettingsRoot: path.join(dir, "agent-settings"), claudeConfigForAccount: (id) => { assert.equal(id, "second"); return path.join(dir, "second"); } });
-  controller.run = (args) => run("tmux", ["-S", socket, ...args]);
+  isolateTmux(t, controller, socket, dir);
   controller.acceptTrustPrompt = async () => {};
   async function value() { for (let i = 0; i < 50; i++) { try { return await fs.readFile(output, "utf8"); } catch { await new Promise((r) => setTimeout(r, 20)); } } throw new Error("provider did not start"); }
   const expectedSessionId = "a31730f6-5d2e-40a9-a31f-9fa8e09591fe";

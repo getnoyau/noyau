@@ -7,6 +7,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { TERMINAL_WRITE_TYPES, confirmSubmitted, inputRegion, stillInInput } from "../apps/server/submit-confirm.js";
+import { isolateTmux } from "../apps/server/test-support/isolated-tmux.js";
 import { TmuxController } from "../apps/server/tmux.js";
 
 const run = promisify(execFile);
@@ -52,7 +53,6 @@ test("real tmux: a swallowed Enter is resent and the message goes out", async (t
   try { await run("tmux", ["-V"]); } catch { t.skip("tmux indisponible"); return; }
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-submit-test-"));
   const socket = path.join(directory, "tmux.sock");
-  t.after(async () => { await run("tmux", ["-S", socket, "kill-server"]).catch(() => {}); await fs.rm(directory, { recursive: true, force: true }); });
   const cli = path.join(directory, "slow-cli.mjs");
   await fs.writeFile(cli, `let buffer = "", last = 0;
 process.stdin.setRawMode(true); process.stdin.setEncoding("utf8");
@@ -72,7 +72,7 @@ process.stdin.on("data", (chunk) => {
   const id = "noyau-submit-test";
   await run("tmux", ["-S", socket, "new-session", "-d", "-s", id, "-x", "120", "-y", "20", process.execPath, cli]);
   const controller = new TmuxController({ workspaceRoot: directory });
-  controller.run = (args) => run("tmux", ["-S", socket, ...args]);
+  isolateTmux(t, controller, socket, directory);
   await new Promise((resolve) => setTimeout(resolve, 400));
   const result = await controller.submit(id, "corrige le bouton de la page", { force: true });
   assert.equal(result.confirmed, true);
