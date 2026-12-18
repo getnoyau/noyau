@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "generatedAt": "2026-12-18T14:16:43.716Z",
+  "generatedAt": "2026-12-18T14:16:47.222Z",
   "skills": {
     "brief-writer": {
       "title": "Brief writer",
@@ -120,6 +120,54 @@
         }
       ],
       "contentHash": "08b771db7b52eb86735918ce64552ec81c05e1796466195f7fec251dc89858dc",
+      "review": {
+        "verdict": "passed",
+        "scripts": []
+      },
+      "engines": {
+        "claude": "full (.claude/skills)",
+        "codex": "full (.agents/skills)",
+        "antigravity": "full (.agents/skills)"
+      }
+    },
+    "review-rules": {
+      "title": "Review rules",
+      "description": "Write a short REVIEW.md that tells an AI reviewer what matters in your repository. Comes with a template.",
+      "kinds": [
+        "web-app",
+        "website",
+        "api",
+        "mobile",
+        "scripts"
+      ],
+      "license": "MIT",
+      "source": {
+        "repo": "local",
+        "commit": "b3a8bee158717f529ca1cca0287b159f38311ee0",
+        "path": "noyau/review-rules",
+        "url": ""
+      },
+      "files": [
+        {
+          "path": "LICENSE",
+          "from": "noyau/LICENSE",
+          "sha256": "fba9a7f5b470b07a93f7d6dd8e2e3e7a5c917f0e74d87fe248d68095f948412a",
+          "bytes": 1062
+        },
+        {
+          "path": "REVIEW.md",
+          "from": "noyau/review-rules/REVIEW.md",
+          "sha256": "b678134af8cc04311a2971b200beb47427dfc78489ba7c44cdde84e180341f99",
+          "bytes": 708
+        },
+        {
+          "path": "SKILL.md",
+          "from": "noyau/review-rules/SKILL.md",
+          "sha256": "3883f9a705f2876efb3689610db8f999eea31149aec28fecdeba1607de1b58ee",
+          "bytes": 1628
+        }
+      ],
+      "contentHash": "0ba43704dd3ce1433ce6d51aa37740c931d63bd60181c1ffd22ad5cffdb0625c",
       "review": {
         "verdict": "passed",
         "scripts": []
@@ -799,6 +847,7 @@
         "brief-writer",
         "mission-progress",
         "verify",
+        "review-rules",
         "flaky-triage",
         "frontend-design",
         "webapp-testing",
@@ -812,6 +861,7 @@
         "brief-writer",
         "mission-progress",
         "verify",
+        "review-rules",
         "flaky-triage",
         "frontend-design",
         "webapp-testing",
@@ -825,6 +875,7 @@
         "brief-writer",
         "mission-progress",
         "verify",
+        "review-rules",
         "skill-creator"
       ],
       "preset": "auto",
@@ -835,6 +886,7 @@
         "brief-writer",
         "mission-progress",
         "verify",
+        "review-rules",
         "flaky-triage",
         "frontend-design",
         "skill-creator"
@@ -847,6 +899,7 @@
         "brief-writer",
         "mission-progress",
         "verify",
+        "review-rules",
         "skill-creator"
       ],
       "preset": "auto",
