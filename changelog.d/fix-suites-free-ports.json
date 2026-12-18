@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Automatic test runs pick free ports on the test machine and report a port held by another process as a machine error naming that process, instead of failing the branch."
-  ]
-}

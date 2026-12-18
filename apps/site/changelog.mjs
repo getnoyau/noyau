@@ -5,6 +5,12 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.328.10", to: "0.328.10", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Latest improvements", items: [
+      "Automatic test runs pick free ports on the test machine and report a port held by another process as a machine error naming that process, instead of failing the branch.",
+    ] },
+  },
+  {
     from: "0.311.8", to: "0.328.9", start: "2026-12-17", end: "2026-12-18",
     en: { title: "Safer automatic agents, project guardrails and pull request reviews", items: [
       "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. When it refuses one, you get a notification saying what was blocked and why; reply naming the action to allow it.",
