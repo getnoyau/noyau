@@ -81,9 +81,8 @@ function poll(...pollArgs) {
   const refs = Object.fromEntries(Object.entries(allRefs).filter(([branch]) => !only || new RegExp(only).test(branch)));
   const isFirstPoll = !state.refs;
   if (isFirstPoll) reportResults(state);
-  // The first poll queues main only (unless its head already ran), so branches have a main run to be compared with.
-  const needsMainRun = refs[MAIN_BRANCH] && refs[MAIN_BRANCH] !== state.mainSha;
-  const changes = isFirstPoll ? (needsMainRun ? [{ branch: MAIN_BRANCH, sha: refs[MAIN_BRANCH] }] : []) : changedRefs(state.refs, refs);
+  // The first poll only records the heads; main is not queued on push (it runs in full each night on the CI machine).
+  const changes = isFirstPoll ? [] : changedRefs(state.refs, refs);
   // Before queuing: the runner must know a new branch exists, or it would drop its job as deleted.
   syncLiveRefs(state, allRefs);
   for (const { branch, sha } of changes) {

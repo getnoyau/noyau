@@ -8,6 +8,11 @@ export const CANCEL_ALL = "all";
 // Older branch lists are not trusted for "deleted": the poller may be stopped or run older code.
 export const LIVE_REFS_MAX_AGE_MS = 10 * 60_000;
 export const MAX_LISTED_FAILURES = 15;
+// The full suite of main runs each night from this local hour; branches run only the specs their change affects.
+export const NIGHTLY_HOUR = 2;
+const NIGHTLY_WINDOW_HOURS = 4;
+// Served by a static dist-site and a demo vite: run in the site step, not with the app's e2e.
+export const SITE_SPECS = ["e2e/site.spec.mjs", "e2e/demo-tour.spec.mjs"];
 const SHORT_SHA_LENGTH = 8;
 const MS_PER_MINUTE = 60_000;
 
@@ -31,28 +36,29 @@ export function enqueueJob(state, job) {
   const isKnown = (other) => other.branch === job.branch && other.sha === job.sha;
   if ((running && isKnown(running)) || queue.some(isKnown)) return { state, dropped: [], isDuplicate: true, shouldCancelRunning: false };
   const isMain = job.branch === MAIN_BRANCH;
-  const yieldsToJob = (other) => other.branch === job.branch || (!isMain && other.branch === MAIN_BRANCH);
+  const yieldsToJob = (other) => other.branch === job.branch || (!isMain && other.branch === MAIN_BRANCH && !other.isNightly);
   const kept = queue.filter((other) => !yieldsToJob(other));
-  const isMainBehindBranch = isMain && kept.length > 0;
+  const isMainBehindBranch = isMain && !job.isNightly && !job.isManual && kept.length > 0;
   const dropped = [...queue.filter(yieldsToJob), ...(isMainBehindBranch ? [job] : [])];
   const nextQueue = isMainBehindBranch ? kept : [...kept, job];
   const shouldCancelRunning = Boolean(running && !isMainBehindBranch && yieldsToJob(running));
   return { state: { ...state, queue: nextQueue }, dropped, isDuplicate: false, shouldCancelRunning };
 }
 
-// integrate/* jobs queued by hand first, then branches in push order; main last, when it is all that is left.
+// The nightly main run and integrate/* jobs queued by hand first, then branches in push order; another main last,
+// when it is all that is left.
 export function nextJob(queue) {
   if (!queue?.length) return null;
-  const integrate = queue.filter((job) => job.branch.startsWith(INTEGRATE_PREFIX));
+  const first = queue.filter((job) => job.isNightly || job.branch.startsWith(INTEGRATE_PREFIX));
   const branches = queue.filter((job) => job.branch !== MAIN_BRANCH);
-  const candidates = integrate.length ? integrate : branches.length ? branches : queue;
+  const candidates = first.length ? first : branches.length ? branches : queue;
   return [...candidates].sort((a, b) => String(a.pushedAt).localeCompare(String(b.pushedAt)))[0];
 }
 
 export function takeNextJob(state) {
   const job = nextJob(state.queue);
   if (!job) return { state, job: null };
-  const queue = state.queue.filter((other) => other !== job && !(job.branch !== MAIN_BRANCH && other.branch === MAIN_BRANCH));
+  const queue = state.queue.filter((other) => other !== job && !(job.branch !== MAIN_BRANCH && other.branch === MAIN_BRANCH && !other.isNightly));
   return { state: { ...state, queue, running: job }, job };
 }
 
@@ -60,7 +66,7 @@ export function takeNextJob(state) {
 // under the machine lock; they are queued only by hand. stackedIn: the integrate/* branch that already contains the
 // head, since the integrator tests the stack together.
 export function skipReason(branch, { isMergedIntoMain = false, isManual = false, stackedIn = null } = {}) {
-  if (branch === MAIN_BRANCH) return null;
+  if (branch === MAIN_BRANCH) return isManual ? null : "main runs in full each night";
   if (!isManual && branch.startsWith(INTEGRATE_PREFIX)) return "integrate branches are run by the integrator";
   if (isMergedIntoMain) return "already in main";
   if (stackedIn && !isManual) return `already stacked in ${stackedIn}`;
@@ -82,6 +88,27 @@ export function countLockWaiters(procLocks, inode) {
     const fields = line.trim().split(/\s+/);
     return fields[1] === "->" && fields[2] === "FLOCK" && fields[6]?.split(":")[2] === String(inode);
   }).length;
+}
+
+// The full suite for main, the nightly run, integrate/* and jobs queued by hand; a pushed branch runs its affected specs.
+export function isFullSuiteJob(job) {
+  return job.branch === MAIN_BRANCH || Boolean(job.isNightly || job.isManual) || job.branch.startsWith(INTEGRATE_PREFIX);
+}
+
+// stdout of scripts/affected-specs.mjs -> { isFull: true } or { isFull: false, appSpecs, siteSpecs }.
+export function parseAffectedSpecs(stdout) {
+  const lines = String(stdout).split("\n").map((line) => line.trim()).filter(Boolean);
+  if (lines.includes("all")) return { isFull: true };
+  return { isFull: false, appSpecs: lines.filter((spec) => !SITE_SPECS.includes(spec)), siteSpecs: lines.filter((spec) => SITE_SPECS.includes(spec)) };
+}
+
+// The local day (YYYY-MM-DD) whose nightly run is due at now, or null: once a day, from NIGHTLY_HOUR for a few hours
+// in case the runner was down at that hour.
+export function nightlyDue(now, lastNightlyDay) {
+  const local = new Date(now);
+  if (local.getHours() < NIGHTLY_HOUR || local.getHours() >= NIGHTLY_HOUR + NIGHTLY_WINDOW_HOURS) return null;
+  const day = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
+  return day === lastNightlyDay ? null : day;
 }
 
 // Why a queued or running job is no longer worth its machine time, or null. liveRefs: { main, heads, syncedAt } from
@@ -248,6 +275,7 @@ export function formatSummary(result, { baselineKeys = null, host = "ci-machine"
   const head = `Suites ${result.branch} @${shortSha(result.sha)}: ${result.status.toUpperCase()} in ${minutes} min on ${host} (gate: build, checks, unit, Chromium e2e, site specs).`;
   const lines = [head];
   if (result.mainSha) lines.push(`Tested merged with main @${shortSha(result.mainSha)}.`);
+  if (result.scope) lines.push(result.scope.isFull ? "Full suite." : `Affected specs only: ${result.scope.appSpecs.length + result.scope.siteSpecs.length} (the full suite runs on main each night).`);
   lines.push(result.steps.map(stepLine).join(" · "));
   const gating = result.steps.filter((step) => step.isGating !== false)
     .flatMap((step) => (step.failures || []).map((failure) => ({ step: step.name, ...failure })));

@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.318.0", to: "0.326.4", start: "2026-12-18", end: "2026-12-18",
+    from: "0.318.0", to: "0.327.0", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Safer automatic agents", items: [
       "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. The Free preset is unchanged, and running agents switch at their next restart.",
       "When Claude refuses an action on its own, you get a notification saying what was blocked and why. Reply naming the action to allow it.",

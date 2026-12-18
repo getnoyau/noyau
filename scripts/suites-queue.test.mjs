@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters } from "./suites-queue.mjs";
+import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue } from "./suites-queue.mjs";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -198,7 +198,8 @@ test("the poller skips heads already in main and integrate branches, unless queu
   assert.equal(skipReason("feat/x", { isMergedIntoMain: false }), null);
   assert.equal(skipReason("integrate/0.316.2"), "integrate branches are run by the integrator");
   assert.equal(skipReason("integrate/0.316.2", { isManual: true }), null);
-  assert.equal(skipReason("main", { isMergedIntoMain: true }), null);
+  assert.equal(skipReason("main"), "main runs in full each night");
+  assert.equal(skipReason("main", { isManual: true }), null);
 });
 
 test("queued and running jobs of deleted or merged branches are stale; main never is", () => {
@@ -260,4 +261,31 @@ test("lock waiters are the arrow lines of /proc/locks on the lock's inode", () =
   assert.equal(countLockWaiters(procLocks, 16186491), 1);
   assert.equal(countLockWaiters(procLocks, 42), 0);
   assert.equal(countLockWaiters("", 16186491), 0);
+});
+
+test("pushed branches run their affected specs; main, nightly, integrate and manual jobs run the full suite", () => {
+  assert.equal(isFullSuiteJob(job("feat/x", SHA_A)), false);
+  for (const full of [job("main", SHA_A), { ...job("feat/x", SHA_A), isManual: true }, job("integrate/batch-1", SHA_A), { ...job("main", SHA_A), isNightly: true }]) assert.equal(isFullSuiteJob(full), true, full.branch);
+  assert.deepEqual(parseAffectedSpecs("all\n"), { isFull: true });
+  assert.deepEqual(parseAffectedSpecs("e2e/a.spec.mjs\ne2e/site.spec.mjs\n\ne2e/b.spec.mjs\n"), { isFull: false, appSpecs: ["e2e/a.spec.mjs", "e2e/b.spec.mjs"], siteSpecs: ["e2e/site.spec.mjs"] });
+  assert.deepEqual(parseAffectedSpecs(""), { isFull: false, appSpecs: [], siteSpecs: [] });
+});
+
+test("the nightly run is due once a day, from 02:00 local time for a few hours", () => {
+  const at = (hour) => new Date(2026, 11, 19, hour, 5).getTime();
+  assert.equal(nightlyDue(at(1), null), null);
+  assert.equal(nightlyDue(at(2), null), "2026-12-19");
+  assert.equal(nightlyDue(at(2), "2026-12-19"), null);
+  assert.equal(nightlyDue(at(5), "2026-12-18"), "2026-12-19");
+  assert.equal(nightlyDue(at(14), "2026-12-18"), null, "not in the afternoon after the runner was down all night");
+});
+
+test("the nightly main run goes first and is neither dropped nor stopped by branch pushes", () => {
+  const nightly = { ...job("main", SHA_C, "2026-12-17T02:00:00Z"), isNightly: true };
+  const branchJob = job("feat/x", SHA_A, "2026-12-17T01:00:00Z");
+  assert.equal(nextJob([branchJob, nightly]), nightly);
+  const queued = enqueueJob({ queue: [nightly], running: null }, branchJob);
+  assert.deepEqual(queued.state.queue, [nightly, branchJob]);
+  assert.equal(enqueueJob({ queue: [], running: nightly }, branchJob).shouldCancelRunning, false);
+  assert.deepEqual(enqueueJob({ queue: [branchJob], running: null }, nightly).state.queue, [branchJob, nightly], "queued behind a branch, it still runs");
 });

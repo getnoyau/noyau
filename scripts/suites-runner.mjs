@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { cancelJobs, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, jobId, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { cancelJobs, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, jobId, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
 const REPO = path.join(ROOT, "repo.git");
@@ -95,6 +95,7 @@ async function serve() {
   }
   log("waiting for jobs");
   for (;;) {
+    queueNightlyRun();
     absorbInbox();
     const taken = takeNextJob(readState());
     if (!taken.job) {
@@ -113,6 +114,18 @@ async function serve() {
 }
 
 // --- Queue ----------------------------------------------------------------
+
+// The full suite of main, once a night: queued like a push, at main's head from the last poll.
+function queueNightlyRun() {
+  const state = readState();
+  const day = nightlyDue(Date.now(), state.lastNightlyDay);
+  const mainSha = readJson(LIVE_REFS_FILE)?.main;
+  if (!day || !mainSha) return;
+  const job = { id: jobId("nightly-main", mainSha), branch: MAIN_BRANCH, sha: mainSha, pushedAt: new Date().toISOString(), isNightly: true };
+  writeState({ ...state, lastNightlyDay: day });
+  writeInboxEntry(job.id, job);
+  log(`nightly full run of main@${mainSha.slice(0, 8)} queued`);
+}
 
 // Applies queued requests (new jobs, cancels), then drops the jobs whose branch was deleted or merged into main,
 // the running one included.
@@ -223,6 +236,7 @@ async function runJob(job) {
   const steps = [];
   let isFatal = false;
   let mainSha = null;
+  let scope = null;
   setRunningStep(WAITING_FOR_LOCK);
   const releaseLock = await acquireMachineLock();
   try {
@@ -230,8 +244,9 @@ async function runJob(job) {
     git(["worktree", "prune"], { isChecked: false });
     git(["worktree", "add", "--detach", "--force", workDir, job.sha]);
     mainSha = mergeMain(job, workDir, runDir);
+    scope = selectScope(job, workDir, runDir, mainSha);
     const quarantine = readQuarantine(workDir);
-    for (const step of jobSteps(workDir, runDir)) {
+    for (const step of jobSteps(workDir, runDir, scope)) {
       absorbInbox(); // a branch deleted or merged meanwhile is cancelled here
       if (current.isCancelled) break;
       if (isFatal) {
@@ -257,6 +272,7 @@ async function runJob(job) {
     startedAt,
     finishedAt: new Date().toISOString(),
     mainSha,
+    ...(scope ? { scope } : {}),
     status: current.isCancelled ? "cancelled" : runStatus(steps),
     ...(current.cancelReason ? { cancelReason: current.cancelReason } : {}),
     logDir: runDir,
@@ -281,7 +297,18 @@ function mergeMain(job, workDir, runDir) {
   return mainSha;
 }
 
-function jobSteps(workDir, runDir) {
+// A pushed branch runs the specs its change affects (scripts/affected-specs.mjs, on the branch merged with main);
+// anything else, or a tree without the script, runs the full suite.
+function selectScope(job, workDir, runDir, mainSha) {
+  const script = path.join(workDir, "scripts", "affected-specs.mjs");
+  if (isFullSuiteJob(job) || !mainSha || !fs.existsSync(script)) return { isFull: true };
+  const selection = spawnSync(process.execPath, [script, "--base", mainSha, "--explain"], { cwd: workDir, encoding: "utf8" });
+  fs.writeFileSync(path.join(runDir, "affected-specs.txt"), `${selection.stderr}\n${selection.stdout}`);
+  if (selection.status !== 0) return { isFull: true };
+  return parseAffectedSpecs(selection.stdout);
+}
+
+function jobSteps(workDir, runDir, scope = { isFull: true }) {
   // Branches older than the config quarantine ignore PW_BROWSER: they get the --browser flag instead.
   const browserFlag = (browser) => (readText(path.join(workDir, "playwright.config.mjs")).includes("PW_BROWSER") ? [] : [`--browser=${browser}`]);
   const e2e = BROWSERS.map((browser) => ({
@@ -289,7 +316,7 @@ function jobSteps(workDir, runDir) {
     browser,
     kind: "e2e",
     isGating: browser === GATING_E2E_BROWSER,
-    argv: ["npx", "playwright", "test", ...browserFlag(browser), `--workers=${E2E_WORKERS}`, "--reporter=line,json"],
+    argv: ["npx", "playwright", "test", ...(scope.isFull ? [] : scope.appSpecs), ...browserFlag(browser), `--workers=${E2E_WORKERS}`, "--reporter=line,json"],
     env: { PW_BROWSER: browser, PW_PORT: String(APP_PORT), PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `e2e-${browser}.json`) },
   }));
   const siteEnv = { PW_PORT: String(APP_PORT), SITE_URL: `http://127.0.0.1:${SITE_PORT}`, DEMO_URL: `http://127.0.0.1:${DEMO_PORT}` };
@@ -298,19 +325,28 @@ function jobSteps(workDir, runDir) {
     browser,
     kind: "e2e",
     needsSiteServers: true,
-    argv: ["npx", "playwright", "test", "e2e/site.spec.mjs", "e2e/demo-tour.spec.mjs", ...browserFlag(browser), `--workers=${E2E_WORKERS}`, "--reporter=line,json"],
+    argv: ["npx", "playwright", "test", ...(scope.isFull ? SITE_SPECS : scope.siteSpecs), ...browserFlag(browser), `--workers=${E2E_WORKERS}`, "--reporter=line,json"],
     env: { ...siteEnv, PW_BROWSER: browser, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `site-${browser}.json`) },
   }));
-  return [
+  const common = [
     { name: "install", kind: "install", isFatal: true, argv: ["npm", "ci", "--no-audit", "--no-fund"] },
-    { name: "browsers", kind: "install", isFatal: true, argv: ["npx", "playwright", "install", ...BROWSERS] },
+    { name: "browsers", kind: "install", isFatal: true, argv: ["npx", "playwright", "install", ...(scope.isFull ? BROWSERS : [GATING_E2E_BROWSER])] },
     { name: "build", isFatal: true, argv: ["npm", "run", "build", "--", "--manifest"] },
-    { name: "site build", isFatal: true, argv: ["npm", "run", "build:site"] },
+  ];
+  const checks = [
     { name: "checks", argv: ["bash", "-c", "node scripts/i18n-check.mjs && npm run -s check:colors && node scripts/perf/bundle-budget.mjs"] },
     { name: "unit", kind: "unit", argv: ["npm", "test"] },
-    ...e2e.filter((step) => step.isGating),
-    ...site,
-    ...e2e.filter((step) => !step.isGating),
+  ];
+  const siteBuild = { name: "site build", isFatal: true, argv: ["npm", "run", "build:site"] };
+  if (scope.isFull) return [...common, siteBuild, ...checks, ...e2e.filter((step) => step.isGating), ...site, ...e2e.filter((step) => !step.isGating)];
+  // Affected specs: Chromium only (WebKit and Firefox run each night on main), the site step only for site specs.
+  const isGatingBrowser = (step) => step.browser === GATING_E2E_BROWSER;
+  return [
+    ...common,
+    ...(scope.siteSpecs.length ? [siteBuild] : []),
+    ...checks,
+    ...(scope.appSpecs.length ? e2e.filter(isGatingBrowser) : []),
+    ...(scope.siteSpecs.length ? site.filter(isGatingBrowser) : []),
   ];
 }
 

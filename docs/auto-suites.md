@@ -1,6 +1,24 @@
-# Automatic full suites on the CI machine
+# Automatic suites on the CI machine
 
-Every push of a branch to the private repo runs the full suites on the CI machine, a LAN desktop reached over ssh. The result goes to the agent working on that branch and to the integrator.
+Every push of a branch to the private repo runs unit tests, checks and the e2e specs its change affects on the CI machine, a LAN desktop reached over ssh. The full suite runs on main each night at 02:00 (local time of the CI machine), and on any job queued by hand (before a release tag). The result goes to the agent working on that branch and to the integrator.
+
+## Affected specs
+
+`scripts/affected-specs.mjs --base <sha> [--head <ref>] [--explain] [--no-smoke]` compares `base...head` and prints one spec per line on stdout, or the single line `all` for the full suite; reasons on stderr. The runner and the merge queue use it.
+
+| Change | Specs |
+|---|---|
+| `package.json`, `package-lock.json` (beyond the version), `playwright.config.mjs`, `vite.config.js`, `apps/web/index.html`, boot scripts, theme tokens (`design/tokens.css`, `themes.css`, `theme-*.css`), `e2e/quarantine.mjs` | all |
+| An e2e helper or data file used by more than a quarter of the specs, or named by none | all |
+| A spec, or its `-snapshots/` | that spec |
+| A module (JS, JSX, CSS) | the specs whose dependencies hold it, from the static import graph (below) |
+| `apps/server/**`, `packages/**` | the specs on a real isolated server (`e2e/isolated-noyau.mjs`) |
+| `apps/site/**`, `scripts/build-site*` | `e2e/site.spec.mjs` |
+| Anything else (docs, scripts, unit tests) | none beyond the smoke set |
+
+- A spec depends on its own imports, the test pages it opens (`/e2e/x.html` and their imports, lazy ones included), and, when it opens the app (`goto("/...")`, a server URL or an isolated server), the app from `apps/web/index.html`: eager modules and lazy modules, except the views of `VIEW_HINTS` (admin, settings, notes, missions, plans, playbooks, files, skills, map, todos, projects, sharing, workflows, new agent dialog), followed only when the spec names them (`view=notes`, or a word such as "note").
+- Smoke set, always run: `a11y-smoke`, `login-screen`, `home-empty`.
+- A wide change (app shell, shared CSS) still selects most app specs: that is the honest answer of the graph.
 
 ## Setup
 
@@ -18,18 +36,21 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 | Rule | Detail |
 |---|---|
 | One job at a time | The runner never starts a second job. |
+| Scope | A pushed branch runs its affected specs in Chromium (site step only for site specs, no WebKit or Firefox). main, the nightly run, `integrate/*` and jobs queued by hand run the full suite. A tree without `scripts/affected-specs.mjs`, or a selector error, runs the full suite. |
+| Nightly | From 02:00 to 06:00 local time, once a day, the runner queues main at its last polled head (`isNightly`). It runs before branches, and branch pushes neither drop nor stop it. |
 | Machine lock | Each job holds `~/.suite.lock` (flock) on the CI machine, shared with the integrator's manual runs: they queue instead of overlapping. A manual run waiting for the lock goes first: within 10 s the runner stops its job, releases the lock and queues the job again (waiters are read from `/proc/locks`). |
 | Newest push wins | A newer push of a branch drops its queued job and cancels its running job. |
-| Skipped by the poller | A head already contained in main or in a live `integrate/*` branch (the integrator tests the stack together), and `integrate/*` branches (the integrator runs them under the lock himself) unless queued by hand with `enqueue`. |
+| Skipped by the poller | main pushes (main runs each night; `enqueue main` runs it now), a head already contained in main or in a live `integrate/*` branch (the integrator tests the stack together), and `integrate/*` branches (the integrator runs them under the lock himself) unless queued by hand with `enqueue`. |
 | Dropped by the runner | A queued or running job whose branch was deleted on origin or whose commit is now in main or in a live `integrate/*` branch (jobs queued by hand excepted). Checked on every new request, before taking a job, before each step and every 10 s while it runs. The poller sends origin's heads and main (`sync-refs`) on each poll, before queuing, and pushes the `integrate/*` heads to the CI repo; "deleted" and "stacked" are only trusted from a list under 10 min old. |
-| Order | `integrate/*` jobs queued by hand first, then branches in push order. main runs only when nothing else waits (the integrator runs the full suite before pushing it): a branch job drops a queued main and stops a running one, a main push is not queued while a branch job waits, and a newer main replaces an older one. |
-| First poll | Records the current heads and queues main only, so later branches have a main run to compare with. |
+| Order | The nightly run and `integrate/*` jobs queued by hand first, then branches in push order. main runs only when nothing else waits (the integrator runs the full suite before pushing it): a branch job drops a queued main and stops a running one, a main push is not queued while a branch job waits, and a newer main replaces an older one. |
+| First poll | Records the current heads; nothing is queued. |
 
 ## Job steps
 
 | Step | Command | Blocks later steps |
 |---|---|---|
 | merge main | the branch is tested merged with the latest main (old branch code alone may start outdated, unsafe test servers); a conflict fails the run: rebase on origin/main | yes |
+| affected specs | branches only: `scripts/affected-specs.mjs --base <main>` on the merged tree, saved as `affected-specs.txt` in the run folder | no |
 | install | `npm ci` in the clean worktree | yes |
 | browsers | `npx playwright install chromium webkit firefox` (no-op when present) | yes |
 | build, site build | `npm run build -- --manifest`, `npm run build:site` | yes |
@@ -38,6 +59,8 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 | e2e chromium (gating) | `PW_BROWSER=chromium npx playwright test --workers=8` | no |
 | site chromium, webkit, firefox (gating) | `e2e/site.spec.mjs` + `e2e/demo-tour.spec.mjs` against a static `dist-site` and a demo vite | no |
 | e2e webkit, firefox (report only) | same as e2e chromium with `PW_BROWSER=webkit` / `firefox` | no |
+
+On a branch: browsers is Chromium only, site build and the site step run only for a selected site spec, e2e chromium gets the spec list, WebKit and Firefox are skipped.
 
 - Ports 4391 (app), 4393 (site), 4394 (demo): apart from the integrator's manual runs on 4381-4384.
 - `PW_BROWSER` keeps the config quarantine on (quarantined tests run with retries); branches whose config predates it get `--browser=`.
