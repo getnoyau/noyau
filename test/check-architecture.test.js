@@ -29,13 +29,16 @@ test("forbidden directions, unresolved imports, server cycles and unchecked shar
     "apps/web/src/locales/en.json": "{}",
     "packages/shared/x.js": 'import { a } from "../../apps/server/a.js";\n',
     "packages/shared/y.js": "// @ts-check\nexport const y = 1;\n",
+    "packages/shared/z.js": "// SPDX-License-Identifier: AGPL-3.0-only\n// @ts-check\nexport const z = 1;\n",
+    "packages/shared/w.js": "// SPDX-License-Identifier: AGPL-3.0-only\nexport const w = 1; // @ts-check\n",
     "apps/server/a.test.js": 'import "../web/src/view.jsx";\n',
   });
   const { problems } = checkArchitecture(root);
-  assert.equal(problems.length, 5, problems.join("\n"));
+  assert.equal(problems.length, 6, problems.join("\n"));
   assert.ok(problems.some((line) => line.startsWith("apps/web/src/view.jsx: imports apps/server/a.js (web -> server)")));
   assert.ok(problems.some((line) => line.startsWith('apps/web/src/view.jsx: import "./missing.css" does not resolve')));
   assert.ok(problems.some((line) => line.startsWith("packages/shared/x.js: imports apps/server/a.js (shared -> server)")));
   assert.ok(problems.includes("packages/shared/x.js: packages/shared modules start with // @ts-check"));
+  assert.ok(problems.includes("packages/shared/w.js: packages/shared modules start with // @ts-check"));
   assert.ok(problems.includes("import cycle in apps/server: apps/server/a.js -> apps/server/b.js"));
 });

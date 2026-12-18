@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: AGPL-3.0-only
 // Dependency rules of docs/architecture.md, checked on every relative import (tests excluded: they may reach anywhere).
 import fs from "node:fs";
 import path from "node:path";
@@ -10,7 +9,8 @@ const SOURCES = "{apps/server,apps/web/src,apps/runner,packages/shared,scripts}/
 const EXCLUDED = /(^|\/)node_modules\/|\.test\.(js|mjs|jsx)$|(^|\/)test-support\//;
 // Static `import … from`, `export … from`, side-effect `import "x"` and literal `import("x")`.
 const IMPORT = /(?:^|[\s;}])(?:import|export)\s[^"'`;]*?from\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|^\s*import\s*["']([^"']+)["']/gm;
-const TS_CHECK = /^(#![^\n]*\n)?\/\/ @ts-check\b/;
+// The public export puts an SPDX license line above it; TypeScript accepts leading comments.
+const TS_CHECK = /^(#![^\n]*\n)?(\/\/[^\n]*\n)*?\/\/ @ts-check\b/;
 
 const area = (file) => (file.startsWith("apps/web/src/") ? "web" : file.startsWith("apps/server/") ? "server" : file.startsWith("packages/shared/") ? "shared" : file.startsWith("apps/runner/") ? "runner" : "other");
 
