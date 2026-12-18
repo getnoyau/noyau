@@ -20,7 +20,7 @@ localStorage.setItem("noyau:profile", "owner");
 try { sessionStorage.clear(); } catch {}
 const fail = (code) => {
   if (code === "OFFLINE") return new TypeError("Failed to fetch");
-  if (code === "HTTP401") return Object.assign(new Error("Connexion biométrique expirée ou révoquée."), { status: 401, serverCode: "REVOKED" });
+  if (code === "HTTP401") return Object.assign(new Error("Biometric sign-in expired or revoked."), { status: 401, serverCode: "REVOKED" });
   if (code === "HTTP401_ENROLL") return Object.assign(new Error("Mot de passe incorrect."), { status: 401, serverCode: "WRONG_PASSWORD" });
   if (code === "HTTP500") return Object.assign(new Error("Internal"), { status: 500 });
   if (code === "RAW") return new Error("NSOSStatusErrorDomain -25293 raw native text");

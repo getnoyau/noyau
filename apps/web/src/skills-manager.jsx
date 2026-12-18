@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { listenCreate } from "./create-intents.js";
 import { Markdown } from "./lazy-markdown.jsx";
 import { AppIcon } from "./app-icon.jsx";
-import { tr, trCount, LANGUAGE, LOCALE } from "./i18n.js";
+import { tr, trCount, LANGUAGE, LOCALE, trKey } from "./i18n.js";
 import { listenBack, requestBack } from "./mobile/back-stack.js";
 import { useBackLayer } from "./mobile/use-back-layer.js";
 import { parseFrontmatter, setFrontmatter, splitFrontmatter } from "../../../packages/shared/skill-frontmatter.js";
@@ -23,13 +23,13 @@ const skillPath = (ref) => `/api/skills/${enc(ref.scope)}/${ref.root}/${enc(ref.
 const sameRef = (a, b) => Boolean(a && b && a.scope === b.scope && Number(a.root) === Number(b.root) && a.name === b.name);
 const shortRoot = (root) => String(root || "").split("/").slice(-2).join("/");
 const validName = (name) => NAME.test(name) && !name.includes("..");
-const TARGET_STATE = { installed: "Installed", absent: "misc.notInstalledAbsent", conflict: "Conflict", unavailable: "Engine not installed" };
+const TARGET_STATE = { installed: trKey("common.installed"), absent: trKey("misc.notInstalledAbsent"), conflict: trKey("common.conflict"), unavailable: trKey("misc.engineNotInstalled") };
 // Most useful first: shared skills, then the agents you work with, then projects; engine plumbing stays folded.
-const GROUP_LABELS = { agent: "Agents", project: "Projects", advanced: "Engines and accounts" };
+const GROUP_LABELS = { agent: trKey("common.agents"), project: trKey("common.projects"), advanced: trKey("misc.enginesAccounts") };
 const GROUP_HINTS = {
-  agent: "Skills owned by a single agent",
-  project: "Versioned in the project folder",
-  advanced: "Skill folders of each engine and Claude account",
+  agent: trKey("misc.skillsOwnedSingleAgent"),
+  project: trKey("misc.versionedProjectFolder"),
+  advanced: trKey("misc.skillFoldersEachEngineClaude"),
 };
 const SHORT_LIST = 5;
 // Sidebar entries that are views, not scopes: they take the list and editor columns.

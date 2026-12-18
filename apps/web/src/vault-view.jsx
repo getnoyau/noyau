@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./vault.css";
-import { tr, LOCALE } from "./i18n.js";
+import { tr, LOCALE, trKey } from "./i18n.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { downloadBase64, fromBase64, toBase64 } from "./vault-bytes.js";
@@ -13,9 +13,9 @@ import { TodoCardMenu } from "./todo-card-menu.jsx";
 const sessions = new Map();
 export const vaultSessions = sessions;
 const REVEAL_MS = 30_000;
-const ACTIONS = { setup: "Vault created", unlock: "Unlocked", "unlock-failed": "Password refused", lock: "Locked", create: "Entry added", update: "Entry updated", delete: "Entry deleted", reveal: "Value shown", copy: "Value copied", download: "File downloaded", inject: "Injected into a .env", request: "Requested by an agent", "password-changed": "Master password changed", import: "Imported", export: "Exported", "reauth-failed": "Re-authentication refused", settings: "Settings changed", bitwarden: "vault.exportedToBitwarden" };
+const ACTIONS = { setup: trKey("misc.vaultCreated"), unlock: trKey("misc.unlocked"), "unlock-failed": trKey("misc.passwordRefused"), lock: trKey("misc.locked"), create: trKey("misc.entryAdded"), update: trKey("misc.entryUpdated"), delete: trKey("misc.entryDeleted"), reveal: trKey("misc.valueShown"), copy: trKey("misc.valueCopied"), download: trKey("misc.fileDownloaded"), inject: trKey("misc.injectedIntoEnv"), request: trKey("misc.requestedAgent"), "password-changed": trKey("misc.masterPasswordChanged"), import: trKey("vault.imported"), export: trKey("vault.exported"), "reauth-failed": trKey("vault.reAuthenticationRefused"), settings: trKey("vault.settingsChanged"), bitwarden: trKey("vault.exportedToBitwarden") };
 
-const formatBytes = (bytes) => bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} Mo` : bytes >= 1024 ? `${(bytes / 1024).toFixed(1)} Ko` : `${bytes || 0} o`;
+const formatBytes = (bytes) => bytes >= 1024 * 1024 ? tr("common.mb", (bytes / (1024 * 1024)).toFixed(1)) : bytes >= 1024 ? tr("common.kb", (bytes / 1024).toFixed(1)) : tr("common.b", bytes || 0);
 
 const when = (value) => value ? new Date(value).toLocaleString(LOCALE, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
@@ -105,7 +105,7 @@ function FileRow({ entry, file, call, onError }) {
 
 function EntryEditor({ entry, call, onDone }) {
   const [form, setForm] = useState(() => ({ service: entry?.service || "", username: entry?.username || "", url: entry?.url || "", notes: entry?.notes || "" }));
-  const [secrets, setSecrets] = useState(() => entry?.secrets.length ? entry.secrets.map((secret) => ({ name: secret.name, original: secret.name, filled: secret.filled, value: "" })) : [{ name: "mot de passe", value: "", filled: false }]);
+  const [secrets, setSecrets] = useState(() => entry?.secrets.length ? entry.secrets.map((secret) => ({ name: secret.name, original: secret.name, filled: secret.filled, value: "" })) : [{ name: tr("vault.password"), value: "", filled: false }]);
   const [files, setFiles] = useState(() => (entry?.files || []).map((file) => ({ name: file.name, size: file.size, mime: file.mime, existing: true })));
   const [removedFiles, setRemovedFiles] = useState([]);
   const [error, setError] = useState("");

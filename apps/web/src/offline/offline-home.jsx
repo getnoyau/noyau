@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useState } from "react";
-import { LOCALE, tr } from "../i18n.js";
+import { LOCALE, tr, trCount, trKey } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";
 import { relativeDate } from "../relative-date.js";
 import { connectionState } from "../auth-errors.js";
@@ -20,26 +20,25 @@ export function syncTime(at, now = Date.now()) {
 }
 
 
-const plural = (count, one, many) => tr(count > 1 ? many : one, count);
-
 function todosLine(summary) {
   if (!summary) return tr("offline.nothingSavedDevice");
   if (!summary.open) return tr("common.noOpenTasks");
-  const base = plural(summary.open, "{0} open task", "{0} open tasks");
+  const base = trCount(summary.open, "misc.openTask", "misc.openTasks");
   return summary.today ? `${base} · ${tr("offline.dueToday", summary.today)}` : base;
 }
 
 function notesLine(count) {
   if (count === null || count === undefined) return tr("offline.nothingSavedDevice");
-  return count ? plural(count, "{0} note to read and edit", "{0} notes to read and edit") : tr("offline.noNotesSavedDevice");
+  return count ? trCount(count, "misc.noteReadEdit", "misc.notesReadEdit") : tr("offline.noNotesSavedDevice");
 }
 
+const [ADDED, CHANGED, DELETED] = [trKey("misc.taskAdded"), trKey("misc.taskChanged"), trKey("todos.taskDeleted")];
 const KIND_LABELS = {
-  todo: { POST: "Task added", PATCH: "Task changed", PUT: "Task changed", DELETE: "Task deleted", create: "Task added", update: "Task changed", delete: "Task deleted", move: "Task moved" },
-  note: { create: "Note created", update: "Note edited", trash: "Note moved to trash" },
-  plugin: { action: "Plugin change" },
+  todo: { POST: ADDED, PATCH: CHANGED, PUT: CHANGED, DELETE: DELETED, create: ADDED, update: CHANGED, delete: DELETED, move: trKey("misc.taskMoved") },
+  note: { create: trKey("misc.noteCreated"), update: trKey("misc.noteEdited"), trash: trKey("misc.noteMovedTrash") },
+  plugin: { action: trKey("misc.pluginChange") },
 };
-const GROCERY_LABELS = { "slot-add": "Meal added", slot: "Meal changed", plan: "Menu suggested", preference: "Recipe preference", pantry: "Pantry updated", extra: "Item added to the list", settings: "Household preferences", order: "Order prepared", "basket-complete": "Basket completed" };
+const GROCERY_LABELS = { "slot-add": trKey("misc.mealAdded"), slot: trKey("misc.mealChanged"), plan: trKey("misc.menuSuggested"), preference: trKey("misc.recipePreference"), pantry: trKey("misc.pantryUpdated"), extra: trKey("misc.itemAddedList"), settings: trKey("misc.householdPreferences"), order: trKey("misc.orderPrepared"), "basket-complete": trKey("misc.basketCompleted") };
 
 export function pendingLabel(item) {
   if (item.kind === "groceries") return tr(GROCERY_LABELS[item.action] || "offline.groceryChange");

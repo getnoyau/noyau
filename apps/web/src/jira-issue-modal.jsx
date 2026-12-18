@@ -195,7 +195,7 @@ export function JiraIssueModal({ issueKey, fallbackUrl = "", onClose }) {
             )}
 
             <div className="jira-issue-section">
-              <span className="jira-issue-label">Comments ({issue.comments?.length || 0})</span>
+              <span className="jira-issue-label">{tr("jira.commentsCount", issue.comments?.length || 0)}</span>
               {issue.comments?.length > 0 && (
                 <div className="jira-issue-comments">
                   {issue.comments.map((item) => (

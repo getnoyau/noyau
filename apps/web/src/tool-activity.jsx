@@ -3,17 +3,17 @@ import React, { useEffect, useRef, useState } from "react";
 import { AnsiText } from "./ansi-text.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { openDiff } from "./open-diff.js";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { usePersona } from "./use-persona.js";
 import { DISPLAY_LEVELS, summarizeGroup } from "../../../packages/shared/tool-feed.js";
 import "./tool-activity.css";
 
 const LEVEL_KEY = "noyau:conversation-level";
-const LEVEL_LABELS = { all: "common.allEverything", failed: "Hide successful", zen: "Zen" };
+const LEVEL_LABELS = { all: trKey("common.allEverything"), failed: trKey("api.hideSuccessful"), zen: trKey("api.zen") };
 const LEVEL_HINTS = {
-  all: "Show every command, read and edit by the agent",
-  failed: "Show only running or failed tools",
-  zen: "Show only your requests and final replies",
+  all: trKey("misc.showEveryCommandReadEdit"),
+  failed: trKey("misc.showOnlyRunningFailedTools"),
+  zen: trKey("misc.showOnlyRequestsFinalReplies"),
 };
 const KIND_ICONS = { command: "terminal", edit: "edit", write: "file", read: "file", search: "search", web: "external", browser: "external", google: "cloud", agent: "robot", mcp: "code", todo: "list", other: "code" };
 const KIND_COUNTS = {

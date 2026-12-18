@@ -366,7 +366,7 @@ export function TodoCalendar({ todos = [], folders = [], projects = [], onSelect
                   </h3>
                   <small className="muted">
                     {trCount(countOpenTodos(selectedTodos), "todos.task", "todos.tasks")}
-                    {projectFilter !== "all" && projectFilter !== "none" ? ` (filtre: ${projects.find((item) => item.id === projectFilter)?.name || ""})` : ""}
+                    {projectFilter !== "all" && projectFilter !== "none" ? ` ${tr("todos.filterNamed", projects.find((item) => item.id === projectFilter)?.name || "")}` : ""}
                   </small>
                 </div>
               </div>

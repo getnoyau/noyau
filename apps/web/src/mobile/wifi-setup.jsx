@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
-import { tr } from "../i18n.js";
+import { tr, trKey } from "../i18n.js";
 import { beginPairing, pairingWindowOpen, pollPairing } from "../../../../packages/shared/wifi-pairing-phone.js";
 import { formatCode } from "../../../../packages/shared/wifi-pairing-protocol.js";
 
@@ -31,15 +31,15 @@ export function WifiServers({ pairing, onPick }) {
 }
 
 const PROBLEMS = {
-  "no-window": "On the computer, open Noyau › Settings › My account and click “Connect” in “Connect a phone”. Then try again.",
-  busy: "Another phone is already connecting. Try again in two minutes.",
-  "rate-limited": "Too many attempts, or a request was declined recently. Wait a few minutes.",
-  "pairing-disabled": "Wi-Fi pairing is turned off on this server. Use the QR code.",
-  commitment: "Inconsistent answer from the server: connection stopped for safety.",
-  "spki-changed": "The server certificate changed during the connection: connection stopped for safety.",
-  envelope: "Unreadable token: connection stopped for safety.",
+  "no-window": trKey("misc.computerOpenNoyauSettingsMy"),
+  busy: trKey("misc.anotherPhoneAlreadyConnectingTry"),
+  "rate-limited": trKey("misc.tooManyAttemptsRequestWas"),
+  "pairing-disabled": trKey("misc.wiFiPairingTurnedOffServer"),
+  commitment: trKey("misc.inconsistentAnswerServerConnectionStopped"),
+  "spki-changed": trKey("misc.serverCertificateChangedDuringConnection"),
+  envelope: trKey("misc.unreadableTokenConnectionStoppedSafety"),
 };
-const explain = (failure) => tr(PROBLEMS[failure?.code] || "Could not connect. Check that the phone is on the same Wi-Fi as the computer.");
+const explain = (failure) => tr(PROBLEMS[failure?.code] || trKey("misc.couldNotConnectCheckPhone"));
 
 // Computer not ready yet (no window open, or another phone in progress): the phone waits and starts on its own.
 const WAIT_CODES = new Set(["no-window", "busy"]);

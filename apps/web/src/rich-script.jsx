@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useRef, useState } from "react";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 
 // Limited, sanitized formatting: the script may come from another shared profile, no attribute or active tag gets through.
 const BLOCKS = new Set(["P", "DIV", "UL", "OL", "LI", "H2", "H3", "BLOCKQUOTE", "TABLE", "THEAD", "TBODY", "TR", "TD", "TH"]);
@@ -39,7 +39,7 @@ export function scriptWords(html) {
   return (text.trim().match(/\S+/g) || []).length;
 }
 
-const SIZES = [["2", "Small"], ["3", "Normal"], ["5", "Large"], ["6", "Extra large"]];
+const SIZES = [["2", trKey("appearance.small")], ["3", trKey("common.normal")], ["5", trKey("appearance.large")], ["6", trKey("misc.extraLarge")]];
 
 const cellOf = (node, root) => {
   for (let current = node?.nodeType === 1 ? node : node?.parentElement; current && current !== root; current = current.parentElement) {

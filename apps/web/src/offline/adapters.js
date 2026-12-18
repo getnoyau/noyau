@@ -318,7 +318,7 @@ export function mergeNote(op, current, prefer = "server") {
   return { apply, clash, body };
 }
 
-export function notesAdapter({ copyTitle = (title) => `${title || "Sans titre"} (version hors ligne)` } = {}) {
+export function notesAdapter({ copyTitle = (title) => `${title || "Untitled"} (offline version)` } = {}) {
   async function keepCopy(op, current, ctx) {
     const note = { ...(current || {}), ...(op.data || {}) };
     const body = { title: copyTitle(note.title || op.title), body: note.body || "", tags: note.tags || [], folder: note.folder || "", ...(current?.notebookId ? { notebookId: current.notebookId } : {}) };

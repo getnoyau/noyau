@@ -9,13 +9,13 @@ import { useVoiceFeed } from "./voice-feed.js";
 
 // A voice action is told in one line: it must be recognizable at a glance.
 export function describeVoiceAction(action) {
-  if (action.action === "open-agent") return `Ouvre l'agent ${action.name || ""}`.trim();
+  if (action.action === "open-agent") return tr("task.openAgent", action.name || "").trim();
   if (action.action === "open-project") return tr("app.openProject", action.name || "").trim();
-  if (action.action === "view") return `Ouvre ${action.view}`;
-  if (action.action === "send-agent") return `À ${action.name}: « ${action.text} »`;
+  if (action.action === "view") return tr("common.open2", action.view);
+  if (action.action === "send-agent") return tr("voice.to", action.name, action.text);
   if (action.action === "interrupt") return action.name ? tr("app.stop", action.name) : tr("app.stopCurrentTask");
   if (action.action === "optimize") return `${action.mode === "clear" ? tr("app.startsFresh") : tr("common.compact")} ${action.name}`;
-  if (action.action === "restart") return `Relance ${action.name}`;
+  if (action.action === "restart") return tr("voice.restart", action.name);
   if (action.action === "dictate" && action.send) return action.text ? tr("app.sent", action.text) : tr("app.messageSent");
   if (action.action === "dictate") return tr("app.dictated", action.text);
   if (action.action === "mute") return tr("app.mute");

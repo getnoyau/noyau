@@ -2,15 +2,15 @@
 import React, { useEffect, useRef, useState } from "react";
 import { DropUp } from "./conversation/composer-dropup.jsx";
 import { AppIcon } from "./app-icon.jsx";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { PERMISSION_MODES, permissionModeOf, supportedPermissionModes } from "../../../packages/shared/permission-modes.js";
 import "./permission-modes.css";
 
 export const PERMISSION_META = {
-  supervised: { icon: "lock", label: "Supervised", hint: "Asks before every command and file change." },
-  "accept-edits": { icon: "edit", label: "Auto-accept edits", hint: "Accepts file edits; commands still ask." },
-  auto: { icon: "eye", label: "Auto", hint: "The engine approves routine actions and asks about risky ones." },
-  full: { icon: "alert", label: "Full access", hint: "No approval prompts: commands and edits run without review." },
+  supervised: { icon: "lock", label: trKey("misc.supervised"), hint: trKey("misc.asksBeforeEveryCommandFile") },
+  "accept-edits": { icon: "edit", label: trKey("misc.autoAcceptEdits"), hint: trKey("misc.acceptsFileEditsCommandsStill") },
+  auto: { icon: "eye", label: trKey("common.auto"), hint: trKey("misc.engineApprovesRoutineActionsAsks") },
+  full: { icon: "alert", label: trKey("admin.fullAccess"), hint: trKey("misc.noApprovalPromptsCommandsEdits") },
 };
 
 const label = (mode) => tr(PERMISSION_META[mode]?.label || PERMISSION_META.supervised.label);

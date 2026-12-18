@@ -189,7 +189,7 @@ export function HtmlRenderBlock({ text, lang = "html", label = tr("htmlRender.in
               </button>
             )}
             <button type="button" className={live ? "on" : ""} onClick={() => setLive((v) => !v)}>
-              {live ? "Code" : tr("htmlRender.preview")}
+              {live ? tr("common.code") : tr("htmlRender.preview")}
             </button>
             <button type="button" onClick={copy}>
               <AppIcon name={copied ? "check" : "copy"} size={12} />

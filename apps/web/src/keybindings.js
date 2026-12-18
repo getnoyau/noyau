@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Customizable keybindings.json store and matcher (T3 Code keybindings.md).
+import { tr } from "./i18n.js";
+
 const KEY = "noyau:keybindings";
 const EVENT = "noyau:keybindings";
 
@@ -30,7 +32,7 @@ export function readKeybindings() {
 
 export function saveKeybindingsJson(jsonText) {
   const parsed = JSON.parse(jsonText);
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("keybindings.json must be a JSON object.");
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(tr("settings.keybindingsJsonMustJsonObject"));
   const next = { ...DEFAULT_KEYBINDINGS };
   for (const [k, v] of Object.entries(parsed)) {
     if (typeof v === "string" && v.trim()) next[k] = v.trim().toLowerCase();

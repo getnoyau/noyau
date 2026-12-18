@@ -18,7 +18,7 @@ async function request(path, options = {}) {
   const token = sessionToken(localStorage, isNative);
   const response = await fetch(path, { ...options, credentials: "include", headers: { "content-type": "application/json", "X-Noyau-Profile": localStorage.getItem("noyau:profile") || "", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, signal: AbortSignal.timeout(6000) });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(result.error || `Erreur ${response.status}`), { status: response.status, serverCode: result.code });
+  if (!response.ok) throw Object.assign(new Error(result.error || tr("common.error2", response.status)), { status: response.status, serverCode: result.code });
   return result;
 }
 function saveSession(result) {
@@ -55,7 +55,7 @@ export async function biometricStatus(profileId) {
 }
 export async function enableBiometric(profileId, password) {
   const status = await biometricStatus(profileId);
-  if (!status.available) throw Object.assign(new Error("Biométrie indisponible."), { code: status.reason || "UNAVAILABLE" });
+  if (!status.available) throw Object.assign(new Error("Biometrics unavailable."), { code: status.reason || "UNAVAILABLE" });
   return biometricClient(profileId).enroll({ password, platform: Capacitor.getPlatform(), kind: status.kind, label: `${status.label} · ${Capacitor.getPlatform()}` });
 }
 export async function disableBiometric(profileId) { return isNative && nativeServer() && profileId ? biometricClient(profileId).disable() : { revoked: true }; }

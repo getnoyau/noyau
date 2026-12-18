@@ -5,6 +5,29 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.316.2", to: "0.316.2", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "More of the app in your language", items: [
+      "Pull request messages, offline screens, biometric unlock and sign-in errors no longer show fixed English or French text: they follow the language you picked.",
+      "Passkey, Wi-Fi pairing, clipboard, terminal and store errors, voice action lines, usage columns, effort levels, sort orders and text sizes are translated too.",
+      "The texts moved to translation keys keep their French, Spanish and German wording, such as the reply prefilled when you react to a channel message.",
+    ] },
+    fr: { title: "Davantage de l’app dans votre langue", items: [
+      "Les messages des pull requests, les écrans hors ligne et les erreurs de déverrouillage biométrique et de connexion n’affichent plus de texte figé en anglais ou en français : ils suivent la langue choisie.",
+      "Les erreurs de clé d’accès, d’appairage Wi-Fi, de presse-papiers, du terminal et de la boutique, les lignes d’actions vocales, les colonnes de consommation, les niveaux d’effort, les tris et les tailles de texte sont aussi traduits.",
+      "Les textes passés en clés de traduction gardent leur version française, espagnole et allemande, comme la réponse pré-remplie quand vous réagissez à un message de canal.",
+    ] },
+    es: { title: "Más partes de la app en tu idioma", items: [
+      "Los mensajes de las pull requests, las pantallas sin conexión y los errores del desbloqueo biométrico y del inicio de sesión ya no muestran texto fijo en inglés o francés: siguen el idioma elegido.",
+      "Los errores de llave de acceso, emparejamiento Wi-Fi, portapapeles, terminal y tienda, las líneas de acciones de voz, las columnas de consumo, los niveles de esfuerzo, los órdenes y los tamaños de texto también se traducen.",
+      "Los textos que pasaron a claves de traducción conservan su versión en francés, español y alemán, como la respuesta prellenada al reaccionar a un mensaje de canal.",
+    ] },
+    de: { title: "Mehr von der App in deiner Sprache", items: [
+      "Meldungen zu Pull Requests, die Offline-Ansichten sowie Fehler bei biometrischer Entsperrung und Anmeldung zeigen keinen festen englischen oder französischen Text mehr: Sie folgen der gewählten Sprache.",
+      "Fehler bei Passkeys, WLAN-Kopplung, Zwischenablage, Terminal und Store, Zeilen der Sprachaktionen, Verbrauchsspalten, Aufwandsstufen, Sortierungen und Textgrößen werden ebenfalls übersetzt.",
+      "Die in Übersetzungsschlüssel verschobenen Texte behalten ihre französische, spanische und deutsche Fassung, etwa die vorausgefüllte Antwort, wenn du auf eine Kanalnachricht reagierst.",
+    ] },
+  },
+  {
     from: "0.316.0", to: "0.316.1", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Certified skills, starter packs and reliability checks", items: [
       "A certified skills catalogue in Skills: signed, pinned to their source and reviewed skills from Anthropic, the community and Noyau. Turn one on for a project (Claude, Codex and Antigravity at once) or for one agent, see when an update exists, turn it off at any time.",

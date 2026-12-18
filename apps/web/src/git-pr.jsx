@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Pull requests via gh: list, # picker, detail (CI, reviews, viewed files), review with line comments, merge.
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { CHECK_LABEL, REVIEW_LABEL, relativeTime } from "./git-utils.js";
 import { DiffFile } from "./git-diff.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
@@ -10,11 +10,10 @@ import { SignInModal } from "./sign-in-modal.jsx";
 import { feedbackMessage } from "../../../packages/shared/git-feedback.js";
 import "./git-pr-picker.css";
 
-const STATE_LABEL = { OPEN: "api.openFeminineState", CLOSED: "Closed", MERGED: "Merged" };
+const STATE_LABEL = { OPEN: trKey("api.openFeminineState"), CLOSED: trKey("agent.closed"), MERGED: trKey("agent.merged") };
 const HOST_LABEL = { github: "GitHub", gitlab: "GitLab" };
 // The gh path supports everything; connected accounts say what their forge allows.
 const FULL = { review: true, approve: true, requestChanges: true, lineComments: true, comment: true, mergeMethods: ["squash", "merge", "rebase"], autoMerge: true, viewed: true, close: true, draft: true, rerun: true };
-const OWNER_ONLY = "This project uses its owner's Git account: only the owner can act on the remote repository.";
 
 export function ChecksDot({ checks, size = 8 }) {
   const state = checks?.state || "none";
@@ -38,20 +37,20 @@ function GhMissing({ api, github, onRefresh }) {
 }
 
 // Reusable picker (panel and composer "#"): remote search, arrows, Enter.
-const PR_STATES = [["open", "api.openFemininePluralState"], ["merged", "misc.mergedFemininePlural"], ["closed", "api.closedFemininePlural"], ["all", "notes.allFemininePlural"]];
-const EMPTY_TITLE = { open: "No open pull requests", merged: "No merged pull requests", closed: "No closed pull requests", all: "No pull requests on this repository" };
+const PR_STATES = [["open", trKey("api.openFemininePluralState")], ["merged", trKey("misc.mergedFemininePlural")], ["closed", trKey("api.closedFemininePlural")], ["all", trKey("notes.allFemininePlural")]];
+const EMPTY_TITLE = { open: trKey("misc.noOpenPullRequests"), merged: trKey("misc.noMergedPullRequests"), closed: trKey("misc.noClosedPullRequests"), all: trKey("misc.noPullRequestsRepository") };
 
 // Why the list could not load, in words the person can act on (the server tags gh's failures with a code).
 function prFailure(error) {
   const code = error?.body?.code || (error?.body?.missing ? "gh-missing" : "");
-  if (code === "gh-missing") return { title: "GitHub CLI not installed", text: "Install gh to list, review and merge pull requests from Noyau.", code: "https://cli.github.com" };
-  if (code === "gh-auth") return { title: "GitHub CLI not signed in", text: "Run this command in a terminal on the machine, then refresh:", code: "gh auth login", retry: true };
-  if (code === "no-remote") return { title: "No remote", text: "This project has no remote: publish it on GitHub, or link a Git account in the project settings." };
-  if (code === "not-github") return { title: "Remote is not on GitHub", text: "Link this repository's Git account in the project settings to cite its pull requests." };
-  if (code === "no-repo") return { title: "Not a Git repository", text: "This thread's folder is not a Git repository: there are no pull requests to cite." };
-  if (code === "provider-owner") return { title: "Owner's Git account", text: OWNER_ONLY };
-  if (code === "host-github") return { title: "Administrators only", text: "Pull requests go through this machine's GitHub login. An admin can cite them, or link a Git account to the project." };
-  return { title: "Couldn't load pull requests", detail: error?.message || "", retry: true };
+  if (code === "gh-missing") return { title: trKey("git.githubCliNotInstalled"), text: trKey("git.installGhListReviewMerge"), code: "https://cli.github.com" };
+  if (code === "gh-auth") return { title: trKey("git.githubCliNotSigned"), text: trKey("git.runCommandTerminalMachineThen"), code: "gh auth login", retry: true };
+  if (code === "no-remote") return { title: trKey("git.noRemote"), text: trKey("misc.projectHasNoRemotePublish") };
+  if (code === "not-github") return { title: trKey("misc.remoteNotGithub"), text: trKey("misc.linkRepositorysGitAccountProject") };
+  if (code === "no-repo") return { title: trKey("misc.notGitRepository"), text: trKey("misc.threadsFolderNotGitRepository") };
+  if (code === "provider-owner") return { title: trKey("git.ownersGitAccount"), text: trKey("git.projectUsesOwnersGitAccount") };
+  if (code === "host-github") return { title: trKey("admin.administratorsOnly"), text: trKey("misc.pullRequestsGoThroughMachines") };
+  return { title: trKey("misc.couldntLoadPullRequests"), detail: error?.message || "", retry: true };
 }
 
 function PrNotice({ title, text, detail, code, action, onAction, tone = "" }) {
@@ -307,7 +306,7 @@ export function PrDetail({ api, base, number, linked, onBack, onSend, onInsert, 
           {files && can.viewed && viewedCount > 0 && (
             <label className="git-switch" style={{ marginBottom: 8 }}>
               <input type="checkbox" checked={hideViewed} onChange={(e) => setHideViewed(e.target.checked)} />
-              <span>Hide viewed files ({viewedCount})</span>
+              <span>{tr("git.hideViewedFiles", viewedCount)}</span>
             </label>
           )}
           {files?.filter((file) => !hideViewed || pr.files.find((item) => item.path === file.path)?.viewed !== "VIEWED").map((file) => {
@@ -325,7 +324,7 @@ export function PrDetail({ api, base, number, linked, onBack, onSend, onInsert, 
             <textarea value={reviewBody} onChange={(change) => setReviewBody(change.target.value)} placeholder={pending.length ? tr("git.reviewSummaryPendingLineComments", pending.length) : tr("git.reviewSummaryClickLineNumber")}/>
             <div className="git-row-actions">
               <div className="git-segmented small" role="radiogroup" aria-label={tr("git.reviewType")}>
-                {[["comment", "Comment", true], ["approve", "projects.approveReview", can.approve], ["request-changes", "Request changes", can.requestChanges]].map(([value, label, allowed]) => {
+                {[["comment", trKey("common.comment"), true], ["approve", trKey("projects.approveReview"), can.approve], ["request-changes", trKey("misc.requestChanges"), can.requestChanges]].map(([value, label, allowed]) => {
                   const blocked = !allowed || (!pr.provider && own && value !== "comment");
                   const hint = !blocked ? "" : value === "request-changes" && !can.requestChanges ? noChanges : tr("git.doesNotAllowApprovingOwn", host);
                   return <button key={value} type="button" role="radio" aria-checked={event === value} disabled={blocked} title={hint} onClick={() => setEvent(value)}>{tr(label)}</button>;
@@ -379,7 +378,7 @@ export function PrTab({ api, base, state, onSend, onInsert, onRefresh, settings,
       await onRefresh();
     } catch (failure) { setError(failure.message); }
   };
-  if (state?.remoteProvider?.restricted) return <div className="git-pr-tab"><div className="git-callout"><b>{tr("git.ownersGitAccount")}</b><p>{!state.remoteProvider.message || state.remoteProvider.message === OWNER_ONLY ? tr("git.projectUsesOwnersGitAccount") : state.remoteProvider.message}</p></div></div>;
+  if (state?.remoteProvider?.restricted) return <div className="git-pr-tab"><div className="git-callout"><b>{tr("git.ownersGitAccount")}</b><p>{state.remoteProvider.message ? tr(state.remoteProvider.message) : tr("git.projectUsesOwnersGitAccount")}</p></div></div>;
   if (!state?.github?.authenticated) return <div className="git-pr-tab"><GhMissing api={api} github={state?.github || { installed: false }} onRefresh={onRefresh}/></div>;
   if (number) return <PrDetail api={api} base={base} number={number} linked={links.find((item) => item.number === number)} onBack={() => setNumber(null)} onSend={onSend} onInsert={onInsert} onLinkChange={change} settings={settings}/>;
   return (

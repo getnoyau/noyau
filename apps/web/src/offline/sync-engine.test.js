@@ -161,7 +161,7 @@ test("notes: real conflict → both versions kept (copy alongside) and flagged",
   assert.equal(server.state.notes.n1.body, "écrit au bureau");
   const copy = Object.values(server.state.notes).find((note) => note.body === "écrit dans le train");
   assert.ok(copy, "la version hors ligne existe en copie");
-  assert.match(copy.title, /version hors ligne/);
+  assert.match(copy.title, /offline version/);
   const [conflict] = engine.conflicts();
   assert.equal(conflict.kind, "note-copy");
   assert.equal(conflict.copyId, copy.id);

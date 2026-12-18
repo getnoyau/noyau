@@ -160,7 +160,7 @@ test("a file that does not match its sha256 aborts the download and leaves nothi
   const files = { "index.html": "<html>new", "assets/index-a.js": "js-new" };
   const app = fakeApp({ files });
   app.served["assets/index-a.js"] = "js-injected";
-  await assert.rejects(app.liveUi().check({ serverEntry: "/assets/index-a.js", runningEntry: "/assets/index-old.js" }), /Empreinte refusée/);
+  await assert.rejects(app.liveUi().check({ serverEntry: "/assets/index-a.js", runningEntry: "/assets/index-old.js" }), /Hash rejected/);
   assert.equal([...app.disk.keys()].length, 0);
 });
 

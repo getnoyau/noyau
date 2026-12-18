@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { AppIcon } from "../app-icon.jsx";
-import { tr } from "../i18n.js";
+import { tr, trKey } from "../i18n.js";
 import { openNotificationTarget } from "../notification-center.jsx";
 import { conflictChoices } from "./adapters.js";
 import { pendingChanges } from "./offline-data.js";
@@ -30,20 +30,20 @@ function snapshot() {
   return cached.value;
 }
 
-const COLLECTION = { todos: "Task", notes: "Note", plugins: "Plugin" };
+const COLLECTION = { todos: trKey("common.task"), notes: trKey("common.note"), plugins: trKey("plugins.plugin") };
 const REASON = {
-  edit: "Edited elsewhere while you were offline.",
-  "remote-edit": "Deleted on this device, but edited elsewhere in the meantime.",
-  "plugin-record": "misc.editedElsewhereWhileWereOfflineMasculine",
-  "note-copy": "Edited elsewhere: your version is kept in a copy.",
+  edit: trKey("misc.editedElsewhereWhileWereOffline"),
+  "remote-edit": trKey("misc.deletedDeviceButEditedElsewhere"),
+  "plugin-record": trKey("misc.editedElsewhereWhileWereOfflineMasculine"),
+  "note-copy": trKey("misc.editedElsewhereVersionKeptCopy"),
 };
-const CHOICE = { mine: "Keep mine", theirs: "Keep the server's version", both: "Keep both" };
+const CHOICE = { mine: trKey("notes.keepMine"), theirs: trKey("misc.keepServersVersion"), both: trKey("misc.keepBoth") };
 
 function reason(conflict) {
   if (conflict.kind === "deleted-remote") return conflict.collection === "notes" ? tr("offline.deletedNoLongerSharedElsewhere") : tr("offline.deletedElsewhereWhileWereEditing");
   if (conflict.kind === "note-copy" && conflict.passages) return tr("offline.samePassageWasEditedElsewhere");
   if (conflict.kind === "rejected") return conflict.message && !/^[a-z-]+$/.test(conflict.message) ? tr("offline.rejectedServer2", conflict.message) : tr("offline.rejectedServer");
-  return tr(REASON[conflict.kind] || "Edited elsewhere while you were offline.");
+  return tr(REASON[conflict.kind] || trKey("misc.editedElsewhereWhileWereOffline"));
 }
 
 function choiceLabel(conflict, choice) {

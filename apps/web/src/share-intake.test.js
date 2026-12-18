@@ -93,9 +93,9 @@ test("shareTargets keeps writable agents, recent first, searchable", () => {
 test("buildShareMessage orders note, content and attachment lines", () => {
   const share = normalizeShare({ id: "s", subject: "Facture", text: "Voir https://example.com", files: [{ id: "f", name: "a.pdf" }] });
   const text = buildShareMessage({ note: " Range ça ", share, attachments: [{ path: "/u/a.pdf" }, { path: "/u/b.png" }] });
-  assert.equal(text, "Range ça\n\nFacture\n\nVoir https://example.com\n\nFichier joint : /u/a.pdf\nFichier joint : /u/b.png");
+  assert.equal(text, "Range ça\n\nFacture\n\nVoir https://example.com\n\nAttached file: /u/a.pdf\nAttached file: /u/b.png");
   const attached = buildShareMessage({ share, textAttached: true, attachments: [{ path: "/u/t.txt" }] });
-  assert.equal(attached, "Facture\n\nhttps://example.com\n\nFichier joint : /u/t.txt");
+  assert.equal(attached, "Facture\n\nhttps://example.com\n\nAttached file: /u/t.txt");
   const link = buildShareMessage({ share: normalizeShare({ id: "l", url: "https://x.dev" }) });
   assert.equal(link, "https://x.dev");
 });

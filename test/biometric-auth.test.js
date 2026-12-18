@@ -73,8 +73,8 @@ test("cancelled enrollment revokes issued device and never enables automatic unl
 test("offline access requires biometric approval; HTTP failures and foreign scopes never bypass lock", async () => {
   const f = clientFixture(); await f.enroll(); f.client.request = async () => { throw new TypeError("Network unreachable"); }; assert.deepEqual(await f.client.unlock(), { offline: true });
   for (const status of [401, 403, 429, 500]) { f.client.request = async () => { throw Object.assign(new Error("denied"), { status }); }; await assert.rejects(f.client.unlock(), /denied/); }
-  const original = f.vault.unlock; f.vault.unlock = async (options) => { const r = await original(options); return { value: JSON.stringify({ ...JSON.parse(r.value), server: "https://foreign.example" }) }; }; await assert.rejects(f.client.unlock(), /Association/);
-  assert.throws(() => new BiometricClient({ server: "http://plain.example", profileId: "owner" }), /invalide/);
+  const original = f.vault.unlock; f.vault.unlock = async (options) => { const r = await original(options); return { value: JSON.stringify({ ...JSON.parse(r.value), server: "https://foreign.example" }) }; }; await assert.rejects(f.client.unlock(), /biometric enrollment/);
+  assert.throws(() => new BiometricClient({ server: "http://plain.example", profileId: "owner" }), /Invalid biometric server/);
 });
 test("local disable remains possible offline or with malformed metadata", async () => {
   const f = clientFixture(); await f.enroll(); f.client.request = async () => { throw new Error("offline"); }; assert.deepEqual(await f.client.disable(), { revoked: false }); assert.equal(f.values.size, 0);

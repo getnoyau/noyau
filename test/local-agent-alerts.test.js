@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import { tr } from "../apps/web/src/i18n.js";
 import { enableLocalAgentAlerts, sendLocalAgentAlert } from "../apps/web/src/local-agent-alerts.js";
 function context(display = "granted") {
   const store = new Map(), sent = [];
@@ -15,7 +16,7 @@ test("local alerts require consent, profile scope and supported event", async ()
   assert.equal(await sendLocalAgentAlert({ ...c, sessionId: "agent", type: "unknown" }), false);
 });
 test("denied permission never stores consent or schedules alerts", async () => {
-  const c = context("denied"); await assert.rejects(enableLocalAgentAlerts(c), /refusées/);
+  const c = context("denied"); await assert.rejects(enableLocalAgentAlerts(c), { message: tr("native.notificationsTurnedOffPhoneSettings") });
   assert.equal(await sendLocalAgentAlert({ ...c, sessionId: "agent", type: "done" }), false); assert.equal(c.sent.length, 0);
 });
 test("background alerts upgrade at launch never asks for location", async () => {

@@ -69,9 +69,9 @@ export function createLiveUi({ plugin, webView, fs, directory, fetchImpl, localF
   async function fetchManifest() {
     const response = await fetchImpl("/api/mobile/ui/manifest", { cache: "no-store" });
     if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`Manifeste d'interface indisponible (${response.status}).`);
+    if (!response.ok) throw new Error(`Interface manifest unavailable (${response.status}).`);
     const manifest = validateUiManifest(await response.json());
-    if (await sha256(new TextEncoder().encode(canonicalUiFiles(manifest.files))) !== manifest.id) throw new Error("Manifeste d'interface incohérent.");
+    if (await sha256(new TextEncoder().encode(canonicalUiFiles(manifest.files))) !== manifest.id) throw new Error("Inconsistent interface manifest.");
     return manifest;
   }
 
@@ -80,9 +80,9 @@ export function createLiveUi({ plugin, webView, fs, directory, fetchImpl, localF
     const local = await localFetch(file.path).catch(() => null);
     if (local && local.byteLength === file.size && await sha256(local) === file.sha256) return local;
     const response = await fetchImpl(`/api/mobile/ui/file?path=${encodeURIComponent(file.path)}`, { cache: "no-store" });
-    if (!response.ok) throw new Error(`Fichier d'interface ${file.path} indisponible (${response.status}).`);
+    if (!response.ok) throw new Error(`Interface file ${file.path} unavailable (${response.status}).`);
     const bytes = await response.arrayBuffer();
-    if (bytes.byteLength !== file.size || await sha256(bytes) !== file.sha256) throw new Error(`Empreinte refusée pour ${file.path}.`);
+    if (bytes.byteLength !== file.size || await sha256(bytes) !== file.sha256) throw new Error(`Hash rejected for ${file.path}.`);
     return bytes;
   }
 

@@ -61,10 +61,10 @@ export function createTerminalClipboard({ terminalRef, clipboardBusyRef, sendFil
       }
       if (!navigator.clipboard?.readText) throw new Error("insecure");
       const data = await navigator.clipboard.readText();
-      if (!data) throw new Error("Presse-papiers vide.");
+      if (!data) throw new Error(tr("native.clipboardEmpty"));
       sendKeyboardData(data);
     } catch (error) {
-      if (error.message === "Presse-papiers vide.") return noyauAlert(error.message);
+      if (error.message === tr("native.clipboardEmpty")) return noyauAlert(error.message);
       // Without a secure context, reading the clipboard is blocked: ask for manual paste.
       const manual = await noyauPrompt(tr("terminal.pasteTextSendAgentHere"), { multiline: true, confirmLabel: tr("common.send") });
       if (manual) sendKeyboardData(manual);

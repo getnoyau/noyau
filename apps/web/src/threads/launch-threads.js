@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { tr } from "../i18n.js";
+
 // Same request sent to several engines: one thread per engine, named "Name · Engine" to be grouped as a team.
 export function threadLaunchPlans(base, engines = [], labelOf = (id) => id) {
   const list = [...new Set(engines.filter(Boolean))];
@@ -14,7 +16,7 @@ export async function launchThreads(api, plans) {
   for (const plan of plans) {
     try {
       const { session } = await api("/api/sessions", { method: "POST", body: JSON.stringify(plan) });
-      if (session) created.push(session); else errors.push({ assistant: plan.assistant, message: "Réponse vide" });
+      if (session) created.push(session); else errors.push({ assistant: plan.assistant, message: tr("threads.emptyResponse") });
     }
     catch (error) { errors.push({ assistant: plan.assistant, message: error.message }); }
   }

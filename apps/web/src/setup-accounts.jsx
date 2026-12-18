@@ -100,7 +100,7 @@ export function LoginPanel({ login, onInput, onRetry, onCancel }) {
         <span>{tr("setup.openSignPageSignSubscription")}</span>
         <div className="setup-login-row">
           <a className="primary setup-login-open" href={login.url} target="_blank" rel="noreferrer noopener">{tr("common.openSignPage")}</a>
-          <CopyButton value={login.url} label="Copy link" />
+          <CopyButton value={login.url} label={tr("misc.copyLink")} />
         </div>
       </li>
       {login.userCode && <li>
@@ -254,7 +254,7 @@ function EngineCard({ api, engine, legacy, onChanged, onAdded, fresh }) {
 
 /** View without the accounts API (old server, non-main profile): state and commands, as before. */
 function engineFromStatus(agent) {
-  return { id: agent.id, label: agent.label, installed: agent.installed, version: agent.version, install: agent.install, docs: agent.docs, multi: false, guided: false, accounts: agent.installed ? [{ id: "main", name: "Primary account", main: true, connected: agent.signedIn }] : [] };
+  return { id: agent.id, label: agent.label, installed: agent.installed, version: agent.version, install: agent.install, docs: agent.docs, multi: false, guided: false, accounts: agent.installed ? [{ id: "main", name: tr("common.primaryAccount"), main: true, connected: agent.signedIn }] : [] };
 }
 
 export default function AccountsStep({ api, status, onRefreshStatus }) {

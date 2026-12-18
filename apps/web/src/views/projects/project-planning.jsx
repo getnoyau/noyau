@@ -6,7 +6,7 @@ import { api } from "../../app/api.js";
 import { assistantMeta } from "../../app/engines.js";
 
 const PLANNING_KIND = { publication: tr("projects.publishing"), preparation: tr("projects.preparing"), queue: tr("common.queue") };
-const PLANNING_RESULT = { ok: "✓ fait", failed: tr("projects.failed"), running: tr("common.progress2") };
+const PLANNING_RESULT = { ok: `✓ ${tr("projects.doneLower")}`, failed: tr("projects.failed"), running: tr("common.progress2") };
 const DAY_MS = 86_400_000;
 const PLANNING_POLL_INTERVAL_MS = 60_000;
 
@@ -102,12 +102,12 @@ export function ProjectPlanning({ project, nested = false }) {
             <h4>{day.key}</h4>
             {day.items.map((item, index) => (
               <React.Fragment key={`${item.entryId}-${item.at}-${index}`}>
-                {index === nowIndex(day.items) && index > 0 && <div className="planning-now">maintenant</div>}
+                {index === nowIndex(day.items) && index > 0 && <div className="planning-now">{tr("common.now")}</div>}
                 <div className={`planning-item ${item.past ? `past ${item.result}` : item.active ? "" : "off"} ${item.kind}`} style={{ "--module-accent": item.accent }}>
                   <time>{item.past ? time(item.at) : item.late ? tr("projects.overdue") : `${item.randomizedMinutes ? "vers " : ""}${time(item.at)}`}</time>
                   <div>
                     <strong>{item.label}{item.past && item.boost && <b className="planning-boost-chip">{tr("projects.boosted")}</b>}</strong>
-                    <small>{[item.channels.join(" + "), PLANNING_KIND[item.kind], item.moduleName].filter(Boolean).join(" · ")}{!item.past && item.randomizedMinutes ? ` · ±${item.randomizedMinutes} min` : ""}{item.past && item.finishedAt && item.finishedAt !== item.at ? ` · fini ${time(item.finishedAt)}` : ""}</small>
+                    <small>{[item.channels.join(" + "), PLANNING_KIND[item.kind], item.moduleName].filter(Boolean).join(" · ")}{!item.past && item.randomizedMinutes ? ` · ±${item.randomizedMinutes} min` : ""}{item.past && item.finishedAt && item.finishedAt !== item.at ? ` · ${tr("projects.finishedAt", time(item.finishedAt))}` : ""}</small>
                     {item.preview && <em>{item.preview}</em>}
                   </div>
                   <span className="planning-state">

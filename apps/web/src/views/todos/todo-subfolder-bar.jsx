@@ -75,7 +75,7 @@ export function TodoSubfolderBar({
         );
       })}
       {!readOnlyFolder && (
-        <button type="button" className="todo-subfolder-add-btn" onClick={() => onCreateSubFolder(active.folder)} disabled={busy === "folder"} title={`Créer un sous-dossier dans ${active.folder.name}`}>
+        <button type="button" className="todo-subfolder-add-btn" onClick={() => onCreateSubFolder(active.folder)} disabled={busy === "folder"} title={tr("todos.createSubfolder2", active.folder.name)}>
           {tr("todos.subfolder4")}
         </button>
       )}

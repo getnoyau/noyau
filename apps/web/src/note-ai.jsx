@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useRef, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 
 const SUGGESTIONS = [
-  ["Fix spelling", "Fix spelling, grammar and punctuation without changing the meaning or tone."],
-  ["As a checklist", "Turn the content into a checkbox list (- [ ]), one action per line."],
-  ["Format", "Improve the formatting: section headings, lists and short paragraphs, without changing the text."],
-  ["Summarize", "Add a 3 to 5 point summary at the top, then keep the note intact below it."],
-  ["Shorter", "Cut the note in half while keeping all the important information."],
-  ["Translate", "Translate the whole note into English if it is in another language, otherwise into French."],
+  [trKey("api.fixSpelling"), "Fix spelling, grammar and punctuation without changing the meaning or tone."],
+  [trKey("misc.checklist"), "Turn the content into a checkbox list (- [ ]), one action per line."],
+  [trKey("api.format"), "Improve the formatting: section headings, lists and short paragraphs, without changing the text."],
+  [trKey("api.summarize"), "Add a 3 to 5 point summary at the top, then keep the note intact below it."],
+  [trKey("api.shorter"), "Cut the note in half while keeping all the important information."],
+  [trKey("misc.translate"), "Translate the whole note into English if it is in another language, otherwise into French."],
 ];
 
 // Prompt bar over a note: the AI rewrites the current draft, which the editor then saves like any edit.

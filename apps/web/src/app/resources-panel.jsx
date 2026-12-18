@@ -153,7 +153,7 @@ export function ResourcesPanel({ onOpen, onSessionsChanged }) {
         </span>
         {data ? (
           <span className="resource-gauges">
-            <ResourceGauge label="CPU" percent={data.cpu.percent} detail={`Load ${data.cpu.loadAvg.join(" · ")} / ${data.cpu.cores} threads`} />
+            <ResourceGauge label="CPU" percent={data.cpu.percent} detail={tr("resources.loadThreads", data.cpu.loadAvg.join(" · "), data.cpu.cores)} />
             <ResourceGauge label="RAM" percent={memory.percent} detail={`${formatMb(memory.usedMb)} / ${formatMb(memory.totalMb)} · ${formatMb(memory.availableMb)} ${tr("app.freeAvailable")}`} />
             {memory.swapTotalMb > 0 && <ResourceGauge label={tr("app.swap")} percent={memory.swapPercent} detail={`${formatMb(memory.swapUsedMb)} / ${formatMb(memory.swapTotalMb)}`} warn={50} alert={75} />}
             {data.disk && <ResourceGauge label={tr("common.storage")} percent={data.disk.percent} detail={`${formatKb(data.disk.usedKb)} / ${formatKb(data.disk.totalKb)} · ${formatKb(data.disk.availableKb)} ${tr("common.free")}`} warn={80} alert={90} />}

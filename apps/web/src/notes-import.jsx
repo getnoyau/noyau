@@ -8,12 +8,12 @@ import { Modal } from "./ui/modal.jsx";
 import "./notes-import.css";
 
 const SOURCES = [
-  { id: "markdown", icon: "file", label: "Markdown", hint: ".md files with their images, or a .zip archive containing them." },
-  { id: "obsidian", icon: "folder", label: "Obsidian", hint: "Sync a vault both ways, or import it once: folders, tags, links and attachments are kept." },
-  { id: "notion", icon: "archive", label: "Notion", hint: "Notion's “Markdown & CSV” export, as a .zip." },
-  { id: "enex", icon: "note", label: "Evernote", hint: "One or more .enex files exported from Evernote." },
-  { id: "onenote", icon: "refresh", label: "OneNote", hint: "Sync with a OneNote section through Microsoft." },
-  { id: "export", icon: "download", label: "Export", hint: "All your notes as Markdown, with their images, ready for Obsidian." },
+  { id: "markdown", icon: "file", label: "Markdown", hint: trKey("misc.mdFilesTheirImagesZip") },
+  { id: "obsidian", icon: "folder", label: "Obsidian", hint: trKey("misc.syncVaultBothWaysImport") },
+  { id: "notion", icon: "archive", label: "Notion", hint: trKey("misc.notionsMarkdownCsvExportZip") },
+  { id: "enex", icon: "note", label: "Evernote", hint: trKey("misc.oneMoreEnexFilesExported") },
+  { id: "onenote", icon: "refresh", label: "OneNote", hint: trKey("misc.syncOnenoteSectionThroughMicrosoft") },
+  { id: "export", icon: "download", label: trKey("delete.export"), hint: trKey("misc.allNotesMarkdownTheirImages") },
 ];
 const ACCEPT = { markdown: ".md,.markdown,.txt,.zip,image/*,.pdf", notion: ".zip,.md", enex: ".enex,.zip" };
 
@@ -67,7 +67,7 @@ function FileImport({ api, source, notebooks, notebookId, onNotebook, onImported
       onDragOver={(event) => { event.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
       onDrop={(event) => { event.preventDefault(); setOver(false); setFiles([...event.dataTransfer.files]); setResult(null); }}>
       <AppIcon name={source.icon} size={22}/>
-      {files.length ? <><b>{trCount(files.length, "notes.fileReady", "notes.filesReady")}</b><small>{(size / 1024 / 1024).toFixed(size > 1024 * 1024 ? 1 : 2)} Mo · {tr("notes.clickChange")}</small></>
+      {files.length ? <><b>{trCount(files.length, "notes.fileReady", "notes.filesReady")}</b><small>{tr("common.mb", (size / 1024 / 1024).toFixed(size > 1024 * 1024 ? 1 : 2))} · {tr("notes.clickChange")}</small></>
         : <><b>{folder ? tr("notes.chooseVaultFolder") : tr("notes.dropFilesHere")}</b><small>{folder ? tr("notes.dropMdFilesHere") : tr("notes.clickBrowse")}</small></>}
     </button>
     <input ref={input} type="file" hidden multiple accept={folder ? undefined : ACCEPT[source.id]} aria-label={tr("notes.filesImport")} onChange={(event) => { setFiles([...event.target.files]); setResult(null); event.target.value = ""; }}/>

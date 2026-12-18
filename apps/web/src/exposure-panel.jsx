@@ -4,15 +4,15 @@ import { useCachedSync } from "./admin/admin-cache.js";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import qrcode from "qrcode-generator";
 import { writeClipboard } from "./copy-text.js";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import "./exposure-panel.css";
 
 // Remote access (admin): 4 modes, ready-to-copy commands, real check, security, phone QR.
 const CARDS = [
-  { id: "local", title: "Local network only", pitch: "Same Wi-Fi only." },
-  { id: "vpn", title: "VPN (Tailscale, WireGuard, ZeroTier…)", pitch: "Anywhere, for your devices only.", badge: "Recommended" },
-  { id: "tunnel", title: "Tunnel without opening a port", pitch: "Public address via Cloudflare, no open port." },
-  { id: "public", title: "Direct exposure", pitch: "Your domain points to this machine." },
+  { id: "local", title: trKey("api.localNetworkOnly"), pitch: trKey("misc.sameWiFiOnly") },
+  { id: "vpn", title: trKey("misc.vpnTailscaleWireguardZerotier"), pitch: trKey("misc.anywhereDevicesOnly"), badge: trKey("common.recommended") },
+  { id: "tunnel", title: trKey("misc.tunnelWithoutOpeningPort"), pitch: trKey("misc.publicAddressViaCloudflareNo") },
+  { id: "public", title: trKey("misc.directExposure"), pitch: trKey("misc.domainPointsMachine") },
 ];
 const cardOf = (mode) => (mode === "proxy" || mode === "direct" ? "public" : mode || "local");
 const LEVEL_MARK = { ok: "✓", warn: "!", danger: "✕" };

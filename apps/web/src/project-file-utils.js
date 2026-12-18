@@ -172,7 +172,7 @@ export async function downloadProjectFile(projectId, filename, { isNative: nativ
       headers,
     });
     if (!response.ok) {
-      throw new Error(`Erreur ${response.status}`);
+      throw new Error(tr("common.error2", response.status));
     }
     const blob = await response.blob();
     if (native) {

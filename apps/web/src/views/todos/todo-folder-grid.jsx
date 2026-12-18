@@ -64,7 +64,7 @@ export function TodoFolderGrid({
               {folderTodos.length ? tr("todos.do", folderTodos.length) : tr("todos.0Do")}
               {folderReviews.length ? tr("todos.check", folderReviews.length) : ""}
               {folderDone.length ? trCount(folderDone.length, "todos.done", "todos.donePlural") : ""}
-              {late ? ` · ${late} en retard` : ""}
+              {late ? ` · ${tr("todos.overdueCount", late)}` : ""}
             </span>
             {(folder.projectId || folder.ownerProfileId || folder.sharing) && (
               <span className="todo-folder-badges">
@@ -83,7 +83,7 @@ export function TodoFolderGrid({
                       type="button"
                       className="todo-folder-subpill"
                       onClick={() => onSelectFolder(folder.id, sub.id)}
-                      title={`Ouvrir le sous-dossier ${sub.name}`}
+                      title={tr("todos.openSubfolder", sub.name)}
                     >
                       {/^\p{Extended_Pictographic}/u.test(sub.name) ? "" : " "}{sub.name} ({count})
                     </button>

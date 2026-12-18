@@ -2,7 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Copy, PhoneQr } from "./exposure-panel.jsx";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { AppIcon } from "./app-icon.jsx";
 import { isNativeBillingPlatform } from "./native-billing.js";
 import "./noyau-home-panel.css";
@@ -10,18 +10,18 @@ import "./noyau-home-panel.css";
 // Administration › Noyau Connect: state pill, the promise and one main action first, everything else folded under "Details".
 // line: only for states that need more than the pill; the others show the pitch instead.
 const STATES = {
-  unpaired: { level: "", label: "Not activated yet", line: "" },
-  pairing: { level: "wait", label: "Code to confirm", line: "Confirm this code in your Noyau Connect account." },
-  connecting: { level: "wait", label: "Signing in…", line: "" },
-  online: { level: "ok", label: "Active", line: "" },
-  offline: { level: "warn", label: "Offline", line: "Relay unreachable, retrying automatically." },
-  off: { level: "", label: "Off", line: "" },
-  payment: { level: "warn", label: "Subscription inactive", line: "Subscription inactive: access is suspended." },
-  quota: { level: "warn", label: "Quota reached", line: "Monthly quota reached, resumes next month." },
-  revoked: { level: "danger", label: "Removed from the account", line: "Machine removed from the account: unpair it." },
-  error: { level: "danger", label: "Error", line: "The relay returned an error." },
+  unpaired: { level: "", label: trKey("misc.notActivatedYet"), line: "" },
+  pairing: { level: "wait", label: trKey("misc.codeConfirm"), line: trKey("misc.confirmCodeNoyauConnectAccount") },
+  connecting: { level: "wait", label: trKey("common.signing2"), line: "" },
+  online: { level: "ok", label: trKey("common.active"), line: "" },
+  offline: { level: "warn", label: trKey("common.offline"), line: trKey("misc.relayUnreachableRetryingAutomatically") },
+  off: { level: "", label: trKey("common.off"), line: "" },
+  payment: { level: "warn", label: trKey("noyau.subscriptionInactive"), line: trKey("misc.subscriptionInactiveAccessSuspended") },
+  quota: { level: "warn", label: trKey("toast.quota"), line: trKey("misc.monthlyQuotaReachedResumesNext") },
+  revoked: { level: "danger", label: trKey("misc.removedAccount"), line: trKey("misc.machineRemovedAccountUnpair") },
+  error: { level: "danger", label: trKey("toast.error"), line: trKey("misc.relayReturnedError") },
 };
-export const PITCH = "Your agents reachable anywhere, no VPN, no open port.";
+export const PITCH = trKey("misc.agentsReachableAnywhereNoVpn");
 export const stateOf = (status) => STATES[status?.phase] || STATES.unpaired;
 const relayAccount = (status) => status?.relay || "";
 

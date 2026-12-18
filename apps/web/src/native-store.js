@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Store app (App Store, Play): no built-in server address, connect by QR or address, serverless demo.
 import { validateNativeServer } from "./native-connection.js";
+import { tr } from "./i18n.js";
 import { NATIVE_PROFILE } from "./native-profile.js";
 
 // Store rules (no external payment, no background location): from the binary's profile, not the build of this UI.
@@ -12,14 +13,14 @@ const DEMO_KEY = "noyau:demo";
 export function serverFromScan(text) {
   const value = String(text || "").trim();
   let url;
-  try { url = new URL(value); } catch { throw new Error("This QR code doesn't contain a Noyau address."); }
+  try { url = new URL(value); } catch { throw new Error(tr("misc.qrCodeDoesntContainNoyau")); }
   if (url.protocol === "noyau:") {
     const server = url.searchParams.get("server");
-    if (!server) throw new Error("This QR code doesn't contain a Noyau address.");
+    if (!server) throw new Error(tr("misc.qrCodeDoesntContainNoyau"));
     return validateNativeServer(server);
   }
-  if (url.username || url.password) throw new Error("HTTPS server address required, without a path or credentials.");
-  if (url.protocol !== "https:") throw new Error("HTTPS address required: this QR code points to an unencrypted address.");
+  if (url.username || url.password) throw new Error(tr("misc.httpsServerAddressRequiredWithout"));
+  if (url.protocol !== "https:") throw new Error(tr("misc.httpsAddressRequiredQrCode"));
   return validateNativeServer(url.origin);
 }
 

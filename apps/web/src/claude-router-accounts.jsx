@@ -2,10 +2,10 @@
 // "Provider" Claude accounts: Claude Code goes through OpenRouter or an Anthropic-compatible API.
 // The key goes to the server only once; it is never read back or shown.
 import React, { useState } from "react";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
-const PRESETS = [["openrouter", "OpenRouter"], ["custom", "Compatible API"]];
+const PRESETS = [["openrouter", "OpenRouter"], ["custom", trKey("misc.compatibleApi")]];
 
 function RouterFields({ value, onChange, keyRequired, keyLost }) {
   const set = (key) => (event) => onChange({ ...value, [key]: event.target.value });

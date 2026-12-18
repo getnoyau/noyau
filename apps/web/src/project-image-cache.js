@@ -72,9 +72,9 @@ async function loadProjectImage(src, scope, { storage = globalThis.caches, fetch
   if (response.status === 204 || response.status === 404) {
     // No logo any more: the thumbnail kept from an earlier launch must not stay on screen.
     try { globalThis.localStorage?.removeItem(thumbKey(src)); } catch { /* storage unavailable */ }
-    throw Object.assign(new Error('Pas de logo'), { code: 'no-image' });
+    throw Object.assign(new Error('No logo'), { code: 'no-image' });
   }
-  if (!response.ok) throw new Error('Image indisponible');
+  if (!response.ok) throw new Error('Image unavailable');
   const blob = await response.blob();
   void thumb(src, blob);
   if (cache && blob.type.startsWith('image/') && blob.size <= 2 * 1024 * 1024) {

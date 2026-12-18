@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { trKey } from "../i18n.js";
 import { sessionState, ATTENTION_STATES } from "../shell/relative-time.js";
 import { threadLane } from "../../../../packages/shared/thread-lanes.js";
 
@@ -19,7 +20,7 @@ export function filterThreads(sessions, { query = "", filter = "all", project = 
 }
 
 // Projects sorted by most recent activity; "No project" always last.
-export function groupThreads(sessions, projects = [], noProjectName = "No project") {
+export function groupThreads(sessions, projects = [], noProjectName = trKey("plans.noProject")) {
   const map = new Map();
   for (const session of sessions) {
     const id = session.projectId && projects.some((item) => item.id === session.projectId) ? session.projectId : (session.projectId && session.project?.name ? session.projectId : NO_PROJECT);
@@ -36,7 +37,7 @@ export function groupThreads(sessions, projects = [], noProjectName = "No projec
 // "Threads" screen sort: pinned and recent first, then the rest by the saved choice.
 export const THREAD_SORTS = ["project", "recent", "name", "state"];
 export const RECENT_COUNT = 5;
-const STATE_ORDER = [["attention", "To handle"], ["working", "common.workingLane"], ["available", "api.availablePlural"], ["snoozed", "Paused"], ["settled", "Settled"]];
+const STATE_ORDER = [["attention", trKey("threads.toHandle")], ["working", "common.workingLane"], ["available", "api.availablePlural"], ["snoozed", trKey("admin.paused")], ["settled", trKey("threads.settledSingular")]];
 const seenAt = (session, interactions = {}) => Math.max(Number(interactions?.[session.id]) || 0, threadTime(session));
 const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "fr", { sensitivity: "base" });
 
@@ -64,18 +65,18 @@ export function threadSections(all, { sort = "project", projects = [], interacti
   const pinned = sessions.filter((session) => session.favorite).sort((a, b) => seenAt(b, interactions) - seenAt(a, interactions) || byName(a, b));
   const rest = sessions.filter((session) => !session.favorite);
   const sections = core ? [{ id: "core", name: core.name, kind: "core", sessions: [core] }] : [];
-  if (pinned.length) sections.push({ id: "pinned", name: "Pinned", kind: "lane", sessions: pinned });
+  if (pinned.length) sections.push({ id: "pinned", name: trKey("shell.pinned"), kind: "lane", sessions: pinned });
   // In "Recent" sort, the list itself starts with recent threads: no duplicate section.
   // "No project" does not repeat threads from "Recent"; projects stay complete.
   let grouped = rest;
   if (sort !== "recent") {
     const recent = recentThreads(sessions, { interactions, now });
-    if (recent.length) sections.push({ id: "recent", name: "Recent", kind: "lane", sessions: recent });
+    if (recent.length) sections.push({ id: "recent", name: trKey("inbox.recent"), kind: "lane", sessions: recent });
     const shown = new Set(recent.map((session) => session.id));
     grouped = rest.filter((session) => session.projectId || !shown.has(session.id));
   }
-  if (sort === "recent") sections.push({ id: "all", name: "All threads", kind: "flat", sessions: [...rest].sort((a, b) => seenAt(b, interactions) - seenAt(a, interactions) || byName(a, b)) });
-  else if (sort === "name") sections.push({ id: "all", name: "A to Z", kind: "flat", sessions: [...rest].sort(byName) });
+  if (sort === "recent") sections.push({ id: "all", name: trKey("misc.allThreads"), kind: "flat", sessions: [...rest].sort((a, b) => seenAt(b, interactions) - seenAt(a, interactions) || byName(a, b)) });
+  else if (sort === "name") sections.push({ id: "all", name: trKey("misc.z"), kind: "flat", sessions: [...rest].sort(byName) });
   else if (sort === "state") {
     for (const [key, name] of STATE_ORDER) {
       const items = rest.filter((session) => stateKey(session, now, interactions) === key).sort((a, b) => seenAt(b, interactions) - seenAt(a, interactions) || byName(a, b));

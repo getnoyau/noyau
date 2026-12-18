@@ -156,10 +156,10 @@ export function TouchSystemBar({ sessions, onHome, onNew }) {
     <header className="touch-system-bar">
       <button className="touch-system-home" onClick={onHome}><Mark /><span><strong>{tr("app.noyau")}</strong><small>{tr("app.deskOs")}</small></span></button>
       <div className="touch-system-stats">
-        <span><i className="available" /><b>{sessions.length}</b> agents</span>
-        <span><i className="working" /><b>{working}</b> travail</span>
-        <span><i className="waiting" /><b>{waiting}</b> attente</span>
-        <span><i className={online ? "available" : "offline"} />{online ? "PC local" : tr("common.offline")}</span>
+        <span><i className="available" /><b>{sessions.length}</b> {tr("common.agents2")}</span>
+        <span><i className="working" /><b>{working}</b> {tr("cockpit.working")}</span>
+        <span><i className="waiting" /><b>{waiting}</b> {tr("app.waiting")}</span>
+        <span><i className={online ? "available" : "offline"} />{online ? tr("app.localPc") : tr("common.offline")}</span>
       </div>
       <button className="touch-system-new" onClick={onNew}>{tr("app.agent")}</button>
       <FullscreenToggle className="touch-system-fullscreen" />

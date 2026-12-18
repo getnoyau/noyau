@@ -2,6 +2,7 @@
 // Phone side of Wi-Fi pairing: Bonjour discovery, the pairing transport (TLS without trusting the certificate, for
 // /api/pairing/* only, the certificate key measured natively) and the per-origin certificate pin.
 import { Capacitor, registerPlugin } from "@capacitor/core";
+import { tr } from "./i18n.js";
 
 const plugin = registerPlugin("NoyauPairing");
 const PRIVATE_V4 = /^(10\.\d{1,3}|192\.168|172\.(1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}$/;
@@ -51,7 +52,7 @@ export function createNativePairing(native = plugin) {
     // QR path: measure the key now, pin only if it matches what the computer screen showed.
     async pinScanned(origin, expected) {
       const { spki } = await native.probe({ url: origin });
-      if (spki !== expected) throw new Error("The server certificate does not match the QR code: connection stopped.");
+      if (spki !== expected) throw new Error(tr("misc.serverCertificateDoesNotMatch"));
       await native.pin({ origin, spki });
     },
   };

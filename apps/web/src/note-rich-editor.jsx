@@ -12,7 +12,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import Suggestion from "@tiptap/suggestion";
 import { AppIcon } from "./app-icon.jsx";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { KIND_ICON, internalHref, internalTarget, linkLabel } from "./note-links.js";
 import { isNoteFile, useNoteFile } from "./note-file.jsx";
 import { Callout, NoteLinkBase, OBSIDIAN_EXTENSIONS, STARTER, TaskList, markdownFidelity, tidyMarkdown as tidyObsidianMarkdown } from "./note-markdown.js";
@@ -99,7 +99,7 @@ function SuggestionList({ state, onPick, active, setActive }) {
 const TOOLS = [
   { id: "bold", label: "Bold", glyph: <b>B</b>, run: (chain) => chain.toggleBold(), active: (editor) => editor.isActive("bold") },
   { id: "italic", label: "Italic", glyph: <i>I</i>, run: (chain) => chain.toggleItalic(), active: (editor) => editor.isActive("italic") },
-  { id: "heading", label: "Section heading", glyph: "H", run: (chain) => chain.toggleHeading({ level: 2 }), active: (editor) => editor.isActive("heading") },
+  { id: "heading", label: trKey("notes.sectionHeading"), glyph: "H", run: (chain) => chain.toggleHeading({ level: 2 }), active: (editor) => editor.isActive("heading") },
   { id: "bullet", label: "List", glyph: "•", run: (chain) => chain.toggleBulletList(), active: (editor) => editor.isActive("bulletList") },
   { id: "task", label: "Checkbox", glyph: "☐", run: (chain) => chain.toggleTaskList(), active: (editor) => editor.isActive("taskList") },
 ];
@@ -109,7 +109,7 @@ const MORE_TOOLS = [
   { id: "table", label: "Table", icon: "board", run: (chain) => chain.insertTable({ rows: 3, cols: 3, withHeaderRow: true }), active: (editor) => editor.isActive("table") },
 ];
 const BLOCKS = [
-  { id: "heading", label: "Section heading", run: (chain) => chain.toggleHeading({ level: 2 }) },
+  { id: "heading", label: trKey("notes.sectionHeading"), run: (chain) => chain.toggleHeading({ level: 2 }) },
   { id: "bullet", label: "List", run: (chain) => chain.toggleBulletList() },
   { id: "task", label: "Checkbox", run: (chain) => chain.toggleTaskList() },
   { id: "quote", label: "Quote", run: (chain) => chain.toggleBlockquote() },

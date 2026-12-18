@@ -109,7 +109,7 @@ export function WorkflowsModal({ api, onClose }) {
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <strong>{run.title || run.workflow}</strong>
                       <span className="pill">{run.status}</span>
-                      <small style={{ color: "var(--ny-text-muted)", marginLeft: "auto" }}>{Object.keys(run.checkpoints || {}).length} checkpoints</small>
+                      <small style={{ color: "var(--ny-text-muted)", marginLeft: "auto" }}>{tr("workflows.checkpointCount", Object.keys(run.checkpoints || {}).length)}</small>
                     </div>
                     {run.pendingAsk && (
                       <div style={{ padding: 8, borderRadius: 8, background: "var(--ny-surface-raised)" }}>

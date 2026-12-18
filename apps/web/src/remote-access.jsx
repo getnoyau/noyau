@@ -53,7 +53,7 @@ function SshKeySetup({ api }) {
     <details className="nyra-keys" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary><AppIcon name="lock" size={14}/>{tr("remote.connectionRefusedPermissionDenied")}</summary>
       <p>{tr("remote.createKeyComputerSshKeygen")}</p>
-      <textarea rows={2} value={key} onChange={(event) => setKey(event.target.value)} placeholder="ssh-ed25519 AAAA… moi@ordinateur" aria-label={tr("remote.sshPublicKey")} spellCheck="false"/>
+      <textarea rows={2} value={key} onChange={(event) => setKey(event.target.value)} placeholder="ssh-ed25519 AAAA… me@computer" aria-label={tr("remote.sshPublicKey")} spellCheck="false"/>
       <div className="nyra-row">
         <button type="button" className="ny-btn" disabled={busy || !key.trim()} onClick={add}>{busy ? tr("remote.authorizing") : tr("remote.authorizeKey")}</button>
         {status && <span className={`nyra-status ${status.ok ? "ok" : "bad"}`} role="status">{status.text}</span>}

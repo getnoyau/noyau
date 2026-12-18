@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useState } from "react";
 import "./project-setup-panel.css";
-import { tr, trCount, LOCALE } from "./i18n.js";
+import { tr, trCount, LOCALE, trKey } from "./i18n.js";
 import { runProjectScript } from "./project-script-runner.js";
 
 // Settings inherited from noyau.json: each row shows the effective value, where it comes from, and a local setting.
-const SOURCE_LABEL = { project: "project", server: "server", file: "noyau.json", default: "default" };
-const STATE_LABEL = { starting: "starting", running: "in progress", ready: "ready", succeeded: "succeeded", failed: "api.failedPastParticiple", stopped: "stopped" };
+const SOURCE_LABEL = { project: trKey("app.project"), server: trKey("api.server"), file: "noyau.json", default: trKey("api.default") };
+const STATE_LABEL = { starting: trKey("api.starting"), running: trKey("common.progress2"), ready: trKey("api.ready2"), succeeded: trKey("api.succeeded"), failed: trKey("api.failedPastParticiple"), stopped: trKey("api.stopped") };
 const SCRIPT_ICON = { play: "▶", test: "✓", lint: "≡", configure: "⚙", build: "⬢", debug: "🐞" };
 const FIELDS = [
-  { key: "defaultWorktree", label: "Separate folder by default", hint: "Each new agent works in its own git worktree.", type: "bool" },
-  { key: "branchNaming", label: "Branch naming", type: "select", options: [["prefix", "Fixed prefix"], ["semantic", "Semantic (feat/, fix/…) from the task"]] },
-  { key: "branchPrefix", label: "Branch prefix", type: "text", placeholder: "agent/" },
-  { key: "folderName", label: "Folder name", hint: "{repo}, {project}, {slug}", type: "text", placeholder: "{repo}-{slug}" },
-  { key: "location", label: "Worktree location", hint: "Specific to this machine. Empty: .noyau-worktrees next to the repository.", type: "text", placeholder: "~/worktrees" },
-  { key: "submodules", label: "Submodules", type: "select", options: [["recursive", "Recursive"], ["top-level", "Top level"], ["none", "None"]] },
-  { key: "sparsePatternsPath", label: "Sparse checkout (pattern file)", hint: "Path in the repository, non-cone syntax.", type: "text", placeholder: ".noyau/sparse" },
-  { key: "copyFiles", label: "Copied files", hint: "Comma-separated (.env, local config…)", type: "list" },
-  { key: "linkFiles", label: "Linked files", hint: "Shared with the main folder (node_modules…)", type: "list" },
-  { key: "ignoreRepositories", label: "Ignored repositories", type: "list" },
-  { key: "autoPull", label: "Auto pull", hint: "Fast-forwards the clean main folder on its default branch, every 5 min.", type: "bool" },
+  { key: "defaultWorktree", label: trKey("misc.separateFolderDefault"), hint: trKey("misc.eachNewAgentWorksOwn"), type: "bool" },
+  { key: "branchNaming", label: trKey("misc.branchNaming"), type: "select", options: [["prefix", trKey("misc.fixedPrefix")], ["semantic", trKey("misc.semanticFeatFixTask")]] },
+  { key: "branchPrefix", label: trKey("misc.branchPrefix"), type: "text", placeholder: "agent/" },
+  { key: "folderName", label: trKey("projectFiles.folderName"), hint: "{repo}, {project}, {slug}", type: "text", placeholder: "{repo}-{slug}" },
+  { key: "location", label: trKey("misc.worktreeLocation"), hint: trKey("misc.specificMachineEmptyNoyauWorktrees"), type: "text", placeholder: "~/worktrees" },
+  { key: "submodules", label: trKey("api.submodules"), type: "select", options: [["recursive", trKey("misc.recursive")], ["top-level", trKey("misc.topLevel")], ["none", trKey("projects.managerNone")]] },
+  { key: "sparsePatternsPath", label: trKey("misc.sparseCheckoutPatternFile"), hint: trKey("misc.pathRepositoryNonConeSyntax"), type: "text", placeholder: ".noyau/sparse" },
+  { key: "copyFiles", label: trKey("misc.copiedFiles"), hint: trKey("misc.commaSeparatedEnvLocalConfig"), type: "list" },
+  { key: "linkFiles", label: trKey("misc.linkedFiles"), hint: trKey("misc.sharedMainFolderNodeModules"), type: "list" },
+  { key: "ignoreRepositories", label: trKey("misc.ignoredRepositories"), type: "list" },
+  { key: "autoPull", label: trKey("misc.autoPull"), hint: trKey("misc.fastForwardsCleanMainFolder"), type: "bool" },
 ];
 
 const display = (value) => (Array.isArray(value) ? value.join(", ") || "—" : value === true ? tr("projects.yes") : value === false ? tr("projects.no") : value || "—");

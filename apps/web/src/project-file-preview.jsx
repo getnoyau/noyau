@@ -413,7 +413,7 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
                       <tr>
                         <th className="row-num">#</th>
                         {csvData.headers.map((h, i) => (
-                          <th key={i}>{h || `Col ${i + 1}`}</th>
+                          <th key={i}>{h || tr("projects.columnNumber", i + 1)}</th>
                         ))}
                       </tr>
                     </thead>
@@ -461,7 +461,7 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
               <span className="project-file-preview-unsupported-icon"><FileTypeIcon extension={ext} size={40}/></span>
               <h3>{file.name}</h3>
               <p>
-                {tr("projects.directPreviewFileType")}<strong>{ext || "binaire"}</strong>{tr("projects.notSupportedBrowser")}
+                {tr("projects.directPreviewFileType")}<strong>{ext || tr("projects.binaryType")}</strong>{tr("projects.notSupportedBrowser")}
               </p>
               <div className="project-file-preview-unsupported-actions">
                 <button type="button" className="primary" onClick={() => onDownload ? onDownload(file.name) : downloadProjectFile(project?.id, file.name)}>

@@ -33,7 +33,7 @@ export function PasskeyLoginButton({ profileId = null, native = false, onDone, c
   const label = currentPasskeyLabel();
   const run = async () => {
     setBusy(true); setError("");
-    try { const ready = prepared || await refresh(); if (!ready) throw new Error("Sign-in failed."); await onDone(await loginWithPasskey(ready)); }
+    try { const ready = prepared || await refresh(); if (!ready) throw new Error(tr("misc.signFailed")); await onDone(await loginWithPasskey(ready)); }
     catch (reason) { if (reason.status === 401 && profileId) rememberPasskey(profileId, false); setError(message(reason)); refresh(); }
     finally { setBusy(false); }
   };
@@ -54,7 +54,7 @@ export function PasskeyOffer({ profileId, api, onDone, Mark = null, Shell = null
   const later = () => { dismissOffer(profileId); onDone(); };
   const enable = async () => {
     setBusy(true); setError("");
-    try { const ready = prepared || await refresh(); if (!ready) throw new Error("Could not add the key. Try again from Settings."); await registerPasskey(api, profileId, ready); onDone(); }
+    try { const ready = prepared || await refresh(); if (!ready) throw new Error(tr("misc.couldNotAddKeyTry")); await registerPasskey(api, profileId, ready); onDone(); }
     catch (reason) { setError(message(reason)); refresh(); }
     finally { setBusy(false); }
   };

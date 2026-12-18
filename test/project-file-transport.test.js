@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readProjectFile, shareProjectFile } from "../apps/web/src/project-file-transport.js";
+import { tr } from "../apps/web/src/i18n.js";
 
 test("authenticated preview uses actual bytes and profile headers", async () => {
  let options;
@@ -14,8 +15,8 @@ test("native file sharing saves bytes and rejects unsafe names", async () => {
  let write, shared; const deps = { writeFile: async value => { write = value; return { uri: "file:///cache/shared-files/photo.png" }; }, share: async value => { shared = value; } };
  await shareProjectFile(new Blob([new Uint8Array([1, 2, 3])]), "photo.png", deps);
  assert.equal(write.data, "AQID"); assert.equal(write.path, "shared-files/photo.png"); assert.deepEqual(shared.files, ["file:///cache/shared-files/photo.png"]);
- await assert.rejects(shareProjectFile(new Blob(), "../secret", deps), /Invalid/);
- await assert.rejects(shareProjectFile(new Blob(), "photo.png", { ...deps, writeFile: async () => ({}) }), /impossible/);
+ await assert.rejects(shareProjectFile(new Blob(), "../secret", deps), { message: tr("api.invalidFileName") });
+ await assert.rejects(shareProjectFile(new Blob(), "photo.png", { ...deps, writeFile: async () => ({}) }), { message: tr("native.couldSaveFileLocally") });
 });
 
 test("closing the share sheet is not a failure, other share errors still are", async () => {

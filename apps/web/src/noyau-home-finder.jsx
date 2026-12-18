@@ -18,16 +18,16 @@ export function noyauHomeClient({ relay = NOYAU_HOME_RELAY, storage = globalThis
     const headers = { ...(body ? { "content-type": "application/json" } : {}), ...(auth ? { authorization: `Bearer ${token()}` } : {}) };
     let response;
     try { response = await fetchImpl(`${relay}${path}`, { method: method || (body ? "POST" : "GET"), headers, body: body ? JSON.stringify(body) : undefined, credentials: "omit" }); }
-    catch { throw Object.assign(new Error("Noyau Connect unreachable. Check the phone's connection."), { status: 0 }); }
+    catch { throw Object.assign(new Error(tr("misc.noyauConnectUnreachableCheckPhones")), { status: 0 }); }
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(data.error || `Erreur ${response.status}`), { status: response.status });
+    if (!response.ok) throw Object.assign(new Error(data.error || tr("common.error2", response.status)), { status: response.status });
     return data;
   };
   return {
     relay,
     signedIn: () => Boolean(token()),
     requestCode: (email) => call("/v1/auth/code", { body: { email } }),
-    async verify(email, code) { const result = await call("/v1/auth/verify", { body: { email, code, label: "Application Noyau" } }); storage?.setItem(TOKEN_KEY, result.token); return result; },
+    async verify(email, code) { const result = await call("/v1/auth/verify", { body: { email, code, label: "Noyau app" } }); storage?.setItem(TOKEN_KEY, result.token); return result; },
     account: () => call("/v1/account", { auth: true }),
     exportData: () => call("/v1/account/export", { auth: true }),
     async deleteAccount() { const result = await call("/v1/account", { method: "DELETE", body: { confirm: true }, auth: true }); storage?.removeItem(TOKEN_KEY); return result; },

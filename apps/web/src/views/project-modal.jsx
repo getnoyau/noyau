@@ -169,7 +169,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
         ) : (
           <>
           <label htmlFor="project-name">{tr("common.name")}</label>
-          <input id="project-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="Ex. Noyau" autoFocus />
+          <input id="project-name" value={name} onChange={(event) => setName(event.target.value)} placeholder={tr("projects.egNoyau")} autoFocus />
           <label htmlFor="project-folder">{tr("projects.projectFolder")}{" "}<small className="label-optional">{tr("common.optional")}</small></label>
           <input id="project-folder" value={rootPath} onChange={(event) => setRootPath(event.target.value)} placeholder={automaticFolder} autoComplete="off" spellCheck="false" />
           <p className="form-hint project-folder-hint">{rootPath.trim()

@@ -40,7 +40,7 @@ export function ModuleDeviceBuild({ module, onBuild, onRefreshBuilds }) {
   async function startBuild(platform) {
     if (busy || isRunning) return;
     const label = platform === "ios" ? "IPA (iOS)" : "APK (Android)";
-    const executor = platform === "android" && deviceBuild.capabilities?.localAndroid ? "sur machine Noyau" : tr("projects.perAvailableAgent");
+    const executor = platform === "android" && deviceBuild.capabilities?.localAndroid ? tr("projects.onNoyauMachine") : tr("projects.perAvailableAgent");
     if (!await noyauConfirm(tr("projects.startProductionBuild", label, executor))) return;
     setBusy(platform);
     try {

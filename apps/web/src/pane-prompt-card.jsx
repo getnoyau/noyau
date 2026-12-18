@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { describePrompt, optionTone } from "../../../packages/shared/approval-card.js";
 import { chipLabel } from "./tool-activity.jsx";
 import { usePersona } from "./use-persona.js";
 
-const TONE_LABELS = { accept: "Accept", always: "Always accept", reject: "Decline" };
+const TONE_LABELS = { accept: trKey("api.accept"), always: trKey("misc.alwaysAccept"), reject: trKey("common.decline") };
 
 // Keys 1 to 9: answer with the matching option, except while typing.
 // With several conversations on screen (Multichat), only the focused one answers.

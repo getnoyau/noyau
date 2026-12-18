@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { trKey } from "../i18n.js";
 export const CHIP_ICONS = { quote: "chat", agent: "robot", todo: "task", skill: "code", file: "file", model: "memory", pr: "swap" };
-export const MENTION_GROUPS = { agent: "Agents", file: "Files", model: "Models" };
+export const MENTION_GROUPS = { agent: trKey("common.agents"), file: trKey("common.files"), model: trKey("api.models") };
 export const COMPOSER_TOOLS_KEY = "noyau:composer-tools-v2";
 export const COMPOSER_ORDER_KEY = "noyau:composer-tools-order-v1";
 
 export const COMPOSER_TOOLS_META = [
-  ["dictate", "Microphone"],
-  ["attach", "Attachment"],
-  ["engine", "Model"],
-  ["permissions", "Permissions"],
-  ["task", "Task"],
-  ["note", "Attached text"],
-  ["mention", "Mention"],
+  ["dictate", trKey("api.microphone")],
+  ["attach", trKey("api.attachment")],
+  ["engine", trKey("plans.model")],
+  ["permissions", trKey("permission.permissions")],
+  ["task", trKey("common.task")],
+  ["note", trKey("conversation.attachedText")],
+  ["mention", trKey("conversation.mention")],
   ["pr", "PR"],
-  ["stash", "Stash"],
+  ["stash", trKey("prompt.stash")],
   ["markdown", "Markdown"],
-  ["later", "Later"],
-  ["plan", "Plan first"],
-  ["delegate", "New agent"],
+  ["later", trKey("common.later")],
+  ["plan", trKey("common.planFirst")],
+  ["delegate", trKey("common.newAgent")],
 ];
 
 export const COMPOSER_TOOL_LABELS = Object.fromEntries(COMPOSER_TOOLS_META);

@@ -162,7 +162,7 @@ export function ProjectBudgetSection({ project, onRefresh }) {
       <summary>
         <span>{tr("projects.budgetSubscriptions")}</span>
         <small>
-          {euro(totalMonthly)}/mois
+          {tr("projects.amountPerMonth", euro(totalMonthly))}
           {items.length ? trCount(items.length, "projects.expense", "projects.expenses") : ""}
         </small>
         <b>›</b>
@@ -369,7 +369,7 @@ export function ProjectBudgetSection({ project, onRefresh }) {
                     {euro(item.amount)} <small>{cadenceLabel(item.cadence)}</small>
                   </strong>
                   {item.cadence !== "monthly" && item.cadence !== "once" && (
-                    <small className="budget-equiv">~{euro(equiv)}/m</small>
+                    <small className="budget-equiv">{tr("projects.amountPerMonthShort", euro(equiv))}</small>
                   )}
                   {isPaused && <small className="budget-paused-badge">{tr("common.paused2")}</small>}
                 </div>

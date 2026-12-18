@@ -28,7 +28,7 @@ export const dismissOffer = (profileId) => storage((store) => store.setItem(offe
 async function post(path, body) {
   const response = await fetch(path, { method: "POST", credentials: "same-origin", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw Object.assign(new Error(data.error || "Sign-in failed."), { status: response.status, ...data });
+  if (!response.ok) throw Object.assign(new Error(data.error || tr("misc.signFailed")), { status: response.status, ...data });
   return data;
 }
 

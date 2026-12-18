@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Mobile app side of the Noyau Connect end-to-end channel: which servers must use it, pinned instance keys, the explicit
 // plaintext consent for older instances, and the shared E2eClient per server. State changes are broadcast as "noyau:home-e2e".
+import { tr } from "./i18n.js";
 import { CookieJar, E2eClient } from "../../../packages/shared/noyau-home-e2e-channel.js";
 import { E2eError } from "../../../packages/shared/noyau-home-e2e.js";
 import { PUBLIC_KEY_PATTERN, keyFingerprint } from "../../../packages/shared/noyau-home-protocol.js";
@@ -117,8 +118,8 @@ export async function homeFetch(origin, input, init, plainFetch) {
   catch (error) {
     if (!(error instanceof E2eError)) throw error;
     const reason = FATAL.has(error.code)
-      ? "La clé de ce serveur Noyau Connect a changé : connexion bloquée. Vérifie l'empreinte dans Administration › Noyau Connect."
-      : "Connexion chiffrée de bout en bout impossible avec ce serveur Noyau Connect.";
+      ? tr("noyau.connectServerKeyChanged")
+      : tr("noyau.connectE2eFailed");
     throw Object.assign(new Error(reason), { code: error.code, e2e: true });
   }
 }

@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import qrcode from "qrcode-generator";
 import { setModules } from "./app-modules.js";
 import { applyAppearance, currentAppearance } from "./appearance.js";
-import { tr, trCount } from "./i18n.js";
+import { tr, trCount, trKey } from "./i18n.js";
 import { projectFolder } from "../../../packages/shared/project-folder.js";
 import { startTour } from "./guide/tour.jsx";
 import ExposurePanel from "./exposure-panel.jsx";
@@ -36,10 +36,10 @@ async function savePersona(api, persona) {
 }
 
 const MODULES = [
-  ["projects", "Projects", "Group agents, files, vault and tracking by project."],
-  ["todos", "Tasks", "Task list shared with the agents."],
-  ["notes", "Notes", "setup.notesModuleHint"],
-  ["budget", "Budget", "Spending, savings and bank connections."],
+  ["projects", trKey("common.projects"), trKey("misc.groupAgentsFilesVaultTracking")],
+  ["todos", trKey("common.tasks"), trKey("misc.taskListSharedAgents")],
+  ["notes", trKey("common.notes"), trKey("setup.notesModuleHint")],
+  ["budget", trKey("common.budget"), trKey("misc.spendingSavingsBankConnections")],
 ];
 
 function Qr({ value }) {
@@ -169,12 +169,12 @@ export function withTimeout(promise, ms, message) {
 }
 
 const LEADS = {
-  welcome: "Noyau runs your coding agents (Claude Code, Codex, Antigravity…) on this machine, with your own subscriptions, and lets you follow them from anywhere. Six short steps, all changeable later.",
-  usage: "Who will use Noyau on this machine?",
-  accounts: "setup.accountsLead",
-  access: "Where do you want to follow your agents from?",
-  project: "A project is a code folder where your agents work. They share files, memory and messages there.",
-  modules: "Noyau stays simple by default. Turn on only what you need.",
+  welcome: trKey("misc.noyauRunsCodingAgentsClaude"),
+  usage: trKey("misc.whoWillUseNoyauMachine"),
+  accounts: trKey("setup.accountsLead"),
+  access: trKey("misc.whereDoWantFollowAgents"),
+  project: trKey("misc.projectCodeFolderWhereAgents"),
+  modules: trKey("misc.noyauStaysSimpleDefaultTurn"),
 };
 
 export default function SetupGuide({ api, onClose, onNewAgent, onNewProject, onOpenAdmin, onOpenView, projects = [], sessions = [], initialStep = null, createdProjectId = null }) {

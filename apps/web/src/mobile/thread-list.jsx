@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useState } from "react";
-import { tr, LOCALE } from "../i18n.js";
+import { tr, LOCALE, trKey } from "../i18n.js";
 import { compactRelativeTime, sessionState, ATTENTION_STATES } from "../shell/relative-time.js";
 import { visibleStateLabel } from "../shell/state-words.js";
 import { filterThreads, threadTime, threadSections, THREAD_SORTS, NO_PROJECT } from "./thread-groups.js";
@@ -15,13 +15,13 @@ import { EngineLogo, hasEngineLogo } from "../engine-logo.jsx";
 import { AgentArchives } from "../app/dashboard-cards.jsx";
 
 export const THREAD_SORT_KEY = "noyau:fils-tri";
-const SORT_LABELS = { project: "Per project", recent: "Recent first", name: "By name", state: "By status" };
+const SORT_LABELS = { project: trKey("app.perProject"), recent: trKey("misc.recentFirst"), name: trKey("misc.name"), state: trKey("misc.status") };
 function readSort(key) {
   try { const value = localStorage.getItem(key); return THREAD_SORTS.includes(value) ? value : "project"; } catch { return "project"; }
 }
 
 const UNITS = { now: tr("common.now"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") };
-const STATE_LABEL = { working: "api.workingAgentState", waiting: "Waiting for you", limited: "Limit reached", error: "Error", asleep: "Asleep", available: "Available" };
+const STATE_LABEL = { working: trKey("api.workingAgentState"), waiting: trKey("native.waiting"), limited: trKey("api.limitReached"), error: trKey("toast.error"), asleep: trKey("api.asleep"), available: trKey("common.available") };
 
 function useMinute() {
   const [now, setNow] = useState(() => Date.now());
@@ -33,7 +33,7 @@ function ThreadRow({ session, active, now, agentIcon, onOpen, showProject, inter
   const press = useLongPress((point) => openThreadMenu(session, point));
   const state = sessionState(session);
   const loud = state === "working" || ATTENTION_STATES.includes(state);
-  const rawLabel = session.agentStatus?.label || STATE_LABEL[state] || "Available";
+  const rawLabel = session.agentStatus?.label || STATE_LABEL[state] || trKey("common.available");
   const label = tr(rawLabel);
   const shownLabel = visibleStateLabel(state, rawLabel);
   // The Noyau agent's own mark already says what it is: no project or engine line under it.

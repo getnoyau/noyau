@@ -24,7 +24,7 @@ export function ModuleSchedule({ moduleId, schedule, onSave }) {
     <label className="module-schedule">
       <span>
         <strong>{schedule.label}</strong>
-        <small>{schedule.active ? `Prochain ${nextRun || time}` : tr("projects.timerStopped")}</small>
+        <small>{schedule.active ? tr("projects.nextRun", nextRun || time) : tr("projects.timerStopped")}</small>
       </span>
       <input type="time" value={time} onChange={(event) => setTime(event.target.value)} />
       <button onClick={save} disabled={saving || time === schedule.time}>{saving ? "…" : "OK"}</button>
@@ -227,7 +227,7 @@ export function ModuleKnowledge({ module, onConfigured }) {
                       <i>{item.kind === "folder" ? "▸" : item.kind === "page" ? "N" : "·"}</i>
                       <span>
                         <strong>{item.name}</strong>
-                        <small>{item.kind === "folder" ? "dossier / sous-pages" : "page"}{item.modified ? ` · ${item.modified.slice(0, 10)}` : ""}</small>
+                        <small>{item.kind === "folder" ? tr("projects.folderSubpages") : tr("projects.pageKind")}{item.modified ? ` · ${item.modified.slice(0, 10)}` : ""}</small>
                       </span>
                       <b>{item.kind === "folder" ? "›" : "↗"}</b>
                     </button>

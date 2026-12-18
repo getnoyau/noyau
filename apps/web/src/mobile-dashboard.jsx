@@ -5,7 +5,7 @@ import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { quotaTone } from "./quota-tone.js";
 import { quotaResetShort, quotaWindowLabel } from "./mobile/quota-format.js";
-import { LOCALE, currentLanguage, tr } from "./i18n.js";
+import { LOCALE, currentLanguage, tr, trKey } from "./i18n.js";
 import { SyncStatus } from "./offline/sync-status.jsx";
 import { NotificationBell } from "./notification-center.jsx";
 import { UsageRings } from "./usage-rings.jsx";
@@ -17,7 +17,7 @@ import { ATTENTION_STATES, compactRelativeTime } from "./shell/relative-time.js"
 import { isCalmState } from "./shell/state-words.js";
 import "./mobile/home.css";
 
-const STATE_LABEL = { working: "api.workingAgentState", waiting: "Waiting for you", limited: "Limit reached", error: "Error", asleep: "Asleep", available: "Available" };
+const STATE_LABEL = { working: trKey("api.workingAgentState"), waiting: trKey("native.waiting"), limited: trKey("api.limitReached"), error: trKey("toast.error"), asleep: trKey("api.asleep"), available: trKey("common.available") };
 const UNITS = () => ({ now: tr("common.now"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") });
 const focusComposer = () => setTimeout(() => document.querySelector('form[data-tour="composer"] textarea')?.focus(), 450);
 
@@ -38,7 +38,7 @@ function HomeAgentCard({ session, project, now, agentIcon, projectIcon, onOpen }
       <span className="ny-home-card-icon">{agentIcon ? agentIcon(session) : projectIcon?.(project)}</span>
       <strong className="ny-home-card-title">{session.name}</strong>
       <time className="ny-home-card-time">{compactRelativeTime(homeTime(session), now, LOCALE, UNITS())}</time>
-      <span className="ny-home-card-meta"><i className="ny-home-dot" aria-hidden="true" />{isCalmState(state) && <span className="ny-sr-only">{tr(STATE_LABEL[state] || "Available")} </span>}<span>{[isCalmState(state) ? null : tr(STATE_LABEL[state] || "Available"), project?.name || tr("common.noProject"), engine].filter(Boolean).join(" · ")}</span></span>
+      <span className="ny-home-card-meta"><i className="ny-home-dot" aria-hidden="true" />{isCalmState(state) && <span className="ny-sr-only">{tr(STATE_LABEL[state] || trKey("common.available"))} </span>}<span>{[isCalmState(state) ? null : tr(STATE_LABEL[state] || trKey("common.available")), project?.name || tr("common.noProject"), engine].filter(Boolean).join(" · ")}</span></span>
       {line && <span className="ny-home-card-line">{line}</span>}
     </button>
     {waiting && <div className="ny-home-card-actions">

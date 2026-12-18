@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { AppIcon } from "./app-icon.jsx";
-import { tr, trCount } from "./i18n.js";
+import { tr, trCount, trKey } from "./i18n.js";
 import { SignInModal } from "./sign-in-modal.jsx";
 import { UpdateAllEngines } from "./engine-providers.jsx";
 import { CodexAccountPicker } from "./codex-accounts.jsx";
@@ -17,7 +17,7 @@ import { EngineMark } from "./engine-mark.jsx";
 import { usePhone } from "./use-phone.js";
 import "./engine-sheet.css";
 
-const EFFORT_LABELS = { low: "api.lowLevel", medium: "Medium", high: "api.highLevel", xhigh: "Very high", max: "Maximum", ultra: "Ultra" };
+const EFFORT_LABELS = { low: "api.lowLevel", medium: trKey("misc.medium"), high: "api.highLevel", xhigh: trKey("misc.veryHigh"), max: trKey("common.maximum"), ultra: trKey("api.ultra") };
 export const effortLabel = (effort) => (EFFORT_LABELS[effort] ? tr(EFFORT_LABELS[effort]) : effort);
 const PICKER_ENGINES = ["claude", "codex", "antigravity"];
 const FAVORITE_MODELS_KEY = "noyau:favorite-models";

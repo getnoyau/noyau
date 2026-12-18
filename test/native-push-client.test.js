@@ -35,7 +35,7 @@ test("launch reports an unpaired relay instead of registering", async () => {
 });
 test("an APNs refusal is reported to the server with its stage and the phone is not marked active", async () => {
   const api = fakeApi({ configured: { ios: true }, sources: { ios: "relay" } }); const storage = memoryStorage({ "noyau:profile": "sam" });
-  await assert.rejects(restorePush({ api, platform: "ios", deviceId: "phone-123456", plugin: fakePlugin({ fail: "no valid aps-environment entitlement" }), storage, server: "s" }), /Enregistrement push refusé/);
+  await assert.rejects(restorePush({ api, platform: "ios", deviceId: "phone-123456", plugin: fakePlugin({ fail: "no valid aps-environment entitlement" }), storage, server: "s" }), /Push registration refused/);
   assert.deepEqual(api.calls.at(-1), ["/api/mobile/push-report", "POST", { stage: "registration", platform: "ios", deviceId: "phone-123456", message: "no valid aps-environment entitlement" }]);
   assert.equal(storage.getItem(pushActiveKey("s", "sam")), null);
 });

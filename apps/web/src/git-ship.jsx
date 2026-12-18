@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Commit + push + PR in one click: drafted message (local AI or heuristic), editable before sending.
 import React, { useEffect, useState } from "react";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { Modal } from "./ui/modal.jsx";
 
-const SOURCE = { ai: "Drafted by the local AI", heuristic: "Suggested from the files", none: "" };
+const SOURCE = { ai: trKey("misc.draftedLocalAi"), heuristic: trKey("misc.suggestedFiles"), none: "" };
 
 export function ShipDialog({ api, base, state, onClose, onDone }) {
   const [draft, setDraft] = useState(null);

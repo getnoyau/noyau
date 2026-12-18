@@ -47,7 +47,7 @@ test("arborescence compacte", () => {
 
 test("review text for the composer", () => {
   const text = reviewText([{ file: "a.js", start: 4, end: 6, side: "new", text: "Renomme", code: "let x" }, { file: "a.js", start: 1, end: 1, side: "old", text: "Pourquoi ?" }], { note: "Merci" });
-  assert.match(text, /- `a\.js:1 \(ancienne version\)` : Pourquoi \?\n- `a\.js:4-6` : Renomme\n  > let x\nMerci$/);
+  assert.match(text, /- `a\.js:1 \(old version\)` : Pourquoi \?\n- `a\.js:4-6` : Renomme\n  > let x\nMerci$/);
 });
 
 test("settings and viewed files", () => {

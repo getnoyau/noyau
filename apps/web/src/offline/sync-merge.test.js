@@ -117,7 +117,7 @@ test("shared note: same passage changed on both sides → nothing overwritten, c
   assert.equal(conflict.passages, 1);
   assert.deepEqual(conflict.fields.body, { mine: "Bêta mercredi.", server: "Bêta mardi." });
   const copy = notes.get("alex", conflict.copyId);
-  assert.match(copy.title, /version hors ligne/);
+  assert.match(copy.title, /offline version/);
   assert.equal(copy.body, "# Plan\n\nIntro de Léa.\n\nBêta mercredi.\n\nAnnonce vendredi.\n", "la copie a mon passage");
 
   await notes.update("lea", note.id, { body: original.body.replace("Intro de Léa.", "Intro de Léa, v2.") });
@@ -177,7 +177,7 @@ test("Obsidian: same passage changed in the vault and offline → both versions 
   assert.equal(pushed.conflicts.length, 0);
   assert.match(await read("Plan.md"), /Bêta mardi \(Obsidian\)\./, "le fichier du coffre garde son texte");
   const files = await fs.readdir(vault);
-  assert.ok(files.some((name) => /version hors ligne/.test(name)), "la copie apparaît aussi dans Obsidian");
+  assert.ok(files.some((name) => /offline version/.test(name)), "la copie apparaît aussi dans Obsidian");
   const idle = await sync.sync("alex", link.id);
   assert.equal(idle.pushed + idle.updated + idle.created + idle.conflicts.length, 0, "aucune boucle d'écritures");
 });

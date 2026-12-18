@@ -14,11 +14,11 @@ const failed = (error, stage, detail) => Object.assign(error instanceof Error ? 
 export async function registerPushToken({ api, platform, deviceId, plugin, storage, server, timeoutMs = 20000 }) {
   try {
     await new Promise((resolve, reject) => {
-      let registration; let failure; const timer = setTimeout(() => { cleanup(); reject(failed(new Error("Enregistrement push : délai dépassé."), "timeout")); }, timeoutMs);
+      let registration; let failure; const timer = setTimeout(() => { cleanup(); reject(failed(new Error("Push registration timed out."), "timeout")); }, timeoutMs);
       const cleanup = () => { clearTimeout(timer); registration?.remove(); failure?.remove(); };
       const setup = async () => {
         registration = await plugin.addListener("registration", async ({ value }) => { try { await api("/api/mobile/push", { method: "POST", body: JSON.stringify({ platform, token: value, deviceId }) }); cleanup(); resolve(); } catch (error) { cleanup(); reject(failed(error, "subscribe")); } });
-        failure = await plugin.addListener("registrationError", ({ error } = {}) => { cleanup(); reject(failed(new Error("Enregistrement push refusé ; vérifiez la configuration native Firebase/APNs."), "registration", error)); });
+        failure = await plugin.addListener("registrationError", ({ error } = {}) => { cleanup(); reject(failed(new Error("Push registration refused; check the native Firebase/APNs configuration."), "registration", error)); });
         await plugin.register();
       };
       setup().catch((error) => { cleanup(); reject(failed(error, "registration")); });

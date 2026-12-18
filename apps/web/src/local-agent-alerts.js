@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { tr } from "./i18n.js";
 import { agentAlertTitle, agentAlertBody } from "../../../packages/shared/agent-alerts.js";
 export const localAlertKey = (server, profileId) => `noyau:local-alerts:${server}:${profileId}`;
 export const backgroundAlertKey = (server, profileId) => `noyau:background-alerts:${server}:${profileId}`;
@@ -15,9 +16,9 @@ export async function enableBackgroundAgentAlerts({ profileId, server, deviceId,
   return true;
 }
 export async function enableLocalAgentAlerts({ profileId, server, storage, notifications }) {
-  if (!profileId || !server) throw new Error("Profil requis pour les alertes.");
+  if (!profileId || !server) throw new Error(tr("native.profileRequiredAlerts"));
   const permission = await notifications.requestPermissions();
-  if (permission.display !== "granted") throw new Error("Notifications refusées dans les réglages du téléphone.");
+  if (permission.display !== "granted") throw new Error(tr("native.notificationsTurnedOffPhoneSettings"));
   storage.setItem(localAlertKey(server, profileId), "1");
 }
 export async function sendLocalAgentAlert({ profileId, server, sessionId, agentName, projectName, type, storage, notifications, randomId }) {

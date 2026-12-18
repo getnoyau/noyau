@@ -61,7 +61,7 @@ export function TodoRawView({ onApplied }) {
       <div className="todo-raw-toolbar">
         <div className="todo-raw-info">
           <span className="todo-raw-tag">{tr("todos.rawMarkdown")}</span>
-          <small className="muted">{content ? content.split(/\r?\n/).length : 0}{" "}{tr("todos.lines")}{" "}{content.length} car.</small>
+          <small className="muted">{content ? content.split(/\r?\n/).length : 0}{" "}{tr("todos.lines")}{" "}{tr("todos.charCount", content.length)}</small>
           {content !== original && <b className="todo-raw-dirty">{tr("todos.modifiedNotSaved")}</b>}
         </div>
         <div className="todo-raw-actions">

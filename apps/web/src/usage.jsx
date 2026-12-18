@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useState } from "react";
-import { LOCALE, tr, trCount } from "./i18n.js";
+import { LOCALE, tr, trCount, trKey } from "./i18n.js";
 import { estimateTitle } from "./price-estimate.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { Modal } from "./ui/modal.jsx";
@@ -8,7 +8,7 @@ import "./usage.css";
 
 const PERIODS = [["24h", "24 h"], ["7d", "7 j"], ["30d", "30 j"], ["90d", "90 j"]];
 const TABS = [["cost", "Cost", "c"], ["tokens", "Tokens", "t"], ["limits", "Limits", "l"]];
-const FIELDS = [["input", "Input"], ["output", "Output"], ["cacheWrite", "Cache write"], ["cacheRead", "Cache read"]];
+const FIELDS = [["input", trKey("api.input")], ["output", trKey("api.output")], ["cacheWrite", trKey("api.cacheWrite")], ["cacheRead", trKey("api.cacheRead")]];
 const PROVIDERS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
 const PROVIDER_COLORS = { claude: "#d97757", codex: "#10b981", antigravity: "#6366f1", other: "var(--ny-accent)" };
 
@@ -99,7 +99,7 @@ function Bars({ days, field, format, approx = false }) {
               <span>{approx && activeDay.estimated ? "≈ " : ""}{format(activeDay[field])}</span>
             </>
           ) : (
-            <span className="nyu-chart-avg">Avg {format(avg)} / d · Peak {format(max)}</span>
+            <span className="nyu-chart-avg">{tr("usage.averagePeak", format(avg), format(max))}</span>
           )}
         </span>
       </div>

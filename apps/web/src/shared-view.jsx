@@ -2,17 +2,17 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { ProjectIcon } from "./app/project-icons.jsx";
-import { tr, trCount } from "./i18n.js";
+import { tr, trCount, trKey } from "./i18n.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import ShareDialog from "./share-dialog.jsx";
 import { SubscriptionSharesGiven, SubscriptionSharesReceived, useSubscriptionShares } from "./subscription-shares.jsx";
 
 const KINDS = [
-  ["project", "Projects", "folder"],
-  ["todo-folder", "Todo lists", "task"],
-  ["files-folder", "Files folders", "folder"],
-  ["note", "Notes", "note"],
-  ["notebook", "Notebooks", "file"],
+  ["project", trKey("common.projects"), "folder"],
+  ["todo-folder", trKey("api.todoLists"), "task"],
+  ["files-folder", trKey("misc.filesFolders"), "folder"],
+  ["note", trKey("common.notes"), "note"],
+  ["notebook", trKey("notes.notebooks"), "file"],
 ];
 
 function ShareItemIcon({ item, projectsById }) {

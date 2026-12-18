@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { tr, LOCALE } from "./i18n.js";
+import { tr, trKey, LOCALE } from "./i18n.js";
 // Pure Git panel helpers: patch parsing, side-by-side view, review text, settings.
 
 const META = /^(diff --git|index |--- |\+\+\+ |new file|deleted file|similarity|rename |old mode|new mode|Binary files|new file \(non suivi)/;
@@ -109,7 +109,7 @@ export function reviewText(comments, { note = "", intro = "Diff review:" } = {})
   const byFile = new Map();
   for (const comment of comments) byFile.set(comment.file, [...(byFile.get(comment.file) || []), comment]);
   const blocks = [...byFile.entries()].map(([file, list]) => list.sort((a, b) => a.start - b.start).map((comment) => {
-    const where = `${file}:${comment.start}${comment.end > comment.start ? `-${comment.end}` : ""}${comment.side === "old" ? " (ancienne version)" : ""}${comment.ref ? ` @ ${comment.ref}` : ""}`;
+    const where = `${file}:${comment.start}${comment.end > comment.start ? `-${comment.end}` : ""}${comment.side === "old" ? " (old version)" : ""}${comment.ref ? ` @ ${comment.ref}` : ""}`;
     const code = String(comment.code || "").split("\n").filter((line) => line.trim()).slice(0, 6).map((line) => `  > ${line}`).join("\n");
     return `- \`${where}\` : ${comment.text.trim()}${code ? `\n${code}` : ""}`;
   }).join("\n"));
@@ -249,5 +249,5 @@ export const countHits = (text, query) => {
   return count;
 };
 
-export const CHECK_LABEL = { passed: "Checks passing", failed: "Checks failing", pending: "Checks running", none: "No checks" };
-export const REVIEW_LABEL = { APPROVED: "api.approvedPullRequest", CHANGES_REQUESTED: "Changes requested", REVIEW_REQUIRED: "Review required", COMMENTED: "Commented" };
+export const CHECK_LABEL = { passed: trKey("misc.checksPassing"), failed: trKey("misc.checksFailing"), pending: trKey("misc.checksRunning"), none: trKey("misc.noChecks") };
+export const REVIEW_LABEL = { APPROVED: trKey("api.approvedPullRequest"), CHANGES_REQUESTED: trKey("board.reviewChanges"), REVIEW_REQUIRED: trKey("misc.reviewRequired"), COMMENTED: trKey("api.commented") };

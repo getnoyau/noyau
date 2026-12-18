@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import "./channel-chat.css";
-import { tr, LOCALE } from "./i18n.js";
+import { tr, trCount, LOCALE } from "./i18n.js";
 
 const STATE_LABELS = {
   active: tr("common.active"),
@@ -156,7 +156,7 @@ function MessageRow({ row }) {
             <strong className="tgc-sender">{row.sender}</strong>
             {row.chat && (
               <span className="tgc-chat">
-                <span className="tgc-sr">{outgoing ? "vers" : "dans"} </span>
+                <span className="tgc-sr">{outgoing ? tr("channel.to") : tr("channel.in")} </span>
                 <span aria-hidden="true">{outgoing ? "→ " : "# "}</span>
                 {row.chat}
               </span>
@@ -295,7 +295,7 @@ export default function ChannelChat({ title = tr("common.channel"), messages = [
         )}
         {unseen > 0 && (
           <button type="button" className="tgc-jump" onClick={() => scrollToTop(true)}>
-            <span aria-hidden="true">↑</span> {unseen} nouveau{unseen > 1 ? "x" : ""} {tr(unseen > 1 ? "messages" : "message")}
+            <span aria-hidden="true">↑</span> {trCount(unseen, "channel.newMessage", "common.newMessages")}
           </button>
         )}
       </div>

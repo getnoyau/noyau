@@ -20,7 +20,7 @@ const TYPES = [
 ];
 const STATUS_LABELS = { ok: "OK", run: tr("common.progress"), err: tr("common.error"), stop: tr("common.stopped"), unknown: tr("common.unknown") };
 const TYPE_LABELS = { founder: tr("agent.founder"), agent: tr("common.agent"), service: tr("common.service"), timer: tr("agent.systemdTimer"), cron: tr("agent.cronJob"), module: tr("agent.noyauModule"), api: tr("agent.externalApi"), script: tr("agent.script") };
-const ZONE_LABELS = { diffusion: tr("agent.publishingSocial"), prod: tr("common.production"), infra: tr("agent.infraPc"), external: "APIs externes" };
+const ZONE_LABELS = { diffusion: tr("agent.publishingSocial"), prod: tr("common.production"), infra: tr("agent.infraPc"), external: tr("agent.externalApis") };
 const ASSISTANT_LABELS = { claude: tr("common.claude"), codex: tr("common.codex"), antigravity: tr("common.antigravity"), "claude-design": tr("common.claudeDesign") };
 const LINK_LABELS = { message: "messages", founder: "demandes", created: tr("agent.created2"), calls: "appelle", triggers: tr("agent.triggers"), controls: "pilote", declares: tr("agent.hosts") };
 const PRIORITY = { founder: 0, agent: 1, module: 2, service: 3, timer: 4, cron: 4, api: 5, script: 5 };
@@ -860,7 +860,7 @@ function DetailPanel({ projectId, span, node, graph, onBack, onCollapse, onOpenA
           <section className="amap-facts">
             <div className="amap-fact"><span>{tr("agent.whereUsed")}</span>{usedIn.length ? <div className="amap-tags">{usedIn.map((item) => <i key={item}>{item}</i>)}</div> : <b className="amap-muted">—</b>}</div>
             <div className="amap-fact"><span>{tr("agent.envKeys")}</span>{meta.keys?.length ? <ul className="amap-keys">{meta.keys.map((item) => <li key={item}><code>{item.split(" — ")[0]}</code>{item.includes(" — ") && <small>{item.split(" — ").slice(1).join(" — ")}</small>}</li>)}</ul> : <b className="amap-muted">{tr("agent.noneDeclared")}</b>}</div>
-            <div className="amap-fact"><span>{tr("common.cost")}</span><b className={`amap-cost ${meta.cost || "none"}`}>{costText}</b>{meta.costNote && <small>{meta.costNote}</small>}{meta.paidVia?.length > 0 && <small>via {meta.paidVia.join(", ")}</small>}</div>
+            <div className="amap-fact"><span>{tr("common.cost")}</span><b className={`amap-cost ${meta.cost || "none"}`}>{costText}</b>{meta.costNote && <small>{meta.costNote}</small>}{meta.paidVia?.length > 0 && <small>{tr("agent.paidVia", meta.paidVia.join(", "))}</small>}</div>
             {meta.quota && <div className="amap-fact"><span>{tr("agent.quotaLimit")}</span><b>{meta.quota}</b></div>}
             <div className="amap-fact"><span>{tr("agent.status")}</span><b className={`amap-life ${String(meta.lifecycle || "").replace(/\W+/g, "")}`}>{meta.lifecycle || STATUS_LABELS[current.status]}</b></div>
             {meta.manage && <div className="amap-fact"><span>{tr("agent.whereManage")}</span><b>{meta.manage}</b></div>}
@@ -1151,7 +1151,7 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
         <input className="amap-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={tr("agent.searchNode2")} aria-label={tr("agent.searchNode")} />
         </>}
         <div className="amap-seg" role="group" aria-label={tr("agent.timeWindow")}>
-          {["24h", "7d"].map((value) => <button key={value} className={span === value ? "on" : ""} onClick={() => setSpan(value)}>{value === "24h" ? "24 h" : tr("agent.7D")}</button>)}
+          {["24h", "7d"].map((value) => <button key={value} className={span === value ? "on" : ""} onClick={() => setSpan(value)}>{value === "24h" ? tr("agent.24Hours") : tr("agent.7D")}</button>)}
         </div>
       </div>
       <div className="amap-body">
@@ -1262,7 +1262,7 @@ export default function AgentMapView({ projects = [], projectId: requestedProjec
           </div>
           {!data && !error && <div className="amap-loading">{tr("agent.readingAgentsServicesMessages")}</div>}
           {error && <div className="amap-loading error">{error}</div>}
-          {data && <div className="amap-updated">maj {timeOf(data.generatedAt)}{now - Date.parse(data.generatedAt) > REFRESH_MS * 3 ? tr("agent.staleData") : ""}</div>}
+          {data && <div className="amap-updated">{tr("agent.updatedAt", timeOf(data.generatedAt))}{now - Date.parse(data.generatedAt) > REFRESH_MS * 3 ? tr("agent.staleData") : ""}</div>}
         </div>
         {room
           ? <ExchangesPanel key={activeProject || "all"} initialScope={initialScope} sessions={sessions} activeProject={activeProject} projectName={data?.project?.name || ""} span={span} api={api} onOpenAgent={onOpenAgent} onFresh={onFreshExchanges} onItems={setRoomItems} onScope={setRoomScope} agentFilter={roomAgent} onClearAgent={() => setRoomAgent(null)} />

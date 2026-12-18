@@ -42,7 +42,7 @@ export function PdfPreview({ blob, name }) {
         if (!cancelled) setState({ loading: index < count, error: "", pages: index, total });
       }
     })().catch((error) => {
-      if (!cancelled) setState({ loading: false, error: error?.message || "PDF illisible.", pages: 0, total: 0 });
+      if (!cancelled) setState({ loading: false, error: error?.message || tr("common.unreadablePdf"), pages: 0, total: 0 });
     });
     return () => {
       cancelled = true;

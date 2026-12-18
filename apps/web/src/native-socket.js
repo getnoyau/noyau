@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Small WebSocket-compatible wrapper over the iOS scoped-TLS terminal plugin.
+import { tr } from "./i18n.js";
 export function createPinnedSocket(url, { plugin, id, states }) {
   const socket = new EventTarget(); socket.readyState = states.CONNECTING;
   let listener; let closed = false;
   const cleanup = () => { listener?.remove(); listener = null; };
   const fail = () => { if (!closed) { closed = true; socket.readyState = states.CLOSED; socket.dispatchEvent(new Event("close")); cleanup(); } };
-  socket.send = (data) => { if (socket.readyState !== states.OPEN) throw new Error("Terminal déconnecté."); plugin.send({ id, data: String(data) }).catch(fail); };
+  socket.send = (data) => { if (socket.readyState !== states.OPEN) throw new Error(tr("native.terminalDisconnected")); plugin.send({ id, data: String(data) }).catch(fail); };
   socket.close = () => { if (closed) return; closed = true; socket.readyState = states.CLOSED; plugin.close({ id }).catch(() => {}); cleanup(); };
   (async () => {
     try {

@@ -66,9 +66,9 @@ export function CopyBlock({ children, node }) {
       </span>
       <span className="agent-chat-code-actions">
         {isMarkdown && (
-          <button type="button" className={mdPreview ? "on" : ""} aria-pressed={mdPreview} onClick={() => setMdPreview((on) => !on)} title={mdPreview ? "Show raw Markdown" : "Preview Markdown"}>
+          <button type="button" className={mdPreview ? "on" : ""} aria-pressed={mdPreview} onClick={() => setMdPreview((on) => !on)} title={mdPreview ? tr("common.showRawMarkdown") : tr("common.previewMarkdown")}>
             <AppIcon name="eye" size={13}/>
-            {mdPreview ? "Raw" : "Preview"}
+            {mdPreview ? tr("projects.raw") : tr("common.preview")}
           </button>
         )}
         {!mdPreview && <button type="button" className={wrap ? "on" : ""} aria-pressed={wrap} onClick={toggleWrap} title={wrap ? tr("copy.stopWrappingLongLines") : tr("copy.wrapLongLines")} aria-label={tr("common.wordWrap")}><AppIcon name="list" size={13}/></button>}

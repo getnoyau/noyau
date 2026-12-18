@@ -70,7 +70,7 @@ export function useNotifications({ auth, profileId }) {
   async function enableNotifications() {
     if (isNative) return enableNativeNotifications();
     try {
-      if (!window.isSecureContext) throw new Error("HTTPS requis pour notifications iPhone.");
+      if (!window.isSecureContext) throw new Error(tr("app.httpsRequiredIphoneNotifications"));
       if (typeof Notification === "undefined" || !("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error(tr("app.pushNotificationsNotSupported"));
       const granted = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
       if (granted !== "granted") {

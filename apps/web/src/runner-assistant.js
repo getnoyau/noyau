@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Share software" assistant: Noyau suggests the command, the runner machine decides to share.
+import { trKey } from "./i18n.js";
 
+const OPENAI_API = trKey("misc.openaiCompatibleApiLocalNoyau");
 export const SHARE_APPS = [
   {
     app: "blender", label: "Blender", group: "app", kind: "mcp", id: "blender", port: 9876, needs: "uvx",
     command: "uvx blender-mcp",
-    steps: ["In Blender, install the Blender MCP add-on, then click “Connect to MCP server” (port 9876).", "Run the command below on the runner's machine."],
-    use: "Agents get the blender__… tools (scene, objects, materials, rendering).",
+    steps: [trKey("misc.blenderInstallBlenderMcpAdd"), trKey("misc.runCommandBelowRunnersMachine")],
+    use: trKey("misc.agentsGetBlenderToolsScene"),
   },
   {
     app: "unity", label: "Unity", group: "app", kind: "mcp", id: "unity", port: 6400,
-    command: "<serveur MCP Unity>",
-    steps: ["Add an MCP package for Unity to your project (Window › Package Manager) and start its bridge in the editor.", "Replace <serveur MCP Unity> with the stdio command given by the package, then run the command."],
-    use: "Agents get the unity__… tools of the open editor.",
+    command: "<Unity MCP server>",
+    steps: [trKey("misc.addMcpPackageUnityProject"), trKey("misc.replaceServeurMcpUnityStdio")],
+    use: trKey("misc.agentsGetUnityToolsOpen"),
   },
-  { app: "ollama", label: "Ollama", group: "model", kind: "http", id: "ollama", port: 11434, steps: ["Keep Ollama running on the runner's machine.", "Run the command below."], use: "Ollama API on a local Noyau port, key in the Authorization header." },
-  { app: "lmstudio", label: "LM Studio", group: "model", kind: "http", id: "lmstudio", port: 1234, steps: ["In LM Studio, start the local server (Developer tab).", "Run the command below."], use: "OpenAI-compatible API on a local Noyau port." },
-  { app: "llama", label: "llama-server", group: "model", kind: "http", id: "llama", port: 8080, steps: ["Start llama-server on the runner's machine.", "Run the command below."], use: "OpenAI-compatible API on a local Noyau port." },
-  { app: "comfyui", label: "ComfyUI", group: "model", kind: "http", id: "comfyui", port: 8188, steps: ["Start ComfyUI on the runner's machine.", "Run the command below."], use: "ComfyUI API on a local Noyau port." },
+  { app: "ollama", label: "Ollama", group: "model", kind: "http", id: "ollama", port: 11434, steps: [trKey("misc.keepOllamaRunningRunnersMachine"), trKey("misc.runCommandBelow")], use: trKey("misc.ollamaApiLocalNoyauPort") },
+  { app: "lmstudio", label: "LM Studio", group: "model", kind: "http", id: "lmstudio", port: 1234, steps: [trKey("misc.lmStudioStartLocalServer"), trKey("misc.runCommandBelow")], use: OPENAI_API },
+  { app: "llama", label: "llama-server", group: "model", kind: "http", id: "llama", port: 8080, steps: [trKey("misc.startLlamaServerRunnersMachine"), trKey("misc.runCommandBelow")], use: OPENAI_API },
+  { app: "comfyui", label: "ComfyUI", group: "model", kind: "http", id: "comfyui", port: 8188, steps: [trKey("misc.startComfyuiRunnersMachine"), trKey("misc.runCommandBelow")], use: trKey("misc.comfyuiApiLocalNoyauPort") },
 ];
 
 // Runner location set by install.sh / install.ps1 on each system.
@@ -47,16 +49,16 @@ export function assistantItems(runner) {
 }
 
 export function runnerState(runner, now = Date.now()) {
-  if (runner.online) return { tone: "online", label: "Online" };
-  if (!runner.lastSeenAt) return { tone: "never", label: "Never connected" };
-  return { tone: "offline", label: "Offline", since: now - runner.lastSeenAt };
+  if (runner.online) return { tone: "online", label: trKey("noyau.online") };
+  if (!runner.lastSeenAt) return { tone: "never", label: trKey("admin.neverConnected") };
+  return { tone: "offline", label: trKey("common.offline"), since: now - runner.lastSeenAt };
 }
 
 const OS_LABELS = { linux: "Linux", darwin: "macOS", win32: "Windows" };
 export const osLabel = (os) => OS_LABELS[os] || os || "";
 
 export function resourceSummary(resource, runner) {
-  if (resource.kind === "mcp-stdio") return { type: "MCP", where: runner.mcp?.[resource.id] ? "outils MCP" : null };
+  if (resource.kind === "mcp-stdio") return { type: "MCP", where: runner.mcp?.[resource.id] ? resource.id : null };
   return { type: resource.protocol === "http" ? "HTTP" : "TCP", where: runner.endpoints?.[resource.id] || null };
 }
 

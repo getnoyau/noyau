@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { tr, trKey } from "./i18n.js";
+
 export function validateNativeServer(value) {
   let url;
-  try { url = new URL(String(value).trim()); } catch { throw new Error("Invalid HTTPS server address."); }
-  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("HTTPS server address required, without a path or credentials.");
+  try { url = new URL(String(value).trim()); } catch { throw new Error(tr("misc.invalidHttpsServerAddress")); }
+  if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error(tr("misc.httpsServerAddressRequiredWithout"));
   return url.origin;
 }
 
@@ -20,19 +22,19 @@ export function saveWireGuardConfiguration(server, enabled, storage = globalThis
 }
 
 export function networkLabel(status) {
-  if (!status?.connected) return "No network detected";
-  if (status.connectionType === "wifi") return "Wi-Fi connected";
-  if (status.connectionType === "cellular") return "Mobile network connected";
-  return "Network connected";
+  if (!status?.connected) return trKey("misc.noNetworkDetected");
+  if (status.connectionType === "wifi") return trKey("misc.wiFiConnected");
+  if (status.connectionType === "cellular") return trKey("misc.mobileNetworkConnected");
+  return trKey("misc.networkConnected");
 }
 
 export async function probeNoyau(server, { fetcher = fetch, timeoutMs = 5000 } = {}) {
   const origin = validateNativeServer(server);
   const response = await fetcher(`${origin}/api/auth/session`, { credentials: "include", cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
   if (response.status === 401) return { reachable: true, authenticated: false };
-  if (!response.ok) throw new Error(`Serveur Noyau : erreur ${response.status}.`);
+  if (!response.ok) throw new Error(tr("native.noyauServerError", response.status));
   const data = await response.json();
-  if (typeof data?.authenticated !== "boolean") throw new Error("Le serveur ne répond pas comme Noyau.");
+  if (typeof data?.authenticated !== "boolean") throw new Error(tr("native.serverNotNoyau"));
   return { reachable: true, authenticated: data.authenticated, profile: data.profile || null };
 }
 

@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import { tr } from "../apps/web/src/i18n.js";
 import { serverFromScan, nativeDemoActive, startNativeDemo, stopNativeDemo, takeNativeDemoTour } from "../apps/web/src/native-store.js";
 import { bundledServerConfig, iosInfoPlistProfile } from "../scripts/mobile-store.mjs";
 
@@ -22,7 +23,7 @@ test("QR code: HTTPS address shown by Noyau or noyau:// link, nothing else", () 
   assert.equal(serverFromScan("noyau://connect?server=https%3A%2F%2Fhome.example%3A4242"), "https://home.example:4242");
   assert.throws(() => serverFromScan("http://192.168.1.42:4300"), /HTTPS/);
   assert.throws(() => serverFromScan("bonjour"), /QR code/);
-  assert.throws(() => serverFromScan("https://user:secret@home.example"), /credentials/);
+  assert.throws(() => serverFromScan("https://user:secret@home.example"), { message: tr("misc.httpsServerAddressRequiredWithout") });
   assert.throws(() => serverFromScan("noyau://connect"), /QR code/);
 });
 

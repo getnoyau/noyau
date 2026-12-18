@@ -2,7 +2,7 @@
 // Thread Git panel: diff per turn / uncommitted / branch / commit, viewer, PR, commit+push+PR.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./git-panel.css";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { exactDateTime, fileTree, isNoise, loadSettings, relativeTime, repoRelative, reviewText, saveSettings, sortFiles, viewedStore } from "./git-utils.js";
 import { DiffFile, StatusMark } from "./git-diff.jsx";
 import { FileViewer } from "./git-files.jsx";
@@ -95,7 +95,7 @@ function CommitDropdown({ commits, value, onChange }) {
   );
 }
 
-const SOURCES = [["turn", "By turn"], ["uncommitted", "Uncommitted"], ["base", "Branch"], ["commit", "Commits"]];
+const SOURCES = [["turn", trKey("misc.turn")], ["uncommitted", trKey("api.uncommitted")], ["base", trKey("toast.branch")], ["commit", trKey("git.commits")]];
 const memo = new Map();
 
 const Icon = ({ d, size = 16 }) => <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{d}</svg>;

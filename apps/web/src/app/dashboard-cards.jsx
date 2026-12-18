@@ -11,7 +11,7 @@ import { visibleStateLabel } from "../shell/state-words.js";
 import { formatCommentDate } from "./comments.jsx";
 import { relativeToNow } from "../relative-date.js";
 
-const RelativeTime = ({ date }) => (date ? relativeToNow(date) : "inconnue");
+const RelativeTime = ({ date }) => (date ? relativeToNow(date) : tr("api.unknown"));
 
 const CONTEXT_GAUGE_STEPS = 10;
 

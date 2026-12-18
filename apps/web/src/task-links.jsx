@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useState } from "react";
 import { JiraIssueModal } from "./jira-issue-modal.jsx";
-import { tr, trCount } from "./i18n.js";
+import { tr, trCount, trKey } from "./i18n.js";
 import { TaskReviewBadge, TaskReviewSettings } from "./tasks/task-review-badge.jsx";
 import "./task-links.css";
 
-const TYPE_LABELS = { bug: "Bug", feature: "Feature", chore: "Maintenance" };
-const PR_LABELS = { open: "Open PR", draft: "Draft PR", merged: "Merged PR", closed: "Closed PR" };
+const TYPE_LABELS = { bug: trKey("api.bug"), feature: trKey("api.feature"), chore: trKey("agent.maintenance") };
+const PR_LABELS = { open: trKey("misc.openPr"), draft: trKey("misc.draftPr"), merged: trKey("misc.mergedPr"), closed: trKey("misc.closedPr") };
 
 // What ties a task to the work: ticket key and type, the agent on it, its branch and PR, and how long it has been idle.
 // withAgent / withGit off: the board card shows the agent and git tracking in their own zones.

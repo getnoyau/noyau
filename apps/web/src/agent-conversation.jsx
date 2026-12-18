@@ -882,7 +882,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   }
 
   function reactToExchange(item) {
-    const quote = `À propos ${item.incoming ? "du message reçu de" : "de ton message à"} ${item.peer} (« ${oneLine(item.text, 90)} ») : `;
+    const quote = tr(item.incoming ? "conversation.aboutMessageReceived" : "conversation.aboutYourMessageTo", item.peer, oneLine(item.text, 90));
     updateDraft(`${draft}${draft && !/\s$/.test(draft) ? "\n" : ""}${quote}`);
     if (window.innerWidth <= 900) setTimelineOpen(false);
     requestAnimationFrame(() => document.querySelector(".agent-conversation textarea")?.focus());

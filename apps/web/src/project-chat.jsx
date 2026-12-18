@@ -4,7 +4,7 @@ import { Markdown } from "./lazy-markdown.jsx";
 import "./project-chat.css";
 import { AppIcon } from "./app-icon.jsx";
 import { EngineMark, EngineTile } from "./engine-mark.jsx";
-import { tr, LOCALE } from "./i18n.js";
+import { tr, LOCALE, trKey } from "./i18n.js";
 import { Modal, useDirty } from "./ui/modal.jsx";
 
 const BACKENDS = [["auto", "Auto"], ["claude", "Claude"], ["codex", "Codex"], ["antigravity", "Antigravity"], ["local", "Local"]];
@@ -104,16 +104,16 @@ export function ProjectChat({ project, api }) {
 
 const ENGINES = [["claude", "Claude"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
 const ROLES = [
-  ["Front", "UI and integration: pages, components, responsive"],
-  ["Back", "API, data and server"],
-  ["Tests", "Writes and runs tests, hunts regressions"],
-  ["Review", "Reviews teammates' work and reports bugs"],
-  ["Design", "UX, mockups and visual consistency"],
-  ["Perf", "Performance and page weight"],
-  ["SEO", "SEO and content"],
-  ["Docs", "Docs and release notes"],
+  [trKey("demo.front"), trKey("demo.uiIntegrationPagesComponentsResponsive")],
+  [trKey("projects.roleBack"), trKey("misc.apiDataServer")],
+  [trKey("demo.tests"), trKey("demo.writesRunsTestsHuntsRegressions")],
+  [trKey("demo.review"), trKey("demo.reviewsTeammatesWorkReportsBugs")],
+  [trKey("api.design"), trKey("misc.uxMockupsVisualConsistency")],
+  [trKey("api.perf"), trKey("misc.performancePageWeight")],
+  [trKey("api.seo"), trKey("misc.seoContent")],
+  [trKey("api.docs"), trKey("misc.docsReleaseNotes")],
 ];
-const CAPS = [["", "None"], ["5", "5 %"], ["10", "10 %"], ["20", "20 %"]];
+const CAPS = [["", trKey("projects.managerNone")], ["5", "5 %"], ["10", "10 %"], ["20", "20 %"]];
 let memberSeq = 0;
 const engineLabel = (id) => ENGINES.find(([value]) => value === id)?.[1] || id;
 const newMember = (name = "", task = "", assistant = null) => ({ key: ++memberSeq, name, task, assistant });
@@ -149,7 +149,7 @@ export function TeamLaunchDialog({ project: initialProject, projects = [], api, 
   const update = (key, field, value) => setMembers((current) => current.map((member) => member.key === key ? { ...member, [field]: value } : member));
   const addRole = (role, at = null) => setMembers((current) => {
     if (current.length >= 8) return current;
-    const [label, task] = role || ["Agent", ""];
+    const [label, task] = role || [trKey("common.agent"), ""];
     const member = newMember(uniqueName(tr(label), current), role ? tr(task) : "");
     const next = [...current];
     next.splice(at ?? next.length, 0, member);
@@ -257,12 +257,12 @@ export function TeamLaunchDialog({ project: initialProject, projects = [], api, 
 }
 
 const MEASURE_REASONS = {
-  pending: "measurement pending",
-  "low-usage": "not measurable yet: too little of the limit used this week",
-  "window-young": "not measurable yet: the week just started",
-  "stale-quota": "account quota not read recently",
-  "no-quota": "account quota unknown",
-  "no-tokens": "no usage recorded",
+  pending: trKey("misc.measurementPending"),
+  "low-usage": trKey("misc.notMeasurableYetTooLittle"),
+  "window-young": trKey("misc.notMeasurableYetWeekJust"),
+  "stale-quota": trKey("misc.accountQuotaNotReadRecently"),
+  "no-quota": trKey("misc.accountQuotaUnknown"),
+  "no-tokens": trKey("misc.noUsageRecorded"),
 };
 
 // Project teams and their spend: the cap is raised or removed here.
@@ -298,7 +298,7 @@ export function ProjectTeams({ project, api }) {
         <small>{team.members.map((member) => member.name).join(", ")}</small>
         {team.capPercent ? <>
           <div className="project-team-bar" aria-hidden="true"><i style={{ width: `${ratio}%` }} /></div>
-          <small>{percent !== null ? tr("projects.usedAllowed", percent.toLocaleString(LOCALE), team.capPercent.toLocaleString(LOCALE)) : tr(MEASURE_REASONS[measure?.reason] || "measurement pending")}{measure?.partial ? ` · ${tr("projects.partialMeasure")}` : ""}</small>
+          <small>{percent !== null ? tr("projects.usedAllowed", percent.toLocaleString(LOCALE), team.capPercent.toLocaleString(LOCALE)) : tr(MEASURE_REASONS[measure?.reason] || trKey("misc.measurementPending"))}{measure?.partial ? ` · ${tr("projects.partialMeasure")}` : ""}</small>
         </> : <small>{tr("projects.noCap")}</small>}
         <div className="project-team-actions">
           <input type="text" inputMode="decimal" value={draft} placeholder={tr("common.none")} aria-label={tr("projects.spendingCapWeeklyLimit")} onChange={(event) => setDrafts((current) => ({ ...current, [team.id]: event.target.value }))}/>

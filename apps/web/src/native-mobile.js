@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { forgetNativeCredentials } from "./session-token.js";
+import { tr } from "./i18n.js";
 import { secureStorageSettled } from "./secure-storage.js";
 import { Capacitor, CapacitorCookies, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { pinnedRead } from "./native-pinned-fetch.js";
@@ -43,12 +44,12 @@ export function nativeWireGuardConfigured() { return isNative && !STORE_BUILD &&
 export function wireGuardOpensStore() { return isNative && Capacitor.getPlatform() === "ios"; }
 export async function nativeNetworkStatus() { return isNative ? Network.getStatus() : { connected: navigator.onLine, connectionType: navigator.onLine ? "unknown" : "none" }; }
 export async function shareNativeCertificate() {
-  if (!isNative) throw new Error("Certificat disponible uniquement dans l’application native.");
-  const response = await fetch("/native-home-ca.cer"); if (!response.ok) throw new Error("Certificat Noyau non inclus dans cette application.");
-  const bytes = new Uint8Array(await response.arrayBuffer()); if (bytes.length < 100 || bytes.length > 20000) throw new Error("Certificat Noyau invalide.");
+  if (!isNative) throw new Error(tr("native.certificateAvailableOnlyNativeApp"));
+  const response = await fetch("/native-home-ca.cer"); if (!response.ok) throw new Error(tr("native.noyauCertificateIncludedApp"));
+  const bytes = new Uint8Array(await response.arrayBuffer()); if (bytes.length < 100 || bytes.length > 20000) throw new Error(tr("native.invalidNoyauCertificate"));
   let binary = ""; for (const byte of bytes) binary += String.fromCharCode(byte);
   const file = await Filesystem.writeFile({ path: "noyau-local-ca.cer", data: btoa(binary), directory: Directory.Cache });
-  await Share.share({ title: "Certificat Noyau Local CA", files: [file.uri], dialogTitle: "Enregistrer le certificat Noyau dans Fichiers" });
+  await Share.share({ title: tr("native.noyauLocalCaCertificate"), files: [file.uri], dialogTitle: tr("native.saveNoyauCertificateFiles") });
 }
 export function socketOrigin() { return nativeServer().replace(/^https:/, "wss:").replace(/^http:/, "ws:"); }
 const nativeSocket = registerPlugin("NoyauSocket");
@@ -72,7 +73,7 @@ export async function nativeSocketUrl(path, query = "") {
   if (!isNative) return `${socketOrigin()}${path}${query ? `?${query}` : ""}`;
   const token = typeof localStorage !== "undefined" ? (localStorage.getItem("noyau:token") || localStorage.getItem("token")) : null;
   const response = await fetch("/api/mobile/ws-ticket", { method: "POST", credentials: "include", headers: { "content-type": "application/json", "X-Noyau-Profile": localStorage.getItem("noyau:profile") || "", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ path }) });
-  if (!response.ok) throw new Error("Reconnectez l'application au serveur pour ouvrir cet agent.");
+  if (!response.ok) throw new Error(tr("native.reconnectAppServerOpenAgent"));
   const { ticket } = await response.json(); const parameters = new URLSearchParams(query); parameters.set("ticket", ticket);
   return `${socketOrigin()}${path}?${parameters}`;
 }
@@ -84,7 +85,7 @@ if (isNative) {
     if (demoActive()) return original(input, options);
     const path = typeof input === "string" ? input : null;
     if (path && /^\/(?:api\/|version\.json|noyau-ca\.cer)/.test(path)) {
-      if (!nativeServer()) return Promise.reject(new Error("Configurez le serveur Noyau dans l'application."));
+      if (!nativeServer()) return Promise.reject(new Error(tr("native.setUpNoyauServerApp")));
       input = nativeServer() + path; options = { credentials: "include", ...options };
     }
     const plain = (target, init) => {
@@ -113,7 +114,7 @@ if (isNative) {
 
 export function nativeLocalAlertsEnabled(profileId) { return Boolean(isNative && profileId && localStorage.getItem(localAlertKey(nativeServer(), profileId)) === "1"); }
 export async function enableNativeLocalAlerts(profileId) {
-  if (!isNative) throw new Error("Notifications natives indisponibles.");
+  if (!isNative) throw new Error(tr("native.nativeNotificationsUnavailable"));
   return enableLocalAgentAlerts({ profileId, server: nativeServer(), storage: localStorage, notifications: LocalNotifications });
 }
 const backgroundAlerts = registerPlugin("NoyauBackgroundAlerts");
@@ -137,7 +138,7 @@ export async function scheduleNativeAgentAlert(profileId, sessionId, type, agent
 const pushContext = (api, deviceId) => ({ api, platform: Capacitor.getPlatform(), deviceId, plugin: PushNotifications, storage: localStorage, server: nativeServer() });
 export async function enableNativePush(api, deviceId) {
   const platform = Capacitor.getPlatform(); const status = await api("/api/mobile/push-status");
-  if (!status.configured[platform]) throw new Error("Les rappels Courses fonctionnent localement ; les notifications serveur nécessitent la configuration Firebase/FCM (Android) ou Apple APNs (iPhone).");
+  if (!status.configured[platform]) throw new Error(tr("native.serverPushNotConfigured"));
   const permission = await PushNotifications.requestPermissions(); if (permission.receive !== "granted") { await reportPushFailure(api, "permission", platform, deviceId, permission.receive); return false; }
   await registerPushToken(pushContext(api, deviceId)); return true;
 }
@@ -176,13 +177,13 @@ export async function forgetNativeSession(profileId, deviceId, { beforeClear } =
 
 const androidInstaller = registerPlugin("NoyauAndroidInstaller");
 export async function downloadNativeRelease(url, filename, { install = false } = {}) {
-  if (!isNative) throw new Error("Téléchargement natif indisponible.");
+  if (!isNative) throw new Error(tr("native.nativeDownloadUnavailable"));
   return saveAndShareRelease({ url, filename, fetcher: fetch, writeFile: (options) => Filesystem.writeFile({ ...options, directory: Directory.Cache }), statFile: (options) => Filesystem.stat({ ...options, directory: Directory.Cache }), share: (options) => Share.share(options), install: install && Capacitor.getPlatform() === "android" ? (options) => androidInstaller.install(options) : undefined });
 }
 
-export async function openRetailer(url) { if (!/^https:\/\//.test(url)) throw new Error("Lien HTTPS requis."); if (isNative) await Browser.open({ url }); else window.open(url, "_blank", "noopener,noreferrer"); }
+export async function openRetailer(url) { if (!/^https:\/\//.test(url)) throw new Error(tr("native.httpsLinkRequired")); if (isNative) await Browser.open({ url }); else window.open(url, "_blank", "noopener,noreferrer"); }
 // Plugin frame pages (noyau:open, noyau:shareText, noyau:reminders); the checks are in plugin-bridge.js.
-export async function openExternalPage(url) { if (!/^https:\/\//.test(url)) throw new Error("Lien HTTPS requis."); if (isNative) await Browser.open({ url }); else window.open(url, "_blank", "noopener,noreferrer"); }
+export async function openExternalPage(url) { if (!/^https:\/\//.test(url)) throw new Error(tr("native.httpsLinkRequired")); if (isNative) await Browser.open({ url }); else window.open(url, "_blank", "noopener,noreferrer"); }
 export async function shareTextOut({ title, text }) {
   if (isNative) { await Share.share({ title, text }); return { shared: true }; }
   if (navigator.share) { await navigator.share({ title, text }); return { shared: true }; }
@@ -217,7 +218,7 @@ export async function prunePluginReminders(profileId, keep) {
   if (stale.length) await LocalNotifications.cancel({ notifications: stale });
 }
 export async function shareNativeProjectFile(blob, filename) {
-  if (!isNative) throw new Error("Partage natif indisponible.");
+  if (!isNative) throw new Error(tr("native.nativeSharingUnavailable"));
   return shareProjectFile(blob, filename, { writeFile: (options) => Filesystem.writeFile({ ...options, directory: Directory.Cache }), share: (options) => Share.share(options) });
 }
 
@@ -231,5 +232,5 @@ export async function openWireGuard({ platform = isNative ? Capacitor.getPlatfor
     try { await launcher.open(); } catch { go(platform === "ios" ? WIREGUARD_IOS_STORE : WIREGUARD_ANDROID_STORE); }
     return;
   }
-  throw new Error("Ouvre WireGuard sur cet appareil, puis active ton tunnel.");
+  throw new Error(tr("native.openWireguardDeviceThenTurn"));
 }

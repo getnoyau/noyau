@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { tr } from "./i18n.js";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
 export const STORE_PRODUCTS = {
@@ -27,8 +28,8 @@ export async function getStoreProducts() {
 
 export async function purchaseStorePlan(plan) {
   const productId = STORE_PRODUCTS[plan];
-  if (!productId) throw new Error("Formule inconnue.");
-  if (!isNativeBillingPlatform()) throw new Error("Achats intégrés disponibles uniquement sur iOS et Android.");
+  if (!productId) throw new Error(tr("native.unknownPlan"));
+  if (!isNativeBillingPlatform()) throw new Error(tr("native.appPurchasesOnlyAvailableIos"));
   return NoyauBilling.purchase({ productId });
 }
 
@@ -46,7 +47,7 @@ export async function subscribeInStore(client, plan) {
 
 export async function restoreInStore(client) {
   const { entitlements = [] } = await restoreStorePurchases();
-  if (!entitlements.length) throw new Error("No subscription to restore on this store account.");
+  if (!entitlements.length) throw new Error(tr("misc.noSubscriptionRestoreStoreAccount"));
   let last = null;
   for (const item of entitlements) last = await client.verifyStore(item);
   return last;

@@ -198,7 +198,7 @@ export function TodoBoardCard({
           <div className="todo-date-popover">
             <button type="button" onClick={async () => { await onUpdate(todo, { dueDate: localIsoDate() }); setDatePanel(null); }}>{tr("todos.todayAbbreviation")}</button>
             <button type="button" onClick={async () => { await onUpdate(todo, { dueDate: shiftIsoDate(1) }); setDatePanel(null); }}>{tr("todos.tomorrow")}</button>
-            <button type="button" onClick={async () => { await onUpdate(todo, { dueDate: shiftIsoDate(7) }); setDatePanel(null); }}>+7 j</button>
+            <button type="button" onClick={async () => { await onUpdate(todo, { dueDate: shiftIsoDate(7) }); setDatePanel(null); }}>{tr("todos.plus7Days")}</button>
             <input
               type="date"
               value={todo.dueDate || ""}

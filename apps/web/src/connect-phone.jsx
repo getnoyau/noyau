@@ -2,17 +2,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import qrcode from "qrcode-generator";
 import { AppIcon } from "./app-icon.jsx";
-import { tr } from "./i18n.js";
+import { tr, trKey } from "./i18n.js";
 import { Modal } from "./ui/modal.jsx";
 import "./connect-phone.css";
 
 // Settings > Connect a phone: each account opens its own 2-minute window; the phone found on the
 // Wi-Fi is only linked to that account, after comparing the code and "Allow" here. QR code as a second option.
 const ERRORS = {
-  "window-busy": "Another account is already connecting a phone. Try again in two minutes.",
-  "pairing-disabled": "Wi-Fi pairing is turned off by an administrator.",
-  "request-pending": "A phone is already waiting for your answer.",
-  unknown: "This request has expired.",
+  "window-busy": trKey("connect.anotherAccountAlreadyConnectingPhone"),
+  "pairing-disabled": trKey("misc.wiFiPairingTurnedOff"),
+  "request-pending": trKey("misc.phoneAlreadyWaitingAnswer"),
+  unknown: trKey("misc.requestHasExpired"),
 };
 const message = (failure) => (ERRORS[failure?.body?.code || failure?.code] ? tr(ERRORS[failure?.body?.code || failure?.code]) : failure?.message || tr("common.actionFailed"));
 const formatCode = (code) => `${String(code).slice(0, 3)} ${String(code).slice(3)}`;

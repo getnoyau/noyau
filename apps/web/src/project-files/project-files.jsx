@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { tr, LOCALE } from "../i18n.js";
+import { tr, LOCALE, trKey } from "../i18n.js";
 import { AppIcon } from "../app-icon.jsx";
 import { FileTypeIcon } from "../file-type-icon.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
@@ -22,9 +22,9 @@ const EMPTY_META = { access: null, scope: "project", folderSharing: {}, folderAc
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
 
 const KIND_LABELS = { all: "common.allEverything", image: "projectFiles.kindImages", video: "projectFiles.kindVideos", document: "projectFiles.kindDocuments", archive: "module.archiveNounPlural", code: "Code", other: "Other" };
-const SORT_LABELS = { name: "Name", size: "Size", date: "Date", type: "Type" };
+const SORT_LABELS = { name: trKey("common.name"), size: trKey("common.size"), date: trKey("api.date"), type: trKey("common.type") };
 const DIRECTION_LABELS = {
-  name: { asc: "A to Z", desc: "projectFiles.zToA" },
+  name: { asc: trKey("misc.z"), desc: "projectFiles.zToA" },
   size: { asc: "projectFiles.smallestFirst", desc: "projectFiles.largestFirst" },
   date: { asc: "projectFiles.oldestFirst", desc: "projectFiles.newestFirst" },
   type: { asc: "projectFiles.byKind", desc: "projectFiles.reversedOrder" },

@@ -74,7 +74,7 @@ export function shareTargets(sessions, { recent = {}, query = "", projects = [] 
 }
 
 // Message sent to the agent: the founder's note, what was shared, then the composer's attachment lines.
-export function buildShareMessage({ note = "", share, attachments = [], textAttached = false, attachmentLine = (path) => `Fichier joint : ${path}` }) {
+export function buildShareMessage({ note = "", share, attachments = [], textAttached = false, attachmentLine = (path) => `Attached file: ${path}` }) {
   const parts = [String(note || "").trim()];
   if (share?.subject && share.subject !== share.text && share.subject !== share.url) parts.push(share.subject);
   if (share?.text && !textAttached) parts.push(share.text);

@@ -146,7 +146,7 @@ function FirstRunSetup({ onLogin, initialCode = "" }) {
       storeLogin(data);
       onLogin();
     } catch (reason) {
-      setError(loginError(reason, "Setup failed."));
+      setError(loginError(reason, tr("app.setupFailed")));
       setLoading(false);
     }
   }
@@ -212,7 +212,7 @@ function InvitationAccept({ code, sso, onLogin, onCancel }) {
       storeLogin(data);
       clearCode();
       onLogin();
-    } catch (reason) { setError(loginError(reason, "This invitation can't be used.")); setLoading(false); }
+    } catch (reason) { setError(loginError(reason, tr("app.invitationCantUsed"))); setLoading(false); }
   }
   if (!invite) return <AuthShell><p className="nyauth-lead">{tr("app.checkingLink")}</p></AuthShell>;
   if (invite.invalid) return <AuthShell><h1>{tr("app.linkExpired")}</h1><p className="nyauth-lead">{tr("app.linkExpiredLead")}</p><button className="primary wide nyauth-submit" type="button" onClick={leave}>{tr("app.goSign")}</button></AuthShell>;
@@ -261,7 +261,7 @@ function SignupForm({ mode, onLogin, onBack }) {
       if (data.pending) { setSent(true); setLoading(false); return; }
       storeLogin(data);
       onLogin();
-    } catch (reason) { setError(loginError(reason, "Sign-up failed.")); setLoading(false); }
+    } catch (reason) { setError(loginError(reason, tr("app.signUpFailed"))); setLoading(false); }
   }
   if (sent) return <>
     <h1>{tr("app.requestSent")}</h1>

@@ -48,7 +48,9 @@ test("the build writes the English text of missing keys into each table, and lea
   assert.equal(complete["app.startingBoot"], "Démarrage");
   assert.equal(complete["api.agentNotFound"], en["api.agentNotFound"]);
   // English texts written in the code are translated before the English table arrives.
-  assert.equal(en[complete["@english"].Online], "Online");
+  const written = Object.entries(complete["@english"]);
+  assert.ok(written.length > 0);
+  for (const [text, key] of written.slice(0, 50)) assert.equal(en[key], text);
   assert.equal(transform("en", "{}"), null);
 });
 

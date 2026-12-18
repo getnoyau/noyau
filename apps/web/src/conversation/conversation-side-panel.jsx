@@ -155,7 +155,7 @@ export const RequestHistoryPane = React.memo(function RequestHistoryPane({
                 <div className="agent-chat-timeline-todo-head">
                   <span className="agent-chat-timeline-todo-ref">{item.todo.ref}</span>
                   <span className={`agent-chat-timeline-todo-status ${item.todo.status}`}>
-                    {item.todo.status === "done" ? "✓ Fait" : item.todo.status === "review" ? tr("conversation.review") : tr("conversation.do")}
+                    {item.todo.status === "done" ? `✓ ${tr("common.done")}` : item.todo.status === "review" ? tr("conversation.review") : tr("conversation.do")}
                   </span>
                   <button type="button" className="agent-chat-timeline-todo-btn" onClick={() => openTodoInView(item.todo)} title={tr("conversation.viewTasksWindow")} aria-label={tr("conversation.viewTasksWindow")}>
                     {tr("conversation.viewTask")}
