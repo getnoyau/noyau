@@ -145,3 +145,83 @@ for (const viewport of [{ width: 375, height: 812, phone: true }, { width: 390, 
     }
   });
 }
+
+// Where the grid sits in its frame, and whether an element still reserves a native scrollbar next to it.
+const terminalFit = (page) => page.evaluate(() => {
+  const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+  const frame = box(".terminal-frame");
+  const screen = box(".terminal-frame .xterm-screen");
+  const row = box(".terminal-frame .xterm-rows > div");
+  const nativeBars = [...document.querySelectorAll(".terminal-frame, .terminal-frame *")]
+    .filter((node) => node.clientWidth > 0 && ["scroll", "auto"].includes(getComputedStyle(node).overflowY)).map((node) => node.className);
+  const color = (selector) => getComputedStyle(document.querySelector(selector)).backgroundColor;
+  const sameBackground = color(".terminal-frame") === color(".terminal-frame .xterm-scrollable-element");
+  return { sameBackground, left: screen.left - frame.left, right: frame.right - screen.right, bottom: frame.bottom - screen.bottom, rowHeight: row.height, nativeBars };
+});
+// Padding, the width the fit addon keeps for the scrollbar, and at most one column left over.
+const MAX_RIGHT_GAP_PX = 8 + 14 + 9;
+const MAX_PADDING_PX = 12;
+async function expectFitted(page, label) {
+  await expect(async () => {
+    const fit = await terminalFit(page);
+    expect(fit.left, `${label}: left`).toBeGreaterThanOrEqual(0);
+    expect(fit.right, `${label}: right`).toBeGreaterThanOrEqual(0);
+    expect(fit.right, `${label}: right`).toBeLessThanOrEqual(MAX_RIGHT_GAP_PX);
+    expect(fit.bottom, `${label}: last line not cut`).toBeGreaterThanOrEqual(0);
+    expect(fit.bottom, `${label}: bottom`).toBeLessThanOrEqual(MAX_PADDING_PX + fit.rowHeight);
+    expect(fit.sameBackground, `${label}: no strip of another color beside the grid`).toBe(true);
+    expect(fit.nativeBars, `${label}: no empty native scrollbar`).toEqual([]);
+  }).toPass({ timeout: 10_000 });
+}
+const paneSize = async (id) => (await noyau.tmux("display-message", "-p", "-t", id, "#{pane_width}x#{pane_height}")).trim();
+
+for (const { phone, size, resized } of [
+  { phone: false, size: { width: 1280, height: 800 }, resized: { width: 1000, height: 620 } },
+  { phone: true, size: { width: 390, height: 844 }, resized: { width: 390, height: 520 } },
+]) {
+  test(`terminal ${size.width}px: the grid fills its frame, follows a resize, copies and pastes`, async ({ browser, browserName }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: size, ...(phone && browserName !== "firefox" ? { isMobile: true } : {}), hasTouch: phone, locale: "fr-FR" });
+    if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await noyau.login(context);
+    const page = await context.newPage();
+    try {
+      await openTerminal(page, ids.text, phone);
+      await expectFitted(page, "opened");
+      expect(await auditUi(page, { scope: ".terminal-page", touchMin: phone ? 36 : 24 }), "terminal pane audit").toEqual([]);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/terminal-fit-${size.width}.png` });
+
+      const before = await paneSize(ids.text);
+      await page.setViewportSize(resized);
+      await expect.poll(() => paneSize(ids.text), { timeout: 10_000, message: "tmux follows the new size" }).not.toBe(before);
+      await expectFitted(page, "resized");
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/terminal-fit-${size.width}-resized.png` });
+      await page.setViewportSize(size);
+      await expect.poll(() => paneSize(ids.text), { timeout: 10_000, message: "tmux returns to the first size" }).toBe(before);
+      await expectFitted(page, "restored");
+
+      // Reading the clipboard back needs a permission only Chromium grants to tests.
+      if (phone || browserName !== "chromium") return;
+      const row = page.locator(".xterm-rows > div").first();
+      // The size comes back before the redraw: select only once the display shows what tmux holds.
+      const label = (await noyau.tmux("capture-pane", "-p", "-t", ids.text)).match(/LIGNE \d{3}/)[0];
+      await expect(row).toContainText(label);
+      const line = await row.boundingBox();
+      const charWidth = await row.locator("span").first().evaluate((span) => span.getBoundingClientRect().width / span.textContent.length);
+      const y = line.y + line.height / 2;
+      await page.mouse.move(line.x + 1, y);
+      await page.mouse.down();
+      await page.mouse.move(line.x + charWidth * label.length, y, { steps: 5 });
+      await page.mouse.up();
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/terminal-selection-${size.width}.png` });
+      await page.keyboard.press("Control+c");
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(label);
+
+      await page.evaluate(() => navigator.clipboard.writeText("PastedMarker"));
+      await page.locator(".xterm-helper-textarea").focus();
+      await page.keyboard.press("Control+Shift+V"); // plain Ctrl+V goes to the agent as a key
+      await expect.poll(() => noyau.tmux("capture-pane", "-p", "-t", ids.text), { timeout: 10_000 }).toContain("PastedMarker");
+    } finally {
+      await context.close();
+    }
+  });
+}

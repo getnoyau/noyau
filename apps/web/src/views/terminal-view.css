@@ -37,9 +37,10 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .terminal-controls .key-row { position: relative; align-items: center; margin-bottom: 0; }
 .terminal-controls .upload-key { color: var(--green); font-size: 18px; line-height: 1; }
 .terminal-controls > .terminal-keyboard-capture { position: fixed; z-index: 51; top: calc(72px + var(--safe-top)); left: 50%; bottom: auto; width: 2px; height: 2px; min-width: 0; padding: 0; border: 0; opacity: .001; pointer-events: none; color: transparent; caret-color: transparent; background: transparent; font-size: 16px; transform: translateX(-50%); }
-.terminal-open, .terminal-page, .terminal-toolbar, .terminal-frame, .terminal-frame .xterm-viewport { background: var(--c-080b0a) !important; }
-.terminal-frame, .terminal-frame .xterm-viewport { touch-action: none; overscroll-behavior: contain; }
-.terminal-frame .xterm-viewport { -webkit-overflow-scrolling: touch; }
+.terminal-open, .terminal-page, .terminal-toolbar, .terminal-frame, .terminal-frame .xterm-viewport, .terminal-frame .xterm-scrollable-element { background: var(--c-080b0a) !important; }
+.terminal-frame { touch-action: none; overscroll-behavior: contain; }
+/* xterm 6 draws its own scrollbar and leaves this element empty: its native one would only show a dead track. */
+.terminal-frame .xterm .xterm-viewport { overflow: hidden; }
 .terminal-controls .upload-key { position: relative; display: grid; place-items: center; flex: none; min-width: 43px; height: 30px; border: 1px solid var(--c-2c342f); border-radius: 5px; background: var(--c-1b211d); color: var(--green); font-size: 18px; line-height: 1; overflow: hidden; cursor: pointer; }
 .terminal-controls .upload-key input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .terminal-controls .upload-key.disabled { opacity: .45; pointer-events: none; }
