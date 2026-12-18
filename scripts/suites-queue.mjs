@@ -73,6 +73,14 @@ export function skipReason(branch, { isMergedIntoMain = false, isManual = false,
   return null;
 }
 
+// The integrator re-applies a branch's commits on the integrate branch (renumbered versions, new shas): a branch is
+// stacked when every commit it adds over main has its subject among the integrate branch's commits over main.
+export function isStackedBySubjects(branchSubjects, integrateSubjects) {
+  const stacked = new Set(integrateSubjects.map((subject) => subject.trim()));
+  const own = branchSubjects.map((subject) => subject.trim()).filter(Boolean);
+  return own.length > 0 && own.every((subject) => stacked.has(subject));
+}
+
 // The first live integrate/* branch (other than the job's own) whose head contains sha, or null.
 export function findStackingBranch(branch, sha, heads, contains) {
   for (const [name, head] of Object.entries(heads || {})) {

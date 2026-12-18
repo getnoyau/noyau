@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { cancelJobs, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, jobId, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { cancelJobs, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
 const REPO = path.join(ROOT, "repo.git");
@@ -21,6 +21,8 @@ const LIVE_REFS_FILE = path.join(ROOT, "live-refs.json");
 const MACHINE_LOCK = process.env.NOYAU_SUITES_LOCK || path.join(os.homedir(), ".suite.lock");
 const WAITING_FOR_LOCK = "waiting for the machine lock";
 const IDLE_POLL_MS = 10_000;
+// A job gives the lock to a waiting suite this many times at most, then keeps it until done.
+const MAX_YIELDS = 1;
 const KEPT_RUNS = 60;
 const E2E_WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 8;
 const BROWSERS = ["chromium", "webkit", "firefox"];
@@ -103,12 +105,13 @@ async function serve() {
       continue;
     }
     writeState(taken.state);
-    const isYielded = await runJob(taken.job);
+    const yielded = await runJob(taken.job);
     const after = readState();
-    // A job that gave the lock to a waiting suite runs again later, unless a newer push of its branch is queued.
+    // A job that gave the lock to a waiting suite resumes later where it stopped, unless a newer push of its branch is queued.
     const isSuperseded = after.queue.some((other) => other.branch === taken.job.branch);
-    const queue = isYielded && !isSuperseded ? [...after.queue, taken.job] : after.queue;
+    const queue = yielded && !isSuperseded ? [yielded, ...after.queue] : after.queue;
     writeState({ ...after, queue, running: null });
+    removeStaleWorkDirs();
     pruneRuns();
   }
 }
@@ -154,9 +157,15 @@ function jobStaleReason(job, liveRefs) {
   const mainSha = liveRefs?.main;
   const isMergedIntoMain = Boolean(mainSha) && job.branch !== MAIN_BRANCH
     && spawnSync("git", ["-C", REPO, "merge-base", "--is-ancestor", job.sha, mainSha]).status === 0;
-  const contains = (head, sha) => spawnSync("git", ["-C", REPO, "merge-base", "--is-ancestor", sha, head]).status === 0;
+  const contains = (head, sha) => spawnSync("git", ["-C", REPO, "merge-base", "--is-ancestor", sha, head]).status === 0
+    || (Boolean(mainSha) && isStackedBySubjects(commitSubjects(mainSha, sha), commitSubjects(mainSha, head)));
   const stackedIn = findStackingBranch(job.branch, job.sha, liveRefs?.heads, contains);
   return staleReason(job, { liveRefs, isMergedIntoMain, stackedIn });
+}
+
+function commitSubjects(mainSha, head) {
+  const listed = spawnSync("git", ["-C", REPO, "log", "--no-merges", "--format=%s", `${mainSha}..${head}`], { encoding: "utf8" });
+  return listed.status === 0 ? listed.stdout.split("\n").filter(Boolean) : [];
 }
 
 function cancelRunning(reason) {
@@ -214,6 +223,20 @@ function readResults(count) {
   }).filter(Boolean).sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0, count);
 }
 
+// A yielded job keeps its worktree to resume in it; once that job is gone from the queue, so is its worktree.
+function removeStaleWorkDirs() {
+  const state = readState();
+  const kept = new Set([state.running, ...state.queue].filter((job) => job?.resume).map((job) => job.id));
+  for (const id of fs.readdirSync(WORK).filter((name) => !kept.has(name))) removeWorkDir(path.join(WORK, id));
+}
+
+function removeWorkDir(workDir) {
+  killLeftovers(workDir);
+  git(["worktree", "remove", "--force", workDir], { isChecked: false });
+  fs.rmSync(workDir, { recursive: true, force: true });
+  git(["worktree", "prune"], { isChecked: false });
+}
+
 function pruneRuns() {
   const ids = fs.readdirSync(RUNS).sort();
   for (const id of ids.slice(0, Math.max(0, ids.length - KEPT_RUNS))) fs.rmSync(path.join(RUNS, id), { recursive: true, force: true });
@@ -224,29 +247,36 @@ function pruneRuns() {
 async function runJob(job) {
   const runDir = path.join(RUNS, job.id);
   const workDir = path.join(WORK, job.id);
-  // A job interrupted by a restart runs again from scratch: drop its old worktree and logs.
-  fs.rmSync(workDir, { recursive: true, force: true });
-  fs.rmSync(runDir, { recursive: true, force: true });
+  // A yielded job resumes in its worktree after its finished steps; any other job starts from scratch.
+  const resume = job.resume && fs.existsSync(workDir) ? job.resume : null;
+  if (!resume) {
+    removeWorkDir(workDir);
+    fs.rmSync(runDir, { recursive: true, force: true });
+  }
   fs.mkdirSync(runDir, { recursive: true });
   const startedAt = new Date().toISOString();
   const running = { ...job, startedAt };
   writeState({ ...readState(), running });
   current = { job, child: null, isCancelled: false };
-  log(`start ${job.branch}@${job.sha.slice(0, 8)}`);
-  const steps = [];
+  const steps = resume ? [...resume.steps] : [];
+  log(`${resume ? "resume" : "start"} ${job.branch}@${job.sha.slice(0, 8)}${resume ? ` after ${steps.map((step) => step.name).join(", ") || "checkout"}` : ""}`);
   let isFatal = false;
-  let mainSha = null;
-  let scope = null;
+  let mainSha = resume?.mainSha ?? null;
+  let scope = resume?.scope ?? null;
   setRunningStep(WAITING_FOR_LOCK);
   const releaseLock = await acquireMachineLock();
   try {
     if (!releaseLock) throw new Error("cancelled while waiting for the machine lock");
-    git(["worktree", "prune"], { isChecked: false });
-    git(["worktree", "add", "--detach", "--force", workDir, job.sha]);
-    mainSha = mergeMain(job, workDir, runDir);
-    scope = selectScope(job, workDir, runDir, mainSha);
+    if (!resume) {
+      git(["worktree", "prune"], { isChecked: false });
+      git(["worktree", "add", "--detach", "--force", workDir, job.sha]);
+      mainSha = mergeMain(job, workDir, runDir);
+      scope = selectScope(job, workDir, runDir, mainSha);
+    }
     const quarantine = readQuarantine(workDir);
-    for (const step of jobSteps(workDir, runDir, scope)) {
+    const finished = new Set(steps.map((step) => step.name));
+    for (const step of jobSteps(workDir, runDir, scope ?? { isFull: true })) {
+      if (finished.has(step.name)) continue;
       absorbInbox(); // a branch deleted or merged meanwhile is cancelled here
       if (current.isCancelled) break;
       if (isFatal) {
@@ -255,6 +285,7 @@ async function runJob(job) {
       }
       setRunningStep(step.name);
       const outcome = await runStep(step, workDir, runDir, quarantine);
+      if (current.isYielded) break; // stopped halfway: it runs again on resume
       steps.push(outcome);
       if (!outcome.ok && step.isFatal) isFatal = true;
     }
@@ -262,10 +293,14 @@ async function runJob(job) {
     steps.push({ name: error.step || "checkout", ok: false, log: path.join(runDir, "runner.txt") });
     fs.appendFileSync(path.join(runDir, "runner.txt"), `${error.stack || error}\n`);
   } finally {
-    killLeftovers(workDir);
-    git(["worktree", "remove", "--force", workDir], { isChecked: false });
-    fs.rmSync(workDir, { recursive: true, force: true });
+    if (current.isYielded) killLeftovers(workDir);
+    else removeWorkDir(workDir);
     releaseLock?.();
+  }
+  if (current.isYielded) {
+    log(`yielded ${job.branch}@${job.sha.slice(0, 8)} after ${steps.map((step) => step.name).join(", ") || "checkout"}`);
+    current = null;
+    return { ...job, yields: (job.yields || 0) + 1, resume: { steps, mainSha, scope } };
   }
   const result = {
     ...job,
@@ -280,9 +315,8 @@ async function runJob(job) {
   };
   fs.writeFileSync(path.join(runDir, "result.json"), JSON.stringify(result, null, 2));
   log(`end ${job.branch}@${job.sha.slice(0, 8)}: ${result.status}`);
-  const isYielded = Boolean(current.isYielded);
   current = null;
-  return isYielded;
+  return null;
 }
 
 // A branch is tested merged with the latest main: old branch code alone may run outdated, unsafe test servers.
@@ -439,7 +473,7 @@ function acquireMachineLock() {
 
 // A manual suite (the integrator's flock) waiting for the lock goes first: the job stops and is queued again.
 function yieldToWaitingSuite() {
-  if (!current || current.isCancelled) return;
+  if (!current || current.isCancelled || (current.job.yields || 0) >= MAX_YIELDS) return;
   let waiters = 0;
   try {
     waiters = countLockWaiters(fs.readFileSync("/proc/locks", "utf8"), fs.statSync(MACHINE_LOCK).ino);

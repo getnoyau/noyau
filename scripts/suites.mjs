@@ -6,7 +6,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentsForBranch, changedRefs, failureKeys, formatStatusLine, formatSummary, findStackingBranch, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList, skipReason } from "./suites-queue.mjs";
+import { agentsForBranch, changedRefs, failureKeys, formatStatusLine, formatSummary, findStackingBranch, INTEGRATE_PREFIX, isStackedBySubjects, MAIN_BRANCH, parseLsRemote, parseWorktreeList, skipReason } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 // Machine address, name, key and integrator stay out of the repo (it is exported publicly).
@@ -166,7 +166,12 @@ function stackingBranch(branch, sha, allRefs) {
     const name = Object.keys(allRefs).find((other) => allRefs[other] === head);
     fetchIntoMirror(name, head);
     fetchIntoMirror(branch, commit);
-    return spawnSync("git", ["-C", MIRROR, "merge-base", "--is-ancestor", commit, head]).status === 0;
+    if (spawnSync("git", ["-C", MIRROR, "merge-base", "--is-ancestor", commit, head]).status === 0) return true;
+    const mainSha = allRefs[MAIN_BRANCH];
+    if (!mainSha) return false;
+    fetchIntoMirror(MAIN_BRANCH, mainSha);
+    const subjects = (tip) => spawnSync("git", ["-C", MIRROR, "log", "--no-merges", "--format=%s", `${mainSha}..${tip}`], { encoding: "utf8" }).stdout?.split("\n").filter(Boolean) || [];
+    return isStackedBySubjects(subjects(commit), subjects(head));
   });
 }
 

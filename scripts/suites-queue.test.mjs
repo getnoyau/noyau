@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue } from "./suites-queue.mjs";
+import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects } from "./suites-queue.mjs";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -288,4 +288,11 @@ test("the nightly main run goes first and is neither dropped nor stopped by bran
   assert.deepEqual(queued.state.queue, [nightly, branchJob]);
   assert.equal(enqueueJob({ queue: [], running: nightly }, branchJob).shouldCancelRunning, false);
   assert.deepEqual(enqueueJob({ queue: [branchJob], running: null }, nightly).state.queue, [branchJob, nightly], "queued behind a branch, it still runs");
+});
+
+test("a branch is stacked when every commit subject it adds is on the integrate branch, whatever its shas", () => {
+  const integrate = ["fix(ui): a", "feat(x): b", "chore: renumber 0.317.12"];
+  assert.equal(isStackedBySubjects(["feat(x): b", " fix(ui): a "], integrate), true);
+  assert.equal(isStackedBySubjects(["feat(x): b", "fix(y): not taken"], integrate), false);
+  assert.equal(isStackedBySubjects([], integrate), false, "a branch with no commit of its own is not stacked");
 });
