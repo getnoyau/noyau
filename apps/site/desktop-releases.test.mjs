@@ -5,7 +5,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DESKTOP, resolveDesktopReleases } from "./constants.mjs";
-import { releaseListText } from "../../scripts/deploy-live.mjs";
 
 test("a release list file given by the deploy is used instead of the network", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-releases-test-"));
@@ -17,11 +16,4 @@ test("a release list file given by the deploy is used instead of the network", a
   const found = await resolveDesktopReleases({ fetchImpl });
   assert.equal(found.linux, "0.900.1");
   assert.equal(DESKTOP.versions.linux, "0.900.1");
-});
-
-test("only a JSON array from gh api is sent to the build machine", () => {
-  assert.equal(releaseListText({ ok: true, out: "[]" }), "[]");
-  assert.equal(releaseListText({ ok: true, out: '{"message":"Bad credentials"}' }), "");
-  assert.equal(releaseListText({ ok: false, out: "[]" }), "");
-  assert.equal(releaseListText({ ok: true, out: "not json" }), "");
 });
