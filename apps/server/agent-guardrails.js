@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { agentPreset, autoModeRules, finishRules, hasFinishRules, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
+import { agentPreset, autoModeRules, nativeAutoMode, finishRules, hasFinishRules, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
 import { destructiveCommand } from "./command-guard.js";
 import { shellQuote } from "./tmux-commands.js";
 
@@ -56,7 +56,7 @@ export function agentGuardrails({ agent = {}, project = null, now = Date.now() }
   const secrets = preset !== "free" && projectSecretMode(project) === "ask" && !isSecretAccessGranted;
   const danger = preset !== "free";
   const rules = preset === "free" ? finishRules(null) : finishRules(project?.finishRules);
-  return { preset, secrets, danger, rules, autoMode: autoModeRules(project?.autoMode) };
+  return { preset, secrets, danger, rules, autoMode: autoModeRules(project?.autoMode), nativeAuto: nativeAutoMode(agent, project) };
 }
 
 /**

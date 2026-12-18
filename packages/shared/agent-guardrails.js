@@ -27,6 +27,13 @@ export function agentPreset(agent, project) {
   return validPreset(agent?.permissionPreset) || (project ? projectPreset(project) : "auto");
 }
 
+// Claude's own auto mode needs a preset someone chose: projects from before presets keep their launch flags
+// (--dangerously-skip-permissions, with Noyau's deny rules) until a preset is saved, so a running fleet is not stopped.
+export function nativeAutoMode(agent, project) {
+  const chosen = validPreset(agent?.permissionPreset) || validPreset(project?.permissionPreset);
+  return Boolean(chosen) && chosen !== "free";
+}
+
 // Projects without the setting are new ones (existing projects were migrated to "allow"); no project = nothing to ask.
 export function projectSecretMode(project) {
   if (!project) return "allow";

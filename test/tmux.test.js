@@ -131,6 +131,7 @@ test("a full-access Claude agent runs in native auto mode unless its preset is f
   assert.equal(await permissionFlags({ preset: "auto" }), "--permission-mode auto");
   assert.equal(await permissionFlags({ preset: "safe" }), "--permission-mode auto");
   assert.equal(await permissionFlags({ preset: "free" }), "--dangerously-skip-permissions");
+  assert.equal(await permissionFlags({ preset: undefined }), "--dangerously-skip-permissions", "projects from before presets keep their flags");
   assert.equal(await permissionFlags({ preset: "auto", hasAutoMode: false }), "--dangerously-skip-permissions");
   assert.equal(await permissionFlags({ preset: "safe", permissionMode: "supervised" }), "--permission-mode manual");
   assert.equal(await permissionFlags({ preset: "auto", assistant: "antigravity" }), "--dangerously-skip-permissions");

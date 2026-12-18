@@ -43,6 +43,12 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   const review = fields.getByTestId("guardrails-auto-mode");
   await review.getByRole("textbox", { name: "Always allowed" }).fill("Restarting containers on staging\nPublishing the preview site");
   await review.getByRole("textbox", { name: "Never, even if I ask" }).fill("Writing to the production database");
+  // Atlas predates presets: Claude's auto mode stays off until it is turned on here.
+  const native = review.getByRole("checkbox", { name: /Use Claude's auto mode/ });
+  await expect(native).not.toBeChecked();
+  await expect(review).toContainText("created before presets");
+  await native.check();
+  await expect(review).not.toContainText("created before presets");
   await review.scrollIntoViewIfNeeded();
   await page.waitForTimeout(MODAL_SETTLE_MS);
   await page.screenshot({ path: shotPath(`agent-guardrails-auto-${w}-${theme}.png`), fullPage: true });

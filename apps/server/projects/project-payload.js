@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { normalizeProjectLayout } from "../../../packages/shared/project-layout.js";
 import { validPermissionMode } from "../../../packages/shared/permission-modes.js";
-import { PRESET_PERMISSION_MODE, SECRET_MODES, autoModeRules, finishRules, projectPreset, projectSecretMode, validPreset } from "../../../packages/shared/agent-guardrails.js";
+import { PRESET_PERMISSION_MODE, SECRET_MODES, autoModeRules, finishRules, nativeAutoMode, projectPreset, projectSecretMode, validPreset } from "../../../packages/shared/agent-guardrails.js";
 import { isShared, normalizeSharing, sharingFromLegacy } from "../access-control.js";
 import { folderName } from "../agent-directory.js";
 import { repositoryStopHook } from "../agent-guardrails.js";
@@ -76,6 +76,7 @@ export function createProjectPayloadService({
       agentIsolation: PROJECT_MODES.includes(project.agentIsolation) ? project.agentIsolation : null,
       strictSandbox: strictSandboxOf(project),
       permissionPreset: projectPreset(project),
+      nativeAutoMode: nativeAutoMode({}, project),
       agentSecrets: projectSecretMode(project),
       finishRules: finishRules(project.finishRules),
       // The rules may describe the owner's infrastructure: people the project is shared with do not see them.

@@ -26,9 +26,15 @@ const AUTO_MODE_LABEL = {
 };
 
 // Project rules for Claude's auto mode, one sentence per line; blank lines go away on the server.
-function AutoModeFields({ value, onChange }) {
+// nativeAuto === false: a project from before presets, whose agents keep their flags until Claude's auto mode is turned on.
+function AutoModeFields({ value, onChange, nativeAuto, onNativeAuto }) {
   return <fieldset className="guardrail-field guardrail-finish" data-testid="guardrails-auto-mode">
     <legend>{tr("guardrails.autoTitle")}</legend>
+    {nativeAuto !== undefined && onNativeAuto && <label className="guardrail-check" data-testid="guardrails-native-auto">
+      <input type="checkbox" checked={nativeAuto} onChange={(event) => onNativeAuto(event.target.checked)}/>
+      <span>{tr("guardrails.nativeAuto")}</span>
+    </label>}
+    {nativeAuto === false && <small className="guardrail-note">{tr("guardrails.nativeAutoOff")}</small>}
     {AUTO_MODE_LISTS.map((list) => (
       <label key={list} className="guardrail-commands guardrail-rules">
         <span>{tr(AUTO_MODE_LABEL[list][0])}</span>
@@ -62,7 +68,8 @@ export function GuardrailsFields({ value, onChange, ownStopHook = false }) {
   const setRules = (change) => onChange({ ...value, finishRules: { ...rules, ...change } });
   return <div className="guardrails-fields" data-testid="project-guardrails">
     <PresetField value={value.permissionPreset} onChange={(permissionPreset) => onChange({ ...value, permissionPreset })}/>
-    {value.permissionPreset === "auto" && <AutoModeFields value={value.autoMode} onChange={(autoMode) => onChange({ ...value, autoMode })}/>}
+    {value.permissionPreset === "auto" && <AutoModeFields value={value.autoMode} onChange={(autoMode) => onChange({ ...value, autoMode })}
+      nativeAuto={value.nativeAuto} onNativeAuto={value.nativeAuto === undefined ? null : (nativeAuto) => onChange({ ...value, nativeAuto })}/>}
     <fieldset className="permission-mode-field guardrail-field">
       <legend>{tr("guardrails.secrets")}</legend>
       {[["ask", "guardrails.secretsAsk", "guardrails.secretsAskHint"], ["allow", "guardrails.secretsAllow", "guardrails.secretsAllowHint"]].map(([mode, label, hint]) => (

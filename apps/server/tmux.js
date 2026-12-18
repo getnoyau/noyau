@@ -374,12 +374,12 @@ export class TmuxController {
     return [...settings, ...claudeChromeArgs(), ...memoryArgs, ...permissions];
   }
 
-  // Full access means Claude's own auto mode (a classifier reviews each action) unless the preset is "free",
-  // the only one that skips every check, or the installed Claude Code has no auto mode.
+  // Full access means Claude's own auto mode (a classifier reviews each action) once a preset other than "free" was
+  // saved (agentGuardrails().nativeAuto) and the installed Claude Code has it; otherwise the flags stay as they were.
   async claudePermissionArgs(assistant, mode, agent) {
     if (mode !== "full") return permissionArgs(assistant, mode);
-    const preset = (await this.guardrailsFor?.(agent))?.preset || "free";
-    return preset !== "free" && await this.claudeAutoMode() ? permissionArgs(assistant, "auto") : ["--dangerously-skip-permissions"];
+    const guardrails = await this.guardrailsFor?.(agent);
+    return guardrails?.nativeAuto && await this.claudeAutoMode() ? permissionArgs(assistant, "auto") : ["--dangerously-skip-permissions"];
   }
 
   // The project's guardrails for this agent, as Claude settings (deny rules, PreToolUse and Stop hooks).

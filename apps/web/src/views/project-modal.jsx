@@ -22,7 +22,8 @@ const RepoPicker = React.lazy(() => import("../git-accounts.jsx").then((module) 
 // Only what changed is sent: a preset sent unchanged would reset a project's finer default mode.
 function guardrailsBody(next, initial) {
   const body = {};
-  if (!initial || next.permissionPreset !== initial.permissionPreset) body.permissionPreset = next.permissionPreset;
+  // Saving the preset is what turns Claude's auto mode on for a project from before presets.
+  if (!initial || next.permissionPreset !== initial.permissionPreset || (next.nativeAuto && initial.nativeAuto === false)) body.permissionPreset = next.permissionPreset;
   if (!initial || next.agentSecrets !== initial.agentSecrets) body.agentSecrets = next.agentSecrets;
   if (!initial || JSON.stringify(next.finishRules) !== JSON.stringify(initial.finishRules)) body.finishRules = next.finishRules;
   if (next.autoMode && JSON.stringify(next.autoMode) !== JSON.stringify(initial?.autoMode)) body.autoMode = next.autoMode;
@@ -95,7 +96,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
   const [sharing, setSharing] = useState(project?.sharing || null);
   const [sharingOpen, setSharingOpen] = useState(false);
   const [todoTracking, setTodoTracking] = useState(project?.todoTracking !== false);
-  const initialGuardrails = { permissionPreset: project?.permissionPreset || "auto", agentSecrets: project?.agentSecrets || "ask", finishRules: project?.finishRules || null, autoMode: project?.autoMode || null };
+  const initialGuardrails = { permissionPreset: project?.permissionPreset || "auto", agentSecrets: project?.agentSecrets || "ask", finishRules: project?.finishRules || null, autoMode: project?.autoMode || null, ...(project && project.nativeAutoMode === false ? { nativeAuto: false } : {}) };
   const [guardrails, setGuardrails] = useState(initialGuardrails);
   const canEditGuardrails = !project || project.canEdit !== false;
   const [packOffer, setPackOffer] = useState(null);

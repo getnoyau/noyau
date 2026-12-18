@@ -13,6 +13,9 @@ const NOW = Date.parse("2026-12-17T10:00:00Z");
 test("presets map to launch modes; projects saved before presets keep their behaviour", () => {
   assert.deepEqual(PRESET_PERMISSION_MODE, { safe: "supervised", auto: "full", free: "full" });
   assert.equal(projectPreset({}), "auto", "no default mode meant full access: existing yolo agents land on auto");
+  assert.equal(agentGuardrails({ agent: {}, project: {} }).nativeAuto, false, "but keep their launch flags until a preset is saved");
+  assert.equal(agentGuardrails({ agent: { permissionPreset: "auto" }, project: {} }).nativeAuto, true);
+  assert.equal(agentGuardrails({ agent: {}, project: { permissionPreset: "free" } }).nativeAuto, false);
   assert.equal(projectPreset({ defaultPermissionMode: "full" }), "auto");
   assert.equal(projectPreset({ defaultPermissionMode: "supervised" }), "safe");
   assert.equal(projectPreset({ defaultPermissionMode: "accept-edits" }), "safe");
@@ -58,7 +61,7 @@ test("auto mode rules are cleaned, bounded, and added to Claude's own rules", ()
 
 test("guardrails per preset: auto blocks secrets and dangerous commands, free blocks nothing, a grant lifts secrets", () => {
   const project = { permissionPreset: "auto", agentSecrets: "ask", finishRules: { tests: true } };
-  assert.deepEqual(agentGuardrails({ agent: {}, project, now: NOW }), { preset: "auto", secrets: true, danger: true, rules: { tests: true, build: false, version: false, commands: [] }, autoMode: autoModeRules(null) });
+  assert.deepEqual(agentGuardrails({ agent: {}, project, now: NOW }), { preset: "auto", secrets: true, danger: true, rules: { tests: true, build: false, version: false, commands: [] }, autoMode: autoModeRules(null), nativeAuto: true });
   const free = agentGuardrails({ agent: { permissionPreset: "free" }, project, now: NOW });
   assert.equal(free.secrets, false);
   assert.equal(free.danger, false);

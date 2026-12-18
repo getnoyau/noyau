@@ -8492,6 +8492,8 @@
   "guardrails.autoHardDeny": "Never, even if I ask",
   "guardrails.autoHardDenyExample": "Writing to the production database",
   "guardrails.autoNote": "One rule per line, in plain words. They add to Claude's own rules and apply to Claude agents started or restarted after saving.",
+  "guardrails.nativeAuto": "Use Claude's auto mode: Claude reviews each action and stops risky ones",
+  "guardrails.nativeAutoOff": "Off for this project, created before presets: its agents still start with every permission skipped, and Noyau still blocks the irreversible commands. Turn on and save to switch Claude agents at their next start.",
   "guardrails.section": "Agent guardrails",
   "taskReview.modeMain": "Required for work going to main",
   "taskReview.settingCost": "Uses another AI engine's quota: one review each time the agent finishes a task with changes, up to {0} rounds per task. Each review reads the whole change, often 5,000 to 40,000 tokens.",
