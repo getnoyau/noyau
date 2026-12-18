@@ -1,6 +1,6 @@
 # Automatic suites on the CI machine
 
-Every push of a branch to the private repo runs unit tests, checks and the e2e specs its change affects on the CI machine, a LAN desktop reached over ssh. The full suite runs on main each night at 02:00 (local time of the CI machine), and on any job queued by hand (before a release tag). The result goes to the agent working on that branch and to the integrator.
+Every push of a branch to the private repo runs unit tests, checks and the e2e specs its change affects on the CI machine, a LAN desktop reached over ssh. The full suite runs on main each night at 02:00 (local time of the CI machine) as a safety net only: it never gates a release. Jobs queued by hand also run it. The result goes to the agent working on that branch and to the integrator.
 
 ## Affected specs
 
@@ -8,7 +8,11 @@ Every push of a branch to the private repo runs unit tests, checks and the e2e s
 
 | Change | Specs |
 |---|---|
-| `package.json`, `package-lock.json` (beyond the version), `playwright.config.mjs`, `vite.config.js`, `apps/web/index.html`, boot scripts, theme tokens (`design/tokens.css`, `themes.css`, `theme-*.css`), `e2e/quarantine.mjs` | all |
+| A dependency in `package.json` or `package-lock.json` (beyond the version) | the specs reaching a file that imports it (bare `import`, `require`, CSS `@import`; unit test files left out), plus the smoke set; `PACKAGE_HINTS` narrows packages the whole app loads to the specs naming their place (`@xterm/*`: "terminal") |
+| Build tooling (`vite`, `@vitejs/*`, `eslint`, `typescript`, `stylelint`, `@types/*`...), `vite.config.js`, other `package.json` fields | the smoke set: build, checks (bundle budget included) and unit tests run on every branch anyway |
+| `@playwright/test` | the smoke set, on every project of the Playwright config |
+| Transitive packages changed in the lockfile only | the smoke set |
+| `playwright.config.mjs`, `apps/web/index.html`, boot scripts, theme tokens (`design/tokens.css`, `themes.css`, `theme-*.css`), `e2e/quarantine.mjs` | all |
 | An e2e helper or data file used by more than a quarter of the specs, or named by none | all |
 | A spec, or its `-snapshots/` | that spec |
 | A module (JS, JSX, CSS) | the specs whose dependencies hold it, from the static import graph (below) |
@@ -17,7 +21,7 @@ Every push of a branch to the private repo runs unit tests, checks and the e2e s
 | Anything else (docs, scripts, unit tests) | none beyond the smoke set |
 
 - A spec depends on its own imports, the test pages it opens (`/e2e/x.html` and their imports, lazy ones included), and, when it opens the app (`goto("/...")`, a server URL or an isolated server), the app from `apps/web/index.html`: eager modules and lazy modules, except the views of `VIEW_HINTS` (admin, settings, notes, missions, plans, playbooks, files, skills, map, todos, projects, sharing, workflows, new agent dialog), followed only when the spec names them (`view=notes`, or a word such as "note").
-- Smoke set, always run: `a11y-smoke`, `login-screen`, `home-empty`.
+- Smoke set, always run: `a11y-smoke`, `login-screen`, `home-empty`. Dependency and build changes add it even with `--no-smoke`.
 - A wide change (app shell, shared CSS) still selects most app specs: that is the honest answer of the graph.
 
 ## Setup

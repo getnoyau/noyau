@@ -12,14 +12,30 @@ export const ALL = "all";
 export const SMOKE_SPECS = ["e2e/a11y-smoke.spec.mjs", "e2e/login-screen.spec.mjs", "e2e/home-empty.spec.mjs"];
 // A change here can move every screen or the test setup itself.
 export const FULL_SUITE_TRIGGERS = [
-  /^package(-lock)?\.json$/,
   /^playwright\.config\.mjs$/,
-  /^vite\.config\.js$/,
   /^apps\/web\/index\.html$/,
   /^apps\/web\/public\/(theme-boot|boot-fallback)\.js$/,
   /^apps\/web\/src\/design\/(tokens|themes|theme-light|theme-neutral)\.css$/,
   /^e2e\/quarantine\.mjs$/,
 ];
+// Build configuration: the build, the checks (bundle budget included) and the unit tests run on every branch anyway;
+// the smoke specs check the built app starts.
+export const BUILD_ONLY_FILES = [/^vite\.config\.js$/];
+const PACKAGE_FILES = /^package(-lock)?\.json$/;
+const UNIT_TEST = /\.test\.(c|m)?jsx?$/;
+// Dependencies that only build, lint or type the code: same treatment as the build configuration.
+export const BUILD_TOOL_PACKAGES = [
+  /^vite$/, /^@vitejs\//, /^eslint($|-)/, /^@eslint\//, /^typescript$/, /^typescript-eslint$/, /^@typescript-eslint\//, /^@types\//,
+  /^stylelint($|-)/, /^globals$/, /^prettier$/, /^rollup$/, /^esbuild$/, /^postcss/, /^lightningcss/, /^terser$/,
+];
+// The test runner itself: the smoke specs, on every project the Playwright config declares.
+export const TEST_RUNNER_PACKAGES = [/^@playwright\/test$/, /^playwright(-core)?$/];
+// Packages the whole app loads but that only work in one place: a spec uses them when its text (or its own e2e
+// helpers) names that place.
+export const PACKAGE_HINTS = {
+  "@xterm/": /terminal|xterm/i,
+};
+const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 // An e2e helper imported by more specs than this share counts as shared: the full suite runs.
 export const SHARED_HELPER_SHARE = 0.25;
 const APP_ENTRY = "apps/web/index.html";
@@ -61,6 +77,51 @@ const IMPORT_PATTERNS = [
   { regex: /@import\s+(?:url\()?["']([^"'\n]+)["']/g, isDynamic: false },
   { regex: /<(?:script|link)\b[^>]*?\b(?:src|href)=["']([^"']+)["']/g, isDynamic: false },
 ];
+
+// Package names a file imports by bare specifier ("react", "@xterm/xterm/css/xterm.css" -> "@xterm/xterm").
+export function parseBareImports(source) {
+  const names = new Set();
+  const patterns = [...IMPORT_PATTERNS, { regex: /\brequire\(\s*["']([^"'\n]+)["']\s*\)/g }];
+  for (const { regex } of patterns) {
+    for (const match of source.matchAll(regex)) {
+      const specifier = match[1];
+      if (/^[./]|^[a-z][\w+.-]*:/i.test(specifier)) continue; // relative, root or node:/http: URLs
+      const parts = specifier.split("/");
+      names.add(specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]);
+    }
+  }
+  return names;
+}
+
+// What changed in the dependencies between two states of package.json and package-lock.json (texts, null if absent):
+// { direct: names declared in package.json, transitive: other names, otherFields: package.json fields }, or null
+// when a file does not parse.
+export function dependencyChanges(before, after) {
+  let pkgBefore, pkgAfter, lockBefore, lockAfter;
+  try {
+    [pkgBefore, pkgAfter, lockBefore, lockAfter] = [before.packageJson, after.packageJson, before.lock, after.lock].map((text) => (text ? JSON.parse(text) : {}));
+  } catch {
+    return null;
+  }
+  const declared = new Set(DEPENDENCY_FIELDS.flatMap((field) => [...Object.keys(pkgBefore[field] || {}), ...Object.keys(pkgAfter[field] || {})]));
+  const changed = new Set();
+  const differs = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+  const changedKeys = (a = {}, b = {}) => [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => differs(a[key], b[key]));
+  for (const field of [...DEPENDENCY_FIELDS, "overrides"]) for (const name of changedKeys(pkgBefore[field], pkgAfter[field])) changed.add(name);
+  const transitive = new Set();
+  const packagesBefore = lockBefore.packages || {};
+  const packagesAfter = lockAfter.packages || {};
+  for (const key of changedKeys(packagesBefore, packagesAfter)) {
+    if (!key.startsWith("node_modules/")) continue; // the root entry and workspace folders: their files are in the diff
+    const name = key.split("node_modules/").pop();
+    if (key === `node_modules/${name}` && declared.has(name)) changed.add(name);
+    else transitive.add(name);
+  }
+  const direct = [...changed].filter((name) => declared.has(name)).sort();
+  for (const name of changed) if (!declared.has(name)) transitive.add(name);
+  const otherFields = changedKeys(pkgBefore, pkgAfter).filter((field) => field !== "version" && !DEPENDENCY_FIELDS.includes(field) && field !== "overrides");
+  return { direct, transitive: [...transitive].filter((name) => !direct.includes(name)).sort(), otherFields: otherFields.sort() };
+}
 
 export function isSpec(file) {
   return /^e2e\/[^/]+\.spec\.mjs$/.test(file);
@@ -142,19 +203,56 @@ export function specDependencies(spec, { sources, graph }) {
   return { files, prefixes };
 }
 
-// changedFiles: repository paths changed since the base. Returns { specs: [...] | "all", reasons: [...] }.
-export function selectSpecs(changedFiles, { sources, graph = buildGraph(sources), withSmoke = true }) {
+// changedFiles: repository paths changed since the base; packageChanges: dependencyChanges() when package.json or
+// package-lock.json changed. Returns { specs: [...] | "all", reasons: [...] }.
+export function selectSpecs(changedFiles, { sources, graph = buildGraph(sources), withSmoke = true, packageChanges }) {
   const specs = [...sources.keys()].filter(isSpec).sort();
   const reasons = [];
   const trigger = changedFiles.find((file) => FULL_SUITE_TRIGGERS.some((pattern) => pattern.test(file)));
   if (trigger) return { specs: ALL, reasons: [`${trigger} changed: full suite`] };
+  const hasPackageFile = changedFiles.some((file) => PACKAGE_FILES.test(file));
+  if (hasPackageFile && !packageChanges) return { specs: ALL, reasons: ["package.json or package-lock.json changed and does not parse: full suite"] };
   const dependencies = new Map(specs.map((spec) => [spec, specDependencies(spec, { sources, graph })]));
   const selected = new Set(withSmoke ? SMOKE_SPECS.filter((spec) => sources.has(spec)) : []);
   const pick = (spec, why) => {
     if (!selected.has(spec)) reasons.push(`${spec}: ${why}`);
     selected.add(spec);
   };
+  // Smoke specs even with --no-smoke: the change reaches the whole app without one file to follow.
+  const smoke = (why) => {
+    reasons.push(`${why}: smoke specs`);
+    for (const spec of SMOKE_SPECS) if (sources.has(spec)) selected.add(spec);
+  };
+  const specText = (spec) => [...closure(graph, [spec])].filter((file) => file.startsWith("e2e/")).map((file) => sources.get(file) || "").join("\n");
+  const usersOf = (files) => specs.filter((spec) => {
+    const { files: reached, prefixes } = dependencies.get(spec);
+    return files.some((file) => reached.has(file) || prefixes.some((prefix) => file.startsWith(prefix)));
+  });
+  for (const name of packageChanges?.direct || []) {
+    if (BUILD_TOOL_PACKAGES.some((pattern) => pattern.test(name))) {
+      smoke(`${name} changed, build tooling: build, checks and bundle budget cover it`);
+      continue;
+    }
+    if (TEST_RUNNER_PACKAGES.some((pattern) => pattern.test(name))) {
+      smoke(`${name} changed, the test runner: every project of the Playwright config`);
+      continue;
+    }
+    // Unit test files are not loaded by any spec, even under a server prefix.
+    const importers = [...sources.keys()].filter((file) => !UNIT_TEST.test(file) && parseBareImports(sources.get(file) || "").has(name)).sort();
+    const hint = Object.entries(PACKAGE_HINTS).find(([prefix]) => name.startsWith(prefix))?.[1];
+    const users = usersOf(importers).filter((spec) => !hint || hint.test(specText(spec)));
+    smoke(`${name} changed${hint ? ` (specs naming ${hint.source})` : ""}`);
+    if (!users.length) reasons.push(`  ${name}: ${importers.length ? `imported by ${importers.join(", ")}, reached by no spec` : "imported by no app, server, site or test file"}`);
+    for (const spec of users) pick(spec, `${name} changed, imported by ${importers.filter((file) => usersOf([file]).includes(spec)).join(", ")}`);
+  }
+  if (packageChanges?.transitive.length) smoke(`${packageChanges.transitive.length} transitive packages changed in the lockfile (${packageChanges.transitive.slice(0, 5).join(", ")}${packageChanges.transitive.length > 5 ? ", ..." : ""})`);
+  if (packageChanges?.otherFields.length) smoke(`package.json ${packageChanges.otherFields.join(", ")} changed: build, checks and unit tests cover it`);
   for (const file of changedFiles) {
+    if (PACKAGE_FILES.test(file)) continue;
+    if (BUILD_ONLY_FILES.some((pattern) => pattern.test(file))) {
+      smoke(`${file} changed, build configuration: build, checks and bundle budget cover it`);
+      continue;
+    }
     if (isSpec(file)) {
       if (sources.has(file)) pick(file, "changed");
       continue;
@@ -183,7 +281,7 @@ export function selectSpecs(changedFiles, { sources, graph = buildGraph(sources)
 // --- Command line -----------------------------------------------------------
 
 function readSources(root) {
-  const files = fs.globSync(["apps/**/*.{js,jsx,mjs,cjs,css,html}", "e2e/**/*.{js,jsx,mjs,css,html}", "packages/**/*.{js,mjs}"], {
+  const files = fs.globSync(["apps/**/*.{js,jsx,mjs,cjs,css,html}", "e2e/**/*.{js,jsx,mjs,css,html}", "packages/**/*.{js,mjs}", "scripts/build-site*.{js,mjs}"], {
     cwd: root,
     exclude: (file) => /(^|\/)(node_modules|dist|dist-site|\.data)(\/|$)/.test(String(file)),
   });
@@ -195,7 +293,7 @@ function readSources(root) {
   return sources;
 }
 
-// Every change bumps the version in package.json and package-lock.json: that alone does not run the full suite.
+// Every change bumps the version in package.json and package-lock.json: that alone selects nothing.
 export function isVersionOnlyChange(before, after) {
   const strip = (text) => {
     const json = JSON.parse(text);
@@ -229,8 +327,14 @@ function main(args) {
   const head = optionValue(args, "--head", "HEAD");
   const mergeBase = execFileSync("git", ["-C", root, "merge-base", base, head], { encoding: "utf8" }).trim();
   const changed = execFileSync("git", ["-C", root, "diff", "--name-only", "--no-renames", `${base}...${head}`], { encoding: "utf8" }).split("\n").filter(Boolean)
-    .filter((file) => !/^package(-lock)?\.json$/.test(file) || !isVersionOnlyChange(showFile(root, mergeBase, file) ?? "", showFile(root, head, file) ?? ""));
-  const { specs, reasons } = selectSpecs(changed, { sources: readSources(root), withSmoke: !args.includes("--no-smoke") });
+    .filter((file) => !PACKAGE_FILES.test(file) || !isVersionOnlyChange(showFile(root, mergeBase, file) ?? "", showFile(root, head, file) ?? ""));
+  const packageChanges = changed.some((file) => PACKAGE_FILES.test(file))
+    ? dependencyChanges(
+      { packageJson: showFile(root, mergeBase, "package.json"), lock: showFile(root, mergeBase, "package-lock.json") },
+      { packageJson: showFile(root, head, "package.json"), lock: showFile(root, head, "package-lock.json") },
+    )
+    : undefined;
+  const { specs, reasons } = selectSpecs(changed, { sources: readSources(root), withSmoke: !args.includes("--no-smoke"), packageChanges });
   const count = specs === ALL ? "all" : `${specs.length}`;
   console.error(`affected-specs: ${changed.length} files changed since ${base.slice(0, 12)}, ${count} specs`);
   if (args.includes("--explain")) for (const reason of reasons) console.error(`  ${reason}`);

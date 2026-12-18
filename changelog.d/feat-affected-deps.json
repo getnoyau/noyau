@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Automatic test runs on a dependency upgrade now pick the end-to-end tests that reach the upgraded package, and only the quick smoke tests for build tools, the test runner and lockfile-only changes, instead of the whole suite."
+  ]
+}
