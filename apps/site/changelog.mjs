@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.315.12", to: "0.315.14", start: "2026-12-18", end: "2026-12-18",
+    from: "0.315.12", to: "0.315.15", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Tidier tablet layouts", items: [
       "On a tablet or a narrow window, Multichat shows one conversation or module at a time at full width, picked from tabs, instead of squeezing a grid of unreadable columns.",
       "The section strip at the top of Settings fades on the side that hides more sections, keeps the open section in view and offers arrows to scroll it with a mouse.",

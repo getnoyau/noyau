@@ -2,11 +2,12 @@
 // Offline launch on an older cached build, then back online: the page must end on the build the server serves now.
 // Two builds on the same server: dist/index.html is swapped between a "stale" copy (other entry file) and the real one.
 import { test, expect } from "@playwright/test";
+import { chromiumArgs, stubWebKitPush } from "./helpers/engines.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 
-test.use({ launchOptions: { args: ["--ignore-certificate-errors"] } });
+test.use({ launchOptions: chromiumArgs(["--ignore-certificate-errors"]) });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
 const dist = path.resolve("dist");
@@ -71,7 +72,8 @@ async function installStaleShell(context) {
 }
 
 test("offline launch on a stale cached build lands on the current build once back online", async ({ browser }) => {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "allow" });
+  await stubWebKitPush(context);
   try {
     const page = await installStaleShell(context);
     await context.setOffline(false);
@@ -93,7 +95,8 @@ test("offline launch on a stale cached build lands on the current build once bac
 });
 
 test("text being typed holds the reload until it is cleared", async ({ browser }) => {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "allow" });
+  await stubWebKitPush(context);
   try {
     const page = await installStaleShell(context);
     await page.evaluate(() => {

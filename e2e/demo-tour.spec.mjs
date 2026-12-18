@@ -2,6 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
+import { onPageError } from "./helpers/page-errors.mjs";
 
 // Let the tour card settle before the audit; waiting for every animation lets the tour auto-advance.
 const TOUR_STEP_SETTLE_MS = 400;
@@ -26,7 +27,7 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["ph
     test(`guided tour, ${label}, ${theme} theme`, async ({ page }) => {
       test.setTimeout(180_000);
       const errors = [];
-      page.on("pageerror", (error) => errors.push(String(error)));
+      onPageError(page, (error) => errors.push(String(error)));
       await page.setViewportSize(viewport);
       await page.goto(`/?demo=1&tour=1${theme === "light" ? "&theme=light" : ""}`);
       const card = page.locator(".demo-tour");
@@ -76,13 +77,14 @@ test.describe("in English", () => {
 });
 
 // The banner exists only in the static demo (VITE_NOYAU_DEMO=1): DEMO_URL=http://127.0.0.1:<port> of a vite started that way.
-test("the demo banner starts the tour", async ({ page }) => {
+test("the demo banner starts the tour", async ({ context }) => {
   test.skip(!process.env.DEMO_URL, "DEMO_URL missing: no static demo to test");
   test.setTimeout(120_000);
   for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    // A started tour is remembered for the tab's session and no longer offered: a new tab per viewport.
+    // Reusing the tab fails in WebKit and Firefox: the running tour changes the URL and aborts the next goto.
+    const page = await context.newPage();
     await page.setViewportSize(viewport);
-    // A started tour is remembered for the session and no longer offered: start each viewport fresh.
-    if (page.url().startsWith(process.env.DEMO_URL)) await page.evaluate(() => sessionStorage.clear());
     await page.goto(`${process.env.DEMO_URL}/`);
     const banner = page.locator(".demo-banner");
     if (viewport.width <= 720) {
@@ -105,6 +107,7 @@ test("the demo banner starts the tour", async ({ page }) => {
     await banner.locator("button.tour").click();
     await expect(page.locator(".demo-tour header span")).toHaveText("1 sur 7");
     await expect(banner).toBeHidden();
+    await page.close();
   }
 });
 

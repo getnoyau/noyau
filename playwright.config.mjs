@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { defineConfig } from "@playwright/test";
 import { readQuarantine, quarantineProjects } from "./e2e/quarantine.mjs";
+import { DEFAULT_SERVICE_WORKERS } from "./e2e/helpers/engines.mjs";
 // PW_PORT: one port per worktree, so another agent's vite server is not reused.
 const port = Number(process.env.PW_PORT) || 4178;
 // Workers reload this file without the CLI flags, so the main process hands --browser over through the environment.
 if (process.argv.some((arg) => arg === "--browser" || arg.startsWith("--browser="))) process.env.PW_BROWSER_FLAG = "1";
 const projects = quarantineProjects(readQuarantine(), { browserName: process.env.PW_BROWSER, browserFlag: process.env.PW_BROWSER_FLAG === "1" });
-export default defineConfig({ testDir: "./e2e", testMatch: "**/*.spec.mjs", use: { baseURL: `http://127.0.0.1:${port}`, locale: "fr-FR" }, outputDir: ".data/e2e-results", reporter: "line", ...(projects ? { projects } : {}), webServer: { command: `npx vite --host 127.0.0.1 --port ${port} --strictPort`, url: `http://127.0.0.1:${port}/e2e/admin-center.html`, reuseExistingServer: !process.env.PW_PORT } });
+export default defineConfig({ testDir: "./e2e", testMatch: "**/*.spec.mjs", use: { baseURL: `http://127.0.0.1:${port}`, locale: "fr-FR", serviceWorkers: DEFAULT_SERVICE_WORKERS }, outputDir: ".data/e2e-results", reporter: "line", ...(projects ? { projects } : {}), webServer: { command: `npx vite --host 127.0.0.1 --port ${port} --strictPort`, url: `http://127.0.0.1:${port}/e2e/admin-center.html`, reuseExistingServer: !process.env.PW_PORT } });

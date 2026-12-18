@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { chromiumArgs, stubWebKitPush } from "./helpers/engines.mjs";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 
-test.use({ launchOptions: { args: ["--ignore-certificate-errors"] } });
+test.use({ launchOptions: chromiumArgs(["--ignore-certificate-errors"]) });
 
 let server;
 test.beforeAll(async () => {
@@ -11,7 +12,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await server?.stop(); });
 
 test("public app shell opens offline without caching account responses", async ({ browser }) => {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "allow" });
+  await stubWebKitPush(context);
   try {
     const page = await context.newPage();
     await page.goto(server.url);
