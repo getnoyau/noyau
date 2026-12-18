@@ -27,7 +27,7 @@ for (const [w, h] of SIZES) test(`certified catalogue ${w}`, async ({ page }) =>
   await page.getByTestId("skills-certified-entry").click({ timeout: 60_000 });
   const view = page.getByTestId("certified-catalogue");
   await expect(view.getByTestId("certified-webapp-testing")).toBeVisible();
-  await expect(view.locator(".skc-card")).toHaveCount(6);
+  await expect(view.locator(".skc-card")).toHaveCount(7);
 
   await view.getByRole("searchbox", { name: "Search the catalogue" }).fill("playwright");
   await expect(view.locator(".skc-card")).toHaveCount(1);
