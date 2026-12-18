@@ -6950,7 +6950,6 @@
   "t3.machineName": "Rechnername",
   "t3.noLinkedMachines": "Noch keine Noyau-Rechner verknüpft.",
   "t3.noMatchingLinear": "Keine passenden Linear-Issues.",
-  "t3.noSimulators": "Keine Android-ADB-Geräte, AVDs oder iOS-Simulatoren auf diesem Host erkannt.",
   "t3.notChecked": "Nicht geprüft",
   "t3.noyauUrl": "Noyau-URL",
   "t3.resetDefaults": "Zurücksetzen",

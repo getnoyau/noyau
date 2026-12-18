@@ -6950,7 +6950,6 @@
   "t3.machineName": "Nom de la machine",
   "t3.noLinkedMachines": "Aucune machine Noyau liée pour l’instant.",
   "t3.noMatchingLinear": "Aucun ticket Linear correspondant.",
-  "t3.noSimulators": "Aucun appareil Android ADB, AVD ou simulateur iOS détecté sur cette machine.",
   "t3.notChecked": "Non vérifié",
   "t3.noyauUrl": "URL Noyau",
   "t3.resetDefaults": "Réinitialiser",

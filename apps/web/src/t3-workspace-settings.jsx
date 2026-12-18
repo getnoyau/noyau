@@ -4,6 +4,8 @@ import "./mcp-servers-settings.css";
 import { api } from "./app/api.js";
 import { tr } from "./i18n.js";
 import { Button } from "./ui/button.jsx";
+import { EmptyState } from "./ui/empty-state.jsx";
+import { Skeleton } from "./ui/skeleton.jsx";
 import { SettingSwitch } from "./shell/setting-switch.jsx";
 import { useThreadRowPrefs } from "./thread-row-prefs.js";
 import { readKeybindings, resetKeybindings, saveKeybindingsJson } from "./keybindings.js";
@@ -161,7 +163,8 @@ export function LinearSettings() {
 
 export function LinkedEnvironmentsAndSimulatorsSettings() {
   const [envs, setEnvs] = useState([]);
-  const [sims, setSims] = useState({ android: [], avds: [], ios: [] });
+  // null until the first answer: a skeleton, not "nothing found", while the host is scanned.
+  const [sims, setSims] = useState(null);
   const [form, setForm] = useState({ name: "", url: "", token: "" });
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -170,7 +173,8 @@ export function LinkedEnvironmentsAndSimulatorsSettings() {
   const loadAll = () => {
     api("/api/environments").then((res) => setEnvs(res?.environments || [])).catch(() => {});
     // A partial answer (older server, tool missing) must not take Settings down.
-    api("/api/devices/simulators").then((res) => setSims({ android: res?.android || [], avds: res?.avds || [], ios: res?.ios || [] })).catch(() => {});
+    api("/api/devices/simulators").then((res) => setSims({ android: res?.android || [], avds: res?.avds || [], ios: res?.ios || [] }))
+      .catch(() => setSims((current) => current || { android: [], avds: [], ios: [] }));
   };
   useEffect(() => { loadAll(); }, []);
 
@@ -255,8 +259,10 @@ export function LinkedEnvironmentsAndSimulatorsSettings() {
           </div>
           <button type="button" className="ghost" onClick={loadAll}>{tr("common.refresh")}</button>
         </div>
-        {!sims.android.length && !sims.avds.length && !sims.ios.length ? (
-          <p className="mcp-muted">{tr("t3.noSimulators")}</p>
+        {!sims ? (
+          <Skeleton kind="rows" count={2} label={tr("t3.simulatorsTitle")} />
+        ) : !sims.android.length && !sims.avds.length && !sims.ios.length ? (
+          <EmptyState title={tr("t3.noSimulatorsTitle")} description={tr("t3.noSimulatorsHint")} />
         ) : (
           <div className="mcp-table">
             {sims.android.map((dev) => (

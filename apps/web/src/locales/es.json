@@ -6950,7 +6950,6 @@
   "t3.machineName": "Nombre de la máquina",
   "t3.noLinkedMachines": "Aún no hay máquinas Noyau vinculadas.",
   "t3.noMatchingLinear": "No hay incidencias de Linear coincidentes.",
-  "t3.noSimulators": "No se detectaron dispositivos Android ADB, AVD ni simuladores iOS en este equipo.",
   "t3.notChecked": "Sin comprobar",
   "t3.noyauUrl": "URL de Noyau",
   "t3.resetDefaults": "Restablecer",

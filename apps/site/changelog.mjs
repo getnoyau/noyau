@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.317.10", to: "0.317.10", start: "2026-12-18", end: "2026-12-18",
+    from: "0.317.10", to: "0.317.11", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Steadier screens on every size", items: [
       "On/off switches now look the same everywhere in the app, instead of showing the browser's plain checkbox outside Settings.",
       "A long button label or menu choice ends in an ellipsis instead of spilling out of its button, and the Missions filters no longer squeeze their labels on a phone.",
@@ -13,6 +13,8 @@ export const CHANGELOG = [
       "In the light theme, today's date in the calendar and the arrow that opens a conversation's timeline are easy to read again.",
       "Shares shows the outline of its list while it loads, instead of a plain loading message.",
       "Each Settings and Administration section keeps a single highlighted button: in API and MCP, Add server is now a regular button next to New token, Approve on a pending account no longer competes with New user, and Runners keeps one Link machine button in front.",
+      "In Settings > Runners, the simulators panel shows its outline while the machine is scanned, then a clear message with what to do when no emulator or simulator is found; the Access, Share and Log buttons of a runner now read as panels that open and close.",
+      "In Accounts, a user's details sit in a tinted area instead of a box inside a box.",
     ] },
     fr: { title: "Des écrans plus stables à toutes les tailles", items: [
       "Les interrupteurs ont maintenant le même aspect partout dans l’app, au lieu de la case à cocher brute du navigateur en dehors des Réglages.",
@@ -21,6 +23,8 @@ export const CHANGELOG = [
       "Dans le thème clair, la date du jour du calendrier et la flèche qui ouvre la chronologie d’une conversation sont de nouveau bien lisibles.",
       "Partages affiche la silhouette de sa liste pendant le chargement, au lieu d’un simple message.",
       "Chaque section des Réglages et de l’Administration garde un seul bouton mis en avant : dans API et MCP, Ajouter un serveur devient un bouton ordinaire à côté de Nouveau jeton, Valider sur un compte en attente ne concurrence plus Nouvel utilisateur, et Runners ne met plus en avant qu’un seul bouton Lier une machine.",
+      "Dans Réglages > Runners, le panneau des simulateurs affiche sa silhouette pendant l’analyse de la machine, puis un message clair avec la marche à suivre quand aucun émulateur ni simulateur n’est trouvé ; les boutons Accès, Partage et Journal d’un runner se lisent comme des panneaux qui s’ouvrent et se ferment.",
+      "Dans Comptes, le détail d’un utilisateur est posé sur une zone teintée au lieu d’une boîte dans une boîte.",
     ] },
     es: { title: "Pantallas más estables en todos los tamaños", items: [
       "Los interruptores tienen ahora el mismo aspecto en toda la app, en lugar de la casilla simple del navegador fuera de Ajustes.",
@@ -29,6 +33,8 @@ export const CHANGELOG = [
       "En el tema claro, la fecha de hoy del calendario y la flecha que abre la cronología de una conversación vuelven a leerse bien.",
       "Compartidos muestra el contorno de su lista mientras carga, en lugar de un simple mensaje.",
       "Cada sección de Ajustes y Administración conserva un solo botón destacado: en API y MCP, Añadir servidor pasa a ser un botón normal junto a Nuevo token, Validar en una cuenta pendiente ya no compite con Nuevo usuario, y Runners destaca un solo botón Vincular máquina.",
+      "En Ajustes > Runners, el panel de simuladores muestra su contorno mientras se analiza la máquina y luego un mensaje claro con qué hacer cuando no se encuentra ningún emulador ni simulador; los botones Acceso, Compartir y Registro de un runner se leen como paneles que se abren y se cierran.",
+      "En Cuentas, los detalles de un usuario están en una zona tintada en lugar de una caja dentro de otra caja.",
     ] },
     de: { title: "Stabilere Ansichten in jeder Größe", items: [
       "Ein/Aus-Schalter sehen jetzt überall in der App gleich aus, statt außerhalb der Einstellungen das einfache Kontrollkästchen des Browsers zu zeigen.",
@@ -37,6 +43,8 @@ export const CHANGELOG = [
       "Im hellen Design sind das heutige Datum im Kalender und der Pfeil, der die Zeitleiste einer Unterhaltung öffnet, wieder gut lesbar.",
       "Freigaben zeigt beim Laden die Umrisse seiner Liste statt einer einfachen Ladenachricht.",
       "Jeder Abschnitt der Einstellungen und der Verwaltung behält eine einzige hervorgehobene Schaltfläche: In API und MCP ist Server hinzufügen jetzt eine normale Schaltfläche neben Neuer Token, Freigeben bei einem ausstehenden Konto konkurriert nicht mehr mit Neuer Benutzer, und Runners hebt nur noch eine Schaltfläche Rechner verknüpfen hervor.",
+      "In Einstellungen > Runner zeigt das Simulator-Feld beim Durchsuchen des Rechners seine Umrisse und dann eine klare Meldung mit nächsten Schritten, wenn kein Emulator oder Simulator gefunden wird; die Schaltflächen Zugriff, Teilen und Protokoll eines Runners wirken jetzt als Felder, die sich öffnen und schließen.",
+      "In Konten liegen die Details eines Benutzers in einem getönten Bereich statt in einem Kasten im Kasten.",
     ] },
   },
   {

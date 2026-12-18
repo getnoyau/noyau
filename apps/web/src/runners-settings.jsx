@@ -197,8 +197,9 @@ function RunnerCard({ api, runner, profiles, onChanged, onError }) {
         })}
       </ul>
 
-      <div className="nyr-tabs" role="tablist" aria-label={runner.name}>
-        {tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={panel === id} className={panel === id ? "active" : ""} onClick={() => setPanel(panel === id ? null : id)}>{tr(label)}</button>)}
+      {/* Panels that open and close (none open is normal): disclosure buttons, not tabs. */}
+      <div className="nyr-tabs" role="group" aria-label={runner.name}>
+        {tabs.map(([id, label]) => <button key={id} type="button" aria-expanded={panel === id} className={panel === id ? "active" : ""} onClick={() => setPanel(panel === id ? null : id)}>{tr(label)}</button>)}
       </div>
       {panel === "assistant" && <Assistant runner={runner} />}
       {panel === "sharing" && owner && <Sharing runner={runner} profiles={profiles} onSave={(sharing) => patch({ sharing })} />}
