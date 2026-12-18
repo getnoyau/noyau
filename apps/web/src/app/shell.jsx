@@ -89,10 +89,11 @@ export function Sidebar({ playbookLeft = 0, sessions, projects = [], activeId, v
 }
 
 // pageHead: a main page; the title moves from the top bar to the page header under it (one title per page).
-export function Header({ title, subtitle, onMenu, actionLabel = tr("common.newAgent"), onAction, onCreate, onBack, backLabel, phoneBar = true, pageHead = false, phoneDescription = true }) {
+// ownTitle: the view shows its own title (Settings, Administration); the top bar does not repeat it.
+export function Header({ title, subtitle, onMenu, actionLabel = tr("common.newAgent"), onAction, onCreate, onBack, backLabel, phoneBar = true, pageHead = false, phoneDescription = true, ownTitle = false }) {
   const [network, setNetwork] = useState(null);
   useEffect(() => { if (!isNative) return; let disposed = false; const update = () => nativeNetworkStatus().then((value) => { if (!disposed) setNetwork(value); }).catch(() => {}); update(); window.addEventListener("noyau:network-return", update); return () => { disposed = true; window.removeEventListener("noyau:network-return", update); }; }, []);
-  return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<TopBar title={pageHead ? null : title} subtitle={subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><UsageRings api={api} /><NotificationBell api={api} /></>} />{pageHead && <PageHead title={title} description={subtitle} desktopOnly={!phoneBar} phoneDescription={phoneDescription} />}</>;
+  return <>{phoneBar && <PhoneViewBar title={title} onBack={onBack} backLabel={backLabel} />}<TopBar title={pageHead || ownTitle ? null : title} subtitle={ownTitle ? null : subtitle} note={isNative && network ? `${tr(networkLabel(network))} ${tr("app.vpnCantVerified")}` : null} onMenu={onMenu} actionLabel={actionLabel} onAction={onAction} actionSlot={onCreate ? <NewMenuButton onSelect={onCreate} /> : null} onBack={onBack} backLabel={backLabel} inboxSlot={<><SyncStatus /><UsageRings api={api} /><NotificationBell api={api} /></>} />{pageHead && <PageHead title={title} description={subtitle} desktopOnly={!phoneBar} phoneDescription={phoneDescription} />}</>;
 }
 
 // Native fullscreen: available on the PC (Firefox, Chrome), missing on iOS where the API does not exist.

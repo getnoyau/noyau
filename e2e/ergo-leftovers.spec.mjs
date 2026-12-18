@@ -40,7 +40,7 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
       await expect(page.getByRole("button", { name: "Faire la visite guidée" }).or(page.getByText("Faire la visite guidée")).first()).toBeVisible({ timeout: 60000 });
       // Tour not done yet: a single entry, no second "Visite guidée" card.
       await expect(page.locator("main").getByText(/^Visite guidée$/)).toHaveCount(0);
-      await expect(page.locator(".ny-topbar-title")).not.toContainText("Application");
+      await expect(page.locator("h1:visible", { hasText: "Application" })).toHaveCount(0);
       expect(await auditUi(page, { touchMin })).toEqual([]);
 
       await page.goto("/?demo=1&view=settings&section=runners");

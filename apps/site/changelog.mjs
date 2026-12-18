@@ -5,6 +5,41 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.317.7", to: "0.317.7", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Steadier screens on every size", items: [
+      "Settings and Administration show their title once, above their menu, instead of repeating it in the bar at the top.",
+      "On/off switches now look the same everywhere in the app, instead of showing the browser's plain checkbox outside Settings.",
+      "A long button label or menu choice ends in an ellipsis instead of spilling out of its button, and the Missions filters no longer squeeze their labels on a phone.",
+      "On a phone, menu choices and the button of an empty list are large enough to tap comfortably.",
+      "In the light theme, today's date in the calendar and the arrow that opens a conversation's timeline are easy to read again.",
+      "Shares shows the outline of its list while it loads, instead of a plain loading message.",
+    ] },
+    fr: { title: "Des écrans plus stables à toutes les tailles", items: [
+      "Les Réglages et l’Administration n’affichent plus leur titre qu’une fois, au-dessus de leur menu, au lieu de le répéter dans la barre du haut.",
+      "Les interrupteurs ont maintenant le même aspect partout dans l’app, au lieu de la case à cocher brute du navigateur en dehors des Réglages.",
+      "Un libellé de bouton ou un choix de menu trop long se termine par des points de suspension au lieu de déborder, et les filtres des Missions ne tassent plus leurs libellés sur téléphone.",
+      "Sur téléphone, les choix de menu et le bouton d’une liste vide sont assez grands pour être touchés facilement.",
+      "Dans le thème clair, la date du jour du calendrier et la flèche qui ouvre la chronologie d’une conversation sont de nouveau bien lisibles.",
+      "Partages affiche la silhouette de sa liste pendant le chargement, au lieu d’un simple message.",
+    ] },
+    es: { title: "Pantallas más estables en todos los tamaños", items: [
+      "Ajustes y Administración muestran su título una sola vez, encima de su menú, en lugar de repetirlo en la barra superior.",
+      "Los interruptores tienen ahora el mismo aspecto en toda la app, en lugar de la casilla simple del navegador fuera de Ajustes.",
+      "Una etiqueta de botón o una opción de menú demasiado larga termina en puntos suspensivos en lugar de desbordarse, y los filtros de Misiones ya no aprietan sus etiquetas en el teléfono.",
+      "En el teléfono, las opciones de menú y el botón de una lista vacía son lo bastante grandes para tocarlos con comodidad.",
+      "En el tema claro, la fecha de hoy del calendario y la flecha que abre la cronología de una conversación vuelven a leerse bien.",
+      "Compartidos muestra el contorno de su lista mientras carga, en lugar de un simple mensaje.",
+    ] },
+    de: { title: "Stabilere Ansichten in jeder Größe", items: [
+      "Einstellungen und Verwaltung zeigen ihren Titel nur noch einmal über ihrem Menü, statt ihn in der oberen Leiste zu wiederholen.",
+      "Ein/Aus-Schalter sehen jetzt überall in der App gleich aus, statt außerhalb der Einstellungen das einfache Kontrollkästchen des Browsers zu zeigen.",
+      "Eine zu lange Schaltflächenbeschriftung oder Menüauswahl endet mit Auslassungspunkten, statt überzulaufen, und die Filter der Missionen quetschen ihre Beschriftungen auf dem Telefon nicht mehr.",
+      "Auf dem Telefon sind Menüauswahlen und die Schaltfläche einer leeren Liste groß genug zum bequemen Tippen.",
+      "Im hellen Design sind das heutige Datum im Kalender und der Pfeil, der die Zeitleiste einer Unterhaltung öffnet, wieder gut lesbar.",
+      "Freigaben zeigt beim Laden die Umrisse seiner Liste statt einer einfachen Ladenachricht.",
+    ] },
+  },
+  {
     from: "0.317.0", to: "0.317.6", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Steadier screens on every size", items: [
       "On/off switches now look the same everywhere in the app, instead of showing the browser's plain checkbox outside Settings.",
