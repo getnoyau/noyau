@@ -83,7 +83,9 @@ function e2ePages() {
         if (pathname.endsWith(".html")) {
           const file = path.join(repo, pathname);
           try {
-            const html = await server.transformIndexHtml(request.url, readFileSync(file, "utf8"));
+            // Scripts by the address Vite gives their module: React refresh imports it by that one, and a second address would run the page twice.
+            const source = readFileSync(file, "utf8").replaceAll('src="/e2e/', `src="/@fs${path.join(repo, "e2e")}/`);
+            const html = await server.transformIndexHtml(request.url, source);
             response.setHeader("Content-Type", "text/html; charset=utf-8");
             response.end(html);
             return;
