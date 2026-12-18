@@ -30,8 +30,17 @@ export function createCatalogueDemo({ project }) {
   // scope -> { id: { version, update } }; the demo marks one skill of the first project as out of date.
   const installed = {};
   const stateOf = (scope) => (installed[scope] ||= {});
+  const passes = {};
   return function route(method, url, body = {}) {
     const { pathname } = new URL(url, "http://demo.local");
+    const patterns = pathname.match(/^\/api\/projects\/([^/]+)\/bug-patterns(?:\/(run|schedule))?$/);
+    if (patterns) {
+      const id = decodeURIComponent(patterns[1]);
+      const at = Date.parse("2026-12-18T09:30:00Z");
+      if (patterns[2] === "run") passes[id] = { ...(passes[id] || { scheduled: false, nextRunAt: null }), lastRun: { at, status: "ok", thread: { id: "demo-bug-patterns", name: "Bug patterns" } } };
+      if (patterns[2] === "schedule") passes[id] = { ...(passes[id] || { lastRun: null }), scheduled: body.on === true, nextRunAt: body.on === true ? at + 14 * 86_400_000 : null };
+      return { pass: passes[id] || null, everyDays: 14, ...(patterns[2] === "run" ? { run: passes[id].lastRun } : {}) };
+    }
     if (pathname === "/api/starter-packs" && method === "GET") {
       return { kinds: KINDS, packs: PACKS, skills: SKILLS.map(({ id, title, description }) => ({ id, title, description })) };
     }

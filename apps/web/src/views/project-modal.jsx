@@ -8,6 +8,7 @@ import { MenuSelect } from "../shell/menu-select.jsx";
 import { NoyauLoading } from "../noyau-loader.jsx";
 import { GuardrailsFields } from "../agent-guardrails.jsx";
 import { StarterPackFields, StarterPackPanel, packBody } from "../starter-pack.jsx";
+import { BugPatternPanel } from "../bug-patterns.jsx";
 import { ProjectSetupPanel } from "../project-setup-panel.jsx";
 import { api } from "../app/api.js";
 import { ShareDialog } from "../app/lazy-views.jsx";
@@ -246,6 +247,12 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
             <details className="project-setup-wrap" data-testid="project-starter-pack-settings">
               <summary>{tr("starterPack.section")}</summary>
               <StarterPackPanel api={api} projectId={project.id} onApplied={(next) => next && setGuardrails((current) => ({ ...current, permissionPreset: next.permissionPreset || current.permissionPreset, finishRules: next.finishRules || current.finishRules }))} />
+            </details>
+          )}
+          {project?.id && project.canEdit !== false && (
+            <details className="project-setup-wrap" data-testid="project-bug-patterns-settings">
+              <summary>{tr("bugPatterns.section")}</summary>
+              <BugPatternPanel api={api} projectId={project.id} />
             </details>
           )}
           {canEditGuardrails && (

@@ -320,6 +320,7 @@ import { clearSkillsCache } from "./skills-catalog.js";
 import { registerSkillsRoutes } from "./skills-routes.js";
 import { CertifiedSkills } from "./certified-skills.js";
 import { starterPackRoutes } from "./starter-packs.js";
+import { bugPatternRoutes } from "./bug-patterns.js";
 import { CodexAccounts } from "./codex-accounts.js";
 import { LoginJobs } from "./setup-login.js";
 import { registerSetupAccountRoutes } from "./setup-accounts.js";
@@ -3465,6 +3466,7 @@ registerSkillsRoutes(app, {
   manager: skillsManager,
 });
 app.use(starterPackRoutes({ projects, projectInput, projectPayload, assertProjectOwned, forbidden, projectRoot: projectRootOf, certified: certifiedSkills }));
+app.use(bugPatternRoutes({ automations, assertProjectOwned, forbidden, projectName: (id) => projects.get(id)?.name || null }));
 registerNativeSessionRoutes(app, {
   nativeSessions: new NativeSessions({ claudeRoots: () => claudeAccounts.list().map((account) => claudeAccounts.directory(account.id)) }),
   store, tmux, projectVisible,

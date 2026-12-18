@@ -116,6 +116,35 @@ for (const [w, h] of SIZES) test(`starter pack in project settings ${w}`, async 
   expect(errors).toEqual([]);
 });
 
+for (const [w, h] of SIZES) test(`bug-pattern pass in project settings ${w}`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const phone = w < 760;
+  const errors = await start(page, w, h, "projects");
+  await page.locator(".pw-card-open", { hasText: "Atlas" }).first().click({ timeout: 60_000 });
+  const head = page.locator(".pw-head");
+  if (phone) {
+    await head.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("dialog", { name: "Project actions for Atlas" }).getByRole("button", { name: "Edit", exact: true }).click();
+  } else await head.getByRole("button", { name: "Edit", exact: true }).click();
+  const modal = page.locator(".project-modal");
+  const settings = modal.getByTestId("project-bug-patterns-settings");
+  await settings.locator("summary").click();
+  const panel = settings.getByTestId("bug-patterns");
+  await expect(panel.getByRole("status")).toHaveText("No pass yet.");
+  // Checked once the server answers: click, then wait for it.
+  const every = panel.getByRole("checkbox", { name: /Every 14 days/ });
+  await every.click();
+  await expect(every).toBeChecked();
+  await expect(panel).toContainText("Next pass:");
+  await panel.getByTestId("bug-patterns-run").click();
+  await expect(panel.getByRole("status")).toContainText("in Bug patterns.");
+  await panel.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(MODAL_SETTLE_MS);
+  await page.screenshot({ path: shotPath(`bug-patterns-${w}.png`) });
+  expect(await auditUi(page, { scope: ".project-modal", touchMin: phone ? 40 : 28 })).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 for (const [w, h] of SIZES) test(`playbook rehearsal ${w}`, async ({ page }) => {
   test.setTimeout(180_000);
   const phone = w < 760;

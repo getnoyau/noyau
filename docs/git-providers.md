@@ -42,6 +42,17 @@ L'interface lit ces capacités dans le détail de la PR (`can`) et dit ce qui ma
 | Règles du dépôt | `REVIEW.md` à la racine, lu sur la branche de base (`refs/heads/<base>`) : une PR ne peut pas changer les règles qui la jugent, et la revue le dit quand la PR modifie ce fichier. Absent : règles par défaut, style ignoré. Illisible : règles par défaut, signalé dans la revue. 20 000 caractères au plus. |
 | Réglage | Réglages des tâches du projet, visible et modifiable seulement par le propriétaire du compte GitHub du projet (`/api/projects/:id/pr-review`). |
 
+## Bugs qui reviennent
+
+Réglages du projet > « Bugs that come back » (`apps/server/bug-patterns.js`, propriétaire seulement, jamais un agent ni un jeton d'API).
+
+| Élément | Détail |
+| --- | --- |
+| Lancement | « Find patterns now », ou case « Every 14 days ». Une automatisation par projet (`[Noyau bug-pattern pass]` en tête de consigne), visible et modifiable dans Réglages > Automatisations. |
+| Agent | Claude, nouveau fil dans le projet, accès complet sous le préréglage du projet (mode auto et règles de refus). |
+| Travail | Les 50 dernières PR fusionnées via `gh` (commentaires de revue, correctifs, reverts), sinon les 50 derniers commits de la branche par défaut. Problèmes vus au moins deux fois, pas déjà couverts par la CI, un test, une règle de lint ou `REVIEW.md`. |
+| Résultat | Un rapport dans le fil : problème, PR ou commits concernés, et une proposition (test, règle de lint ou ligne de `REVIEW.md`). Aucune modification, aucun commit, aucun commentaire GitHub. |
+
 ## Sécurité
 
 - **Stockage** : jetons chiffrés en AES-256-GCM (`apps/server/secret-box.js`) dans `<dataDir>/git-accounts/accounts.json`. La clé est dans `secret.key` (mode 600), à côté. Le JSON ne contient jamais le jeton en clair.
