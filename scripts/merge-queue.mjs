@@ -335,6 +335,8 @@ function agentTool(toolArgs) {
 
 function notify(agent, message) {
   if (!agent || options["dry-run"]) return;
+  // Noyau refuses a message to the agent that runs the queue: it reads this output instead.
+  if (agent === process.env.NOYAU_SESSION_ID) return log(message);
   try { agentTool(["send", agent, message]); } catch (error) { log(`message to ${agent} failed: ${error.message.split("\n")[0]}`); }
 }
 
