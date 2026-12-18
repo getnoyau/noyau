@@ -5,13 +5,14 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.318.0", to: "0.321.1", start: "2026-12-18", end: "2026-12-18",
+    from: "0.318.0", to: "0.322.0", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Safer automatic agents", items: [
       "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. The Free preset is unchanged, and running agents switch at their next restart.",
       "When Claude refuses an action on its own, you get a notification saying what was blocked and why. Reply naming the action to allow it.",
       "Project settings let you write your own rules for that review, in plain words: what Claude should know, what is always allowed, what needs your request, and what is never allowed.",
       "Agents can no longer throw away uncommitted work: git reset --hard, git clean, git restore, dropped stashes and similar commands are refused, with the reason. A commit message or a document that only mentions such a command is no longer refused.",
       "The checks an agent must pass before it finishes now always end in time. Before, very long checks could be cut off and the agent finished without them.",
+      "New certified skill “Verify a change for real”, part of the starter packs: the agent runs the app, tries its change as you would, shows the proof, and checks one case that must fail.",
     ] },
     fr: { title: "Des agents automatiques plus sûrs", items: [
       "Les agents Claude réglés sur Auto utilisent maintenant le mode automatique de Claude : ils travaillent toujours sans demander, mais Claude vérifie chaque action et arrête celles qui sont risquées. Le réglage Libre ne change pas, et les agents déjà lancés basculent à leur prochain redémarrage.",
@@ -19,6 +20,7 @@ export const CHANGELOG = [
       "Les réglages du projet permettent d’écrire vos propres règles pour cette vérification, en mots simples : ce que Claude doit savoir, ce qui est toujours autorisé, ce qui demande votre accord et ce qui ne l’est jamais.",
       "Les agents ne peuvent plus jeter du travail non enregistré : git reset --hard, git clean, git restore, la suppression d’un stash et les commandes semblables sont refusés, avec la raison. Un message de commit ou un document qui ne fait que citer une telle commande n’est plus refusé.",
       "Les vérifications qu’un agent doit passer avant de terminer aboutissent maintenant toujours à temps. Avant, des vérifications très longues pouvaient être interrompues et l’agent terminait sans elles.",
+      "Nouvelle skill certifiée « Vérifier une modification pour de vrai », incluse dans les packs de démarrage : l’agent lance l’app, essaie sa modification comme vous le feriez, montre la preuve et contrôle un cas qui doit échouer.",
     ] },
     es: { title: "Agentes automáticos más seguros", items: [
       "Los agentes Claude en Auto usan ahora el modo automático de Claude: siguen trabajando sin preguntar, pero Claude revisa cada acción y detiene las arriesgadas. El ajuste Libre no cambia, y los agentes en marcha pasan a él en su próximo reinicio.",
@@ -26,6 +28,7 @@ export const CHANGELOG = [
       "Los ajustes del proyecto permiten escribir tus propias reglas para esa revisión, en palabras sencillas: lo que Claude debe saber, lo que siempre está permitido, lo que requiere que lo pidas y lo que nunca se permite.",
       "Los agentes ya no pueden descartar trabajo sin confirmar: git reset --hard, git clean, git restore, la eliminación de un stash y comandos similares se rechazan, con el motivo. Un mensaje de commit o un documento que solo menciona uno de esos comandos ya no se rechaza.",
       "Las comprobaciones que un agente debe superar antes de terminar acaban ahora siempre a tiempo. Antes, las muy largas podían cortarse y el agente terminaba sin ellas.",
+      "Nueva skill certificada «Verificar un cambio de verdad», incluida en los paquetes de inicio: el agente ejecuta la app, prueba su cambio como lo harías tú, muestra la prueba y comprueba un caso que debe fallar.",
     ] },
     de: { title: "Sicherere automatische Agenten", items: [
       "Claude-Agenten mit der Einstellung Auto laufen jetzt im eigenen Auto-Modus von Claude: Sie arbeiten weiterhin ohne zu fragen, aber Claude prüft jede Aktion und stoppt riskante. Die Einstellung Frei bleibt unverändert, und laufende Agenten wechseln beim nächsten Neustart.",
@@ -33,6 +36,7 @@ export const CHANGELOG = [
       "In den Projekteinstellungen schreibst du eigene Regeln für diese Prüfung, in einfachen Worten: was Claude wissen soll, was immer erlaubt ist, was deine Bitte braucht und was nie erlaubt ist.",
       "Agenten können keine nicht committete Arbeit mehr verwerfen: git reset --hard, git clean, git restore, gelöschte Stashes und ähnliche Befehle werden mit Begründung abgelehnt. Eine Commit-Nachricht oder ein Dokument, das einen solchen Befehl nur erwähnt, wird nicht mehr abgelehnt.",
       "Die Prüfungen, die ein Agent vor dem Abschluss bestehen muss, enden jetzt immer rechtzeitig. Vorher konnten sehr lange Prüfungen abgebrochen werden, und der Agent schloss ohne sie ab.",
+      "Neuer zertifizierter Skill „Eine Änderung wirklich prüfen“, Teil der Startpakete: Der Agent startet die App, probiert seine Änderung so aus wie du, zeigt den Beweis und prüft einen Fall, der fehlschlagen muss.",
     ] },
   },
   {

@@ -12,6 +12,11 @@
       "source": { "repo": "local", "path": "noyau/mission-progress", "license": { "spdx": "MIT", "file": "noyau/LICENSE" } }
     },
     {
+      "id": "verify", "title": "Verify a change for real", "kinds": ["web-app", "website", "api", "mobile", "scripts"],
+      "description": "Run the app and try a change like a user would, with a screenshot or output as proof and one case that must fail.",
+      "source": { "repo": "local", "path": "noyau/verify", "license": { "spdx": "MIT", "file": "noyau/LICENSE" } }
+    },
+    {
       "id": "flaky-triage", "title": "Flaky test triage", "kinds": ["web-app", "website", "mobile"],
       "description": "Tell a flaky end-to-end test from a real bug, then fix it or quarantine it with an owner.",
       "source": { "repo": "local", "path": "noyau/flaky-triage", "license": { "spdx": "MIT", "file": "noyau/LICENSE" } }
@@ -58,11 +63,11 @@
     }
   ],
   "packs": {
-    "web-app": { "skills": ["brief-writer", "mission-progress", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], "preset": "auto", "review": "main" },
-    "website": { "skills": ["brief-writer", "mission-progress", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], "preset": "auto", "review": "main" },
-    "api": { "skills": ["brief-writer", "mission-progress", "skill-creator"], "preset": "auto", "review": "main" },
-    "mobile": { "skills": ["brief-writer", "mission-progress", "flaky-triage", "frontend-design", "skill-creator"], "preset": "auto", "review": "main" },
-    "scripts": { "skills": ["brief-writer", "mission-progress", "skill-creator"], "preset": "auto", "review": "main" },
+    "web-app": { "skills": ["brief-writer", "mission-progress", "verify", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], "preset": "auto", "review": "main" },
+    "website": { "skills": ["brief-writer", "mission-progress", "verify", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], "preset": "auto", "review": "main" },
+    "api": { "skills": ["brief-writer", "mission-progress", "verify", "skill-creator"], "preset": "auto", "review": "main" },
+    "mobile": { "skills": ["brief-writer", "mission-progress", "verify", "flaky-triage", "frontend-design", "skill-creator"], "preset": "auto", "review": "main" },
+    "scripts": { "skills": ["brief-writer", "mission-progress", "verify", "skill-creator"], "preset": "auto", "review": "main" },
     "non-code": { "skills": ["brief-writer", "mission-progress", "skill-creator"], "preset": "safe", "review": "suggest" }
   }
 }

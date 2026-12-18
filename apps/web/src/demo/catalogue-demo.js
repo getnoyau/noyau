@@ -10,17 +10,18 @@ const skill = (id, title, description, kinds, license, repo, scripts = []) => ({
 const SKILLS = [
   skill("brief-writer", "Brief writer", "Write a clear task brief for another agent: goal, scope, limits and acceptance criteria anyone can check.", KINDS, "MIT"),
   skill("mission-progress", "Mission progress", "Keep a feature list with status and proof, so long tasks resume from facts after a pause.", KINDS, "MIT"),
+  skill("verify", "Verify a change for real", "Run the app and try a change like a user would, with a screenshot or output as proof and one case that must fail.", ["web-app", "website", "api", "mobile", "scripts"], "MIT"),
   skill("flaky-triage", "Flaky test triage", "Tell a flaky end-to-end test from a real bug, then fix it or quarantine it with an owner.", ["web-app", "website", "mobile"], "MIT"),
   skill("frontend-design", "Frontend design", "Build distinctive, production-grade interfaces instead of generic-looking ones.", ["web-app", "website", "mobile"], "Apache-2.0", "anthropics/skills"),
   skill("webapp-testing", "Web app testing", "Test a local web app with Playwright: start the server, click through, read console logs, take screenshots.", ["web-app", "website"], "Apache-2.0", "anthropics/skills", [{ path: "scripts/with_server.py", notes: ["runs-commands (line 17)"] }]),
   skill("skill-creator", "Skill creator", "Create and improve skills, and measure whether they trigger and help.", KINDS, "Apache-2.0", "anthropics/skills", [{ path: "scripts/run_eval.py", notes: ["runs-commands (line 12)"] }]),
 ];
 const PACKS = {
-  "web-app": { skills: ["brief-writer", "mission-progress", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], preset: "auto", review: "main" },
-  website: { skills: ["brief-writer", "mission-progress", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], preset: "auto", review: "main" },
-  api: { skills: ["brief-writer", "mission-progress", "skill-creator"], preset: "auto", review: "main" },
-  mobile: { skills: ["brief-writer", "mission-progress", "flaky-triage", "frontend-design", "skill-creator"], preset: "auto", review: "main" },
-  scripts: { skills: ["brief-writer", "mission-progress", "skill-creator"], preset: "auto", review: "main" },
+  "web-app": { skills: ["brief-writer", "mission-progress", "verify", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], preset: "auto", review: "main" },
+  website: { skills: ["brief-writer", "mission-progress", "verify", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], preset: "auto", review: "main" },
+  api: { skills: ["brief-writer", "mission-progress", "verify", "skill-creator"], preset: "auto", review: "main" },
+  mobile: { skills: ["brief-writer", "mission-progress", "verify", "flaky-triage", "frontend-design", "skill-creator"], preset: "auto", review: "main" },
+  scripts: { skills: ["brief-writer", "mission-progress", "verify", "skill-creator"], preset: "auto", review: "main" },
   "non-code": { skills: ["brief-writer", "mission-progress", "skill-creator"], preset: "safe", review: "suggest" },
 };
 

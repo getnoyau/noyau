@@ -26,7 +26,7 @@ Index sources: `https://getnoyau.com/skills-catalog/index.json` (+ `.sig`, copie
 
 | Source | License | Skills |
 |---|---|---|
-| Noyau (generic versions of our repo skills) | MIT | brief-writer, mission-progress, flaky-triage |
+| Noyau (generic versions of our repo skills) | MIT | brief-writer, mission-progress, flaky-triage, verify |
 | anthropics/skills `c82f95bc` | Apache-2.0 | frontend-design, webapp-testing, skill-creator, mcp-builder |
 | obra/superpowers `522986da` | MIT | systematic-debugging, test-driven-development, verification-before-completion, writing-plans |
 
@@ -50,9 +50,9 @@ Installed copies carry `.noyau-certified.json` (id, content hash, commit). The c
 
 | Kind | Skills | Preset | Review |
 |---|---|---|---|
-| web-app, website | brief-writer, mission-progress, flaky-triage, frontend-design, webapp-testing, skill-creator | auto | main |
+| web-app, website | brief-writer, mission-progress, verify, flaky-triage, frontend-design, webapp-testing, skill-creator | auto | main |
 | mobile | same without webapp-testing | auto | main |
-| api, scripts | brief-writer, mission-progress, skill-creator | auto | main |
+| api, scripts | brief-writer, mission-progress, verify, skill-creator | auto | main |
 | non-code | brief-writer, mission-progress, skill-creator | safe | suggest |
 
 - `GET /api/projects/:id/starter-pack[?kind=]` → `{ kinds, suggested, pack: { skills, preset, review, stacks, finishRules }, installed }`; the kind is suggested from the project root (dependencies, `pubspec.yaml`, `go.mod`...).
