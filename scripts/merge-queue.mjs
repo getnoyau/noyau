@@ -322,7 +322,9 @@ function notify(agent, message) {
   try { agentTool(["send", agent, message]); } catch (error) { log(`message to ${agent} failed: ${error.message.split("\n")[0]}`); }
 }
 
-const queueFile = (branch) => path.join(QUEUE_DIR, `${encodeURIComponent(branch)}.json`);
+function queueFile(branch) {
+  return path.join(QUEUE_DIR, `${encodeURIComponent(branch)}.json`);
+}
 
 function readQueue() {
   if (!fs.existsSync(QUEUE_DIR)) return [];
