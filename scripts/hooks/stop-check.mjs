@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Claude Code Stop hook (.claude/settings.json): checks committed work only. When HEAD has commits ahead of origin/main
-// that were not checked yet: version bump, changelog, unit tests of the touched files and, when the web app changed, its build.
+// that were not checked yet: changelog fragment, unit tests of the touched files and, when the web app changed, its build.
 // Results are cached per base..HEAD, so stops without a new commit (questions, progress reports) pass at once, and
 // uncommitted changes never block. Exit 2 sends the reason back to the agent; exit 0 lets it stop. NOYAU_STOP_CHECK=0 turns it off.
 import { spawnSync } from "node:child_process";
@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECK_LOCK_FILE as LOCK_FILE, CHECK_LOCK_WAIT_MS as LOCK_WAIT_MS, acquireLock } from "../../apps/server/check-lock.js";
+import { FRAGMENT_DIR, isFragmentPath, parseFragment } from "../changelog-fragments.mjs";
 import { memoryBoundCommand } from "../memory-bound.mjs";
 
 const TEST_FILE = /(^|\/)(test\/.+\.(c|m)?js|[^/]+\.test\.(c|m)?js)$/;
@@ -22,11 +23,16 @@ const CACHE_DIR = path.join(os.tmpdir(), "noyau-stop-check-cache");
 const TEST_TIMEOUT_MS = 150_000;
 const BUILD_TIMEOUT_MS = 240_000;
 
-export function versionProblems({ baseVersion, version, lockVersions }) {
+const newer = (a, b) => { const [x, y] = [a, b].map((value) => String(value).split(".").map(Number)); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+
+// A branch carries a changelog fragment and leaves the version to the merge queue (docs/merge-queue.md). A commit that
+// raises the version itself (a release, or a branch older than the queue) must keep package-lock.json in step.
+export function versionProblems({ baseVersion, version, lockVersions, fragments = [] }) {
   const problems = [];
-  const newer = (a, b) => { const [x, y] = [a, b].map((value) => String(value).split(".").map(Number)); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
-  if (!newer(version, baseVersion)) problems.push(`package.json version ${version} is not above origin/main's ${baseVersion}: bump it (PATCH fix/style/docs/tooling, MINOR feature) and add the changelog entry.`);
-  if (lockVersions.some((value) => value !== version)) problems.push(`package-lock.json says ${lockVersions.join(" / ")}, package.json ${version}: bump both.`);
+  for (const { file, text } of fragments) try { parseFragment(text, file); } catch (error) { problems.push(error.message); }
+  if (version === baseVersion && !fragments.length) problems.push(`no changelog fragment: node scripts/changelog-fragments.mjs new --kind patch|minor|major "What changes for users." (${FRAGMENT_DIR}/README.md). Leave the version alone.`);
+  if (version !== baseVersion && !newer(version, baseVersion)) problems.push(`package.json version ${version} is below origin/main's ${baseVersion}: rebase, and leave the version to the merge queue.`);
+  if (lockVersions.some((value) => value !== version)) problems.push(`package-lock.json says ${lockVersions.join(" / ")}, package.json ${version}: leave both at origin/main's version.`);
   return problems;
 }
 
@@ -41,7 +47,7 @@ export function targetedTests(files, { exists = fs.existsSync, mentioning = () =
     for (const candidate of [`${stem}.test.js`, `${stem}.test.mjs`, `test/${path.basename(stem)}.test.js`]) if (exists(candidate)) picked.add(candidate);
     for (const candidate of mentioning(file)) picked.add(candidate);
   }
-  if (files.some((file) => ["package.json", "package-lock.json", "apps/site/changelog.mjs"].includes(file))) picked.add("test/changelog.test.js");
+  if (files.some((file) => ["package.json", "package-lock.json", "apps/site/changelog.mjs"].includes(file) || isFragmentPath(file))) picked.add("test/changelog.test.js");
   return [...picked].filter((file) => !file.startsWith("test/journey/") && exists(file)).slice(0, MAX_TEST_FILES);
 }
 
@@ -118,7 +124,8 @@ function main() {
   const pkg = (text) => { try { return JSON.parse(text); } catch { return {}; } };
   const committed = (file) => pkg(git(root, ["show", `${head}:${file}`]) || "{}");
   const lock = committed("package-lock.json");
-  problems.push(...versionProblems({ baseVersion: pkg(git(root, ["show", `${base}:package.json`]) || "{}").version, version: committed("package.json").version, lockVersions: [lock.version, lock.packages?.[""]?.version] }));
+  const fragments = files.filter(isFragmentPath).map((file) => ({ file, text: git(root, ["show", `${head}:${file}`]) })).filter(({ text }) => text !== null);
+  problems.push(...versionProblems({ baseVersion: pkg(git(root, ["show", `${base}:package.json`]) || "{}").version, version: committed("package.json").version, lockVersions: [lock.version, lock.packages?.[""]?.version], fragments }));
 
   const exists = (file) => fs.existsSync(path.join(root, file));
   // Tests importing the file: by its repository path (from test/), or as ./name from its own folder.

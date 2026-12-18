@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Journal des versions de getnoyau.com/changelog/ : relu à la main depuis l'historique des versions (le plus récent d'abord).
 // Une entrée par période ; n'y mettre que des fonctions publiques, en phrases lisibles.
-// Every release needs its entry: the newest one must end at package.json's version (test/changelog.test.js),
-// and the GitHub release takes its notes from it (scripts/release-notes.mjs).
+// Branches never edit this file: the merge queue writes the newest entry from their changelog.d fragments, in English, up to
+// package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
     from: "0.318.0", to: "0.328.3", start: "2026-12-18", end: "2026-12-18",

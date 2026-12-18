@@ -22,6 +22,7 @@ export const MAX_CONSECUTIVE_BLOCKS = 3;
 const SOURCE_FILE = /\.(c|m)?(j|t)sx?$/;
 const TEST_FILE = /\.test\.(c|m)?(j|t)sx?$/;
 const NODE_TEST_FILE = /\.test\.(c|m)?js$/;
+const FRAGMENT_FILE = /^(changelog\.d|\.changeset)\/(?!README\.md$)[^/]+\.(json|md)$/i;
 const INTERFACE_FILE = /\.(jsx|tsx|vue|svelte|css|scss|less|html)$/;
 
 /** Runs a command without a shell (unless asked), kills its process group on timeout. Resolves { code, output }. */
@@ -153,6 +154,8 @@ async function changedFiles(git, base) {
 }
 
 async function versionReasons({ git, versionBase, changed, packageJson }) {
+  // Projects whose merge tool bumps the version: the branch carries a changelog fragment instead.
+  if (changed.some((file) => FRAGMENT_FILE.test(file))) return [];
   const reasons = [];
   if (packageJson?.version) {
     const before = await git(["show", `${versionBase}:package.json`]);

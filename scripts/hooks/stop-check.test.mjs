@@ -10,11 +10,14 @@ import { versionProblems, targetedTests, needsBuild, acquireLock, commitCache, c
 
 const hook = path.join(path.dirname(fileURLToPath(import.meta.url)), "stop-check.mjs");
 
-test("version: must rise above origin/main, in package.json and both package-lock.json fields", () => {
-  assert.deepEqual(versionProblems({ baseVersion: "0.313.1", version: "0.313.2", lockVersions: ["0.313.2", "0.313.2"] }), []);
+test("version: a branch carries a fragment and leaves the version alone; a release bumps both files", () => {
+  const same = { baseVersion: "0.313.1", version: "0.313.1", lockVersions: ["0.313.1", "0.313.1"] };
+  const fragment = (value) => [{ file: "changelog.d/x.json", text: JSON.stringify(value) }];
+  assert.deepEqual(versionProblems({ ...same, fragments: fragment({ kind: "patch", en: "Faster." }) }), []);
+  assert.match(versionProblems(same)[0], /no changelog fragment/);
+  assert.match(versionProblems({ ...same, fragments: fragment({ kind: "huge", en: "Faster." }) })[0], /changelog\.d\/x\.json: kind must be/);
   assert.deepEqual(versionProblems({ baseVersion: "0.313.1", version: "0.314.0", lockVersions: ["0.314.0", "0.314.0"] }), []);
-  assert.match(versionProblems({ baseVersion: "0.313.1", version: "0.313.1", lockVersions: ["0.313.1", "0.313.1"] })[0], /not above origin\/main's 0\.313\.1/);
-  assert.match(versionProblems({ baseVersion: "0.313.10", version: "0.313.9", lockVersions: ["0.313.9", "0.313.9"] })[0], /bump/);
+  assert.match(versionProblems({ baseVersion: "0.313.10", version: "0.313.9", lockVersions: ["0.313.9", "0.313.9"] })[0], /below origin\/main's 0\.313\.10/);
   assert.match(versionProblems({ baseVersion: "0.313.1", version: "0.313.2", lockVersions: ["0.313.2", "0.313.1"] })[0], /package-lock\.json says 0\.313\.2 \/ 0\.313\.1/);
 });
 
@@ -80,18 +83,18 @@ function repo(t) {
   git("init", "-q"); commit("init"); git("update-ref", "refs/remotes/origin/main", "HEAD");
   const env = { ...process.env, NOYAU_STOP_CHECK: "", NOYAU_STOP_CACHE_DIR: path.join(state, "cache"), NOYAU_STOP_LOCK_FILE: path.join(state, "lock") };
   const stop = (extra = {}) => spawnSync(process.execPath, [hook], { cwd: root, input: JSON.stringify({ cwd: root }), encoding: "utf8", env: { ...env, ...extra } });
-  return { write, version, commit, stop, state };
+  return { write, commit, stop, state };
 }
 
 test("hook: uncommitted changes never block; a new failing commit blocks three times, then lets go; a fixed commit passes", (t) => {
-  const { write, version, commit, stop } = repo(t);
+  const { write, commit, stop } = repo(t);
   assert.equal(stop().status, 0);
   write("lib/sum.js", "export const sum = (a, b) => a - b;\n");
   assert.equal(stop().status, 0, "uncommitted only");
   commit("break sum");
   let result = stop();
   assert.equal(result.status, 2);
-  assert.match(result.stderr, /version 1\.0\.0 is not above/);
+  assert.match(result.stderr, /no changelog fragment/);
   assert.match(result.stderr, /Unit tests fail \(node --test lib\/sum\.test\.js\): sum/);
   assert.match(result.stderr, /block 1\/3/);
   assert.match(stop().stderr, /block 2\/3/);
@@ -100,14 +103,14 @@ test("hook: uncommitted changes never block; a new failing commit blocks three t
   assert.equal(result.status, 0, "the fourth stop on the same commit lets go");
   assert.match(result.stderr, /letting you stop/);
   assert.equal(stop().status, 0);
-  version("1.0.1");
+  write("changelog.d/fix.json", JSON.stringify({ kind: "patch", en: ["Sums are right again."] }));
   write("lib/sum.js", "export const sum = (a, b) => a + b;\n");
   commit("fix");
   result = stop();
   assert.equal(result.status, 0, result.stderr);
 });
 
-test("hook: while another check holds the lock, a bump problem still blocks but tests are skipped with a warning", (t) => {
+test("hook: while another check holds the lock, a missing fragment still blocks but tests are skipped with a warning", (t) => {
   const { write, commit, stop, state } = repo(t);
   fs.writeFileSync(path.join(state, "lock"), String(process.pid));
   write("lib/sum.js", "export const sum = (a, b) => a - b;\n");

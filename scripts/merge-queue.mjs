@@ -1,0 +1,373 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// Merge queue (docs/merge-queue.md): reviewed branches go to main without a manual rebase, bump or suite run.
+// The integrator adds a branch once reviewed; run lands everything that waits, in batches, gated on the CI machine.
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { tryLock } from "../apps/server/check-lock.js";
+import { VERDICT_PREFIX } from "./merge-gate.mjs";
+import { describeSteps, failureReason, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
+import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
+import { agentsForBranch, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
+
+const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const MAIN_REPO = path.dirname(execFileSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: REPO_ROOT, encoding: "utf8" }).trim());
+// Same file as the automatic suites: host, name, sshKey, integrator. catalogKey (optional): the key that signs the
+// skills catalogue after a replay; without it, a branch that touches the catalogue is left to the integrator.
+const CONFIG_FILE = process.env.NOYAU_SUITES_CONFIG || path.join(os.homedir(), ".config", "noyau", "suites.json");
+const CONFIG = fs.existsSync(CONFIG_FILE) ? JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8")) : {};
+const STATE_DIR = process.env.NOYAU_MERGE_QUEUE_STATE || path.join(os.homedir(), ".local", "state", "noyau-merge-queue");
+const QUEUE_DIR = path.join(STATE_DIR, "queue");
+const CLONE = path.join(STATE_DIR, "repo");
+const EXPORT_DIR = path.join(STATE_DIR, "export");
+const HISTORY_FILE = path.join(STATE_DIR, "history.jsonl");
+const DATA_DIR = process.env.NOYAU_DATA_DIR || path.join(MAIN_REPO, ".data");
+const REMOTE_ROOT = "noyau-merge-queue"; // relative to the remote home
+const REMOTE_PATH = "$HOME/ci-node/bin:$HOME/bin:$PATH";
+const MACHINE_LOCK = "~/.suite.lock"; // shared with the automatic and manual suites; a waiter makes the automatic one yield
+const SSH_OPTIONS = ["-i", CONFIG.sshKey || path.join(os.homedir(), ".ssh", "id_ed25519"), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=8"];
+const MAX_BATCH = 6;
+const WATCH_INTERVAL_MS = 30_000;
+const LISTED_HISTORY = 5;
+const MS_PER_MINUTE = 60_000;
+
+const USAGE = `Usage: node scripts/merge-queue.mjs <command>
+  add <branch> [--agent <author agent id>]   Queue a reviewed branch at its current head on origin.
+  remove <branch>                            Take a branch out of the queue.
+  status                                     Waiting branches and the last results.
+  preview <branch>                           Replay it locally: version, changelog entry, public export check. No push, no gate.
+  run [--dry-run]                            Land every waiting branch, then exit. --dry-run: gate the batch, push nothing.
+  watch                                      Keep landing branches as they are added.`;
+
+const commands = { add, remove, status, preview, run, watch };
+const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: "string" }, "dry-run": { type: "boolean" } } });
+const [command, ...args] = positionals;
+if (!commands[command]) {
+  console.error(USAGE);
+  process.exit(command ? 2 : 0);
+}
+try {
+  await commands[command](...args);
+} catch (error) {
+  console.error(error instanceof BranchError || error instanceof QueueStop ? error.message : error.stack);
+  process.exitCode = 1;
+}
+
+// --- Commands -------------------------------------------------------------
+
+function add(branch) {
+  if (!branch || branch === "main") throw new BranchError("add needs a branch");
+  const clone = openQueueClone();
+  const sha = fetchBranch(clone, branch);
+  const agent = options.agent || authorOf(branch);
+  const entry = { branch, sha, agent, addedAt: readQueue().find((other) => other.branch === branch)?.addedAt || new Date().toISOString() };
+  writeJson(queueFile(branch), entry);
+  console.log(`queued ${branch}@${shortSha(sha)}${agent ? `, author ${agent}` : ", author unknown: messages go to the integrator (--agent <id>)"}`);
+}
+
+function remove(branch) {
+  if (!readQueue().some((entry) => entry.branch === branch)) throw new BranchError(`${branch} is not queued`);
+  fs.rmSync(queueFile(branch), { force: true });
+  console.log(`removed ${branch}`);
+}
+
+function status() {
+  const queue = readQueue();
+  console.log(queue.length ? `waiting (${queue.length}):` : "queue empty");
+  for (const entry of queue) console.log(`- ${entry.branch}@${shortSha(entry.sha)}, ${minutesSince(entry.addedAt)} min`);
+  for (const item of readHistory().slice(-LISTED_HISTORY)) console.log(`${item.at.slice(0, 16)}Z ${item.status} ${item.branch}@${shortSha(item.sha)}${item.version ? ` in ${item.version} (${shortSha(item.mainSha)})` : ""}, ${item.minutes} min after it was queued`);
+}
+
+async function preview(branch) {
+  const release = lockQueue();
+  try {
+    const entry = { branch, sha: fetchBranch(openQueueClone(), branch) };
+    const prepared = await prepare([entry]);
+    if (prepared.refused.length) throw new BranchError(prepared.refused[0].reason);
+    const { version, entry: changelog } = prepared.release;
+    console.log(`${branch}@${shortSha(entry.sha)} on main@${shortSha(prepared.main)}: ${version}`);
+    console.log(git(CLONE, ["log", "--oneline", "--stat", `${prepared.main}..${prepared.tip}`]));
+    console.log(JSON.stringify(changelog, null, 2));
+    const exportProblem = exportTree();
+    console.log(exportProblem || "public export: OK");
+  } finally {
+    release();
+  }
+}
+
+async function run() {
+  const release = lockQueue();
+  try {
+    const seen = new Set();
+    for (;;) {
+      const waiting = readQueue();
+      if (!waiting.length) break;
+      const batch = waiting.slice(0, MAX_BATCH);
+      if (options["dry-run"]) return await dryRun(batch);
+      log(`batch: ${batch.map((entry) => `${entry.branch}@${shortSha(entry.sha)}`).join(", ")}`);
+      const outcome = await landBatch(batch, { prepare, gate, merge, isMainRed, eject });
+      const key = batch.map((entry) => entry.sha).join();
+      // Nothing left the queue twice in a row for the same batch: do not spin.
+      if (!outcome.merged.length && !outcome.ejected.length && seen.has(key)) throw new QueueStop("no progress on this batch");
+      seen.add(key);
+    }
+  } catch (error) {
+    const text = error instanceof QueueStop || error instanceof BranchError ? error.message : `${error.message}`.split("\n").slice(0, 4).join("\n");
+    notify(CONFIG.integrator, `Merge queue stopped: ${text}\nWaiting: ${readQueue().map((entry) => entry.branch).join(", ") || "none"}.`);
+    throw error;
+  } finally {
+    release();
+  }
+}
+
+async function watch() {
+  for (let lastFailure = null; ; await new Promise((resolve) => setTimeout(resolve, WATCH_INTERVAL_MS))) {
+    const waiting = readQueue().map((entry) => `${entry.branch}@${entry.sha}`).join();
+    // After a stop, wait for a change in the queue (add the branch again to retry) instead of repeating the message.
+    if (!waiting || waiting === lastFailure) continue;
+    lastFailure = null;
+    try { await run(); } catch (error) { log(error.message); lastFailure = readQueue().map((entry) => `${entry.branch}@${entry.sha}`).join(); }
+  }
+}
+
+async function dryRun(batch) {
+  const prepared = await prepare(batch);
+  for (const { entry, reason } of prepared.refused) console.log(`refused ${entry.branch}: ${reason}`);
+  if (!prepared.kept.length) return;
+  const verdict = await gate(prepared);
+  console.log(`dry run ${prepared.release.version}: ${verdict.ok ? "would merge" : `red\n${verdict.reason}`}\n${describeSteps(verdict.steps)}`);
+}
+
+// --- Steps of a batch -----------------------------------------------------
+
+async function prepare(entries) {
+  openQueueClone();
+  const main = resetToMain(CLONE);
+  const merged = readHistory().filter((item) => item.status === "merged").map((item) => item.sha);
+  const [kept, refused, fragments] = [[], [], []];
+  for (const entry of entries) {
+    try {
+      const replayed = await replayBranch(CLONE, { sha: entry.sha, mergedShas: [...merged, ...kept.map((other) => other.sha)] });
+      fragments.push(...replayed.fragments);
+      kept.push(entry);
+    } catch (error) {
+      if (!(error instanceof BranchError)) throw error;
+      refused.push({ entry, reason: error.message });
+    }
+  }
+  if (!kept.length) return { main, kept, refused };
+  const isCatalogTouched = git(CLONE, ["diff", "--name-only", main, "HEAD", "--", "catalog/skills"]) !== "";
+  if (isCatalogTouched && !CONFIG.catalogKey) {
+    const isMine = (entry) => git(CLONE, ["diff", "--name-only", `${git(CLONE, ["merge-base", main, entry.sha])}..${entry.sha}`, "--", "catalog/skills"]) !== "";
+    const others = kept.filter((entry) => !isMine(entry));
+    const reason = "changes the certified skills catalogue, which must be signed again after the replay: integrate it by hand, or set catalogKey in the queue's config";
+    const catalogRefused = [...refused, ...kept.filter(isMine).map((entry) => ({ entry, reason }))];
+    if (!others.length) return { main, kept: [], refused: catalogRefused };
+    const rest = await prepare(others);
+    return { ...rest, refused: [...catalogRefused, ...rest.refused] };
+  }
+  const release = await commitVersion(CLONE, fragments, { date: new Date().toLocaleDateString("sv-SE"), extraFiles: async () => { if (isCatalogTouched) signCatalog(); } });
+  return { main, kept, refused, tip: release.sha, release };
+}
+
+// Each local skill is pinned to the last commit touching it, which the replay just changed.
+function signCatalog() {
+  const token = execFileSync("gh", ["auth", "token"], { encoding: "utf8" }).trim();
+  const catalog = (...catalogArgs) => execFileSync(process.execPath, ["scripts/skills-catalog.mjs", ...catalogArgs], { cwd: CLONE, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GITHUB_TOKEN: token } });
+  catalog("build");
+  catalog("sign", "--key", CONFIG.catalogKey);
+  catalog("check");
+}
+
+// The public export of the clone's HEAD, refused on private names, emails or secrets. Null when clean.
+function exportTree() {
+  fs.rmSync(EXPORT_DIR, { recursive: true, force: true });
+  const result = spawnSync(process.execPath, ["scripts/publish-public.mjs", "--out", EXPORT_DIR, "--data-dir", DATA_DIR], { cwd: CLONE, encoding: "utf8", maxBuffer: 1 << 28 });
+  if (result.status === 0) return null;
+  return `public export refused:\n${result.stderr.trim().split("\n").slice(0, 12).join("\n")}`;
+}
+
+async function gate(prepared) {
+  const exportProblem = exportTree();
+  if (exportProblem) return { ok: false, reason: exportProblem, steps: [], isExportProblem: true };
+  return gateOn(prepared.tip, { base: prepared.main, isFailFast: prepared.kept.length > 1 });
+}
+
+async function gateOn(sha, request) {
+  const name = CONFIG.name || "the CI machine";
+  log(`gate ${shortSha(sha)} on ${name}`);
+  let verdict;
+  try {
+    ssh(`mkdir -p ${REMOTE_ROOT}/bin ${REMOTE_ROOT}/export && (test -d ${REMOTE_ROOT}/repo.git || git init -q --bare ${REMOTE_ROOT}/repo.git)`);
+    git(CLONE, ["push", "--quiet", "--force", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate`, `${request.base}:refs/heads/main`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
+    verdict = await remoteGate(sha, request);
+  } catch (error) {
+    throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);
+  }
+  log(`gate ${shortSha(sha)}: ${verdict.status}, ${describeSteps(verdict.steps)}`);
+  return { ...verdict, ok: verdict.status === "pass", reason: failureReason(verdict) };
+}
+
+// The export and the scripts are copied under the lock: another gate may still use the previous ones.
+function remoteGate(sha, request) {
+  const id = `incoming-${process.pid}`;
+  const rsyncSsh = ["ssh", ...SSH_OPTIONS].join(" ");
+  execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${id}/`], { stdio: ["ignore", "ignore", "pipe"] });
+  execFileSync("rsync", ["-a", "-e", rsyncSsh, ...["merge-gate.mjs", "suites-queue.mjs"].map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
+  const script = `cd ~/${REMOTE_ROOT} && rm -rf export && mv ${id} export && PATH="${REMOTE_PATH}" exec node bin/merge-gate.mjs "$1"`;
+  return new Promise((resolve, reject) => {
+    // stdin stays open while the gate runs: the remote side stops when it closes.
+    const child = spawn("ssh", [...SSH_OPTIONS, CONFIG.host, `flock ${MACHINE_LOCK} bash -c ${shellQuote(script)} gate ${shellQuote(JSON.stringify({ sha, ...request }))}`], { stdio: ["pipe", "pipe", "pipe"] });
+    let [output, errors] = ["", ""];
+    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stderr.on("data", (chunk) => { errors = `${errors}${chunk}`.slice(-4000); process.stderr.write(chunk); });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      const line = output.split("\n").findLast((text) => text.startsWith(VERDICT_PREFIX));
+      if (line) resolve(JSON.parse(line.slice(VERDICT_PREFIX.length)));
+      else reject(new Error(`exit ${code}: ${errors.trim() || "no verdict"}`));
+    });
+  });
+}
+
+// Repeats on main only what failed, so a broken main or machine never ejects a branch.
+async function isMainRed(prepared, verdict) {
+  if (verdict.isExportProblem) {
+    git(CLONE, ["checkout", "--quiet", "--force", "--detach", prepared.main]);
+    return exportTree() !== null;
+  }
+  const lastGreen = readHistory().findLast((item) => item.status === "merged")?.mainSha;
+  if (lastGreen === prepared.main) return false;
+  const failed = verdict.steps.filter((step) => !step.ok);
+  const specs = [...new Set(failed.flatMap((step) => step.failures).map((failure) => failure.id.replace(/:\d+$/, "")).filter((id) => id.startsWith("e2e/")))]
+    .filter((file) => git(CLONE, ["ls-tree", "--name-only", prepared.main, file]) !== "");
+  git(CLONE, ["checkout", "--quiet", "--force", "--detach", prepared.main]);
+  if (exportTree()) return false;
+  log("checking the same steps on main");
+  return isSameFailure(verdict, await gateOn(prepared.main, { base: prepared.main, only: failed.flatMap((step) => (step.name === "site" ? ["site-build", "site"] : [step.name])), onlySpecs: specs }));
+}
+
+async function merge(prepared, verdict) {
+  const { tip, main, kept, release } = prepared;
+  const push = spawnSync("git", ["push", "--quiet", "origin", `${tip}:refs/heads/main`], { cwd: CLONE, encoding: "utf8" });
+  if (push.status !== 0) {
+    if (parseLsRemote(git(CLONE, ["ls-remote", "origin", "refs/heads/main"])).main !== main) { log("main moved during the gate: replaying"); return false; }
+    throw new QueueStop(`push to main refused: ${push.stderr.trim()}`);
+  }
+  for (const entry of kept) {
+    record(entry, "merged", { version: release.version, mainSha: tip });
+    dequeue(entry);
+    deleteMergedBranch(entry);
+  }
+  log(`main is ${shortSha(tip)}, ${release.version}`);
+  const list = kept.map((entry) => `${entry.branch}@${shortSha(entry.sha)} (${minutesSince(entry.addedAt)} min after it was queued)`).join(", ");
+  for (const agent of new Set(kept.map((entry) => entry.agent).filter((id) => id && id !== CONFIG.integrator))) {
+    notify(agent, `Merged into main as ${release.version} (${shortSha(tip)}): ${kept.filter((entry) => entry.agent === agent).map((entry) => entry.branch).join(", ")}. Commits were replayed, so start new work from origin/main; the remote branch is deleted.`);
+  }
+  notify(CONFIG.integrator, `Merge queue: main is ${tip}, version ${release.version}. Merged: ${list}.\nGate: ${describeSteps(verdict.steps)}; ${verdict.specs} spec file(s). Public export check: clean. Public push is yours.`);
+  return true;
+}
+
+async function eject(entry, reason) {
+  record(entry, "ejected", { reason });
+  dequeue(entry);
+  log(`ejected ${entry.branch}: ${reason}`);
+  const text = `Merge queue: ${entry.branch}@${shortSha(entry.sha)} was not merged.\n${reason}`;
+  if (entry.agent && entry.agent !== CONFIG.integrator) notify(entry.agent, `${text}\nFix it on the branch, push, and tell the integrator (${CONFIG.integrator}) to queue it again. Do not bump the version.`);
+  notify(CONFIG.integrator, `${text}\n${entry.agent ? `Sent to ${entry.agent}.` : "Author unknown: forward it."}`);
+}
+
+// The branch goes only if nobody pushed to it since it was queued.
+function deleteMergedBranch({ branch, sha }) {
+  const result = spawnSync("git", ["push", "--quiet", `--force-with-lease=refs/heads/${branch}:${sha}`, "origin", `:refs/heads/${branch}`], { cwd: CLONE, encoding: "utf8" });
+  if (result.status !== 0) log(`kept origin/${branch}: it moved since it was queued, or is already gone`);
+}
+
+// --- State, agents, ssh ---------------------------------------------------
+
+function openQueueClone() {
+  const config = (key) => execFileSync("git", ["config", key], { cwd: MAIN_REPO, encoding: "utf8" }).trim();
+  openClone(CLONE, { origin: git(MAIN_REPO, ["remote", "get-url", "origin"]), reference: MAIN_REPO, user: { name: config("user.name"), email: config("user.email") } });
+  return CLONE;
+}
+
+function fetchBranch(clone, branch) {
+  try {
+    git(clone, ["fetch", "--quiet", "origin", `+refs/heads/${branch}:refs/queue/${branch}`]);
+  } catch {
+    throw new BranchError(`${branch}: no such branch on origin`);
+  }
+  return git(clone, ["rev-parse", `refs/queue/${branch}`]);
+}
+
+function authorOf(branch) {
+  try {
+    const agents = JSON.parse(agentTool(["list", "--json"]));
+    const worktrees = parseWorktreeList(git(MAIN_REPO, ["worktree", "list", "--porcelain"]));
+    return agentsForBranch(branch, { agents, worktrees }).find((id) => id !== CONFIG.integrator) || null;
+  } catch {
+    return null;
+  }
+}
+
+function agentTool(toolArgs) {
+  return execFileSync(process.execPath, [path.join(REPO_ROOT, "scripts", "noyau-agent.mjs"), ...toolArgs], { cwd: MAIN_REPO, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function notify(agent, message) {
+  if (!agent || options["dry-run"]) return;
+  try { agentTool(["send", agent, message]); } catch (error) { log(`message to ${agent} failed: ${error.message.split("\n")[0]}`); }
+}
+
+const queueFile = (branch) => path.join(QUEUE_DIR, `${encodeURIComponent(branch)}.json`);
+
+function readQueue() {
+  if (!fs.existsSync(QUEUE_DIR)) return [];
+  return fs.readdirSync(QUEUE_DIR).filter((name) => name.endsWith(".json")).map((name) => JSON.parse(fs.readFileSync(path.join(QUEUE_DIR, name), "utf8"))).sort((a, b) => a.addedAt.localeCompare(b.addedAt));
+}
+
+// A branch queued again at a newer head while its old one was gated stays in the queue.
+function dequeue({ branch, sha }) {
+  if (readQueue().find((entry) => entry.branch === branch)?.sha === sha) fs.rmSync(queueFile(branch), { force: true });
+}
+
+function writeJson(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(value, null, 2));
+  fs.renameSync(`${file}.tmp`, file);
+}
+
+function readHistory() {
+  if (!fs.existsSync(HISTORY_FILE)) return [];
+  return fs.readFileSync(HISTORY_FILE, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line));
+}
+
+function record(entry, outcome, details) {
+  fs.appendFileSync(HISTORY_FILE, `${JSON.stringify({ at: new Date().toISOString(), status: outcome, branch: entry.branch, sha: entry.sha, minutes: minutesSince(entry.addedAt), ...details })}\n`);
+}
+
+function lockQueue() {
+  fs.mkdirSync(STATE_DIR, { recursive: true });
+  const release = tryLock(path.join(STATE_DIR, "run.lock"));
+  if (!release) throw new QueueStop("the queue is already running: the branch will be picked up");
+  return release;
+}
+
+function ssh(remoteCommand) {
+  return execFileSync("ssh", [...SSH_OPTIONS, CONFIG.host, remoteCommand], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+function shellQuote(value) {
+  return `'${String(value).replace(/'/g, "'\\''")}'`;
+}
+
+function minutesSince(date) {
+  return Math.round((Date.now() - Date.parse(date)) / MS_PER_MINUTE);
+}
+
+function log(message) {
+  console.log(`${new Date().toISOString()} ${message}`);
+}

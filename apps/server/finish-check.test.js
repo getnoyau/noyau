@@ -43,6 +43,17 @@ test("nothing runs when no file changed", async (t) => {
   assert.ok(calls.every((command) => command.startsWith("git")), "only git looked at the tree");
 });
 
+test("version rule: a changelog fragment stands in for the bump, its README does not", async (t) => {
+  const { dir } = await repo(t);
+  await fs.mkdir(path.join(dir, "changelog.d"));
+  await fs.writeFile(path.join(dir, "changelog.d", "README.md"), "How to\n");
+  const refused = await checkFinishRules({ cwd: dir, rules: { version: true } });
+  assert.match(refused.reasons.join(), /Bump the version/);
+  await fs.writeFile(path.join(dir, "changelog.d", "fix.json"), "{}");
+  const passed = await checkFinishRules({ cwd: dir, rules: { version: true }, state: refused.state });
+  assert.equal(passed.ok, true, passed.reasons.join("\n"));
+});
+
 test("targeted tests, version and changelog, custom commands; refusal then success", async (t) => {
   const { dir } = await repo(t);
   await fs.writeFile(path.join(dir, "sum.js"), "export const sum = (a, b) => a - b;\n");

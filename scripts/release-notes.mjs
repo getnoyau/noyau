@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // GitHub release notes for a version, taken from its entry in apps/site/changelog.mjs.
-//   node scripts/release-notes.mjs 0.305.3 > notes.md   # exits 1 when the release has no changelog entry
+//   node scripts/release-notes.mjs 0.305.3 > notes.md   # exits 1 when the release has no changelog entry, or an untranslated one
 import { pathToFileURL } from "node:url";
 import { CHANGELOG } from "../apps/site/changelog.mjs";
+import { RELEASE_LANGUAGES } from "./changelog-fragments.mjs";
 
 // GitHub lists assets alphabetically, so the update feeds (latest*.yml) come first: point people to the right installer up front.
 export function downloadTable(version) {
@@ -26,6 +27,12 @@ export function downloadTable(version) {
   ];
 }
 
+/** Languages the version's entry still lacks: between releases the merge queue writes it in English only. */
+export function missingLanguages(version, changelog = CHANGELOG) {
+  const entry = changelog.find((item) => item.to === version);
+  return RELEASE_LANGUAGES.filter((lang) => !entry?.[lang]?.title || entry[lang].items.length !== entry.en.items.length);
+}
+
 export function releaseNotes(version, changelog = CHANGELOG) {
   const entry = changelog.find((item) => item.to === version);
   if (!entry) return null;
@@ -39,6 +46,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
   const notes = releaseNotes(version);
   if (!notes) {
     console.error(`No changelog entry ends at ${version || "(no version given)"}: add one at the top of apps/site/changelog.mjs before releasing.`);
+    process.exit(1);
+  }
+  const missing = missingLanguages(version);
+  if (missing.length) {
+    console.error(`The changelog entry of ${version} is not translated (${missing.join(", ")}): translate it in apps/site/changelog.mjs before releasing.`);
     process.exit(1);
   }
   process.stdout.write(notes);

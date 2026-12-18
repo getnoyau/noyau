@@ -1,0 +1,249 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// Merge queue, CI machine side (docs/merge-queue.md): checks one commit, then prints its verdict as the last line.
+// scripts/merge-queue.mjs copies it with suites-queue.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
+// machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs" }'. It stops when its stdin closes (ssh gone).
+import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadQuarantine, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
+
+export const VERDICT_PREFIX = "VERDICT ";
+export const SMOKE_SPECS = ["e2e/a11y-smoke.spec.mjs", "e2e/stable-loading.spec.mjs", "e2e/stable-nav.spec.mjs"];
+const SITE_SPECS = ["e2e/site.spec.mjs", "e2e/demo-tour.spec.mjs"];
+const SITE_SOURCES = /^(apps\/site\/|docs\/|scripts\/build-site\.mjs|scripts\/build-demo\.mjs|e2e\/(site|demo-tour)\.spec)/;
+const VERSION_FILES = /^(apps\/site\/changelog\.mjs|docs\/(adr|audits)\/)/;
+const ROOT = process.env.NOYAU_MERGE_GATE_ROOT || path.join(os.homedir(), "noyau-merge-queue");
+const REPO = path.join(ROOT, "repo.git");
+const WORK = path.join(ROOT, "work");
+const EXPORT = path.join(ROOT, "export");
+const RUNS = path.join(ROOT, "runs");
+const KEPT_RUNS = 40;
+const WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 8;
+const MAX_RERUN_TESTS = 20;
+const STEP_TIMEOUT_MS = 25 * 60_000;
+const SERVER_WAIT_MS = 90_000;
+const CHECKS = ["node scripts/i18n-check.mjs", "node scripts/perf/bundle-budget.mjs", ...["check:colors", "lint", "typecheck", "check:architecture", "lint:css", "lint:text"].map((name) => `npm run -s --if-present ${name}`)];
+// The public CI checks that the export can break on its own: it adds license lines and leaves private files out.
+const EXPORT_CHECKS = ["lint", "typecheck", "check:architecture"].map((name) => `npm run -s --if-present ${name}`);
+
+/** The specs to run: the affected ones when the tree can tell, else the smoke set plus the specs the change touches. */
+export function pickSpecs({ affected, changed, exists }) {
+  if (affected) return affected;
+  const touched = changed.filter((file) => /^e2e\/.+\.spec\.mjs$/.test(file));
+  return [...new Set([...SMOKE_SPECS, ...touched])].filter(exists);
+}
+
+/** Output of scripts/affected-specs.mjs: "all", or one spec path per line. */
+export function parseAffected({ status, stdout }) {
+  const lines = String(stdout || "").split("\n").map((line) => line.trim()).filter(Boolean);
+  return status !== 0 || lines.includes("all") ? "all" : lines;
+}
+
+/** Test files named by the failures of a node --test TAP report, relative to the tree. */
+export function failedTestFiles(tap, root) {
+  const files = [...String(tap).matchAll(/^\s*location: '(.+?):\d+:\d+'$/gm)].map((match) => path.relative(root, match[1]));
+  return [...new Set(files)].filter((file) => !file.startsWith(".."));
+}
+
+const children = new Set();
+
+function killGroup(child) {
+  try { process.kill(-child.pid, "SIGKILL"); } catch { /* already gone */ }
+}
+
+// Tests leave detached processes (tmux servers): only those working inside our own folders, found by cwd.
+function killLeftovers() {
+  for (const pid of fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name) && Number(name) !== process.pid)) {
+    let cwd;
+    try { cwd = fs.readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, ""); } catch { continue; }
+    if (![WORK, EXPORT].some((folder) => cwd === folder || cwd.startsWith(`${folder}/`))) continue;
+    try { process.kill(Number(pid), "SIGKILL"); } catch { /* already gone */ }
+  }
+}
+
+function start(argv, { cwd, env = {}, log }) {
+  const out = fs.openSync(log, "a");
+  const child = spawn(argv[0], argv.slice(1), { cwd, env: { ...process.env, ...env }, stdio: ["ignore", out, out], detached: true });
+  fs.closeSync(out);
+  children.add(child);
+  return child;
+}
+
+function run(argv, options) {
+  return new Promise((resolve) => {
+    const child = start(argv, options);
+    const finish = (code) => { clearTimeout(timer); killGroup(child); children.delete(child); resolve(code); };
+    const timer = setTimeout(() => { fs.appendFileSync(options.log, `\n[merge-gate] stopped after ${STEP_TIMEOUT_MS / 60_000} min\n`); killGroup(child); }, STEP_TIMEOUT_MS);
+    child.on("close", (code) => finish(code ?? 1));
+    child.on("error", (error) => { fs.appendFileSync(options.log, `\n[merge-gate] ${error.message}\n`); finish(1); });
+  });
+}
+
+const freePort = () => new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.on("error", reject);
+  server.listen(0, "127.0.0.1", () => { const { port } = server.address(); server.close(() => resolve(port)); });
+});
+
+async function waitForUrl(url) {
+  for (const deadline = Date.now() + SERVER_WAIT_MS; Date.now() < deadline; await new Promise((resolve) => setTimeout(resolve, 500))) {
+    try { await fetch(url); return; } catch { /* not up yet */ }
+  }
+}
+
+function git(args, cwd = WORK) {
+  const result = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 28 });
+  if (result.status !== 0) throw new Error(`git ${args[0]}: ${result.stderr.trim()}`);
+  return result.stdout.trim();
+}
+
+function checkout(sha) {
+  if (!fs.existsSync(path.join(WORK, ".git"))) {
+    git(["worktree", "prune"], REPO);
+    git(["worktree", "add", "--quiet", "--detach", "--force", WORK, sha], REPO);
+  }
+  git(["checkout", "--quiet", "--detach", "--force", sha]);
+  git(["clean", "-ffdxq", "-e", "node_modules"]);
+}
+
+// Dependencies are reinstalled only when the lock file changes, the project's own version aside.
+async function install(log) {
+  const lock = JSON.parse(fs.readFileSync(path.join(WORK, "package-lock.json"), "utf8"));
+  delete lock.version;
+  if (lock.packages?.[""]) delete lock.packages[""].version;
+  const hash = crypto.createHash("sha256").update(JSON.stringify(lock)).digest("hex");
+  const stamp = path.join(ROOT, "installed-lock.txt");
+  if (fs.existsSync(path.join(WORK, "node_modules")) && fs.existsSync(stamp) && fs.readFileSync(stamp, "utf8") === hash) return 0;
+  fs.rmSync(stamp, { force: true });
+  const code = await run(["npm", "ci", "--no-audit", "--no-fund"], { cwd: WORK, log, env: { NOYAU_SKIP_PREPARE: "1" } });
+  if (code === 0) fs.writeFileSync(stamp, hash);
+  return code;
+}
+
+async function runUnit({ cwd, log, only = [] }) {
+  const code = await run(["npm", "test", ...(only.length ? ["--", ...only] : [])], { cwd, log });
+  const tap = fs.readFileSync(log, "utf8");
+  const parsed = parseTap(tap);
+  if (code === 0) return { ok: true, counts: parsed.counts, failures: [] };
+  const files = failedTestFiles(tap, cwd);
+  if (!only.length && files.length && files.length <= MAX_RERUN_TESTS) {
+    const again = await runUnit({ cwd, log: log.replace(/\.txt$/, "-rerun.txt"), only: files });
+    if (again.ok) return { ok: true, counts: parsed.counts, failures: [], flaky: parsed.failures };
+  }
+  return { ok: false, counts: parsed.counts, failures: parsed.failures };
+}
+
+async function runSpecs({ name, specs, env = {}, runDir, quarantine, isRerun = false }) {
+  const log = path.join(runDir, `${name}${isRerun ? "-rerun" : ""}.txt`);
+  const report = log.replace(/\.txt$/, ".json");
+  // A fresh port each time: fixed ones collide with other runs on this shared machine.
+  const code = await run(["npx", "playwright", "test", ...specs, `--workers=${isRerun ? 1 : WORKERS}`, "--reporter=line,json"], {
+    cwd: WORK, log, env: { PW_BROWSER: "chromium", PW_PORT: String(await freePort()), PLAYWRIGHT_JSON_OUTPUT_NAME: report, ...env },
+  });
+  let parsed;
+  try { parsed = parsePlaywrightReport(JSON.parse(fs.readFileSync(report, "utf8"))); } catch { return { ok: false, failures: [] }; }
+  const { blocking, quarantined } = splitQuarantined(parsed.failures, quarantine, "chromium");
+  const outcome = { counts: parsed.counts, quarantined, flaky: parsed.flaky };
+  if (code === 0 || (parsed.failures.length && !blocking.length && !parsed.errors.length)) return { ...outcome, ok: true, failures: [] };
+  if (!isRerun && blocking.length && blocking.length <= MAX_RERUN_TESTS && !parsed.errors.length) {
+    const again = await runSpecs({ name, specs: blocking.map((failure) => failure.id), env, runDir, quarantine, isRerun: true });
+    if (again.ok) return { ...outcome, ok: true, failures: [], flaky: [...parsed.flaky, ...blocking] };
+  }
+  return { ...outcome, ok: false, failures: blocking };
+}
+
+async function runSiteSpecs({ specs, runDir, quarantine }) {
+  const [sitePort, demoPort] = [await freePort(), await freePort()];
+  const servers = [
+    start(["node", "scripts/suites-runner.mjs", "static", "dist-site", String(sitePort)], { cwd: WORK, log: path.join(runDir, "site-server.txt") }),
+    start(["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(demoPort), "--strictPort"], { cwd: WORK, env: { VITE_NOYAU_DEMO: "1" }, log: path.join(runDir, "demo-server.txt") }),
+  ];
+  const urls = { SITE_URL: `http://127.0.0.1:${sitePort}`, DEMO_URL: `http://127.0.0.1:${demoPort}` };
+  await Promise.all(Object.values(urls).map((url) => waitForUrl(`${url}/`)));
+  try {
+    return await runSpecs({ name: "site", specs, env: urls, runDir, quarantine });
+  } finally {
+    for (const server of servers) { killGroup(server); children.delete(server); }
+  }
+}
+
+// The exported tree, as the public CI sees it: no private files, license lines added, its own Git history.
+async function runExport(runDir) {
+  for (const name of ["node_modules", "dist"]) {
+    fs.rmSync(path.join(EXPORT, name), { recursive: true, force: true });
+    if (fs.existsSync(path.join(WORK, name))) fs.symlinkSync(path.join(WORK, name), path.join(EXPORT, name));
+  }
+  fs.rmSync(path.join(EXPORT, ".git"), { recursive: true, force: true });
+  git(["init", "--quiet"], EXPORT);
+  fs.appendFileSync(path.join(EXPORT, ".git", "info", "exclude"), "node_modules\ndist\n");
+  git(["add", "-A"], EXPORT);
+  git(["-c", "user.name=merge-gate", "-c", "user.email=merge-gate@localhost", "commit", "--quiet", "-m", "export"], EXPORT);
+  const code = await run(["bash", "-c", EXPORT_CHECKS.join(" && ")], { cwd: EXPORT, log: path.join(runDir, "export-checks.txt") });
+  const unit = await runUnit({ cwd: EXPORT, log: path.join(runDir, "export-unit.txt") });
+  return { ...unit, ok: code === 0 && unit.ok, failures: [...(code ? [{ id: "export-checks", title: "lint, types or architecture on the exported tree" }] : []), ...unit.failures] };
+}
+
+// only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
+async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null }, runDir) {
+  const steps = [];
+  const step = async (name, action, { isFatal = false } = {}) => {
+    if (only && !isFatal && !only.includes(name)) return;
+    if (steps.some((done) => !done.ok && (done.isFatal || isFailFast))) return;
+    process.stderr.write(`${new Date().toISOString().slice(11, 19)} ${name}\n`);
+    const started = Date.now();
+    const outcome = await action(path.join(runDir, `${name}.txt`));
+    steps.push({ name, isFatal, failures: [], ...(typeof outcome === "number" ? { ok: outcome === 0 } : outcome), durationMs: Date.now() - started });
+  };
+  const command = (argv) => (log) => run(argv, { cwd: WORK, log });
+
+  checkout(sha);
+  const changed = git(["diff", "--name-only", base, sha]).split("\n").filter(Boolean);
+  const exists = (file) => fs.existsSync(path.join(WORK, file));
+  const quarantine = exists("e2e/quarantine.json") ? loadQuarantine(JSON.parse(fs.readFileSync(path.join(WORK, "e2e/quarantine.json"), "utf8"))) : [];
+
+  await step("install", install, { isFatal: true });
+  await step("build", command(["npm", "run", "build", "--", "--manifest"]), { isFatal: true });
+  await step("checks", command(["bash", "-c", CHECKS.join(" && ")]));
+  await step("unit", (log) => runUnit({ cwd: WORK, log }));
+  if (fs.existsSync(path.join(EXPORT, "package.json"))) await step("export", () => runExport(runDir));
+
+  const readAffected = () => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", "--base", base], { cwd: WORK, encoding: "utf8" })) : null);
+  const affected = onlySpecs ?? readAffected();
+  const specs = pickSpecs({ affected, changed, exists });
+  const isSiteChanged = changed.some((file) => SITE_SOURCES.test(file) && !VERSION_FILES.test(file));
+  const siteSpecs = specs === "all" || isSiteChanged ? SITE_SPECS : SITE_SPECS.filter((file) => specs.includes(file));
+  const appSpecs = specs === "all" ? [] : specs.filter((file) => !SITE_SPECS.includes(file));
+  await step("browsers", command(["npx", "playwright", "install", "chromium"]), { isFatal: true });
+  if (specs === "all" || appSpecs.length) await step("e2e", () => runSpecs({ name: "e2e", specs: appSpecs, runDir, quarantine }));
+  if (siteSpecs.length) {
+    await step("site-build", command(["npm", "run", "build:site"]));
+    if (steps.at(-1)?.name === "site-build" && steps.at(-1).ok) await step("site", () => runSiteSpecs({ specs: siteSpecs, runDir, quarantine }));
+  }
+  return { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir };
+}
+
+async function main() {
+  const request = JSON.parse(process.argv[2]);
+  const stop = () => { for (const child of children) killGroup(child); killLeftovers(); process.exit(3); };
+  process.stdin.resume().on("end", stop);
+  for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, stop);
+  const runDir = path.join(RUNS, `${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}-${request.sha.slice(0, 8)}`);
+  fs.mkdirSync(runDir, { recursive: true });
+  for (const old of fs.readdirSync(RUNS).sort().slice(0, -KEPT_RUNS)) fs.rmSync(path.join(RUNS, old), { recursive: true, force: true });
+  killLeftovers();
+  const started = Date.now();
+  const verdict = await gate(request, runDir);
+  killLeftovers();
+  const line = JSON.stringify({ ...verdict, durationMs: Date.now() - started });
+  fs.writeFileSync(path.join(runDir, "verdict.json"), line);
+  process.stdout.write(`${VERDICT_PREFIX}${line}\n`, () => process.exit(0));
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => { console.error(error.stack || error); process.exit(1); });
+}

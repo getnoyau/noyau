@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { failedTestFiles, parseAffected, pickSpecs, SMOKE_SPECS } from "./merge-gate.mjs";
+import { isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
+import { cleanMessage, commitVersion, git, mergeKnown, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
+
+// --- Batches: a fake gate that is red as long as the tree holds a faulty branch.
+
+function fakeQueue({ faulty = [], isMainBroken = false, conflicts = {}, movesOnce = false } = {}) {
+  const state = { main: [], gates: [], ejected: [], moves: movesOnce ? 1 : 0 };
+  const ops = {
+    prepare: async (entries) => {
+      const kept = [];
+      const refused = [];
+      for (const entry of entries) (conflicts[entry] && [...state.main, ...kept].includes(conflicts[entry]) ? refused.push({ entry, reason: "conflict" }) : kept.push(entry));
+      return { kept, refused };
+    },
+    gate: async ({ kept }) => { state.gates.push(kept.join("")); return { ok: !isMainBroken && !kept.some((entry) => faulty.includes(entry)), reason: "red", steps: [] }; },
+    merge: async ({ kept }) => { if (state.moves-- > 0) return false; state.main.push(...kept); return true; },
+    isMainRed: async () => isMainBroken,
+    eject: async (entry) => { state.ejected.push(entry); },
+  };
+  return { state, ops };
+}
+
+test("batch: green branches land together in one gate run", async () => {
+  const { state, ops } = fakeQueue();
+  await landBatch(["a", "b", "c"], ops);
+  assert.deepEqual([state.main, state.gates, state.ejected], [["a", "b", "c"], ["abc"], []]);
+});
+
+test("batch: a red one is split, only the faulty branch is ejected, and what is already known is not run again", async () => {
+  const { state, ops } = fakeQueue({ faulty: ["d"] });
+  const outcome = await landBatch(["a", "b", "c", "d"], ops);
+  assert.deepEqual([state.main, state.ejected], [["a", "b", "c"], ["d"]]);
+  // "cd" and "d" follow a landed half of a red batch: their result is known.
+  assert.deepEqual(state.gates, ["abcd", "ab", "c"]);
+  assert.deepEqual(outcome.merged, ["a", "b", "c"]);
+  const two = fakeQueue({ faulty: ["a", "c"] });
+  await landBatch(["a", "b", "c"], two.ops);
+  assert.deepEqual([two.state.main, two.state.ejected], [["b"], ["a", "c"]]);
+});
+
+test("batch: main red on its own stops the queue and ejects nobody", async () => {
+  const { state, ops } = fakeQueue({ isMainBroken: true });
+  await assert.rejects(landBatch(["a", "b"], ops), QueueStop);
+  assert.deepEqual([state.main, state.ejected], [[], []]);
+});
+
+test("batch: a conflict with a branch not merged yet waits for the next round, one with main is ejected", async () => {
+  const { state, ops } = fakeQueue({ conflicts: { b: "a" } });
+  const outcome = await landBatch(["a", "b"], ops);
+  assert.deepEqual([state.main, state.ejected, outcome.deferred], [["a"], [], ["b"]]);
+  await landBatch(["b"], ops);
+  assert.deepEqual(state.ejected, ["b"]);
+});
+
+test("batch: when main moves during the gate, the batch is replayed and gated again", async () => {
+  const { state, ops } = fakeQueue({ movesOnce: true });
+  await landBatch(["a"], ops);
+  assert.deepEqual([state.main, state.gates], [["a"], ["a", "a"]]);
+});
+
+test("a branch is not blamed for failures main has too", () => {
+  const verdict = (...ids) => ({ steps: [{ name: "e2e", ok: false, failures: ids.map((id) => ({ id })) }, { name: "unit", ok: true, failures: [] }] });
+  assert.equal(isSameFailure(verdict("e2e/a.spec.mjs:3"), verdict("e2e/a.spec.mjs:9", "e2e/b.spec.mjs:1")), true);
+  assert.equal(isSameFailure(verdict("e2e/a.spec.mjs:3", "e2e/c.spec.mjs:1"), verdict("e2e/a.spec.mjs:3")), false);
+  assert.equal(isSameFailure({ steps: [{ name: "build", ok: false, failures: [] }] }, { steps: [{ name: "build", ok: true, failures: [] }] }), false);
+});
+
+// --- Gate
+
+test("gate: affected specs when the tree can tell, else the smoke set and the changed specs", () => {
+  const changed = ["e2e/x.spec.mjs", "e2e/gone.spec.mjs", "apps/a.js"];
+  assert.deepEqual(pickSpecs({ affected: null, changed, exists: (file) => file !== "e2e/gone.spec.mjs" }), [...SMOKE_SPECS, "e2e/x.spec.mjs"]);
+  assert.deepEqual(pickSpecs({ affected: ["e2e/y.spec.mjs"], changed, exists: () => true }), ["e2e/y.spec.mjs"]);
+  assert.deepEqual(parseAffected({ status: 0, stdout: "e2e/a.spec.mjs\n\ne2e/b.spec.mjs\n" }), ["e2e/a.spec.mjs", "e2e/b.spec.mjs"]);
+  assert.equal(parseAffected({ status: 0, stdout: "all\n" }), "all");
+  assert.equal(parseAffected({ status: 1, stdout: "" }), "all");
+});
+
+test("gate: the files to rerun come from the test report", () => {
+  const tap = "not ok 1 - x\n  ---\n  location: '/w/test/a.test.js:3:1'\n  ...\nnot ok 2 - y\n  ---\n  location: '/w/test/a.test.js:9:1'\n  ...\n";
+  assert.deepEqual(failedTestFiles(tap, "/w"), ["test/a.test.js"]);
+});
+
+// --- Git
+
+test("commit messages lose AI trailers and keep the rest", () => {
+  const message = "fix(x): y\n\nBody by Claude Code users.\n\nCo-Authored-By: Claude <noreply@anthropic.com>\nCo-authored-by: Jane <jane@example.com>\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n";
+  assert.equal(cleanMessage(message), "fix(x): y\n\nBody by Claude Code users.\n\nCo-authored-by: Jane <jane@example.com>");
+});
+
+test("known UI findings: removals of both sides are kept", () => {
+  assert.deepEqual(mergeKnown({ 390: ["a", "b", "c"] }, { 390: ["b", "c"] }, { 390: ["a", "b", "new"] }), { 390: ["b", "new"] });
+});
+
+function origin(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-merge-queue-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const work = path.join(root, "work");
+  const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(work, file)), { recursive: true }); fs.writeFileSync(path.join(work, file), text); };
+  const run = (...args) => git(work, ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", ...args]);
+  const versions = (version) => {
+    write("package.json", `${JSON.stringify({ name: "x", version, scripts: {} }, null, 2)}\n`);
+    write("package-lock.json", `${JSON.stringify({ name: "x", version, lockfileVersion: 3, packages: { "": { name: "x", version } } }, null, 2)}\n`);
+  };
+  const changelog = (...entries) => write("apps/site/changelog.mjs", `export const CHANGELOG = [\n${entries.map((entry) => `  {\n    ${JSON.stringify(entry).slice(1, -1)}\n  },\n`).join("")}];\n`);
+  const commit = (message) => { run("add", "-A"); run("commit", "-qm", message); return run("rev-parse", "HEAD"); };
+  const text = { title: "T", items: ["First."] };
+  const first = { from: "1.0.0", to: "1.0.0", start: "2026-01-01", end: "2026-01-01", en: text, fr: text, es: text, de: text };
+  fs.mkdirSync(work);
+  run("init", "-q", "-b", "main");
+  versions("1.0.0"); changelog(first); write("a.txt", "a\n"); write("changelog.d/README.md", "x\n"); commit("init");
+  const clone = openClone(path.join(root, "clone"), { origin: work, user: { name: "Queue", email: "queue@example.com" } });
+  // The queue fetches each branch when it is added.
+  const queued = (branch) => { git(clone, ["fetch", "-q", "origin", `+refs/heads/${branch}:refs/queue/${branch}`]); return git(clone, ["rev-parse", `refs/queue/${branch}`]); };
+  const branch = (name, from = "main") => run("checkout", "-q", "-b", name, from);
+  const read = (file) => fs.readFileSync(path.join(clone, file), "utf8");
+  const published = async () => (await import(`${pathToFileURL(path.join(clone, "apps/site/changelog.mjs")).href}?${Math.random()}`)).CHANGELOG;
+  return { work, clone, write, run, versions, changelog, commit, branch, queued, read, published, first };
+}
+
+test("replay: a fragment branch and an old-style one that bumped the version itself end in one version commit", async (t) => {
+  const { clone, write, run, versions, changelog, commit, branch, queued, read, published, first } = origin(t);
+  branch("new");
+  write("b.txt", "b\n"); write("changelog.d/new.json", '{"kind":"patch","en":"Fixed."}'); commit("fix: b\n\nCo-Authored-By: Claude <noreply@anthropic.com>");
+  branch("old", "main");
+  versions("1.1.0"); changelog({ from: "1.1.0", to: "1.1.0", start: "x", end: "x", en: { title: "Mine", items: ["Feature."] }, fr: { title: "Moi", items: ["F."] } }, first); write("c.txt", "c\n"); commit("feat: c");
+  // Main moved on both the version and the changelog meanwhile: the conflict every branch used to meet.
+  run("checkout", "-q", "main");
+  versions("1.0.5"); changelog({ ...first, to: "1.0.5" }); commit("fix: main moved");
+  run("checkout", "-q", "old"); run("merge", "-q", "--no-edit", "-X", "ours", "main");
+  write("d.txt", "d\n"); commit("feat: d");
+
+  const main = resetToMain(clone);
+  const one = await replayBranch(clone, { sha: queued("new") });
+  const two = await replayBranch(clone, { sha: queued("old"), mergedShas: [queued("new")] });
+  const release = await commitVersion(clone, [...one.fragments, ...two.fragments], { date: "2026-01-09" });
+
+  assert.equal(release.version, "1.1.0");
+  assert.deepEqual([read("package.json"), read("package-lock.json")].map((source) => source.match(/"version": "1\.1\.0"/g).length), [1, 2]);
+  const [entry, older] = await published();
+  assert.deepEqual(entry, { from: "1.1.0", to: "1.1.0", start: "2026-01-09", end: "2026-01-09", en: { title: "Mine", items: ["Fixed.", "Feature."] } });
+  assert.equal(older.to, "1.0.5");
+  assert.deepEqual(fs.readdirSync(path.join(clone, "changelog.d")), ["README.md"]);
+  assert.deepEqual(git(clone, ["log", "--format=%s|%an", "--reverse", `${main}..HEAD`]).split("\n"), ["fix: b|Ann", "feat: c|Ann", "feat: d|Ann", "chore: version 1.1.0|Queue"]);
+  assert.equal(git(clone, ["log", "--merges", "--format=%h", `${main}..HEAD`]), "");
+  assert.doesNotMatch(git(clone, ["log", "--format=%B", `${main}..HEAD`]), /Claude/);
+  assert.equal(git(clone, ["status", "--porcelain"]), "");
+  // Only the last commit touches the version.
+  assert.equal(git(clone, ["log", "--format=%s", `${main}..HEAD`, "--", "package.json"]), "chore: version 1.1.0");
+});
+
+test("replay: a conflicting branch or one without notes is refused and leaves the batch clean", async (t) => {
+  const { clone, write, run, commit, branch, queued } = origin(t);
+  branch("conflict");
+  write("a.txt", "branch\n"); write("changelog.d/conflict.json", '{"kind":"patch","en":[]}'); commit("fix: a");
+  branch("silent", "main");
+  write("e.txt", "e\n"); commit("fix: e");
+  run("checkout", "-q", "main"); write("a.txt", "main\n"); commit("fix: main a");
+  const main = resetToMain(clone);
+  await assert.rejects(replayBranch(clone, { sha: queued("conflict") }), /fix: a does not apply on main, conflicts in a\.txt/);
+  await assert.rejects(replayBranch(clone, { sha: queued("silent") }), /no changelog fragment/);
+  assert.equal(git(clone, ["rev-parse", "HEAD"]), main);
+  assert.equal(git(clone, ["status", "--porcelain"]), "");
+});
+
+test("replay: a branch stacked on one already merged brings only its own commits and notes", async (t) => {
+  const { work, clone, write, commit, branch, queued } = origin(t);
+  branch("base");
+  write("b.txt", "1\n"); write("changelog.d/base.json", '{"kind":"minor","en":"Base."}'); commit("feat: base");
+  branch("top", "base");
+  write("b.txt", "2\n"); write("changelog.d/top.json", '{"kind":"patch","en":"Top."}'); commit("fix: top");
+  resetToMain(clone);
+  const merged = queued("base");
+  await commitVersion(clone, (await replayBranch(clone, { sha: merged })).fragments, { date: "2026-01-02" });
+  git(work, ["checkout", "-q", "--detach"]);
+  git(clone, ["push", "-q", "origin", "HEAD:refs/heads/main"]);
+  resetToMain(clone);
+  const top = await replayBranch(clone, { sha: queued("top"), mergedShas: [merged] });
+  assert.equal(top.commits, 1);
+  assert.deepEqual(top.fragments.map((fragment) => fragment.items), [["Top."]]);
+});
