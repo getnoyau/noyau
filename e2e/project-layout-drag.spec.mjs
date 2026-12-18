@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { seedDemo } from "./helpers/storage.mjs";
-import { touchDrag } from "./helpers/touch.mjs";
+import { touchDrag, CDP_ONLY } from "./helpers/touch.mjs";
 
 // Space touch moves to simulate a real drag.
 const TOUCH_MOVE_INTERVAL_MS = 16;
@@ -33,7 +33,8 @@ const center = async (locator) => { const box = await locator.boundingBox(); ret
 for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VIEWPORTS) {
   test.describe(`${name} ${theme}`, () => {
     test.use({ viewport, hasTouch: touch, isMobile: touch });
-    test(`reorder tabs by dragging (${name}, ${theme})`, async ({ page }) => {
+    test(`reorder tabs by dragging (${name}, ${theme})`, async ({ page, browserName }) => {
+      test.skip(touch && browserName !== "chromium", CDP_ONLY);
       await open(page, theme);
       const tabs = page.locator(".pw-tabs");
       const organize = page.locator(".pw-tabs-organize");
@@ -107,7 +108,8 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
   });
 }
 
-test("by finger, the handle lifts the row immediately", async ({ browser }) => {
+test("by finger, the handle lifts the row immediately", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", CDP_ONLY);
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   await open(page, "noyau");

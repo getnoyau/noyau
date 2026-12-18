@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { onPageError } from "./helpers/page-errors.mjs";
 
 // Settings > Notifications (iPhone app): registered, to enable or relay unavailable, says it clearly.
 test.use({ locale: "fr-FR", serviceWorkers: "block" });
@@ -10,7 +11,7 @@ const CASES = ["registered", "inactive", "unpaired", "offline", "checking"];
 const row = (page, key) => page.locator(".settings-list > article.setting-push-row").nth(CASES.indexOf(key));
 
 test("push row names the state and what to do for each case", async ({ page }) => {
-  const errors = []; page.on("pageerror", (error) => errors.push(error.message));
+  const errors = []; onPageError(page, (error) => errors.push(error.message));
   await page.goto("/e2e/native-push-settings.html");
   await expect(row(page, "registered").locator("b")).toHaveText("Inscrit");
   await expect(row(page, "registered")).toContainText("reçoit les alertes même app fermée");

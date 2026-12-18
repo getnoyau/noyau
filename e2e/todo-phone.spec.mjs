@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect, webkit, devices } from "@playwright/test";
+import { CDP_ONLY } from "./helpers/touch.mjs";
 import { readFileSync } from "node:fs";
 import { auditUi } from "./ui-audit.mjs";
 
@@ -152,7 +153,8 @@ test("phone: add row is one full-width field with an avatar picker and + once ty
   await context.close();
 });
 
-test("phone: delete from the card menu, move by holding the card", async ({ browser }) => {
+test("phone: delete from the card menu, move by holding the card", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", CDP_ONLY);
   const { context, page } = await open(browser, { width: 390 });
   const card = longCard(page);
   const text = await card.locator(".todo-text-preview").textContent();

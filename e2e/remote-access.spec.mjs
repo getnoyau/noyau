@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // "Travailler dessus": editor, SSH or clone, reachable from the agent (terminal key, thread menu) and the project header.
 import { test, expect } from "@playwright/test";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { seedDemo } from "./helpers/storage.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
@@ -62,7 +63,8 @@ async function checkDialog(page, { name, viewport, phone, theme, branch }) {
 
 for (const [label, viewport, phone] of VIEWPORTS) for (const theme of ["noyau", "light"]) {
   test(`travailler dessus depuis l'agent (${label}, ${theme})`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone, locale: "fr-FR", serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] });
+    const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone, locale: "fr-FR", serviceWorkers: "block" });
+    await allowClipboard(context);
     const page = await context.newPage();
     await boot(page, theme, "/?demo=1&session=demo-atlas-checkout");
     await page.locator(".terminal-toolbar").waitFor();
@@ -77,7 +79,8 @@ for (const [label, viewport, phone] of VIEWPORTS) for (const theme of ["noyau", 
   });
 
   test(`work on it from the project (${label}, ${theme})`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone, locale: "fr-FR", serviceWorkers: "block", permissions: ["clipboard-read", "clipboard-write"] });
+    const context = await browser.newContext({ viewport, isMobile: phone, hasTouch: phone, locale: "fr-FR", serviceWorkers: "block" });
+    await allowClipboard(context);
     const page = await context.newPage();
     await boot(page, theme, "/?demo=1&view=projects");
     await page.locator(".pw-card-open", { hasText: "Atlas" }).first().click();

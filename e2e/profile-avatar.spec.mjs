@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { CDP_ONLY } from "./helpers/touch.mjs";
 import sharp from "sharp";
 import { auditUi } from "./ui-audit.mjs";
 
@@ -28,7 +29,8 @@ const open = async (browser, { width, theme }) => {
 const photo = () => sharp({ create: { width: 640, height: 400, channels: 3, background: { r: 90, g: 140, b: 210 } } }).png().toBuffer();
 
 for (const item of CASES) {
-  test(`profile photo ${item.width} px, ${item.theme}: display, crop, upload, removal`, async ({ browser }) => {
+  test(`profile photo ${item.width} px, ${item.theme}: display, crop, upload, removal`, async ({ browser, browserName }) => {
+    test.skip(item.width < 760 && browserName !== "chromium", CDP_ONLY);
     const { context, page, phone } = await open(browser, item);
     const row = page.locator(".ny-avatar-row");
     const touchMin = phone ? 40 : 32;

@@ -7,6 +7,7 @@ import { HOME_COPY } from "../apps/site/home-copy.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
 import { ROUTES } from "../apps/site/routes.mjs";
 import fs from "node:fs";
+import { onPageError } from "./helpers/page-errors.mjs";
 
 const registry = JSON.parse(fs.readFileSync(new URL("../apps/site/plugins-registry.json", import.meta.url), "utf8"));
 
@@ -78,7 +79,7 @@ for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["té
     for (const [name, url, title] of pages) {
       test(`${name}, ${label}, ${scheme}`, async ({ page }) => {
         const errors = [];
-        page.on("pageerror", (error) => errors.push(String(error)));
+        onPageError(page, (error) => errors.push(String(error)));
         page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
         await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
         // The site is dark by default; light comes from the theme toggle, remembered in localStorage.
@@ -449,7 +450,7 @@ test("scenes: off screen nothing is drawn, and they still play without their wor
 for (const [width, height] of [[1280, 860], [390, 844]]) {
   test(`scenes: every one draws and fits at ${width}px`, async ({ page }) => {
     const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    onPageError(page, (error) => errors.push(error.message));
     await page.setViewportSize({ width, height });
     await page.goto(`${site}/fr/`);
     const box = page.locator(".showcase");

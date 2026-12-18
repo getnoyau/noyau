@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // New project dialog: source cards and options pass the UI audit at desktop and phone widths, both themes.
 import { test, expect } from "@playwright/test";
+import { onPageError } from "./helpers/page-errors.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { shotPath } from "./helpers/shots.mjs";
@@ -36,7 +37,7 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   await page.setViewportSize({ width: w, height: h });
   await seedStorage(page, { demo: true, lang: "en" });
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  onPageError(page, (error) => errors.push(error.message));
   await page.goto(`/?demo=1&view=projects${theme === "light" ? "&theme=light" : ""}`);
   await page.locator(".pw-card-open", { hasText: "Atlas" }).first().click();
   const head = page.locator(".pw-head");

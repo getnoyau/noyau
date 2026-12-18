@@ -2,6 +2,8 @@
 import { test, expect } from "@playwright/test";
 import { CASES } from "./overlay-cases.mjs";
 import { watchOverlays, findOverlay, overlayIssues, isOverlayOpen, clickOutside, auditOverlay } from "./overlay-probe.mjs";
+import { onPageError } from "./helpers/page-errors.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Let the overlay finish opening (some are positioned by script, not by CSS animations).
 const OVERLAY_SETTLE_MS = 400;
@@ -40,6 +42,8 @@ async function openCase(page, c, phone) {
   await c.open(page, phone);
   if (c.then) await c.then(page, phone);
   await page.waitForTimeout(OVERLAY_SETTLE_MS);
+  // A phone sheet can still be sliding in after that pause in WebKit: measure where it lands.
+  await waitForAnimations(page);
   return findOverlay(page, c.selector);
 }
 
@@ -57,7 +61,7 @@ for (const run of RUNS) {
       if (c.only && c.only !== run.tag) continue;
       test(`${c.name}`, async ({ page }) => {
         const errors = [];
-        page.on("pageerror", (error) => errors.push(error.message));
+        onPageError(page, (error) => errors.push(error.message));
         const info = await openCase(page, c, phone);
         expect(info, `${c.name} opens`).not.toBeNull();
         expect(await overlayIssues(page, { phone, menu: c.menu, keyboardOnly: c.keyboardOnly })).toEqual([]);

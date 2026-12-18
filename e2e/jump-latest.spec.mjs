@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
@@ -48,7 +49,7 @@ test("a short scroll up stays put while a working agent keeps writing", async ({
 });
 
 test("copy a whole reply from its actions", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await page.addInitScript(() => { localStorage.setItem("noyau:lang", "fr"); window.fixtureStatus = "idle"; window.fixtureMessages = [{ direction: "in", kind: "founder", text: "Résume", at: 1700000000000 }, { direction: "out", kind: "reply", text: "**Fait.**\n\n- point un\n- point deux", at: 1700000001000, final: true }]; });
   await page.goto("/e2e/agent-conversation-themed.html?theme=noyau");
   const reply = page.locator(".agent-chat-message.assistant").last();

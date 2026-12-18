@@ -2,6 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { PHONE } from "./helpers/devices.mjs";
+import { onPageError } from "./helpers/page-errors.mjs";
 
 // The tour must stay closed for this long after a reload.
 const TOUR_NO_REOPEN_WINDOW_MS = 1500;
@@ -9,7 +10,7 @@ const TOUR_NO_REOPEN_WINDOW_MS = 1500;
 // Native app without a server (App Review reviewer case): « Essayer la démo » opens the app on fake data, then we leave it.
 test.use({ serviceWorkers: "block", ...PHONE });
 test("native app with no server opens the demo and can leave it", async ({ page }) => {
-  const errors = []; page.on("pageerror", (error) => { if (!/plugin is not implemented on ios/.test(error.message)) errors.push(error.message); }); // plugins without a web version: present on the device
+  const errors = []; onPageError(page, (error) => { if (!/plugin is not implemented on ios/.test(error.message)) errors.push(error.message); }); // plugins without a web version: present on the device
   await page.addInitScript(() => { window.CapacitorCustomPlatform = { name: "ios", plugins: {} }; });
   // Origin « localhost » like the embedded UI (capacitor://localhost): no server inferred from the address.
   await page.goto(test.info().project.use.baseURL.replace("127.0.0.1", "localhost") + "/");

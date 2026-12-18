@@ -35,3 +35,6 @@ export async function touchDrag(page, from, to, { hold = 450, afterHold, cancel 
   await cdp.send("Input.dispatchTouchEvent", { type: cancel ? "touchCancel" : "touchEnd", touchPoints: [] });
   await cdp.detach();
 }
+
+/** Why a touch-drag or virtual-authenticator case runs in Chromium only (`test.skip(browserName !== "chromium", CDP_ONLY)`). */
+export const CDP_ONLY = "needs the Chrome DevTools Protocol: Playwright has no touch move or virtual authenticator in WebKit and Firefox (WebKit cannot even construct a Touch)";

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { CDP_ONLY } from "./helpers/touch.mjs";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
@@ -181,7 +183,8 @@ for (const theme of ["noyau", "light"]) {
       await page.screenshot({ path: shotPath(`mission-browser-phone-closed-ask-${theme}.png`) });
     });
 
-    test(`mission browser phone ${theme}: an ask opens full screen, tap, swipe, zoom, keyboard, vault, hand back`, async ({ page, context }) => {
+    test(`mission browser phone ${theme}: an ask opens full screen, tap, swipe, zoom, keyboard, vault, hand back`, async ({ page, context, browserName }) => {
+      test.skip(browserName !== "chromium", CDP_ONLY);
       const server = await mockServer(page, context);
       await page.goto(`/e2e/mission-browser.html?theme=${theme}&ask=${encodeURIComponent(REASON)}`);
 
@@ -309,7 +312,7 @@ for (const theme of ["noyau", "light"]) {
     await expect.poll(() => server.actions.at(-1)).toEqual({ type: "type", text: "pasted on desktop", paste: true });
 
     // A real Ctrl+V lets go of Control, then pastes the clipboard once as text; a held Control is let go on blur.
-    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await allowClipboard(context);
     await page.evaluate(() => navigator.clipboard.writeText("from the clipboard"));
     await page.locator(".mission-browser-stage").focus();
     const before = server.actions.length;
@@ -611,7 +614,8 @@ for (const theme of ["noyau", "light"]) {
       // A hand-over already running: the card keeps the one button, which only brings the pane up.
       await page.goto(`${bench}&pane=0&inchrome=1`);
       await page.evaluate(() => { window.opened = []; window.addEventListener("noyau:open-timeline", (event) => window.opened.push(event.detail.pane)); });
-      await expect(card.getByRole("button")).toHaveCount(1);
+      // Action buttons only: the reason's "Show more" appears when the font cuts it (WebKit and Firefox at 390 px).
+      await expect(card.locator("button:not(.clamped-text-toggle)")).toHaveCount(1);
       await expect(card.getByTestId("continue-in-chrome")).toHaveText("Continue in my Chrome");
       await card.getByTestId("continue-in-chrome").click();
       expect(await page.evaluate(() => window.opened)).toEqual(["browser"]);
@@ -668,7 +672,7 @@ for (const theme of ["noyau", "light"]) {
 // The real clipboard and real keys, not synthetic events: Ctrl+V on the page and in the keyboard field, typing, and Paste.
 test("real Ctrl+V and typing reach the page from the stage and from the keyboard field", async ({ page, context }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   const server = await mockServer(page, context);
   await page.goto(`/e2e/mission-browser.html?theme=noyau&ask=${encodeURIComponent(REASON)}`);
   const screen = page.getByTestId("mission-browser-screen");

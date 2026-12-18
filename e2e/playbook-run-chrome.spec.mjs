@@ -4,6 +4,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { runView, validatePlaybook } from "../packages/shared/playbook-plan.js";
+import { onPageError } from "./helpers/page-errors.mjs";
 
 // A brand account run in the founder's own Chrome: the "Chrome connected" prerequisite gates Launch, then the run shows
 // the agent's Chrome tab live, with what it does now, "See in Chrome", and the founder's take-over that pauses the step.
@@ -107,7 +108,7 @@ for (const view of VIEWPORTS) {
           window.addEventListener("noyau:navigate", (event) => window.__navigations.push(event.detail.url));
         });
         const errors = [];
-        page.on("pageerror", (error) => errors.push(error.message));
+        onPageError(page, (error) => errors.push(error.message));
         const server = await mockServer(page, context, { launched: false, chrome: false });
         await page.goto(`/e2e/playbook-run.html?theme=${theme}&run=${RUN}`);
         const row = page.getByTestId("playbook-prereq-chrome");
@@ -156,7 +157,7 @@ for (const view of VIEWPORTS) {
       test(`chrome run ${view.tag} ${theme}: the agent's Chrome tab live; take over pauses the step, hand back resumes it`, async ({ page, context }) => {
         await page.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); });
         const errors = [];
-        page.on("pageerror", (error) => errors.push(error.message));
+        onPageError(page, (error) => errors.push(error.message));
         const server = await mockServer(page, context);
         await page.goto(`/e2e/playbook-run.html?theme=${theme}&run=${RUN}`);
         const section = page.getByTestId("playbook-run-browser");
@@ -206,7 +207,7 @@ test("run agent live: state, messages and tool calls as short lines, conversatio
     window.addEventListener("noyau:navigate", (event) => window.__navigations.push(event.detail.url));
   });
   const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+  onPageError(page, (error) => errors.push(error.message));
   const server = await mockServer(page, context);
   await page.goto(`/e2e/playbook-run.html?run=${RUN}`);
   const card = page.getByTestId("playbook-run-browser");

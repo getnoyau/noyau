@@ -2,6 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import fs from "node:fs";
+import { onPageError } from "./helpers/page-errors.mjs";
 
 // Allow the exit event to take effect before retrying.
 const EXIT_RETRY_INTERVAL_MS = 150;
@@ -34,7 +35,7 @@ for (const run of RUNS) {
       localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:guide", JSON.stringify({ tourDone: true, tourSeen: true }));
     }, run);
     const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    onPageError(page, (error) => errors.push(error.message));
     const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/playbooks-${name}-${run.tag}-${run.theme}-${run.lang}.png`, fullPage: true }); };
     const audit = async (name) => { expect(await auditUi(page, { scope: ".pb-view" }), name).toEqual([]); await shot(name); };
 
@@ -154,7 +155,7 @@ for (const run of RUNS) {
       localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:guide", JSON.stringify({ tourDone: true, tourSeen: true }));
     }, run);
     const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    onPageError(page, (error) => errors.push(error.message));
     const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/playbooks-${name}-${run.tag}-${run.theme}-${run.lang}.png`, fullPage: true }); };
     await page.goto("/?demo=1&view=playbooks");
     await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });

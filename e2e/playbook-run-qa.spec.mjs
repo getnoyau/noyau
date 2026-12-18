@@ -2,6 +2,7 @@
 // A launched playbook run on a real isolated Noyau: the idle agent's conversation opens in the app, "Resume agent"
 // messages it, a declined review keeps the founder in the run, and a step can be skipped then put back.
 import fs from "node:fs/promises";
+import { onPageError } from "./helpers/page-errors.mjs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -57,7 +58,7 @@ for (const view of VIEWS) {
     const { project, runId, agentId } = await launchedRun(context, `Shop ${view.tag}`, view.lang);
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    onPageError(page, (error) => errors.push(error.message));
     await page.goto(`${noyau.url}/?view=playbooks&run=${runId}&project=${project.id}`);
     const run = page.locator(".pb-run");
     await expect(run.locator(".pb-run-head h2")).toBeVisible({ timeout: 30_000 });

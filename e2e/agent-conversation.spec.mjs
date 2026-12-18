@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { shotPath } from "./helpers/shots.mjs";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { test, expect } from '@playwright/test';
 import { auditUi } from './ui-audit.mjs';
+import { onPageError } from "./helpers/page-errors.mjs";
 
 // Allow late content growth to settle before measuring the scroll gap.
 const FEED_GROWTH_SETTLE_MS = 200;
 test.beforeEach(async ({page}) => { await page.addInitScript(() => localStorage.setItem('noyau:lang','fr')); });
 test('conversation mounts and remains usable when folding side panel modules', async ({ page }) => {
  const errors = [];
- page.on('pageerror', (error) => errors.push(error.message));
+ onPageError(page, (error) => errors.push(error.message));
  await page.setViewportSize({ width: 1280, height: 860 });
  await page.goto('/e2e/agent-conversation.html');
  await expect(page.getByLabel('Message à l’agent')).toBeVisible();
@@ -24,7 +26,7 @@ test('conversation mounts and remains usable when folding side panel modules', a
 });
 test('conversation mounts on mobile without an initialization error', async ({ page }) => {
  const errors = [];
- page.on('pageerror', (error) => errors.push(error.message));
+ onPageError(page, (error) => errors.push(error.message));
  await page.setViewportSize({ width: 390, height: 860 });
  await page.goto('/e2e/agent-conversation.html');
  await expect(page.getByLabel('Message à l’agent')).toBeVisible();
@@ -248,7 +250,7 @@ test('context refreshes and provider switches stay marked in the conversation',a
 });
 
 test('text blocks copy in one click and delivered files attach to the reply',async({page,context})=>{
- await context.grantPermissions(['clipboard-read','clipboard-write']);
+ await allowClipboard(context);
  await page.addInitScript(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Rédige',at:1000},{direction:'out',kind:'reply',text:'Voici :\n\n\`\`\`copy\nBonjour Paul,\nÀ demain.\n\`\`\`\n\n\`\`\`bash\nnpm test\n\`\`\`\n\nC\'est prêt, regarde le rapport.',at:5000,final:true}];window.fixtureExtra={fileDeliveries:[{projectId:'ailleurs',name:'rapport-final.pdf',size:2048,extension:'.pdf',at:new Date(3000).toISOString()},{projectId:'ailleurs',name:'ancien.pdf',size:10,extension:'.pdf',at:new Date(500).toISOString()}]};});
  await page.goto('/e2e/agent-conversation.html');
  const prose=page.locator('.agent-chat-copy-block.prose'); await expect(prose.getByText('Texte à copier')).toBeVisible();

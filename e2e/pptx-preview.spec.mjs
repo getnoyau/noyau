@@ -2,10 +2,11 @@
 import { test, expect } from "@playwright/test";
 import { DESKTOP_VIEWPORT } from "./helpers/devices.mjs";
 import { shotPath } from "./helpers/shots.mjs";
+import { onPageError } from "./helpers/page-errors.mjs";
 
 // echarts is pinned to a patched major through package.json overrides: the chart must still draw.
 test("pptx preview draws a slide chart", async ({ page }) => {
-  const errors = []; page.on("pageerror", (error) => errors.push(error.message));
+  const errors = []; onPageError(page, (error) => errors.push(error.message));
   await page.setViewportSize(DESKTOP_VIEWPORT);
   await page.goto("/e2e/pptx-preview.html");
   await expect(page.locator(".pptx-preview-slides")).toContainText("Ventes", { timeout: 30_000 });

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import os from "node:os";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
@@ -58,7 +59,7 @@ test.afterAll(async () => {
 
 test("an iframe page shows its images, opens its links, shares, exports and schedules its reminders", async ({ browser }) => {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, acceptDownloads: true });
-  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: noyau.url });
+  await allowClipboard(context, { origin: noyau.url });
   // No system share sheet in the test browser: the bridge falls back to the clipboard.
   await context.addInitScript(() => { Object.defineProperty(Navigator.prototype, "share", { value: undefined, configurable: true }); });
   await context.route("https://shop.example/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Boutique</title>" }));

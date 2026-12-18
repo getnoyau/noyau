@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { waitForAnimations } from "./helpers/settle.mjs";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
 
 test.beforeEach(async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await seedStorage(page);
 });
 

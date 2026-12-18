@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { CDP_ONLY } from "./helpers/touch.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
-for (const width of [390, 1280]) test(`sticky folder bar and drop after scrolling at ${width}px`, async ({ browser }) => {
+for (const width of [390, 1280]) test(`sticky folder bar and drop after scrolling at ${width}px`, async ({ browser, browserName }) => {
+  test.skip(width === 390 && browserName !== "chromium", CDP_ONLY);
   const context = await browser.newContext({ viewport: { width, height: 760 }, locale: "fr-FR", isMobile: width === 390, hasTouch: width === 390, serviceWorkers: "block" });
   const page = await context.newPage();
   await seedStorage(page);

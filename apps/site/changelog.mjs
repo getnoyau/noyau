@@ -5,6 +5,21 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.316.6", to: "0.316.6", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Readable reminders panel in a conversation", items: [
+      "In a conversation, the notifications panel opened from the bell shows its \"Get reminders on this device\" help at its normal size and contrast, instead of tiny grey text.",
+    ] },
+    fr: { title: "Panneau des rappels lisible dans une conversation", items: [
+      "Dans une conversation, le panneau des notifications ouvert depuis la cloche affiche son aide « Recevoir les rappels sur cet appareil » à sa taille et son contraste normaux, au lieu d’un minuscule texte gris.",
+    ] },
+    es: { title: "Panel de recordatorios legible en una conversación", items: [
+      "En una conversación, el panel de notificaciones abierto desde la campana muestra su ayuda para recibir recordatorios en este dispositivo con su tamaño y contraste normales, en lugar de un texto gris diminuto.",
+    ] },
+    de: { title: "Lesbares Erinnerungsfeld in einer Unterhaltung", items: [
+      "In einer Unterhaltung zeigt das über die Glocke geöffnete Benachrichtigungsfeld seinen Hinweis zu Erinnerungen auf diesem Gerät wieder in normaler Größe und normalem Kontrast statt in winzigem grauem Text.",
+    ] },
+  },
+  {
     from: "0.316.3", to: "0.316.5", start: "2026-12-18", end: "2026-12-18",
     en: { title: "@noyau reviews your GitHub pull requests", items: [
       "Write @noyau in a comment on a pull request of a repository connected to a project: another AI from your own accounts reads the change against the pull request's description (and the linked task, if any) and posts one review on GitHub, with comments on the lines concerned. Style is ignored.",

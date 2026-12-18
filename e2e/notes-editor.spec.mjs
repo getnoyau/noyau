@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { CDP_ONLY } from "./helpers/touch.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { waitForAnimations, waitForStableBox } from "./helpers/settle.mjs";
 
@@ -221,7 +222,8 @@ test.describe("phone", () => {
     await expect(doc(page).locator("a.nyn-chip-session")).toHaveText("Revue API Atlas");
   });
 
-  test("swiping left trashes with Annuler, swiping right pins", async ({ page }) => {
+  test("swiping left trashes with Annuler, swiping right pins", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", CDP_ONLY);
     await swipe(page, row(page, "Idées en vrac"), -280);
     await expect(item(page, "Idées en vrac")).toHaveCount(0);
     const toast = page.locator(".nyn-toast");

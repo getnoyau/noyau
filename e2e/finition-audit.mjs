@@ -2,6 +2,7 @@
 // Polish audit (read-only): essential flows at 390/768/1024/1440 px, dark and light.
 // node e2e/finition-audit.mjs <screenshots-folder> [port>=4700]. Requires a built dist/. Data: demo (Atlas, Orbit) + empty isolated server.
 import { chromium } from "@playwright/test";
+import { onPageError } from "./helpers/page-errors.mjs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -140,7 +141,7 @@ async function newPage({ width, theme, demo, token }) {
   if (token) await context.addCookies(authCookies);
   const page = await context.newPage();
   const consoleErrors = [];
-  page.on("pageerror", (e) => consoleErrors.push(`exception : ${e.message.slice(0, 120)}`));
+  onPageError(page, (e) => consoleErrors.push(`exception : ${e.message.slice(0, 120)}`));
   page.on("console", (m) => { if (m.type() === "error" && !/status of 401/.test(m.text())) consoleErrors.push(`console : ${m.text().slice(0, 120)}`); });
   page.on("response", async (r) => { if (r.status() >= 400 && r.url().includes("/api/")) consoleErrors.push(`HTTP ${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}${r.status() === 400 ? ` « ${(await r.text().catch(() => "")).slice(0, 120)} »` : ""}`); });
   return { context, page, touch, consoleErrors };

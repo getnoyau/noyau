@@ -3,6 +3,7 @@
 // Documented exceptions: screen-reader text, switches (hit area enlarged by ::before),
 // thread header and agent strip (handled by Parity-mobile).
 import { openProjectFiles } from "./helpers/open-project-files.mjs";
+import { onPageError } from "./helpers/page-errors.mjs";
 // Allow the demo screen to initialize after navigation.
 const SCREEN_BOOT_WAIT_MS = 900;
 // Allow the screen-specific action to finish before inspection.
@@ -69,7 +70,7 @@ export async function openScreen(page, base, screen, data) {
   const errors = [];
   // A missing control is reported as a route error instead of hanging the whole pass until its timeout.
   page.setDefaultTimeout(15000);
-  page.on("pageerror", (error) => errors.push(`exception : ${error.message.slice(0, 140)}`));
+  onPageError(page, (error) => errors.push(`exception : ${error.message.slice(0, 140)}`));
   try {
     if (screen.login) { await mockLogin(page); await page.goto(`${base}/`); }
     else await page.goto(`${base}/?demo=${data}${screen.url}`);

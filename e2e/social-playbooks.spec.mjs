@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { accountPlan, signupActions } from "../packages/shared/social-account.js";
 import { runSignup } from "../apps/server/social-signup.js";
+import { onPageError } from "./helpers/page-errors.mjs";
 
 // Brand account playbooks: the before-launch form in the demo (desktop and phone, dark and light), and an assisted sign-up
 // dry run against a local fake page. No real network is ever contacted.
@@ -27,7 +28,7 @@ for (const run of RUNS) {
         localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:guide", JSON.stringify({ tourDone: true, tourSeen: true }));
       }, run);
       const errors = [];
-      page.on("pageerror", (error) => errors.push(error.message));
+      onPageError(page, (error) => errors.push(error.message));
       const shot = async (name) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/social-${name}-${run.tag}-${run.theme}.png`, fullPage: true }); };
       const audit = async (name) => { expect(await auditUi(page, { scope: ".pb-view" }), name).toEqual([]); await shot(name); };
 

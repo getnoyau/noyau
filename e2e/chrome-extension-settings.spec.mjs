@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { auditUi } from "./ui-audit.mjs";
@@ -7,7 +8,7 @@ import { auditUi } from "./ui-audit.mjs";
 const SHOTS = ".data/e2e-results/chrome-extension-settings";
 
 test("connect a browser with a one-time code, then disconnect a paired one", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await seedStorage(page, { lang: "en" });
   await page.goto("/e2e/chrome-extension-settings.html");
   await expect(page.locator(".nya-token", { hasText: "Chrome · Work laptop" })).toBeVisible();

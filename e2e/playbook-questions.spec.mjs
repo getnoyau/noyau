@@ -2,6 +2,7 @@
 // A run agent's question on a real isolated Noyau: noyau-playbook ask --wait shows a "Your turn" card with one button per option,
 // the answer reaches the waiting CLI and the agent's conversation, and it can be taken back while the agent has not acted.
 import fs from "node:fs/promises";
+import { onPageError } from "./helpers/page-errors.mjs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -60,7 +61,7 @@ for (const view of VIEWS) {
     const waiting = playbookCli(agentId, ["ask", "--run", runId, "--step", "baseline", "--question", question, ...(view.lang === "en" ? ["--options", view.options.join(",")] : []), "--wait", "--timeout", "2"]);
     const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    onPageError(page, (error) => errors.push(error.message));
     await page.goto(`${noyau.url}/?view=playbooks&run=${runId}&project=${project.id}`);
     const run = page.locator(".pb-run");
     const card = run.getByTestId("playbook-question");

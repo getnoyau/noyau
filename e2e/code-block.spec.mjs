@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { openRich } from "./helpers/display-fixture.mjs";
 
 test("code block: highlighting, file name, line numbers, wrapping, copy", async ({ page }) => {
@@ -18,7 +19,7 @@ test("code block: highlighting, file name, line numbers, wrapping, copy", async 
   await expect(block).toHaveClass(/wrap/);
   await expect(block.locator(".agent-chat-code-gutter")).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("noyau:code-wrap"))).toBe("1");
-  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(page.context());
   await block.getByRole("button", { name: "Copier" }).click();
   await expect(block.getByRole("button", { name: "Copié" })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("items.reduce((sum, item) => sum + item.amount, 0);");

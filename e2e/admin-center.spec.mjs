@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
@@ -9,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("admin centre: invite a user, manage an account, revoke a share, read the log", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await page.goto("/e2e/admin-center.html");
   await expect(page.locator(".nyadm-user").first()).toContainText("Orbit");
   await expect(page.locator(".nyadm-user", { hasText: "Lou" }).getByText("Désactivé", { exact: true })).toBeVisible();
@@ -54,7 +55,7 @@ test("admin centre: invite a user, manage an account, revoke a share, read the l
 });
 
 test("admin centre: approve a sign-up, reset link, limits, sessions and sign-in rules", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await page.goto("/e2e/admin-center.html");
   const calls = (pattern) => page.evaluate((source) => window.apiCalls.filter((call) => new RegExp(source).test(call.url) && call.method !== "GET"), pattern);
   const orbit = page.locator(".nyadm-user", { hasText: "Orbit" });

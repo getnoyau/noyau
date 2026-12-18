@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
 const shots = process.env.RUNNERS_CAPTURE;
 
 test("runners: pairing, share wizard, keys copied without display, access and log", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await seedStorage(page);
   await page.goto("/e2e/runners.html");
   const atlas = page.locator(".nyr-runner", { hasText: "Atlas" });

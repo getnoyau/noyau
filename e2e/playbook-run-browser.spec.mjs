@@ -4,6 +4,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { runView, validatePlaybook } from "../packages/shared/playbook-plan.js";
+import { onPageError } from "./helpers/page-errors.mjs";
 
 // A playbook run whose agent waits on the founder in its mission browser: the ask shows in the run itself, on the step
 // that asked, and the founder takes over and hands back from there. Only a local fake sign-up page: no network is contacted.
@@ -76,7 +77,7 @@ for (const view of VIEWPORTS) {
       test(`playbook run ${view.tag} ${theme}: the agent's ask shows in the run, on its step; take over, hand back, the run goes on`, async ({ page, context }) => {
         await page.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); });
         const errors = [];
-        page.on("pageerror", (error) => errors.push(error.message));
+        onPageError(page, (error) => errors.push(error.message));
         const server = await mockServer(page, context);
         // The desktop comes from the ask's notification (browser=1); the phone opens the run as usual and finds the card.
         await page.goto(`/e2e/playbook-run.html?theme=${theme}&run=${RUN}${view.phone ? "" : "&browser=1"}`);

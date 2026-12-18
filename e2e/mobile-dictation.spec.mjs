@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Phone dictation: the mic never opens the keyboard, the panel stays in view (keyboard, silence), "envoie" sends.
 import { test, expect, devices } from "@playwright/test";
+import { FAKE_MICROPHONE } from "./helpers/media.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { shotPath } from "./helpers/shots.mjs";
@@ -9,7 +10,7 @@ import { shotPath } from "./helpers/shots.mjs";
 const SILENCE_OBSERVATION_MS = 8000;
 
 const { defaultBrowserType, ...iPhone } = devices["iPhone 13"];
-test.use({ ...iPhone, hasTouch: true, locale: "fr-FR", launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }, permissions: ["microphone"] });
+test.use({ ...iPhone, hasTouch: true, locale: "fr-FR", ...FAKE_MICROPHONE });
 
 const SESSION = "demo-atlas-checkout";
 

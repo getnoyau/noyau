@@ -15,9 +15,10 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
 .terminal-toolbar { border-bottom: 1px solid var(--c-202521); background: var(--c-0e1210); display: grid; grid-template-columns: 32px 30px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 0 18px; }
 .terminal-toolbar .terminal-identity strong, .terminal-toolbar .terminal-identity small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .terminal-toolbar .terminal-identity strong { font-size: 11px; }
-.terminal-toolbar small { color: var(--c-657069); font-size: 8px; margin-top: 4px; }
-.terminal-toolbar small i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--c-666666); }
-.terminal-toolbar small i.online { background: var(--green); }
+/* The identity line only: the notification panel mounted in the toolbar has its own small text. */
+.terminal-toolbar .terminal-identity small { color: var(--c-657069); font-size: 8px; margin-top: 4px; }
+.terminal-toolbar .terminal-identity small i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--c-666666); }
+.terminal-toolbar .terminal-identity small i.online { background: var(--green); }
 .terminal-frame { min-width: 0; min-height: 0; padding: 12px 8px; overflow: hidden; touch-action: none; overscroll-behavior: contain; background: var(--c-080b0a); }
 .terminal-frame .xterm, .terminal-frame .xterm-viewport, .terminal-frame .xterm-screen { background: var(--c-080b0a) !important; height: 100%; }
 .terminal-controls { position: relative; min-width: 0; max-width: 100%; overflow: hidden; background: var(--c-0e1210); border-top: 1px solid var(--c-202521); padding: 6px max(12px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }

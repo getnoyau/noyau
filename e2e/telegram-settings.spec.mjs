@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
@@ -52,7 +53,7 @@ function mockTelegram(page, profile) {
 for (const [label, viewport] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
   for (const theme of ["noyau", "light"]) {
     test(`connects a bot, links an account with a code and unlinks it (${label}, ${theme})`, async ({ page, context }) => {
-      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await allowClipboard(context);
       await page.setViewportSize(viewport);
       await seedStorage(page, { lang: "en" });
       const profile = { id: "owner", name: "Ada", theme, primary: true, role: "admin", hasPassword: true };

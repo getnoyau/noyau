@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { onPageError } from "./helpers/page-errors.mjs";
 test.use({ locale: "fr-FR", serviceWorkers: "block" });
 
 test("settings show real APK link, unavailable IPA and no fake web biometrics", async ({ page }) => {
-  const errors = []; page.on("pageerror", (error) => errors.push(error.message));
+  const errors = []; onPageError(page, (error) => errors.push(error.message));
   await page.goto("/e2e/mobile-settings.html");
   await expect(page.getByRole("link", { name: "Télécharger APK" })).toHaveAttribute("href", "/api/mobile/releases/android/file");
   await expect(page.getByText("Version de test signée debug", { exact: false })).toBeVisible();

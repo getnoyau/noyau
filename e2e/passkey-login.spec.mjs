@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { CDP_ONLY } from "./helpers/touch.mjs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -35,7 +36,8 @@ async function passkeyBackend() {
   return { service, url: `http://127.0.0.1:${server.address().port}`, close: async () => { server.closeAllConnections(); server.close(); await fs.rm(dir, { recursive: true, force: true }); } };
 }
 
-test("passkey: offer after password login, one-gesture login, revoked key refused", async ({ page }) => {
+test("passkey: offer after password login, one-gesture login, revoked key refused", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", CDP_ONLY);
   const backend = await passkeyBackend();
   try {
     const cdp = await page.context().newCDPSession(page);
@@ -97,7 +99,8 @@ test("passkey: offer after password login, one-gesture login, revoked key refuse
   } finally { await backend.close(); }
 });
 
-test("passkey settings: password confirmation when the login is old, add, list and revoke", async ({ page }) => {
+test("passkey settings: password confirmation when the login is old, add, list and revoke", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", CDP_ONLY);
   const backend = await passkeyBackend();
   try {
     const cdp = await page.context().newCDPSession(page);

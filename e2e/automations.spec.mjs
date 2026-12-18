@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
@@ -11,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("create a signed webhook automation: filters, live preview, secret shown once", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await page.getByRole("button", { name: "Nouvelle automatisation" }).click();
   await page.getByRole("textbox", { name: "Nom" }).fill("Revue de PR");
   await page.getByRole("radio", { name: /Sur appel d'un service/ }).click();

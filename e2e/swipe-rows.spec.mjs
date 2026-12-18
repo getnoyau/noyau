@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { CDP_ONLY } from "./helpers/touch.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
 // Row swipe by finger (phone): Tasks, Threads, notifications. Real touch gestures via CDP.
@@ -22,7 +23,8 @@ async function touch(page) {
 }
 const center = async (locator) => { const box = await locator.boundingBox(); return { x: box.x + box.width / 2, y: box.y + box.height / 2, box }; };
 
-test("Tasks: swipe right completes, left deletes with Undo, the left edge is left to iOS back", async ({ page }) => {
+test("Tasks: swipe right completes, left deletes with Undo, the left edge is left to iOS back", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", CDP_ONLY);
   await page.addInitScript(() => { localStorage.setItem("noyau:demo", "1"); window.__vibrations = 0; navigator.vibrate = () => { window.__vibrations += 1; return true; }; });
   await page.goto("/?demo=1&view=todos");
   await page.getByRole("button", { name: /^Toutes les tâches/ }).click();
@@ -81,7 +83,8 @@ test("Tasks: swipe right completes, left deletes with Undo, the left edge is lef
   await expect(page.locator(".todo-list .todo-card-delete").first()).toBeAttached();
 });
 
-test("Fils: swipe right pins, left settles with Annuler; vertical scrolling opens nothing", async ({ page }) => {
+test("Fils: swipe right pins, left settles with Annuler; vertical scrolling opens nothing", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", CDP_ONLY);
   await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");
   await page.getByRole("button", { name: /^(Fils|Agents|Threads)( ·.*)?$/ }).first().click();
@@ -131,7 +134,8 @@ test("Fils: swipe right pins, left settles with Annuler; vertical scrolling open
   await expect(other.locator(".ny-swipe-content")).not.toHaveAttribute("style", /translate3d\((?!0)/);
 });
 
-test("Inbox: swipe left removes an entry and the sheet stays open", async ({ page }) => {
+test("Inbox: swipe left removes an entry and the sheet stays open", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", CDP_ONLY);
   await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1");
   await page.getByRole("button", { name: /^Boîte de réception/ }).first().click();
@@ -166,7 +170,8 @@ test("mouse: no swipe, a click stays a click", async ({ browser }) => {
   await context.close();
 });
 
-test("Kanban: swiping a card left deletes it with Annuler", async ({ page }) => {
+test("Kanban: swiping a card left deletes it with Annuler", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", CDP_ONLY);
   await seedStorage(page, { lang: null, demo: true });
   await page.goto("/?demo=1&view=todos");
   await page.getByRole("button", { name: /^Toutes les tâches/ }).click();

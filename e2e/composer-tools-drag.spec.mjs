@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-import { touchDrag } from "./helpers/touch.mjs";
+import { touchDrag, CDP_ONLY } from "./helpers/touch.mjs";
 import { seedDemo } from "./helpers/storage.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
@@ -13,7 +13,8 @@ const center = async (locator) => { const box = await locator.boundingBox(); ret
 for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VIEWPORTS) {
   test.describe(`${name} ${theme}`, () => {
     test.use({ viewport, hasTouch: touch, isMobile: touch });
-    test(`message bar: reorder by dragging (${name}, ${theme})`, async ({ page }) => {
+    test(`message bar: reorder by dragging (${name}, ${theme})`, async ({ page, browserName }) => {
+      test.skip(touch && browserName !== "chromium", CDP_ONLY);
       await seedDemo(page, { theme });
       await page.goto("/?demo=1&session=demo-atlas-checkout");
       await page.locator(".agent-chat-more-tools").click();

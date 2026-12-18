@@ -95,10 +95,11 @@ for (const viewport of VIEWPORTS) {
       const inner = await screen.evaluate((node) => ({ width: node.clientWidth, height: node.clientHeight }));
       await screen.click({ position: { x: inner.width / 2, y: inner.height / 2 } });
       await expect.poll(() => actions.length).toBe(1);
-      // Clicks land on whole CSS pixels: at this scale one pixel is two or three page pixels.
+      // Clicks land on whole CSS pixels: allow one CSS pixel, two to four page pixels depending on the fit.
+      const pagePxPerCssPx = 1280 / inner.width;
       expect(actions[0].type).toBe("click");
-      expect(Math.abs(actions[0].x - 640)).toBeLessThanOrEqual(3);
-      expect(Math.abs(actions[0].y - 400)).toBeLessThanOrEqual(3);
+      expect(Math.abs(actions[0].x - 640)).toBeLessThanOrEqual(Math.max(3, Math.ceil(pagePxPerCssPx)));
+      expect(Math.abs(actions[0].y - 400)).toBeLessThanOrEqual(Math.max(3, Math.ceil(pagePxPerCssPx)));
 
       await page.getByRole("radio", { name: "Désigner un élément" }).click();
       await screen.click({ position: { x: 30, y: 60 } });

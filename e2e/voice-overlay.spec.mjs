@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Dictation overlay: the composer mic toggles dictation for this agent; the overlay is readable, tidy and easy to stop.
 import { test, expect } from "@playwright/test";
+import { FAKE_MICROPHONE } from "./helpers/media.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { PHONE_VIEWPORT } from "./helpers/devices.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
-test.use({ launchOptions: { args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] }, permissions: ["microphone"] });
+test.use({ ...FAKE_MICROPHONE });
 
 for (const [label, viewport] of [["bureau", { width: 1280, height: 800 }], ["téléphone", PHONE_VIEWPORT]]) {
   for (const theme of ["noyau", "light"]) {

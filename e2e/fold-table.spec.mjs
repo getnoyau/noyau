@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { allowClipboard } from "./helpers/clipboard.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { openRich } from "./helpers/display-fixture.mjs";
 
@@ -29,7 +30,7 @@ for (const [name, width, height] of [["bureau", 1280, 900], ["telephone", 390, 8
 }
 
 test("table Copier menu: Markdown, spreadsheet and CSV", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await allowClipboard(context);
   await openRich(page, { messages });
   const table = page.locator(".ny-table");
   await table.hover();

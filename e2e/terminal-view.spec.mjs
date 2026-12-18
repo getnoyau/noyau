@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { CDP_ONLY } from "./helpers/touch.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
@@ -103,7 +104,8 @@ async function wheel(page, deltaY, times = 4) {
 }
 
 for (const viewport of [{ width: 375, height: 812, phone: true }, { width: 390, height: 844, phone: true }, { width: 1280, height: 800, phone: false }, { width: 2560, height: 1440, phone: false }]) {
-  test(`terminal ${viewport.width}px: single-line header, scrolling of a fullscreen agent and of text`, async ({ browser }) => {
+  test(`terminal ${viewport.width}px: single-line header, scrolling of a fullscreen agent and of text`, async ({ browser, browserName }) => {
+    test.skip(viewport.phone && browserName !== "chromium", CDP_ONLY);
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: viewport.width, height: viewport.height }, isMobile: viewport.phone, hasTouch: viewport.phone, locale: "fr-FR" });
     await noyau.login(context);
     const page = await context.newPage();
