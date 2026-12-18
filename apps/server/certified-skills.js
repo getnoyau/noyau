@@ -81,6 +81,14 @@ export class CertifiedSkills {
     return data;
   }
 
+  /** One file of a certified skill, checked against the signed index. */
+  async fileOf(id, name) {
+    const entry = await this.entry(id);
+    const file = entry.files.find((item) => item.path === name);
+    if (!file) throw new SkillError(`${id}: no file ${name} in the certified version.`, 404);
+    return this.fileData(entry, file);
+  }
+
   // Projects get the skill in .claude/skills (Claude) and .agents/skills (Codex, Antigravity); an agent in its own folder.
   rootsFor(scopeId) {
     const scope = this.manager.scope(scopeId);

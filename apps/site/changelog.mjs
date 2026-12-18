@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.318.0", to: "0.323.0", start: "2026-12-18", end: "2026-12-18",
+    from: "0.318.0", to: "0.324.0", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Safer automatic agents", items: [
       "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. The Free preset is unchanged, and running agents switch at their next restart.",
       "When Claude refuses an action on its own, you get a notification saying what was blocked and why. Reply naming the action to allow it.",
@@ -15,6 +15,7 @@ export const CHANGELOG = [
       "New certified skill “Verify a change for real”, part of the starter packs: the agent runs the app, tries its change as you would, shows the proof, and checks one case that must fail.",
       "@noyau pull request reviews follow the REVIEW.md of your repository. It is read from the branch the pull request goes to, so a pull request cannot change its own rules.",
       "Reviews point to a file and line for each problem, and post five nits at most.",
+      "New certified skill \"Review rules\", with a REVIEW.md template. Starter packs can add the file to your project; an existing one is never replaced.",
     ] },
     fr: { title: "Des agents automatiques plus sûrs", items: [
       "Les agents Claude réglés sur Auto utilisent maintenant le mode automatique de Claude : ils travaillent toujours sans demander, mais Claude vérifie chaque action et arrête celles qui sont risquées. Le réglage Libre ne change pas, et les agents déjà lancés basculent à leur prochain redémarrage.",
@@ -25,6 +26,7 @@ export const CHANGELOG = [
       "Nouvelle skill certifiée « Vérifier une modification pour de vrai », incluse dans les packs de démarrage : l’agent lance l’app, essaie sa modification comme vous le feriez, montre la preuve et contrôle un cas qui doit échouer.",
       "Les revues de pull request @noyau suivent le fichier REVIEW.md de votre dépôt. Il est lu sur la branche visée par la pull request, qui ne peut donc pas changer ses propres règles.",
       "Les revues indiquent le fichier et la ligne de chaque problème, et publient cinq remarques mineures au plus.",
+      "Nouveau skill certifié « Règles de revue », avec un modèle de REVIEW.md. Les packs de démarrage peuvent ajouter ce fichier à votre projet ; un fichier existant n'est jamais remplacé.",
     ] },
     es: { title: "Agentes automáticos más seguros", items: [
       "Los agentes Claude en Auto usan ahora el modo automático de Claude: siguen trabajando sin preguntar, pero Claude revisa cada acción y detiene las arriesgadas. El ajuste Libre no cambia, y los agentes en marcha pasan a él en su próximo reinicio.",
@@ -35,6 +37,7 @@ export const CHANGELOG = [
       "Nueva skill certificada «Verificar un cambio de verdad», incluida en los paquetes de inicio: el agente ejecuta la app, prueba su cambio como lo harías tú, muestra la prueba y comprueba un caso que debe fallar.",
       "Las revisiones de pull requests con @noyau siguen el archivo REVIEW.md de tu repositorio. Se lee de la rama de destino, así que una pull request no puede cambiar sus propias reglas.",
       "Las revisiones indican el archivo y la línea de cada problema, y publican cinco detalles menores como máximo.",
+      "Nueva skill certificada \"Reglas de revisión\", con una plantilla de REVIEW.md. Los paquetes de inicio pueden añadir el archivo a tu proyecto; uno existente nunca se reemplaza.",
     ] },
     de: { title: "Sicherere automatische Agenten", items: [
       "Claude-Agenten mit der Einstellung Auto laufen jetzt im eigenen Auto-Modus von Claude: Sie arbeiten weiterhin ohne zu fragen, aber Claude prüft jede Aktion und stoppt riskante. Die Einstellung Frei bleibt unverändert, und laufende Agenten wechseln beim nächsten Neustart.",
@@ -45,6 +48,7 @@ export const CHANGELOG = [
       "Neuer zertifizierter Skill „Eine Änderung wirklich prüfen“, Teil der Startpakete: Der Agent startet die App, probiert seine Änderung so aus wie du, zeigt den Beweis und prüft einen Fall, der fehlschlagen muss.",
       "@noyau-Reviews von Pull Requests folgen der Datei REVIEW.md deines Repositorys. Sie wird aus dem Zielbranch gelesen, ein Pull Request kann seine eigenen Regeln also nicht ändern.",
       "Reviews nennen zu jedem Problem Datei und Zeile und enthalten höchstens fünf Kleinigkeiten.",
+      "Neuer zertifizierter Skill „Review-Regeln“ mit einer Vorlage für REVIEW.md. Starterpakete können die Datei deinem Projekt hinzufügen; eine vorhandene wird nie ersetzt.",
     ] },
   },
   {

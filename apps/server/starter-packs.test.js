@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
-import { packFor, starterPackRoutes, suggestKind } from "./starter-packs.js";
+import { packFor, starterPackRoutes, suggestKind, writeReviewRules } from "./starter-packs.js";
 
 async function folder(t, files) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-starter-"));
@@ -45,6 +45,7 @@ test("starter-pack routes propose a pack and apply only what the owner kept", as
   const store = new Map([["p1", { name: "P1", profileId: "owner" }]]);
   const enabled = [];
   const certified = {
+    fileOf: async (id, name) => Buffer.from(`${id}/${name}`),
     catalogue: async () => ({ skills: { "brief-writer": { title: "Brief writer", description: "" }, "webapp-testing": { title: "Web app testing", description: "" } }, packs: { "web-app": { skills: ["brief-writer", "webapp-testing"], preset: "auto", review: "main" }, "non-code": { skills: ["brief-writer"], preset: "safe", review: "suggest" } } }),
     installed: async () => ({}),
     enableMany: async (scope, ids) => { enabled.push([scope, ids]); return ids.map((id) => ({ id, ok: true })); },
@@ -86,8 +87,26 @@ test("starter-pack routes propose a pack and apply only what the owner kept", as
   assert.deepEqual(store.get("p1").taskReview, { mode: "main" });
   assert.equal(store.get("p1").finishRules.build, true);
 
+  assert.equal(proposal.hasReviewRules, false);
+  const withRules = await (await call("POST", "/api/projects/p1/starter-pack", { body: { reviewRules: true } })).json();
+  assert.deepEqual(withRules.results, [{ id: "REVIEW.md", ok: true, state: "written" }]);
+  assert.equal(await fs.readFile(path.join(root, "REVIEW.md"), "utf8"), "review-rules/REVIEW.md");
+  assert.equal((await (await call("GET", "/api/projects/p1/starter-pack")).json()).hasReviewRules, true);
+
   // Nothing kept: nothing changes.
   const before = store.get("p1");
   assert.deepEqual((await (await call("POST", "/api/projects/p1/starter-pack", { body: { skills: [] } })).json()).applied, []);
   assert.equal(store.get("p1"), before);
+});
+
+test("writeReviewRules never replaces a file nor follows a link", async (t) => {
+  const certified = { fileOf: async () => Buffer.from("template") };
+  const own = await folder(t, { "REVIEW.md": "mine" });
+  assert.equal(await writeReviewRules(own, certified), "kept");
+  assert.equal(await fs.readFile(path.join(own, "REVIEW.md"), "utf8"), "mine");
+  const linked = await folder(t, {});
+  await fs.symlink(path.join(linked, "elsewhere"), path.join(linked, "REVIEW.md"));
+  assert.equal(await writeReviewRules(linked, certified), "kept");
+  await assert.rejects(fs.access(path.join(linked, "elsewhere")));
+  assert.equal(await writeReviewRules(null, certified), "no-folder");
 });

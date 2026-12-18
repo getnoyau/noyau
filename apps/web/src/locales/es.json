@@ -8539,5 +8539,8 @@
   "dashboard.feelsLikeC": "Sensación {0}°C",
   "mcp.mcpOauthFailed": "Falló el OAuth de MCP.",
   "settings.chromeExtension": "Extensión de Chrome",
-  "settings.telegram": "Telegram"
+  "settings.telegram": "Telegram",
+  "starterPack.reviewRules": "Reglas de revisión para la IA",
+  "starterPack.reviewRulesHint": "Añade un archivo REVIEW.md al proyecto: qué importa en una revisión y qué ignorar.",
+  "starterPack.reviewRulesThere": "El proyecto ya tiene un REVIEW.md: se queda como está."
 }

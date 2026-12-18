@@ -15,9 +15,11 @@ export const KIND_LABEL = {
 };
 const PRESET_LABEL = { safe: "guardrails.presetSafe", auto: "guardrails.presetAuto", free: "guardrails.presetFree" };
 
+const offersReviewRules = (pack) => Boolean(pack?.skills.includes("review-rules"));
+
 /** Choice for a kind: every skill of its pack kept, checks and review on. */
 export function packChoice(kind, pack) {
-  return { kind, skills: pack ? [...pack.skills] : [], rules: Boolean(pack), review: Boolean(pack?.review) };
+  return { kind, skills: pack ? [...pack.skills] : [], rules: Boolean(pack), review: Boolean(pack?.review), reviewRules: offersReviewRules(pack) };
 }
 
 /** Body of POST /api/projects/:id/starter-pack for a choice; null when nothing was kept. */
@@ -27,6 +29,7 @@ export function packBody(choice, pack, { withPreset = false } = {}) {
   if (choice.skills.length) body.skills = choice.skills;
   if (choice.rules) body.rules = true;
   if (choice.review && pack.review) body.review = pack.review;
+  if (choice.reviewRules && offersReviewRules(pack)) body.reviewRules = true;
   if (withPreset && pack.preset) body.preset = pack.preset;
   return Object.keys(body).length ? body : null;
 }
@@ -41,8 +44,9 @@ function checksLabel(rules) {
 /**
  * kinds, packs = { kind: { skills, preset, review } }, skills = [{ id, title, description }]; value = packChoice(...) or null.
  * finishRules: the checks found in the project folder (settings), or undefined at creation.
+ * hasReviewRules: the folder already has a REVIEW.md, which is never replaced.
  */
-export function StarterPackFields({ kinds, packs, skills, value, onChange, finishRules, installed = {}, presetNote = true }) {
+export function StarterPackFields({ kinds, packs, skills, value, onChange, finishRules, installed = {}, hasReviewRules = false, presetNote = true }) {
   const pack = value?.kind ? packs[value.kind] : null;
   const byId = Object.fromEntries(skills.map((skill) => [skill.id, skill]));
   const toggleSkill = (id, on) => onChange({ ...value, skills: on ? [...value.skills, id] : value.skills.filter((item) => item !== id) });
@@ -79,6 +83,10 @@ export function StarterPackFields({ kinds, packs, skills, value, onChange, finis
           <input type="checkbox" checked={value.review} onChange={(event) => onChange({ ...value, review: event.target.checked })} />
           <span><strong>{tr("starterPack.review")}</strong><small>{tr(pack.review === "suggest" ? "starterPack.reviewSuggest" : "starterPack.reviewMain")}</small></span>
         </label>}
+        {offersReviewRules(pack) && <label className="spk-check">
+          <input type="checkbox" checked={value.reviewRules && !hasReviewRules} disabled={hasReviewRules} onChange={(event) => onChange({ ...value, reviewRules: event.target.checked })} />
+          <span><strong>{tr("starterPack.reviewRules")}</strong><small>{tr(hasReviewRules ? "starterPack.reviewRulesThere" : "starterPack.reviewRulesHint")}</small></span>
+        </label>}
         {presetNote && pack.preset && <p className="spk-note">{tr("starterPack.presetNote", tr(PRESET_LABEL[pack.preset] || pack.preset))}</p>}
       </fieldset>
     </>}
@@ -107,7 +115,7 @@ export function StarterPackPanel({ api, projectId, onApplied }) {
   if (error && !offer) return <p className="form-error" role="alert">{error}</p>;
   if (!offer || !proposal) return null;
   const pack = choice?.kind ? offer.packs[choice.kind] : null;
-  const body = packBody(choice, pack, { withPreset: true });
+  const body = packBody(proposal.hasReviewRules ? { ...choice, reviewRules: false } : choice, pack, { withPreset: true });
   async function apply() {
     setBusy(true); setError(""); setNotice("");
     try {
@@ -115,14 +123,14 @@ export function StarterPackPanel({ api, projectId, onApplied }) {
       const failed = (result.results || []).filter((item) => !item.ok);
       setNotice(failed.length ? tr("starterPack.appliedWithErrors", failed.map((item) => `${item.id}: ${item.error}`).join("; ")) : tr("starterPack.applied"));
       const turnedOn = (result.results || []).filter((item) => item.ok).map((item) => [item.id, {}]);
-      setProposal((current) => ({ ...current, installed: { ...(current.installed || {}), ...Object.fromEntries(turnedOn) } }));
+      setProposal((current) => ({ ...current, hasReviewRules: current.hasReviewRules || turnedOn.some(([id]) => id === "REVIEW.md"), installed: { ...(current.installed || {}), ...Object.fromEntries(turnedOn) } }));
       onApplied?.(result.project);
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   }
   return <div className="spk-panel">
     {proposal.pack.stacks?.length > 0 && <p className="spk-note">{tr("starterPack.detected", proposal.pack.stacks.join(", "), tr(KIND_LABEL[proposal.suggested]))}</p>}
     <StarterPackFields kinds={offer.kinds} packs={offer.packs} skills={offer.skills} value={choice} onChange={setChoice}
-      finishRules={proposal.pack.finishRules} installed={proposal.installed || {}} />
+      finishRules={proposal.pack.finishRules} installed={proposal.installed || {}} hasReviewRules={Boolean(proposal.hasReviewRules)} />
     <div className="spk-actions">
       <button type="button" className="primary" disabled={!body || busy} onClick={apply} data-testid="starter-pack-apply">{busy ? tr("common.saving") : tr("starterPack.apply")}</button>
       {notice && <span className="spk-done" role="status">{notice}</span>}

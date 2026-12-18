@@ -11,17 +11,18 @@ const SKILLS = [
   skill("brief-writer", "Brief writer", "Write a clear task brief for another agent: goal, scope, limits and acceptance criteria anyone can check.", KINDS, "MIT"),
   skill("mission-progress", "Mission progress", "Keep a feature list with status and proof, so long tasks resume from facts after a pause.", KINDS, "MIT"),
   skill("verify", "Verify a change for real", "Run the app and try a change like a user would, with a screenshot or output as proof and one case that must fail.", ["web-app", "website", "api", "mobile", "scripts"], "MIT"),
+  skill("review-rules", "Review rules", "Write a short REVIEW.md that tells an AI reviewer what matters in your repository. Comes with a template.", ["web-app", "website", "api", "mobile", "scripts"], "MIT"),
   skill("flaky-triage", "Flaky test triage", "Tell a flaky end-to-end test from a real bug, then fix it or quarantine it with an owner.", ["web-app", "website", "mobile"], "MIT"),
   skill("frontend-design", "Frontend design", "Build distinctive, production-grade interfaces instead of generic-looking ones.", ["web-app", "website", "mobile"], "Apache-2.0", "anthropics/skills"),
   skill("webapp-testing", "Web app testing", "Test a local web app with Playwright: start the server, click through, read console logs, take screenshots.", ["web-app", "website"], "Apache-2.0", "anthropics/skills", [{ path: "scripts/with_server.py", notes: ["runs-commands (line 17)"] }]),
   skill("skill-creator", "Skill creator", "Create and improve skills, and measure whether they trigger and help.", KINDS, "Apache-2.0", "anthropics/skills", [{ path: "scripts/run_eval.py", notes: ["runs-commands (line 12)"] }]),
 ];
 const PACKS = {
-  "web-app": { skills: ["brief-writer", "mission-progress", "verify", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], preset: "auto", review: "main" },
-  website: { skills: ["brief-writer", "mission-progress", "verify", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], preset: "auto", review: "main" },
-  api: { skills: ["brief-writer", "mission-progress", "verify", "skill-creator"], preset: "auto", review: "main" },
-  mobile: { skills: ["brief-writer", "mission-progress", "verify", "flaky-triage", "frontend-design", "skill-creator"], preset: "auto", review: "main" },
-  scripts: { skills: ["brief-writer", "mission-progress", "verify", "skill-creator"], preset: "auto", review: "main" },
+  "web-app": { skills: ["brief-writer", "mission-progress", "verify", "review-rules", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], preset: "auto", review: "main" },
+  website: { skills: ["brief-writer", "mission-progress", "verify", "review-rules", "flaky-triage", "frontend-design", "webapp-testing", "skill-creator"], preset: "auto", review: "main" },
+  api: { skills: ["brief-writer", "mission-progress", "verify", "review-rules", "skill-creator"], preset: "auto", review: "main" },
+  mobile: { skills: ["brief-writer", "mission-progress", "verify", "review-rules", "flaky-triage", "frontend-design", "skill-creator"], preset: "auto", review: "main" },
+  scripts: { skills: ["brief-writer", "mission-progress", "verify", "review-rules", "skill-creator"], preset: "auto", review: "main" },
   "non-code": { skills: ["brief-writer", "mission-progress", "skill-creator"], preset: "safe", review: "suggest" },
 };
 
@@ -38,11 +39,11 @@ export function createCatalogueDemo({ project }) {
     if (pack) {
       const id = decodeURIComponent(pack[1]);
       const kind = KINDS.includes(new URL(url, "http://demo.local").searchParams.get("kind")) ? new URL(url, "http://demo.local").searchParams.get("kind") : "web-app";
-      if (method === "GET") return { kinds: KINDS, suggested: "web-app", pack: { kind, ...PACKS[kind], stacks: ["node"], finishRules: { tests: true, build: true, version: false, commands: ["npm run lint"] } }, installed: stateOf(`project:${id}`) };
+      if (method === "GET") return { kinds: KINDS, suggested: "web-app", pack: { kind, ...PACKS[kind], stacks: ["node"], finishRules: { tests: true, build: true, version: false, commands: ["npm run lint"] } }, hasReviewRules: false, installed: stateOf(`project:${id}`) };
       const ids = Array.isArray(body.skills) ? body.skills : [];
       for (const skillId of ids) stateOf(`project:${id}`)[skillId] = { version: "demo", update: false, roots: [0, 1] };
-      const applied = ["preset", "review", "rules"].filter((key) => body[key] !== undefined).map((key) => ({ preset: "permissionPreset", review: "taskReview", rules: "finishRules" })[key]);
-      return { project: project(id), applied, results: ids.map((skillId) => ({ id: skillId, ok: true })) };
+      const applied = ["preset", "review", "rules", "reviewRules"].filter((key) => body[key] !== undefined).map((key) => ({ preset: "permissionPreset", review: "taskReview", rules: "finishRules", reviewRules: "reviewRules" })[key]);
+      return { project: project(id), applied, results: [...ids, ...(body.reviewRules ? ["REVIEW.md"] : [])].map((item) => ({ id: item, ok: true })) };
     }
     if (!pathname.startsWith("/api/skills/certified")) return undefined;
     if (pathname === "/api/skills/certified" && method === "GET") return { generatedAt: "2026-12-18T00:00:00.000Z", origin: "bundled", kinds: KINDS, packs: PACKS, skills: SKILLS };

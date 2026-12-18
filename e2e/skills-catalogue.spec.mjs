@@ -27,7 +27,7 @@ for (const [w, h] of SIZES) test(`certified catalogue ${w}`, async ({ page }) =>
   await page.getByTestId("skills-certified-entry").click({ timeout: 60_000 });
   const view = page.getByTestId("certified-catalogue");
   await expect(view.getByTestId("certified-webapp-testing")).toBeVisible();
-  await expect(view.locator(".skc-card")).toHaveCount(7);
+  await expect(view.locator(".skc-card")).toHaveCount(8);
 
   await view.getByRole("searchbox", { name: "Search the catalogue" }).fill("playwright");
   await expect(view.locator(".skc-card")).toHaveCount(1);
@@ -42,6 +42,8 @@ for (const [w, h] of SIZES) test(`certified catalogue ${w}`, async ({ page }) =>
   await card.locator(".skc-details summary").click();
   await expect(card.locator(".skc-details")).toContainText("runs-commands");
   await page.screenshot({ path: shotPath(`skills-catalogue-${w}.png`), fullPage: !phone });
+  // The audit measures text against its frame: a line half scrolled out of the list would count as stuck to the edge.
+  await view.evaluate((list) => { list.scrollTop = 0; });
   expect(await auditUi(page, { scope: ".skills-page", touchMin: phone ? 40 : 28 })).toEqual([]);
 
   await card.getByRole("button", { name: "Turn off" }).click();
@@ -70,6 +72,7 @@ for (const [w, h] of SIZES) test(`starter pack at project creation ${w}`, async 
   await expect(fields.getByRole("checkbox", { name: /Web app testing/ })).toBeChecked();
   await fields.getByRole("checkbox", { name: /Skill creator/ }).uncheck();
   await expect(fields.getByRole("checkbox", { name: /Second AI review/ })).toBeChecked();
+  await expect(fields.getByRole("checkbox", { name: /Review rules for AI reviewers/ })).toBeChecked();
 
   await modal.getByTestId("project-guardrails-section").locator("summary").click();
   await expect(modal.getByTestId("project-guardrails").getByRole("radio", { name: /^Auto/ })).toBeChecked();
@@ -101,12 +104,15 @@ for (const [w, h] of SIZES) test(`starter pack in project settings ${w}`, async 
   const fields = settings.getByTestId("starter-pack");
   await expect(fields.getByRole("radio", { name: "Web app" })).toBeChecked();
   await expect(fields).toContainText("Found in the folder: tests, build, npm run lint.");
+  await fields.getByRole("checkbox", { name: /Review rules for AI reviewers/ }).scrollIntoViewIfNeeded();
   await page.waitForTimeout(MODAL_SETTLE_MS);
   await page.screenshot({ path: shotPath(`starter-pack-settings-${w}.png`), fullPage: true });
   expect(await auditUi(page, { scope: ".project-modal", touchMin: phone ? 40 : 28 })).toEqual([]);
   await settings.getByTestId("starter-pack-apply").click();
   await expect(settings.getByRole("status")).toHaveText("Pack applied.");
   await expect(fields.locator(".spk-tag").first()).toHaveText("Already on");
+  await expect(fields.getByRole("checkbox", { name: /Review rules for AI reviewers/ })).toBeDisabled();
+  await expect(fields).toContainText("The project already has a REVIEW.md: it stays as it is.");
   expect(errors).toEqual([]);
 });
 
