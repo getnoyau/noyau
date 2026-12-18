@@ -99,7 +99,7 @@ test("a full-access Claude agent runs in native auto mode unless its preset is f
   const permissionFlags = async ({ preset, hasAutoMode = true, permissionMode = "full", assistant = "claude" }) => {
     const controller = new TmuxController({
       store, workspaceRoot: os.tmpdir(), agentSettingsRoot: directory, claudeAutoMode: async () => hasAutoMode,
-      guardrailsFor: async (agent) => agentGuardrails({ agent, project: { permissionPreset: preset, agentSecrets: "allow" } }),
+      guardrailsFor: async (agent) => agentGuardrails({ agent, project: { permissionPreset: preset, agentSecrets: "allow", autoMode: { allow: ["restart staging"] } } }),
     });
     const commands = [];
     controller.run = async (args) => { commands.push(args); return { stdout: "" }; };
@@ -123,6 +123,7 @@ test("a full-access Claude agent runs in native auto mode unless its preset is f
     if (assistant === "claude") {
       const settings = await fs.readFile(path.join(directory, `${id}.default-runtime.json`), "utf8").then(JSON.parse, () => ({}));
       assert.equal(Boolean(settings.hooks?.PermissionDenied), created === "--permission-mode auto", "refusals are reported in auto mode only");
+      assert.deepEqual(settings.autoMode, created === "--permission-mode auto" ? { allow: ["$defaults", "restart staging"] } : undefined);
     }
     assert.deepEqual([restarted, restored], [created, created]);
     return created;

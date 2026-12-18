@@ -78,7 +78,7 @@ function withGuardrails(settings, hooks, guardrails, { canHook = true } = {}) {
   if (!guardrails) return base;
   const permissions = isPlainObject(settings.permissions) ? settings.permissions : {};
   const deny = [...new Set([...(Array.isArray(permissions.deny) ? permissions.deny : []), ...guardrails.deny])];
-  const withDeny = deny.length ? { ...base, permissions: { ...permissions, deny } } : base;
+  const withDeny = { ...base, ...(deny.length ? { permissions: { ...permissions, deny } } : {}), ...(guardrails.autoMode ? { autoMode: guardrails.autoMode } : {}) };
   if (!canHook) return withDeny;
   const merged = { ...hooks };
   for (const [event, groups] of Object.entries(guardrails.hooks || {})) merged[event] = [...(Array.isArray(merged[event]) ? merged[event] : []), ...groups];
@@ -136,7 +136,7 @@ export async function defaultSettingsArgs({ file, runtimeFile, dirMode, fileMode
   const shared = acceptsHooks(own) ? await readSharedSettings() : null;
   // Hooks are off for this agent: deny rules still apply, they are permissions.
   if (!acceptsHooks(own) || shared?.disableAllHooks) {
-    if (!guardrails?.deny?.length || !isPlainObject(own)) return ownFileArgs();
+    if ((!guardrails?.deny?.length && !guardrails?.autoMode) || !isPlainObject(own)) return ownFileArgs();
     await writeSettings(runtimeFile, withGuardrails(own, own.hooks, guardrails, { canHook: false }), { dirMode, fileMode });
     return ["--settings", runtimeFile];
   }

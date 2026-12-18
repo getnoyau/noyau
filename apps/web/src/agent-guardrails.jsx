@@ -2,7 +2,7 @@
 import React from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
-import { MAX_FINISH_COMMANDS, PERMISSION_PRESETS, finishRules } from "../../../packages/shared/agent-guardrails.js";
+import { AUTO_MODE_LISTS, MAX_AUTO_MODE_RULES, MAX_FINISH_COMMANDS, PERMISSION_PRESETS, finishRules } from "../../../packages/shared/agent-guardrails.js";
 import "./permission-modes.css";
 import "./agent-guardrails.css";
 
@@ -17,6 +17,28 @@ const FINISH_CHECKS = [
   ["build", "guardrails.checkBuild"],
   ["version", "guardrails.checkVersion"],
 ];
+
+const AUTO_MODE_LABEL = {
+  environment: ["guardrails.autoEnvironment", "guardrails.autoEnvironmentExample"],
+  allow: ["guardrails.autoAllow", "guardrails.autoAllowExample"],
+  softDeny: ["guardrails.autoSoftDeny", "guardrails.autoSoftDenyExample"],
+  hardDeny: ["guardrails.autoHardDeny", "guardrails.autoHardDenyExample"],
+};
+
+// Project rules for Claude's auto mode, one sentence per line; blank lines go away on the server.
+function AutoModeFields({ value, onChange }) {
+  return <fieldset className="guardrail-field guardrail-finish" data-testid="guardrails-auto-mode">
+    <legend>{tr("guardrails.autoTitle")}</legend>
+    {AUTO_MODE_LISTS.map((list) => (
+      <label key={list} className="guardrail-commands guardrail-rules">
+        <span>{tr(AUTO_MODE_LABEL[list][0])}</span>
+        <textarea rows={2} value={(value?.[list] || []).join("\n")} placeholder={tr(AUTO_MODE_LABEL[list][1])}
+          onChange={(event) => onChange({ ...value, [list]: event.target.value ? event.target.value.split("\n").slice(0, MAX_AUTO_MODE_RULES) : [] })}/>
+      </label>
+    ))}
+    <small className="guardrail-note">{tr("guardrails.autoNote")}</small>
+  </fieldset>;
+}
 
 // Choice of permission preset: project settings, and the per-agent override (with "project default").
 export function PresetField({ value, onChange, name = "permission-preset", legend = "guardrails.permissions", projectDefault = null }) {
@@ -40,6 +62,7 @@ export function GuardrailsFields({ value, onChange, ownStopHook = false }) {
   const setRules = (change) => onChange({ ...value, finishRules: { ...rules, ...change } });
   return <div className="guardrails-fields" data-testid="project-guardrails">
     <PresetField value={value.permissionPreset} onChange={(permissionPreset) => onChange({ ...value, permissionPreset })}/>
+    {value.permissionPreset === "auto" && <AutoModeFields value={value.autoMode} onChange={(autoMode) => onChange({ ...value, autoMode })}/>}
     <fieldset className="permission-mode-field guardrail-field">
       <legend>{tr("guardrails.secrets")}</legend>
       {[["ask", "guardrails.secretsAsk", "guardrails.secretsAskHint"], ["allow", "guardrails.secretsAllow", "guardrails.secretsAllowHint"]].map(([mode, label, hint]) => (

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { normalizeProjectLayout } from "../../../packages/shared/project-layout.js";
 import { validPermissionMode } from "../../../packages/shared/permission-modes.js";
-import { PRESET_PERMISSION_MODE, SECRET_MODES, finishRules, projectPreset, projectSecretMode, validPreset } from "../../../packages/shared/agent-guardrails.js";
+import { PRESET_PERMISSION_MODE, SECRET_MODES, autoModeRules, finishRules, projectPreset, projectSecretMode, validPreset } from "../../../packages/shared/agent-guardrails.js";
 import { isShared, normalizeSharing, sharingFromLegacy } from "../access-control.js";
 import { folderName } from "../agent-directory.js";
 import { repositoryStopHook } from "../agent-guardrails.js";
@@ -76,6 +76,8 @@ export function createProjectPayloadService({
       permissionPreset: projectPreset(project),
       agentSecrets: projectSecretMode(project),
       finishRules: finishRules(project.finishRules),
+      // The rules may describe the owner's infrastructure: people the project is shared with do not see them.
+      autoMode: ownerId === profileId ? autoModeRules(project.autoMode) : undefined,
       // Only the owner edits guardrails; the check reads the repository's Claude settings.
       ownStopHook: ownerId === profileId ? repositoryStopHook(project.rootPath) : undefined,
       manager: managerView(id),
@@ -170,6 +172,7 @@ export function createProjectPayloadService({
         : validPermissionMode(body.defaultPermissionMode);
     const agentSecrets = SECRET_MODES.includes(body?.agentSecrets) ? body.agentSecrets : projectSecretMode(current);
     const projectFinishRules = body?.finishRules === undefined ? (current.finishRules ? finishRules(current.finishRules) : null) : finishRules(body.finishRules);
+    const autoMode = body?.autoMode === undefined ? (current.autoMode ? autoModeRules(current.autoMode) : null) : autoModeRules(body.autoMode);
     const taskMode = body?.taskMode === undefined
       ? current.taskMode ?? null
       : body.taskMode === null || TASK_MODES.includes(body.taskMode)
@@ -195,6 +198,7 @@ export function createProjectPayloadService({
       permissionPreset,
       agentSecrets,
       finishRules: projectFinishRules,
+      autoMode,
       taskMode,
       ticketPrefix: prefix,
       taskReview,

@@ -26,6 +26,7 @@ import { runnerCall } from "./project-exec.js";
 import { swallow } from "./observability.js";
 import { accountSettingsArgs, autoModeHooks, defaultSettingsArgs } from "./claude-agent-settings.js";
 import { claudeGuardrailSettings, repositoryStopHook } from "./agent-guardrails.js";
+import { claudeAutoModeSettings } from "../../packages/shared/agent-guardrails.js";
 import { createAutoModeDetector } from "./claude-auto-mode.js";
 import { STEER_SETTLE_MS, TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands, shellQuote, steerKeys, submitTextCommands, tmuxArgument } from "./tmux-commands.js";
 
@@ -387,7 +388,8 @@ export class TmuxController {
     const agent = entry || this.store.get?.(id) || {};
     const guardrails = await this.guardrailsFor(agent);
     const settings = claudeGuardrailSettings(guardrails, { stateFile: path.join(this.agentSettingsRoot, `${id}.finish-state.json`), hasOwnStopHook: repositoryStopHook(agent.cwd) });
-    return settings && isAutoMode ? { ...settings, hooks: { ...settings.hooks, ...autoModeHooks() } } : settings;
+    if (!isAutoMode) return settings;
+    return { deny: settings?.deny || [], hooks: { ...settings?.hooks, ...autoModeHooks() }, autoMode: claudeAutoModeSettings(guardrails?.autoMode) };
   }
 
   // Each pane already has its tmux-spawn-* scope, but the tmux server inherited noyau.service's cgroup:

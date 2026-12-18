@@ -23,6 +23,7 @@ function guardrailsBody(next, initial) {
   if (!initial || next.permissionPreset !== initial.permissionPreset) body.permissionPreset = next.permissionPreset;
   if (!initial || next.agentSecrets !== initial.agentSecrets) body.agentSecrets = next.agentSecrets;
   if (!initial || JSON.stringify(next.finishRules) !== JSON.stringify(initial.finishRules)) body.finishRules = next.finishRules;
+  if (next.autoMode && JSON.stringify(next.autoMode) !== JSON.stringify(initial?.autoMode)) body.autoMode = next.autoMode;
   return body;
 }
 
@@ -92,7 +93,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
   const [sharing, setSharing] = useState(project?.sharing || null);
   const [sharingOpen, setSharingOpen] = useState(false);
   const [todoTracking, setTodoTracking] = useState(project?.todoTracking !== false);
-  const initialGuardrails = { permissionPreset: project?.permissionPreset || "auto", agentSecrets: project?.agentSecrets || "ask", finishRules: project?.finishRules || null };
+  const initialGuardrails = { permissionPreset: project?.permissionPreset || "auto", agentSecrets: project?.agentSecrets || "ask", finishRules: project?.finishRules || null, autoMode: project?.autoMode || null };
   const [guardrails, setGuardrails] = useState(initialGuardrails);
   const canEditGuardrails = !project || project.canEdit !== false;
   const [packOffer, setPackOffer] = useState(null);

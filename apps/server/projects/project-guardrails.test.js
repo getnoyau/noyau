@@ -53,3 +53,13 @@ test("the owner sees when the project's repository has its own Stop hook; others
   assert.equal(service.projectPayload("p1", project, "owner").ownStopHook, true);
   assert.equal(service.projectPayload("p1", project, "member").ownStopHook, undefined);
 });
+
+test("auto mode rules are saved, kept by other edits, and shown to the owner only", async () => {
+  const created = await service.projectInput({ name: "New", autoMode: { allow: ["restart staging", " "] } });
+  const rules = { environment: [], allow: ["restart staging"], softDeny: [], hardDeny: [] };
+  assert.deepEqual(created.autoMode, rules);
+  const renamed = { ...(await service.projectInput({ name: "Renamed" }, created)), profileId: "owner" };
+  assert.deepEqual(renamed.autoMode, rules);
+  assert.deepEqual(service.projectPayload("p1", renamed, "owner").autoMode, rules);
+  assert.equal(service.projectPayload("p1", renamed, "member").autoMode, undefined);
+});

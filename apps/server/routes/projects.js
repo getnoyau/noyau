@@ -9,7 +9,7 @@ import { createRouter } from "./router.js";
 
 const MAX_PROJECT_ORDER = 200;
 
-const GUARDRAIL_FIELDS = ["permissionPreset", "agentSecrets", "finishRules", "defaultPermissionMode", "taskReview"];
+const GUARDRAIL_FIELDS = ["permissionPreset", "agentSecrets", "finishRules", "autoMode", "defaultPermissionMode", "taskReview"];
 
 export function projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews = null, scopedProjects, sessionOwned, store, trackingService }) {
   const router = createRouter();

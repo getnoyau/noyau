@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { agentPreset, finishRules, PRESET_PERMISSION_MODE, projectPreset, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
+import { agentPreset, autoModeRules, claudeAutoModeSettings, finishRules, PRESET_PERMISSION_MODE, projectPreset, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
 import { agentGuardrails, blockedToolCall, claudeGuardrailSettings, DANGER_DENY_RULES, decodeConfig, migrateAgentSecrets, repositoryStopHook, SECRET_DENY_RULES } from "./agent-guardrails.js";
 import { accountSettingsArgs, defaultSettingsArgs } from "./claude-agent-settings.js";
 
@@ -44,9 +44,21 @@ test("finish rules are cleaned and bounded", () => {
   assert.equal(rules.commands.length, 10);
 });
 
+test("auto mode rules are cleaned, bounded, and added to Claude's own rules", () => {
+  assert.deepEqual(autoModeRules(null), { environment: [], allow: [], softDeny: [], hardDeny: [] });
+  const rules = autoModeRules({ environment: [" staging is a test server ", "", "two\nlines"], allow: "no", hardDeny: ["$defaults", "x".repeat(900)], other: ["y"] });
+  assert.deepEqual(rules.environment, ["staging is a test server", "two lines"]);
+  assert.deepEqual(rules.allow, []);
+  assert.equal(rules.hardDeny.length, 1);
+  assert.equal(rules.hardDeny[0].length, 500);
+  assert.equal(autoModeRules({ allow: Array(99).fill("a") }).allow.length, 30);
+  assert.equal(claudeAutoModeSettings({}), null);
+  assert.deepEqual(claudeAutoModeSettings({ softDeny: ["send an email"], environment: ["e"] }), { environment: ["$defaults", "e"], soft_deny: ["$defaults", "send an email"] });
+});
+
 test("guardrails per preset: auto blocks secrets and dangerous commands, free blocks nothing, a grant lifts secrets", () => {
   const project = { permissionPreset: "auto", agentSecrets: "ask", finishRules: { tests: true } };
-  assert.deepEqual(agentGuardrails({ agent: {}, project, now: NOW }), { preset: "auto", secrets: true, danger: true, rules: { tests: true, build: false, version: false, commands: [] } });
+  assert.deepEqual(agentGuardrails({ agent: {}, project, now: NOW }), { preset: "auto", secrets: true, danger: true, rules: { tests: true, build: false, version: false, commands: [] }, autoMode: autoModeRules(null) });
   const free = agentGuardrails({ agent: { permissionPreset: "free" }, project, now: NOW });
   assert.equal(free.secrets, false);
   assert.equal(free.danger, false);

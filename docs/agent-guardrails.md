@@ -1,6 +1,6 @@
 # Agent guardrails
 
-Project settings (`permissionPreset`, `agentSecrets`, `finishRules`, `taskReview`), editable by the owner only; agents and API tokens get 403.
+Project settings (`permissionPreset`, `agentSecrets`, `finishRules`, `autoMode`, `taskReview`), editable by the owner only; agents and API tokens get 403.
 
 ## Presets
 
@@ -15,6 +15,8 @@ Projects without a saved preset: `auto` when their mode is empty or `full`, `saf
 Auto mode: a classifier built into Claude Code reviews each action. Noyau asks the installed CLI once whether it has it (`claude --help`, `apps/server/claude-auto-mode.js`); an older CLI keeps `--dangerously-skip-permissions`. The deny rules and the PreToolUse guard run before the classifier. Running agents move to it at their next restart.
 
 A refused action reaches Noyau through the `PermissionDenied` hook (tool and reason, never the command). When the turn ends, the owner gets a ringing notification, even for a turn another agent started; a reply that names the action lets Claude do it. After 3 refusals in a row Claude asks in the terminal, which rings as any permission prompt.
+
+Project rules (`autoMode`: `environment`, `allow`, `softDeny`, `hardDeny`; 30 sentences per list, 500 characters each) are written into the agent's runtime settings as Claude's `autoMode` block, always after `$defaults` so Claude's own rules stay. Only the owner sees and edits them.
 
 ## Secrets
 

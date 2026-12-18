@@ -33,6 +33,29 @@ export function projectSecretMode(project) {
   return SECRET_MODES.includes(project.agentSecrets) ? project.agentSecrets : "ask";
 }
 
+// Project rules for Claude's auto mode, one sentence each. They add to Claude's own rules, never replace them.
+export const AUTO_MODE_LISTS = ["environment", "allow", "softDeny", "hardDeny"];
+export const MAX_AUTO_MODE_RULES = 30;
+const MAX_AUTO_MODE_RULE_CHARS = 500;
+// Claude's marker for its built-in rules: Noyau writes it itself.
+const AUTO_MODE_DEFAULTS = "$defaults";
+
+export function autoModeRules(input) {
+  const value = input && typeof input === "object" ? input : {};
+  return Object.fromEntries(AUTO_MODE_LISTS.map((list) => [list, (Array.isArray(value[list]) ? value[list] : [])
+    .map((rule) => String(rule ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, MAX_AUTO_MODE_RULE_CHARS))
+    .filter((rule) => rule && rule !== AUTO_MODE_DEFAULTS)
+    .slice(0, MAX_AUTO_MODE_RULES)]));
+}
+
+/** The `autoMode` block of Claude's settings, or null when the project has no rule of its own. */
+export function claudeAutoModeSettings(input) {
+  const rules = autoModeRules(input);
+  const names = { environment: "environment", allow: "allow", softDeny: "soft_deny", hardDeny: "hard_deny" };
+  const lists = AUTO_MODE_LISTS.filter((list) => rules[list].length).map((list) => [names[list], [AUTO_MODE_DEFAULTS, ...rules[list]]]);
+  return lists.length ? Object.fromEntries(lists) : null;
+}
+
 export function finishRules(input) {
   const value = input && typeof input === "object" ? input : {};
   const commands = (Array.isArray(value.commands) ? value.commands : [])

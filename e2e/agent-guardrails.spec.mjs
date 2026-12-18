@@ -40,7 +40,16 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   await expect(fields.getByRole("radio", { name: /^Ask me first/ })).toBeChecked();
   await expect(fields.getByTestId("guardrails-own-stop-hook")).toContainText("own Stop hook");
 
+  const review = fields.getByTestId("guardrails-auto-mode");
+  await review.getByRole("textbox", { name: "Always allowed" }).fill("Restarting containers on staging\nPublishing the preview site");
+  await review.getByRole("textbox", { name: "Never, even if I ask" }).fill("Writing to the production database");
+  await review.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(MODAL_SETTLE_MS);
+  await page.screenshot({ path: shotPath(`agent-guardrails-auto-${w}-${theme}.png`), fullPage: true });
+  expect(await auditUi(page, { scope: ".project-modal", touchMin: phone ? 40 : 36 })).toEqual([]);
+
   await fields.getByRole("radio", { name: /^Safe/ }).check();
+  await expect(review).toHaveCount(0);
   await fields.getByRole("radio", { name: /^Let agents read them/ }).check();
   await fields.getByRole("checkbox", { name: "Run the tests of the files it changed" }).check();
   await fields.getByRole("checkbox", { name: "Bump the version and add a changelog entry" }).check();
@@ -61,5 +70,8 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   await expect(saved.getByRole("checkbox", { name: "Run the tests of the files it changed" })).toBeChecked();
   await expect(saved.getByRole("checkbox", { name: "Build the app when the interface changed" })).not.toBeChecked();
   await expect(saved.getByRole("textbox", { name: "Commands that must succeed (one per line)" })).toHaveValue("npm run lint\nnpm run typecheck");
+  await saved.getByRole("radio", { name: /^Auto/ }).check();
+  await expect(saved.getByRole("textbox", { name: "Always allowed" })).toHaveValue("Restarting containers on staging\nPublishing the preview site");
+  await expect(saved.getByRole("textbox", { name: "Never, even if I ask" })).toHaveValue("Writing to the production database");
   expect(errors).toEqual([]);
 });
