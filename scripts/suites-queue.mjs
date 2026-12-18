@@ -98,6 +98,30 @@ export function countLockWaiters(procLocks, inode) {
   }).length;
 }
 
+// The public CI job's checks (.github/workflows/ci.yml): npm scripts run only when the tested tree has them, so older
+// branches still pass the step.
+export const CHECKS = [
+  { name: "typecheck", npmScript: "typecheck" },
+  { name: "lint", npmScript: "lint" },
+  { name: "architecture", npmScript: "check:architecture" },
+  { name: "i18n", file: "scripts/i18n-check.mjs" },
+  { name: "lint:css", npmScript: "lint:css" },
+  { name: "lint:text", npmScript: "lint:text" },
+  { name: "bundle budget", file: "scripts/perf/bundle-budget.mjs" },
+];
+
+// One shell script running every available check, each under a header with its errors, failing if any failed.
+export function checksScript(scripts, hasFile) {
+  const lines = ["status=0"];
+  for (const check of CHECKS) {
+    const isAvailable = check.npmScript ? Boolean(scripts?.[check.npmScript]) : hasFile(check.file);
+    const command = check.npmScript ? `npm run ${check.npmScript}` : `node ${check.file}`;
+    lines.push(isAvailable ? `echo "== ${check.name}: ${command}"; ${command} 2>&1 || { echo "== ${check.name} FAILED"; status=1; }` : `echo "== ${check.name}: not in this tree, skipped"`);
+  }
+  lines.push("exit $status");
+  return lines.join("\n");
+}
+
 // The full suite for main, the nightly run, integrate/* and jobs queued by hand; a pushed branch runs its affected specs.
 export function isFullSuiteJob(job) {
   return job.branch === MAIN_BRANCH || Boolean(job.isNightly || job.isManual) || job.branch.startsWith(INTEGRATE_PREFIX);

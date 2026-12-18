@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects } from "./suites-queue.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript } from "./suites-queue.mjs";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -295,4 +297,24 @@ test("a branch is stacked when every commit subject it adds is on the integrate 
   assert.equal(isStackedBySubjects(["feat(x): b", " fix(ui): a "], integrate), true);
   assert.equal(isStackedBySubjects(["feat(x): b", "fix(y): not taken"], integrate), false);
   assert.equal(isStackedBySubjects([], integrate), false, "a branch with no commit of its own is not stacked");
+});
+
+test("checks: every available check runs and reports, missing npm scripts are skipped", () => {
+  const script = checksScript({ lint: "x", typecheck: "y" }, (file) => file === "scripts/i18n-check.mjs");
+  assert.match(script, /npm run lint 2>&1 \|\| \{ echo "== lint FAILED"; status=1; \}/);
+  assert.match(script, /node scripts\/i18n-check\.mjs 2>&1/);
+  assert.match(script, /== lint:css: not in this tree, skipped/);
+  assert.match(script, /== bundle budget: not in this tree, skipped/);
+  assert.ok(script.endsWith("exit $status"));
+});
+
+test("every npm script and file the runner calls exists in this tree", () => {
+  const root = path.join(import.meta.dirname, "..");
+  const scripts = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts;
+  const runner = fs.readFileSync(path.join(import.meta.dirname, "suites-runner.mjs"), "utf8");
+  const called = [...runner.matchAll(/"npm", "run", "([^"]+)"|npm run (?:-s )?([\w:-]+)/g)].map((match) => match[1] || match[2]);
+  assert.ok(called.length >= 2, "the runner calls npm scripts");
+  for (const name of [...called, ...CHECKS.filter((check) => check.npmScript).map((check) => check.npmScript)]) assert.ok(scripts[name], `npm script ${name} is missing from package.json`);
+  assert.ok(runner.includes('"npm", "test"') && scripts.test, "npm test");
+  for (const check of CHECKS.filter((check) => check.file)) assert.ok(fs.existsSync(path.join(root, check.file)), `${check.file} is missing`);
 });

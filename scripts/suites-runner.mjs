@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { cancelJobs, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
 const REPO = path.join(ROOT, "repo.git");
@@ -368,7 +368,7 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
     { name: "build", isFatal: true, argv: ["npm", "run", "build", "--", "--manifest"] },
   ];
   const checks = [
-    { name: "checks", argv: ["bash", "-c", "node scripts/i18n-check.mjs && npm run -s check:colors && node scripts/perf/bundle-budget.mjs"] },
+    { name: "checks", argv: ["bash", "-c", checksScript(readJson(path.join(workDir, "package.json"))?.scripts, (file) => fs.existsSync(path.join(workDir, file)))] },
     { name: "unit", kind: "unit", argv: ["npm", "test"] },
   ];
   const siteBuild = { name: "site build", isFatal: true, argv: ["npm", "run", "build:site"] };

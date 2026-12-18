@@ -54,7 +54,7 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 | install | `npm ci` in the clean worktree | yes |
 | browsers | `npx playwright install chromium webkit firefox` (no-op when present) | yes |
 | build, site build | `npm run build -- --manifest`, `npm run build:site` | yes |
-| checks | i18n, colour budget, bundle budget | no |
+| checks | the public CI job's checks: typecheck, lint, check:architecture, i18n-check, lint:css, lint:text, bundle budget; each runs (an npm script missing from the tested tree is skipped) and `checks.txt` shows every failure | no |
 | unit | `npm test` | no |
 | e2e chromium (gating) | `PW_BROWSER=chromium npx playwright test --workers=8` | no |
 | site chromium, webkit, firefox (gating) | `e2e/site.spec.mjs` + `e2e/demo-tour.spec.mjs` against a static `dist-site` and a demo vite | no |
