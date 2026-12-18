@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { agentPreset, autoModeRules, claudeAutoModeSettings, finishRules, PRESET_PERMISSION_MODE, projectPreset, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
-import { agentGuardrails, blockedToolCall, claudeGuardrailSettings, DANGER_DENY_RULES, decodeConfig, migrateAgentSecrets, repositoryStopHook, SECRET_DENY_RULES } from "./agent-guardrails.js";
+import { agentGuardrails, blockedToolCall, claudeGuardrailSettings, DANGER_DENY_RULES, decodeConfig, migrateAgentSecrets, repositoryStopHook, SECRET_DENY_RULES, STOP_CHECK_BUDGET_MS } from "./agent-guardrails.js";
 import { accountSettingsArgs, defaultSettingsArgs } from "./claude-agent-settings.js";
 
 const NOW = Date.parse("2026-12-17T10:00:00Z");
@@ -76,7 +76,8 @@ test("Claude settings: deny rules and hooks follow the guardrails", () => {
   assert.match(pre, /^node '\/srv\/noyau\/guardrail-hook\.js' pre /);
   assert.deepEqual(decodeConfig(pre.split(" ").at(-1)), { secrets: true, danger: true });
   const stop = settings.hooks.Stop[0].hooks[0];
-  assert.equal(stop.timeout, 600);
+  assert.ok(stop.timeout < 600, "Claude cancels hooks after ten minutes");
+  assert.ok(STOP_CHECK_BUDGET_MS < stop.timeout * 1000);
   assert.deepEqual(decodeConfig(stop.command.split(" ").at(-1)).rules.tests, true);
 
   const dangerOnly = claudeGuardrailSettings({ secrets: false, danger: true, rules: finishRules(null) }, { stateFile: "/tmp/s.json" });

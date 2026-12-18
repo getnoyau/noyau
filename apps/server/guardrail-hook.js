@@ -5,7 +5,7 @@
 // Exit code 2 blocks the action and hands stderr to the agent; any other failure lets it through.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { blockedToolCall, decodeConfig } from "./agent-guardrails.js";
+import { blockedToolCall, decodeConfig, STOP_CHECK_BUDGET_MS } from "./agent-guardrails.js";
 import { checkFinishRules, finishMessage } from "./finish-check.js";
 
 const BLOCK_EXIT_CODE = 2;
@@ -34,7 +34,7 @@ export async function handleHook(kind, config, event, { check = checkFinishRules
   if (kind !== "stop" || !config.stateFile) return { exitCode: 0 };
   const key = event.session_id || "default";
   const state = (await readState(config.stateFile))[key] || {};
-  const result = await check({ cwd: event.cwd || process.cwd(), rules: config.rules, state });
+  const result = await check({ cwd: event.cwd || process.cwd(), rules: config.rules, state, budgetMs: STOP_CHECK_BUDGET_MS });
   // A read-only settings folder (isolated agent) only loses the skip-when-unchanged shortcut.
   await writeState(config.stateFile, key, result.state).catch(() => {});
   if (result.ok) return { exitCode: 0 };
@@ -47,6 +47,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
     const event = JSON.parse((await stdin()) || "{}");
     const { exitCode, message } = await handleHook(process.argv[2], decodeConfig(process.argv[3]), event);
     if (message) process.stderr.write(`${message}\n`);
+    // With an empty stdout Claude can take a refusal for a hook script that failed to start.
+    if (message || process.argv[2] === "stop") process.stdout.write(`Noyau guardrails: ${exitCode ? "refused" : "done"}\n`);
     process.exit(exitCode);
   } catch (error) {
     process.stderr.write(`Noyau guardrail hook: ${error.message}\n`);

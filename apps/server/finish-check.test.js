@@ -120,6 +120,28 @@ test("checks wait for the machine-wide lock and step aside, uncached, when it st
   assert.deepEqual(order, ["lock", "run", "release"]);
 });
 
+test("the whole check fits in its budget, so Claude never cancels the hook before its verdict", async (t) => {
+  const { dir } = await repo(t);
+  await fs.writeFile(path.join(dir, "note.txt"), "changed\n");
+  let clock = 0;
+  const limits = [];
+  const run = async (command, args, options) => {
+    if (!command.startsWith("slow")) return runCommand(command, args, options);
+    limits.push(options.timeoutMs);
+    clock += 100_000;
+    return { code: 0, output: "" };
+  };
+  const check = (lockWaitMs) => checkFinishRules({ cwd: dir, rules: { commands: ["slow 1", "slow 2", "slow 3", "slow 4"] }, run, budgetMs: 240_000, now: () => clock, lock: async () => { clock += lockWaitMs; return () => {}; } });
+  const late = await check(0);
+  assert.deepEqual(limits, [120_000, 120_000, 40_000], "the last command gets what is left, the fourth never starts");
+  assert.equal(late.ok, false);
+  assert.match(late.reasons[0], /more than 4 minutes/);
+  const afterLongWait = await check(60_000);
+  assert.equal(afterLongWait.ok, true, "time lost waiting for other checks is not the agent's fault");
+  assert.equal(afterLongWait.skipped, "busy");
+  assert.equal(afterLongWait.state.lastOk, undefined, "nothing is cached: the next turn checks again");
+});
+
 test("outside a repository the check steps aside", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "finish-none-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -136,13 +158,14 @@ test("Stop hook script: exit 2 with the reasons, state kept between turns", asyn
   const blocked = spawnSync(process.execPath, [HOOK, "stop", config], { input: event, encoding: "utf8" });
   assert.equal(blocked.status, 2);
   assert.match(blocked.stderr, /cannot finish[\s\S]*Bump the version/);
+  assert.equal(blocked.stdout, "Noyau guardrails: refused\n");
   assert.equal(JSON.parse(await fs.readFile(stateFile, "utf8")).s1.blocks, 1);
 
   const pre = spawnSync(process.execPath, [HOOK, "pre", encodeConfig({ secrets: true, danger: true })], { input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "cat .env" } }), encoding: "utf8" });
   assert.equal(pre.status, 2);
   assert.match(pre.stderr, /noyau-secrets\.mjs/);
   const allowed = spawnSync(process.execPath, [HOOK, "pre", encodeConfig({ secrets: true, danger: true })], { input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "npm test" } }), encoding: "utf8" });
-  assert.equal(allowed.status, 0);
+  assert.deepEqual([allowed.status, allowed.stdout, allowed.stderr], [0, "", ""], "an allowed call adds nothing to the transcript");
 });
 
 test("hook handler lets the agent stop once it gave up, and ignores unknown kinds", async () => {

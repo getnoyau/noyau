@@ -13,6 +13,8 @@ const TEST_TIMEOUT_MS = 120_000;
 const BUILD_TIMEOUT_MS = 300_000;
 const COMMAND_TIMEOUT_MS = 120_000;
 const GIT_TIMEOUT_MS = 15_000;
+// Waiting this long for the machine's lock explains a check that ran out of time: not the project's fault.
+const LONG_LOCK_WAIT_MS = 30_000;
 const OUTPUT_TAIL_CHARS = 1_500;
 const MAX_OUTPUT_CHARS = 200_000;
 // After this many refusals in a row the agent may stop anyway: a rule it cannot satisfy must not trap it forever.
@@ -49,9 +51,11 @@ export function runCommand(command, args, { cwd, timeoutMs, shell = false } = {}
  * Checks the project rules in cwd. state ({ base, versionBase, lastOk, lastFail, blocks }) is read and returned updated:
  * the caller stores it between turns. A result is kept per HEAD and working tree: a failing check is not run again
  * until something changes. Tests, build and commands take the machine-wide check lock (check-lock.js).
+ * budgetMs bounds the whole check, lock included: a Claude hook is cancelled after its timeout and its verdict lost.
  * Resolves { ok, skipped, reasons, state }.
  */
-export async function checkFinishRules({ cwd, rules: rawRules, state = {}, run = runCommand, lock = acquireLockAsync } = {}) {
+export async function checkFinishRules({ cwd, rules: rawRules, state = {}, run = runCommand, lock = acquireLockAsync, budgetMs = Infinity, now = Date.now } = {}) {
+  const deadline = now() + budgetMs;
   const rules = finishRules(rawRules);
   const git = async (args) => {
     const result = await run("git", args, { cwd, timeoutMs: GIT_TIMEOUT_MS });
@@ -78,25 +82,30 @@ export async function checkFinishRules({ cwd, rules: rawRules, state = {}, run =
   const tests = rules.tests ? await targetedTests(top, changed) : [];
   const build = rules.build && packageJson?.scripts?.build && changed.some((file) => INTERFACE_FILE.test(file));
   if (tests.length || build || rules.commands.length) {
+    const lockedAt = now();
     const release = await lock();
+    const waitedMs = now() - lockedAt;
     // Machine busy with other checks for too long: the rules are not checked and nothing is cached, the next turn tries again.
     if (!release) return reasons.length ? blocked(reasons, { ...state, base: firstBase, versionBase }, { skipped: "busy" }) : { ok: true, skipped: "busy", reasons, state: { ...state, base: firstBase, versionBase } };
+    const checks = [
+      ...(tests.length ? [{ command: process.execPath, args: ["--test", ...tests], timeoutMs: TEST_TIMEOUT_MS, failure: `Tests fail (node --test ${tests.join(" ")})` }] : []),
+      ...(build ? [{ command: "npm", args: ["run", "build"], timeoutMs: BUILD_TIMEOUT_MS, failure: "The build fails (npm run build)" }] : []),
+      ...rules.commands.map((command) => ({ command, args: [], timeoutMs: COMMAND_TIMEOUT_MS, shell: true, failure: `\`${command}\` fails` })),
+    ];
+    let isOutOfTime = false;
     try {
-      if (tests.length) {
-        const result = await run(process.execPath, ["--test", ...tests], { cwd: top, timeoutMs: TEST_TIMEOUT_MS });
-        if (result.code !== 0) reasons.push(`Tests fail (node --test ${tests.join(" ")}):\n${tail(result.output)}`);
-      }
-      if (build) {
-        const result = await run("npm", ["run", "build"], { cwd: top, timeoutMs: BUILD_TIMEOUT_MS });
-        if (result.code !== 0) reasons.push(`The build fails (npm run build):\n${tail(result.output)}`);
-      }
-      for (const command of rules.commands) {
-        const result = await run(command, [], { cwd: top, timeoutMs: COMMAND_TIMEOUT_MS, shell: true });
-        if (result.code !== 0) reasons.push(`\`${command}\` fails:\n${tail(result.output)}`);
+      for (const { command, args, timeoutMs, shell = false, failure } of checks) {
+        const leftMs = deadline - now();
+        const result = leftMs > 0 ? await run(command, args, { cwd: top, timeoutMs: Math.min(timeoutMs, leftMs), shell }) : null;
+        isOutOfTime = now() >= deadline;
+        if (isOutOfTime) break;
+        if (result.code !== 0) reasons.push(`${failure}:\n${tail(result.output)}`);
       }
     } finally {
       release();
     }
+    if (isOutOfTime && waitedMs >= LONG_LOCK_WAIT_MS && !reasons.length) return { ok: true, skipped: "busy", reasons, state: { ...state, base: firstBase, versionBase } };
+    if (isOutOfTime) reasons.push(`The checks take more than ${Math.round(budgetMs / 60_000)} minutes together, so they were not finished. Ask the project owner to shorten them in the project settings.`);
   }
   if (!reasons.length) return { ok: true, skipped: null, reasons, state: { ...state, base: head || firstBase, versionBase, lastOk: fingerprint, lastFail: null, blocks: 0 } };
   return blocked(reasons, { ...state, base: firstBase, versionBase }, { fingerprint });

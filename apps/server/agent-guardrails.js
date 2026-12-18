@@ -11,8 +11,9 @@ import { shellQuote } from "./tmux-commands.js";
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const GUARDRAIL_HOOK_SCRIPT = "guardrail-hook.js";
-// Seconds: targeted tests, a build and a few custom commands must fit, the hook's own budget stays below it.
-const STOP_HOOK_TIMEOUT_SECONDS = 600;
+// Claude cancels any hook after ten minutes and loses its verdict: the check ends first (budget), then the hook.
+export const STOP_CHECK_BUDGET_MS = 540_000;
+const STOP_HOOK_TIMEOUT_SECONDS = 580;
 export const SECRET_ACCESS_COMMAND = `node ${shellQuote(path.resolve(SERVER_DIR, "../../scripts/noyau-secrets.mjs"))} request "why you need it"`;
 
 export const SECRET_DENY_RULES = [

@@ -49,6 +49,8 @@ The command text is parsed: options before the subcommand, wrappers (`sudo`, `en
 
 Finish checks share the machine-wide lock of the repository's own Stop hook (`apps/server/check-lock.js`, `os.tmpdir()/noyau-stop-check.lock`): one test, build or command run at a time. A result is kept per HEAD and working-tree content: a failing check is not run again until a file changes, and after 3 refusals for the same state the agent may stop. When the lock stays busy for 5 min the check steps aside without caching.
 
+The Claude hook runs at most 580 s (Claude cancels hooks after 10 min) and the whole check, lock included, at most 9 min: what did not fit is reported as a failure, or left for the next turn when the time went into waiting for the lock. A refusal exits 2 with the reasons on stderr and one line on stdout.
+
 A repository with its own Claude Stop hook (`.claude/settings.json` or `settings.local.json`) gets no guardrail Stop hook, to avoid running checks twice; project settings show it (`ownStopHook`). Codex agents still get the server check.
 
 Known gaps: indirect reads (`grep -r` over a folder, scripts that read files) are not caught; a secret grant ends at the next restart, not exactly after 1 h.
