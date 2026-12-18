@@ -116,7 +116,7 @@
     "@capacitor/cli": "^7.6.11",
     "@capacitor/core": "^7.6.11",
     "@eslint/js": "^9.39.5",
-    "@playwright/test": "^1.66.1",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^22.20.8",
     "@vitejs/plugin-react": "^5.0.2",
     "eslint": "^9.39.5",
