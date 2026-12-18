@@ -5,17 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.10", to: "0.328.12", start: "2026-12-18", end: "2026-12-18",
-    en: { title: "Latest improvements", items: [
-      "Automatic test runs pick free ports on the test machine and report a port held by another process as a machine error naming that process, instead of failing the branch.",
-      "Automatic test runs on a dependency upgrade now pick the end-to-end tests that reach the upgraded package, and only the quick smoke tests for build tools, the test runner and lockfile-only changes, instead of the whole suite.",
-      "The app downloads less code before its first screen.",
-      "The agent terminal runs on a newer version of its display engine, and no longer shows an empty scrollbar on its right edge.",
-      "Releases: the release workflow installs its dependencies before checking translations, so the GitHub release and its installers are built again.",
-    ] },
-  },
-  {
-    from: "0.311.8", to: "0.328.9", start: "2026-12-17", end: "2026-12-18",
+    from: "0.311.8", to: "0.328.13", start: "2026-12-17", end: "2026-12-18",
     en: { title: "Safer automatic agents, project guardrails and pull request reviews", items: [
       "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. When it refuses one, you get a notification saying what was blocked and why; reply naming the action to allow it.",
       "Projects created before presets keep how their agents start until you choose: tick \"Use Claude's auto mode\" in the project's guardrails to switch its Claude agents at their next start. New projects use it from the start, and the Free preset is unchanged.",
@@ -42,6 +32,7 @@ export const CHANGELOG = [
       "Agents keep more of their memory for your task: the rules and instructions Noyau gives them at launch are shorter, and its command-line tools are quieter and use fewer tokens.",
       "Sleep mode now resumes every Docker container it paused, and containers you mark to stay awake are never paused. When a member deletes their own account, they are signed out everywhere, their agents stop and their projects and tasks are deleted.",
       "The getnoyau.com homepage now shows Noyau in ten animated scenes that you can pause, step through and play faster, and it is much lighter on your computer.",
+      "The app downloads less code before its first screen, and the agent terminal runs on a newer version of its display engine without an empty scrollbar on its right edge.",
     ] },
     fr: { title: "Agents automatiques plus sûrs, garde-fous par projet et revues de pull requests", items: [
       "Les agents Claude réglés sur Auto utilisent maintenant le mode automatique de Claude : ils travaillent toujours sans demander, mais Claude vérifie chaque action et arrête celles qui sont risquées. Quand il en refuse une, vous recevez une notification qui dit ce qui a été bloqué et pourquoi ; répondez en nommant l'action pour l'autoriser.",
@@ -69,6 +60,7 @@ export const CHANGELOG = [
       "Les agents gardent plus de mémoire pour votre tâche : les règles et consignes que Noyau leur donne au lancement sont plus courtes, et ses outils en ligne de commande sont plus discrets et consomment moins de tokens.",
       "Le mode veille relance désormais tous les conteneurs Docker qu'il a mis en pause, et les conteneurs marqués pour rester éveillés ne sont jamais mis en pause. Quand un membre supprime son propre compte, il est déconnecté partout, ses agents s'arrêtent et ses projets et tâches sont supprimés.",
       "La page d'accueil de getnoyau.com présente maintenant Noyau en dix scènes animées que vous pouvez mettre en pause, parcourir et accélérer, et elle est beaucoup plus légère pour votre ordinateur.",
+      "L'app télécharge moins de code avant son premier écran, et le terminal des agents utilise une version plus récente de son moteur d'affichage, sans barre de défilement vide sur son bord droit.",
     ] },
     es: { title: "Agentes automáticos más seguros, límites por proyecto y revisiones de pull requests", items: [
       "Los agentes Claude en Auto usan ahora el modo automático de Claude: siguen trabajando sin preguntar, pero Claude revisa cada acción y detiene las arriesgadas. Cuando rechaza una, recibes una notificación que dice qué se bloqueó y por qué; responde nombrando la acción para permitirla.",
@@ -96,6 +88,7 @@ export const CHANGELOG = [
       "Los agentes conservan más memoria para tu tarea: las reglas e instrucciones que Noyau les da al arrancar son más cortas, y sus herramientas de línea de comandos son más discretas y gastan menos tokens.",
       "El modo de reposo ahora reanuda todos los contenedores Docker que pausó, y los contenedores que marques para seguir activos nunca se pausan. Cuando un miembro elimina su propia cuenta, se cierra su sesión en todas partes, sus agentes se detienen y sus proyectos y tareas se eliminan.",
       "La portada de getnoyau.com muestra ahora Noyau en diez escenas animadas que puedes pausar, recorrer y acelerar, y es mucho más ligera para tu ordenador.",
+      "La app descarga menos código antes de su primera pantalla, y el terminal de los agentes usa una versión más reciente de su motor de visualización, sin barra de desplazamiento vacía en su borde derecho.",
     ] },
     de: { title: "Sicherere automatische Agenten, Leitplanken pro Projekt und Pull-Request-Reviews", items: [
       "Claude-Agenten mit der Einstellung Auto laufen jetzt im eigenen Auto-Modus von Claude: Sie arbeiten weiterhin ohne zu fragen, aber Claude prüft jede Aktion und stoppt riskante. Lehnt Claude eine ab, erhältst du eine Benachrichtigung, was blockiert wurde und warum; antworte mit dem Namen der Aktion, um sie zu erlauben.",
@@ -123,6 +116,7 @@ export const CHANGELOG = [
       "Agenten behalten mehr Speicher für deine Aufgabe: Die Regeln und Anweisungen, die Noyau ihnen beim Start gibt, sind kürzer, und seine Kommandozeilenwerkzeuge sind leiser und verbrauchen weniger Tokens.",
       "Der Ruhemodus setzt jetzt alle Docker-Container fort, die er angehalten hat, und als wach markierte Container werden nie angehalten. Löscht ein Mitglied sein eigenes Konto, wird es überall abgemeldet, seine Agenten stoppen und seine Projekte und Aufgaben werden gelöscht.",
       "Die Startseite von getnoyau.com zeigt Noyau jetzt in zehn animierten Szenen, die du anhalten, durchschalten und schneller abspielen kannst, und sie belastet deinen Computer deutlich weniger.",
+      "Die App lädt vor ihrem ersten Bildschirm weniger Code, und das Agenten-Terminal nutzt eine neuere Version seiner Anzeige-Engine, ohne leere Bildlaufleiste am rechten Rand.",
     ] },
   },
   {
