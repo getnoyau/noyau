@@ -5,6 +5,12 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.328.4", to: "0.328.4", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Latest improvements", items: [
+      "The finish check of a project accepts a changelog fragment (changelog.d or .changeset) instead of a version bump, for projects whose merge tool sets the version.",
+    ] },
+  },
+  {
     from: "0.318.0", to: "0.328.3", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Safer automatic agents", items: [
       "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. The Free preset is unchanged, and running agents switch at their next restart.",
