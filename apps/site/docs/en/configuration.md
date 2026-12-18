@@ -58,6 +58,7 @@ An environment variable always wins over `server.json`. Set them in the service 
 |---|---|
 | `NOYAU_DATA_DIR` | Data folder. The installer uses `~/.noyau/data`; a server started from a clone uses `.data/` |
 | `NOYAU_WORKSPACE_ROOT` | Folder that contains your projects (default `~/projects`) |
+| `NOYAU_POWER_KEEP_AWAKE` | Docker containers that sleep mode never pauses, by name, comma-separated. A container labelled `noyau.keep-awake=true` is never paused either |
 | `NOYAU_TOKEN` | Access token required by the API and the web app |
 | `NOYAU_ENABLED_MODULES`, `NOYAU_DISABLED_MODULES` | Comma-separated optional plugins to turn on or off |
 | `NOYAU_PUSH_SUBJECT` | Contact (`mailto:` or URL) sent with web push notifications |

@@ -58,6 +58,7 @@ Une variable d'environnement l'emporte toujours sur `server.json`. Définissez-l
 |---|---|
 | `NOYAU_DATA_DIR` | Dossier de données. L'installeur utilise `~/.noyau/data` ; un serveur lancé depuis un clone utilise `.data/` |
 | `NOYAU_WORKSPACE_ROOT` | Dossier qui contient vos projets (`~/projects` par défaut) |
+| `NOYAU_POWER_KEEP_AWAKE` | Conteneurs Docker que la veille ne met jamais en pause, par nom, séparés par des virgules. Un conteneur portant le label `noyau.keep-awake=true` n'est jamais mis en pause non plus |
 | `NOYAU_TOKEN` | Jeton d'accès exigé par l'API et l'application web |
 | `NOYAU_ENABLED_MODULES`, `NOYAU_DISABLED_MODULES` | Plugins facultatifs à activer ou désactiver, séparés par des virgules |
 | `NOYAU_PUSH_SUBJECT` | Contact (`mailto:` ou adresse web) envoyé avec les notifications push |

@@ -5,6 +5,25 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.314.1", to: "0.314.1", start: "2026-12-18", end: "2026-12-18",
+    en: { title: "Sleep mode resumes every container", items: [
+      "When sleep mode starts a second time during the night, waking up now resumes every Docker container it paused, including those paused the first time.",
+      "Containers labelled noyau.keep-awake=true, or named in NOYAU_POWER_KEEP_AWAKE, are never paused by sleep mode.",
+    ] },
+    fr: { title: "La veille relance tous les conteneurs", items: [
+      "Quand la veille se déclenche une deuxième fois dans la nuit, le réveil relance désormais tous les conteneurs Docker qu’elle a mis en pause, y compris ceux de la première fois.",
+      "Les conteneurs portant le label noyau.keep-awake=true, ou nommés dans NOYAU_POWER_KEEP_AWAKE, ne sont jamais mis en pause par la veille.",
+    ] },
+    es: { title: "El modo reposo reanuda todos los contenedores", items: [
+      "Cuando el modo reposo se activa una segunda vez durante la noche, al despertar ahora se reanudan todos los contenedores Docker que pausó, incluidos los de la primera vez.",
+      "Los contenedores con la etiqueta noyau.keep-awake=true, o nombrados en NOYAU_POWER_KEEP_AWAKE, nunca se pausan en modo reposo.",
+    ] },
+    de: { title: "Der Ruhemodus setzt alle Container fort", items: [
+      "Wenn der Ruhemodus nachts ein zweites Mal startet, setzt das Aufwachen jetzt alle Docker-Container fort, die er pausiert hat, auch die vom ersten Mal.",
+      "Container mit dem Label noyau.keep-awake=true oder in NOYAU_POWER_KEEP_AWAKE genannt werden vom Ruhemodus nie pausiert.",
+    ] },
+  },
+  {
     from: "0.314.0", to: "0.314.0", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Specs to approve, missions with proof", items: [
       "Before a large piece of work, an agent can write a spec (goal, scope, acceptance criteria) and send it to you in Planning. You approve it, edit it first or reject it with a note; once approved, the agent starts again in a fresh session that builds exactly that spec.",

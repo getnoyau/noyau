@@ -11,6 +11,10 @@ const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const AGENT_QUIET_MS = 10 * 60_000;
 const BUSY_LOAD_RATIO = 0.75;
 const defaultLoadRatio = () => os.loadavg()[0] / Math.max(1, os.cpus().length);
+// Containers with this label (value "true") are never paused, e.g. the App Review instance.
+export const KEEP_AWAKE_LABEL = "noyau.keep-awake";
+const sameContainer = (a, b) => (a.id && a.id === b.id) || (a.name && a.name === b.name);
+const listFrom = (value) => (Array.isArray(value) ? value : String(value || "").split(",")).map((item) => String(item).trim()).filter(Boolean);
 
 export function isWithinTimeWindow(current, start, end) {
   if (!TIME_PATTERN.test(current) || !TIME_PATTERN.test(start) || !TIME_PATTERN.test(end)) return false;
@@ -34,12 +38,14 @@ export class PowerService {
     agentWorkingChecker = null,
     loadRatio = defaultLoadRatio,
     now = () => Date.now(),
+    keepAwake = [],
   } = {}) {
     this.file = file ? path.resolve(file) : null;
     this.exec = exec;
     this.agentWorkingChecker = agentWorkingChecker;
     this.loadRatio = loadRatio;
     this.now = now;
+    this.keepAwake = listFrom(keepAwake);
     this.startedAt = now();
     this.lastBusyAt = this.startedAt;
     this.lastClientAt = 0;
@@ -181,16 +187,15 @@ export class PowerService {
 
   async getRunningContainers() {
     try {
-      const { stdout } = await this.exec("docker", ["ps", "--format", "{{.ID}}\t{{.Names}}\t{{.Status}}"], { timeout: 5000 });
+      const { stdout } = await this.exec("docker", ["ps", "--format", `{{.ID}}\t{{.Names}}\t{{.Status}}\t{{.Label "${KEEP_AWAKE_LABEL}"}}`], { timeout: 5000 });
       return stdout
         .trim()
         .split("\n")
         .map((line) => line.trim())
         .filter(Boolean)
         .map((line) => {
-          const [id, name, ...statusParts] = line.split("\t");
-          const status = statusParts.join("\t");
-          return { id, name, status, isPaused: status.toLowerCase().includes("paused") };
+          const [id, name, status = "", keepAwake = ""] = line.split("\t");
+          return { id, name, status, isPaused: status.toLowerCase().includes("paused"), keepAwake: keepAwake.trim().toLowerCase() === "true" };
         });
     } catch (error) {
       return [];
@@ -225,13 +230,15 @@ export class PowerService {
         if (!Array.isArray(active) || active.length) return { sleeping: false, blocked: true, workingAgents: Array.isArray(active) ? active : [] };
       }
       const containers = await this.getRunningContainers();
-      const toPause = containers.filter((c) => !c.isPaused);
-      const paused = [];
+      const keepAwake = new Set([...this.keepAwake, ...listFrom(state.keepAwake)]);
+      const toPause = containers.filter((c) => !c.isPaused && !c.keepAwake && !keepAwake.has(c.name));
+      // Asleep already: the containers paused the first time stay on the list, or waking up would leave them paused.
+      const paused = state.sleeping ? [...(state.pausedContainers || [])] : [];
 
       for (const container of toPause) {
         try {
           await this.exec("docker", ["pause", container.id], { timeout: 10_000 });
-          paused.push({ id: container.id, name: container.name });
+          if (!paused.some((item) => sameContainer(item, container))) paused.push({ id: container.id, name: container.name });
         } catch (error) {
           console.warn(`Unable to pause container ${container.name}: ${error.message}`);
         }
@@ -240,7 +247,7 @@ export class PowerService {
       const next = {
         ...state,
         sleeping: true,
-        sleepingSince: new Date(this.now()).toISOString(),
+        sleepingSince: state.sleeping && state.sleepingSince ? state.sleepingSince : new Date(this.now()).toISOString(),
         autoTriggered: auto,
         autoReason: auto ? reason : null,
         pausedContainers: paused,
@@ -255,12 +262,19 @@ export class PowerService {
     return this.enqueue(async () => {
       const state = await this.read();
       const unpaused = [];
+      const failed = [];
+      const recorded = state.pausedContainers || [];
+      // Ours and still paused: matched by name too, a container recreated during the night has a new id.
+      const stillPaused = (await this.getRunningContainers()).filter((c) => c.isPaused && recorded.some((item) => sameContainer(item, c)));
+      const targets = [...stillPaused.map(({ id, name }) => ({ id, name })), ...recorded.filter((item) => !stillPaused.some((c) => sameContainer(item, c)))];
 
-      for (const container of state.pausedContainers || []) {
+      for (const container of targets) {
         try {
           await this.exec("docker", ["unpause", container.id], { timeout: 10_000 });
           unpaused.push(container);
         } catch (error) {
+          // Gone or already running: nothing left to resume. Still paused: kept for the next wake-up.
+          if (stillPaused.some((c) => sameContainer(container, c))) failed.push(container);
           console.warn(`Unable to resume container ${container.name || container.id}: ${error.message}`);
         }
       }
@@ -270,7 +284,7 @@ export class PowerService {
         sleeping: false,
         sleepingSince: null,
         autoTriggered: false,
-        pausedContainers: [],
+        pausedContainers: failed,
         lastActivityAt: this.now(),
       };
       await this.write(next);

@@ -1757,6 +1757,7 @@ const contextAutoFresh = new ContextAutoFresh({
 let powerAgentSnapshot = null; let powerAgentSnapshotAt = 0;
 const powerService = new PowerService({
   file: path.join(dataDir, "power-state.json"),
+  keepAwake: process.env.NOYAU_POWER_KEEP_AWAKE || "",
   agentWorkingChecker: async ({ fresh = false } = {}) => {
     if (!fresh && powerAgentSnapshot && Date.now() - powerAgentSnapshotAt < 20000) return powerAgentSnapshot;
     const sessions = await tmux.list();

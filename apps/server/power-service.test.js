@@ -260,3 +260,83 @@ test('disabling power feature turns off auto-sleep and canSleep', async () => {
   assert.equal(status.featureEnabled,false);
   assert.equal(status.canSleep,false);
 });
+
+// A Docker that remembers which containers are paused, so a second sleep sees the first one's work.
+async function dockerHost(containers, options = {}) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-power-"));
+  const file = path.join(directory, "power-state.json");
+  const calls = [];
+  const exec = async (cmd, args) => {
+    if (cmd !== "docker") return { stdout: "" };
+    calls.push(args.join(" "));
+    if (args[0] === "ps") return { stdout: containers.map((c) => `${c.id}\t${c.name}\tUp 3 hours${c.paused ? " (Paused)" : ""}\t${c.label || ""}\n`).join("") };
+    const target = containers.find((c) => c.id === args[1]);
+    if (!target) throw new Error(`No such container: ${args[1]}`);
+    if (args[0] === "pause") target.paused = true;
+    if (args[0] === "unpause") {
+      if (!target.paused) throw new Error(`Container ${args[1]} is not paused`);
+      target.paused = false;
+    }
+    return { stdout: "" };
+  };
+  const service = new PowerService({ file, exec, loadRatio: () => 0, ...options });
+  const cleanup = () => fs.rm(directory, { recursive: true, force: true });
+  return { service, calls, file, cleanup };
+}
+
+test("a second sleep while asleep keeps the first list, and waking resumes every container", async () => {
+  const containers = [{ id: "c1", name: "shop_php" }, { id: "c2", name: "blog" }];
+  const { service, cleanup } = await dockerHost(containers);
+  try {
+    await service.enterSleep({ auto: true, reason: "night" });
+    const first = (await service.getStatus()).sleepingSince;
+    containers.push({ id: "c3", name: "watcher" });
+    const again = await service.enterSleep({ auto: true, reason: "night" });
+    assert.deepEqual(again.pausedContainers.map((c) => c.name), ["shop_php", "blog", "watcher"]);
+    assert.equal((await service.getStatus()).sleepingSince, first);
+    const wake = await service.wakeUp();
+    assert.deepEqual(wake.unpausedContainers.map((c) => c.name).sort(), ["blog", "shop_php", "watcher"]);
+    assert.equal(containers.some((c) => c.paused), false);
+    assert.deepEqual((await service.getStatus()).pausedContainers, []);
+  } finally { await cleanup(); }
+});
+
+test("waking resumes a container of ours recreated under a new id, and keeps one that would not resume", async () => {
+  const containers = [{ id: "c1", name: "game" }, { id: "c2", name: "watcher" }];
+  const { service, cleanup } = await dockerHost(containers);
+  try {
+    await service.enterSleep();
+    containers[0].id = "c1-new";
+    const stuck = containers[1];
+    const realExec = service.exec;
+    service.exec = async (cmd, args) => { if (args[0] === "unpause" && args[1] === "c2") throw new Error("daemon busy"); return realExec(cmd, args); };
+    const wake = await service.wakeUp();
+    assert.deepEqual(wake.unpausedContainers, [{ id: "c1-new", name: "game" }]);
+    assert.equal(stuck.paused, true);
+    assert.deepEqual((await service.getStatus()).pausedContainers, [{ id: "c2", name: "watcher" }]);
+    service.exec = realExec;
+    await service.wakeUp();
+    assert.equal(stuck.paused, false);
+  } finally { await cleanup(); }
+});
+
+test("containers labelled noyau.keep-awake=true or named in keepAwake are never paused", async () => {
+  const containers = [
+    { id: "c1", name: "review-app", label: "true" },
+    { id: "c2", name: "shop_db" },
+    { id: "c3", name: "blog" },
+    { id: "c4", name: "watcher", label: "false" },
+  ];
+  const { service, calls, file, cleanup } = await dockerHost(containers, { keepAwake: "shop_db, other" });
+  try {
+    const sleep = await service.enterSleep();
+    assert.deepEqual(sleep.pausedContainers.map((c) => c.name), ["blog", "watcher"]);
+    assert.equal(calls.some((call) => call === "pause c1" || call === "pause c2"), false);
+    await service.wakeUp();
+    // The list can also live in power-state.json.
+    await fs.writeFile(file, JSON.stringify({ keepAwake: ["blog"] }));
+    service.cache = null;
+    const again = await service.enterSleep();
+    assert.deepEqual(again.pausedContainers.map((c) => c.name), ["watcher"]);
+  } finally { await cleanup(); }
+});
