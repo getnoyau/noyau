@@ -9,6 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CHECK_LOCK_FILE as LOCK_FILE, CHECK_LOCK_WAIT_MS as LOCK_WAIT_MS, acquireLock } from "../../apps/server/check-lock.js";
 import { memoryBoundCommand } from "../memory-bound.mjs";
 
 const TEST_FILE = /(^|\/)(test\/.+\.(c|m)?js|[^/]+\.test\.(c|m)?js)$/;
@@ -17,9 +18,6 @@ const BUILD_ROOTS = /^(apps\/web|packages\/shared)\//;
 const MAX_TEST_FILES = 30;
 // Blocks allowed for one commit before the hook lets the agent stop with a warning (no endless loop).
 const MAX_BLOCKS = 3;
-// One stop-check test or build at a time on the machine: many agents stopping together ran it out of memory.
-const LOCK_FILE = path.join(os.tmpdir(), "noyau-stop-check.lock");
-const LOCK_WAIT_MS = Number(process.env.NOYAU_STOP_LOCK_WAIT_MS) || 300_000;
 const CACHE_DIR = path.join(os.tmpdir(), "noyau-stop-check-cache");
 const TEST_TIMEOUT_MS = 150_000;
 const BUILD_TIMEOUT_MS = 240_000;
@@ -54,28 +52,7 @@ function git(root, args) {
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
-const pidAlive = (pid) => {
-  try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
-};
-
-// Machine-wide lock file holding the owner's pid; a lock left by a dead process is taken over.
-// Returns a release function, or null when it is still held after waitMs.
-export function acquireLock(file = LOCK_FILE, { waitMs = LOCK_WAIT_MS, pollMs = 500, pid = process.pid, alive = pidAlive } = {}) {
-  const deadline = Date.now() + waitMs;
-  for (;;) {
-    try {
-      fs.writeFileSync(file, String(pid), { flag: "wx" });
-      return () => { try { if (fs.readFileSync(file, "utf8") === String(pid)) fs.rmSync(file, { force: true }); } catch { /* already gone */ } };
-    } catch (error) {
-      if (error.code !== "EEXIST") throw error;
-    }
-    let owner = 0;
-    try { owner = Number(fs.readFileSync(file, "utf8")); } catch { continue; }
-    if (!owner || !alive(owner)) { fs.rmSync(file, { force: true }); continue; }
-    if (Date.now() >= deadline) return null;
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(pollMs, Math.max(1, deadline - Date.now())));
-  }
-}
+export { acquireLock };
 
 // Result per checked commit range: { ok, problems, blocks }.
 export function commitCache(directory = CACHE_DIR) {

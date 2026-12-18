@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { finishRules } from "../../packages/shared/agent-guardrails.js";
+import { acquireLockAsync } from "./check-lock.js";
 
 const TEST_TIMEOUT_MS = 120_000;
 const BUILD_TIMEOUT_MS = 300_000;
@@ -45,10 +46,12 @@ export function runCommand(command, args, { cwd, timeoutMs, shell = false } = {}
 }
 
 /**
- * Checks the project rules in cwd. state ({ base, versionBase, lastOk, blocks }) is read and returned updated:
- * the caller stores it between turns. Resolves { ok, skipped, reasons, state }.
+ * Checks the project rules in cwd. state ({ base, versionBase, lastOk, lastFail, blocks }) is read and returned updated:
+ * the caller stores it between turns. A result is kept per HEAD and working tree: a failing check is not run again
+ * until something changes. Tests, build and commands take the machine-wide check lock (check-lock.js).
+ * Resolves { ok, skipped, reasons, state }.
  */
-export async function checkFinishRules({ cwd, rules: rawRules, state = {}, run = runCommand } = {}) {
+export async function checkFinishRules({ cwd, rules: rawRules, state = {}, run = runCommand, lock = acquireLockAsync } = {}) {
   const rules = finishRules(rawRules);
   const git = async (args) => {
     const result = await run("git", args, { cwd, timeoutMs: GIT_TIMEOUT_MS });
@@ -57,9 +60,13 @@ export async function checkFinishRules({ cwd, rules: rawRules, state = {}, run =
   const top = await git(["rev-parse", "--show-toplevel"]);
   if (!top) return { ok: true, skipped: "no-repository", reasons: [], state };
   const head = await git(["rev-parse", "HEAD"]) || "";
-  const status = await git(["status", "--porcelain"]) || "";
-  const fingerprint = crypto.createHash("sha256").update(`${head}\0${status}`).digest("hex").slice(0, 16);
+  const fingerprint = await workTreeFingerprint({ git, run, top, head });
   if (state.lastOk === fingerprint) return { ok: true, skipped: "unchanged", reasons: [], state: { ...state, blocks: 0 } };
+  if (state.lastFail?.fingerprint === fingerprint) {
+    // Already refused MAX_CONSECUTIVE_BLOCKS times for this exact state: let the agent stop.
+    if (Number(state.blocks) >= MAX_CONSECUTIVE_BLOCKS) return { ok: true, skipped: "given-up", reasons: [], state };
+    return blocked(state.lastFail.reasons, state, { fingerprint, skipped: "cached" });
+  }
   const firstBase = state.base || await startingPoint(git) || head;
   const versionBase = state.versionBase || firstBase;
   const changed = await changedFiles(git, firstBase);
@@ -68,24 +75,47 @@ export async function checkFinishRules({ cwd, rules: rawRules, state = {}, run =
   const reasons = [];
   const packageJson = await readJson(path.join(top, "package.json"));
   if (rules.version) reasons.push(...await versionReasons({ git, versionBase, changed, packageJson }));
-  if (rules.tests) {
-    const tests = await targetedTests(top, changed);
-    if (tests.length) {
-      const result = await run(process.execPath, ["--test", ...tests], { cwd: top, timeoutMs: TEST_TIMEOUT_MS });
-      if (result.code !== 0) reasons.push(`Tests fail (node --test ${tests.join(" ")}):\n${tail(result.output)}`);
+  const tests = rules.tests ? await targetedTests(top, changed) : [];
+  const build = rules.build && packageJson?.scripts?.build && changed.some((file) => INTERFACE_FILE.test(file));
+  if (tests.length || build || rules.commands.length) {
+    const release = await lock();
+    // Machine busy with other checks for too long: the rules are not checked and nothing is cached, the next turn tries again.
+    if (!release) return reasons.length ? blocked(reasons, { ...state, base: firstBase, versionBase }, { skipped: "busy" }) : { ok: true, skipped: "busy", reasons, state: { ...state, base: firstBase, versionBase } };
+    try {
+      if (tests.length) {
+        const result = await run(process.execPath, ["--test", ...tests], { cwd: top, timeoutMs: TEST_TIMEOUT_MS });
+        if (result.code !== 0) reasons.push(`Tests fail (node --test ${tests.join(" ")}):\n${tail(result.output)}`);
+      }
+      if (build) {
+        const result = await run("npm", ["run", "build"], { cwd: top, timeoutMs: BUILD_TIMEOUT_MS });
+        if (result.code !== 0) reasons.push(`The build fails (npm run build):\n${tail(result.output)}`);
+      }
+      for (const command of rules.commands) {
+        const result = await run(command, [], { cwd: top, timeoutMs: COMMAND_TIMEOUT_MS, shell: true });
+        if (result.code !== 0) reasons.push(`\`${command}\` fails:\n${tail(result.output)}`);
+      }
+    } finally {
+      release();
     }
   }
-  if (rules.build && packageJson?.scripts?.build && changed.some((file) => INTERFACE_FILE.test(file))) {
-    const result = await run("npm", ["run", "build"], { cwd: top, timeoutMs: BUILD_TIMEOUT_MS });
-    if (result.code !== 0) reasons.push(`The build fails (npm run build):\n${tail(result.output)}`);
-  }
-  for (const command of rules.commands) {
-    const result = await run(command, [], { cwd: top, timeoutMs: COMMAND_TIMEOUT_MS, shell: true });
-    if (result.code !== 0) reasons.push(`\`${command}\` fails:\n${tail(result.output)}`);
-  }
-  if (!reasons.length) return { ok: true, skipped: null, reasons, state: { ...state, base: head || firstBase, versionBase, lastOk: fingerprint, blocks: 0 } };
-  const blocks = (Number(state.blocks) || 0) + 1;
-  return { ok: false, skipped: null, reasons, isGivingUp: blocks >= MAX_CONSECUTIVE_BLOCKS, state: { ...state, base: firstBase, versionBase, blocks: blocks >= MAX_CONSECUTIVE_BLOCKS ? 0 : blocks } };
+  if (!reasons.length) return { ok: true, skipped: null, reasons, state: { ...state, base: head || firstBase, versionBase, lastOk: fingerprint, lastFail: null, blocks: 0 } };
+  return blocked(reasons, { ...state, base: firstBase, versionBase }, { fingerprint });
+}
+
+// A refusal, counted per working-tree state: at MAX_CONSECUTIVE_BLOCKS the agent may stop, until something changes.
+function blocked(reasons, state, { fingerprint = null, skipped = null } = {}) {
+  const isSameState = !fingerprint || state.lastFail?.fingerprint === fingerprint;
+  const blocks = (isSameState ? Number(state.blocks) || 0 : 0) + 1;
+  const lastFail = fingerprint ? { fingerprint, reasons } : state.lastFail ?? null;
+  return { ok: false, skipped, reasons, isGivingUp: blocks >= MAX_CONSECUTIVE_BLOCKS, state: { ...state, lastFail, blocks } };
+}
+
+// HEAD plus the content of uncommitted and untracked files: any edit gives a new fingerprint.
+async function workTreeFingerprint({ git, run, top, head }) {
+  const diff = await run("git diff HEAD --no-ext-diff --binary | git hash-object --stdin", [], { cwd: top, timeoutMs: GIT_TIMEOUT_MS, shell: true });
+  const untracked = (await git(["ls-files", "--others", "--exclude-standard"]) || "").split("\n").filter(Boolean);
+  const stamps = await Promise.all(untracked.map((file) => fs.stat(path.join(top, file)).then((stat) => `${file}:${stat.size}:${stat.mtimeMs}`, () => file)));
+  return crypto.createHash("sha256").update([head, diff.code === 0 ? diff.output.trim() : "", ...stamps].join("\0")).digest("hex").slice(0, 16);
 }
 
 /** The message an agent reads when it may not finish yet. */

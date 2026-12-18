@@ -225,7 +225,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
           </div>
           {canEditGuardrails && (
             <details className="new-agent-options" data-testid="project-guardrails-section"><summary>{tr("guardrails.section")}</summary>
-              <GuardrailsFields value={guardrails} onChange={setGuardrails}/>
+              <GuardrailsFields value={guardrails} onChange={setGuardrails} ownStopHook={project?.ownStopHook === true}/>
             </details>
           )}
           {project?.id && (

@@ -7,9 +7,13 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { encodeConfig } from "./agent-guardrails.js";
-import { checkFinishRules, MAX_CONSECUTIVE_BLOCKS } from "./finish-check.js";
+import { acquireLockAsync, tryLock } from "./check-lock.js";
+import { checkFinishRules as checkWithMachineLock, MAX_CONSECUTIVE_BLOCKS, runCommand } from "./finish-check.js";
 import { handleHook } from "./guardrail-hook.js";
 
+// The real machine-wide lock would make these tests wait for other agents' checks.
+const freeLock = async () => () => {};
+const checkFinishRules = (options) => checkWithMachineLock({ lock: freeLock, ...options });
 const HOOK = path.join(path.dirname(fileURLToPath(import.meta.url)), "guardrail-hook.js");
 
 async function repo(t) {
@@ -33,10 +37,10 @@ async function repo(t) {
 test("nothing runs when no file changed", async (t) => {
   const { dir } = await repo(t);
   const calls = [];
-  const result = await checkFinishRules({ cwd: dir, rules: { tests: true, version: true, commands: ["false"] }, run: async (command, args, options) => { calls.push(command); return (await import("./finish-check.js")).runCommand(command, args, options); } });
+  const result = await checkFinishRules({ cwd: dir, rules: { tests: true, version: true, commands: ["false"] }, run: async (command, args, options) => { calls.push(command); return runCommand(command, args, options); } });
   assert.equal(result.ok, true);
   assert.equal(result.skipped, "no-change");
-  assert.ok(calls.every((command) => command === "git"), "only git looked at the tree");
+  assert.ok(calls.every((command) => command.startsWith("git")), "only git looked at the tree");
 });
 
 test("targeted tests, version and changelog, custom commands; refusal then success", async (t) => {
@@ -78,6 +82,42 @@ test("an untested file triggers no test run, and an agent that cannot comply sto
   }
   assert.equal(result.ok, false);
   assert.equal(result.isGivingUp, true);
+  const after = await checkFinishRules({ cwd: dir, rules: { commands: ["exit 1"] }, state });
+  assert.deepEqual([after.ok, after.skipped], [true, "given-up"], "the same tree is not refused again once given up");
+});
+
+test("a failing tree is not checked again until a file changes, even an already modified one", async (t) => {
+  const { dir } = await repo(t);
+  await fs.writeFile(path.join(dir, "other.js"), "export const other = 5;\n");
+  const runs = [];
+  const run = (command, args, options) => { if (!command.startsWith("git")) runs.push(command); return runCommand(command, args, options); };
+  const rules = { commands: ["grep -q 6 other.js"] };
+  const first = await checkFinishRules({ cwd: dir, rules, run });
+  const second = await checkFinishRules({ cwd: dir, rules, run, state: first.state });
+  assert.equal(second.ok, false);
+  assert.equal(second.skipped, "cached");
+  assert.equal(second.state.blocks, 2);
+  assert.equal(runs.length, 1, "the command ran once");
+
+  await fs.writeFile(path.join(dir, "other.js"), "export const other = 6;\n");
+  const fixed = await checkFinishRules({ cwd: dir, rules, run, state: second.state });
+  assert.equal(fixed.ok, true, fixed.reasons.join("\n"));
+  assert.equal(runs.length, 2);
+});
+
+test("checks wait for the machine-wide lock and step aside, uncached, when it stays busy", async (t) => {
+  const { dir } = await repo(t);
+  await fs.writeFile(path.join(dir, "other.js"), "export const other = 7;\n");
+  const lockFile = path.join(dir, ".git", "check.lock");
+  const holder = tryLock(lockFile, { pid: 4242, alive: () => true });
+  assert.ok(holder);
+  const busy = await checkWithMachineLock({ cwd: dir, rules: { commands: ["exit 1"] }, lock: () => acquireLockAsync(lockFile, { waitMs: 60, pollMs: 10, alive: () => true }) });
+  assert.deepEqual([busy.ok, busy.skipped, busy.state.lastOk, busy.state.lastFail], [true, "busy", undefined, undefined]);
+  holder();
+  const order = [];
+  const checked = await checkWithMachineLock({ cwd: dir, rules: { commands: ["exit 1"] }, lock: async () => { order.push("lock"); return () => order.push("release"); }, run: (command, args, options) => { if (!command.startsWith("git")) order.push("run"); return runCommand(command, args, options); } });
+  assert.equal(checked.ok, false);
+  assert.deepEqual(order, ["lock", "run", "release"]);
 });
 
 test("outside a repository the check steps aside", async (t) => {

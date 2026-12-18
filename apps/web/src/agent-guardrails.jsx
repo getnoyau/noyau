@@ -35,7 +35,7 @@ export function PresetField({ value, onChange, name = "permission-preset", legen
 }
 
 // Project guardrails: preset, secret protection and what an agent must do before it finishes.
-export function GuardrailsFields({ value, onChange }) {
+export function GuardrailsFields({ value, onChange, ownStopHook = false }) {
   const rules = finishRules(value.finishRules);
   const setRules = (change) => onChange({ ...value, finishRules: { ...rules, ...change } });
   return <div className="guardrails-fields" data-testid="project-guardrails">
@@ -63,6 +63,7 @@ export function GuardrailsFields({ value, onChange }) {
           onChange={(event) => setRules({ commands: event.target.value.split("\n").slice(0, MAX_FINISH_COMMANDS) })}/>
       </label>
       <small className="guardrail-note">{tr("guardrails.finishNote")}</small>
+      {ownStopHook && <p className="guardrail-own-hook" role="note" data-testid="guardrails-own-stop-hook">{tr("guardrails.ownStopHook")}</p>}
     </fieldset>
   </div>;
 }

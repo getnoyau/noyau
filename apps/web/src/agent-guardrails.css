@@ -9,6 +9,7 @@
 .guardrail-commands textarea { width: 100%; min-height: 72px; box-sizing: border-box; font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-xs, 12px); resize: vertical; }
 .guardrail-note { color: var(--ny-text-muted, var(--muted)); font-size: var(--ny-text-2xs, 11px); line-height: 1.4; }
 .guardrail-field .preset-free svg { color: var(--ny-state-waiting); }
+.guardrail-own-hook { margin: 0; padding: var(--ny-space-2, 8px) var(--ny-space-3, 12px); border: 1px solid var(--ny-border, var(--line)); border-left: 3px solid var(--ny-state-waiting); border-radius: var(--ny-radius-sm, 6px); font-size: var(--ny-text-xs, 12px); line-height: 1.4; }
 @media (max-width: 720px) {
   .guardrail-check { min-height: 44px; }
 }

@@ -24,7 +24,7 @@ import { scrubServerEnvCommands, tmuxClientEnv } from "./agent-env.js";
 import { runnerCall } from "./project-exec.js";
 import { swallow } from "./observability.js";
 import { accountSettingsArgs, defaultSettingsArgs } from "./claude-agent-settings.js";
-import { claudeGuardrailSettings } from "./agent-guardrails.js";
+import { claudeGuardrailSettings, repositoryStopHook } from "./agent-guardrails.js";
 import { STEER_SETTLE_MS, TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands, shellQuote, steerKeys, submitTextCommands, tmuxArgument } from "./tmux-commands.js";
 
 // apps/server/index.js imports these from here.
@@ -339,8 +339,9 @@ export class TmuxController {
   // The project's guardrails for this agent, as Claude settings (deny rules, PreToolUse and Stop hooks).
   async guardrailSettings(id, entry = null) {
     if (!this.guardrailsFor) return null;
-    const guardrails = await this.guardrailsFor(entry || this.store.get?.(id) || {});
-    return claudeGuardrailSettings(guardrails, { stateFile: path.join(this.agentSettingsRoot, `${id}.finish-state.json`) });
+    const agent = entry || this.store.get?.(id) || {};
+    const guardrails = await this.guardrailsFor(agent);
+    return claudeGuardrailSettings(guardrails, { stateFile: path.join(this.agentSettingsRoot, `${id}.finish-state.json`), hasOwnStopHook: repositoryStopHook(agent.cwd) });
   }
 
   // Each pane already has its tmux-spawn-* scope, but the tmux server inherited noyau.service's cgroup:

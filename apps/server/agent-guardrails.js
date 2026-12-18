@@ -2,6 +2,7 @@
 // What a Claude agent's settings enforce from its project's guardrails: deny rules, a PreToolUse guard and a Stop check.
 // Deny rules hold even with --dangerously-skip-permissions; the PreToolUse guard also covers shell commands and says
 // how to ask for access; the Stop check refuses to finish while a project rule fails (exit code 2).
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentPreset, finishRules, hasFinishRules, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
@@ -57,7 +58,7 @@ export function agentGuardrails({ agent = {}, project = null, now = Date.now() }
 }
 
 /** Claude settings fragment: permissions.deny plus the PreToolUse and Stop hooks, or null when nothing applies. */
-export function claudeGuardrailSettings(guardrails, { stateFile, serverDir = SERVER_DIR } = {}) {
+export function claudeGuardrailSettings(guardrails, { stateFile, serverDir = SERVER_DIR, hasOwnStopHook = false } = {}) {
   if (!guardrails) return null;
   const deny = [...(guardrails.secrets ? SECRET_DENY_RULES : []), ...(guardrails.danger ? DANGER_DENY_RULES : [])];
   const hooks = {};
@@ -66,12 +67,37 @@ export function claudeGuardrailSettings(guardrails, { stateFile, serverDir = SER
     const config = encodeConfig({ secrets: guardrails.secrets, danger: guardrails.danger });
     hooks.PreToolUse = [{ matcher: "Bash|Read|Edit|Write|MultiEdit|Grep|Glob|NotebookEdit", hooks: [{ type: "command", command: `node ${script} pre ${config}` }] }];
   }
-  if (hasFinishRules(guardrails.rules) && stateFile) {
+  // The repository's own Stop hook already checks the work: a second one would run the tests twice.
+  if (hasFinishRules(guardrails.rules) && stateFile && !hasOwnStopHook) {
     const config = encodeConfig({ rules: guardrails.rules, stateFile });
     hooks.Stop = [{ hooks: [{ type: "command", command: `node ${script} stop ${config}`, timeout: STOP_HOOK_TIMEOUT_SECONDS }] }];
   }
   if (!deny.length && !Object.keys(hooks).length) return null;
   return { deny, hooks };
+}
+
+const MAX_REPOSITORY_DEPTH = 40;
+
+/** True when the git repository holding dir has its own Claude Stop hook (.claude/settings.json or settings.local.json). */
+export function repositoryStopHook(dir) {
+  if (typeof dir !== "string" || !dir) return false;
+  let current = path.resolve(dir);
+  for (let depth = 0; depth < MAX_REPOSITORY_DEPTH; depth += 1) {
+    if (fs.existsSync(path.join(current, ".git"))) {
+      return ["settings.json", "settings.local.json"].some((name) => {
+        try {
+          const stop = JSON.parse(fs.readFileSync(path.join(current, ".claude", name), "utf8"))?.hooks?.Stop;
+          return Array.isArray(stop) && stop.some((group) => Array.isArray(group?.hooks) && group.hooks.length > 0);
+        } catch {
+          return false;
+        }
+      });
+    }
+    const parent = path.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+  return false;
 }
 
 /** Why a tool call is refused, or null. toolInput is the hook's tool_input. */

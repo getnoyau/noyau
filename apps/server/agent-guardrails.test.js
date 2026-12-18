@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { agentPreset, finishRules, PRESET_PERMISSION_MODE, projectPreset, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
-import { agentGuardrails, blockedToolCall, claudeGuardrailSettings, DANGER_DENY_RULES, decodeConfig, migrateAgentSecrets, SECRET_DENY_RULES } from "./agent-guardrails.js";
+import { agentGuardrails, blockedToolCall, claudeGuardrailSettings, DANGER_DENY_RULES, decodeConfig, migrateAgentSecrets, repositoryStopHook, SECRET_DENY_RULES } from "./agent-guardrails.js";
 import { accountSettingsArgs, defaultSettingsArgs } from "./claude-agent-settings.js";
 
 const NOW = Date.parse("2026-12-17T10:00:00Z");
@@ -71,6 +71,29 @@ test("Claude settings: deny rules and hooks follow the guardrails", () => {
   assert.deepEqual(dangerOnly.deny, DANGER_DENY_RULES);
   assert.equal(dangerOnly.hooks.Stop, undefined, "no rules, no Stop hook");
   assert.equal(claudeGuardrailSettings({ secrets: false, danger: false, rules: finishRules(null) }), null);
+});
+
+test("a repository with its own Stop hook gets no guardrail Stop hook; deny rules stay", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "guardrail-repo-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const worktree = path.join(dir, "apps", "web");
+  await fs.mkdir(path.join(dir, ".git"), { recursive: true });
+  await fs.mkdir(worktree, { recursive: true });
+  assert.equal(repositoryStopHook(worktree), false, "no .claude settings");
+  await fs.mkdir(path.join(dir, ".claude"));
+  await fs.writeFile(path.join(dir, ".claude", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ hooks: [{ type: "command", command: "x" }] }], Stop: [] } }));
+  assert.equal(repositoryStopHook(worktree), false, "an empty Stop list is no hook");
+  await fs.writeFile(path.join(dir, ".claude", "settings.local.json"), "{ broken");
+  assert.equal(repositoryStopHook(worktree), false, "a broken file is ignored");
+  await fs.writeFile(path.join(dir, ".claude", "settings.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "node scripts/hooks/stop-check.mjs" }] }] } }));
+  assert.equal(repositoryStopHook(worktree), true, "found from a subfolder");
+  assert.equal(repositoryStopHook(null), false);
+
+  const guardrails = { secrets: true, danger: true, rules: finishRules({ tests: true }) };
+  const settings = claudeGuardrailSettings(guardrails, { stateFile: "/tmp/s.json", hasOwnStopHook: true });
+  assert.equal(settings.hooks.Stop, undefined);
+  assert.ok(settings.hooks.PreToolUse && settings.deny.length);
+  assert.ok(claudeGuardrailSettings(guardrails, { stateFile: "/tmp/s.json" }).hooks.Stop);
 });
 
 test("blocked tool calls: secrets by path or command, dangerous commands, and what stays allowed", () => {

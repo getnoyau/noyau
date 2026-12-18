@@ -38,6 +38,7 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   const fields = section.getByTestId("project-guardrails");
   await expect(fields.getByRole("radio", { name: /^Auto/ })).toBeChecked();
   await expect(fields.getByRole("radio", { name: /^Ask me first/ })).toBeChecked();
+  await expect(fields.getByTestId("guardrails-own-stop-hook")).toContainText("own Stop hook");
 
   await fields.getByRole("radio", { name: /^Safe/ }).check();
   await fields.getByRole("radio", { name: /^Let agents read them/ }).check();

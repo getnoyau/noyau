@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { createProjectPayloadService } from "./project-payload.js";
 
@@ -38,4 +40,16 @@ test("the payload shows the effective guardrails, presets included for projects 
   assert.equal(payload.permissionPreset, "auto");
   assert.equal(payload.agentSecrets, "ask");
   assert.deepEqual(payload.finishRules, { tests: false, build: false, version: false, commands: [] });
+});
+
+test("the owner sees when the project's repository has its own Stop hook; others do not", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "guardrail-payload-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const project = { name: "Repo", profileId: "owner", rootPath: root };
+  assert.equal(service.projectPayload("p1", project, "owner").ownStopHook, false);
+  await fs.mkdir(path.join(root, ".git"));
+  await fs.mkdir(path.join(root, ".claude"));
+  await fs.writeFile(path.join(root, ".claude", "settings.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "check" }] }] } }));
+  assert.equal(service.projectPayload("p1", project, "owner").ownStopHook, true);
+  assert.equal(service.projectPayload("p1", project, "member").ownStopHook, undefined);
 });

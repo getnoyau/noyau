@@ -5,13 +5,14 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.315.0", to: "0.315.0", start: "2026-12-18", end: "2026-12-18",
+    from: "0.315.0", to: "0.315.1", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Guardrails for your agents", items: [
       "Each project now has agent guardrails. Pick Safe (the agent asks before commands and file changes), Auto (no questions, but blocked actions stay blocked) or Free (nothing blocked, only for agents in a container). An agent can override its project's choice.",
       "New projects protect secrets: agents cannot read .env files, ~/.ssh, release keys or the vault until you approve their request in the To review queue. Approved access lasts one hour. Your existing projects keep letting agents read them.",
       "Auto agents can no longer wipe a disk, force-push or stop every agent at once, even when they run without approval prompts.",
       "Choose what an agent must do before it finishes: run the tests of the files it changed, build when the interface changed, bump the version and changelog, or run your own commands. A Claude agent cannot end its turn while one fails; a Codex agent gets the failure as its next message.",
       "The second AI review is now required by default for work going to main, and checks the change against the task brief rather than style. The setting shows how much quota it uses.",
+      "Finish checks from several agents run one at a time on your computer, and a failing check waits for a file to change before it runs again. When a project's repository already has its own Claude Stop hook, Noyau does not add a second one, and the project settings say so.",
     ] },
     fr: { title: "Des garde-fous pour vos agents", items: [
       "Chaque projet a maintenant des garde-fous pour ses agents. Choisissez Prudent (l’agent demande avant les commandes et les changements de fichiers), Auto (aucune question, mais les actions bloquées restent bloquées) ou Libre (rien n’est bloqué, seulement pour des agents dans un conteneur). Un agent peut remplacer le choix de son projet.",
@@ -19,6 +20,7 @@ export const CHANGELOG = [
       "Les agents en Auto ne peuvent plus effacer un disque, forcer un push ni arrêter tous les agents d’un coup, même quand ils tournent sans demande d’autorisation.",
       "Choisissez ce qu’un agent doit faire avant de finir : lancer les tests des fichiers modifiés, construire l’app quand l’interface a changé, monter la version et le changelog, ou lancer vos propres commandes. Un agent Claude ne peut pas finir son tour tant que l’une échoue ; un agent Codex reçoit l’échec comme message suivant.",
       "La relecture par une seconde IA est maintenant obligatoire par défaut pour ce qui va dans main, et vérifie le changement par rapport au brief de la tâche plutôt que le style. Le réglage indique le quota qu’elle consomme.",
+      "Les vérifications de fin de plusieurs agents passent une par une sur votre ordinateur, et une vérification en échec attend qu’un fichier change avant de repasser. Quand le dépôt d’un projet a déjà son propre hook Stop Claude, Noyau n’en ajoute pas un second, et les réglages du projet l’indiquent.",
     ] },
     es: { title: "Límites para tus agentes", items: [
       "Cada proyecto tiene ahora límites para sus agentes. Elige Seguro (el agente pregunta antes de comandos y cambios de archivos), Auto (sin preguntas, pero las acciones bloqueadas siguen bloqueadas) o Libre (nada bloqueado, solo para agentes en un contenedor). Un agente puede cambiar la elección de su proyecto.",
@@ -26,6 +28,7 @@ export const CHANGELOG = [
       "Los agentes en Auto ya no pueden borrar un disco, forzar un push ni detener todos los agentes a la vez, aunque trabajen sin pedir permiso.",
       "Elige lo que un agente debe hacer antes de terminar: ejecutar las pruebas de los archivos que cambió, compilar cuando cambió la interfaz, subir la versión y el registro de cambios, o ejecutar tus propios comandos. Un agente Claude no puede terminar su turno mientras uno falle; un agente Codex recibe el fallo como siguiente mensaje.",
       "La segunda revisión por IA es ahora obligatoria por defecto para lo que va a main, y compara el cambio con el encargo de la tarea en lugar del estilo. El ajuste muestra cuánta cuota usa.",
+      "Las comprobaciones de fin de varios agentes se ejecutan una a una en tu ordenador, y una comprobación fallida espera a que cambie un archivo antes de repetirse. Cuando el repositorio de un proyecto ya tiene su propio hook Stop de Claude, Noyau no añade otro, y los ajustes del proyecto lo indican.",
     ] },
     de: { title: "Leitplanken für deine Agenten", items: [
       "Jedes Projekt hat jetzt Leitplanken für seine Agenten. Wähle Sicher (der Agent fragt vor Befehlen und Dateiänderungen), Auto (keine Fragen, aber blockierte Aktionen bleiben blockiert) oder Frei (nichts blockiert, nur für Agenten in einem Container). Ein Agent kann die Wahl seines Projekts überschreiben.",
@@ -33,6 +36,7 @@ export const CHANGELOG = [
       "Agenten im Modus Auto können keine Festplatte mehr löschen, keinen Force-Push machen und nicht alle Agenten auf einmal stoppen, auch wenn sie ohne Rückfragen laufen.",
       "Lege fest, was ein Agent vor dem Abschluss tun muss: die Tests der geänderten Dateien ausführen, bauen, wenn sich die Oberfläche geändert hat, Version und Changelog erhöhen oder eigene Befehle ausführen. Ein Claude-Agent kann seinen Zug nicht beenden, solange einer fehlschlägt; ein Codex-Agent bekommt den Fehler als nächste Nachricht.",
       "Die zweite KI-Prüfung ist jetzt standardmäßig Pflicht für alles, was nach main geht, und prüft die Änderung am Auftrag der Aufgabe statt am Stil. Die Einstellung zeigt, wie viel Kontingent sie verbraucht.",
+      "Abschlussprüfungen mehrerer Agenten laufen nacheinander auf deinem Computer, und eine fehlgeschlagene Prüfung wartet, bis sich eine Datei ändert, bevor sie erneut läuft. Hat das Repository eines Projekts schon einen eigenen Claude-Stop-Hook, fügt Noyau keinen zweiten hinzu, und die Projekteinstellungen zeigen das an.",
     ] },
   },
   {

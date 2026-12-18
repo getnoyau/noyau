@@ -25,6 +25,10 @@ Projects without a saved preset: `auto` when their mode is empty or `full`, `saf
 | Vault inject blocked | server | server | server |
 | Finish rules | `Stop` hook, exit 2, 3 blocks max | server check after each turn, failures sent as next message; skipped when sandboxed | none |
 
+Finish checks share the machine-wide lock of the repository's own Stop hook (`apps/server/check-lock.js`, `os.tmpdir()/noyau-stop-check.lock`): one test, build or command run at a time. A result is kept per HEAD and working-tree content: a failing check is not run again until a file changes, and after 3 refusals for the same state the agent may stop. When the lock stays busy for 5 min the check steps aside without caching.
+
+A repository with its own Claude Stop hook (`.claude/settings.json` or `settings.local.json`) gets no guardrail Stop hook, to avoid running checks twice; project settings show it (`ownStopHook`). Codex agents still get the server check.
+
 Known gaps: indirect reads (`grep -r` over a folder, scripts that read files) are not caught; a secret grant ends at the next restart, not exactly after 1 h.
 
 ## Starter packs

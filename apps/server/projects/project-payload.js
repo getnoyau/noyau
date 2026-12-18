@@ -8,6 +8,7 @@ import { validPermissionMode } from "../../../packages/shared/permission-modes.j
 import { PRESET_PERMISSION_MODE, SECRET_MODES, finishRules, projectPreset, projectSecretMode, validPreset } from "../../../packages/shared/agent-guardrails.js";
 import { isShared, normalizeSharing, sharingFromLegacy } from "../access-control.js";
 import { folderName } from "../agent-directory.js";
+import { repositoryStopHook } from "../agent-guardrails.js";
 import { PROJECT_MODES } from "../own-agent-isolation.js";
 import { TASK_MODES } from "../board-service.js";
 import { IMAGE_EXTENSIONS } from "../project-logo.js";
@@ -75,6 +76,8 @@ export function createProjectPayloadService({
       permissionPreset: projectPreset(project),
       agentSecrets: projectSecretMode(project),
       finishRules: finishRules(project.finishRules),
+      // Only the owner edits guardrails; the check reads the repository's Claude settings.
+      ownStopHook: ownerId === profileId ? repositoryStopHook(project.rootPath) : undefined,
       manager: managerView(id),
       access: projectAccessLevel(profileId, id),
       sharing: ownerId === profileId ? project.sharing : undefined,
