@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The agent terminal runs on a newer version of its display engine, and no longer shows an empty scrollbar on its right edge."
-  ]
-}

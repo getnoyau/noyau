@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Releases: the release workflow installs its dependencies before checking translations, so the GitHub release and its installers are built again."
-  ]
-}
