@@ -45,7 +45,8 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`tr
   await expect(modal).toBeVisible();
   const toggle = modal.getByRole("switch", { name: "Projet de confiance : commandes sans isolation" });
   await expect(toggle).not.toBeChecked();
-  await expect(modal.locator(".project-trust-row small")).toContainText(/isolés|sans isolation/);
+  // The strict sandbox row shares the trust row style: aim at the row of this switch.
+  await expect(modal.locator(".project-trust-row", { has: page.getByRole("switch", { name: "Projet de confiance : commandes sans isolation" }) }).locator("small")).toContainText(/isolés|sans isolation/);
   await toggle.scrollIntoViewIfNeeded();
   await waitForAnimations(page);
   await page.screenshot({ path: shotPath(`project-trust-${width}-${theme}.png`) });
