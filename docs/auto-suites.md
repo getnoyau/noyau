@@ -36,7 +36,7 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 | Rule | Detail |
 |---|---|
 | One job at a time | The runner never starts a second job. |
-| Scope | A pushed branch runs its affected specs in Chromium (site step only for site specs, no WebKit or Firefox). main, the nightly run, `integrate/*` and jobs queued by hand run the full suite. A tree without `scripts/affected-specs.mjs`, or a selector error, runs the full suite. |
+| Scope | A pushed branch runs its affected specs in Chromium (site step only for site specs, no WebKit or Firefox); a branch whose selection is `all` runs the full suite in Chromium only. main, the nightly run, `integrate/*` and jobs queued by hand run the full suite. A tree without `scripts/affected-specs.mjs`, or a selector error, runs the full suite. |
 | Nightly | From 02:00 to 06:00 local time, once a day, the runner queues main at its last polled head (`isNightly`). It runs before branches, and branch pushes neither drop nor stop it. |
 | Machine lock | Each job holds `~/.suite.lock` (flock) on the CI machine, shared with the integrator's manual runs: they queue instead of overlapping. A manual run waiting for the lock goes first: within 10 s the runner stops its job, releases the lock and queues it again (waiters are read from `/proc/locks`). The job keeps its worktree and resumes at the step it stopped in, finished steps skipped; it yields once at most, then keeps the lock until done. |
 | Newest push wins | A newer push of a branch drops its queued job and cancels its running job. |

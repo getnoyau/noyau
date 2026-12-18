@@ -268,9 +268,13 @@ test("lock waiters are the arrow lines of /proc/locks on the lock's inode", () =
 test("pushed branches run their affected specs; main, nightly, integrate and manual jobs run the full suite", () => {
   assert.equal(isFullSuiteJob(job("feat/x", SHA_A)), false);
   for (const full of [job("main", SHA_A), { ...job("feat/x", SHA_A), isManual: true }, job("integrate/batch-1", SHA_A), { ...job("main", SHA_A), isNightly: true }]) assert.equal(isFullSuiteJob(full), true, full.branch);
-  assert.deepEqual(parseAffectedSpecs("all\n"), { isFull: true });
+  assert.deepEqual(parseAffectedSpecs("all\n"), { isFull: true, isChromiumOnly: true });
   assert.deepEqual(parseAffectedSpecs("e2e/a.spec.mjs\ne2e/site.spec.mjs\n\ne2e/b.spec.mjs\n"), { isFull: false, appSpecs: ["e2e/a.spec.mjs", "e2e/b.spec.mjs"], siteSpecs: ["e2e/site.spec.mjs"] });
   assert.deepEqual(parseAffectedSpecs(""), { isFull: false, appSpecs: [], siteSpecs: [] });
+  const summary = (scope) => formatSummary({ ...RESULT, scope }, { baselineKeys: null });
+  assert.match(summary(parseAffectedSpecs("all\n")), /Full suite, Chromium only/);
+  assert.match(summary({ isFull: true }), /Full suite\.$/m);
+  assert.match(summary(parseAffectedSpecs("e2e/a.spec.mjs\n")), /Affected specs only: 1 /);
 });
 
 test("the nightly run is due once a day, from 02:00 local time for a few hours", () => {

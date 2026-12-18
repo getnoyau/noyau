@@ -127,10 +127,11 @@ export function isFullSuiteJob(job) {
   return job.branch === MAIN_BRANCH || Boolean(job.isNightly || job.isManual) || job.branch.startsWith(INTEGRATE_PREFIX);
 }
 
-// stdout of scripts/affected-specs.mjs -> { isFull: true } or { isFull: false, appSpecs, siteSpecs }.
+// stdout of scripts/affected-specs.mjs -> { isFull: true, isChromiumOnly: true } or { isFull: false, appSpecs, siteSpecs }.
+// A branch whose change touches everything still runs Chromium only: WebKit and Firefox run on main each night.
 export function parseAffectedSpecs(stdout) {
   const lines = String(stdout).split("\n").map((line) => line.trim()).filter(Boolean);
-  if (lines.includes("all")) return { isFull: true };
+  if (lines.includes("all")) return { isFull: true, isChromiumOnly: true };
   return { isFull: false, appSpecs: lines.filter((spec) => !SITE_SPECS.includes(spec)), siteSpecs: lines.filter((spec) => SITE_SPECS.includes(spec)) };
 }
 
@@ -307,7 +308,7 @@ export function formatSummary(result, { baselineKeys = null, host = "ci-machine"
   const head = `Suites ${result.branch} @${shortSha(result.sha)}: ${result.status.toUpperCase()} in ${minutes} min on ${host} (gate: build, checks, unit, Chromium e2e, site specs).`;
   const lines = [head];
   if (result.mainSha) lines.push(`Tested merged with main @${shortSha(result.mainSha)}.`);
-  if (result.scope) lines.push(result.scope.isFull ? "Full suite." : `Affected specs only: ${result.scope.appSpecs.length + result.scope.siteSpecs.length} (the full suite runs on main each night).`);
+  if (result.scope) lines.push(result.scope.isFull ? (result.scope.isChromiumOnly ? "Full suite, Chromium only (WebKit and Firefox run on main each night)." : "Full suite.") : `Affected specs only: ${result.scope.appSpecs.length + result.scope.siteSpecs.length} (the full suite runs on main each night).`);
   lines.push(result.steps.map(stepLine).join(" · "));
   const gating = result.steps.filter((step) => step.isGating !== false)
     .flatMap((step) => (step.failures || []).map((failure) => ({ step: step.name, ...failure })));

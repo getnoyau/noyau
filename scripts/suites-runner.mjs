@@ -343,9 +343,10 @@ function selectScope(job, workDir, runDir, mainSha) {
 }
 
 function jobSteps(workDir, runDir, scope = { isFull: true }) {
+  const browsers = scope.isFull && !scope.isChromiumOnly ? BROWSERS : [GATING_E2E_BROWSER];
   // Branches older than the config quarantine ignore PW_BROWSER: they get the --browser flag instead.
   const browserFlag = (browser) => (readText(path.join(workDir, "playwright.config.mjs")).includes("PW_BROWSER") ? [] : [`--browser=${browser}`]);
-  const e2e = BROWSERS.map((browser) => ({
+  const e2e = browsers.map((browser) => ({
     name: `e2e ${browser}`,
     browser,
     kind: "e2e",
@@ -354,7 +355,7 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
     env: { PW_BROWSER: browser, PW_PORT: String(APP_PORT), PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `e2e-${browser}.json`) },
   }));
   const siteEnv = { PW_PORT: String(APP_PORT), SITE_URL: `http://127.0.0.1:${SITE_PORT}`, DEMO_URL: `http://127.0.0.1:${DEMO_PORT}` };
-  const site = BROWSERS.map((browser) => ({
+  const site = browsers.map((browser) => ({
     name: `site ${browser}`,
     browser,
     kind: "e2e",
@@ -364,7 +365,7 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
   }));
   const common = [
     { name: "install", kind: "install", isFatal: true, argv: ["npm", "ci", "--no-audit", "--no-fund"] },
-    { name: "browsers", kind: "install", isFatal: true, argv: ["npx", "playwright", "install", ...(scope.isFull ? BROWSERS : [GATING_E2E_BROWSER])] },
+    { name: "browsers", kind: "install", isFatal: true, argv: ["npx", "playwright", "install", ...browsers] },
     { name: "build", isFatal: true, argv: ["npm", "run", "build", "--", "--manifest"] },
   ];
   const checks = [
