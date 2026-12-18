@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Pure logic of the automatic suites: queue order, report parsing, quarantine and the summary sent to agents.
+// Used by scripts/suites.mjs (this server) and scripts/suites-runner.mjs (CI machine); no I/O here.
+
+export const MAIN_BRANCH = "main";
+export const MAX_LISTED_FAILURES = 15;
+const SHORT_SHA_LENGTH = 8;
+const MS_PER_MINUTE = 60_000;
+
+export function shortSha(sha) {
+  return String(sha || "").slice(0, SHORT_SHA_LENGTH);
+}
+
+export function jobId(branch, sha, now = new Date()) {
+  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
+  const slug = String(branch).replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 60);
+  return `${stamp}-${slug}-${shortSha(sha)}`;
+}
+
+// state: { queue: Job[], running: Job | null }, Job: { id, branch, sha, pushedAt }.
+// The newest push of a branch wins: older queued jobs of that branch are dropped, and a running one is cancelled.
+export function enqueueJob(state, job) {
+  const queue = state.queue || [];
+  const running = state.running || null;
+  const isKnown = (other) => other.branch === job.branch && other.sha === job.sha;
+  if ((running && isKnown(running)) || queue.some(isKnown)) return { state, dropped: [], isDuplicate: true, shouldCancelRunning: false };
+  const dropped = queue.filter((other) => other.branch === job.branch);
+  const nextQueue = [...queue.filter((other) => other.branch !== job.branch), job];
+  const shouldCancelRunning = Boolean(running && running.branch === job.branch);
+  return { state: { ...state, queue: nextQueue }, dropped, isDuplicate: false, shouldCancelRunning };
+}
+
+// Latest main always first, then the other branches in push order.
+export function nextJob(queue) {
+  if (!queue?.length) return null;
+  const main = queue.find((job) => job.branch === MAIN_BRANCH);
+  if (main) return main;
+  return [...queue].sort((a, b) => String(a.pushedAt).localeCompare(String(b.pushedAt)))[0];
+}
+
+export function takeNextJob(state) {
+  const job = nextJob(state.queue);
+  if (!job) return { state, job: null };
+  return { state: { ...state, queue: state.queue.filter((other) => other !== job), running: job }, job };
+}
+
+// Branches whose head moved since the last poll. The first poll only records the heads, so old branches are not all queued.
+export function changedRefs(previousRefs, currentRefs) {
+  if (!previousRefs) return [];
+  return Object.entries(currentRefs)
+    .filter(([branch, sha]) => previousRefs[branch] !== sha)
+    .map(([branch, sha]) => ({ branch, sha }));
+}
+
+export function parseLsRemote(text) {
+  const refs = {};
+  for (const line of String(text).split("\n")) {
+    const match = line.match(/^([0-9a-f]{40})\s+refs\/heads\/(.+)$/);
+    if (match) refs[match[2]] = match[1];
+  }
+  return refs;
+}
+
+export function parseWorktreeList(porcelain) {
+  return String(porcelain).split(/\n\n+/).map((block) => {
+    const worktreePath = block.match(/^worktree (.+)$/m)?.[1];
+    const branch = block.match(/^branch refs\/heads\/(.+)$/m)?.[1];
+    return worktreePath && branch ? { path: worktreePath, branch } : null;
+  }).filter(Boolean);
+}
+
+// Agents working in a worktree of the branch. main is the integrator's: it is not mapped to whoever sits in the main checkout.
+export function agentsForBranch(branch, { agents, worktrees }) {
+  if (branch === MAIN_BRANCH) return [];
+  const paths = worktrees.filter((worktree) => worktree.branch === branch).map((worktree) => worktree.path);
+  const isInside = (cwd) => paths.some((worktreePath) => cwd === worktreePath || String(cwd).startsWith(`${worktreePath}/`));
+  return [...new Set(agents.filter((agent) => agent.cwd && isInside(agent.cwd)).map((agent) => agent.id))];
+}
+
+// Playwright JSON reporter output → counts and failing tests ("e2e/<file>:<line>").
+export function parsePlaywrightReport(report) {
+  const failures = [];
+  const flaky = [];
+  const visit = (suite) => {
+    for (const spec of suite.specs || []) {
+      const id = `e2e/${spec.file}:${spec.line}`;
+      for (const test of spec.tests || []) {
+        if (test.status === "unexpected") failures.push({ id, title: spec.title });
+        if (test.status === "flaky") flaky.push({ id, title: spec.title });
+      }
+    }
+    for (const child of suite.suites || []) visit(child);
+  };
+  for (const suite of report?.suites || []) visit(suite);
+  const stats = report?.stats || {};
+  const errors = (report?.errors || []).map((error) => String(error.message || error).split("\n")[0]);
+  return {
+    counts: { passed: stats.expected || 0, failed: stats.unexpected || 0, flaky: stats.flaky || 0, skipped: stats.skipped || 0 },
+    failures: dedupeById(failures),
+    flaky: dedupeById(flaky),
+    errors,
+  };
+}
+
+// node --test TAP output → counts and the innermost failing tests (a failing file is reported only through its tests).
+export function parseTap(text) {
+  const failures = [];
+  let lastIndent = -1;
+  for (const line of String(text).split("\n")) {
+    const match = line.match(/^(\s*)not ok \d+ - (.*)$/);
+    if (!match || /#\s*(SKIP|TODO)\b/i.test(match[2])) continue;
+    const indent = match[1].length;
+    const isParentOfLast = lastIndent > indent;
+    if (!isParentOfLast) failures.push({ id: match[2].trim(), title: match[2].trim() });
+    lastIndent = indent;
+  }
+  const count = (name) => Number(String(text).match(new RegExp(`^# ${name} (\\d+)$`, "m"))?.[1] || 0);
+  return { counts: { passed: count("pass"), failed: count("fail"), skipped: count("skipped") }, failures: dedupeById(failures) };
+}
+
+// e2e/quarantine.json: an array, or { tests: [...] }; each entry names a test by "file:line", a file, or a title.
+// Optional "browser" limits the entry to one browser. Unknown fields (date, owner, reason, issue) are kept for the report.
+export function loadQuarantine(json) {
+  const entries = Array.isArray(json) ? json : json?.tests || json?.entries || [];
+  return entries.map((entry) => (typeof entry === "string" ? { id: entry } : entry))
+    .filter((entry) => entry && (entry.id || entry.test || entry.title));
+}
+
+export function isQuarantined(failure, entries, browser) {
+  return entries.some((entry) => {
+    if (entry.browser && browser && entry.browser !== browser) return false;
+    const key = normalizeTestKey(entry.id || entry.test || "");
+    const failureKey = normalizeTestKey(failure.id);
+    if (key && (key === failureKey || (!/:\d+$/.test(key) && failureKey.startsWith(`${key}:`)))) return true;
+    const title = entry.title || (!/\.spec|:\d+$/.test(key) ? entry.id || entry.test : "");
+    return Boolean(title && failure.title?.includes(title));
+  });
+}
+
+export function splitQuarantined(failures, entries, browser) {
+  const quarantined = failures.filter((failure) => isQuarantined(failure, entries, browser));
+  return { blocking: failures.filter((failure) => !quarantined.includes(failure)), quarantined };
+}
+
+// A run passes when every gating step passed; report-only steps (isGating false) and quarantined failures never block.
+export function runStatus(steps) {
+  return steps.filter((step) => step.isGating !== false).every((step) => step.ok) ? "pass" : "fail";
+}
+
+export function stepLine(step) {
+  if (step.skipped) return `${step.name} skipped`;
+  const counts = step.counts;
+  if (!counts) return `${step.name} ${step.ok ? "ok" : "FAILED"}`;
+  const parts = [`${counts.passed} passed`];
+  if (step.failures?.length || counts.failed) parts.push(`${step.failures?.length ?? counts.failed} failed`);
+  if (step.quarantined?.length) parts.push(`${step.quarantined.length} quarantined`);
+  if (counts.flaky) parts.push(`${counts.flaky} flaky`);
+  return `${step.name}${step.isGating === false ? " (report only)" : ""} ${parts.join(", ")}`;
+}
+
+// Baseline of report-only failures, as "<step> <test id>" keys, kept from the latest main run.
+export function failureKeys(result) {
+  return (result?.steps || []).filter((step) => step.isGating === false).flatMap((step) => (step.failures || []).map((failure) => `${step.name} ${failure.id}`));
+}
+
+// Failures of report-only steps (WebKit and Firefox e2e), split into new ones and those the latest main run also has.
+// baselineKeys null: no main run yet to compare with.
+export function compareWithMain(result, baselineKeys) {
+  const reportOnly = result.steps.filter((step) => step.isGating === false)
+    .flatMap((step) => (step.failures || []).map((failure) => ({ step: step.name, ...failure })));
+  const isComparable = result.branch !== MAIN_BRANCH && Array.isArray(baselineKeys);
+  const known = new Set(isComparable ? baselineKeys : []);
+  const isOnMain = (failure) => known.has(`${failure.step} ${failure.id}`);
+  return { reportOnly, fresh: reportOnly.filter((failure) => !isOnMain(failure)), onMain: reportOnly.filter(isOnMain), isComparable };
+}
+
+export function formatSummary(result, { baselineKeys = null, host = "ci-machine" } = {}) {
+  const minutes = Math.max(1, Math.round((Date.parse(result.finishedAt) - Date.parse(result.startedAt)) / MS_PER_MINUTE));
+  const head = `Suites ${result.branch} @${shortSha(result.sha)}: ${result.status.toUpperCase()} in ${minutes} min on ${host} (gate: build, checks, unit, Chromium e2e, site specs).`;
+  const lines = [head];
+  if (result.mainSha) lines.push(`Tested merged with main @${shortSha(result.mainSha)}.`);
+  lines.push(result.steps.map(stepLine).join(" · "));
+  const gating = result.steps.filter((step) => step.isGating !== false)
+    .flatMap((step) => (step.failures || []).map((failure) => ({ step: step.name, ...failure })));
+  if (gating.length) {
+    lines.push(`Failing (${gating.length}):`);
+    lines.push(...listFailures(gating));
+  }
+  const broken = result.steps.filter((step) => step.isGating !== false && !step.ok && !step.failures?.length && !step.skipped);
+  for (const step of broken) lines.push(`- ${step.name} failed: see ${step.log}`);
+  const { reportOnly, fresh, onMain, isComparable } = compareWithMain(result, baselineKeys);
+  if (reportOnly.length) {
+    if (result.branch === MAIN_BRANCH) lines.push(`Report only, WebKit/Firefox e2e: ${countByStep(reportOnly)} (the baseline for branches).`);
+    else if (!isComparable) lines.push(`Report only, WebKit/Firefox e2e: ${countByStep(reportOnly)}; no main run yet to compare with.`);
+    else {
+      lines.push(`Report only, WebKit/Firefox e2e failures new compared with main (${fresh.length}):`);
+      lines.push(...listFailures(fresh));
+      if (onMain.length) lines.push(`Also failing on main (not caused by this branch): ${countByStep(onMain)}.`);
+    }
+  }
+  const quarantined = result.steps.reduce((total, step) => total + (step.quarantined?.length || 0), 0);
+  if (quarantined) lines.push(`Quarantined failures (not blocking): ${quarantined}.`);
+  lines.push(`Logs: ${host}:${result.logDir}`);
+  return lines.join("\n");
+}
+
+function listFailures(failures) {
+  const lines = failures.slice(0, MAX_LISTED_FAILURES).map((failure) => {
+    const title = failure.title && failure.title !== failure.id ? ` ${failure.title}` : "";
+    return `- [${failure.step}] ${failure.id}${title}`;
+  });
+  if (failures.length > MAX_LISTED_FAILURES) lines.push(`- … ${failures.length - MAX_LISTED_FAILURES} more in the logs`);
+  return lines;
+}
+
+function countByStep(failures) {
+  const counts = new Map();
+  for (const failure of failures) counts.set(failure.step, (counts.get(failure.step) || 0) + 1);
+  return [...counts].map(([step, count]) => `${count} in ${step}`).join(", ");
+}
+
+export function formatStatusLine(status, { now = Date.now(), host = "ci-machine" } = {}) {
+  const parts = [];
+  if (!status.isServiceActive) parts.push("service stopped");
+  if (status.running) {
+    const minutes = Math.round((now - Date.parse(status.running.startedAt)) / MS_PER_MINUTE);
+    parts.push(`running ${status.running.branch}@${shortSha(status.running.sha)} (${status.running.step || "starting"}, ${minutes} min)`);
+  } else if (status.isServiceActive) parts.push("idle");
+  const queued = status.queue || [];
+  parts.push(queued.length ? `queued ${queued.length}: ${queued.map((job) => `${job.branch}@${shortSha(job.sha)}`).join(", ")}` : "queue empty");
+  const last = status.last;
+  if (last) parts.push(`last ${last.branch}@${shortSha(last.sha)} ${last.status.toUpperCase()} at ${String(last.finishedAt).slice(11, 16)}Z`);
+  return `${host}: ${parts.join(" · ")}`;
+}
+
+function normalizeTestKey(value) {
+  return String(value).trim().replace(/^e2e\//, "").replace(/\.mjs(?=:|$)/, "");
+}
+
+function dedupeById(items) {
+  const seen = new Set();
+  return items.filter((item) => (seen.has(item.id) ? false : seen.add(item.id)));
+}

@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import test from "node:test";
+import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+
+const SHA_A = "a".repeat(40);
+const SHA_B = "b".repeat(40);
+const SHA_C = "c".repeat(40);
+const job = (branch, sha, pushedAt) => ({ id: `${branch}-${sha.slice(0, 4)}`, branch, sha, pushedAt });
+
+test("a newer push of a queued branch replaces the older job", () => {
+  let state = { queue: [], running: null };
+  state = enqueueJob(state, job("feat/x", SHA_A, "2026-12-17T10:00:00Z")).state;
+  state = enqueueJob(state, job("fix/y", SHA_B, "2026-12-17T10:01:00Z")).state;
+  const outcome = enqueueJob(state, job("feat/x", SHA_C, "2026-12-17T10:02:00Z"));
+  assert.deepEqual(outcome.state.queue.map((queued) => `${queued.branch}@${queued.sha[0]}`), ["fix/y@b", "feat/x@c"]);
+  assert.deepEqual(outcome.dropped.map((dropped) => dropped.sha), [SHA_A]);
+  assert.equal(outcome.shouldCancelRunning, false);
+});
+
+test("a newer push of the running branch asks to cancel it; the same sha again is a duplicate", () => {
+  const state = { queue: [], running: job("feat/x", SHA_A, "2026-12-17T10:00:00Z") };
+  assert.equal(enqueueJob(state, job("feat/x", SHA_B, "2026-12-17T10:05:00Z")).shouldCancelRunning, true);
+  assert.equal(enqueueJob(state, job("fix/y", SHA_B, "2026-12-17T10:05:00Z")).shouldCancelRunning, false);
+  const duplicate = enqueueJob(state, job("feat/x", SHA_A, "2026-12-17T10:06:00Z"));
+  assert.equal(duplicate.isDuplicate, true);
+  assert.deepEqual(duplicate.state.queue, []);
+});
+
+test("main always runs first, then branches in push order", () => {
+  const queue = [job("fix/y", SHA_B, "2026-12-17T10:02:00Z"), job("feat/x", SHA_A, "2026-12-17T10:01:00Z"), job("main", SHA_C, "2026-12-17T10:03:00Z")];
+  assert.equal(nextJob(queue).branch, "main");
+  assert.equal(nextJob(queue.slice(0, 2)).branch, "feat/x");
+  assert.equal(nextJob([]), null);
+  const taken = takeNextJob({ queue, running: null });
+  assert.equal(taken.state.running.branch, "main");
+  assert.equal(taken.state.queue.length, 2);
+});
+
+test("the first poll only records heads; later polls return moved and new branches", () => {
+  const refs = parseLsRemote(`${SHA_A}\trefs/heads/main\n${SHA_B}\trefs/heads/feat/x\n${SHA_C}\trefs/tags/v1\n`);
+  assert.deepEqual(refs, { main: SHA_A, "feat/x": SHA_B });
+  assert.deepEqual(changedRefs(null, refs), []);
+  assert.deepEqual(changedRefs({ main: SHA_A, "feat/x": SHA_A }, { ...refs, "fix/z": SHA_C }), [{ branch: "feat/x", sha: SHA_B }, { branch: "fix/z", sha: SHA_C }]);
+});
+
+test("job ids sort by time and stay path-safe", () => {
+  assert.equal(jobId("feat/a b", SHA_A, new Date("2026-12-17T10:00:00.123Z")), "20261217T100000Z-feat-a-b-aaaaaaaa");
+});
+
+test("the agents of a branch are those working in its worktrees; main maps to nobody", () => {
+  const worktrees = parseWorktreeList("worktree /p/main\nHEAD 1\nbranch refs/heads/main\n\nworktree /w/x\nHEAD 2\nbranch refs/heads/feat/x\n\nworktree /w/detached\nHEAD 3\ndetached\n");
+  assert.deepEqual(worktrees, [{ path: "/p/main", branch: "main" }, { path: "/w/x", branch: "feat/x" }]);
+  const agents = [{ id: "a1", cwd: "/w/x" }, { id: "a2", cwd: "/w/x/apps" }, { id: "a3", cwd: "/w/xy" }, { id: "a4", cwd: "/p/main" }];
+  assert.deepEqual(agentsForBranch("feat/x", { agents, worktrees }), ["a1", "a2"]);
+  assert.deepEqual(agentsForBranch("main", { agents, worktrees }), []);
+  assert.deepEqual(agentsForBranch("fix/none", { agents, worktrees }), []);
+});
+
+const PLAYWRIGHT_REPORT = {
+  stats: { expected: 10, unexpected: 2, flaky: 1, skipped: 3 },
+  suites: [{
+    specs: [
+      { file: "agent-toasts.spec.mjs", line: 88, title: "toasts stack", tests: [{ status: "unexpected" }] },
+      { file: "agent-toasts.spec.mjs", line: 120, title: "toasts snooze", tests: [{ status: "expected" }] },
+    ],
+    suites: [{ specs: [
+      { file: "site.spec.mjs", line: 40, title: "home renders", tests: [{ status: "unexpected" }] },
+      { file: "plans.spec.mjs", line: 46, title: "live plan", tests: [{ status: "flaky" }] },
+    ] }],
+  }],
+};
+
+test("Playwright JSON reports give counts and failing tests by file and line", () => {
+  const parsed = parsePlaywrightReport(PLAYWRIGHT_REPORT);
+  assert.deepEqual(parsed.counts, { passed: 10, failed: 2, flaky: 1, skipped: 3 });
+  assert.deepEqual(parsed.failures.map((failure) => failure.id), ["e2e/agent-toasts.spec.mjs:88", "e2e/site.spec.mjs:40"]);
+  assert.deepEqual(parsed.flaky.map((failure) => failure.id), ["e2e/plans.spec.mjs:46"]);
+});
+
+test("TAP output gives the innermost failing tests, not their failing parents", () => {
+  const tap = [
+    "# Subtest: suite one",
+    "    not ok 1 - inner failure",
+    "    ok 2 - inner pass",
+    "not ok 1 - suite one",
+    "not ok 2 - top-level failure",
+    "not ok 3 - skipped one # SKIP",
+    "# pass 40", "# fail 2", "# skipped 1",
+  ].join("\n");
+  const parsed = parseTap(tap);
+  assert.deepEqual(parsed.failures.map((failure) => failure.id), ["inner failure", "top-level failure"]);
+  assert.deepEqual(parsed.counts, { passed: 40, failed: 2, skipped: 1 });
+});
+
+test("quarantine entries match by file and line, by file, by title, and by browser", () => {
+  const entries = loadQuarantine({ tests: [
+    { id: "agent-toasts.spec:88", owner: "integrator", reason: "flaky under load" },
+    { id: "e2e/site.spec.mjs", browser: "firefox" },
+    { title: "live plan" },
+    "",
+  ] });
+  assert.equal(entries.length, 3);
+  const toasts = { id: "e2e/agent-toasts.spec.mjs:88", title: "toasts stack" };
+  const otherToast = { id: "e2e/agent-toasts.spec.mjs:120", title: "toasts snooze" };
+  const site = { id: "e2e/site.spec.mjs:40", title: "home renders" };
+  assert.equal(isQuarantined(toasts, entries, "chromium"), true);
+  assert.equal(isQuarantined(otherToast, entries, "chromium"), false);
+  assert.equal(isQuarantined(site, entries, "firefox"), true);
+  assert.equal(isQuarantined(site, entries, "webkit"), false);
+  assert.equal(isQuarantined({ id: "e2e/plans.spec.mjs:46", title: "the live plan follows" }, entries, "webkit"), true);
+  const split = splitQuarantined([toasts, otherToast], entries, "chromium");
+  assert.deepEqual(split.blocking, [otherToast]);
+  assert.deepEqual(split.quarantined, [toasts]);
+  assert.deepEqual(loadQuarantine(["e2e/a.spec.mjs:1"]), [{ id: "e2e/a.spec.mjs:1" }]);
+});
+
+const RESULT = {
+  id: "r1",
+  branch: "feat/x",
+  sha: SHA_A,
+  startedAt: "2026-12-17T10:00:00Z",
+  finishedAt: "2026-12-17T10:42:00Z",
+  status: "fail",
+  logDir: "/home/ci/noyau-suites/runs/r1",
+  steps: [
+    { name: "install", ok: true },
+    { name: "checks", ok: false, log: "/runs/r1/checks.txt" },
+    { name: "unit", ok: true, counts: { passed: 30, failed: 0, skipped: 0 }, failures: [], quarantined: [] },
+    { name: "e2e chromium", ok: false, counts: { passed: 10, failed: 1, flaky: 1 }, failures: [{ id: "e2e/a.spec.mjs:1", title: "chromium break" }], quarantined: [{ id: "e2e/c.spec.mjs:3" }] },
+    { name: "e2e webkit", ok: false, isGating: false, counts: { passed: 8, failed: 2 }, failures: [{ id: "e2e/d.spec.mjs:4", title: "new webkit break" }, { id: "e2e/b.spec.mjs:2", title: "old webkit break" }] },
+    { name: "e2e firefox", ok: false, isGating: false, skipped: true },
+  ],
+};
+
+test("the summary lists gating failures, WebKit and Firefox failures new compared with main, quarantine and logs", () => {
+  const summary = formatSummary({ ...RESULT, mainSha: SHA_C }, { baselineKeys: ["e2e webkit e2e/b.spec.mjs:2"] });
+  assert.match(summary, /\nTested merged with main @cccccccc\.\n/);
+  assert.match(summary, /^Suites feat\/x @aaaaaaaa: FAIL in 42 min on ci-machine \(gate: build, checks, unit, Chromium e2e, site specs\)\./);
+  assert.match(summary, /install ok · checks FAILED · unit 30 passed · e2e chromium 10 passed, 1 failed, 1 quarantined, 1 flaky · e2e webkit \(report only\) 8 passed, 2 failed · e2e firefox skipped/);
+  assert.match(summary, /Failing \(1\):\n- \[e2e chromium\] e2e\/a\.spec\.mjs:1 chromium break\n- checks failed: see \/runs\/r1\/checks\.txt/);
+  assert.match(summary, /failures new compared with main \(1\):\n- \[e2e webkit\] e2e\/d\.spec\.mjs:4 new webkit break\n/);
+  assert.doesNotMatch(summary, /old webkit break/);
+  assert.match(summary, /Also failing on main \(not caused by this branch\): 1 in e2e webkit\./);
+  assert.match(summary, /Quarantined failures \(not blocking\): 1\./);
+  assert.match(summary, /Logs: ci-machine:\/home\/ci\/noyau-suites\/runs\/r1$/);
+  assert.deepEqual(failureKeys(RESULT), ["e2e webkit e2e/d.spec.mjs:4", "e2e webkit e2e/b.spec.mjs:2"]);
+});
+
+test("report-only steps never gate; without a main run they are counted, on main they form the baseline", () => {
+  const webkitOnly = [{ name: "unit", ok: true }, { name: "e2e webkit", ok: false, isGating: false }];
+  assert.equal(runStatus(webkitOnly), "pass");
+  assert.equal(runStatus([{ ok: true }, { ok: false }]), "fail");
+  const branchRun = { ...RESULT, status: "pass", steps: RESULT.steps.slice(4, 5) };
+  assert.match(formatSummary(branchRun, { baselineKeys: null }), /^Suites feat\/x @aaaaaaaa: PASS/);
+  assert.match(formatSummary(branchRun, { baselineKeys: null }), /Report only, WebKit\/Firefox e2e: 2 in e2e webkit; no main run yet to compare with\./);
+  assert.match(formatSummary({ ...branchRun, branch: "main" }, { baselineKeys: [] }), /2 in e2e webkit \(the baseline for branches\)\./);
+});
+
+test("long failure lists are cut", () => {
+  const failures = Array.from({ length: 20 }, (_, index) => ({ id: `e2e/f.spec.mjs:${index}`, title: "t" }));
+  const summary = formatSummary({ ...RESULT, steps: [{ name: "e2e chromium", ok: false, counts: { passed: 1, failed: 20 }, failures }] });
+  assert.match(summary, /… 5 more in the logs/);
+});
+
+test("the status line shows the running job, the queue and the last result", () => {
+  const line = formatStatusLine({
+    isServiceActive: true,
+    running: { branch: "main", sha: SHA_A, step: "e2e webkit", startedAt: "2026-12-17T10:00:00Z" },
+    queue: [{ branch: "feat/x", sha: SHA_B }],
+    last: { branch: "fix/y", sha: SHA_C, status: "pass", finishedAt: "2026-12-17T09:58:00Z" },
+  }, { now: Date.parse("2026-12-17T10:12:00Z") });
+  assert.equal(line, "ci-machine: running main@aaaaaaaa (e2e webkit, 12 min) · queued 1: feat/x@bbbbbbbb · last fix/y@cccccccc PASS at 09:58Z");
+  assert.equal(formatStatusLine({ isServiceActive: false, running: null, queue: [], last: null }), "ci-machine: service stopped · queue empty");
+});

@@ -1,0 +1,445 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// Automatic suites, CI machine side: one job at a time from a queue fed by scripts/suites.mjs over ssh.
+// Installed in ~/noyau-suites/bin with suites-queue.mjs; run by the noyau-suites user unit (docs/auto-suites.md).
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { enqueueJob, jobId, MAIN_BRANCH, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+
+const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
+const REPO = path.join(ROOT, "repo.git");
+const INBOX = path.join(ROOT, "inbox");
+const RUNS = path.join(ROOT, "runs");
+const WORK = path.join(ROOT, "work");
+const STATE_FILE = path.join(ROOT, "state.json");
+// Shared with the integrator's manual suites (flock ~/.suite.lock ...), so full runs queue instead of overlapping.
+const MACHINE_LOCK = process.env.NOYAU_SUITES_LOCK || path.join(os.homedir(), ".suite.lock");
+const WAITING_FOR_LOCK = "waiting for the machine lock";
+const IDLE_POLL_MS = 10_000;
+const KEPT_RUNS = 60;
+const E2E_WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 8;
+const BROWSERS = ["chromium", "webkit", "firefox"];
+// The full app suite is written for Chromium: WebKit and Firefox runs are reported against main, never gating.
+const GATING_E2E_BROWSER = "chromium";
+// Ports apart from the integrator's manual runs (4381-4384), so both can run side by side.
+const APP_PORT = 4391;
+const SITE_PORT = 4393;
+const DEMO_PORT = 4394;
+const SERVER_WAIT_MS = 90_000;
+const MINUTE_MS = 60_000;
+const STEP_TIMEOUT_MS = { install: 20 * MINUTE_MS, e2e: 120 * MINUTE_MS, other: 30 * MINUTE_MS };
+const KILL_GRACE_MS = 5_000;
+
+let current = null; // { job, child, isCancelled } while a job runs
+
+const commands = { serve, enqueue, status, results, static: serveStatic };
+const [command, ...args] = process.argv.slice(2);
+if (!commands[command]) {
+  console.error("Usage: suites-runner.mjs serve | enqueue <branch> <sha> [pushedAt] | status | results [count] | static <root> <port>");
+  process.exit(2);
+}
+await commands[command](...args);
+
+// --- Commands -------------------------------------------------------------
+
+function enqueue(branch, sha, pushedAt = new Date().toISOString()) {
+  if (!branch || !/^[0-9a-f]{40}$/.test(sha || "")) throw new Error("enqueue needs a branch and a full sha");
+  fs.mkdirSync(INBOX, { recursive: true });
+  const job = { id: jobId(branch, sha), branch, sha, pushedAt };
+  const tmpPath = path.join(INBOX, `.${job.id}.tmp`);
+  fs.writeFileSync(tmpPath, JSON.stringify(job));
+  fs.renameSync(tmpPath, path.join(INBOX, `${job.id}.json`));
+  console.log(job.id);
+}
+
+function status() {
+  const state = readState();
+  const isServiceActive = spawnSync("systemctl", ["--user", "is-active", "--quiet", "noyau-suites.service"]).status === 0;
+  const pending = readInbox().map(({ job }) => job);
+  const [last] = readResults(1);
+  console.log(JSON.stringify({ isServiceActive, running: state.running, queue: [...state.queue, ...pending], last: last || null }));
+}
+
+function results(count = "30") {
+  console.log(JSON.stringify(readResults(Number(count))));
+}
+
+async function serve() {
+  for (const dir of [INBOX, RUNS, WORK]) fs.mkdirSync(dir, { recursive: true });
+  let state = readState();
+  if (state.running) {
+    // A restart interrupted this job: run it again.
+    state = { queue: [state.running, ...state.queue], running: null };
+    writeState(state);
+  }
+  log("waiting for jobs");
+  for (;;) {
+    absorbInbox();
+    const taken = takeNextJob(readState());
+    if (!taken.job) {
+      await sleep(IDLE_POLL_MS);
+      continue;
+    }
+    writeState(taken.state);
+    await runJob(taken.job);
+    const after = readState();
+    writeState({ ...after, running: null });
+    pruneRuns();
+  }
+}
+
+// --- Queue ----------------------------------------------------------------
+
+function absorbInbox() {
+  let state = readState();
+  for (const { file, job } of readInbox()) {
+    const outcome = enqueueJob(state, job);
+    state = outcome.state;
+    for (const dropped of outcome.dropped) log(`dropped ${dropped.branch}@${dropped.sha.slice(0, 8)}: newer push`);
+    if (outcome.shouldCancelRunning && current) {
+      log(`cancelling ${current.job.branch}@${current.job.sha.slice(0, 8)}: newer push`);
+      current.isCancelled = true;
+      killGroup(current.child);
+    }
+    fs.rmSync(file, { force: true });
+  }
+  writeState(state);
+}
+
+function readInbox() {
+  if (!fs.existsSync(INBOX)) return [];
+  return fs.readdirSync(INBOX).filter((name) => name.endsWith(".json")).sort().map((name) => {
+    const file = path.join(INBOX, name);
+    try {
+      return { file, job: JSON.parse(fs.readFileSync(file, "utf8")) };
+    } catch {
+      fs.rmSync(file, { force: true });
+      return null;
+    }
+  }).filter(Boolean);
+}
+
+function readState() {
+  try {
+    const state = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    return { queue: state.queue || [], running: state.running || null };
+  } catch {
+    return { queue: [], running: null };
+  }
+}
+
+function writeState(state) {
+  const tmpPath = `${STATE_FILE}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2));
+  fs.renameSync(tmpPath, STATE_FILE);
+}
+
+function setRunningStep(step) {
+  const state = readState();
+  if (state.running) writeState({ ...state, running: { ...state.running, step } });
+}
+
+function readResults(count) {
+  if (!fs.existsSync(RUNS)) return [];
+  return fs.readdirSync(RUNS).sort().reverse().map((id) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(RUNS, id, "result.json"), "utf8"));
+    } catch {
+      return null;
+    }
+  }).filter(Boolean).sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt))).slice(0, count);
+}
+
+function pruneRuns() {
+  const ids = fs.readdirSync(RUNS).sort();
+  for (const id of ids.slice(0, Math.max(0, ids.length - KEPT_RUNS))) fs.rmSync(path.join(RUNS, id), { recursive: true, force: true });
+}
+
+// --- Job ------------------------------------------------------------------
+
+async function runJob(job) {
+  const runDir = path.join(RUNS, job.id);
+  const workDir = path.join(WORK, job.id);
+  // A job interrupted by a restart runs again from scratch: drop its old worktree and logs.
+  fs.rmSync(workDir, { recursive: true, force: true });
+  fs.rmSync(runDir, { recursive: true, force: true });
+  fs.mkdirSync(runDir, { recursive: true });
+  const startedAt = new Date().toISOString();
+  const running = { ...job, startedAt };
+  writeState({ ...readState(), running });
+  current = { job, child: null, isCancelled: false };
+  log(`start ${job.branch}@${job.sha.slice(0, 8)}`);
+  const steps = [];
+  let isFatal = false;
+  let mainSha = null;
+  setRunningStep(WAITING_FOR_LOCK);
+  const releaseLock = await acquireMachineLock();
+  try {
+    if (!releaseLock) throw new Error("cancelled while waiting for the machine lock");
+    git(["worktree", "prune"], { isChecked: false });
+    git(["worktree", "add", "--detach", "--force", workDir, job.sha]);
+    mainSha = mergeMain(job, workDir, runDir);
+    const quarantine = readQuarantine(workDir);
+    for (const step of jobSteps(workDir, runDir)) {
+      if (current.isCancelled) break;
+      if (isFatal) {
+        steps.push({ name: step.name, ok: false, skipped: true });
+        continue;
+      }
+      setRunningStep(step.name);
+      const outcome = await runStep(step, workDir, runDir, quarantine);
+      steps.push(outcome);
+      if (!outcome.ok && step.isFatal) isFatal = true;
+    }
+  } catch (error) {
+    steps.push({ name: error.step || "checkout", ok: false, log: path.join(runDir, "runner.txt") });
+    fs.appendFileSync(path.join(runDir, "runner.txt"), `${error.stack || error}\n`);
+  } finally {
+    killLeftovers(workDir);
+    git(["worktree", "remove", "--force", workDir], { isChecked: false });
+    fs.rmSync(workDir, { recursive: true, force: true });
+    releaseLock?.();
+  }
+  const result = {
+    ...job,
+    startedAt,
+    finishedAt: new Date().toISOString(),
+    mainSha,
+    status: current.isCancelled ? "cancelled" : runStatus(steps),
+    logDir: runDir,
+    steps,
+  };
+  fs.writeFileSync(path.join(runDir, "result.json"), JSON.stringify(result, null, 2));
+  log(`end ${job.branch}@${job.sha.slice(0, 8)}: ${result.status}`);
+  current = null;
+}
+
+// A branch is tested merged with the latest main: old branch code alone may run outdated, unsafe test servers.
+// Returns the main sha merged in, or null for main itself.
+function mergeMain(job, workDir, runDir) {
+  if (job.branch === MAIN_BRANCH) return null;
+  const mainSha = git(["rev-parse", "--verify", "--quiet", `refs/heads/${MAIN_BRANCH}`], { isChecked: false }).trim();
+  if (!mainSha) throw Object.assign(new Error("main is missing from the CI repo: the poller pushes it with each branch"), { step: "merge main" });
+  const merge = spawnSync("git", ["-C", workDir, "-c", "user.name=noyau-suites", "-c", "user.email=noyau-suites@localhost", "merge", "--no-edit", "--quiet", mainSha], { encoding: "utf8" });
+  fs.writeFileSync(path.join(runDir, "merge-main.txt"), `${merge.stdout}${merge.stderr}`);
+  if (merge.status !== 0) throw Object.assign(new Error(`does not merge cleanly with main @${mainSha.slice(0, 8)}: rebase the branch on origin/main`), { step: "merge main" });
+  return mainSha;
+}
+
+function jobSteps(workDir, runDir) {
+  // Branches older than the config quarantine ignore PW_BROWSER: they get the --browser flag instead.
+  const browserFlag = (browser) => (readText(path.join(workDir, "playwright.config.mjs")).includes("PW_BROWSER") ? [] : [`--browser=${browser}`]);
+  const e2e = BROWSERS.map((browser) => ({
+    name: `e2e ${browser}`,
+    browser,
+    kind: "e2e",
+    isGating: browser === GATING_E2E_BROWSER,
+    argv: ["npx", "playwright", "test", ...browserFlag(browser), `--workers=${E2E_WORKERS}`, "--reporter=line,json"],
+    env: { PW_BROWSER: browser, PW_PORT: String(APP_PORT), PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `e2e-${browser}.json`) },
+  }));
+  const siteEnv = { PW_PORT: String(APP_PORT), SITE_URL: `http://127.0.0.1:${SITE_PORT}`, DEMO_URL: `http://127.0.0.1:${DEMO_PORT}` };
+  const site = BROWSERS.map((browser) => ({
+    name: `site ${browser}`,
+    browser,
+    kind: "e2e",
+    needsSiteServers: true,
+    argv: ["npx", "playwright", "test", "e2e/site.spec.mjs", "e2e/demo-tour.spec.mjs", ...browserFlag(browser), `--workers=${E2E_WORKERS}`, "--reporter=line,json"],
+    env: { ...siteEnv, PW_BROWSER: browser, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `site-${browser}.json`) },
+  }));
+  return [
+    { name: "install", kind: "install", isFatal: true, argv: ["npm", "ci", "--no-audit", "--no-fund"] },
+    { name: "browsers", kind: "install", isFatal: true, argv: ["npx", "playwright", "install", ...BROWSERS] },
+    { name: "build", isFatal: true, argv: ["npm", "run", "build", "--", "--manifest"] },
+    { name: "site build", isFatal: true, argv: ["npm", "run", "build:site"] },
+    { name: "checks", argv: ["bash", "-c", "node scripts/i18n-check.mjs && npm run -s check:colors && node scripts/perf/bundle-budget.mjs"] },
+    { name: "unit", kind: "unit", argv: ["npm", "test"] },
+    ...e2e.filter((step) => step.isGating),
+    ...site,
+    ...e2e.filter((step) => !step.isGating),
+  ];
+}
+
+async function runStep(step, workDir, runDir, quarantine) {
+  const logName = `${step.name.replace(/\s+/g, "-")}.txt`;
+  const logPath = path.join(runDir, logName);
+  const started = Date.now();
+  const servers = step.needsSiteServers ? await startSiteServers(workDir, runDir) : [];
+  const exitCode = await runLogged(step.argv, { cwd: workDir, env: step.env, logPath, timeoutMs: STEP_TIMEOUT_MS[step.kind] || STEP_TIMEOUT_MS.other });
+  for (const server of servers) killGroup(server);
+  const outcome = { name: step.name, ok: exitCode === 0, exitCode, durationMs: Date.now() - started, log: logPath, isGating: step.isGating !== false };
+  if (step.kind === "unit") return withFailures(outcome, parseTap(fs.readFileSync(logPath, "utf8")), [], null);
+  if (step.kind === "e2e") {
+    const report = readJson(step.env.PLAYWRIGHT_JSON_OUTPUT_NAME);
+    if (!report) return outcome;
+    return withFailures(outcome, parsePlaywrightReport(report), quarantine, step.browser);
+  }
+  return outcome;
+}
+
+// The step passes when its only failures are quarantined; a crash with no failing test stays red.
+function withFailures(outcome, parsed, quarantine, browser) {
+  const { blocking, quarantined } = splitQuarantined(parsed.failures, quarantine, browser);
+  const hasOnlyQuarantined = !outcome.ok && parsed.failures.length > 0 && blocking.length === 0 && !parsed.errors?.length;
+  return { ...outcome, ok: outcome.ok || hasOnlyQuarantined, counts: { ...parsed.counts, flaky: parsed.flaky?.length || 0 }, failures: blocking, quarantined };
+}
+
+async function startSiteServers(workDir, runDir) {
+  const site = spawnLogged([process.execPath, path.join(import.meta.dirname, "suites-runner.mjs"), "static", path.join(workDir, "dist-site"), String(SITE_PORT)], { cwd: workDir, logPath: path.join(runDir, "site-server.txt") });
+  const demo = spawnLogged([process.execPath, "node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", String(DEMO_PORT), "--strictPort"], { cwd: workDir, env: { VITE_NOYAU_DEMO: "1" }, logPath: path.join(runDir, "demo-server.txt") });
+  await Promise.all([waitForUrl(`http://127.0.0.1:${SITE_PORT}/`), waitForUrl(`http://127.0.0.1:${DEMO_PORT}/`)]);
+  return [site, demo];
+}
+
+// --- Processes ------------------------------------------------------------
+
+function spawnLogged(argv, { cwd, env = {}, logPath }) {
+  const out = fs.openSync(logPath, "a");
+  const child = spawn(argv[0], argv.slice(1), { cwd, env: { ...process.env, ...env }, stdio: ["ignore", out, out], detached: true });
+  fs.closeSync(out);
+  return child;
+}
+
+function runLogged(argv, { cwd, env, logPath, timeoutMs }) {
+  return new Promise((resolve) => {
+    const child = spawnLogged(argv, { cwd, env, logPath });
+    current.child = child;
+    const timer = setTimeout(() => {
+      fs.appendFileSync(logPath, `\n[suites] step timed out after ${Math.round(timeoutMs / MINUTE_MS)} min\n`);
+      killGroup(child);
+    }, timeoutMs);
+    // While a step runs, newer pushes still arrive and may cancel it.
+    const inboxTimer = setInterval(absorbInbox, IDLE_POLL_MS);
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      clearInterval(inboxTimer);
+      killGroup(child); // leftovers such as a vite server started by Playwright
+      resolve(code ?? 1);
+    });
+    child.on("error", (error) => {
+      fs.appendFileSync(logPath, `\n[suites] ${error.message}\n`);
+    });
+  });
+}
+
+// Holds the machine lock through a flock child until the returned release is called; null if the job was cancelled meanwhile.
+// The child keeps the lock while its stdin is open, so a crashed runner releases it too.
+function acquireMachineLock() {
+  return new Promise((resolve) => {
+    const holder = spawn("flock", [MACHINE_LOCK, "sh", "-c", "echo locked; exec cat"], { stdio: ["pipe", "pipe", "ignore"], detached: true });
+    current.child = holder;
+    const inboxTimer = setInterval(absorbInbox, IDLE_POLL_MS);
+    let isHeld = false;
+    holder.stdout.once("data", () => {
+      isHeld = true;
+      clearInterval(inboxTimer);
+      resolve(() => {
+        holder.stdin.end();
+        killGroup(holder);
+      });
+    });
+    holder.on("close", () => {
+      clearInterval(inboxTimer);
+      if (!isHeld) resolve(null);
+    });
+  });
+}
+
+// Tests leave detached processes (tmux servers in their own session and scope): kill those working inside the job's
+// folder, found by /proc/<pid>/cwd, never by name on this shared machine.
+function killLeftovers(workDir) {
+  for (const pid of fs.readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
+    let cwd;
+    try {
+      cwd = fs.readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, "");
+    } catch {
+      continue;
+    }
+    if (Number(pid) === process.pid || (cwd !== workDir && !cwd.startsWith(`${workDir}/`))) continue;
+    try {
+      process.kill(Number(pid), "SIGKILL");
+    } catch {
+      // Already gone.
+    }
+  }
+}
+
+// Only the group this runner started: never kill by name on this shared machine.
+function killGroup(child) {
+  if (!child?.pid) return;
+  const signal = (name) => {
+    try {
+      process.kill(-child.pid, name);
+    } catch {
+      // Already gone.
+    }
+  };
+  signal("SIGTERM");
+  setTimeout(() => signal("SIGKILL"), KILL_GRACE_MS).unref();
+}
+
+function git(gitArgs, { isChecked = true } = {}) {
+  const result = spawnSync("git", ["-C", REPO, ...gitArgs], { encoding: "utf8" });
+  if (isChecked && result.status !== 0) throw new Error(`git ${gitArgs.join(" ")}: ${result.stderr.trim()}`);
+  return result.stdout;
+}
+
+async function waitForUrl(url) {
+  const deadline = Date.now() + SERVER_WAIT_MS;
+  while (Date.now() < deadline) {
+    try {
+      await fetch(url);
+      return;
+    } catch {
+      await sleep(1000);
+    }
+  }
+}
+
+// --- Helpers --------------------------------------------------------------
+
+function readQuarantine(workDir) {
+  const json = readJson(path.join(workDir, "e2e", "quarantine.json"));
+  return json ? loadQuarantine(json) : [];
+}
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function readJson(file) {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function log(message) {
+  console.log(`${new Date().toISOString()} ${message}`);
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Static server for dist-site that answers unknown paths with 404.html, like the production host.
+function serveStatic(root, port) {
+  const base = path.resolve(root);
+  const types = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".webp": "image/webp", ".png": "image/png", ".mp4": "video/mp4", ".xml": "application/xml", ".txt": "text/plain", ".woff2": "font/woff2", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
+  http.createServer((request, response) => {
+    let file = path.join(base, decodeURIComponent(new URL(request.url, "http://localhost").pathname));
+    if (!file.startsWith(base)) file = base;
+    if (fs.existsSync(file) && fs.statSync(file).isDirectory()) file = path.join(file, "index.html");
+    else if (!fs.existsSync(file) && fs.existsSync(`${file}.html`)) file = `${file}.html`;
+    const isFound = fs.existsSync(file);
+    response.writeHead(isFound ? 200 : 404, { "content-type": types[path.extname(isFound ? file : "404.html")] || "application/octet-stream" });
+    fs.createReadStream(isFound ? file : path.join(base, "404.html")).pipe(response);
+  }).listen(Number(port), "127.0.0.1");
+}

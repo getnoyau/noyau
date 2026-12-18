@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.314.1", to: "0.314.2", start: "2026-12-18", end: "2026-12-18",
+    from: "0.314.1", to: "0.314.3", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Sleep mode resumes every container", items: [
       "When sleep mode starts a second time during the night, waking up now resumes every Docker container it paused, including those paused the first time.",
       "Containers labelled noyau.keep-awake=true, or named in NOYAU_POWER_KEEP_AWAKE, are never paused by sleep mode.",
