@@ -14,8 +14,11 @@ const files = () => [...new Set(PATTERNS.flatMap((pattern) => fs.globSync(patter
 const args = process.argv.slice(2);
 const nodeFlags = args.filter((arg) => arg === "--experimental-test-coverage" || arg.startsWith("--test-coverage-"));
 const testArgs = args.filter((arg) => !nodeFlags.includes(arg));
+// A file that never exits (a server or socket left open by a failed teardown) is stopped and reported by name,
+// instead of holding the run and the machine's test lock forever. Far above the slowest file.
+const FILE_TIMEOUT_MS = 5 * 60_000;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-test-run-"));
-const command = memoryBoundCommand([process.execPath, ...nodeFlags, "--test", ...(testArgs.length || !fs.globSync ? testArgs : files())]);
+const command = memoryBoundCommand([process.execPath, ...nodeFlags, "--test", `--test-timeout=${FILE_TIMEOUT_MS}`, ...(testArgs.length || !fs.globSync ? testArgs : files())]);
 // Several agents share this machine: full suites wait their turn (flock), or timing tests fail under the combined load.
 const queued = !testArgs.length && process.env.NOYAU_TEST_QUEUE !== "0" && spawnSync("flock", ["--version"]).status === 0;
 const lock = path.join(os.tmpdir(), "noyau-npm-test.lock");

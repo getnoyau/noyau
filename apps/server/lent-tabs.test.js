@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -11,6 +12,10 @@ import { AllowedSites } from "./allowed-sites.js";
 import { LentTab, LentTabs, registerLentTabRoutes, validLentAction } from "./lent-tabs.js";
 import { MissionBrowsers } from "./mission-browser/manager.js";
 import { missionBrowserRoutes } from "./routes/mission-browser.js";
+
+// Every network wait is bounded: longer than the server's 25 s long poll, so only a real hang reaches it.
+const REQUEST_TIMEOUT_MS = 40_000;
+const TEARDOWN_TIMEOUT_MS = 20_000;
 
 const profiles = { get: (id) => (["alex", "sam"].includes(id) ? { id } : null) };
 
@@ -174,14 +179,12 @@ test("a watch signal taken by a poll that never answers goes out again; an answe
 
 async function serve(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-lent-tabs-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const apiTokens = new ApiTokenService({ file: path.join(dir, "api-tokens.json"), profiles });
   await apiTokens.load();
   const pairing = new ExtensionPairing({ apiTokens });
   const handedBack = [];
   const lentTabs = new LentTabs({ onHandBack: (sessionId, url) => handedBack.push({ sessionId, url }), blockedPorts: [4242], pairedTokens: (profileId) => apiTokens.list(profileId).filter((token) => token.scope === "extension").map((token) => token.id) });
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
-  t.after(() => { lentTabs.close(); return missionBrowsers.closeAll(); });
   const sessions = new Map([["s1", { profileId: "alex" }], ["s2", { profileId: "sam" }]]);
   const app = express();
   app.use(express.json());
@@ -205,12 +208,23 @@ async function serve(t) {
   app.use(missionBrowserRoutes({ missionBrowsers, lentTabs, primaryProfileId: "owner", profileUploadDir: () => dir, sessionVisible: (profileId, id) => sessions.get(id)?.profileId === profileId, store: sessions }));
   app.use((error, request, response, next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = app.listen(0);
-  t.after(() => server.close());
-  await new Promise((resolve) => server.once("listening", resolve));
+  // One hook, the folder last: node:test skips the hooks after one that throws, so an rm racing a token write
+  // (ENOTEMPTY) used to leave the server listening and the test process alive forever.
+  t.after(async () => {
+    lentTabs.close();
+    const closed = new Promise((resolve) => server.close(resolve));
+    server.closeAllConnections();
+    await Promise.all([closed, missionBrowsers.closeAll()]);
+    // authenticate() records the token's last use without awaiting the write.
+    await apiTokens.queue;
+    await fs.rm(dir, { recursive: true, force: true });
+  }, { timeout: TEARDOWN_TIMEOUT_MS });
+  await once(server, "listening", { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, url, { body, token, agent, cookie, profile } = {}) => {
     const response = await fetch(base + url, {
       method,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(agent ? { "x-agent": agent } : {}), ...(cookie ? { cookie: "s=1" } : {}), ...(profile ? { "x-profile": profile } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
@@ -297,7 +311,7 @@ test("routes: the agent closing, or the browser being disconnected, ends the len
 // An SSE reader for the pane's live stream: events as they come.
 async function openStream(base, url, headers) {
   const controller = new AbortController();
-  const response = await fetch(base + url, { headers, signal: controller.signal });
+  const response = await fetch(base + url, { headers, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]) });
   const events = [];
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -322,7 +336,11 @@ async function openStream(base, url, headers) {
   return { status: response.status, events, close: () => controller.abort() };
 }
 
-const waitFor = async (check) => { for (let index = 0; index < 200 && !check(); index += 1) await new Promise((resolve) => setTimeout(resolve, 5)); assert.ok(check()); };
+const waitFor = async (check, timeoutMs = 10_000) => {
+  const deadlineMs = Date.now() + timeoutMs;
+  while (!check() && Date.now() < deadlineMs) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(check());
+};
 
 test("routes: the user watches the lent tab from the pane and drives it after an ask; the agent never sees it", async (t) => {
   const { call, tokenFor, base } = await serve(t);
