@@ -420,3 +420,12 @@ test("GitHub Enterprise: REST under /api/v3, GraphQL at /api/graphql, clone URLs
   await assert.rejects(internal.listPrs("octo/app"), (error) => error.statusCode === 403);
   assert.equal(calls.length, before);
 });
+
+test("GitHub: a file is read at the tip of a branch, null when the branch does not have it", async () => {
+  const { fetchFn, calls } = mockFetch({ "GET https://api.github.com/repos/octo/app/contents/REVIEW.md": (url) => (url.searchParams.get("ref") === "refs/heads/main" ? new Response("rules") : new Response("{}", { status: 404 })) });
+  const api = githubClient({ token: TOKEN, fetchFn });
+  assert.equal(await api.branchFile("octo/app", "main", "REVIEW.md"), "rules");
+  assert.equal(calls[0].init.headers.accept, "application/vnd.github.raw+json");
+  assert.equal(await api.branchFile("octo/app", "feature", "REVIEW.md"), null);
+  await assert.rejects(api.branchFile("octo/app", "../x", "REVIEW.md"), /branch/);
+});

@@ -38,7 +38,8 @@ L'interface lit ces capacités dans le détail de la PR (`can`) et dit ce qui ma
 | Qui peut | `author_association` OWNER, MEMBER ou COLLABORATOR, puis permission API `admin`, `maintain` ou `write`. Les bots sont ignorés. |
 | Limites | 20 demandes par heure et par projet, 1 par minute et par PR ; livraisons rejouées (`X-GitHub-Delivery`) ignorées. |
 | Idempotence | Une revue par commit de tête ; un échec peut être relancé sur le même commit. |
-| Revue | Moteur des comptes du propriétaire du compte GitHub (réglage : n'importe lequel avec du quota, ou Claude, Codex, Antigravity), sans outils ni accès au projet. Jugée au regard de la description de la PR et de la tâche Noyau liée ; style ignoré. Publiée en une revue `COMMENT` : constats sur une ligne modifiée en commentaires de ligne, les autres dans le résumé. |
+| Revue | Moteur des comptes du propriétaire du compte GitHub (réglage : n'importe lequel avec du quota, ou Claude, Codex, Antigravity), sans outils ni accès au projet. Jugée au regard de la description de la PR et de la tâche Noyau liée. Chaque constat donne fichier et ligne ; sinon il est listé à part, « à vérifier ». Cinq nits au plus. Publiée en une revue `COMMENT` : constats sur une ligne modifiée en commentaires de ligne, les autres dans le résumé. |
+| Règles du dépôt | `REVIEW.md` à la racine, lu sur la branche de base (`refs/heads/<base>`) : une PR ne peut pas changer les règles qui la jugent, et la revue le dit quand la PR modifie ce fichier. Absent : règles par défaut, style ignoré. Illisible : règles par défaut, signalé dans la revue. 20 000 caractères au plus. |
 | Réglage | Réglages des tâches du projet, visible et modifiable seulement par le propriétaire du compte GitHub du projet (`/api/projects/:id/pr-review`). |
 
 ## Sécurité

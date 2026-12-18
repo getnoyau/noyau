@@ -147,6 +147,13 @@ export async function pullRequestDetail(cwd, pr, { gh = ghRunner() } = {}) {
   };
 }
 
+/** Text of a file at the tip of a branch on GitHub, or null when the branch does not have it. */
+export async function branchFile(cwd, branch, file, { gh = ghRunner() } = {}) {
+  const ref = encodeURIComponent(`refs/heads/${branch}`);
+  try { return await gh(cwd, ["api", `repos/{owner}/{repo}/contents/${encodeURIComponent(file)}?ref=${ref}`, "-H", "Accept: application/vnd.github.raw+json"]); }
+  catch (error) { if (/HTTP 404/.test(error.message)) return null; throw error; }
+}
+
 export async function pullRequestDiff(cwd, pr, { gh = ghRunner() } = {}) {
   return patchFiles(await gh(cwd, ["pr", "diff", number(pr), "--color", "never"], { timeout: 60000 }));
 }

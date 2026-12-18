@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import express from "express";
 import { commitAll, diffSource, draftCommit, git, listCommits, listTurns, listWorkspaceFiles, pushBranch, readWorkspaceFile, repoState, stripAgentCredits, writeWorkspaceFile } from "./git-review.js";
-import { commentPullRequest, createPullRequest, ghRunner, ghStatus, listPullRequests, mergePullRequest, pullRequestAction, pullRequestDetail, pullRequestDiff, pullRequestForBranch, pullRequestListError, pullRequestRepo, setFileViewed, submitReview } from "./git-hosting.js";
+import { branchFile, commentPullRequest, createPullRequest, ghRunner, ghStatus, listPullRequests, mergePullRequest, pullRequestAction, pullRequestDetail, pullRequestDiff, pullRequestForBranch, pullRequestListError, pullRequestRepo, setFileViewed, submitReview } from "./git-hosting.js";
 import { ghFeedback } from "./git-provider-api.js";
 import { buildPrReviewGuide, detectPrStack } from "./pr-review-guide.js";
 
@@ -240,6 +240,7 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
     startReview(({ cwd }) => ({ repo: null, api: {
       prDetail: (_repo, number) => pullRequestDetail(cwd, number, { gh }),
       prDiff: (_repo, number) => pullRequestDiff(cwd, number, { gh }),
+      branchFile: (_repo, branch, file) => branchFile(cwd, branch, file, { gh }),
       review: (_repo, number, payload) => submitReview(cwd, number, payload, { gh }),
       comment: (_repo, number, body) => commentPullRequest(cwd, number, body, { gh }),
     } })),

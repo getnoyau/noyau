@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { ghRunner } from "./git-hosting.js";
+import { branchFile, ghRunner } from "./git-hosting.js";
 
 test("ghRunner: git config planted by an agent (hooksPath, fsmonitor) does not run under gh", { skip: process.platform === "win32" }, async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-gh-"));
@@ -30,4 +30,13 @@ test("ghRunner: git config planted by an agent (hooksPath, fsmonitor) does not r
 
   assert.equal((await ghRunner()(repo, ["pr", "merge", "1"])).trim(), "ok");
   assert.equal(await fs.readFile(pwned, "utf8").catch(() => null), null, "no hook or fsmonitor ran");
+});
+
+test("branchFile: the file at the tip of a branch, null when missing, any other failure thrown", async () => {
+  const calls = [];
+  const gh = (reply) => async (cwd, args) => { calls.push(args); if (reply instanceof Error) throw reply; return reply; };
+  assert.equal(await branchFile("/repo", "release/1", "REVIEW.md", { gh: gh("rules") }), "rules");
+  assert.equal(calls[0][1], "repos/{owner}/{repo}/contents/REVIEW.md?ref=refs%2Fheads%2Frelease%2F1");
+  assert.equal(await branchFile("/repo", "main", "REVIEW.md", { gh: gh(new Error("gh: Not Found (HTTP 404)")) }), null);
+  await assert.rejects(branchFile("/repo", "main", "REVIEW.md", { gh: gh(new Error("gh: Server Error (HTTP 500)")) }), /500/);
 });

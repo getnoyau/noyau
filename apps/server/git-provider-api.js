@@ -450,6 +450,13 @@ export function githubClient({ baseUrl = null, token, fetchFn = null, allowPriva
       return { ok: true, action };
     },
 
+    // Text of a file at the tip of a branch, or null. The full ref keeps a tag of the same name from answering.
+    async branchFile(repo, branch, file) {
+      const { rest } = parts(repo);
+      return http.text(`${rest}/contents/${encodeURIComponent(file)}?ref=${encodeURIComponent(`refs/heads/${validBranch(branch)}`)}`, { accept: "application/vnd.github.raw+json" })
+        .catch((error) => { if (error.statusCode === 404) return null; throw error; });
+    },
+
     async prDiff(repo, number) {
       const { rest } = parts(repo);
       return patchFiles(await http.text(`${rest}/pulls/${prNumber(number)}`, { accept: "application/vnd.github.diff" }));
