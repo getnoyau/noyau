@@ -5,9 +5,10 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.10", to: "0.328.10", start: "2026-12-18", end: "2026-12-18",
+    from: "0.328.10", to: "0.328.11", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Latest improvements", items: [
       "Automatic test runs pick free ports on the test machine and report a port held by another process as a machine error naming that process, instead of failing the branch.",
+      "Automatic test runs on a dependency upgrade now pick the end-to-end tests that reach the upgraded package, and only the quick smoke tests for build tools, the test runner and lockfile-only changes, instead of the whole suite.",
     ] },
   },
   {
