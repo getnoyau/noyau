@@ -24,7 +24,7 @@ test.describe.configure({ mode: "serial", timeout: 180_000 });
 test.beforeAll(async ({ browser }) => {
   test.setTimeout(120_000);
   scratch = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-storage-e2e-"));
-  noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n", env: { TMPDIR: scratch }, ports: [5342, 5343] });
+  noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n", env: { TMPDIR: scratch } });
   const line = `${JSON.stringify({ type: "user", sessionId: orphanId, cwd: "/work", message: { role: "user", content: "corrige la connexion" } })}\n`;
   await seed(path.join(noyau.directory, ".claude", "projects", "-work", `${orphanId}.jsonl`), line.repeat(2000), 20);
   await seed(path.join(noyau.directory, "e2e-results", "old-run", "trace.zip"), "x".repeat(40_000), 30);

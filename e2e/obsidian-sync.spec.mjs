@@ -11,7 +11,7 @@ test.describe.configure({ mode: "serial", timeout: 180_000 });
 
 test.beforeAll(async () => {
   test.setTimeout(120_000);
-  noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n", ports: [5361, 5362] });
+  noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n" });
 });
 test.afterAll(async () => { await noyau?.stop(); });
 

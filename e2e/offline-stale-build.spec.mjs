@@ -1,42 +1,41 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Offline launch on an older cached build, then back online: the page must end on the build the server serves now.
-// Two builds on the same server: dist/index.html is swapped between a "stale" copy (other entry file) and the real one.
+// Two builds on the same server: index.html of a private copy of dist/ is swapped between a "stale" copy (other entry file) and the real one.
 import { test, expect } from "@playwright/test";
 import { chromiumArgs, stubWebKitPush } from "./helpers/engines.mjs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 
 test.use({ launchOptions: chromiumArgs(["--ignore-certificate-errors"]) });
 test.describe.configure({ mode: "serial", timeout: 120_000 });
 
-const dist = path.resolve("dist");
 const STALE_ENTRY = "/assets/index-STALEBLD1.js";
-const saved = {};
-let currentHtml, staleHtml, currentEntry, server;
+let dist, currentHtml, staleHtml, currentEntry, server;
 
 async function setBuild(kind) {
   await fs.writeFile(path.join(dist, "index.html"), kind === "stale" ? staleHtml : currentHtml);
 }
 
 test.beforeAll(async () => {
+  // Never the repo's dist/: the servers of the specs running meanwhile would announce a new build and their pages reload.
+  dist = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-stale-dist-"));
+  await fs.cp(path.resolve("dist"), dist, { recursive: true });
   currentHtml = await fs.readFile(path.join(dist, "index.html"), "utf8");
   currentEntry = currentHtml.match(/<script type="module"[^>]*src="(\/assets\/index-[^"]+\.js)"/)[1];
   // Same code under another hashed name: only the entry tells the two builds apart, like two real deployments.
   await fs.copyFile(path.join(dist, currentEntry), path.join(dist, STALE_ENTRY));
   staleHtml = currentHtml.replace(currentEntry, STALE_ENTRY);
   // Precompressed copies would keep serving the real index.html whatever the test writes.
-  for (const suffix of [".br", ".gz"]) saved[suffix] = await fs.readFile(path.join(dist, `index.html${suffix}`)).catch(() => null);
   for (const suffix of [".br", ".gz"]) await fs.rm(path.join(dist, `index.html${suffix}`), { force: true });
   await setBuild("stale");
-  server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n", ports: [5310, 5311] });
+  server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n", dist });
 });
 
 test.afterAll(async () => {
   await server?.stop();
-  await fs.writeFile(path.join(dist, "index.html"), currentHtml);
-  for (const [suffix, content] of Object.entries(saved)) if (content) await fs.writeFile(path.join(dist, `index.html${suffix}`), content);
-  await fs.rm(path.join(dist, STALE_ENTRY), { force: true });
+  if (dist) await fs.rm(dist, { recursive: true, force: true });
 });
 
 const runningEntry = (page) => page.evaluate(() => document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute("src") || null).catch(() => null);

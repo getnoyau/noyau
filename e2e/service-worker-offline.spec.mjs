@@ -7,7 +7,7 @@ test.use({ launchOptions: chromiumArgs(["--ignore-certificate-errors"]) });
 
 let server;
 test.beforeAll(async () => {
-  server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n", ports: [5391, 5392] });
+  server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n" });
 });
 test.afterAll(async () => { await server?.stop(); });
 

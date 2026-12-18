@@ -28,9 +28,26 @@ function ready(port) {
   });
 }
 
-// ports : fixed [http, https] (range reserved for the agent); otherwise random free ports.
+// App tree that serves its own build: the server finds dist/ next to its code, so the code is copied and the rest linked.
+async function linkAppTree(directory, dist) {
+  const repo = process.cwd();
+  const root = path.join(directory, "app");
+  await fs.mkdir(path.join(root, "apps"), { recursive: true });
+  for (const name of await fs.readdir(repo)) {
+    if (!["apps", "dist", ".git", ".data"].includes(name)) await fs.symlink(path.join(repo, name), path.join(root, name));
+  }
+  await fs.cp(path.join(repo, "apps/server"), path.join(root, "apps/server"), { recursive: true });
+  for (const name of await fs.readdir(path.join(repo, "apps"))) {
+    if (name !== "server") await fs.symlink(path.join(repo, "apps", name), path.join(root, "apps", name));
+  }
+  await fs.symlink(dist, path.join(root, "dist"));
+  return root;
+}
+
+// Always random free ports: a fixed one lets two runs on the same machine share a server and its data.
+// dist : build folder to serve instead of the repo's, for a test that modifies it (every other server reads the repo's dist/).
 // isolateNode : the server runs on a hard link of node in the temporary folder, because engine detection also looks next to node (the machine's npm -g tools).
-export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraEnv = {}, ports = null, isolateNode = false }) {
+export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraEnv = {}, dist = null, isolateNode = false }) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-term-"));
   const binary = path.join(directory, "fake-claude");
   await fs.writeFile(binary, claudeScript, { mode: 0o700 });
@@ -42,8 +59,8 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
   const nodeBin = path.join(bin, "node");
   if (isolateNode) await fs.link(process.execPath, nodeBin).catch(() => fs.copyFile(process.execPath, nodeBin, fs.constants.COPYFILE_FICLONE));
   else await fs.symlink(process.execPath, nodeBin);
-  const port = ports?.[0] || await freePort();
-  let securePort = ports?.[1] || await freePort();
+  const port = await freePort();
+  let securePort = await freePort();
   while (securePort === port) securePort = await freePort();
   // No inherited NOYAU_* variable: NOYAU_TODO_FILE would make the tests write to the real task list.
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("NOYAU_")));
@@ -51,7 +68,8 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
   // null removes the variable (e.g. CLAUDE_BIN for a machine without an engine).
   for (const [key, value] of Object.entries(extraEnv)) { if (value === null) delete env[key]; else env[key] = value; }
   for (const key of ["TMUX", "TMUX_PANE", "NOYAU_TLS_CERT", "NOYAU_TLS_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[key];
-  const server = spawn(isolateNode ? nodeBin : process.execPath, ["apps/server/index.js"], { cwd: process.cwd(), env, stdio: ["ignore", "ignore", "pipe"] });
+  const root = dist ? await linkAppTree(directory, dist) : process.cwd();
+  const server = spawn(isolateNode ? nodeBin : process.execPath, ["apps/server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "pipe"] });
   let errors = "";
   server.stderr.on("data", (chunk) => { errors = (errors + chunk).slice(-4000); });
   for (let attempt = 0; attempt < 120 && !(await ready(port)); attempt++) {

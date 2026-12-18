@@ -9,7 +9,7 @@ import { PHONE } from "./helpers/devices.mjs";
 
 let noyau;
 test.beforeAll(async ({ browser }) => {
-  noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n", ports: [5375, 5376] });
+  noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n" });
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   await noyau.login(context);
   const { preview } = await noyau.api(context, "POST", "/api/plugins/install/preview", { kind: "folder", path: path.resolve("examples/plugins/hello") });

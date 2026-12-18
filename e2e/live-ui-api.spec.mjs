@@ -7,7 +7,7 @@ import { uiSignedPayload } from "../packages/shared/native-ui.js";
 // Real server (dist/ built): the app UI goes through the authenticated API, never open access.
 test("the server UI manifest and files are served behind the API session only", async ({ browser }) => {
   test.setTimeout(120_000);
-  const noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n", ports: [5343, 5344] });
+  const noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n" });
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const page = await context.newPage();

@@ -34,7 +34,7 @@ test.describe("Stable navigation while loading", () => {
   let server;
   test.beforeAll(async () => {
     test.setTimeout(90_000);
-    server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 30\n", ports: [5354, 5355] });
+    server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 30\n" });
   });
   test.afterAll(async () => { await server?.stop(); });
 

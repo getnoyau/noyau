@@ -7,7 +7,7 @@ test.describe.configure({ mode: "serial" });
 
 test("session change socket signals changes without exposing project data", async ({ browser }) => {
   test.setTimeout(90_000);
-  const server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 30\n", ports: [5311, 5312] });
+  const server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 30\n" });
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     await server.login(context);
@@ -28,7 +28,7 @@ test("session change socket signals changes without exposing project data", asyn
 
 for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`live project updates retain usable layout ${width} ${theme}`, async ({ browser }) => {
   test.setTimeout(90_000);
-  const server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 30\n", ports: [5311, 5312] });
+  const server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 30\n" });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: width === 390 ? 844 : 900 }, hasTouch: width === 390, colorScheme: theme });
   try {
     await server.login(context);

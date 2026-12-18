@@ -95,7 +95,7 @@ test.describe("Project files on a real server", () => {
   let project;
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(90_000);
-    server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 30\n", ports: [5320, 5321] });
+    server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nsleep 30\n" });
     const context = await browser.newContext({ ignoreHTTPSErrors: true });
     await server.login(context);
     ({ project } = await server.api(context, "POST", "/api/projects", { name: "Stable loading" }));
@@ -122,13 +122,10 @@ test.describe("Project files on a real server", () => {
 
   async function openFiles(page) {
     await page.goto(`${server.url}/`);
-    const skip = page.getByRole("button", { name: "Passer l'assistant" });
-    if (await skip.isVisible({ timeout: 3_000 }).catch(() => false)) await skip.click();
     await page.locator('.ny-pill-bar [data-tab="space"]').click();
     await startShiftLog(page);
+    // A single project on this server: the tile opens its files directly, without the project sheet.
     await page.locator('.ny-space [data-tile="files"]').click();
-    const row = page.locator(".ny-sheet-row").filter({ hasText: "Stable loading" });
-    if (await row.isVisible({ timeout: 3_000 }).catch(() => false)) await row.click();
   }
 
   for (const theme of ["noyau", "light"]) test(`phone 390 ${theme}: skeleton on first load, immediate list on return`, async ({ browser }) => {
