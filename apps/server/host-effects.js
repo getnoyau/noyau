@@ -4,7 +4,16 @@ import os from "node:os";
 import path from "node:path";
 
 // Test servers (unit, e2e, evals) start a full Noyau: they must never act on the machine the live instance runs on.
-const real = (target) => { try { return fs.realpathSync(target); } catch { return path.resolve(target); } };
+// Resolves symlinks of the nearest existing ancestor (macOS: /var -> /private/var) for a folder not created yet.
+const real = (target) => {
+  const missing = [];
+  for (let current = path.resolve(target); ; current = path.dirname(current)) {
+    try { return path.join(fs.realpathSync(current), ...missing.reverse()); } catch {
+      if (path.dirname(current) === current) return path.resolve(target);
+      missing.push(path.basename(current));
+    }
+  }
+};
 const inside = (child, parent) => { const relative = path.relative(parent, child); return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative)); };
 
 // A test instance: NODE_ENV=test, or a data folder under the temp folder (where every test harness creates it).

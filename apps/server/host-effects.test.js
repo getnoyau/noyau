@@ -17,6 +17,10 @@ test("a test instance is NODE_ENV=test or a data folder under the temp folder", 
     // Reached through a symlink, or with the temp folder itself given through one: still under it.
     assert.equal(isTestInstance({ env: {}, dataDir: path.join(link, "data"), tmpdir: tmp }), true);
     assert.equal(isTestInstance({ env: {}, dataDir: path.join(tmp, "real", "data"), tmpdir: link }), true);
+    // A data folder not created yet, under a temp folder reached through a symlink (macOS: /var/folders -> /private/var/folders).
+    assert.equal(isTestInstance({ env: {}, dataDir: path.join(link, "not-yet", "data"), tmpdir: path.join(tmp, "real") }), true);
+    assert.equal(isTestInstance({ env: {}, dataDir: path.join(tmp, "real", "not-yet", "data"), tmpdir: link }), true);
+    assert.equal(isTestInstance({ env: {}, dataDir: path.join(tmp, "elsewhere", "data"), tmpdir: link }), false);
     assert.equal(isTestInstance({ env: { NODE_ENV: "production" }, dataDir: "/home/someone/noyau/.data" }), false);
     assert.equal(isTestInstance({ env: {}, dataDir: `${tmp}-sibling/data`, tmpdir: tmp }), false);
   } finally { await fs.rm(tmp, { recursive: true, force: true }); }
