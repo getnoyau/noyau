@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.318.0", to: "0.327.1", start: "2026-12-18", end: "2026-12-18",
+    from: "0.318.0", to: "0.328.0", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Safer automatic agents", items: [
       "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. The Free preset is unchanged, and running agents switch at their next restart.",
       "When Claude refuses an action on its own, you get a notification saying what was blocked and why. Reply naming the action to allow it.",
@@ -18,6 +18,7 @@ export const CHANGELOG = [
       "New certified skill \"Review rules\", with a REVIEW.md template. Starter packs can add the file to your project; an existing one is never replaced.",
       "New in project settings: \"Bugs that come back\". An agent reads your last 50 merged pull requests, lists the problems found at least twice and proposes a test, a lint rule or a REVIEW.md line for each. It only reports. Run it once or every 14 days.",
       "New in project settings, for administrators: \"Strict sandbox\". The project's isolated agents then reach only Anthropic, Git hosting, package registries, the hosts you add and Noyau; they cannot read .env files or write next to the project folder. Git over SSH keeps working. Off by default.",
+      "New versions of getnoyau.com and of our own server are now prepared on a separate machine, so both stay responsive during an update.",
     ] },
     fr: { title: "Des agents automatiques plus sûrs", items: [
       "Les agents Claude réglés sur Auto utilisent maintenant le mode automatique de Claude : ils travaillent toujours sans demander, mais Claude vérifie chaque action et arrête celles qui sont risquées. Le réglage Libre ne change pas, et les agents déjà lancés basculent à leur prochain redémarrage.",
@@ -31,6 +32,7 @@ export const CHANGELOG = [
       "Nouveau skill certifié « Règles de revue », avec un modèle de REVIEW.md. Les packs de démarrage peuvent ajouter ce fichier à votre projet ; un fichier existant n'est jamais remplacé.",
       "Nouveau dans les réglages du projet : « Bugs qui reviennent ». Un agent lit vos 50 dernières pull requests fusionnées, liste les problèmes vus au moins deux fois et propose pour chacun un test, une règle de lint ou une ligne de REVIEW.md. Il ne fait qu'un rapport. Lancez-le une fois ou tous les 14 jours.",
       "Nouveau dans les réglages du projet, pour les administrateurs : « Bac à sable strict ». Les agents isolés du projet n'atteignent alors qu'Anthropic, l'hébergement Git, les registres de paquets, les hôtes que vous ajoutez et Noyau ; ils ne lisent plus les fichiers .env et n'écrivent plus à côté du dossier du projet. Git par SSH continue de fonctionner. Désactivé par défaut.",
+      "Les nouvelles versions de getnoyau.com et de notre propre serveur sont maintenant préparées sur une machine à part : les deux restent réactifs pendant une mise à jour.",
     ] },
     es: { title: "Agentes automáticos más seguros", items: [
       "Los agentes Claude en Auto usan ahora el modo automático de Claude: siguen trabajando sin preguntar, pero Claude revisa cada acción y detiene las arriesgadas. El ajuste Libre no cambia, y los agentes en marcha pasan a él en su próximo reinicio.",
@@ -44,6 +46,7 @@ export const CHANGELOG = [
       "Nueva skill certificada \"Reglas de revisión\", con una plantilla de REVIEW.md. Los paquetes de inicio pueden añadir el archivo a tu proyecto; uno existente nunca se reemplaza.",
       "Nuevo en los ajustes del proyecto: \"Errores que vuelven\". Un agente lee tus últimas 50 pull requests fusionadas, enumera los problemas vistos al menos dos veces y propone para cada uno una prueba, una regla de lint o una línea de REVIEW.md. Solo informa. Ejecútalo una vez o cada 14 días.",
       "Nuevo en los ajustes del proyecto, para administradores: \"Sandbox estricto\". Los agentes aislados del proyecto solo llegan a Anthropic, al alojamiento Git, a los registros de paquetes, a los hosts que añadas y a Noyau; no pueden leer archivos .env ni escribir junto a la carpeta del proyecto. Git por SSH sigue funcionando. Desactivado por defecto.",
+      "Las nuevas versiones de getnoyau.com y de nuestro propio servidor se preparan ahora en una máquina aparte, así que ambos siguen respondiendo bien durante una actualización.",
     ] },
     de: { title: "Sicherere automatische Agenten", items: [
       "Claude-Agenten mit der Einstellung Auto laufen jetzt im eigenen Auto-Modus von Claude: Sie arbeiten weiterhin ohne zu fragen, aber Claude prüft jede Aktion und stoppt riskante. Die Einstellung Frei bleibt unverändert, und laufende Agenten wechseln beim nächsten Neustart.",
@@ -57,6 +60,7 @@ export const CHANGELOG = [
       "Neuer zertifizierter Skill „Review-Regeln“ mit einer Vorlage für REVIEW.md. Starterpakete können die Datei deinem Projekt hinzufügen; eine vorhandene wird nie ersetzt.",
       "Neu in den Projekteinstellungen: „Wiederkehrende Fehler“. Ein Agent liest deine letzten 50 gemergten Pull Requests, listet Probleme auf, die mindestens zweimal vorkamen, und schlägt für jedes einen Test, eine Lint-Regel oder eine Zeile für REVIEW.md vor. Er berichtet nur. Einmal oder alle 14 Tage ausführen.",
       "Neu in den Projekteinstellungen, für Administratoren: „Strikte Sandbox“. Die isolierten Agenten des Projekts erreichen dann nur Anthropic, Git-Hosting, Paket-Registries, die von dir hinzugefügten Hosts und Noyau; sie können keine .env-Dateien lesen und nicht neben den Projektordner schreiben. Git über SSH funktioniert weiter. Standardmäßig aus.",
+      "Neue Versionen von getnoyau.com und unserem eigenen Server werden jetzt auf einem separaten Rechner vorbereitet, sodass beide während einer Aktualisierung schnell bleiben.",
     ] },
   },
   {
