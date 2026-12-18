@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import fs from "node:fs";
+
 export const SITE = "https://getnoyau.com";
 export const DEMO = "/demo/";
 export const REPO = "https://github.com/getnoyau/noyau";
@@ -64,6 +66,9 @@ export function applyDesktopReleases(releases) {
 export async function resolveDesktopReleases({ fetchImpl = fetch, timeoutMs = 8000 } = {}) {
   const api = REPO.replace("https://github.com/", "https://api.github.com/repos/");
   try {
+    // A build without a token (the deploy's CI machine) gets the list fetched by the deploying machine.
+    const file = process.env.NOYAU_RELEASES_FILE;
+    if (file && fs.existsSync(file)) return applyDesktopReleases(JSON.parse(fs.readFileSync(file, "utf8")));
     // Anonymous calls share a 60/hour quota per IP: a token (CI or `gh auth token`) keeps the lookup from failing.
     const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
     const headers = { Accept: "application/vnd.github+json", ...(token ? { Authorization: `Bearer ${token}` } : {}) };

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The download page links to the newest desktop installers again after a deploy."
+  ]
+}
