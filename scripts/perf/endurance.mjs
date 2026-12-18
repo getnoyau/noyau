@@ -10,7 +10,7 @@ import { assess } from "./endurance-metrics.mjs";
 const seconds = Number(process.env.ENDURANCE_SECONDS || 1800);
 const interval = Number(process.env.ENDURANCE_INTERVAL_SECONDS || 30);
 const count = Number(process.env.ENDURANCE_AGENTS || 5);
-const port = Number(process.env.PERF_PORT || 5384);
+let port = Number(process.env.PERF_PORT || 5384);
 if (!Number.isInteger(seconds) || seconds < 10 || !Number.isInteger(interval) || interval < 1 || seconds < interval * 2 || !Number.isInteger(count) || count < 2 || count > 30 || !Number.isInteger(port) || port < 1024 || port > 65534) throw new Error("Invalid endurance settings");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const report = { settings: { seconds, interval, count }, samples: [] };
@@ -27,7 +27,9 @@ function call(method, route, token, body) {
   });
 }
 try {
-  server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\ni=0\nwhile true; do i=$((i+1)); echo \"line $i: working on the task\"; sleep 1; done\n", ports: [port, port + 1] });
+  server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\ni=0\nwhile true; do i=$((i+1)); echo \"line $i: working on the task\"; sleep 1; done\n" });
+  // The isolated server always takes free ports: read the one it got.
+  port = Number(new URL(server.url).port);
   const pidText = execFileSync("ss", ["-ltnpH", `sport = :${port}`], { encoding: "utf8" });
   const pid = Number(pidText.match(/pid=(\d+)/)?.[1]);
   if (!pid) throw new Error("Cannot identify isolated server process");

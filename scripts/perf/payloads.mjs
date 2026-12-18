@@ -55,10 +55,11 @@ async function sample(route, token, headers) {
 }
 
 const server = await startIsolatedNoyau({
-  ports,
   claudeScript: "#!/bin/sh\ni=0\nwhile true; do i=$((i+1)); echo \"line $i: working on the task\"; sleep 1; done\n",
   files: { "sessions.json": JSON.stringify(stored) },
 });
+// The isolated server always takes free ports: read the one it got.
+ports[0] = Number(new URL(server.url).port);
 try {
   const token = (await call("POST", "/api/auth", null, { token: TOKEN })).body.token;
   await call("PUT", "/api/setup", token, { completed: true });

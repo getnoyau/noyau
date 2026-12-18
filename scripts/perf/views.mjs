@@ -32,10 +32,11 @@ const realTranscript = Array.from({ length: CHAT }, (_, i) => {
   ].map((line) => JSON.stringify(line)).join("\n") : JSON.stringify({ type: "user", timestamp, message: { role: "user", content: `Message ${i + 1}: please continue with the next step of the plan and report back` } });
 }).join("\n") + "\n";
 const server = await startIsolatedNoyau({
-  ports,
   claudeScript: "#!/bin/sh\ni=0\nwhile true; do i=$((i+1)); echo \"line $i: working on the task\"; sleep 1; done\n",
   files: { "sessions.json": JSON.stringify(stored) },
 });
+// The isolated server always takes free ports: read the one it got.
+ports[0] = Number(new URL(server.url).port);
 function call(method, route, token, body) {
   const payload = body === undefined ? null : Buffer.from(typeof body === "string" ? body : JSON.stringify(body));
   return new Promise((resolve, reject) => {

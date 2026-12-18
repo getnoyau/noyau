@@ -17,7 +17,6 @@ if (!Number.isInteger(agents) || agents < 1 || agents > 100) throw new Error("Ag
 if (!Number.isInteger(windowSeconds) || windowSeconds < 10 || windowSeconds > 600) throw new Error("Window must be 10–600 s");
 const transcriptMb = Number(process.env.PERF_TRANSCRIPT_MB || 0);
 if (!(transcriptMb >= 0 && transcriptMb <= 200)) throw new Error("PERF_TRANSCRIPT_MB must be 0–200");
-const ports = [Number(process.env.PERF_PORT || 5384), Number(process.env.PERF_PORT || 5384) + 1];
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // utime + stime + children's, in clock ticks: tmux and git children spawned by the server count too.
 const procTicks = (id) => { try { const f = fs.readFileSync(`/proc/${id}/stat`, "utf8").split(") ")[1].split(" "); return Number(f[11]) + Number(f[12]) + Number(f[13]) + Number(f[14]); } catch { return 0; } };
@@ -31,7 +30,9 @@ const readMb = () => Number(fs.readFileSync(`/proc/${pid}/io`, "utf8").match(/^r
 const hz = Number(execFileSync("getconf", ["CLK_TCK"]).toString().trim()) || 100;
 
 // Fake agent: steady output, like an agent writing.
-const server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\ni=0\nwhile true; do i=$((i+1)); echo \"line $i: working on the task\"; sleep 1; done\n", ports });
+const server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\ni=0\nwhile true; do i=$((i+1)); echo \"line $i: working on the task\"; sleep 1; done\n" });
+// The isolated server always takes free ports: read the one it got.
+const ports = [Number(new URL(server.url).port)];
 let pid = 0;
 
 // One exchange of a Claude transcript: prompt, tool call, long tool result, answer with its token usage.

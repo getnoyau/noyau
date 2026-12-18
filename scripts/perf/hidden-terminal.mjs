@@ -7,13 +7,13 @@ import https from "node:https";
 import { startIsolatedNoyau, TOKEN } from "../../e2e/isolated-noyau.mjs";
 
 const seconds = Number(process.argv[2] || 30);
-const ports = [Number(process.env.PERF_PORT || 5314), Number(process.env.PERF_PORT || 5314) + 1];
 const AGENT = "spinner-agent";
 const server = await startIsolatedNoyau({
-  ports,
   claudeScript: "#!/bin/sh\nsleep 86400\n",
   files: { "sessions.json": JSON.stringify({ [AGENT]: { profileId: "admin", name: "Spinner", assistant: "claude", cwd: "/tmp", createdAt: new Date().toISOString() } }) },
 });
+// The isolated server always takes free ports: read the one it got.
+const ports = [Number(new URL(server.url).port)];
 const call = (method, route, token, body) => new Promise((resolve, reject) => {
   const request = https.request({ host: "127.0.0.1", port: ports[0], path: route, method, rejectUnauthorized: false, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) } }, (response) => {
     let text = ""; response.on("data", (chunk) => { text += chunk; }); response.on("end", () => resolve(text ? JSON.parse(text) : null));

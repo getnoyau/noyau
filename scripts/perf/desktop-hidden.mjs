@@ -15,7 +15,7 @@ import { startIsolatedNoyau, TOKEN } from "../../e2e/isolated-noyau.mjs";
 
 const seconds = Number(process.env.HIDDEN_SECONDS || 60);
 const agents = Number(process.env.HIDDEN_AGENTS || 5);
-const port = Number(process.env.PERF_PORT || 5380);
+let port = Number(process.env.PERF_PORT || 5380);
 const views = (process.env.HIDDEN_VIEWS || "dashboard,agent,todos,map").split(",");
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const electron = createRequire(path.join(root, "apps/desktop/app/package.json"))("electron");
@@ -92,7 +92,9 @@ async function measure(desktop, label) {
 let server;
 let desktop;
 try {
-  server = await startIsolatedNoyau({ ports: [port, port + 1], claudeScript: "#!/bin/sh\necho '✻ Working… (1s · esc to interrupt)'\nwhile [ ! -f \"$HOME/finish\" ]; do sleep 1; done\nclear\necho 'All tests pass.'\nexec sleep 100000\n" });
+  server = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\necho '✻ Working… (1s · esc to interrupt)'\nwhile [ ! -f \"$HOME/finish\" ]; do sleep 1; done\nclear\necho 'All tests pass.'\nexec sleep 100000\n" });
+  // The isolated server always takes free ports: read the one it got.
+  port = Number(new URL(server.url).port);
   const { token } = await call("POST", "/api/auth", null, { token: TOKEN });
   const ids = [];
   for (let index = 0; index < agents; index += 1) ids.push((await call("POST", "/api/sessions", token, { name: `Agent ${index + 1}`, assistant: "claude", cwd: server.directory })).session.id);
