@@ -1,0 +1,994 @@
+{
+  "apps/web/src/admin-center.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 66
+    }
+  },
+  "apps/web/src/admin-engines.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "apps/web/src/admin-ollama.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "apps/web/src/agent-conversation.css": {
+    "color-no-hex": {
+      "count": 35
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 764
+    },
+    "function-disallowed-list": {
+      "count": 82
+    }
+  },
+  "apps/web/src/agent-map.css": {
+    "color-named": {
+      "count": 3
+    },
+    "color-no-hex": {
+      "count": 29
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 277
+    }
+  },
+  "apps/web/src/agent-memory.css": {
+    "color-no-hex": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 73
+    },
+    "function-disallowed-list": {
+      "count": 5
+    }
+  },
+  "apps/web/src/ai-workers.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 33
+    }
+  },
+  "apps/web/src/ansi-text.css": {
+    "color-no-hex": {
+      "count": 32
+    }
+  },
+  "apps/web/src/api-access.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "apps/web/src/appearance.css": {
+    "color-no-hex": {
+      "count": 3
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/auth-screens.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 28
+    }
+  },
+  "apps/web/src/automations.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 22
+    }
+  },
+  "apps/web/src/autonomous-badge.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "apps/web/src/biometric.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 17
+    }
+  },
+  "apps/web/src/browser-preview.css": {
+    "color-no-hex": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 32
+    },
+    "function-disallowed-list": {
+      "count": 4
+    }
+  },
+  "apps/web/src/channel-chat.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 76
+    }
+  },
+  "apps/web/src/chrome-extension-settings.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    }
+  },
+  "apps/web/src/claude-sign-in.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 31
+    }
+  },
+  "apps/web/src/code-block.css": {
+    "color-no-hex": {
+      "count": 21
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 25
+    }
+  },
+  "apps/web/src/command-palette.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 77
+    }
+  },
+  "apps/web/src/composer-mentions.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "apps/web/src/composer-sheet-phone.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 25
+    }
+  },
+  "apps/web/src/connect-phone.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    }
+  },
+  "apps/web/src/conversation-canvas.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 51
+    },
+    "function-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/conversation-phone.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 34
+    }
+  },
+  "apps/web/src/core-agent.css": {
+    "color-no-hex": {
+      "count": 3
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 20
+    }
+  },
+  "apps/web/src/create-file-modal.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 24
+    }
+  },
+  "apps/web/src/engine-accounts.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "apps/web/src/engine-mark.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 16
+    }
+  },
+  "apps/web/src/engine-providers.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 23
+    },
+    "function-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/engine-sheet.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 28
+    }
+  },
+  "apps/web/src/exposure-panel.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 96
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/folded-text.css": {
+    "color-named": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    },
+    "function-disallowed-list": {
+      "count": 3
+    }
+  },
+  "apps/web/src/gateway.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/git-accounts.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "apps/web/src/git-panel.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 67
+    }
+  },
+  "apps/web/src/git-pr-picker.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 20
+    }
+  },
+  "apps/web/src/google-approvals.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    }
+  },
+  "apps/web/src/google-connections-settings.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "apps/web/src/html-render-block.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 25
+    },
+    "function-disallowed-list": {
+      "count": 4
+    }
+  },
+  "apps/web/src/image-annotator.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 21
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/image-lightbox.css": {
+    "color-named": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 26
+    },
+    "function-disallowed-list": {
+      "count": 9
+    }
+  },
+  "apps/web/src/info-tip.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "apps/web/src/jira-issue-modal.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 50
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/jump-to-latest.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    },
+    "function-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/limit-reset-chip.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 19
+    }
+  },
+  "apps/web/src/markdown-callout.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 7
+    }
+  },
+  "apps/web/src/markdown-table.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 16
+    },
+    "function-disallowed-list": {
+      "count": 8
+    }
+  },
+  "apps/web/src/mcp-servers-settings.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 54
+    }
+  },
+  "apps/web/src/mermaid-block.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/mobile-setup.css": {
+    "color-no-hex": {
+      "count": 3
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 59
+    },
+    "function-disallowed-list": {
+      "count": 4
+    }
+  },
+  "apps/web/src/mobile-workspace.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 49
+    }
+  },
+  "apps/web/src/native-app-prompts.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 12
+    },
+    "function-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/native-sessions.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "apps/web/src/new-menu.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 27
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/notes-import.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 27
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/notes.css": {
+    "color-named": {
+      "count": 18
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 124
+    },
+    "function-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/notification-center.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 29
+    }
+  },
+  "apps/web/src/notification-toasts.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 57
+    }
+  },
+  "apps/web/src/noyau-home-panel.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 44
+    }
+  },
+  "apps/web/src/noyau-loader.css": {
+    "color-no-hex": {
+      "count": 3
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    }
+  },
+  "apps/web/src/permission-modes.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 18
+    },
+    "function-disallowed-list": {
+      "count": 3
+    }
+  },
+  "apps/web/src/plans.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 69
+    }
+  },
+  "apps/web/src/playbooks.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 110
+    }
+  },
+  "apps/web/src/pr-chips.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    }
+  },
+  "apps/web/src/project-chat.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 128
+    }
+  },
+  "apps/web/src/project-file-sort.css": {
+    "color-no-hex": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 34
+    },
+    "function-disallowed-list": {
+      "count": 6
+    }
+  },
+  "apps/web/src/project-setup-panel.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 27
+    }
+  },
+  "apps/web/src/project-tracking.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 86
+    }
+  },
+  "apps/web/src/projects-workspace.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 42
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/prompt-stash.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 20
+    },
+    "function-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/quota-stats.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 97
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/remote-access.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "apps/web/src/resync-indicator.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 8
+    },
+    "function-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/runners.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 11
+    }
+  },
+  "apps/web/src/server-settings.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "apps/web/src/setup-guide.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 145
+    }
+  },
+  "apps/web/src/share-dialog.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 9
+    }
+  },
+  "apps/web/src/share-sheet.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 39
+    },
+    "function-disallowed-list": {
+      "count": 6
+    }
+  },
+  "apps/web/src/sharing.css": {
+    "color-no-hex": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 39
+    }
+  },
+  "apps/web/src/skills-manager.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 96
+    }
+  },
+  "apps/web/src/styles.css": {
+    "color-no-hex": {
+      "count": 843
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 1018
+    },
+    "function-disallowed-list": {
+      "count": 61
+    }
+  },
+  "apps/web/src/subagent-promote.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 15
+    }
+  },
+  "apps/web/src/subscription-shares.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 21
+    }
+  },
+  "apps/web/src/subscriptions-settings.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 53
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/task-links.css": {
+    "color-no-hex": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 30
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/telegram-settings.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "apps/web/src/thread-minimap.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/tool-activity.css": {
+    "color-named": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 73
+    },
+    "function-disallowed-list": {
+      "count": 3
+    }
+  },
+  "apps/web/src/tool-import-panel.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 54
+    }
+  },
+  "apps/web/src/turn-fold.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 12
+    },
+    "function-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/unified-issues-panel.css": {
+    "color-no-hex": {
+      "count": 4
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 40
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/usage-rings.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 26
+    }
+  },
+  "apps/web/src/usage.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 38
+    }
+  },
+  "apps/web/src/user-avatar.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "apps/web/src/vault-transfer.css": {
+    "color-no-hex": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 91
+    }
+  },
+  "apps/web/src/vault.css": {
+    "color-no-hex": {
+      "count": 3
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 124
+    }
+  },
+  "apps/web/src/view-skeleton.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 16
+    }
+  },
+  "apps/web/src/working-elapsed.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/workspace-navigation.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/admin/admin-panel.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 23
+    }
+  },
+  "apps/web/src/admin/noyau-update.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    }
+  },
+  "apps/web/src/design/dashboard.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 24
+    }
+  },
+  "apps/web/src/design/overlays.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 5
+    }
+  },
+  "apps/web/src/design/pages.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 23
+    }
+  },
+  "apps/web/src/design/settings.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 42
+    }
+  },
+  "apps/web/src/design/shell.css": {
+    "color-named": {
+      "count": 3
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 72
+    }
+  },
+  "apps/web/src/design/todo-board.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    }
+  },
+  "apps/web/src/design/touch.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    }
+  },
+  "apps/web/src/design/views.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 57
+    }
+  },
+  "apps/web/src/guide/guide.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 30
+    }
+  },
+  "apps/web/src/conversation/composer-dropup.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 50
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/conversation/conversation-workbench.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 91
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/conversation/engine-switch-card.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 30
+    }
+  },
+  "apps/web/src/manager/manager-panel.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 34
+    }
+  },
+  "apps/web/src/mission-browser/bot-check-notice.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 7
+    }
+  },
+  "apps/web/src/mission-browser/chrome-access-prompt.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 11
+    }
+  },
+  "apps/web/src/mission-browser/clamped-text.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 4
+    }
+  },
+  "apps/web/src/mission-browser/continue-in-chrome.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 10
+    }
+  },
+  "apps/web/src/mission-browser/mission-browser.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 33
+    }
+  },
+  "apps/web/src/missions/missions-view.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 62
+    }
+  },
+  "apps/web/src/mobile/home.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 50
+    }
+  },
+  "apps/web/src/mobile/mobile.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 131
+    }
+  },
+  "apps/web/src/mobile/space.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 30
+    }
+  },
+  "apps/web/src/offline/offline.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 28
+    }
+  },
+  "apps/web/src/offline/sync-status.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 15
+    }
+  },
+  "apps/web/src/plugins/catalog.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 25
+    }
+  },
+  "apps/web/src/plugins/views.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "apps/web/src/project-files/project-files.css": {
+    "color-no-hex": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 81
+    },
+    "function-disallowed-list": {
+      "count": 2
+    }
+  },
+  "apps/web/src/screen-control/screen-control.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 3
+    }
+  },
+  "apps/web/src/shell/agent-navigator.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 56
+    }
+  },
+  "apps/web/src/tasks/task-review-badge.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 16
+    }
+  },
+  "apps/web/src/terminal/phone-keys.css": {
+    "color-named": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 35
+    }
+  },
+  "apps/web/src/threads/thread-header.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/threads/thread-menu.css": {
+    "color-no-hex": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 78
+    }
+  },
+  "apps/web/src/threads/threads.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 11
+    }
+  },
+  "apps/web/src/ui/hover-tip.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
+  "apps/web/src/ui/modal.css": {
+    "color-no-hex": {
+      "count": 3
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 95
+    }
+  },
+  "apps/web/src/ui/skeleton.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 20
+    }
+  },
+  "apps/web/src/views/conversation-phone-header.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 30
+    }
+  },
+  "apps/web/src/views/multichat-view.css": {
+    "color-no-hex": {
+      "count": 2
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 107
+    }
+  },
+  "apps/web/src/views/projects-view.css": {
+    "color-named": {
+      "count": 2
+    },
+    "color-no-hex": {
+      "count": 7
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 513
+    },
+    "function-disallowed-list": {
+      "count": 7
+    }
+  },
+  "apps/web/src/views/session-modals.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 13
+    }
+  },
+  "apps/web/src/views/settings-view.css": {
+    "color-no-hex": {
+      "count": 15
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 66
+    },
+    "function-disallowed-list": {
+      "count": 1
+    }
+  },
+  "apps/web/src/views/terminal-view.css": {
+    "color-no-hex": {
+      "count": 11
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 221
+    },
+    "function-disallowed-list": {
+      "count": 21
+    }
+  },
+  "apps/web/src/views/todos-view.css": {
+    "color-named": {
+      "count": 2
+    },
+    "color-no-hex": {
+      "count": 23
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 572
+    },
+    "function-disallowed-list": {
+      "count": 52
+    }
+  },
+  "apps/web/src/views/projects/project-manager.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 17
+    }
+  },
+  "apps/web/src/views/todos/task-board.css": {
+    "color-named": {
+      "count": 1
+    },
+    "declaration-property-unit-disallowed-list": {
+      "count": 35
+    }
+  }
+}

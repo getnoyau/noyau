@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Page ergonomics audit: alignments, heights, overflows, unstyled buttons, raw loading states.
 // Usage in a test: const issues = await auditUi(page, { scope: ".admin-page" }); expect(issues).toEqual([]);
+// anatomy: true adds the page-structure checks (bare section header, card in a card, choice group without selection,
+// several primary buttons in one zone, button text on several lines, page title repeated in the content).
 
 const INTERACTIVE = "button, a[role=button], [role=tab], input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select";
 
-function auditInPage({ scope, ignore, touchMin, INTERACTIVE }) {
+function auditInPage({ scope, ignore, touchMin, anatomy, INTERACTIVE }) {
   const root = scope ? document.querySelector(scope) : document.body;
   if (!root) return [`portée introuvable : ${scope}`];
   const vw = window.innerWidth;
@@ -186,11 +188,72 @@ function auditInPage({ scope, ignore, touchMin, INTERACTIVE }) {
     const inside = (p, q) => p.left >= q.left - 1 && p.right <= q.right + 1 && p.top >= q.top - 1 && p.bottom <= q.bottom + 1;
     if (w > 2 && h > 2 && !inside(x, y) && !inside(y, x)) add("se chevauche avec un autre contrôle", b, name(a));
   }
+
+  // anatomy (v2): page-level norms (rapport-ui-methode §4); opt-in so feature specs keep their [] while lots 3-5 land.
+  if (!anatomy) return issues;
+  const all = (selector) => [...root.querySelectorAll(selector)].filter((el) => visible(el) && !ignored(el));
+  // Section titled by an h2 in its header: one sentence of description stays visible under it.
+  for (const head of all("section > header")) {
+    if (!head.querySelector(":scope > h2")) continue;
+    if (![...head.querySelectorAll(":scope > p")].some(visible)) add("section sans description visible", head.querySelector("h2"));
+  }
+  // Card: bordered and rounded block of a real size. A card inside another card is one level too many.
+  const isCard = (el) => {
+    const st = getComputedStyle(el);
+    if (!/block|flex|grid/.test(st.display) || parseFloat(st.borderTopLeftRadius) < 6) return false;
+    const sides = ["Top", "Right", "Bottom", "Left"].every((side) => parseFloat(st[`border${side}Width`]) > 0 && st[`border${side}Style`] !== "none" && !/rgba\(.*, 0\)$/.test(st[`border${side}Color`]));
+    const box = el.getBoundingClientRect();
+    return sides && box.width >= 240 && box.height >= 64;
+  };
+  const LAYERS = "[role=dialog], [role=alertdialog], [role=menu], [role=listbox], .ny-modal, dialog";
+  for (const el of all("div, section, article, aside, details, form")) {
+    if (el.matches(INTERACTIVE) || el.matches(LAYERS) || !isCard(el)) continue;
+    for (let node = el.parentElement; node && node !== root.parentElement; node = node.parentElement) {
+      if (node.matches(LAYERS)) break;
+      if (isCard(node)) { add("carte dans une carte", el, `dans ${name(node).split(" « ")[0]}`); break; }
+    }
+  }
+  // Segments and tabs: one choice always shown as selected.
+  for (const group of all("[role=radiogroup], [role=tablist], [role=group]")) {
+    const items = [...group.querySelectorAll("[role=radio], [role=tab], button[aria-pressed]")].filter(visible);
+    if (items.length < 2) continue;
+    if (!items.some((el) => el.matches("[aria-checked=true], [aria-selected=true], [aria-pressed=true]"))) add("groupe de choix sans sélection", group, `${items.length} choix`);
+  }
+  // One primary action per zone (section, window, form).
+  const accent = rgba(getComputedStyle(document.documentElement).getPropertyValue("--ny-accent").trim());
+  const isPrimary = (el) => el.matches(".primary, .ny-btn--primary") || (accent && String(rgba(getComputedStyle(el).backgroundColor)) === String(accent));
+  const zones = new Map();
+  for (const el of controls) {
+    if (el.tagName !== "BUTTON" || !isPrimary(el) || el.closest(".ny-topbar")) continue;
+    const zone = el.closest("section, [role=dialog], form") || root;
+    if (!zones.has(zone)) zones.set(zone, []);
+    zones.get(zone).push(el);
+  }
+  for (const [zone, buttons] of zones) if (buttons.length > 1) add("plusieurs boutons principaux dans la même zone", buttons[1], `${buttons.length} dans ${name(zone).split(" « ")[0]}`);
+  // Button label wrapped over several lines. Card-like buttons lay out blocks on purpose: only inline labels count.
+  const inlineOnly = (el) => [...el.querySelectorAll("*")].every((child) => child.closest("svg") || /^(inline|contents)/.test(getComputedStyle(child).display));
+  for (const el of controls) {
+    if (el.tagName !== "BUTTON" || el.matches("[role=switch], [role=tab]") || !inlineOnly(el)) continue;
+    const lines = new Set();
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+      if (!node.data.trim()) continue;
+      const range = document.createRange(); range.selectNodeContents(node);
+      for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1) lines.add(Math.round(r.top / 4));
+    }
+    if (lines.size > 1 && el.getBoundingClientRect().height > 44) add("bouton sur plusieurs lignes", el, `${lines.size} lignes`);
+  }
+  // Page title shown twice: in the top bar and again as a heading of the page.
+  const barTitle = document.querySelector(".ny-topbar-title h1, .ny-topbar-title strong, .ny-topbar-title h2");
+  const title = barTitle && visible(barTitle) ? barTitle.textContent.trim() : "";
+  if (title) for (const heading of all(".content h1, .content h2")) {
+    if (!heading.closest(".ny-topbar") && heading.textContent.trim() === title) { add("en-tête de page en double", heading, `déjà dans la barre du haut`); break; }
+  }
   return issues;
 }
 
-export async function auditUi(page, { scope = null, ignore = [], touchMin = 36 } = {}) {
-  return page.evaluate(auditInPage, { scope, ignore, touchMin, INTERACTIVE });
+export async function auditUi(page, { scope = null, ignore = [], touchMin = 36, anatomy = false } = {}) {
+  return page.evaluate(auditInPage, { scope, ignore, touchMin, anatomy, INTERACTIVE });
 }
 
 // Slows /api responses to audit loading states (skeletons) before the data arrives.

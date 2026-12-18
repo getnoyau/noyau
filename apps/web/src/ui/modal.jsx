@@ -57,7 +57,8 @@ function useKeyboardInset(layer, active) {
 }
 
 export function ModalButton({ variant = "secondary", className = "", children, ...props }) {
-  return <button type="button" className={`ny-btn ny-btn--${variant}${className ? ` ${className}` : ""}`} {...props}>{children}</button>;
+  // A plain label sits in its own box so a long one ends in an ellipsis instead of overflowing the button.
+  return <button type="button" className={`ny-btn ny-btn--${variant}${className ? ` ${className}` : ""}`} {...props}>{typeof children === "string" ? <span className="ny-btn-label">{children}</span> : children}</button>;
 }
 
 /**

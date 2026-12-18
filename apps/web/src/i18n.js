@@ -39,8 +39,24 @@ export function detectLanguage(stored, preferred = [], { asked = null, fallback 
   return "en";
 }
 
+// ?lang=en-XA (never stored): English, with every catalog text accented, lengthened and bracketed so hardcoded text stands out.
+const PSEUDO_LANGUAGE = "en-XA";
+export const PSEUDO_LOCALE = typeof window !== "undefined" && new URLSearchParams(location.search).get("lang") === PSEUDO_LANGUAGE;
+const PSEUDO_LENGTH_RATIO = 0.35;
+const PSEUDO_PLAIN = "abcdefghijklnoprsuwyzABCDEGHIJKLNORSUWYZ";
+const PSEUDO_ACCENTED = "àƀçđéƒĝĥîĵķĺñöþŕšûŵýžÀƁÇĐÉĜĤÎĴĶĹÑÖŔŠÛŴÝŽ";
+const PSEUDO_ACCENTS = Object.fromEntries([...PSEUDO_PLAIN].map((char, index) => [char, [...PSEUDO_ACCENTED][index]]));
+
+// Pseudo-localized template: letters accented outside {placeholders} and URLs, padded by about a third, between ⟦ ⟧.
+export function pseudoLocalize(text) {
+  if (!text) return text;
+  const accented = text.split(/(\{\w+\}|https?:\/\/\S+)/).map((part, index) => (index % 2 ? part : part.replace(/[a-zA-Z]/g, (char) => PSEUDO_ACCENTS[char] || char))).join("");
+  return `⟦${accented}${"~".repeat(Math.ceil(text.length * PSEUDO_LENGTH_RATIO))}⟧`;
+}
+
 export function currentLanguage() {
   if (typeof window === "undefined") return "fr";
+  if (PSEUDO_LOCALE) return "en";
   let stored = null;
   try { stored = localStorage.getItem(STORAGE_KEY); } catch {}
   const asked = new URLSearchParams(location.search).get("lang");
@@ -88,8 +104,10 @@ export function tr(key, ...values) {
     if (found?.params) return tr(found.messageKey, found.params);
     key = plain ?? found?.messageKey ?? key;
   }
+  const known = (table && Object.hasOwn(table, key)) || Object.hasOwn(EN, key);
   const text = table && Object.hasOwn(table, key) ? table[key] : Object.hasOwn(EN, key) ? EN[key] : key;
-  return fill(text, values);
+  // A sentence missing from the catalog stays plain: the pseudo-locale shows it as untranslated.
+  return fill(PSEUDO_LOCALE && known ? pseudoLocalize(text) : text, values);
 }
 
 // Key and parameters of an English message (demo API errors, same matching as the server middleware).
@@ -102,7 +120,8 @@ export function messageKeyOf(message) {
 export function trEnglish(key, ...values) {
   if (typeof key !== "string") return key;
   const known = Object.hasOwn(EN, key) ? EN : table || {};
-  return fill(Object.hasOwn(known, key) ? known[key] : key, values);
+  const text = Object.hasOwn(known, key) ? known[key] : key;
+  return fill(PSEUDO_LOCALE && Object.hasOwn(known, key) ? pseudoLocalize(text) : text, values);
 }
 
 // Marks a key translated later through tr(variable) (label tables), so i18n-check sees it.

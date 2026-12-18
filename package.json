@@ -1,7 +1,7 @@
 {
   "name": "noyau",
   "private": true,
-  "version": "0.316.9",
+  "version": "0.317.0",
   "description": "Self-hosted control center for AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode, ACP): run agent CLIs in tmux on your machine with quota switching, cross-engine memory, Linux sandboxing and mobile steering.",
   "keywords": [
     "ai-agents",
@@ -46,13 +46,14 @@
     "test:coverage": "node scripts/run-tests.mjs --experimental-test-coverage --test-coverage-include=apps/server/**/*.js --test-coverage-exclude=apps/server/**/*.test.js --test-coverage-lines=65 apps/server/*.test.js",
     "test:e2e": "playwright test",
     "bench:transcript": "node scripts/bench-transcript.mjs",
-    "check:colors": "node scripts/color-audit.mjs",
     "build:android": "node scripts/build-mobile.mjs android",
     "build:ios": "node scripts/build-mobile.mjs ios",
     "app": "python3 scripts/noyau-app.py",
     "typecheck": "node scripts/typecheck.mjs",
     "lint": "node scripts/lint.mjs",
-    "check:architecture": "node scripts/check-architecture.mjs"
+    "check:architecture": "node scripts/check-architecture.mjs",
+    "lint:css": "stylelint \"apps/web/src/**/*.css\"",
+    "lint:text": "eslint -c eslint.text.config.mjs --suppressions-location eslint-text-suppressions.json \"apps/web/src/**/*.jsx\""
   },
   "dependencies": {
     "@capacitor/app": "^7.1.2",
@@ -110,6 +111,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@babel/parser": "^7.29.8",
     "@capacitor/android": "^7.6.11",
     "@capacitor/cli": "^7.6.11",
     "@capacitor/core": "^7.6.11",
@@ -118,9 +120,11 @@
     "@types/node": "^22.20.8",
     "@vitejs/plugin-react": "^5.0.2",
     "eslint": "^9.39.5",
+    "eslint-plugin-i18next": "^6.1.5",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.0",
     "marked": "^18.4.0",
+    "stylelint": "^16.26.1",
     "three": "^0.187.0",
     "typescript": "^5.9.3",
     "vite": "^7.1.3"

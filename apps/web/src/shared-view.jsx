@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { ProjectIcon } from "./app/project-icons.jsx";
 import { tr, trCount, trKey } from "./i18n.js";
-import { NoyauLoading } from "./noyau-loader.jsx";
+import { Skeleton } from "./ui/skeleton.jsx";
 import ShareDialog from "./share-dialog.jsx";
 import { SubscriptionSharesGiven, SubscriptionSharesReceived, useSubscriptionShares } from "./subscription-shares.jsx";
 
@@ -110,7 +110,7 @@ export default function SharedView({ api, projects = [], onOpenProject, onOpenTo
       setData(normalizeShares(await api("/api/shares", { method: "DELETE", body: JSON.stringify({ kind: share.kind, key: share.key, userId: user.id }) })));
     } catch (failure) { setError(failure.message); }
   }
-  if (!data) return <div className="nysw">{error ? <p className="nysw-error" role="alert">{error}</p> : <NoyauLoading size={36} label={tr("common.loading")}/>}</div>;
+  if (!data) return <div className="nysw">{error ? <p className="nysw-error" role="alert">{error}</p> : <Skeleton kind="list" label={tr("common.loading")} />}</div>;
   const list = tab === "with" ? data.withMe : data.byMe;
   function open(share) {
     if (share.kind === "project") onOpenProject(share.projectId);

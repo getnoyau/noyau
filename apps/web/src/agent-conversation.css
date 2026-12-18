@@ -846,7 +846,7 @@
     width: auto;
     padding: 4px 8px;
     border-radius: 999px;
-    background: rgba(18, 25, 20, 0.88);
+    background: color-mix(in srgb, var(--ny-surface-raised) 88%, transparent);
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
     border: 1px solid var(--line);
@@ -861,7 +861,8 @@
     font-size: 14px;
     font-weight: 800;
     line-height: 1;
-    color: var(--green);
+    /* The chip follows the theme; the accent green would read 1.8:1 on the light one. */
+    color: var(--ny-text);
   }
 }
 .agent-chat-timeline-item.assistant { border-left: 2px solid color-mix(in srgb, var(--violet) 75%, transparent); }

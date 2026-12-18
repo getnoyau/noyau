@@ -237,6 +237,8 @@
 .ny-menu-select { position: relative; display: inline-flex; min-width: 0; }
 .ny-menu-select.setting-select, .settings-page .ny-menu-select.setting-select { height: auto; min-height: 0; padding: 0; border: 0; background: transparent; }
 .ny-menu-select-trigger, .settings-page .settings-list .ny-menu-select-trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); width: 100%; min-width: 128px; min-height: 32px; padding: 0 var(--ny-space-2) 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: transparent; color: var(--ny-text); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); cursor: pointer; transition: background var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease); }
+/* A long choice stays on one line and ends in an ellipsis: the trigger keeps its height. */
+.ny-menu-select-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ny-menu-select-trigger:hover, .ny-menu-select-trigger[aria-expanded="true"] { background: var(--ny-surface-hover); }
 .ny-menu-select-trigger:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
 .ny-menu-select-trigger svg { flex: none; color: var(--ny-text-muted); transition: transform var(--ny-duration) var(--ny-ease); }

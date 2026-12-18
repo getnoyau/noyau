@@ -51,7 +51,8 @@ jobs:
       - name: Dependency rules (docs/architecture.md)
         run: npm run check:architecture
       - run: node scripts/i18n-check.mjs
-      - run: npm run check:colors
+      - run: npm run lint:css
+      - run: npm run lint:text
       - run: npm audit --audit-level=high --omit=dev
       - working-directory: apps/desktop/app
         run: npm audit --audit-level=high --omit=dev

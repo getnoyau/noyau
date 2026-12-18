@@ -137,7 +137,7 @@
   .dashboard .panel-head-actions > .ghost:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
 
   .dashboard .agent-sort-switcher { display: inline-flex; align-items: center; height: 32px; padding: 1px; gap: 1px; border-radius: var(--ny-radius-md); }
-  .dashboard .agent-sort-switcher button { min-height: 28px; height: 28px; padding: 0 var(--ny-space-3); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); letter-spacing: 0; }
+  .dashboard .agent-sort-switcher button { flex: none; white-space: nowrap; min-height: 28px; height: 28px; padding: 0 var(--ny-space-3); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); letter-spacing: 0; }
   .dashboard .agent-sort-switcher button:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
   .dashboard .agent-sort-switcher button:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
 

@@ -10,6 +10,8 @@
   :where(.icon-button, .mobile-home-quota-info, .ny-thread-more, .ny-m-new) { min-width: 40px; }
   :where(.mobile-home-quota-actions button, .mobile-home-section-head button) { min-height: 40px; }
   .ny-m-new { min-height: 40px; }
+  /* Shared choice lists and empty-state actions draw 32 px on desktop; a finger needs 40. */
+  .ny-menu-select-trigger, .ny-empty :is(button, a.button) { min-height: 40px; }
   /* Filter chips and list sort: 32 px drawing kept, hit area raised to 40 px. */
   .ny-m-segments button, .ny-m-filter-pill, .ny-m-sort .ny-menu-select-trigger { position: relative; }
   .ny-m-segments button::before, .ny-m-filter-pill::before, .ny-m-sort .ny-menu-select-trigger::before { content: ""; position: absolute; inset: -4px 0; }

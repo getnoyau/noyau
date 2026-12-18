@@ -39,3 +39,16 @@ export async function waitForStableBox(locator) {
     }
   });
 }
+
+/** Resolves once the DOM has not changed for quietMs (late data, buttons added after a fetch), or after maxMs. */
+export async function waitForQuietDom(page, { quietMs = 500, maxMs = 6000 } = {}) {
+  await page.evaluate(({ quietMs, maxMs }) => new Promise((resolve) => {
+    // Timers only, no Date.now(): tests may freeze the clock.
+    let quietTimer;
+    const done = () => { observer.disconnect(); clearTimeout(quietTimer); clearTimeout(maxTimer); resolve(); };
+    const observer = new MutationObserver(() => { clearTimeout(quietTimer); quietTimer = setTimeout(done, quietMs); });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, characterData: true });
+    quietTimer = setTimeout(done, quietMs);
+    const maxTimer = setTimeout(done, maxMs);
+  }), { quietMs, maxMs });
+}

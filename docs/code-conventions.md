@@ -35,6 +35,21 @@ Modules, data flow and who may import what: [architecture.md](architecture.md) (
 - One responsibility per file; split files above ~600 lines. `apps/server/index.js` and `apps/web/src/main.jsx` only wire things together.
 - Order inside a file: imports, constants, types/helpers, main export, private helpers.
 
+## Interface guards
+
+Both run in `npm test` (`test/ui-lint.test.js`) and in public CI. Existing violations sit in a versioned suppressions file; only new ones fail, and the file only shrinks.
+
+### CSS tokens
+
+- `npm run lint:css` (Stylelint, `stylelint.config.mjs`): no hex, named, `rgb()`/`hsl()`/`oklch()` colour and no `px` padding, margin, gap, height or radius outside `design/tokens.css` and the theme files. Use `--ny-*` tokens.
+- After removing violations: `npx stylelint "apps/web/src/**/*.css" --suppress` rewrites `stylelint-suppressions.json` with the lower counts.
+
+### Interface text
+
+- `npm run lint:text` (ESLint `i18next/no-literal-string`, `eslint.text.config.mjs`, JSX only): visible text and `title`, `placeholder`, `aria-label`, `alt`, `label` attributes go through `tr()`. Product names, units, keys and code values are listed in `scripts/untranslated-words.mjs`.
+- `node scripts/i18n-check.mjs` also follows strings that reach `tr()` through a variable or a label table (`tr(item.label)`): each must be a key or an English text of `en.json`.
+- After translating suppressed strings: `npm run lint:text -- --prune-suppressions`.
+
 ## Quality
 
 - No dead code: delete unused files, exports, CSS rules, locale keys, endpoints and flags (git keeps history).

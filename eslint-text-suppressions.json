@@ -1,0 +1,242 @@
+{
+  "apps/web/src/admin-center.jsx": {
+    "i18next/no-literal-string": {
+      "count": 3
+    }
+  },
+  "apps/web/src/admin/oidc-sso-panel.jsx": {
+    "i18next/no-literal-string": {
+      "count": 3
+    }
+  },
+  "apps/web/src/agent-map.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/ai-workers-settings.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/api-access-settings.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/app/shell.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/appearance-settings.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/automations-settings.jsx": {
+    "i18next/no-literal-string": {
+      "count": 8
+    }
+  },
+  "apps/web/src/claude-router-accounts.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/command-palette-panel.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/conversation/composer-tools-sheet.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/conversation/conversation-side-panel.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/copy-block.jsx": {
+    "i18next/no-literal-string": {
+      "count": 4
+    }
+  },
+  "apps/web/src/engine-providers.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/exposure-panel.jsx": {
+    "i18next/no-literal-string": {
+      "count": 3
+    }
+  },
+  "apps/web/src/gateway-settings.jsx": {
+    "i18next/no-literal-string": {
+      "count": 14
+    }
+  },
+  "apps/web/src/git-pr.jsx": {
+    "i18next/no-literal-string": {
+      "count": 5
+    }
+  },
+  "apps/web/src/html-render-block.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/jira-issue-modal.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/mcp-servers-settings.jsx": {
+    "i18next/no-literal-string": {
+      "count": 5
+    }
+  },
+  "apps/web/src/mermaid-block.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/mobile-setup.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/module-tracker.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/notes-import.jsx": {
+    "i18next/no-literal-string": {
+      "count": 3
+    }
+  },
+  "apps/web/src/playbooks-view.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/plugins/frame.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/plugins/install.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/project-files/project-files.jsx": {
+    "i18next/no-literal-string": {
+      "count": 10
+    }
+  },
+  "apps/web/src/project-setup-panel.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/remote-access.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/runners-settings.jsx": {
+    "i18next/no-literal-string": {
+      "count": 3
+    }
+  },
+  "apps/web/src/setup-accounts.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/setup-guide.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/skills-manager.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/t3-workspace-settings.jsx": {
+    "i18next/no-literal-string": {
+      "count": 6
+    }
+  },
+  "apps/web/src/telegram-settings.jsx": {
+    "i18next/no-literal-string": {
+      "count": 9
+    }
+  },
+  "apps/web/src/threads/threads-host.jsx": {
+    "i18next/no-literal-string": {
+      "count": 3
+    }
+  },
+  "apps/web/src/usage.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/vault-view.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/views/project-modal.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/views/projects/module-device-build.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/views/projects/module-knowledge.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/views/projects/project-budget.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/views/settings-view.jsx": {
+    "i18next/no-literal-string": {
+      "count": 3
+    }
+  },
+  "apps/web/src/views/terminal/terminal-key-row.jsx": {
+    "i18next/no-literal-string": {
+      "count": 5
+    }
+  },
+  "apps/web/src/views/todos/todo-board-card.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  },
+  "apps/web/src/views/todos/todo-calendar.jsx": {
+    "i18next/no-literal-string": {
+      "count": 2
+    }
+  },
+  "apps/web/src/views/todos/todo-raw-view.jsx": {
+    "i18next/no-literal-string": {
+      "count": 1
+    }
+  }
+}

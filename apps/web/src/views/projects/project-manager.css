@@ -7,7 +7,6 @@
 .pw-manager small, .pw-manager-note { color: var(--ny-text-muted); font-size: 12px; line-height: 1.45; }
 .pw-manager .ny-menu-select { flex: none; max-width: 240px; }
 .pw-manager .ny-menu-select-trigger { width: 100%; height: 32px; min-height: 32px; justify-content: space-between; }
-.pw-manager .ny-menu-select-trigger > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pw-manager-controls { display: flex; flex: none; align-items: center; gap: 8px; }
 .pw-manager-button { height: 32px; padding: 0 12px; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .pw-manager-button:hover:not(:disabled) { background: var(--ny-surface-hover); }
