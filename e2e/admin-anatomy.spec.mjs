@@ -52,6 +52,15 @@ const layoutIssues = (page, scope) => page.evaluate((selector) => {
   return issues;
 }, scope);
 
+// Firefox aborts a load (NS_BINDING_ABORTED, NS_ERROR_FAILURE) when the previous page of the same URL still rewrites its address.
+const open = async (page, url) => {
+  for (let attempt = 0; ; attempt += 1) {
+    try { return await page.goto(url, { waitUntil: "domcontentloaded" }); } catch (failure) {
+      if (attempt >= 2 || !/NS_BINDING_ABORTED|NS_ERROR_FAILURE|interrupted by another navigation/.test(failure.message)) throw failure;
+    }
+  }
+};
+
 for (const id of SECTIONS) {
   test(`admin section ${id} follows the anatomy`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -60,7 +69,7 @@ for (const id of SECTIONS) {
       await prepare(page, theme);
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 900 });
-        await page.goto(`/?demo=1&view=admin&section=${id}`);
+        await open(page, `/?demo=1&view=admin&section=${id}`);
         const scope = `#reglages-${id}`;
         await expect(page.locator(scope)).toBeVisible();
         await page.waitForTimeout(400);
