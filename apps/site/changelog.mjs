@@ -5,7 +5,7 @@
 // and the GitHub release takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.318.0", to: "0.328.1", start: "2026-12-18", end: "2026-12-18",
+    from: "0.318.0", to: "0.328.2", start: "2026-12-18", end: "2026-12-18",
     en: { title: "Safer automatic agents", items: [
       "Claude agents set to Auto now run in Claude's own auto mode: they still work without asking, but Claude reviews each action and stops risky ones. The Free preset is unchanged, and running agents switch at their next restart.",
       "When Claude refuses an action on its own, you get a notification saying what was blocked and why. Reply naming the action to allow it.",
@@ -20,6 +20,7 @@ export const CHANGELOG = [
       "New in project settings, for administrators: \"Strict sandbox\". The project's isolated agents then reach only Anthropic, Git hosting, package registries, the hosts you add and Noyau; they cannot read .env files or write next to the project folder. Git over SSH keeps working. Off by default.",
       "New versions of getnoyau.com and of our own server are now prepared on a separate machine, so both stay responsive during an update.",
       "Projects created before presets keep how their agents start until you choose: tick \"Use Claude's auto mode\" in the project's guardrails to switch its Claude agents at their next start. New projects use it from the start.",
+      "Claude agents in auto mode no longer stop on Claude's \"Teach auto mode about your environment?\" question after their first answer: Noyau now describes the environment itself.",
     ] },
     fr: { title: "Des agents automatiques plus sûrs", items: [
       "Les agents Claude réglés sur Auto utilisent maintenant le mode automatique de Claude : ils travaillent toujours sans demander, mais Claude vérifie chaque action et arrête celles qui sont risquées. Le réglage Libre ne change pas, et les agents déjà lancés basculent à leur prochain redémarrage.",
@@ -35,6 +36,7 @@ export const CHANGELOG = [
       "Nouveau dans les réglages du projet, pour les administrateurs : « Bac à sable strict ». Les agents isolés du projet n'atteignent alors qu'Anthropic, l'hébergement Git, les registres de paquets, les hôtes que vous ajoutez et Noyau ; ils ne lisent plus les fichiers .env et n'écrivent plus à côté du dossier du projet. Git par SSH continue de fonctionner. Désactivé par défaut.",
       "Les nouvelles versions de getnoyau.com et de notre propre serveur sont maintenant préparées sur une machine à part : les deux restent réactifs pendant une mise à jour.",
       "Les projets créés avant les préréglages gardent la façon dont leurs agents démarrent jusqu'à ce que vous choisissiez : cochez « Utiliser le mode automatique de Claude » dans les garde-fous du projet pour basculer ses agents Claude à leur prochain démarrage. Les nouveaux projets l'utilisent dès le départ.",
+      "Les agents Claude en mode automatique ne s'arrêtent plus sur la question « Teach auto mode about your environment? » de Claude après leur première réponse : Noyau décrit lui-même l'environnement.",
     ] },
     es: { title: "Agentes automáticos más seguros", items: [
       "Los agentes Claude en Auto usan ahora el modo automático de Claude: siguen trabajando sin preguntar, pero Claude revisa cada acción y detiene las arriesgadas. El ajuste Libre no cambia, y los agentes en marcha pasan a él en su próximo reinicio.",
@@ -50,6 +52,7 @@ export const CHANGELOG = [
       "Nuevo en los ajustes del proyecto, para administradores: \"Sandbox estricto\". Los agentes aislados del proyecto solo llegan a Anthropic, al alojamiento Git, a los registros de paquetes, a los hosts que añadas y a Noyau; no pueden leer archivos .env ni escribir junto a la carpeta del proyecto. Git por SSH sigue funcionando. Desactivado por defecto.",
       "Las nuevas versiones de getnoyau.com y de nuestro propio servidor se preparan ahora en una máquina aparte, así que ambos siguen respondiendo bien durante una actualización.",
       "Los proyectos creados antes de los preajustes mantienen cómo arrancan sus agentes hasta que tú decidas: marca \"Usar el modo automático de Claude\" en las protecciones del proyecto para cambiar sus agentes Claude en su próximo arranque. Los proyectos nuevos lo usan desde el principio.",
+      "Los agentes Claude en modo automático ya no se detienen en la pregunta \"Teach auto mode about your environment?\" de Claude tras su primera respuesta: Noyau describe él mismo el entorno.",
     ] },
     de: { title: "Sicherere automatische Agenten", items: [
       "Claude-Agenten mit der Einstellung Auto laufen jetzt im eigenen Auto-Modus von Claude: Sie arbeiten weiterhin ohne zu fragen, aber Claude prüft jede Aktion und stoppt riskante. Die Einstellung Frei bleibt unverändert, und laufende Agenten wechseln beim nächsten Neustart.",
@@ -65,6 +68,7 @@ export const CHANGELOG = [
       "Neu in den Projekteinstellungen, für Administratoren: „Strikte Sandbox“. Die isolierten Agenten des Projekts erreichen dann nur Anthropic, Git-Hosting, Paket-Registries, die von dir hinzugefügten Hosts und Noyau; sie können keine .env-Dateien lesen und nicht neben den Projektordner schreiben. Git über SSH funktioniert weiter. Standardmäßig aus.",
       "Neue Versionen von getnoyau.com und unserem eigenen Server werden jetzt auf einem separaten Rechner vorbereitet, sodass beide während einer Aktualisierung schnell bleiben.",
       "Projekte, die vor den Voreinstellungen angelegt wurden, behalten den Start ihrer Agenten, bis du entscheidest: Hake in den Schutzregeln des Projekts „Auto-Modus von Claude verwenden“ an, um seine Claude-Agenten beim nächsten Start umzustellen. Neue Projekte nutzen ihn von Anfang an.",
+      "Claude-Agenten im Auto-Modus bleiben nach ihrer ersten Antwort nicht mehr an Claudes Frage „Teach auto mode about your environment?“ hängen: Noyau beschreibt die Umgebung jetzt selbst.",
     ] },
   },
   {

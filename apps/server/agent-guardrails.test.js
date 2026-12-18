@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { agentPreset, autoModeRules, claudeAutoModeSettings, finishRules, PRESET_PERMISSION_MODE, projectPreset, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
+import { agentPreset, autoModeRules, claudeAutoModeSettings, finishRules, NOYAU_AUTO_MODE_ENVIRONMENT, PRESET_PERMISSION_MODE, projectPreset, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
 import { agentGuardrails, blockedToolCall, claudeGuardrailSettings, DANGER_DENY_RULES, decodeConfig, migrateAgentSecrets, repositoryStopHook, SECRET_DENY_RULES, STOP_CHECK_BUDGET_MS } from "./agent-guardrails.js";
 import { accountSettingsArgs, defaultSettingsArgs } from "./claude-agent-settings.js";
 
@@ -55,8 +55,8 @@ test("auto mode rules are cleaned, bounded, and added to Claude's own rules", ()
   assert.equal(rules.hardDeny.length, 1);
   assert.equal(rules.hardDeny[0].length, 500);
   assert.equal(autoModeRules({ allow: Array(99).fill("a") }).allow.length, 30);
-  assert.equal(claudeAutoModeSettings({}), null);
-  assert.deepEqual(claudeAutoModeSettings({ softDeny: ["send an email"], environment: ["e"] }), { environment: ["$defaults", "e"], soft_deny: ["$defaults", "send an email"] });
+  assert.deepEqual(claudeAutoModeSettings({}), { environment: ["$defaults", NOYAU_AUTO_MODE_ENVIRONMENT] }, "never without an environment line: Claude would offer its setup dialog");
+  assert.deepEqual(claudeAutoModeSettings({ softDeny: ["send an email"], environment: ["e"] }), { environment: ["$defaults", NOYAU_AUTO_MODE_ENVIRONMENT, "e"], soft_deny: ["$defaults", "send an email"] });
 });
 
 test("guardrails per preset: auto blocks secrets and dangerous commands, free blocks nothing, a grant lifts secrets", () => {

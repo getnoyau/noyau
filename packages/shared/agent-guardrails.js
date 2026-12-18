@@ -55,12 +55,16 @@ export function autoModeRules(input) {
     .slice(0, MAX_AUTO_MODE_RULES)]));
 }
 
-/** The `autoMode` block of Claude's settings, or null when the project has no rule of its own. */
+// Always sent: without any environment line, Claude Code 2.1 offers "Teach auto mode about your environment?" after its
+// first answer, and that dialog takes the next message Noyau types into the terminal.
+export const NOYAU_AUTO_MODE_ENVIRONMENT = "Claude Code runs here as an agent of Noyau, in a tmux session on its owner's machine; the owner gives its instructions through Noyau.";
+
+/** The `autoMode` block of Claude's settings: Noyau's environment line, then the project's own rules. */
 export function claudeAutoModeSettings(input) {
   const rules = autoModeRules(input);
+  rules.environment = [NOYAU_AUTO_MODE_ENVIRONMENT, ...rules.environment].slice(0, MAX_AUTO_MODE_RULES + 1);
   const names = { environment: "environment", allow: "allow", softDeny: "soft_deny", hardDeny: "hard_deny" };
-  const lists = AUTO_MODE_LISTS.filter((list) => rules[list].length).map((list) => [names[list], [AUTO_MODE_DEFAULTS, ...rules[list]]]);
-  return lists.length ? Object.fromEntries(lists) : null;
+  return Object.fromEntries(AUTO_MODE_LISTS.filter((list) => rules[list].length).map((list) => [names[list], [AUTO_MODE_DEFAULTS, ...rules[list]]]));
 }
 
 export function finishRules(input) {

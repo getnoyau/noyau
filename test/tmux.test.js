@@ -7,6 +7,7 @@ import path from "node:path";
 import { TmuxController, classifyAssistant, createSessionId, validSessionId } from "../apps/server/tmux.js";
 import { TMUX_SEPARATOR, batchTmuxCommands, chainCommands, literalKeyCommands } from "../apps/server/tmux-commands.js";
 import { agentGuardrails } from "../apps/server/agent-guardrails.js";
+import { NOYAU_AUTO_MODE_ENVIRONMENT } from "../packages/shared/agent-guardrails.js";
 
 test("session identifiers stay tmux-safe", () => {
   const id = createSessionId("codex");
@@ -123,7 +124,7 @@ test("a full-access Claude agent runs in native auto mode unless its preset is f
     if (assistant === "claude") {
       const settings = await fs.readFile(path.join(directory, `${id}.default-runtime.json`), "utf8").then(JSON.parse, () => ({}));
       assert.equal(Boolean(settings.hooks?.PermissionDenied), created === "--permission-mode auto", "refusals are reported in auto mode only");
-      assert.deepEqual(settings.autoMode, created === "--permission-mode auto" ? { allow: ["$defaults", "restart staging"] } : undefined);
+      assert.deepEqual(settings.autoMode, created === "--permission-mode auto" ? { environment: ["$defaults", NOYAU_AUTO_MODE_ENVIRONMENT], allow: ["$defaults", "restart staging"] } : undefined);
     }
     assert.deepEqual([restarted, restored], [created, created]);
     return created;
