@@ -12,13 +12,14 @@ import { assertPinnedHead, checkoutPinnedCommit } from "../apps/server/plugins/p
 import { fetchRegistryIndex, OFFICIAL_SOURCE, REGISTRY_PUBLIC_KEY, registryRelease, stageRegistryPlugin, verifyRegistryIndex } from "../apps/server/plugins/registry.js";
 import { NOYAU_CALLS, PluginService } from "../apps/server/plugins/service.js";
 import { pinnedHttpsRequest } from "../apps/server/public-url-fetch.js";
+import { closeServer, onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
 
 const repoPlugins = path.resolve(import.meta.dirname, "..", "plugins");
 const example = path.resolve(import.meta.dirname, "..", "examples", "plugins", "hello");
 
 async function tempDir(t, prefix) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   return dir;
 }
 
@@ -153,7 +154,7 @@ test("pinnedHttpsRequest: the socket goes to the pinned address, never to DNS", 
   const ca = await fs.readFile(cert);
   const server = https.createServer({ key: await fs.readFile(key), cert: ca }, (request, response) => response.end(`pinned ${request.headers.host}`));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  onTeardown(t, () => closeServer(server));
   // .invalid never resolves: a reply proves the connection used the pinned address.
   const response = await pinnedHttpsRequest(`https://rebind.invalid:${server.address().port}/`, { address: "127.0.0.1", ca });
   assert.equal(await response.text(), `pinned rebind.invalid:${server.address().port}`);

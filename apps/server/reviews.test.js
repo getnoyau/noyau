@@ -9,6 +9,7 @@ import { PlaybookService } from "./playbooks.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { openComments, ReviewService } from "./reviews.js";
 import { formatReview, parseFlags, reviewBody } from "../../scripts/noyau-playbook.mjs";
+import { closeServer, onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 const t = (fr) => ({ fr, en: fr });
 const BOOK = {
@@ -22,7 +23,7 @@ const BOOK = {
 
 async function tempDir(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-reviews-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   return dir;
 }
 
@@ -123,7 +124,7 @@ async function setup(t) {
     },
   }));
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, url, body, headers = {}) => {
     const response = await fetch(base + url, { method, headers: { "content-type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined });

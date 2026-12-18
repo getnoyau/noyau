@@ -6,6 +6,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { BrokerKeyStore, CredentialBroker } from "./credential-broker.js";
+import { onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 const KEY = `sk-ant-api03-${"a".repeat(40)}`;
 const ROTATED = `sk-ant-api03-${"b".repeat(40)}`;
@@ -39,7 +40,7 @@ async function setup(t, { handler = ok, ...options } = {}) {
   const upstream = await fakeUpstream(handler);
   let key = KEY;
   const broker = new CredentialBroker({ upstreams: { claude: upstream.url }, apiKey: async () => key, ...options });
-  t.after(async () => { await broker.close(); await upstream.close(); });
+  onTeardown(t, async () => { await broker.close(); await upstream.close(); });
   const member = await broker.issue({ profileId: "member-a", key: "agent-1" });
   return { broker, upstream, member, base: member.env.ANTHROPIC_BASE_URL, auth: { authorization: `Bearer ${member.token}` }, rotate: (next) => { key = next; } };
 }
@@ -163,14 +164,14 @@ test("broker: size and concurrent request limits, unreachable upstream", async (
   assert.equal((await send(base, { headers: auth })).status, 200, "the slot is freed after the response");
 
   const dead = new CredentialBroker({ upstreams: { claude: "http://127.0.0.1:9" }, apiKey: async () => KEY });
-  t.after(() => dead.close());
+  onTeardown(t, () => dead.close());
   const grant = await dead.issue({ profileId: "member-a" });
   assert.equal((await send(grant.env.ANTHROPIC_BASE_URL, { headers: { authorization: `Bearer ${grant.token}` } })).status, 502);
 });
 
 test("broker keys: sealed at rest, only a hint is exposed", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-broker-keys-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   const store = new BrokerKeyStore(dir);
   await store.load();
   assert.deepEqual(store.status("claude"), { configured: false, hint: null });
@@ -190,9 +191,9 @@ test("broker keys: sealed at rest, only a hint is exposed", async (t) => {
 
 test("broker: port and capabilities restored after a Noyau restart, no secret on disk", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-broker-state-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   const upstream = await fakeUpstream(ok);
-  t.after(() => upstream.close());
+  onTeardown(t, () => upstream.close());
   const stateFile = path.join(dir, "grants.json");
   const options = { upstreams: { claude: upstream.url }, apiKey: async () => KEY, stateFile };
   const first = new CredentialBroker(options);
@@ -206,7 +207,7 @@ test("broker: port and capabilities restored after a Noyau restart, no secret on
   await first.close();
 
   const second = new CredentialBroker(options);
-  t.after(() => second.close());
+  onTeardown(t, () => second.close());
   await second.start();
   assert.equal(`http://127.0.0.1:${second.port}`, kept.env.ANTHROPIC_BASE_URL, "running agents keep their base URL");
   assert.equal((await send(kept.env.ANTHROPIC_BASE_URL, { headers: { authorization: `Bearer ${kept.token}` } })).status, 200);

@@ -10,6 +10,7 @@ import express from "express";
 import { legacyPluginRoutes } from "../apps/server/plugins/routes.js";
 import { stagePackage } from "../apps/server/plugins/package.js";
 import { PluginService } from "../apps/server/plugins/service.js";
+import { closeServer, onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
 // Built at run time so the public export scan does not mistake these fake keys for real ones.
 const PEM_BEGIN = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
 const PEM_END = ["-----END", "PRIVATE KEY-----"].join(" ");
@@ -19,7 +20,7 @@ const admin = { admin: true }, member = { admin: false };
 
 async function tempDir(t, prefix) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   return dir;
 }
 
@@ -146,7 +147,7 @@ test("the former path is relayed to the plugin over HTTP, not left to the 404 fa
   app.use("/api", legacyPluginRoutes({ service, isAdmin: () => true }));
   app.use((_request, response) => response.status(404).json({ code: "unknown-route" }));
   const server = app.listen(0, "127.0.0.1");
-  t.after(() => { server.close(); service.stopAll(); });
+  onTeardown(t, async () => { await closeServer(server); await service.stopAll(); });
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   const reply = await fetch(`${base}/api/calendar/count`);
@@ -311,7 +312,7 @@ test("Budget: the former NOYAU_ENABLE_BANKING_* configuration becomes the primar
   const envKey = pem("env");
   const names = ["NOYAU_ENABLE_BANKING_APP_ID", "NOYAU_ENABLE_BANKING_PRIVATE_KEY", "NOYAU_ENABLE_BANKING_REDIRECT_URL"];
   const before = names.map((name) => process.env[name]);
-  t.after(() => names.forEach((name, index) => { if (before[index] === undefined) delete process.env[name]; else process.env[name] = before[index]; }));
+  onTeardown(t, () => names.forEach((name, index) => { if (before[index] === undefined) delete process.env[name]; else process.env[name] = before[index]; }));
   Object.assign(process.env, { NOYAU_ENABLE_BANKING_APP_ID: "app-env", NOYAU_ENABLE_BANKING_PRIVATE_KEY: envKey, NOYAU_ENABLE_BANKING_REDIRECT_URL: "https://noyau.example/api/finance/banking/callback" });
   const { service, dataDir } = await setup(t, { registry, legacy: { budget: true }, files: { "finance.json": { settings: {} } } });
   await service.reinstallPending();

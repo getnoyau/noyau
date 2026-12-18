@@ -15,6 +15,7 @@ import { probeSocket, registerExposureProbe, registerExposureRoutes } from "../a
 import { migrateListenHost, parseServerValue, readServerConfig, resolveServerConfig, writeServerConfig } from "../apps/server/server-config.js";
 import { runExpose, formatCheck } from "../apps/server/cli-expose.js";
 import { runConfig } from "../apps/server/cli-config.js";
+import { onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
 
 const tmp = () => fs.mkdtemp(path.join(os.tmpdir(), "noyau-exposure-"));
 const base = resolveServerConfig({ file: {}, env: {} });
@@ -344,7 +345,7 @@ test("noyau expose: mode state and check", async () => {
 
 test("/api/exposure/listen routes: open to the local network, back to this machine, variable takes priority", async (t) => {
   const dir = await tmp();
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   const make = (env) => {
     const app = express();
     app.use(express.json());
@@ -383,7 +384,7 @@ test("/api/exposure/listen routes: open to the local network, back to this machi
 test("/api/exposure routes: choosing a mode opens listening by default; proxy cancels the inherited 0.0.0.0, never an admin choice", async (t) => {
   const setup = async (config, marker) => {
     const dir = await tmp();
-    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    onTeardown(t, () => removeTempDir(dir));
     if (marker) { await fs.writeFile(path.join(dir, "instance-id"), "x"); await migrateListenHost(dir, { env: {} }); }
     if (config) await writeServerConfig(dir, config);
     const app = express();
@@ -395,7 +396,7 @@ test("/api/exposure routes: choosing a mode opens listening by default; proxy ca
     });
     const server = http.createServer(app);
     const port = await listen(server);
-    t.after(() => close(server));
+    onTeardown(t, () => close(server));
     const put = async (body) => (await fetch(`http://127.0.0.1:${port}/api/exposure`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json();
     return { dir, put };
   };

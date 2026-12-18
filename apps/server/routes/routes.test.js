@@ -22,6 +22,7 @@ import { uploadRoutes } from "./uploads.js";
 import { inboxRoutes } from "./inbox.js";
 import { hashPassword } from "../security.js";
 import { registerServerConfigRoutes } from "../server-config-routes.js";
+import { closeServer, onTeardown, removeTempDir } from "../test-support/teardown.js";
 
 // Routers moved out of server/index.js: same paths, same refusals, same answers as before the move.
 async function serve(t, mount) {
@@ -36,7 +37,7 @@ async function serve(t, mount) {
   mount(app);
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const base = `http://127.0.0.1:${server.address().port}`;
   const call = async (method, url, { body, headers = {} } = {}) => {
     const form = body instanceof FormData;
@@ -58,7 +59,7 @@ test("the knowledge page list never takes a token from the address", async (t) =
     knowledgeService: { availablePages: async (id, options = {}) => { asked.push(options.token); return []; } },
   }));
   const server = app.listen(0, "127.0.0.1");
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   await new Promise((resolve) => server.once("listening", resolve));
   const reply = await fetch(`http://127.0.0.1:${server.address().port}/api/modules/m1/knowledge/pages?token=secret-value`);
   assert.equal(reply.status, 200);
@@ -133,7 +134,7 @@ test("storage: machine-wide sizes and categories are for admins, cleanups by an 
 
 test("server settings return 400 for invalid values without matching translated text", async (t) => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-test-server-config-"));
-  t.after(() => fs.rm(dataDir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dataDir));
   const call = await serve(t, (app) => registerServerConfigRoutes(app, {
     isAdmin: () => true, dataDir, running: { port: 4242, httpsPort: 4243, host: "localhost" }, env: {},
   }));
@@ -438,7 +439,7 @@ test("shares: owners list what they can share, only the owner revokes a person, 
 
 test("uploads: only into a writable running agent, kept in the agent owner's folder, previews follow agent visibility", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-uploads-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   const sessions = { "sam-agent": { profileId: "sam" }, "kim-agent": { profileId: "kim" } };
   const call = await serve(t, (app) => app.use(uploadRoutes({
     fileUpload: multer({ limits: { fileSize: 1024, files: 1 } }), store: { get: (id) => sessions[id] }, tmux: { exists: async (id) => Boolean(sessions[id]) },

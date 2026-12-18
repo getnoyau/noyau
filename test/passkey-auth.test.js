@@ -9,6 +9,7 @@ import express from "express";
 import { isoBase64URL, isoCBOR } from "@simplewebauthn/server/helpers";
 import { PasskeyService, passkeyManageRoutes, passkeySessionRoutes, PASSKEY_LIMIT } from "../apps/server/passkey-auth.js";
 import { createLoginThrottle, createSessionToken, verifySessionToken } from "../apps/server/security.js";
+import { closeServer, onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
 
 const RP_ID = "noyau.example";
 const ORIGIN = `https://${RP_ID}`;
@@ -48,7 +49,7 @@ function softAuthenticator({ origin = ORIGIN, rpID = RP_ID } = {}) {
 }
 
 async function backend(t, { limit = 5 } = {}) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-passkey-")); t.after(() => fs.rm(dir, { force: true, recursive: true }));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-passkey-")); onTeardown(t, () => removeTempDir(dir));
   const records = { atlas: { name: "Atlas", passwordHash: "h1", passwordSalt: "s1", passwordUpdatedAt: "2026-11-01" }, orbit: { name: "Orbit", passwordHash: "h2" } };
   const profiles = { get: (id) => records[id], authenticate: (password, id) => (password === "test-password" && records[id] ? { id } : null), resolve: (id) => ({ id, name: records[id]?.name }) };
   let now = Date.now();
@@ -64,7 +65,7 @@ async function backend(t, { limit = 5 } = {}) {
     request.profile = { id: session.profileId }; request.rawSessionToken = token; next();
   }, passkeyManageRoutes({ service, profiles, secret: SECRET, throttle: createLoginThrottle({ limit }), rp, now: () => now }));
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
-  const server = app.listen(0, "127.0.0.1"); t.after(() => { server.closeAllConnections(); server.close(); }); await new Promise((resolve) => server.once("listening", resolve));
+  const server = app.listen(0, "127.0.0.1"); onTeardown(t, () => closeServer(server)); await new Promise((resolve) => server.once("listening", resolve));
   const call = async (method, url, body, token) => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, cookie: response.headers.get("set-cookie"), body: response.status === 204 ? null : await response.json() };

@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { closeServer, onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "claude-statusline.sh");
 
@@ -23,7 +24,7 @@ function run(env, input) {
 
 test("the bash status line relay posts once per session per interval, with the token in a header", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "statusline-"));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(root));
   const received = [];
   const server = http.createServer((request, response) => {
     let body = "";
@@ -31,7 +32,7 @@ test("the bash status line relay posts once per session per interval, with the t
     request.on("end", () => { received.push({ url: request.url, auth: request.headers.authorization, session: request.headers["x-noyau-session-id"], body }); response.writeHead(204).end(); });
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  onTeardown(t, () => closeServer(server));
   await fs.mkdir(path.join(root, "data"));
   await fs.writeFile(path.join(root, "data", "access-token"), "secret-token\n");
   await fs.mkdir(path.join(root, "run"), { mode: 0o700 });
@@ -65,7 +66,7 @@ test("the bash status line relay posts once per session per interval, with the t
 
 test("the relay writes no stamp into a directory it does not own or that is a link", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "statusline-"));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(root));
   const target = path.join(root, "elsewhere");
   await fs.mkdir(target);
   await fs.mkdir(path.join(root, "run"));

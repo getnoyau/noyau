@@ -9,9 +9,10 @@ import { BiometricAuthService, biometricSessionRoutes } from "../apps/server/bio
 import { createHttpAuthService } from "../apps/server/http/auth-service.js";
 import { createLoginThrottle, createSessionToken, verifySessionToken } from "../apps/server/security.js";
 import { BiometricClient } from "../apps/web/src/biometric-client.js";
+import { closeServer, onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
 
 async function backend(t) {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-biometric-")); t.after(() => fs.rm(dir, { force: true, recursive: true }));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-biometric-")); onTeardown(t, () => removeTempDir(dir));
   const records = { owner: { passwordHash: "test-hash", passwordSalt: "test-salt", passwordUpdatedAt: "2026-10-27" }, other: { passwordHash: "other-hash" } };
   const profiles = { get: (id) => records[id], authenticate: (password, id) => password === "unit-test-password" && records[id] ? { id } : null, resolve: (id) => ({ id, name: id }) };
   let now = Date.now(); const options = { file: path.join(dir, "devices.json"), profiles, secret: "unit-test-secret", now: () => now };
@@ -37,7 +38,7 @@ test("expiry, password changes, profile deletion and revocation invalidate biome
 test("biometric session is rate limited and returns a secure profile-bound, device-revocable cookie", async (t) => {
   const b = await backend(t); const d = await b.device(); const app = express(); app.use(express.json());
   app.use(biometricSessionRoutes({ service: b.service, profiles: b.profiles, secret: b.options.secret, throttle: createLoginThrottle({ limit: 2 }) }));
-  const server = app.listen(0, "127.0.0.1"); t.after(() => { server.closeAllConnections(); server.close(); }); await new Promise((resolve) => server.once("listening", resolve));
+  const server = app.listen(0, "127.0.0.1"); onTeardown(t, () => closeServer(server)); await new Promise((resolve) => server.once("listening", resolve));
   const send = (body) => fetch(`http://127.0.0.1:${server.address().port}/session`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const response = await send({ ...d, profileId: "other" }); assert.equal(response.status, 200); assert.equal((await response.json()).profile.id, "owner");
   const cookie = response.headers.get("set-cookie"); for (const flag of ["HttpOnly", "SameSite=Strict", "Secure", "Max-Age=7200"]) assert.ok(cookie.includes(flag));

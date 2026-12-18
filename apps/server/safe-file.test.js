@@ -8,10 +8,11 @@ import path from "node:path";
 import http from "node:http";
 import express from "express";
 import { openConfined, safeContentType, sandboxedPolicy, sendConfined, writeConfined, writeRaceHooks } from "./safe-file.js";
+import { closeServer, onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 async function setup(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-safe-file-"));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(root));
   const inside = path.join(root, "inside");
   const outside = path.join(root, "outside");
   await fs.mkdir(inside);
@@ -42,7 +43,7 @@ test("writeConfined: a parent swapped for a link after the check leaves no file 
   const { inside, outside } = await setup(t);
   const parent = path.join(inside, "box");
   await fs.mkdir(parent);
-  t.after(() => { writeRaceHooks.afterParentCheck = null; });
+  onTeardown(t, () => { writeRaceHooks.afterParentCheck = null; });
   writeRaceHooks.afterParentCheck = async () => { await fs.rename(parent, path.join(inside, "box-moved")); await fs.symlink(outside, parent); };
   assert.equal(await writeConfined(path.join(parent, "planted"), [inside], Buffer.from("x")), false);
   assert.deepEqual(await fs.readdir(outside), ["secret"]);
@@ -53,7 +54,7 @@ test("writeConfined: a parent replaced by another folder of the root is refused 
   const { inside } = await setup(t);
   const parent = path.join(inside, "box");
   await fs.mkdir(parent);
-  t.after(() => { writeRaceHooks.afterParentCheck = null; });
+  onTeardown(t, () => { writeRaceHooks.afterParentCheck = null; });
   writeRaceHooks.afterParentCheck = async () => { await fs.rename(parent, path.join(inside, "old")); await fs.mkdir(parent); };
   assert.equal(await writeConfined(path.join(parent, "new.txt"), [inside], Buffer.from("x")), false);
   assert.deepEqual(await fs.readdir(parent), []);
@@ -64,7 +65,7 @@ test("writeConfined: a parent moved outside the root after the check keeps no fi
   const { inside, outside } = await setup(t);
   const parent = path.join(inside, "box");
   await fs.mkdir(parent);
-  t.after(() => { writeRaceHooks.afterParentCheck = null; });
+  onTeardown(t, () => { writeRaceHooks.afterParentCheck = null; });
   writeRaceHooks.afterParentCheck = async () => { await fs.rename(parent, path.join(outside, "box")); };
   assert.equal(await writeConfined(path.join(parent, "new.txt"), [inside], Buffer.from("x")), false);
   assert.deepEqual(await fs.readdir(path.join(outside, "box")).catch(() => []), []);
@@ -95,7 +96,7 @@ test("writeConfined: concurrent swaps of the parent never write or leave a file 
 
 test("writeConfined: a name planted after the parent check is checked like an existing file", async (t) => {
   const { inside, outside } = await setup(t);
-  t.after(() => { writeRaceHooks.afterParentCheck = null; });
+  onTeardown(t, () => { writeRaceHooks.afterParentCheck = null; });
   writeRaceHooks.afterParentCheck = (file) => fs.symlink(path.join(outside, "secret"), file);
   assert.equal(await writeConfined(path.join(inside, "link"), [inside], Buffer.from("x")), false, "symlink");
   writeRaceHooks.afterParentCheck = (file) => fs.link(path.join(outside, "secret"), file);
@@ -152,14 +153,14 @@ test("every non-PDF response is sandboxed", () => {
 
 test("a file response whose client left before the stream starts still closes its descriptor", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-safe-file-"));
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(root));
   const file = path.join(root, "photo.png");
   await fs.writeFile(file, Buffer.alloc(256 * 1024, 1));
   const open = fs.open;
   let closed;
   const handleClosed = new Promise((resolve) => { closed = resolve; });
   fs.open = async (...args) => { const handle = await open(...args); handle.once("close", closed); return handle; };
-  t.after(() => { fs.open = open; });
+  onTeardown(t, () => { fs.open = open; });
   let entered;
   const handlerStarted = new Promise((resolve) => { entered = resolve; });
   const app = express();
@@ -171,7 +172,7 @@ test("a file response whose client left before the stream starts still closes it
   });
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const client = http.get({ host: "127.0.0.1", port: server.address().port, path: "/" });
   client.on("error", () => {});
   await handlerStarted;

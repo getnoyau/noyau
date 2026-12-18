@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // contributes.returns: a bank's or an OAuth provider's return reaches only the GET routes a plugin declared.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -8,6 +9,7 @@ import express from "express";
 import { pluginReturnRoutes, pluginRoutes } from "../apps/server/plugins/routes.js";
 import { PluginService } from "../apps/server/plugins/service.js";
 import { permissionInfo, validateManifest } from "../packages/shared/plugin-manifest.js";
+import { closeServer, onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
 
 const base = { manifestVersion: 1, id: "bank-link", name: "Bank", version: "1.0.0", author: "A", license: "MIT", noyau: ">=0.1.0", server: "server.js" };
 
@@ -47,7 +49,7 @@ test("return page: sessionless, sends the browser on same-site with the query, n
   app.use((_request, response) => response.status(418).end());
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const root = `http://127.0.0.1:${server.address().port}`;
 
   let response = await fetch(`${root}/api/plugins/bank-link/return/oauth/callback?code=a%22b%3Cc&state=s1&x=1`, { redirect: "manual" });
@@ -73,7 +75,7 @@ test("return page: rate limited per address", async (t) => {
   app.get("/api/plugins/:id/return/*path", pluginReturnRoutes({ service, limit: 3 }));
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const url = `http://127.0.0.1:${server.address().port}/api/plugins/bank-link/return/cb?state=s`;
   for (let index = 0; index < 3; index++) assert.equal((await fetch(url)).status, 200);
   const limited = await fetch(url);
@@ -93,7 +95,7 @@ const PLUGIN_SERVER = `export default {
 test("return route: runs only with a one-time state of the same account, 10 minutes", async (t) => {
   const temps = [];
   const tempDir = async (prefix) => { const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix)); temps.push(dir); return dir; };
-  t.after(() => Promise.all(temps.map((dir) => fs.rm(dir, { recursive: true, force: true }))));
+  onTeardown(t, () => Promise.all(temps.map((dir) => removeTempDir(dir))));
   const src = await tempDir("noyau-returns-src-");
   await fs.writeFile(path.join(src, "noyau-plugin.json"), JSON.stringify({ ...base, availability: "members", permissions: ["returns"], contributes: { returns: ["/oauth/callback"] } }));
   await fs.writeFile(path.join(src, "server.js"), PLUGIN_SERVER);
@@ -102,14 +104,14 @@ test("return route: runs only with a one-time state of the same account, 10 minu
   await svc.load();
   const preview = await svc.stage({ kind: "folder", path: src });
   await svc.confirm(preview.token, { accepted: ["returns"] });
-  t.after(() => svc.stopAll?.());
+  onTeardown(t, () => svc.stopAll?.());
 
   const app = express();
   app.use((request, _response, next) => { request.profile = { id: request.get("x-profile") || "lea" }; next(); });
   app.use("/api/plugins", pluginRoutes({ service: svc, isAdmin: (request) => request.profile.id === "alex" }));
   const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const call = async (rest, profile = "lea") => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/plugins/bank-link/routes${rest}`, { headers: { "x-profile": profile } });
     return { status: response.status, body: await response.json() };

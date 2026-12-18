@@ -11,6 +11,7 @@ import { SessionStore } from "./session-store.js";
 import { ProfileService } from "./profile-service.js";
 import { Invitations } from "./invitations.js";
 import { OidcAuthService, oidcAdminRoutes, oidcPublicRoutes } from "./oidc-auth.js";
+import { closeServer, onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 function signJwt({ header, payload, privateKey, alg = "RS256" }) {
   const h = Buffer.from(JSON.stringify({ ...header, alg })).toString("base64url");
@@ -24,7 +25,7 @@ function signJwt({ header, payload, privateKey, alg = "RS256" }) {
 
 async function setupEnv(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-oidc-test-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   const store = new SessionStore(path.join(dir, "profiles.json"));
   await store.load();
   const profiles = new ProfileService({ store, dataDir: dir, primaryTodoFile: path.join(dir, "todo.md") });
@@ -216,7 +217,7 @@ test("OIDC SSO: the callback only answers the browser that started the sign-in",
   app.use("/api/auth/oidc", oidcPublicRoutes({ service, secret: "test-secret", throttle: null, originOf: () => "https://noyau.local" }));
   const server = http.createServer(app).listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  onTeardown(t, () => closeServer(server));
   const get = (url, cookie) => fetch(`http://127.0.0.1:${server.address().port}/api/auth/oidc${url}`, { redirect: "manual", headers: cookie ? { cookie } : {} });
   const start = async () => {
     const answer = await get("/start");
@@ -298,7 +299,7 @@ test("OIDC SSO: an administrator links an identity the provider does not confirm
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ code: error.code }));
   const server = http.createServer(app).listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
-  t.after(() => new Promise((resolve) => server.close(resolve)));
+  onTeardown(t, () => closeServer(server));
   const call = async (url, method = "GET") => (await fetch(`http://127.0.0.1:${server.address().port}/oidc/link-requests${url}`, { method })).json();
 
   await assert.rejects(attempt({ sub: "c1", email: "clara@example.com", name: "Clara D." }), { code: "link-needed" });

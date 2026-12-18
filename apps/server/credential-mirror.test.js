@@ -7,14 +7,15 @@ import path from "node:path";
 import test from "node:test";
 import { CredentialMirror, credentialExpiry } from "./credential-mirror.js";
 import { bwrapAvailable, memberCredentials, sandboxCommand } from "./sandbox.js";
+import { onTeardown, removeTempDir, stopChild } from "./test-support/teardown.js";
 
-const temp = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-mirror-")); t.after(() => fs.rmSync(dir, { recursive: true, force: true })); return dir; };
+const temp = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-mirror-")); onTeardown(t, () => removeTempDir(dir)); return dir; };
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test("mirror validates JSON, preserves inode, observes rename and restricts permissions", async (t) => {
   const dir = temp(t); const source = path.join(dir, "auth.json");
   fs.writeFileSync(source, '{"token":"one"}');
-  const mirror = new CredentialMirror(path.join(dir, "mirrors"), { interval: 25 }); t.after(() => mirror.close());
+  const mirror = new CredentialMirror(path.join(dir, "mirrors"), { interval: 25 }); onTeardown(t, () => mirror.close());
   const target = mirror.file(source); const inode = fs.statSync(target).ino;
   assert.equal(fs.statSync(target).mode & 0o777, 0o600);
   assert.equal(fs.statSync(target).size, 4096);
@@ -31,7 +32,7 @@ test("mirror validates JSON, preserves inode, observes rename and restricts perm
   assert.equal(fs.statSync(target).size, 8192);
   assert.equal(JSON.parse(fs.readFileSync(target)).token, "short");
   mirror.close();
-  const restarted = new CredentialMirror(path.join(dir, "mirrors")); t.after(() => restarted.close());
+  const restarted = new CredentialMirror(path.join(dir, "mirrors")); onTeardown(t, () => restarted.close());
   assert.equal(restarted.file(source), target);
   assert.equal(fs.statSync(target).ino, inode);
   assert.equal(JSON.parse(fs.readFileSync(target)).token, "short");
@@ -48,11 +49,11 @@ test("live sandbox sees a rotated mirror, cannot write and reads valid JSON duri
   const dataDir = path.join(root, ".data"); const home = path.join(dataDir, "home"); const work = path.join(dir, "work");
   for (const p of [path.join(owner, ".claude"), dataDir, home, work]) fs.mkdirSync(p, { recursive: true });
   const source = path.join(owner, ".claude", ".credentials.json"); fs.writeFileSync(source, '{"token":"old"}');
-  let mirror = new CredentialMirror(path.join(dataDir, "mirrors"), { interval: 25 }); t.after(() => mirror.close());
+  let mirror = new CredentialMirror(path.join(dataDir, "mirrors"), { interval: 25 }); onTeardown(t, () => mirror.close());
   const script = `const fs=require('fs'); const p=process.env.HOME+'/.claude/.credentials.json'; console.log(JSON.parse(fs.readFileSync(p)).token); process.stdin.once('data',()=>{let errors=0; for(let i=0;i<10000;i++){try{JSON.parse(fs.readFileSync(p))}catch{errors++}} let writable=true;try{fs.writeFileSync(p,'bad')}catch{writable=false} console.log(JSON.stringify({token:JSON.parse(fs.readFileSync(p)).token,errors,writable}));});`;
   const options = { ...memberCredentials({ hostHome: owner, share: true, overlayRoot: path.join(dataDir, "accounts"), accountRoots: [] }), cwd: work, home, hostHome: owner, root, dataDir, credentialMirror: mirror, credentialEngine: "claude" };
   const args = sandboxCommand([process.execPath, "-e", script], options);
-  const child = spawn(args[0], args.slice(1), { stdio: ["pipe", "pipe", "pipe"] }); t.after(() => child.kill());
+  const child = spawn(args[0], args.slice(1), { stdio: ["pipe", "pipe", "pipe"] }); onTeardown(t, () => stopChild(child));
   const exited = new Promise((resolve, reject) => { child.once("error", reject); child.once("close", resolve); });
   let out = ""; let err = ""; child.stdout.on("data", (v) => { out += v; }); child.stderr.on("data", (v) => { err += v; });
   for (let i = 0; i < 200 && !out.includes("\n"); i++) await wait(10);
@@ -78,7 +79,7 @@ test("expiry guard warns once per expiration, persists deduplication and allows 
   const mirror = new CredentialMirror(root, options);
   assert.throws(() => mirror.assertFresh(source, "claude"), { code: "SHARED_CREDENTIAL_EXPIRED" });
   mirror.refreshAll(); assert.equal(alerts.length, 1); mirror.close();
-  const restarted = new CredentialMirror(root, options); t.after(() => restarted.close());
+  const restarted = new CredentialMirror(root, options); onTeardown(t, () => restarted.close());
   assert.throws(() => restarted.assertFresh(source, "claude"), { code: "SHARED_CREDENTIAL_EXPIRED" });
   assert.equal(alerts.length, 1);
   fs.writeFileSync(source, JSON.stringify({ claudeAiOauth: { expiresAt: now + 60 * 60_000 } }));
@@ -93,7 +94,7 @@ test("launch rejects an expiring selected shared credential before constructing 
   const dataDir = path.join(root, ".data"); const home = path.join(dataDir, "home"); const work = path.join(dir, "work");
   for (const p of [path.join(owner, ".claude"), dataDir, home, work]) fs.mkdirSync(p, { recursive: true });
   fs.writeFileSync(path.join(owner, ".claude", ".credentials.json"), JSON.stringify({ claudeAiOauth: { expiresAt: Date.now() + 60_000 } }));
-  const mirror = new CredentialMirror(path.join(dataDir, "mirrors")); t.after(() => mirror.close());
+  const mirror = new CredentialMirror(path.join(dataDir, "mirrors")); onTeardown(t, () => mirror.close());
   const options = { ...memberCredentials({ hostHome: owner, share: true, engine: "claude", overlayRoot: path.join(dataDir, "accounts"), accountRoots: [] }), cwd: work, home, hostHome: owner, root, dataDir, credentialMirror: mirror, credentialEngine: "claude" };
   assert.throws(() => sandboxCommand(["claude"], options), { code: "SHARED_CREDENTIAL_EXPIRED" });
 });
@@ -113,7 +114,7 @@ test("separate agent user retains the original read-only bind without opening th
   const dir = temp(t); const owner = path.join(dir, "owner"); const root = path.join(dir, "noyau"); const dataDir = path.join(root, ".data"); const home = path.join(dataDir, "home"); const work = path.join(dir, "work");
   for (const p of [path.join(owner, ".claude"), dataDir, home, work]) fs.mkdirSync(p, { recursive: true });
   const source = path.join(owner, ".claude", ".credentials.json"); fs.writeFileSync(source, '{"token":"fake"}');
-  const mirror = new CredentialMirror(path.join(dataDir, "mirrors")); t.after(() => mirror.close());
+  const mirror = new CredentialMirror(path.join(dataDir, "mirrors")); onTeardown(t, () => mirror.close());
   const options = { ...memberCredentials({ hostHome: owner, share: true, engine: "claude", overlayRoot: path.join(dataDir, "accounts"), accountRoots: [] }), cwd: work, home, hostHome: owner, root, dataDir, credentialMirror: mirror, credentialEngine: "claude", mountCredentialMirror: false };
   const args = sandboxCommand(["claude"], options);
   assert.ok(args.some((value, i) => value === "--ro-bind" && args[i + 1] === source && args[i + 2] === source));
@@ -123,14 +124,14 @@ test("separate agent user retains the original read-only bind without opening th
 test("refuses a credential symlink instead of copying another host file", (t) => {
   const dir = temp(t); const source = path.join(dir, "auth.json"); const other = path.join(dir, "other.json");
   fs.writeFileSync(other, '{"token":"fake"}'); fs.symlinkSync(other, source);
-  const mirror = new CredentialMirror(path.join(dir, "mirrors")); t.after(() => mirror.close());
+  const mirror = new CredentialMirror(path.join(dir, "mirrors")); onTeardown(t, () => mirror.close());
   assert.throws(() => mirror.assertFresh(source, "codex"), { code: "SHARED_CREDENTIAL_UNAVAILABLE" });
 });
 
 test("disabled subscription sharing stops propagating renewed credentials", (t) => {
   const dir = temp(t); const source = path.join(dir, "auth.json"); let enabled = true;
   fs.writeFileSync(source, '{"token":"one"}');
-  const mirror = new CredentialMirror(path.join(dir, "mirrors"), { enabled: () => enabled }); t.after(() => mirror.close());
+  const mirror = new CredentialMirror(path.join(dir, "mirrors"), { enabled: () => enabled }); onTeardown(t, () => mirror.close());
   const target = mirror.file(source, "codex");
   enabled = false; fs.writeFileSync(source, '{"token":"two"}'); mirror.refreshAll();
   assert.throws(() => mirror.assertFresh(source, "codex"), { code: "SHARED_CREDENTIAL_DISABLED" });
@@ -142,7 +143,7 @@ test("disabled subscription sharing stops propagating renewed credentials", (t) 
 test("a failed notification is retried and marked only after delivery", async (t) => {
   const dir = temp(t); const source = path.join(dir, "auth.json"); let calls = 0;
   fs.writeFileSync(source, JSON.stringify({ expiresAt: Date.now() + 60_000 }));
-  const mirror = new CredentialMirror(path.join(dir, "mirrors"), { onExpiring: () => { calls++; return calls === 1 ? Promise.reject(new Error("unavailable")) : Promise.resolve(); } }); t.after(() => mirror.close());
+  const mirror = new CredentialMirror(path.join(dir, "mirrors"), { onExpiring: () => { calls++; return calls === 1 ? Promise.reject(new Error("unavailable")) : Promise.resolve(); } }); onTeardown(t, () => mirror.close());
   assert.throws(() => mirror.assertFresh(source, "codex"), { code: "SHARED_CREDENTIAL_EXPIRED" });
   await new Promise((resolve) => setImmediate(resolve)); mirror.refreshAll();
   await new Promise((resolve) => setImmediate(resolve)); mirror.refreshAll();

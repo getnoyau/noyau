@@ -6,10 +6,11 @@ import path from "node:path";
 import test from "node:test";
 import express from "express";
 import { packFor, starterPackRoutes, suggestKind, writeReviewRules } from "./starter-packs.js";
+import { closeServer, onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 async function folder(t, files) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-starter-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   for (const [name, content] of Object.entries(files)) {
     if (content === null) await fs.mkdir(path.join(dir, name), { recursive: true });
     else await fs.writeFile(path.join(dir, name), typeof content === "string" ? content : JSON.stringify(content));
@@ -64,7 +65,7 @@ test("starter-pack routes propose a pack and apply only what the owner kept", as
   }));
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const call = (method, url, { body, profile = "owner", agent = false } = {}) => fetch(`http://127.0.0.1:${server.address().port}${url}`, {
     method, headers: { "content-type": "application/json", "x-profile": profile, ...(agent ? { "x-agent": "1" } : {}) }, body: body ? JSON.stringify(body) : undefined,
   });

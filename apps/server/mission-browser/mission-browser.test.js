@@ -10,6 +10,7 @@ import { MissionBrowsers } from "./manager.js";
 import { missionBrowserRoutes } from "../routes/mission-browser.js";
 import { isBlockedTarget, missionBrowserUrl } from "./session.js";
 import { findFfmpeg, frameRepeats, validRecordingId } from "./recording.js";
+import { closeServer, onTeardown, removeTempDir } from "../test-support/teardown.js";
 
 const PAGE_HTML = `<!doctype html><html><head><title>Shop</title></head><body style="margin:0">
 <button id="buy" style="position:absolute;left:20px;top:20px;width:120px;height:40px" onclick="document.title='Bought'">Buy now</button>
@@ -25,14 +26,14 @@ try {
 
 async function tmpDir(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mission-browser-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   return dir;
 }
 
 async function listen(t, handler) {
   const server = http.createServer(handler);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   return server.address().port;
 }
 
@@ -75,7 +76,7 @@ test("routes: only the owner and the agent itself reach the mission browser", as
   const dir = await tmpDir(t);
   const store = new Map([["own-agent", { profileId: "owner" }], ["guest-agent", { profileId: "guest" }]]);
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
-  t.after(() => missionBrowsers.closeAll());
+  onTeardown(t, () => missionBrowsers.closeAll());
   const app = express();
   app.use(express.json());
   app.use((request, _response, next) => {
@@ -107,11 +108,11 @@ test("a mission browser is driven by the agent, taken over, annotated and record
     response.end(PAGE_HTML);
   });
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, blockedPorts: [4242] });
-  t.after(() => missionBrowsers.closeAll());
+  onTeardown(t, () => missionBrowsers.closeAll());
   const session = await missionBrowsers.open("agent-one");
   const events = [];
   const unsubscribe = session.subscribe((event) => events.push(event));
-  t.after(unsubscribe);
+  onTeardown(t, unsubscribe);
 
   await session.act("agent", { type: "navigate", url: `http://127.0.0.1:${pagePort}/` });
   await assert.rejects(session.act("agent", { type: "navigate", url: "http://127.0.0.1:4242/" }), /never Noyau/);
@@ -178,7 +179,7 @@ test("a bot-check page shows in the state, the read and the ask, and clears on a
     response.end(request.url === "/login" ? challenge : PAGE_HTML);
   });
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, blockedPorts: [4242] });
-  t.after(() => missionBrowsers.closeAll());
+  onTeardown(t, () => missionBrowsers.closeAll());
   const session = await missionBrowsers.open("agent-one");
   const login = `http://127.0.0.1:${pagePort}/login`;
   await session.act("agent", { type: "navigate", url: login });

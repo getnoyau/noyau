@@ -11,13 +11,14 @@ import express from "express";
 import { UI_SIGNATURE_FILE, uiSignatureFile, uiSignedPayload, validateUiManifest } from "../packages/shared/native-ui.js";
 import { writeUiManifest } from "../scripts/ui-manifest.mjs";
 import { loadUiSigningKey, signUiManifest, uiBundleRoutes } from "../apps/server/ui-bundle-routes.js";
+import { closeServer, onTeardown, removeTempDir } from "../apps/server/test-support/teardown.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const hash = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
 async function tempDir(t, prefix) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   return dir;
 }
 
@@ -43,7 +44,7 @@ test("the server signs its UI manifest with its own persisted P-256 key", async 
   await writeUiManifest({ outDir: dist, bundleFiles: ["index.html", "assets/index-a.js"], version: "1.0.0" });
   const app = express(); app.use("/ui", uiBundleRoutes({ distDir: dist, signingKey: key }));
   const server = app.listen(0);
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const manifest = validateUiManifest(await (await fetch(`http://127.0.0.1:${server.address().port}/ui/manifest`)).json());
   const publicKey = crypto.createPublicKey({ key: Buffer.from(manifest.publicKey, "base64"), format: "der", type: "spki" });
   assert.equal(crypto.verify("sha256", Buffer.from(uiSignedPayload(manifest.files)), publicKey, Buffer.from(manifest.signature, "hex")), true);

@@ -8,6 +8,7 @@ import express from "express";
 import { ApiTokenService, apiTokenAllows } from "./api-tokens.js";
 import { ExtensionPairing, PAGE_TEXT_LIMIT, cleanPageUrl, normalizeCode, pageAttachment, registerChromeExtensionPublicRoutes, registerChromeExtensionRoutes } from "./chrome-extension.js";
 import { createLoginThrottle } from "./security.js";
+import { closeServer, onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 const profiles = { get: (id) => (["alex", "sam"].includes(id) ? { id } : null) };
 
@@ -15,7 +16,7 @@ async function setup(t, { now = () => Date.now() } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-chrome-ext-"));
   const apiTokens = new ApiTokenService({ file: path.join(dir, "api-tokens.json"), profiles, now });
   // authenticate() records last use in the background: let that write land before removing the folder.
-  t.after(async () => { await apiTokens.queue; await fs.rm(dir, { recursive: true, force: true }); });
+  onTeardown(t, async () => { await apiTokens.queue; await removeTempDir(dir); });
   await apiTokens.load();
   const events = [];
   const pairing = new ExtensionPairing({ apiTokens, now, audit: (action) => events.push(action) });
@@ -119,7 +120,7 @@ async function serve(t, { apiTokens, pairing, dir, notified = [], profileId = "a
   app.post("/api/sessions", (request, response) => response.json({ body: request.body }));
   app.use((error, request, response, next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = app.listen(0);
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   return async (method, url, { body, token, cookie } = {}) => {

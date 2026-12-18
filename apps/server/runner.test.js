@@ -19,6 +19,7 @@ import { RunnerHub } from "./runner-hub.js";
 import { RunnerMcp } from "./runner-mcp.js";
 import { certificatePin, installScript, runnerBundle, runnerPublicRoutes, runnerRoutes } from "./runner-routes.js";
 import { RunnerService, runnerAccess } from "./runner-service.js";
+import { onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 const temporary = () => fs.mkdtemp(path.join(os.tmpdir(), "noyau-runner-"));
 const until = async (check, ms = 4000) => {
@@ -160,7 +161,7 @@ test("end to end: pairing, local port to a runner service, allowlist, revocation
   const echo = await echoServer();
   const dir = await temporary();
   const configPath = path.join(dir, "config.json");
-  t.after(() => { noyau.close(); echo.close(); });
+  onTeardown(t, () => { noyau.close(); echo.close(); });
 
   const { body: created } = await noyau.api("POST", "/api/runners/codes");
   assert.match(created.commands.unix, /install\.sh \| sh -s -- [A-Z2-9-]{9}$/);
@@ -174,7 +175,7 @@ test("end to end: pairing, local port to a runner service, allowlist, revocation
   const logs = [];
   const exits = [];
   const runner = new Runner({ config: await readConfig(configPath), log: (line) => logs.push(line), exit: (code) => exits.push(code) });
-  t.after(() => runner.stop());
+  onTeardown(t, () => runner.stop());
   void runner.start();
 
   const listed = await until(async () => { const { body } = await noyau.api("GET", "/api/runners"); return body.runners[0]?.online && body.runners[0]; });
@@ -218,7 +219,7 @@ test("end to end: pairing, local port to a runner service, allowlist, revocation
 
 test("an unknown token is refused at the handshake", async (t) => {
   const noyau = await startNoyau();
-  t.after(() => noyau.close());
+  onTeardown(t, () => noyau.close());
   await assert.rejects(WebSocketClient.connect(`${noyau.url.replace("http", "ws")}/ws/runner`, { headers: { Authorization: `Bearer nyr_${"a".repeat(16)}_${"b".repeat(43)}` } }), (error) => error.status === 401);
   const exits = [];
   const runner = new Runner({ config: { url: noyau.url, token: "nyr_0000000000000000_x", resources: [] }, log: () => {}, exit: (code) => exits.push(code) });
@@ -233,7 +234,7 @@ test("TLS: the runner accepts the pinned fingerprint and refuses another key", a
   const pem = await fs.readFile(cert, "utf8");
   const tls = { key: await fs.readFile(key), cert: pem, pin: certificatePin(pem) };
   const noyau = await startNoyau({ tls });
-  t.after(() => noyau.close());
+  onTeardown(t, () => noyau.close());
   const code = noyau.service.createCode("alex").code;
   const configPath = path.join(dir, "config.json");
   await assert.rejects(pair({ url: noyau.url, code, configPath }), { code: "TLS_PIN" });
@@ -241,7 +242,7 @@ test("TLS: the runner accepts the pinned fingerprint and refuses another key", a
   const paired = await pair({ url: noyau.url, code, pin: tls.pin, configPath });
   assert.ok(paired.id);
   const runner = new Runner({ config: await readConfig(configPath), log: () => {}, exit: () => {} });
-  t.after(() => runner.stop());
+  onTeardown(t, () => runner.stop());
   void runner.start();
   await until(() => noyau.hub.status(paired.id).online);
   const script = installScript({ url: noyau.url, pin: tls.pin });
@@ -253,7 +254,7 @@ const RUNNER_SOURCE = path.resolve(path.dirname(new URL(import.meta.url).pathnam
 // Throwaway release key and the current runner files signed with it, as the release script does.
 async function signedBundle(t) {
   const dir = await temporary();
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   const key = path.join(dir, "release");
   execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "test", "-f", key]);
   const bundle = await runnerBundle();
@@ -265,7 +266,7 @@ async function signedBundle(t) {
 // Old runner copy whose hash differs from the one Noyau announces.
 async function outdatedRunner(t, noyau, { autoUpdate, releaseKey } = {}) {
   const dir = await temporary();
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   for (const name of ["protocol.mjs", "ws-client.mjs", "noyau-runner.mjs"]) await fs.copyFile(path.join(RUNNER_SOURCE, name), path.join(dir, name));
   await fs.appendFile(path.join(dir, "noyau-runner.mjs"), "\n// ancienne version\n");
   const configPath = path.join(dir, "config.json");
@@ -275,14 +276,14 @@ async function outdatedRunner(t, noyau, { autoUpdate, releaseKey } = {}) {
   const logs = [];
   const exits = [];
   const runner = new Runner({ config, dir, log: (line) => logs.push(line), exit: (value) => exits.push(value), releaseKey });
-  t.after(() => runner.stop());
+  onTeardown(t, () => runner.stop());
   void runner.start();
   return { dir, paired, config, logs, exits, runner };
 }
 
 test("auto-update: disabled by default, even if Noyau announces another version", async (t) => {
   const noyau = await startNoyau();
-  t.after(() => noyau.close());
+  onTeardown(t, () => noyau.close());
   const old = await outdatedRunner(t, noyau);
   assert.equal(old.config.autoUpdate, false, "un nouvel appairage n'active pas la mise à jour automatique");
   const listed = await until(async () => { const { body } = await noyau.api("GET", "/api/runners"); return body.runners[0]?.online && body.runners[0]; });
@@ -295,7 +296,7 @@ test("auto-update: disabled by default, even if Noyau announces another version"
 test("auto-update: package signed by the pinned key installed, then restart", async (t) => {
   const { bundle, publicKey } = await signedBundle(t);
   const noyau = await startNoyau({ bundle });
-  t.after(() => noyau.close());
+  onTeardown(t, () => noyau.close());
   const old = await outdatedRunner(t, noyau, { autoUpdate: true, releaseKey: publicKey });
   await until(() => old.exits.includes(75));
   assert.equal(await fs.readFile(path.join(old.dir, "noyau-runner.mjs"), "utf8"), await fs.readFile(path.join(RUNNER_SOURCE, "noyau-runner.mjs"), "utf8"));
@@ -306,7 +307,7 @@ test("auto-update: unsigned package or signed by another key, refused without wr
   const { bundle, publicKey } = await signedBundle(t);
   for (const [served, releaseKey, reason] of [[{ ...bundle, signature: null }, publicKey, /package offered by Noyau is unsigned/], [bundle, RELEASE_SIGNING_KEY, /Noyau release key/]]) {
     const noyau = await startNoyau({ bundle: served });
-    t.after(() => noyau.close());
+    onTeardown(t, () => noyau.close());
     const old = await outdatedRunner(t, noyau, { autoUpdate: true, releaseKey });
     await until(() => old.logs.some((line) => /Update failed/.test(line)));
     assert.match(old.logs.find((line) => /Update failed/.test(line)), reason);
@@ -318,9 +319,9 @@ test("auto-update: unsigned package or signed by another key, refused without wr
 
 test("auto-update: a new pairing keeps an explicit choice, the auto-update command changes it", async (t) => {
   const noyau = await startNoyau();
-  t.after(() => noyau.close());
+  onTeardown(t, () => noyau.close());
   const dir = await temporary();
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   const configPath = path.join(dir, "config.json");
   const lines = [];
   await pair({ url: noyau.url, code: noyau.service.createCode("alex").code, configPath });
@@ -345,7 +346,7 @@ test("Noyau only serves the package signature if it exists", async (t) => {
   const { bundle } = await signedBundle(t);
   for (const [served, status] of [[bundle, 200], [{ ...bundle, signature: null }, 404]]) {
     const noyau = await startNoyau({ bundle: served });
-    t.after(() => noyau.close());
+    onTeardown(t, () => noyau.close());
     const response = await fetch(`${noyau.url}/api/runners/files/bundle.sig`);
     assert.equal(response.status, status);
     if (status === 200) assert.match(await response.text(), /BEGIN SSH SIGNATURE/);
@@ -446,7 +447,7 @@ test("the supervisor restarts after a crash or an update, stops after a revocati
 
 test("Windows: install.ps1 served with the pinned key, command given with the code", async (t) => {
   const noyau = await startNoyau({ pin: "sha256//abc=" });
-  t.after(() => noyau.close());
+  onTeardown(t, () => noyau.close());
   const script = await (await fetch(`${noyau.url}/api/runners/install.ps1`)).text();
   assert.match(script, /param\(\[Parameter\(Mandatory = \$true\)\]\[string\]\$Code\)/);
   assert.match(script, /curl\.exe -fsS --pinnedpubkey 'sha256\/\/abc=' -k/);
@@ -469,7 +470,7 @@ async function startRunner(noyau, t, resources, profile = "alex") {
   const config = await readConfig(configPath);
   config.resources = resources;
   const runner = new Runner({ config, log: () => {}, exit: () => {} });
-  t.after(() => runner.stop());
+  onTeardown(t, () => runner.stop());
   void runner.start();
   await until(() => noyau.hub.status(paired.id).online);
   return paired.id;
@@ -480,7 +481,7 @@ test("local ports require the resource key, reserved for profiles with access to
   const echo = await echoServer();
   const web = http.createServer((request, response) => response.end(`ok ${request.url}`));
   await new Promise((resolve) => web.listen(0, "127.0.0.1", resolve));
-  t.after(() => { noyau.close(); echo.close(); web.close(); });
+  onTeardown(t, () => { noyau.close(); echo.close(); web.close(); });
   const id = await startRunner(noyau, t, [{ id: "echo", kind: "tcp", target: echo.target }, { id: "ollama", kind: "tcp", protocol: "http", target: `127.0.0.1:${web.address().port}` }]);
   const mine = (await noyau.api("GET", "/api/runners")).body.runners[0];
   const endpoint = `http://${mine.endpoints.ollama}`;
@@ -521,7 +522,7 @@ test("Blender MCP end to end: a Noyau agent drives the PC's Blender through the 
   const { startFakeBlender } = await import("../runner/examples/fake-blender.mjs");
   const blender = await startFakeBlender({ port: 0 });
   const noyau = await startNoyau();
-  t.after(() => { noyau.close(); blender.server.close(); });
+  onTeardown(t, () => { noyau.close(); blender.server.close(); });
   const fakeMcp = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "runner", "examples", "fake-blender-mcp.mjs");
   const id = await startRunner(noyau, t, [{ id: "blender", kind: "mcp-stdio", app: "blender", label: "Blender", command: process.execPath, args: [fakeMcp, "--port", String(blender.port)] }]);
 
@@ -579,12 +580,12 @@ test("software detection: open port or program found, list reduced on the Noyau 
 test("a share added on the command line is announced without restarting the runner", async (t) => {
   const noyau = await startNoyau();
   const echo = await echoServer();
-  t.after(() => { noyau.close(); echo.close(); });
+  onTeardown(t, () => { noyau.close(); echo.close(); });
   const dir = await temporary();
   const configPath = path.join(dir, "config.json");
   const paired = await pair({ url: noyau.url, code: noyau.service.createCode("alex").code, name: "Orbit", configPath });
   const runner = new Runner({ config: await readConfig(configPath), configPath, log: () => {}, exit: () => {}, detect: async () => [{ app: "ollama", running: true, installed: true, port: 11434 }] });
-  t.after(() => runner.stop());
+  onTeardown(t, () => runner.stop());
   void runner.start();
   await until(() => noyau.hub.status(paired.id).online);
   assert.deepEqual(noyau.service.get(paired.id).detected, [{ app: "ollama", running: true, installed: true, port: 11434 }]);

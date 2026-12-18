@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { bwrapAvailable, memberCredentials, sandboxCommand, seedCommand } from "./sandbox.js";
+import { onTeardown, removeTempDir, stopChild } from "./test-support/teardown.js";
 
 const base = { hostHome: "/home/u", root: "/home/u/noyau", dataDir: "/home/u/noyau/.data", home: "/home/u/noyau/.data/sandbox-homes/p1", uid: 1000, cwd: "/home/u/work", exists: () => true, realpath: (p) => p, mkdir: () => {} };
 const claudeRoot = "/home/u/.local/share/noyau/claude-accounts";
@@ -53,7 +54,7 @@ test("owner's Noyau account: private copy at the account path, only its credenti
 
 test("explicit environment: everything inherited is cleared, only the allowlist and the pane variables come back", (t) => {
   process.env.NOYAU_SECRET_PROBE = "leak";
-  t.after(() => { delete process.env.NOYAU_SECRET_PROBE; });
+  onTeardown(t, () => { delete process.env.NOYAU_SECRET_PROBE; });
   const args = sandboxCommand(["claude"], { ...member(true), env: { TERM: "tmux-256color", NOYAU_SESSION_ID: "s1", NOYAU_AGENT_TOKEN: "agent", DO_NOT_TRACK: "1", NOYAU_TOKEN: "master" } });
   const set = Object.fromEntries(args.flatMap((value, index) => (value === "--setenv" ? [[args[index + 1], args[index + 2]]] : [])));
   assert.ok(args.indexOf("--clearenv") >= 0 && args.indexOf("--clearenv") < args.indexOf("--setenv"));
@@ -91,7 +92,7 @@ test("seed: the Console key mode skips onboarding without the owner's account id
 
 test("real launch: credentials shared read-only, owner config invisible and untouched, environment cleared", { skip: process.platform !== "linux" || !bwrapAvailable() }, (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-sandbox-cred-"));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(tmp));
   const owner = path.join(tmp, "owner");
   const root = path.join(tmp, "noyau"); const dataDir = path.join(root, ".data"); const work = path.join(tmp, "work"); const home = path.join(dataDir, "sandbox-homes", "p1");
   for (const dir of [path.join(owner, ".claude"), dataDir, work, home]) fs.mkdirSync(dir, { recursive: true });
@@ -125,7 +126,7 @@ test("real launch: credentials shared read-only, owner config invisible and unto
 
 test("read-only credential bind keeps the original inode after host token rotation", { skip: process.platform !== "linux" || !bwrapAvailable(), timeout: 10000 }, async (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-credential-rotation-"));
-  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(tmp));
   const owner = path.join(tmp, "owner"); const root = path.join(tmp, "noyau");
   const dataDir = path.join(root, ".data"); const work = path.join(tmp, "work"); const home = path.join(dataDir, "sandbox-home");
   for (const dir of [path.join(owner, ".claude"), dataDir, work, home]) fs.mkdirSync(dir, { recursive: true });
@@ -134,7 +135,7 @@ test("read-only credential bind keeps the original inode after host token rotati
   const options = { ...memberCredentials({ hostHome: owner, share: true, overlayRoot: path.join(dataDir, "accounts"), accountRoots: [] }), cwd: work, home, hostHome: owner, root, dataDir };
   const args = sandboxCommand(["/bin/sh", "-c", 'cat "$HOME/.claude/.credentials.json"; echo; read ignored; cat "$HOME/.claude/.credentials.json"'], options);
   const child = spawn(args[0], args.slice(1), { stdio: ["pipe", "pipe", "pipe"] });
-  t.after(() => child.kill());
+  onTeardown(t, () => stopChild(child));
   let output = ""; let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += chunk; });
   await new Promise((resolve, reject) => {

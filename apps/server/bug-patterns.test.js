@@ -7,6 +7,7 @@ import test from "node:test";
 import express from "express";
 import { AutomationService, automationSecretKey } from "./automations.js";
 import { BUG_PATTERN_EVERY_MINUTES, BUG_PATTERN_MARKER, bugPatternPrompt, bugPatternRoutes } from "./bug-patterns.js";
+import { closeServer, onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 test("prompt: last 50 merged PRs, problems seen twice, one proposal each, a report only", () => {
   const prompt = bugPatternPrompt();
@@ -19,7 +20,7 @@ test("prompt: last 50 merged PRs, problems seen twice, one proposal each, a repo
 
 async function serve(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-bug-patterns-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   const started = [];
   const threads = { start: async (profileId, input) => { started.push({ profileId, ...input }); return { thread: { id: `t${started.length}`, name: input.name } }; } };
   let clock = Date.parse("2026-12-18T10:00:00Z");
@@ -37,7 +38,7 @@ async function serve(t) {
   }));
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = await new Promise((resolve) => { const listening = app.listen(0, "127.0.0.1", () => resolve(listening)); });
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const call = async (method, url, { body, profile = "owner", agent = false } = {}) => {
     const response = await fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { "content-type": "application/json", "x-profile": profile, ...(agent ? { "x-agent": "1" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: await response.json() };

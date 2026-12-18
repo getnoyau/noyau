@@ -9,6 +9,7 @@ import { NoteFiles } from "./note-files.js";
 import { LocalVault } from "./obsidian-local-vault.js";
 import { attachmentDir, joinNote, mergeFront, noyauToVault, splitNote, vaultPath, vaultToNoyau } from "./obsidian-markdown.js";
 import { ObsidianSync } from "./obsidian-sync.js";
+import { closeServer, onTeardown, removeTempDir } from "./test-support/teardown.js";
 
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4]);
 const quiet = { error() {}, warn() {} };
@@ -25,7 +26,7 @@ async function write(root, rel, data) {
 
 async function setup(t) {
   const base = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-obsidian-"));
-  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(base));
   const dir = path.join(base, "data");
   const roots = path.join(base, "coffres");
   const vault = path.join(roots, "Mon coffre");
@@ -94,7 +95,7 @@ test("server vault: admin only, roots checked", async (t) => {
   await assert.rejects(sync.resolveVault(base), /home folder/);
   await assert.rejects(sync.resolveVault(path.join(vault, ".obsidian")), /Hidden/);
   const outside = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-obsidian-dehors-"));
-  t.after(() => fs.rm(outside, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(outside));
   await fs.symlink(outside, path.join(roots, "lien"));
   await assert.rejects(sync.resolveVault(path.join(roots, "lien")), /allowed root/);
   await sync.setRoots("admin", [roots]);
@@ -254,7 +255,7 @@ test("routes /api/notes-sync/obsidian: status, link, multipart plan and API toke
   app.use((request, _response, next) => { request.profile = { id: request.get("x-profile") || "alex" }; if (request.get("x-token")) request.apiTokenId = "t"; next(); });
   app.use("/api/notes-sync", noteSyncRoutes({ notes, onenote: {}, obsidian: sync, files }));
   const server = app.listen(0, "127.0.0.1");
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   await new Promise((resolve) => server.once("listening", resolve));
   const url = `http://127.0.0.1:${server.address().port}/api/notes-sync/obsidian`;
   const status = await (await fetch(url)).json();
@@ -290,7 +291,7 @@ test("server vault: demoted admin, no more sync or watching", async (t) => {
   await sync.setRoots("admin", [roots]);
   const link = await sync.addLink("admin", { mode: "server", path: vault });
   sync.watchEnabled = true;
-  t.after(() => sync.stop());
+  onTeardown(t, () => sync.stop());
   sync.watch("admin", sync.link("admin", link.id));
   assert.ok(sync.watchers.has(link.id));
   admins.delete("admin");
@@ -306,7 +307,7 @@ test("server vault: demoted admin, no more sync or watching", async (t) => {
 test("server vault: no folder created through an outgoing symbolic link", async (t) => {
   const { vault } = await setup(t);
   const outside = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-obsidian-dehors-"));
-  t.after(() => fs.rm(outside, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(outside));
   await fs.symlink(outside, path.join(vault, "Lien"));
   const local = new LocalVault(await fs.realpath(vault));
   await assert.rejects(local.write("Lien/sous/dossier/x.md", "x"), /outside vault/);

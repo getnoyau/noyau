@@ -13,6 +13,7 @@ import { missionBrowserRoutes } from "../routes/mission-browser.js";
 import { agentRouteAllowed } from "../agent-route-policy.js";
 import { LentTab, LentTabs } from "../lent-tabs.js";
 import { VaultService } from "../vault.js";
+import { closeServer, onTeardown, removeTempDir } from "../test-support/teardown.js";
 
 // A session without Chromium: the page records what it was asked to type, the CDP channel what it was sent.
 function fakeSession({ sessionId = "own-agent", now = () => 1_700_000_000_000 } = {}) {
@@ -33,7 +34,7 @@ function fakeSession({ sessionId = "own-agent", now = () => 1_700_000_000_000 } 
 
 async function tmpDir(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "mission-handover-"));
-  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  onTeardown(t, () => removeTempDir(dir));
   return dir;
 }
 
@@ -167,7 +168,7 @@ test("routes: the agent asks and fills, only the user hands back, reveals and sa
   const dir = await tmpDir(t);
   const store = new Map([["own-agent", { profileId: "owner", projectId: "shop", name: "Atlas" }], ["loose-agent", { profileId: "owner" }]]);
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
-  t.after(() => missionBrowsers.closeAll());
+  onTeardown(t, () => missionBrowsers.closeAll());
   const { session, typed } = fakeSession();
   missionBrowsers.sessions.set("own-agent", session);
   missionBrowsers.sessions.set("loose-agent", fakeSession({ sessionId: "loose-agent" }).session);
@@ -195,7 +196,7 @@ test("routes: the agent asks and fills, only the user hands back, reveals and sa
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const base = `http://127.0.0.1:${server.address().port}/api/sessions`;
   const call = (url, { method = "GET", body, headers = {} } = {}) => fetch(`${base}${url}`, { method, headers: { "content-type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined }).then(async (response) => ({ status: response.status, body: await response.json() }));
   const agent = { "x-agent": "own-agent" };
@@ -244,10 +245,10 @@ test("an ask answered from the user's Chrome reaches the waiting agent; one it w
   const dir = await tmpDir(t);
   const store = new Map([["own-agent", { profileId: "owner", name: "Atlas" }]]);
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
-  t.after(() => missionBrowsers.closeAll());
+  onTeardown(t, () => missionBrowsers.closeAll());
   missionBrowsers.sessions.set("own-agent", fakeSession().session);
   const lentTabs = new LentTabs({ pairedTokens: () => ["t1"] });
-  t.after(() => lentTabs.close());
+  onTeardown(t, () => lentTabs.close());
   const app = express();
   app.use(express.json());
   app.use((request, _response, next) => {
@@ -259,7 +260,7 @@ test("an ask answered from the user's Chrome reaches the waiting agent; one it w
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const base = `http://127.0.0.1:${server.address().port}/api/sessions/own-agent/browser`;
   const call = (url, { method = "GET", body, headers = {} } = {}) => fetch(`${base}${url}`, { method, headers: { "content-type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined }).then(async (response) => ({ status: response.status, body: await response.json() }));
   const agent = { "x-agent": "own-agent" };
@@ -306,7 +307,7 @@ test("upload: only the agent, only an image inside its working folder, into a fi
   await fs.symlink(path.join(dir, "outside.png"), path.join(work, "link.png"));
   const store = new Map([["own-agent", { profileId: "owner", projectId: "shop", cwd: work }]]);
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
-  t.after(() => missionBrowsers.closeAll());
+  onTeardown(t, () => missionBrowsers.closeAll());
   const { session } = fakeSession();
   const uploads = [];
   Object.assign(session.page, {
@@ -323,7 +324,7 @@ test("upload: only the agent, only an image inside its working folder, into a fi
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(() => server.close());
+  onTeardown(t, () => closeServer(server));
   const upload = (body, headers = { "x-agent": "own-agent" }) => fetch(`http://127.0.0.1:${server.address().port}/api/sessions/own-agent/browser/upload`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) }).then(async (response) => ({ status: response.status, body: await response.json() }));
 
   assert.equal((await upload({ selector: "#file", file: ".noyau/social/x/x-avatar.png" }, {})).status, 403, "the user picks files in the page");
@@ -343,7 +344,7 @@ test("a browser waiting on the user survives the idle sweep, the agent check and
   const dir = await tmpDir(t);
   let nowMs = 1_700_000_000_000;
   const manager = new MissionBrowsers({ dataDir: dir, launch: async () => null, now: () => nowMs });
-  t.after(() => clearInterval(manager.sweeper));
+  onTeardown(t, () => clearInterval(manager.sweeper));
   const closed = [];
   const fake = (sessionId, extra = {}) => ({ sessionId, subscribers: new Map(), recording: null, ask: null, lastActiveAtMs: nowMs, close: async () => closed.push(sessionId), ...extra });
   manager.sessions.set("asking", fake("asking", { ask: { id: "ask-1-000000" } }));
