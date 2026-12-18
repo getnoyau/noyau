@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import "./mcp-servers-settings.css";
 import { api } from "./app/api.js";
 import { tr } from "./i18n.js";
+import { Button } from "./ui/button.jsx";
 import { SettingSwitch } from "./shell/setting-switch.jsx";
 import { useThreadRowPrefs } from "./thread-row-prefs.js";
 import { readKeybindings, resetKeybindings, saveKeybindingsJson } from "./keybindings.js";
@@ -217,7 +218,8 @@ export function LinkedEnvironmentsAndSimulatorsSettings() {
             <strong>{tr("t3.linkedEnvsTitle")}</strong>
             <small>{tr("t3.linkedEnvsDesc")}</small>
           </div>
-          <button type="button" className="primary" onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : tr("t3.linkMachine")}</button>
+          {/* Runners' own Link machine is the section's primary action: one primary per section (docs/ui-norms.md). */}
+          <Button onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : tr("t3.linkMachine")}</Button>
         </div>
         {error && <p className="mcp-error" role="alert">{error}</p>}
         {adding && (

@@ -226,7 +226,7 @@ function UserRow({ user, self, api, onChanged, onLink, sandbox = false, access =
       {user.pending && <article className="nyadm-approve"><div><strong>{tr("admin.signUpReview")}</strong><small>{tr("admin.requestedAccountUntilApproveSign", user.name, user.email ? ` (${user.email})` : "")}</small></div>
         <span className="nyadm-row-actions">
           <ConfirmButton label={tr("common.decline")} confirmLabel={tr("admin.declineDelete")} disabled={busy} onConfirm={remove} />
-          <Button variant="primary" disabled={busy} onClick={approve}>{tr("common.approve")}</Button>
+          <Button disabled={busy} onClick={approve}>{tr("common.approve")}</Button>
         </span>
       </article>}
       <article><div><strong>{tr("common.email")}</strong><small>{tr("admin.usedSignAdditionAccountName", user.id)}</small></div>

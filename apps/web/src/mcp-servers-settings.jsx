@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "./app/api.js";
 import { tr } from "./i18n.js";
+import { Button } from "./ui/button.jsx";
 import "./mcp-servers-settings.css";
 
 export function McpServersSettings() {
@@ -113,8 +114,9 @@ export function McpServersSettings() {
           <small>{tr("mcp.desc")}</small>
         </div>
         <div className="mcp-settings-actions">
-          <button type="button" className="ghost" disabled={busy} onClick={importAgents}>{tr("mcp.importFromAgents")}</button>
-          <button type="button" className="primary" onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : tr("mcp.addServer")}</button>
+          <Button disabled={busy} onClick={importAgents}>{tr("mcp.importFromAgents")}</Button>
+          {/* The section's primary action is New token, above: one primary per section (docs/ui-norms.md). */}
+          <Button onClick={() => setAdding((v) => !v)}>{adding ? tr("common.cancel") : tr("mcp.addServer")}</Button>
         </div>
       </div>
 

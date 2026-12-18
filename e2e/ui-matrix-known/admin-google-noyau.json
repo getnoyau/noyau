@@ -1,24 +1,20 @@
 {
   "390": [
     "carte dans une carte : details.nyadm-google-guide « Set up the Google Cloud client (about 10 »",
-    "carte dans une carte : div.nyadm-oidc-callback « Redirect URIhttp://x.y.z.1:4381/api/go »",
     "carte dans une carte : div.nyadm-oidc-callback « Scopesopenid email https://www.googleapi »",
-    "plusieurs boutons principaux dans la même zone : button.nyp.nyp-button « Save »"
+    "carte dans une carte : div.nyadm-oidc-callback « Redirect URIhttp://x.y.z.1:port/api/go »"
   ],
   "768": [
     "carte dans une carte : details.nyadm-google-guide « Set up the Google Cloud client (about 10 »",
-    "carte dans une carte : div.nyadm-oidc-callback « Redirect URIhttp://x.y.z.1:4381/api/go »",
     "carte dans une carte : div.nyadm-oidc-callback « Scopesopenid email https://www.googleapi »",
-    "plusieurs boutons principaux dans la même zone : button.nyp.nyp-button « Save »"
+    "carte dans une carte : div.nyadm-oidc-callback « Redirect URIhttp://x.y.z.1:port/api/go »"
   ],
   "1024": [
     "carte dans une carte : details.nyadm-google-guide « Set up the Google Cloud client (about 10 »",
-    "carte dans une carte : div.nyadm-oidc-callback « Scopesopenid email https://www.googleapi »",
-    "plusieurs boutons principaux dans la même zone : button.nyp.nyp-button « Save »"
+    "carte dans une carte : div.nyadm-oidc-callback « Scopesopenid email https://www.googleapi »"
   ],
   "1440": [
     "carte dans une carte : details.nyadm-google-guide « Set up the Google Cloud client (about 10 »",
-    "carte dans une carte : div.nyadm-oidc-callback « Scopesopenid email https://www.googleapi »",
-    "plusieurs boutons principaux dans la même zone : button.nyp.nyp-button « Save »"
+    "carte dans une carte : div.nyadm-oidc-callback « Scopesopenid email https://www.googleapi »"
   ]
 }

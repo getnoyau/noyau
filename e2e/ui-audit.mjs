@@ -221,7 +221,9 @@ function auditInPage({ scope, ignore, touchMin, anatomy, INTERACTIVE }) {
   }
   // One primary action per zone (section, window, form).
   const accent = rgba(getComputedStyle(document.documentElement).getPropertyValue("--ny-accent").trim());
-  const isPrimary = (el) => el.matches(".primary, .ny-btn--primary") || (accent && String(rgba(getComputedStyle(el).backgroundColor)) === String(accent));
+  // A switch that is on or a selected tab or toggle shows a state in the accent colour: it is not an action.
+  const isState = (el) => el.matches("[role=switch], [role=tab], [role=radio], [aria-pressed], [aria-checked]");
+  const isPrimary = (el) => !isState(el) && (el.matches(".primary, .ny-btn--primary") || (accent && String(rgba(getComputedStyle(el).backgroundColor)) === String(accent)));
   const zones = new Map();
   for (const el of controls) {
     if (el.tagName !== "BUTTON" || !isPrimary(el) || el.closest(".ny-topbar")) continue;

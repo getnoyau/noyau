@@ -14,8 +14,9 @@ test.describe.configure({ mode: "parallel" });
 
 const KNOWN_DIR = path.join(import.meta.dirname, "ui-matrix-known");
 const UPDATE = process.env.UI_MATRIX_UPDATE === "1";
-// Pixel figures move by a pixel between runs and the version changes at each release; the finding is its kind and its element.
-const normalize = (issue) => issue.replace(/\s\([^()]*\)$/, "").replace(/\b\d+\.\d+\.\d+\b/g, "x.y.z");
+// Pixel figures move by a pixel between runs, the version changes at each release and the dev server port with PW_PORT;
+// the finding is its kind and its element.
+const normalize = (issue) => issue.replace(/\s\([^()]*\)$/, "").replace(/:\d{2,5}\//g, ":port/").replace(/\b\d+\.\d+\.\d+\b/g, "x.y.z");
 const knownFile = (view, theme) => path.join(KNOWN_DIR, `${view}-${theme}.json`);
 const readKnown = (view, theme) => { try { return JSON.parse(fs.readFileSync(knownFile(view, theme), "utf8")); } catch { return {}; } };
 
