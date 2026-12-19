@@ -7606,6 +7606,7 @@
   "todos.calendarTitle": "Task calendar",
   "todos.calendarView": "Calendar view",
   "todos.calendarWeek": "Week",
+  "todos.calendarDays": "{0} days",
   "todos.calendarMonth": "Month",
   "todos.calendarFilter": "Show one project",
   "todos.calendarPreviousDays": "Previous days",

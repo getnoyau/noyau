@@ -248,6 +248,28 @@ test("reduced motion: a dropped task does not slide", async ({ browser }) => {
   await context.close();
 });
 
+test("phone: opens on today with the now line, steps by three days", async ({ browser }) => {
+  await seed();
+  for (const [text, day, dueTime] of [["Opening checks", 0, "08:30"], ["Stock delivery", 0, "11:00"], ["Window cleaning", 1, "09:30"], ["Bakery order", 2, null]]) await request("POST", "/api/todos", { text, dueDate: iso(shift(today, day)), dueTime, force: true });
+  const { context, page } = await open(browser, { viewport: PHONE });
+  const days = page.locator(".nywk-day b");
+  const expectDays = (from) => expect(days).toHaveText([0, 1, 2].map((index) => String(shift(today, from + index).getDate())));
+  await expectDays(0);
+  await expect(page.locator(".nywk-day").first()).toHaveAttribute("aria-current", "date");
+  await expect(page.locator(".nywk-now-line")).toBeInViewport();
+  await expect(page.locator(".nycal-controls").getByRole("radio", { name: "3 days" })).toBeChecked();
+  await expect(task(page, "Stock delivery")).toBeVisible();
+  await page.screenshot({ path: shotPath("tasks-calendar-phone-today.png") });
+  await page.getByRole("button", { name: "Next days" }).click();
+  await expectDays(3);
+  await page.getByRole("button", { name: "Previous days" }).click();
+  await page.getByRole("button", { name: "Previous days" }).click();
+  await expectDays(-3);
+  await page.getByRole("button", { name: "Today" }).click();
+  await expectDays(0);
+  await context.close();
+});
+
 test("phone: press and hold lifts a task, a plain swipe scrolls", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", CDP_ONLY);
   await seed();

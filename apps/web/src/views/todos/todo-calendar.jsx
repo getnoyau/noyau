@@ -138,7 +138,7 @@ export function TodoCalendar({ todos = [], folders = [], projects = [], defaultM
         )}
         <div className="nycal-controls">
           {!isWeek && <IconButton variant="secondary" label={widgetMode ? tr("common.gridView") : tr("todos.widgetsView")} aria-pressed={widgetMode} onClick={() => setWidgetMode(!widgetMode)}><AppIcon name="grid" size={16} /></IconButton>}
-          <Segmented label={tr("todos.calendarView")} value={mode} onChange={changeMode} options={[{ value: "week", label: tr("todos.calendarWeek") }, { value: "month", label: tr("todos.calendarMonth") }]} />
+          <Segmented label={tr("todos.calendarView")} value={mode} onChange={changeMode} options={[{ value: "week", label: dayCount === FULL_WEEK_DAYS ? tr("todos.calendarWeek") : tr("todos.calendarDays", dayCount) }, { value: "month", label: tr("todos.calendarMonth") }]} />
           <Button className="cal-today-btn" onClick={showToday}>{tr("common.today")}</Button>
           <IconButton variant="secondary" label={isWeek ? tr("todos.calendarPreviousDays") : tr("todos.previousMonth")} onClick={() => step(-1)}><AppIcon name="chevron-left" size={16} /></IconButton>
           <IconButton variant="secondary" label={isWeek ? tr("todos.calendarNextDays") : tr("todos.nextMonth")} onClick={() => step(1)}><AppIcon name="chevron" size={16} /></IconButton>
