@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.333.1", start: "2026-12-18", end: "2026-12-19",
+    from: "0.328.14", to: "0.334.0", start: "2026-12-18", end: "2026-12-19",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -36,6 +36,7 @@ export const CHANGELOG = [
       "Admin warns when the machine is short of memory and names the programs that use the most, and the local model waits until memory is back.",
       "New setting test-machine: Claude agents are asked to run their test suites on that machine instead of the one that runs Noyau. It is off by default.",
       "Each question an agent asks in a conversation now has a cross to clear it, without marking it as not a question.",
+      "The list view of the tasks is now a table: search, sort by any column, select several tasks to change or delete them together, and drag a task onto a status or a subfolder.",
     ] },
   },
   {
