@@ -79,6 +79,38 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
   });
 }
 
+for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) {
+  test(`agent lists and mission cards show the same progress (${width}px, ${theme})`, async ({ page }) => {
+    await open(page, { width, theme });
+    const phone = width < 760;
+    if (phone) await page.evaluate(() => window.dispatchEvent(new Event("noyau:choose-agent")));
+    const row = page.locator(`${phone ? ".ny-m-thread" : ".ny-agent-nav [data-thread-id] .ny-thread"}`).filter({ hasText: AGENT }).first();
+    await expect(row.getByTestId("mission-bar")).toContainText("Mission · New landing page · 3/8");
+    // The bar stays inside its row, whatever the row's height.
+    const [rowBox, barBox] = [await row.boundingBox(), await row.locator(".nyms-bar").boundingBox()];
+    expect(barBox.y + barBox.height).toBeLessThanOrEqual(rowBox.y + rowBox.height);
+    if (!phone) await expect(row).toHaveAttribute("title", /Mission · New landing page · 3\/8$/);
+    // Only this agent has a bar; the phone lists it twice, under Recent and under its project.
+    const withBar = page.locator(phone ? ".ny-m-thread" : ".ny-agent-nav .ny-thread").filter({ has: page.getByTestId("mission-bar") });
+    await expect(withBar).toHaveText(Array(phone ? 2 : 1).fill(new RegExp(AGENT)));
+    await waitForAnimations(page);
+    expect(await auditUi(page, { scope: phone ? ".ny-m-thread" : ".ny-agent-nav" })).toEqual([]);
+    await shot(page, `list-${width}-${theme}`);
+
+    await page.goto("/?view=missions");
+    const card = page.locator(".mission-card").filter({ has: page.getByTestId("mission-board-progress") });
+    await expect(card).toHaveCount(1);
+    await expect(card.getByTestId("mission-board-progress")).toContainText("3/8 steps");
+    await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
+    await card.scrollIntoViewIfNeeded();
+    await waitForAnimations(page);
+    expect(await auditUi(page, { scope: ".missions-page", touchMin: phone ? 40 : 24 })).toEqual([]);
+    await shot(page, `cards-${width}-${theme}`);
+    await card.getByRole("button", { name: AGENT }).click();
+    await expect(strip(page)).toBeVisible();
+  });
+}
+
 test("an agent without a mission has no strip", async ({ page }) => {
   await open(page, { agent: OTHER });
   await expect(strip(page)).toHaveCount(0);

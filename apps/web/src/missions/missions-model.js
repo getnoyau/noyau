@@ -70,7 +70,7 @@ export function buildMissions({ sessions = [], todos = [], inbox = [], now = Dat
     const task = mainTask(tasks);
     const state = session.agentStatus?.state;
     const recent = now - time(session.activityAt) < DAY_MS;
-    if (!task && !session.autonomous && !recent && !["working", "waiting", "limited"].includes(state)) continue;
+    if (!task && !session.mission && !session.autonomous && !recent && !["working", "waiting", "limited"].includes(state)) continue;
     const output = outputBySession.get(session.id) || null;
     const step = task ? taskStep(task) : null;
     missions.push({
@@ -78,7 +78,7 @@ export function buildMissions({ sessions = [], todos = [], inbox = [], now = Dat
       session,
       task,
       taskCount: tasks.length,
-      title: task?.text || session.description || session.name,
+      title: task?.text || session.mission?.title || session.description || session.name,
       origin: missionOrigin(session, task),
       status: missionStatus(session, task),
       progress: step ? { step, index: MISSION_STEPS.indexOf(step) + 1, total: MISSION_STEPS.length } : null,

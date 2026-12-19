@@ -149,8 +149,7 @@
 .tracking-spec-actions button { min-height: 32px; }
 .tracking-spec-actions .ghost.danger { border-color: color-mix(in srgb, var(--red) 45%, var(--ny-border)); color: var(--ny-state-error); }
 
-.tracking-progress-bar { height: 6px; border-radius: 3px; background: var(--ny-surface-raised); overflow: hidden; }
-.tracking-progress-bar i { display: block; height: 100%; border-radius: inherit; background: var(--green); }
+.tracking-progress .nyms-bar { width: 100%; }
 .tracking-progress ul { display: grid; gap: var(--ny-space-1); margin: 0; padding: 0; list-style: none; }
 .tracking-feature { display: grid; grid-template-columns: 92px minmax(0,1fr) auto; align-items: center; gap: var(--ny-space-2); min-height: 32px; padding: var(--ny-space-1) var(--ny-space-2); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); }
 .tracking-feature-status { padding: 2px 8px; border-radius: var(--ny-radius-md); background: var(--ny-surface); color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: 600; text-align: center; white-space: nowrap; }

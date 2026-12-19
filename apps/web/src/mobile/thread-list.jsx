@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useState } from "react";
 import { tr, LOCALE, trKey } from "../i18n.js";
+import { MissionBar } from "../missions/mission-bar.jsx";
 import { compactRelativeTime, sessionState, ATTENTION_STATES } from "../shell/relative-time.js";
 import { visibleStateLabel } from "../shell/state-words.js";
 import { filterThreads, threadTime, threadSections, THREAD_SORTS, NO_PROJECT } from "./thread-groups.js";
@@ -52,6 +53,7 @@ function ThreadRow({ session, active, now, agentIcon, onOpen, showProject, inter
     <span className="ny-m-thread-text">
       <strong>{pinned && <span className="ny-m-pin" role="img" aria-label={tr("common.pinnedSingular")}><AppIcon name="pin" size={13} /></span>}{session.name}</strong>
       <small className={loud ? `ny-state-text ${state}` : ""}>{(session.core || session.logoUrl) && hasEngineLogo(session.assistant) && <EngineLogo id={session.assistant} size={13} className="ny-m-thread-engine" />}{!shownLabel && <span className="ny-sr-only">{label} </span>}<span>{detail}</span></small>
+      <MissionBar mission={session.mission} />
     </span>
     <time className="ny-m-thread-time">{compactRelativeTime(Math.max(threadTime(session), Number(interactedAt) || 0), now, LOCALE, UNITS)}</time>
   </button>

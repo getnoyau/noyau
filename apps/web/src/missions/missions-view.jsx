@@ -10,6 +10,8 @@ import { usePersona } from "../use-persona.js";
 import { TaskGitStrip, useTaskGit } from "../views/todos/task-git.jsx";
 import { TaskReviewBadge } from "../tasks/task-review-badge.jsx";
 import { buildMissions, MISSION_FILTERS, MISSION_STEPS } from "./missions-model.js";
+import { missionLabel } from "./mission-bar.jsx";
+import { StepProgress } from "../ui/step-progress.jsx";
 import { PageActions } from "../shell/page-head.jsx";
 import { Button } from "../ui/button.jsx";
 import "./missions-view.css";
@@ -83,21 +85,36 @@ function MissionProgress({ progress }) {
   );
 }
 
+// Steps of the agent's mission board: the same count, bar and current step as in its conversation.
+function BoardProgress({ mission, showTitle }) {
+  const { title, done, total, blocked, current } = mission;
+  return (
+    <div className="mission-board" data-testid="mission-board-progress">
+      {showTitle && <strong>{title}</strong>}
+      <span className="mission-board-count">{tr("missionStrip.steps", done, total)}</span>
+      <StepProgress done={done} total={total} label={missionLabel(mission)} />
+      {blocked > 0 && <span className="mission-board-blocked">{tr("missionStrip.blocked", blocked)}</span>}
+      <span className="mission-board-current">{current ? current.title : tr("missionStrip.allDone")}</span>
+    </div>
+  );
+}
+
 function MissionCard({ mission, project, technical, onOpenAgent }) {
   const { session, task, output } = mission;
+  const openAgent = () => onOpenAgent?.(session.id);
   const git = useTaskGit(task, { enabled: Boolean(task) });
   const state = session.agentStatus?.subagents ? "working" : session.agentStatus?.state || "available";
   return (
     <article className="mission-card" data-status={mission.status}>
       <header className="mission-card-head">
-        <span className="mission-avatar">
+        <button type="button" className="mission-avatar" tabIndex={-1} aria-hidden="true" onClick={openAgent}>
           <AgentIcon assistant={session.assistant} logoUrl={session.logoUrl} autonomous={session.autonomous} small />
           <i className={`agent-state-dot ${state}`} aria-hidden="true" />
-        </span>
+        </button>
         <div className="mission-card-title">
           <h3 title={mission.title}>{mission.title}</h3>
           <p>
-            <span className="mission-agent">{session.name}</span>
+            <button type="button" className="mission-agent" title={tr("missions.openAgent")} onClick={openAgent}>{session.name}</button>
             {project && <span>{project.name}</span>}
             <span className={`mission-origin origin-${mission.origin}`}>{ORIGIN[mission.origin]()}</span>
             {mission.activityAt > 0 && <span>{relativeTime(mission.activityAt)}</span>}
@@ -105,6 +122,8 @@ function MissionCard({ mission, project, technical, onOpenAgent }) {
         </div>
         <span className={`mission-status status-${mission.status}`}><i />{STATUS[mission.status]()}</span>
       </header>
+
+      {session.mission && <BoardProgress mission={session.mission} showTitle={session.mission.title !== mission.title} />}
 
       {(mission.progress || task) && (
         <div className="mission-work">
@@ -136,7 +155,7 @@ function MissionCard({ mission, project, technical, onOpenAgent }) {
             </ol>
           </details>
         ) : <span />}
-        <button type="button" className={mission.status === "needs-you" ? "primary" : "ghost"} onClick={() => onOpenAgent?.(session.id)}>
+        <button type="button" className={mission.status === "needs-you" ? "primary" : "ghost"} onClick={openAgent}>
           {mission.status === "needs-you" ? tr("common.reply") : tr("missions.openAgent")}
         </button>
       </footer>

@@ -4,6 +4,7 @@ import "./project-tracking.css";
 import { tr, LOCALE, trCount } from "./i18n.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { noyauPrompt, noyauAlert } from "./dialog-host.jsx";
+import { StepProgress } from "./ui/step-progress.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { Markdown } from "./lazy-markdown.jsx";
 
@@ -105,7 +106,7 @@ function MissionProgress({ features }) {
   return (
     <section className="tracking-progress" data-testid="tracking-progress">
       <h4>{tr("tracking.progress")}<b>{tr("tracking.progressDone", done, features.length)}</b></h4>
-      <div className="tracking-progress-bar" role="progressbar" aria-label={tr("tracking.progress")} aria-valuemin={0} aria-valuemax={features.length} aria-valuenow={done}><i style={{ width: `${Math.round((done / features.length) * 100)}%` }} /></div>
+      <StepProgress done={done} total={features.length} label={tr("tracking.progress")} />
       <ul>
         {features.map((feature) => (
           <li key={feature.id} className={`tracking-feature ${feature.status}`}>

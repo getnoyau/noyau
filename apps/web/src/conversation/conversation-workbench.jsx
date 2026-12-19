@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { StepProgress } from "../ui/step-progress.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { ResizeHandle } from "../ui/resize-handle.jsx";
 import { Skeleton } from "../ui/skeleton.jsx";
@@ -103,7 +104,7 @@ export function PlanPane({ planSteps }) {
     <div className="agent-workbench-plan">
       <div className="agent-workbench-plan-head">
         <strong>{`${planSteps.done}/${planSteps.total} ${tr("conversation.steps")}`}</strong>
-        <span className="agent-chat-steps-bar" aria-hidden="true"><i style={{ width: `${Math.round((planSteps.done / Math.max(1, planSteps.total)) * 100)}%` }} /></span>
+        <StepProgress done={planSteps.done} total={planSteps.total} />
       </div>
       <PlanSteps steps={planSteps.steps} />
     </div>

@@ -4658,6 +4658,7 @@
   "missionStrip.stepsOf": "Steps of {0}",
   "missionStrip.blocked": "{0} blocked",
   "missionStrip.allDone": "All steps done",
+  "missionStrip.tooltip": "{0} · {1}/{2}",
   "missionStrip.waiting": "Waiting for you",
   "missionStrip.openBoard": "Open mission board",
   "missions.progressLabel": "{0}, step {1} of {2}",

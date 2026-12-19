@@ -70,6 +70,7 @@ import {
 } from "./conversation/conversation-cache.js";
 import { ConversationFeedItem } from "./conversation/conversation-message.jsx";
 import { AgentThreadPane, RequestHistoryPane } from "./conversation/conversation-side-panel.jsx";
+import { StepProgress } from "./ui/step-progress.jsx";
 import { MissionStrip } from "./missions/mission-strip.jsx";
 import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
 import { usePersona } from "./use-persona.js";
@@ -1172,9 +1173,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             <summary className="agent-chat-steps-head">
               <AppIcon name="list" size={14} />
               <strong>{`${feed.planSteps.done}/${feed.planSteps.total} ${tr("conversation.steps")}`}</strong>
-              <span className="agent-chat-steps-bar" aria-hidden="true">
-                <i style={{ width: `${Math.round((feed.planSteps.done / Math.max(1, feed.planSteps.total)) * 100)}%` }} />
-              </span>
+              <StepProgress done={feed.planSteps.done} total={feed.planSteps.total} />
               {feed.planSteps.steps.find((step) => step.status === "in_progress") && (
                 <span className="agent-chat-steps-current">{feed.planSteps.steps.find((step) => step.status === "in_progress").title}</span>
               )}

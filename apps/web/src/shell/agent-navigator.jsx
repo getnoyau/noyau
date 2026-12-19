@@ -13,6 +13,7 @@ import { useMediaQuery } from "../use-phone.js";
 import { ThreadRowActions } from "../threads/thread-row-actions.jsx";
 import { isJustDone } from "./sidebar-status-model.js";
 import { filterThreads } from "../mobile/thread-groups.js";
+import { MissionBar, missionLabel } from "../missions/mission-bar.jsx";
 import { lazyList } from "../lazy-mount.jsx";
 import "./agent-navigator.css";
 import "../core-agent.css";
@@ -84,13 +85,14 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
     <div className={`ny-thread-row lane-${lane}${session.core ? " is-core" : ""}`} data-thread-id={session.id} onContextMenu={(event) => openThreadMenu(session, event)}>
       <button type="button" className={`ny-thread ny-nav-row ${state}${active ? " active" : ""}${unread ? " unread" : ""}`} aria-current={active ? "page" : undefined}
         draggable={!foreign} onDragStart={(event) => live.current.onDragStart(event, session)} onDragEnd={live.current.onDragEnd}
-        onClick={() => live.current.onOpen(session.id)} title={[session.name, label, engine, project?.name].filter(Boolean).join(" · ")}>
+        onClick={() => live.current.onOpen(session.id)} title={[session.name, label, engine, project?.name, missionLabel(session.mission)].filter(Boolean).join(" · ")}>
         <i className={`ny-state-dot ${done ? "done" : state}`} role="img" aria-label={label} />
         {session.core && <Mark />}
         {showProj && <span className="ny-row-project" aria-hidden="true">{project ? renderProjectIcon(project) : <AppIcon name="folder" size={12}/>}</span>}
         <span className="ny-row-name">
           <strong>{session.favorite && lane !== "pinned" && !session.core && <b className="favorite-star" aria-label={tr("common.favourite")}>★</b>}{session.name}</strong>
           {(session.shared || foreign) && <b className="shared-star" title={sharedTitle}>⇄{foreign && session.owner?.name ? ` ${session.owner.name}` : ""}</b>}
+          <MissionBar mission={session.mission} />
         </span>
         {session.autonomous?.isManager && <span className="ny-row-manager" role="img" aria-label={tr("manager.role")} title={tr("manager.role")}><AppIcon name="eye" size={13}/></span>}
         {unread && <i className="ny-unread-dot" role="img" aria-label={tr("shell.newActivity")} />}

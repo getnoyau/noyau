@@ -49,7 +49,7 @@
   /* 16 px mark: no frame or padding, the logo fills it instead of floating in a white square. */
   .ny-sidebar .ny-row-project .agent-icon.project-logo, .ny-sidebar .ny-agent-nav .ny-group-head .agent-icon.project-logo { padding: 0; border: 0; background: transparent; }
   .ny-sidebar .ny-row-project .agent-icon.project-logo img, .ny-sidebar .ny-agent-nav .ny-group-head .agent-icon.project-logo img { border-radius: 4px; object-fit: cover; }
-  .ny-row-name { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; }
+  .ny-row-name { position: relative; display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; }
   .ny-sidebar .ny-agent-nav .ny-thread strong { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--ny-weight-regular) var(--ny-text-sm)/30px var(--ny-font-sans); color: inherit; }
   .ny-sidebar .ny-agent-nav .ny-thread.unread strong, .ny-sidebar .ny-agent-nav .ny-thread.active strong { font-weight: var(--ny-weight-medium); color: var(--ny-text); }
   .ny-sidebar .ny-agent-nav .ny-thread strong .favorite-star { margin-right: 4px; }
