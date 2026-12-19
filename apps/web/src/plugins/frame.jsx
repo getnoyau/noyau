@@ -11,6 +11,7 @@ import {
   coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
   pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
 } from "./bridge.js";
+import { FRAME_ITEM_EVENT, takeFrameItem } from "./frame-item.js";
 
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
 
@@ -227,6 +228,13 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
     };
   }, [host, offlineStore, post]);
 
+  // Only a nudge: the page asks for the item when it is ready (noyau:item).
+  useEffect(() => {
+    const nudge = (event) => { if (event.detail?.view === `plugin:${pluginId}/${viewId}`) post({ type: "noyau:item" }); };
+    window.addEventListener(FRAME_ITEM_EVENT, nudge);
+    return () => window.removeEventListener(FRAME_ITEM_EVENT, nudge);
+  }, [pluginId, viewId, post]);
+
   useEffect(() => {
     if (!active && sharing) { sharing.resolve(null); setSharing(null); }
   }, [active, sharing]);
@@ -240,6 +248,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
       try {
         if (!active && ["noyau:open", "noyau:shareText", "noyau:share", "noyau:navigate", "noyau:download", "noyau:reminders"].includes(data.type)) throw new Error(tr("plugins.invalidAction"));
         if (data.type === "noyau:context") reply.result = frameContext({ host, offlineStore });
+        else if (data.type === "noyau:item") reply.result = takeFrameItem(`plugin:${pluginId}/${viewId}`);
         else if (data.type === "noyau:offline") reply.result = await offlineBridge(offlineStore, pluginId, data);
         else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr);
         else if (data.type === "noyau:request") {
@@ -307,7 +316,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [active, api, host, offlineStore, onView, plugin, pluginCache, pluginId]);
+  }, [active, api, host, offlineStore, onView, plugin, pluginCache, pluginId, viewId]);
 
   if (error) return <p className="nyplug-notice tone-danger" role="alert">{error}</p>;
   const closeShare = (value) => { sharing?.resolve(value); setSharing(null); };

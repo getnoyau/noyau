@@ -5,6 +5,7 @@ import { isNative } from "../../native-mobile.js";
 import { readNativeNavigation, saveNativeNavigation } from "../../native-navigation-state.js";
 import { tr } from "../../i18n.js";
 import { viewModule } from "../../app-modules.js";
+import { openFrameItem } from "../../plugins/frame-item.js";
 import { isPluginView, offlinePluginViews, pluginViewForAlias } from "../../plugins/views.jsx";
 import { activeProfileId } from "../profile.js";
 
@@ -148,7 +149,8 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
     const onNativeNav = (event) => {
       const detail = event.detail || window.__noyauNativeNavigation || {};
       window.__noyauNativeNavigation = null;
-      const { view: target, session, run, project, browser } = detail;
+      const { view: target, session, run, project, browser, item } = detail;
+      openFrameItem(target, item);
       if (target === "playbooks" && run) setPlaybookFocus(playbookRunFocus(run, project, browser));
       setActiveId(session || null);
       if (target) setView(target);

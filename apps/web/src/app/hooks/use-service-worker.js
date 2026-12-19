@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect } from "react";
 import { isNative } from "../../native-mobile.js";
+import { openFrameItem } from "../../plugins/frame-item.js";
 import { VERSION_KEY } from "../client-reload.js";
 
 const PENDING_NAVIGATION_MAX_AGE_MS = 180_000;
@@ -21,6 +22,7 @@ export function useServiceWorker({ setActiveId, setMenu, setView, checkForUpdate
         return;
       }
       setActiveId(null);
+      openFrameItem(nextView, target.searchParams.get("item"));
       if (nextView) setView(nextView);
       const note = target.searchParams.get("note");
       const todo = target.searchParams.get("todo");

@@ -273,11 +273,23 @@ export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets,
   }
 }
 
-export async function runNoyauCall({ pluginId, pluginName, profileId, granted, notify, noyauApi }, { name, args = {} }) {
+// A notification may open a page of the plugin itself, and one item in it. The address is built here, never by the plugin.
+function notificationAddress(pluginId, views, { view, item }) {
+  if (view === undefined || view === null) return {};
+  if (!views.includes(view)) throw fail("Unknown view.", 400);
+  return { url: `/?${new URLSearchParams({ view: `plugin:${pluginId}/${view}`, ...(item ? { item: String(item).slice(0, 200) } : {}) })}` };
+}
+
+export async function runNoyauCall({ pluginId, pluginName, views = [], profileId, granted, notify, noyauApi }, { name, args = {} }) {
   if (name === "notify") {
     if (!granted.includes("notifications")) throw fail("notifications permission not granted.", 403, "permission-denied");
-    await notify(profileId, { kind: "plugin", title: String(args.title || pluginName).slice(0, 200), body: String(args.body || "").slice(0, 1000) });
-    return { sent: true };
+    if (!profileId) return { sent: false };
+    const entry = {
+      kind: "plugin", title: String(args.title || pluginName).slice(0, 200), body: String(args.body || "").slice(0, 1000), ...notificationAddress(pluginId, views, args),
+      // Same tag, same event: it enters the feed once.
+      ...(args.tag ? { tag: `plugin:${pluginId}:${String(args.tag).slice(0, 120)}` } : {}),
+    };
+    return { sent: (await notify(profileId, entry)) !== null };
   }
   const call = NOYAU_CALLS[name];
   if (!call) throw fail(`Unknown ctx.noyau.${name}.`);
