@@ -48,6 +48,17 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
         const style = getComputedStyle(el);
         return [el.offsetWidth, style.paddingLeft, style.paddingRight];
       });
+      if (width === 390) {
+        // The frame takes the screen from the header to the bottom bar, and the page itself does not scroll.
+        const box = await page.evaluate(() => {
+          const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+          return { frame: rect(".nyplug-page:not([hidden]) > .nyplug-frame"), bar: rect(".ny-pill-bar").top, header: rect(".ny-m-viewbar").bottom, scroll: document.documentElement.scrollHeight - window.innerHeight };
+        });
+        expect(box.bar - box.frame.bottom).toBeGreaterThanOrEqual(0);
+        expect(box.bar - box.frame.bottom).toBeLessThanOrEqual(32);
+        expect(box.frame.top - box.header).toBeLessThanOrEqual(48);
+        expect(box.scroll).toBeLessThanOrEqual(1);
+      }
       // Keep local iframe state and the original document, not only cached HTML.
       await frame.locator("body").evaluate((body) => { body.dataset.retained = "yes"; });
       await page.screenshot({ path: shotPath(`plugin-ready-${width}-${theme}.png`) });

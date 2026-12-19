@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "Plugins: on a phone, a plugin's page fills the screen between the header and the bottom bar.",
+    "Plugins: a plugin page can call its own routes without sending data."
+  ]
+}

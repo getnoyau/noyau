@@ -9,7 +9,7 @@ import { saveBlob } from "../project-file-utils.js";
 import { sessionAuthHeaders } from "../session-token.js";
 import {
   coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
-  pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest,
+  pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest,
 } from "./bridge.js";
 
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
@@ -225,7 +225,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
         else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr);
         else if (data.type === "noyau:request") {
           const { path, method } = pluginRequestPath(pluginId, data, tr);
-          reply.result = await api(path, { method, ...(method === "GET" ? {} : { body: JSON.stringify(data.body ?? null) }) });
+          reply.result = await api(path, { method, ...pluginRequestBody(method, data) });
         } else if (data.type === "noyau:download") {
           if (data.content !== undefined) {
             const file = downloadContent(pluginId, data, tr);

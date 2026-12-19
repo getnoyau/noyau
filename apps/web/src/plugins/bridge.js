@@ -54,6 +54,11 @@ export function pluginRequestPath(pluginId, data, tr = plain) {
   return { path: `/api/plugins/${encodeURIComponent(pluginId)}/routes${path}`, method };
 }
 
+// The body of a page's request. Without data there is none: the server refuses the JSON text "null".
+export function pluginRequestBody(method, data) {
+  return method === "GET" || data?.body == null ? {} : { body: JSON.stringify(data.body) };
+}
+
 export function downloadName(value, fallback) {
   const name = String(value || "").replace(/[^A-Za-z0-9._ -]/g, "").replace(/^[.\s]+/, "").trim().slice(0, 80);
   return name || `${fallback}.txt`;

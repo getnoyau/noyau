@@ -15,7 +15,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const PAGE = `<!doctype html><html><body>
 <img id="pic" alt="tomate" width="16" height="16">
 <button id="img">Image</button><button id="escape">Sortie</button><button id="share">Partager</button>
-<button id="open">Boutique</button><button id="evil">Ailleurs</button><button id="download">Exporter</button><button id="remind">Rappels</button><button id="busy">Trop vite</button>
+<button id="open">Boutique</button><button id="evil">Ailleurs</button><button id="download">Exporter</button><button id="remind">Rappels</button><button id="busy">Trop vite</button><button id="empty">Sans corps</button>
 <output id="out"></output><output id="early"></output>
 <script>
 let next = 0; const waiting = {};
@@ -35,6 +35,7 @@ on("open", () => call({ type: "noyau:open", url: "https://shop.example/p?id=1" }
 on("evil", () => call({ type: "noyau:open", url: "https://evil.example/" }));
 on("download", async () => call({ type: "noyau:download", content: "BEGIN:VCALENDAR\\nEND:VCALENDAR\\n", filename: "menus.ics", mimeType: "text/calendar" }));
 on("busy", () => call({ type: "noyau:request", path: "/busy" }).catch((error) => error.status + " " + error.retryAfter + " " + error.message));
+on("empty", () => call({ type: "noyau:request", path: "/echo", method: "POST" }));
 on("remind", () => call({ type: "noyau:reminders", reminders: [{ id: "soir", title: "On cuisine quoi ?", at: new Date(Date.now() + 86400000).toISOString() }] }));
 </script></body></html>`;
 
@@ -47,7 +48,7 @@ test.beforeAll(async () => {
     availability: "members", permissions: ["network:shop.example", "notifications"], server: "server.js",
     contributes: { views: [{ id: "main", title: "Garde-manger", icon: "app", nav: "more", kind: "frame", entry: "ui/index.html" }] },
   }));
-  await fs.writeFile(path.join(source, "server.js"), "import { definePlugin } from \"@getnoyau/plugin-sdk\";\nexport default definePlugin({ routes: { \"GET /busy\": () => ({ status: 429, body: { error: \"Trop tôt.\", retryAfter: 42 } }) } });\n");
+  await fs.writeFile(path.join(source, "server.js"), "import { definePlugin } from \"@getnoyau/plugin-sdk\";\nexport default definePlugin({ routes: { \"GET /busy\": () => ({ status: 429, body: { error: \"Trop tôt.\", retryAfter: 42 } }), \"POST /echo\": ({ body }) => ({ status: 200, body: { received: body ?? null } }) } });\n");
   await fs.writeFile(path.join(source, "ui", "index.html"), PAGE);
   await fs.writeFile(path.join(source, "assets", "img", "tomate.png"), PNG);
   noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexit 0\n" });
@@ -110,6 +111,10 @@ test("an iframe page shows its images, opens its links, shares, exports and sche
   // A rate-limited route: the page gets the HTTP status and the wait it asked for.
   await frame.getByRole("button", { name: "Trop vite" }).click();
   await expect(frame.locator("#out")).toHaveText("429 42 Trop tôt.");
+
+  // An action without data reaches its route.
+  await frame.getByRole("button", { name: "Sans corps" }).click();
+  await expect(frame.locator("#out")).toHaveText(/^\{"received":(null|\{\})\}$/);
 
   // Local reminders live in the app only.
   await frame.getByRole("button", { name: "Rappels" }).click();

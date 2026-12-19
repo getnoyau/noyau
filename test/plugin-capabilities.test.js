@@ -7,7 +7,7 @@ import test from "node:test";
 import { validateManifest } from "../packages/shared/plugin-manifest.js";
 import { FRAME_DOCUMENT_CSP, PluginService } from "../apps/server/plugins/service.js";
 import { TEXT_REPLY_MAX, textReply } from "../apps/server/plugins/routes.js";
-import { coreBridge, downloadContent, downloadName, navigationTarget, openTarget, pluginRequestPath, reminderSet, shareRequest, shareTextRequest } from "../apps/web/src/plugins/bridge.js";
+import { coreBridge, downloadContent, downloadName, navigationTarget, openTarget, pluginRequestBody, pluginRequestPath, reminderSet, shareRequest, shareTextRequest } from "../apps/web/src/plugins/bridge.js";
 import { createOfflineClient } from "../apps/web/src/offline/offline-client.js";
 import { memoryStorage } from "../apps/web/src/offline/sync-engine.js";
 
@@ -126,6 +126,9 @@ test("frame bridge: requests stay on the plugin's own routes, navigation on know
   assert.equal(pluginRequestPath("agenda", { path: "/x", method: "post" }).method, "POST");
   for (const bad of ["events", "//evil", "/../../todos", "/a/%2e%2e/b", "/a%2fb", "/a\\b"]) assert.throws(() => pluginRequestPath("agenda", { path: bad }), /Invalid path/, bad);
   assert.throws(() => pluginRequestPath("agenda", { path: "/x", method: "TRACE" }), /Invalid method/);
+  for (const data of [{}, { body: null }]) assert.deepEqual(pluginRequestBody("POST", data), {});
+  assert.deepEqual(pluginRequestBody("GET", { body: { a: 1 } }), {});
+  assert.deepEqual([{ a: 1 }, 0, ""].map((body) => pluginRequestBody("PUT", { body }).body), ['{"a":1}', "0", '""']);
   assert.equal(navigationTarget("agenda", { view: "todos" }), "todos");
   assert.equal(navigationTarget("agenda", { view: "plugin:agenda/settings" }), "plugin:agenda/settings");
   assert.throws(() => navigationTarget("agenda", { view: "plugin:other/home" }), /Unknown screen/);

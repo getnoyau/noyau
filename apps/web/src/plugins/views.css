@@ -2,7 +2,7 @@
 /* Third-party plugin views: declarative blocks and sandboxed iframe, with the theme tokens. */
 .nyplug-glyph { display: inline-block; flex: none; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
 .nyplug-page:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--ny-space-3); width: 100%; box-sizing: border-box; }
-.nyplug-badge { justify-self: start; margin: 0; padding: 2px var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-error-surface); color: var(--ny-state-error); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
+.nyplug-badge { align-self: start; justify-self: start; margin: 0; padding: 2px var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-error-surface); color: var(--ny-state-error); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
 .nyplug-blocks { display: grid; gap: var(--ny-space-3); align-content: start; }
 .nyplug-blocks.compact { gap: var(--ny-space-2); }
 .nyplug-heading { margin: var(--ny-space-2) 0 0; color: var(--ny-text); }
@@ -33,6 +33,12 @@
 .nyplug-frame { width: 100%; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
 @media (max-width: 759px) {
   .nyplug-frame, .nyplug-frame-loading.ny-loading { min-height: calc(60vh / var(--ny-zoom, 1)); }
+  /* A frame view fills the screen between the header and the bottom bar: the frame scrolls, not the page around it. */
+  main.content:has(> .nyplug-page:not([hidden]) > :is(.nyplug-frame, .nyplug-frame-loading)) { display: flex; flex-direction: column; box-sizing: border-box; }
+  main.content > .nyplug-page:not([hidden]):has(> :is(.nyplug-frame, .nyplug-frame-loading)) { display: flex; flex-direction: column; flex: 1 0 auto; }
+  main.content > .nyplug-page > :is(.nyplug-frame:not([hidden]), .nyplug-frame-loading.ny-loading) { flex: 1 0 auto; height: 0; min-height: 320px; }
+  /* main already keeps clear of the bottom bar. */
+  body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) > .nyplug-page:has(> :is(.nyplug-frame, .nyplug-frame-loading)) { padding-bottom: 0 !important; }
 }
 .nyplug-reinstall { display: flex; align-items: center; gap: var(--ny-space-3); margin: var(--ny-space-2) var(--ny-space-4) 0; padding: var(--ny-space-2) var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-warning-surface); color: var(--ny-state-waiting); }
 .nyplug-reinstall > span { display: grid; gap: 2px; flex: 1; min-width: 0; }
