@@ -77,18 +77,25 @@ export function demoData(now = Date.now()) {
   // Second-model review verdict shown on the card and in the task drawer.
   const review = (state, round, reviewer, head, counts, summary, mergeBlocked) => ({ state, mode: "required", round, maxRounds: 3, reviewer, head, counts, summary, mergeBlocked, at: ago(round === 1 ? 2 : 15) });
   const comment = (text, minutes) => ({ id: `demo-c-${minutes}`, text, author: "Noyau", kind: "agent", createdAt: ago(minutes) });
+  // Start and due dates around today, in days, so the timeline and the calendar open filled.
+  const day = (offset) => {
+    const date = new Date(now);
+    date.setDate(date.getDate() + offset);
+    return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+  };
+  const span = (start, end) => ({ startDate: day(start), dueDate: day(end) });
   const todos = [
-    todo("1", "Valider le parcours Apple Pay sur iPhone", "review", "atlas", 20, { ...link("demo-atlas-checkout"), key: "ATL-12", type: "feature", priority: "high", branch: "ATL-12-apple-pay", pr: { number: 214, state: "OPEN", url: "https://example.com/atlas/pull/214", provider: "github" },
+    todo("1", "Valider le parcours Apple Pay sur iPhone", "review", "atlas", 20, { ...span(-12, 2), ...link("demo-atlas-checkout"), key: "ATL-12", type: "feature", priority: "high", branch: "ATL-12-apple-pay", pr: { number: 214, state: "OPEN", url: "https://example.com/atlas/pull/214", provider: "github" },
       comments: [comment("PR #214 liée.", 8), comment("Fin de tour : 6 files changed · branch ATL-12-apple-pay.", 12)], activityAt: ago(1) }),
-    todo("2", "Relire la grille tarifaire annuelle", "todo", "orbit", 70),
-    todo("3", "Publier la doc de l'API v2", "doing", "helix", 120, { ...link("demo-helix-api"), key: "HLX-7", type: "chore", branch: "HLX-7-cursor-docs", activityAt: ago(9) }),
+    todo("2", "Relire la grille tarifaire annuelle", "todo", "orbit", 70, span(4, 9)),
+    todo("3", "Publier la doc de l'API v2", "doing", "helix", 120, { ...span(-8, 5), ...link("demo-helix-api"), key: "HLX-7", type: "chore", branch: "HLX-7-cursor-docs", activityAt: ago(9) }),
     todo("4", "Article : « Pourquoi nous avons réécrit Helix »", "todo", "lumen", 400, { priority: "low" }),
-    todo("5", "Corriger le contraste des boutons secondaires", "done", "atlas", 900, { completedAt: ago(300), ...link("demo-atlas-a11y"), key: "ATL-9", type: "bug", branch: "ATL-9-contrast", pr: { number: 201, state: "MERGED", url: "https://example.com/atlas/pull/201", provider: "github" }, commit: "9f2c4e1" }),
-    todo("6", "Passer les plans annuels sur Stripe", "doing", "orbit", 180, { ...link("demo-orbit-billing"), key: "ORB-31", type: "feature", priority: "high", branch: "ORB-31-annual-plans", pr: { number: 88, state: "DRAFT", url: "https://example.com/orbit/pull/88", provider: "github" }, activityAt: ago(6) }),
-    todo("7", "Tests de bout en bout de l'annulation", "review", "atlas", 240, { ...link("demo-atlas-tests"), key: "ATL-14", type: "chore", branch: "ATL-14-cancel-e2e", pr: { number: 219, state: "OPEN", url: "https://example.com/atlas/pull/219", provider: "github" }, activityAt: ago(3),
+    todo("5", "Corriger le contraste des boutons secondaires", "done", "atlas", 900, { ...span(-18, -1), completedAt: ago(300), ...link("demo-atlas-a11y"), key: "ATL-9", type: "bug", branch: "ATL-9-contrast", pr: { number: 201, state: "MERGED", url: "https://example.com/atlas/pull/201", provider: "github" }, commit: "9f2c4e1" }),
+    todo("6", "Passer les plans annuels sur Stripe", "doing", "orbit", 180, { ...span(-5, 12), ...link("demo-orbit-billing"), key: "ORB-31", type: "feature", priority: "high", branch: "ORB-31-annual-plans", pr: { number: 88, state: "DRAFT", url: "https://example.com/orbit/pull/88", provider: "github" }, activityAt: ago(6) }),
+    todo("7", "Tests de bout en bout de l'annulation", "review", "atlas", 240, { ...span(-4, 1), ...link("demo-atlas-tests"), key: "ATL-14", type: "chore", branch: "ATL-14-cancel-e2e", pr: { number: 219, state: "OPEN", url: "https://example.com/atlas/pull/219", provider: "github" }, activityAt: ago(3),
       aiReview: review("changes", 1, { engine: "codex", model: "gpt-5.5" }, "4f2a9c1", { blocker: 1, major: 1, minor: 1, nit: 0 }, "Un remboursement peut être débité deux fois quand le prestataire de paiement dépasse le délai.", true) }),
-    todo("8", "Paiement en trois fois", "doing", "atlas", 50, { key: "ATL-15", type: "feature", priority: "medium", branch: "ATL-15-split-payment", activityAt: ago(4) }),
-    todo("9", "Panier disponible hors ligne", "todo", "atlas", 600, { key: "ATL-16", type: "feature", priority: "medium" }),
+    todo("8", "Paiement en trois fois", "doing", "atlas", 50, { ...span(-3, 10), key: "ATL-15", type: "feature", priority: "medium", branch: "ATL-15-split-payment", activityAt: ago(4) }),
+    todo("9", "Panier disponible hors ligne", "todo", "atlas", 600, { ...span(7, 20), key: "ATL-16", type: "feature", priority: "medium" }),
     todo("10", "Retour arrière qui ferme l'app sur Android", "todo", "atlas", 300, { key: "ATL-17", type: "bug", priority: "high" }),
   ];
   todos[0].aiReview = review("approved", 2, { engine: "claude", model: "sonnet" }, "9c0d1e2", { blocker: 0, major: 0, minor: 0, nit: 1 }, "Le parcours est sûr et couvert par les tests.", false);

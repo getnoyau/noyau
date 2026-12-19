@@ -4,7 +4,7 @@ import { auditUi } from "./ui-audit.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Timeline view of the Tasks page: bars from start to due date, moved and resized by pointer, finger or keyboard.
-// Demo tasks carry no dates: each test gives some to the Atlas tasks through the app's own API module.
+// Demo dates follow the clock: each test gives the Atlas tasks fixed ones through the app's own API module.
 test.use({ serviceWorkers: "block", timezoneId: "Europe/Paris" });
 
 const NOW = "2026-11-10T10:00:00+01:00";
@@ -14,6 +14,7 @@ const DATES = {
   "demo-todo-1": { text: "Rewards redesign", status: "doing", startDate: "2026-10-26", dueDate: "2026-12-06" },
   "demo-todo-9": { text: "Payment terminal rollout", status: "todo", startDate: "2026-11-16", dueDate: "2026-12-13" },
   "demo-todo-10": { text: "Gift cards", status: "todo", dueDate: "2026-12-02" },
+  "demo-todo-5": { startDate: null, dueDate: null },
 };
 
 const UNDATED = ["Seattle opening checklist", "Barista training videos"];
@@ -251,4 +252,16 @@ test("phone: a long press moves a bar, a swipe scrolls the timeline", async ({ b
   await touch("touchEnd");
   await expect.poll(() => savedDates(page, "demo-todo-1")).toEqual(["2026-11-02", "2026-12-13"]);
   await context.close();
+});
+
+test("the demo opens on a filled timeline, around today", async ({ page }) => {
+  await page.goto("/?demo=1&view=todos&lang=en");
+  await page.locator(".todo-folder-card").filter({ hasText: "Atlas" }).first().click();
+  await page.getByRole("button", { name: "Timeline", exact: true }).click();
+  await expect(page.locator(".nytl-bar")).toHaveCount(5);
+  await expect(page.locator(".nytl-undated-item")).toHaveCount(1);
+  const today = await page.locator(".nytl-today").boundingBox();
+  const running = await fill(page, "Pay in three instalments").boundingBox();
+  expect(running.x).toBeLessThan(today.x);
+  expect(running.x + running.width).toBeGreaterThan(today.x);
 });
