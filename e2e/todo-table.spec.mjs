@@ -195,6 +195,32 @@ test("pages keep 25 rows and the header stays in view", async ({ page }) => {
   expect(await titles(page)).not.toEqual(firstPage);
 });
 
+test("a row that comes back is the one under the pointer while its neighbours slide away", async ({ page }) => {
+  await openTable(page);
+  const rows = page.locator(".todo-table-swipe");
+  const lastId = await rows.last().getAttribute("data-row-id");
+  const search = page.getByRole("searchbox", { name: "Search tasks" });
+  await search.fill(await rows.last().locator(".todo-table-title").textContent());
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveAttribute("data-row-id", lastId);
+  // Motion frozen on its first frame: the kept row is still drawn where the first row now is.
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function frozen(...args) { const motion = animate.apply(this, args); motion.pause(); return motion; };
+  });
+  await search.fill("");
+  await expect(rows).toHaveCount(25);
+  const [expected, touched, sliding] = await page.evaluate((keptId) => {
+    const first = document.querySelector(".todo-table-swipe");
+    const box = first.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    const kept = document.querySelector(`.todo-table-swipe[data-row-id="${keptId}"]`).getBoundingClientRect();
+    return [first.dataset.rowId, hit.closest("[data-row-id]")?.dataset.rowId, Math.abs(kept.y - box.y) < 1];
+  }, lastId);
+  expect(sliding).toBe(true);
+  expect(touched).toBe(expected);
+});
+
 test("reduced motion: rows reorder without animation", async ({ page }) => {
   await openTable(page, { reducedMotion: "reduce" });
   await header(page, "Task").getByRole("button").click();

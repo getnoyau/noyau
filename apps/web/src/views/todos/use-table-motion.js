@@ -6,7 +6,11 @@ export const MOVE_EASING = "cubic-bezier(.32, .72, 0, 1)";
 
 export const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Rows slide from where they were to where they are when the order changes; a new row fades in.
+// Never under a sliding neighbour: a finger on the row that just came back would act on the neighbour instead.
+const COVER = { zIndex: 1, background: "var(--ny-surface)" };
+
+// Rows slide from where they were to where they are when the order changes. A new row fades in,
+// or covers its place at once when others slide out of it.
 export function useRowMotion(bodyRef, orderKey) {
   const tops = useRef(new Map());
   useLayoutEffect(() => {
@@ -16,10 +20,11 @@ export function useRowMotion(bodyRef, orderKey) {
     tops.current = next;
     if (!previous.size || prefersReducedMotion()) return;
     const timing = { duration: MOVE_DURATION_MS, easing: MOVE_EASING };
+    const shiftOf = (row) => (previous.has(row.dataset.rowId) ? previous.get(row.dataset.rowId) - next.get(row.dataset.rowId) : 0);
+    const entrance = rows.some(shiftOf) ? [COVER, COVER] : [{ opacity: 0 }, { opacity: 1 }];
     for (const row of rows) {
-      const before = previous.get(row.dataset.rowId);
-      const shift = before === undefined ? 0 : before - next.get(row.dataset.rowId);
-      if (before === undefined) row.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      const shift = shiftOf(row);
+      if (!previous.has(row.dataset.rowId)) row.animate(entrance, timing);
       else if (shift) row.animate([{ transform: `translateY(${shift}px)` }, { transform: "none" }], timing);
     }
   }, [bodyRef, orderKey]);
