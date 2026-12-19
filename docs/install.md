@@ -34,6 +34,7 @@ Options de `install.sh` : `--dry-run`, `--prefix <dir>`, `--repo <url>`, `--ref 
 | URL publique | vide | `--public-url` | `NOYAU_PUBLIC_URL` | `public-url` |
 | Proxys de confiance | loopback | | `NOYAU_TRUST_PROXY` | `trust-proxy` |
 | Machine de test : les agents Claude y lancent leurs suites de tests au lieu de cette machine | vide (tests permis ici) | | `NOYAU_TEST_MACHINE` | `test-machine` |
+| Mémoire commune des agents (Linux avec systemd) : au-delà, le noyau les ralentit avant le navigateur et Noyau, sans les arrêter. Agents lancés ensuite seulement. Ex. `50%` ou `8G` | vide (sans limite) | | `NOYAU_AGENT_MEMORY_LIMIT` | `agent-memory-limit` |
 
 - `--advanced` pose ces questions pendant l'installation.
 - Depuis 0.288, une nouvelle installation n'écoute que `127.0.0.1`. Pour le téléphone sur le Wi-Fi, un VPN ou un autre ordinateur : Administration > Accès extérieur > « Ouvrir au réseau local » (ou le choix d'un mode Réseau local, VPN ou HTTPS intégré), le bouton de Réglages > Connecter un téléphone pour un administrateur, ou `noyau config set host 0.0.0.0`. Redémarrage nécessaire.

@@ -409,3 +409,24 @@ test("a pane that printed nothing since its last capture is not captured again",
     assert.equal(await read(), "screen 4", "never older than 30 s");
   } finally { Date.now = realNow; }
 });
+
+test("only started panes are placed in the agents' memory slice", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-tmux-slice-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const log = path.join(directory, "log");
+  const fakeTmux = path.join(directory, "tmux");
+  await fs.writeFile(fakeTmux, `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *pane_pid*) echo 4242;; esac\n`, { mode: 0o755 });
+  const placed = [];
+  const agentSlice = { limitMb: 8192, place: async (pid) => { placed.push(pid); return true; } };
+  const controller = new TmuxController({ binary: fakeTmux, store: {}, workspaceRoot: os.tmpdir(), agentSlice });
+  await controller.run(["send-keys", "-t", "=a:0.0", "x"]);
+  assert.deepEqual(placed, []);
+  await controller.run(["new-session", "-d", "-s", "a", "sh"]);
+  await controller.run(["respawn-pane", "-k", "-t", "=a:0.0", "sh"]);
+  assert.deepEqual(placed, [4242, 4242]);
+  const targets = (await fs.readFile(log, "utf8")).split("\n").filter((line) => line.includes("pane_pid"));
+  assert.deepEqual(targets, ["-u display-message -p -t =a: #{pane_pid}", "-u display-message -p -t =a:0.0 #{pane_pid}"]);
+  agentSlice.limitMb = null;
+  await controller.run(["new-session", "-d", "-s", "b", "sh"]);
+  assert.equal(placed.length, 2, "no limit set");
+});

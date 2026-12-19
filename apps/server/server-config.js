@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
-// The instance's settings (<data>/server.json): ports, listen address, reverse proxy mode, test machine.
+// The instance's settings (<data>/server.json): ports, listen address, reverse proxy mode, test machine, agents' memory limit.
 // Priority: environment variables > server.json > defaults.
 import fs from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { memoryLimitMb } from "./agent-slice.js";
 import { parseHostList } from "./host-guard.js";
 import { writeJsonAtomic } from "./json-file.js";
 
-const SERVER_DEFAULTS = Object.freeze({ port: 4242, httpsPort: 4243, host: "127.0.0.1", behindProxy: false, publicUrl: "", trustProxy: "loopback", exposure: "local", tlsCert: "", tlsKey: "", allowedHosts: [], testMachine: "" });
+const SERVER_DEFAULTS = Object.freeze({ port: 4242, httpsPort: 4243, host: "127.0.0.1", behindProxy: false, publicUrl: "", trustProxy: "loopback", exposure: "local", tlsCert: "", tlsKey: "", allowedHosts: [], testMachine: "", agentMemoryLimit: "" });
 export const SERVER_KEYS = Object.keys(SERVER_DEFAULTS);
-const ENV = { port: "PORT", httpsPort: "NOYAU_HTTPS_PORT", host: "HOST", behindProxy: "NOYAU_BEHIND_PROXY", publicUrl: "NOYAU_PUBLIC_URL", trustProxy: "NOYAU_TRUST_PROXY", exposure: "NOYAU_EXPOSURE", allowedHosts: "NOYAU_ALLOWED_HOSTS", tlsCert: "NOYAU_TLS_CERT_FILE", tlsKey: "NOYAU_TLS_KEY_FILE", testMachine: "NOYAU_TEST_MACHINE" };
+const ENV = { port: "PORT", httpsPort: "NOYAU_HTTPS_PORT", host: "HOST", behindProxy: "NOYAU_BEHIND_PROXY", publicUrl: "NOYAU_PUBLIC_URL", trustProxy: "NOYAU_TRUST_PROXY", exposure: "NOYAU_EXPOSURE", allowedHosts: "NOYAU_ALLOWED_HOSTS", tlsCert: "NOYAU_TLS_CERT_FILE", tlsKey: "NOYAU_TLS_KEY_FILE", testMachine: "NOYAU_TEST_MACHINE", agentMemoryLimit: "NOYAU_AGENT_MEMORY_LIMIT" };
 const TEST_MACHINE_MAX_CHARS = 200;
+// Below this a single agent would already crawl.
+const MIN_AGENT_MEMORY_MB = 2048;
 const EXPOSURES = ["local", "vpn", "tunnel", "proxy", "direct"];
-const KEY_LIST = "port, https-port, host, behind-proxy, public-url, trust-proxy, exposure, tls-cert, tls-key, allowed-hosts, test-machine";
+const KEY_LIST = "port, https-port, host, behind-proxy, public-url, trust-proxy, exposure, tls-cert, tls-key, allowed-hosts, test-machine, agent-memory-limit";
 // Names accepted by the installer and docker-compose besides the historical names.
 const ENV_ALIASES = { port: ["NOYAU_PORT"], host: ["NOYAU_HOST"] };
 // NOYAU_HOST before HOST: openSUSE (/etc/profile) and tcsh export HOST=<machine name>, which is not a chosen address.
@@ -106,6 +109,13 @@ export function parseServerValue(key, value) {
   if (name === "allowedHosts") return parseHostList(value);
   // Free text shown to the agents: a machine name, or how to reach it.
   if (name === "testMachine") return String(value || "").replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, TEST_MACHINE_MAX_CHARS);
+  if (name === "agentMemoryLimit") {
+    const text = String(value || "").trim().toUpperCase();
+    if (!text) return "";
+    const limitMb = memoryLimitMb(text);
+    if (!limitMb || limitMb < MIN_AGENT_MEMORY_MB) throw invalidSetting(`${key}: a share of this machine's memory or a size of at least 2G is required (e.g. 50% or 8G).`);
+    return text;
+  }
   throw invalidSetting(`Unknown setting: ${key} (valid settings: ${KEY_LIST}).`);
 }
 

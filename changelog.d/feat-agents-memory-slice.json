@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "New setting agent-memory-limit (Linux): a shared memory ceiling for the agents started from then on, so they slow down before the browser and Noyau do. It is off by default, and removing it lifts the ceiling.",
+    "Noyau now notices when the memory limit set on its own service is close, not only when the machine runs out of memory."
+  ]
+}

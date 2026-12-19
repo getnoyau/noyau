@@ -132,7 +132,7 @@ function claudeChromeArgs(env = process.env) {
 const screenMcpArgs = () => [`--mcp-config=${JSON.stringify({ mcpServers: { "noyau-desktop": { command: process.execPath, args: [SCREEN_MCP] } } })}`];
 
 export class TmuxController {
-  constructor({ binary = "tmux", store, workspaceRoot, codexBinary = "codex", claudeBinary = "claude", antigravityBinary = "antigravity", antigravityArgs = [], codexSessionsRoot = path.join(os.homedir(), ".codex", "sessions"), agentSettingsRoot = null, memory = null, launchRoot = null, claudeConfigForAccount = null, codexConfigFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), serverScope = null, acpStateRoot = null, agentToken = null, fullAccessAllowed = null, agentsAllowed = null, terminalAllowed = null, launchAllowed = null, sandbox = null, ownIsolation = null, agentEnv = {}, isolation = null, guardrailsFor = null, claudeAutoMode = null }) {
+  constructor({ binary = "tmux", store, workspaceRoot, codexBinary = "codex", claudeBinary = "claude", antigravityBinary = "antigravity", antigravityArgs = [], codexSessionsRoot = path.join(os.homedir(), ".codex", "sessions"), agentSettingsRoot = null, memory = null, launchRoot = null, claudeConfigForAccount = null, codexConfigFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), serverScope = null, agentSlice = null, acpStateRoot = null, agentToken = null, fullAccessAllowed = null, agentsAllowed = null, terminalAllowed = null, launchAllowed = null, sandbox = null, ownIsolation = null, agentEnv = {}, isolation = null, guardrailsFor = null, claudeAutoMode = null }) {
     this.binary = binary;
     // Isolated agent user ({ tmuxSocket, runnerSocket }): agents live in a tmux server owned by that user, reached by socket path.
     this.isolation = isolation;
@@ -151,6 +151,7 @@ export class TmuxController {
     // launchAllowed(profileId, { cwd, projectId }): the owner may still work in that folder and project.
     this.launchAllowed = launchAllowed;
     this.serverScope = serverScope;
+    this.agentSlice = agentSlice;
     this.codexSessionsRoot = codexSessionsRoot;
     this.agentSettingsRoot = agentSettingsRoot;
     this.memory = memory;
@@ -474,7 +475,16 @@ export class TmuxController {
     if (!READ_ONLY_TMUX.has(args[0])) this.invalidateReads(args);
     // -u: without a UTF-8 locale (systemd service, fresh install) tmux replaces the tabs of -F with "_".
     const argv = args.map((value) => (value === TMUX_SEPARATOR ? ";" : tmuxArgument(String(value))));
-    return execFileAsync(this.binary, ["-u", ...this.socketArgs(), ...argv], { maxBuffer: 1024 * 1024, env: this.clientEnv() }).catch((error) => { throw tmuxFailure(args[0], error); });
+    const result = await execFileAsync(this.binary, ["-u", ...this.socketArgs(), ...argv], { maxBuffer: 1024 * 1024, env: this.clientEnv() }).catch((error) => { throw tmuxFailure(args[0], error); });
+    if (this.agentSlice?.limitMb && ["new-session", "respawn-pane"].includes(args[0])) await this.limitPaneMemory(args);
+    return result;
+  }
+
+  async limitPaneMemory(args) {
+    const target = args[args.indexOf(args[0] === "new-session" ? "-s" : "-t") + 1];
+    const pane = args[0] === "new-session" ? `=${target}:` : target;
+    const { stdout } = await this.run(["display-message", "-p", "-t", pane, "#{pane_pid}"]).catch(() => ({ stdout: "" }));
+    await this.agentSlice.place(Number(stdout.trim()));
   }
 
   invalidateReads(args) {

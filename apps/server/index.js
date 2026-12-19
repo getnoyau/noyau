@@ -286,6 +286,7 @@ import { ghRunner, mergePullRequest, pullRequestForBranch, pullRequestSummary } 
 import { TaskGitService, localBranchDiff } from "./task-git.js";
 import { TaskReviewService, targetsDefaultBranch } from "./task-review.js";
 import { agentGuardrails, migrateAgentSecrets } from "./agent-guardrails.js";
+import { AgentSlice } from "./agent-slice.js";
 import { checkFinishRules, finishMessage } from "./finish-check.js";
 import { applySecretAccessDecision, secretAccessRoutes } from "./secret-access.js";
 import { hasFinishRules } from "../../packages/shared/agent-guardrails.js";
@@ -968,6 +969,9 @@ ownIsolation.onReleased = (id, entry) => {
 };
 const sshRelay = new SshAgentRelay({ dir: path.join(dataDir, "ssh-relay"), privateDir: path.join(dataDir, "ssh-agent"), gitHosts: () => gitAccounts.hosts() });
 const networkGate = new NetworkGate({ dir: path.join(dataDir, "net-gate"), api: { host: localApiHost, port }, hostsFor: (projectId) => strictSandboxOf(projects.get(projectId)).hosts, log: (message) => logEvent("info", "strict_sandbox_refused", { message }) });
+const usesAgentScopes = process.platform === "linux" && process.env.NOYAU_AGENTS_SCOPE !== "0" && !testInstance;
+const agentSlice = usesAgentScopes && !agentIsolation ? new AgentSlice({ limit: serverConfig.agentMemoryLimit }) : null;
+agentSlice?.liftWhenUnset().then((lifted) => { if (lifted) logEvent("info", "agent_memory_limit_lifted"); }, swallow("agents.memory-limit"));
 const tmux = new TmuxController({
   isolation: agentIsolation,
   ownIsolation,
@@ -991,7 +995,8 @@ const tmux = new TmuxController({
   terminalAllowed: (profileId) => profileService.can(profileId, "terminal"),
   launchAllowed: (profileId, target) => launchAllowed(profileId, target),
   // Keep the tmux server outside noyau.service so a crash or OOM kill does not terminate the agents.
-  serverScope: process.platform === "linux" && process.env.NOYAU_AGENTS_SCOPE !== "0" && !testInstance ? { unit: "noyau-agents" } : null,
+  serverScope: usesAgentScopes ? { unit: "noyau-agents" } : null,
+  agentSlice,
   sandbox: agentSandbox(),
   guardrailsFor: guardrailsOf,
 });

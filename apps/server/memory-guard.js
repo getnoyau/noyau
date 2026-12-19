@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
+import { cgroupHeadroomMb } from "./cgroup-memory.js";
 import platform from "./platform/index.js";
 
 const MB = 1024;
@@ -22,7 +23,13 @@ export async function readPlatformMemory(implementation = platform) {
   return { availableMb: Math.round(info.availableKb / MB), totalMb: Math.round(info.totalKb / MB), swapUsedRatio: info.swapTotalKb ? (info.swapTotalKb - info.swapFreeKb) / info.swapTotalKb : 0 };
 }
 
-const defaultRead = platform.capabilities.procfs ? () => readMeminfo() : () => readPlatformMemory();
+// A limit on the slice Noyau runs in stalls it, agents included, while the machine still has free memory.
+async function readLinuxMemory() {
+  const [info, headroomMb] = await Promise.all([readMeminfo(), cgroupHeadroomMb()]);
+  return { ...info, availableMb: Math.min(info.availableMb, headroomMb) };
+}
+
+const defaultRead = platform.capabilities.procfs ? readLinuxMemory : () => readPlatformMemory();
 
 // Full RAM and loaded disk swap: the Linux kernel can crawl to a freeze without ever killing a process.
 // So a margin is always kept: below it, no more agent launches and idle agents are put to sleep.
