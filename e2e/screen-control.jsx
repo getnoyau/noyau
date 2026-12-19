@@ -4,8 +4,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserAskCard } from "../apps/web/src/conversation/browser-ask-card.jsx";
 import { ScreenControlBanner } from "../apps/web/src/screen-control/screen-control-banner.jsx";
 import { ScreenPanel } from "../apps/web/src/screen-control/screen-panel.jsx";
+import { ProjectModal } from "../apps/web/src/views/project-modal.jsx";
 import { EditSessionModal } from "../apps/web/src/views/session-modals.jsx";
 import "../apps/web/src/agent-conversation.css";
+import "../apps/web/src/projects-workspace.css";
 
 // Bench: the agent settings with the switch, the Screen tab and the banner every view shows, against a mocked API.
 // ?ask=1: the conversation shows the "Your turn on the screen" card; &pane=0: no Screen tab.
@@ -21,12 +23,14 @@ const session = { id: "atlas-agent", name: "Atlas checkout", assistant: "claude"
 
 function Bench() {
   const [isEditing, setIsEditing] = useState(false);
+  const [isProjectOpen, setIsProjectOpen] = useState(false);
   const [opened, setOpened] = useState("");
   const hasPane = params.get("pane") !== "0";
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100dvh" }}>
       <header style={{ flex: "none", height: 64, display: "flex", alignItems: "center", padding: "0 16px", borderBottom: "1px solid var(--ny-border)" }}>
         <button type="button" className="ny-btn" onClick={() => setIsEditing(true)}>Agent settings</button>
+        <button type="button" className="ny-btn" onClick={() => setIsProjectOpen(true)}>Project settings</button>
         <span data-testid="opened" data-session={opened} />
       </header>
       <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
@@ -37,6 +41,7 @@ function Bench() {
         </aside>
       </div>
       <ScreenControlBanner api={api} isEnabled onOpen={setOpened} />
+      {isProjectOpen && <ProjectModal project={{ id: "shop", name: "Shop", canEdit: true }} onClose={() => setIsProjectOpen(false)} onSaved={() => setIsProjectOpen(false)} />}
       {isEditing && <EditSessionModal session={session} projects={[{ id: "shop", name: "Shop" }]} onClose={() => setIsEditing(false)} onSaved={() => setIsEditing(false)} />}
     </div>
   );

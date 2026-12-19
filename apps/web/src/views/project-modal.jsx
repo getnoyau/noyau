@@ -3,6 +3,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { tr, trKey } from "../i18n.js";
 import { projectFolder } from "../../../../packages/shared/project-folder.js";
 import { useDirty, Modal } from "../ui/modal.jsx";
+import { ScreenControlOption } from "../screen-control/screen-control-option.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { NoyauLoading } from "../noyau-loader.jsx";
@@ -238,6 +239,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
           )}
           <label className="checkbox-option"><span><strong>{tr("common.trackRequestsTasks")}</strong><small>{tr("projects.whenAskProjectAgentChange")}</small></span><input type="checkbox" role="switch" className="project-switch" checked={todoTracking} onChange={(event) => setTodoTracking(event.target.checked)} /></label>
           {isAdmin && project?.id && <TrustedCommandsSwitch project={project} />}
+          {project?.id && project.canEdit !== false && <ScreenControlOption api={api} kind="projects" id={project.id} />}
           {isAdmin && project?.id && project.canEdit !== false && <AgentIsolationSelect project={project} />}
           {isAdmin && project?.id && project.canEdit !== false && <StrictSandboxSettings project={project} />}
           </div>

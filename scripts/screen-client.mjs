@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Calls to the screen API shared by noyau-screen.mjs and noyau-desktop-mcp.mjs, with the agent's own token.
+const ASK_POLL_MS = 50_000;
+export const MS_PER_SECOND = 1000;
+export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
+
+export function screenClient(env = process.env, fetchImpl = fetch) {
+  const { NOYAU_AGENT_TOKEN: token, NOYAU_SESSION_ID: sessionId, NOYAU_API_URL: apiBase = "https://127.0.0.1:4242" } = env;
+  if (!token || !sessionId) throw new Error("Run this from a Noyau agent (NOYAU_AGENT_TOKEN and NOYAU_SESSION_ID are missing).");
+
+  async function call(pathname, { method = "GET", body } = {}) {
+    const headers = { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) };
+    const response = await fetchImpl(`${apiBase}/api/sessions/${encodeURIComponent(sessionId)}/screen${pathname}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new Error(payload.error || `Noyau: error ${response.status}`);
+    }
+    return response.headers.get("content-type")?.startsWith("image/") ? response : response.json();
+  }
+
+  return {
+    async status() {
+      const { enabled, available, message, open, state } = await call("");
+      return { enabled, available, ...(message ? { message } : {}), open, controller: state?.controller || null };
+    },
+    action: (body) => call("/action", { method: "POST", body }).then(({ step }) => step),
+    async screenshot(region) {
+      const response = await call(`/screenshot${region ? `?${new URLSearchParams(region)}` : ""}`);
+      return { data: Buffer.from(await response.arrayBuffer()), widthPx: Number(response.headers.get("x-image-width")), heightPx: Number(response.headers.get("x-image-height")) };
+    },
+    // Long-polls until the user gives the screen back; a timeout withdraws the question so no stale card stays.
+    async ask(reason, timeoutMs, onWaiting = () => {}) {
+      const asked = await call("/ask", { method: "POST", body: { reason } });
+      onWaiting();
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const outcome = await call(`/ask/${asked.id}?waitMs=${Math.min(ASK_POLL_MS, Math.max(MS_PER_SECOND, deadline - Date.now()))}`);
+        if (outcome.status !== "pending") return outcome;
+      }
+      await call(`/ask/${asked.id}`, { method: "DELETE" }).catch(() => {});
+      return { id: asked.id, status: "timeout" };
+    },
+    done: () => call("", { method: "DELETE" }),
+  };
+}

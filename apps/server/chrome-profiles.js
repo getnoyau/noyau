@@ -52,17 +52,28 @@ export class ChromeProfiles {
     const last = this.opened.get(profile.directory);
     if (!force && last !== undefined && this.now() - last < THROTTLE_MS) return { ok: true, email, profile, launched: false };
     this.opened.set(profile.directory, this.now());
+    const launched = await this.launch(profile, reconnect ? RECONNECT_URL : "--no-startup-window");
+    return launched ? { ok: true, email, profile, launched: true } : { ok: false, email, profile, reason: "Chrome was not found on this computer." };
+  }
+
+  launch(profile, target) {
     const env = { ...this.env, DISPLAY: this.env.DISPLAY || ":0" };
-    const launched = await new Promise((resolve) => {
+    return new Promise((resolve) => {
       try {
-        const child = this.spawn(this.binary, [`--profile-directory=${profile.directory}`, reconnect ? RECONNECT_URL : "--no-startup-window"], { env, detached: true, stdio: "ignore" });
+        const child = this.spawn(this.binary, [`--profile-directory=${profile.directory}`, target], { env, detached: true, stdio: "ignore" });
         child.once?.("error", () => resolve(false));
         child.once?.("spawn", () => resolve(true));
         child.unref?.();
         if (!child.once) resolve(true);
       } catch { resolve(false); }
     });
-    return launched ? { ok: true, email, profile, launched: true } : { ok: false, email, profile, reason: "Chrome was not found on this computer." };
+  }
+
+  // A page in the profile already signed in to that address (its Google account included): url is checked by the caller.
+  async openPage(email, url) {
+    const profile = await this.profileFor(email);
+    if (!profile) throw Object.assign(new Error("No Chrome profile is signed in to this agent's account. Ask the user to open the page."), { statusCode: 409 });
+    if (!await this.launch(profile, url)) throw Object.assign(new Error("Chrome was not found on this computer."), { statusCode: 503 });
   }
 
   // Waits for a live native host, plus the announcement delay to the claude.ai relay; retries the reconnection once halfway.
@@ -115,8 +126,8 @@ async function chromeRenderers(proc = platform.procRoot) {
 
 // Only one agent drives Chrome at a time: several automated browsers together quickly exhaust the machine's memory.
 export class ChromeLock {
-  constructor({ memory = availableMemoryMb, renderers = chromeRenderers, alive = () => true, now = Date.now, idleMs = LOCK_IDLE_MS, minFreeMb = MIN_FREE_MB, maxRenderers = MAX_RENDERERS } = {}) {
-    Object.assign(this, { memory, renderers, alive, now, idleMs, minFreeMb, maxRenderers });
+  constructor({ memory = availableMemoryMb, renderers = chromeRenderers, alive = () => true, now = Date.now, idleMs = LOCK_IDLE_MS, isScreenTaken = () => false, minFreeMb = MIN_FREE_MB, maxRenderers = MAX_RENDERERS } = {}) {
+    Object.assign(this, { memory, renderers, alive, now, idleMs, isScreenTaken, minFreeMb, maxRenderers });
     this.holder = null;
     this.queue = [];
   }
@@ -141,6 +152,8 @@ export class ChromeLock {
     const position = this.queue.indexOf(entry) + 1;
     if (this.holder) return { granted: false, position, reason: "Another agent is using Chrome." };
     if (position > 1) return { granted: false, position, reason: "Un autre agent attend avant toi." };
+    // Screen control moves the same mouse: Chrome waits until the agent using the screen is done.
+    if (this.isScreenTaken(id)) return { granted: false, position, reason: "Another agent is controlling this computer's screen." };
     const [free, tabs] = await Promise.all([this.memory(), this.renderers()]);
     if (free !== null && free < this.minFreeMb) return { granted: false, position, reason: `Not enough free memory: ${free} MB (minimum ${this.minFreeMb} MB).` };
     if (tabs > this.maxRenderers) return { granted: false, position, reason: `Trop d'onglets Chrome ouverts : ${tabs} (maximum ${this.maxRenderers}).` };

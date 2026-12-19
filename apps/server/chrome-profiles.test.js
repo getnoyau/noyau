@@ -46,6 +46,27 @@ test("Chrome is lent to one agent at a time, in order, only with enough memory",
   assert.equal(lock.status("c").position, null, "stopped agents leave the queue");
 });
 
+test("Chrome waits while another agent controls the screen", async () => {
+  const { ChromeLock } = await import("./chrome-profiles.js");
+  let onScreen = "b";
+  const lock = new ChromeLock({ memory: async () => 8000, renderers: async () => 1, isScreenTaken: (id) => Boolean(onScreen) && onScreen !== id });
+  assert.match((await lock.acquire("a")).reason, /controlling this computer's screen/);
+  onScreen = null;
+  assert.equal((await lock.acquire("a")).granted, true);
+});
+
+test("openPage opens an address in the profile signed in to the account, and says when there is none", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "chrome-open-"));
+  const localState = path.join(root, "Local State");
+  await fs.writeFile(localState, JSON.stringify({ profile: { info_cache: { "Profile 1": { name: "Pro", user_name: "a@example.com" } } } }));
+  const launches = [];
+  const profiles = new ChromeProfiles({ localState, env: {}, spawn: (_binary, args) => { launches.push(args); return { unref() {} }; } });
+  await profiles.openPage("a@example.com", "https://example.com/");
+  assert.deepEqual(launches, [["--profile-directory=Profile 1", "https://example.com/"]]);
+  await assert.rejects(profiles.openPage("b@example.com", "https://example.com/"), { statusCode: 409 });
+  await fs.rm(root, { recursive: true, force: true });
+});
+
 test("waitConnected returns once a new native host socket appears, after the relay grace", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "chrome-wait-"));
   const localState = path.join(root, "Local State");

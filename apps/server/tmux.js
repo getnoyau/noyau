@@ -38,6 +38,7 @@ const CODEX_LAUNCH_CONFIG = ["-c", "check_for_update_on_startup=false", "-c", "a
 
 export const opensShell = (assistant) => assistant === "shell" || Boolean(engineEntry(assistant)?.custom);
 
+const SCREEN_MCP = fileURLToPath(new URL("../../scripts/noyau-desktop-mcp.mjs", import.meta.url));
 const ACP_BRIDGE = fileURLToPath(new URL("./acp-bridge.mjs", import.meta.url));
 const DEDICATED_ASSISTANTS = ["codex", "claude", "claude-design", "shell", "antigravity"];
 const launchableAssistant = (assistant) => DEDICATED_ASSISTANTS.includes(assistant) || isGenericEngine(assistant);
@@ -127,6 +128,9 @@ function claudeChromeArgs(env = process.env) {
   return env.NOYAU_CLAUDE_CHROME === "0" ? [] : ["--chrome"];
 }
 
+// The screen tools of an agent allowed to use the computer. "=" because the option otherwise swallows what follows it.
+const screenMcpArgs = () => [`--mcp-config=${JSON.stringify({ mcpServers: { "noyau-desktop": { command: process.execPath, args: [SCREEN_MCP] } } })}`];
+
 export class TmuxController {
   constructor({ binary = "tmux", store, workspaceRoot, codexBinary = "codex", claudeBinary = "claude", antigravityBinary = "antigravity", antigravityArgs = [], codexSessionsRoot = path.join(os.homedir(), ".codex", "sessions"), agentSettingsRoot = null, memory = null, launchRoot = null, claudeConfigForAccount = null, codexConfigFile = path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), serverScope = null, acpStateRoot = null, agentToken = null, fullAccessAllowed = null, agentsAllowed = null, terminalAllowed = null, launchAllowed = null, sandbox = null, ownIsolation = null, agentEnv = {}, isolation = null, guardrailsFor = null, claudeAutoMode = null }) {
     this.binary = binary;
@@ -169,6 +173,7 @@ export class TmuxController {
     /** @type {((accountId: string) => any) | undefined} */ this.prepareCodexAccount;
     /** @type {((accountId: string, assistant: string) => Promise<Record<string, string>>) | undefined} */ this.engineAccountEnvironment;
     /** @type {((accountId: string) => any) | undefined} */ this.ensureChromeForAccount;
+    /** @type {((id: string, launching?: any) => boolean) | undefined} */ this.screenControlEnabled;
     /** @type {((id: string) => string | null) | undefined} */ this.engineBinary;
     /** @type {((id: string) => Record<string, string>) | undefined} */ this.engineEnvironment;
     /** @type {any} */ this.engineHealth;
@@ -371,7 +376,7 @@ export class TmuxController {
   async claudeLaunchArgs(id, { assistant, accountId, mode, agent, memoryArgs = [] }) {
     const permissions = await this.claudePermissionArgs(assistant, mode, agent);
     const settings = await this.agentSettingsArgs(id, accountId, agent, { isAutoMode: permissions.includes("auto") });
-    return [...settings, ...claudeChromeArgs(), ...memoryArgs, ...permissions];
+    return [...settings, ...(this.screenControlEnabled?.(id, { ...agent, assistant }) ? screenMcpArgs() : []), ...claudeChromeArgs(), ...memoryArgs, ...permissions];
   }
 
   // Full access means Claude's own auto mode (a classifier reviews each action) once a preset other than "free" was

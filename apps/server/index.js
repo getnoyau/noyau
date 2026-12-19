@@ -204,8 +204,10 @@ import { sessionEngineRoutes } from "./routes/session-engine.js";
 import { sessionPreviewRoutes } from "./routes/session-preview.js";
 import { missionBrowserRoutes } from "./routes/mission-browser.js";
 import { MissionBrowsers } from "./mission-browser/manager.js";
+import { missionBrowserUrl } from "./mission-browser/session.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
 import { ScreenControl } from "./screen-control/manager.js";
+import { screenPermission } from "./screen-control/permission.js";
 import { sessionMigrateRoutes } from "./routes/session-migrate.js";
 import { neverHibernate, startAgentMemoryGuard } from "./system/agent-memory-guard.js";
 import { FULL_ACCESS_REFUSAL, createWorkspacePolicy, refusal } from "./projects/workspace-policy.js";
@@ -922,12 +924,13 @@ const googleTools = new GoogleTools({ connect: googleConnect, onApproval: (appro
   const url = approval.agent?.id ? `/?session=${encodeURIComponent(approval.agent.id)}` : "/?view=settings";
   void reminders.notify(profileId, { kind: "info", title: "Google action to approve", body: `${approval.agent?.name || "An agent"} asks to run ${approval.tool.replace("_", " ")}. Approve or deny it in Noyau.`, tag: `google-approval-${approval.id}`, url }).catch(() => {});
 } });
-// Off by default, turned on per agent by the computer owner, and void if the agent ever belongs to someone else.
-const screenControlEnabled = (sessionId) => {
-  const entry = store.get(sessionId);
-  return entry?.screenControl === true && (entry.profileId || primaryProfileId) === primaryProfileId;
+// Off by default, turned on per agent or per project by the computer owner, and void if the agent ever belongs to someone else.
+// launching: the details of an agent being created, whose record is saved only once it runs.
+const screenControlEnabled = (sessionId, launching = null) => {
+  const entry = store.get(sessionId) || launching;
+  return Boolean(screenPermission(entry, projects.get(entry?.projectId), primaryProfileId));
 };
-const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: (sessionId) => screenControlEnabled(sessionId), missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
+const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: screenControlEnabled, missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
 setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
 const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Memory backup" });
@@ -1282,12 +1285,13 @@ tmux.engineAccountEnvironment = async (accountId, assistant) => {
   return engineAccounts.environment(accountId);
 };
 const chromeProfiles = new ChromeProfiles();
-const chromeLock = new ChromeLock({ alive: (id) => Boolean(store.get(id)) });
+const chromeLock = new ChromeLock({ alive: (id) => Boolean(store.get(id)), isScreenTaken: (id) => Boolean(screenControl.busyWith(id)) });
 async function ensureChromeForAccount(accountId, options) {
   const email = await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null);
   return chromeProfiles.ensure(email, options);
 }
 tmux.ensureChromeForAccount = (accountId) => ensureChromeForAccount(accountId);
+tmux.screenControlEnabled = screenControlEnabled;
 // Notify connected terminal clients of saved automatic messages for their agent.
 const terminalClients = new Map();
 const inputGate = new InputGate({
@@ -3131,7 +3135,7 @@ function browserAskOf(id) {
   return ask && { ...ask, approval, chrome: lentTabs.extensionPaired(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
 }
 const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
-const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
+const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, screenControlEnabled, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
 // One person's "not a question" choices: the primary keeps the legacy file, others their profile folder.
@@ -3399,7 +3403,18 @@ app.use(missionBrowserRoutes({
     return inboxNotify(entry?.profileId, { kind: "agent", title: "Your turn in the browser", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
   },
 }));
-const screenControl = new ScreenControl({ dataDir, isEnabled: screenControlEnabled });
+const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled });
+const screenControl = new ScreenControl({
+  dataDir, isEnabled: screenControlEnabled, turnOff: (sessionId) => setScreenControl(sessionId, false),
+  chromeHolder: () => chromeLock.status(null).holder,
+  openPage: async (sessionId, address) => {
+    const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
+    if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
+    const accountId = store.get(sessionId)?.claudeAccountId;
+    await chromeProfiles.openPage(await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null), url.toString());
+    return url.origin;
+  },
+});
 setInterval(async () => {
   if (!screenControl.sessions.size) return;
   const live = await tmux.list().catch(() => null);
@@ -3407,9 +3422,9 @@ setInterval(async () => {
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => screenControl.closeAll());
 app.use(screenControlRoutes({
-  screenControl, store, primaryProfileId, sessionVisible,
-  setEnabled: (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled }),
-  audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.sessionId, details }); },
+  screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
+  setProjectEnabled: (projectId, isEnabled) => projects.set(projectId, { ...projects.get(projectId), screenControl: isEnabled }),
+  audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.sessionId || details.projectId, details }); },
   tellAgent: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The founder gave the screen back to you. Take a new screenshot (noyau-screen screenshot) before acting: what it shows may have changed. Then resume your step.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.giveBack")),
   notifyAsk: (sessionId, ask) => {
     const entry = store.get(sessionId);

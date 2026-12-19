@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Picks the screen driver of this computer. A driver gives: open(onPhysicalInput), size(), isLocked(), capture(region),
-// pointer(), move(point), button(name, isDown), wheel(direction), press(combo), type(text, beforeEach), releaseAll(), close().
-// onPhysicalInput("key" | "button" | "motion") reports the real mouse and keyboard, never the driver's own input.
+// pointer(), move(point), button(name, isDown), wheel(direction), press(combo), type(text, beforeEach), releaseAll(), close(),
+// windows(), focusWindow(id), isPasswordFocused().
+// onPhysicalInput("key" | "button" | "motion") reports the real mouse and keyboard, never the driver's own input;
+// onPhysicalInput("stop") is the stop shortcut (Ctrl+Alt+Escape).
 import fs from "node:fs";
 import { hasX11Display, linuxX11Driver } from "./linux-x11.js";
 import { displayNumber } from "./x11-client.js";

@@ -10,8 +10,8 @@ const REGION_FIELDS = ["x", "y", "width", "height"];
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
-// setEnabled(sessionId, isEnabled): keeps the setting on the agent.
-export function screenControlRoutes({ screenControl, store, primaryProfileId, sessionVisible, setEnabled, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
+// setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
+export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -74,6 +74,34 @@ export function screenControlRoutes({ screenControl, store, primaryProfileId, se
     if (!isEnabled) await screenControl.close(sessionId);
     audit(isEnabled ? "screen-control.enable" : "screen-control.disable", { profileId: request.profile.id, sessionId });
     return overview(sessionId);
+  }));
+
+  // Stop: unlike taking the screen back, the agent cannot resume until the owner turns the setting on again.
+  router.post("/api/sessions/:id/screen/stop", handle("user", async ({ request, sessionId }) => {
+    await screenControl.stop(sessionId);
+    audit("screen-control.stop", { profileId: request.profile.id, sessionId });
+    return overview(sessionId);
+  }));
+
+  // The same switch for every agent of one of the owner's projects; an agent's own setting wins.
+  const handleProject = (work) => async (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      const project = projects.get(request.params.id);
+      if (!project || (project.profileId || primaryProfileId) !== primaryProfileId) throw httpError("Project not found.", 404);
+      await work(request, request.params.id);
+      response.set("Cache-Control", "no-store").json({ enabled: projects.get(request.params.id)?.screenControl === true, ...screenControl.availability() });
+    } catch (error) {
+      next(error);
+    }
+  };
+  router.get("/api/projects/:id/screen", handleProject(async () => {}));
+  router.put("/api/projects/:id/screen/enabled", handleProject(async (request, projectId) => {
+    const isEnabled = request.body?.enabled === true;
+    if (isEnabled && !screenControl.availability().available) throw httpError(screenControl.availability().message, 409);
+    await setProjectEnabled(projectId, isEnabled);
+    if (!isEnabled) await screenControl.closeDisabled();
+    audit(isEnabled ? "screen-control.enable" : "screen-control.disable", { profileId: request.profile.id, projectId });
   }));
 
   // The agent is done with the screen.

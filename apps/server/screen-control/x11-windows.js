@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The open windows of an X11 screen, through the window manager's lists (EWMH), or the window tree when there is none.
+import { pad4 } from "./x11-client.js";
+
+const REQUEST = { getAttributes: 3, configure: 12, getGeometry: 14, queryTree: 15, internAtom: 16, getProperty: 20, sendEvent: 25, translate: 40, setFocus: 42 };
+const CLIENT_MESSAGE = 33;
+const MANAGER_EVENTS = 0x180000;
+const FROM_A_TOOL = 2;
+const VIEWABLE = 2;
+const STACK_MODE = 0x40;
+const FOCUS_POINTER_ROOT = 1;
+const MAX_PROPERTY_WORDS = 1024;
+const MAX_WINDOWS = 60;
+const MAX_TITLE_CHARS = 200;
+
+const words = (...values) => {
+  const body = Buffer.alloc(values.length * 4);
+  values.forEach((value, index) => body.writeUInt32LE(value >>> 0, index * 4));
+  return body;
+};
+
+export class X11Windows {
+  constructor(client) {
+    this.client = client;
+    this.atoms = new Map();
+  }
+
+  async atom(name) {
+    if (this.atoms.has(name)) return this.atoms.get(name);
+    const text = Buffer.from(name);
+    const body = Buffer.alloc(4 + text.length + pad4(text.length));
+    body.writeUInt16LE(text.length, 0);
+    text.copy(body, 4);
+    const atom = (await this.client.request(REQUEST.internAtom, 0, body)).readUInt32LE(8);
+    this.atoms.set(name, atom);
+    return atom;
+  }
+
+  // The raw value of a window property, empty when the window does not have it.
+  async property(windowId, name) {
+    const reply = await this.client.request(REQUEST.getProperty, 0, words(windowId, await this.atom(name), 0, 0, MAX_PROPERTY_WORDS));
+    return reply.subarray(32, 32 + reply.readUInt32LE(16) * (reply[1] / 8));
+  }
+
+  async ids(windowId, name) {
+    const value = await this.property(windowId, name);
+    return Array.from({ length: value.length >> 2 }, (_, index) => value.readUInt32LE(index * 4));
+  }
+
+  // Front window first.
+  async stack() {
+    const { root } = this.client.setup;
+    const managed = await this.ids(root, "_NET_CLIENT_LIST_STACKING");
+    const listed = managed.length ? managed : await this.ids(root, "_NET_CLIENT_LIST");
+    if (listed.length) return listed.reverse();
+    const tree = await this.client.request(REQUEST.queryTree, 0, words(root));
+    const children = Array.from({ length: tree.readUInt16LE(16) }, (_, index) => tree.readUInt32LE(32 + index * 4)).reverse();
+    const isShown = await Promise.all(children.map((id) => this.client.request(REQUEST.getAttributes, 0, words(id)).then((reply) => reply[26] === VIEWABLE, () => false)));
+    return children.filter((_, index) => isShown[index]);
+  }
+
+  async describe(id, activeId) {
+    const [geometry, place, name, oldName, className] = await Promise.all([
+      this.client.request(REQUEST.getGeometry, 0, words(id)),
+      this.client.request(REQUEST.translate, 0, words(id, this.client.setup.root, 0)),
+      this.property(id, "_NET_WM_NAME"),
+      this.property(id, "WM_NAME"),
+      this.property(id, "WM_CLASS"),
+    ]);
+    return {
+      id,
+      title: (name.toString("utf8") || oldName.toString("latin1")).slice(0, MAX_TITLE_CHARS),
+      app: className.toString("latin1").split("\0")[1] || "",
+      x: place.readInt16LE(12), y: place.readInt16LE(14),
+      width: geometry.readUInt16LE(16), height: geometry.readUInt16LE(18),
+      isActive: id === activeId,
+    };
+  }
+
+  async list() {
+    const [stack, [activeId]] = await Promise.all([this.stack(), this.ids(this.client.setup.root, "_NET_ACTIVE_WINDOW")]);
+    // A window may close while it is being described.
+    const found = await Promise.all(stack.slice(0, MAX_WINDOWS).map((id) => this.describe(id, activeId).catch(() => null)));
+    return found.filter((window) => window && (window.title || window.app));
+  }
+
+  // false: the window is gone.
+  async focus(id) {
+    const { root } = this.client.setup;
+    if (!(await this.stack()).includes(id)) return false;
+    if ((await this.ids(root, "_NET_SUPPORTED")).includes(await this.atom("_NET_ACTIVE_WINDOW"))) {
+      const event = Buffer.alloc(32);
+      event[0] = CLIENT_MESSAGE;
+      event[1] = 32;
+      event.writeUInt32LE(id, 4);
+      event.writeUInt32LE(await this.atom("_NET_ACTIVE_WINDOW"), 8);
+      event.writeUInt32LE(FROM_A_TOOL, 12);
+      this.client.send(REQUEST.sendEvent, 0, Buffer.concat([words(root, MANAGER_EVENTS), event]));
+    } else {
+      this.client.send(REQUEST.configure, 0, words(id, STACK_MODE, 0));
+      this.client.send(REQUEST.setFocus, FOCUS_POINTER_ROOT, words(id, 0));
+    }
+    await this.client.sync();
+    return true;
+  }
+}

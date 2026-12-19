@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Screen driver for Linux under X11. See drivers.js for the interface every driver follows.
 import { execFile } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { KeyMap, keysymsOf } from "./keys.js";
 import { X11Client, displayNumber } from "./x11-client.js";
+import { X11Windows } from "./x11-windows.js";
 
 const run = promisify(execFile);
 const BUTTONS = { left: 1, middle: 2, right: 3 };
@@ -11,6 +13,10 @@ const WHEEL = { up: 4, down: 5 };
 const LOCK_CHECK_TIMEOUT_MS = 1500;
 // An application needs a moment to learn a key that was just given a new character.
 const KEYMAP_SETTLE_MS = 60;
+const FOCUSED_FIELD = fileURLToPath(new URL("./focused-field.py", import.meta.url));
+const FOCUSED_FIELD_TIMEOUT_MS = 2000;
+// Control and Alt in the pointer's modifier mask; with Escape, the stop shortcut.
+const STOP_MODIFIERS = (1 << 2) | (1 << 3);
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -26,6 +32,7 @@ async function isSessionLocked(env) {
 export function linuxX11Driver({ env = process.env } = {}) {
   const display = env.DISPLAY || ":0";
   let client = null;
+  let windows = null;
   let connecting = null;
   let onPhysicalInput = null;
   const heldKeys = new Set();
@@ -34,8 +41,15 @@ export function linuxX11Driver({ env = process.env } = {}) {
   async function connected() {
     if (client && !client.isClosed) return client;
     connecting ||= X11Client.connect({ display, env }).then(async (next) => {
-      await next.watchPhysicalInput((kind) => onPhysicalInput?.(kind));
+      const { keycode: escapeKeycode } = new KeyMap(await next.keyboardMapping()).comboOf("Escape");
+      await next.watchPhysicalInput((kind, keycode) => {
+        if (kind === "key" && keycode === escapeKeycode) {
+          next.pointer().then(({ mask }) => { if ((mask & STOP_MODIFIERS) === STOP_MODIFIERS) onPhysicalInput?.("stop"); }, () => {});
+        }
+        onPhysicalInput?.(kind);
+      });
       client = next;
+      windows = new X11Windows(next);
       return next;
     }).finally(() => { connecting = null; });
     return connecting;
@@ -73,6 +87,22 @@ export function linuxX11Driver({ env = process.env } = {}) {
     },
 
     isLocked: () => isSessionLocked(env),
+
+    // Only what the desktop's accessibility service tells: native dialogs answer, Chrome's pages usually do not.
+    async isPasswordFocused() {
+      const reply = await run("python3", ["-I", FOCUSED_FIELD], { env, timeout: FOCUSED_FIELD_TIMEOUT_MS }).catch(() => null);
+      return reply?.stdout.trim() === "password";
+    },
+
+    async windows() {
+      await connected();
+      return windows.list();
+    },
+
+    async focusWindow(id) {
+      await connected();
+      return windows.focus(id);
+    },
 
     async capture(region) {
       const x11 = await connected();

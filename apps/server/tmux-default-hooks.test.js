@@ -34,3 +34,14 @@ test("hooks already in ~/.claude/settings.json: nothing is added twice", async (
   try { assert.deepEqual(await tmux.agentSettingsArgs("agent-2", null), []); }
   finally { await restore(); }
 });
+
+test("a Claude agent is launched with the desktop tools only where the owner allowed the screen, even before its record exists", async () => {
+  const tmux = new TmuxController({ store: { get: () => null }, workspaceRoot: os.tmpdir() });
+  const launch = (projectId) => tmux.claudeLaunchArgs("noyau-agent-new", { assistant: "claude", mode: "supervised", agent: { projectId, profileId: "owner" } });
+  const desktopTools = (args) => args.filter((arg) => arg.startsWith("--mcp-config="));
+  assert.deepEqual(desktopTools(await launch("shop")), []);
+  tmux.screenControlEnabled = (_id, launching) => launching.projectId === "shop";
+  assert.deepEqual(desktopTools(await launch("blog")), []);
+  const [config] = desktopTools(await launch("shop"));
+  assert.match(JSON.parse(config.slice("--mcp-config=".length)).mcpServers["noyau-desktop"].args[0], /noyau-desktop-mcp\.mjs$/);
+});

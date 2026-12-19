@@ -68,6 +68,11 @@ export function ScreenPanel({ session, api }) {
   const ask = screen.state?.ask || null;
   const { isFullscreen, setIsFullscreen, isTyping, setIsTyping, setDriver, leave } = useDriveView({ ask, isUserDriving, setController: screen.setController });
   const liveRef = useHidesBanner(screen.isOpen, isFullscreen);
+  const [stopError, setStopError] = useState("");
+  async function stop() {
+    setStopError("");
+    try { await api(`/api/sessions/${encodeURIComponent(session.id)}/screen/stop`, { method: "POST" }); screen.refresh(); } catch (failure) { setStopError(failure.message); }
+  }
   const lastStep = screen.steps.at(-1) || screen.state?.steps?.at(-1);
 
   // The agent opens the screen on its own: look for it while the tab waits.
@@ -87,6 +92,7 @@ export function ScreenPanel({ session, api }) {
 
   if (screen.isLoading) return <Skeleton kind="panel" count={2} label={tr("common.loading")} />;
   const error = screen.error && <p className="mission-browser-error" role="alert">{screen.error}<button type="button" className="mission-browser-icon" aria-label={tr("common.close")} onClick={screen.clearError}><AppIcon name="close" size={12} /></button></p>;
+  const stopFailure = stopError && <p className="mission-browser-error" role="alert">{stopError}</p>;
   const live = screen.isOpen && (
     <div ref={liveRef} className={`mission-browser-live${isFullscreen ? " mission-browser is-fullscreen" : ""}${isTyping ? " is-typing" : ""}`} data-testid="screen-control-live">
       <div className={`mission-browser-status nyds-status ${isUserDriving ? "is-user" : "is-agent"}`} role="status">
@@ -94,9 +100,11 @@ export function ScreenPanel({ session, api }) {
         <span className="mission-browser-driver-dot" aria-hidden="true" />
         <span className="mission-browser-status-text">{tr(isUserDriving ? "screenControl.youDrive" : "screenControl.agentDrives")}{lastStep ? ` · ${screenStepLabel(lastStep)}` : ""}</span>
         {!isUserDriving && <FullscreenButton isFullscreen={isFullscreen} onToggle={() => setIsFullscreen(!isFullscreen)} />}
+        <button type="button" className="ny-btn ny-btn--danger" title={tr("screenControl.stopHint")} onClick={stop} data-testid="screen-control-stop">{tr("screenControl.stop")}</button>
         {/* An ask has its own "Done, hand back". */}
         {!ask && <button type="button" className="ny-btn ny-btn--primary" onClick={() => setDriver(isUserDriving ? "agent" : "user")} data-testid="screen-control-takeover">{tr(isUserDriving ? "screenControl.giveBack" : "screenControl.takeBack")}</button>}
       </div>
+      {stopFailure}
       {ask && <AskBanner key={ask.id} ask={ask} title={tr("screenControl.yourTurn")} onDone={(note) => setDriver("agent", note)} />}
       {isUserDriving && (
         <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} isFullscreen={isFullscreen} onFullscreen={() => setIsFullscreen(!isFullscreen)}>

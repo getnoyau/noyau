@@ -5,6 +5,7 @@
 import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { MS_PER_MINUTE, MS_PER_SECOND, screenClient } from "./screen-client.mjs";
 
 const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   status                   is screen control on for you, and is this computer supported
@@ -19,30 +20,18 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   press <key>              Enter, Tab, Escape, ArrowDown, F5, Control+l, Alt+F4, Meta...
   scroll <deltaY> [<x> <y>]  scroll by pixels (negative = up), over a point when given
   wait <seconds>           wait up to 10 seconds, stopped at once if the user takes the screen back
+  windows                  the open windows, front one first: id, title, app and place
+  focus <id>               bring a window to the front and give it the keyboard
+  open <url>               open a page in the user's Chrome, in the profile already signed in to their accounts
   ask "<what to do>" [--timeout <minutes>]   (one short sentence: the user reads it on a phone)
                            hand the screen to the user (password, code, permission) and wait until they give it
                            back; exit 0 done, 2 timed out, 3 cancelled or closed
   done                     you are finished with the screen (always run it at the end)
 An action refused with "taken over" means the user has the screen: stop and wait for their message.`;
-const ASK_POLL_MS = 50_000;
 const DEFAULT_ASK_MINUTES = 30;
-const MS_PER_SECOND = 1000;
 
-const apiBase = process.env.NOYAU_API_URL || "https://127.0.0.1:4242";
-const sessionId = process.env.NOYAU_SESSION_ID;
-
-async function api(pathname, { method = "GET", body } = {}) {
-  const headers = { authorization: `Bearer ${process.env.NOYAU_AGENT_TOKEN}` };
-  if (body) headers["content-type"] = "application/json";
-  const response = await fetch(`${apiBase}/api/sessions/${encodeURIComponent(sessionId)}/screen${pathname}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
-  if (!response.ok) {
-    const payload = await response.json().catch(() => ({}));
-    throw new Error(payload.error || `Noyau: error ${response.status}`);
-  }
-  return response.headers.get("content-type")?.startsWith("image/") ? response : response.json();
-}
-
-const action = (body) => api("/action", { method: "POST", body }).then(({ step }) => print(step));
+let screen = null;
+const action = (body) => screen.action(body).then(print);
 
 function numbers(values, names) {
   const parsed = values.map(Number);
@@ -52,39 +41,28 @@ function numbers(values, names) {
 
 async function screenshot(file, region) {
   if (!file) throw new Error("Give the PNG file to write.");
-  let query = "";
+  let area;
   if (region) {
     const [x, y, width, height] = numbers(region.split(","), ["x", "y", "width", "height"]);
-    query = `?${new URLSearchParams({ x, y, width, height })}`;
+    area = { x, y, width, height };
   }
-  const response = await api(`/screenshot${query}`);
-  await fs.writeFile(file, Buffer.from(await response.arrayBuffer()));
-  const size = `${response.headers.get("x-image-width")}x${response.headers.get("x-image-height")}`;
+  const { data, widthPx, heightPx } = await screen.screenshot(area);
+  await fs.writeFile(file, data);
+  const size = `${widthPx}x${heightPx}`;
   print(`${path.resolve(file)} (${size}${region ? ", enlarged region: click with the full screenshot's coordinates" : ""})`);
 }
 
-// Long-polls the ask until the user gives the screen back; a timeout withdraws it so no stale card stays.
 async function ask(words, minutes) {
   const reason = words.join(" ").trim();
   if (!reason) throw new Error('Say what the user should do: ask "Type your password, then give the screen back".');
-  const asked = await api("/ask", { method: "POST", body: { reason } });
-  process.stderr.write("Waiting for the user to act on the screen (notified)...\n");
-  const deadline = Date.now() + minutes * 60 * MS_PER_SECOND;
-  while (Date.now() < deadline) {
-    const outcome = await api(`/ask/${asked.id}?waitMs=${Math.min(ASK_POLL_MS, Math.max(MS_PER_SECOND, deadline - Date.now()))}`);
-    if (outcome.status === "pending") continue;
-    print(outcome);
-    if (outcome.status !== "done") process.exitCode = 3;
-    return;
-  }
-  await api(`/ask/${asked.id}`, { method: "DELETE" }).catch(() => {});
-  print({ id: asked.id, status: "timeout" });
-  process.exitCode = 2;
+  const outcome = await screen.ask(reason, minutes * MS_PER_MINUTE, () => process.stderr.write("Waiting for the user to act on the screen (notified)...\n"));
+  print(outcome);
+  process.exitCode = { done: 0, timeout: 2 }[outcome.status] ?? 3;
 }
 
 async function main([command, ...rest]) {
   if (!command || command === "help" || command === "--help") return print(USAGE);
-  if (!process.env.NOYAU_AGENT_TOKEN || !sessionId) throw new Error("Run this from a Noyau agent (NOYAU_AGENT_TOKEN and NOYAU_SESSION_ID are missing).");
+  screen = screenClient();
   // The text to type may itself contain "--": only the other commands take options.
   const option = (name) => {
     const index = rest.indexOf(name);
@@ -95,10 +73,7 @@ async function main([command, ...rest]) {
     return action({ type: "click", x, y, ...extra });
   };
   switch (command) {
-    case "status": {
-      const { enabled, available, message, open, state } = await api("");
-      return print({ enabled, available, ...(message ? { message } : {}), open, controller: state?.controller || null });
-    }
+    case "status": return print(await screen.status());
     case "screenshot": {
       const region = option("--region");
       return screenshot(rest[0], region);
@@ -125,11 +100,14 @@ async function main([command, ...rest]) {
       return action({ type: "scroll", deltaY, x, y });
     }
     case "wait": return action({ type: "wait", ms: numbers(rest, ["seconds"])[0] * MS_PER_SECOND });
+    case "windows": return print((await screen.action({ type: "windows" })).windows);
+    case "focus": return action({ type: "focus", id: numbers(rest, ["id"])[0] });
+    case "open": return action({ type: "open", url: rest[0] });
     case "ask": {
       const minutes = Number(option("--timeout")) || DEFAULT_ASK_MINUTES;
       return ask(rest, minutes);
     }
-    case "done": return print(await api("", { method: "DELETE" }));
+    case "done": return print(await screen.done());
     default: throw new Error(`Unknown command "${command}".\n${USAGE}`);
   }
 }

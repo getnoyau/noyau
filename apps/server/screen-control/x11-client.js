@@ -19,7 +19,7 @@ const XI_ALL_DEVICES = 0;
 const XI_ALL_MASTER_DEVICES = 1;
 const FAKE = { keyPress: 2, keyRelease: 3, buttonPress: 4, buttonRelease: 5, motion: 6 };
 
-const pad4 = (length) => (4 - (length % 4)) % 4;
+export const pad4 = (length) => (4 - (length % 4)) % 4;
 
 export function displayNumber(display) {
   const match = /^(?:unix)?:(\d+)(?:\.\d+)?$/.exec(String(display || ""));
@@ -171,7 +171,7 @@ export class X11Client {
   handleRawEvent(message) {
     const type = message.readUInt16LE(8);
     const kind = { [XI_RAW_KEY_PRESS]: "key", [XI_RAW_BUTTON_PRESS]: "button", [XI_RAW_MOTION]: "motion" }[type];
-    if (kind) this.onRawInput?.({ kind, sourceId: message.readUInt16LE(20) });
+    if (kind) this.onRawInput?.({ kind, sourceId: message.readUInt16LE(20), detail: message.readUInt32LE(16) });
   }
 
   fail(error) {
@@ -216,7 +216,7 @@ export class X11Client {
     if (!this.extensions.XInputExtension) throw new Error("This display does not report who uses the mouse (XInput).");
   }
 
-  // Reports every key, button and motion of the real devices; XTEST's own devices (the agent) are left out.
+  // Reports every key (with its keycode), button and motion of the real devices; XTEST's own devices (the agent) are left out.
   async watchPhysicalInput(listener) {
     const { opcode } = this.extensions.XInputExtension;
     const version = Buffer.alloc(4);
@@ -226,7 +226,7 @@ export class X11Client {
     const query = Buffer.alloc(4);
     query.writeUInt16LE(XI_ALL_DEVICES, 0);
     const simulated = new Set(parseDevices(await this.request(opcode, 48, query)).filter((device) => /XTEST/i.test(device.name)).map((device) => device.id));
-    this.onRawInput = ({ kind, sourceId }) => { if (!simulated.has(sourceId)) listener(kind); };
+    this.onRawInput = ({ kind, sourceId, detail }) => { if (!simulated.has(sourceId)) listener(kind, detail); };
     const select = Buffer.alloc(16);
     select.writeUInt32LE(this.setup.root, 0);
     select.writeUInt16LE(1, 4);

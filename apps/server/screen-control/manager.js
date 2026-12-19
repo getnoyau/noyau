@@ -18,9 +18,11 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export class ScreenControl {
-  // isEnabled(sessionId): the owner turned screen control on for this agent.
-  constructor({ dataDir, isEnabled, pick = pickDriver, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, pick, now, presenceCheckMs });
+  // isEnabled(sessionId): the owner turned screen control on for this agent; turnOff(sessionId) takes it away at once,
+  // before its promise settles (the write to disk); chromeHolder(): the agent driving Chrome now, which owns the same
+  // mouse; openPage(sessionId, url): see ScreenSession.
+  constructor({ dataDir, isEnabled, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, turnOff, chromeHolder, openPage, pick, now, presenceCheckMs });
     this.sessions = new Map();
     this.opening = null;
     this.logs = new Map();
@@ -57,7 +59,7 @@ export class ScreenControl {
   }
 
   assertEnabled(sessionId) {
-    if (!this.isEnabled(sessionId)) throw httpError("Screen control is off for this agent. The user turns it on in the agent's settings; do not work around it.", 403);
+    if (!this.isEnabled(sessionId)) throw httpError("Screen control is off for this agent. The user turns it on in the agent's or the project's settings; do not work around it.", 403);
   }
 
   busyWith(sessionId) {
@@ -70,6 +72,8 @@ export class ScreenControl {
     const existing = this.sessions.get(sessionId);
     if (existing && !existing.isClosed) return existing;
     if (this.busyWith(sessionId) || (this.opening && this.opening.sessionId !== sessionId)) throw httpError("Another agent has the screen. Wait for it to finish, then try again.", 409);
+    const chromeHolder = this.chromeHolder();
+    if (chromeHolder && chromeHolder !== sessionId) throw httpError("Another agent is using Chrome on this screen. Wait for it to finish, then try again.", 409);
     this.opening ||= { sessionId, promise: this.open(sessionId).finally(() => { this.opening = null; }) };
     return this.opening.promise;
   }
@@ -80,6 +84,8 @@ export class ScreenControl {
     let isStarted = false;
     const session = new ScreenSession({
       sessionId, driver, now: this.now,
+      onStop: () => { void this.stop(sessionId); },
+      openPage: this.openPage && ((url) => this.openPage(sessionId, url)),
       onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isStarted) void this.logOf(sessionId).record({ actorId: actor, action, details }); },
     });
     try {
@@ -109,6 +115,20 @@ export class ScreenControl {
     this.sessions.delete(sessionId);
     await session.close();
     return true;
+  }
+
+  // The user's Stop: the running action ends and the agent loses the screen until it is turned on again.
+  async stop(sessionId) {
+    const isOff = this.turnOff(sessionId);
+    const session = this.sessions.get(sessionId);
+    if (session && !session.isClosed) session.logStep("user", "stop");
+    await this.close(sessionId);
+    await isOff;
+  }
+
+  // After a setting changed: nobody keeps a screen they are no longer allowed to use.
+  async closeDisabled() {
+    await Promise.all([...this.sessions.keys()].filter((id) => !this.isEnabled(id)).map((id) => this.close(id)));
   }
 
   // The agent finished. A screen the user took back stays theirs: closing must not be a way around it.

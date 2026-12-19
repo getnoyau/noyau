@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Shown over every Noyau view while an agent controls this computer's screen: who, and "Take back" to stop it at once.
+// Shown over every Noyau view while an agent controls this computer's screen: who, "Take back" to pause it, "Stop" to end it.
 import React, { useCallback, useEffect, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
@@ -22,12 +22,11 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
   }, [isEnabled, load]);
 
-  async function setController(controller) {
+  async function run(work) {
     setIsBusy(true);
     setError("");
     try {
-      const state = await api(`/api/sessions/${encodeURIComponent(active.sessionId)}/screen/control`, { method: "POST", body: JSON.stringify({ controller }) });
-      setActive((current) => current && { ...current, controller: state.controller, ask: state.ask });
+      await work(`/api/sessions/${encodeURIComponent(active.sessionId)}/screen`);
     } catch (failure) {
       setError(failure.message);
     } finally {
@@ -35,6 +34,15 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       load().catch(() => {});
     }
   }
+
+  const setController = (controller) => run(async (base) => {
+    const state = await api(`${base}/control`, { method: "POST", body: JSON.stringify({ controller }) });
+    setActive((current) => current && { ...current, controller: state.controller, ask: state.ask });
+  });
+  const stop = () => run(async (base) => {
+    await api(`${base}/stop`, { method: "POST" });
+    setActive(null);
+  });
 
   if (!active) return null;
   const name = active.name || tr("common.agent");
@@ -48,6 +56,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
         {(error || active.ask) && <small className={error ? "is-error" : ""}>{error || active.ask.reason}</small>}
       </span>
       <button type="button" className={`ny-btn${active.ask ? " ny-btn--primary" : ""}`} onClick={() => onOpen(active.sessionId)} data-testid="screen-control-banner-open"><AppIcon name="eye" size={14} /><span>{tr("screenControl.watch")}</span></button>
+      <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} title={tr("screenControl.stopHint")} onClick={stop} data-testid="screen-control-banner-stop">{tr("screenControl.stop")}</button>
       {!active.ask && <button type="button" className={`ny-btn${isAgentDriving ? " ny-btn--primary" : ""}`} disabled={isBusy} aria-busy={isBusy} onClick={() => setController(isAgentDriving ? "user" : "agent")} data-testid="screen-control-banner-control">{tr(isAgentDriving ? "screenControl.takeBack" : "screenControl.giveBack")}</button>}
     </aside>
   );

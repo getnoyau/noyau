@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One agent controlling this computer's screen: what it did, who drives now, and the live image the user watches.
 // The user takes it back from Noyau, or by simply touching the real mouse or keyboard.
+import crypto from "node:crypto";
 import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
-import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion } from "./scale.js";
+import { parseCombo } from "./keys.js";
+import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox } from "./scale.js";
 
 const MAX_STEPS = 200;
 const MAX_TYPED_CHARS = 2000;
@@ -25,6 +27,8 @@ const MOTION_EVENTS_TO_TAKE = 6;
 const MOTION_WINDOW_MS = 400;
 // The hand that just clicked "Give back" on this computer is still on the mouse.
 const HAND_BACK_GRACE_MS = 2500;
+// The focus moves a moment after the click or Tab that asked for it.
+const FOCUS_SETTLE_MS = 120;
 const FRAME_INTERVAL_MS = 700;
 const USER_FRAME_INTERVAL_MS = 350;
 const MIN_FRAME_WIDTH_PX = 240;
@@ -36,9 +40,14 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const TAKEN_OVER = "The user has taken the screen back (taken over). Stop acting on it and do not retry: wait, without working on this step, for the message saying they gave it back; then take a new screenshot before acting.";
 const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock the screen\" and wait.";
 
+export const PASSWORD_FIELD = "This is a password field: nothing was typed. Never type a password or a code: run ask \"<what to fill in>\" and wait.";
+
+// onStop: the user pressed the stop shortcut; openPage(url): opens a page in the founder's signed-in Chrome, gives its site.
 export class ScreenSession {
-  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {} }) {
-    Object.assign(this, { sessionId, driver, now, onStep });
+  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null }) {
+    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage });
+    // Fingerprint of the last image the agent saw: each action is logged with what it was based on.
+    this.lastShot = null;
     this.controller = "agent";
     // Why the user drives: "noyau" (Take back), "input" (real mouse or keyboard), "ask" (the agent asked).
     this.takenBy = null;
@@ -92,6 +101,7 @@ export class ScreenSession {
   }
 
   physicalInput(kind) {
+    if (kind === "stop") return this.onStop();
     if (this.controller === "user" || this.now() < this.graceUntilMs) return;
     if (kind === "motion") {
       const nowMs = this.now();
@@ -123,7 +133,7 @@ export class ScreenSession {
   }
 
   logStep(actor, action, detail = {}) {
-    const step = { atMs: this.now(), actor, action, ...detail };
+    const step = { atMs: this.now(), actor, action, ...detail, ...(actor === "agent" && this.lastShot ? { shot: this.lastShot } : {}) };
     this.steps.push(step);
     if (this.steps.length > MAX_STEPS) this.steps.shift();
     this.onStep(step);
@@ -160,7 +170,9 @@ export class ScreenSession {
         check();
         const detail = await this.perform(actor, action || {}, check);
         check();
-        return detail.silent ? { done: true } : this.logStep(actor, detail.action, detail.fields);
+        if (detail.silent) return { done: true };
+        const step = this.logStep(actor, detail.action, detail.fields);
+        return detail.result ? { ...step, ...detail.result } : step;
       } finally {
         await this.driver.releaseAll().catch(() => {});
         this.lastActionAtMs = this.now();
@@ -199,11 +211,18 @@ export class ScreenSession {
     if (type === "type") {
       const text = String(action.text ?? "").slice(0, MAX_TYPED_CHARS);
       if (!text) throw httpError("Nothing to type.");
-      await this.driver.type(text, check);
+      // "name<Tab>secret" reaches the next field on the way: each part is checked where it lands.
+      for (const part of text.match(/[\t\n]+|[^\t\n]+/g)) {
+        if (actor === "agent" && !/[\t\n]/.test(part)) await this.assertNoPassword(check);
+        await this.driver.type(part, check);
+      }
       // What the user types themselves (a code, a password) is never kept.
       return { action: "type", fields: actor === "agent" ? { text: text.slice(0, MAX_LOGGED_CHARS) } : {} };
     }
     if (type === "press") {
+      // Letters, digits and paste write in a field too.
+      const { key } = parseCombo(action.key);
+      if (actor === "agent" && ([...key].length === 1 || key === "Insert" || key === "Space")) await this.assertNoPassword(check);
       await this.driver.press(action.key);
       return { action: "press", fields: actor === "agent" ? { key: String(action.key) } : {} };
     }
@@ -227,9 +246,31 @@ export class ScreenSession {
       }
       return { action: "wait", fields: { waitMs } };
     }
+    if (actor === "agent" && type === "windows") {
+      const windows = (await this.driver.windows()).map((window) => ({ ...window, ...toViewBox(window, view) }));
+      return { action: "windows", fields: {}, result: { windows } };
+    }
+    if (actor === "agent" && type === "focus") {
+      const window = (await this.driver.windows()).find((item) => item.id === Number(action.id));
+      if (!window || !await this.driver.focusWindow(window.id)) throw httpError("This window is not open any more: list the windows again.", 404);
+      return { action: "focus", fields: { title: window.title.slice(0, MAX_LOGGED_CHARS) } };
+    }
+    if (actor === "agent" && type === "open") {
+      if (!this.openPage) throw httpError("Opening a page is not available here.", 503);
+      return { action: "open", fields: { site: await this.openPage(String(action.url || "")) } };
+    }
     // The remote view lost focus mid-shortcut: releaseAll runs after every action.
     if (type === "release") return { silent: true };
     throw httpError("Unknown screen action.");
+  }
+
+  async assertNoPassword(check) {
+    await pause(FOCUS_SETTLE_MS);
+    const isPassword = await this.driver.isPasswordFocused();
+    check();
+    if (!isPassword) return;
+    this.logStep("agent", "password-refused");
+    throw httpError(PASSWORD_FIELD, 403);
   }
 
   async drag(from, to, check) {
@@ -259,6 +300,7 @@ export class ScreenSession {
     this.assertCanAct("agent");
     const image = await encodeScreen(capture, { maxWidthPx: AGENT_MAX_WIDTH_PX, pointer: { x: pointer.x - (area?.x || 0), y: pointer.y - (area?.y || 0) }, format: "png" });
     this.assertCanAct("agent");
+    this.lastShot = crypto.createHash("sha256").update(image.data).digest("hex");
     this.logStep("agent", "screenshot", region ? { region: true } : {});
     return image;
   }

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Agent settings: lets this agent use the computer's real screen. Off by default, reserved for the computer owner.
+// Agent and project settings: who may use the computer's real screen. Off by default, reserved for the computer owner.
 import React, { useEffect, useState } from "react";
 import { tr } from "../i18n.js";
 
 // The switch applies at once, apart from the form's Save: turning it off must stop a running agent right away.
-export function ScreenControlOption({ api, sessionId }) {
+// kind: "sessions" (one agent) or "projects" (all the agents of a project).
+export function ScreenControlOption({ api, kind = "sessions", id }) {
   const [status, setStatus] = useState(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState("");
-  const base = `/api/sessions/${encodeURIComponent(sessionId)}/screen`;
+  const base = `/api/${kind}/${encodeURIComponent(id)}/screen`;
   useEffect(() => {
     let isActive = true;
     // Anyone but the computer owner is refused: the option is simply not theirs to see.
@@ -25,11 +26,14 @@ export function ScreenControlOption({ api, sessionId }) {
 
   if (typeof status?.enabled !== "boolean") return null;
   const isOffered = status.available || status.enabled;
+  const isProject = kind === "projects";
+  const toggleProps = { type: "checkbox", checked: status.enabled, disabled: isBusy || !isOffered, onChange: toggle };
   return (
     <>
       <label className="checkbox-option" data-testid="screen-control-option">
-        <input type="checkbox" checked={status.enabled} disabled={isBusy || !isOffered} onChange={toggle} />
-        <span><strong>{tr("screenControl.optionTitle")}</strong><small>{isOffered ? tr("screenControl.optionHint") : status.message}</small></span>
+        {!isProject && <input {...toggleProps} />}
+        <span><strong>{tr("screenControl.optionTitle")}</strong><small>{isOffered ? tr(isProject ? "screenControl.projectHint" : "screenControl.optionHint") : status.message}</small></span>
+        {isProject && <input {...toggleProps} role="switch" className="project-switch" />}
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
     </>

@@ -20,6 +20,12 @@ export function toScreenPoint({ x, y }, screen, view = scaledSize(screen)) {
   return { x: map(pointX, view.widthPx, screen.widthPx), y: map(pointY, view.heightPx, screen.heightPx) };
 }
 
+// A box of the screen -> the same box on the reduced image.
+export function toViewBox({ x, y, width, height }, { scale }) {
+  const reduced = (value) => Math.round(value * scale);
+  return { x: reduced(x), y: reduced(y), width: reduced(width), height: reduced(height) };
+}
+
 // A box of the reduced image -> the same box on the screen, cut at its edges.
 export function toScreenRegion(region, screen, view = scaledSize(screen)) {
   const from = toScreenPoint(region, screen, view);

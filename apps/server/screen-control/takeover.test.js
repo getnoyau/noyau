@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import crypto from "node:crypto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
@@ -9,15 +10,17 @@ import express from "express";
 import { agentRouteAllowed } from "../agent-route-policy.js";
 import { screenControlRoutes } from "../routes/screen-control.js";
 import { ScreenControl } from "./manager.js";
+import { screenPermission } from "./permission.js";
 import { ScreenSession } from "./session.js";
 
 const OWN = "noyau-agent-own";
 const OTHER = "noyau-agent-other";
 const FOREIGN = "noyau-agent-foreign";
+const INHERITS = "noyau-agent-inherits";
 
 // A screen without a display: it records the input it receives and lets a test move the "real" mouse.
 function fakeDriver() {
-  const driver = { calls: [], isScreenLocked: false, touch: null };
+  const driver = { calls: [], isScreenLocked: false, isPassword: false, touch: null };
   const record = (name) => async (...args) => { driver.calls.push([name, ...args]); };
   return Object.assign(driver, {
     open: async (onPhysicalInput) => { driver.touch = onPhysicalInput; },
@@ -28,6 +31,9 @@ function fakeDriver() {
     move: record("move"), button: record("button"), wheel: record("wheel"), press: record("press"),
     type: async (text, beforeEach) => { for (const char of text) { beforeEach(); driver.calls.push(["type", char]); } },
     releaseAll: record("releaseAll"), close: record("close"),
+    isPasswordFocused: async () => driver.isPassword,
+    windows: async () => [{ id: 7, title: "Open a file", app: "zenity", x: 300, y: 600, width: 900, height: 300, isActive: true }],
+    focusWindow: async (id) => { driver.calls.push(["focusWindow", id]); return true; },
   });
 }
 
@@ -109,14 +115,53 @@ test("an ask hands the screen over and ends when the user gives it back", async 
   await session.close();
 });
 
+test("the agent never types in a password field, even reached halfway through a text", async () => {
+  const { driver, session } = await openSession();
+  driver.isPassword = true;
+  for (const action of [{ type: "type", text: "hunter2" }, { type: "press", key: "a" }, { type: "press", key: "Control+v" }]) await assert.rejects(session.act("agent", action), { statusCode: 403, message: /password field/ });
+  assert.deepEqual(inputs(driver), []);
+  assert.doesNotMatch(JSON.stringify(session.steps), /hunter2/);
+  assert.equal(session.steps.at(-1).action, "password-refused");
+  await session.act("agent", { type: "press", key: "Tab" });
+
+  driver.isPassword = false;
+  const typeKey = driver.type;
+  driver.type = async (text, check) => { await typeKey(text, check); if (text.includes("\t")) driver.isPassword = true; };
+  await assert.rejects(session.act("agent", { type: "type", text: "zoe\thunter2" }), /password field/);
+  assert.equal(driver.calls.filter(([name]) => name === "type").map(([, char]) => char).join(""), "zoe\t");
+  // The user types their own password.
+  session.setController("user");
+  await session.act("user", { type: "type", text: "x" });
+  await session.close();
+});
+
+test("windows come in the agent's coordinates and each action is logged with the screenshot it was based on", async () => {
+  const { driver, session } = await openSession();
+  const { windows } = await session.act("agent", { type: "windows" });
+  assert.deepEqual(windows, [{ id: 7, title: "Open a file", app: "zenity", x: 100, y: 200, width: 300, height: 100, isActive: true }]);
+  await session.act("agent", { type: "focus", id: 7 });
+  assert.deepEqual(inputs(driver).at(-1), ["focusWindow", 7]);
+  await assert.rejects(session.act("agent", { type: "focus", id: 8 }), { statusCode: 404 });
+  const image = await session.screenshot();
+  await session.act("agent", { type: "click", x: 1, y: 1 });
+  const shot = crypto.createHash("sha256").update(image.data).digest("hex");
+  assert.deepEqual(session.steps.slice(-2).map((step) => [step.action, step.shot]), [["screenshot", shot], ["click", shot]]);
+  await session.close();
+});
+
 async function serve(t) {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "screen-control-"));
   const entries = { [OWN]: { name: "Own", screenControl: true }, [OTHER]: { name: "Other" }, [FOREIGN]: { name: "Foreign", profileId: "guest", screenControl: true } };
+  const projects = { shop: { name: "Shop" }, guests: { name: "Guests", profileId: "guest" } };
+  entries[INHERITS] = { name: "Inherits", projectId: "shop" };
+  const chrome = { holder: null };
   const drivers = [];
   const told = [];
   const availability = { reason: null };
   const manager = new ScreenControl({
-    dataDir, presenceCheckMs: 0, isEnabled: (id) => entries[id]?.screenControl === true,
+    dataDir, presenceCheckMs: 0, isEnabled: (id) => Boolean(screenPermission(entries[id], projects[entries[id]?.projectId], "owner")),
+    turnOff: async (id) => { entries[id].screenControl = false; }, chromeHolder: () => chrome.holder,
+    openPage: async (_id, url) => new URL(url).origin,
     pick: () => (availability.reason ? { driver: null, reason: availability.reason } : { driver: drivers[drivers.push(fakeDriver()) - 1], reason: null }),
   });
   const app = express();
@@ -127,7 +172,7 @@ async function serve(t) {
     next();
   });
   app.use(screenControlRoutes({
-    screenControl: manager, store: { get: (id) => entries[id] || null }, primaryProfileId: "owner", sessionVisible: () => true,
+    screenControl: manager, store: { get: (id) => entries[id] || null }, projects: { get: (id) => projects[id] }, setProjectEnabled: async (id, isEnabled) => { projects[id].screenControl = isEnabled; }, primaryProfileId: "owner", sessionVisible: () => true,
     setEnabled: async (id, isEnabled) => { entries[id].screenControl = isEnabled; }, tellAgent: (id) => told.push(id),
   }));
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
@@ -145,7 +190,7 @@ async function serve(t) {
     const isJson = /json/.test(response.headers.get("content-type") || "");
     return { status: response.status, body: isJson ? await response.json() : await response.arrayBuffer() };
   };
-  return { call, manager, drivers, told, availability, dataDir };
+  return { call, manager, drivers, told, availability, dataDir, entries, chrome };
 }
 
 const screenOf = (id, rest = "") => `/api/sessions/${id}/screen${rest}`;
@@ -202,6 +247,59 @@ test("the banner names the agent, Take back pauses it, and one agent at a time h
 
 test("agents reach the screen commands, never the switch or the hand-over", () => {
   for (const [method, rest] of [["GET", ""], ["DELETE", ""], ["POST", "/action"], ["GET", "/screenshot"], ["POST", "/ask"]]) assert.equal(agentRouteAllowed(method, screenOf(OWN, rest)), true, `${method} ${rest}`);
-  for (const [method, rest] of [["PUT", "/enabled"], ["POST", "/control"], ["GET", "/stream"], ["GET", "/frame"]]) assert.equal(agentRouteAllowed(method, screenOf(OWN, rest)), false, `${method} ${rest}`);
+  for (const [method, rest] of [["PUT", "/enabled"], ["POST", "/control"], ["POST", "/stop"], ["GET", "/stream"], ["GET", "/frame"]]) assert.equal(agentRouteAllowed(method, screenOf(OWN, rest)), false, `${method} ${rest}`);
   assert.equal(agentRouteAllowed("GET", "/api/screen-control"), false);
+  assert.equal(agentRouteAllowed("PUT", "/api/projects/shop/screen/enabled"), false);
+});
+
+test("Stop ends a running action within a second and the agent cannot start again", async (t) => {
+  const { call, drivers, entries } = await serve(t);
+  const running = call("POST", screenOf(OWN, "/action"), { agent: OWN, body: { type: "wait", ms: 10_000 } });
+  while (!drivers[0]?.touch || (await call("GET", screenOf(OWN))).body.open !== true) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  const startedAtMs = Date.now();
+  assert.equal((await call("POST", screenOf(OWN, "/stop"), { agent: OWN })).status, 403);
+  const stopped = await call("POST", screenOf(OWN, "/stop"));
+  assert.deepEqual([stopped.body.open, stopped.body.enabled], [false, false]);
+  assert.equal((await running).status, 409);
+  assert.ok(Date.now() - startedAtMs < 1000);
+  assert.equal((await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS })).status, 403);
+  assert.equal(entries[OWN].screenControl, false);
+  assert.ok((await call("GET", screenOf(OWN))).body.history.some((step) => step.action === "stop" && step.actor === "user"));
+});
+
+test("the stop shortcut on the real keyboard stops too, even after the keys took the screen back", async (t) => {
+  const { call, drivers, manager } = await serve(t);
+  await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS });
+  drivers[0].touch("key");
+  drivers[0].touch("stop");
+  for (let turn = 0; turn < 50 && manager.get(OWN); turn += 1) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  assert.equal(manager.get(OWN), null);
+  assert.equal((await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS })).status, 403);
+});
+
+test("a project turns it on for its agents, an agent's own setting wins, and turning it off ends it", async (t) => {
+  const { call, entries, manager } = await serve(t);
+  const path = "/api/projects/shop/screen";
+  assert.equal((await call("GET", path)).body.enabled, false);
+  for (const who of [{ agent: INHERITS }, { profile: "guest" }]) assert.equal((await call("PUT", `${path}/enabled`, { ...who, body: { enabled: true } })).status, 403);
+  assert.equal((await call("PUT", "/api/projects/guests/screen/enabled", { body: { enabled: true } })).status, 404);
+  assert.equal((await call("PUT", `${path}/enabled`, { body: { enabled: true } })).body.enabled, true);
+  assert.equal((await call("POST", screenOf(INHERITS, "/action"), { agent: INHERITS, body: PRESS })).status, 200);
+  await call("PUT", `${path}/enabled`, { body: { enabled: false } });
+  assert.equal(manager.get(INHERITS), null);
+
+  await call("PUT", `${path}/enabled`, { body: { enabled: true } });
+  entries[INHERITS].screenControl = false;
+  assert.equal((await call("POST", screenOf(INHERITS, "/action"), { agent: INHERITS, body: PRESS })).status, 403);
+  assert.equal(screenPermission({ profileId: "guest", projectId: "shop" }, { screenControl: true }, "owner"), null);
+  assert.equal(screenPermission({}, { profileId: "guest", screenControl: true }, "owner"), null);
+});
+
+test("an agent waits while another one drives Chrome on the same screen", async (t) => {
+  const { call, chrome } = await serve(t);
+  chrome.holder = OTHER;
+  assert.match((await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS })).body.error, /using Chrome/);
+  chrome.holder = OWN;
+  const opened = await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: { type: "open", url: "https://example.com/a?b=1" } });
+  assert.equal(opened.body.step.site, "https://example.com");
 });

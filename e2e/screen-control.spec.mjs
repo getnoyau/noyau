@@ -18,7 +18,7 @@ async function mockServer(page, context, initial = {}) {
   await shot.setContent(DESKTOP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
-  const server = { enabled: false, available: true, message: "", open: false, controller: "agent", ask: null, actions: [], controls: [], steps: [{ atMs: Date.UTC(2026, 11, 13, 9), actor: "agent", action: "screenshot" }, { atMs: Date.UTC(2026, 11, 13, 9, 0, 4), actor: "agent", action: "click", x: 640, y: 310, count: 2 }], ...initial };
+  const server = { enabled: false, projectEnabled: false, stops: 0, available: true, message: "", open: false, controller: "agent", ask: null, actions: [], controls: [], steps: [{ atMs: Date.UTC(2026, 11, 13, 9), actor: "agent", action: "screenshot" }, { atMs: Date.UTC(2026, 11, 13, 9, 0, 4), actor: "agent", action: "click", x: 640, y: 310, count: 2 }], ...initial };
   const state = () => ({ controller: server.controller, takenBy: null, ...SCREEN, steps: server.steps, ask: server.ask, url: "" });
   const overview = () => ({ enabled: server.enabled, available: server.available, message: server.message, open: server.open, state: server.open ? state() : null });
   await page.route("**/api/**", async (route) => {
@@ -27,6 +27,14 @@ async function mockServer(page, context, initial = {}) {
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
     if (pathname === "/api/screen-control") return json({ active: server.open ? { sessionId: "atlas-agent", name: "Atlas checkout", controller: server.controller, ask: server.ask, step: server.steps.at(-1) } : null });
+    if (pathname.startsWith("/api/projects/shop/screen")) {
+      if (request.method() === "PUT") server.projectEnabled = body.enabled;
+      return json({ enabled: server.projectEnabled, available: server.available, message: server.message });
+    }
+    if (pathname === `${BASE}/stop`) {
+      Object.assign(server, { stops: server.stops + 1, open: false, enabled: false });
+      return json(overview());
+    }
     if (pathname === BASE) return json({ ...overview(), history: [...server.steps].reverse() });
     if (pathname === `${BASE}/enabled`) {
       server.enabled = body.enabled;
@@ -43,6 +51,8 @@ async function mockServer(page, context, initial = {}) {
     if (pathname === `${BASE}/action`) { server.actions.push(body); return json({ step: { actor: "user", action: body.type }, state: state() }); }
     if (pathname === `${BASE}/frame`) return json({ data: frame, ...SCREEN });
     if (pathname === `${BASE}/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, ...SCREEN })}\n\n` });
+    // The other project sections are not under test: unavailable, they stay out of the way.
+    if (pathname.startsWith("/api/projects/shop/")) return json({ error: "Not available" }, 404);
     if (pathname.endsWith("/autonomy")) return json({ settings: {} });
     return json({});
   });
@@ -131,12 +141,45 @@ for (const viewport of VIEWPORTS) {
       await expect(banner).toContainText("You took the screen back");
       expect(server.controls).toEqual([{ controller: "user" }]);
       await page.mouse.move(5, viewport.height - 5);
-      expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
+      // The button fades from one colour to the other: the last state counts.
+      await expect.poll(() => auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
       await page.screenshot({ path: shotPath(`screen-taken-${viewport.name}-${theme}.png`) });
       await banner.getByTestId("screen-control-banner-control").click();
       await expect(banner).toHaveAttribute("data-controller", "agent");
       server.open = false;
       await expect(banner).toHaveCount(0, { timeout: 10_000 });
+    });
+
+    test(`screen control ${viewport.name} ${theme}: Stop ends it, from the banner and from the live view`, async ({ page, context }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const server = await mockServer(page, context, { enabled: true, open: true });
+      await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
+      const banner = page.getByTestId("screen-control-banner");
+      await banner.getByRole("button", { name: "Stop" }).click();
+      await expect(banner).toHaveCount(0);
+      expect([server.stops, server.enabled]).toEqual([1, false]);
+      server.open = true;
+      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
+      const live = page.getByTestId("screen-control-live");
+      await live.getByTestId("screen-control-stop").click();
+      await expect(live).toHaveCount(0);
+      expect(server.stops).toBe(2);
+    });
+
+    test(`screen control ${viewport.name} ${theme}: a project allows its agents, off by default`, async ({ page, context }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const server = await mockServer(page, context);
+      await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
+      await page.getByRole("button", { name: "Project settings" }).click();
+      const option = page.getByTestId("screen-control-option");
+      const toggle = option.getByRole("switch");
+      await expect(toggle).not.toBeChecked();
+      await toggle.click();
+      await expect(toggle).toBeChecked();
+      expect(server.projectEnabled).toBe(true);
+      await option.scrollIntoViewIfNeeded();
+      expect(await auditUi(page, { scope: ".project-modal" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-project-${viewport.name}-${theme}.png`) });
     });
 
     test(`screen control ${viewport.name} ${theme}: the agent asks, the user answers`, async ({ page, context }) => {
