@@ -155,6 +155,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
   onAnswerQuestion,
   onReplyToQuestion,
   onFlagNotQuestion,
+  onDismissQuestion,
   onQuoteMessage,
   onForceSend,
   onRemovePending,
@@ -359,6 +360,8 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
                     )}
                     <button type="button" className="primary" onClick={() => onReplyToQuestion(item.question)}><AppIcon name="edit" size={13} />{tr("common.reply")}</button>
                     <button type="button" className="not-question" title={tr("conversation.hidesSentenceTeachesNoyauNot")} onClick={() => onFlagNotQuestion(item.question)}>{tr("conversation.notQuestion")}</button>
+                    {/* Clears this question here and in the pending list without teaching Noyau anything. */}
+                    {onDismissQuestion && <button type="button" className="dismiss-question" aria-label={tr("workbench.dismissQuestion")} title={tr("workbench.dismissQuestion")} onClick={() => onDismissQuestion(item.id)}><AppIcon name="close" size={14} /></button>}
                   </div>
                 )}
               </div>

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Each question an agent asks in a conversation now has a cross to clear it, without marking it as not a question."
+  ]
+}

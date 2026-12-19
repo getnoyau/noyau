@@ -934,7 +934,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const itemActionsRef = useRef({});
   itemActionsRef.current = {
     toggleTurn, openExchange, setPreviewingFile, openTodoRef: side.openTodoRef,
-    answerQuestion, replyToQuestion, flagNotQuestion: side.flagNotQuestion,
+    answerQuestion, replyToQuestion, flagNotQuestion: side.flagNotQuestion, dismissQuestion: side.dismissQuestion,
     quoteMessage, handleForceSend,
     removePending: (id) => feed.setPendingMessages((old) => keepPending(session.id, old.filter((item) => item.id !== id))),
     sendQueueItemNow, editQueueItem, cancelQueueItem, startRewind,
@@ -949,6 +949,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     answerQuestion: (...a) => itemActionsRef.current.answerQuestion(...a),
     replyToQuestion: (...a) => itemActionsRef.current.replyToQuestion(...a),
     flagNotQuestion: (...a) => itemActionsRef.current.flagNotQuestion(...a),
+    dismissQuestion: (...a) => itemActionsRef.current.dismissQuestion(...a),
     quoteMessage: (...a) => itemActionsRef.current.quoteMessage(...a),
     handleForceSend: (...a) => itemActionsRef.current.handleForceSend(...a),
     removePending: (...a) => itemActionsRef.current.removePending(...a),
@@ -1008,6 +1009,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       onAnswerQuestion={stableActions.answerQuestion}
       onReplyToQuestion={stableActions.replyToQuestion}
       onFlagNotQuestion={stableActions.flagNotQuestion}
+      onDismissQuestion={stableActions.dismissQuestion}
       onQuoteMessage={stableActions.quoteMessage}
       onForceSend={stableActions.handleForceSend}
       onRemovePending={stableActions.removePending}

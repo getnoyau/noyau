@@ -423,6 +423,29 @@ test('a false question can be flagged so it leaves the conversation and is learn
  expect(await page.evaluate(()=>window.notQuestions)).toContain('On publie ça ce soir ?');
 });
 
+test('the cross clears a question without flagging it, and it stays cleared after a reload',async({page})=>{
+ await page.setViewportSize({width:1280,height:800});
+ await page.addInitScript(()=>{window.fixtureStatus='available';window.notQuestions=[];window.fixtureMessages=[{direction:'in',kind:'founder',text:'Fais le point',at:1},{direction:'out',kind:'reply',text:'Qu’est-ce que tu veux faire maintenant ?\nTu valides le plan ?',at:2}];});
+ await page.goto('/e2e/agent-conversation.html');
+ const open=page.locator('.agent-chat-question:not(.answered)');
+ await expect(open).toHaveCount(2);
+ const card=open.filter({hasText:'faire maintenant'});
+ const cross=card.getByRole('button',{name:'Ignorer cette question'});
+ const notQuestion=card.getByRole('button',{name:'Ce n\'est pas une question'});
+ const [crossBox,flagBox]=[await cross.boundingBox(),await notQuestion.boundingBox()];
+ expect(crossBox.x).toBeGreaterThan(flagBox.x);
+ expect(Math.abs((crossBox.y+crossBox.height/2)-(flagBox.y+flagBox.height/2))).toBeLessThan(2);
+ expect(await auditUi(page,{scope:'.agent-chat-questions'})).toEqual([]);
+ await page.setViewportSize({width:390,height:800});
+ expect(await auditUi(page,{scope:'.agent-chat-questions',touchMin:44})).toEqual([]);
+ await cross.click();
+ await expect(open).toHaveCount(1);
+ await expect(open).toContainText('Tu valides le plan ?');
+ expect(await page.evaluate(()=>window.notQuestions)).toEqual([]);
+ await page.reload();
+ await expect(page.locator('.agent-chat-question:not(.answered)')).toHaveCount(1);
+});
+
 test('an attached file shows as a chip with its name, without the server path', async ({ page }) => {
   await page.addInitScript(() => { window.fixtureMessages = [{ direction: 'in', kind: 'founder', text: 'Voici le jeton\n\nFichier joint : /srv/noyau/.data/uploads/noyau-agent-ab12-cd34-mwzgj4qe-b18f57-jeton.txt', at: Date.now() }]; });
   await page.goto('/e2e/agent-conversation.html');

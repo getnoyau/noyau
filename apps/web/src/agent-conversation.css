@@ -1068,7 +1068,8 @@
 /* Light theme: the global .primary rule (white text, green hover) would make the amber button unreadable. */
 :root[data-theme="light"] .agent-chat-question-actions button.primary, :root[data-theme="light"] .agent-chat-question-actions button.primary:hover:not(:disabled) { background: var(--ny-state-waiting); color: var(--ny-accent-contrast); }
 .agent-chat-question-actions button.not-question { margin-left: auto; border-color: transparent; background: transparent; color: var(--muted); font-weight: 500; }
-.agent-chat-question-actions button.not-question:hover { color: inherit; background: var(--ny-surface-hover); }
+.agent-chat-question-actions button.not-question:hover, .agent-chat-question-actions button.dismiss-question:hover { color: inherit; background: var(--ny-surface-hover); }
+.agent-chat-question-actions button.dismiss-question { justify-content: center; width: var(--ny-control-md); padding: 0; border-color: transparent; color: var(--ny-text-faint); }
 .agent-chat-question-locate { display: inline-grid; place-items: center; align-self: start; width: 32px; height: 32px; margin: -6px -4px 0 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .agent-chat-question-locate:hover { color: var(--text); background: var(--ny-surface-hover); }
 .agent-chat-question-locate:focus-visible { outline: 2px solid var(--ny-state-waiting); outline-offset: 1px; }
@@ -1268,6 +1269,7 @@
   .agent-chat-progress.waiting .agent-wait-dismiss { min-height: 36px; position: relative; }
   .agent-chat-progress.waiting .agent-wait-dismiss::before { content: ""; position: absolute; inset: -3px 0; }
   .agent-chat-question-actions button { min-height: 44px; }
+  .agent-chat-question-actions button.dismiss-question { width: var(--ny-control-touch); }
   .agent-chat-question-locate { width: 44px; height: 44px; margin: -12px -8px -6px 0; }
   .agent-chat-message-actions .agent-chat-queue-actions { margin-top: 4px; }
   .agent-chat-message-actions .agent-chat-queue-actions button { height: 32px; min-height: 32px; gap: 4px; padding: 0 8px; }
