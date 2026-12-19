@@ -1,7 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "See the mission an agent is on at the top of its conversation: steps done, current step, what is blocked, and the full list in one click.",
-    "Agent lists and the Missions page show the same progress bar, and a mission card opens the agent from its picture or name."
-  ]
-}

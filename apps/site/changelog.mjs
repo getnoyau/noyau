@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.331.2", start: "2026-12-18", end: "2026-12-19",
+    from: "0.328.14", to: "0.332.0", start: "2026-12-18", end: "2026-12-19",
     en: { title: "Latest improvements", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -23,6 +23,9 @@ export const CHANGELOG = [
       "The Waiting for you card in the sidebar has a cross to clear a request you do not want to answer.",
       "Voice commands understand real speech: \"Noyau\" can come anywhere in the sentence, badly heard agent and project names are still found, and you can say \"switch to\", \"go to the conversation with\" or \"talk to\" in French. A sentence that is not understood is now shown in the voice panel, which also lists commands to try.",
       "Saying \"Noyau, arrête d'écouter\" now closes the voice panel and turns off the microphone of the device you speak to.",
+      "See the mission an agent is on at the top of its conversation: steps done, current step, what is blocked, and the full list in one click.",
+      "Agent lists and the Missions page show the same progress bar, and a mission card opens the agent from its picture or name.",
+      "A long dictation stays in view: the message field grows with the text, then follows the words as they are added. Before, they went below its visible part after two lines and seemed to be lost.",
     ] },
   },
   {
