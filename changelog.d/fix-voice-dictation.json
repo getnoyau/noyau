@@ -1,8 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Dictation now stays in the window where you started it: your other signed-in devices no longer turn on, show or receive it. Starting it on another device moves it there.",
-    "Dictated words always reach the message: the last ones when you stop right after speaking, those said while you switch agents, and those said after a short disconnection.",
-    "Dictation uses the languages of your browser and any recognition model already installed, without saying that a model is missing."
-  ]
-}
