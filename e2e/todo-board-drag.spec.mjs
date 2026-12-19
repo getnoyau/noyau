@@ -145,9 +145,10 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     if (width >= 760) await card.hover();
     expect(await auditUi(page, { scope: ".todos-page", touchMin, ignore: IGNORE })).toEqual([]);
     await page.screenshot({ path: info.outputPath("board.png") });
+    // The first demo card may already have a date: the same form adds or edits it.
     // Due date set in the card, then the composer: the two inline forms.
     await card.locator(".todo-card-menu-trigger").click();
-    await page.getByRole("button", { name: "Add a due date" }).click();
+    await page.getByRole("button", { name: /due date$/i }).click();
     await page.locator(".task-column-add:visible").first().click();
     await waitForAnimations(page);
     expect(await auditUi(page, { scope: ".todo-board", touchMin, ignore: IGNORE })).toEqual([]);
