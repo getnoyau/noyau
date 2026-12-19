@@ -404,6 +404,14 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 /* One line at any length: a second one would move the header while the list loads. */
 @media (min-width: 760px) { .todos-hero > div:first-child > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 @media (min-width: 760px) { .todo-command-bar .todo-view-switcher button { gap: var(--ny-space-1); padding-inline: var(--ny-space-2); } }
+/* Six views: the bar stays on one row, with only the active view named when there is no room for all the labels. */
+@media (min-width: 760px) { .todos-hero > div:first-child { flex-basis: 160px; } }
+@media (min-width: 760px) and (max-width: 1279px) {
+  .todos-page .todo-view-switcher button:not(.active) .todo-view-label, .todos-page .todo-missions-btn .todo-view-label { display: none; }
+}
+@media (min-width: 760px) and (max-width: 1279px) and (pointer: coarse) {
+  .todos-page :is(.todo-view-switcher button, .todo-missions-btn) { min-width: var(--ny-control-touch); }
+}
 .todo-command-bar { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .todo-command-tools, .todo-folder-actions { display: flex; align-items: center; gap: 6px; }
 .todo-view-switcher, .todo-sort-switcher {
@@ -1306,14 +1314,17 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todos-page .todo-folder-open-btn { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .todos-page .todo-folder-open-btn:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; border-radius: var(--ny-radius-sm); }
 @media (max-width: 759px) {
-  /* Toolbar: icon-only view switch on the left, Options on the right. */
+  /* Toolbar: icon-only view switch on the left, Options on the right, all icons. */
   .todos-page .todo-command-bar { justify-content: space-between; gap: var(--ny-space-1); }
-  .todos-page .todo-command-bar .todo-view-switcher { flex: 0 1 auto; }
-  .todos-page .todo-view-switcher .todo-view-label, .todos-page .todo-missions-btn .todo-view-label { display: none; }
+  .todos-page .todo-command-bar .todo-view-switcher { flex: 0 1 auto; gap: 0; }
+  .todos-page .todo-view-switcher .todo-view-label, .todos-page .todo-missions-btn .todo-view-label, .todos-page .todo-command-bar .todo-share-btn { display: none; }
   .todos-page .todo-command-bar .todo-missions-btn { flex: 0 0 var(--ny-control-touch); width: var(--ny-control-touch); padding: 0; }
   .todos-page .todo-command-bar .todo-view-switcher button { flex: 0 1 var(--ny-control-touch); width: var(--ny-control-touch); min-width: 0; padding: 0; justify-content: center; }
   :root[data-theme] .todos-page .todo-view-switcher button.active { border-color: transparent; background: color-mix(in srgb, var(--ny-accent) 24%, var(--ny-surface)); color: var(--ny-text); }
   .todos-page .todo-command-bar .todo-command-more { margin-left: auto; }
+  /* Icon only: six 40 px views leave no room for the word, which stays the accessible name. */
+  .todos-page .todo-command-bar .todo-command-more > summary { width: var(--ny-control-touch); padding: 0; box-sizing: border-box; }
+  .todos-page .todo-command-bar .todo-command-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   /* Options panel: phone-only actions first, as a plain left-aligned list. */
   .todos-page .todo-command-phone { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--ny-border-subtle); }

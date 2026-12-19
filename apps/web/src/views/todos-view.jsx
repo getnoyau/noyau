@@ -425,7 +425,9 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     await data.addComment(todo, commentText, () => setNewComment((prev) => ({ ...prev, [todo.id]: "" })));
   }
 
+  const canShareFolder = !folder.projectId && folder.id !== ROOT_FOLDER && folder.id !== "all" && !folder.ownerProfileId;
   const phoneFolderActions = [
+    canShareFolder && <button key="share" type="button" className="todo-command-btn" onClick={() => setFolderToShare(folder)}><AppIcon name={folder.sharing ? "people" : "share"} size={14} />{folder.sharing ? tr("common.sharedFeminine") : tr("common.share")}</button>,
     folderUnreadItems.length > 0 && <button key="seen" type="button" className="todo-command-btn" onClick={() => data.markSeen(folderUnreadItems.map((todo) => todo.id))}><AppIcon name="check" size={14} />{tr("common.markAllRead")} ({totalTodoUnread(folderUnreadItems)})</button>,
     !readOnlyFolder && viewMode === "board" && <button key="zone" type="button" className="todo-command-btn" onClick={data.addColumn} disabled={busy === "column"}><AppIcon name="plus" size={14} />{tr("todos.addColumn")}</button>,
     !readOnlyFolder && hasSubfolderBar && <button key="sub" type="button" className="todo-command-btn" onClick={() => setFolderModal({ parentFolder: active.folder })} disabled={busy === "folder"}><AppIcon name="folder" size={14} />{tr("todos.newSubfolder")}</button>,
@@ -494,7 +496,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
               <button type="button" className="todo-command-btn danger" onClick={() => setFolderToDelete(folder)} disabled={busy === folder.id} aria-label={`${tr("common.delete")} ${folder.name}`}>{tr("common.delete")}</button>
             </>
           )}
-          share={!folder.projectId && folder.id !== ROOT_FOLDER && folder.id !== "all" && !folder.ownerProfileId && (
+          share={canShareFolder && (
             <button type="button" className={`todo-command-btn todo-share-btn${folder.sharing ? " is-shared" : ""}`} onClick={() => setFolderToShare(folder)} aria-label={`${tr("common.share")} ${folder.name}`} title={folder.sharing ? tr("todos.sharedOtherUsers") : tr("common.share")}>
               <AppIcon name={folder.sharing ? "people" : "share"} size={14} />{folder.sharing ? tr("common.sharedFeminine") : tr("common.share")}
             </button>
