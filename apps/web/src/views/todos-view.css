@@ -65,71 +65,9 @@
   color: var(--c-d3dbd6);
 }
 /* The interactive checkbox */
-.todo-tri-box {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border-radius: 5px;
-  cursor: pointer;
-  outline: none;
-  transition: all .12s ease;
-  user-select: none;
-}
-.todo-tri-box.status-todo {
-  border: 1.5px solid var(--c-3b463f);
-  background: var(--c-090d0b);
-}
-.todo-tri-box.status-todo:hover {
-  border-color: var(--c-58743d);
-  background: var(--ny-accent-soft);
-}
-.todo-tri-box.status-review {
-  border: 1.5px solid var(--ny-state-waiting);
-  background: var(--ny-state-waiting)22;
-}
-.todo-tri-box.status-review:hover {
-  border-color: var(--ny-state-waiting);
-  background: var(--ny-state-waiting)33;
-}
-.todo-tri-box.status-done {
-  border: 1.5px solid var(--green);
-  background: var(--green);
-}
-.todo-tri-box.status-done:hover {
-  border-color: var(--c-85e627);
-  background: var(--c-85e627);
-}
-.todo-tri-box:disabled {
-  opacity: .45;
-  cursor: wait;
-}
-.todo-tri-icon.review-bar {
-  display: block;
-  width: 9px;
-  height: 2.5px;
-  background: var(--ny-state-waiting);
-  border-radius: 1px;
-}
-.todo-tri-icon.done-check {
-  display: block;
-  color: var(--c-0c100e);
-  font-size: 13px;
-  font-weight: 850;
-  line-height: 1;
-}
 .status-review-label {
   color: var(--ny-state-waiting) !important;
   font-weight: 600;
-}
-.project-todo .todo-tri-icon.review-bar {
-  width: 7px;
-  height: 2px;
-}
-.project-todo .todo-tri-icon.done-check {
-  font-size: 11px;
 }
 /* Unlimited Todo comments */
 .todo-comments-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 22px; min-height: 22px; max-height: 22px; box-sizing: border-box; padding: 0 7px; border: 1px solid var(--c-354039); border-radius: 5px; background: var(--c-171d19); color: var(--c-8d9690); font-size: 10.5px; font-weight: 600; line-height: 1; cursor: pointer; }
@@ -191,53 +129,6 @@
   color: #f472b6;
   border-color: rgba(236, 72, 153, 0.35);
   background: rgba(236, 72, 153, 0.12);
-}
-.todo-date-pill {
-  font-size: 10px;
-  font-weight: 600;
-  height: 22px;
-  min-height: 22px;
-  max-height: 22px;
-  box-sizing: border-box;
-  padding: 0 7px;
-  border-radius: 5px;
-  border: 1px solid var(--c-2b362f);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-  color: var(--c-8d9690);
-  cursor: pointer;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  transition: all .12s ease;
-  white-space: nowrap;
-}
-.todo-date-pill.has-date {
-  background: var(--c-171d19);
-  color: var(--c-a0aba3);
-  border-color: transparent;
-}
-.todo-date-pill.overdue {
-  border-color: transparent;
-  background: var(--ny-state-error)18;
-  color: var(--ny-state-error);
-}
-.todo-date-pill.empty {
-  opacity: 0.65;
-  font-size: 11px;
-  padding: 2px 4px;
-}
-.todo-date-pill:hover, .todo-date-pill.empty:hover {
-  opacity: 1;
-  background: var(--c-171d19);
-  color: var(--green);
-  border-color: transparent;
-}
-.todo-date-pill.active {
-  background: var(--c-1c2720);
-  border-color: transparent;
-  color: var(--green);
 }
 /* minmax(0, 1fr): a long nowrap folder name must ellipsize, not widen the track (WebKit grew it past the screen). */
 .todo-folder-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
@@ -404,11 +295,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   border-color: var(--ny-state-error); color: var(--ny-state-error); background: var(--ny-error-surface);
 }
 /* Date picker: bubble placed under the card, without breaking the layout */
-.todo-date-popover {
-  display: grid; gap: 8px; padding: 10px; border: 1px solid var(--c-2e3831); border-radius: 8px;
-  background: var(--c-0b100d);
-}
-.todo-date-pill.active { color: var(--green); }
 .todo-board-wrap { margin-top: 14px; }
 .todo-board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .todo-board-toolbar small { color: var(--c-68756d); font-size: 10px; }
@@ -425,26 +311,18 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 .todo-card-menu > summary::-webkit-details-marker { display: none; }
 .todo-card-menu > summary:hover { border-color: var(--green); color: var(--green); }
-.todo-column-menu-panel, .todo-card-menu-panel {
+.todo-card-menu-panel {
   position: absolute; right: 0; top: 26px; z-index: 8; display: grid; gap: 2px; min-width: 168px; padding: 5px;
   border: 1px solid var(--c-2e3831); border-radius: 8px; background: var(--c-0b100d); box-shadow: 0 8px 22px rgba(0,0,0,.45);
 }
-.todo-column-menu-panel button, .todo-card-menu-panel button {
+.todo-card-menu-panel button {
   width: 100%; text-align: left; min-height: 30px; padding: 0 9px; border: 0; border-radius: 5px;
   background: transparent; color: var(--c-c3ccc6); font-size: 11px; cursor: pointer;
 }
-.todo-column-menu-panel button:hover:not(:disabled), .todo-card-menu-panel button:hover:not(:disabled) { background: var(--c-18211c); color: var(--green); }
-.todo-column-menu-panel button:disabled, .todo-card-menu-panel button:disabled { opacity: .35; cursor: default; }
-.todo-column-menu-panel button.danger:hover, .todo-card-menu-panel button.danger:hover { background: var(--ny-error-surface); color: var(--ny-state-error); }
-.todo-date-pill { white-space: nowrap; }
+.todo-card-menu-panel button:hover:not(:disabled) { background: var(--c-18211c); color: var(--green); }
+.todo-card-menu-panel button:disabled { opacity: .35; cursor: default; }
+.todo-card-menu-panel button.danger:hover { background: var(--ny-error-surface); color: var(--ny-state-error); }
 /* Date picker: a single compact row under the card */
-.todo-date-popover { display: flex; align-items: center; gap: 5px; padding: 6px; }
-.todo-date-popover button {
-  height: 26px; padding: 0 7px; border: 1px solid var(--c-344038); border-radius: 5px;
-  background: var(--c-141a17); color: var(--c-c3ccc6); font-size: 10px; cursor: pointer;
-}
-.todo-date-popover input { flex: 1; min-width: 0; height: 26px; padding: 0 6px; border: 1px solid var(--c-344038); border-radius: 5px; background: var(--c-090d0b); color: var(--c-dbe3dd); font-size: 10px; }
-.todo-date-popover button.clear { width: 26px; padding: 0; }
 .todo-add-column-btn {
   height: 28px; width: auto; min-width: 28px; padding: 0 11px;
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
@@ -519,7 +397,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   cursor: default;
   background: transparent;
 }
-.todo-column-menu-panel, .todo-card-menu-panel { z-index: 32; }
+.todo-card-menu-panel { z-index: 32; }
 .touch-shell .todos-page { --todo-control-h: 44px; }
 .todos-hero { align-items: flex-end; }
 .todos-hero > div:first-child { flex: 1 1 220px; min-width: 0; }
@@ -582,16 +460,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 @media (prefers-reduced-motion: reduce) {
   .todo-view-switcher button, .todo-sort-btn, .todo-command-btn, .todo-switch-track::after { transition: none; }
 }
-.todo-priority-select.prio-high {
-  border-color: rgba(239, 68, 68, 0.55);
-  background: rgba(239, 68, 68, 0.18);
-  color: var(--ny-state-error);
-}
-.todo-priority-select.prio-low {
-  border-color: rgba(34, 197, 94, 0.55);
-  background: rgba(34, 197, 94, 0.18);
-  color: var(--ny-state-available);
-}
 .cal-quick-assignee-select {
   flex: none;
   height: 34px;
@@ -641,14 +509,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .status-custom-label {
   color: var(--c-6c8ccb) !important;
   font-weight: 600;
-}
-.todo-tri-icon.custom-dot {
-  font-size: 10px;
-  line-height: 1;
-  color: var(--c-6c8ccb);
-}
-.todo-tri-box.status-custom {
-  border-color: var(--c-6c8ccb);
 }
 /* Raw Markdown view */
 .todo-raw-wrap {

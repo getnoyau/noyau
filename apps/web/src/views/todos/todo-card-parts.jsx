@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Pieces shared by the board card and the list row of a task.
+// Pieces shared by the board card and the table row of a task.
 import React from "react";
 import { tr } from "../../i18n.js";
-import { AssigneeOptions, assigneeClass, assigneeName } from "../../assignees.jsx";
+import { AssigneeOptions } from "../../assignees.jsx";
 import { AppIcon } from "../../app-icon.jsx";
 import { TodoCardMenu } from "../../todo-card-menu.jsx";
 import { getTodoAssignee } from "../../app/comments.jsx";
@@ -57,27 +57,6 @@ export function TodoMenu({ todo, isDone, columns, hierarchicalFolders, busy, set
   );
 }
 
-export function TodoPills({ todo, readOnly, onCyclePriority }) {
-  const assignee = getTodoAssignee(todo);
-  const cycle = () => { if (!readOnly) onCyclePriority(todo); };
-  return (
-    <>
-      {todo.priority === "high" && <span className="todo-pill-badge prio-high" title={tr("todos.highPriorityClickChange")} onClick={cycle}>{tr("todos.high")}</span>}
-      {todo.priority === "low" && <span className="todo-pill-badge prio-low" title={tr("todos.lowPriorityClickChange")} onClick={cycle}>{tr("todos.low")}</span>}
-      {todo.assignee && todo.assignee !== "all" && <span className={`todo-pill-badge assignee-pill ${assigneeClass(assignee)}`} title={tr("todos.assigned2", assigneeName(assignee))}>{assigneeName(assignee)}</span>}
-    </>
-  );
-}
-
-export function TodoDateButton({ todo, className, active, disabled, setDatePanel }) {
-  return (
-    <button type="button" className={`${className}${active ? " active" : ""}`} onClick={() => toggleDate(todo, setDatePanel)} disabled={disabled} title={tr("todos.dueDate2", todo.dueDate)}>
-      <AppIcon name="calendar" size={13} />
-      <span>{todo.dueDate.slice(5).split("-").reverse().join("/")}</span>
-    </button>
-  );
-}
-
 export function TodoCommentsButton({ todo, open, onToggleComments, onMarkSeen }) {
   const count = todo.comments?.length || 0;
   if (!count) return null;
@@ -85,14 +64,6 @@ export function TodoCommentsButton({ todo, open, onToggleComments, onMarkSeen })
     <button type="button" className={`todo-comments-trigger ${open ? "active" : ""}`} onClick={() => { onToggleComments(todo.id); if (todo.unread) onMarkSeen(todo.id); }} title={`${tr("todos.comments")}${count})`}>
       <AppIcon name="chat" size={13} />
       <span>{count}</span>
-    </button>
-  );
-}
-
-export function TodoDeleteButton({ todo, onRemove }) {
-  return (
-    <button type="button" className="todo-card-delete" onClick={(event) => { event.stopPropagation(); onRemove(todo); }} title={tr("todos.deleteTask")} aria-label={tr("todos.deleteTask")}>
-      <AppIcon name="trash" size={15} />
     </button>
   );
 }

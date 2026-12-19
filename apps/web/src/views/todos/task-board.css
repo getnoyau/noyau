@@ -51,6 +51,3 @@ a.task-git-pr:hover { text-decoration: underline; }
   .task-git { font-size: var(--ny-text-xs); }
 }
 
-/* "In progress" status box, absent from the older board styles */
-.todo-tri-box.status-doing { border: 1.5px solid var(--ny-state-working); background: color-mix(in srgb, var(--ny-state-working) 12%, transparent); }
-.todo-tri-box.status-doing .todo-tri-icon { color: var(--ny-state-working); font-size: 11px; }

@@ -34,7 +34,6 @@ import {
 import { TodoRawView } from "./todos/todo-raw-view.jsx";
 import { TodoSubfolderBar } from "./todos/todo-subfolder-bar.jsx";
 import { useTodosData } from "./todos/use-todos-data.js";
-import { useTodosDrag } from "./todos/use-todos-drag.js";
 import { usePersona } from "../use-persona.js";
 
 const HIGHLIGHT_SCROLL_DELAY_MS = 220;
@@ -130,7 +129,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
 
   const data = useTodosData({ openFolder, selectFolder, setRenamingColumn, setFolderToDelete, onOpenAgent });
   const { todos, folders, columns, busy, error } = data;
-  const drag = useTodosDrag({ todos, update: data.update, run: data.run });
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 800px)");
@@ -454,7 +452,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
 
   const boardCardProps = (todo) => ({
     ...sharedItemProps(todo),
-    dragging: drag.dragging,
     session: todo.sessionId ? sessionById.get(todo.sessionId) || null : null,
     gitDetail: technical,
     expanded: Boolean(expandedCards[todo.id]),

@@ -1850,12 +1850,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .todo-inline-add { padding: 12px 18px; }
 .todo-check { gap: 13px; }
 .todo-check strong { line-height: 1.4; }
-
-.project-todo .todo-tri-box {
-  width: 17px;
-  height: 17px;
-  border-radius: 4px;
-}
 .project-todo.review {
   border-left: 3px solid var(--ny-state-waiting);
   background: var(--ny-state-waiting)0a;
@@ -1994,7 +1988,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .agent-archive-restore:hover:not(:disabled) { background: var(--green); color: var(--ny-accent-contrast); }
 .agent-archive-forget { width: 32px; padding: 0; border: 1px solid var(--line); background: transparent; color: var(--c-8d9690); }
 .agent-archive-forget:hover:not(:disabled) { border-color: var(--ny-state-error); color: var(--ny-state-error); }
-.todo-date-popover button:hover { border-color: var(--green); color: var(--green); }
 
 /* Archive an agent from its card */
 .agent-card-archive { width: 25px; border: 1px solid var(--c-303833); border-radius: 5px; background: var(--c-171c19); color: var(--c-89928c); font-size: 11px; cursor: pointer; }
@@ -2304,25 +2297,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   opacity: 1;
   border-color: var(--green);
   color: var(--green);
-}
-.todo-priority-select {
-  font-size: 9px;
-  font-weight: 600;
-  height: 22px;
-  padding: 0 5px;
-  border-radius: 5px;
-  border: 1px solid var(--c-2b362e);
-  background: var(--c-171f1b);
-  color: var(--c-8d9690);
-  cursor: pointer;
-  line-height: 1;
-  transition: all .12s ease;
-  outline: none;
-}
-.todo-priority-select option {
-  background: var(--c-101412);
-  color: var(--text);
-  font-size: 11px;
 }
 
 /* Todo assignment (profiles, everyone) */

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { tr, LOCALE } from "../../i18n.js";
+import { tr } from "../../i18n.js";
 import { profileCacheKey } from "../../app/profile.js";
 import { cachedAt, viewCache } from "../../app/view-cache.js";
 
@@ -30,24 +30,6 @@ export function shiftIsoDate(days, from = new Date()) {
   const date = new Date(from);
   date.setDate(date.getDate() + days);
   return localIsoDate(date);
-}
-
-export function todoDueLabel(value) {
-  if (!value) return tr("todos.noDueDate");
-  const today = localIsoDate();
-  if (value === today) return tr("todos.todayCurlyApostrophe");
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  if (value === localIsoDate(tomorrow)) return tr("todos.tomorrow");
-  if (value < today) return tr("todos.overdue", value.split("-").reverse().join("/"));
-  return tr("todos.due", value.split("-").reverse().join("/"));
-}
-
-export function completedLabel(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return tr("todos.done2", date.toLocaleDateString(LOCALE), date.toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" }));
 }
 
 // Counters only reflect remaining work: a finished task no longer counts.
