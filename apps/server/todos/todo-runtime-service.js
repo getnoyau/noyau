@@ -6,22 +6,14 @@ import { totalTodoUnread } from "../../../packages/shared/todo-unread.js";
 import { isShared } from "../access-control.js";
 import { TASK_MODES, taskStatuses } from "../board-service.js";
 import { syncJiraProject } from "../jira-sync.js";
-import { swallow } from "../observability.js";
+import { logSwallowed, swallow } from "../observability.js";
 import { decorateStale, projectPrefix, ticketBranch } from "../task-lifecycle.js";
 import { accessError, folderAccessLevel, todoAccessLevel, visibleForeignFolders } from "../todo-access.js";
+import { resolveFolderProjectId } from "../todo-document.js";
 import { ROOT_FOLDER, TodoService } from "../todo-service.js";
 
 const TODO_UNREAD_TTL_MS = 60_000;
 const TICKET_CONTEXT_COMMENTS = 3;
-
-export function resolveFolderProjectId(folder, folderList) {
-  let current = folder;
-  while (current) {
-    if (current.projectId) return current.projectId;
-    current = current.parentId ? folderList.find((item) => item.id === current.parentId) : null;
-  }
-  return null;
-}
 
 // Cross-profile todo views, shared-project migration, unread badge caching, Jira sync, and runtime routing.
 export function createTodoRuntimeService({
@@ -395,11 +387,38 @@ export function createTodoRuntimeService({
     return merged;
   }
 
+  // The project is already gone: an unreachable task list is logged and never fails the deletion.
+  async function removeProjectFolder(profileId, projectId) {
+    try {
+      const { todoService } = await ensureProfileRuntime(profileId);
+      await todoService.removeProjectFolders((id) => id === projectId);
+    } catch (error) {
+      logSwallowed("todo.project-folder", error);
+    }
+  }
+
+  // Folders left by projects deleted before their folder followed them. Returns how many were removed.
+  async function removeOrphanFolders() {
+    let removed = 0;
+    for (const profile of profileService.list()) {
+      if (profile.disabled) continue;
+      try {
+        const { todoService } = await ensureProfileRuntime(profile.id);
+        removed += (await todoService.removeProjectFolders((id) => !projects.get(id), { emptyOnly: true })).removed;
+      } catch (error) {
+        logSwallowed("todo.orphan-folders", error);
+      }
+    }
+    return removed;
+  }
+
   return {
     assignTicketKeys,
     assertProjectWritable,
     bumpStateGeneration,
     projectTaskSettings,
+    removeOrphanFolders,
+    removeProjectFolder,
     resolveFolderProjectId,
     saveTaskBackend,
     syncAllJira,

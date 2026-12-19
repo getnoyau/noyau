@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "Tasks: deleting a project now removes its task folder. Any tasks left in it move to \"No folder\".",
+    "Tasks: empty folders left behind by projects deleted earlier are cleaned up when Noyau starts."
+  ]
+}

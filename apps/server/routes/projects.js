@@ -12,7 +12,7 @@ const MAX_PROJECT_ORDER = 200;
 
 const GUARDRAIL_FIELDS = ["permissionPreset", "agentSecrets", "finishRules", "autoMode", "defaultPermissionMode", "taskReview"];
 
-export function projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews = null, scopedProjects, sessionOwned, store, trackingService }) {
+export function projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews = null, removeProjectFolder, scopedProjects, sessionOwned, store, trackingService }) {
   const router = createRouter();
   router.get("/api/projects", async (request, response, next) => {
     try {
@@ -123,6 +123,7 @@ export function projectRoutes({ adminShareList, announceShares, assertProjectOwn
       }
       const removed = projects.get(request.params.id);
       await projects.remove(request.params.id);
+      await removeProjectFolder(request.profile.id, request.params.id);
       if (removed?.gitRemote) await gitRemote.remove(request.params.id).catch(swallow("gitRemote.remove"));
       await prReviews?.forget(request.params.id).catch(swallow("prReviews.forget"));
       response.status(204).end();

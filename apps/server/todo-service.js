@@ -22,6 +22,7 @@ import {
   readLinks,
   renderFolder,
   renderTask,
+  resolveFolderProjectId,
   shiftDate,
   validDate,
   validStatus,
@@ -384,6 +385,33 @@ export class TodoService {
       const insertAt = targetEnd < 0 ? kept.length : targetEnd;
       kept.splice(insertAt, 0, ...moved.map((item) => item.line));
       return this.payload(await this.saveAndRead(kept));
+    });
+  }
+
+  // Folders (with their sub-folders) of the projects `isGone` names. Their tasks and notes move out of any folder;
+  // `emptyOnly` leaves a project's folders alone when one of them still holds something.
+  removeProjectFolders(isGone, { emptyOnly = false } = {}) {
+    return this.enqueue(async () => {
+      const document = await this.readDocument();
+      const sections = document.folders.map((folder, index) => ({
+        folder,
+        projectId: resolveFolderProjectId(folder, document.folders),
+        end: document.folders[index + 1]?.lineIndex ?? document.lines.length,
+      })).filter(({ projectId }) => projectId && isGone(projectId));
+      const content = ({ folder, end }) => document.lines.slice(folder.lineIndex + 1, end).filter((line) => line.trim());
+      const used = new Set(emptyOnly ? sections.filter((section) => content(section).length).map((section) => section.projectId) : []);
+      const removed = sections.filter((section) => !used.has(section.projectId));
+      if (!removed.length) return { removed: 0, moved: 0 };
+      const removedIds = new Set(removed.map(({ folder }) => folder.id));
+      const moved = document.tasks.filter((task) => removedIds.has(task.folderId));
+      for (const task of moved) if (task.projectId && isGone(task.projectId)) task.projectId = null;
+      const lines = this.renderLines(document);
+      const kept = removed.flatMap(content);
+      const insertAt = this.dropLine(document, ROOT_FOLDER);
+      for (const { folder, end } of removed.toReversed()) lines.splice(folder.lineIndex, end - folder.lineIndex);
+      if (kept.length) lines.splice(insertAt, 0, ...kept, ...(HEADING.test(lines[insertAt] || "") ? [""] : []));
+      await this.saveLines(lines);
+      return { removed: removed.length, moved: moved.length };
     });
   }
 

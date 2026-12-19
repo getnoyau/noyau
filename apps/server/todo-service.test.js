@@ -283,3 +283,46 @@ test("ticket keys are assigned in one write, unique, without touching activity",
     await fs.rm(path.dirname(file), { recursive: true, force: true });
   }
 });
+
+test("deleted project: its folders go, their tasks and notes move out of any folder", async () => {
+  const { file, service } = await fixture("- [ ] Loose task\n");
+  const { folders } = await service.syncProjectFolders([{ id: "project-atlas", name: "Atlas" }, { id: "project-orbit", name: "Orbit" }]);
+  const atlas = folders.find((folder) => folder.projectId === "project-atlas");
+  const design = (await service.addFolder({ name: "Design", parentId: atlas.id })).folders.find((folder) => folder.name === "Design");
+  await service.add({ text: "Draw the logo", folderId: design.id });
+  await service.add({ text: "Ship Atlas", projectId: "project-atlas" });
+  await service.add({ text: "Ship Orbit", projectId: "project-orbit" });
+  await fs.writeFile(file, (await fs.readFile(file, "utf8")).replace(/^(.*Ship Atlas.*)$/m, "$1\n  a hand-written note"));
+
+  assert.deepEqual(await service.removeProjectFolders((id) => id === "project-atlas"), { removed: 2, moved: 2 });
+  const view = await service.list();
+  assert.deepEqual(view.folders.map((folder) => folder.name), ["Orbit", "Sans dossier"]);
+  assert.deepEqual(view.todos.map((todo) => [todo.text, todo.folderId === "root", todo.projectId]), [
+    ["Loose task", true, null], ["Ship Atlas", true, null], ["Draw the logo", true, null], ["Ship Orbit", false, "project-orbit"],
+  ]);
+  assert.match(await fs.readFile(file, "utf8"), /Ship Atlas.*\n {2}a hand-written note\n/);
+});
+
+test("orphan folders: only empty ones go; free folders, live projects and folders in use stay untouched", async () => {
+  const { file, service } = await fixture("");
+  const { folders } = await service.syncProjectFolders([
+    { id: "project-live", name: "Live" }, { id: "project-empty", name: "Empty" }, { id: "project-empty-2", name: "Empty" },
+    { id: "project-used", name: "Used" }, { id: "project-noted", name: "Noted" },
+  ]);
+  const folderOf = (projectId) => folders.find((folder) => folder.projectId === projectId);
+  await service.addFolder({ name: "Home" });
+  await service.addFolder({ name: "Old sub", parentId: folderOf("project-empty").id });
+  const sub = (await service.addFolder({ name: "Used sub", parentId: folderOf("project-used").id })).folders.find((folder) => folder.name === "Used sub");
+  await service.add({ text: "Still here", folderId: sub.id });
+  await fs.writeFile(file, (await fs.readFile(file, "utf8")).replace(/^(## Noted.*)$/m, "$1\nA hand-written note"));
+
+  const isGone = (id) => id !== "project-live";
+  assert.deepEqual(await service.removeProjectFolders(isGone, { emptyOnly: true }), { removed: 3, moved: 0 });
+  const view = await service.list();
+  assert.deepEqual(view.folders.map((folder) => folder.name), ["Live", "Used", "Used sub", "Noted", "Home", "Sans dossier"]);
+  assert.equal(view.todos[0].folderId, sub.id);
+
+  const before = await fs.readFile(file, "utf8");
+  assert.deepEqual(await service.removeProjectFolders(isGone, { emptyOnly: true }), { removed: 0, moved: 0 });
+  assert.equal(await fs.readFile(file, "utf8"), before);
+});

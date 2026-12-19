@@ -342,6 +342,16 @@ export function renderTask(task) {
   return `${task.prefix.slice(0, -2)}${mark}] ${cleanText(task.text)}${due} <!-- noyau:${JSON.stringify(metadata)} -->`;
 }
 
+// The project a folder belongs to: its own, or the closest parent's.
+export function resolveFolderProjectId(folder, folderList) {
+  let current = folder;
+  while (current) {
+    if (current.projectId) return current.projectId;
+    current = current.parentId ? folderList.find((item) => item.id === current.parentId) : null;
+  }
+  return null;
+}
+
 export function renderFolder(folder) {
   const metadata = { folderId: folder.id, projectId: folder.projectId || null };
   if (folder.parentId) metadata.parentId = folder.parentId;

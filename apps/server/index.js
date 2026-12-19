@@ -1855,7 +1855,7 @@ async function setAgentState(sessionId, agentState) {
 
 const { memberProjectRoot, projectInput, projectPayload } = createProjectPayloadService({ managerView: (id) => projectManager.view(id), primaryProfileId, profileService, projectAccessLevel, projectImages, workspaceRoot });
 const todoRuntimeService = createTodoRuntimeService({ boardService, ensureProfileRuntime, folderSharing, foreignSharedProjects, jiraAccounts, ownedProjects, profileService, projectAccessLevel, projectPayload, projectWritable, projects, store, todoSeenService });
-const { assertProjectWritable, projectTaskSettings, saveTaskBackend, syncAllJira, syncJiraTasks, ticketToStart, todoAccessContext, todoRuntime, todoUnreadCount, todosView } = todoRuntimeService;
+const { assertProjectWritable, projectTaskSettings, removeOrphanFolders, removeProjectFolder, saveTaskBackend, syncAllJira, syncJiraTasks, ticketToStart, todoAccessContext, todoRuntime, todoUnreadCount, todosView } = todoRuntimeService;
 
 const workspacePolicy = createWorkspacePolicy({
   adminDisabledEngines, dataDir, getGitRemote: () => gitRemote, moduleStore, profileService,
@@ -2743,7 +2743,7 @@ function requireProject(request, need = "read") {
 
 app.use(projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, startFromSpec: freshStartSession, trackingService }));
 
-app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews, scopedProjects, sessionOwned, store, trackingService }));
+app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews, removeProjectFolder, scopedProjects, sessionOwned, store, trackingService }));
 app.use(prReviewSettingsRoutes({ service: prReviews, projects, projectVisible, engines: ({ profileId }) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }) }));
 
 app.use(projectMediaRoutes({ projectImages, projectLogos, projectVisible, projects }));
@@ -3651,4 +3651,5 @@ autonomousAgents.start();
 quotaStats.start();
 contextAutoFresh.start();
 contextAutoCompact.start();
+void removeOrphanFolders().then((count) => { if (count) logEvent("info", "orphan_todo_folders_removed", { count }); });
 startBackgroundSchedulers({ agentMap, ensureProfileRuntime, profileService, projectVisible, projects, remindersService: reminders });
