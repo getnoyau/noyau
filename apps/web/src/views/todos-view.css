@@ -403,6 +403,7 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todos-hero > div:first-child { flex: 1 1 220px; min-width: 0; }
 /* One line at any length: a second one would move the header while the list loads. */
 @media (min-width: 760px) { .todos-hero > div:first-child > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+@media (min-width: 760px) { .todo-command-bar .todo-view-switcher button { gap: var(--ny-space-1); padding-inline: var(--ny-space-2); } }
 .todo-command-bar { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .todo-command-tools, .todo-folder-actions { display: flex; align-items: center; gap: 6px; }
 .todo-view-switcher, .todo-sort-switcher {
