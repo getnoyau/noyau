@@ -112,8 +112,8 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     }
     await tab("Budget").click();
     await expect(page.locator(".project-budget-item", { hasText: "Hébergement" })).toBeVisible();
-    await expect(page.locator(".project-budget-add-btn, .project-budget-quick-add, .project-budget-edit-btn")).toHaveCount(0);
-    await expect(page.locator(".budget-toggle-btn").first()).toBeDisabled();
+    await expect(page.locator(".project-budget-add, .project-budget-item-actions")).toHaveCount(0);
+    await expect(page.locator(".project-budget-item").getByRole("switch").first()).toBeDisabled();
     expect(await auditUi(page, { scope: ".project-budget-item" })).toEqual([]);
     await tab("Discussion").click();
     await expect(page.locator(".project-chat-readonly")).toBeVisible();
@@ -148,8 +148,8 @@ for (const width of [1280, 390]) test(`write-shared project at ${width}px: agent
       expect(await auditUi(page, { scope: ".pw-overview-actions" })).toEqual([]);
     }
     await tab("Budget").click();
-    await expect(page.locator(".project-budget-actions")).toBeVisible();
-    await expect(page.locator(".budget-toggle-btn").first()).toBeEnabled();
+    await expect(page.locator(".project-budget-add")).toBeVisible();
+    await expect(page.locator(".project-budget-item").getByRole("switch").first()).toBeEnabled();
     expect(await auditUi(page, { scope: ".project-budget-item" })).toEqual([]);
     await page.screenshot({ path: shotPath(`recette-projet-ecriture-${width}.png`) });
   } finally { await context.close(); }

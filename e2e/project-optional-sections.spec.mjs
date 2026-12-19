@@ -27,7 +27,7 @@ for (const [name, viewport] of [["bureau", DESKTOP_VIEWPORT], ["téléphone", PH
     await tabs.getByRole("button", { name: "Planification", exact: true }).click();
     await expect(page.locator(".pw-section-empty")).toContainText("Aucun tableau de suivi");
     // Scrolling tab bar on phone: bringing the active tab on screen shifts its content on purpose.
-    expect(await auditUi(page, { scope: ".pw-workspace", ignore: [".pw-tabs"] })).toEqual([]);
+    expect(await auditUi(page, { scope: ".pw-workspace", ignore: [".pw-tabs-frame", ".pw-tabs"] })).toEqual([]);
     await page.screenshot({ path: shotPath(`project-sections-${name}.png`) });
 
     await page.locator(".pw-tabs-organize").click();

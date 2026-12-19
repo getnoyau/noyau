@@ -93,7 +93,7 @@ for (const theme of ["noyau", "light"]) for (const [name, viewport, touch] of VI
       // .pw-head-actions: light ghost buttons share the UA grey (240,240,240), flagged "sans style" since before this change.
       // The dropped row settles with a short transform transition; measure after it ends.
       await page.waitForFunction(() => (document.querySelector(".pw-layout-editor")?.getAnimations({ subtree: true }) || []).every((animation) => animation.playState !== "running"));
-      expect(await auditUi(page, { scope: ".pw-workspace", ignore: [".pw-tabs", ".pw-head-actions"], touchMin: touch ? 40 : undefined })).toEqual([]);
+      expect(await auditUi(page, { scope: ".pw-workspace", ignore: [".pw-tabs-frame", ".pw-tabs", ".pw-head-actions"], touchMin: touch ? 40 : undefined })).toEqual([]);
 
       // Tapping a tab leaves the mode.
       await tabs.locator("button:not(.pw-tabs-organize)").first().click();

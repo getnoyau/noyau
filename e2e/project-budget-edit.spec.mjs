@@ -33,9 +33,17 @@ for (const width of [390, 1280]) test(`edit a project budget line at ${width}px`
   await page.locator(".pw-card-open", { hasText: "Projet test" }).click();
   const workspace = page.locator(".pw-workspace");
   await workspace.getByRole("button", { name: "Budget", exact: true }).click();
-  const editButton = workspace.getByRole("button", { name: "Modifier Service test" });
-  if (width === 390) { const box = await editButton.boundingBox(); expect(box.width).toBeGreaterThanOrEqual(40); expect(box.height).toBeGreaterThanOrEqual(40); }
-  await editButton.click();
+  // Phone: edit and delete live in the row's "•••" menu; desktop keeps them in the row.
+  const editItem = async (name) => {
+    if (width !== 390) return workspace.getByRole("button", { name: `Modifier ${name}` }).click();
+    const more = workspace.getByRole("button", { name: `Actions pour ${name}` });
+    const box = await more.boundingBox();
+    expect(box.width).toBeGreaterThanOrEqual(40);
+    expect(box.height).toBeGreaterThanOrEqual(40);
+    await more.click();
+    await page.locator(".ny-tmenu-row").first().click();
+  };
+  await editItem("Service test");
   const form = workspace.locator(".project-budget-form");
   await expect(form.getByLabel("Nom", { exact: true })).toHaveValue("Service test");
   await expect(form.getByLabel("Montant (€)")).toHaveValue("20");
@@ -52,7 +60,7 @@ for (const width of [390, 1280]) test(`edit a project budget line at ${width}px`
   expect(patches).toBe(1);
   expect(project.budget.items[0]).toMatchObject({ id: "item-one", amount: 24.5, cadence: "yearly", kind: "recurring", category: "IA", billingDay: null, active: false, createdAt: "2026-01-01T00:00:00.000Z" });
   expect(project.budget.items[1].name).toBe("Autre service");
-  await workspace.getByRole("button", { name: "Modifier Service modifié" }).click();
+  await editItem("Service modifié");
   await form.getByLabel("Nom", { exact: true }).fill("Annulé");
   await form.getByRole("button", { name: "Annuler" }).click();
   await expect(workspace.getByText("Service modifié", { exact: true })).toBeVisible();

@@ -21,14 +21,11 @@
 .pw-head-actions .mobile-project-switch { display: none; }
 .pw-head-actions .pw-head-more { display: inline-flex; align-items: center; justify-content: center; width: 34px; padding: 0; }
 .pw-head-actions .pw-head-phone { display: none; }
-.pw-tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; margin-bottom: 16px; padding: 4px; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--c-101712); scrollbar-width: none; }
+.pw-tabs-frame { position: sticky; top: 0; z-index: 5; margin-bottom: var(--ny-space-4); padding: var(--ny-space-1); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
+.pw-tabs { position: relative; display: flex; gap: var(--ny-space-1); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.pw-tabs.ny-scroll-fade { --ny-scroll-fade: 28px; }
 .pw-tabs::-webkit-scrollbar { display: none; }
 /* Edge fades only where the bar overflows; the start fade widens to hide a tab cut mid-word (ProjectTabBar). Margins = -(width + 4px gap). */
-.pw-tabs::before, .pw-tabs::after { content: ""; position: sticky; z-index: 1; flex: none; align-self: stretch; width: 16px; opacity: 0; pointer-events: none; transition: opacity .15s ease; }
-.pw-tabs::before { left: -4px; width: var(--pw-fade-start, 16px); margin-right: calc(-4px - var(--pw-fade-start, 16px)); background: linear-gradient(to right, var(--ny-surface-raised, var(--c-101712)) calc(100% - 14px), transparent); }
-.pw-tabs::after { right: -4px; margin-left: -20px; background: linear-gradient(to left, var(--ny-surface-raised, var(--c-101712)), transparent); }
-.pw-tabs.fade-start::before, .pw-tabs.fade-end::after { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .pw-tabs::before, .pw-tabs::after { transition: none; } }
 .pw-tabs button { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .pw-tabs button:hover { color: var(--text); }
 .pw-tabs button[aria-pressed="true"] { background: var(--green); color: var(--ny-accent-contrast); }
@@ -71,7 +68,7 @@
   .project-card > header .pw-head-actions button { flex: 0 1 auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .project-card > header .pw-head-actions > .pw-head-more { flex: none; }
   .project-card > header .pw-head-actions .mobile-project-switch { display: inline-flex; align-items: center; }
-  .pw-tabs { top: calc(var(--safe-top, 0px)); }
+  .pw-tabs-frame { top: calc(var(--safe-top, 0px)); }
 }
 .pw-panel .project-module-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
 .pw-panel .project-module { margin: 0; }
@@ -85,7 +82,7 @@
 .pw-panel > details > summary small, .pw-secondary summary small { font-size: 12px; }
 .pw-panel .project-reporting p { font-size: 12.5px; }
 /* These sections were sized for a half-width card; they get room back on a full page. */
-@media (min-width: 801px) { .pw-panel .project-tracking, .pw-panel .project-budget, .pw-panel .project-module > :not(summary), .pw-secondary { zoom: 1.14; } }
+@media (min-width: 801px) { .pw-panel .project-tracking, .pw-panel .project-module > :not(summary), .pw-secondary { zoom: 1.14; } }
 /* Overview: everything reachable in one click */
 .pw-head-actions .pw-head-tool { display: inline-flex; align-items: center; gap: 6px; }
 .pw-tiles button { padding: 10px 14px; }
@@ -429,27 +426,6 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
 .module-build-buttons { display: flex; align-items: center; gap: 5px; }
 .module-build-buttons button { min-height: 24px; padding: 4px 8px; border: 1px solid var(--c-303832); border-radius: 4px; background: var(--c-171c19); color: var(--green); font-size: 8px; white-space: nowrap; cursor: pointer; }
 .module-build-buttons button:disabled { opacity: .45; }
-.budget-form-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.budget-form-row > label { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 110px; }
-.budget-form-row > label.flex-2 { flex: 2; min-width: 160px; }
-.budget-form-row label span { font-size: 8px; text-transform: uppercase; letter-spacing: .5px; color: var(--c-85918a); font-weight: 600; }
-.budget-form-row input, .budget-form-row select { height: 30px; padding: 0 8px; border: 1px solid var(--c-303832); border-radius: 5px; background: var(--c-090d0b); color: var(--c-dbe3dd); font-size: 10px; }
-.budget-form-submit-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 4px; }
-.budget-submit-btn { min-height: 28px; padding: 0 12px; border: 1px solid var(--green); border-radius: 5px; background: var(--c-b8ff5e-18); color: var(--green); font-size: 9px; font-weight: 650; cursor: pointer; }
-.budget-submit-btn:hover { background: var(--c-b8ff5e-26); }
-.budget-cancel-btn { min-height: 28px; padding: 0 10px; border: 1px solid var(--c-303832); border-radius: 5px; background: var(--c-171c19); color: var(--c-99a39d); font-size: 9px; cursor: pointer; }
-.budget-toggle-btn { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--c-344039); background: var(--c-121714); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
-.budget-toggle-btn.active { border-color: var(--green); background: var(--c-b8ff5e-18); }
-.budget-toggle-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c-4d5750); }
-.budget-toggle-btn.active .budget-toggle-dot { background: var(--green); }
-.budget-kind-badge { padding: 2px 6px; border-radius: 4px; font-size: 7.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
-.budget-kind-badge.subscription { background: rgba(56, 189, 248, 0.12); color: var(--ny-state-working); border: 1px solid rgba(56, 189, 248, 0.25); }
-.budget-kind-badge.recurring { background: rgba(245, 158, 11, 0.12); color: var(--ny-state-waiting); border: 1px solid rgba(245, 158, 11, 0.25); }
-.budget-category-pill { padding: 1px 5px; border-radius: 3px; font-size: 7.5px; background: var(--c-1b221e); color: var(--c-85918a); border: 1px solid var(--c-2b362f); }
-.budget-day-pill { padding: 1px 5px; border-radius: 3px; font-size: 7.5px; background: var(--c-1b221e); color: var(--c-85918a); }
-.budget-notes { display: block; font-size: 8px; color: var(--c-66716a); margin-top: 1px; }
-.budget-equiv { color: var(--c-85918a); font-size: 7.5px; }
-.budget-paused-badge { color: var(--orange); font-size: 7.5px; text-transform: uppercase; font-weight: 600; }
 .module-knowledge { flex: 1 0 100%; min-width: 0; overflow: hidden; border: 1px solid var(--c-29322c); border-radius: 7px; background: var(--c-090d0b); }
 .module-knowledge > header { min-height: 38px; display: grid; grid-template-columns: 30px minmax(0,1fr) 30px; align-items: center; gap: 7px; padding: 4px 7px; border-bottom: 1px solid var(--c-252d28); }
 .module-knowledge > header strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 9px; }
@@ -543,22 +519,14 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
 .planning-boost-btn.on { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
 .planning-boost-btn:disabled { opacity: .45; }
 @media (pointer: coarse) { .planning-boost-btn { min-height: 28px; padding: 0 10px; } }
-@media (max-width: 520px) {
-  .project-budget-item > .budget-kind-badge { grid-column: 2; justify-self: start; }
-}
 .pw-panel .project-agents .sidebar-team-members { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
 .pw-overview-agents .sidebar-team-members { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
-
-/* From design/themes.css */
-:root[data-theme="light"] .budget-kind-badge.subscription { color: #0369a1; }
-:root[data-theme="light"] .budget-kind-badge.recurring { color: #b45309; }
 
 /* From sharing.css */
 .pw-head-actions .pw-share.is-shared { color: var(--ny-accent); border-color: color-mix(in srgb, var(--ny-accent) 45%, transparent); }
 
 /* From design/pages.css */
 /* Project tab bar: same tokens on phone (it stayed black, active tab green, in light theme). */
-.pw-workspace .pw-tabs { border-color: var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
 .pw-workspace .pw-tabs button { border-radius: var(--ny-radius-md); color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 .pw-workspace .pw-tabs button:hover { color: var(--ny-text); background: var(--ny-surface-hover); }
 .pw-workspace .pw-tabs button[aria-pressed="true"] { color: var(--ny-text); background: var(--ny-surface-active); box-shadow: inset 0 0 0 1px var(--ny-border-subtle); }
@@ -608,7 +576,7 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
   .projects-page .project-card > header > span strong { font-size: 15px; }
   .projects-page .project-card > header > span small { font-size: 11px; white-space: normal; overflow-wrap: anywhere; }
   .projects-page .project-map-tab { min-height: 44px; border-radius: 10px; padding: 8px 12px; margin-top: 6px; }
-  .projects-page .project-agents-accordion > summary, .projects-page .project-modules > summary, .projects-page .project-files > summary, .projects-page .project-reporting > summary, .projects-page .project-budget > summary { min-height: 44px; border-radius: 10px; padding: 8px 12px; font-size: 12px; letter-spacing: 0; text-transform: none; }
+  .projects-page .project-agents-accordion > summary, .projects-page .project-modules > summary, .projects-page .project-files > summary, .projects-page .project-reporting > summary { min-height: 44px; border-radius: 10px; padding: 8px 12px; font-size: 12px; letter-spacing: 0; text-transform: none; }
   .projects-page .project-agents-accordion > summary span, .projects-page .project-modules > summary span { font-size: 12px; letter-spacing: 0; text-transform: none; }
   .projects-page .project-agents-accordion > summary small, .projects-page .project-modules > summary small { font-size: 11px; }
   .projects-page .project-agents > button, .projects-page .project-agents .sidebar-team-members > button { min-height: 48px; padding: 8px 10px; }
@@ -630,7 +598,7 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
 }
 @media (max-width: 759px) {
   .projects-page .project-map-tab { margin-top:6px; min-height:44px; padding:8px 12px; border-radius:10px; }
-  .projects-page .project-files > summary,.projects-page .project-reporting > summary,.projects-page .project-budget > summary,.projects-page .project-agents-accordion > summary,.projects-page .project-modules > summary { min-height:44px; padding:8px 12px; font-size:12px; border-radius:10px; }
+  .projects-page .project-files > summary,.projects-page .project-reporting > summary,.projects-page .project-agents-accordion > summary,.projects-page .project-modules > summary { min-height:44px; padding:8px 12px; font-size:12px; border-radius:10px; }
   .projects-page .project-agents > button { min-height:48px; padding:8px 10px; }
   .projects-page .project-agents > button strong { font-size:13px; }
   .projects-page .project-agents > button small { font-size:11px; }

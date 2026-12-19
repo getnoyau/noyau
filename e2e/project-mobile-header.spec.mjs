@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
-// Project screen on phone: one compact header row with a "•••" menu, tabs never cut mid-word,
+// Project screen on phone: one compact header row with a "•••" menu, active tab clear of the edge fades,
 // team members laid out like other agents, tight decision cards, aligned chat composer.
 const shots = ".data/e2e-results";
 const sizes = [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 900 }]];
@@ -22,17 +22,17 @@ async function openProject(page, viewport, theme, name) {
 
 const tab = (page, label) => page.locator(".pw-tabs").getByRole("button", { name: new RegExp(`^${label}`) });
 
-// Active tab entirely inside the bar; a tab cut at the left edge sits under the opaque part of the start fade.
+// Active tab entirely clear of the edge fades, and no empty stretch before the first visible tab.
 async function tabsClean(page) {
   return page.locator(".pw-tabs").evaluate((bar) => {
     const box = bar.getBoundingClientRect();
-    const fade = bar.classList.contains("fade-start") ? parseFloat(getComputedStyle(bar).getPropertyValue("--pw-fade-start")) || 16 : 0;
-    const problems = [];
-    for (const button of bar.querySelectorAll("button")) {
-      const r = button.getBoundingClientRect();
-      if (button.getAttribute("aria-pressed") === "true" && (r.left < box.left + fade || r.right > box.right)) problems.push(`active cut: ${button.textContent}`);
-      if (r.left < box.left && r.right > box.left && r.right > box.left + 4 + fade - 14 + 4) problems.push(`left cut visible: ${button.textContent}`);
-    }
+    const fade = parseFloat(getComputedStyle(bar).getPropertyValue("--ny-scroll-fade"));
+    const left = box.left + (bar.hasAttribute("data-more-start") ? fade : 0);
+    const right = box.right - (bar.hasAttribute("data-more-end") ? fade : 0);
+    const rects = [...bar.querySelectorAll("button")].map((button) => ({ text: button.textContent, active: button.getAttribute("aria-pressed") === "true", rect: button.getBoundingClientRect() }));
+    const problems = rects.filter(({ active, rect }) => active && (rect.left < left - 1 || rect.right > right + 1)).map(({ text }) => `active cut: ${text}`);
+    if (!rects.some(({ rect }) => rect.left <= left + 1 && rect.right > box.left)) problems.push("empty start");
+    if (bar.scrollWidth > bar.clientWidth + 1 && !bar.matches("[data-more-start], [data-more-end]")) problems.push("overflow without a fade");
     return problems;
   });
 }

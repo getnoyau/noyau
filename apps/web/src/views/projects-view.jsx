@@ -7,6 +7,7 @@ import { normalizeProjectLayout, tabShown, tabModuleId, setTabShown } from "../.
 import { projectStats, groupProjectModules } from "../../../../packages/shared/project-modules.js";
 import { ModuleTabToggle, ProjectLayoutEditor } from "../project-layout-editor.jsx";
 import { ProjectTeams, ProjectChat, TeamLaunchDialog } from "../project-chat.jsx";
+import { useScrollEdges } from "../ui/scroll-edges.jsx";
 import { ThreadMenu } from "../threads/thread-menu.jsx";
 import { RemoteAccessDialog } from "../remote-access.jsx";
 import { PROJECT_SECTION_EVENT, peekProjectSection, takeProjectSection } from "../mobile/project-section.js";
@@ -28,45 +29,25 @@ import { projectMonthlyBudget, ProjectBudgetSection } from "./projects/project-b
 const ProjectTracking = React.lazy(() => import("../project-tracking.jsx"));
 const VaultView = React.lazy(() => import("../vault-view.jsx"));
 
-// Scrolling tab bar: the bar always rests on a tab start (never mid-word) and the active tab clears the right fade.
-const TAB_FADE_PX = 16;
+// Keeps a tab this far from the bar's edges: clear of the fade, with a glimpse of the next tab.
+const TAB_CLEARANCE_PX = 36;
 
-function ProjectTabBar({ label, active, children }) {
-  const bar = useRef(null);
-  const [edges, setEdges] = useState("");
-  const measure = useCallback(() => {
-    const el = bar.current;
-    if (!el) return;
-    const start = el.scrollLeft > 1;
-    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    // A tab cut at the left edge (end of the scroll range) is covered whole by the fade instead of showing "ation 4".
-    const inset = parseFloat(getComputedStyle(el).paddingLeft) || 0;
-    const next = [...el.children].find((item) => item.offsetLeft - inset >= el.scrollLeft - 1);
-    el.style.setProperty("--pw-fade-start", `${Math.max(TAB_FADE_PX, next ? next.offsetLeft - el.scrollLeft + 4 : TAB_FADE_PX)}px`);
-    setEdges(`${start ? " fade-start" : ""}${end ? " fade-end" : ""}`);
-  }, []);
+function ProjectTabBar({ label, active, layoutKey, children }) {
+  const [setBar, , bar] = useScrollEdges();
 
+  // layoutKey changes when tabs or their counts do: the active tab may have moved.
   useLayoutEffect(() => {
-    const el = bar.current;
-    const tab = el?.querySelector('[aria-pressed="true"]');
-    if (el && tab && el.scrollWidth > el.clientWidth) {
-      const inset = parseFloat(getComputedStyle(el).paddingLeft) || 0;
-      const need = tab.offsetLeft + tab.offsetWidth + TAB_FADE_PX - el.clientWidth;
-      if (tab.offsetLeft - inset < el.scrollLeft) el.scrollLeft = tab.offsetLeft - inset;
-      else if (need > el.scrollLeft) {
-        const first = [...el.children].find((item) => item.offsetLeft - inset >= need);
-        el.scrollLeft = Math.min(first ? first.offsetLeft - inset : need, tab.offsetLeft - inset);
-      }
-    }
-    measure();
-  }, [active, measure]);
+    const tab = bar?.querySelector('[aria-pressed="true"]');
+    if (!tab) return;
+    const box = bar.getBoundingClientRect();
+    const rect = tab.getBoundingClientRect();
+    const before = rect.left - box.left - TAB_CLEARANCE_PX;
+    const after = rect.right - box.right + TAB_CLEARANCE_PX;
+    if (before < 0) bar.scrollLeft += before;
+    else if (after > 0) bar.scrollLeft += Math.min(after, before);
+  }, [active, bar, layoutKey]);
 
-  useEffect(() => {
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [measure]);
-
-  return <nav ref={bar} className={`pw-tabs${edges}`} aria-label={label} onScroll={measure}>{children}</nav>;
+  return <div className="pw-tabs-frame"><nav ref={setBar} className="pw-tabs ny-scroll-fade" aria-label={label}>{children}</nav></div>;
 }
 
 export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, onShowAllProjects, onSelectProject, sessions, modules, moduleProposals, onModuleEnvironment, onModuleRemove, onOpenAgent, onNew, onEdit, onDelete, onInstallModule, onModuleToggle, onModuleAction, onModuleSchedule, onModuleBuild, onModuleBuildRefresh, onOpenTodos, onOpenMap, onReorder, onRefresh }) {
@@ -275,7 +256,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
                 <button type="button" className={`ghost pw-head-more${project.canEdit === false ? " pw-head-phone" : ""}`} aria-label={tr("common.moreActions")} title={tr("common.moreActions")} aria-haspopup="menu" aria-expanded={headMenu?.projectId === project.id} onClick={(event) => setHeadMenu({ projectId: project.id, anchor: event.currentTarget })}><AppIcon name="more" size={16}/></button>
               </span>
             </header>
-            <ProjectTabBar label={tr("projects.sections", project.name)} active={tab}>{tabs.map(([id, label, badge, isModule]) => <button type="button" key={id} className={isModule ? "pw-tab-module" : undefined} aria-pressed={tab === id} onClick={() => { setOrganizing(null); openMobileProjectSection(project.id, id); }}>{label}{badge ? <b className={String(badge).startsWith("!") ? "bad" : ""}>{String(badge).replace("!", "")}</b> : null}</button>)}<button type="button" className="pw-tabs-organize" aria-pressed={organizing === project.id} onClick={() => setOrganizing((current) => current === project.id ? null : project.id)} title={tr("projects.arrangeTabs")} aria-label={tr("projects.arrangeTabs")}><AppIcon name="settings" size={14}/></button></ProjectTabBar>
+            <ProjectTabBar label={tr("projects.sections", project.name)} active={organizing === project.id ? "organize" : tab} layoutKey={tabs.map(([id, label, badge]) => `${id}:${label}:${badge || ""}`).join("|")}>{tabs.map(([id, label, badge, isModule]) => <button type="button" key={id} className={isModule ? "pw-tab-module" : undefined} aria-pressed={tab === id} onClick={() => { setOrganizing(null); openMobileProjectSection(project.id, id); }}>{label}{badge ? <b className={String(badge).startsWith("!") ? "bad" : ""}>{String(badge).replace("!", "")}</b> : null}</button>)}<button type="button" className="pw-tabs-organize" aria-pressed={organizing === project.id} onClick={() => setOrganizing((current) => current === project.id ? null : project.id)} title={tr("projects.arrangeTabs")} aria-label={tr("projects.arrangeTabs")}><AppIcon name="settings" size={14}/></button></ProjectTabBar>
             {layoutError && <p className="form-error">{layoutError}</p>}
             {organizing === project.id && <ProjectLayoutEditor layout={layout} labels={tabLabels} modules={ownModules} shown={shownTab} onToggleSection={(id, on) => saveLayout(project.id, setTabShown(layout, id, on))} onChange={(next) => saveLayout(project.id, next)} onReset={() => saveLayout(project.id, {})} onClose={() => setOrganizing(null)} />}
             {tabModule && <ProjectTabPanel key={tab}><div className="project-module-list pw-module-tab"><ProjectModule module={tabModule} {...moduleProps} /></div></ProjectTabPanel>}

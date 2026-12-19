@@ -1,13 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useState, useEffect, useRef } from "react";
+import "./project-budget.css";
+import React, { useState, useEffect, useId, useRef } from "react";
 import { LOCALE, tr, trCount, trPlural } from "../../i18n.js";
 import { AppIcon } from "../../app-icon.jsx";
 import { noyauAlert } from "../../dialog-host.jsx";
 import { api } from "../../app/api.js";
 import { confirmAction } from "../../app/preferences.js";
+import { ThreadMenu } from "../../threads/thread-menu.jsx";
+import { Button } from "../../ui/button.jsx";
+import { Card } from "../../ui/card.jsx";
+import { EmptyState } from "../../ui/empty-state.jsx";
+import { Field, TextInput } from "../../ui/field.jsx";
+import { IconButton } from "../../ui/icon-button.jsx";
+import { Switch } from "../../ui/switch.jsx";
 
 function euro(value) {
   return new Intl.NumberFormat(LOCALE, { style: "currency", currency: "EUR", maximumFractionDigits: 2 }).format(Number(value) || 0);
+}
+
+// Stats share one narrow row on a phone: no cents from 10,000, compact from a million.
+function euroStat(value) {
+  if (value < 10_000) return euro(value);
+  const options = value < 1_000_000 ? { maximumFractionDigits: 0 } : { notation: "compact", maximumFractionDigits: 1 };
+  return new Intl.NumberFormat(LOCALE, { style: "currency", currency: "EUR", ...options }).format(value);
 }
 
 const MONTHLY_MULTIPLIER = { yearly: 1 / 12, weekly: 4.333, once: 0 };
@@ -38,7 +53,9 @@ export function ProjectBudgetSection({ project, onRefresh }) {
   const [busyItem, setBusyItem] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [rowMenu, setRowMenu] = useState(null);
   const budgetFormRef = useRef(null);
+  const categoriesId = useId();
   const [formData, setFormData] = useState(EMPTY_FORM);
 
   useEffect(() => {
@@ -157,258 +174,183 @@ export function ProjectBudgetSection({ project, onRefresh }) {
     }
   };
 
+  const canWrite = project.access !== "read";
+  const canEditItems = project.canEdit !== false;
+  const setField = (field) => (event) => {
+    const { value } = event.target;
+    setFormData((prev) => ({ ...prev, [field]: value }));
+  };
+  const isEmpty = !items.length && !showAddForm;
+  const addLabel = showAddForm ? tr("projects.closeForm") : tr("projects.addSubscriptionExpense");
+
   return (
-    <details className="project-budget">
-      <summary>
-        <span>{tr("projects.budgetSubscriptions")}</span>
-        <small>
-          {tr("projects.amountPerMonth", euro(totalMonthly))}
-          {items.length ? trCount(items.length, "projects.expense", "projects.expenses") : ""}
-        </small>
-        <b>›</b>
-      </summary>
-      <div className="project-budget-body">
-        <div className="project-budget-kpis">
-          <div className="project-budget-kpi">
-            <span className="project-budget-kpi-label">{tr("projects.monthlyCost")}</span>
-            <strong className="project-budget-kpi-value">{euro(totalMonthly)}</strong>
-            <small>{tr("projects.estimatedMonth")}</small>
-          </div>
-          <div className="project-budget-kpi">
-            <span className="project-budget-kpi-label">{tr("projects.annualProjection")}</span>
-            <strong className="project-budget-kpi-value">{euro(totalYearly)}</strong>
-            <small>{tr("projects.over12Months")}</small>
-          </div>
-          <div className="project-budget-kpi">
-            <span className="project-budget-kpi-label">{tr("projects.activeBreakdown")}</span>
-            <strong className="project-budget-kpi-value">
-              {subscriptionsCount} {trPlural(subscriptionsCount, "projects.subscription", "projects.subscriptions")}
-            </strong>
-            <small>{trCount(recurringCount, "projects.recurring2", "projects.recurringPlural")}</small>
-          </div>
+    <Card className="project-budget">
+      <header className="project-budget-head">
+        <div>
+          <h3>{tr("projects.budgetSubscriptions")}</h3>
+          <p>
+            {tr("projects.amountPerMonth", euro(totalMonthly))}
+            {items.length ? trCount(items.length, "projects.expense", "projects.expenses") : ""}
+          </p>
         </div>
+        {canWrite && !isEmpty && (
+          <Button
+            className="project-budget-add"
+            variant={showAddForm ? "secondary" : "primary"}
+            icon={<AppIcon name={showAddForm ? "close" : "plus"} size={16} />}
+            aria-label={addLabel}
+            title={addLabel}
+            disabled={loading}
+            onClick={() => showAddForm ? closeBudgetForm() : setShowAddForm(true)}
+          >
+            {addLabel}
+          </Button>
+        )}
+      </header>
 
-        {project.access !== "read" && (
-          <div className="project-budget-actions">
-            <button
-              type="button"
-              className="project-budget-add-btn"
-              disabled={loading}
-              onClick={() => showAddForm ? closeBudgetForm() : setShowAddForm(true)}
-            >
-              <span>{showAddForm ? "−" : "＋"}</span>
-              {showAddForm ? tr("projects.closeForm") : tr("projects.addSubscriptionExpense")}
-            </button>
+      {items.length > 0 && (
+        <dl className="project-budget-stats">
+          <div>
+            <dt>{tr("common.monthly")}</dt>
+            <dd title={euro(totalMonthly)}>{euroStat(totalMonthly)}</dd>
+            <dd>{tr("projects.estimatedMonth")}</dd>
           </div>
-        )}
+          <div>
+            <dt>{tr("common.yearly")}</dt>
+            <dd title={euro(totalYearly)}>{euroStat(totalYearly)}</dd>
+            <dd>{tr("projects.over12Months")}</dd>
+          </div>
+          <div>
+            <dt>{tr("missions.filterActive")}</dt>
+            <dd>{activeItems.length}</dd>
+            <dd>
+              <span className="project-budget-wide">{subscriptionsCount} {trPlural(subscriptionsCount, "projects.subscription", "projects.subscriptions")} · </span>
+              {trCount(recurringCount, "projects.recurring2", "projects.recurringPlural")}
+            </dd>
+          </div>
+        </dl>
+      )}
 
-        {showAddForm && (
-          <form className="project-budget-form" onSubmit={handleSaveBudget} ref={budgetFormRef}>
-            {editingId && <strong>{tr("projects.editExpense")}</strong>}
-            <div className="budget-form-row">
-              <label>
-                <span>{tr("common.type")}</span>
-                <select
-                  value={formData.kind}
-                  onChange={(event) => {
-                    const nextKind = event.target.value;
-                    setFormData((prev) => ({
-                      ...prev,
-                      kind: nextKind,
-                      category: editingId ? prev.category : nextKind === "subscription" ? "SaaS / API" : tr("projects.hostingCloud"),
-                    }));
-                  }}
-                >
-                  <option value="subscription">{tr("common.subscription")}</option>
-                  <option value="recurring">{tr("projects.recurringExpense")}</option>
-                </select>
-              </label>
+      {showAddForm && (
+        <form className="project-budget-form" onSubmit={handleSaveBudget} ref={budgetFormRef}>
+          {editingId && <h4>{tr("projects.editExpense")}</h4>}
+          <Field label={tr("common.type")} className="project-budget-field-solo">
+            <select
+              className="nyp nyp-input"
+              value={formData.kind}
+              onChange={(event) => {
+                const nextKind = event.target.value;
+                setFormData((prev) => ({
+                  ...prev,
+                  kind: nextKind,
+                  category: editingId ? prev.category : nextKind === "subscription" ? "SaaS / API" : tr("projects.hostingCloud"),
+                }));
+              }}
+            >
+              <option value="subscription">{tr("common.subscription")}</option>
+              <option value="recurring">{tr("projects.recurringExpense")}</option>
+            </select>
+          </Field>
+          <Field label={tr("common.name")} className="project-budget-field-wide">
+            <TextInput placeholder={tr("budget.namePlaceholder")} value={formData.name} onChange={setField("name")} required />
+          </Field>
+          <Field label={tr("projects.amount")}>
+            <TextInput type="number" step="0.01" min="0" placeholder="0.00" value={formData.amount} onChange={setField("amount")} required />
+          </Field>
+          <Field label={tr("projects.frequency")}>
+            <select className="nyp nyp-input" value={formData.cadence} onChange={setField("cadence")}>
+              <option value="monthly">{tr("common.monthly")}</option>
+              <option value="yearly">{tr("common.yearly")}</option>
+              <option value="weekly">{tr("projects.weekly")}</option>
+              <option value="once">{tr("projects.oneTime")}</option>
+            </select>
+          </Field>
+          <Field label={tr("projects.category")} className="project-budget-field-wide">
+            <TextInput list={categoriesId} placeholder={tr("budget.categoryPlaceholder")} value={formData.category} onChange={setField("category")} />
+          </Field>
+          <datalist id={categoriesId}>
+            <option value="SaaS / API" />
+            <option value={tr("projects.hostingCloud")} />
+            <option value={tr("budget.catDomains")} />
+            <option value={tr("budget.catTools")} />
+            <option value={tr("budget.catAi")} />
+            <option value={tr("api.other")} />
+          </datalist>
+          <Field label={tr("projects.billingDay")} className="project-budget-field-solo">
+            <TextInput type="number" min="1" max="31" placeholder={tr("budget.billingDayPlaceholder")} value={formData.billingDay} onChange={setField("billingDay")} />
+          </Field>
+          <Field label={tr("projects.notesOptional")} className="project-budget-field-full">
+            <TextInput placeholder={tr("budget.notesPlaceholder")} value={formData.notes} onChange={setField("notes")} />
+          </Field>
+          <div className="project-budget-form-actions">
+            <Button disabled={loading} onClick={closeBudgetForm}>{tr("common.cancel")}</Button>
+            <Button type="submit" variant="primary" busy={loading}>{loading ? tr("common.saving") : tr("projects.saveExpense")}</Button>
+          </div>
+        </form>
+      )}
 
-              <label className="flex-2">
-                <span>{tr("common.name")}</span>
-                <input
-                  type="text"
-                  placeholder={tr("budget.namePlaceholder")}
-                  value={formData.name}
-                  onChange={(event) => setFormData({ ...formData, name: event.target.value })}
-                  required
-                />
-              </label>
-
-              <label>
-                <span>{tr("projects.amount")}</span>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="0.00"
-                  value={formData.amount}
-                  onChange={(event) => setFormData({ ...formData, amount: event.target.value })}
-                  required
-                />
-              </label>
-
-              <label>
-                <span>{tr("projects.frequency")}</span>
-                <select
-                  value={formData.cadence}
-                  onChange={(event) => setFormData({ ...formData, cadence: event.target.value })}
-                >
-                  <option value="monthly">{tr("common.monthly")}</option>
-                  <option value="yearly">{tr("common.yearly")}</option>
-                  <option value="weekly">{tr("projects.weekly")}</option>
-                  <option value="once">{tr("projects.oneTime")}</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="budget-form-row">
-              <label className="flex-2">
-                <span>{tr("projects.category")}</span>
-                <input
-                  type="text"
-                  list="budget-categories-list"
-                  placeholder={tr("budget.categoryPlaceholder")}
-                  value={formData.category}
-                  onChange={(event) => setFormData({ ...formData, category: event.target.value })}
-                />
-                <datalist id="budget-categories-list">
-                  <option value="SaaS / API" />
-                  <option value={tr("projects.hostingCloud")} />
-                  <option value={tr("budget.catDomains")} />
-                  <option value={tr("budget.catTools")} />
-                  <option value={tr("budget.catAi")} />
-                  <option value={tr("api.other")} />
-                </datalist>
-              </label>
-
-              <label>
-                <span>{tr("projects.billingDay")}</span>
-                <input
-                  type="number"
-                  min="1"
-                  max="31"
-                  placeholder={tr("budget.billingDayPlaceholder")}
-                  value={formData.billingDay}
-                  onChange={(event) => setFormData({ ...formData, billingDay: event.target.value })}
-                />
-              </label>
-
-              <label className="flex-2">
-                <span>{tr("projects.notesOptional")}</span>
-                <input
-                  type="text"
-                  placeholder={tr("budget.notesPlaceholder")}
-                  value={formData.notes}
-                  onChange={(event) => setFormData({ ...formData, notes: event.target.value })}
-                />
-              </label>
-            </div>
-
-            <div className="budget-form-submit-row">
-              <button type="submit" className="budget-submit-btn" disabled={loading}>
-                {loading ? tr("common.saving") : tr("projects.saveExpense")}
-              </button>
-              <button
-                type="button"
-                className="budget-cancel-btn"
-                disabled={loading}
-                onClick={closeBudgetForm}
-              >
-                {tr("common.cancel")}
-              </button>
-            </div>
-          </form>
-        )}
-
-        <div className="project-budget-list">
+      {items.length > 0 && (
+        <ul className="project-budget-list">
           {items.map((item) => {
-            const isPaused = item.active === false;
-            const isSub = item.kind === "subscription";
-            const equiv = monthlyEquivalent(item);
+            const isActive = item.active !== false;
+            const isBusy = loading || busyItem === item.id;
+            const isConverted = item.cadence === "yearly" || item.cadence === "weekly";
+            const aside = !isActive ? tr("common.paused2") : isConverted ? tr("projects.amountPerMonthShort", euro(monthlyEquivalent(item))) : "";
             return (
-              <div
-                key={item.id}
-                className={`project-budget-item ${isPaused ? "paused" : ""}`}
-              >
-                <button
-                  type="button"
-                  className={`budget-toggle-btn ${item.active !== false ? "active" : ""}`}
-                  onClick={() => handleToggle(item)}
-                  disabled={loading || busyItem === item.id || project.access === "read"}
-                  title={item.active !== false ? tr("projects.expenseActiveClickPause") : tr("projects.expensePausedClickResume")}
-                >
-                  <span className="budget-toggle-dot" />
-                </button>
-
-                <span className={`budget-kind-badge ${isSub ? "subscription" : "recurring"}`}>
-                  {isSub ? tr("common.subscription") : tr("projects.recurring")}
+              <li key={item.id} className={`project-budget-item${isActive ? "" : " is-paused"}`}>
+                <Switch
+                  checked={isActive}
+                  label={item.name}
+                  title={isActive ? tr("projects.expenseActiveClickPause") : tr("projects.expensePausedClickResume")}
+                  disabled={isBusy || !canWrite}
+                  onChange={() => handleToggle(item)}
+                />
+                <strong className="project-budget-name" title={item.name}>{item.name}</strong>
+                <span className="project-budget-amount">
+                  {euro(item.amount)} <small>{cadenceLabel(item.cadence)}</small>
                 </span>
-
-                <div className="project-budget-item-main">
-                  <div className="project-budget-item-name-row">
-                    <strong>{item.name}</strong>
-                    {item.category && <span className="budget-category-pill">{item.category}</span>}
-                    {item.billingDay && (
-                      <span className="budget-day-pill" title={tr("projects.billedMonth", item.billingDay)}>
-                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ verticalAlign: "-1px", marginRight: "3px" }}>
-                          <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
-                          <line x1="16" y1="2" x2="16" y2="6" />
-                          <line x1="8" y1="2" x2="8" y2="6" />
-                          <line x1="3" y1="10" x2="21" y2="10" />
-                        </svg>
-                        {tr("projects.onThe", item.billingDay)}
-                      </span>
-                    )}
+                <div className="project-budget-sub">
+                  <div className="project-budget-meta">
+                    <span className="project-budget-kind">{item.kind === "subscription" ? tr("common.subscription") : tr("projects.recurring")}</span>
+                    {item.category && <span className="project-budget-category" title={item.category}>{item.category}</span>}
+                    {item.billingDay && <span title={tr("projects.billedMonth", item.billingDay)}>{tr("projects.onThe", item.billingDay)}</span>}
                   </div>
-                  {item.notes && <small className="budget-notes">{item.notes}</small>}
+                  {aside && <span className="project-budget-aside">{aside}</span>}
                 </div>
-
-                <div className="project-budget-item-amount-col">
-                  <strong>
-                    {euro(item.amount)} <small>{cadenceLabel(item.cadence)}</small>
-                  </strong>
-                  {item.cadence !== "monthly" && item.cadence !== "once" && (
-                    <small className="budget-equiv">{tr("projects.amountPerMonthShort", euro(equiv))}</small>
-                  )}
-                  {isPaused && <small className="budget-paused-badge">{tr("common.paused2")}</small>}
-                </div>
-
-                {project.canEdit !== false && (
+                {item.notes && <small className="project-budget-notes" title={item.notes}>{item.notes}</small>}
+                {canEditItems && (
                   <div className="project-budget-item-actions">
-                    <button type="button" className="project-budget-edit-btn" onClick={() => editBudgetItem(item)} disabled={loading || busyItem === item.id} aria-label={tr("common.edit2", item.name)} title={tr("projects.editExpense")}><AppIcon name="edit" size={15}/></button>
-                    <button
-                      type="button"
-                      className="project-budget-delete-btn"
-                      onClick={() => handleDelete(item)}
-                      disabled={loading || busyItem === item.id}
-                      title={tr("projects.deleteExpense2")}
-                      aria-label={tr("common.delete2", item.name)}
-                    >
-                      ×
-                    </button>
+                    <IconButton className="project-budget-wide" label={tr("common.edit2", item.name)} onClick={() => editBudgetItem(item)} disabled={isBusy}><AppIcon name="edit" size={16} /></IconButton>
+                    <IconButton className="project-budget-wide" label={tr("common.delete2", item.name)} onClick={() => handleDelete(item)} disabled={isBusy}><AppIcon name="trash" size={16} /></IconButton>
+                    <IconButton className="project-budget-more" label={tr("vault.entryActions", item.name)} aria-haspopup="dialog" onClick={(event) => setRowMenu({ item, anchor: event.currentTarget })} disabled={isBusy}><AppIcon name="more" size={18} /></IconButton>
                   </div>
                 )}
-              </div>
+              </li>
             );
           })}
+        </ul>
+      )}
 
-          {!items.length && !showAddForm && (
-            <div className="project-empty-budget">
-              <span>{tr("projects.noSubscriptionsRecurringExpensesRecorded")}</span>
-              {project.access !== "read" && (
-                <button
-                  type="button"
-                  className="project-budget-quick-add"
-                  onClick={() => setShowAddForm(true)}
-                >
-                  {tr("projects.addFirstSubscription")}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </details>
+      {isEmpty && (
+        <EmptyState
+          title={tr("projects.noSubscriptionsRecurringExpensesRecorded")}
+          action={canWrite && <Button variant="primary" icon={<AppIcon name="plus" size={16} />} onClick={() => setShowAddForm(true)}>{addLabel}</Button>}
+        />
+      )}
+
+      {rowMenu && (
+        <ThreadMenu
+          open
+          anchor={rowMenu.anchor}
+          onClose={() => setRowMenu(null)}
+          label={tr("vault.entryActions", rowMenu.item.name)}
+          title={rowMenu.item.name}
+          groups={[{ id: "expense", label: "", items: [
+            { id: "edit", icon: "edit", label: tr("projects.editExpense"), onSelect: () => editBudgetItem(rowMenu.item) },
+            { id: "delete", icon: "trash", label: tr("projects.deleteExpense2"), tone: "danger", onSelect: () => handleDelete(rowMenu.item) },
+          ] }]}
+        />
+      )}
+    </Card>
   );
 }
