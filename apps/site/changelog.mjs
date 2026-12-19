@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.332.0", start: "2026-12-18", end: "2026-12-19",
+    from: "0.328.14", to: "0.332.1", start: "2026-12-18", end: "2026-12-19",
     en: { title: "Latest improvements", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -26,6 +26,7 @@ export const CHANGELOG = [
       "See the mission an agent is on at the top of its conversation: steps done, current step, what is blocked, and the full list in one click.",
       "Agent lists and the Missions page show the same progress bar, and a mission card opens the agent from its picture or name.",
       "A long dictation stays in view: the message field grows with the text, then follows the words as they are added. Before, they went below its visible part after two lines and seemed to be lost.",
+      "Noyau reconnects by itself within seconds after a server stall, a lost network or a sleeping tab, and the notice shown when the server does not answer now has a Retry now button.",
     ] },
   },
   {
