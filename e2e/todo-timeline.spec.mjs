@@ -241,6 +241,9 @@ test("phone: a long press moves a bar, a swipe scrolls the timeline", async ({ b
   await touch("touchEnd");
   await expect.poll(scroll).toBeGreaterThan(before + 20);
   expect(await savedDates(page, "demo-todo-1")).toEqual(["2026-10-26", "2026-12-06"]);
+  // The swipe glides on: "Today" waits for the end, or the glide moves the view again.
+  let last = null;
+  await expect.poll(async () => { const still = last === (last = await scroll()); return still; }, { intervals: [150] }).toBe(true);
   await page.getByRole("button", { name: "Show today" }).click();
   await expect.poll(async () => Math.abs((await scroll()) - before)).toBeLessThan(3);
 
