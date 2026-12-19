@@ -58,6 +58,13 @@ export class PluginStorage {
     return this.dir("data", pluginId, segment, "storage.json");
   }
 
+  // Accounts that keep data or secrets in this plugin: the ones an account-scoped background task runs for.
+  async hasData(pluginId, profileId) {
+    const files = [this.storageFile(pluginId, profileId), this.accountSecretsFile(pluginId, profileId)];
+    const found = await Promise.all(files.map((file) => fs.access(file).then(() => true, () => false)));
+    return found.includes(true);
+  }
+
   // Serializes mutations per (pluginId, profileId) key and removes settled promises to keep memory bounded.
   enqueue(key, work) {
     const previous = this.writes.get(key) || Promise.resolve();

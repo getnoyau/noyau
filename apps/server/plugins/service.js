@@ -44,8 +44,8 @@ const CONTRIBUTION_CHECKS = {
 };
 
 export class PluginService {
-  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null }) {
-    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete });
+  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], accounts = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null }) {
+    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, accounts, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete });
     this.robots = new Map();
     this.returnStates = new Map();
     this.budgets = new Map();
@@ -424,7 +424,7 @@ export class PluginService {
     return results;
   }
 
-  // --- Scheduled background tasks (one concurrent run per task, no account context) ---
+  // --- Scheduled background tasks: one concurrent run per task, without account unless the task has scope "account" ---
 
   startSchedules({ tickMs = SCHEDULE_TICK_MS } = {}) {
     this.stopSchedules();
@@ -455,11 +455,15 @@ export class PluginService {
     return run;
   }
 
-  runScheduleNow(pluginId, scheduleId) {
+  // profileId: the account that asks. A task with scope "account" then runs for that account only.
+  runScheduleNow(pluginId, scheduleId, profileId = null) {
     const entry = this.thirdParty.get(pluginId);
-    if (!(entry?.manifest.contributes.schedules || []).some((item) => item.id === scheduleId)) throw fail("Unknown background task.", 404);
+    const schedule = (entry?.manifest.contributes.schedules || []).find((item) => item.id === scheduleId);
+    if (!schedule) throw fail("Unknown background task.", 404);
     if (!this.active(pluginId)) throw fail("Plugin unavailable.", 404, "plugin-disabled");
-    const run = this.startSchedule(pluginId, scheduleId);
+    const run = schedule.scope === "account" && profileId
+      ? this.startAccountSchedule(pluginId, scheduleId, { id: profileId, admin: this.adminIds().includes(profileId) })
+      : this.startSchedule(pluginId, scheduleId);
     run?.catch(() => {});
     return { started: Boolean(run) };
   }
@@ -468,14 +472,39 @@ export class PluginService {
     const startedAt = this.clock();
     let outcome;
     try {
-      const { manifest, dir } = this.thirdParty.get(id);
-      await this.runtime.invoke({ id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) }, "schedule", scheduleId, {}, { pluginId: id, profileId: null, admin: false, settings: this.settingValues(id) });
+      const schedule = this.thirdParty.get(id).manifest.contributes.schedules.find((item) => item.id === scheduleId);
+      if (schedule.scope === "account") await this.runForAccounts(id, scheduleId);
+      else await this.invokeSchedule(id, scheduleId, { id: null, admin: false });
       outcome = { lastRunAt: startedAt, ok: true };
     } catch (error) {
       outcome = { lastRunAt: startedAt, ok: false, error: String(error?.message || error).slice(0, 300) };
     }
     await this.scheduleRuns.set(`${id}/${scheduleId}`, { ...outcome, durationMs: this.clock() - startedAt });
     return outcome;
+  }
+
+  invokeSchedule(id, scheduleId, account) {
+    const { manifest, dir } = this.thirdParty.get(id);
+    return this.runtime.invoke({ id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) }, "schedule", scheduleId, {}, { pluginId: id, profileId: account.id, admin: account.admin, settings: this.settingValues(id) });
+  }
+
+  startAccountSchedule(id, scheduleId, account) {
+    const key = `${id}/${scheduleId}/${account.id}`;
+    if (this.scheduleRunning.has(key)) return null;
+    const run = this.invokeSchedule(id, scheduleId, account).finally(() => this.scheduleRunning.delete(key));
+    this.scheduleRunning.set(key, run);
+    return run;
+  }
+
+  // One account after the other; a failure never keeps the next accounts from running.
+  async runForAccounts(id, scheduleId) {
+    const errors = [];
+    for (const account of this.accounts()) {
+      if (!this.availableTo(id, account) || !await this.storageStore.hasData(id, account.id)) continue;
+      try { await this.startAccountSchedule(id, scheduleId, account); }
+      catch (error) { errors.push(error); }
+    }
+    if (errors.length) throw errors[0];
   }
 
   // --- Paired devices ---
@@ -576,7 +605,7 @@ export class PluginService {
       case "ai.complete":
         this.need(pluginId, "ai:complete");
         return completeAi({ aiOff: this.state(pluginId)?.aiOff, aiComplete: this.aiComplete, primaryProfileId: this.primaryProfileId, budgets: this.budgets, clock: this.clock, audit: this.audit }, pluginId, profileId, params);
-      case "schedules.run": this.need(pluginId, "schedules"); return this.runScheduleNow(pluginId, String(params.id || ""));
+      case "schedules.run": this.need(pluginId, "schedules"); return this.runScheduleNow(pluginId, String(params.id || ""), profileId);
       case "noyau": return runNoyauCall({ pluginId, pluginName: this.entry(pluginId).manifest.name, profileId, granted: this.granted(pluginId), notify: this.notify, noyauApi: this.noyauApi }, params);
       default: throw fail(`Unknown call: ${method}.`);
     }

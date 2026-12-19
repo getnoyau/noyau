@@ -9,6 +9,7 @@ const NOYAU_PERMISSIONS = {
   "notes.create": "notes:write",
   "todos.list": "todos:read",
   "projects.list": "projects:read",
+  "projects.links": "projects:links",
   "threads.list": "threads:read",
   notify: "notifications",
 };
@@ -58,7 +59,7 @@ function kvStore(getMap) {
 }
 
 // In-memory test bench matching Noyau's server checks (per-account storage, permissions, network allowlist, return states).
-export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false, thumbnail = null, video = null, web = null, capture = null, ai = null, device = { id: "device-test", label: "Appareil" }, returns = [], now = () => Date.now() } = {}) {
+export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false, thumbnail = null, video = null, web = null, capture = null, ai = null, device = { id: "device-test", label: "Appareil" }, returns = [], accountSchedules = [], now = () => Date.now() } = {}) {
   const returnStates = new Map();
   const stores = new Map();
   const shared = new Map();
@@ -129,7 +130,7 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
         if (!fakeFetch) throw new Error("testPlugin : passez { fetch } pour simuler le réseau.");
         return fakeFetch(url, init);
       },
-      schedules: { run: async (id) => { need("schedules"); await handler("schedules", id)(context(null)); return { started: true }; } },
+      schedules: { run: async (id) => { need("schedules"); await handler("schedules", id)(context(accountSchedules.includes(id) ? profile : null)); return { started: true }; } },
       media: {
         async thumbnail(url, options = {}) {
           need("media:thumbnail");
@@ -170,7 +171,7 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
       noyau: {
         notes: { list: callNoyau("notes.list"), create: callNoyau("notes.create") },
         todos: { list: callNoyau("todos.list") },
-        projects: { list: callNoyau("projects.list") },
+        projects: { list: callNoyau("projects.list"), links: callNoyau("projects.links") },
         threads: { list: callNoyau("threads.list") },
         notify: callNoyau("notify"),
       },
@@ -184,7 +185,8 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
     view: (name, payload = {}, { as = profileId } = {}) => handler("views", name)(payload, context(as)),
     widget: (name, payload = {}, { as = profileId } = {}) => handler("widgets", name)(payload, context(as)),
     hook: (name, payload = {}, { as = profileId } = {}) => handler("hooks", name)(payload, context(as)),
-    schedule: (name) => handler("schedules", name)(context(null)),
+    // { as }: the account of a task declared with scope "account".
+    schedule: (name, { as = null } = {}) => handler("schedules", name)(context(as)),
     async pull(name, query = {}, { as = profileId } = {}) {
       const collection = definition.offline?.[name];
       if (!collection) throw new Error(`offline.${name} inconnu.`);

@@ -18,6 +18,7 @@ export const PERMISSIONS = {
   "todos:write": { label: "Create and edit tasks", risk: "medium" },
   "calendar:read": { label: "Read calendar", risk: "low" },
   "projects:read": { label: "Read project list", risk: "low" },
+  "projects:links": { label: "Find links to chosen sites in project folders (only the links are read out)", risk: "medium" },
   "threads:read": { label: "Read agent threads", risk: "medium" },
   "threads:send": { label: "Send messages to agents", risk: "high" },
   "agents:configure": { label: "Modify agent launch settings (variables, instructions, MCP servers)", risk: "high" },
@@ -256,6 +257,8 @@ function validateOffline(input, out, errors) {
 }
 
 // contributes.schedules: background tasks launched by Noyau, one at a time, every 15 min to 7 days.
+// scope "account" runs the task once per account that uses the plugin, with that account's ctx.storage and secrets.
+export const SCHEDULE_SCOPES = ["instance", "account"];
 export const SCHEDULE_EVERY = /^([1-9]\d{0,3})(m|h|d)$/;
 export const scheduleMs = (every) => { const found = SCHEDULE_EVERY.exec(String(every || "")); return found ? Number(found[1]) * { m: 60_000, h: 3_600_000, d: 86_400_000 }[found[2]] : null; };
 function validateSchedules(input, errors) {
@@ -268,7 +271,8 @@ function validateSchedules(input, errors) {
     if (!id) errors.push(`${where}.id is invalid (lowercase letters, digits, hyphens).`);
     else if (out.some((entry) => entry.id === id)) errors.push(`${where}: duplicate "${id}".`);
     if (!ms || ms < 15 * 60_000 || ms > 7 * 86_400_000) errors.push(`${where}.every must be between 15m and 7d (e.g. 6h).`);
-    if (id && ms) out.push({ id, every: item.every, ...(text(item.title, 60) ? { title: item.title.trim() } : {}) });
+    if (item?.scope !== undefined && !SCHEDULE_SCOPES.includes(item.scope)) errors.push(`${where}.scope must be one of ${SCHEDULE_SCOPES.join(", ")}.`);
+    if (id && ms) out.push({ id, every: item.every, ...(item.scope === "account" ? { scope: "account" } : {}), ...(text(item.title, 60) ? { title: item.title.trim() } : {}) });
   }
   return out;
 }

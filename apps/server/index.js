@@ -501,6 +501,7 @@ const plugins = new PluginService({
   noyauApi: (caller) => (method, apiPath, body) => pluginLoopback(caller, method, apiPath, body),
   notify: (profileId, entry) => reminders.notify(profileId, entry),
   adminIds: () => profileService.list().filter((profile) => profileService.isAdmin(profile.id) && profileService.isActive(profile.id)).map((profile) => profile.id),
+  accounts: () => profileService.list().filter((profile) => profileService.isActive(profile.id)).map((profile) => ({ id: profile.id, admin: profileService.isAdmin(profile.id) })),
   // Called only after startup (legacy data import on reinstall), once profileService exists.
   primaryProfileId: () => profileService.primaryId(),
   // ai:complete: Noyau's model proxy, tagged with the account the call is charged to. Text only, no tools.

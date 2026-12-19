@@ -3,6 +3,7 @@
 import net from "node:net";
 import sharp from "sharp";
 import { NETWORK_PREFIX } from "../../../packages/shared/plugin-manifest.js";
+import { PROJECT_PATTERN } from "../projects/project-id.js";
 import { robotsAllows } from "../robots.js";
 import { isReadableVideo } from "../video-reader.js";
 import { isPublicAddress } from "./package.js";
@@ -38,6 +39,14 @@ export const NOYAU_CALLS = {
   "notes.create": { permission: "notes:write", request: (args) => ["POST", "/api/notes", { title: String(args.title || "").slice(0, 200), body: String(args.body || "").slice(0, 100_000), ...(args.notebookId ? { notebookId: String(args.notebookId) } : {}) }], map: (data) => ({ note: data.note ? { id: data.note.id, title: data.note.title } : null }) },
   "todos.list": { permission: "todos:read", request: () => ["GET", "/api/todos"] },
   "projects.list": { permission: "projects:read", request: () => ["GET", "/api/projects"], map: (data) => ({ projects: (Array.isArray(data) ? data : data.projects || []).map(({ id, name }) => ({ id, name })) }) },
+  "projects.links": {
+    permission: "projects:links",
+    request: (args) => {
+      if (!PROJECT_PATTERN.test(String(args.projectId || ""))) throw fail("Unknown project.", 404);
+      const hosts = (Array.isArray(args.hosts) ? args.hosts : []).map(String).join(",").slice(0, 2000);
+      return ["GET", `/api/projects/${args.projectId}/links?${new URLSearchParams({ hosts })}`];
+    },
+  },
   "threads.list": { permission: "threads:read", request: () => ["GET", "/api/sessions"], map: (data) => ({ threads: (Array.isArray(data) ? data : data.sessions || []).map(({ id, name, projectId, status }) => ({ id, name, projectId: projectId || null, status: status || null })) }) },
 };
 

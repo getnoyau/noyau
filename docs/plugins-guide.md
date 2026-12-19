@@ -40,7 +40,7 @@ Installez le SDK depuis npm avec `npm install --save-dev @getnoyau/plugin-sdk` (
 }
 ```
 
-- `id` : minuscules, chiffres, tirets. Ne commence pas par `noyau-` (réservé aux intégrés).
+- `id` : minuscules, chiffres, tirets. Ne commence pas par `noyau-` (réservé aux plugins officiels : catalogue signé ou dépôt Git de `github.com/getnoyau`).
 - `availability` : `admins` ou `members`, valeur proposée ; l'admin décide.
 - `permissions` : ne demandez que ce dont vous avez besoin, l'admin les voit en clair avant d'installer. Liste et niveaux de risque : `docs/plugins.md`, section Permissions.
 - `views[].kind` : `blocks` (rendu par Noyau) ou `frame` (avec `entry`, page HTML isolée). `nav` : `sidebar` ou `more`.
@@ -97,7 +97,7 @@ Un crochet se déclare aussi dans `contributes.agents.hooks` et demande sa permi
 | `ctx.ai.complete({ system, prompt, json })` | Réponse du modèle de Noyau au nom du compte, permission `ai:complete`. |
 | `ctx.log(...)` | Journal visible dans Administration > Plugins. |
 
-Tâches de fond (permission `schedules`) : `schedules: { prix: async (ctx) => {} }` et, dans le manifest, `contributes.schedules: [{ "id": "prix", "every": "6h" }]`. Pas de compte dans une tâche : `ctx.storage` refuse, `ctx.sharedStorage` sert. `ctx.schedules.run("prix")` la lance sans attendre (`{ started: false }` si elle tourne déjà) : utile pour traiter une file posée par une route. Dans `testPlugin`, `schedule("prix")`, `route(..., { device: true })` et les options `thumbnail`, `video`, `web`, `capture` et `ai` simulent ces cas.
+Tâches de fond (permission `schedules`) : `schedules: { prix: async (ctx) => {} }` et, dans le manifest, `contributes.schedules: [{ "id": "prix", "every": "6h" }]`. Pas de compte dans une tâche : `ctx.storage` refuse, `ctx.sharedStorage` sert. Avec `"scope": "account"`, la tâche tourne une fois par compte qui a des données dans le plugin, avec son `ctx.storage` et ses secrets (dans `testPlugin` : `schedule("prix", { as: "sam" })`). `ctx.schedules.run("prix")` la lance sans attendre (`{ started: false }` si elle tourne déjà) : utile pour traiter une file posée par une route. Dans `testPlugin`, `schedule("prix")`, `route(..., { device: true })` et les options `thumbnail`, `video`, `web`, `capture` et `ai` simulent ces cas.
 
 Le processus du plugin n'a ni disque en écriture, ni réseau direct, ni variables d'environnement, ni sous-processus. Délais : 10 s par route, 60 s par outil, 5 s par crochet.
 

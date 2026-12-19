@@ -4,8 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { permissionInfo } from "../../../packages/shared/plugin-manifest.js";
 import { swallow } from "../observability.js";
-import { stagePackage } from "./package.js";
-import { stageRegistryPlugin } from "./registry.js";
+import { OFFICIAL_SOURCE, stageRegistryPlugin } from "./registry.js";
 
 const STAGING_TTL_MS = 60 * 60_000;
 const STAGING_MAX_PREVIEWS = 32;
@@ -69,7 +68,8 @@ export async function stageThirdPartyPlugin(service, source) {
     );
     source = { kind: "registry", id, version: staged.manifest.version, commit: staged.registry.commit };
   } else {
-    staged = await stagePackage(source, service.dir("staging"));
+    // Only Noyau publishes under github.com/getnoyau: its repositories may use the reserved prefix. They stay unverified.
+    staged = await service.registry.stage(source, service.dir("staging"), { official: source?.kind === "git" && OFFICIAL_SOURCE.test(String(source.url || "")) });
   }
   const { manifest } = staged;
   if (service.bundled.has(manifest.id)) {

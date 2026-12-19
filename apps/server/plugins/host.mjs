@@ -105,7 +105,7 @@ function context(call, input) {
     noyau: {
       notes: { list: noyau("notes.list"), create: noyau("notes.create") },
       todos: { list: noyau("todos.list") },
-      projects: { list: noyau("projects.list") },
+      projects: { list: noyau("projects.list"), links: noyau("projects.links") },
       threads: { list: noyau("threads.list") },
       notify: noyau("notify"),
     },
@@ -144,7 +144,7 @@ async function invoke(call, { kind, name, input = {} }) {
     if (typeof handler !== "function") throw new Error(`Unknown ${kind}: ${name}`);
     return handler(input.payload ?? {}, ctx);
   }
-  // Periodic background task (permission schedules): no account, so only ctx.sharedStorage.
+  // Periodic background task (permission schedules): no account, so only ctx.sharedStorage, unless its scope is "account".
   if (kind === "schedule") {
     const handler = definition.schedules?.[name];
     if (typeof handler !== "function") throw new Error(`Unknown background task: ${name}`);
