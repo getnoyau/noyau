@@ -18,13 +18,15 @@
 @keyframes mission-shimmer { to { background-position: -200% 0; } }
 
 .mission-card-head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
-.mission-avatar { padding: 0; border: 0; background: transparent; cursor: pointer; position: relative; flex: none; display: inline-grid; }
+.mission-avatar { position: relative; flex: none; display: inline-grid; }
+.mission-avatar-open { position: absolute; inset: calc((100% - var(--ny-control-touch)) / 2); padding: 0; border: 0; background: transparent; cursor: pointer; }
 .mission-avatar .agent-icon.small { width: 34px; height: 34px; border-radius: 10px; }
 .mission-avatar .agent-state-dot { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border: 2px solid var(--ny-surface-raised, var(--ny-surface)); box-sizing: content-box; }
 .mission-card-title { flex: 1; min-width: 0; }
 .mission-card-title h3 { margin: 0 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-strong); line-height: 1.35; }
 .mission-card-title p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-2xs); }
-.mission-agent { min-height: var(--ny-space-6); padding: 0; border: 0; background: transparent; color: var(--ny-text); font: inherit; font-weight: var(--ny-weight-medium); text-align: left; cursor: pointer; }
+/* The negative margin keeps the full click area without making the card taller. */
+.mission-agent { --agent-hit: var(--ny-space-6); min-height: var(--agent-hit); margin-block: calc((var(--ny-space-4) - var(--agent-hit)) / 2); padding: 0; border: 0; background: transparent; color: var(--ny-text); font: inherit; font-weight: var(--ny-weight-medium); text-align: left; cursor: pointer; }
 .mission-agent:hover { text-decoration: underline; }
 .mission-board { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1) var(--ny-space-2); min-width: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .mission-board > strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text); font-weight: var(--ny-weight-medium); }
@@ -94,4 +96,4 @@
 @media (prefers-reduced-motion: reduce) {
   .mission-skeleton, .mission-status.status-running i { animation: none; }
 }
-@media (max-width: 759px) { .mission-agent { min-height: var(--ny-control-touch); } }
+@media (max-width: 759px) { .mission-agent { --agent-hit: var(--ny-control-touch); } }

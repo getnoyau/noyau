@@ -108,6 +108,9 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     await shot(page, `cards-${width}-${theme}`);
     await card.getByRole("button", { name: AGENT }).click();
     await expect(strip(page)).toBeVisible();
+    await page.goto("/?view=missions");
+    await card.locator(".mission-avatar").click();
+    await expect(strip(page)).toBeVisible();
   });
 }
 

@@ -107,10 +107,11 @@ function MissionCard({ mission, project, technical, onOpenAgent }) {
   return (
     <article className="mission-card" data-status={mission.status}>
       <header className="mission-card-head">
-        <button type="button" className="mission-avatar" tabIndex={-1} aria-hidden="true" onClick={openAgent}>
+        <span className="mission-avatar">
           <AgentIcon assistant={session.assistant} logoUrl={session.logoUrl} autonomous={session.autonomous} small />
           <i className={`agent-state-dot ${state}`} aria-hidden="true" />
-        </button>
+          <button type="button" className="mission-avatar-open" tabIndex={-1} aria-hidden="true" onClick={openAgent} />
+        </span>
         <div className="mission-card-title">
           <h3 title={mission.title}>{mission.title}</h3>
           <p>
