@@ -68,7 +68,7 @@
   width: max(20px, calc((var(--nytl-e) - var(--nytl-s)) * var(--nytl-px) - 2px)); border-radius: var(--ny-radius-md);
   transition: box-shadow var(--ny-duration) var(--ny-ease), background-color var(--ny-duration) var(--ny-ease);
 }
-.nytl-label { display: inline-flex; align-items: center; gap: var(--ny-space-2); white-space: nowrap; }
+.nytl-label { display: inline-flex; align-items: center; gap: var(--ny-space-2); white-space: nowrap; transition: color var(--ny-duration) var(--ny-ease); }
 .nytl-label > svg { flex: none; }
 .nytl-fill .nytl-label { position: sticky; left: var(--ny-space-2); box-sizing: border-box; max-width: calc(100% - var(--ny-space-4)); margin: 0 var(--ny-space-2); }
 .nytl-fill .nytl-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
