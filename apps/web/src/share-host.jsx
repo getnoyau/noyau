@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useState } from "react";
-import { ShareSheet } from "./share-sheet.jsx";
+import { lazyComponent } from "./lazy-component.jsx";
 import { discardShare, listShares, readShareFile, watchShares } from "./share-inbox.js";
+
+// Downloaded when something is shared: ShareHost only runs online.
+const ShareSheet = lazyComponent(() => import("./share-sheet.jsx"), "ShareSheet");
 
 // The PWA share target lands on /?share=<id>; the share itself already sits in Cache Storage.
 function stripShareParam() {

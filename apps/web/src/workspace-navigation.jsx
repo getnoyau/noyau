@@ -6,6 +6,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import { useModules } from "./app-modules.js";
 import { ATTENTION_STATES, sessionState } from "./shell/relative-time.js";
+import { PhoneMenuStatus } from "./shell/use-sidebar-status.jsx";
 import { BottomSheet } from "./mobile/bottom-sheet.jsx";
 import { NewSheet } from "./mobile/new-sheet.jsx";
 import { openHelp } from "./guide/help-center.jsx";
@@ -265,6 +266,7 @@ export function WorkspaceNavigation({ playbookLeft = 0, api, isAdmin = false, in
       {!projectIntent && <button type="button" className="ny-sheet-secondary" onClick={() => goView("projects")}>{tr("workspace.allProjectsFiles")}</button>}
     </BottomSheet>
     <BottomSheet open={sheet === "more"} onClose={closeSheet} title={tr("common.menu")}>
+      {sheet === "more" && <PhoneMenuStatus api={api} sessions={sessions} activeId={activeId} onOpen={openThread} />}
       <div className="ny-sheet-list">
         {onNewAgent && <button type="button" className="ny-sheet-row" onClick={() => setSheet("new")}><span className="ny-sheet-row-icon accent"><AppIcon name="plus" size={18} /></span><span className="ny-sheet-row-text"><b>{tr("common.new")}</b><small>{tr("workspace.agentTeamPlaybookTask")}</small></span><svg className="ny-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg></button>}
         {row("playbooks", <SpaceGlyph name="playbooks" />, tr("common.playbooks"), playbookLeft ? tr("playbooks.toDoCount", playbookLeft) : null, () => goView("playbooks"), { "aria-current": here("playbooks") })}

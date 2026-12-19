@@ -3,6 +3,7 @@ import { refreshUpdateAvailability, setUpdateAvailability, useUpdateAvailability
 import { AvatarFace } from "../user-avatar.jsx";
 import { useEffect, useRef, useState } from "react";
 import { ShellSidebar } from "../shell/sidebar.jsx";
+import { useSidebarStatus } from "../shell/use-sidebar-status.jsx";
 import { TopBar } from "../shell/top-bar.jsx";
 import { PageHead } from "../shell/page-head.jsx";
 import { openSettingsSection, openAdminSection } from "../shell/settings-sections.jsx";
@@ -83,8 +84,9 @@ function AccountMenu({ profile, onView, onLogout }) {
 }
 
 export function Sidebar({ playbookLeft = 0, sessions, projects = [], activeId, view, onOpen, onView, onOpenMap, onNew, onLogout, open, onClose, profiles, profileId, todoUnread = 0, shareCount = 0, sortMode = "recent", onCycleSort, lastInteractedMap = {}, folded = false, onToggleFold }) {
-  return <ShellSidebar playbookLeft={playbookLeft} folded={folded} onToggleFold={onToggleFold} sessions={sessions} projects={projects} activeId={activeId} view={view} onOpen={onOpen} onView={onView} onOpenMap={onOpenMap} onNew={onNew} open={open} onClose={onClose} storageKey={profileCacheKey("agents-collapsed-projects")} todoUnread={todoUnread} shareCount={shareCount} profileCount={Array.isArray(profiles) ? profiles.length : 1} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={AGENT_SORT_TOOLTIPS[sortMode] || tr("common.sortAgents")} lastInteractedMap={lastInteractedMap}
-    brand={<Mark />} isAdmin={isAdminProfile(profiles.find((item) => item.id === profileId))} profileSlot={<AccountMenu profile={profiles.find((item) => item.id === profileId)} onView={(next) => { onView(next); onClose?.(); }} onLogout={onLogout} />} footerSlot={<AgentArchives onOpen={(id) => { onOpen(id); onClose(); }} compact />}
+  const { askedId, status } = useSidebarStatus(api, sessions, activeId, (id) => { onOpen(id); onClose?.(); });
+  return <ShellSidebar askedId={askedId} playbookLeft={playbookLeft} folded={folded} onToggleFold={onToggleFold} sessions={sessions} projects={projects} activeId={activeId} view={view} onOpen={onOpen} onView={onView} onOpenMap={onOpenMap} onNew={onNew} open={open} onClose={onClose} storageKey={profileCacheKey("agents-collapsed-projects")} todoUnread={todoUnread} shareCount={shareCount} profileCount={Array.isArray(profiles) ? profiles.length : 1} sortMode={sortMode} onCycleSort={onCycleSort} sortLabel={AGENT_SORT_TOOLTIPS[sortMode] || tr("common.sortAgents")} lastInteractedMap={lastInteractedMap}
+    brand={<Mark />} isAdmin={isAdminProfile(profiles.find((item) => item.id === profileId))} profileSlot={<AccountMenu profile={profiles.find((item) => item.id === profileId)} onView={(next) => { onView(next); onClose?.(); }} onLogout={onLogout} />} statusSlot={status} footerSlot={<AgentArchives onOpen={(id) => { onOpen(id); onClose(); }} compact />}
     renderAgentIcon={(session) => <AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small />} renderProjectIcon={(project) => <ProjectIcon project={project} small />} renderTeamGroups={renderTeamGroups} agentLabel={(session) => assistantMeta[session.assistant]?.label || session.assistant || ""} />;
 }
 

@@ -43,7 +43,7 @@
   .ny-sidebar .ny-agent-nav .ny-thread.active { background: var(--ny-surface-active); color: var(--ny-text); box-shadow: inset 2px 0 0 var(--ny-accent); }
   .ny-sidebar .ny-agent-nav .ny-thread:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: -2px; }
   .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot { width: 7px; height: 7px; }
-  .ny-sidebar .ny-agent-nav .ny-thread.available:not(.active) .ny-state-dot { background: color-mix(in srgb, var(--ny-state-available) 60%, transparent); }
+  .ny-sidebar .ny-agent-nav .ny-thread.available:not(.active) .ny-state-dot:not(.done) { background: color-mix(in srgb, var(--ny-state-available) 60%, transparent); }
   .ny-row-project { display: inline-grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--ny-text-faint); }
   .ny-sidebar .ny-row-project .agent-icon.small { width: 16px; height: 16px; border-radius: 4px; font-size: 9px; }
   /* 16 px mark: no frame or padding, the logo fills it instead of floating in a white square. */
@@ -125,3 +125,23 @@
 /* Beats `.sidebar-group-items > button` (a 3-column agent row grid that put this label in its 29 px column, one word per line). */
 .ny-group-more, .sidebar-group-items > button.ny-group-more { display: block; width: calc(100% - 16px); min-width: 0; margin: 2px 8px 4px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ny-text-muted); font: 500 11.5px/1.3 var(--ny-font-sans, inherit); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .ny-group-more:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+
+/* Agent state as a ring: turning while it works, ring and dot when it waits, full ring when it just finished, small dot when idle. */
+.ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot { box-sizing: border-box; width: var(--ny-space-3); height: var(--ny-space-3); clip-path: circle(3.5px); }
+.ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot:is(.working, .waiting, .limited, .error, .done) { --ring: var(--ny-state-working); border: 2px solid var(--ring); background: transparent; clip-path: none; }
+.ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot.working { border-color: color-mix(in srgb, var(--ring) 25%, transparent); border-top-color: var(--ring); border-right-color: var(--ring); animation: nysb-turn 1.2s linear infinite; }
+.ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot.waiting { --ring: var(--ny-state-waiting); }
+.ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot:is(.limited, .error) { --ring: var(--ny-state-error); }
+.ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot:is(.waiting, .limited, .error) { background: radial-gradient(circle, var(--ring) 0 2px, transparent 2.5px); }
+.ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot.done { --ring: var(--ny-state-available); }
+@keyframes nysb-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ny-sidebar .ny-agent-nav .ny-thread .ny-state-dot.working { animation: none; } }
+
+/* Titles, rows, counts and the gauge share the same left and right edges. */
+.ny-sidebar .sidebar-title.ny-agents-head { padding-inline: var(--ny-space-3) var(--ny-space-2); }
+/* Counts on one right edge, in tabular figures; one active-row style everywhere. */
+.ny-sidebar .ny-agent-nav .ny-lane-head > b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.ny-sidebar .ny-agent-nav .ny-lane-head > .nysb-add { margin: 0 calc(-1 * var(--ny-space-1)) 0 auto; }
+.ny-sidebar .ny-agents-head .nysb-add, .ny-sidebar .ny-agent-nav .nysb-add { display: inline-grid; place-items: center; width: var(--ny-space-6); min-width: var(--ny-space-6); height: var(--ny-space-6); min-height: var(--ny-space-6); padding: 0; border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-faint); cursor: pointer; }
+.ny-sidebar .nysb-add:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.ny-sidebar .ny-agent-nav .ny-thread.active, .app-shell:not(.touch-shell) .ny-sidebar .main-nav.ny-nav:not(.is-editing) > button.active { background: var(--ny-surface-active); box-shadow: none; }

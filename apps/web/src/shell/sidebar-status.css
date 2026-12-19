@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Bottom of the sidebar (nysb-): waiting card and quota gauge, above the profile row. */
+.nysb-status { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); }
+.nysb-status:empty { display: none; }
+.nysb-title { display: flex; align-items: center; justify-content: space-between; margin: 0; font: var(--ny-weight-medium) var(--ny-text-2xs)/1 var(--ny-font-sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ny-text-faint); }
+.nysb-title b { font-weight: inherit; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+
+.nysb-waiting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--ny-space-1); margin: var(--ny-space-1) var(--ny-space-1) var(--ny-space-2); padding: var(--ny-space-1); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.nysb-waiting .nysb-title { padding-inline: var(--ny-space-1); color: var(--ny-state-waiting); }
+.nysb-ask { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; min-height: var(--ny-control-sm); padding: 0 var(--ny-space-1); border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text); text-align: left; cursor: pointer; }
+.nysb-ask:hover { background: var(--ny-surface-hover); }
+.nysb-ask strong { flex: 0 1 auto; min-width: 5ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--ny-weight-medium) var(--ny-text-sm)/1.4 var(--ny-font-sans); }
+.nysb-ask > span { flex: 1 9 5ch; min-width: 5ch; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--ny-weight-regular) var(--ny-text-xs)/1.4 var(--ny-font-sans); color: var(--ny-text-muted); }
+.nysb-ask time { flex: none; margin-left: auto; font: var(--ny-weight-regular) var(--ny-text-2xs)/1 var(--ny-font-sans); font-variant-numeric: tabular-nums; color: var(--ny-text-faint); }
+.nysb-waiting.is-expanded { grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-2); padding: var(--ny-space-2); }
+.nysb-waiting p { max-height: 8em; margin: 0; padding-inline: var(--ny-space-1); overflow-y: auto; overflow-wrap: anywhere; font: var(--ny-weight-regular) var(--ny-text-xs)/1.4 var(--ny-font-sans); color: var(--ny-text-muted); }
+
+.nysb-quota { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; width: 100%; padding: var(--ny-space-2) var(--ny-space-3); border: 0; border-top: 1px solid var(--ny-border-subtle); background: transparent; text-align: left; cursor: pointer; }
+.nysb-quota:hover { background: var(--ny-surface-hover); }
+.nysb-quota > .nysb-title { min-height: var(--ny-space-5); }
+.nysb-engine { --bar: var(--ny-accent); display: grid; grid-template-columns: 14px 72px minmax(0, 1fr) 4ch; align-items: center; gap: var(--ny-space-2); height: var(--ny-space-6); font: var(--ny-weight-regular) var(--ny-text-xs)/1.4 var(--ny-font-sans); color: var(--ny-text-muted); }
+.nysb-engine.is-warning { --bar: var(--ny-state-waiting); }
+.nysb-engine.is-critical { --bar: var(--ny-state-error); }
+.nysb-engine > svg { color: var(--ny-text); }
+.nysb-engine-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nysb-bar { height: var(--ny-space-1); overflow: hidden; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-text) 10%, transparent); }
+.nysb-bar em { display: block; height: 100%; border-radius: inherit; background: var(--bar); }
+.nysb-engine b { font-weight: inherit; text-align: right; font-variant-numeric: tabular-nums; color: var(--ny-text); }
+.nysb-engine:is(.is-warning, .is-critical) b { color: var(--bar); }
+
+/* Short screens: the gauge takes one line, so the agents and projects keep their height. */
+@media (max-height: 800px) {
+  .ny-sidebar-foot .agent-archives.compact > summary { padding-block: var(--ny-space-1); }
+  .nysb-quota { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); min-height: var(--ny-control-md); padding-block: 0; }
+  .nysb-quota > .nysb-title { display: none; }
+  .nysb-engine { display: inline-flex; gap: var(--ny-space-1); }
+  .nysb-engine :is(.nysb-engine-name, .nysb-bar) { display: none; }
+}
+@media (max-width: 759px), (pointer: coarse) {
+  .nysb-quota { min-height: var(--ny-control-touch); }
+  .nysb-waiting :is(.nysb-ask, .nyp-button) { min-height: var(--ny-control-touch); }
+}

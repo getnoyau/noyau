@@ -9,7 +9,9 @@ import { groupThreadLanes } from "../../../../packages/shared/thread-lanes.js";
 import { wakeLabel } from "../../../../packages/shared/snooze-time.js";
 import { useThreadSettings, openThreadMenu, runThreadAction } from "../threads/thread-actions.js";
 import { useThreadRowPrefs } from "../thread-row-prefs.js";
+import { useMediaQuery } from "../use-phone.js";
 import { ThreadRowActions } from "../threads/thread-row-actions.jsx";
+import { isJustDone } from "./sidebar-status-model.js";
 import { filterThreads } from "../mobile/thread-groups.js";
 import { lazyList } from "../lazy-mount.jsx";
 import "./agent-navigator.css";
@@ -22,6 +24,10 @@ const timestamp = (session, interactions = {}) => Math.max(Number(interactions?.
 const byName = (a, b) => (a.name || "").localeCompare(b.name || "", "fr", { sensitivity: "base" });
 const UNITS = { now: tr("common.now"), minute: tr("common.min"), hour: tr("common.h"), day: tr("common.d") };
 const PILLS = { waiting: tr("shell.waiting"), limited: tr("common.limit"), error: tr("common.error") };
+
+// Short screens: the lanes above the projects fold to a few rows, so the projects stay on screen (same height as sidebar-status.css).
+const SHORT_SCREEN = "(min-width: 760px) and (max-height: 800px)";
+const SHORT_LANE_ROWS = { attention: 3, working: 2 };
 
 // Refreshes relative times every minute without re-rendering the whole sidebar.
 function useMinute() {
@@ -66,7 +72,8 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
   const { agentLabel, renderProjectIcon, projectOf } = live.current;
   const sessionsById = useMemo(() => ({ get: (id) => live.current.sessionsById.get(id) }), [live]);
   const state = sessionState(session);
-  const label = tr(session.agentStatus?.label || "Available");
+  const done = isJustDone(session, now);
+  const label = done ? tr("shell.justFinished") : tr(session.agentStatus?.label || "Available");
   const engine = agentLabel(session);
   const showProj = showProject && rowPrefs.showProject;
   const project = showProj ? projectOf(session) : null;
@@ -78,7 +85,7 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
       <button type="button" className={`ny-thread ny-nav-row ${state}${active ? " active" : ""}${unread ? " unread" : ""}`} aria-current={active ? "page" : undefined}
         draggable={!foreign} onDragStart={(event) => live.current.onDragStart(event, session)} onDragEnd={live.current.onDragEnd}
         onClick={() => live.current.onOpen(session.id)} title={[session.name, label, engine, project?.name].filter(Boolean).join(" · ")}>
-        <i className={`ny-state-dot ${state}`} role="img" aria-label={label} />
+        <i className={`ny-state-dot ${done ? "done" : state}`} role="img" aria-label={label} />
         {session.core && <Mark />}
         {showProj && <span className="ny-row-project" aria-hidden="true">{project ? renderProjectIcon(project) : <AppIcon name="folder" size={12}/>}</span>}
         <span className="ny-row-name">
@@ -107,8 +114,10 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
 });
 
 // Desktop agent list: « Pour toi » and pinned first, then flat collapsible project headers; filters and keyboard navigation.
-export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOpenMap, onNew, onClose, storageKey, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, renderProjectIcon, renderTeamGroups, agentLabel }) {
+// askedId: the agent of the "Waiting for you" card, the single place to answer it; "For you" does not repeat it.
+export function AgentNavigator({ askedId, sessions, projects = [], activeId, onOpen, onOpenMap, onNew, onClose, storageKey, sortMode = "recent", onCycleSort, sortLabel, lastInteractedMap = {}, renderProjectIcon, renderTeamGroups, agentLabel }) {
   const now = useMinute();
+  const shortScreen = useMediaQuery(SHORT_SCREEN);
   const [rowPrefs] = useThreadRowPrefs();
   const seen = useSeen(storageKey, activeId, sessions);
   const [collapsed, setCollapsed] = useState(() => readJson(storageKey));
@@ -234,10 +243,19 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
   ].filter(Boolean);
   useEffect(() => { if (filter === "unread" && unreadIds.size === 0) setFilter("all"); }, [filter, unreadIds.size]);
 
+  const laneRows = (lane, list) => {
+    const limit = shortScreen && groups.length > 0 && !expandedGroups[`lane:${lane}`] ? SHORT_LANE_ROWS[lane] : Infinity;
+    // One row too many stays: the "Show more" line would take its place.
+    if (list.length <= limit + 1) return list;
+    const rows = list.slice(0, limit);
+    const active = list.find((session) => session.id === activeId);
+    return active && !rows.includes(active) ? [...rows.slice(0, -1), active] : rows;
+  };
   const section = (lane, title, list, extra = {}) => list.length > 0 && (
     <section className={`ny-lane ny-nav-section lane-${lane}`} data-thread-lane={lane} aria-label={title} {...extra}>
       <h4 className="ny-lane-head">{title}{lane !== "pinned" && <b>{list.length}</b>}</h4>
-      {lazyList(list.map(renderFlat), { name: `lane-${lane}`, keep: [activeId] })}
+      {lazyList(laneRows(lane, list).map(renderFlat), { name: `lane-${lane}`, keep: [activeId] })}
+      {shortScreen && groups.length > 0 && list.length > SHORT_LANE_ROWS[lane] + 1 && <button type="button" className="ny-group-more" onClick={() => setExpandedGroups((previous) => ({ ...previous, [`lane:${lane}`]: !previous[`lane:${lane}`] }))}>{expandedGroups[`lane:${lane}`] ? tr("nav.showLess") : tr("nav.showMore", list.length - laneRows(lane, list).length)}</button>}
     </section>
   );
 
@@ -247,6 +265,7 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
         <span>{tr("common.agents")}</span>
         <span className="ny-agents-tools">
           {onCycleSort && <button type="button" className="sidebar-sort-btn ny-sort ny-agents-tool" onClick={onCycleSort} title={sortLabel}><AppIcon name={sortMode === "alpha" ? "list" : "swap"} size={14}/><span className="ny-sort-label">{sortMode === "alpha" ? tr("shell.z") : sortMode === "project" ? tr("common.project") : tr("common.recent")}</span></button>}
+          <button type="button" className="nysb-add" aria-label={tr("common.newAgent")} title={tr("common.newAgent")} onClick={() => { onNew(); onClose?.(); }}><AppIcon name="plus" size={14}/></button>
         </span>
       </div>
       {searching && <div className="ny-agents-query">
@@ -270,7 +289,7 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
           {core && <section className="ny-lane ny-nav-section lane-core" data-thread-lane="core" aria-label={core.name}>
             <ThreadRow session={core} lane="core" active={activeId === core.id} now={now} at={timestamp(core, lastInteractedMap)} unread={unreadIds.has(core.id)} showProject={false} rowPrefs={rowPrefs} live={live} />
           </section>}
-          {section("attention", tr("shell.forYou"), attention, { role: "group" })}
+          {section("attention", tr("shell.forYou"), attention.filter((session) => session.id !== askedId), { role: "group" })}
           {pinned.length > 0
             ? <section className={`ny-lane ny-nav-section lane-pinned${dragging ? " is-drop" : ""}`} data-thread-lane="pinned" aria-label={tr("shell.pinned")} {...pinDrop}>
                 <h4 className="ny-lane-head">{tr("shell.pinned")}</h4>
@@ -278,7 +297,7 @@ export function AgentNavigator({ sessions, projects = [], activeId, onOpen, onOp
               </section>
             : dragging && <div className="ny-pin-drop" {...pinDrop}><AppIcon name="pin" size={13}/>{tr("shell.dropHerePin")}</div>}
           {section("working", tr("common.workingLane"), working)}
-          {groups.length > 0 && <h4 className="ny-lane-head ny-projects-head">{tr("common.projects")}</h4>}
+          {groups.length > 0 && <h4 className="ny-lane-head ny-projects-head">{tr("common.projects")}<button type="button" className="nysb-add" aria-label={tr("shell.newProject")} title={tr("shell.newProject")} onClick={() => { window.dispatchEvent(new CustomEvent("noyau:create", { detail: { kind: "project" } })); onClose?.(); }}><AppIcon name="plus" size={14}/></button></h4>}
           {groups.map((group) => {
             const hasActive = activeId && group.sessions.some((session) => session.id === activeId);
             const isOpen = !collapsed[group.projectId] || Boolean(hasActive);
