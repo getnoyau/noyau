@@ -38,7 +38,7 @@ async function tabsClean(page) {
 }
 
 for (const [device, viewport] of sizes) {
-  for (const theme of device === "phone" ? ["noyau", "light"] : ["noyau"]) {
+  for (const theme of ["noyau", "light"]) {
     test(`project header and tabs (${device}, ${theme})`, async ({ page }) => {
       await openProject(page, viewport, theme, "Atlas");
       const head = page.locator(".pw-head");

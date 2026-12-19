@@ -51,7 +51,7 @@ export const CASES = [
   { name: "new-task", url: "", open: async (page) => { await vis(page, ".ny-newmenu-trigger, .ny-home-new").click(); await vis(page, '[data-new="task"]').click(); }, selector: ".ny-newtask-modal" },
   // Phone keeps Partager in the header "•••" menu; Supprimer lives there on every width.
   { name: "project-share", url: "&view=projects", open: async (page, phone) => { await vis(page, ".pw-card-open").click(); if (!phone) return vis(page, ".pw-share").click(); await vis(page, ".pw-head-more").click(); await page.locator(".ny-tmenu").getByRole("button", { name: /^(Partager|Share)$/ }).click(); }, then: settle(".nysh-dialog"), selector: ".nysh-dialog" },
-  { name: "project-edit", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".pw-card-open").click(); await page.getByRole("button", { name: /^(Éditer|Edit)$/ }).first().click(); } },
+  { name: "project-edit", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".pw-card-open").click(); await page.getByRole("button", { name: /^(Éditer|Edit)$/ }).first().click(); }, then: settle(".project-modal") },
   { name: "project-delete", url: "&view=projects", only: "desktop", open: async (page) => { await vis(page, ".pw-card-open").click(); await vis(page, ".pw-head-more").click(); await page.locator(".ny-tmenu").getByRole("button", { name: /^(Supprimer le projet|Delete project)$/ }).click(); } },
   // Tasks and notes
   { name: "todo-options", url: "&view=todos", menu: true, open: click(".todo-command-more > summary"), selector: ".todo-command-panel" },

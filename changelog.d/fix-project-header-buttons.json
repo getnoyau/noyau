@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The buttons in a project's header have the same size, borders and colours as everywhere else, in the light theme too."
+  ]
+}

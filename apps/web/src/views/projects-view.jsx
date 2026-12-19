@@ -20,6 +20,8 @@ import { activeProfileId } from "../app/profile.js";
 import { ProjectFilesSection } from "../app/project-files-section.jsx";
 import { AgentIcon, ProjectIcon } from "../app/project-icons.jsx";
 import { AgentStateText } from "../app/dashboard-cards.jsx";
+import { Button } from "../ui/button.jsx";
+import { IconButton } from "../ui/icon-button.jsx";
 import { cachedView, storeView } from "../app/view-cache.js";
 import { ProjectModule } from "./projects/project-module.jsx";
 import { ProjectManagerSection } from "./projects/project-manager.jsx";
@@ -224,15 +226,15 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
               <ProjectIcon project={project} />
               <span className="pw-head-title"><strong>{project.name}{project.canEdit === false ? <b className="shared-chip" title={tr("projects.projectShared", project.owner?.name || "autre profil")}>⇄ {project.owner?.name || tr("common.shared3")}</b> : null}</strong><small>{project.rootPath || tr("projects.agentSpecificFolders")}</small></span>
               <span className="pw-head-actions">
-                <button type="button" className="ghost" onClick={onShowAllProjects}>{tr("projects.allProjects")}</button>
-                <button type="button" className="ghost mobile-project-switch" onClick={() => window.dispatchEvent(new Event("noyau:choose-project"))}>{tr("common.switchProject")}</button>
-                <button type="button" className="ghost pw-head-tool" onClick={() => onOpenMap?.(project.id, "room")}><AppIcon name="people" size={14}/>{tr("common.exchanges")}</button>
-                <button type="button" className="ghost pw-head-tool pw-head-desk" onClick={() => onOpenMap?.(project.id)}><AppIcon name="map" size={14}/>{tr("common.map")}</button>
-                <button type="button" className="ghost pw-head-tool pw-head-desk" title={tr("common.editorSshClone")} onClick={() => setRemoteProject(project.id)}><AppIcon name="external" size={14}/>{tr("common.work")}</button>
-                {project.canEdit !== false && <button type="button" className={`ghost pw-head-tool pw-head-desk pw-share${project.shared ? " is-shared" : ""}`} aria-label={tr("projects.shareProject2", project.name)} title={project.shared ? tr("projects.projectSharedOtherUsers") : tr("projects.shareProject")} onClick={() => setShareProject(project)}><AppIcon name={project.shared ? "people" : "share"} size={14}/>{project.shared ? tr("common.shared") : tr("common.share")}</button>}
-                {project.canEdit !== false && <button type="button" className="ghost pw-head-desk" onClick={() => onEdit(project.id)}>{tr("common.editVerbEdit")}</button>}
+                <Button className="pw-head-desk" onClick={onShowAllProjects}>{tr("projects.allProjects")}</Button>
+                <Button className="mobile-project-switch" onClick={() => window.dispatchEvent(new Event("noyau:choose-project"))}>{tr("common.switchProject")}</Button>
+                <Button className="pw-head-tool" onClick={() => onOpenMap?.(project.id, "room")} icon={<AppIcon name="people" size={14} />}>{tr("common.exchanges")}</Button>
+                <Button className="pw-head-tool pw-head-desk" onClick={() => onOpenMap?.(project.id)} icon={<AppIcon name="map" size={14} />}>{tr("common.map")}</Button>
+                <Button className="pw-head-tool pw-head-desk" title={tr("common.editorSshClone")} onClick={() => setRemoteProject(project.id)} icon={<AppIcon name="external" size={14} />}>{tr("common.work")}</Button>
+                {project.canEdit !== false && <Button className={`pw-head-tool pw-head-desk pw-share${project.shared ? " is-shared" : ""}`} aria-label={tr("projects.shareProject2", project.name)} title={project.shared ? tr("projects.projectSharedOtherUsers") : tr("projects.shareProject")} onClick={() => setShareProject(project)} icon={<AppIcon name={project.shared ? "people" : "share"} size={14} />}>{project.shared ? tr("common.shared") : tr("common.share")}</Button>}
+                {project.canEdit !== false && <Button className="pw-head-desk" onClick={() => onEdit(project.id)}>{tr("common.editVerbEdit")}</Button>}
                 {/* Delete lives in the menu, never as a bare glyph; on phone the menu also takes Map, Share and Edit. */}
-                <button type="button" className={`ghost pw-head-more${project.canEdit === false ? " pw-head-phone" : ""}`} aria-label={tr("common.moreActions")} title={tr("common.moreActions")} aria-haspopup="menu" aria-expanded={headMenu?.projectId === project.id} onClick={(event) => setHeadMenu({ projectId: project.id, anchor: event.currentTarget })}><AppIcon name="more" size={16}/></button>
+                <IconButton variant="secondary" className={`pw-head-more${project.canEdit === false ? " pw-head-phone" : ""}`} label={tr("common.moreActions")} aria-haspopup="menu" aria-expanded={headMenu?.projectId === project.id} onClick={(event) => setHeadMenu({ projectId: project.id, anchor: event.currentTarget })}><AppIcon name="more" size={16} /></IconButton>
               </span>
             </header>
             <ProjectTabBar label={tr("projects.sections", project.name)} active={organizing === project.id ? "organize" : tab} layoutKey={tabs.map(([id, label, badge]) => `${id}:${label}:${badge || ""}`).join("|")}>{tabs.map(([id, label, badge, isModule]) => <button type="button" key={id} className={isModule ? "pw-tab-module" : undefined} aria-pressed={tab === id} onClick={() => { setOrganizing(null); openMobileProjectSection(project.id, id); }}>{label}{badge ? <b className={String(badge).startsWith("!") ? "bad" : ""}>{String(badge).replace("!", "")}</b> : null}</button>)}<button type="button" className="pw-tabs-organize" aria-pressed={organizing === project.id} onClick={() => setOrganizing((current) => current === project.id ? null : project.id)} title={tr("projects.arrangeTabs")} aria-label={tr("projects.arrangeTabs")}><AppIcon name="settings" size={14}/></button></ProjectTabBar>

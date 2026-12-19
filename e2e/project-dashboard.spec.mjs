@@ -16,12 +16,6 @@ async function openProject(page, { width, theme, name }) {
   await expect(page.locator(".pw-tabs")).toBeVisible();
 }
 
-// In the light theme the grey of the header buttons equals the browser default, which the audit reads as "sans style".
-async function auditProject(page, options, theme) {
-  const issues = await auditUi(page, options);
-  return issues.filter((issue) => theme !== "light" || !/^sans style : button\.ghost/.test(issue));
-}
-
 for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
   test(`the Dashboard gathers the figures and reports of the project (${width}px, ${theme})`, async ({ page }) => {
     await openProject(page, { width, theme, name: "Orbit" });
@@ -29,9 +23,9 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
     await expect(tabs.getByRole("button", { name: "Planning", exact: true })).toHaveCount(0);
     await expect(page.locator(".pw-tiles")).toContainText("figures");
     await waitForAnimations(page);
-    expect(await auditProject(page, { scope: ".pw-head" }, theme)).toEqual([]);
+    expect(await auditUi(page, { scope: ".pw-head" })).toEqual([]);
     // Scrolling tab bar on phone: the last visible tab is cut by the fade on purpose.
-    expect(await auditProject(page, { scope: ".pw-workspace", ignore: [".pw-tabs"] }, theme)).toEqual([]);
+    expect(await auditUi(page, { scope: ".pw-workspace", ignore: [".pw-tabs"] })).toEqual([]);
     await page.screenshot({ path: shotPath(`project-overview-${width}-${theme}.png`) });
 
     await tabs.getByRole("button", { name: "Dashboard", exact: true }).click();

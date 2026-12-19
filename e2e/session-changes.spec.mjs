@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
 test.describe.configure({ mode: "serial" });
@@ -48,9 +49,9 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`li
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme === "light" ? "light" : "noyau");
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme === "light" ? "light" : "noyau");
     const { auditUi } = await import("./ui-audit.mjs");
-    // The light theme deliberately uses the browser-default gray for styled ghost buttons.
-    if (theme === "light") await expect(page.locator(".pw-head button.ghost").first()).toHaveCSS("border-radius", "5px");
-    expect(await auditUi(page, { scope: ".pw-head", ignore: theme === "light" ? ["button.ghost"] : [] })).toEqual([]);
+    // Colours fade to the new theme: measured once they have settled.
+    await waitForAnimations(page);
+    expect(await auditUi(page, { scope: ".pw-head" })).toEqual([]);
     expect(await auditUi(page, { scope: ".pw-tabs" })).toEqual([]);
     await page.screenshot({ path: shotPath(`session-changes-${width}-${theme}.png`) });
   } finally { await context.close(); await server.stop(); }
