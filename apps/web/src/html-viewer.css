@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .nyhv-toolbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); padding: var(--ny-space-2) var(--ny-modal-pad); border-block: 1px solid var(--ny-border-subtle); background: var(--ny-surface); }
-.nyhv-actions { flex: none; display: flex; align-items: center; gap: var(--ny-space-1); }
+.nyhv-actions { flex: none; margin-inline-start: auto; display: flex; align-items: center; gap: var(--ny-space-1); }
 .nyhv-actions [aria-pressed="true"] { color: var(--ny-accent); background: var(--ny-surface-active); }
 .nyhv-notice { flex: none; margin: var(--ny-space-3) var(--ny-modal-pad); }
 .nyhv-loading { padding: var(--ny-space-4) var(--ny-modal-pad); }

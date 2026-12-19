@@ -2,9 +2,11 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { writeClipboard } from "./copy-text.js";
+import { documentFileName, htmlDisplay } from "./html-document.js";
 import { HtmlFrame } from "./html-frame.jsx";
-import { HtmlViewer } from "./html-viewer.jsx";
+import { downloadHtml, HtmlViewer } from "./html-viewer.jsx";
 import { tr } from "./i18n.js";
+import { isNative } from "./native-mobile.js";
 import { Button } from "./ui/button.jsx";
 import { IconButton } from "./ui/icon-button.jsx";
 import "./html-render-block.css";
@@ -44,7 +46,9 @@ export function HtmlRenderBlock({ text, lang = "html", label = tr("htmlRender.in
   const [picked, setPicked] = useState(null);
   const [height, setHeight] = useState(260);
   const [copied, setCopied] = useState(false);
+  const [failure, setFailure] = useState("");
   const timer = useRef(null);
+  const { runs, canRun } = htmlDisplay({ native: isNative, live });
   const isSvg = String(lang || "").toLowerCase() === "svg";
 
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -72,6 +76,12 @@ export function HtmlRenderBlock({ text, lang = "html", label = tr("htmlRender.in
     timer.current = setTimeout(() => setCopied(false), COPIED_MS);
   }
 
+  async function download() {
+    setFailure("");
+    try { await downloadHtml(text, { isSvg, name: documentFileName(text, label) }); }
+    catch (error) { setFailure(tr("common.downloadFailed", error.message)); }
+  }
+
   return (
     <div className="ny-html-render">
       <header className="ny-html-render-bar">
@@ -80,13 +90,15 @@ export function HtmlRenderBlock({ text, lang = "html", label = tr("htmlRender.in
           <span>{label}</span>
         </span>
         <span className="ny-html-render-actions">
-          {live && <IconButton size="sm" className="ny-html-render-inspect" label={tr("htmlRender.inspectElement")} aria-pressed={inspecting} onClick={() => setInspecting((on) => !on)}><AppIcon name="search" size={14} /></IconButton>}
-          <IconButton size="sm" label={tr(live ? "common.code" : "htmlRender.preview")} onClick={() => { setLive((on) => !on); setInspecting(false); }}><AppIcon name={live ? "code" : "eye"} size={14} /></IconButton>
+          {runs && <IconButton size="sm" className="ny-html-render-inspect" label={tr("htmlRender.inspectElement")} aria-pressed={inspecting} onClick={() => setInspecting((on) => !on)}><AppIcon name="search" size={14} /></IconButton>}
+          {canRun && <IconButton size="sm" label={tr(live ? "common.code" : "htmlRender.preview")} onClick={() => { setLive((on) => !on); setInspecting(false); }}><AppIcon name={live ? "code" : "eye"} size={14} /></IconButton>}
           <IconButton size="sm" label={tr(copied ? "common.copied" : "common.copy")} onClick={copy}><AppIcon name={copied ? "check" : "copy"} size={14} /></IconButton>
+          {!canRun && <IconButton size="sm" label={tr("common.download")} onClick={download}><AppIcon name="download" size={14} /></IconButton>}
           <Button size="sm" icon={<AppIcon name="expand" size={14} />} onClick={() => setViewing(true)}>{tr("common.open")}</Button>
         </span>
       </header>
-      {live
+      {!canRun && <div className="ny-html-render-note" role={failure ? "alert" : undefined}>{failure || tr("htmlViewer.nativeCodeOnly")}</div>}
+      {runs
         ? <HtmlFrame html={text} isSvg={isSvg} title={label} inspecting={inspecting} style={{ height }} onHeight={fitHeight} onPicked={pick} />
         : <pre className="ny-html-render-code"><code>{text}</code></pre>}
       {picked && (

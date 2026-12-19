@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { frameDocument, isFullDocument, pickedElement } from "./html-document.js";
+import { frameDocument, htmlDisplay, isFullDocument, pickedElement } from "./html-document.js";
+import { isNative } from "./native-mobile.js";
 import "./html-frame.css";
 
 const FRAME_URL = `${import.meta.env.BASE_URL}html-frame.html`;
@@ -10,7 +11,11 @@ const SETTLE_MS = 400;
 export const isLightTheme = () => document.documentElement.dataset.theme === "light";
 
 // Runs untrusted HTML in an opaque origin: no cookies, storage or API of Noyau. Never add allow-same-origin.
-export function HtmlFrame({ html, isSvg = false, fill = false, title, inspecting = false, className = "", style, onHeight, onPicked, onEscape }) {
+export function HtmlFrame(props) {
+  return htmlDisplay({ native: isNative, live: true }).runs ? <SandboxedFrame {...props} /> : null;
+}
+
+function SandboxedFrame({ html, isSvg = false, fill = false, title, inspecting = false, className = "", style, onHeight, onPicked, onEscape }) {
   const isLight = isLightTheme();
   const latest = useMemo(() => frameDocument(html, { isSvg, isLight, fill }), [html, isSvg, isLight, fill]);
   const [rendered, setRendered] = useState({ document: latest, version: 0 });

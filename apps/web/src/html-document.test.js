@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { documentFileName, frameDocument, pickedElement, standaloneDocument } from "./html-document.js";
+import { documentFileName, frameDocument, htmlDisplay, pickedElement, standaloneDocument } from "./html-document.js";
+
+test("native apps never run the HTML, even when the live view is asked for", () => {
+  assert.deepEqual(htmlDisplay({ native: true, live: true }), { runs: false, canRun: false });
+  assert.deepEqual(htmlDisplay({ native: true, live: false }), { runs: false, canRun: false });
+  assert.deepEqual(htmlDisplay({ native: false, live: true }), { runs: true, canRun: true });
+  assert.deepEqual(htmlDisplay({ native: false, live: false }), { runs: false, canRun: true });
+});
 
 test("frame document: the agent script goes before the last </body>, the page is otherwise untouched", () => {
   const page = "<!doctype html><html><body><script>const a = '</body>$&';</script><p>Hi</p></body></html>";

@@ -3,6 +3,11 @@
 const FULL_DOCUMENT = /<!doctype\s+html|<html[\s>]/i;
 const PICKED_TEXT_MAX = 300;
 
+// The native apps (iOS, Android) never run agent-written HTML: their native bridge can be reached from a sandboxed frame.
+export function htmlDisplay({ native, live }) {
+  return { runs: live && !native, canRun: !native };
+}
+
 export const isFullDocument = (code) => FULL_DOCUMENT.test(code);
 
 // Runs inside the frame: content height, element picker, and Escape, which the app cannot hear while the frame has focus.

@@ -4005,6 +4005,7 @@
   "htmlViewer.actions": "Preview actions",
   "htmlViewer.copyCode": "Copy code",
   "htmlViewer.display": "Display",
+  "htmlViewer.nativeCodeOnly": "Interactive previews do not run in the mobile app. Download the file, or open this conversation in a web browser.",
   "htmlViewer.saveFailed": "Could not save to the project files: {0}",
   "htmlViewer.saveToProject": "Save to project files",
   "htmlViewer.savedAs": "Saved to the project files as “{0}”",

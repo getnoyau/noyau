@@ -6,7 +6,11 @@
 .ny-html-render-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ny-html-render-actions { flex: none; display: flex; align-items: center; gap: var(--ny-space-1); }
 .ny-html-render-actions [aria-pressed="true"] { color: var(--ny-accent); background: var(--ny-surface-active); }
+.ny-html-render-note { padding: var(--ny-space-2) var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.5; }
 .ny-html-render-code { margin: 0; padding: var(--ny-space-3); overflow: auto; max-height: 420px; font-size: var(--ny-text-xs); line-height: 1.5; }
+/* Wins over the conversation style of pre and code. */
+.agent-chat-markdown .ny-html-render-code { margin: 0; padding: var(--ny-space-3); border-radius: 0; }
+.agent-chat-markdown .ny-html-render-code code { box-shadow: none; }
 .ny-html-render-picked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ny-space-2); padding: var(--ny-space-2) var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle); background: var(--ny-surface-raised); font-size: var(--ny-text-xs); }
 .ny-html-render-picked-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); min-width: 0; flex: 1; }
 .ny-html-render-picked-meta code { min-width: 0; overflow-wrap: anywhere; font-family: var(--ny-font-mono); color: var(--ny-accent); }
