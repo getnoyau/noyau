@@ -88,7 +88,7 @@ function ItemCard({ item, projectId, boardId, api, onChanged }) {
   );
 }
 
-function ProofChips({ proof = {} }) {
+export function ProofChips({ proof = {} }) {
   const chips = [];
   if (proof.test) chips.push(<span key="test" className="tracking-proof" title={proof.test}><em>{tr("tracking.proofTest")}</em><code>{proof.test}</code></span>);
   if (proof.commit) chips.push(<span key="commit" className="tracking-proof" title={proof.commit}><em>{tr("tracking.proofCommit")}</em><code>{proof.commit.slice(0, 8)}</code></span>);
@@ -192,7 +192,7 @@ function ReportViewer({ report, src, onClose }) {
   );
 }
 
-function BoardModal({ projectId, boardId, api, onClose, onOpenAgent, onChanged }) {
+export function BoardModal({ projectId, boardId, api, onClose, onOpenAgent, onChanged }) {
   const [board, setBoard] = useState(null);
   const [error, setError] = useState("");
   const [viewing, setViewing] = useState(null);

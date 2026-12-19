@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.nyms-bar { display: block; flex: none; width: 80px; height: var(--ny-space-1); border-radius: var(--ny-radius-pill); background: var(--ny-surface-active); overflow: hidden; }
+.nyms-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--ny-accent); transition: width var(--ny-duration) var(--ny-ease); }
+:root[data-theme="light"] .nyms-bar { background: color-mix(in srgb, var(--ny-text) 10%, transparent); }
+@media (prefers-reduced-motion: reduce) { .nyms-bar > i { transition: none; } }

@@ -1,0 +1,46 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Mission strip under the thread header, and the step list it opens. */
+.nyms-strip { position: relative; z-index: 6; flex: none; border-bottom: 1px solid var(--ny-border-subtle); background: var(--ny-canvas); font-family: var(--ny-font-sans); }
+.nyms-summary { display: flex; align-items: center; gap: var(--ny-space-2); width: 100%; min-height: var(--ny-control-md); padding: 0 var(--ny-space-4); border: 0; border-radius: 0; background: transparent; color: var(--ny-text); font: var(--ny-weight-regular) var(--ny-text-xs)/1.4 var(--ny-font-sans); text-align: left; cursor: pointer; }
+.nyms-summary:hover { background: var(--ny-surface-hover); }
+.nyms-summary:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: -2px; }
+.nyms-icon, .nyms-chevron { display: inline-flex; flex: none; color: var(--ny-text-muted); }
+.nyms-chevron { margin-left: auto; transition: transform var(--ny-duration) var(--ny-ease); }
+.nyms-summary[aria-expanded="true"] .nyms-chevron { transform: rotate(180deg); }
+.nyms-title { flex: 0 1 auto; min-width: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ny-weight-medium); }
+.nyms-count { flex: none; color: var(--ny-text-muted); font-variant-numeric: tabular-nums; }
+.nyms-current { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ny-text-muted); }
+.nyms-blocked { flex: none; color: var(--ny-state-waiting); font-weight: var(--ny-weight-medium); }
+
+.nyms-panel { position: absolute; top: calc(100% + var(--ny-space-1)); left: var(--ny-space-3); display: flex; flex-direction: column; width: min(560px, calc(100% - 2 * var(--ny-space-3))); max-height: calc(55vh / var(--ny-zoom, 1)); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); box-shadow: var(--ny-shadow-pop); overflow: hidden; }
+.nyms-loading { padding: var(--ny-space-3) var(--ny-space-4); }
+.nyms-steps { flex: 1; min-height: 0; margin: 0; padding: var(--ny-space-2) var(--ny-space-4); overflow-y: auto; list-style: none; }
+.nyms-step { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: start; gap: var(--ny-space-2); padding: var(--ny-space-2) 0; font-size: var(--ny-text-sm); line-height: 1.4; }
+.nyms-mark { display: grid; place-items: center; box-sizing: border-box; position: relative; top: 2px; width: 14px; aspect-ratio: 1; border: 1px solid var(--ny-text-faint); border-radius: 50%; color: var(--ny-accent-contrast); }
+.is-done > .nyms-mark { border-color: var(--ny-accent); background: var(--ny-accent); }
+.is-inProgress > .nyms-mark { border: 2px solid var(--ny-state-working); }
+.is-blocked > .nyms-mark { border: 2px solid var(--ny-state-error); }
+.is-waiting > .nyms-mark { border: 2px solid var(--ny-state-waiting); }
+.nyms-step-main { display: grid; justify-items: start; gap: var(--ny-space-1); min-width: 0; }
+.nyms-step-main > strong { color: var(--ny-text); font-weight: var(--ny-weight-regular); overflow-wrap: anywhere; }
+.nyms-step.is-done .nyms-step-main > strong { color: var(--ny-text-muted); }
+.nyms-step.is-inProgress .nyms-step-main > strong { font-weight: var(--ny-weight-medium); }
+.nyms-step-main > small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyms-step .tracking-proofs { justify-content: flex-start; max-width: 100%; }
+.nyms-step .tracking-proof { max-width: 100%; background: color-mix(in srgb, var(--ny-text) 7%, transparent); }
+.nyms-status { color: var(--ny-text-muted); font-size: var(--ny-text-xs); white-space: nowrap; }
+.is-blocked > .nyms-status { color: var(--ny-state-error); }
+.is-waiting > .nyms-status { color: var(--ny-state-waiting); }
+.nyms-foot { flex: none; display: flex; justify-content: flex-end; padding: var(--ny-space-2) var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle); }
+
+/* Phone: mission and count on the first line, current step and bar on the second. */
+@media (max-width: 759px) {
+  .nyms-summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; column-gap: var(--ny-space-2); row-gap: 0; min-height: calc(var(--ny-control-touch) + var(--ny-space-3)); padding-block: var(--ny-space-1); }
+  .nyms-title { grid-area: 1 / 2 / auto / span 2; max-width: none; }
+  .nyms-chevron { grid-area: 1 / 5; margin: 0; }
+  .nyms-current { grid-area: 2 / 2; }
+  .nyms-summary > .nyms-bar { grid-area: 2 / 4; width: 64px; justify-self: end; }
+  .nyms-count { grid-area: 1 / 4; text-align: right; }
+  .nyms-blocked { grid-area: 2 / 3; }
+  .nyms-panel { max-height: calc(60dvh / var(--ny-zoom, 1)); }
+}

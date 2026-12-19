@@ -78,6 +78,7 @@ export function createSessionsView({
   hostQuotas,
   installedAssistants,
   logoUrl,
+  missionOf = async () => null,
   primaryProfileId,
   profileService,
   projects,
@@ -152,6 +153,7 @@ export function createSessionsView({
       screenControl: metadata.screenControl === true,
       contextAdvice: contextAdvice(enrichedSession),
       lastAlert: metadata.lastAlert || null,
+      mission: await missionOf(profileId, session, metadata),
     };
   }
 

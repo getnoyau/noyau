@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { writeJsonAtomic } from "./json-file.js";
 import { normalizeFeatures, progressCounts, removeFeature, upsertFeature } from "./mission-progress.js";
+import { currentMission, missionSteps, summarizeSteps } from "../../packages/shared/mission-steps.js";
 import { acceptanceCriteria, normalizeSpec, transitionSpec } from "./spec-state.js";
 
 // Tracking pages kept by the agents: one JSON per board in <dir>/<project>/<board>.json,
@@ -101,6 +102,7 @@ export class TrackingService {
     this.dir = path.resolve(dir);
     this.locks = new Map();
     this.countCache = new Map();
+    this.missionCache = new Map();
   }
 
   #projectDir(projectId) {
@@ -125,8 +127,13 @@ export class TrackingService {
   async #write(projectId, board) {
     const file = this.#file(projectId, board.id);
     await writeJsonAtomic(file, board, { dirMode: 0o700 });
-    this.countCache.delete(projectId);
+    this.#forget(projectId);
     return board;
+  }
+
+  #forget(projectId) {
+    this.countCache.delete(projectId);
+    this.missionCache.delete(projectId);
   }
 
   // Writes serialized per board: two agents or CLIs in parallel do not overwrite each other.
@@ -288,6 +295,34 @@ export class TrackingService {
     return boards.sort((a, b) => Date.parse(b.updatedAt || 0) - Date.parse(a.updatedAt || 0));
   }
 
+  // Read for every session at every list refresh: the boards are read once, then again only after a change.
+  #missions(projectId) {
+    let missions = this.missionCache.get(projectId);
+    if (!missions) {
+      missions = this.#readMissions(projectId);
+      this.missionCache.set(projectId, missions);
+      missions.catch(() => { if (this.missionCache.get(projectId) === missions) this.missionCache.delete(projectId); });
+    }
+    return missions;
+  }
+
+  async #readMissions(projectId) {
+    const names = await fs.readdir(this.#projectDir(projectId)).catch((error) => (error.code === "ENOENT" ? [] : Promise.reject(error)));
+    const slugs = names.filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)).filter((slug) => SLUG.test(slug));
+    const boards = await Promise.all(slugs.map((slug) => this.#read(projectId, slug).catch(() => null)));
+    return boards.filter((board) => board?.agentId).map((board) => ({
+      agentId: board.agentId,
+      mission: { projectId, boardId: board.id, title: board.title, updatedAt: board.updatedAt, ...summarizeSteps(missionSteps(board)) },
+    }));
+  }
+
+  // The mission an agent is on now, by its stable id or its session id; null when it has none.
+  async missionOf(projectId, agentIds) {
+    if (!PROJECT_ID.test(String(projectId || ""))) return null;
+    const missions = await this.#missions(projectId);
+    return currentMission(missions.filter((entry) => agentIds.includes(entry.agentId)).map((entry) => entry.mission));
+  }
+
   async submitSpec(projectId, slug, { text: specText, agentId, agentName, by } = {}) {
     return this.#mutate(projectId, slug, (board) => {
       if (!board.agentId && agentId) { board.agentId = text(agentId, 80); board.agentName = text(agentName, 80) || null; }
@@ -354,7 +389,7 @@ export class TrackingService {
   async remove(projectId, slug) {
     await this.get(projectId, slug);
     await fs.rm(this.#file(projectId, slug), { force: true });
-    this.countCache.delete(projectId);
+    this.#forget(projectId);
     await fs.rm(this.filesDir(projectId, slug), { recursive: true, force: true });
   }
 

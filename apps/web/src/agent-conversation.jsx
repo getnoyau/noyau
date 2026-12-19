@@ -70,6 +70,7 @@ import {
 } from "./conversation/conversation-cache.js";
 import { ConversationFeedItem } from "./conversation/conversation-message.jsx";
 import { AgentThreadPane, RequestHistoryPane } from "./conversation/conversation-side-panel.jsx";
+import { MissionStrip } from "./missions/mission-strip.jsx";
 import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
 import { usePersona } from "./use-persona.js";
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
@@ -1070,6 +1071,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       onDrop={(event) => { if (!hasDroppedFiles(event)) return; event.preventDefault(); dragDepth.current = 0; setDragOver(false); if (session.canEdit === false) return; const files = [...(event.dataTransfer?.files || [])]; if (files.length) void addFiles(files); }}
     >
       {dragOver && <div className="agent-chat-dropzone" aria-live="polite"><div className="agent-chat-dropzone-card"><AppIcon name="paperclip" size={26} /><strong>{tr("agent.dropFilesHere")}</strong><span>{tr("agent.theyWillAttachedNextMessage", session.name)}</span></div></div>}
+      {!cell && <MissionStrip mission={session.mission} api={api} />}
       {feed.autonomy && <AutonomyBanner session={session} autonomy={feed.autonomy} api={api} onChange={feed.setAutonomy} messages={splitMessages} onShowMessage={scrollToMessage} />}
       {/* Conversation column (thread + composer) beside the side panel, which runs the full height. */}
       <div className="agent-chat-split">
