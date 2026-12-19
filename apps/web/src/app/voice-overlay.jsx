@@ -5,6 +5,7 @@ import { noyauAlert } from "../dialog-host.jsx";
 import { LANGUAGE, tr } from "../i18n.js";
 import { api } from "./api.js";
 import { voiceCapture } from "./voice-capture.js";
+import { commandExamples } from "./voice-examples.js";
 import { useVoiceFeed } from "./voice-feed.js";
 
 // Word that sends the message, in the language being recognised (apps/server/dictation-commands.js), whatever the interface's.
@@ -24,7 +25,7 @@ export function describeVoiceAction(action) {
   if (action.action === "mute") return tr("app.mute");
   if (action.action === "unmute") return tr("app.unmute");
   if (action.action === "stop-listening") return tr("app.stopListening");
-  if (action.action === "unknown") return tr("app.notUnderstood", action.target || "");
+  if (action.action === "unknown") return tr("app.notUnderstood", action.heard || action.target || "");
   return action.action;
 }
 
@@ -92,8 +93,16 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
           {target && <small className="voice-overlay-hint">{heardLanguage !== LANGUAGE && `${tr("app.listeningInLanguage", new Intl.DisplayNames([LANGUAGE], { type: "language" }).of(heardLanguage))} `}{tr("app.sayEndSend", SEND_WORDS[heardLanguage])}</small>}
           {feed.events.length > 0 && (
             <ul className="voice-overlay-events">
-              {feed.events.slice(0, 3).map((event) => <li key={event.key} className={event.sent ? "sent" : undefined}><AppIcon name="check" size={13}/><span>{event.label}</span></li>)}
+              {feed.events.slice(0, 3).map((event) => <li key={event.key} className={event.sent ? "sent" : event.isMissed ? "missed" : undefined}><AppIcon name={event.isMissed ? "alert" : "check"} size={13}/><span>{event.label}</span></li>)}
             </ul>
+          )}
+          {!target && (
+            <div className="voice-overlay-examples">
+              <small id="voice-examples">{tr("app.voiceCommandExamples")}</small>
+              <ul aria-labelledby="voice-examples" lang="fr">
+                {commandExamples(sessions).map((example) => <li key={example}>{example}</li>)}
+              </ul>
+            </div>
           )}
           {working.length > 0 && (
             <div className="voice-overlay-tasks">

@@ -779,7 +779,7 @@ const voiceService = new VoiceService({
     }
     if (action.action === "open-agent") await voiceService.say(`J'ouvre ${action.name}.`);
     else if (action.action === "open-project") await voiceService.say(`J'ouvre le projet ${action.name}.`);
-    else if (action.action === "unknown") await voiceService.say("Je n'ai pas compris.");
+    else if (action.action === "unknown" && !action.isAside) await voiceService.say("Je n'ai pas compris.");
     // Dispatch to the target agent without requiring the user to open its view.
     else if (action.action === "send-agent") {
       try {

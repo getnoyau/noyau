@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parseCommand } from "./voice-commands.js";
+import { parseCommand, startsWithWakeWord } from "./voice-commands.js";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { parseDictation } from "./dictation-commands.js";
 import { ParakeetEngine } from "./parakeet-engine.js";
@@ -601,16 +601,30 @@ export class VoiceService {
       agents: this.withAliases(agents || []),
       projects: this.withAliases(projects || []),
     });
-    if (!command) return null;
+    // Without an answer, a person whose words were misheard believes that nothing listens. Single words are often just noise.
+    if (!command || command.action === "unknown") return this.reportUnknown(text);
     this.lastHeard = { text, at: this.now().toISOString() };
     this.lastAction = { ...command, at: this.now().toISOString() };
     if (command.action === "stop-listening") {
+      // Told first: the client still holds the voice, and has its own microphone to turn off.
+      await this.onAction(command);
       await this.say("J'arrête d'écouter.");
       this.stop();
       return command;
     }
     await this.onAction(command);
     return command;
+  }
+
+  // isAside: shown only, never said aloud, since the sentence was perhaps meant for someone else in the room.
+  async reportUnknown(text) {
+    const heard = String(text).trim();
+    const isAside = !startsWithWakeWord(heard);
+    if (isAside && heard.split(/\s+/).length < 2) return null;
+    const unknown = { action: "unknown", heard, isAside };
+    this.lastHeard = { text: heard, at: this.now().toISOString() };
+    await this.onAction(unknown);
+    return unknown;
   }
 
   async say(text) {

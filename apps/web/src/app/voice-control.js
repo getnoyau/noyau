@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { tr } from "../i18n.js";
-import { dictationLanguages } from "../dictation-language.js";
+import { COMMAND_LANGUAGE, dictationLanguages } from "../dictation-language.js";
 import { api } from "./api.js";
 import { voiceCapture, voiceClient } from "./voice-capture.js";
 
@@ -10,7 +10,7 @@ export function voiceRequest(action, body = {}) {
 }
 
 export const readVoice = () => api(`/api/voice?client=${voiceClient}`);
-export const startVoice = () => voiceRequest("start", { language: dictationLanguages() });
+export const startVoice = () => voiceRequest("start", { language: COMMAND_LANGUAGE });
 
 // Dictates to an agent with this device's microphone. With hostFallback, Noyau's own microphone takes over when it is refused.
 // Returns { state, micError }; throws when no microphone can listen.

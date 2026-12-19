@@ -39,15 +39,20 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       if (payload.type === "partial") { updateVoiceFeed((current) => ({ ...current, partial: payload.partial?.text || "" })); return; }
       if (payload.type !== "action") return;
       const action = payload.action;
-      updateVoiceFeed((current) => ({ partial: "", events: [{ key: `${Date.now()}-${current.events.length}`, label: describeVoiceAction(action), sent: Boolean(action.send) }, ...current.events].slice(0, MAX_VOICE_EVENTS) }));
+      // Only the last misheard sentence is worth showing: older ones would push the commands that worked out of sight.
+      const isMissed = action.action === "unknown";
+      updateVoiceFeed((current) => ({ partial: "", events: [{ key: `${Date.now()}-${current.events.length}`, label: describeVoiceAction(action), sent: Boolean(action.send), isMissed }, ...current.events.filter((event) => !(isMissed && event.isMissed))].slice(0, MAX_VOICE_EVENTS) }));
       // No beep per dictated sentence: on iOS a second audio context during capture can stall the mic.
-      if (action.action !== "dictate") sounds.voiceHeard();
+      if (action.action !== "dictate" && !action.isAside) sounds.voiceHeard();
       if (action.action === "open-agent") { setActiveId(action.id); setView("dashboard"); }
       else if (action.action === "open-project") setView("projects");
       else if (action.action === "view") { setActiveId(null); setView(action.view); }
       else if (action.action === "mute") { setSoundMuted(true); setMuted(true); }
       else if (action.action === "unmute") { setSoundMuted(false); setMuted(false); }
-      else if (action.action === "stop-listening") setVoice((current) => ({ ...current, enabled: false, listening: false }));
+      else if (action.action === "stop-listening") {
+        voiceCapture.stop();
+        setVoice((current) => ({ ...current, enabled: false, listening: false }));
+      }
       // "Cancel its task" without an agent name means the agent on screen.
       else if (action.action === "interrupt" && !action.id && activeIdRef.current) api(`/api/sessions/${activeIdRef.current}/interrupt`, { method: "POST" }).catch(() => {});
       else if (action.action === "send-agent") {

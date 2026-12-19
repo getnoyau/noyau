@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { isNative, nativeSocketUrl, openAppSocket } from "../native-mobile.js";
-import { dictationLanguages } from "../dictation-language.js";
+import { COMMAND_LANGUAGE, dictationLanguages } from "../dictation-language.js";
 import { tr } from "../i18n.js";
 
 // Identifies this tab for as long as it lives: voice belongs to the client that started it. Kept in memory only,
@@ -53,7 +53,7 @@ export const voiceCapture = (() => {
   }
 
   async function openSocket() {
-    const query = new URLSearchParams({ lang: dictationLanguages(), client: voiceClient });
+    const query = new URLSearchParams({ lang: dictation ? dictationLanguages() : COMMAND_LANGUAGE, client: voiceClient });
     if (dictation) query.set("session", dictation);
     // The app's WebView cannot open the server's voice SSE stream: what was heard comes back on this socket.
     if (voiceEventsOverSocket()) query.set("events", "1");

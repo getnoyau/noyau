@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bestMatch, hasWakeWord, parseCommand, stripWake } from "./voice-commands.js";
+import { bestMatch, hasWakeWord, parseCommand } from "./voice-commands.js";
 
 const agents = [
   { id: "noyau-codex-1", name: "Orbit" },
@@ -12,7 +12,7 @@ const agents = [
 test("the wake word opens the command and is not confused with an isolated word", () => {
   assert.equal(hasWakeWord("noyau ouvre l'agent orbit"), true);
   assert.equal(hasWakeWord("ouvre les todos"), false);
-  assert.deepEqual(stripWake("Noyau, ouvre l'agent Orbit"), { awake: true, rest: "ouvre l agent orbit" });
+  assert.equal(parseCommand("Noyau, ouvre l'agent Orbit", { agents }).name, "Orbit");
 });
 
 test("a badly transcribed proper name still finds its agent", () => {
@@ -90,4 +90,57 @@ test("agent maintenance can also be requested by voice", () => {
   assert.equal(compact.id, "noyau-codex-2");
   assert.equal(parseCommand("noyau vide la conversation de atlas", { agents }).mode, "clear");
   assert.equal(parseCommand("noyau relance l'agent atlas", { agents }).action, "restart");
+});
+
+const real = {
+  agents: ["Kinvote", "Nimbus", "Vector Craft", "Orbit Scraper", "Atlas", "Page Builder", "Testeur"].map((name, index) => ({ id: `agent-${index}`, name })),
+  projects: ["Site vitrine", "Boutique"].map((name, index) => ({ id: `project-${index}`, name })),
+};
+
+// Left: what people said or what Vosk wrote when these commands were read to it. Right: what must happen.
+const HEARD = [
+  ["sur l'onglet noyau va sur la vue de l'agent keen vote", "open-agent", "Kinvote"],
+  ["switch à la conversation avec l'agent keen vote", "open-agent", "Kinvote"],
+  ["noyau ouvre l'agent coin vote", "open-agent", "Kinvote"],
+  ["sur l'onglet noyau va sur l'agent coin vod", "open-agent", "Kinvote"],
+  ["noyau switch sur keen vote", "open-agent", "Kinvote"],
+  ["noyau switch vers l'agent coin vote", "open-agent", "Kinvote"],
+  ["noyau passe à la conversation avec coin vote", "open-agent", "Kinvote"],
+  ["passe à la conversation de l'agent coin vote", "open-agent", "Kinvote"],
+  ["ouvre la conversation avec coin vote", "open-agent", "Kinvote"],
+  ["noyau ouvre la conversation de vector kraft", "open-agent", "Vector Craft"],
+  ["noyau parle à coin vote", "open-agent", "Kinvote"],
+  ["noyau montre-moi l'agent vector kraft", "open-agent", "Vector Craft"],
+  ["noyau ouvre la jambe orbite scrapper", "open-agent", "Orbit Scraper"],
+  ["noyau ouvre la jambe robbie scrapper", "open-agent", "Orbit Scraper"],
+  ["noyau est-ce que tu peux ouvrir l'agent atlas s'il te plaît", "open-agent", "Atlas"],
+  ["bon alors noyau euh va sur atlas", "open-agent", "Atlas"],
+  ["noyau ouvre page builder", "open-agent", "Page Builder"],
+  ["noyau ouvre le projet site vitrines", "open-project", "Site vitrine"],
+  ["noyau ouvre l'agent boutique", "open-project", "Boutique"],
+  ["noyau dit à l'agent qu'un vote de relancer les tests", "send-agent", "Kinvote"],
+  ["noyau dit à l'agent coin vote de relancer les tests", "send-agent", "Kinvote"],
+  ["noyau relance l'agent vector kraft", "restart", "Vector Craft"],
+  ["noyau couple sont", "mute", undefined],
+];
+for (const [heard, action, name] of HEARD) {
+  test(`heard "${heard}": ${action} ${name || ""}`, () => {
+    const command = parseCommand(heard, real);
+    assert.deepEqual([command?.action, command?.name], [action, name]);
+    if (action === "send-agent") assert.equal(command.text, "relancer les tests");
+  });
+}
+
+test("a sentence about something else does nothing, and an agent is only acted on when its name is clear", () => {
+  for (const heard of ["je pense que le noyau du problème est ailleurs", "noyau ouvre la porte du garage", "noyau raconte une histoire", "noyau relance l'agent tort kraft de travers"]) {
+    assert.equal(parseCommand(heard, real)?.action, "unknown", heard);
+  }
+  for (const heard of ["il faudrait que je rappelle le comptable demain matin", "relance la machine à café", "parle à ta mère", "passe à la boulangerie", "affiche un peu de respect", "montre à ta sœur", "montre à ta soeur", "dis à pierre de venir manger"]) {
+    assert.equal(parseCommand(heard, real), null, heard);
+  }
+  assert.equal(parseCommand("noyau vide la conversation de nino", real).action, "unknown");
+});
+
+test("what was not understood is given back whole", () => {
+  assert.equal(parseCommand("sur l'onglet noyau ouvre machin truc", real).heard, "sur l'onglet noyau ouvre machin truc");
 });

@@ -2435,6 +2435,10 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .voice-overlay-events li:not(:first-child) { opacity: .7; }
 .voice-overlay-events li.sent:first-child { color: var(--ny-text); font-weight: var(--ny-weight-medium); }
 .voice-overlay-hint { margin-top: calc(-1 * var(--ny-space-1)); color: var(--ny-text-faint); font-size: var(--ny-text-xs); line-height: 1.4; }
+.voice-overlay-events li.missed svg { color: var(--ny-state-waiting); }
+.voice-overlay-events li.missed span { white-space: normal; overflow-wrap: anywhere; }
+.voice-overlay-examples { display: grid; gap: var(--ny-space-1); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; }
+.voice-overlay-examples ul { display: grid; gap: var(--ny-space-1); margin: 0; padding: 0; list-style: none; color: var(--ny-text); font-size: var(--ny-text-sm); }
 .voice-overlay-tasks { display: grid; gap: var(--ny-space-1); padding-top: var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle); }
 .voice-overlay-task { display: flex; align-items: center; gap: var(--ny-space-2); }
 .voice-overlay-agent { display: flex; flex: 1; align-items: center; gap: var(--ny-space-2); min-width: 0; height: 32px; padding: 0 var(--ny-space-2); border: 0; border-radius: var(--ny-radius-md); background: none; color: var(--ny-text); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); text-align: left; cursor: pointer; }

@@ -33,8 +33,17 @@ test("a heard sentence becomes an action, a sentence without wake word is ignore
   assert.equal(actions[0].id, "noyau-codex-1");
   assert.equal(service.state().lastHeard.text, "noyau ouvre l'agent orbite");
 
+  // Shown as not understood, but not said aloud: it was perhaps not meant for Noyau.
   await service.handle("il faudrait ouvrir orbit demain");
-  assert.equal(actions.length, 1);
+  assert.deepEqual(actions[1], { action: "unknown", heard: "il faudrait ouvrir orbit demain", isAside: true });
+  await service.handle("euh");
+  assert.equal(actions.length, 2);
+  await service.handle("noyau ouvre la porte du garage");
+  assert.deepEqual(actions[2], { action: "unknown", heard: "noyau ouvre la porte du garage", isAside: false });
+
+  // The client must hear of it, or its panel and its own microphone stay on.
+  await service.handle("noyau arrête d'écouter");
+  assert.equal(actions[3].action, "stop-listening");
 });
 
 test("Noyau does not react to its own voice while speaking", async () => {

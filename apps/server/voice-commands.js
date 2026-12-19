@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Interpretation of voice commands: pure, no side effects, so testable on its own.
-// The voice model does not know proper names ("Orbit" comes out as "orbite"):
-// so the heard target is matched to real names by edit distance.
+// Interpretation of voice commands: pure, no side effects, so testable on its own. Commands are spoken in French.
+// The voice model does not know proper names ("Kinvote" comes out as "keen vote", "Orbit" as "orbite"):
+// the heard target is matched to real names by spelling and by sound.
 
 const WAKE_WORDS = ["noyau", "noyaux", "noyo"];
 
@@ -13,13 +13,31 @@ const VIEW_WORDS = [
   { view: "settings", words: ["réglages", "reglages", "paramètres", "parametres", "options"] },
 ];
 
-const OPEN_VERBS = ["ouvre", "ouvrir", "affiche", "afficher", "montre", "montrer", "va sur", "va dans", "va a", "passe sur", "passe à", "passe a", "bascule sur", "retourne sur", "reviens sur", "lance"];
-const AGENT_WORDS = ["l'agent", "agent", "la session", "session"];
-const PROJECT_WORDS = ["le projet", "projet"];
-// "show the view of agent X": the view is not the target, just the way to say it.
-const SCREEN_WORDS = ["vue de", "vue du", "vue", "ecran de", "ecran", "page de", "page", "fenetre de", "fenetre", "onglet"];
+// Longest first once sorted: "passe à la" must not stop at "passe".
+const byLength = (words) => [...words].sort((left, right) => right.length - left.length);
+const TOWARDS = ["sur", "à", "dans", "vers"];
+const MOVE_VERBS = ["va", "vas", "aller", "allez", "passe", "passes", "passer", "bascule", "basculer", "retourne", "retourner", "reviens", "revenir", "switch", "switche", "switcher", "change"];
+// "ouvert" and "ouverts" are how the model often writes "ouvre".
+const OPEN_VERBS = byLength([
+  "ouvre", "ouvres", "ouvrir", "ouvrez", "ouvert", "affiche", "affiches", "afficher", "montre", "montrer", "montre moi", "affiche moi", "ouvre moi",
+  "lance", "va voir", "parle à", "parler à", "parle avec", "parler avec", ...MOVE_VERBS.flatMap((verb) => TOWARDS.map((word) => `${verb} ${word}`)), "switch",
+]);
+const ARTICLES = ["les", "le", "la", "l", "des", "du", "de la", "de", "mes", "mon", "ma", "a l", "au", "a"];
+// "l'agent" is sometimes heard as "la jambe".
+const AGENT_WORDS = ["agent", "session", "jambe"];
+const PROJECT_WORDS = ["projet"];
+// "show the view of agent X", "switch to the conversation with X": a way to say it, not the target.
+const SCREEN_WORDS = ["vue", "ecran", "page", "fenetre", "onglet", "conversation", "discussion", "fil", "chat"];
+const FILLERS = byLength([...ARTICLES, ...SCREEN_WORDS, "avec", "sur", "dans", "vers", "de l", "nomme", "qui s appelle", "euh"]);
+const POLITE_START = ["est ce que tu peux", "est ce que tu pourrais", "tu peux", "tu pourrais", "peux tu", "pourrais tu", "je veux", "je voudrais", "s il te plait", "s il vous plait", "alors", "donc", "bon", "ben", "euh", "maintenant", "et"];
+const POLITE_END = / (s il te plait|s il vous plait|maintenant|merci|stp)$/;
 // What separates the agent name from the message to pass to it.
 const MESSAGE_JOINTS = [" que ", " qu ", " de ", " d ", " pour ", " qu il ", " ceci ", " ca "];
+// Opening the wrong screen costs nothing: a medium score is enough. Acting on an agent needs a clear name, and a
+// sentence that was perhaps not addressed to Noyau needs an even clearer one.
+const OPEN_SCORE = 0.55;
+const SURE_SCORE = 0.7;
+const UNCALLED_SCORE = 0.75;
 
 function normalize(value) {
   return String(value || "")
@@ -32,9 +50,9 @@ function normalize(value) {
     .trim();
 }
 
-export function editDistance(left, right) {
-  const a = normalize(left);
-  const b = normalize(right);
+export const editDistance = (left, right) => levenshtein(normalize(left), normalize(right));
+
+function levenshtein(a, b) {
   if (!a || !b) return Math.max(a.length, b.length);
   const previous = Array.from({ length: b.length + 1 }, (_, index) => index);
   for (let i = 1; i <= a.length; i += 1) {
@@ -53,9 +71,44 @@ export function editDistance(left, right) {
   return previous[b.length];
 }
 
-// A heard name matches a target if the difference stays short relative to its length.
-// Proper names often come out distorted from the model ("Orbit" -> "orbite"): so we also
-// accept a medium score when it clearly dominates the other candidates.
+// How a French speaker says it, roughly: "keen vote", "qu'un vote" and "Kinvote" come out nearly the same.
+const SOUNDS = [
+  [/ph/g, "f"], [/sch|ch|sh/g, "C"], [/gu(?=[eiy])/g, "G"], [/g(?=[eiy])/g, "j"], [/ck|qu|q/g, "k"], [/c(?=[eiy])/g, "s"], [/c/g, "k"],
+  [/eau|au/g, "o"], [/oin(?![aeiouy])/g, "wI"], [/(ain|ein|aim|een|in|im|yn|ym|un)(?![aeiouy])/g, "I"], [/(an|en|am|em)(?![aeiouy])/g, "A"],
+  [/(on|om)(?![aeiouy])/g, "O"], [/oo|ou/g, "u"], [/ai|ei|ay|ey/g, "e"], [/ee|y/g, "i"], [/(?<=[a-z])er$|ez$/g, "e"], [/z/g, "s"], [/h/g, ""], [/(.)\1+/g, "$1"], [/(?<=..)e?s?$/g, ""],
+];
+function soundOf(value) {
+  return normalize(value).split(" ").map((word) => SOUNDS.reduce((sound, [pattern, replacement]) => sound.replace(pattern, replacement), word)).join("");
+}
+
+const ratioOf = (left, right) => { const size = Math.max(left.length, right.length); return size ? 1 - levenshtein(left, right) / size : 0; };
+
+function similarity(spoken, target) {
+  const written = ratioOf(spoken.replaceAll(" ", ""), target.replaceAll(" ", ""));
+  return Math.max(written, 0.35 * written + 0.65 * ratioOf(soundOf(spoken), soundOf(target)));
+}
+
+// Every run of words about as long as the name, when the name is lost among other words.
+function windowsOf(spoken, target) {
+  const words = spoken.split(" ");
+  const size = target.split(" ").length;
+  const windows = [];
+  for (let count = Math.max(1, size - 1); count <= Math.min(words.length - 1, size + 2); count += 1) {
+    for (let start = 0; start + count <= words.length; start += 1) windows.push(words.slice(start, start + count).join(" "));
+  }
+  return windows;
+}
+
+const MIN_PARTIAL_LENGTH = 4;
+function scoreName(spoken, target) {
+  const whole = similarity(spoken, target);
+  if (target.replaceAll(" ", "").length < MIN_PARTIAL_LENGTH) return whole;
+  // One word of a longer name ("craft" for "Vector Craft") is a fair way to call it.
+  const isPartOfName = spoken.length >= MIN_PARTIAL_LENGTH && ` ${target} `.includes(` ${spoken} `);
+  const inside = Math.max(0, ...windowsOf(spoken, target).map((heard) => similarity(heard, target)));
+  return Math.max(whole, isPartOfName ? 0.82 : 0, inside >= 0.75 ? inside * 0.88 : 0);
+}
+
 function scoreCandidates(heard, candidates) {
   const spoken = normalize(heard);
   if (!spoken) return [];
@@ -66,10 +119,7 @@ function scoreCandidates(heard, candidates) {
       for (const label of [candidate.name, ...(candidate.aliases || [])]) {
         const target = normalize(label);
         if (!target) continue;
-        const distance = editDistance(spoken, target);
-        const ratio = 1 - distance / Math.max(spoken.length, target.length);
-        const contained = spoken.includes(target) || target.includes(spoken);
-        const value = contained ? Math.max(ratio, 0.82) : ratio;
+        const value = scoreName(spoken, target);
         if (value > best) { best = value; matched = label; }
       }
       return { ...candidate, score: best, matched };
@@ -77,29 +127,19 @@ function scoreCandidates(heard, candidates) {
     .sort((left, right) => right.score - left.score);
 }
 
-export function bestMatch(heard, candidates) {
-  const ranked = scoreCandidates(heard, candidates);
-  const [first, second] = ranked;
-  if (!first) return null;
-  if (first.score >= 0.55) return first;
-  // Only one plausible candidate and far ahead: decide despite a medium score.
-  if (first.score >= 0.38 && (!second || first.score >= second.score * 1.35)) return first;
-  return null;
+export function bestMatch(heard, candidates, threshold = OPEN_SCORE) {
+  const [first] = scoreCandidates(heard, candidates);
+  return first && first.score >= threshold ? first : null;
 }
 
-export function stripWake(text) {
-  const spoken = normalize(text);
-  for (const wake of WAKE_WORDS) {
-    if (spoken === wake) return { awake: true, rest: "" };
-    if (spoken.startsWith(`${wake} `)) return { awake: true, rest: spoken.slice(wake.length + 1).trim() };
-  }
-  return { awake: false, rest: spoken };
+// Each place where Noyau is called, first to last: people often say something before ("sur l'onglet, Noyau, va sur ...").
+function afterWake(spoken) {
+  const words = spoken.split(" ");
+  return words.flatMap((word, index) => (WAKE_WORDS.includes(word) ? [words.slice(index + 1).join(" ")] : []));
 }
 
-export function hasWakeWord(text) {
-  const spoken = normalize(text);
-  return WAKE_WORDS.some((wake) => spoken === wake || spoken.startsWith(`${wake} `) || spoken.includes(` ${wake} `));
-}
+export const hasWakeWord = (text) => afterWake(normalize(text)).length > 0;
+export const startsWithWakeWord = (text) => WAKE_WORDS.includes(normalize(text).split(" ")[0]);
 
 function stripLeading(rest, words) {
   for (const word of words) {
@@ -110,96 +150,129 @@ function stripLeading(rest, words) {
   return rest;
 }
 
-const ARTICLES = ["les", "le", "la", "l", "des", "du", "de la", "de", "mes", "mon", "ma", "a l", "au", "a"];
-
-// "tell atlas to fix the route": the name first, the message after the linking word.
-function splitMessage(rest) {
-  let earliest = null;
-  for (const joint of MESSAGE_JOINTS) {
-    const index = rest.indexOf(joint);
-    if (index > 0 && (earliest === null || index < earliest.index)) earliest = { index, joint };
+// Strips the words around a name one after the other. The steps are kept: "Page Builder" or "Agent Smith" are names too.
+function targetSteps(text) {
+  const steps = [];
+  let rest = text;
+  let wants = null;
+  while (rest) {
+    steps.push(rest);
+    const agent = stripLeading(rest, AGENT_WORDS);
+    const project = agent === rest ? stripLeading(rest, PROJECT_WORDS) : rest;
+    if (agent !== rest) wants ||= "agent";
+    if (project !== rest) wants ||= "project";
+    const next = agent !== rest ? agent : project !== rest ? project : stripLeading(rest, FILLERS);
+    if (next === rest) break;
+    rest = next;
   }
-  if (!earliest) return { target: rest, message: "" };
-  return { target: rest.slice(0, earliest.index).trim(), message: rest.slice(earliest.index + earliest.joint.length).trim() };
+  return { steps, wants, name: rest };
+}
+
+// The whole name at one of the steps, or the best resemblance in what is left.
+function findNamed(steps, candidates, threshold) {
+  let best = null;
+  for (const step of steps) {
+    const match = bestMatch(step, candidates, step === steps.at(-1) ? threshold : 0.95);
+    if (match && (!best || match.score > best.score)) best = match;
+  }
+  return best;
+}
+
+function stripPolite(text) {
+  let rest = text;
+  for (let next = stripLeading(rest, POLITE_START); next !== rest; next = stripLeading(rest, POLITE_START)) rest = next;
+  return rest.replace(POLITE_END, "").trim();
+}
+
+// "tell atlas to fix the route": the name first, the message after the linking word. A name may hold such a word itself.
+function splitMessage(rest, agents) {
+  let best = null;
+  for (const joint of MESSAGE_JOINTS) {
+    for (let index = rest.indexOf(joint, 1); index > 0; index = rest.indexOf(joint, index + 1)) {
+      const { steps } = targetSteps(rest.slice(0, index).trim());
+      const agent = steps.length ? findNamed(steps, agents, SURE_SCORE) : null;
+      const isBetter = agent && (!best || agent.score > best.agent.score || (agent.score === best.agent.score && index < best.index));
+      if (isBetter) best = { agent, index, message: rest.slice(index + joint.length).trim() };
+    }
+  }
+  return best;
 }
 
 // Returns the action to run, or null if the sentence says nothing usable.
 // Without a wake word, only a sentence that starts with a known verb and targets a known target
 // is kept: a conversation that does not concern Noyau triggers nothing.
 export function parseCommand(text, { agents = [], projects = [] } = {}) {
-  const { awake, rest } = stripWake(text);
-  if (!rest) return awake ? { action: "wake" } : null;
-  const answer = (command, explicit = true) => (awake || explicit ? command : null);
-  // Without a wake word, act only on a clearly recognized name: a word caught in passing is not enough.
-  const pick = (heard, list) => {
-    const match = bestMatch(heard, list);
-    return match && (awake || match.score >= 0.62) ? match : null;
-  };
+  const spoken = normalize(text);
+  const calls = afterWake(spoken);
+  for (const rest of [...calls, ...(calls.length ? [spoken] : [])]) {
+    const isAwake = rest !== spoken;
+    const command = rest && interpret(stripPolite(rest), { agents, projects, isAwake });
+    if (command) return command;
+  }
+  if (!calls.length) return interpret(stripPolite(spoken), { agents, projects, isAwake: false });
+  return calls.some(Boolean) ? { action: "unknown", target: calls.find(Boolean), heard: String(text).trim() } : { action: "wake" };
+}
+
+function interpret(rest, { agents, projects, isAwake }) {
+  if (!rest) return null;
 
   if (/^(stop|arrete|arreter|silence|chut|tais toi)$/.test(rest) || /^(stop|arrete|arreter|coupe|couper) (d ecouter|le micro|micro|l ecoute)$/.test(rest)) {
-    return answer({ action: "stop-listening" });
+    return { action: "stop-listening" };
   }
-  if (/^(coupe|couper|mets) (le )?son/.test(rest) || rest === "muet") return answer({ action: "mute" });
-  if (/^(remets|remettre|active|rallume) (le )?son/.test(rest)) return answer({ action: "unmute" });
+  // "coupe le son" often comes out as "couple sont".
+  if (/^(coupe|couper|couple|mets) (le )?sont?$/.test(rest) || /^(coupe|couper) (le )?son /.test(rest) || rest === "muet") return { action: "mute" };
+  if (/^(remets|remettre|active|rallume) (le )?sont?\b/.test(rest)) return { action: "unmute" };
   if (/^(dicte|dictee|ecris|note)\b/.test(rest)) {
-    return answer({ action: "dictate", text: stripLeading(rest, ["dicte", "dictee", "ecris", "note"]) });
+    return { action: "dictate", text: stripLeading(rest, ["dicte", "dictee", "ecris", "note"]) };
   }
 
   // Interrupting an agent: "stop agent atlas", "cancel what it is doing".
   const interrupt = rest.match(/^(arrete|arretes|arreter|stoppe|stop|annule|annuler|interromps|coupe) (.*)$/);
   if (interrupt) {
-    const scope = stripLeading(stripLeading(interrupt[2], ARTICLES), AGENT_WORDS);
-    const named = pick(stripLeading(scope, ARTICLES), agents);
-    if (named) return answer({ action: "interrupt", id: named.id, name: named.name });
-    if (/^(sa tache|la tache|tache|ce qu il fait|tout|ca)$/.test(scope)) return answer({ action: "interrupt", id: null, name: null });
+    const { steps, name } = targetSteps(interrupt[2]);
+    const agent = findNamed(steps, agents, SURE_SCORE);
+    if (agent) return { action: "interrupt", id: agent.id, name: agent.name };
+    if (/^(sa tache|tache|ce qu il fait|tout|ca)$/.test(name)) return { action: "interrupt", id: null, name: null };
   }
 
   // Voice maintenance of an agent: context too heavy, or agent to restart.
   const upkeep = rest.match(/^(compacte|compacter|compresse|reduis|allege|vide|nettoie|clear|redemarre|relance) (.*)$/);
   if (upkeep) {
-    const scope = stripLeading(stripLeading(stripLeading(upkeep[2], ["le contexte", "la conversation", "le fil"]), ARTICLES), AGENT_WORDS);
-    const agent = pick(stripLeading(scope, ARTICLES), agents);
+    const { steps } = targetSteps(stripLeading(upkeep[2], ["le contexte", "la conversation", "le fil"]));
+    const agent = findNamed(steps, agents, SURE_SCORE);
     if (agent) {
-      if (/^(redemarre|relance)$/.test(upkeep[1])) return answer({ action: "restart", id: agent.id, name: agent.name });
+      if (/^(redemarre|relance)$/.test(upkeep[1])) return { action: "restart", id: agent.id, name: agent.name };
       const mode = /^(vide|nettoie|clear)$/.test(upkeep[1]) ? "clear" : "compact";
-      return answer({ action: "optimize", mode, id: agent.id, name: agent.name });
+      return { action: "optimize", mode, id: agent.id, name: agent.name };
     }
   }
 
   // Orchestration: Noyau passes the request to the targeted agent, without the user opening its view.
-  const relay = rest.match(/^(dis|dit|dis lui|demande|demandes|envoie|envoi|transmets|transmet|previens|parle) (.*)$/);
+  const relay = rest.match(/^(dis lui|dis|dit|demande|demandes|envoie|envoi|transmets|transmet|previens|parle) (.*)$/);
   if (relay) {
-    const scoped = stripLeading(stripLeading(relay[2], ["un message", "le message", "message"]), ARTICLES);
-    const { target: heard, message } = splitMessage(stripLeading(stripLeading(scoped, AGENT_WORDS), ARTICLES));
-    const agent = heard ? pick(heard, agents) : null;
-    if (agent && message) return answer({ action: "send-agent", id: agent.id, name: agent.name, text: message, score: agent.score });
+    const relayed = splitMessage(stripLeading(relay[2], ["un message", "le message", "message"]), agents);
+    if (relayed?.message) return { action: "send-agent", id: relayed.agent.id, name: relayed.agent.name, text: relayed.message, score: relayed.agent.score };
   }
 
-  let target = stripLeading(rest, OPEN_VERBS);
-  const opened = target !== rest;
-  target = stripLeading(target, ARTICLES);
-  target = stripLeading(target, SCREEN_WORDS);
-  target = stripLeading(target, ARTICLES);
-  // "open agent X" must not land on a project with the same name, and conversely.
-  const beforeScope = target;
-  target = stripLeading(target, AGENT_WORDS);
-  const wantsAgent = target !== beforeScope;
-  const beforeProject = target;
-  target = stripLeading(target, PROJECT_WORDS);
-  const wantsProject = target !== beforeProject;
-  target = stripLeading(target, ARTICLES);
+  return openTarget(rest, { agents, projects, isAwake });
+}
 
-  for (const entry of VIEW_WORDS) {
-    if (entry.words.some((word) => normalize(word) === target)) return answer({ action: "view", view: entry.view }, opened);
+function openTarget(rest, { agents, projects, isAwake }) {
+  // Called by its name, Noyau finds the verb even after a few stray words.
+  const places = isAwake ? rest.split(" ").map((_, index, words) => words.slice(index).join(" ")) : [rest];
+  const order = places.map((place) => ({ place, target: stripLeading(place, OPEN_VERBS) })).find(({ place, target }) => target !== place);
+  if (!order && !isAwake) return null;
+  const { steps, wants } = targetSteps(order ? order.target : rest);
+  if (!steps.length) return null;
+
+  for (const { view, words } of VIEW_WORDS) {
+    if (words.some((word) => steps.includes(normalize(word)))) return { action: "view", view };
   }
-
-  if (target) {
-    const agent = wantsProject ? null : pick(target, agents);
-    if (agent) return answer({ action: "open-agent", id: agent.id, name: agent.name, score: agent.score }, opened);
-    const project = wantsAgent ? null : pick(target, projects);
-    if (project) return answer({ action: "open-project", id: project.id, name: project.name, score: project.score }, opened);
-  }
-
-  // Nothing recognized: answer only if the user was really addressing Noyau.
-  return awake ? { action: "unknown", target: target || rest } : null;
+  const threshold = isAwake ? (order ? OPEN_SCORE : SURE_SCORE) : UNCALLED_SCORE;
+  const agent = findNamed(steps, agents, threshold);
+  const project = findNamed(steps, projects, threshold);
+  // "open agent X" goes to the agent even when a project has the same name, and conversely.
+  const isProject = project && (!agent || (wants === "project") || (wants !== "agent" && project.score > agent.score));
+  if (isProject) return { action: "open-project", id: project.id, name: project.name, score: project.score };
+  return agent ? { action: "open-agent", id: agent.id, name: agent.name, score: agent.score } : null;
 }

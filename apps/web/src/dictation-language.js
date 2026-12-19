@@ -21,6 +21,9 @@ export function spokenLanguages({ chosen = "", preferred = [], ui = "en" } = {})
 
 const current = () => spokenLanguages({ chosen: chosenDictationLanguage(), preferred: navigator.languages?.length ? navigator.languages : [navigator.language], ui: LANGUAGE });
 
+// Spoken commands only exist in French (apps/server/voice-commands.js), whatever language the person dictates in.
+export const COMMAND_LANGUAGE = "fr";
+
 // Sent to the server, which takes the first one it has a model for.
 export const dictationLanguages = () => current().join(",");
 export const dictationLocale = () => LANGUAGES.find((language) => language.id === current()[0]).locale;
