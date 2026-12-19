@@ -43,9 +43,8 @@ function QuotaGauge({ api }) {
   const [open, setOpen] = useState(false);
   const engines = useMemo(() => engineQuotas(quotas, assistants), [quotas, assistants]);
   if (!engines.length) return null;
-  const summary = engines.map(({ id, percent }) => `${ENGINE_NAMES[id]} ${tr("usage.left", percent)}`).join(", ");
   return <>
-    <button type="button" className="nysb-quota" data-testid="sidebar-quota" aria-haspopup="dialog" aria-label={`${tr("shell.quotaLeft")}: ${summary}`} title={tr("common.seeDetailedStats")} onClick={() => setOpen(true)}>
+    <button type="button" className="nysb-quota" data-testid="sidebar-quota" aria-haspopup="dialog" title={tr("common.seeDetailedStats")} onClick={() => setOpen(true)}>
       <span className="nysb-title">{tr("shell.quotaLeft")}</span>
       {engines.map(({ id, percent }) => <span className={`nysb-engine is-${quotaTone(percent)}`} key={id}>
         <EngineLogo id={id} size={14} />

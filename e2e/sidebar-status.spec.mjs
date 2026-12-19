@@ -34,6 +34,11 @@ test("the gauge shows what is left on each enabled engine and opens the quota vi
   await open(page, { assistants: { antigravity: false } });
   await expect(gauge(page).locator(".nysb-engine b")).toHaveText(["64%", "8%"]);
   await expect(gauge(page).locator(".nysb-engine").nth(1)).toHaveClass(/is-critical/);
+  // The visible text names the button, also when a short screen hides the engine names.
+  for (const height of [900, 640]) {
+    await page.setViewportSize({ width: 1280, height });
+    await expect(gauge(page)).toHaveAccessibleName(/^Quota left\s*Claude\s*64%\s*Codex\s*8%$/);
+  }
   await gauge(page).click();
   await expect(page.getByRole("dialog")).toBeVisible();
 });
