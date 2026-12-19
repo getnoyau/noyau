@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.nyhv-frame { display: block; width: 100%; border: 0; background: transparent; }
+/* A full page brings its own colours: give it a browser's white sheet, not the app's dark surface. */
+.nyhv-frame-page { background: Canvas; color-scheme: light; }
+.nyhv-frame-fill { flex: 1 1 0; min-height: 0; }

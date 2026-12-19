@@ -1,0 +1,27 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<!-- Host page of agent-written HTML (apps/web/src/html-frame.jsx). A srcdoc frame would inherit the app's CSP, which blocks inline scripts. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https: data: blob:; style-src 'unsafe-inline' https: data:; img-src https: data: blob:; font-src https: data:; media-src https: data: blob:; connect-src data: blob:; worker-src blob:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview</title>
+</head>
+<body>
+<script>
+(function () {
+  // iOS app: WebKit hands the native bridge to every frame.
+  try { Object.defineProperty(window, "webkit", { value: undefined }); } catch (error) { /* not configurable here */ }
+  // Opened on its own, this page stays empty: only the frame's parent can fill it.
+  if (window.parent === window) return;
+  window.addEventListener("message", function (event) {
+    if (event.source !== window.parent || !event.data || event.data.type !== "noyau-frame:render") return;
+    document.open();
+    document.write(String(event.data.html));
+    document.close();
+  });
+  window.parent.postMessage({ type: "noyau-frame:ready" }, "*");
+})();
+</script>
+</body>
+</html>

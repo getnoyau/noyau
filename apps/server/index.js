@@ -69,6 +69,7 @@ import { assistantIcon, assistantLabel } from "./sessions/assistants.js";
 import { SessionHandover } from "./sessions/session-handover.js";
 import { SVG_SANDBOX } from "./http/headers.js";
 import { activityTracker, heavyReadsInvalidation, httpsRedirect, securityHeaders, todoStateGeneration } from "./http/pipeline.js";
+import { HTML_FRAME_PATH, htmlFrameHeaders } from "./http/html-frame.js";
 import { sendStoredFile } from "./http/send-stored-file.js";
 import { projectFileDownload } from "./routes/project-file-download.js";
 import { ProjectFilesService } from "./project-files-service.js";
@@ -1986,6 +1987,7 @@ app.use((request, response, next) => {
 if (serverConfig.behindProxy) app.set("trust proxy", serverConfig.trustProxy.split(",").map((item) => item.trim()).filter(Boolean));
 app.use(heavyReadsInvalidation({ heavyReads }));
 app.use(securityHeaders);
+app.get(HTML_FRAME_PATH, htmlFrameHeaders);
 // A signed path token opens the iframe without a session; a separate CSP blocks network access.
 app.get("/plugin-frame/:token/*file", pluginFrameRoute({ service: plugins }));
 app.use(httpsRedirect({ behindProxy: () => serverConfig.behindProxy, loopbackRequest, redirectTarget }));

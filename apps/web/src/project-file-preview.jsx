@@ -10,6 +10,7 @@ import { readProjectFile } from "./project-file-transport.js";
 import { PdfPreview } from "./pdf-preview.jsx";
 import { ZoomableImage } from "./zoomable-image.jsx";
 import { PptxPreview } from "./pptx-preview.jsx";
+import { HtmlViewer } from "./html-viewer.jsx";
 import {
   formatFileBytes,
   getFileIcon,
@@ -118,7 +119,7 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
     setCsvFilter("");
     setViewMode("default");
 
-    if (["text", "csv", "json", "markdown"].includes(category) && file?.name) {
+    if (["text", "csv", "json", "markdown", "html"].includes(category) && file?.name) {
       let active = true;
       setLoadingText(true);
       setTextError("");
@@ -205,19 +206,21 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
 
   if (!file) return null;
 
+  const nav = files.length > 1 && (
+    <div className="project-file-preview-nav">
+      <button type="button" className="ny-btn ny-btn--ghost project-file-preview-nav-btn" onClick={() => hasPrev && onSelectFile?.(files[currentIndex - 1])} disabled={!hasPrev} title={tr("projects.previousFile")} aria-label={tr("projects.previousFile")}>
+        <AppIcon name="chevron-left" size={16} />
+      </button>
+      <span>{currentIndex + 1} / {files.length}</span>
+      <button type="button" className="ny-btn ny-btn--ghost project-file-preview-nav-btn" onClick={() => hasNext && onSelectFile?.(files[currentIndex + 1])} disabled={!hasNext} title={tr("projects.nextFile")} aria-label={tr("projects.nextFile")}>
+        <AppIcon name="chevron" size={16} />
+      </button>
+    </div>
+  );
+
   const headExtra = (
     <div className="project-file-preview-tools">
-      {files.length > 1 && (
-        <div className="project-file-preview-nav">
-          <button type="button" className="ny-btn ny-btn--ghost project-file-preview-nav-btn" onClick={() => hasPrev && onSelectFile?.(files[currentIndex - 1])} disabled={!hasPrev} title={tr("projects.previousFile")} aria-label={tr("projects.previousFile")}>
-            <AppIcon name="chevron-left" size={16} />
-          </button>
-          <span>{currentIndex + 1} / {files.length}</span>
-          <button type="button" className="ny-btn ny-btn--ghost project-file-preview-nav-btn" onClick={() => hasNext && onSelectFile?.(files[currentIndex + 1])} disabled={!hasNext} title={tr("projects.nextFile")} aria-label={tr("projects.nextFile")}>
-            <AppIcon name="chevron" size={16} />
-          </button>
-        </div>
-      )}
+      {nav}
       <div className="project-file-preview-actions">
         <a
           href={previewUrl}
@@ -241,15 +244,25 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
     </div>
   );
 
+  const meta = (
+    <span className="project-file-preview-meta">
+      <span className={`project-file-badge ${badgeClass}`}>{(ext?.replace(/^\./, "") || "fichier").toUpperCase()}</span>
+      <span>{file.sizeFormatted || formatFileBytes(file.size)}</span>
+      {imgDimensions && <span>{imgDimensions.w} × {imgDimensions.h} px</span>}
+      {linesCount > 0 && <span>{linesCount} {tr(linesCount > 1 ? "lines" : "line")}</span>}
+    </span>
+  );
+
+  if (category === "html") {
+    return <HtmlViewer html={textContent} title={file.name} fileName={file.name} icon={<FileTypeIcon extension={ext} size={20} />} description={meta}
+      headExtra={nav && <div className="project-file-preview-tools">{nav}</div>} loading={loadingText} error={textError}
+      projectId={file.src ? projectId : ""} onClose={onClose} onDownload={() => onDownload ? onDownload(file.name) : downloadProjectFile(projectId, file.name)} />;
+  }
+
   return (
     <Modal onClose={onClose} size="xl" phone="full" className="project-file-preview-modal" bodyClassName="project-file-preview-body"
       title={file.name} icon={<FileTypeIcon extension={ext} size={20} />} headExtra={headExtra}
-      description={<span className="project-file-preview-meta">
-        <span className={`project-file-badge ${badgeClass}`}>{(ext?.replace(/^\./, "") || "fichier").toUpperCase()}</span>
-        <span>{file.sizeFormatted || formatFileBytes(file.size)}</span>
-        {imgDimensions && <span>{imgDimensions.w} × {imgDimensions.h} px</span>}
-        {linesCount > 0 && <span>{linesCount} {tr(linesCount > 1 ? "lines" : "line")}</span>}
-      </span>}>
+      description={meta}>
           {category === "image" && (
             <div className="project-file-preview-image-container">
               {imageState === "loading" && (mediaPreview.loading || displayedPreviewUrl) && (

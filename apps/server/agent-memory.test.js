@@ -476,5 +476,5 @@ test("launch rules stay short: procedures live in each CLI's help, the prompt ke
   const { instructions } = await memory.prepare(id, metadata);
   const rules = instructions.slice(0, instructions.indexOf("<noyau_memory_data>"));
   assert.ok(rules.length < 3000, `launch rules are ${rules.length} characters`);
-  for (const pointer of [/noyau-browser\.mjs.*help/, /noyau-file\.mjs" put/, /chrome --wait/, /chrome --release/, /--engine-strict/, /```copy/, /Never enter a password/]) assert.match(rules, pointer);
+  for (const pointer of [/noyau-browser\.mjs.*help/, /noyau-file\.mjs" put/, /chrome --wait/, /chrome --release/, /--engine-strict/, /```copy/, /```html-preview/, /Never enter a password/]) assert.match(rules, pointer);
 });

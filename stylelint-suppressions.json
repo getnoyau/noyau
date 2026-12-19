@@ -253,10 +253,7 @@
   },
   "apps/web/src/html-render-block.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 25
-    },
-    "function-disallowed-list": {
-      "count": 4
+      "count": 1
     }
   },
   "apps/web/src/image-annotator.css": {

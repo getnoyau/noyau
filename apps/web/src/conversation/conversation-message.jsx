@@ -320,7 +320,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
         <div className="agent-chat-bubble" ref={bubbleRef}>
           {!isUser ? (
             <ReplyMarkdown streaming={message.stableId === streamingId}>
-              <ChatMarkdown text={message.text} sessionId={session.id} projectFiles={projectFiles} onPreview={onPreviewFile} todoRefs={todoRefs} onOpenTodo={onOpenTodoRef} />
+              <ChatMarkdown text={message.text} sessionId={session.id} projectId={projectId} projectFiles={projectFiles} onPreview={onPreviewFile} todoRefs={todoRefs} onOpenTodo={onOpenTodoRef} />
             </ReplyMarkdown>
           ) : (() => {
             const { text: shown, files: joined } = splitAttachments(message.text);

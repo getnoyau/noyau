@@ -4,6 +4,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { AppIcon } from "../app-icon.jsx";
 import { CopyBlock } from "../copy-block.jsx";
+import { HtmlProjectContext } from "../html-render-block.jsx";
 import { tr } from "../i18n.js";
 import { MarkdownImage } from "../image-lightbox.jsx";
 import { MarkdownBlockquote } from "../markdown-callout.jsx";
@@ -23,7 +24,7 @@ function chatUrlTransform(url) {
 }
 
 // Re-parsing Markdown on every keystroke or poll stalls long conversations.
-export const ChatMarkdown = React.memo(function ChatMarkdown({ text, sessionId = "", projectFiles, onPreview, todoRefs, onOpenTodo }) {
+export const ChatMarkdown = React.memo(function ChatMarkdown({ text, sessionId = "", projectId = "", projectFiles, onPreview, todoRefs, onOpenTodo }) {
   const components = useMemo(() => ({
     pre: CopyBlock,
     blockquote: MarkdownBlockquote,
@@ -87,7 +88,7 @@ export const ChatMarkdown = React.memo(function ChatMarkdown({ text, sessionId =
 
   const math = useMath(text);
   const remarkPlugins = useMemo(() => [remarkGfm, ...math.remark, [remarkTodoRefs, { known: todoRefs }]], [math.remark, todoRefs]);
-  return <ReactMarkdown urlTransform={chatUrlTransform} remarkPlugins={remarkPlugins} rehypePlugins={math.rehype} skipHtml components={components}>{math.text}</ReactMarkdown>;
+  return <HtmlProjectContext.Provider value={projectId}><ReactMarkdown urlTransform={chatUrlTransform} remarkPlugins={remarkPlugins} rehypePlugins={math.rehype} skipHtml components={components}>{math.text}</ReactMarkdown></HtmlProjectContext.Provider>;
 });
 
 export function ReplyMarkdown({ streaming, children }) {

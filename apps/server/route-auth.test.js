@@ -13,6 +13,7 @@ import { root, startServer } from "./test-support/real-server.js";
 // The picker avatar answers only while the opt-in account picker already lists that same profile.
 const PUBLIC = new Set([
   "GET /plugin-frame/:token/*file", // signed path token
+  "GET /html-frame.html", // static build file without data; only adds its sandbox headers (agent-written HTML preview)
   "POST /api/auth/passkey/options", "POST /api/auth/passkey/session", "POST /api/auth/biometric/session",
   "GET /api/auth/oidc/status", "GET /api/auth/oidc/start", "GET /api/auth/oidc/callback", // OIDC PKCE state + JWKS signature
   "GET /api/auth/profiles", "GET /api/auth/profiles/:id/avatar", "POST /api/setup", "POST /api/auth", "POST /api/auth/signup",

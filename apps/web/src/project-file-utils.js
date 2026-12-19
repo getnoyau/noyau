@@ -35,9 +35,10 @@ export function getFileCategory(ext) {
   if ([".csv", ".tsv"].includes(e)) return "csv";
   if ([".json"].includes(e)) return "json";
   if ([".md", ".markdown"].includes(e)) return "markdown";
+  if ([".html", ".htm"].includes(e)) return "html";
   if ([
     ".txt", ".text", ".log", ".env", ".sh", ".bash", ".zsh", ".js", ".mjs", ".cjs", ".jsx",
-    ".ts", ".tsx", ".html", ".htm", ".css", ".scss", ".sass", ".less", ".py", ".yml", ".yaml",
+    ".ts", ".tsx", ".css", ".scss", ".sass", ".less", ".py", ".yml", ".yaml",
     ".xml", ".sql", ".rs", ".go", ".c", ".cpp", ".h", ".hpp", ".php", ".rb", ".toml", ".ini",
     ".conf", ".diff", ".patch", ".dockerfile", ".gitignore", ".gitattributes"
   ].includes(e)) return "text";
@@ -187,6 +188,20 @@ export async function downloadProjectFile(projectId, filename, { isNative: nativ
     }
     throw error;
   }
+}
+
+// Adds a file to the project's shared files; the server renames it when the name is taken, so the stored name is returned.
+export async function uploadProjectFile(projectId, blob, filename) {
+  const headers = sessionAuthHeaders();
+  const profile = localStorage.getItem("noyau:profile");
+  if (profile) headers["x-noyau-profile"] = profile;
+  const body = new FormData();
+  body.append("file", new File([blob], filename, { type: blob.type }));
+  const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/files`, { method: "POST", credentials: "include", headers, body });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || tr("common.error2", response.status));
+  window.dispatchEvent(new Event("noyau:files"));
+  return result.file?.name || filename;
 }
 
 const fileKey = (file, fallback = "") => `${file.projectId || fallback}/${file.name}`;

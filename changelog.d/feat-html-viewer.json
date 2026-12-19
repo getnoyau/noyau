@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Conversations: agents can show live, interactive HTML (animations, sliders, charts) in a reply. Open it in a large viewer to reload it, copy the code, download it or save it to the project files. HTML files now open live in the same viewer."
+  ]
+}
