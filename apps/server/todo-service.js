@@ -32,6 +32,12 @@ import {
 
 const defaultMount = createGvfsMount();
 
+function assertStartDate(startDate, dueDate) {
+  if (!startDate) return;
+  if (!validDate(startDate)) throw new Error("Invalid start date.");
+  if (dueDate && startDate > dueDate) throw new Error("The start date is after the due date.");
+}
+
 export class TodoService {
   // Process-wide write count: same size and mtime after a move make stat alone an unreliable change signal.
   static writes = 0;
@@ -416,12 +422,13 @@ export class TodoService {
     });
   }
 
-  add({ text, dueDate = null, dueTime = null, projectId = null, folderId = null, status = "todo", priority = "medium", kind = "user", author = null, shared = false, assignee = null, links = {} }) {
+  add({ text, startDate = null, dueDate = null, dueTime = null, projectId = null, folderId = null, status = "todo", priority = "medium", kind = "user", author = null, shared = false, assignee = null, links = {} }) {
     return this.enqueue(async () => {
       const value = cleanText(text);
       if (!value) throw new Error("Task text required.");
       if (dueDate && !validDate(dueDate)) throw new Error("Invalid due date.");
       if (dueTime && !validTime(dueTime)) throw new Error("Invalid due time.");
+      assertStartDate(startDate, dueDate);
       const document = await this.readDocument();
       const folder = document.folders.find((item) => item.id === folderId)
         || (projectId ? document.folders.find((item) => item.projectId === projectId) : null);
@@ -444,6 +451,7 @@ export class TodoService {
         comments: [],
         dueDate: dueDate || null,
         dueTime: dueDate && dueTime ? dueTime : null,
+        ...(startDate ? { startDate } : {}),
         projectId: folder ? folder.projectId || projectId || null : projectId || null,
         reminderKey: null,
         kind: kind === "agent" ? "agent" : "user",
@@ -488,6 +496,13 @@ export class TodoService {
         if (changes.dueDate && !validDate(changes.dueDate)) throw new Error("Invalid due date.");
         task.dueDate = changes.dueDate || null;
         task.reminderKey = null;
+        // Another view moved only the due date before the start: the task starts on its due date.
+        if (changes.startDate === undefined && task.startDate && task.dueDate && task.startDate > task.dueDate) task.startDate = task.dueDate;
+      }
+      if (changes.startDate !== undefined) {
+        assertStartDate(changes.startDate, task.dueDate);
+        if (changes.startDate) task.startDate = changes.startDate;
+        else delete task.startDate;
       }
       if (changes.dueTime !== undefined) {
         if (changes.dueTime && !validTime(changes.dueTime)) throw new Error("Invalid due time.");

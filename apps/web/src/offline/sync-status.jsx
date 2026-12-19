@@ -53,7 +53,7 @@ function choiceLabel(conflict, choice) {
 }
 
 const short = (value) => { const text = typeof value === "string" ? value : value === null || value === undefined ? "—" : JSON.stringify(value); return text.length > 80 ? `${text.slice(0, 79)}…` : text || "—"; };
-const FIELD = { text: "Text", title: "Title", body: "Content", status: "Status", priority: "Priority", dueDate: "misc.dueDateDeadline", dueTime: "todos.dueTime", tags: "Tags", folder: "Folder", name: "Name", color: "Color", enabled: "Shown" };
+const FIELD = { text: "Text", title: "Title", body: "Content", status: "Status", priority: "Priority", startDate: "todos.startDate", dueDate: "misc.dueDateDeadline", dueTime: "todos.dueTime", tags: "Tags", folder: "Folder", name: "Name", color: "Color", enabled: "Shown" };
 
 function statusLabel(status) {
   if (status.state === "conflict") return tr(status.conflicts > 1 ? "{0} conflicts to resolve" : "{0} conflict to resolve", status.conflicts);

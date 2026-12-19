@@ -17,6 +17,7 @@ import { TodoAddBar } from "./todos/todo-add-bar.jsx";
 import { TodoBoardView } from "./todos/todo-board-view.jsx";
 const TodoCalendar = React.lazy(() => import("./todos/todo-calendar.jsx").then((m) => ({ default: m.TodoCalendar })));
 const TodoTable = React.lazy(() => import("./todos/todo-table.jsx").then((m) => ({ default: m.TodoTable })));
+const TimelineView = React.lazy(() => import("./todos/timeline/timeline-view.jsx").then((m) => ({ default: m.TimelineView })));
 const UnifiedIssuesPanel = React.lazy(() => import("../unified-issues-panel.jsx").then((m) => ({ default: m.UnifiedIssuesPanel })));
 import { TodoCommandBar, TodoTicketSuggestion } from "./todos/todo-command-bar.jsx";
 import { TodoFolderGrid } from "./todos/todo-folder-grid.jsx";
@@ -333,6 +334,12 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
         }
       : null;
 
+  const renderTimeline = (list, onCreate) => (
+    <React.Suspense fallback={<Skeleton kind="rows" count={5} />}>
+      <TimelineView items={list} columns={columns} isTodoReadOnly={todoReadOnly} onUpdate={data.update} onCreate={onCreate} onOpenTask={setTodoDetail} />
+    </React.Suspense>
+  );
+
   if (!active) {
     return (
       <div className="page todos-page">
@@ -361,6 +368,8 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
           </React.Suspense>
         ) : viewMode === "raw" ? (
           <TodoRawView onApplied={data.apply} />
+        ) : viewMode === "timeline" ? (
+          renderTimeline(todos, ({ text: title, ...dates }) => data.createTodo({ text: title, folderId: null, projectId: null, assignee, dates }))
         ) : (
           <TodoFolderGrid
             sections={sections}
@@ -548,6 +557,11 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
         </React.Suspense>
       ) : viewMode === "raw" ? (
         <TodoRawView onApplied={data.apply} />
+      ) : viewMode === "timeline" ? (
+        <>
+          {renderTimeline(items, readOnlyFolder ? null : ({ text: title, ...dates }) => data.createTodo({ text: title, folderId: resolveEffectiveFolderId(), projectId: folder.projectId || null, assignee, dates }))}
+          {todoDetail && <TodoDetailOverlay todo={todoDetail} onClose={() => setTodoDetail(null)} />}
+        </>
       ) : viewMode === "board" ? (
         <TodoBoardView
           folder={folder}

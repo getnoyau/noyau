@@ -115,12 +115,12 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
     setTodos((prev) => [{ id: result.localId, status: "todo", completed: false, completedAt: null, createdAt: new Date().toISOString(), comments: [], unread: 0, ...todo }, ...prev]);
   };
 
-  async function createTodo({ text, folderId, projectId, assignee, targetStatus = null }) {
+  async function createTodo({ text, folderId, projectId, assignee, targetStatus = null, dates = {} }) {
     const isBoth = assignee === "all" || assignee === "both";
     return run("new", async () => {
       const result = await api("/api/todos", {
         method: "POST",
-        body: JSON.stringify({ text, folderId, projectId, priority: "medium", assignee, shared: isBoth }),
+        body: JSON.stringify({ text, folderId, projectId, priority: "medium", assignee, shared: isBoth, ...dates }),
       });
       if (result?.todo?.id) seenRef.current.add(result.todo.id);
       addLocal(result, {
@@ -130,6 +130,7 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
         priority: "medium",
         assignee,
         shared: isBoth,
+        ...dates,
         ...(targetStatus ? { status: targetStatus, completed: targetStatus === "done" } : {}),
       });
       const createdId = result?.todo?.id || result?.localId;

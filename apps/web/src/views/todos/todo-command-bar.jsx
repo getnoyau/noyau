@@ -78,6 +78,16 @@ export function TodoCommandBar({
         </button>
         <button
           type="button"
+          className={viewMode === "timeline" ? "active" : ""}
+          aria-pressed={viewMode === "timeline"}
+          onClick={() => onSwitchViewMode("timeline")}
+          aria-label={tr("todos.timeline")}
+          title={tr("todos.timelineViewHint")}
+        >
+          <AppIcon name="timeline" size={14} /><span className="todo-view-label">{tr("todos.timeline")}</span>
+        </button>
+        <button
+          type="button"
           className={viewMode === "raw" ? "active" : ""}
           aria-pressed={viewMode === "raw"}
           onClick={() => onSwitchViewMode("raw")}

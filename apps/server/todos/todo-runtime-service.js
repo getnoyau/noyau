@@ -111,6 +111,7 @@ export function createTodoRuntimeService({
 
             const { todo: added } = await ownerRuntime.todoService.add({
               text: task.text,
+              startDate: task.startDate || null,
               dueDate: task.dueDate || null,
               dueTime: task.dueTime || null,
               priority: task.priority || "medium",

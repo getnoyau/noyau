@@ -104,6 +104,7 @@ export function todoRoutes({ adminShareList, announceShares, assertProjectWritab
       const shared = request.body?.shared !== undefined ? Boolean(request.body.shared) : (isBoth || defaultShared);
       const { todo } = await runtime.todoService.add({
         text: rawText,
+        startDate: request.body?.startDate || null,
         dueDate: request.body?.dueDate || null,
         dueTime: request.body?.dueTime || null,
         priority: request.body?.priority !== undefined ? request.body.priority : "medium",
@@ -201,6 +202,7 @@ export function todoRoutes({ adminShareList, announceShares, assertProjectWritab
       if (request.body?.completed !== undefined) changes.completed = request.body.completed === true;
       if (request.body?.dueDate !== undefined) changes.dueDate = request.body.dueDate || null;
       if (request.body?.dueTime !== undefined) changes.dueTime = request.body.dueTime || null;
+      if (request.body?.startDate !== undefined) changes.startDate = request.body.startDate || null;
       if (request.body?.shared !== undefined) changes.shared = Boolean(request.body.shared);
       if (request.body?.assignee !== undefined) {
         changes.assignee = request.body.assignee;
@@ -251,6 +253,7 @@ export function todoRoutes({ adminShareList, announceShares, assertProjectWritab
       if (!current) throw Object.assign(new Error("Task not found."), { statusCode: 404 });
       const { todo } = await target.todoService.add({
         text: changes.text ?? current.text,
+        startDate: changes.startDate === undefined ? current.startDate : changes.startDate,
         dueDate: changes.dueDate === undefined ? current.dueDate : changes.dueDate,
         dueTime: changes.dueTime === undefined ? current.dueTime : changes.dueTime,
         priority: changes.priority === undefined ? current.priority : changes.priority,

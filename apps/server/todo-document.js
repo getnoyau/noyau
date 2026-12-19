@@ -277,6 +277,7 @@ function parseTask(match, lineIndex, folderId) {
     comments: parseComments(metadata.comments),
     dueDate,
     dueTime: dueDate && validTime(metadata.dueTime) ? metadata.dueTime : null,
+    ...(validDate(metadata.startDate) ? { startDate: metadata.startDate } : {}),
     projectId: typeof metadata.projectId === "string" ? metadata.projectId : null,
     folderId,
     reminderKey,
@@ -337,6 +338,8 @@ export function renderTask(task) {
     status,
   };
   if (task.dueDate && task.dueTime) metadata.dueTime = task.dueTime;
+  // Optional: written only when set, so files without start dates stay as they are.
+  if (task.startDate) metadata.startDate = task.startDate;
   if (task.priority) metadata.priority = task.priority;
   if (task.createdAt) metadata.createdAt = task.createdAt;
   if (task.kind === "agent") metadata.kind = "agent";

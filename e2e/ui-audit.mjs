@@ -167,9 +167,12 @@ function auditInPage({ scope, ignore, touchMin, anatomy, INTERACTIVE }) {
     const rects = [];
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(), n = 0; node && n < 40; node = walker.nextNode(), n += 1) {
-      if (!node.textContent.trim() || !visible(node.parentElement) || shown(node.parentElement).height <= 1) continue;
+      if (!node.textContent.trim() || !visible(node.parentElement)) continue;
+      // Text scrolled sideways out of a scroll container (timeline, board) starts where the container does.
+      const clip = shown(node.parentElement);
+      if (clip.height <= 1 || clip.width <= 1) continue;
       const range = document.createRange(); range.selectNodeContents(node);
-      rects.push(...[...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1));
+      rects.push(...[...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1).map((r) => ({ top: r.top, left: Math.max(r.left, clip.left) })));
     }
     if (!rects.length) continue;
     const top = Math.min(...rects.map((r) => r.top)) - box.top - parseFloat(st.borderTopWidth);

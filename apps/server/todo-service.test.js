@@ -41,6 +41,28 @@ test("a due time is stored next to the due date and goes away with it", async ()
   assert.equal(todo.dueTime, "09:30");
 });
 
+test("a start date is optional, kept in the file and never after the due date", async () => {
+  const { file, service } = await fixture("- [ ] Livrer version 📅 2026-08-27\n- [ ] Sans date\n");
+  const { todos } = await service.list();
+  assert.equal("startDate" in todos[0], false);
+  assert.doesNotMatch(await fs.readFile(file, "utf8"), /startDate/);
+
+  const { todo } = await service.update(todos[0].id, { startDate: "2026-08-20" });
+  assert.equal(todo.startDate, "2026-08-20");
+  assert.equal(parseDocument(await fs.readFile(file, "utf8")).tasks[0].startDate, "2026-08-20");
+  await assert.rejects(service.update(todos[0].id, { startDate: "2026-09-01" }), /start date is after/);
+  await assert.rejects(service.update(todos[0].id, { startDate: "2026-02-31" }), /Invalid start date/);
+
+  // The calendar moves only the due date: the start follows instead of refusing the change.
+  const moved = await service.update(todos[0].id, { dueDate: "2026-08-18" });
+  assert.equal(moved.todo.startDate, "2026-08-18");
+  const cleared = await service.update(todos[0].id, { startDate: null });
+  assert.equal("startDate" in cleared.todo, false);
+
+  const added = await service.add({ text: "Nouvelle", startDate: "2026-08-01", dueDate: "2026-08-07" });
+  assert.equal(added.todo.startDate, "2026-08-01");
+});
+
 test("todo reminders fire day before, due day, then once daily", async () => {
   const { service } = await fixture("- [ ] Livrer version 📅 2026-08-27\n");
   const [before] = await service.reminders(new Date(2026, 7, 26, 10));
