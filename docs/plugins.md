@@ -81,6 +81,7 @@ Every capability beyond `ctx.storage` and `ctx.settings` requires an explicit en
 | `ctx.settings` / `ctx.secrets.get(k)` | Admin settings (secrets are sealed on disk) | — |
 | `ctx.accountSecrets` | Per-account sealed secrets (`get/set/delete`) | `secrets:account` |
 | `ctx.fetch(url, init)` | HTTPS relay (`fetch`/`net`/`dns` are blocked in worker) | `network:<host>` |
+| `ctx.files.get(id)` / `delete(id)` | A photo or video picked in the plugin's page: `{ id, name, type, size }`, kept one hour for that account. `ctx.fetch(url, { method, headers, file: id })` streams it to a permitted host. Other binary bodies (`Uint8Array`, `ArrayBuffer`, `Blob`) are limited to 5 MB | `files:device` |
 | `ctx.noyau` | `notes.list/create`, `todos.list`, `projects.list`, `projects.links`, `projects.brand`, `threads.list`, `notify` | matching `*:read/write` or `notifications` |
 | `ctx.ai.complete(...)` | Model completion billed to the calling account | `ai:complete` |
 | `ctx.web.read(url)` / `capture(...)` | Public web reader (`robots.txt` checked) / isolated browser capture | `web:read` / `web:capture` |

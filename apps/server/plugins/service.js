@@ -21,6 +21,7 @@ import { confirmThirdPartyPlugin, contributionFeatures, discardStagedPlugin, pro
 import { LEGACY_MODULES, importLegacyModuleData, migrateLegacyModules, pendingLegacyReinstalls, reinstallPendingLegacy, resolveLegacyRoute, resolveToolAlias } from "./legacy.js";
 import { stagePackage } from "./package.js";
 import { REGISTRY_PUBLIC_KEY, fetchRegistryIndex, registryListing, verifyRegistryIndex } from "./registry.js";
+import { PluginFiles } from "./files.js";
 import { PluginRuntime } from "./runtime.js";
 import { PluginStorage, SHARED_SEGMENT, storageKey } from "./storage.js";
 
@@ -62,6 +63,7 @@ export class PluginService {
     this.thirdParty = new Map();
     this.problems = [];
     this.frameKey = crypto.randomBytes(32);
+    this.files = new PluginFiles({ dir: path.join(this.root, "uploads"), clock });
     this.storageStore = new PluginStorage({ rootDir: this.root, granted: (id) => this.granted(id) });
     this.runtime = runtime || new PluginRuntime({ handle: (method, params, context) => this.hostCall(method, params, context), onDisable: (id) => this.crashDisable(id) });
   }
@@ -72,7 +74,7 @@ export class PluginService {
 
   async load() {
     await fs.mkdir(this.root, { recursive: true });
-    await Promise.all([this.store.load(), this.requests.load(), this.devices.load(), this.scheduleRuns.load()]);
+    await Promise.all([this.store.load(), this.requests.load(), this.devices.load(), this.scheduleRuns.load(), this.files.load()]);
     const entries = await fs.readdir(this.pluginsDir, { withFileTypes: true }).catch(() => []);
     for (const entry of entries.filter((item) => item.isDirectory()).sort((a, b) => a.name.localeCompare(b.name))) {
       const dir = path.join(this.pluginsDir, entry.name);
@@ -396,6 +398,21 @@ export class PluginService {
     }
   }
 
+  // A photo or a video picked in a page of the plugin. The page then gives its id to the plugin's own route.
+  async receiveFile(id, stream, { name, length }, { profileId, admin }) {
+    this.runnable(id, { admin });
+    if (!profileId) throw fail("Unknown account.", 401);
+    this.need(id, "files:device");
+    return this.files.receive(id, profileId, stream, { name, length });
+  }
+
+  deviceFile(pluginId, profileId, id) {
+    this.need(pluginId, "files:device");
+    const entry = this.files.get(pluginId, profileId, id);
+    if (!entry) throw fail("This file is no longer available. Choose it again.", 404, "file-gone");
+    return this.files.outgoing(entry);
+  }
+
   mcpTools(role) {
     const out = [];
     for (const [id, { manifest }] of this.thirdParty) {
@@ -597,7 +614,9 @@ export class PluginService {
       case "accountSecrets.get": case "accountSecrets.set": case "accountSecrets.delete":
         return this.accountSecret(pluginId, profileId, method.slice(15), params);
       case "returns.state": return this.newReturnState(pluginId, profileId);
-      case "fetch": return relayFetch(deps, params);
+      case "fetch": return relayFetch(deps, { ...params, file: params.file ? this.deviceFile(pluginId, profileId, params.file) : null });
+      case "files.get": this.need(pluginId, "files:device"); return this.files.describe(this.files.get(pluginId, profileId, params.id));
+      case "files.delete": this.need(pluginId, "files:device"); return this.files.delete(pluginId, profileId, params.id);
       case "media.thumbnail": this.need(pluginId, "media:thumbnail"); return fetchThumbnail(deps, params);
       case "web.read": this.need(pluginId, "web:read"); return webRead(deps, pluginId, params);
       case "web.capture": this.need(pluginId, "web:capture"); return this.webCapture(pluginId, params);

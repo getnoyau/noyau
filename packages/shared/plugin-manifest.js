@@ -30,6 +30,7 @@ export const PERMISSIONS = {
   "storage:shared": { label: "Keep data shared across all accounts on the instance", risk: "medium" },
   "storage:device": { label: "Keep up to 5 MB of cached data on the device", risk: "low" },
   "secrets:account": { label: "Store per-account secrets (keys, tokens): encrypted by Noyau, isolated per plugin and per account, erased on uninstall, never exported", risk: "high" },
+  "files:device": { label: "Receive the photos and videos you pick in its pages", risk: "low" },
   sharing: { label: "Open the sharing dialog (list of accounts on the instance)", risk: "medium" },
   schedules: { label: "Run periodic background tasks", risk: "low" },
   devices: { label: "Pair devices via revocable token, opening chosen routes without a session", risk: "high" },
@@ -41,6 +42,9 @@ export const PERMISSIONS = {
   "ai:complete": { label: "Send text to Noyau's AI model on behalf of the active account", risk: "critical" },
 };
 export const NETWORK_PREFIX = "network:";
+// Photos and videos a frame page hands to its server (noyau:upload).
+export const DEVICE_FILE_LIMITS = { image: 20_000_000, video: 100_000_000 };
+export const DEVICE_FILE_MAX_BYTES = Math.max(...Object.values(DEVICE_FILE_LIMITS));
 // Remote images a frame page may show: its exact network hosts over https. No wildcard host, and none at all with
 // network:*, which would let a page beacon to any site.
 export function frameImageSources(permissions = []) {

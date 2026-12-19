@@ -5,7 +5,7 @@ import { TEXT_FILE_TYPES, withFrameImages } from "../../../packages/shared/plugi
 
 const RETURN_QUERY_MAX_BYTES = 4096;
 const DEVICE_ORIGINS = ["capacitor://localhost", "https://localhost", "http://localhost"];
-const FRAME_CSP = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
+const FRAME_CSP = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
 const RATE_LIMIT_MAX_BUCKETS = 2000;
 export const TEXT_REPLY_MAX = 2 * 1024 * 1024;
 
@@ -145,6 +145,18 @@ export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   router.get("/:id/frame/:view/document", run(async (request) => service.frameDocument(request.params.id, request.params.view, caller(request))));
   router.get("/:id/frame/:view", run(async (request) => service.frameToken(request.params.id, request.params.view, caller(request))));
 
+  // Raw bytes, straight to disk. A refused file is read to its end, so the browser gets the answer instead of a cut connection.
+  router.post("/:id/files", async (request, response) => {
+    try {
+      if (!request.is("application/octet-stream")) throw Object.assign(new Error("Send the bytes of the file."), { statusCode: 415 });
+      const length = Number(request.get("content-length"));
+      const file = await service.receiveFile(request.params.id, request, { name: request.query.name, length: Number.isFinite(length) && length > 0 ? length : null }, caller(request));
+      response.json({ file });
+    } catch (error) {
+      request.resume();
+      sendError(response, error);
+    }
+  });
   router.get("/:id/devices", run(async (request) => ({ devices: service.listDevices(request.params.id, caller(request)) })));
   router.post("/:id/devices", run(async (request) => service.addDevice(request.params.id, caller(request), request.body?.label ?? request.body?.name)));
   router.delete("/:id/devices/:device", run(async (request) => service.revokeDevice(request.params.id, caller(request), request.params.device)));

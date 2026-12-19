@@ -54,6 +54,16 @@ const ask = (call, method, params) => new Promise((resolve, reject) => {
   send({ id, method, params: { ...params, call } });
 });
 
+// The pipe to Noyau is text: bytes travel as base64. 5 MB at most, checked before they are encoded.
+const BODY_MAX_BYTES = 5 * 1024 * 1024;
+async function encodeBody(body) {
+  if (body == null) return {};
+  const bytes = body instanceof Blob ? new Uint8Array(await body.arrayBuffer()) : body instanceof ArrayBuffer ? new Uint8Array(body) : ArrayBuffer.isView(body) ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength) : null;
+  if (!bytes) return { body: typeof body === "string" ? body : JSON.stringify(body) };
+  if (bytes.length > BODY_MAX_BYTES) throw new Error("Request too large (at most 5 MB). Send a device file with its id instead.");
+  return { bodyBase64: Buffer.from(bytes).toString("base64") };
+}
+
 function context(call, input) {
   const host = (method, params = {}) => ask(call, method, params);
   const noyau = (name) => (args = {}) => host("noyau", { name, args });
@@ -86,9 +96,11 @@ function context(call, input) {
     // Return from a third-party site (permission returns): a one-time state for this account, checked by Noyau on return.
     returns: { state: () => host("returns.state") },
     async fetch(url, init = {}) {
-      const reply = await host("fetch", { url: String(url), method: init.method || "GET", headers: init.headers || {}, body: typeof init.body === "string" ? init.body : init.body == null ? undefined : JSON.stringify(init.body) });
+      const reply = await host("fetch", { url: String(url), method: init.method || (init.file ? "PUT" : "GET"), headers: init.headers || {}, ...(init.file ? { file: String(init.file) } : await encodeBody(init.body)) });
       return new Response(reply.body ?? null, { status: reply.status, headers: reply.headers });
     },
+    // Photos and videos picked in a page (noyau:upload, permission files:device): { id, name, type, size }, sent with ctx.fetch(url, { file: id }).
+    files: { get: (id) => host("files.get", { id }), delete: (id) => host("files.delete", { id }) },
     // Thumbnails made by Noyau (permission media:thumbnail): bounded WebP data URL of an image from the plugin's network hosts.
     // Start one of the plugin's declared background tasks now (permission schedules): { started }.
     schedules: { run: (id) => host("schedules.run", { id: String(id) }) },

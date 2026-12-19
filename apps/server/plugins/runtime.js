@@ -43,6 +43,7 @@ class PluginProcess {
     this.ready = null;
     this.pending = new Map();
     this.calls = new Map();
+    this.clocks = new Map();
     this.nextId = 1;
     this.logs = [];
     this.idleTimer = null;
@@ -96,17 +97,31 @@ class PluginProcess {
     try { this.child?.stdin.write(`${JSON.stringify(message)}\n`); } catch {}
   }
 
+  // The time limit of a call stops while Noyau itself sends a device file for it (ctx.fetch with a file, 5 min at most each).
   request(method, params, timeoutMs) {
     if (!this.child) return Promise.reject(fail(`Plugin ${this.id} is not running.`, "plugin-exit"));
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      let timer;
+      let left = timeoutMs;
+      let since = 0;
+      let holds = 0;
+      const expire = () => {
         this.pending.delete(id);
         reject(fail(`Plugin ${this.id} did not respond within ${Math.round(timeoutMs / 1000)} s.`, "plugin-timeout"));
         // Kill hung plugin processes immediately; the next call will respawn cleanly.
         this.kill(true);
-      }, timeoutMs);
-      this.pending.set(id, { resolve: (value) => { clearTimeout(timer); resolve(value); }, reject: (error) => { clearTimeout(timer); reject(error); } });
+      };
+      const run = () => { since = Date.now(); timer = setTimeout(expire, left); };
+      const settle = (done) => (value) => { clearTimeout(timer); this.clocks.delete(params.call); done(value); };
+      if (params.call) {
+        this.clocks.set(params.call, {
+          hold: () => { holds += 1; if (holds === 1) { clearTimeout(timer); left = Math.max(0, left - (Date.now() - since)); } },
+          release: () => { holds -= 1; if (holds === 0 && this.pending.has(id)) run(); },
+        });
+      }
+      run();
+      this.pending.set(id, { resolve: settle(resolve), reject: settle(reject) });
       this.send({ id, method, params });
     });
   }
@@ -124,12 +139,16 @@ class PluginProcess {
     if (typeof message.id !== "string" || typeof message.method !== "string") return;
     const context = this.calls.get(message.params?.call);
     if (!context) return this.send({ id: message.id, error: { message: "No active call.", code: "no-call" } });
+    const { call, ...params } = message.params;
+    const clock = message.method === "fetch" && params.file ? this.clocks.get(call) : null;
+    clock?.hold();
     try {
-      const { call: _call, ...params } = message.params || {};
       const result = await this.handle(message.method, params, context);
       this.send({ id: message.id, result: result === undefined ? null : result });
     } catch (error) {
       this.send({ id: message.id, error: { message: error.message || String(error), code: error.code || null } });
+    } finally {
+      clock?.release();
     }
   }
 

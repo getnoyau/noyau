@@ -16,6 +16,7 @@ const THUMBNAIL_INPUT_PIXELS = 40_000_000;
 const FETCH_MAX_BYTES = 5 * 1024 * 1024;
 const THUMBNAIL_SOURCE_MAX_BYTES = 8 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
+export const FILE_FETCH_TIMEOUT_MS = 5 * 60_000;
 const CREDENTIAL_HEADERS = /^(authorization|proxy-authorization|cookie)$/i;
 const DROPPED_OUTBOUND_HEADERS = /^(cookie|host|connection|content-length|transfer-encoding)$/i;
 const WEB_READ_MAX_BYTES = 2 * 1024 * 1024;
@@ -122,22 +123,28 @@ export async function relayAddress(grantedPermissions, lookup, target, { anyHost
   return addresses[0].address;
 }
 
-export async function relayedResponse({ granted, lookup, pinnedFetch }, { url, method = "GET", headers = {}, body }, maxBytes, tooLarge, { publicWeb = false, beforeHop = null } = {}) {
+export async function relayedResponse({ granted, lookup, pinnedFetch }, { url, method = "GET", headers = {}, body, file = null }, maxBytes, tooLarge, { publicWeb = false, beforeHop = null } = {}) {
   let target;
   try { target = new URL(url); } catch { throw fail("Invalid URL."); }
   let verb = String(method).toUpperCase();
-  let payload = ["GET", "HEAD"].includes(verb) ? undefined : body;
+  let payload = ["GET", "HEAD"].includes(verb) ? undefined : file || body;
   let sent = Object.fromEntries(
     Object.entries(headers || {})
       .filter(([name]) => !DROPPED_OUTBOUND_HEADERS.test(name))
       .slice(0, 30)
       .map(([name, value]) => [name, String(value).slice(0, 4000)]),
   );
-  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  if (file && !Object.keys(sent).some((name) => name.toLowerCase() === "content-type")) sent["content-type"] = file.type;
+  const signal = AbortSignal.timeout(file ? FILE_FETCH_TIMEOUT_MS : FETCH_TIMEOUT_MS);
   for (let hop = 0; ; hop += 1) {
     const address = await relayAddress(granted, lookup, target, publicWeb ? { anyHost: true, allowPrivate: false } : {});
     if (beforeHop) await beforeHop(target);
-    const response = await pinnedFetch(target, { address, method: verb, headers: sent, body: payload, signal, maxBytes, tooLarge });
+    const streamed = file && payload === file;
+    const response = await pinnedFetch(target, {
+      address, method: verb, signal, maxBytes, tooLarge,
+      headers: streamed ? { ...sent, "content-length": String(file.size) } : sent,
+      body: streamed ? file.open() : payload,
+    });
     if (!REDIRECTS.has(response.status) || !response.headers.get("location")) {
       const buffer = Buffer.from(await response.arrayBuffer());
       if (buffer.length > maxBytes) throw fail(tooLarge, 502);
@@ -159,7 +166,10 @@ export async function relayedResponse({ granted, lookup, pinnedFetch }, { url, m
   }
 }
 
-export async function relayFetch(deps, request) {
+// file: a device file (files.js), sent as a stream. bodyBase64: bytes made by the plugin itself.
+export async function relayFetch(deps, { bodyBase64, ...request }) {
+  if (bodyBase64 !== undefined) request.body = Buffer.from(String(bodyBase64), "base64");
+  if (request.body?.length > FETCH_MAX_BYTES) throw fail("Request too large (at most 5 MB). Send a device file with its id instead.", 413);
   const { buffer, ...reply } = await relayedResponse(deps, request, FETCH_MAX_BYTES, "Response too large (at most 5 MB).");
   return { ...reply, body: buffer.toString("utf8") };
 }

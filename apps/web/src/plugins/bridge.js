@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { NETWORK_PREFIX, TEXT_FILE_TYPES } from "../../../../packages/shared/plugin-manifest.js";
+import { DEVICE_FILE_LIMITS, DEVICE_FILE_MAX_BYTES, NETWORK_PREFIX, TEXT_FILE_TYPES } from "../../../../packages/shared/plugin-manifest.js";
 
 // Checks behind the postMessage bridge of plugin frame pages (plugin-views.jsx). Kept free of React so tests can load it.
 import { trEnglish as plain } from "../i18n.js";
@@ -57,6 +57,16 @@ export function pluginRequestPath(pluginId, data, tr = plain) {
 // The body of a page's request. Without data there is none: the server refuses the JSON text "null".
 export function pluginRequestBody(method, data) {
   return method === "GET" || data?.body == null ? {} : { body: JSON.stringify(data.body) };
+}
+
+// noyau:upload : a photo or a video the user picked in the page. The server reads the real type in its bytes.
+export function uploadFile(plugin, data, tr = plain) {
+  if (!granted(plugin, "files:device")) throw new Error(tr("plugins.permissionNotGranted", "files:device"));
+  const file = data?.file;
+  if (!(file instanceof Blob) || !file.size) throw new Error(tr("plugins.chooseFile"));
+  const limit = file.type.startsWith("image/") ? DEVICE_FILE_LIMITS.image : DEVICE_FILE_MAX_BYTES;
+  if (file.size > limit) throw new Error(tr("plugins.fileTooLarge", limit / 1_000_000));
+  return { path: `/api/plugins/${encodeURIComponent(plugin.id)}/files?name=${encodeURIComponent(String(file.name || "").slice(0, 200))}`, file };
 }
 
 export function downloadName(value, fallback) {

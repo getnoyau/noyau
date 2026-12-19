@@ -8805,5 +8805,8 @@
   "todos.timelineEmpty": "No task has dates yet",
   "todos.timelineEmptyHint": "Give a task a start or due date to see it here.",
   "todos.timelineAllHidden": "No task to show with this filter",
-  "todos.timelineFilter": "Show or hide by progress"
+  "todos.timelineFilter": "Show or hide by progress",
+  "plugins.chooseFile": "Choose a photo or a video.",
+  "plugins.fileTooLarge": "This file is too large (at most {0} MB).",
+  "plugins.uploadInterrupted": "The upload was interrupted. Check your connection and try again."
 }

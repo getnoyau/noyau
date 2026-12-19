@@ -9,7 +9,7 @@ import { saveBlob } from "../project-file-utils.js";
 import { sessionAuthHeaders } from "../session-token.js";
 import {
   coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
-  pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest,
+  pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
 } from "./bridge.js";
 
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
@@ -77,6 +77,25 @@ async function offlineBridge(offlineStore, pluginId, data) {
   if (op === "delete") { if (!id) throw new Error(tr("plugins.missingIdentifier")); return collection.remove(id); }
   if (op === "pull") return collection.pull();
   throw new Error(tr("plugins.unknownOfflineOperation"));
+}
+
+// XMLHttpRequest: fetch gives no progress for uploads, and a video from a phone takes a while.
+function sendDeviceFile(host, { path, file }, onProgress) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", path);
+    request.withCredentials = true;
+    for (const [name, value] of Object.entries({ ...authHeaders(host), "Content-Type": "application/octet-stream" })) request.setRequestHeader(name, value);
+    request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(event.loaded / event.total); };
+    request.onload = () => {
+      let body = {};
+      try { body = JSON.parse(request.responseText || "{}"); } catch { /* not JSON: the status says enough */ }
+      if (request.status >= 200 && request.status < 300 && body.file) resolve(body.file);
+      else reject(Object.assign(new Error(body.error ? tr(body.error) : tr("common.error2", request.status)), { status: request.status }));
+    };
+    request.onerror = () => reject(new Error(tr("plugins.uploadInterrupted")));
+    request.send(file);
+  });
 }
 
 async function downloadPluginFile(host, routePath, filename) {
@@ -226,6 +245,9 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
         else if (data.type === "noyau:request") {
           const { path, method } = pluginRequestPath(pluginId, data, tr);
           reply.result = await api(path, { method, ...pluginRequestBody(method, data) });
+        } else if (data.type === "noyau:upload") {
+          const source = event.source;
+          reply.result = await sendDeviceFile(host, uploadFile(plugin, data, tr), (progress) => source.postMessage({ type: "noyau:progress", id: data.id, progress }, "*"));
         } else if (data.type === "noyau:download") {
           if (data.content !== undefined) {
             const file = downloadContent(pluginId, data, tr);

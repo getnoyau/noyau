@@ -146,6 +146,7 @@ export async function uninstallPlugin(service, id, { purge = false } = {}) {
   const current = service.state(id);
   if (!current?.installed) throw fail("Plugin not installed.", 409);
   await service.purgeAccountSecrets(id);
+  await service.files.purge(id);
   if (service.bundled.has(id)) {
     await service.store.set(id, { ...current, installed: false, enabled: false, granted: [], updatedAt: now() });
     await service.syncLegacy(id);

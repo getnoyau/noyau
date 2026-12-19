@@ -41,6 +41,9 @@ export function pinnedHttpsRequest(value, { address, family = net.isIP(address),
       const chunks = []; let size = 0;
       res.on('data', chunk => { size += chunk.length; if (size > maxBytes) { res.destroy(new Error(tooLarge)); return; } chunks.push(chunk); });
       res.on('error', reject); res.on('end', () => resolve(new Response([204,205,304].includes(status) ? null : Buffer.concat(chunks), { status, headers: responseHeaders })));
-    }); req.on('error', reject); if (body !== undefined && body !== null) req.write(body); req.end();
+    }); req.on('error', reject);
+    // A server may answer, then close, before the whole stream is sent: its answer counts.
+    if (typeof body?.pipe === 'function') { body.on('error', error => req.destroy(error)); req.on('close', () => body.destroy()); body.pipe(req); return; }
+    if (body !== undefined && body !== null) req.write(body); req.end();
   });
 }
