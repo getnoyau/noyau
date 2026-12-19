@@ -46,9 +46,10 @@ export function resolveAssignee(todo) {
   return primaryAssigneeId();
 }
 
+export function assigneeChoices() {
+  return [...accounts.map((profile) => ({ value: profile.id, label: profile.name })), ...(accounts.length > 1 ? [{ value: "all", label: tr("common.everyone") }] : [])];
+}
+
 export function AssigneeOptions() {
-  return <>
-    {accounts.map((profile) => <option value={profile.id} key={profile.id}>{profile.name}</option>)}
-    {accounts.length > 1 && <option value="all">{tr("common.everyone")}</option>}
-  </>;
+  return assigneeChoices().map((choice) => <option value={choice.value} key={choice.value}>{choice.label}</option>);
 }

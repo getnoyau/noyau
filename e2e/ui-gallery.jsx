@@ -17,6 +17,8 @@ import { IconButton } from "../apps/web/src/ui/icon-button.jsx";
 import { Field, TextInput, TextArea } from "../apps/web/src/ui/field.jsx";
 import { Select } from "../apps/web/src/ui/select.jsx";
 import { Switch } from "../apps/web/src/ui/switch.jsx";
+import { Checkbox } from "../apps/web/src/ui/checkbox.jsx";
+import { RollingNumber } from "../apps/web/src/ui/rolling-number.jsx";
 import { Segmented } from "../apps/web/src/ui/segmented.jsx";
 import { Tabs } from "../apps/web/src/ui/tabs.jsx";
 import { Chip } from "../apps/web/src/ui/chip.jsx";
@@ -85,6 +87,10 @@ function Gallery() {
           <Switch checked={isOn} onChange={setIsOn} label="Enabled switch" />
           <Switch checked={isOff} onChange={setIsOff} label="Disabled switch" />
           <Switch checked disabled label="Locked on" />
+          <Checkbox checked={isOn} onChange={() => setIsOn(!isOn)} label="Selected row" />
+          <Checkbox checked={isOff} onChange={() => setIsOff(!isOff)} label="Row" />
+          <Checkbox checked={false} mixed onChange={() => {}} label="Some rows" />
+          <RollingNumber value={128} />
         </div>
         {SIZES.map((size) => (
           <div className="gallery-line" key={size}>

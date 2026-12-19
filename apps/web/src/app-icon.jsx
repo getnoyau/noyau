@@ -55,6 +55,7 @@ const paths = {
   folder: <path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>,
   chevron: <path d="m9 6 6 6-6 6"/>,
   "chevron-left": <path d="m15 6-6 6 6 6"/>,
+  "arrow-down": <path d="M12 5v14M6 13l6 6 6-6"/>,
   "chevron-down": <path d="m6 9 6 6 6-6"/>,
   "chevron-up": <path d="m6 15 6-6 6 6"/>,
   gauge: <><path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 3.5-4.5"/></>,

@@ -29,10 +29,10 @@ test("Tasks: swipe right completes, left deletes with Undo, the left edge is lef
   await page.goto("/?demo=1&view=todos");
   await page.getByRole("button", { name: /^Toutes les tâches/ }).click();
   await page.getByRole("button", { name: "Classique" }).click();
-  const rows = page.locator(".todo-list .todo-swipe");
+  const rows = page.locator(".todo-table .todo-swipe");
   await expect(rows.first()).toBeVisible();
   const finger = await touch(page);
-  const idOf = (row) => row.locator("article").getAttribute("data-todo-id");
+  const idOf = (row) => row.locator("[data-todo-id]").getAttribute("data-todo-id");
 
   // Finger held past the threshold: colored and announced action, with haptic feedback.
   const first = rows.first(); const firstId = await idOf(first);
@@ -43,20 +43,20 @@ test("Tasks: swipe right completes, left deletes with Undo, the left edge is lef
   expect(await page.evaluate(() => window.__vibrations)).toBeGreaterThan(0);
   if (shots) await page.screenshot({ path: `${shots}/glisser-390-taches-terminer.png` });
   await finger.end();
-  await expect(page.locator(`.todo-list article[data-todo-id="${firstId}"]:not(.completed)`)).toHaveCount(0);
+  await expect(page.locator(`.todo-table [data-todo-id="${firstId}"]:not(.completed)`)).toHaveCount(0);
 
   // Small slow swipe: the row snaps back, nothing changes.
   const second = rows.first(); const secondId = await idOf(second);
   ({ x, y } = await center(second));
   await finger.swipe(x, y, -50, { steps: 10, pause: 40 });
   await expect(second).not.toHaveAttribute("data-swipe", /./);
-  await expect(page.locator(`.todo-list article[data-todo-id="${secondId}"]`)).toHaveCount(1);
+  await expect(page.locator(`.todo-table [data-todo-id="${secondId}"]`)).toHaveCount(1);
   await expect(page.locator(".ny-undo-toast")).toHaveCount(0);
 
   // Start at the left edge: ignored by the row (iOS back gesture).
   ({ y } = await center(second));
   await finger.swipe(8, y, 220);
-  await expect(page.locator(`.todo-list article[data-todo-id="${secondId}"]`)).toHaveCount(1);
+  await expect(page.locator(`.todo-table [data-todo-id="${secondId}"]`)).toHaveCount(1);
   await expect(page.locator(".ny-undo-toast")).toHaveCount(0);
 
   // Swipe left: the task leaves, the toast offers Annuler, and Annuler brings it back.
@@ -67,20 +67,20 @@ test("Tasks: swipe right completes, left deletes with Undo, the left edge is lef
   await finger.end();
   const toast = page.locator(".ny-undo-toast");
   await expect(toast).toContainText("Tâche supprimée");
-  await expect(page.locator(`.todo-list article[data-todo-id="${secondId}"]`)).toHaveCount(0);
+  await expect(page.locator(`.todo-table [data-todo-id="${secondId}"]`)).toHaveCount(0);
   await toast.getByRole("button", { name: "Annuler" }).click();
-  await expect(page.locator(`.todo-list article[data-todo-id="${secondId}"]`)).toHaveCount(1);
+  await expect(page.locator(`.todo-table [data-todo-id="${secondId}"]`)).toHaveCount(1);
 
   // Without Annuler: the deletion goes through after 5 s and sticks.
-  const third = page.locator(`.todo-list .todo-swipe:has(article[data-todo-id="${secondId}"])`);
+  const third = page.locator(`.todo-table .todo-swipe:has([data-todo-id="${secondId}"])`);
   ({ x, y } = await center(third));
   await finger.swipe(x + 60, y, -240, { steps: 6 });
   await expect(toast).toBeVisible();
   await expect(toast).toHaveCount(0, { timeout: 7000 });
-  await expect(page.locator(`.todo-list article[data-todo-id="${secondId}"]`)).toHaveCount(0);
+  await expect(page.locator(`.todo-table [data-todo-id="${secondId}"]`)).toHaveCount(0);
 
   // Deletion stays in the row menu.
-  await expect(page.locator(".todo-list .todo-card-delete").first()).toBeAttached();
+  await expect(page.locator(".todo-table .todo-card-menu-trigger").first()).toBeAttached();
 });
 
 test("Fils: swipe right pins, left settles with Annuler; vertical scrolling opens nothing", async ({ page, browserName }) => {

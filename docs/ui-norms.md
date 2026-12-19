@@ -26,6 +26,8 @@ Binding rules for every visible change. `docs/design-brief.md` sets the look; th
 | Text input with label, hint, error | `Field` + `TextInput` / `TextArea` |
 | One of 5+ options | `Select` |
 | On / off | `Switch` |
+| Select rows of a table, "select all" | `Checkbox` (`mixed` when some rows are selected) |
+| Count that changes while the user watches | `RollingNumber` |
 | One of 2–4 options | `Segmented` (a value is always selected) |
 | Switch between views of the same content | `Tabs` |
 | Tag, filter, removable value | `Chip` |

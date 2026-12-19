@@ -1911,7 +1911,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .todo-comment-form button { flex: none; height: 34px; padding: 0 12px; border-radius: 6px; font-size: 11px; }
 
 @media (max-width: 720px) {
-  .todo-folder-head, .todo-inline-add, .todo-done-toggle, .todo-list > .finance-empty { padding-left: 16px; padding-right: 16px; }
+  .todo-folder-head, .todo-inline-add, .todo-done-toggle { padding-left: 16px; padding-right: 16px; }
 }
 
 /* Todo: the page lists folders, a click opens its content. */
@@ -1984,7 +1984,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 }
 
 .todo-board-card.highlight-targeted,
-.todo-item.highlight-targeted,
+.todo-table-row.highlight-targeted,
 .todo-row.highlight-targeted {
   animation: todo-highlight-pulse 1.8s ease-out forwards;
   z-index: 25;

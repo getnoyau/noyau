@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "The list view of the tasks is now a table: search, sort by any column, select several tasks to change or delete them together, and drag a task onto a status or a subfolder."
+  ]
+}

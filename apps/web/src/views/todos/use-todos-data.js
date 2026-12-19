@@ -97,11 +97,13 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
     try {
       const result = await task();
       // Offline: created, checked or moved tasks return with the local view; the rest keeps optimistic state.
-      if (result?.offlineQueued && !result.todo) { setError(""); return; }
+      if (result?.offlineQueued && !result.todo) { setError(""); return true; }
       apply(result);
       setError("");
+      return true;
     } catch (reason) {
       setError(reason.message);
+      return false;
     } finally {
       setBusy("");
     }
@@ -115,7 +117,7 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
 
   async function createTodo({ text, folderId, projectId, assignee, targetStatus = null }) {
     const isBoth = assignee === "all" || assignee === "both";
-    await run("new", async () => {
+    return run("new", async () => {
       const result = await api("/api/todos", {
         method: "POST",
         body: JSON.stringify({ text, folderId, projectId, priority: "medium", assignee, shared: isBoth }),
@@ -138,24 +140,64 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
     });
   }
 
-  const update = (todo, changes) => {
-    setTodos((prev) => prev.map((item) => {
-      if (item.id !== todo.id) return item;
-      const next = { ...item, ...changes };
-      if (changes.status !== undefined) {
-        next.status = changes.status;
-        next.completed = changes.status === "done";
-        next.completedAt = changes.status === "done" ? (next.completedAt || new Date().toISOString()) : null;
-      } else if (changes.completed !== undefined) {
-        next.completed = changes.completed === true;
-        next.status = next.completed ? "done" : "todo";
-        next.completedAt = next.completed ? (next.completedAt || new Date().toISOString()) : null;
-      }
-      if (next.completed || changes.proposal === null) delete next.proposal;
-      return next;
-    }));
-    return run(todo.id, () => api(`/api/todos/${encodeURIComponent(todo.id)}`, { method: "PATCH", body: JSON.stringify(changes) }));
+  const withChanges = (item, changes) => {
+    const next = { ...item, ...changes };
+    if (changes.status !== undefined) {
+      next.completed = changes.status === "done";
+      next.completedAt = next.completed ? (next.completedAt || new Date().toISOString()) : null;
+    } else if (changes.completed !== undefined) {
+      next.completed = changes.completed === true;
+      next.status = next.completed ? "done" : "todo";
+      next.completedAt = next.completed ? (next.completedAt || new Date().toISOString()) : null;
+    }
+    if (next.completed || changes.proposal === null) delete next.proposal;
+    return next;
   };
+
+  const patchTodo = (todo, changes) => api(`/api/todos/${encodeURIComponent(todo.id)}`, { method: "PATCH", body: JSON.stringify(changes) });
+
+  const update = (todo, changes) => {
+    setTodos((prev) => prev.map((item) => (item.id === todo.id ? withChanges(item, changes) : item)));
+    return run(todo.id, () => patchTodo(todo, changes));
+  };
+
+  // One request per task, one refresh at the end: the answers in between would undo the rows still waiting.
+  async function runMany(list, request) {
+    let failure = null;
+    await run("bulk", async () => {
+      let result = null;
+      for (const todo of list) {
+        try {
+          result = await request(todo);
+        } catch (reason) {
+          // Already deleted elsewhere: nothing left to do for this one.
+          if (/not found/i.test(reason.message)) continue;
+          failure = reason;
+          break;
+        }
+        mutationRef.current += 1;
+      }
+      return failure ? null : result;
+    });
+    if (!failure) return true;
+    for (const todo of list) deletedRef.current.delete(todo.id);
+    await load();
+    setError(failure.message);
+    return false;
+  }
+
+  function updateMany(list, changes) {
+    const ids = new Set(list.map((todo) => todo.id));
+    setTodos((prev) => prev.map((item) => (ids.has(item.id) ? withChanges(item, changes) : item)));
+    return runMany(list, (todo) => patchTodo(todo, changes));
+  }
+
+  function removeMany(list) {
+    const now = Date.now();
+    for (const todo of list) deletedRef.current.set(todo.id, now);
+    setTodos((prev) => prev.filter((item) => !deletedRef.current.has(item.id)));
+    return runMany(list, (todo) => api(`/api/todos/${encodeURIComponent(todo.id)}`, { method: "DELETE" }));
+  }
 
   const cyclePriority = (todo) => update(todo, { priority: todo.priority === "high" ? "medium" : todo.priority === "medium" ? "low" : "high" });
 
@@ -315,6 +357,8 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
     run,
     createTodo,
     update,
+    updateMany,
+    removeMany,
     cyclePriority,
     addComment,
     removeComment,

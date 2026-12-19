@@ -127,11 +127,23 @@
 .nyp-empty strong { font-size: var(--ny-text-md); font-weight: var(--ny-weight-medium); color: var(--ny-text); }
 .nyp-empty p { margin: 0 0 var(--ny-space-2); max-width: 48ch; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); }
 
+/* Checkbox: the label is the hit area, the box stays 16 px */
+.nyp-check { display: inline-grid; place-items: center; width: var(--ny-control-sm); height: var(--ny-control-sm); cursor: pointer; }
+.nyp-check input { appearance: none; position: relative; width: var(--ny-space-4); height: var(--ny-space-4); margin: 0; border: 1.5px solid color-mix(in srgb, var(--ny-text) 34%, transparent); border-radius: var(--ny-radius-sm); background: var(--ny-surface); cursor: inherit; transition: background-color var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease); }
+.nyp-check:hover input:not(:disabled) { border-color: var(--ny-text-muted); }
+.nyp-check input:is(:checked, :indeterminate) { border-color: var(--ny-accent); background: var(--ny-accent); }
+.nyp-check input::after { content: ""; position: absolute; inset: 0; background: var(--ny-accent-contrast); transform: scale(0); transition: transform var(--ny-duration) var(--ny-ease); }
+.nyp-check input:checked::after { clip-path: polygon(14% 52%, 26% 40%, 42% 56%, 74% 22%, 86% 34%, 42% 80%); transform: scale(1); }
+.nyp-check input:indeterminate::after { clip-path: inset(42% 20%); transform: scale(1); }
+.nyp-check input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
+.nyp-check:has(input:disabled) { opacity: .4; cursor: default; }
+
 /* Focus and touch */
 .nyp-button:focus-visible, .nyp-input:focus-visible, .nyp-switch:focus-visible, .nyp-segmented > button:focus-visible, .nyp-tabs > button:focus-visible, .nyp-chip-toggle:focus-visible, .nyp-chip-remove:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
 @media (max-width: 759px), (pointer: coarse) {
   .nyp-button, .nyp-button.nyp-sm, .nyp-input, .nyp-input.nyp-sm, .nyp-select .ny-menu-select-trigger, .nyp-tabs > button { min-height: var(--ny-control-touch); }
   .nyp-icon, .nyp-icon.nyp-sm { width: var(--ny-control-touch); }
+  .nyp-check { width: var(--ny-control-touch); height: var(--ny-control-touch); }
   .nyp-segmented > button, .nyp-segmented:is(.nyp-sm, .nyp-lg) > button { min-height: calc(var(--ny-control-touch) - 4px); }
   .nyp-chip { min-height: var(--ny-control-touch); }
   .nyp-chip-remove { width: calc(var(--ny-control-touch) - 4px); height: calc(var(--ny-control-touch) - 4px); }

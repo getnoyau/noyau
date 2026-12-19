@@ -15,6 +15,7 @@ import { ProjectImage } from "../app/project-icons.jsx";
 import { TodoDetailOverlay } from "../app/todo-detail-overlay.jsx";
 import { TodoBoardView } from "./todos/todo-board-view.jsx";
 import { TodoCalendar } from "./todos/todo-calendar.jsx";
+const TodoTable = React.lazy(() => import("./todos/todo-table.jsx").then((m) => ({ default: m.TodoTable })));
 const UnifiedIssuesPanel = React.lazy(() => import("../unified-issues-panel.jsx").then((m) => ({ default: m.UnifiedIssuesPanel })));
 import { TodoCommandBar, TodoTicketSuggestion } from "./todos/todo-command-bar.jsx";
 import { TodoFolderGrid } from "./todos/todo-folder-grid.jsx";
@@ -29,14 +30,16 @@ import {
   sortTodoList,
   statusOf,
 } from "./todos/todo-helpers.js";
-import { TodoListRow } from "./todos/todo-list-row.jsx";
 import { TodoRawView } from "./todos/todo-raw-view.jsx";
 import { TodoSubfolderBar } from "./todos/todo-subfolder-bar.jsx";
 import { useTodosData } from "./todos/use-todos-data.js";
 import { useTodosDrag } from "./todos/use-todos-drag.js";
+import { Skeleton } from "../ui/skeleton.jsx";
 import { usePersona } from "../use-persona.js";
 
 const HIGHLIGHT_SCROLL_DELAY_MS = 220;
+// The list view loads on demand: its row can take a few tries to appear.
+const HIGHLIGHT_TRIES = 10;
 const HIGHLIGHT_FLASH_MS = 1_800;
 const PENDING_NAV_DELAY_MS = 250;
 
@@ -60,7 +63,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
   useLayoutEffect(() => {
     if (embedded) return undefined;
     const root = document.documentElement;
-    const header = document.querySelector(".content > .topbar");
+    const header = [...document.querySelectorAll(".content > .topbar, .ny-m-viewbar")].find((node) => node.offsetHeight > 0);
     const touchBar = document.querySelector(".touch-system-bar");
     const updateOffset = () => {
       const stickyTop = header ? Number.parseFloat(getComputedStyle(header).top) || 0 : 0;
@@ -81,7 +84,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
   const [todoDetail, setTodoDetail] = useState(null);
   const [openComments, setOpenComments] = useState({});
   const [newComment, setNewComment] = useState({});
-  const [filterTab, setFilterTab] = useState("all");
   const [viewMode, setViewMode] = useState(() => { try { return localStorage.getItem(profileCacheKey("todo-view-mode")) || "board"; } catch { return "board"; } });
   const [sortMode, setSortMode] = useState(() => { try { return localStorage.getItem(profileCacheKey("todo-sort-mode")) || "activity"; } catch { return "activity"; } });
   const [addingInColumn, setAddingInColumn] = useState(null);
@@ -89,7 +91,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
   const [openFolder, setOpenFolder] = useState(() => { try { return localStorage.getItem(profileCacheKey("todo-folder")) || null; } catch { return null; } });
   const [subFolderFilter, setSubFolderFilter] = useState(readInitialSubFolderFilter);
   const [showCalendar, setShowCalendar] = useState(false);
-  const [showDone, setShowDone] = useState({});
   // Long lists render in steps: 1,000 cards at once froze the tab for seconds on a slow phone.
   const [renderLimits, setRenderLimits] = useState({});
   const [revealedTodo, setRevealedTodo] = useState(null);
@@ -116,7 +117,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     }
     setSubFolderFilter(targetSub);
     setDatePanel(null);
-    setFilterTab("all");
     setAddingInColumn(null);
     setColumnText("");
     try {
@@ -193,7 +193,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     const targetRef = targetInfo.ref ? String(targetInfo.ref).toUpperCase() : null;
     const found = todos.find((todo) => todo.id === targetId || (targetRef && (todoRef(todo.id) === targetRef || String(todo.ref || "").toUpperCase() === targetRef)));
     if (!found) return;
-    setRevealedTodo(found.id);
+    setRevealedTodo({ id: found.id });
     if (found.folderId && found.folderId !== openFolder) selectFolder(found.folderId);
     const colToOpen = isTodoDone(found) ? "done" : (found.status && collapsedColumns[found.status] ? found.status : null);
     if (colToOpen) {
@@ -203,15 +203,16 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
         return next;
       });
     }
-    setTimeout(() => {
+    const flash = (triesLeft) => {
       const cardEl = document.querySelector(`[data-todo-id="${found.id}"]`) || (targetRef ? document.querySelector(`[data-todo-ref="${targetRef}"]`) : null);
-      if (!cardEl) return;
+      if (!cardEl) { if (triesLeft > 1) setTimeout(() => flash(triesLeft - 1), HIGHLIGHT_SCROLL_DELAY_MS); return; }
       cardEl.scrollIntoView({ behavior: "smooth", block: "center" });
       cardEl.classList.remove("highlight-targeted");
       void cardEl.offsetWidth;
       cardEl.classList.add("highlight-targeted");
       setTimeout(() => cardEl.classList.remove("highlight-targeted"), HIGHLIGHT_FLASH_MS);
-    }, HIGHLIGHT_SCROLL_DELAY_MS);
+    };
+    setTimeout(() => flash(HIGHLIGHT_TRIES), HIGHLIGHT_SCROLL_DELAY_MS);
   }, [todos, openFolder, collapsedColumns]);
 
   useEffect(() => {
@@ -246,7 +247,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
   const todoReadOnly = (todo) => folders.find((item) => item.id === (todo.folderId || ROOT_FOLDER))?.access === "read";
   // A task opened from a link or notification is always rendered, even past the current page step.
   const shownCount = (key, list) => {
-    const target = revealedTodo ? list.findIndex((todo) => todo.id === revealedTodo) : -1;
+    const target = revealedTodo ? list.findIndex((todo) => todo.id === revealedTodo.id) : -1;
     return Math.max(renderLimits[key] || TODO_RENDER_STEP, target + 1);
   };
   const visibleSlice = (key, list) => list.slice(0, shownCount(key, list));
@@ -292,7 +293,8 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     viewMode,
     onSwitchViewMode: switchViewMode,
     sortMode,
-    onSwitchSortMode: switchSortMode,
+    // The table sorts from its own header.
+    onSwitchSortMode: viewMode === "classic" && openFolder ? null : switchSortMode,
     showCalendar,
     onToggleCalendar: () => setShowCalendar((value) => !value),
     correction: data.correction,
@@ -422,17 +424,12 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
   const todoItems = inColumn(items, "todo");
   const reviewItems = items.filter((todo) => statusOf(todo) === "review");
   const doneItems = items.filter((todo) => isTodoDone(todo));
-  const sortedItems = sortTodos(items);
-  const displayedItems = filterTab === "all" ? sortedItems : inColumn(items, filterTab);
-  const openList = displayedItems.filter((todo) => statusOf(todo) !== "done");
-  const doneList = displayedItems.filter((todo) => statusOf(todo) === "done");
   const folderLogoUrl = projects.find((project) => project.id === folder.projectId)?.logoUrl;
 
   const toggleComments = (id) => setOpenComments((prev) => ({ ...prev, [id]: !prev[id] }));
   const toggleExpand = (id) => setExpandedCards((prev) => ({ ...prev, [id]: !prev[id] }));
   const sharedItemProps = (todo) => ({
     busy,
-    dragging: drag.dragging,
     datePanel,
     setDatePanel,
     commentsOpen: Boolean(openComments[todo.id]),
@@ -452,6 +449,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
 
   const boardCardProps = (todo) => ({
     ...sharedItemProps(todo),
+    dragging: drag.dragging,
     session: todo.sessionId ? sessionById.get(todo.sessionId) || null : null,
     gitDetail: technical,
     expanded: Boolean(expandedCards[todo.id]),
@@ -465,22 +463,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     onBoardLongPressMove: drag.boardLongPressMove,
     onBoardLongPressEnd: drag.boardLongPressEnd,
   });
-
-  const renderListRow = (todo, list) => (
-    <TodoListRow
-      key={todo.id}
-      todo={todo}
-      items={list}
-      columns={columns}
-      hierarchicalFolders={hierarchicalFolders}
-      readOnly={todoReadOnly(todo)}
-      rowRefs={drag.rowRefs}
-      onStartDrag={drag.startDrag}
-      onDragOver={drag.dragOver}
-      onEndDrag={drag.endDrag}
-      {...sharedItemProps(todo)}
-    />
-  );
 
   return (
     <div className="page todos-page">
@@ -549,7 +531,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
         />
       )}
 
-      {!readOnlyFolder && (
+      {!readOnlyFolder && viewMode !== "classic" && (
         <form className={`panel todo-add${text.trim() ? " has-text" : ""}`} onSubmit={handleAdd}>
           <input
             value={text}
@@ -620,30 +602,26 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
           cardProps={boardCardProps}
         />
       ) : (
-        <>
-          <div className="todo-filter-tabs" role="group" aria-label={tr("todos.taskColumns")}>
-            <button type="button" className={filterTab === "all" ? "active" : ""} aria-pressed={filterTab === "all"} onClick={() => setFilterTab("all")}>{tr("todos.all")}{countOpenTodos(items)})</button>
-            {columns.map((column) => (
-              <button type="button" key={column.id} className={filterTab === column.id ? "active" : ""} aria-pressed={filterTab === column.id} onClick={() => setFilterTab(column.id)}>
-                {column.kind === "custom" ? ` ${tr(column.name)}` : column.name} ({inColumn(items, column.id).length})
-              </button>
-            ))}
-          </div>
-          <section className="panel todo-list">
-            {visibleSlice(`${folder.id}:open`, openList).map((todo) => renderListRow(todo, openList))}
-            {showMoreButton(`${folder.id}:open`, openList)}
-            {!openList.length && !doneList.length && <p className="finance-empty">{tr("todos.noTasksView")}</p>}
-            {doneList.length > 0 && (
-              <>
-                <button className="todo-done-toggle" onClick={() => setShowDone((current) => ({ ...current, [folder.id]: !current[folder.id] }))}>
-                  {showDone[folder.id] ? "▾" : "▸"} {trCount(doneList.length, "todos.done3", "todos.donePlural2")}
-                </button>
-                {showDone[folder.id] && visibleSlice(`${folder.id}:done`, doneList).map((todo) => renderListRow(todo, doneList))}
-                {showDone[folder.id] && showMoreButton(`${folder.id}:done`, doneList)}
-              </>
-            )}
-          </section>
-        </>
+        <React.Suspense fallback={<Skeleton kind="list" count={6} />}>
+          <TodoTable
+            key={folder.id}
+            folder={folder}
+            items={items}
+            columns={columns}
+            folders={folders}
+            hierarchicalFolders={hierarchicalFolders}
+            readOnlyFolder={readOnlyFolder}
+            isReadOnly={todoReadOnly}
+            revealed={revealedTodo}
+            busy={busy}
+            assignee={assignee}
+            onAssignee={handleAssigneeChange}
+            onCreate={(taskText, targetStatus) => data.createTodo({ text: taskText, folderId: resolveEffectiveFolderId(), projectId: folder.projectId || null, assignee, targetStatus })}
+            onUpdateMany={data.updateMany}
+            onRemoveMany={data.removeMany}
+            rowProps={sharedItemProps}
+          />
+        </React.Suspense>
       )}
     </div>
   );

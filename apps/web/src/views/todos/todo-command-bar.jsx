@@ -90,7 +90,7 @@ export function TodoCommandBar({
         </button>
       </div>
       <TodoCommandMenu
-        sort={(
+        sort={onSwitchSortMode && (
           <div className="todo-sort-switcher" role="group" aria-label={tr("common.taskSorting")}>
             <button
               type="button"
