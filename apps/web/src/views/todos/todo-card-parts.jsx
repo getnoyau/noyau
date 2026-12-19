@@ -7,6 +7,7 @@ import { AppIcon } from "../../app-icon.jsx";
 import { TodoCardMenu } from "../../todo-card-menu.jsx";
 import { getTodoAssignee } from "../../app/comments.jsx";
 import { ROOT_FOLDER, statusOf } from "./todo-helpers.js";
+import "../../tasks/pill-badge.css";
 
 const closeMenu = (event) => (event.currentTarget || event.target).closest("details")?.removeAttribute("open");
 const toggleDate = (todo, setDatePanel) => setDatePanel((current) => (current === todo.id ? null : todo.id));

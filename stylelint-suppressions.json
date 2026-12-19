@@ -588,6 +588,11 @@
       "count": 1
     }
   },
+  "apps/web/src/tasks/pill-badge.css": {
+    "declaration-property-unit-disallowed-list": {
+      "count": 6
+    }
+  },
   "apps/web/src/telegram-settings.css": {
     "declaration-property-unit-disallowed-list": {
       "count": 4
@@ -969,7 +974,7 @@
       "count": 23
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 572
+      "count": 566
     },
     "function-disallowed-list": {
       "count": 52

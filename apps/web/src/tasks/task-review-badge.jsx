@@ -4,6 +4,7 @@ import { usePersona } from "../use-persona.js";
 import { api } from "../app/api.js";
 import { Modal } from "../ui/modal.jsx";
 import { tr, trCount } from "../i18n.js";
+import "./pill-badge.css";
 import "./task-review-badge.css";
 
 const ENGINE_NAMES = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };

@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Base of every task pill. Imported by each component that draws one, so no view depends on another view's stylesheet. */
+.todo-pill-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 22px;
+  min-height: 22px;
+  max-height: 22px;
+  box-sizing: border-box;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 0 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+}

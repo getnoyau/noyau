@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import "../tasks/pill-badge.css";
 import "./todos-view.css";
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
 import { tr, trCount } from "../i18n.js";

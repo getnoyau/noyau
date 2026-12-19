@@ -70,3 +70,15 @@ test("missions open from the task board and from home", async ({ browser }) => {
   await expect(phone.page.locator(".missions-page")).toBeVisible();
   await phone.context.close();
 });
+
+test("the review badge is styled without the Tasks stylesheet", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "en-US", serviceWorkers: "block" });
+  const page = await context.newPage();
+  await page.route(/todos-view\.css/, (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+  await seedDemo(page, { theme: "noyau", lang: "en" });
+  await page.goto("/?demo=1&view=missions&persona=developer");
+  const badge = page.getByTestId("task-review-pill").first();
+  await expect(badge).toHaveCSS("height", "22px");
+  await expect(badge).toHaveCSS("font-size", "10px");
+  await context.close();
+});
