@@ -74,6 +74,14 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await page.locator(".agent-chat-dictate").first().click({ timeout: 20_000 });
     await expect(page.locator(".voice-overlay")).toContainText("Dictating");
 
+    // A first word does not make the field jump.
+    const height = () => field.evaluate((element) => element.offsetHeight);
+    await field.focus();
+    const emptyHeight = await height();
+    await field.fill("a");
+    expect(Math.abs(await height() - emptyHeight)).toBeLessThanOrEqual(1);
+    await field.fill("");
+
     for (const [index, sentence] of SENTENCES.entries()) {
       await say(sentence);
       await expect(field).toHaveValue(`${SENTENCES.slice(0, index + 1).join(" ")} `);

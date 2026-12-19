@@ -43,7 +43,9 @@
 .agent-chat-compose { border: 1px solid var(--line); border-radius: 20px; background: var(--c-161d19); padding: 8px; transition: border-color var(--ny-duration, 140ms) var(--ny-ease, ease), box-shadow var(--ny-duration, 140ms) var(--ny-ease, ease); }
 /* The text has no outline of its own: the composer frame shows keyboard focus. */
 .agent-chat-compose:has(textarea:focus-visible), .agent-chat-compose:has(textarea:focus) { border-color: color-mix(in srgb, var(--ny-accent) 70%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ny-accent) 22%, transparent); }
-.agent-chat-compose textarea { display: block; width: 100%; min-height: 52px; max-height: 160px; field-sizing: content; padding: 8px 10px; border: 0; resize: none; outline: none; background: transparent; color: inherit; font: inherit; font-size: 16px; }
+.agent-chat-compose textarea { display: block; width: 100%; min-height: 52px; max-height: 160px; padding: 8px 10px; border: 0; resize: none; outline: none; background: transparent; color: inherit; font: inherit; font-size: 16px; }
+/* Grows with its text, from the two rows it has when empty up to max-height. */
+.agent-conversation .agent-chat-compose:not(.idle) textarea:not(:placeholder-shown) { min-height: calc(2lh + 16px); field-sizing: content; }
 .agent-chat-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .agent-chat-actions button, .agent-chat-attach { border: 0; border-radius: 12px; padding: 9px 11px; color: var(--muted); background: transparent; cursor: pointer; font-size: 12px; }
 .agent-chat-actions button:disabled { opacity: .45; }
