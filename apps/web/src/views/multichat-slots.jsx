@@ -85,7 +85,7 @@ function CalendarPane({ api, projects }) {
     return () => { alive = false; window.removeEventListener("noyau:todos-refresh", load); };
   }, [api]);
   if (!data) return <LazyViewLoading />;
-  return <TodoCalendar todos={data.todos} folders={data.folders} projects={projects} />;
+  return <TodoCalendar todos={data.todos} folders={data.folders} projects={projects} defaultMode="month" />;
 }
 
 // Body of a module slot: the existing view in its embedded form, behind a picker when it needs a project or an agent.

@@ -18,8 +18,6 @@ export function TodoCommandBar({
   onSwitchViewMode,
   sortMode,
   onSwitchSortMode,
-  showCalendar,
-  onToggleCalendar,
   correction,
   onToggleCorrection,
   busy,
@@ -70,6 +68,16 @@ export function TodoCommandBar({
         </button>
         <button
           type="button"
+          className={viewMode === "calendar" ? "active" : ""}
+          aria-pressed={viewMode === "calendar"}
+          onClick={() => onSwitchViewMode("calendar")}
+          aria-label={tr("todos.calendar")}
+          title={tr("todos.calendarHint")}
+        >
+          <AppIcon name="calendar" size={14} /><span className="todo-view-label">{tr("todos.calendar")}</span>
+        </button>
+        <button
+          type="button"
           className={viewMode === "raw" ? "active" : ""}
           aria-pressed={viewMode === "raw"}
           onClick={() => onSwitchViewMode("raw")}
@@ -116,15 +124,6 @@ export function TodoCommandBar({
         phoneActions={phoneActions}
         tools={(
           <>
-            <button
-              type="button"
-              className={`todo-command-btn ${showCalendar ? "active" : ""}`}
-              aria-pressed={showCalendar}
-              onClick={onToggleCalendar}
-              title={showCalendar ? tr("todos.hideAgenda") : tr("todos.showHideCalendar")}
-            >
-              <AppIcon name="calendar" size={14} />{tr("todos.agenda")}
-            </button>
             <button
               type="button"
               role="switch"

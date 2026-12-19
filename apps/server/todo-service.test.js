@@ -27,6 +27,20 @@ test("todo service preserves Obsidian prose and syncs task metadata", async () =
   assert.equal(document.tasks[1].projectId, "project-atlas");
 });
 
+test("a due time is stored next to the due date and goes away with it", async () => {
+  const { file, service } = await fixture("- [ ] Call the supplier 📅 2026-08-27\n");
+  const [task] = (await service.list()).todos;
+  assert.equal(task.dueTime, null);
+  assert.equal((await service.update(task.id, { dueTime: "14:15" })).todo.dueTime, "14:15");
+  assert.equal(parseDocument(await fs.readFile(file, "utf8")).tasks[0].dueTime, "14:15");
+  // A new day keeps the time; no date, no time.
+  assert.equal((await service.update(task.id, { dueDate: "2026-08-28" })).todo.dueTime, "14:15");
+  assert.equal((await service.update(task.id, { dueDate: null })).todo.dueTime, null);
+  await assert.rejects(service.update(task.id, { dueTime: "25:00" }), /Invalid due time/);
+  const { todo } = await service.add({ text: "Review payroll", dueDate: "2026-08-28", dueTime: "09:30" });
+  assert.equal(todo.dueTime, "09:30");
+});
+
 test("todo reminders fire day before, due day, then once daily", async () => {
   const { service } = await fixture("- [ ] Livrer version 📅 2026-08-27\n");
   const [before] = await service.reminders(new Date(2026, 7, 26, 10));

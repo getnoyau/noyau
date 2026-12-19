@@ -983,228 +983,14 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 /* Todo Calendar Panel */
 .todo-calendar-panel {
-  background: color-mix(in srgb, var(--surface) 75%, transparent);
-  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
-  border-radius: 16px;
-  margin-bottom: 24px;
+  background: var(--ny-surface);
+  border: 1px solid var(--ny-border);
+  border-radius: var(--ny-radius-xl);
+  margin-bottom: var(--ny-space-6);
   overflow: hidden;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent);
 }
 .todo-calendar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 20px;
-  background: color-mix(in srgb, var(--surface) 65%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  flex-wrap: wrap;
-}
-.todo-calendar-panel.collapsed .todo-calendar-header {
-  border-bottom: none;
-}
-.todo-calendar-title-group {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.cal-collapse-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  background: transparent;
-  border: 1px solid var(--c-242d27);
-  color: var(--c-9daaa0);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  transition: all 0.15s ease;
-}
-.cal-collapse-btn:hover {
-  color: var(--c-dbe3dd);
-  border-color: var(--c-34d399-40, rgba(52, 211, 153, 0.4));
-  background: var(--c-1b221d);
-}
-.cal-collapse-btn svg {
-  width: 14px;
-  height: 14px;
-  transition: transform 0.2s ease;
-}
-.cal-collapse-btn svg.chevron-collapsed {
-  transform: rotate(-90deg);
-}
-.cal-header-title-box {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.todo-calendar-month-name {
-  font-size: 16px;
-  font-weight: 700;
-  margin: 0;
-  color: var(--c-dbe3dd);
-  letter-spacing: -0.01em;
-}
-.cal-nav-buttons {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  background: var(--c-121714);
-  border: 1px solid var(--c-242d27);
-  border-radius: 8px;
-  padding: 2px;
-}
-.cal-nav-btn {
-  width: 26px;
-  height: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  color: var(--c-9daaa0);
-  border-radius: 6px;
-  cursor: pointer;
-  padding: 0;
-  transition: all 0.15s ease;
-}
-.cal-nav-btn:hover {
-  color: var(--c-dbe3dd);
-  background: var(--c-242d27);
-}
-.cal-nav-btn svg {
-  width: 14px;
-  height: 14px;
-}
-.cal-today-btn {
-  flex: none;
-  white-space: nowrap;
-  padding: 0 10px;
-  height: 26px;
-  font-size: 11px;
-  font-weight: 600;
-  border: none;
-  background: transparent;
-  color: var(--c-9daaa0);
-  border-radius: 6px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s ease;
-}
-.cal-today-btn:hover {
-  color: var(--c-dbe3dd);
-  background: var(--c-242d27);
-}
-.todo-calendar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.cal-action-btn {
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 7px;
-  border: 1px solid var(--c-242d27);
-  background: var(--c-1b221d);
-  color: var(--c-dbe3dd);
-  font-size: 11.5px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  white-space: nowrap;
-}
-.cal-action-btn:hover {
-  border-color: rgba(56, 189, 248, 0.4);
-  background: var(--c-242d27);
-  color: #ffffff;
-}
-.cal-action-btn.active {
-  border-color: var(--ny-state-working);
-  color: var(--ny-state-working);
-  background: rgba(56, 189, 248, 0.12);
-}
-.cal-action-btn svg {
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
-}
-/* Filter toolbar (projects) */
-.cal-filter-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 20px;
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--text) 5%, transparent);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.cal-filter-toolbar::-webkit-scrollbar {
-  display: none;
-}
-.cal-filter-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--c-9daaa0);
-  flex-shrink: 0;
-}
-.cal-filter-label svg {
-  width: 12px;
-  height: 12px;
-}
-.cal-project-filter-chips {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: nowrap;
-}
-.cal-filter-chip {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 999px;
-  border: 1px solid var(--c-242d27);
-  background: var(--c-1b221d);
-  color: var(--c-9daaa0);
-  font-size: 11px;
-  font-weight: 600;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: all 0.15s ease;
-}
-.cal-filter-chip:hover {
-  color: var(--c-dbe3dd);
-  border-color: rgba(56, 189, 248, 0.4);
-  background: var(--c-242d27);
-}
-.cal-filter-chip.active {
-  color: var(--ny-text);
-  border-color: var(--ny-state-working);
-  background: rgba(56, 189, 248, 0.16);
-  font-weight: 700;
+  border-bottom: 1px solid var(--ny-border);
 }
 .cal-chip-dot {
   width: 7px;
@@ -1239,11 +1025,9 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   text-align: center;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font: var(--ny-text-2xs)/1.3 var(--ny-font-mono);
   text-transform: uppercase;
-  color: var(--c-9daaa0);
+  color: var(--ny-text-muted);
   margin-bottom: 8px;
   padding: 0 2px;
 }
@@ -1253,41 +1037,28 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   gap: 5px;
 }
 .todo-calendar-cell {
-  min-height: 52px;
-  aspect-ratio: auto;
-  padding: 5px 4px;
-  border-radius: 8px;
-  min-width: 0;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--surface) 55%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  cursor: pointer;
-  transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-  color: var(--c-dbe3dd);
-  box-sizing: border-box;
+  min-width: 0;
+  min-height: 52px;
+  padding: var(--ny-space-1);
+  overflow: hidden;
+  border: 1px solid var(--ny-border-subtle);
+  border-radius: var(--ny-radius-md);
+  background: transparent;
+  color: var(--ny-text);
   text-align: left;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+  cursor: pointer;
+  transition: background var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease);
 }
 .todo-calendar-cell:hover {
-  background: rgba(32, 42, 36, 0.8);
-  border-color: rgba(56, 189, 248, 0.5);
-  transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3), 0 0 12px rgba(56, 189, 248, 0.18);
-}
-.todo-calendar-cell.today {
-  border-color: var(--ny-state-available);
-  background: rgba(52, 211, 153, 0.1);
-  box-shadow: 0 0 14px rgba(52, 211, 153, 0.18);
+  background: var(--ny-surface-hover);
 }
 .todo-calendar-cell.selected {
-  border-color: var(--ny-state-working);
-  background: rgba(56, 189, 248, 0.16);
-  box-shadow: 0 0 0 1.5px var(--ny-state-working), 0 4px 16px rgba(56, 189, 248, 0.25);
+  border-color: var(--ny-text-muted);
+  background: var(--ny-surface-active);
 }
 .todo-calendar-cell.empty {
   background: transparent;
@@ -1304,32 +1075,21 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   overflow: hidden;
 }
 .day-number {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11.5px;
-  font-weight: 600;
+  min-width: 22px;
+  height: 22px;
+  border-radius: var(--ny-radius-pill);
+  font-size: var(--ny-text-xs);
+  font-weight: var(--ny-weight-medium);
+  font-variant-numeric: tabular-nums;
   line-height: 1;
 }
 .day-number.is-today {
-  background: var(--ny-state-available);
-  /* The page background reads on the green in every theme: dark on lime, white on forest green. */
+  background: var(--ny-text);
   color: var(--ny-canvas);
-  font-weight: 800;
-}
-.cal-cell-today-pill {
-  font-size: 9px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ny-state-available);
-  background: rgba(52, 211, 153, 0.15);
-  padding: 1px 4px;
-  border-radius: 4px;
-  line-height: 1;
 }
 .calendar-markers {
   display: flex;
@@ -1376,11 +1136,8 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   .cal-cell-header {
     justify-content: center;
   }
-  .cal-cell-today-pill {
-    display: none;
-  }
   .day-number {
-    width: 19px;
+    min-width: 19px;
     height: 19px;
     font-size: 10.5px;
   }
@@ -1396,12 +1153,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   }
   .cal-dot-more {
     font-size: 7.5px;
-  }
-  .cal-header-title-box {
-    gap: 6px;
-  }
-  .todo-calendar-month-name {
-    font-size: 14px;
   }
 }
 /* Day detail pane */
@@ -1450,11 +1201,12 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 .day-quick-add-form {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
 .day-quick-add-form input {
-  flex: 1;
+  flex: 1 1 100%;
   min-width: 0;
   height: 34px;
   padding: 0 12px;
@@ -1875,10 +1627,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   background: rgba(22, 27, 40, 0.7);
   border-bottom-color: #e1b04720;
 }
-:root[data-theme="moving-castle"] .cal-filter-toolbar {
-  background: rgba(15, 19, 29, 0.65);
-  border-bottom-color: #e1b04718;
-}
 :root[data-theme="moving-castle"] .todo-calendar-cell {
   background: rgba(19, 24, 36, 0.55);
   border-color: #e1b0471a;
@@ -1903,17 +1651,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   background: rgba(14, 18, 28, 0.6);
   border-color: #e1b04720;
 }
-:root[data-theme="moving-castle"] .cal-action-btn,
-:root[data-theme="moving-castle"] .cal-filter-chip {
-  background: rgba(22, 27, 40, 0.65);
-  border-color: #e1b04730;
-  color: #eeeae3;
-}
-:root[data-theme="moving-castle"] .cal-filter-chip.active {
-  background: rgba(225, 176, 71, 0.2);
-  border-color: var(--castle-brass);
-  color: #ffffff;
-}
 
 /* From design/pages.css */
 @media (min-width: 760px) {
@@ -1928,7 +1665,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 }
 @media (min-width: 760px) {
   .todos-page .todo-folder-tag { font-size: var(--ny-text-2xs); letter-spacing: .04em; }
-  .cal-cell-header .cal-cell-today-pill { font-size: 10px; }
 }
 
 /* From design/todo-board.css */
@@ -2020,10 +1756,11 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 @media (max-width: 759px) {
   /* Toolbar: icon-only view switch on the left, Options on the right. */
   .todos-page .todo-command-bar { justify-content: space-between; }
-  .todos-page .todo-command-bar .todo-view-switcher { flex: 0 0 auto; }
+  .todos-page .todo-command-bar { gap: 6px; }
+  .todos-page .todo-command-bar .todo-view-switcher { flex: 1 1 0; max-width: 246px; }
   .todos-page .todo-view-switcher .todo-view-label, .todos-page .todo-missions-btn .todo-view-label { display: none; }
-  .todos-page .todo-command-bar .todo-missions-btn { flex: 0 0 48px; width: 48px; padding: 0; }
-  .todos-page .todo-command-bar .todo-view-switcher button { flex: 0 0 48px; width: 48px; padding: 0; justify-content: center; }
+  .todos-page .todo-command-bar .todo-missions-btn { flex: 0 0 40px; width: 40px; padding: 0; }
+  .todos-page .todo-command-bar .todo-view-switcher button { flex: 1 1 0; min-width: 0; padding: 0; justify-content: center; }
   :root[data-theme] .todos-page .todo-view-switcher button.active { border-color: transparent; background: color-mix(in srgb, var(--ny-accent) 24%, var(--ny-surface)); color: var(--ny-text); }
   .todos-page .todo-command-bar .todo-command-more { margin-left: auto; }
 

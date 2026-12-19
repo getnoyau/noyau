@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The tasks file format: plain Markdown (headings = folders, checkboxes = tasks) that stays readable and editable
 // in Obsidian, with Noyau's fields kept in a trailing <!-- noyau:{...} --> comment on each line.
+// dueDate "YYYY-MM-DD" is optional, and so is dueTime "HH:MM" (24 h): it only exists with a dueDate.
 import crypto from "node:crypto";
 
 // Past 20 tasks, losing more than 80 % at once looks like a failed read, not a cleanup.
@@ -51,6 +52,11 @@ export function validDate(value) {
   if (!DATE.test(String(value || ""))) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+// Optional time of day of a due date, 24 h "HH:MM".
+export function validTime(value) {
+  return typeof value === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
 export function validStatus(value) {
@@ -270,6 +276,7 @@ function parseTask(match, lineIndex, folderId) {
     priority,
     comments: parseComments(metadata.comments),
     dueDate,
+    dueTime: dueDate && validTime(metadata.dueTime) ? metadata.dueTime : null,
     projectId: typeof metadata.projectId === "string" ? metadata.projectId : null,
     folderId,
     reminderKey,
@@ -329,6 +336,7 @@ export function renderTask(task) {
     activityAt: task.activityAt || null,
     status,
   };
+  if (task.dueDate && task.dueTime) metadata.dueTime = task.dueTime;
   if (task.priority) metadata.priority = task.priority;
   if (task.createdAt) metadata.createdAt = task.createdAt;
   if (task.kind === "agent") metadata.kind = "agent";

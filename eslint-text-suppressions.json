@@ -173,10 +173,5 @@
     "i18next/no-literal-string": {
       "count": 5
     }
-  },
-  "apps/web/src/views/todos/todo-calendar.jsx": {
-    "i18next/no-literal-string": {
-      "count": 2
-    }
   }
 }

@@ -20,7 +20,7 @@ async function replayRaw(op, ctx) {
 
 // ---------- Tasks ----------
 
-const TODO_FIELDS = ["text", "status", "priority", "completed", "dueDate", "shared", "assignee", "projectId", "folderId", "comments"];
+const TODO_FIELDS = ["text", "status", "priority", "completed", "dueDate", "dueTime", "shared", "assignee", "projectId", "folderId", "comments"];
 const pickTodo = (todo, fields = TODO_FIELDS) => Object.fromEntries(fields.filter((field) => todo && field in todo).map((field) => [field, todo[field]]));
 const doneFlags = (changes, at) => {
   const next = { ...changes };

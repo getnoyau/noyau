@@ -19,10 +19,10 @@
       "count": 35
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 764
+      "count": 762
     },
     "function-disallowed-list": {
-      "count": 82
+      "count": 81
     }
   },
   "apps/web/src/agent-map.css": {
@@ -458,7 +458,7 @@
       "count": 1
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 86
+      "count": 84
     }
   },
   "apps/web/src/projects-workspace.css": {
@@ -918,11 +918,8 @@
     }
   },
   "apps/web/src/views/multichat-view.css": {
-    "color-no-hex": {
-      "count": 2
-    },
     "declaration-property-unit-disallowed-list": {
-      "count": 107
+      "count": 105
     }
   },
   "apps/web/src/views/projects-view.css": {
@@ -971,13 +968,13 @@
       "count": 2
     },
     "color-no-hex": {
-      "count": 23
+      "count": 18
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 566
+      "count": 530
     },
     "function-disallowed-list": {
-      "count": 52
+      "count": 43
     }
   },
   "apps/web/src/views/projects/project-manager.css": {

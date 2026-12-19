@@ -25,6 +25,7 @@ import {
   resolveFolderProjectId,
   shiftDate,
   validDate,
+  validTime,
   validStatus,
   validTimestamp,
 } from "./todo-document.js";
@@ -415,11 +416,12 @@ export class TodoService {
     });
   }
 
-  add({ text, dueDate = null, projectId = null, folderId = null, status = "todo", priority = "medium", kind = "user", author = null, shared = false, assignee = null, links = {} }) {
+  add({ text, dueDate = null, dueTime = null, projectId = null, folderId = null, status = "todo", priority = "medium", kind = "user", author = null, shared = false, assignee = null, links = {} }) {
     return this.enqueue(async () => {
       const value = cleanText(text);
       if (!value) throw new Error("Task text required.");
       if (dueDate && !validDate(dueDate)) throw new Error("Invalid due date.");
+      if (dueTime && !validTime(dueTime)) throw new Error("Invalid due time.");
       const document = await this.readDocument();
       const folder = document.folders.find((item) => item.id === folderId)
         || (projectId ? document.folders.find((item) => item.projectId === projectId) : null);
@@ -441,6 +443,7 @@ export class TodoService {
         priority: prio,
         comments: [],
         dueDate: dueDate || null,
+        dueTime: dueDate && dueTime ? dueTime : null,
         projectId: folder ? folder.projectId || projectId || null : projectId || null,
         reminderKey: null,
         kind: kind === "agent" ? "agent" : "user",
@@ -486,6 +489,11 @@ export class TodoService {
         task.dueDate = changes.dueDate || null;
         task.reminderKey = null;
       }
+      if (changes.dueTime !== undefined) {
+        if (changes.dueTime && !validTime(changes.dueTime)) throw new Error("Invalid due time.");
+        task.dueTime = changes.dueTime || null;
+      }
+      if (!task.dueDate) task.dueTime = null;
       if (changes.priority !== undefined) {
         task.priority = ["high", "medium", "low"].includes(changes.priority) ? changes.priority : null;
       }

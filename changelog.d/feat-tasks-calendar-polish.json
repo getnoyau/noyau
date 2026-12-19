@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Tasks calendar: now a view of its own next to Kanban and Classic, with a new week view: an hour grid and a line for the current time. Drag a task to another day or time, or move it with the arrow keys, click an empty slot to add one, and open a task to rename, reschedule or delete it. Tasks can now have a due time; the month view is one click away."
+  ]
+}

@@ -78,14 +78,38 @@ export function sortTodoList(list, sortMode) {
   return [...list].sort(byActivity);
 }
 
+function colorIndex(label) {
+  let hash = 0;
+  for (let index = 0; index < label.length; index += 1) hash = (hash << 5) - hash + label.charCodeAt(index);
+  return Math.abs(hash) % CALENDAR_PROJECT_COLORS.length;
+}
+
+const projectColorCache = new WeakMap();
+// Two projects share a colour only once the palette is used up. Sorted by id, so reordering projects changes nothing.
+function calendarProjectColors(projects) {
+  if (!projects?.length) return new Map();
+  if (projectColorCache.has(projects)) return projectColorCache.get(projects);
+  const size = CALENDAR_PROJECT_COLORS.length;
+  const used = new Set();
+  const colors = new Map();
+  for (const project of [...projects].sort((a, b) => String(a.id).localeCompare(String(b.id)))) {
+    const first = colorIndex(project.name || project.id || "");
+    let index = first;
+    for (let offset = 0; offset < size && used.has(index); offset += 1) index = (first + offset) % size;
+    used.add(index);
+    if (used.size === size) used.clear();
+    colors.set(project.id, CALENDAR_PROJECT_COLORS[index]);
+  }
+  projectColorCache.set(projects, colors);
+  return colors;
+}
+
 export function getCalendarProjectColor(projectOrId, projects = []) {
   if (!projectOrId) return "#64748b";
   const project = typeof projectOrId === "object" ? projectOrId : (projects || []).find((item) => item.id === projectOrId);
   const label = project?.name || project?.id || (typeof projectOrId === "string" ? projectOrId : "");
   if (!label) return "#64748b";
-  let hash = 0;
-  for (let index = 0; index < label.length; index += 1) hash = (hash << 5) - hash + label.charCodeAt(index);
-  return CALENDAR_PROJECT_COLORS[Math.abs(hash) % CALENDAR_PROJECT_COLORS.length];
+  return calendarProjectColors(projects).get(project?.id) || CALENDAR_PROJECT_COLORS[colorIndex(label)];
 }
 
 export function resolveCalendarTodoProject(todo, folders = [], projects = []) {

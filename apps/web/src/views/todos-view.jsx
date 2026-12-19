@@ -13,8 +13,9 @@ import { ShareDialog } from "../app/lazy-views.jsx";
 import { activeProfileId, profileCacheKey } from "../app/profile.js";
 import { ProjectImage } from "../app/project-icons.jsx";
 import { TodoDetailOverlay } from "../app/todo-detail-overlay.jsx";
+import { Skeleton } from "../ui/skeleton.jsx";
 import { TodoBoardView } from "./todos/todo-board-view.jsx";
-import { TodoCalendar } from "./todos/todo-calendar.jsx";
+const TodoCalendar = React.lazy(() => import("./todos/todo-calendar.jsx").then((m) => ({ default: m.TodoCalendar })));
 const TodoTable = React.lazy(() => import("./todos/todo-table.jsx").then((m) => ({ default: m.TodoTable })));
 const UnifiedIssuesPanel = React.lazy(() => import("../unified-issues-panel.jsx").then((m) => ({ default: m.UnifiedIssuesPanel })));
 import { TodoCommandBar, TodoTicketSuggestion } from "./todos/todo-command-bar.jsx";
@@ -34,7 +35,6 @@ import { TodoRawView } from "./todos/todo-raw-view.jsx";
 import { TodoSubfolderBar } from "./todos/todo-subfolder-bar.jsx";
 import { useTodosData } from "./todos/use-todos-data.js";
 import { useTodosDrag } from "./todos/use-todos-drag.js";
-import { Skeleton } from "../ui/skeleton.jsx";
 import { usePersona } from "../use-persona.js";
 
 const HIGHLIGHT_SCROLL_DELAY_MS = 220;
@@ -90,7 +90,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
   const [columnText, setColumnText] = useState("");
   const [openFolder, setOpenFolder] = useState(() => { try { return localStorage.getItem(profileCacheKey("todo-folder")) || null; } catch { return null; } });
   const [subFolderFilter, setSubFolderFilter] = useState(readInitialSubFolderFilter);
-  const [showCalendar, setShowCalendar] = useState(false);
   // Long lists render in steps: 1,000 cards at once froze the tab for seconds on a slow phone.
   const [renderLimits, setRenderLimits] = useState({});
   const [revealedTodo, setRevealedTodo] = useState(null);
@@ -194,6 +193,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     const found = todos.find((todo) => todo.id === targetId || (targetRef && (todoRef(todo.id) === targetRef || String(todo.ref || "").toUpperCase() === targetRef)));
     if (!found) return;
     setRevealedTodo({ id: found.id });
+    setViewMode((mode) => (mode === "calendar" ? "board" : mode));
     if (found.folderId && found.folderId !== openFolder) selectFolder(found.folderId);
     const colToOpen = isTodoDone(found) ? "done" : (found.status && collapsedColumns[found.status] ? found.status : null);
     if (colToOpen) {
@@ -214,6 +214,11 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     };
     setTimeout(() => flash(HIGHLIGHT_TRIES), HIGHLIGHT_SCROLL_DELAY_MS);
   }, [todos, openFolder, collapsedColumns]);
+
+  const openTaskFolder = (todo) => {
+    selectFolder(todo.folderId || ROOT_FOLDER);
+    highlightTargetTodo(todo);
+  };
 
   useEffect(() => {
     const onNavigate = (event) => { if (event.detail) highlightTargetTodo(event.detail); };
@@ -295,8 +300,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     sortMode,
     // The table sorts from its own header.
     onSwitchSortMode: viewMode === "classic" && openFolder ? null : switchSortMode,
-    showCalendar,
-    onToggleCalendar: () => setShowCalendar((value) => !value),
     correction: data.correction,
     onToggleCorrection: data.toggleCorrection,
     busy,
@@ -335,7 +338,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
   if (!active) {
     return (
       <div className="page todos-page">
-        {showCalendar && <TodoCalendar todos={todos} folders={folders} projects={projects} onSelectDate={() => {}} onTodoClick={(todo) => { if (todo.folderId) selectFolder(todo.folderId); }} />}
         {sharedOverlays}
         <section className="hero-row todos-hero">
           <div>
@@ -355,7 +357,11 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
         <React.Suspense fallback={<p className="muted">{tr("common.loading")}</p>}>
           <UnifiedIssuesPanel />
         </React.Suspense>
-      ) : viewMode === "raw" ? (
+      ) : viewMode === "calendar" ? (
+          <React.Suspense fallback={<Skeleton kind="panel" count={5} />}>
+            <TodoCalendar todos={todos} folders={folders} projects={projects} onApply={data.apply} onTodoClick={openTaskFolder} />
+          </React.Suspense>
+        ) : viewMode === "raw" ? (
           <TodoRawView onApplied={data.apply} />
         ) : (
           <TodoFolderGrid
@@ -466,7 +472,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
 
   return (
     <div className="page todos-page">
-      {showCalendar && <TodoCalendar todos={items} folders={folders} projects={projects} onSelectDate={() => {}} />}
       {sharedOverlays}
       <section className="hero-row todos-hero">
         <div>
@@ -561,6 +566,10 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
       {viewMode === "issues" ? (
         <React.Suspense fallback={<p className="muted">{tr("common.loading")}</p>}>
           <UnifiedIssuesPanel />
+        </React.Suspense>
+      ) : viewMode === "calendar" ? (
+        <React.Suspense fallback={<Skeleton kind="panel" count={5} />}>
+          <TodoCalendar todos={items} folders={folders} projects={projects} createDefaults={{ folderId: resolveEffectiveFolderId(), projectId: folder.projectId || null }} onApply={data.apply} />
         </React.Suspense>
       ) : viewMode === "raw" ? (
         <TodoRawView onApplied={data.apply} />
