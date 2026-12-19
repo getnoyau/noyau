@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
-import { seedDemo } from "./helpers/storage.mjs";
+import { seedDemo, seedStorage } from "./helpers/storage.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
 
 // The board: cards move by pointer, long press or keyboard; both counts follow the card before it lands.
@@ -173,5 +173,57 @@ test("the add bar picks an assignee from the shared list and Add never looks dis
   await bar.locator("input").fill("From the add bar");
   await add.click();
   await expect(column("todo").locator(".todo-text-preview", { hasText: "From the add bar" })).toBeVisible();
+  await context.close();
+});
+
+for (const input of ["mouse", "keyboard"]) test(`a refused save puts the card back as the error shows, ${input}`, async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US", serviceWorkers: "block" });
+  const page = await context.newPage();
+  await seedStorage(page, { lang: "en" });
+  const profile = { id: "alex", name: "Alex", theme: "noyau", primary: true, hasPassword: true };
+  const todos = [{ id: "todo-1", text: "Book the train", status: "todo", priority: "high", createdAt: "2026-11-20T10:00:00.000Z" }];
+  const answers = { "/api/auth/session": { authenticated: true, profile }, "/api/profiles": { profiles: [profile], activeProfileId: "alex" }, "/api/sessions": { sessions: [], quotas: {}, assistants: {} }, "/api/projects": { projects: [] }, "/api/modules": { modules: [], proposals: [] }, "/api/todos": { todos, folders: [] } };
+  let refuse;
+  const isRefused = new Promise((resolve) => { refuse = resolve; });
+  await page.route("**/api/**", async (route) => {
+    if (route.request().method() === "PATCH") { await isRefused; return route.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ error: "Save refused" }) }); }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(answers[new URL(route.request().url()).pathname] || {}) });
+  });
+  await page.goto("/?view=todos");
+  await page.getByRole("button", { name: /^All tasks/ }).first().click();
+  const card = (status) => page.locator(`.todo-board-column[data-drop-status="${status}"] [data-todo-id="todo-1"]`);
+  await expect(card("todo")).toBeVisible();
+  if (input === "mouse") {
+    await grab(page, card("todo"));
+    await carryTo(page, page.locator('.todo-board-column[data-drop-status="review"]'));
+    await page.mouse.up();
+  } else {
+    await card("todo").focus();
+    for (const key of ["Space", "ArrowRight", "Space"]) await page.keyboard.press(key);
+  }
+  await expect(card("review")).toBeVisible();
+  refuse();
+  await expect(page.getByRole("alert")).toHaveText("Save refused");
+  // Well under the 15 s refresh, which would put it back anyway.
+  await expect(card("todo")).toBeVisible({ timeout: 1000 });
+  await expect(card("review")).toHaveCount(0);
+  if (input === "keyboard") await expect(card("todo")).toBeFocused();
+  await context.close();
+});
+
+test("phone: the folder name is the title beside its icon, cut with an ellipsis when long", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "en-US", serviceWorkers: "block" });
+  const page = await context.newPage();
+  await seedDemo(page, { theme: "light", lang: "en", local: { "noyau:demo": "heavy" } });
+  await page.goto("/?demo=heavy&view=todos");
+  await page.locator(".todo-folder-card").filter({ hasText: "Atlas" }).first().click();
+  const title = page.locator(".todo-header-title-row h2");
+  await expect(title).toContainText("Atlas");
+  const icon = await page.locator(".todo-header-project-logo").boundingBox();
+  const box = await title.boundingBox();
+  expect(Math.abs(icon.y + icon.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(1);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(await title.evaluate((node) => getComputedStyle(node).textOverflow)).toBe("ellipsis");
+  expect(await auditUi(page, { scope: ".todos-hero", touchMin: 40 })).toEqual([]);
   await context.close();
 });

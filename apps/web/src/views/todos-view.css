@@ -612,6 +612,10 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   word-break: break-word;
   min-width: 0;
 }
+@media (max-width: 759px) {
+  .todo-header-title-row { gap: var(--ny-space-2); margin-top: var(--ny-space-2); }
+  .todos-page .todo-header-title-row h2 { overflow: hidden; font-size: var(--ny-text-xl); letter-spacing: -.015em; text-overflow: ellipsis; white-space: nowrap; }
+}
 .todo-header-project-logo {
   width: 34px;
   height: 34px;

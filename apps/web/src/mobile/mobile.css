@@ -272,7 +272,7 @@
   body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) { padding-bottom: calc(96px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
   body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) :is(.page, .pb-view) { padding-bottom: var(--ny-space-4) !important; }
   /* The bar carries the title: the views' own big titles would repeat it. */
-  body:has(.ny-pill-bar) main.content:has(> .ny-m-viewbar) :is(.todo-header-title-row > h2, .nysw-title, .skills-mobile-title-row, .ny-admin > .ny-settings-side > h1.ny-settings-title) { display: none; }
+  body:has(.ny-pill-bar) main.content:has(> .ny-m-viewbar) :is(.nysw-title, .skills-mobile-title-row, .ny-admin > .ny-settings-side > h1.ny-settings-title) { display: none; }
 }
 .ny-m-group-archives .agent-archives { margin-top: var(--ny-space-2, 8px); background: transparent; border-top: 1px solid var(--ny-border, var(--line)); }
 .ny-m-group-archives .agent-archives > summary { min-height: 44px; padding: 0 16px; font-size: 13px; }

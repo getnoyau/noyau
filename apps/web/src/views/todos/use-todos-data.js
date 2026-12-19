@@ -158,10 +158,16 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
 
   const patchTodo = (todo, changes) => api(`/api/todos/${encodeURIComponent(todo.id)}`, { method: "PATCH", body: JSON.stringify(changes) });
 
-  const update = (todo, changes) => {
-    setTodos((prev) => prev.map((item) => (item.id === todo.id ? withChanges(item, changes) : item)));
-    return run(todo.id, () => patchTodo(todo, changes));
-  };
+  async function update(todo, changes) {
+    const next = withChanges(todo, changes);
+    const changedKeys = Object.keys({ ...todo, ...next }).filter((key) => next[key] !== todo[key]);
+    const edit = (change) => setTodos((prev) => prev.map((item) => (item.id === todo.id ? change(item) : item)));
+    edit((item) => ({ ...item, ...Object.fromEntries(changedKeys.map((key) => [key, next[key]])) }));
+    const isSaved = await run(todo.id, () => patchTodo(todo, changes));
+    // Refused: undo these fields only, unless something newer already replaced them.
+    if (!isSaved) edit((item) => ({ ...item, ...Object.fromEntries(changedKeys.filter((key) => item[key] === next[key]).map((key) => [key, todo[key]])) }));
+    return isSaved;
+  }
 
   // One request per task, one refresh at the end: the answers in between would undo the rows still waiting.
   async function runMany(list, request) {

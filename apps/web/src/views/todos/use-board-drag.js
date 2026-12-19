@@ -23,6 +23,7 @@ export function useBoardDrag({ items, columns, inColumn, onMove }) {
   const [drag, setDragState] = useState(null);
   const [landing, setLanding] = useState("");
   const [message, setMessage] = useState("");
+  const [returned, setReturned] = useState(null);
   const dragRef = useRef(null);
   const pressRef = useRef(null);
   const latest = useRef(null);
@@ -38,9 +39,16 @@ export function useBoardDrag({ items, columns, inColumn, onMove }) {
     const todo = latest.current.items.find((item) => item.id === current.id);
     const changes = target.status === current.from ? null : todoDropChange(todo, target);
     setMessage(!changes ? tr("common.moveCancelled", textOf(current.id)) : tr("common.dropped", todo.text, target.status ? place(current, target.status) : ""));
-    if (changes) latest.current.onMove(todo, changes);
+    if (changes) undoIfRefused(current, latest.current.onMove(todo, changes));
     return Boolean(changes);
   };
+
+  // A refused save puts the card back: say so, and give a keyboard user their card again.
+  async function undoIfRefused(current, saving) {
+    if (await saving !== false) return;
+    setMessage(tr("common.moveCancelled", textOf(current.id)));
+    if (current.mode === "keyboard") setReturned({ id: current.id });
+  }
 
   // Pointer -------------------------------------------------------------
 
@@ -208,6 +216,11 @@ export function useBoardDrag({ items, columns, inColumn, onMove }) {
     } else if (sideways) act(() => focusBeside(event.currentTarget, sideways));
     else if (event.key === "ArrowDown" || event.key === "ArrowUp") act(() => focusInColumn(event.currentTarget, event.key === "ArrowDown" ? 1 : -1));
   }
+
+  // Focus was lost with the card drawn in the other column; leave it alone if it has moved on since.
+  useLayoutEffect(() => {
+    if (returned && document.activeElement === document.body) cardOf(document, returned.id)?.focus({ preventScroll: true });
+  }, [returned]);
 
   // The card is drawn again in each column it crosses: focus goes with it.
   const keyboardId = drag?.mode === "keyboard" ? drag.id : null;

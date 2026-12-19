@@ -471,7 +471,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
           <button className="todo-back" onClick={() => selectFolder(null)}>{tr("todos.allFolders")}</button>
           <div className="todo-header-title-row">
             {folderLogoUrl && <ProjectImage src={folderLogoUrl} alt="" className="todo-header-project-logo" />}
-            <h2>{folder.name}</h2>
+            <h2 title={folder.name}>{folder.name}</h2>
           </div>
           <p className="muted">
             {readOnlyFolder && <span className="todo-readonly-badge" title={tr("todos.sharedReadOnly", folder.ownerName || "")}>{tr("common.readOnly")}</span>}
@@ -539,7 +539,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
         />
       )}
 
-      {error && <p className="finance-error todo-error">{error}</p>}
+      {error && <p className="finance-error todo-error" role="alert">{error}</p>}
 
       {viewMode === "issues" ? (
         <React.Suspense fallback={<p className="muted">{tr("common.loading")}</p>}>
