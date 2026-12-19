@@ -142,6 +142,15 @@ for (const theme of ["noyau", "light"]) {
     if (SHOTS) await page.locator(".ny-sidebar").screenshot({ path: `${SHOTS}/final-1280-${height}-${theme}.png` });
     expect(await auditUi(page, { scope: ".ny-sidebar" })).toEqual([]);
   });
+  test(`tablet audit ${theme}`, async ({ page }) => {
+    await open(page, { theme, width: 768, height: 1024 });
+    await expect(card(page)).toBeVisible();
+    await waitForAnimations(page);
+    if (SHOTS) await page.locator(".ny-sidebar").screenshot({ path: `${SHOTS}/final-768-${theme}.png` });
+    expect(await auditUi(page, { scope: ".ny-sidebar", anatomy: true })).toEqual([]);
+    const plus = await page.locator(".nysb-add").evaluateAll((nodes) => nodes.map((node) => { const box = node.getBoundingClientRect(); return [box.right, box.width, box.height]; }));
+    expect(plus).toEqual([[plus[0][0], 40, 40], [plus[0][0], 40, 40]]);
+  });
   test(`phone menu audit ${theme}`, async ({ page }) => {
     await open(page, { theme, width: 390, height: 844 });
     await page.getByRole("button", { name: "Menu", exact: true }).first().click();

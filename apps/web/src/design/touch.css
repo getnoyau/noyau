@@ -2,7 +2,7 @@
 /* Touch targets of at least 40 px where you tap with a finger (phone, tablet). Zero specificity (:where): a local rule that sets its own minimum height wins. */
 @media (max-width: 1023px) {
   :where(.ny-sidebar) :where(.main-nav button, .ny-thread, .ny-new-button, .ny-sort, .sidebar-group-summary, .ny-lane-head, .ny-sidebar-actions button, .ny-foot-row button) { min-height: 40px; }
-  :where(.ny-sidebar) :where(.ny-thread-more, .ny-thread-actions button, .ny-foot-row button, .ny-sidebar-actions button) { min-width: 40px; min-height: 40px; }
+  :where(.ny-sidebar) :where(.ny-thread-more, .nysb-add, .ny-thread-actions button, .ny-foot-row button, .ny-sidebar-actions button) { min-width: 40px; min-height: 40px; }
   :where(.ny-sidebar) :where(.ny-group-head, summary) { min-height: 40px; }
 }
 @media (max-width: 759px) {

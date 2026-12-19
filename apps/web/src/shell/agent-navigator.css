@@ -142,6 +142,7 @@
 /* Counts on one right edge, in tabular figures; one active-row style everywhere. */
 .ny-sidebar .ny-agent-nav .ny-lane-head > b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .ny-sidebar .ny-agent-nav .ny-lane-head > .nysb-add { margin: 0 calc(-1 * var(--ny-space-1)) 0 auto; }
-.ny-sidebar .ny-agents-head .nysb-add, .ny-sidebar .ny-agent-nav .nysb-add { display: inline-grid; place-items: center; width: var(--ny-space-6); min-width: var(--ny-space-6); height: var(--ny-space-6); min-height: var(--ny-space-6); padding: 0; border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-faint); cursor: pointer; }
+.ny-sidebar .ny-agents-head .nysb-add, .ny-sidebar .ny-agent-nav .nysb-add { display: inline-grid; place-items: center; width: var(--ny-space-6); height: var(--ny-space-6); padding: 0; border: 0; border-radius: var(--ny-radius-sm); background: transparent; color: var(--ny-text-faint); cursor: pointer; }
+@media (max-width: 1023px) { .ny-sidebar .ny-agents-head .nysb-add, .ny-sidebar .ny-agent-nav .nysb-add { width: var(--ny-control-touch); } }
 .ny-sidebar .nysb-add:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
 .ny-sidebar .ny-agent-nav .ny-thread.active, .app-shell:not(.touch-shell) .ny-sidebar .main-nav.ny-nav:not(.is-editing) > button.active { background: var(--ny-surface-active); box-shadow: none; }
