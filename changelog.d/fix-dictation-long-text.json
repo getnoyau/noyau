@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A long dictation stays in view: the message field grows with the text, then follows the words as they are added. Before, they went below its visible part after two lines and seemed to be lost."
+  ]
+}

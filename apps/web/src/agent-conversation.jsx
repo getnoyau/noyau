@@ -89,6 +89,8 @@ import "./composer-sheet-phone.css";
 
 export { reformulateRequest, fallbackRecap, findMatchingTodo };
 
+// Closer than this to the end, the message field keeps showing what is inserted; further up, the person is reading back.
+const INSERT_FOLLOW_PX = 40;
 const EMPTY_ARRAY = Object.freeze([]);
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
@@ -444,6 +446,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     const chunks = insertRequest.chunks ? insertRequest.chunks.filter((chunk) => chunk.seq > lastInsertSeq.current) : [insertRequest];
     if (insertRequest.chunks?.length) lastInsertSeq.current = Math.max(lastInsertSeq.current, ...insertRequest.chunks.map((chunk) => chunk.seq));
     const text = chunks.map((chunk) => chunk.text || "").join("");
+    const field = input.current;
+    followInsert.current = Boolean(text && field && field.scrollHeight - field.scrollTop - field.clientHeight < INSERT_FOLLOW_PX);
     if (text) setDraft((old) => { const next = `${old}${old && !/\s$/.test(old) ? " " : ""}${text}`; store.set(session.id, { ...(store.get(session.id) || {}), draft: next }); return next; });
     if (insertRequest.attachments?.length) updateAttachments((old) => [...old, ...insertRequest.attachments]);
     if (chunks.some((chunk) => chunk.focus !== false)) input.current?.focus();
@@ -477,6 +481,9 @@ export function AgentConversation({ session, connected, api, dictating = false, 
 
   // Placed in the same commit as the new draft: a frame later, keys typed right after Enter/Tab would land before the caret move.
   const pendingCaret = useRef(null);
+  const followInsert = useRef(false);
+  // Text inserted without focus (dictation) does not scroll the field by itself: past its maximum height, new words would land out of sight.
+  useLayoutEffect(() => { const field = input.current; if (!followInsert.current || !field) return; followInsert.current = false; field.scrollTop = field.scrollHeight; }, [draft]);
   useLayoutEffect(() => { const position = pendingCaret.current; const field = input.current; if (position === null || !field) return; pendingCaret.current = null; field.focus(); field.setSelectionRange(position, position); }, [draft]);
   useLayoutEffect(() => { stick.current = true; if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [session.id]);
   // Follow the bottom as images, file cards or agent output resize the feed.
