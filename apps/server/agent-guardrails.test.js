@@ -89,6 +89,16 @@ test("Claude settings: deny rules and hooks follow the guardrails", () => {
   assert.equal(claudeGuardrailSettings({ secrets: false, danger: false, rules: finishRules(null) }), null);
 });
 
+test("a test machine is enforced for every preset, and says where to run the suite", () => {
+  const guardrails = agentGuardrails({ agent: { permissionPreset: "free" }, testMachine: "test-box" });
+  const settings = claudeGuardrailSettings(guardrails, { serverDir: "/srv/noyau" });
+  const config = decodeConfig(settings.hooks.PreToolUse[0].hooks[0].command.split(" ").at(-1));
+  assert.deepEqual(config, { secrets: false, danger: false, testMachine: "test-box" });
+  assert.match(blockedToolCall("Bash", { command: "npm test" }, config), /whole test suite.*test-box/);
+  assert.equal(blockedToolCall("Bash", { command: "npm test" }, { danger: true }), null, "off by default");
+  assert.equal(blockedToolCall("Read", { file_path: "npm test" }, config), null);
+});
+
 test("a repository with its own Stop hook gets no guardrail Stop hook; deny rules stay", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "guardrail-repo-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));

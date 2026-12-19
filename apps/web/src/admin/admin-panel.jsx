@@ -25,6 +25,7 @@ import { friendlyError, withFriendlyErrors } from "./friendly-error.js";
 import { accountSummary, agentSummary, backupCommand, diskSummary, formatUptime, quotaSummary } from "./admin-summary.js";
 import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import { UpdateBanner, UpdatePanel } from "./noyau-update.jsx";
+import { Banner } from "../ui/banner.jsx";
 import { Button } from "../ui/button.jsx";
 import { Card } from "../ui/card.jsx";
 import { SettingsRow } from "../ui/settings-row.jsx";
@@ -45,7 +46,7 @@ const lazy = (node, kind = "panel", count = 3) => <React.Suspense fallback={<Adm
 function useJson(api, path) {
   const [state, setState] = useState({ data: null, error: "" });
   useCachedSync(path, (data) => setState({ data, error: "" }));
-  const load = useCallback(() => api(path).then((data) => setState({ data, error: "" }), (failure) => setState({ data: null, error: friendlyError(failure, tr) })), [api, path]);
+  const load = useCallback(() => api(path).then((data) => setState({ data, error: "" }), (failure) => setState((current) => ({ data: current.data, error: friendlyError(failure, tr) }))), [api, path]);
   useEffect(() => { void load(); }, [load]);
   return { ...state, reload: load };
 }
@@ -59,10 +60,30 @@ function Tile({ label, value, detail, level = "", section, children }) {
     : <div className={`nyadm-tile ${level}`}>{body}</div>;
 }
 
+const HEALTH_REFRESH_MS = 30_000;
+const memorySize = (mb) => formatKb(mb * 1024);
+
+// The machine is short of memory: what is left, and what holds the rest.
+function MemoryBanner({ machine }) {
+  if (!machine || machine.level === "ok" || !machine.totalMb) return null;
+  const isCritical = machine.level === "critical";
+  const consumers = machine.consumers.map((entry) => [entry.agentName ? `${entry.name} (${entry.agentName})` : entry.name, memorySize(entry.memoryMb), entry.swapMb ? tr("admin.memoryInSwap", memorySize(entry.swapMb)) : ""].filter(Boolean).join(" "));
+  return <Banner className="nyadm-memory" tone={isCritical ? "error" : "warning"} title={isCritical ? tr("admin.memoryCritical") : tr("admin.memoryTight")}>
+    {tr("admin.memoryLeft", memorySize(machine.availableMb), memorySize(machine.totalMb), machine.swapUsedPercent)}
+    {consumers.length > 0 && <> {tr("admin.memoryLargest", consumers.join(", "))}</>}
+  </Banner>;
+}
+
 function Overview({ api, data, sessions, quotas, onUsage }) {
   const system = useJson(api, "/api/admin/system");
   const storage = useJson(api, "/api/system/storage");
   const engines = useJson(api, "/api/engines");
+  const health = useJson(api, "/api/health");
+  const reloadHealth = health.reload;
+  useEffect(() => {
+    const timer = setInterval(() => { if (!document.hidden) void reloadHealth(); }, HEALTH_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [reloadHealth]);
   const [version, setVersion] = useState(null);
   useEffect(() => { fetch("/version.json", { cache: "no-store" }).then((response) => (response.ok ? response.json() : null)).then(setVersion).catch(() => {}); }, []);
   const accounts = accountSummary(data?.users || []);
@@ -73,6 +94,7 @@ function Overview({ api, data, sessions, quotas, onUsage }) {
   const startedAt = system.data?.startedAt;
   return <div className="nyadm-overview">
     <UpdateBanner api={api} />
+    <MemoryBanner machine={health.data?.machine} />
     <div className="nyadm-tiles">
       <Tile label={tr("admin.health")} value={system.error ? tr("admin.unreachable") : startedAt ? tr("common.running") : null} level={system.error ? "danger" : startedAt ? "ok" : ""}
         detail={system.error || (startedAt ? tr("admin.for", formatUptime(Date.now() - startedAt)) : "")} />
@@ -95,7 +117,7 @@ function Overview({ api, data, sessions, quotas, onUsage }) {
         </li>)}
       </ul> : quotas == null ? <AdminSkeleton kind="line" className="nyadm-quota-wait" /> : <p className="nyadm-empty">{tr("admin.noReadingYetArrivesSoon")}</p>}
     </Card>
-    <ServerHealthCard api={api} />
+    <ServerHealthCard health={health} />
     <Card className="nyadm-card" title={tr("common.installation")} description={tr("admin.versionMachineHostingNoyau")}>
       <dl className="nyadm-facts">
         <div><dt>{tr("admin.version")}</dt><dd>{version?.version || RUNNING_VERSION}</dd></div>
@@ -111,8 +133,7 @@ const TASK_LABELS = { "todo-triage": trKey("common.taskSorting"), "memory-backup
 const delayLevel = (p99) => (p99 >= 200 ? "danger" : p99 >= 50 ? "warn" : "ok");
 
 // GET /api/health: event loop, memory, queued writes, background jobs in backoff, interface errors, last crash.
-function ServerHealthCard({ api }) {
-  const health = useJson(api, "/api/health");
+function ServerHealthCard({ health }) {
   const data = health.data;
   const loop = data?.eventLoopDelayMs;
   const tasks = data?.background || [];

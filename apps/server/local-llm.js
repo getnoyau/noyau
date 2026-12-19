@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { TASK_PAUSED } from "./observability.js";
 import { terminatePid } from "./process-reaper.js";
 
 // Small local model served by llama-server: no AI quota consumption.
@@ -54,6 +55,8 @@ export class LocalLlm {
     this.queue = Promise.resolve();
     this.idleTimer = null;
     this.lastError = null;
+    // Set by the memory guard: true while the machine has no memory to spare for a model.
+    this.isHeld = async () => false;
   }
 
   get binary() {
@@ -95,6 +98,9 @@ export class LocalLlm {
 
   async ensure() {
     if (await this.healthy()) return true;
+    if (this.starting) return this.starting;
+    if (await this.isHeld()) throw Object.assign(new Error("Local model paused: this machine is low on memory."), { code: TASK_PAUSED });
+    // Another call may have started it during the wait.
     if (this.starting) return this.starting;
     if (!(await this.installed())) {
       this.lastError = "Local model missing. Run scripts/local-llm-install.sh.";

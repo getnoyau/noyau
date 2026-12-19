@@ -59,6 +59,15 @@ function createAdminState(now) {
   };
 }
 
+// The e2e audit shows the memory warning through localStorage noyau:demo-memory = tight | critical.
+const demoMemory = (level) => (["tight", "critical"].includes(level)
+  ? { level, availableMb: level === "critical" ? 820 : 2110, totalMb: 15_700, swapUsedPercent: level === "critical" ? 91 : 64, consumers: [
+    { name: "llama-server", agentName: null, memoryMb: 1740, swapMb: 0 },
+    { name: "node", agentName: "Checkout", memoryMb: 1320, swapMb: 410 },
+    { name: "claude", agentName: "Release notes", memoryMb: 640, swapMb: 220 },
+  ] }
+  : { level: "ok", availableMb: 9400, totalMb: 15_700, swapUsedPercent: 4, consumers: [] });
+
 const exposureView = () => ({
   mode: "vpn",
   config: { port: 4242, httpsPort: 4243, host: "0.0.0.0", behindProxy: false, publicUrl: "", trustProxy: "loopback", tlsCert: "", tlsKey: "" },
@@ -168,6 +177,7 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
       uptimeSeconds: Math.round((now() - admin.startedAt) / 1000), startedAt: new Date(admin.startedAt).toISOString(), pid: 4242, node: "v22.11.0",
       eventLoopDelayMs: { p50: 10.2, p99: 38.4, max: 112.5, mean: 11.1 },
       memory: { rss: 312 * 1024 * 1024, heapUsed: 140 * 1024 * 1024, heapTotal: 180 * 1024 * 1024, external: 12 * 1024 * 1024 },
+      machine: demoMemory(globalThis.localStorage?.getItem("noyau:demo-memory")),
       writes: { json: { inFlight: 0, failures: 0 }, stores: 0 },
       background: [
         { name: "todo-triage", label: "Tri des tâches", runs: 9, failures: 3, skipped: 4, lastOkAt: iso(5 * HOUR), lastFailureAt: iso(4 * 60_000), lastError: "Le moteur local ne répond pas.", nextAttemptAt: iso(-4 * 60_000) },

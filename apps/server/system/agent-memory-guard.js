@@ -28,6 +28,7 @@ export function neverHibernate(metadata) {
 
 // Memory guardrail, idle agent hibernation, and CPU/OOM priority demotion for agent processes.
 export function startAgentMemoryGuard({
+  localLlm = null,
   promptWatcher,
   relaunchAgent,
   store,
@@ -90,11 +91,16 @@ export function startAgentMemoryGuard({
   // NOYAU_MEMORY_GUARD=off is used by isolated e2e servers so host RAM pressure never delays or hibernates test agents.
   const memoryGuard = new MemoryGuard({
     hibernate: (state) => hibernateIdleAgents(state),
-    onLevel: (state, previous) => logEvent(state.level === "ok" ? "info" : "warn", "memory_pressure", {
-      level: state.level, previous, availableMb: state.availableMb ?? null, swapUsedPercent: Math.round((state.swapUsedRatio || 0) * 100),
-    }),
+    onLevel: (state, previous) => {
+      logEvent(state.level === "ok" ? "info" : "warn", "memory_pressure", {
+        level: state.level, previous, availableMb: state.availableMb ?? null, swapUsedPercent: Math.round((state.swapUsedRatio || 0) * 100),
+      });
+      // The model gives back up to 2 GB at once, and reloads by itself when memory is back.
+      if (state.level === "critical") localLlm?.stop();
+    },
     ...(process.env.NOYAU_MEMORY_GUARD === "off" ? { read: async () => null } : {}),
   });
+  if (localLlm) localLlm.isHeld = () => memoryGuard.holdsOptionalWork();
   tmux.memoryGate = (label) => memoryGuard.gate(label);
   tmux.wake = async (id) => {
     await relaunchAgent(id);

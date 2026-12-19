@@ -12,6 +12,7 @@ const SHELLS = new Set(["bash", "sh", "zsh", "dash"]);
 const WRAPPERS = {
   sudo: ["-u", "-g", "-C", "-D", "-h", "-p"], env: ["-u", "--unset", "-C", "--chdir"], command: [], exec: ["-a"], nohup: [], setsid: [],
   time: ["-f", "-o"], nice: ["-n"], timeout: ["-k", "-s"], xargs: ["-a", "-d", "-E", "-I", "-L", "-n", "-P", "-s"],
+  ionice: ["-c", "-n"], "systemd-run": ["-p", "--property", "-u", "--unit", "-E", "--setenv"],
 };
 const HEREDOC_START = /(?<!<)<<(-?)[ \t]*(['"]?)([\w.-]+)\2/;
 
@@ -150,20 +151,24 @@ function inlineScript(program, args) {
   return option >= 0 ? args[option + 1] || null : null;
 }
 
-/** Why a shell command is refused, or null. */
-export function destructiveCommand(text, { home = os.homedir(), depth = 0 } = {}) {
-  if (depth > MAX_NESTING) return null;
+/** Every command a shell text runs, as { program, args }: wrappers are dropped, scripts given to a shell are read too. */
+export function* commandsIn(text, depth = 0) {
+  if (depth > MAX_NESTING) return;
   const { source, scripts } = splitHeredocs(String(text || ""));
   for (const argv of shellCommands(source)) {
     const args = unwrap(argv).slice(1);
     const program = programOf(argv);
-    const reason = (program === "git" && gitProblem(args)) || (program === "rm" && rmProblem(args, home)) || (program === "tmux" && tmuxProblem(args));
-    if (reason) return reason;
+    yield { program, args };
     const script = inlineScript(program, args);
     if (script) scripts.push(script);
   }
-  for (const script of scripts) {
-    const reason = destructiveCommand(script, { home, depth: depth + 1 });
+  for (const script of scripts) yield* commandsIn(script, depth + 1);
+}
+
+/** Why a shell command is refused, or null. */
+export function destructiveCommand(text, { home = os.homedir() } = {}) {
+  for (const { program, args } of commandsIn(text)) {
+    const reason = (program === "git" && gitProblem(args)) || (program === "rm" && rmProblem(args, home)) || (program === "tmux" && tmuxProblem(args));
     if (reason) return reason;
   }
   return null;

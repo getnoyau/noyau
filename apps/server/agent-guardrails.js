@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentPreset, autoModeRules, nativeAutoMode, finishRules, hasFinishRules, projectSecretMode } from "../../packages/shared/agent-guardrails.js";
 import { destructiveCommand } from "./command-guard.js";
+import { heavyTestRefusal } from "./heavy-test-guard.js";
 import { shellQuote } from "./tmux-commands.js";
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -50,13 +51,13 @@ const SECRET_PATTERNS = [
 const PATH_FIELDS = ["file_path", "path", "notebook_path", "pattern"];
 
 /** Guardrails of one agent: what its Claude settings must enforce. */
-export function agentGuardrails({ agent = {}, project = null, now = Date.now() } = {}) {
+export function agentGuardrails({ agent = {}, project = null, testMachine = "", now = Date.now() } = {}) {
   const preset = agentPreset(agent, project);
   const isSecretAccessGranted = Number(agent?.secretAccessUntil) > now;
   const secrets = preset !== "free" && projectSecretMode(project) === "ask" && !isSecretAccessGranted;
   const danger = preset !== "free";
   const rules = preset === "free" ? finishRules(null) : finishRules(project?.finishRules);
-  return { preset, secrets, danger, rules, autoMode: autoModeRules(project?.autoMode), nativeAuto: nativeAutoMode(agent, project) };
+  return { preset, secrets, danger, rules, autoMode: autoModeRules(project?.autoMode), nativeAuto: nativeAutoMode(agent, project), ...(testMachine ? { testMachine } : {}) };
 }
 
 /**
@@ -69,8 +70,9 @@ export function claudeGuardrailSettings(guardrails, { stateFile, serverDir = SER
   const deny = [...(guardrails.secrets ? SECRET_DENY_RULES : []), ...(guardrails.danger ? DANGER_DENY_RULES : [])];
   const hooks = {};
   const script = shellQuote(path.join(serverDir, GUARDRAIL_HOOK_SCRIPT));
-  if (guardrails.secrets || guardrails.danger) {
-    const config = encodeConfig({ secrets: guardrails.secrets, danger: guardrails.danger });
+  const { testMachine } = guardrails;
+  if (guardrails.secrets || guardrails.danger || testMachine) {
+    const config = encodeConfig({ secrets: guardrails.secrets, danger: guardrails.danger, ...(testMachine ? { testMachine } : {}) });
     hooks.PreToolUse = [{ matcher: "Bash|Read|Edit|Write|MultiEdit|Grep|Glob|NotebookEdit", hooks: [{ type: "command", command: `node ${script} pre ${config}` }] }];
   }
   // The repository's own Stop hook already checks the work: a second one would run the tests twice.
@@ -107,7 +109,7 @@ export function repositoryStopHook(dir) {
 }
 
 /** Why a tool call is refused, or null. toolInput is the hook's tool_input. */
-export function blockedToolCall(toolName, toolInput = {}, { secrets = false, danger = false } = {}) {
+export function blockedToolCall(toolName, toolInput = {}, { secrets = false, danger = false, testMachine = "" } = {}) {
   const command = toolName === "Bash" ? String(toolInput?.command || "") : "";
   // Grep's pattern is the searched text, not a path.
   const fields = toolName === "Bash" ? [] : toolName === "Grep" ? ["path"] : PATH_FIELDS;
@@ -122,7 +124,7 @@ export function blockedToolCall(toolName, toolInput = {}, { secrets = false, dan
     const reason = destructiveCommand(command);
     if (reason) return `${reason} The project's guardrails refuse it.`;
   }
-  return null;
+  return command ? heavyTestRefusal(command, testMachine) : null;
 }
 
 /** Projects that existed before secret protection keep agents' access (owner's choice); new projects default to "ask". */

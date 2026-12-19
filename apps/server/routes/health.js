@@ -15,6 +15,7 @@ export function healthRoutes({
   engineUpdates,
   healthMonitor,
   isAdminRequest,
+  machineMemory,
   root,
 }) {
   const router = createRouter();
@@ -40,6 +41,7 @@ export function healthRoutes({
     response.json(scrubPrivate({
       version: appVersion,
       ...healthMonitor.snapshot(),
+      machine: await machineMemory(request.profile.id),
       writes,
       background,
       queues: {

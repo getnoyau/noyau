@@ -210,6 +210,7 @@ import { ScreenControl } from "./screen-control/manager.js";
 import { screenPermission } from "./screen-control/permission.js";
 import { sessionMigrateRoutes } from "./routes/session-migrate.js";
 import { neverHibernate, startAgentMemoryGuard } from "./system/agent-memory-guard.js";
+import { memoryStatus } from "./system/memory-status.js";
 import { FULL_ACCESS_REFUSAL, createWorkspacePolicy, refusal } from "./projects/workspace-policy.js";
 import { createHttpAuthService, httpsOrigin, loopbackRequest, requestAddress, throttled } from "./http/auth-service.js";
 import { createClaudeAccountSwitchService } from "./sessions/claude-account-switch.js";
@@ -663,7 +664,7 @@ if (legacyProjects.length) await projects.setMany(legacyProjects);
   if (opened.length) await projects.setMany(opened);
   if (!marker?.migratedAt) await featureStore.set("agent-secrets", { migratedAt: new Date().toISOString(), allowed: opened.length });
 }
-const guardrailsOf = (agent) => agentGuardrails({ agent, project: agent?.projectId ? projects.get(agent.projectId) || null : null });
+const guardrailsOf = (agent) => agentGuardrails({ agent, project: agent?.projectId ? projects.get(agent.projectId) || null : null, testMachine: serverConfig.testMachine });
 const { projectAccessLevel, projectVisible, projectWritable, projectOwned, scopedProjects, ownedProjects, foreignSharedProjects, sessionVisible, sessionWritable, sessionOwned, migrateLegacySharing } = createProjectAccess({ projects, sessions: store, profiles: profileService, primaryProfileId: () => primaryProfileId, sandboxed: (profileId) => Boolean(tmux.sandbox?.applies(profileId)) });
 await migrateLegacySharing();
 // Protect the core agent from deletion because it works on the Noyau repository itself.
@@ -1479,7 +1480,7 @@ const projectSetup = new ProjectSetupService({
 });
 projectSetup.autoPull = new AutoPullService({ projects: () => projectSetup.autoPullTargets(), onPulled: ({ projectId, results }) => console.log(`[pull auto] ${projects.get(projectId)?.name || projectId} : ${results.filter((item) => item.status === "pulled").map((item) => `${path.basename(item.path)} +${item.commits}`).join(", ")}`) });
 projectSetup.autoPull.start();
-startAgentMemoryGuard({ promptWatcher, relaunchAgent, store, tmux });
+const { memoryGuard } = startAgentMemoryGuard({ localLlm, promptWatcher, relaunchAgent, store, tmux });
 
 const agentToolsStatus = { status: (id, pane, session, metadata) => agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane) };
 const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json")).load();
@@ -2109,7 +2110,13 @@ app.use("/api", async (request, response, next) => {
   }
 });
 
-app.use(healthRoutes({ appVersion, backgroundTasks, clientErrors, crashFile, dataDir, engineUpdates, healthMonitor, isAdminRequest, root }));
+const machineMemory = (profileId) => memoryStatus({
+  memoryGuard,
+  readResources: () => heavyReads.get(`memory-consumers|${profileId}`, () => systemResources.read({
+    sessions: Object.entries(store.all()).map(([id, value]) => ({ id, name: sessionVisible(profileId, id) ? value?.name || id : "Private agent" })),
+  }), { fresh: 10_000, maxStale: 60_000 }),
+});
+app.use(healthRoutes({ appVersion, backgroundTasks, clientErrors, crashFile, dataDir, engineUpdates, healthMonitor, isAdminRequest, machineMemory, root }));
 
 // Agent tokens are deny-by-default (agent-route-policy.js): a prompt-injected agent never reaches admin, SSH keys, plugins,
 // automations, server/exposure config, file grants or its account's credentials, even for an admin's agent.

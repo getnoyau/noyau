@@ -18,6 +18,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     const admin = page.locator(".ny-admin");
     if (phone) await admin.getByRole("button", { name: /Vue d'ensemble/ }).first().click();
     const card = admin.locator(".nyadm-health");
+    await expect(admin.locator(".nyadm-memory")).toHaveCount(0);
     await expect(card).toBeVisible();
     await expect(card).toContainText("Santé du serveur");
     await expect(card.locator(".nyp-card-head .nyadm-badge")).toHaveText("1 tâche en échec");
@@ -29,6 +30,27 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     await expect(card.locator(".nyadm-health-tasks li", { hasText: "Sauvegarde des mémoires" })).toContainText("Aucun échec récent");
     expect(await auditUi(page, { scope: ".nyadm-health" })).toEqual([]);
     await card.screenshot({ path: shotPath(`server-health-${width}-${theme}.png`) });
+    await context.close();
+  });
+}
+
+for (const [width, theme, level] of [[1280, "noyau", "critical"], [1280, "light", "tight"], [390, "noyau", "tight"], [390, "light", "critical"]]) {
+  test(`memory warning, ${level}, ${width} px, ${theme} theme`, async ({ browser }) => {
+    const context = await newContextFor(browser, width);
+    const page = await context.newPage();
+    await seedDemo(page, { theme });
+    await page.addInitScript((value) => localStorage.setItem("noyau:demo-memory", value), level);
+    await page.goto("/?demo=1&view=admin");
+    const admin = page.locator(".ny-admin");
+    if (width < 600) await admin.getByRole("button", { name: /Vue d'ensemble/ }).first().click();
+    const banner = admin.locator(".nyadm-memory");
+    await expect(banner).toBeVisible();
+    await expect(banner).toHaveClass(level === "critical" ? /nyp-tone-error/ : /nyp-tone-warning/);
+    await expect(banner).toContainText("llama-server");
+    await expect(banner).toContainText("node (Checkout)");
+    expect(await auditUi(page, { scope: ".nyadm-memory" })).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: shotPath(`memory-warning-${width}-${theme}.png`), animations: "disabled" });
     await context.close();
   });
 }

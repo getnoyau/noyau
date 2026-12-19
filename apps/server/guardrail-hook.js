@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Claude hook for a project's guardrails (written into the agent's --settings by Noyau):
-//   node guardrail-hook.js pre <config>   PreToolUse: refuses secret reads and destructive commands
+//   node guardrail-hook.js pre <config>   PreToolUse: refuses secret reads, destructive commands and, with a test machine set, local test suites
 //   node guardrail-hook.js stop <config>  Stop: refuses to finish while a project rule fails
 // Exit code 2 blocks the action and hands stderr to the agent; any other failure lets it through.
 import fs from "node:fs/promises";

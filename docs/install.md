@@ -33,6 +33,7 @@ Options de `install.sh` : `--dry-run`, `--prefix <dir>`, `--repo <url>`, `--ref 
 | Derrière un reverse proxy | non | `--behind-proxy` | `NOYAU_BEHIND_PROXY` | `behind-proxy` |
 | URL publique | vide | `--public-url` | `NOYAU_PUBLIC_URL` | `public-url` |
 | Proxys de confiance | loopback | | `NOYAU_TRUST_PROXY` | `trust-proxy` |
+| Machine de test : les agents Claude y lancent leurs suites de tests au lieu de cette machine | vide (tests permis ici) | | `NOYAU_TEST_MACHINE` | `test-machine` |
 
 - `--advanced` pose ces questions pendant l'installation.
 - Depuis 0.288, une nouvelle installation n'écoute que `127.0.0.1`. Pour le téléphone sur le Wi-Fi, un VPN ou un autre ordinateur : Administration > Accès extérieur > « Ouvrir au réseau local » (ou le choix d'un mode Réseau local, VPN ou HTTPS intégré), le bouton de Réglages > Connecter un téléphone pour un administrateur, ou `noyau config set host 0.0.0.0`. Redémarrage nécessaire.

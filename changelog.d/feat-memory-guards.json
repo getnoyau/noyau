@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "Admin warns when the machine is short of memory and names the programs that use the most, and the local model waits until memory is back.",
+    "New setting test-machine: Claude agents are asked to run their test suites on that machine instead of the one that runs Noyau. It is off by default."
+  ]
+}

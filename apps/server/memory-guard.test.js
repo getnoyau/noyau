@@ -44,3 +44,17 @@ test("tick reports each pressure level change once, for the journal", async () =
   for (let i = 0; i < 4; i += 1) await guard.tick();
   assert.deepEqual(changes, ["ok>critical", "critical>ok"]);
 });
+
+test("optional work is held during pressure and for a few minutes after", async () => {
+  let memory = { availableMb: 8000, swapUsedRatio: 0 };
+  let time = 0;
+  const guard = new MemoryGuard({ read: async () => memory, now: () => time, recoveryMs: 1000, log: {} });
+  assert.equal(await guard.holdsOptionalWork(), false);
+  memory = { availableMb: 2000, swapUsedRatio: 0 };
+  assert.equal(await guard.holdsOptionalWork(), true);
+  memory = { availableMb: 8000, swapUsedRatio: 0 };
+  time = 999;
+  assert.equal(await guard.holdsOptionalWork(), true, "memory just came back");
+  time = 1000;
+  assert.equal(await guard.holdsOptionalWork(), false);
+});

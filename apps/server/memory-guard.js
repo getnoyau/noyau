@@ -33,16 +33,25 @@ export function memoryLevel({ availableMb, swapUsedRatio }, { tightMb = 2500, cr
 }
 
 export class MemoryGuard {
-  constructor({ read = defaultRead, thresholds = {}, spacingMs = 1000, pollMs = 3000, maxWaitMs = 45_000, hibernate = null, onLevel = null, log = console } = {}) {
-    Object.assign(this, { read, thresholds, spacingMs, pollMs, maxWaitMs, hibernate, onLevel, log });
+  constructor({ read = defaultRead, thresholds = {}, spacingMs = 1000, pollMs = 3000, maxWaitMs = 45_000, hibernate = null, onLevel = null, recoveryMs = 5 * 60_000, now = () => Date.now(), log = console } = {}) {
+    Object.assign(this, { read, thresholds, spacingMs, pollMs, maxWaitMs, hibernate, onLevel, recoveryMs, now, log });
     this.lastLevel = "ok";
+    this.pressureAt = -Infinity;
     this.chain = Promise.resolve();
     this.waiting = 0;
   }
 
   async level() {
     const info = await this.read().catch(() => null);
-    return info ? { ...info, level: memoryLevel(info, this.thresholds) } : { level: "ok" };
+    const state = info ? { ...info, level: memoryLevel(info, this.thresholds) } : { level: "ok" };
+    if (state.level !== "ok") this.pressureAt = this.now();
+    return state;
+  }
+
+  // Memory is short, or was a few minutes ago: what can wait (the local model) stays unloaded instead of tipping it back.
+  async holdsOptionalWork() {
+    await this.level();
+    return this.now() - this.pressureAt < this.recoveryMs;
   }
 
   // Launches one by one, slightly spaced (starting a CLI is the RAM peak).

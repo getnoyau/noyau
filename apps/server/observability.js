@@ -72,6 +72,9 @@ export const HOURLY = 60 * 60_000;
 
 // Background jobs that fail in a loop: exponential backoff, one journal line when it starts failing, then
 // only at 2, 4, 8… consecutive failures, and one when it recovers. Their state is shown to admins.
+// Error code of work put off on purpose (memory pressure): counted as skipped, not as a failure.
+export const TASK_PAUSED = "TASK_PAUSED";
+
 export class BackgroundTasks {
   constructor({ now = () => Date.now(), log = console, baseMs = 60_000, maxMs = 60 * 60_000 } = {}) {
     this.now = now;
@@ -125,7 +128,8 @@ export class BackgroundTasks {
       this.succeed(name);
       return result;
     } catch (error) {
-      this.fail(name, error);
+      if (error?.code === TASK_PAUSED) task.skipped += 1;
+      else this.fail(name, error);
       return undefined;
     }
   }

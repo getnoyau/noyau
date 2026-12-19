@@ -117,3 +117,21 @@ test("the model stays loaded between bursts unless memory is tight", async () =>
   assert.deepEqual(stops, ["stop"]);
   clearTimeout(service.idleTimer);
 });
+
+test("under memory pressure the model is not loaded, but one already running still answers", async () => {
+  const directory = await fixture();
+  let healthy = false;
+  let spawned = 0;
+  const service = new LocalLlm({
+    dataDir: directory,
+    idleMs: 0,
+    spawnFn: () => { spawned += 1; return { on: () => {}, kill: () => {} }; },
+    fetchFn: async (url) => (String(url).endsWith("/health") ? { ok: healthy } : { ok: true, json: async () => ({ choices: [{ message: { content: "ok" } }] }) }),
+  });
+  service.isHeld = async () => true;
+  await assert.rejects(service.chat([{ role: "user", content: "a" }]), { code: "TASK_PAUSED" });
+  assert.equal(spawned, 0);
+  healthy = true;
+  assert.equal(await service.chat([{ role: "user", content: "a" }]), "ok");
+  await fs.rm(directory, { recursive: true, force: true });
+});

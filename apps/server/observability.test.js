@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { BackgroundTasks, ClientErrorLog, HealthMonitor, TMUX_GONE, lastCrash, logEvent, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
+import { BackgroundTasks, ClientErrorLog, HealthMonitor, TASK_PAUSED, TMUX_GONE, lastCrash, logEvent, logSwallowed, recordCrash, requestIdMiddleware, scrubPrivate, swallow } from "./observability.js";
 
 test("request ids: a well-formed incoming id is kept, anything else is replaced", () => {
   const headers = {};
@@ -176,4 +176,11 @@ test("structured events retain request correlation and redact nested private val
     resolve();
   }));
   assert.deepEqual(JSON.parse(lines[0]), { host: "example.test", nested: ["token=*** ~/private"], event: "host_rejected", level: "warn", at: "1970-01-01T00:00:00.000Z", requestId: "event-123" });
+});
+
+test("work put off on purpose counts as skipped, not as a failure", async () => {
+  const tasks = new BackgroundTasks({ log: {} });
+  await tasks.run("sorting", async () => { throw Object.assign(new Error("low on memory"), { code: TASK_PAUSED }); });
+  const [task] = tasks.list();
+  assert.deepEqual([task.failures, task.skipped, task.nextAttemptAt], [0, 1, null]);
 });
