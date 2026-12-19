@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Dictation is far more accurate: an optional local model, Parakeet, writes French, English, Spanish, German and other European languages with punctuation, even in the same message. Install it with scripts/voice-install.sh (490 MB to download). Noyau loads it when you dictate, unloads it two minutes later, and uses the small model when memory is short."
-  ]
-}

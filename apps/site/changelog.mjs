@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.330.3", start: "2026-12-18", end: "2026-12-19",
+    from: "0.328.14", to: "0.331.0", start: "2026-12-18", end: "2026-12-19",
     en: { title: "Latest improvements", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -18,6 +18,7 @@ export const CHANGELOG = [
       "Dictation now stays in the window where you started it: your other signed-in devices no longer turn on, show or receive it. Starting it on another device moves it there.",
       "Dictated words always reach the message: the last ones when you stop right after speaking, those said while you switch agents, and those said after a short disconnection.",
       "Dictation uses the languages of your browser and any recognition model already installed, without saying that a model is missing.",
+      "Dictation is far more accurate: an optional local model, Parakeet, writes French, English, Spanish, German and other European languages with punctuation, even in the same message. Install it with scripts/voice-install.sh (490 MB to download). Noyau loads it when you dictate, unloads it two minutes later, and uses the small model when memory is short.",
     ] },
   },
   {
