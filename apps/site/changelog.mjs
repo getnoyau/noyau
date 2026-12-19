@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.335.0", start: "2026-12-18", end: "2026-12-19",
+    from: "0.328.14", to: "0.335.1", start: "2026-12-18", end: "2026-12-19",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -38,6 +38,7 @@ export const CHANGELOG = [
       "Each question an agent asks in a conversation now has a cross to clear it, without marking it as not a question.",
       "The list view of the tasks is now a table: search, sort by any column, select several tasks to change or delete them together, and drag a task onto a status or a subfolder.",
       "Tasks calendar: now a view of its own next to Kanban and Classic, with a new week view: an hour grid and a line for the current time. Drag a task to another day or time, or move it with the arrow keys, click an empty slot to add one, and open a task to rename, reschedule or delete it. Tasks can now have a due time; the month view is one click away.",
+      "Projects on a phone: the Budget tab is now a clean list with real switches, amounts lined up with names and a row menu, and the project tabs scroll without an empty gap.",
     ] },
   },
   {
