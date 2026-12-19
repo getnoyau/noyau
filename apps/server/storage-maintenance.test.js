@@ -193,17 +193,19 @@ test("safe defaults preserve native sessions, voice assets and profile homes", a
   const { service, data, files } = await fixture(t);
   const oldDownload = path.join(data, "voice", "model.zip");
   const thumb = path.join(data, "logo-thumbs", "old.webp");
-  for (const file of [oldDownload, thumb]) await write(file, "scratch", 31);
+  const interrupted = path.join(data, "voice", "parakeet.tar.bz2.part");
+  for (const file of [oldDownload, interrupted, thumb]) await write(file, "scratch", 31);
   const keep = [
     ["voice/piper.tar.gz", 7], ["voice/voices/model.onnx", 100], ["voice/sample.wav", 40],
+    ["voice/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8/encoder.int8.onnx", 100],
     ["sandbox-homes/alice/user.txt", 400], ["logo-thumbs/recent.webp", 1],
   ];
   for (const [file, age] of keep) await write(path.join(data, file), "keep", age);
   const run = await service.run({ admin: true, profileIds: ["alice"] });
-  for (const file of [oldDownload, thumb]) assert.equal(await exists(file), false);
+  for (const file of [oldDownload, interrupted, thumb]) assert.equal(await exists(file), false);
   for (const [file] of keep) assert.equal(await exists(path.join(data, file)), true);
   assert.equal(await exists(files.orphan), true);
-  assert.equal(run.categories.find((row) => row.key === "voiceTemp").freed, 7);
+  assert.equal(run.categories.find((row) => row.key === "voiceTemp").freed, 14);
 });
 
 test("Codex resume files survive cleanup; only an opted-in stale, unowned gzip is deleted", async (t) => {

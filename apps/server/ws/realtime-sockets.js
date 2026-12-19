@@ -173,7 +173,7 @@ export function createRealtimeSockets({
     // instead of falling back to spoken commands, where the words would show and go nowhere.
     const sessionId = params.get("session") || "";
     const isCurrent = () => websocket.readyState === websocket.OPEN && voiceHolder.isHolder(request.profileId, clientId);
-    void voiceService.startStream(language).then(async (opened) => {
+    void voiceService.startStream(language, { isDictating: Boolean(sessionId) }).then(async (opened) => {
       if (!isCurrent()) return;
       const isDictating = opened.listening && sessionId && !opened.dictation && sessionWritable(request.profileId, sessionId);
       broadcastVoice({ type: "state", state: isDictating ? await voiceService.startDictation(sessionId) : opened });

@@ -310,7 +310,7 @@ test("a replaced transcriber exiting does not stop the dictation, and stderr is 
   service.resolveLanguage = async (language) => language || "fr";
   await service.startStream("fr");
   service.dictation = "noyau-claude-1";
-  service.switchLanguage("en");
+  service.swapTranscriber({ engine: "vosk", language: "en" });
   assert.equal(children[0].stderr.listenerCount("data"), 1);
   children[0].emit("exit", 0);
   assert.equal(service.state().listening, true);

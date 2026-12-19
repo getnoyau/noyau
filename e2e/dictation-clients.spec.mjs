@@ -19,13 +19,31 @@ const file = (name) => path.join(process.env.NOYAU_DATA_DIR, name);
 const take = (name) => { try { const text = fs.readFileSync(file(name), "utf8"); fs.rmSync(file(name)); return text; } catch { return ""; } };
 const emit = (payload) => process.stdout.write(JSON.stringify(payload) + "\\n");
 let pending = "";
-process.stdin.on("data", () => {
+const parakeet = /voice-parakeet/.test(process.argv[2]);
+if (parakeet) emit({ type: "ready" });
+let input = Buffer.alloc(0);
+// Parakeet stays loaded: turns come as frames (apps/server/parakeet-engine.js) and each sentence names its own.
+if (parakeet) process.stdin.on("data", (chunk) => {
+  input = Buffer.concat([input, chunk]);
+  while (input.length >= 9 && input.length >= 9 + input.readUInt32LE(5)) {
+    const kind = input.toString("latin1", 0, 1);
+    const turn = input.readUInt32LE(1);
+    input = input.subarray(9 + input.readUInt32LE(5));
+    const partial = kind === "A" && take("say-partial");
+    if (partial) { pending = partial; emit({ type: "partial", turn, text: partial }); }
+    const final = kind === "A" && take("say-final");
+    if (final) { pending = ""; emit({ type: "final", turn, text: final }); }
+    if (kind === "F") { if (pending) emit({ type: "final", turn, text: pending }); emit({ type: "finished", turn }); }
+    if (kind !== "A") pending = "";
+  }
+});
+else process.stdin.on("data", () => {
   const partial = take("say-partial");
   if (partial) { pending = partial; emit({ type: "partial", text: partial }); }
   const final = take("say-final");
   if (final) { pending = ""; emit({ type: "final", text: final }); }
 });
-process.stdin.on("end", () => { if (pending) emit({ type: "final", text: pending }); process.exit(0); });
+process.stdin.on("end", () => { if (pending && !parakeet) emit({ type: "final", text: pending }); process.exit(0); });
 `;
 
 let noyau;
@@ -172,3 +190,31 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await context.close();
   });
 }
+
+// Last: from here on this server dictates with Parakeet.
+test("with Parakeet installed, any language is written with its punctuation, and the next dictation starts clean", async ({ browser }) => {
+  const voice = path.join(noyau.directory, "voice");
+  const model = path.join(voice, "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8");
+  await Promise.all([model, path.join(voice, "pylibs", "sherpa_onnx")].map((dir) => fs.mkdir(dir, { recursive: true })));
+  await Promise.all(["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"].map((name) => fs.writeFile(path.join(model, name), "")));
+  await fs.writeFile(path.join(voice, "silero_vad.onnx"), "");
+  const { context, mic, overlay, field } = await openDevice(browser);
+  await mic.click();
+  await expect(overlay).toContainText("Dictating");
+  // It understands the interface's language as well: nothing to explain about the one it listens in.
+  await expect(overlay).not.toContainText("Listening in");
+  await say("Corrige le test du panier.");
+  await expect(field).toHaveValue(/Corrige le test du panier\./);
+  await say("And run the build", "partial");
+  await expect(overlay).toContainText("And run the build");
+  await mic.click();
+  await expect(field).toHaveValue(/Corrige le test du panier\. And run the build/);
+  await expect(overlay).toBeHidden();
+
+  await mic.click();
+  await expect(overlay).toContainText("Dictating");
+  await expect(overlay.locator(".voice-overlay-heard")).toHaveText(/^Listening/);
+  await say("Second message.");
+  await expect(field).toHaveValue(/And run the build Second message\./);
+  await context.close();
+});

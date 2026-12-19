@@ -38,7 +38,7 @@ export const CATEGORIES = [
   { key: "sharedTrash", scope: "machine", action: "info", days: 30 },
   { key: "agentMemory", scope: "machine", action: "info" },
 ];
-const isVoiceDownload = (name) => name === "model.zip" || name === "piper.tar.gz";
+const isVoiceDownload = (name) => /^(model\.zip|piper\.tar\.gz|parakeet\.tar\.bz2)(\.part)?$/.test(name);
 const BY_KEY = new Map(CATEGORIES.map((category) => [category.key, category]));
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROFILE_DIR = (id) => String(id || "default").replace(/[^\w-]/g, "_");

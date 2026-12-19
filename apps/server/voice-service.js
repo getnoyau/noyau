@@ -5,6 +5,7 @@ import path from "node:path";
 import { parseCommand } from "./voice-commands.js";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { parseDictation } from "./dictation-commands.js";
+import { ParakeetEngine } from "./parakeet-engine.js";
 
 // Vosk model per recognition language (scripts/voice-install.sh, NOYAU_VOICE_LANGS). French is the base install.
 const VOICE_MODELS = {
@@ -18,9 +19,11 @@ const STREAM_GRACE_MS = 15_000;
 // End of a dictation: audio still on its way gets this long to arrive, then the recogniser gets that long to close its sentence.
 const FINISH_SETTLE_MS = 150;
 const FINISH_TIMEOUT_MS = 3000;
+// Parakeet may still be loading when a short dictation ends.
+const PARAKEET_FINISH_TIMEOUT_MS = 15_000;
 
-// Noyau microphone mode: arecord feeds a Vosk transcriber, heard sentences
-// become actions. Everything stays local, nothing leaves the machine.
+// Noyau microphone mode: the microphone feeds a transcriber, heard sentences become actions. Everything stays local.
+// Dictation uses Parakeet when it is installed (all its languages at once, punctuated); Vosk does the rest and takes over without it.
 export class VoiceService {
   constructor({
     root,
@@ -42,9 +45,11 @@ export class VoiceService {
     streamGraceMs = STREAM_GRACE_MS,
     finishSettleMs = FINISH_SETTLE_MS,
     finishTimeoutMs = FINISH_TIMEOUT_MS,
+    parakeet = null,
   }) {
     this.root = path.resolve(root);
     this.voiceDir = path.join(path.resolve(dataDir), "voice");
+    this.parakeet = parakeet || new ParakeetEngine({ root: this.root, voiceDir: this.voiceDir, pythonBinary, spawnFn });
     this.onAction = onAction;
     this.onDictation = onDictation;
     this.onPartial = onPartial;
@@ -83,6 +88,7 @@ export class VoiceService {
     // Language of the running model, and the one asked for (they differ when that model is not installed).
     this.language = "fr";
     this.requestedLanguage = "fr";
+    this.engine = "vosk";
     this.streams = 0;
     this.streamGrace = null;
     this.streamGraceMs = streamGraceMs;
@@ -152,28 +158,57 @@ export class VoiceService {
     return [...wanted, "fr"].find((id) => present.includes(id)) || present[0] || "fr";
   }
 
+  // Parakeet detects the language itself: the one asked for only picks the send words shown and tried first.
+  async resolveEngine(languages, isDictating) {
+    const installed = await this.resolveLanguage(languages);
+    return isDictating && await this.parakeet.available()
+      ? { engine: "parakeet", language: this.requestedLanguage }
+      : { engine: "vosk", language: installed };
+  }
+
   // Each transcriber only reports while it is the current one: a replaced or stopped one exits quietly.
-  spawnTranscriber(language) {
-    const child = this.spawnFn(this.pythonBinary, [path.join(this.root, "scripts", "voice-listener.py")], {
-      stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, NOYAU_VOICE_MODEL: this.modelFor(language) },
-    });
+  spawnTranscriber({ engine, language }) {
+    const child = engine === "parakeet" ? this.parakeet.open() : this.spawnVosk(language);
     this.transcriber = child;
+    this.engine = engine;
     this.language = language;
     this.buffer = "";
     child.on("error", (error) => { if (this.transcriber === child) this.fail(`Transcription indisponible: ${error.message}`); });
     child.stdout.on("data", (chunk) => { if (this.transcriber === child) this.consume(chunk); });
     // An undrained stderr pipe fills up and freezes the transcriber in the middle of a dictation.
     child.stderr?.on?.("data", () => {});
-    child.on("exit", () => { if (this.transcriber === child && this.enabled && !this.finishing) this.fail("Transcription stopped."); });
+    child.on("exit", () => {
+      if (this.transcriber !== child || !this.enabled || this.finishing) return;
+      if (engine === "parakeet") void this.replaceParakeet(child);
+      else this.fail("Transcription stopped.");
+    });
     return child;
   }
 
+  spawnVosk(language) {
+    return this.spawnFn(this.pythonBinary, [path.join(this.root, "scripts", "voice-listener.py")], {
+      stdio: ["pipe", "pipe", "pipe"],
+      env: this.voskEnv(this.modelFor(language)),
+    });
+  }
+
+  voskEnv(model) { return { ...process.env, NOYAU_VOICE_DIR: this.voiceDir, NOYAU_VOICE_MODEL: model }; }
+
+  // Parakeet died: Vosk goes on with the same dictation, starting with what was said while the model was loading.
+  async replaceParakeet(child) {
+    const language = await this.resolveLanguage(this.language);
+    if (this.transcriber !== child) return;
+    this.swapTranscriber({ engine: "vosk", language });
+    for (const chunk of child.unheard || []) this.transcriber.stdin.write(chunk);
+  }
+
   // Swaps the model without cutting the mic: the next audio goes to the new transcriber.
-  switchLanguage(language) {
-    if (!this.transcriber || this.language === language) return;
+  swapTranscriber(choice) {
+    if (!this.transcriber || (this.engine === choice.engine && this.language === choice.language)) return;
+    // Parakeet hears every language: only the send words change.
+    if (this.engine === "parakeet" && choice.engine === "parakeet") { this.language = choice.language; return; }
     const previous = this.transcriber;
-    const next = this.spawnTranscriber(language);
+    const next = this.spawnTranscriber(choice);
     if (this.recorder) {
       try { this.recorder.stdout.unpipe?.(previous.stdin); } catch { /* deja detache */ }
       this.recorder.stdout.pipe(next.stdin);
@@ -205,6 +240,7 @@ export class VoiceService {
       device: this.device,
       source: this.source,
       dictation: this.dictation,
+      engine: this.engine,
       language: this.language,
       requestedLanguage: this.requestedLanguage,
       error: this.error,
@@ -313,7 +349,7 @@ export class VoiceService {
     return best.device;
   }
 
-  async start(language) {
+  async start(language, { isDictating = false } = {}) {
     if (this.finishing) await this.finishing;
     if (this.transcriber) return this.state();
     if (!(await this.installed())) {
@@ -330,10 +366,10 @@ export class VoiceService {
     const device = await this.pickDevice();
     if (device) recordArgs.unshift("-D", device);
     this.device = device;
-    const resolved = await this.resolveLanguage(language);
+    const choice = await this.resolveEngine(language, isDictating);
     const recorder = this.spawnFn(this.recordBinary, recordArgs, { stdio: ["ignore", "pipe", "ignore"] });
     this.recorder = recorder;
-    const transcriber = this.spawnTranscriber(resolved);
+    const transcriber = this.spawnTranscriber(choice);
     recorder.stdout.pipe(transcriber.stdin);
     recorder.on("error", (error) => { if (this.recorder === recorder) this.fail(`Micro indisponible: ${error.message}`); });
     // A mic already taken by another application errors out: saying so beats silence.
@@ -344,15 +380,15 @@ export class VoiceService {
   // Browser mic: sound arrives over the network, only transcription runs here.
   // This is what allows driving Noyau from a machine other than the one hosting it.
   // Dictation is requested right after the stream opens: it waits for that start instead of turning on the host mic.
-  startStream(language) {
-    if (!this.streamStarting) this.streamStarting = this.openStream(language).finally(() => { this.streamStarting = null; });
+  startStream(language, { isDictating = false } = {}) {
+    if (!this.streamStarting) this.streamStarting = this.openStream(language, isDictating).finally(() => { this.streamStarting = null; });
     return this.streamStarting;
   }
 
-  async openStream(language) {
+  async openStream(language, isDictating) {
     if (this.finishing) await this.finishing;
     if (this.transcriber && this.source === "browser") {
-      if (language) this.switchLanguage(await this.resolveLanguage(language));
+      if (language) this.swapTranscriber(await this.resolveEngine(language, isDictating || Boolean(this.dictation)));
       return this.state();
     }
     // Switching from the host mic to the browser keeps the agent in dictation.
@@ -369,7 +405,7 @@ export class VoiceService {
     this.source = "browser";
     this.device = null;
     await this.loadAliases();
-    this.spawnTranscriber(await this.resolveLanguage(language));
+    this.spawnTranscriber(await this.resolveEngine(language, isDictating || Boolean(dictation)));
     return this.state();
   }
 
@@ -417,7 +453,7 @@ export class VoiceService {
     if (!model) return null;
     return new Promise((resolve) => {
       const decoder = this.spawnFn(ffmpegBinary, ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"], { stdio: ["pipe", "pipe", "ignore"] });
-      const listener = this.spawnFn(this.pythonBinary, [path.join(this.root, "scripts", "voice-listener.py")], { stdio: ["pipe", "pipe", "ignore"], env: { ...process.env, NOYAU_VOICE_MODEL: model } });
+      const listener = this.spawnFn(this.pythonBinary, [path.join(this.root, "scripts", "voice-listener.py")], { stdio: ["pipe", "pipe", "ignore"], env: this.voskEnv(model) });
       const heard = [];
       let output = "";
       let settled = false;
@@ -455,11 +491,11 @@ export class VoiceService {
     if (this.streamStarting) await this.streamStarting;
     const wasListening = Boolean(this.transcriber);
     if (!wasListening) {
-      const state = await this.start(language);
+      const state = await this.start(language, { isDictating: true });
       if (!state.listening) return this.state();
       this.dictationStartedMic = true;
-    } else if (language) {
-      this.switchLanguage(await this.resolveLanguage(language));
+    } else if (language || this.engine !== "parakeet") {
+      this.swapTranscriber(await this.resolveEngine(language || this.requestedLanguage, true));
     }
     this.dictation = target;
     return this.state();
@@ -473,6 +509,8 @@ export class VoiceService {
       this.dictationStartedMic = false;
       return this.stop();
     }
+    // Still listening for spoken commands: that does not need the large model.
+    if (this.engine === "parakeet") void this.resolveEngine(this.requestedLanguage, false).then((choice) => { if (!this.dictation) this.swapTranscriber(choice); });
     return this.state();
   }
 
@@ -487,12 +525,14 @@ export class VoiceService {
   async flushTranscriber(child) {
     const recorder = this.recorder;
     this.recorder = null;
+    // Watched from the start: a recogniser that dies meanwhile closes only once.
+    const closed = new Promise((resolve) => { child.once("close", resolve); });
     try { recorder?.kill("SIGTERM"); } catch { /* already gone */ }
     await new Promise((resolve) => { setTimeout(resolve, this.finishSettleMs); });
     if (this.transcriber !== child) return this.state();
     await new Promise((resolve) => {
-      const timer = setTimeout(resolve, this.finishTimeoutMs);
-      child.once("close", () => { clearTimeout(timer); resolve(); });
+      const timer = setTimeout(resolve, this.engine === "parakeet" ? Math.max(this.finishTimeoutMs, PARAKEET_FINISH_TIMEOUT_MS) : this.finishTimeoutMs);
+      void closed.then(() => { clearTimeout(timer); resolve(); });
       try { child.stdin.end(); } catch { resolve(); }
     });
     return this.transcriber === child ? this.stop() : this.state();
@@ -548,7 +588,7 @@ export class VoiceService {
     if (this.dictation) {
       const spoken = String(text || "").trim();
       if (!spoken) return null;
-      const command = parseDictation(spoken, this.language);
+      const command = parseDictation(spoken, this.language, { isMultilingual: this.engine === "parakeet" });
       this.lastHeard = { text: spoken, at: this.now().toISOString() };
       const dictated = { action: "dictate", sessionId: this.dictation, text: command.text, ...(command.send ? { send: true } : {}), at: this.now().toISOString() };
       this.lastAction = dictated;

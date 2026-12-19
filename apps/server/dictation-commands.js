@@ -32,9 +32,19 @@ function normalizeSpoken(text) {
 }
 
 // { text, send }: text is what goes into the composer, without the command words.
-export function parseDictation(text, language = "fr") {
+// isMultilingual: the recogniser follows the language spoken, so the send words of every language count, the asked one first.
+export function parseDictation(text, language = "fr", { isMultilingual = false } = {}) {
   const raw = String(text || "").trim();
-  const table = DICTATION_COMMANDS[language] || DICTATION_COMMANDS.fr;
+  const own = DICTATION_COMMANDS[language] ? language : "fr";
+  const languages = isMultilingual ? [own, ...Object.keys(DICTATION_COMMANDS).filter((id) => id !== own)] : [own];
+  for (const id of languages) {
+    const parsed = parseWith(DICTATION_COMMANDS[id], raw);
+    if (parsed.send) return parsed;
+  }
+  return { text: raw, send: false };
+}
+
+function parseWith(table, raw) {
   const words = normalizeSpoken(raw).split(" ").filter(Boolean);
   const phrases = [...table.send].map((phrase) => phrase.split(" ")).sort((a, b) => b.length - a.length);
   for (const phrase of phrases) {
@@ -42,9 +52,12 @@ export function parseDictation(text, language = "fr") {
     const tail = words.slice(words.length - phrase.length);
     if (tail.join(" ") !== phrase.join(" ")) continue;
     const before = words.slice(0, words.length - phrase.length);
+    const rest = stripTrailingWords(raw, phrase.length);
+    // A punctuated sentence ended just before: what precedes cannot be part of the command.
+    if (/[.!?…]$/.test(rest)) return { text: rest, send: true };
     if (table.standalone && before.length) return { text: raw, send: false };
     if (before.length && table.blockBefore.includes(before[before.length - 1])) return { text: raw, send: false };
-    return { text: stripTrailingWords(raw, phrase.length), send: true };
+    return { text: rest, send: true };
   }
   return { text: raw, send: false };
 }

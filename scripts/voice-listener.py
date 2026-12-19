@@ -7,7 +7,8 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".data", "voice", "pylibs"))
+VOICE_DIR = os.environ.get("NOYAU_VOICE_DIR") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".data", "voice")
+sys.path.insert(0, os.path.join(VOICE_DIR, "pylibs"))
 
 from vosk import KaldiRecognizer, Model, SetLogLevel  # noqa: E402
 

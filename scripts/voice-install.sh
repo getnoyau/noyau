@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Installs Noyau's local voice engines: Vosk (recognition) and Piper (speech).
+# Installs Noyau's local voice engines: Vosk (recognition), Parakeet (dictation) and Piper (speech).
 # Everything lands in .data/voice, nothing is installed system-wide.
 set -euo pipefail
 
@@ -57,6 +57,30 @@ for LANG_CODE in ${NOYAU_VOICE_LANGS:-}; do
     rm -f model.zip
   fi
 done
+
+# Dictation: Parakeet TDT v3, far more accurate than the small models (25 languages, punctuation). It takes about 1.1 GB of
+# memory while someone dictates. NOYAU_VOICE_PARAKEET=0 skips it (490 MB to download, 800 MB on disk); so does a machine under 4 GB.
+PARAKEET="sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+PARAKEET_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
+MEMORY_KB="$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo 2>/dev/null || true)"
+if [ "${NOYAU_VOICE_PARAKEET:-1}" != 0 ] && [ "${MEMORY_KB:-0}" -ge 3800000 ]; then
+  if [ ! -d "pylibs/sherpa_onnx" ]; then
+    echo "→ sherpa-onnx (Python, in $VOICE_DIR/pylibs)"
+    pip3 install -q --break-system-packages --target "$VOICE_DIR/pylibs" sherpa-onnx==2.0.4 numpy
+  fi
+  # No digest published for these two: these are the files served on 2026-12-19.
+  [ -f silero_vad.onnx ] || verified_download silero_vad.onnx 9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6 "$PARAKEET_URL/silero_vad.onnx"
+  if [ ! -d "$PARAKEET" ]; then
+    echo "→ Dictation model Parakeet (~490 MB)"
+    verified_download parakeet.tar.bz2 a2bc508667e1016024d4a335627c1f3d866a0b9e70a2279fed299b18e756e3d1 "$PARAKEET_URL/$PARAKEET.tar.bz2"
+    # Moved into place once complete: an interrupted run never leaves half a model.
+    rm -rf parakeet.unpack
+    mkdir parakeet.unpack
+    python3 -c "import tarfile; tarfile.open('parakeet.tar.bz2').extractall('parakeet.unpack', filter='data')"
+    mv "parakeet.unpack/$PARAKEET" "$PARAKEET"
+    rm -rf parakeet.unpack parakeet.tar.bz2
+  fi
+fi
 
 if [ ! -x "piper/piper" ]; then
   echo "→ Piper (synthèse vocale)"

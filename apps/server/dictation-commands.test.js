@@ -64,3 +64,15 @@ test("nothing to recognise: text kept, no send", () => {
   assert.deepEqual(sends("bonjour", "fr"), { text: "bonjour", send: false });
   assert.deepEqual(sends("", "fr"), { text: "", send: false });
 });
+
+test("a punctuated sentence ends before the send word: what precedes does not block it", () => {
+  assert.deepEqual(parseDictation("On y va. Envoie.", "fr"), { text: "On y va.", send: true });
+  assert.deepEqual(parseDictation("Das ist gut. Senden.", "de"), { text: "Das ist gut.", send: true });
+  assert.equal(parseDictation("Je vais l'envoyer.", "fr").send, false);
+});
+
+test("a recogniser that follows the spoken language accepts the send words of every language", () => {
+  assert.deepEqual(parseDictation("Corrige le test. Envoie.", "en", { isMultilingual: true }), { text: "Corrige le test.", send: true });
+  assert.equal(parseDictation("Corrige le test. Envoie.", "en").send, false);
+  assert.equal(parseDictation("I will send", "fr", { isMultilingual: true }).send, false);
+});
