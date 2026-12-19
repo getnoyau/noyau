@@ -80,5 +80,5 @@ export function useTimelineScale({ zoom, range, today }) {
     return { start: from + scrollLeft / width, end: from + (scrollLeft + clientWidth) / width };
   }, []);
 
-  return { scrollerRef, canvasRef, dayWidth, showDay, visibleDays };
+  return { scrollerRef, canvasRef, dayWidth, viewWidth, showDay, visibleDays };
 }

@@ -46,8 +46,8 @@ export function TimelineUndated({ todos, isReadOnly, dayAt, onDropPreview, onSch
 
   return (
     <aside className="nytl-undated" aria-label={tr("todos.timelineNoDates")}>
-      <h3>{tr("todos.timelineNoDates")} <span className="nytl-count" key={todos.length}>{todos.length}</span></h3>
-      {!isReadOnly && <p className="nytl-undated-hint">{tr("todos.timelineNoDatesHint")}</p>}
+      <h3 className="nytl-caption">{tr("todos.timelineNoDates")} <span className="nytl-count" key={todos.length}>{todos.length}</span></h3>
+      {!isReadOnly && <p className="nytl-undated-hint"><span>{tr("todos.timelineNoDatesHint")}</span><span>{tr("todos.timelineNoDatesTouchHint")}</span></p>}
       <ul>
         {todos.slice(0, limit).map((todo) => (
           <li key={todo.id} className="nytl-undated-item" data-ghosted={ghost?.todo.id === todo.id || undefined} onPointerDown={isReadOnly ? undefined : (event) => startDrag(event, todo)}>

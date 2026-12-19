@@ -8792,6 +8792,7 @@
   "todos.timelineTouchHint": "Hold a bar to move it, tap it to edit its dates",
   "todos.timelineNoDates": "No dates",
   "todos.timelineNoDatesHint": "Drag a task onto the timeline, or press + to start it today.",
+  "todos.timelineNoDatesTouchHint": "Press + to start a task today.",
   "todos.timelineSchedule": "Schedule “{0}” from today",
   "todos.timelineRemoveDates": "Remove dates",
   "todos.timelineDatesRemoved": "{0}: dates removed",

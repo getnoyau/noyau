@@ -92,7 +92,7 @@ export function TimelineView({ items, columns, isTodoReadOnly, onUpdate, onCreat
   const undated = useMemo(() => items.filter((todo) => !todo.startDate && !todo.dueDate && !isTodoDone(todo)), [items]);
   const { from, to } = timelineRange(dated.map((task) => task.span), today);
   const range = useMemo(() => ({ from, to }), [from, to]);
-  const { scrollerRef, canvasRef, dayWidth, showDay, visibleDays } = useTimelineScale({ zoom, range, today });
+  const { scrollerRef, canvasRef, dayWidth, viewWidth, showDay, visibleDays } = useTimelineScale({ zoom, range, today });
 
   const ordered = useStableOrder(dated);
   const isOlderDone = ({ progress, span }) => progress === "done" && span.end < today - RECENT_DONE_DAYS;
@@ -239,7 +239,9 @@ export function TimelineView({ items, columns, isTodoReadOnly, onUpdate, onCreat
 
   function placementOf({ todo, progress }, span) {
     const needed = textWidth(todo.text) + LABEL_CHROME_PX + (progress === "done" ? CHECK_PX : 0);
-    if ((span.end + 1 - span.start) * dayWidth >= needed) return "inside";
+    const width = (span.end + 1 - span.start) * dayWidth;
+    // Past half the view, a label beside the bar would be off screen: it stays inside, shortened.
+    if (width >= needed || width >= viewWidth / 2) return "inside";
     return (range.to - span.end - 1) * dayWidth >= needed ? "after" : "before";
   }
 
@@ -254,8 +256,8 @@ export function TimelineView({ items, columns, isTodoReadOnly, onUpdate, onCreat
       <section className="nytl-card" aria-label={tr("todos.timeline")}>
         <header className="nytl-head">
           <div>
+            <p className="nytl-caption">{trCount(dated.length, "todos.timelineScheduled", "todos.timelineScheduledPlural")}</p>
             <h3>{tr("todos.timeline")}</h3>
-            <p>{trCount(dated.length, "todos.timelineScheduled", "todos.timelineScheduledPlural")}</p>
           </div>
           <div className="nytl-head-actions">
             <Button variant="ghost" onClick={() => showDay(today)} aria-label={tr("todos.timelineShowToday")}>{tr("common.today")}</Button>
