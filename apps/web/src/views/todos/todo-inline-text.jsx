@@ -24,6 +24,15 @@ function measureTodoField(node, open, report) {
   return () => { todoFieldQueue.delete(node); };
 }
 
+// Opens the field with the caret under the pointer, or at the end of the text.
+function focusAtPoint(node, { clientX, clientY }) {
+  if (!node) return;
+  node.focus();
+  const caret = document.caretPositionFromPoint?.(clientX, clientY);
+  const offset = caret?.offsetNode === node ? caret.offset : node.value.length;
+  node.setSelectionRange(offset, offset);
+}
+
 export function TodoInlineText({ text, onSave, disabled, expanded = false, onOverflow = null, placeholder = tr("todos.untitledTask") }) {
   const [val, setVal] = useState(text || "");
   const [editing, setEditing] = useState(false);
@@ -62,7 +71,7 @@ export function TodoInlineText({ text, onSave, disabled, expanded = false, onOve
     }
   };
 
-  // The preview carries the phone's clean three-line ellipsis; a textarea cannot clamp with one.
+  // The preview carries the clean three-line ellipsis of board cards; a textarea cannot clamp with one.
   return (
     <>
       <textarea
@@ -82,12 +91,12 @@ export function TodoInlineText({ text, onSave, disabled, expanded = false, onOve
         onClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       />
-      {/* On a phone the preview sits over the field: a long press lands on plain text (no iOS loupe), a tap opens the field. */}
+      {/* The preview sits over the resting field: a press or a drag lands on plain text (no iOS loupe), a click opens the field. */}
       <span
         className="todo-text-preview"
         aria-hidden="true"
         onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => { event.stopPropagation(); if (!disabled) field.current?.focus(); }}
+        onClick={(event) => { event.stopPropagation(); if (!disabled) focusAtPoint(field.current, event); }}
       >
         {val || placeholder}
       </span>

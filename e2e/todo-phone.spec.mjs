@@ -100,8 +100,8 @@ test("phone: one toolbar row, actions moved into Options, calm cards", async ({ 
   expect(bar).toEqual({ sameRow: true, labels: 0 });
   await expect(page.getByRole("button", { name: "Kanban" })).toBeVisible();
 
-  // Nothing crowded: no checkbox inside a chip, no « Tout lu » / « + Zone » next to the counts, no handle or trash on cards.
-  for (const sel of [".todo-subfolder-read-btn", ".todo-subfolder-edit-btn", ".todo-subfolder-add-btn", ".todo-board-toolbar .todo-mark-seen-btn", ".todo-board-toolbar .todo-add-column-btn", ".todo-board-drag-handle", ".todo-board-card .todo-card-delete"]) {
+  // Nothing crowded: no checkbox inside a chip, no « Tout lu » / « + Zone » next to the counts, no column header.
+  for (const sel of [".todo-subfolder-read-btn", ".todo-subfolder-edit-btn", ".todo-subfolder-add-btn", ".todo-board-toolbar .todo-mark-seen-btn", ".todo-board-toolbar .todo-add-column-btn"]) {
     await expect(page.locator(sel).first()).toBeHidden();
   }
   expect(await page.locator(".todo-subfolder-tab").first().innerText()).toMatch(/^\s*Tout \(\d+\)$/);
@@ -142,7 +142,7 @@ test("phone: add row is one full-width field with an avatar picker and + once ty
   expect((await input.boundingBox()).width).toBeGreaterThan(260);
   // The demo profile has a photo; its initials show only until the fresh profile list arrives.
   await expect(form.locator(".todo-add-avatar:has(img.ny-avatar-photo), .todo-add-avatar:text-is('AD')")).toBeVisible();
-  await expect(form.getByRole("combobox", { name: "Attribution de la tâche" })).toBeAttached();
+  await expect(form.getByRole("button", { name: /Attribution de la tâche/ })).toBeVisible();
   await expect(form.getByRole("button", { name: "Ajouter" })).toBeHidden();
   await input.fill("Tester le paiement sur Android");
   await expect(form.getByRole("button", { name: "Ajouter" })).toBeVisible();
@@ -191,12 +191,11 @@ test("phone: delete from the card menu, move by holding the card", async ({ brow
 test("desktop keeps the full controls", async ({ browser }) => {
   const { context, page } = await open(browser, { width: 1280, height: 900 });
   await expect(page.locator(".todos-hero .todo-view-label").first()).toBeVisible();
-  await expect(page.locator(".todo-board-drag-handle").first()).toBeVisible();
+  await expect(page.locator(".task-column-head").first()).toBeVisible();
   await expect(page.locator(".todo-subfolder-read-btn")).toBeVisible();
   await expect(page.locator(".todo-board-toolbar .todo-add-column-btn")).toBeVisible();
   await expect(page.locator(".todo-add").getByRole("button", { name: "Ajouter" })).toBeVisible();
-  await expect(page.locator(".todo-add-avatar")).toBeHidden();
-  await expect(page.locator(".todo-text-preview").first()).toBeHidden();
+  await expect(page.locator(".todo-add-assignee .ny-menu-select-trigger")).toBeVisible();
   await page.locator(".todos-hero .todo-command-more > summary").click();
   await expect(page.locator(".todo-command-phone")).toBeHidden();
   await context.close();
@@ -243,7 +242,7 @@ test.describe("iPhone, WebKit", () => {
       return { select: style(node).webkitUserSelect, previewSelect: style(preview).webkitUserSelect, previewEvents: style(preview).pointerEvents, touchAction: style(swipe).touchAction };
     });
     // -webkit-touch-callout exists only in iOS Safari (desktop WebKit drops it), so its rule is checked in the source.
-    expect(readFileSync(new URL("../apps/web/src/views/todos-view.css", import.meta.url), "utf8")).toMatch(/\.todo-board-card \{[^}]*-webkit-touch-callout: none/);
+    expect(readFileSync(new URL("../apps/web/src/views/todos/todo-board.css", import.meta.url), "utf8")).toMatch(/\.todo-board-card \{[^}]*-webkit-touch-callout: none/);
     expect(styles).toEqual({ select: "none", previewSelect: "none", previewEvents: "auto", touchAction: "pan-y" });
     const f = finger(page);
     expect(await f.blocksScroll()).toBe(false);

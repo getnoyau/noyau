@@ -143,6 +143,8 @@ export function useTodosData({ openFolder, selectFolder, setRenamingColumn, setF
   const withChanges = (item, changes) => {
     const next = { ...item, ...changes };
     if (changes.status !== undefined) {
+      // The server dates the move too: the card takes its final place at once.
+      next.activityAt = new Date().toISOString();
       next.completed = changes.status === "done";
       next.completedAt = next.completed ? (next.completedAt || new Date().toISOString()) : null;
     } else if (changes.completed !== undefined) {

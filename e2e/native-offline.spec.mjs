@@ -88,7 +88,7 @@ test("saved tasks and offline plugin pages survive offline reload without losing
   await tile(page, "todos").click(); await page.getByRole("button", { name: /Toutes les tâches/ }).click();
   await expect(page.getByText("Tâche sauvegardée localement").first()).toBeVisible();
   // Tasks editable offline: the addition stays displayed, goes into the queue and survives a reload.
-  await expect(page.locator("form.todo-add select")).toHaveCount(0);
+  await expect(page.locator("form.todo-add .todo-add-assignee")).toHaveCount(0);
   await page.locator("form.todo-add input").fill("Tâche ajoutée hors ligne"); await page.locator("form.todo-add").getByRole("button", { name: "Ajouter" }).click();
   await expect(page.getByText("Tâche ajoutée hors ligne").first()).toBeVisible(); await expect(page.locator(".todo-app .error, .todo-error")).toHaveCount(0);
   await backHome(page).click(); await expect(page.locator(".ny-offline-pending-row")).toHaveCount(1); await expect(page.locator(".ny-offline-pending-row")).toContainText("Tâche ajoutée");

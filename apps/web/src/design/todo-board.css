@@ -1,15 +1,5 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* Task kanban from 760 px on wide desktop: columns of at least 290 px, snapping horizontal scroll instead of squashed columns. */
-@media (min-width: 760px) {
-  .todo-board {
-    display: flex; align-items: stretch; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity; scroll-padding-inline: 0; padding: 0 0 12px;
-    -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--ny-border) transparent;
-  }
-  .todo-board { container: todo-board / inline-size; }
-  .todo-column-title h3 { overflow-wrap: normal; word-break: normal; }
-  /* Handle drawn at the checkbox height (20 px), wider hit area around it. */
-}
 
 /* Collapsible sidebar (tablet, small window): the header "Menu" reopens it over the page. */
 .ny-sidebar .ny-sidebar-fold, .ny-sidebar .ny-sidebar-dock { display: none; }

@@ -1843,7 +1843,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .todo-inline-add button { flex: none; padding: 0 16px; border-radius: 8px; }
 
 @media (max-width: 720px) {
-  .todo-add button, .todos-page .todo-add button { flex: none; height: 42px; padding: 0 16px; white-space: nowrap; }
   .todo-move { width: 40px; min-width: 40px; height: 40px; font-size: 14px; }
   .todo-check strong { font-size: 15px; }
 }
@@ -1885,48 +1884,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 
 /* Todo: the page lists folders, a click opens its content. */
 
-/* Trello / Kanban board */
-.todo-board {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  margin-top: 12px;
-  overflow-x: auto;
-  padding-bottom: 10px;
-}
-@media (max-width: 900px) {
-  .todo-board {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    gap: 14px;
-    padding-bottom: 12px;
-    padding-right: 20px;
-    scroll-padding-right: 20px;
-    -webkit-overflow-scrolling: touch;
-  }
-}
-.todo-column-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.todo-column-title h3 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--text);
-  letter-spacing: 0.2px;
-}
-.todo-column-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
-}
-.todo-column-dot.todo { background: var(--c-68756d); }
-.todo-column-dot.review { background: var(--ny-state-waiting); box-shadow: 0 0 6px rgba(245, 158, 11, 0.4); }
-.todo-column-dot.done { background: var(--green); box-shadow: 0 0 6px rgba(34, 197, 94, 0.4); }
 .todo-column-empty {
   font-size: 11px;
   color: var(--c-58645d);
@@ -1958,42 +1915,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   animation: todo-highlight-pulse 1.8s ease-out forwards;
   z-index: 25;
 }
-
-.todo-card-shift-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-.todo-shift-btn {
-  font-size: 9px;
-  font-weight: 600;
-  padding: 3px 7px;
-  border-radius: 4px;
-  border: 1px solid var(--c-2a342d);
-  background: var(--c-151d18);
-  color: var(--c-8d9690);
-  cursor: pointer;
-  transition: all .12s ease;
-}
-.todo-shift-btn:hover {
-  border-color: var(--green);
-  color: var(--green);
-  background: var(--c-1c2720);
-}
-.todo-shift-btn.review:hover {
-  border-color: var(--ny-state-waiting);
-  color: var(--ny-state-waiting);
-}
-.todo-shift-btn.done:hover {
-  border-color: var(--green);
-  color: var(--green);
-}
-.todo-shift-btn.reopen:hover {
-  border-color: var(--c-68756d);
-  color: var(--text);
-}
-.todos-page .todo-add button { flex: none; }
 .view-error { display: grid; gap: 10px; padding: 24px; }
 .view-error strong { font-size: 15px; }
 .view-error p { margin: 0; color: var(--c-c9777d); font-size: 12px; overflow-wrap: anywhere; }
@@ -2020,55 +1941,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .quota-metric > .metric-symbol { display: none; }
 /* Quota window (5h, 7d) emphasized, remaining time subtle: two distinct readings. */
 @media (max-width: 1240px) { .dashboard .metrics > .active-agents-metric, .dashboard .metrics > .quota-metric { grid-column: 1 / -1; } }
-.todo-column-dot.custom { background: var(--c-6c8ccb); box-shadow: 0 0 6px rgba(108, 140, 203, .35); }
-.todo-column-move, .todo-column-remove {
-  width: 22px; height: 22px; padding: 0; display: grid; place-items: center;
-  border: 1px solid var(--c-2c3730); border-radius: 6px; background: var(--c-131a16);
-  color: var(--c-8d9690); font-size: 12px; line-height: 1; cursor: pointer; transition: all .12s ease;
-}
-.todo-column-move:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
-.todo-column-move:disabled { opacity: .25; cursor: default; }
-.todo-column-remove:hover:not(:disabled) { border-color: var(--ny-state-error); color: var(--ny-state-error); }
-.todo-column-btn {
-  width: 22px; height: 22px; padding: 0; display: grid; place-items: center;
-  border: 1px solid var(--c-2c3730); border-radius: 6px; background: var(--c-131a16);
-  color: var(--c-8d9690); font-size: 11px; line-height: 1; cursor: pointer; transition: all .12s ease;
-}
-.todo-column-btn:hover:not(:disabled) { border-color: var(--green); color: var(--green); }
-.todo-column-btn:disabled { opacity: .25; cursor: default; }
-.todo-column-toggle {
-  font-size: 9px;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 5px;
-  cursor: pointer;
-  line-height: 1.2;
-  transition: all .12s ease;
-  border: 1px solid var(--c-2c3730);
-  background: var(--c-131a16);
-}
-.todo-column-toggle.on {
-  color: var(--green);
-  border-color: rgba(34, 197, 94, 0.35);
-  background: rgba(34, 197, 94, 0.1);
-}
-.todo-column-toggle.off {
-  color: var(--c-68756d);
-  border-color: var(--c-262e29);
-  background: var(--c-0d110f);
-}
-.todo-column-toggle:hover {
-  border-color: var(--green);
-}
-.todo-column-title h3 { cursor: text; }
-.todo-board-add-column {
-  align-self: stretch; min-height: 120px; display: grid; place-items: center; gap: 4px;
-  border: 1px dashed var(--c-2c3730); border-radius: 12px; background: transparent;
-  color: var(--c-68756d); cursor: pointer; transition: all .12s ease;
-}
-.todo-board-add-column:hover { border-color: var(--green); color: var(--green); background: var(--c-0e1411); }
-.todo-board-add-column span { font-size: 20px; line-height: 1; }
-.todo-board-add-column small { font-size: 10px; font-weight: 600; }
 
 .todo-ref-pill {
   font: 700 9.5px/1 "JetBrains Mono", ui-monospace, monospace;
@@ -2090,44 +1962,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   white-space: nowrap;
 }
 .todo-ref-pill:hover { border-color: var(--green); color: var(--green); }
-.todo-card-quick-delete {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid var(--c-2a342d);
-  border-radius: 5px;
-  background: var(--c-151d18);
-  color: var(--c-8d9690);
-  font-size: 11px;
-  cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-  z-index: 10;
-}
-.todo-board-card:hover .todo-card-quick-delete,
-.todo-card-quick-delete:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-@media (hover: none) {
-  .todo-card-quick-delete {
-    opacity: 0.65;
-    pointer-events: auto;
-  }
-}
-.todo-card-quick-delete:hover:not(:disabled) {
-  border-color: var(--ny-state-error);
-  color: var(--ny-state-error);
-  background: var(--ny-error-surface);
-}
-.todo-shift-btn { min-width: 22px; text-align: center; }
 .todo-date-quick { display: flex; gap: 6px; flex-wrap: wrap; }
 .todo-date-quick button {
   flex: 1 1 auto; min-height: 28px; padding: 0 8px; border: 1px solid var(--c-344038); border-radius: 6px;
@@ -2160,11 +1994,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .agent-archive-restore:hover:not(:disabled) { background: var(--green); color: var(--ny-accent-contrast); }
 .agent-archive-forget { width: 32px; padding: 0; border: 1px solid var(--line); background: transparent; color: var(--c-8d9690); }
 .agent-archive-forget:hover:not(:disabled) { border-color: var(--ny-state-error); color: var(--ny-state-error); }
-.todo-collapsed-title {
-  writing-mode: vertical-rl; text-orientation: mixed; font-size: 12px; font-weight: 650;
-  color: var(--c-a0aca3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-height: 190px;
-}
-.todo-card-shift-actions { gap: 3px; }
 .todo-date-popover button:hover { border-color: var(--green); color: var(--green); }
 
 /* Archive an agent from its card */

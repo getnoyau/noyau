@@ -41,7 +41,7 @@ function AgentStateWordLabel({ state, session }) {
   </>;
 }
 
-export function TaskAgentLine({ todo, session, onOpenAgent, corner = null }) {
+export function TaskAgentLine({ todo, session, onOpenAgent }) {
   const name = session?.name || todo.sessionName || todo.takenBy || tr("common.agent");
   const state = agentState(session, todo.sessionArchived);
   const canOpen = Boolean(onOpenAgent && todo.sessionId && !todo.sessionArchived);
@@ -62,7 +62,6 @@ export function TaskAgentLine({ todo, session, onOpenAgent, corner = null }) {
       {canOpen
         ? <button type="button" className="task-agent-open" onClick={(event) => { event.stopPropagation(); onOpenAgent(todo.sessionId); }} title={tr("task.openAgent", name)}>{identity}</button>
         : <span className="task-agent-open">{identity}</span>}
-      {corner && <span className="task-agent-corner">{corner}</span>}
     </div>
   );
 }

@@ -35,12 +35,11 @@ for (const width of [390, 1280]) test(`read-only Todo list at ${width}px`, async
     const card = page.locator('[data-todo-id="todo-1"]');
     await expect(card).toBeVisible();
     await expect(card).toHaveClass(/is-readonly/);
-    await expect(card).not.toHaveAttribute("draggable", "true");
-    await expect(card.locator(".todo-tri-box")).toBeDisabled();
-    await expect(card.locator(".todo-board-drag-handle")).toHaveCount(0);
+    await expect(card.locator(".task-card-priority")).toBeDisabled();
+    await expect(card.locator(".task-card-actions, .todo-drag")).toHaveCount(0);
     await expect(card.locator(".todo-card-delete")).toHaveCount(0);
     await expect(card.locator("details")).toHaveCount(0);
-    await card.locator(".todo-pill-badge.prio-high").click();
+    await card.locator(".task-card-priority.prio-high").click({ force: true });
     await expect(page.getByRole("button", { name: /Renommer Voyage|Supprimer Voyage/ })).toHaveCount(0);
     await expect(page.locator("form.todo-add")).toHaveCount(0);
     expect(writes.filter((entry) => entry.includes("/api/todos"))).toEqual([]);

@@ -48,8 +48,8 @@ const SCENES = {
     await page.locator(".todo-board-card").nth(3).waitFor();
     await page.evaluate(() => document.activeElement?.blur());
     await reframe();
-    await shot("tasks-3", { card, handle: card.locator(".todo-board-drag-handle"), board });
-    await card.locator(".todo-board-drag-handle").dragTo(doing, { targetPosition: { x: 120, y: 60 } });
+    await shot("tasks-3", { card, handle: card.locator(".todo-card-text"), board });
+    await card.locator(".todo-card-text").dragTo(doing, { targetPosition: { x: 120, y: 60 } });
     await page.mouse.move(5, 740);
     await reframe();
     await shot("tasks-4", { card: doing.locator(".todo-board-card").first(), review: page.locator(".todo-board-column").nth(2).locator(".todo-board-card").first(), pill, board });

@@ -3,17 +3,17 @@ import "../tasks/pill-badge.css";
 import "./todos-view.css";
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
 import { tr, trCount } from "../i18n.js";
-import { primaryAssigneeId, AssigneeOptions, assigneeClass, assigneeName, hasAssigneeChoices, profileAvatarUrl, assigneeInitials } from "../assignees.jsx";
+import { primaryAssigneeId } from "../assignees.jsx";
 import { AppIcon } from "../app-icon.jsx";
 import { totalTodoUnread, countedTodoUnread } from "../../../../packages/shared/todo-unread.js";
 import { todoRef } from "../todo-refs.js";
-import { AvatarFace } from "../user-avatar.jsx";
 import { api } from "../app/api.js";
 import { ShareDialog } from "../app/lazy-views.jsx";
 import { activeProfileId, profileCacheKey } from "../app/profile.js";
 import { ProjectImage } from "../app/project-icons.jsx";
 import { TodoDetailOverlay } from "../app/todo-detail-overlay.jsx";
 import { Skeleton } from "../ui/skeleton.jsx";
+import { TodoAddBar } from "./todos/todo-add-bar.jsx";
 import { TodoBoardView } from "./todos/todo-board-view.jsx";
 const TodoCalendar = React.lazy(() => import("./todos/todo-calendar.jsx").then((m) => ({ default: m.TodoCalendar })));
 const TodoTable = React.lazy(() => import("./todos/todo-table.jsx").then((m) => ({ default: m.TodoTable })));
@@ -409,7 +409,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     const raw = columnText.trim();
     if (!raw) return;
     setColumnText("");
-    setAddingInColumn(null);
     await data.createTodo({ text: raw, folderId: resolveEffectiveFolderId(), projectId: folder.projectId || null, assignee, targetStatus });
   }
 
@@ -462,12 +461,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     overflows: Boolean(overflowCards[todo.id]),
     onToggleExpand: toggleExpand,
     onNoteOverflow: noteOverflow,
-    longPressRef: drag.longPressRef,
-    onBoardTouchStart: drag.boardTouchStart,
-    onBoardTouchEnd: drag.boardTouchEnd,
-    onBoardLongPressStart: drag.boardLongPressStart,
-    onBoardLongPressMove: drag.boardLongPressMove,
-    onBoardLongPressEnd: drag.boardLongPressEnd,
   });
 
   return (
@@ -528,8 +521,6 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
           busy={busy}
           onSelectSubFolder={changeSubFolderFilter}
           onMarkSeen={data.markSeen}
-          onBoardDragOver={drag.handleBoardDragOver}
-          onFolderDrop={drag.handleFolderDrop}
           onRenameFolder={data.renameFolder}
           onDeleteFolder={setFolderToDelete}
           onCreateSubFolder={(parentFolder) => setFolderModal({ parentFolder })}
@@ -537,28 +528,15 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
       )}
 
       {!readOnlyFolder && viewMode !== "classic" && (
-        <form className={`panel todo-add${text.trim() ? " has-text" : ""}`} onSubmit={handleAdd}>
-          <input
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder={tr("todos.add2", subFolderFilter && subFolderFilter !== "all" ? (active.subFolders?.find((sub) => sub.id === subFolderFilter)?.name || folder.name) : folder.name)}
-            maxLength="300"
-          />
-          {hasAssigneeChoices() && (
-            <span className="todo-add-assignee-wrap">
-              <span className={`todo-add-avatar ${assigneeClass(assignee)}`} aria-hidden="true">
-                {assignee === "all" ? <AppIcon name="people" size={16} /> : <AvatarFace url={profileAvatarUrl({ id: assignee })} name={assigneeName(assignee)} size={64} fallback={assigneeInitials(assignee)} />}
-              </span>
-              <select className={`todo-assignee-select todo-add-assignee assignee-${assignee}`} value={assignee} onChange={(event) => handleAssigneeChange(event.target.value)} title={tr("todos.assignProfileEveryoneSavedDefault")} aria-label={tr("common.taskAssignment")}>
-                <AssigneeOptions />
-              </select>
-            </span>
-          )}
-          <button className="primary" disabled={busy === "new" || !text.trim()} aria-label={tr("common.add")}>
-            <span className="todo-add-icon" aria-hidden="true"><AppIcon name="plus" size={18} /></span>
-            <span className="todo-add-label">{busy === "new" ? "…" : tr("common.add")}</span>
-          </button>
-        </form>
+        <TodoAddBar
+          text={text}
+          setText={setText}
+          placeholder={tr("todos.add2", subFolderFilter && subFolderFilter !== "all" ? (active.subFolders?.find((sub) => sub.id === subFolderFilter)?.name || folder.name) : folder.name)}
+          assignee={assignee}
+          onAssign={handleAssigneeChange}
+          isBusy={busy === "new"}
+          onSubmit={handleAdd}
+        />
       )}
 
       {error && <p className="finance-error todo-error">{error}</p>}
@@ -606,8 +584,7 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
           onShiftColumn={data.shiftColumn}
           onRemoveColumn={data.removeColumn}
           onAddWithStatus={handleAddWithStatus}
-          onBoardDragOver={drag.handleBoardDragOver}
-          onBoardDrop={drag.handleBoardDrop}
+          onMove={data.update}
           cardProps={boardCardProps}
         />
       ) : (

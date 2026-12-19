@@ -12,8 +12,6 @@ export function TodoSubfolderBar({
   busy,
   onSelectSubFolder,
   onMarkSeen,
-  onBoardDragOver,
-  onFolderDrop,
   onRenameFolder,
   onDeleteFolder,
   onCreateSubFolder,
@@ -44,8 +42,6 @@ export function TodoSubfolderBar({
         type="button"
         className={`todo-subfolder-tab ${subFolderFilter === active.folder.id ? "active" : ""}`}
         data-drop-folder={active.folder.id}
-        onDragOver={onBoardDragOver}
-        onDrop={(event) => onFolderDrop(event, active.folder.id)}
         onClick={() => onSelectSubFolder(active.folder.id)}
       >
         {tr("todos.noSubfolder")}
@@ -58,8 +54,6 @@ export function TodoSubfolderBar({
               type="button"
               className="todo-subfolder-tab"
               data-drop-folder={sub.id}
-              onDragOver={onBoardDragOver}
-              onDrop={(event) => onFolderDrop(event, sub.id)}
               aria-pressed={subFolderFilter === sub.id}
               onClick={() => onSelectSubFolder(sub.id)}
             >
