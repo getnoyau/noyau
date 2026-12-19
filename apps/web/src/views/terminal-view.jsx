@@ -2,7 +2,7 @@
 import "./terminal-view.css";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useEscape } from "../use-dismiss.js";
-import { tr, currentLanguage } from "../i18n.js";
+import { tr } from "../i18n.js";
 import { noyauConfirm, noyauAlert } from "../dialog-host.jsx";
 import { todoRef } from "../todo-refs.js";
 import { Modal } from "../ui/modal.jsx";
@@ -36,7 +36,7 @@ import { projectManagerAction } from "../app/project-manager.js";
 import { providerQuota } from "../app/quotas.js";
 import { TodoDetailOverlay } from "../app/todo-detail-overlay.jsx";
 import { ViewBoundary } from "../app/view-boundary.jsx";
-import { voiceCapture } from "../app/voice-capture.js";
+import { startDictation, stopVoice } from "../app/voice-control.js";
 import "@xterm/xterm/css/xterm.css";
 import { AgentConversation } from "../agent-conversation.jsx";
 import { EngineMark } from "../engine-mark.jsx";
@@ -313,17 +313,15 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     else setRemoteOpen(true);
   };
 
-  async function toggleDictation() {
-    const enabled = voice?.dictation !== session.id;
-    if (enabled) onInteract?.();
+  const dictating = Boolean(voice?.listening && voice?.dictation === session.id);
+
+  async function toggleDictation({ hostFallback = true } = {}) {
+    if (!dictating) onInteract?.();
     try {
-      if (!enabled) { voiceCapture.stop(); onVoice?.(await api("/api/voice/stop", { method: "POST" })); return; }
-      let micError = null;
-      if (!voiceCapture.active) await voiceCapture.start().catch((error) => { micError = error; });
-      const state = await api("/api/voice/dictation", { method: "POST", body: JSON.stringify({ sessionId: session.id, enabled, language: currentLanguage() }) });
+      if (dictating) { onVoice?.(await stopVoice()); return; }
+      const { state, micError } = await startDictation(session.id, { hostFallback });
       onVoice?.(state);
-      if (!state.listening) noyauAlert(state.error || micError?.message || tr("common.microphoneUnavailable"));
-      else if (micError) noyauAlert(tr("terminal.browsersMicrophoneWasDeniedNoyau", micError.message));
+      if (micError) noyauAlert(tr("terminal.browsersMicrophoneWasDeniedNoyau", micError.message));
     } catch (error) {
       noyauAlert(error.message);
     }
@@ -429,6 +427,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       const detail = typeof event.detail === "string" ? { text: event.detail, sessionId: null } : event.detail;
       if (!detail?.text && !detail?.send) return;
       if (detail.sessionId && detail.sessionId !== session.id) return;
+      // Tells use-voice.js that the words have a place on screen.
+      event.preventDefault();
       const text = detail.text ? `${String(detail.text)}${detail.send ? "" : " "}` : "";
       if (conversationModeRef.current) insertConversation(text, { focus: false, submit: Boolean(detail.send) });
       else {
@@ -779,17 +779,8 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               draftStore={draftStore}
               held={held}
               queued={queued}
-              dictating={Boolean(voice?.listening && voice?.dictation === session.id)}
-              onDictation={async () => {
-                const enabled = !(voice?.listening && voice?.dictation === session.id);
-                try {
-                  if (!enabled) { voiceCapture.stop(); onVoice?.(await api("/api/voice/stop", { method: "POST" })); return; }
-                  if (!voiceCapture.active) await voiceCapture.start();
-                  const state = await api("/api/voice/dictation", { method: "POST", body: JSON.stringify({ sessionId: session.id, enabled, language: currentLanguage() }) });
-                  onVoice?.(state);
-                  if (enabled && !state.listening) noyauAlert(state.error || tr("common.microphoneUnavailable"));
-                } catch (error) { noyauAlert(error.message); }
-              }}
+              dictating={dictating}
+              onDictation={() => toggleDictation({ hostFallback: false })}
             />
           </ViewBoundary>
         )}

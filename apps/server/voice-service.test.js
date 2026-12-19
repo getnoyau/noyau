@@ -159,6 +159,7 @@ test("the sentence being recognized is reported before any action", () => {
   // The final sentence replaces the preview: the display does not keep a dead piece of text.
   service.consume(Buffer.from('{"type":"final","text":"noyau ouvre orbit"}\n'));
   assert.equal(service.state().partial, "");
+  assert.deepEqual(partials, ["noyau ouvre", ""], "clients are told to clear their preview");
 });
 
 test("the chosen mic is the one that really hears something", async () => {
@@ -284,13 +285,13 @@ test("recognition follows the asked language, French when its model is missing",
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-lang-"));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   await fs.mkdir(path.join(directory, "voice", "vosk-model-small-en-us-0.15"), { recursive: true });
+  await fs.mkdir(path.join(directory, "voice", "vosk-model-small-fr-0.22"), { recursive: true });
   const models = [];
   const service = new VoiceService({
     root: "/tmp/noyau",
     dataDir: directory,
     spawnFn: (binary, args, options) => { models.push(path.basename(options.env.NOYAU_VOICE_MODEL)); return fakeChild(); },
   });
-  service.installed = async () => true;
   let state = await service.startStream("en");
   assert.equal(state.language, "en");
   assert.deepEqual(models, ["vosk-model-small-en-us-0.15"]);
@@ -386,4 +387,58 @@ test("a recorded clip is decoded by ffmpeg and transcribed by the local model; w
   assert.deepEqual(spawned.map((item) => item.binary), ["ffmpeg", "python3"]);
   assert.match(spawned[1].model, /vosk-model-small-en-us/);
   assert.deepEqual(spawned[0].args.slice(-7), ["-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"]);
+});
+
+async function voiceDirWith(t, models) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-models-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  for (const model of models) await fs.mkdir(path.join(directory, "voice", model), { recursive: true });
+  return new VoiceService({ root: "/tmp/noyau", dataDir: directory, spawnFn: () => fakeChild() });
+}
+
+test("one recognition model is enough to be installed, without the spoken answers", async (t) => {
+  assert.equal(await (await voiceDirWith(t, [])).installed(), false);
+  const french = await voiceDirWith(t, ["vosk-model-small-fr-0.22"]);
+  assert.equal(await french.installed(), true);
+  assert.deepEqual(await french.installedLanguages(), ["fr"]);
+  assert.equal((await french.startStream("en,de")).listening, true, "an English browser still dictates with the French model");
+  french.stop();
+});
+
+test("the first spoken language with a model wins, then French, then any model", async (t) => {
+  const both = await voiceDirWith(t, ["vosk-model-small-fr-0.22", "vosk-model-small-en-us-0.15"]);
+  assert.equal(await both.resolveLanguage("fr-FR,en"), "fr");
+  assert.equal(await both.resolveLanguage("de,en-GB,fr"), "en");
+  assert.equal(both.requestedLanguage, "de");
+  assert.equal(await both.resolveLanguage("it,ja"), "fr");
+  assert.equal(await both.resolveLanguage(undefined), "fr");
+  assert.equal(await (await voiceDirWith(t, ["vosk-model-small-es-0.42"])).resolveLanguage("fr"), "es");
+});
+
+test("stopping right after speaking still writes the last words", async () => {
+  const dictated = [];
+  const child = fakeChild();
+  child.stdin = {
+    writable: true,
+    write: () => {},
+    // Like Vosk: the pending sentence only comes out when its input ends.
+    end: () => setImmediate(() => { child.stdout.emit("data", Buffer.from('{"type":"final","text":"et relance la compilation"}\n')); child.emit("exit", 0); child.emit("close", 0); }),
+  };
+  const service = new VoiceService({ root: "/tmp/noyau", dataDir: "/tmp/noyau/.data", finishSettleMs: 1, onDictation: (entry) => dictated.push(entry), spawnFn: () => child });
+  service.installed = async () => true;
+  await service.startStream("fr");
+  await service.startDictation("noyau-claude-1");
+  service.consume(Buffer.from('{"type":"partial","text":"et relance la"}\n'));
+  const [state, again] = await Promise.all([service.finish(), service.finish()]);
+  assert.deepEqual(dictated.map((entry) => [entry.sessionId, entry.text]), [["noyau-claude-1", "et relance la compilation"]]);
+  assert.deepEqual([state.listening, state.dictation, state.partial, state.error], [false, null, "", null]);
+  assert.equal(again.listening, false);
+});
+
+test("a recogniser that never closes does not block the stop", async () => {
+  const service = new VoiceService({ root: "/tmp/noyau", dataDir: "/tmp/noyau/.data", finishSettleMs: 1, finishTimeoutMs: 20, spawnFn: () => fakeChild() });
+  service.installed = async () => true;
+  await service.startStream("fr");
+  await service.startDictation("noyau-claude-1");
+  assert.equal((await service.finish()).listening, false);
 });

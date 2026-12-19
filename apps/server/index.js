@@ -357,6 +357,7 @@ import { HardwareService } from "./hardware-service.js";
 import { SystemResourcesService, processTable, sessionProcesses } from "./system-resources.js";
 import { LoginSessions } from "./login-sessions.js";
 import { createVoiceBroadcast } from "./voice-broadcast.js";
+import { createVoiceHolder } from "./voice-holder.js";
 import { identifierThrottleKey, rememberKnownDevice } from "./known-device.js";
 import { createLoginThrottle, createSessionToken, loadAccessToken, loadSigningSecret, SESSION_MAX_AGE_MS, verifyPasswordAsync } from "./security.js";
 
@@ -729,42 +730,38 @@ const trackingService = new TrackingService({ dir: path.join(dataDir, "tracking"
 const todoSeenService = new TodoSeenService({ file: path.join(dataDir, "todo-seen.json") });
 // Send voice responses over SSE to the listening account.
 const voiceClients = new Map();
-// The machine has one microphone; its current account sees and controls only its own agents and projects.
-let voiceOwner = null;
-
-const voiceEvents = createVoiceBroadcast({ owner: () => voiceOwner, sseClients: voiceClients });
-function broadcastVoice(payload) {
-  return voiceEvents.broadcast(payload);
+const voiceEvents = createVoiceBroadcast({ audience: () => voiceHolder.audience(), sseClients: voiceClients });
+function broadcastVoice(payload, audience) {
+  return voiceEvents.broadcast(payload, audience);
 }
 
-function voiceBusy() {
-  const state = voiceService.state();
-  return Boolean(state.listening || state.dictation);
-}
-
-// Acquire voice for this account unless another account already holds it.
-function claimVoice(profileId) {
-  if (voiceOwner && voiceOwner !== profileId && voiceBusy()) throw Object.assign(new Error("Voice control is already in use by another account on this machine."), { statusCode: 409 });
-  voiceOwner = profileId;
-}
+// The machine recognises one voice; the account holding it sees and controls only its own agents and projects.
+const voiceHolder = createVoiceHolder({
+  state: () => voiceService.state(),
+  stop: () => voiceService.stop(),
+  broadcast: broadcastVoice,
+  dropSockets: (profileId, clientId) => realtimeSockets.dropVoiceSockets(profileId, clientId),
+  hasListener: voiceEvents.hasListener,
+});
+const voiceOwner = () => voiceHolder.profileId();
 
 function voiceAllowed(sessionId) {
-  return Boolean(voiceOwner) && sessionWritable(voiceOwner, sessionId);
+  return Boolean(voiceOwner()) && sessionWritable(voiceOwner(), sessionId);
 }
 
 const voiceService = new VoiceService({
   root,
   dataDir,
-  profileId: () => voiceOwner,
+  profileId: voiceOwner,
   defaultProfileId: () => primaryProfileId,
   listAgents: async () => {
     // Only live sessions can receive voice commands.
     const live = await tmux.list().catch(() => []);
     return live
-      .filter((session) => session.managed && session.name && voiceOwner && sessionVisible(voiceOwner, session.id))
+      .filter((session) => session.managed && session.name && voiceOwner() && sessionVisible(voiceOwner(), session.id))
       .map((session) => ({ id: session.id, name: session.name }));
   },
-  listProjects: () => Object.entries(projects.all()).filter(([id]) => voiceOwner && projectVisible(voiceOwner, id)).map(([id, project]) => ({ id, name: project.name })),
+  listProjects: () => Object.entries(projects.all()).filter(([id]) => voiceOwner() && projectVisible(voiceOwner(), id)).map(([id, project]) => ({ id, name: project.name })),
   // Dictation fills the open terminal without submitting so the user can review it first.
   onDictation: async (dictated) => {
     broadcastVoice({ type: "action", action: dictated });
@@ -2579,7 +2576,7 @@ app.use(weatherRoutes({ primaryProfileId, providerState }));
 
 app.use(quotaRoutes({ antigravityQuota, claudeAccountQuotas, claudeQuota, codexQuota, dataDir, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), primaryProfileId, projectVisible, projects, providerState, quotaNotifier, quotaStats, sessionVisible, store }));
 
-app.use(voiceRoutes({ voiceService, voiceOwner: () => voiceOwner, voiceBusy, claimVoice, broadcastVoice, voiceClients, assertSessionWritable }));
+app.use(voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, assertSessionWritable }));
 
 
 // Task lifecycle (apps/server/task-lifecycle.js): git evidence of the session, PR state and reported commits drive task status.
@@ -3585,12 +3582,12 @@ if (secureServer) setInterval(() => {
   }).catch((error) => console.warn(`Local HTTPS certificate not reissued: ${error.message}`));
 }, 5 * 60_000).unref();
 const realtimeSockets = createRealtimeSockets({
-  TERMINAL_WRITE_TYPES, app, authenticated, broadcastVoice, buildSessionsResponse, claimVoice, clearSkillsCache,
+  TERMINAL_WRITE_TYPES, app, authenticated, broadcastVoice, buildSessionsResponse, clearSkillsCache,
   heavyReads, hostAllowed, inputGate, instanceId, listModules, nativeWebSocketTickets, noteRefusedHost, noyauHome,
   primaryProfileId, profileService, profileUploadDir, projectOrderStore, promptTriage, promptWatcher,
   recordContextMarker, runnerHub, scopedProjects, sendLedger, serverConfig, sessionVisible, sessionWritable,
   setAgentState, signInScreen, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,
-  textOnScreen, tmux, uploadsDir, voiceEvents, voiceService, workspaceRoot,
+  textOnScreen, tmux, uploadsDir, voiceEvents, voiceHolder, voiceService, workspaceRoot,
 });
 const { sockets, voiceSockets, sessionChangeSockets } = realtimeSockets;
 realtimeSockets.attach(server, secureServer);

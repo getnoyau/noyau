@@ -17,11 +17,14 @@ import { TerminalScroller } from "../terminal-scroll.js";
 import { batchTmuxCommands, literalKeyCommands, submitTextCommands } from "../tmux.js";
 import { guardSocket, startHeartbeat } from "../websocket-guards.js";
 import { ensurePtyHelper } from "../pty-helper.js";
+import { voiceClientId } from "../voice-holder.js";
 import { TerminalAttachment } from "./terminal-attachment.js";
 
 // ws defaults to 100 MiB per message: a terminal prompt or an audio frame never comes near these.
 const TERMINAL_MAX_PAYLOAD_BYTES = 8 * 1024 * 1024;
 const VOICE_MAX_PAYLOAD_BYTES = 1024 * 1024;
+// Another client of the same person started speaking: this microphone must stop, not reconnect.
+const VOICE_MOVED_CLOSE_CODE = 4410;
 const SMALL_WS_MAX_PAYLOAD_BYTES = 1024;
 const SESSIONS_CACHE_FRESH_MS = 1_500;
 const SESSIONS_CACHE_MAX_STALE_MS = 30_000;
@@ -74,7 +77,6 @@ export function createRealtimeSockets({
   authenticated,
   broadcastVoice,
   buildSessionsResponse,
-  claimVoice,
   clearSkillsCache,
   heavyReads,
   hostAllowed,
@@ -108,6 +110,7 @@ export function createRealtimeSockets({
   tmux,
   uploadsDir,
   voiceEvents,
+  voiceHolder,
   voiceService,
   workspaceRoot,
 }) {
@@ -146,17 +149,19 @@ export function createRealtimeSockets({
   voiceSockets.on("connection", (websocket, request) => {
     guardSocket(websocket, "voix");
     websocket.noyauProfileId = request.profileId;
+    const params = new URL(request.url || "/", "http://noyau").searchParams;
+    const clientId = voiceClientId(params.get("client"));
+    websocket.noyauVoiceClient = clientId;
     try {
-      claimVoice(request.profileId);
+      voiceHolder.claim(request.profileId, clientId);
     } catch {
       websocket.close(4409, "voice-busy");
       return;
     }
-    const params = new URL(request.url || "/", "http://noyau").searchParams;
     const language = params.get("lang") || undefined;
     // The native app cannot reach the SSE stream: it asks for voice events on this socket (?events=1).
     if (params.get("events") === "1") {
-      voiceEvents.addSocket(websocket, request.profileId);
+      voiceEvents.addSocket(websocket, request.profileId, clientId);
       try {
         websocket.send(JSON.stringify({ type: "hello", state: voiceService.state() }));
       } catch {
@@ -164,18 +169,30 @@ export function createRealtimeSockets({
       }
     }
     voiceService.streamOpened();
-    void voiceService.startStream(language).then((state) => {
-      broadcastVoice({ type: "state", state });
-      if (!state.listening) websocket.close();
-    });
+    // The agent being dictated to comes with the socket: a link reopened after a server restart dictates again
+    // instead of falling back to spoken commands, where the words would show and go nowhere.
+    const sessionId = params.get("session") || "";
+    const isCurrent = () => websocket.readyState === websocket.OPEN && voiceHolder.isHolder(request.profileId, clientId);
+    void voiceService.startStream(language).then(async (opened) => {
+      if (!isCurrent()) return;
+      const isDictating = opened.listening && sessionId && !opened.dictation && sessionWritable(request.profileId, sessionId);
+      broadcastVoice({ type: "state", state: isDictating ? await voiceService.startDictation(sessionId) : opened });
+      if (!opened.listening) websocket.close();
+    }).catch((error) => { logSwallowed("voice.startStream", error); websocket.close(); });
     websocket.on("message", (raw, isBinary) => {
-      if (isBinary) voiceService.pushAudio(raw);
+      if (isBinary && voiceHolder.isHolder(request.profileId, clientId)) voiceService.pushAudio(raw);
     });
     // A dropped phone socket while dictating gets a grace period to reconnect before the mic is cut.
     websocket.on("close", () => {
       voiceService.streamClosed((state) => broadcastVoice({ type: "state", state }));
     });
   });
+
+  function dropVoiceSockets(profileId, clientId) {
+    for (const websocket of voiceSockets.clients) {
+      if (websocket.noyauProfileId === profileId && websocket.noyauVoiceClient === clientId) websocket.close(VOICE_MOVED_CLOSE_CODE, "voice-moved");
+    }
+  }
 
   // Agents: token must remain valid (agents right, not archived); people: active account and visible agent.
   function terminalStillVisible(request) {
@@ -669,6 +686,7 @@ export function createRealtimeSockets({
     sessionChangeSockets,
     sessionChanges,
     sockets,
+    dropVoiceSockets,
     voiceSockets,
     attach(server, secureServer) {
       server.on("upgrade", upgradeTerminal);

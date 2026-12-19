@@ -2,6 +2,7 @@
 import "./settings-view.css";
 import React, { useState, useEffect } from "react";
 import { friendlyError } from "../admin/friendly-error.js";
+import { chooseDictationLanguage, chosenDictationLanguage } from "../dictation-language.js";
 import { tr, trCount, currentLanguage, setLanguage, LOCALE, trKey } from "../i18n.js";
 import { NativePushRow } from "./native-push-row.jsx";
 import { AvatarFace, AvatarEditor } from "../user-avatar.jsx";
@@ -350,6 +351,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
   const [refreshing, setRefreshing] = useState(false);
   const [versionInfo, setVersionInfo] = useState(null);
   const [osk, setOsk] = useState(oskMode);
+  const [dictationLanguage, setDictationLanguage] = useState(chosenDictationLanguage);
   const [confirmMode, setConfirmMode] = useState(() => {
     try { return localStorage.getItem(CONFIRM_KEY) || "on"; } catch { return "on"; }
   });
@@ -546,6 +548,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         </article>}
         {power?.featureEnabled !== false && <article><span className="setting-symbol"><AppIcon name="calendar"/></span><div><strong>{tr("settings.automaticNightSleep")}</strong><small>{tr("settings.pausesDockerContainersWhenNo", power?.schedule?.start || "00:00", power?.schedule?.end || "07:30")}</small></div><SettingSwitch checked={Boolean(power?.schedule?.enabled)} onChange={(on) => updatePowerSchedule({ enabled: on })} label={tr("settings.automaticNightSleep")} /></article>}
         <article><span className="setting-symbol"><AppIcon name="settings"/></span><div><strong>{tr("settings.micMode")}</strong><small>{voice?.installed === false ? tr("settings.voiceEnginesMissingRunScripts") : voice?.error ? voice.error : voice?.listening ? tr("settings.listeningSayNoyauOpenAgent") : tr("settings.offNothingCaptured")}</small></div><SettingSwitch checked={Boolean(voice?.listening)} onChange={(on) => onVoice(on)} disabled={voice?.installed === false} label={tr("settings.micMode")} /></article>
+        {voice?.languages?.length > 1 && <article className="setting-select-row"><span className="setting-symbol"><AppIcon name="microphone"/></span><div><strong>{tr("settings.dictationLanguage")}</strong><small>{tr("settings.dictationLanguageHint")}</small></div><MenuSelect className="setting-select" value={dictationLanguage} onChange={(id) => { chooseDictationLanguage(id); setDictationLanguage(id); }} label={tr("settings.dictationLanguage")} options={[{ value: "", label: tr("settings.dictationLanguageAutomatic") }, ...LANGUAGE_OPTIONS.filter((option) => voice.languages.includes(option.value))]}/></article>}
       </SettingsSection>
       <SettingsSection id="stockage" group={tr("common.system")} title={tr("common.storage")} description={isAdmin ? tr("settings.spaceUsedConversationsLogsTemporary") : tr("settings.spaceUsedArchivedConversationsAttachments")}>
         <StorageMaintenanceSettings api={api} isAdmin={isAdmin} />

@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { isNative, nativeSocketUrl, openAppSocket } from "../native-mobile.js";
-import { tr, currentLanguage } from "../i18n.js";
+import { dictationLanguages } from "../dictation-language.js";
+import { tr } from "../i18n.js";
+
+// Identifies this tab for as long as it lives: voice belongs to the client that started it. Kept in memory only,
+// because a duplicated tab copies sessionStorage.
+export const voiceClient = globalThis.crypto?.randomUUID?.() || `tab-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+// The server gave the voice to another tab or device of the same person (realtime-sockets.js).
+const VOICE_MOVED_CLOSE_CODE = 4410;
 
 // In the native app the page origin is local (capacitor://, https://localhost): a relative EventSource never reaches Noyau.
 export const voiceEventsOverSocket = () => isNative || (typeof window !== "undefined" && window.__noyauVoiceOverSocket === true);
@@ -16,6 +23,8 @@ export const voiceCapture = (() => {
   let mute = null;
   let wanted = false;
   let reconnecting = null;
+  // Agent the words go to; sent again with a reopened link, since a restarted server forgot it.
+  let dictation = null;
   const levelListeners = new Set();
   const statusListeners = new Set();
   const eventListeners = new Set();
@@ -23,23 +32,29 @@ export const voiceCapture = (() => {
   // "live" | "reconnecting" | "lost": the overlay tells the person when their mic link wavers.
   const emitStatus = (value) => { for (const listener of statusListeners) listener(value); };
 
-  function release() {
-    wanted = false;
-    clearTimeout(reconnecting);
-    reconnecting = null;
+  function releaseMicrophone() {
     try { processor?.disconnect(); } catch { /* deja detache */ }
     try { source?.disconnect(); } catch { /* deja detache */ }
     try { mute?.disconnect(); } catch { /* deja detache */ }
     for (const track of stream?.getTracks() || []) track.stop();
     try { context?.close(); } catch { /* deja ferme */ }
-    const previous = socket;
-    socket = null; context = null; stream = null; processor = null; source = null; mute = null;
-    try { previous?.close(); } catch { /* deja ferme */ }
+    context = null; stream = null; processor = null; source = null; mute = null;
     emitLevel(0);
   }
 
+  function release() {
+    wanted = false;
+    clearTimeout(reconnecting);
+    reconnecting = null;
+    releaseMicrophone();
+    const previous = socket;
+    socket = null;
+    try { previous?.close(); } catch { /* deja ferme */ }
+  }
+
   async function openSocket() {
-    const query = new URLSearchParams({ lang: currentLanguage() });
+    const query = new URLSearchParams({ lang: dictationLanguages(), client: voiceClient });
+    if (dictation) query.set("session", dictation);
     // The app's WebView cannot open the server's voice SSE stream: what was heard comes back on this socket.
     if (voiceEventsOverSocket()) query.set("events", "1");
     const next = openAppSocket(await nativeSocketUrl("/ws/voice", query.toString()), { pinned: false });
@@ -55,7 +70,11 @@ export const voiceCapture = (() => {
       next.addEventListener("error", () => reject(new Error(tr("app.microphoneLinkRefused"))), { once: true });
     });
     // A dropped link (network switch, app in the background) is reopened: the mic itself stays on.
-    next.addEventListener("close", () => { if (socket === next && wanted) reconnect(0); });
+    next.addEventListener("close", (event) => {
+      if (socket !== next || !wanted) return;
+      if (event.code === VOICE_MOVED_CLOSE_CODE) { dictation = null; release(); }
+      else reconnect(0);
+    });
     socket = next;
     emitStatus("live");
     return next;
@@ -72,7 +91,7 @@ export const voiceCapture = (() => {
       openSocket().catch(() => {
         if (!wanted) return;
         if (attempt < 3) reconnect(attempt + 1);
-        else { release(); emitStatus("lost"); }
+        else { dictation = null; release(); emitStatus("lost"); }
       });
     }, [1000, 2000, 4000, 6000][attempt] || 6000);
   }
@@ -90,6 +109,8 @@ export const voiceCapture = (() => {
     onLevel(listener) { levelListeners.add(listener); return () => levelListeners.delete(listener); },
     onStatus(listener) { statusListeners.add(listener); return () => statusListeners.delete(listener); },
     onEvent(listener) { eventListeners.add(listener); return () => eventListeners.delete(listener); },
+    get dictation() { return dictation; },
+    dictateTo(sessionId) { dictation = sessionId || null; },
     async start() {
       if (this.active) return true;
       if (!navigator.mediaDevices?.getUserMedia || !window.isSecureContext) throw new Error(tr("app.browserMicrophoneUnavailableHere"));
@@ -106,7 +127,7 @@ export const voiceCapture = (() => {
         release();
         throw error;
       }
-      for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => { if (wanted) { release(); emitStatus("lost"); } });
+      for (const track of stream.getAudioTracks()) track.addEventListener("ended", () => { if (wanted) { dictation = null; release(); emitStatus("lost"); } });
       source = context.createMediaStreamSource(stream);
       processor = context.createScriptProcessor(4096, 1, 1);
       const ratio = context.sampleRate / 16000;
@@ -137,7 +158,15 @@ export const voiceCapture = (() => {
       mute.connect(context.destination);
       return true;
     },
+    // Stops hearing without closing the link, which still brings back the last words in the native app.
+    mute() {
+      wanted = false;
+      clearTimeout(reconnecting);
+      reconnecting = null;
+      releaseMicrophone();
+    },
     stop() {
+      dictation = null;
       release();
     },
   };

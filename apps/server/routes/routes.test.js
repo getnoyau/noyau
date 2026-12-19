@@ -10,6 +10,7 @@ import { aiWorkerRoutes } from "./ai-workers.js";
 import { storageRoutes } from "./storage.js";
 import { powerRoutes } from "./power.js";
 import { voiceRoutes } from "./voice.js";
+import { createVoiceHolder } from "../voice-holder.js";
 import { mapRoutes } from "./map.js";
 import { moduleRoutes } from "./modules.js";
 import { claudeAccountRoutes } from "./claude-accounts.js";
@@ -162,30 +163,29 @@ test("power: everyone reads the state, only admins change it, refusals of the se
 });
 
 test("voice: one account holds the microphone while it listens, others see it busy and are refused", async (t) => {
-  let owner = null;
   let listening = false;
   const broadcast = [];
   const voiceService = {
-    installed: async () => true, state: () => ({ enabled: listening, listening }),
+    installedLanguages: async () => ["fr"], state: () => ({ enabled: listening, listening }),
     start: async () => { listening = true; return { enabled: true, listening: true }; }, stop: () => { listening = false; return { enabled: false, listening: false }; },
     startDictation: async (sessionId, { language }) => ({ dictation: sessionId, language }), stopDictation: () => ({ dictation: null }),
     handle: async (text) => ({ heard: text }), loadAliases: async () => {}, addAlias: async (name, heard) => [{ name, heard }], say: async (text) => text,
   };
-  const claimVoice = (profileId) => {
-    if (owner && owner !== profileId && listening) throw Object.assign(new Error("busy"), { statusCode: 409 });
-    owner = profileId;
-  };
+  voiceService.finish = async () => voiceService.stop();
+  const broadcastVoice = (payload) => broadcast.push(payload);
+  const voiceHolder = createVoiceHolder({ state: voiceService.state, stop: voiceService.stop, broadcast: broadcastVoice });
+  const engines = { installed: true, languages: ["fr"] };
   const call = await serve(t, (app) => app.use(voiceRoutes({
-    voiceService, voiceOwner: () => owner, voiceBusy: () => listening, claimVoice, broadcastVoice: (payload) => broadcast.push(payload),
+    voiceService, voiceHolder, broadcastVoice,
     voiceClients: new Map(), assertSessionWritable: (profileId, id) => { if (id !== "s1") throw Object.assign(new Error("no"), { statusCode: 403 }); },
   })));
-  assert.deepEqual((await call("POST", "/api/voice/start")).data, { enabled: true, listening: true, installed: true });
-  assert.deepEqual((await call("GET", "/api/voice", { headers: { "x-profile": "sam" } })).data, { enabled: false, listening: false, busy: true, installed: true });
+  assert.deepEqual((await call("POST", "/api/voice/start")).data, { enabled: true, listening: true, ...engines });
+  assert.deepEqual((await call("GET", "/api/voice", { headers: { "x-profile": "sam" } })).data, { enabled: false, listening: false, busy: true, ...engines });
   assert.equal((await call("POST", "/api/voice/say", { body: { text: "hi" }, headers: { "x-profile": "sam" } })).status, 409);
   assert.deepEqual((await call("POST", "/api/voice/say", { body: { text: "hi" } })).data, { spoken: "hi" });
   assert.equal((await call("POST", "/api/voice/dictation", { body: { sessionId: "other" } })).status, 403);
   const dictation = await call("POST", "/api/voice/dictation", { body: { sessionId: "s1", language: "fr" } });
-  assert.deepEqual(dictation.data, { dictation: "s1", language: "fr", installed: true });
+  assert.deepEqual(dictation.data, { dictation: "s1", language: "fr", ...engines });
   assert.deepEqual(broadcast, [{ type: "state", state: { dictation: "s1", language: "fr" } }]);
   assert.deepEqual((await call("POST", "/api/voice/alias", { body: { name: "Atlas", heard: "atlas" } })).data, { aliases: [{ name: "Atlas", heard: "atlas" }] });
 });

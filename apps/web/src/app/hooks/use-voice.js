@@ -3,17 +3,29 @@ import { useEffect, useRef, useState } from "react";
 import { noyauAlert } from "../../dialog-host.jsx";
 import { setSoundMuted, soundMuted, sounds } from "../../agent-sounds.js";
 import { tr } from "../../i18n.js";
+import { dictationLanguages } from "../../dictation-language.js";
 import { api } from "../api.js";
-import { voiceEventsOverSocket, voiceCapture } from "../voice-capture.js";
+import { voiceClient, voiceEventsOverSocket, voiceCapture } from "../voice-capture.js";
+import { readVoice, startVoice, stopVoice, voiceRequest } from "../voice-control.js";
 import { updateVoiceFeed } from "../voice-feed.js";
 import { describeVoiceAction } from "../voice-overlay.jsx";
 
 const MAX_VOICE_EVENTS = 5;
 const REFRESH_AFTER_SEND_MS = 1200;
 
+function keepInDraft(drafts, sessionId, text) {
+  const saved = drafts?.get(sessionId) || {};
+  const draft = saved.draft || "";
+  drafts?.set(sessionId, { ...saved, draft: `${draft}${draft && !/\s$/.test(draft) ? " " : ""}${text} ` });
+}
+
 // Voice control and sound mute: the mic drives the app through a stream of events.
-export function useVoice({ auth, activeIdRef, setActiveId, setView, refresh, registerAgentInteraction }) {
-  const [voice, setVoice] = useState({ enabled: false, listening: false, installed: false });
+// followId: the agent whose message field is on screen, null when there is none.
+export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, setView, refresh, registerAgentInteraction }) {
+  // installed stays unknown until the server has answered: a failed first request must not read as "voice not installed".
+  const [voice, setVoice] = useState({ enabled: false, listening: false, installed: null });
+  const draftsRef = useRef(drafts);
+  draftsRef.current = drafts;
   const voiceRef = useRef(voice);
   voiceRef.current = voice;
   const [muted, setMuted] = useState(soundMuted);
@@ -23,7 +35,7 @@ export function useVoice({ auth, activeIdRef, setActiveId, setView, refresh, reg
     if (!auth) return undefined;
     const handle = (payload) => {
       if (!payload || typeof payload !== "object") return;
-      if (payload.type === "hello" || payload.type === "state") { setVoice((current) => ({ ...current, ...payload.state })); return; }
+      if (payload.type === "hello" || payload.type === "state") { if (!payload.state?.listening) updateVoiceFeed((current) => (current.partial ? { ...current, partial: "" } : current)); setVoice((current) => ({ ...current, ...payload.state })); return; }
       if (payload.type === "partial") { updateVoiceFeed((current) => ({ ...current, partial: payload.partial?.text || "" })); return; }
       if (payload.type !== "action") return;
       const action = payload.action;
@@ -46,14 +58,17 @@ export function useVoice({ auth, activeIdRef, setActiveId, setView, refresh, reg
         const targetId = action.sessionId || voiceRef.current.dictation || activeIdRef.current;
         if (targetId) registerAgentInteraction(targetId);
         if (action.text || action.send) {
-          window.dispatchEvent(new CustomEvent("noyau:dictate", { detail: { text: action.text || "", send: Boolean(action.send), sessionId: action.sessionId || null } }));
+          const detail = { text: action.text || "", send: Boolean(action.send), sessionId: action.sessionId || null };
+          const isWritten = !window.dispatchEvent(new CustomEvent("noyau:dictate", { detail, cancelable: true }));
+          // No message field for this agent on screen: the words wait in its draft instead of being lost.
+          if (!isWritten && targetId && detail.text) keepInDraft(draftsRef.current, targetId, detail.text);
         }
       }
     };
     if (voiceEventsOverSocket()) return voiceCapture.onEvent(handle);
     let source = null;
     try {
-      source = new EventSource("/api/voice/events");
+      source = new EventSource(`/api/voice/events?client=${voiceClient}`);
     } catch {
       return undefined;
     }
@@ -68,21 +83,32 @@ export function useVoice({ auth, activeIdRef, setActiveId, setView, refresh, reg
 
   useEffect(() => {
     if (!auth) return;
-    api("/api/voice").then(setVoice).catch(() => {});
+    readVoice().then((state) => setVoice((current) => ({ ...current, ...state }))).catch(() => {});
   }, [auth]);
+
+  // Dictation follows the message field the person is looking at.
+  useEffect(() => {
+    if (!followId || !voice.listening || !voice.dictation || voice.dictation === followId || !voiceCapture.dictation) return;
+    const previous = voiceCapture.dictation;
+    voiceCapture.dictateTo(followId);
+    voiceRequest("dictation", { sessionId: followId, enabled: true, language: dictationLanguages() })
+      .then((state) => setVoice((current) => ({ ...current, ...state })))
+      // Read-only agent: the dictation stays where it was.
+      .catch(() => voiceCapture.dictateTo(previous));
+  }, [followId, voice.listening, voice.dictation]);
 
   // The mic link could not come back: say so plainly rather than leave a panel that no longer hears anything.
   useEffect(() => voiceCapture.onStatus((status) => {
     if (status !== "lost") return;
-    api("/api/voice/stop", { method: "POST" }).then(setVoice).catch(() => setVoice((current) => ({ ...current, listening: false, dictation: null })));
+    stopVoice().then((state) => setVoice((current) => ({ ...current, ...state }))).catch(() => setVoice((current) => ({ ...current, listening: false, dictation: null })));
     noyauAlert(tr("app.micLostDictationStoppedStart"));
   }), []);
 
   async function toggleVoice(next) {
     try {
       if (!next) {
-        voiceCapture.stop();
-        setVoice(await api("/api/voice/stop", { method: "POST" }));
+        const state = await stopVoice();
+        setVoice((current) => ({ ...current, ...state }));
         return;
       }
       // The browser's mic first: it belongs to the person speaking, the server's does not.
@@ -90,7 +116,8 @@ export function useVoice({ auth, activeIdRef, setActiveId, setView, refresh, reg
         await voiceCapture.start();
         setVoice((current) => ({ ...current, enabled: true, listening: true, source: "browser" }));
       } catch {
-        setVoice(await api("/api/voice/start", { method: "POST" }));
+        const state = await startVoice();
+        setVoice((current) => ({ ...current, ...state }));
       }
     } catch (error) {
       noyauAlert(error.message);

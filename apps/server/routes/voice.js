@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import express from "express";
+import { voiceClientId } from "../voice-holder.js";
 
-// /api/voice : the machine's single microphone, held by one account at a time (claimVoice), and its event stream.
-export function voiceRoutes({ voiceService, voiceOwner, voiceBusy, claimVoice, broadcastVoice, voiceClients, assertSessionWritable }) {
+// /api/voice : the machine's single voice recognition, held by one client of one account at a time (voice-holder.js), and its event stream.
+export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, assertSessionWritable }) {
   const router = express.Router();
+  const clientOf = (request) => voiceClientId(request.body?.client ?? request.query.client);
+  const engines = async () => { const languages = await voiceService.installedLanguages(); return { installed: languages.length > 0, languages }; };
   router.get("/api/voice", async (request, response, next) => {
     try {
-      if (voiceOwner() && voiceOwner() !== request.profile.id && voiceBusy()) return response.json({ enabled: false, listening: false, busy: true, installed: await voiceService.installed() });
-      response.json({ ...voiceService.state(), installed: await voiceService.installed() });
+      response.json({ ...voiceHolder.view(request.profile.id, clientOf(request)), ...(await engines()) });
     } catch (error) {
       next(error);
     }
@@ -15,8 +17,9 @@ export function voiceRoutes({ voiceService, voiceOwner, voiceBusy, claimVoice, b
 
   router.post("/api/voice/start", async (request, response, next) => {
     try {
-      claimVoice(request.profile.id);
-      response.json({ ...(await voiceService.start()), installed: await voiceService.installed() });
+      voiceHolder.claim(request.profile.id, clientOf(request));
+      const language = typeof request.body?.language === "string" ? request.body.language : undefined;
+      response.json({ ...(await voiceService.start(language)), ...(await engines()) });
     } catch (error) {
       next(error);
     }
@@ -24,8 +27,12 @@ export function voiceRoutes({ voiceService, voiceOwner, voiceBusy, claimVoice, b
 
   router.post("/api/voice/stop", async (request, response, next) => {
     try {
-      claimVoice(request.profile.id);
-      response.json(voiceService.stop());
+      const client = clientOf(request);
+      voiceHolder.claim(request.profile.id);
+      // Another device of the same person never cuts a dictation it does not hold.
+      const { clientId } = voiceHolder.audience();
+      if (clientId === null || clientId === client) broadcastVoice({ type: "state", state: await voiceService.finish() }, { profileId: request.profile.id, clientId });
+      response.json({ ...voiceHolder.view(request.profile.id, client), ...(await engines()) });
     } catch (error) {
       next(error);
     }
@@ -37,11 +44,11 @@ export function voiceRoutes({ voiceService, voiceOwner, voiceBusy, claimVoice, b
       const sessionId = String(request.body?.sessionId || "");
       const enabled = request.body?.enabled !== false;
       if (enabled) assertSessionWritable(request.profile.id, sessionId);
-      claimVoice(request.profile.id);
+      voiceHolder.claim(request.profile.id, clientOf(request));
       const language = typeof request.body?.language === "string" ? request.body.language : undefined;
       const state = enabled ? await voiceService.startDictation(sessionId, { language }) : voiceService.stopDictation();
       broadcastVoice({ type: "state", state });
-      response.json({ ...state, installed: await voiceService.installed() });
+      response.json({ ...state, ...(await engines()) });
     } catch (error) {
       next(error);
     }
@@ -49,7 +56,7 @@ export function voiceRoutes({ voiceService, voiceOwner, voiceBusy, claimVoice, b
 
   router.post("/api/voice/simulate", async (request, response, next) => {
     try {
-      claimVoice(request.profile.id);
+      voiceHolder.claim(request.profile.id);
       const command = await voiceService.handle(String(request.body?.text || ""));
       response.json({ command, state: voiceService.state() });
     } catch (error) {
@@ -59,7 +66,7 @@ export function voiceRoutes({ voiceService, voiceOwner, voiceBusy, claimVoice, b
 
   router.post("/api/voice/alias", async (request, response, next) => {
     try {
-      claimVoice(request.profile.id);
+      voiceHolder.claim(request.profile.id);
       await voiceService.loadAliases();
       const aliases = await voiceService.addAlias(request.body?.name, request.body?.heard, request.profile.id);
       response.json({ aliases });
@@ -70,7 +77,7 @@ export function voiceRoutes({ voiceService, voiceOwner, voiceBusy, claimVoice, b
 
   router.post("/api/voice/say", async (request, response, next) => {
     try {
-      claimVoice(request.profile.id);
+      voiceHolder.claim(request.profile.id);
       response.json({ spoken: await voiceService.say(request.body?.text) });
     } catch (error) {
       next(error);
@@ -85,11 +92,11 @@ export function voiceRoutes({ voiceService, voiceOwner, voiceBusy, claimVoice, b
       connection: "keep-alive",
       "x-accel-buffering": "no",
     });
-    const mine = !voiceOwner() || voiceOwner() === request.profile.id;
-    response.write(`data: ${JSON.stringify({ type: "hello", state: mine ? voiceService.state() : { enabled: false, listening: false, busy: true } })}\n\n`);
-    voiceClients.set(response, request.profile.id);
+    const clientId = clientOf(request);
+    response.write(`data: ${JSON.stringify({ type: "hello", state: voiceHolder.view(request.profile.id, clientId) })}\n\n`);
+    voiceClients.set(response, { profileId: request.profile.id, clientId });
     const beat = setInterval(() => { try { response.write(": ping\n\n"); } catch { /* client parti */ } }, 25_000);
-    request.on("close", () => { clearInterval(beat); voiceClients.delete(response); });
+    request.on("close", () => { clearInterval(beat); voiceClients.delete(response); voiceHolder.clientGone(request.profile.id, clientId); });
   });
   return router;
 }

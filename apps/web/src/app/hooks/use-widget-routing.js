@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useRef } from "react";
 import { noyauAlert } from "../../dialog-host.jsx";
-import { tr, currentLanguage } from "../../i18n.js";
-import { api } from "../api.js";
-import { voiceCapture } from "../voice-capture.js";
+import { startDictation } from "../voice-control.js";
 
 const COMPOSER_FOCUS_DELAY_MS = 450;
 const CHOOSE_AGENT_DELAY_MS = 120;
@@ -36,10 +34,8 @@ export function useWidgetRouting({ auth, offlineMode, sessions, lastAgentId, cre
         open(target);
         void (async () => {
           try {
-            if (!voiceCapture.active) await voiceCapture.start();
-            const state = await api("/api/voice/dictation", { method: "POST", body: JSON.stringify({ sessionId: target, enabled: true, language: currentLanguage() }) });
+            const { state } = await startDictation(target);
             setVoice((current) => ({ ...current, ...state }));
-            if (!state.listening) noyauAlert(state.error || tr("common.microphoneUnavailable"));
           } catch (error) { noyauAlert(error.message); }
         })();
       } else openHome();

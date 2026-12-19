@@ -9,7 +9,7 @@ const silentLog = () => { const lines = []; return { lines, log: (line) => lines
 
 test("native app: dictated text reaches the owner's voice socket when no SSE stream is open", () => {
   const log = silentLog();
-  const voice = createVoiceBroadcast({ owner: () => "owner", log });
+  const voice = createVoiceBroadcast({ audience: () => ({ profileId: "owner", clientId: null }), log });
   const phone = socket();
   voice.addSocket(phone, "owner");
   const action = { action: "dictate", sessionId: "agent-a", text: "corrige le test du panier" };
@@ -18,10 +18,10 @@ test("native app: dictated text reaches the owner's voice socket when no SSE str
 });
 
 test("voice events go only to the account that holds the mic, over SSE and sockets", () => {
-  const voice = createVoiceBroadcast({ owner: () => "owner", log: silentLog() });
+  const voice = createVoiceBroadcast({ audience: () => ({ profileId: "owner", clientId: null }), log: silentLog() });
   const frames = [];
-  voice.sseClients.set({ write: (frame) => frames.push(frame) }, "owner");
-  voice.sseClients.set({ write: () => assert.fail("other account") }, "other");
+  voice.sseClients.set({ write: (frame) => frames.push(frame) }, { profileId: "owner", clientId: "" });
+  voice.sseClients.set({ write: () => assert.fail("other account") }, { profileId: "other", clientId: "" });
   const mine = socket(); const theirs = socket();
   voice.addSocket(mine, "owner"); voice.addSocket(theirs, "other");
   assert.deepEqual(voice.broadcast({ type: "partial", partial: { text: "bon" } }), { sse: 1, ws: 1 });
@@ -30,19 +30,19 @@ test("voice events go only to the account that holds the mic, over SSE and socke
 });
 
 test("closed or broken voice listeners are dropped", () => {
-  const voice = createVoiceBroadcast({ owner: () => "owner", log: silentLog() });
+  const voice = createVoiceBroadcast({ audience: () => ({ profileId: "owner", clientId: null }), log: silentLog() });
   const phone = socket();
   voice.addSocket(phone, "owner");
   phone.emit("close");
   assert.equal(voice.socketCount(), 0);
-  voice.sseClients.set({ write: () => { throw new Error("gone"); } }, "owner");
+  voice.sseClients.set({ write: () => { throw new Error("gone"); } }, { profileId: "owner", clientId: "" });
   assert.deepEqual(voice.broadcast({ type: "state", state: {} }), { sse: 0, ws: 0 });
   assert.equal(voice.sseClients.size, 0);
 });
 
 test("dictation logs carry the session, size and listener count, never the words", () => {
   const log = silentLog();
-  const voice = createVoiceBroadcast({ owner: () => "owner", log });
+  const voice = createVoiceBroadcast({ audience: () => ({ profileId: "owner", clientId: null }), log });
   voice.broadcast({ type: "action", action: { action: "dictate", sessionId: "agent-a", text: "mot de passe secret" } });
   assert.deepEqual(log.lines, [["warn", "[voice] dictate session=agent-a chars=19 send=false sse=0 ws=0 (no listener: text lost)"]]);
   voice.addSocket(socket(), "owner");

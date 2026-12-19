@@ -40,9 +40,11 @@ def main():
             break
         if recognizer.AcceptWaveform(data):
             text = json.loads(recognizer.Result()).get("text", "").strip()
-            last_partial = ""
             if text:
                 emit({"type": "final", "text": text})
+            elif last_partial:
+                emit({"type": "partial", "text": ""})
+            last_partial = ""
         else:
             partial = json.loads(recognizer.PartialResult()).get("partial", "").strip()
             # Do not repeat an identical partial: the stream stays readable on the Node side.

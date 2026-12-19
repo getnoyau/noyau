@@ -15,6 +15,9 @@ const VOICE_MODELS = {
 };
 // A phone's mic socket can drop for a moment (network switch, app paused): dictation waits for it to come back.
 const STREAM_GRACE_MS = 15_000;
+// End of a dictation: audio still on its way gets this long to arrive, then the recogniser gets that long to close its sentence.
+const FINISH_SETTLE_MS = 150;
+const FINISH_TIMEOUT_MS = 3000;
 
 // Noyau microphone mode: arecord feeds a Vosk transcriber, heard sentences
 // become actions. Everything stays local, nothing leaves the machine.
@@ -37,6 +40,8 @@ export class VoiceService {
     spawnFn = spawn,
     now = () => new Date(),
     streamGraceMs = STREAM_GRACE_MS,
+    finishSettleMs = FINISH_SETTLE_MS,
+    finishTimeoutMs = FINISH_TIMEOUT_MS,
   }) {
     this.root = path.resolve(root);
     this.voiceDir = path.join(path.resolve(dataDir), "voice");
@@ -81,6 +86,9 @@ export class VoiceService {
     this.streams = 0;
     this.streamGrace = null;
     this.streamGraceMs = streamGraceMs;
+    this.finishing = null;
+    this.finishSettleMs = finishSettleMs;
+    this.finishTimeoutMs = finishTimeoutMs;
   }
 
   // Proper names come out distorted from the model: keep what each person associates.
@@ -129,13 +137,19 @@ export class VoiceService {
     return path.join(this.voiceDir, VOICE_MODELS[language] || VOICE_MODELS.fr);
   }
 
-  // The asked language if its model is installed, French otherwise.
-  async resolveLanguage(language) {
-    const wanted = String(language || "").toLowerCase().split("-")[0];
-    this.requestedLanguage = VOICE_MODELS[wanted] ? wanted : "fr";
-    if (this.requestedLanguage === "fr") return "fr";
-    const present = await fs.stat(this.modelFor(this.requestedLanguage)).then((stat) => stat.isDirectory()).catch(() => false);
-    return present ? this.requestedLanguage : "fr";
+  // Languages whose recognition model is on disk.
+  async installedLanguages() {
+    const ids = Object.keys(VOICE_MODELS);
+    const present = await Promise.all(ids.map((id) => fs.stat(this.modelFor(id)).then((stat) => stat.isDirectory()).catch(() => false)));
+    return ids.filter((_, index) => present[index]);
+  }
+
+  // Languages the person speaks, best first ("fr-FR,en"): the first with an installed model wins, else French, else any model there is.
+  async resolveLanguage(languages) {
+    const wanted = String(languages || "").toLowerCase().split(",").map((tag) => tag.trim().split("-")[0]).filter((id) => VOICE_MODELS[id]);
+    this.requestedLanguage = wanted[0] || "fr";
+    const present = await this.installedLanguages();
+    return [...wanted, "fr"].find((id) => present.includes(id)) || present[0] || "fr";
   }
 
   // Each transcriber only reports while it is the current one: a replaced or stopped one exits quietly.
@@ -151,7 +165,7 @@ export class VoiceService {
     child.stdout.on("data", (chunk) => { if (this.transcriber === child) this.consume(chunk); });
     // An undrained stderr pipe fills up and freezes the transcriber in the middle of a dictation.
     child.stderr?.on?.("data", () => {});
-    child.on("exit", () => { if (this.transcriber === child && this.enabled) this.fail("Transcription stopped."); });
+    child.on("exit", () => { if (this.transcriber === child && this.enabled && !this.finishing) this.fail("Transcription stopped."); });
     return child;
   }
 
@@ -175,10 +189,9 @@ export class VoiceService {
     return path.join(this.voiceDir, "voices", "fr_FR-siwis-medium.onnx");
   }
 
+  // Recognition needs one model, whatever its language. Spoken answers (Piper) are optional: say() skips them when absent.
   async installed() {
-    const targets = [this.modelPath, this.piperBinary, this.voicePath];
-    const checks = await Promise.all(targets.map((target) => fs.stat(target).then(() => true).catch(() => false)));
-    return checks.every(Boolean);
+    return (await this.installedLanguages()).length > 0;
   }
 
   state() {
@@ -301,6 +314,7 @@ export class VoiceService {
   }
 
   async start(language) {
+    if (this.finishing) await this.finishing;
     if (this.transcriber) return this.state();
     if (!(await this.installed())) {
       this.error = "Moteurs vocaux absents: lancer scripts/voice-install.sh.";
@@ -336,6 +350,7 @@ export class VoiceService {
   }
 
   async openStream(language) {
+    if (this.finishing) await this.finishing;
     if (this.transcriber && this.source === "browser") {
       if (language) this.switchLanguage(await this.resolveLanguage(language));
       return this.state();
@@ -384,7 +399,7 @@ export class VoiceService {
   pushAudio(chunk) {
     if (this.source !== "browser" || !this.transcriber?.stdin?.writable) return false;
     // What Noyau says must not come back through the remote mic.
-    if (this.speaking) return true;
+    if (this.speaking || this.finishing) return true;
     this.transcriber.stdin.write(Buffer.from(chunk));
     return true;
   }
@@ -436,6 +451,7 @@ export class VoiceService {
   async startDictation(sessionId, { language } = {}) {
     const target = String(sessionId || "").trim();
     if (!target) throw new Error("Dictation agent missing.");
+    if (this.finishing) await this.finishing;
     if (this.streamStarting) await this.streamStarting;
     const wasListening = Boolean(this.transcriber);
     if (!wasListening) {
@@ -458,6 +474,28 @@ export class VoiceService {
       return this.stop();
     }
     return this.state();
+  }
+
+  // Ends a dictation without losing its last words: the recogniser only closes a sentence after a silence, so a person
+  // who stops right after speaking would see them in the preview and never in the message.
+  finish() {
+    if (!this.transcriber || !this.dictation) return Promise.resolve(this.stop());
+    if (!this.finishing) this.finishing = this.flushTranscriber(this.transcriber).finally(() => { this.finishing = null; });
+    return this.finishing;
+  }
+
+  async flushTranscriber(child) {
+    const recorder = this.recorder;
+    this.recorder = null;
+    try { recorder?.kill("SIGTERM"); } catch { /* already gone */ }
+    await new Promise((resolve) => { setTimeout(resolve, this.finishSettleMs); });
+    if (this.transcriber !== child) return this.state();
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, this.finishTimeoutMs);
+      child.once("close", () => { clearTimeout(timer); resolve(); });
+      try { child.stdin.end(); } catch { resolve(); }
+    });
+    return this.transcriber === child ? this.stop() : this.state();
   }
 
   fail(message) {
@@ -498,6 +536,8 @@ export class VoiceService {
       if (payload.type !== "final" || !payload.text) continue;
       this.partial = "";
       void this.handle(payload.text);
+      // A sentence without the call word triggers nothing: its preview must go too.
+      this.onPartial({ text: "", at: this.now().toISOString() });
     }
   }
 

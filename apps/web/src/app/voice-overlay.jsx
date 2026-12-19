@@ -2,10 +2,13 @@
 import { useEffect, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
-import { tr } from "../i18n.js";
+import { LANGUAGE, tr } from "../i18n.js";
 import { api } from "./api.js";
 import { voiceCapture } from "./voice-capture.js";
 import { useVoiceFeed } from "./voice-feed.js";
+
+// Word that sends the message, in the language being recognised (apps/server/dictation-commands.js), whatever the interface's.
+const SEND_WORDS = { fr: "envoie", en: "send", es: "envía", de: "senden" };
 
 // A voice action is told in one line: it must be recognizable at a glance.
 export function describeVoiceAction(action) {
@@ -56,7 +59,7 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
     return () => { viewport.removeEventListener("resize", follow); viewport.removeEventListener("scroll", follow); };
   }, [voice?.listening]);
   if (!voice?.listening) return null;
-  const fallback = voice.requestedLanguage && voice.language && voice.requestedLanguage !== voice.language;
+  const heardLanguage = SEND_WORDS[voice.language] ? voice.language : LANGUAGE;
   const target = sessions.find((session) => session.id === voice.dictation) || null;
   const working = target ? [] : sessions.filter((session) => session.agentStatus?.state === "working").slice(0, 3);
   const heard = feed.partial || "";
@@ -86,7 +89,7 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
       {!folded && (
         <div className="voice-overlay-body">
           <p className={`voice-overlay-heard${heard ? " live" : ""}`}>{link === "reconnecting" ? tr("app.micLinkLostReconnecting") : heard || tr("app.listening")}</p>
-          {target && <small className="voice-overlay-hint">{fallback ? tr("app.recognisingFrenchModelLanguageNot") : tr("app.sayEndSend", tr("app.send"))}</small>}
+          {target && <small className="voice-overlay-hint">{heardLanguage !== LANGUAGE && `${tr("app.listeningInLanguage", new Intl.DisplayNames([LANGUAGE], { type: "language" }).of(heardLanguage))} `}{tr("app.sayEndSend", SEND_WORDS[heardLanguage])}</small>}
           {feed.events.length > 0 && (
             <ul className="voice-overlay-events">
               {feed.events.slice(0, 3).map((event) => <li key={event.key} className={event.sent ? "sent" : undefined}><AppIcon name="check" size={13}/><span>{event.label}</span></li>)}

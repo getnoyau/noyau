@@ -148,7 +148,9 @@ export function App() {
   const playbookLeft = usePlaybookAttention({ auth, profileId });
   const { power, isPowerBusy, togglePower } = useSystemPower();
   const { voice, setVoice, muted, toggleVoice, toggleMuted } = useVoice({
-    auth, activeIdRef, setActiveId, setView, refresh, registerAgentInteraction,
+    auth, activeIdRef, setActiveId, setView, refresh, registerAgentInteraction, drafts: conversationDrafts,
+    // A shell runs what is written to it: dictation only goes there when asked for.
+    followId: sessions.some((session) => session.id === activeId && session.assistant !== "shell" && session.canEdit !== false) ? activeId : null,
   });
   const { permission, nativePush, notificationInfo, enableNotifications } = useNotifications({ auth, profileId });
   const { updateReady, serverLost, liveUiNeedsApp, applyUpdate, checkForUpdate } = useClientUpdates({ offlineMode });
