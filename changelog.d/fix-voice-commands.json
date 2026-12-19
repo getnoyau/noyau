@@ -1,7 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Voice commands understand real speech: \"Noyau\" can come anywhere in the sentence, badly heard agent and project names are still found, and you can say \"switch to\", \"go to the conversation with\" or \"talk to\" in French. A sentence that is not understood is now shown in the voice panel, which also lists commands to try.",
-    "Saying \"Noyau, arrête d'écouter\" now closes the voice panel and turns off the microphone of the device you speak to."
-  ]
-}

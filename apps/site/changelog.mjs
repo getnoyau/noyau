@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.331.1", start: "2026-12-18", end: "2026-12-19",
+    from: "0.328.14", to: "0.331.2", start: "2026-12-18", end: "2026-12-19",
     en: { title: "Latest improvements", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -21,6 +21,8 @@ export const CHANGELOG = [
       "Dictation is far more accurate: an optional local model, Parakeet, writes French, English, Spanish, German and other European languages with punctuation, even in the same message. Install it with scripts/voice-install.sh (490 MB to download). Noyau loads it when you dictate, unloads it two minutes later, and uses the small model when memory is short.",
       "The review badge on mission cards keeps its style when you open Missions first.",
       "The Waiting for you card in the sidebar has a cross to clear a request you do not want to answer.",
+      "Voice commands understand real speech: \"Noyau\" can come anywhere in the sentence, badly heard agent and project names are still found, and you can say \"switch to\", \"go to the conversation with\" or \"talk to\" in French. A sentence that is not understood is now shown in the voice panel, which also lists commands to try.",
+      "Saying \"Noyau, arrête d'écouter\" now closes the voice panel and turns off the microphone of the device you speak to.",
     ] },
   },
   {
