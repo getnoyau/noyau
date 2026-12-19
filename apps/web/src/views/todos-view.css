@@ -779,6 +779,8 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .touch-shell .todos-page { --todo-control-h: 44px; }
 .todos-hero { align-items: flex-end; }
 .todos-hero > div:first-child { flex: 1 1 220px; min-width: 0; }
+/* One line at any length: a second one would move the header while the list loads. */
+@media (min-width: 760px) { .todos-hero > div:first-child > .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 .todo-command-bar { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .todo-command-tools, .todo-folder-actions { display: flex; align-items: center; gap: 6px; }
 .todo-view-switcher, .todo-sort-switcher {
