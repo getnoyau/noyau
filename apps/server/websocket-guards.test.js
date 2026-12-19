@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { guardSocket, pumpTerminalOutput, startHeartbeat } from "./websocket-guards.js";
+import { answerPings, guardSocket, pumpTerminalOutput, startHeartbeat } from "./websocket-guards.js";
 
 function fakeSocket() {
   const socket = new EventEmitter();
@@ -51,4 +51,10 @@ test("heartbeat terminates only a socket that answered before and then went sile
   stop();
   assert.equal(silentForever.terminated, false);
   assert.equal(vanished.terminated, true);
+});
+
+test("a page's ping is answered, anything else is ignored", () => {
+  const socket = answerPings(fakeSocket());
+  for (const raw of ['{"type":"ping"}', "not json", "null", '{"type":"other"}']) socket.emit("message", Buffer.from(raw));
+  assert.deepEqual(socket.sent, ['{"type":"pong"}']);
 });

@@ -13,6 +13,7 @@ import { tr } from "../i18n.js";
 import { configurePluginViews } from "../plugins/views.jsx";
 import { cachedView, storeView } from "./view-cache.js";
 import { activeProfileId } from "./profile.js";
+import { boundedRequest } from "../server-link.js";
 
 const offlineQueueKey = () => `${isNative ? `${nativeServer()}:` : ""}noyau-offline-queue`;
 export let nativeOffline = false;
@@ -24,13 +25,19 @@ const legacyOfflineQueue = {
   clear() { try { localStorage.removeItem(offlineQueueKey()); } catch { /* stockage optionnel */ } },
 };
 
+// A body that is not JSON reads as empty; a body cut by an abort must not pass for an empty answer.
+const cutOrEmpty = (signal) => (error) => { if (signal?.aborted) throw error; return {}; };
+
 // Raw response for the offline engine: { ok, status, body }; an exception = server unreachable.
 async function offlineTransport(path, { method = "GET", body } = {}) {
   const profileId = activeProfileId();
   const token = sessionToken(localStorage, isNative);
-  const response = await fetch(path, { method, headers: { "Content-Type": "application/json", ...(profileId ? { "X-Noyau-Profile": profileId } : {}), ...(token ? { "Authorization": `Bearer ${token}` } : {}) }, ...(body !== undefined ? { body } : {}) });
-  const data = response.status === 204 ? null : await response.json().catch(() => ({}));
-  return { ok: response.ok, status: response.status, body: data };
+  // A replayed change that never answers would hold back the whole sync, and the return online with it.
+  return boundedRequest(async (signal) => {
+    const response = await fetch(path, { method, signal, headers: { "Content-Type": "application/json", ...(profileId ? { "X-Noyau-Profile": profileId } : {}), ...(token ? { "Authorization": `Bearer ${token}` } : {}) }, ...(body !== undefined ? { body } : {}) });
+    const data = response.status === 204 ? null : await response.json().catch(cutOrEmpty(signal));
+    return { ok: response.ok, status: response.status, body: data };
+  }, { isRead: method === "GET" });
 }
 
 // Notes, tasks, calendar and declared plugins: read and edited on the device when Noyau does not answer (docs/offline.md).
@@ -86,7 +93,15 @@ export async function apiEventStream(path, { onEvent, signal }) {
   }
 }
 
-export async function apiOnline(path, options = {}) {
+// Reads are bounded: a connection lost in silence would otherwise keep its request, and a browser connection, for minutes.
+export function apiOnline(path, options = {}) {
+  const { timeoutMs, ...request } = options;
+  if ((options.method || "GET").toUpperCase() !== "GET") return requestJson(path, request);
+  return boundedRequest((signal) => requestJson(path, { ...request, signal }), { signal: options.signal, timeoutMs })
+    .catch((error) => { throw isNetworkFailure(error) && !error.network ? friendlyNetworkError(error, tr) : error; });
+}
+
+async function requestJson(path, options) {
   const multipart = typeof FormData !== "undefined" && options.body instanceof FormData;
   const profileId = activeProfileId();
   const token = typeof localStorage !== "undefined" ? sessionToken(localStorage, isNative) : null;
@@ -111,7 +126,7 @@ export async function apiOnline(path, options = {}) {
       response = await send();
     }
     if (response.status === 204) return null;
-    const body = await response.json().catch(() => ({}));
+    const body = await response.json().catch(cutOrEmpty(options.signal));
     if (!response.ok) {
       if (isNative && response.status === 401 && !path.startsWith("/api/auth") && path !== "/api/logout") window.dispatchEvent(new Event("noyau:biometric-reauth"));
       // 404 without a message: the server does not know this route (client newer than it).

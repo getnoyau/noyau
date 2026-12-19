@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Floats above every view; the tint of Banner sits on an opaque surface so the page never shows through. */
+.nyp-banner.nysl {
+  position: fixed;
+  right: var(--ny-space-4);
+  bottom: calc(var(--ny-space-4) + env(safe-area-inset-bottom, 0px));
+  z-index: 90;
+  align-items: center;
+  max-width: min(640px, calc(100vw - 2 * var(--ny-space-4)));
+  background: linear-gradient(var(--ny-warning-surface), var(--ny-warning-surface)) var(--ny-surface-raised);
+  box-shadow: var(--ny-shadow-pop);
+}
+@media (max-width: 759px) {
+  .nyp-banner.nysl { left: var(--ny-space-4); flex-wrap: wrap; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+  .nysl .nyp-actions { flex: 1 0 100%; flex-wrap: nowrap; }
+  .nysl .nyp-button { flex: 1; }
+}

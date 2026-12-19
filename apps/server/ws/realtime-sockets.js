@@ -15,7 +15,7 @@ import { sendNowPlan, stillInInput, unstickPlan } from "../submit-confirm.js";
 import { STEER_SETTLE_MS, steerKeys } from "../tmux-commands.js";
 import { TerminalScroller } from "../terminal-scroll.js";
 import { batchTmuxCommands, literalKeyCommands, submitTextCommands } from "../tmux.js";
-import { guardSocket, startHeartbeat } from "../websocket-guards.js";
+import { answerPings, guardSocket, startHeartbeat } from "../websocket-guards.js";
 import { ensurePtyHelper } from "../pty-helper.js";
 import { voiceClientId } from "../voice-holder.js";
 import { TerminalAttachment } from "./terminal-attachment.js";
@@ -138,6 +138,7 @@ export function createRealtimeSockets({
   sessionChangeSockets.on("connection", (websocket, request) => {
     guardSocket(websocket, "session changes");
     websocket.noyauProfileId = request.profileId;
+    answerPings(websocket);
     sessionChanges.add(request.profileId, websocket);
   });
 
@@ -610,6 +611,7 @@ export function createRealtimeSockets({
     websocket.on("message", (raw) => {
       try {
         const message = JSON.parse(raw.toString());
+        if (message?.type === "ping") return reply({ type: "pong" });
         // Re-check permissions on every message so revoking a share takes effect on open sockets immediately.
         if (!terminalStillVisible(request)) return websocket.close(4403, "access revoked");
         request.readOnly = !sessionWritable(request.profileId, request.sessionId);

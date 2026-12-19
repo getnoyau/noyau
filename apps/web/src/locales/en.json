@@ -2170,6 +2170,7 @@
   "app.screenCrashed": "This screen crashed.",
   "app.sent": "Sent: \"{0}\"",
   "app.serverAlertsEnabledDevice": "Server alerts enabled on this device.",
+  "app.serverLostRetrying": "Noyau keeps trying and reconnects on its own.",
   "app.serverUnreachablePage": "Server unreachable from this page",
   "app.session": "Session",
   "app.sessionExpiredPleaseSignAgain": "Session expired: please sign in again.",

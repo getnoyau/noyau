@@ -3,9 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 import { rememberSessionToken } from "../../session-token.js";
 import { isNative } from "../../native-mobile.js";
 import { tr } from "../../i18n.js";
+import { PROBE_TIMEOUT_MS } from "../../server-link.js";
 import { offline, api } from "../api.js";
 
 const AUTO_RECONNECT_MS = 8_000;
+// Without a limit, one request lost on a dead connection would hold back every later attempt.
+const readSession = () => api("/api/auth/session", { timeoutMs: PROBE_TIMEOUT_MS });
 
 // Leaving the offline mode: by the « Retry » button, or on its own when the network comes back.
 export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, nativeOfflineExplicitRef }) {
@@ -28,7 +31,7 @@ export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, na
   const tryReconnect = useCallback(async () => {
     setReconnect({ state: "checking", message: "" });
     try {
-      const session = await api("/api/auth/session");
+      const session = await readSession();
       if (session?.authenticated) {
         setReconnect({ state: "idle", message: "" });
         await resumeOnline(session);
@@ -45,7 +48,7 @@ export function useReconnect({ offlineMode, setOfflineMode, setAuth, refresh, na
       if (!offlineMode || isPending) return;
       isPending = true;
       try {
-        const session = await api("/api/auth/session");
+        const session = await readSession();
         if (session?.authenticated) await resumeOnline(session);
         else if (session) sessionExpired();
       } catch (error) {

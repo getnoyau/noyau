@@ -2971,7 +2971,6 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 
 .update-ready { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 90; display: inline-flex; align-items: center; gap: 7px; padding: 7px 8px 7px 11px; border: 1px solid var(--c-2c342f); border-radius: 999px; background: var(--c-0e1210); color: var(--c-aab3ad); font-size: 11px; box-shadow: 0 8px 22px rgba(0,0,0,.4); cursor: pointer; }
 .update-ready b { padding: 3px 8px; border-radius: 999px; background: var(--green); color: var(--ny-accent-contrast); font-weight: 600; }
-.update-ready.server-lost b { background: var(--orange); }
 @media (max-width: 720px) { .update-ready { bottom: calc(70px + env(safe-area-inset-bottom, 0px)); } }
 /* Agent team: a header and a vertical line link teammates. */
 .sidebar-team { position: relative; margin: 3px 0 4px 4px; padding-left: 9px; border-left: 2px solid color-mix(in srgb, var(--ny-accent) 55%, transparent); border-radius: 0 0 0 6px; }

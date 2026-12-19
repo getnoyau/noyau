@@ -33,3 +33,30 @@ test("keeps polling and retries when the socket cannot open", async () => {
     timeout: (_fn, ms) => { retries.push(ms); return 2; }, cancelTimeout: () => {}, delay: () => 1000 });
   await tick(); assert.equal(calls, 1); assert.deepEqual(intervals, [5000]); assert.deepEqual(retries, [1000]); stop();
 });
+
+test("a hung poll is not stacked, a change during a read is read once more", async () => {
+  const socket = new Socket(); let poll = null; const reads = [];
+  const stop = startSessionUpdates({ refresh: () => new Promise((resolve) => reads.push(resolve)), open: async () => socket, interval: (fn) => { poll = fn; return 1; }, cancelInterval: () => {}, timeout: () => 1, cancelTimeout: () => {} });
+  await tick(); for (let index = 0; index < 20; index += 1) poll();
+  assert.equal(reads.length, 1);
+  socket.emit("message", { data: '{"type":"ready"}' }); assert.equal(reads.length, 1);
+  reads[0](); await tick(); assert.equal(reads.length, 2, "the news is read after the running read");
+  reads[1](); await tick(); assert.equal(reads.length, 2);
+  stop();
+});
+
+test("a dead socket and a hung handshake are both replaced by one new socket", async () => {
+  const sockets = []; const timers = []; let dead = null; let backs = 0;
+  const stop = startSessionUpdates({ onBack: () => { backs += 1; }, refresh: () => {}, open: async () => { const socket = new Socket(); socket.readyState = 0; sockets.push(socket); return socket; }, heartbeat: ({ onDead }) => { dead = onDead; return { stop() {}, heard: () => false, check() {} }; }, interval: () => 1, cancelInterval: () => {}, timeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, cancelTimeout: () => {}, delay: () => 1000 });
+  await tick();
+  assert.equal(timers[0].ms, 5000); timers[0].fn();
+  assert.equal(sockets[0].closed, true, "hung handshake given up");
+  timers.at(-1).fn(); await tick(); assert.equal(sockets.length, 2);
+  sockets[1].readyState = 1; sockets[1].emit("open"); dead(); await tick();
+  assert.equal(sockets[1].closed, true); assert.equal(sockets.length, 3);
+  stop.reconnectNow(); await tick();
+  assert.equal(sockets.length, 4); assert.equal(sockets.filter((socket) => !socket.closed).length, 1, "never two sockets");
+  for (let index = 0; index < 2; index += 1) sockets[3].emit("message", { data: '{"type":"ready"}' });
+  assert.equal(backs, 1, "the return is announced once");
+  stop();
+});

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Noyau reconnects by itself within seconds after a server stall, a lost network or a sleeping tab, and the notice shown when the server does not answer now has a Retry now button."
+  ]
+}

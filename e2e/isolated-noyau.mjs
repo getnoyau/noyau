@@ -69,14 +69,25 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
   for (const [key, value] of Object.entries(extraEnv)) { if (value === null) delete env[key]; else env[key] = value; }
   for (const key of ["TMUX", "TMUX_PANE", "NOYAU_TLS_CERT", "NOYAU_TLS_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"]) delete env[key];
   const root = dist ? await linkAppTree(directory, dist) : process.cwd();
-  const server = spawn(isolateNode ? nodeBin : process.execPath, ["apps/server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "pipe"] });
+  let server = null;
   let errors = "";
-  server.stderr.on("data", (chunk) => { errors = (errors + chunk).slice(-4000); });
-  for (let attempt = 0; attempt < 120 && !(await ready(port)); attempt++) {
-    if (server.exitCode !== null) throw new Error(`Isolated server stopped: ${errors}`);
-    await new Promise((resolve) => setTimeout(resolve, 250));
-  }
-  if (!(await ready(port))) { server.kill("SIGTERM"); throw new Error(`Isolated server unreachable: ${errors}`); }
+  const start = async () => {
+    server = spawn(isolateNode ? nodeBin : process.execPath, ["apps/server/index.js"], { cwd: root, env, stdio: ["ignore", "ignore", "pipe"] });
+    server.stderr.on("data", (chunk) => { errors = (errors + chunk).slice(-4000); });
+    for (let attempt = 0; attempt < 120 && !(await ready(port)); attempt++) {
+      if (server.exitCode !== null) throw new Error(`Isolated server stopped: ${errors}`);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    if (!(await ready(port))) { server.kill("SIGTERM"); throw new Error(`Isolated server unreachable: ${errors}`); }
+  };
+  const halt = async () => {
+    const exited = server.exitCode !== null || server.signalCode !== null ? Promise.resolve() : new Promise((resolve) => server.once("exit", resolve));
+    server.kill("SIGCONT");
+    server.kill("SIGTERM");
+    const force = setTimeout(() => server.kill("SIGKILL"), 5000);
+    await exited; clearTimeout(force);
+  };
+  await start();
   const url = `https://127.0.0.1:${port}`;
   const tmux = async (...args) => (await exec("tmux", args, { env })).stdout;
   return {
@@ -110,11 +121,12 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
       if (projectId) await this.api(context, "PATCH", `/api/sessions/${session.id}`, { projectId });
       return session.id;
     },
+    // SIGSTOP: the kernel still accepts connections, nothing answers, like a machine out of memory.
+    pause() { server.kill("SIGSTOP"); },
+    resume() { server.kill("SIGCONT"); },
+    halt, start,
     async stop() {
-      const exited = server.exitCode !== null || server.signalCode !== null ? Promise.resolve() : new Promise((resolve) => server.once("exit", resolve));
-      server.kill("SIGTERM");
-      const force = setTimeout(() => server.kill("SIGKILL"), 5000);
-      await exited; clearTimeout(force);
+      await halt();
       await exec("tmux", ["kill-server"], { env }).catch(() => {});
       await fs.rm(directory, { recursive: true, force: true });
     },

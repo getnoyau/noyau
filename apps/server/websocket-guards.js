@@ -40,3 +40,11 @@ export function startHeartbeat(server, { intervalMs = 30_000, every = setInterva
   beat?.unref?.();
   return () => cancel(beat);
 }
+
+// A page cannot see protocol pings: it sends its own to notice a link that died without a close.
+export function answerPings(websocket) {
+  websocket.on("message", (raw) => {
+    try { if (JSON.parse(raw.toString())?.type === "ping") websocket.send(JSON.stringify({ type: "pong" })); } catch { /* not a ping */ }
+  });
+  return websocket;
+}

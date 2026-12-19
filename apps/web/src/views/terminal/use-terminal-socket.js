@@ -5,6 +5,8 @@ import { FitAddon } from "@xterm/addon-fit";
 import { tr } from "../../i18n.js";
 import { nativeSocketUrl, openTerminalSocket } from "../../native-mobile.js";
 import { reconnectDelay } from "../../reconnect-backoff.js";
+import { RECONNECT_NOW_EVENT } from "../../server-link.js";
+import { startSocketHeartbeat } from "../../socket-heartbeat.js";
 import { stripTerminalReplies } from "../../terminal-replies.js";
 import { shouldCopyTerminal } from "../../terminal-shortcuts.js";
 import { TOUCH_MODE } from "../../app/preferences.js";
@@ -15,9 +17,8 @@ import { findTerminalUrls } from "./terminal-links.js";
 const RESIZE_DEBOUNCE_MS = 100;
 const WATCHDOG_INTERVAL_MS = 2_000;
 const WATCHDOG_STALE_MS = 6_000;
-const MAX_RECONNECT_BACKOFF_MS = 15_000;
 // A handshake lost on a flaky phone link can stay "connecting" for minutes: give up and retry.
-const CONNECT_TIMEOUT_MS = 8_000;
+const CONNECT_TIMEOUT_MS = 5_000;
 const SPECIAL_KEYS = {
   Enter: "Enter", Backspace: "Backspace", Tab: "Tab", Escape: "Escape",
   ArrowUp: "ArrowUp", ArrowDown: "ArrowDown", ArrowLeft: "ArrowLeft", ArrowRight: "ArrowRight",
@@ -304,8 +305,10 @@ export function useTerminalSocket({
       return data.replace(MOUSE_TRACKING, "");
     };
 
+    let heartbeat = null;
     const handleMessage = (event) => {
       const message = JSON.parse(event.data);
+      if (heartbeat?.heard(message.type)) return;
       if (message.type === "input-error") { window.dispatchEvent(new CustomEvent("noyau:submit-failed", { detail: { sessionId: session.id, text: message.text || "", message: message.message || "" } })); return; }
       if (message.type === "scroll-state") { setScrollAway(Boolean(message.away)); return; }
       if (message.type === "unstick-result") { window.dispatchEvent(new CustomEvent("noyau:unstick-result", { detail: { sessionId: session.id, submitId: message.submitId || "", outcome: message.outcome || "busy" } })); return; }
@@ -337,7 +340,7 @@ export function useTerminalSocket({
     const scheduleReconnect = (baseMs) => {
       if (isDisposed) return;
       clearTimeout(reconnectTimer);
-      reconnectTimer = setTimeout(connect, reconnectDelay(reconnectAttempt, { baseMs, maxMs: MAX_RECONNECT_BACKOFF_MS }));
+      reconnectTimer = setTimeout(connect, reconnectDelay(reconnectAttempt, { baseMs }));
       reconnectAttempt += 1;
     };
 
@@ -365,6 +368,8 @@ export function useTerminalSocket({
         clearTimeout(connectTimer);
         if (socketRef.current !== ws) return;
         reconnectAttempt = 0;
+        heartbeat?.stop();
+        heartbeat = startSocketHeartbeat({ send: (data) => ws.send(data), onDead: () => { if (socketRef.current === ws) reconnectNow(); } });
         snapBottomRef.current = true;
         setConnected(true);
         resize();
@@ -378,6 +383,7 @@ export function useTerminalSocket({
       ws.addEventListener("close", () => {
         clearTimeout(connectTimer);
         if (socketRef.current !== ws) return;
+        heartbeat?.stop();
         setConnected(false);
         setQueued(outbox.items.length);
         scheduleReconnect(outbox.items.length ? 300 : 1000);
@@ -388,6 +394,7 @@ export function useTerminalSocket({
     const reconnectNow = () => {
       const stale = socketRef.current;
       socketRef.current = null;
+      heartbeat?.stop();
       setConnected(false);
       setQueued(outbox.items.length);
       try { stale?.close(); } catch {}
@@ -416,6 +423,15 @@ export function useTerminalSocket({
       if ([WebSocket.OPEN, WebSocket.CONNECTING].includes(socketRef.current?.readyState)) reconnectNow();
       else connect();
     };
+    // The server answers again: an open socket proves itself, anything else starts over now.
+    const onReconnectNow = () => {
+      if (socketRef.current?.readyState === WebSocket.OPEN) { heartbeat?.check(); return; }
+      reconnectAttempt = 0;
+      reconnectNow();
+    };
+    window.addEventListener(RECONNECT_NOW_EVENT, onReconnectNow);
+    // A tab frozen while visible (memory pressure, sleep) resumes without a visibilitychange.
+    document.addEventListener("resume", resumeConnection);
     document.addEventListener("visibilitychange", resumeConnection);
     window.addEventListener("online", resumeConnection);
     connect();
@@ -426,6 +442,9 @@ export function useTerminalSocket({
       clearInterval(watchdog);
       sendQueuedRef.current = () => {};
       cleanupTouch();
+      heartbeat?.stop();
+      window.removeEventListener(RECONNECT_NOW_EVENT, onReconnectNow);
+      document.removeEventListener("resume", resumeConnection);
       document.removeEventListener("visibilitychange", resumeConnection);
       window.removeEventListener("online", resumeConnection);
       observer.disconnect();

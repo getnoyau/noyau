@@ -12,13 +12,13 @@ import { sessionToken } from "../../session-token.js";
 import { groceriesStorageKey, pendingChanges } from "../../offline/offline-data.js";
 import { offline } from "../api.js";
 import { activeProfileId } from "../profile.js";
+import { createServerProbe, PROBE_TIMEOUT_MS, reconnectNow, restartReads } from "../../server-link.js";
 import { VERSION_KEY, RECONNECT_RELOAD_WINDOW_MS, appPath } from "../client-reload.js";
 
 const VERSION_POLL_MS = 10_000;
 const LIVE_UI_POLL_MS = 60_000;
 const HOME_RETURN_POLL_MS = 5_000;
 const HOME_RETURN_TIMEOUT_MS = 5_000;
-const FAILURES_BEFORE_SERVER_LOST = 3;
 
 const runningEntry = () => document.querySelector('script[type="module"][src*="/assets/"]')?.getAttribute("src") || null;
 
@@ -39,20 +39,8 @@ export function useClientUpdates({ offlineMode }) {
   useEffect(() => {
     if (runningBundledShell({ native: isNative })) return undefined;
     let disposed = false;
-    let timer = null;
-    let failures = 0;
-    async function check() {
+    async function applyAnswer(response) {
       try {
-        let response;
-        try { response = await fetch("/version.json", { cache: "no-store" }); }
-        catch (error) {
-          failures += 1;
-          if (!disposed && failures >= FAILURES_BEFORE_SERVER_LOST && navigator.onLine !== false) setServerLost(true);
-          throw error;
-        }
-        if (failures) reconnectedRef.current = Date.now();
-        failures = 0;
-        if (!disposed) setServerLost(false);
         if (!response.ok) return;
         const info = await response.json();
         const version = info.release || info.build || info.version;
@@ -82,25 +70,35 @@ export function useClientUpdates({ offlineMode }) {
         }
         reconnectedRef.current = 0;
         if (!known) localStorage.setItem(VERSION_KEY, version);
-      } catch { /* offline: checked again later */ }
-      try {
-        if ("serviceWorker" in navigator) {
-          const reg = await navigator.serviceWorker.getRegistration();
-          if (reg) await reg.update();
-        }
-      } catch {}
+      } catch { /* not a version answer: checked again later */ }
+      // Not awaited: an update check that hangs must not hold back the next probe.
+      if ("serviceWorker" in navigator) void navigator.serviceWorker.getRegistration().then((reg) => reg?.update()).catch(() => {});
     }
+    // A hidden page does not poll: the visibilitychange listener checks on return.
+    const probe = createServerProbe({
+      // Without credentials the browser gives it its own connections: reads stuck on the six others cannot hold it back.
+      ask: () => fetch("/version.json", { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }),
+      onLost: () => { if (navigator.onLine !== false) setServerLost(true); },
+      onBack: () => { reconnectedRef.current = Date.now(); setServerLost(false); restartReads(); reconnectNow(); },
+      onAnswer: applyAnswer,
+      pollMs: VERSION_POLL_MS,
+    });
+    const check = () => probe.check();
+    // Connections rarely survive a freeze: answers still awaited are asked again.
+    const onResume = () => { restartReads(); check(); };
     updateCheckRef.current = check;
     check();
-    // The visibilitychange listener checks on return: a hidden page does not poll /version.json every 10 s.
-    timer = setInterval(() => { if (!document.hidden) check(); }, VERSION_POLL_MS);
     window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    document.addEventListener("resume", onResume);
     document.addEventListener("visibilitychange", check);
     document.addEventListener("fullscreenchange", check);
     return () => {
       disposed = true;
-      clearInterval(timer);
+      probe.stop();
       window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+      document.removeEventListener("resume", onResume);
       document.removeEventListener("visibilitychange", check);
       document.removeEventListener("fullscreenchange", check);
     };
@@ -121,7 +119,7 @@ export function useClientUpdates({ offlineMode }) {
       if (disposed || busy || nativeDemoActive() || !nativeServer()) return;
       busy = true;
       try {
-        const response = await fetch("/version.json", { cache: "no-store" });
+        const response = await fetch("/version.json", { cache: "no-store", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
         if (!response.ok) return;
         const info = await response.json();
         const result = await liveUi.check({ serverEntry: info.entry, runningEntry: runningEntry() });
@@ -162,7 +160,7 @@ export function useClientUpdates({ offlineMode }) {
     updateCheckRef.current();
   }, [offlineMode]);
 
-  const applyUpdate = () => { forceUpdateRef.current = true; updateCheckRef.current(); };
+  const applyUpdate = async () => { forceUpdateRef.current = true; await updateCheckRef.current(); updateCheckRef.current(); };
   const checkForUpdate = () => updateCheckRef.current();
 
   return { updateReady, serverLost, liveUiNeedsApp, applyUpdate, checkForUpdate };

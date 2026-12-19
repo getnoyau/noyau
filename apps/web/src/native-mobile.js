@@ -72,7 +72,7 @@ export async function nativeSocketUrl(path, query = "") {
   if (demoActive()) return `${path}${query ? `?${query}` : ""}`;
   if (!isNative) return `${socketOrigin()}${path}${query ? `?${query}` : ""}`;
   const token = typeof localStorage !== "undefined" ? (localStorage.getItem("noyau:token") || localStorage.getItem("token")) : null;
-  const response = await fetch("/api/mobile/ws-ticket", { method: "POST", credentials: "include", headers: { "content-type": "application/json", "X-Noyau-Profile": localStorage.getItem("noyau:profile") || "", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ path }) });
+  const response = await fetch("/api/mobile/ws-ticket", { method: "POST", credentials: "include", headers: { "content-type": "application/json", "X-Noyau-Profile": localStorage.getItem("noyau:profile") || "", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify({ path }), signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error(tr("native.reconnectAppServerOpenAgent"));
   const { ticket } = await response.json(); const parameters = new URLSearchParams(query); parameters.set("ticket", ticket);
   return `${socketOrigin()}${path}?${parameters}`;

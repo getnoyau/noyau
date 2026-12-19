@@ -28,6 +28,7 @@ import { loginNavigation } from "../login-navigation.js";
 import { OfflineHome, OfflineBar } from "../offline/offline-home.jsx";
 import { groceriesStorageKey, latestSync, pendingChanges, todosSummary } from "../offline/offline-data.js";
 import { englishReady, tr } from "../i18n.js";
+import { ServerLostBanner } from "./server-lost-banner.jsx";
 import { useModules, setModules as setFeatureModules, setAllowedWidgets, useAllowedWidgets } from "../app-modules.js";
 import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.js";
 import { ShareHost } from "../share-host.jsx";
@@ -496,7 +497,7 @@ export function App() {
       {isNative && nativeDemoActive() && <NativeDemoBar />}
       {teamLaunch && <React.Suspense fallback={null}><TeamLaunchDialog engineStatus={(id) => engineCardStatus(id, assistants, quotas)} renderProjectIcon={renderProjectIcon} project={projects.find((item) => item.id === teamLaunch.projectId) || null} projects={projects} api={api} onClose={() => setTeamLaunch(null)} onCreated={() => refresh?.()} /></React.Suspense>}
       {workflowsOpen && <React.Suspense fallback={null}><WorkflowsModal api={api} onClose={() => setWorkflowsOpen(false)} /></React.Suspense>}
-      {serverLost && !updateReady && <button type="button" className="update-ready server-lost" onClick={async () => { await purgeClient(); location.reload(); }} title={tr("app.ifNoyausAddressCertificateChanged")}><AppIcon name="refresh" size={14} /><span>{tr("app.serverUnreachablePage")}</span><b>{tr("common.reload")}</b></button>}
+      {serverLost && !updateReady && <ServerLostBanner onRetry={checkForUpdate} onReload={async () => { await purgeClient(); location.reload(); }} />}
       {updateReady && <button type="button" className="update-ready" onClick={applyUpdate} title={tr("app.willApplyOwnWhenTab")}><AppIcon name="refresh" size={14} /><span>{tr("app.newVersionReady")}</span><b>{tr("common.reload")}</b></button>}
       {!offlineMode && <NotificationToasts api={api} sessions={orderedSessions} projects={projects} renderProjectIcon={renderProjectIcon} renderAgentIcon={renderAgentIcon} onOpenAgent={openAgentSession} />}
       {!offlineMode && auth && <UpdateAvailabilityWatch admin={isAdmin} profileId={profileId} />}

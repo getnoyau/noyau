@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { startSessionUpdates } from "../../session-updates.js";
+import { RECONNECT_NOW_EVENT, restartReads } from "../../server-link.js";
 import { setAssigneeProfiles } from "../../assignees.jsx";
 import { clearNativeLiveWidget, syncNativeLiveWidget } from "../../native-live-widget.js";
 import { shareStructure } from "../../structural-share.js";
@@ -202,10 +203,23 @@ export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId
 
   useEffect(() => {
     if (!auth || offlineMode) return undefined;
-    return startSessionUpdates({
+    const stop = startSessionUpdates({
       refresh,
+      // Sockets have their own connections: they get through first, while dead reads still hold every other one.
+      onBack: restartReads,
       open: async () => openAppSocket(await nativeSocketUrl("/ws/session-changes", new URLSearchParams({ profile: activeProfileId() || "" }).toString())),
     });
+    window.addEventListener(RECONNECT_NOW_EVENT, stop.reconnectNow);
+    // Back on the tab, or the tab thawed: a socket lost meanwhile is replaced now, not at the next heartbeat.
+    const onVisible = () => { if (!document.hidden) stop.reconnectNow(); };
+    document.addEventListener("resume", stop.reconnectNow);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener(RECONNECT_NOW_EVENT, stop.reconnectNow);
+      document.removeEventListener("resume", stop.reconnectNow);
+      document.removeEventListener("visibilitychange", onVisible);
+      stop();
+    };
   }, [auth, refresh, offlineMode, profileId]);
 
   // Warm the last authenticated profile's offline snapshots even if its tabs were
