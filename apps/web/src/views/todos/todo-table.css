@@ -104,6 +104,7 @@
 .todo-table-pick .ny-menu-select-trigger:disabled { opacity: 1; cursor: default; }
 .todo-table-pick .ny-menu-select-trigger > svg { display: none; }
 .todo-table-value > svg { flex: none; }
+.todo-table-due { white-space: nowrap; }
 .todo-table-due:not(.is-empty) > svg { display: none; }
 .todo-table .todo-table-value { margin-right: calc(var(--ny-space-2) * -1); }
 .todo-table .todo-table-due.is-overdue { color: var(--ny-state-error); }
