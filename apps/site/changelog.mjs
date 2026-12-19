@@ -5,8 +5,8 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.332.1", start: "2026-12-18", end: "2026-12-19",
-    en: { title: "Latest improvements", items: [
+    from: "0.328.14", to: "0.333.0", start: "2026-12-18", end: "2026-12-19",
+    en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
       "Tasks: deleting a project now removes its task folder. Any tasks left in it move to \"No folder\".",
@@ -27,6 +27,14 @@ export const CHANGELOG = [
       "Agent lists and the Missions page show the same progress bar, and a mission card opens the agent from its picture or name.",
       "A long dictation stays in view: the message field grows with the text, then follows the words as they are added. Before, they went below its visible part after two lines and seemed to be lost.",
       "Noyau reconnects by itself within seconds after a server stall, a lost network or a sleeping tab, and the notice shown when the server does not answer now has a Retry now button.",
+      "New setting agent-memory-limit (Linux): a shared memory ceiling for the agents started from then on, so they slow down before the browser and Noyau do. It is off by default, and removing it lifts the ceiling.",
+      "Noyau now notices when the memory limit set on its own service is close, not only when the machine runs out of memory.",
+      "Agents you allow can now open a page in your signed-in Chrome, list and switch windows, and use the screen through built-in tools, so file pickers and system dialogs no longer stop them.",
+      "Turn computer control on for a whole project, not only agent by agent. It stays off by default.",
+      "A Stop button, and Ctrl+Alt+Esc on the computer, end an agent's control at once until you turn it on again.",
+      "Agents are refused when they try to type in a password field of a system dialog, and each action is logged with the screenshot it was based on.",
+      "Admin warns when the machine is short of memory and names the programs that use the most, and the local model waits until memory is back.",
+      "New setting test-machine: Claude agents are asked to run their test suites on that machine instead of the one that runs Noyau. It is off by default.",
     ] },
   },
   {
