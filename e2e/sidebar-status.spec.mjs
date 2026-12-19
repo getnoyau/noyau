@@ -71,6 +71,17 @@ test("the card shows the latest ask, opens its agent and hides when nothing wait
   await expect(card(page)).toHaveCount(0);
 });
 
+test("the cross clears the request from the card and it stays cleared", async ({ page }) => {
+  await open(page);
+  await expect(card(page).locator("strong")).toHaveText("Widgets iOS");
+  await card(page).getByRole("button", { name: "Dismiss: Widgets iOS" }).click();
+  await expect(card(page).locator("strong")).toHaveText("Tests de bout en bout");
+  await page.evaluate(() => window.dispatchEvent(new Event("noyau:inbox-refresh")));
+  await expect(card(page).locator("strong")).toHaveText("Tests de bout en bout");
+  await card(page).getByRole("button", { name: "Dismiss: Tests de bout en bout" }).click();
+  await expect(card(page)).toHaveCount(0);
+});
+
 test("the card is one line and unfolds the whole question on a click", async ({ page }) => {
   await open(page);
   expect((await card(page).boundingBox()).height).toBeLessThanOrEqual(40);

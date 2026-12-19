@@ -3,6 +3,9 @@ import React, { useId, useMemo, useState } from "react";
 import { EngineLogo } from "../engine-logo.jsx";
 import { tr, LOCALE } from "../i18n.js";
 import { Button } from "../ui/button.jsx";
+import { IconButton } from "../ui/icon-button.jsx";
+import { AppIcon } from "../app-icon.jsx";
+import { dismissInboxItem } from "../inbox-model.js";
 import { useQuotaState } from "../quota-store.js";
 import { quotaTone } from "../quota-tone.js";
 import { QuotaStatsDialog } from "../usage-dialogs.js";
@@ -34,7 +37,11 @@ function WaitingCard({ ask, count, onOpen }) {
       {expanded ? <time dateTime={ask.at || undefined}>{compactRelativeTime(ask.at, Date.now(), LOCALE, UNITS)}</time> : <span>{ask.text}</span>}
     </button>
     {expanded && ask.text && <p id={textId}>{ask.text}</p>}
-    <Button variant="primary" size="sm" onClick={() => onOpen(ask.sessionId)} aria-label={`${tr(ACTIONS[ask.kind])}: ${ask.name}`}>{tr(ACTIONS[ask.kind])}</Button>
+    <span className="nysb-actions">
+      <Button variant="primary" size="sm" onClick={() => onOpen(ask.sessionId)} aria-label={`${tr(ACTIONS[ask.kind])}: ${ask.name}`}>{tr(ACTIONS[ask.kind])}</Button>
+      {/* Clears this request from the card and the inbox; the agent's next request shows again. */}
+      <IconButton size="sm" className="nysb-dismiss" label={`${tr("common.dismiss")}: ${ask.name}`} onClick={() => dismissInboxItem(ask)}><AppIcon name="close" size={14}/></IconButton>
+    </span>
   </section>;
 }
 

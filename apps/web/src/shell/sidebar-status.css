@@ -14,6 +14,10 @@
 .nysb-ask time { flex: none; margin-left: auto; font: var(--ny-weight-regular) var(--ny-text-2xs)/1 var(--ny-font-sans); font-variant-numeric: tabular-nums; color: var(--ny-text-faint); }
 .nysb-waiting.is-expanded { grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-2); padding: var(--ny-space-2); }
 .nysb-waiting p { max-height: 8em; margin: 0; padding-inline: var(--ny-space-1); overflow-y: auto; overflow-wrap: anywhere; font: var(--ny-weight-regular) var(--ny-text-xs)/1.4 var(--ny-font-sans); color: var(--ny-text-muted); }
+.nysb-actions { display: flex; align-items: center; gap: var(--ny-space-1); min-width: 0; }
+.nysb-waiting.is-expanded .nysb-actions > .nyp-primary { flex: 1; }
+.nysb-dismiss { flex: none; color: var(--ny-text-faint); }
+.nysb-dismiss:hover { color: var(--ny-text); }
 
 .nysb-quota { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; width: 100%; padding: var(--ny-space-2) var(--ny-space-3); border: 0; border-top: 1px solid var(--ny-border-subtle); background: transparent; text-align: left; cursor: pointer; }
 .nysb-quota:hover { background: var(--ny-surface-hover); }
@@ -40,4 +44,5 @@
 @media (max-width: 759px), (pointer: coarse) {
   .nysb-quota { min-height: var(--ny-control-touch); }
   .nysb-waiting :is(.nysb-ask, .nyp-button) { min-height: var(--ny-control-touch); }
+  .nysb-waiting .nysb-dismiss { width: var(--ny-control-touch); }
 }
