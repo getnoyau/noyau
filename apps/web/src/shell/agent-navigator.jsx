@@ -143,6 +143,8 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
   const [dragging, setDragging] = useState(null);
   const queryRef = useRef(null);
   const listRef = useRef(null);
+  const toggleSearch = () => { if (searching) setQuery(""); setSearching(!searching); };
+  useEffect(() => { if (searching) queryRef.current?.focus(); }, [searching]);
 
   const { workingSection } = useThreadSettings();
   // The core Noyau agent drives the platform: it always sits alone above every lane.
@@ -264,6 +266,7 @@ export function AgentNavigator({ askedId, sessions, projects = [], activeId, onO
       <div className="sidebar-title ny-section-head ny-agents-head">
         <span>{tr("common.agents")}</span>
         <span className="ny-agents-tools">
+          <button type="button" className="ny-agents-tool" aria-pressed={searching} aria-label={tr("shell.filterAgents")} title={tr("shell.filterAgents")} onClick={toggleSearch}><AppIcon name="search" size={14}/></button>
           {onCycleSort && <button type="button" className="sidebar-sort-btn ny-sort ny-agents-tool" onClick={onCycleSort} title={sortLabel}><AppIcon name={sortMode === "alpha" ? "list" : "swap"} size={14}/><span className="ny-sort-label">{sortMode === "alpha" ? tr("shell.z") : sortMode === "project" ? tr("common.project") : tr("common.recent")}</span></button>}
           <button type="button" className="nysb-add" aria-label={tr("common.newAgent")} title={tr("common.newAgent")} onClick={() => { onNew(); onClose?.(); }}><AppIcon name="plus" size={14}/></button>
         </span>

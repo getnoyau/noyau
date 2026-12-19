@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The agent search magnifier is back in the sidebar, between the Agents title and the sort button; it filters the list in place."
+  ]
+}

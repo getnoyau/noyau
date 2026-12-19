@@ -90,9 +90,21 @@ test("chips and search filter the list", async ({ page }) => {
   await page.locator(".ny-agent-chip", { hasText: "Au travail" }).click();
   await expect(lane(page, "filtered").locator("[data-thread-id]")).toHaveCount(5);
   await page.locator(".ny-agent-chip", { hasText: "Tous" }).click();
-  // One search for the whole sidebar (Ctrl K): the Agents header no longer repeats it.
-  await expect(page.locator(".ny-agents-head").getByRole("button", { name: "Filtrer les agents" })).toHaveCount(0);
+  // The magnifier sits between the "Agents" title and the sort button, and filters the list in place.
+  const head = page.locator(".ny-agents-head");
+  const search = head.getByRole("button", { name: "Filtrer les agents" });
+  const [title, glass, sort] = await Promise.all([head.locator(":scope > span").first(), search, head.locator(".ny-sort")].map((el) => el.boundingBox()));
+  expect(title.x + title.width).toBeLessThanOrEqual(glass.x);
+  expect(glass.x + glass.width).toBeLessThanOrEqual(sort.x);
+  await search.click();
+  const input = page.locator(".ny-agents-query input");
+  await expect(input).toBeFocused();
+  await input.fill("Widgets");
+  await expect(lane(page, "filtered").locator("[data-thread-id]")).toHaveCount(1);
+  await search.click();
+  await expect(input).toHaveCount(0);
   await expect(lane(page, "attention")).toBeVisible();
+  expect(await auditUi(page, { scope: ".ny-agents-head" })).toEqual([]);
 });
 
 test("arrow keys walk rows, P pins the focused agent", async ({ page }) => {
