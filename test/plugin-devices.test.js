@@ -86,6 +86,8 @@ test("thumbnails: square WebP on white, size clamped, output bounded, junk refus
   assert.equal((await thumbnailWebp(png, { size: 4000 })).width, 512);
   assert.equal((await thumbnailWebp(png, { size: 2 })).width, 16);
   assert.ok((await thumbnailWebp(png, { size: 512, quality: 100 })).bytes <= THUMBNAIL_MAX_BYTES);
+  const whole = await thumbnailWebp(await sharp({ create: { width: 900, height: 1600, channels: 3, background: "red" } }).png().toBuffer(), { size: 320, fit: "inside" });
+  assert.deepEqual([whole.width, whole.height], [180, 320], "keeps the shape of the image");
   await assert.rejects(thumbnailWebp(Buffer.from("<svg onload=alert(1)>")), { statusCode: 422 });
 });
 

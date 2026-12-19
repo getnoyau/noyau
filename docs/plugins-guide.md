@@ -91,7 +91,7 @@ Un crochet se déclare aussi dans `contributes.agents.hooks` et demande sa permi
 | `ctx.files.get(id)` / `delete(id)` | Photo ou vidéo choisie dans la page (`noyau:upload`), permission `files:device` : `{ id, name, type, size }`, gardée une heure pour ce compte. `ctx.fetch(url, { method, headers, file: id })` l'envoie en flux (5 min au plus, hors du délai de la route). Un autre corps binaire (`Uint8Array`, `ArrayBuffer`, `Blob`) est limité à 5 Mo. |
 | `ctx.noyau` | `notes.list/create`, `todos.list`, `projects.list`, `threads.list`, `notify` : API de Noyau au nom du compte, selon les permissions. `notify({ title, body, view, item, tag })` peut ouvrir une vue du plugin sur un élément précis ; un même `tag` n'entre qu'une fois dans les notifications (`{ sent: false }` ensuite). |
 | `ctx.device` | Appareil associé qui appelle une route ouverte aux appareils : `{ id, profileId, label }`, sinon `null`. |
-| `ctx.media.thumbnail(url, options)` | Vignette WebP (`{ dataUrl, width, height, bytes }`), permission `media:thumbnail`. |
+| `ctx.media.thumbnail(url, options)` | Vignette WebP (`{ dataUrl, width, height, bytes }`), permission `media:thumbnail`. `options` : `size` (16 à 512), `quality` et `fit` ; carrée sur fond blanc, ou aux proportions de l'image avec `fit: "inside"`. |
 | `ctx.media.video(url)` | Titre, description et sous-titres d'une vidéo YouTube, TikTok ou Instagram, permission `media:video`. |
 | `ctx.web.read(url)` | Texte d'une page publique quelconque (robots.txt respecté), permission `web:read`. |
 | `ctx.web.capture(url, { responses, html })` | Réponses d'une page rendue par un navigateur isolé, hôtes `network:` seulement, permission `web:capture`. |

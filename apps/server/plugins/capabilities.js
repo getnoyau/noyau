@@ -59,21 +59,23 @@ export const NOYAU_CALLS = {
 };
 
 // Bounded WebP thumbnail on white background: 16-512 px square, quality 20-90, <= 256 KB.
-export async function thumbnailWebp(buffer, { size = 112, quality = 46 } = {}) {
+// fit "inside" keeps the shape of the image instead: its longest side is `size`, without a border.
+export async function thumbnailWebp(buffer, { size = 112, quality = 46, fit } = {}) {
   const side = Math.min(512, Math.max(16, Math.round(Number(size) || 112)));
   const q = Math.min(90, Math.max(20, Math.round(Number(quality) || 46)));
   let image;
   try {
     image = await sharp(buffer, { limitInputPixels: THUMBNAIL_INPUT_PIXELS, failOn: "error" })
-      .resize(side, side, { fit: "contain", background: "#ffffff" })
+      .resize(side, side, { fit: fit === "inside" ? "inside" : "contain", background: "#ffffff" })
       .flatten({ background: "#ffffff" })
       .webp({ quality: q })
-      .toBuffer();
+      .toBuffer({ resolveWithObject: true });
   } catch {
     throw fail("Unreadable image.", 422);
   }
-  if (image.length > THUMBNAIL_MAX_BYTES) throw fail("Vignette trop lourde.", 422);
-  return { dataUrl: `data:image/webp;base64,${image.toString("base64")}`, width: side, height: side, bytes: image.length };
+  const { data, info } = image;
+  if (data.length > THUMBNAIL_MAX_BYTES) throw fail("Vignette trop lourde.", 422);
+  return { dataUrl: `data:image/webp;base64,${data.toString("base64")}`, width: info.width, height: info.height, bytes: data.length };
 }
 
 // Advances one HTTP redirect hop, dropping credentials into a fresh header map on cross-origin redirect.
@@ -174,10 +176,10 @@ export async function relayFetch(deps, { bodyBase64, ...request }) {
   return { ...reply, body: buffer.toString("utf8") };
 }
 
-export async function fetchThumbnail(deps, { url, size, quality } = {}) {
+export async function fetchThumbnail(deps, { url, size, quality, fit } = {}) {
   const { status, buffer } = await relayedResponse(deps, { url }, THUMBNAIL_SOURCE_MAX_BYTES, "Image trop grande (8 Mo au plus).");
   if (status < 200 || status >= 300) throw fail(`Image inaccessible (HTTP ${status}).`, 502);
-  return thumbnailWebp(buffer, { size, quality });
+  return thumbnailWebp(buffer, { size, quality, fit });
 }
 
 export async function robotsAllow({ robots, clock, ...deps }, target) {

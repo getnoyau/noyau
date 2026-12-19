@@ -86,7 +86,7 @@ Every capability beyond `ctx.storage` and `ctx.settings` requires an explicit en
 | `ctx.noyau.notify({ title, body, view, item, tag })` | Notifies the account. `view` opens one of the plugin's views; its page reads `item` with `noyau:item`. The same `tag` enters the feed once (`{ sent: false }` after that) | `notifications` |
 | `ctx.ai.complete(...)` | Model completion billed to the calling account | `ai:complete` |
 | `ctx.web.read(url)` / `capture(...)` | Public web reader (`robots.txt` checked) / isolated browser capture | `web:read` / `web:capture` |
-| `ctx.media.thumbnail` / `video` | Bounded WebP thumbnailing / public video metadata | `media:thumbnail` / `media:video` |
+| `ctx.media.thumbnail` / `video` | Bounded WebP thumbnailing (square on white, or the image's own shape with `fit: "inside"`) / public video metadata | `media:thumbnail` / `media:video` |
 | `ctx.noyau.projects.links({ projectId, hosts })` | Links to the given sites found in a project's folder: `{ links: [{ url, count, file }], truncated }`. Hidden, vendor and build folders are skipped | `projects:links` |
 | `ctx.noyau.projects.brand({ projectId })` | What a project's folder says about its brand: `{ colors: [{ value, name, uses, file, neutral }], fonts: [{ family, weights, source, uses, file }], logos: [{ file, width, height, data }], documents: [{ file, title, text }], truncated }`. Logos are WebP thumbnails as data URLs; documents are files such as `brand.md` or `style-guide.md` | `projects:brand` |
 | `ctx.schedules.run(id)` | Trigger a declared background schedule. Without account context, unless the schedule declares `"scope": "account"`: it then runs once per account that uses the plugin, with its `ctx.storage` and secrets | `schedules` |

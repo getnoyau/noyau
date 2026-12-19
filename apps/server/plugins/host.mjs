@@ -105,7 +105,7 @@ function context(call, input) {
     // Start one of the plugin's declared background tasks now (permission schedules): { started }.
     schedules: { run: (id) => host("schedules.run", { id: String(id) }) },
     media: {
-      thumbnail: (url, options = {}) => host("media.thumbnail", { url: String(url), size: options.size, quality: options.quality }),
+      thumbnail: (url, options = {}) => host("media.thumbnail", { url: String(url), size: options.size, quality: options.quality, fit: options.fit }),
       video: (url) => host("media.video", { url: String(url) }),
     },
     // Read any public page (web:read) or render one of the plugin's hosts in an isolated browser (web:capture).
