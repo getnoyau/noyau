@@ -78,7 +78,9 @@ for (const item of CASES) {
     await page.locator(".todo-command-btn").filter({ hasText: en ? "Settings" : "Réglages" }).click();
     const panel = page.locator(".task-settings");
     await expect(panel.getByTestId("task-review-mode")).toHaveValue("required");
-    await expect(panel.locator(".task-settings-check")).toBeVisible();
+    // The pull request settings below load on their own and bring a checkbox of the same class: wait for them, then leave them out.
+    await expect(panel.getByTestId("pr-review-enabled")).toBeVisible();
+    await expect(panel.locator('.task-settings-check:not([data-testid="pr-review-settings"] *)')).toBeVisible();
     expect(await auditUi(page, { scope: ".task-settings", touchMin })).toEqual([]);
     await panel.getByTestId("task-review-mode").scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath("settings.png") });

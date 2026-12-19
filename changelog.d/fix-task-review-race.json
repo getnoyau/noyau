@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The automatic check of the task review settings no longer fails at random."
+  ]
+}
