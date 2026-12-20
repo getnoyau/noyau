@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import express from "express";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import https from "node:https";
 import os from "node:os";
@@ -206,7 +207,8 @@ test("pinnedHttpsRequest: streams a file, and keeps an answer given before the e
   execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", key, "-out", cert, "-days", "1", "-subj", "/CN=upload.invalid", "-addext", "subjectAltName=DNS:upload.invalid"], { stdio: "ignore" });
   const ca = await fs.readFile(cert);
   const server = https.createServer({ key: await fs.readFile(key), cert: ca }, async (request, response) => {
-    if (request.url === "/refuse") return response.writeHead(403, { connection: "close" }).end("expired");
+    // Answers and reads nothing more; closing here would reset the connection and could drop the answer itself.
+    if (request.url === "/refuse") return request.socket.write("HTTP/1.1 403 Forbidden\r\ncontent-length: 7\r\n\r\nexpired");
     if (request.url === "/cut") { response.writeHead(200, { "content-length": "100" }).write("half"); return setTimeout(() => request.socket.destroy(), 20); }
     let size = 0;
     for await (const chunk of request) size += chunk.length;
@@ -218,8 +220,10 @@ test("pinnedHttpsRequest: streams a file, and keeps an answer given before the e
   const put = (route, body) => pinnedHttpsRequest(`https://upload.invalid:${server.address().port}${route}`, { address: "127.0.0.1", ca, method: "PUT", headers: { "content-length": String(size) }, body });
   assert.equal(await (await put("/", Readable.from(big(MP4, size)))).text(), `${size} ${size}`);
   const early = Readable.from(big(MP4, size));
+  const stopped = once(early, "close", { signal: AbortSignal.timeout(5000) });
   const reply = await put("/refuse", early);
   assert.deepEqual([reply.status, await reply.text()], [403, "expired"]);
+  await stopped; // the rest of the file is not read
   await assert.rejects(put("/cut", Readable.from(big(MP4, size))), "a cut answer is not an answer");
   const broken = new Readable({ read() { this.destroy(new Error("disk")); } });
   await assert.rejects(put("/", broken), /disk/);

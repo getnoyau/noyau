@@ -42,9 +42,13 @@ export function pinnedHttpsRequest(value, { address, family = net.isIP(address),
       for (const [name, value] of Object.entries(res.headers)) if (value !== undefined) responseHeaders.set(name, Array.isArray(value) ? value.join(', ') : String(value));
       const chunks = []; let size = 0;
       res.on('data', chunk => { size += chunk.length; if (size > maxBytes) { res.destroy(new Error(tooLarge)); return; } chunks.push(chunk); });
-      res.on('error', reject); res.on('end', () => resolve(new Response([204,205,304].includes(status) ? null : Buffer.concat(chunks), { status, headers: responseHeaders })));
+      res.on('error', reject); res.on('end', () => {
+        resolve(new Response([204,205,304].includes(status) ? null : Buffer.concat(chunks), { status, headers: responseHeaders }));
+        req.destroy(); // what is left of the body has no reader any more
+      });
     });
-    // A server may answer, then close, before the whole stream is sent: its answer counts, and the failed write does not.
+    // A server may answer before the whole stream is sent: its answer counts, and a write that fails after it does not.
+    // One that closes at once with unread data can lose its own answer (TCP reset): that still rejects.
     // A cut answer still rejects, through the response's own error.
     req.on('error', error => { if (!(isAnswered && ['EPIPE', 'ECONNRESET'].includes(error.code))) reject(error); });
     if (typeof body?.pipe === 'function') { body.on('error', error => req.destroy(error)); req.on('close', () => body.destroy()); body.pipe(req); return; }

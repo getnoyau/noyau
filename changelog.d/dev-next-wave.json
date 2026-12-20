@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A plugin that sends a file stops sending it as soon as the server has answered, and keeps that answer."
+  ]
+}
