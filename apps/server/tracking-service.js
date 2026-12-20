@@ -69,6 +69,7 @@ function normalizeBoard(value, slug) {
     agentName: text(board.agentName, 80) || null,
     createdAt: cleanDate(board.createdAt) || new Date().toISOString(),
     updatedAt: cleanDate(board.updatedAt) || null,
+    dismissedAt: cleanDate(board.dismissedAt) || null,
     kpis: cleanKpis(board.kpis),
     items: (Array.isArray(board.items) ? board.items : []).filter((item) => item?.id && item?.title && COLUMNS.includes(item.column)).slice(0, MAX_ITEMS),
     reports: (Array.isArray(board.reports) ? board.reports : []).filter((report) => report?.id && report?.title && (report.url || report.file)).slice(0, MAX_REPORTS),
@@ -216,8 +217,19 @@ export class TrackingService {
       claim(board, meta);
       const { features, feature, created } = upsertFeature(board.features, ref, value);
       board.features = features;
+      // A closed mission that starts again shows again, up to its next end.
+      if (features.some(({ status }) => status !== "done")) board.dismissedAt = null;
       return { feature, created, progress: progressCounts(features) };
     }, { create: true });
+  }
+
+  // The user closed a finished mission: conversations and agent lists stop showing it.
+  async dismissMission(projectId, slug) {
+    return this.#mutate(projectId, slug, (board) => {
+      const { done, total } = summarizeSteps(missionSteps(board));
+      if (!total || done < total) throw Object.assign(new Error("This mission still has steps to finish."), { statusCode: 409 });
+      board.dismissedAt = new Date().toISOString();
+    });
   }
 
   async removeFeature(projectId, slug, ref) {
@@ -250,7 +262,7 @@ export class TrackingService {
     const boards = await this.#readAll(projectId);
     return boards.filter((board) => board.agentId).map((board) => ({
       agentId: board.agentId,
-      mission: { projectId, boardId: board.id, title: board.title, updatedAt: board.updatedAt, ...summarizeSteps(missionSteps(board)) },
+      mission: { projectId, boardId: board.id, title: board.title, updatedAt: board.updatedAt, isDismissed: Boolean(board.dismissedAt), ...summarizeSteps(missionSteps(board)) },
     }));
   }
 

@@ -89,6 +89,15 @@ export function projectTrackingRoutes({ projectChat, projectVisible, requireProj
     }
   });
 
+  // Closing a finished mission belongs to the user: agent-route-policy.js leaves it out.
+  router.post("/api/projects/:id/tracking/:board/dismiss", async (request, response, next) => {
+    try {
+      response.json(await trackingService.dismissMission(trackingProject(request), request.params.board));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.delete("/api/projects/:id/tracking/:board/features/:feature", async (request, response, next) => {
     try {
       response.json(await trackingService.removeFeature(trackingProject(request), request.params.board, request.params.feature));

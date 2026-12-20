@@ -3,11 +3,11 @@
 // Steps of a mission board, the same for the server summary and the web list.
 // Agents track a mission either as features (with proofs) or as board items: features win when there are any.
 /** @typedef {{ id: string, title: string, status: string, proof?: Record<string, string>, note?: string }} MissionStep */
-/** @typedef {{ done: number, total: number, updatedAt?: string | null }} MissionProgress */
+/** @typedef {{ done: number, total: number, updatedAt?: string | null, isDismissed?: boolean }} MissionProgress */
 
-const DAY_MS = 24 * 3600 * 1000;
-export const MISSION_STALE_MS = 14 * DAY_MS;
-export const MISSION_DONE_VISIBLE_MS = DAY_MS;
+const HOUR_MS = 3600 * 1000;
+export const MISSION_STALE_MS = 14 * 24 * HOUR_MS;
+export const MISSION_DONE_VISIBLE_MS = HOUR_MS;
 
 /**
  * @param {{ features?: any[], items?: any[] } | null | undefined} board
@@ -31,13 +31,14 @@ export function summarizeSteps(steps) {
 }
 
 /**
- * An agent is on a mission while steps remain and the board still moves; a finished one stays a day, so the founder sees it end.
+ * An agent is on a mission while steps remain and the board still moves; a finished one stays an hour, so the founder sees it end, or until it is closed.
  * @param {MissionProgress | null | undefined} mission
  */
 export function isMissionShown(mission, now = Date.now()) {
   if (!mission?.total) return false;
-  const age = now - movedAt(mission);
-  return age < (mission.done < mission.total ? MISSION_STALE_MS : MISSION_DONE_VISIBLE_MS);
+  const isFinished = mission.done >= mission.total;
+  if (isFinished && mission.isDismissed) return false;
+  return now - movedAt(mission) < (isFinished ? MISSION_DONE_VISIBLE_MS : MISSION_STALE_MS);
 }
 
 /**

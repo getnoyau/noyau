@@ -42,6 +42,17 @@ test("missionOf follows an agent's board through every change", async () => {
     assert.deepEqual([(await service.missionOf("p1", ["a1"])).done, (await service.missionOf("p1", ["a1"])).current], [1, null]);
     assert.equal(await service.missionOf("p1", ["other", undefined]), null);
     assert.equal(await service.missionOf(null, ["a1"]), null);
+    await service.dismissMission("p1", "launch");
+    assert.equal(await service.missionOf("p1", ["a1"]), null);
+    await service.setKpi("p1", "launch", { label: "Visits", value: "12" });
+    await service.setFeature("p1", "launch", "Page", { note: "Checked again" });
+    assert.equal(await service.missionOf("p1", ["a1"]), null, "still closed while nothing is left to do");
+    await service.setFeature("p1", "launch", "Footer", { status: "inProgress" });
+    assert.equal((await service.missionOf("p1", ["a1"])).total, 2);
+    await assert.rejects(service.dismissMission("p1", "launch"), /still has steps/);
+    await service.setFeature("p1", "launch", "Footer", { status: "done", commit: "abc1234" });
+    assert.equal((await service.missionOf("p1", ["a1"])).done, 2, "a new end shows again");
+    await service.removeFeature("p1", "launch", "Footer");
     await service.removeFeature("p1", "launch", "Page");
     assert.equal(await service.missionOf("p1", ["a1"]), null);
   } finally {

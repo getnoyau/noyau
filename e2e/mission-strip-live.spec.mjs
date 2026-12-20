@@ -30,6 +30,13 @@ test("on a real server, the open conversation follows the mission board without 
     await step("Order page", { status: "done", commit: "4f9c2a1" });
     await expect(strip.locator(".nyms-count")).toHaveText("1/2 steps", { timeout: 20_000 });
     await expect(strip.locator(".nyms-current")).toHaveText("Receipts");
+    await step("Receipts", { status: "done", commit: "4f9c2a1" });
+    await expect(strip.locator(".nyms-count")).toHaveText("2/2 steps", { timeout: 20_000 });
+    await strip.getByRole("button", { name: "Close Launch" }).click();
+    await expect(strip).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator(".agent-conversation")).toBeVisible({ timeout: 20_000 });
+    await expect(strip).toHaveCount(0);
   } finally {
     await context.close();
     await noyau.stop();

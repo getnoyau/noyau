@@ -130,3 +130,36 @@ test("the count and the open step list follow the board", async ({ page }) => {
   await expect(strip(page).locator(".nyms-current")).toHaveText("Phone layout");
   await expect(strip(page).locator(".nyms-step.is-done")).toHaveCount(4);
 });
+
+for (const [width, theme] of [[1280, "noyau"], [390, "light"]]) {
+  test(`a finished mission can be closed, an unfinished one cannot (${width}px, ${theme})`, async ({ page }) => {
+    const { board, publish, session } = await open(page, { width, theme });
+    const close = strip(page).getByRole("button", { name: "Close Mission · New landing page" });
+    await expect(strip(page)).toBeVisible();
+    await expect(close).toHaveCount(0);
+    board.features.forEach((item) => { item.status = "done"; });
+    publish();
+    await expect(strip(page).locator(".nyms-current")).toHaveText("All steps done", { timeout: 15_000 });
+    await waitForAnimations(page);
+    expect(await auditUi(page, { scope: ".nyms-strip" })).toEqual([]);
+    await shot(page, `finished-${width}-${theme}`);
+
+    let isRefused = true;
+    let calls = 0;
+    await page.route(`**/api/projects/${session.projectId}/tracking/landing/dismiss`, (route) => {
+      calls += 1;
+      if (isRefused) return route.fulfill({ status: 500, json: { error: "Could not save." } });
+      session.mission = null;
+      return route.fulfill({ json: board });
+    });
+    await close.click();
+    await expect(page.getByText("Could not save.")).toBeVisible();
+    await page.getByRole("button", { name: "OK", exact: true }).click();
+    await expect(strip(page)).toBeVisible();
+
+    isRefused = false;
+    await close.click();
+    await expect(strip(page)).toHaveCount(0);
+    expect(calls).toBe(2);
+  });
+}
