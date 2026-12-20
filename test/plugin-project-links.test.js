@@ -111,7 +111,7 @@ export default definePlugin({
     await act("sam", "start", { key: "sam-key" });
     await act("lea", "start", { key: "lea-key" });
     await Promise.all(svc.runDueSchedules());
-    // Alex has no key: that run fails, is reported, and Sam and Léa still get theirs.
+    // Alex has no key: that run fails, is reported, and the two others still get theirs.
     assert.match(svc.scheduleRuns.get("daily/snap").error, /no key for alex/);
     assert.deepEqual(await act("sam", "runs"), { runs: 1, seen: ["sam", "sam-key"] });
     assert.deepEqual(await act("lea", "runs"), { runs: 1, seen: ["lea", "lea-key"] });
