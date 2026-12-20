@@ -615,6 +615,16 @@ export class AgentCommunicationService {
     };
   }
 
+  /** Relaunches the agent's CLI on the same conversation, never mid-turn. relaunch(id) and blocker(id) come from the server. */
+  async restart(query, { profileId = null, callerSessionId = null, relaunch, blocker }) {
+    const agent = await this.resolve(query, { profileId });
+    this.assertOwned(agent, profileId);
+    if (agent.sessionId === callerSessionId) throw publicError("restart-self", "An agent cannot restart itself: it would cut its own turn.");
+    const reason = await blocker(agent.sessionId);
+    if (reason) throw Object.assign(new Error(reason), { statusCode: 409 });
+    return { success: true, restarted: agent.id, name: agent.name, ...await relaunch(agent.sessionId) };
+  }
+
   // Explicit repair for historical IDs whose predecessor metadata was deleted by old switches.
   async addAlias(query, alias, { profileId = null } = {}) {
     const agent = await this.resolve(query, { profileId });

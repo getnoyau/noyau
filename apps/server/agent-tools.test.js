@@ -202,6 +202,15 @@ test("a profile can read and drive a shared agent but not another profile's priv
   await assert.rejects(() => service.send("agent-readonly", { profileId: "visitor", message: "reprends" }), /read-only/);
   await assert.rejects(() => service.stop("agent-shared", { profileId: "visitor" }), /only its owner/);
   await assert.rejects(() => service.assignProject("agent-shared", "Atlas", { profileId: "visitor" }), /only its owner/);
+  const restarted = [];
+  const restart = (id, options) => service.restart(id, { relaunch: async (agent) => { restarted.push(agent); return { resumed: true }; }, blocker: async () => null, ...options });
+  await assert.rejects(() => restart("agent-shared", { profileId: "visitor" }), /only its owner/);
+  const owner = sessions["agent-shared"].profileId;
+  await assert.rejects(() => restart("agent-shared", { profileId: owner, callerSessionId: "agent-shared" }), /cannot restart itself/);
+  await assert.rejects(() => restart("agent-shared", { profileId: owner, blocker: async () => "The agent is working." }), { statusCode: 409 });
+  assert.deepEqual(restarted, []);
+  assert.equal((await restart("agent-shared", { profileId: owner })).resumed, true);
+  assert.deepEqual(restarted, ["agent-shared"]);
   assert.deepEqual(submitted, []);
   assert.deepEqual(killed, []);
 

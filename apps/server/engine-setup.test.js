@@ -31,6 +31,7 @@ test("Claude expired in-memory token screen is flagged and blocks until recovere
   const expired = "> Il reste quoi à faire du coup?\n  └ 4 skills available\n\n:: Login expired · Please run /login\n\n> Once fixed, resend your message\n  ▸▸ bypass permissions on";
   assert.deepEqual(engineSetupPending(expired, "claude"), { engine: "claude", step: "expired" });
   assert.equal(signInBlocking(expired, "claude"), true);
+  assert.deepEqual(engineSetupPending("❯ hello\n  ⎿  OAuth token revoked · Please run /login\n❯ ", "claude"), { engine: "claude", step: "expired" });
   assert.equal(signInBlocking(expired, "codex"), false);
   assert.deepEqual(claudeSignInKeys({ engine: "claude", step: "expired" }, "login"), [{ literal: "/login" }, { key: "Enter" }]);
   assert.equal(engineSetupPending(`${expired}\n${"normal reply line\n".repeat(14)}`, "claude"), null);

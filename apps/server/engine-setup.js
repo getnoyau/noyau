@@ -17,7 +17,7 @@ const ANTIGRAVITY_AUTH_ERROR = /oauth|token|grant|auth|credential|sign.?in|log.?
 // Claude codes are base64url with a "#" in the middle: nothing that could become a command.
 const CODE = /^[\w\-#.~]{8,500}$/;
 // Stale long-running Claude CLI processes keep an expired OAuth token in memory even after disk credentials refresh.
-const CLAUDE_EXPIRED = /Login expired\s*[·•-]\s*Please run \/login|OAuth token has expired\b[\s\S]{0,120}\/login|Once fixed,\s*resend your message/i;
+const CLAUDE_EXPIRED = /Login expired\s*[·•-]\s*Please run \/login|OAuth token (?:has expired|(?:has been )?revoked)\b[\s\S]{0,120}\/login|Once fixed,\s*resend your message/i;
 
 export function engineSetupPending(pane, assistant) {
   const text = String(pane || "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");

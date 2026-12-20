@@ -16,11 +16,11 @@ export const AGENT_ROUTES = [
   // Turn and context-window hooks of a sandboxed agent; /api/hooks checks the caller is the agent itself.
   rule("POST", "/api/hooks/notify"),
   rule("POST", "/api/hooks/claude-statusline"),
-  // scripts/noyau-agent.mjs: list, read, send, create, team, assign, stop, alias, rename, memory, chrome.
+  // scripts/noyau-agent.mjs: list, read, send, create, team, assign, stop, restart, alias, rename, memory, chrome.
   rule("GET", "/api/agent-tools/agents"),
   rule("POST", "/api/agent-tools/agents/create"),
   rule("GET", `/api/agent-tools/agents/${ID}/context`),
-  rule("POST", `/api/agent-tools/agents/${ID}/(?:send|assign-project|stop|aliases|name)`),
+  rule("POST", `/api/agent-tools/agents/${ID}/(?:send|assign-project|stop|restart|aliases|name)`),
   rule("GET PUT", `/api/agent-tools/agents/${ID}/memory`),
   rule("GET POST DELETE", `/api/agent-tools/agents/${ID}/memory/(?:notes|usage|compact|history)(?:/${ID})?(?:/restore)?`),
   rule("POST", "/api/agent-tools/team"),

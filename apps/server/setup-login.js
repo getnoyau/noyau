@@ -53,6 +53,8 @@ export class LoginJobs {
   constructor({ tmux = "tmux", socket = "noyau-setup-login", run = execFileAsync, now = Date.now, timeoutMs = LOGIN_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS } = {}) {
     Object.assign(this, { tmux, socket, run, now, timeoutMs, retryDelayMs });
     this.jobs = new Map();
+    // Called once per finished sign-in, with { engine, account }.
+    this.onConnected = null;
   }
 
   key(engine, account) { return `${engine}:${account}`; }
@@ -130,6 +132,7 @@ export class LoginJobs {
       if (await Promise.resolve(job.connected()).catch(() => false)) {
         await this.stop(key);
         Object.assign(job, { state: "connected", error: null, needsCode: false });
+        this.onConnected?.({ engine: job.engine, account: job.account });
         return;
       }
     }

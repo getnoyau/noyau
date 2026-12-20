@@ -78,6 +78,22 @@ test("waits, retries once after a network error, then reports a failure the user
   assert.equal(tmux.screens.size, 0, "every hidden terminal is closed");
 });
 
+test("a finished sign-in is announced once, with its account", async () => {
+  const tmux = fakeTmux();
+  const jobs = new LoginJobs({ run: tmux.run, now: () => 0 });
+  const announced = [];
+  jobs.onConnected = (account) => announced.push(account);
+  let signedIn = false;
+  await jobs.start({ engine: "claude", account: "claude-1", command: "claude auth login", connected: () => signedIn });
+  await jobs.view("claude:claude-1");
+  assert.deepEqual(announced, []);
+  signedIn = true;
+  tmux.show("Signed in\n__NOYAU_LOGIN_EXIT__0\n");
+  assert.equal((await jobs.view("claude:claude-1")).state, "connected");
+  await jobs.view("claude:claude-1");
+  assert.deepEqual(announced, [{ engine: "claude", account: "claude-1" }]);
+});
+
 test("passes a pasted code to the terminal and stops once the account is connected", async () => {
   const tmux = fakeTmux();
   let signedIn = false;

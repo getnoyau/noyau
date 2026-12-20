@@ -37,6 +37,7 @@ export function createClaudeAccountSwitchService({
   primaryProfileId,
   relaunchAgent,
   relaunchBlocker,
+  reloadOutdatedSignIn = async () => false,
   sessionHandover,
   store,
   subagentReader,
@@ -109,32 +110,39 @@ export function createClaudeAccountSwitchService({
     }
   }
 
-  // Reads the actual account used by the running Claude process from its CLAUDE_CONFIG_DIR env.
-  async function liveClaudeAccount(id) {
+  // Environment of the agent's running Claude process, or null when there is none or it cannot be read. It may hold a sign-in: never log it.
+  async function liveClaudeEnv(id) {
     const output = await tmux.run(["display-message", "-p", "-t", `=${id}:0.0`, "#{pane_pid}"]).catch(() => ({ stdout: "" }));
     const panePid = Number(output.stdout.trim());
-    if (!panePid) return undefined;
+    if (!panePid) return null;
     for (const pid of await usage.processTree(panePid).catch(() => [])) {
       const args = await platform.processArgs(pid).catch(() => []);
       if (!args.some((arg) => /(^|\/)claude$/.test(arg)) || args.includes("--chrome-native-host")) continue;
       const env = await platform.processEnv(pid).catch(() => null);
-      if (!env) continue;
-      const dir = env.find((line) => line.startsWith("CLAUDE_CONFIG_DIR="))?.slice("CLAUDE_CONFIG_DIR=".length);
-      return dir ? claudeAccountOfPath(`${dir}/`) : null;
+      if (env) return env;
     }
-    return undefined;
+    return null;
+  }
+
+  // The actual account of that process, from its CLAUDE_CONFIG_DIR; undefined when unknown.
+  function accountOfEnv(env) {
+    if (!env) return undefined;
+    const dir = env.find((line) => line.startsWith("CLAUDE_CONFIG_DIR="))?.slice("CLAUDE_CONFIG_DIR=".length);
+    return dir ? claudeAccountOfPath(`${dir}/`) : null;
   }
 
   const memberSandboxed = (entry) => Boolean(entry?.profileId && tmux.sandbox?.applies?.(entry.profileId));
 
-  // Realigns stored account metadata with the actual running Claude process and migrates legacy primary sessions when idle.
+  // Realigns stored account metadata with the actual running Claude process, relaunches the agents still on an old sign-in, and migrates legacy primary sessions when idle.
   async function reconcileClaudeAccounts() {
     for (const [id, entry] of Object.entries(store.all())) {
       if (entry?.assistant !== "claude" || Date.now() - (claudeAccountSwitching.get(id) || 0) < SWITCH_COOLDOWN_MS) continue;
       // Sandboxed member agents run on a per-member credential mirror: their path never names an account.
       if (memberSandboxed(entry)) continue;
-      const live = await liveClaudeAccount(id);
-      if (live === undefined || live === (entry.claudeAccountId || null)) continue;
+      const env = await liveClaudeEnv(id);
+      const live = accountOfEnv(env);
+      if (live === undefined) continue;
+      if (live === (entry.claudeAccountId || null)) { await reloadOutdatedSignIn(id, env); continue; }
       const root = live ? claudeAccounts.directory(live) : path.join(os.homedir(), ".claude");
       const marker = `${path.sep}projects${path.sep}`;
       const at = String(entry.transcriptPath || "").lastIndexOf(marker);
@@ -154,7 +162,7 @@ export function createClaudeAccountSwitchService({
       if (moved >= MAX_RECONCILE_MOVES_PER_PASS) break;
       if (entry?.assistant !== "claude" || entry.claudeAccountId || memberSandboxed(entry)) continue;
       if (Date.now() - (claudeAccountSwitching.get(id) || 0) < SWITCH_COOLDOWN_MS) continue;
-      if (await liveClaudeAccount(id) !== null) continue;
+      if (accountOfEnv(await liveClaudeEnv(id)) !== null) continue;
       if (inputGate.busy(id) || tmux.submitQueues?.has(id) || entry.agentState === "working") continue;
       const pane = await tmux.captureVisible(id);
       if (paneAgentState(pane) === "working" || parsePanePrompt(pane)) continue;
@@ -265,6 +273,8 @@ export function createClaudeAccountSwitchService({
   return {
     claudeAccountHandover,
     claudeAccountSwitching,
+    liveClaudeEnv,
+    reconcileClaudeAccounts,
     start,
     stop,
     switchClaudeAccountInPlace,

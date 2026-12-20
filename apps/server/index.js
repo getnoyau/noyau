@@ -214,6 +214,7 @@ import { memoryStatus } from "./system/memory-status.js";
 import { FULL_ACCESS_REFUSAL, createWorkspacePolicy, refusal } from "./projects/workspace-policy.js";
 import { createHttpAuthService, httpsOrigin, loopbackRequest, requestAddress, throttled } from "./http/auth-service.js";
 import { createClaudeAccountSwitchService } from "./sessions/claude-account-switch.js";
+import { createClaudeSignInRecovery } from "./sessions/claude-sign-in-recovery.js";
 import { createQuotaSwitchService } from "./quotas/quota-switch-service.js";
 import { metadataWithGoal } from "./agent-goal.js";
 import { createRealtimeSockets } from "./ws/realtime-sockets.js";
@@ -2795,7 +2796,7 @@ async function codexFinishCheck(sessionId, source, metadata) {
 const turnHooks = new TurnHooks({ finishCheck: codexFinishCheck, activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, notifyChannels, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
 app.use(hookRoutes({ turnHooks }));
 
-app.use(sessionPromptRoutes({ promptWatcher, relaunchAgent, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => switchExpiredClaudeAccount(id), tmux }));
+app.use(sessionPromptRoutes({ promptWatcher, relaunchAgent, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => claudeSignInRecovery.switchExpired(id), tmux }));
 app.use(autonomyRoutes({ autonomousAgents, engineEnabled, estimatorForAccount, installedAssistants, newAgentAccount: (profileId) => bestClaudeAccount({ profileId }), projectVisible, sessionOwned, sessionVisible, store }));
 
 const usagePrices = new UsagePrices({ file: path.join(dataDir, "usage-prices.json") });
@@ -3067,76 +3068,6 @@ function announceSharing({ kind, key, label, ownerId, before, after }) {
 app.use("/api/usage", usageRoutes({ quotaStats, usagePrices, primaryProfileId, isAdmin: (id) => profileService.isAdmin(id) }));
 
 
-// Automatically recovers a stale Claude session whose in-memory OAuth token expired:
-// 1) reloads in-place if the current account's disk token is already fresh,
-// 2) otherwise switches in-place to another connected Claude account with a valid token.
-const expiredClaudeRecoveries = new Map();
-const expiredClaudeRecovering = new Set();
-const EXPIRED_CLAUDE_COOLDOWN_MS = 10 * 60_000;
-async function claudeCredentialsFresh(accountId = null) {
-  const dir = accountId ? claudeAccounts.configFor(accountId) : path.join(os.homedir(), ".claude");
-  if (!dir) return false;
-  if (await longLivedSignIn(accountId && dir)) return true;
-  const raw = await fs.readFile(path.join(dir, ".credentials.json"), "utf8").catch(() => "");
-  if (!raw) return false;
-  try {
-    const parsed = JSON.parse(raw);
-    const oauth = parsed?.claudeAiOauth || {};
-    const expiresAt = Number(oauth.expiresAt || 0);
-    return Boolean(oauth.refreshToken) || (Number.isFinite(expiresAt) && expiresAt > Date.now() + 60_000);
-  } catch {
-    return false;
-  }
-}
-async function findAlternateFreshClaudeAccount(excludeAccountId = null, profileId = primaryProfileId) {
-  const ordered = [];
-  const preferred = bestClaudeAccount({ exclude: excludeAccountId, profileId });
-  if (preferred) ordered.push(preferred);
-  for (const account of claudeAccounts.list()) {
-    if (account.id && account.id !== excludeAccountId && !ordered.includes(account.id) && canUseSubscription(profileId, `claude:${account.id}`)) ordered.push(account.id);
-  }
-  for (const candidateId of ordered) {
-    if (await claudeCredentialsFresh(candidateId)) return candidateId;
-  }
-  return null;
-}
-async function switchExpiredClaudeAccount(id) {
-  const entry = store.get(id);
-  const currentAccountId = entry?.claudeAccountId || null;
-  const targetAccountId = await findAlternateFreshClaudeAccount(currentAccountId, entry?.profileId || primaryProfileId);
-  if (!targetAccountId) return { switched: false };
-  await claudeAccountSwitchService.switchClaudeAccountInPlace(id, targetAccountId);
-  return { switched: true, accountId: targetAccountId };
-}
-async function recoverExpiredClaude(id, metadata = {}) {
-  if (personalClaude(metadata) || expiredClaudeRecovering.has(id)) return false;
-  const lastAt = expiredClaudeRecoveries.get(id) || 0;
-  if (Date.now() - lastAt < EXPIRED_CLAUDE_COOLDOWN_MS) return false;
-  expiredClaudeRecovering.add(id);
-  try {
-    const currentAccountId = metadata?.claudeAccountId || null;
-    if (await claudeCredentialsFresh(currentAccountId)) {
-      expiredClaudeRecoveries.set(id, Date.now());
-      console.info(`[claude-auth] auto-relaunching stale session ${id} to reload fresh disk credentials`);
-      await relaunchAgent(id);
-      return true;
-    }
-    const targetAccountId = await findAlternateFreshClaudeAccount(currentAccountId);
-    if (targetAccountId) {
-      expiredClaudeRecoveries.set(id, Date.now());
-      console.info(`[claude-auth] auto-switching expired session ${id} to active Claude account ${targetAccountId}`);
-      await claudeAccountSwitchService.switchClaudeAccountInPlace(id, targetAccountId);
-      return true;
-    }
-    return false;
-  } catch (error) {
-    console.warn(`[claude-auth] auto-recovery failed for ${id}: ${error.message}`);
-    return false;
-  } finally {
-    expiredClaudeRecovering.delete(id);
-  }
-}
-
 // missionBrowsers is created further down; the getter runs per request.
 // The ask an agent's browser waits on, as the conversation and the playbook run show it.
 function browserAskOf(id) {
@@ -3146,7 +3077,7 @@ function browserAskOf(id) {
   const ask = tab?.askView() || missionBrowsers.get(id)?.askView() || screenControl.get(id)?.askView() || (approval ? { reason: "", lent: true, url: tab.url } : null);
   return ask && { ...ask, approval, chrome: lentTabs.extensionPaired(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
 }
-const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude, store, subagentReader, tmux, usage });
+const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, screenControlEnabled, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
@@ -3192,7 +3123,7 @@ const teamBudget = new TeamBudgetService({
 await teamBudget.load();
 teamBudget.start();
 agentCommunication.teams = teamBudget;
-app.use(agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }));
+app.use(agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, relaunchBlocker, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }));
 // Notification icon: the project's logo when one is found, otherwise the agent's own icon.
 async function notificationIcon(sessionId) {
   if (!sessionId || !validSessionId(sessionId)) return null;
@@ -3268,8 +3199,15 @@ const claudeAccountSwitchService = createClaudeAccountSwitchService({
   bestClaudeAccount, canUseSubscription, claudeAccountQuotas, claudeAccounts, claudeAccountsStore, inputGate, migrations,
   noteQuotaSwitch: (id, event) => quotaSwitchService.noteQuotaSwitch(id, event),
   primaryProfileId, relaunchAgent, relaunchBlocker, sessionHandover, store, subagentReader, subscriptions, terminalClients, tmux, usage,
+  reloadOutdatedSignIn: (id, env) => claudeSignInRecovery.reloadOutdated(id, env),
 });
 const { claudeAccountHandover, claudeAccountSwitching, switchClaudeAccountInPlace } = claudeAccountSwitchService;
+const claudeSignInRecovery = createClaudeSignInRecovery({
+  autoSwitchEnabled: (profileId) => subscriptions.mode(profileId) !== "off",
+  bestClaudeAccount, busy: (id) => claudeAccountHandover.blocker(id), canUseSubscription, claudeAccounts, liveEnv: claudeAccountSwitchService.liveClaudeEnv,
+  personalClaude, primaryProfileId, relaunchAgent, store, switchAccount: switchClaudeAccountInPlace, tmux,
+});
+setupLogins.onConnected = ({ engine }) => { if (engine === "claude") claudeAccountSwitchService.reconcileClaudeAccounts().catch(swallow("claude-accounts.signed-in")); };
 claudeAccountSwitchService.start();
 
 app.use(sessionClaudeAccountRoutes({ canUseSubscription, claudeAccountQuotas, claudeAccounts, claudeAccountsStore, primaryProfileId, sessionOwned, store, subscriptions, switchClaudeAccountInPlace, tmux }));

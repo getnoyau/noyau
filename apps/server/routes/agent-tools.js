@@ -13,7 +13,7 @@ import { validSessionId } from "../tmux.js";
 // Lets the reply reach the agent before its session is relaunched with --chrome.
 const CHROME_RESTART_DELAY_MS = 1500;
 
-export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }) {
+export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, relaunchBlocker, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }) {
   const router = createRouter();
   router.post("/api/agent-tools/claude-design", async (request, response, next) => {
     try {
@@ -228,6 +228,14 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
     try {
       const result = await agentCommunication.stop(request.params.target, { profileId: request.profile.id });
       response.json(result);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/api/agent-tools/agents/:target/restart", async (request, response, next) => {
+    try {
+      response.json(await agentCommunication.restart(request.params.target, { profileId: request.profile.id, callerSessionId: request.agentSessionId || null, relaunch: relaunchAgent, blocker: relaunchBlocker }));
     } catch (error) {
       next(error);
     }

@@ -216,6 +216,10 @@ try {
       method: "POST",
     });
     print(res);
+  } else if (command === "restart") {
+    const target = args[1];
+    if (!target) throw new Error("Usage: node scripts/noyau-agent.mjs restart 'Agent name or ID'");
+    print(await api(`/api/agent-tools/agents/${encodeURIComponent(target)}/restart`, { method: "POST" }));
   } else if (command === "models") {
     const engine = args[1];
     const query = engine ? `?engine=${encodeURIComponent(engine)}` : "";
@@ -450,13 +454,14 @@ try {
     if (!response.ok) throw new Error(payload.error || `Error ${response.status}`);
     print(payload);
   } else {
-    print(`Usage: node scripts/noyau-agent.mjs [create | assign | stop | list | read | send | find | rename | alias | engine | models | model | memory | files | putfile]
+    print(`Usage: node scripts/noyau-agent.mjs [create | assign | stop | restart | list | read | send | find | rename | alias | engine | models | model | memory | files | putfile]
 - create [--name <name>] [--prompt <text>] [--project <id|name>] [--assistant codex|claude|antigravity [--engine-strict]] [--model <id>] [--cwd <dir>] [--yolo|--no-yolo]
   Create a Noyau agent for a project with an initial prompt (inherits the yolo/dangerous permission by default).
   Without --assistant, Noyau picks the first engine/account with quota (codex > claude > antigravity). With --assistant,
   an engine out of quota falls back to the next one with quota; add --engine-strict only when the founder named the engine.
 - assign <agent> <project>   : Assign an existing agent to a project by name or ID.
 - stop <agent>              : Stop and remove a Noyau agent.
+- restart <agent>           : Relaunch an idle agent on the same conversation (after a new sign-in, or when its CLI is stuck).
 - engine <agent> <claude|codex|antigravity> [--model <id>] [--effort <level>] [--account <id>]
                             : Move the agent to another engine; it keeps its ID, memory and conversation.
 - models [claude|codex|antigravity] : The real model ids per engine. Run it before any --model or model:
