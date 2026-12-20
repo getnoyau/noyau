@@ -5,8 +5,11 @@ import path from "node:path";
 
 const MAX_BYTES = 512 * 1024;
 const MEDIA_MAX = 4 * 1024 * 1024;
-const MEDIA_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\.(gif|png|webp|jpe?g)$/;
-const MEDIA_TYPES = { gif: "image/gif", png: "image/png", webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg" };
+const VIDEO_MAX = 1024 * 1024 * 1024;
+const NAME = "[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}";
+const MEDIA_PATTERN = new RegExp(`^${NAME}\\.(gif|png|webp|jpe?g)$`);
+const VIDEO_PATTERN = new RegExp(`^${NAME}\\.(mp4|webm)$`);
+const MEDIA_TYPES = { gif: "image/gif", png: "image/png", webp: "image/webp", jpg: "image/jpeg", jpeg: "image/jpeg", mp4: "video/mp4", webm: "video/webm" };
 const TONES = new Set(["live", "ready", "wait", "bad", "neutral"]);
 const text = (value, limit) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, limit) : "");
 const httpsUrl = (value) => {
@@ -47,6 +50,12 @@ export function normalizeBoard(value) {
           size: image.size === "small" ? "small" : "wide",
           version: text(String(image.version ?? ""), 40),
         })),
+        videos: (Array.isArray(card?.videos) ? card.videos : []).slice(0, 2).filter((video) => VIDEO_PATTERN.test(String(video?.file || ""))).map((video) => ({
+          file: video.file,
+          poster: MEDIA_PATTERN.test(String(video.poster || "")) ? video.poster : "",
+          label: text(video.label, 60),
+          version: text(String(video.version ?? ""), 40),
+        })),
       })),
     })),
   };
@@ -65,9 +74,10 @@ export async function readModuleBoard(module) {
 }
 
 export async function boardMedia(module, name) {
-  if (!module.board || !MEDIA_PATTERN.test(String(name || ""))) throw publicError("image-not-found", "Image not found.", 404);
+  const video = VIDEO_PATTERN.test(String(name || ""));
+  if (!module.board || !(video || MEDIA_PATTERN.test(String(name || "")))) throw publicError("image-not-found", "Image not found.", 404);
   const file = path.join(module.board.mediaDir, name);
   const stat = await fs.lstat(file).catch(() => null);
-  if (!stat?.isFile() || stat.size > MEDIA_MAX) throw publicError("image-not-found", "Image not found.", 404);
+  if (!stat?.isFile() || stat.size > (video ? VIDEO_MAX : MEDIA_MAX)) throw publicError("image-not-found", "Image not found.", 404);
   return { file, type: MEDIA_TYPES[name.split(".").pop().toLowerCase()] };
 }

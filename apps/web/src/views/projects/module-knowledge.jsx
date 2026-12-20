@@ -68,6 +68,16 @@ export function ModuleBoard({ module }) {
                   ))}
                 </div>
               )}
+              {card.videos.length > 0 && (
+                <div className="module-board-images">
+                  {card.videos.map((video) => (
+                    <figure key={video.file} className="wide">
+                      <video className="module-board-video" controls playsInline preload="metadata" src={media(video)} poster={video.poster ? media({ file: video.poster, version: video.version }) : undefined} aria-label={video.label || card.title} />
+                      {video.label && <figcaption>{video.label}</figcaption>}
+                    </figure>
+                  ))}
+                </div>
+              )}
               {card.links.length > 0 && <div className="module-board-links">{card.links.map((link) => <a key={link.url} href={link.url} target="_blank" rel="noreferrer">{link.label}</a>)}</div>}
             </article>
           ))}

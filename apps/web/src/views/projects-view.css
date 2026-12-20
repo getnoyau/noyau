@@ -384,6 +384,7 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
 .module-board-images figure.wide { flex: 1 1 360px; max-width: 730px; }
 .module-board-images figure.small { flex: 0 1 270px; max-width: 270px; }
 .module-board-images img { display: block; width: 100%; height: auto; border-radius: 4px; border: 1px solid var(--c-242b27); }
+.module-board-images video { display: block; width: 100%; max-height: 420px; border-radius: 4px; border: 1px solid var(--c-242b27); background: #000; }
 .module-board-images figcaption { margin-top: 3px; color: var(--c-5e6861); font-size: 7px; }
 .module-board-links { display: flex; flex-wrap: wrap; gap: 6px; }
 .module-board-links a { min-height: 24px; display: inline-flex; align-items: center; padding: 0 9px; border: 1px solid var(--c-303832); border-radius: 5px; background: var(--c-171c19); color: var(--module-accent); font-size: 8px; text-decoration: none; }
