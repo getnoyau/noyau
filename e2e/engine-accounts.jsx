@@ -2,6 +2,7 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import { EngineAccountsSettings, EngineAccountPicker } from "../apps/web/src/engine-accounts.jsx";
+import { AccountsSection } from "../apps/web/src/account-group.jsx";
 import { applyAppearance } from "../apps/web/src/appearance.js";
 import "../apps/web/src/styles.css";
 import "../apps/web/src/design/theme-neutral.css";
@@ -50,4 +51,4 @@ window.confirm = () => true;
 const theme = new URLSearchParams(location.search).get("theme") || "noyau";
 try { localStorage.setItem("noyau:theme", theme); } catch {}
 applyAppearance(theme, {});
-createRoot(document.getElementById("root")).render(<><div className="panel settings-list"><EngineAccountsSettings api={api}/></div><section className="engine-sheet" aria-label="Modèle"><EngineAccountPicker api={api} session={{ id: "noyau-1", assistant: "antigravity" }} working={false}/></section></>);
+createRoot(document.getElementById("root")).render(<><div className="panel settings-list"><AccountsSection><EngineAccountsSettings api={api}/></AccountsSection></div><section className="engine-sheet" aria-label="Modèle"><EngineAccountPicker api={api} session={{ id: "noyau-1", assistant: "antigravity" }} working={false}/></section></>);

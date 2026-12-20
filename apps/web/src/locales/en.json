@@ -8793,5 +8793,12 @@
   "admin.pluginsUpToDateAutomatic": "Your plugins are up to date and update automatically.",
   "admin.openPlugins": "Open plugins",
   "admin.pluginVersionChange": "Version {0} installed, {1} available",
-  "admin.pluginAsksNewPermissions": "asks for a new permission"
+  "admin.pluginAsksNewPermissions": "asks for a new permission",
+  "accounts.title": "Accounts",
+  "accounts.description": "Each engine can hold several accounts. Use + to add one and − to remove it; conversations, configuration and skills stay shared.",
+  "accounts.addAccountTo": "Add an account to {0}",
+  "accounts.removeAccountNamed": "Remove the account {0}",
+  "accounts.accountNameOf": "{0} account name",
+  "accounts.moreEngine": "{0} more engine",
+  "accounts.moreEngines": "{0} more engines"
 }

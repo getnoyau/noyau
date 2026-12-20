@@ -5,12 +5,12 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import "./setup-guide.css";
 import "./engine-accounts.css";
 import "./subscriptions-settings.css";
-import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import { ManualPlanSelect, PlanBadge } from "./plan-badge.jsx";
 import { Chip, LoginPanel } from "./setup-accounts.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { InfoTip } from "./info-tip.jsx";
+import { AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
 
 const ACTIVE = new Set(["starting", "waiting", "retrying"]);
 const quotaText = (quota) => (quota || []).filter((window) => Number.isFinite(window.remainingPercent)).map((window) => tr("common.left2", window.label, window.remainingPercent)).join(" · ");
@@ -71,7 +71,7 @@ function AccountRow({ api, account, engine, guided, onChanged }) {
       {editing
         ? <><button type="button" className="ghost" disabled={busy || !name.trim()} onClick={() => act(async () => { await api(base, { method: "PATCH", body: JSON.stringify({ name }) }); setEditing(false); })}>{tr("common.save")}</button><button type="button" className="ghost" disabled={busy} onClick={() => { setEditing(false); setName(account.name); }}>{tr("common.cancel")}</button></>
         : <button type="button" className="ghost" disabled={busy} onClick={() => setEditing(true)}>{tr("common.rename")}</button>}
-      <button type="button" className="ghost" disabled={busy || active} onClick={async () => { if (await noyauConfirm(tr("engine.removeAccountSignFilesStay"))) act(() => api(base, { method: "DELETE" })); }}>{tr("common.remove")}</button>
+      <RemoveAccountButton name={account.name} disabled={busy || active} onClick={async () => { if (await noyauConfirm(tr("engine.removeAccountSignFilesStay"), { tone: "danger", confirmLabel: tr("common.remove") })) act(() => api(base, { method: "DELETE" })); }}/>
     </span>
     {!account.detectedPlan && <label className="nyacc-plan-row"><span>{tr("engine.plan")}</span>
       <ManualPlanSelect plans={engine?.plans} value={account.manualPlan} disabled={busy} label={tr("common.plan", account.name)} onChange={(plan) => act(() => api(base, { method: "PATCH", body: JSON.stringify({ manualPlan: plan }) }))}/>
@@ -84,8 +84,6 @@ function AccountRow({ api, account, engine, guided, onChanged }) {
 
 export function EngineAccountsSettings({ api }) {
   const [data, setData] = useState(null);
-  const [engine, setEngine] = useState("");
-  const [name, setName] = useState("");
   const [fresh, setFresh] = useState(null);
   const [note, setNote] = useState("");
   const load = useCallback(() => api("/api/engine-accounts").then((result) => { setData({ engines: result?.engines || [], accounts: result?.accounts || [], guided: Boolean(result?.guided) }); setNote(""); }).catch((error) => setNote(error.message)), [api]);
@@ -95,35 +93,26 @@ export function EngineAccountsSettings({ api }) {
     return () => clearInterval(timer);
   }, [load]);
   const onChanged = useCallback(() => { void load(); changed(); }, [load]);
-  if (!data) return note ? <article className="setting-select-row nyacc"><div><small role="alert">{note}</small></div></article> : null;
+  if (!data) return note ? <small role="alert">{note}</small> : null;
   const installed = data.engines.filter((item) => item.installed);
   if (!installed.length && !data.accounts.length) return null;
-  const selected = engine || installed[0]?.id || "";
-  async function add(event) {
-    event.preventDefault();
+  async function add(engine, name, close) {
     try {
-      const { account } = await api("/api/engine-accounts", { method: "POST", body: JSON.stringify({ engine: selected, name: name.trim() }) });
-      setName(""); setFresh(account.id); onChanged();
-    } catch (error) { setNote(error.message); }
+      const { account } = await api("/api/engine-accounts", { method: "POST", body: JSON.stringify({ engine, name }) });
+      setFresh(account.id); close(); onChanged(); return true;
+    } catch (error) { setNote(error.message); return false; }
   }
+  // Installed engines always show (with their +); an engine that is gone shows only while it still holds accounts.
   const groups = data.engines.map((item) => [item, data.accounts.filter((account) => account.engine === item.id)]).filter(([item, accounts]) => accounts.length || item.installed);
-  return <article className="setting-select-row module-settings engine-settings codex-accounts-settings nyacc" id="comptes-moteurs"><span className="setting-symbol"><AppIcon name="settings"/></span><div>
-    <strong>{tr("engine.otherEnginesAccounts")}<InfoTip>{tr("engine.eachAccountKeepsOwnSign")}</InfoTip></strong>
-    <p>{tr("engine.antigravityGeminiCliOpencodeCursor")}</p>
-    {installed.length > 0 && <form className="engine-row-actions nyacc-add" onSubmit={add}>
-      <select aria-label={tr("engine.accountEngine")} value={selected} onChange={(event) => setEngine(event.target.value)}>
-        {installed.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-      </select>
-      <input aria-label={tr("common.accountName")} placeholder={tr("common.accountNameEGWork")} maxLength={60} value={name} onChange={(event) => setName(event.target.value)}/>
-      <button className="primary" disabled={!name.trim() || !selected}>{tr("common.addAccount")}</button>
-    </form>}
+  return <div className="nyacc" id="comptes-moteurs">
     {!data.guided && <small className="nysub-hint">{tr("engine.guidedSignUnavailableMachineTmux")}</small>}
-    {groups.map(([item, accounts]) => accounts.length > 0 && <div className="nyacc-group" key={item.id} data-engine={item.id}>
-      <span className="nysub-engine">{item.label}{!item.quota && <small> · {tr("engine.quotaNotReportedEngine")}</small>}</span>
-      <div className="engine-rows">{accounts.map((account) => <AccountRow key={account.id} api={api} engine={item} guided={data.guided && item.installed} account={account.id === fresh ? { ...account, autoStart: true } : account} onChanged={onChanged}/>)}</div>
-    </div>)}
+    {groups.map(([item, accounts]) => <AccountGroup key={item.id} engine={item.id} label={item.label} className="nyacc-group" note={!item.quota && <small> · {tr("engine.quotaNotReportedEngine")}</small>}
+      addForm={item.installed ? (close) => <AddAccountForm label={tr("accounts.accountNameOf", item.label)} placeholder={tr("common.accountNameEGWork")} onCancel={close} onSubmit={(name) => add(item.id, name, close)}/> : null}
+      empty={accounts.length === 0 && <small>{tr("common.noAdditionalAccountsAdded")}</small>}>
+      {accounts.length > 0 && <div className="engine-rows">{accounts.map((account) => <AccountRow key={account.id} api={api} engine={item} guided={data.guided && item.installed} account={account.id === fresh ? { ...account, autoStart: true } : account} onChanged={onChanged}/>)}</div>}
+    </AccountGroup>)}
     {note && <small role="status">{note}</small>}
-  </div></article>;
+  </div>;
 }
 
 // Model panel of an agent on one of these engines: same thread, relaunched on another account.

@@ -59,11 +59,12 @@ for (const width of [320, 393, 768, 1440]) test(`Settings stay aligned at ${widt
   await expect(page.getByText('Compactage forcé par Noyau', { exact: true })).toBeVisible();
   await checkAligned(page);
   await openSection(page, 'moteurs', 'Comptes et moteurs');
-  await expect(page.getByText('Comptes Claude supplémentaires')).toBeVisible();
+  await expect(page.getByText('Accounts', { exact: true })).toBeVisible();
   await expect(page.getByText('Compte de test', { exact: true })).toBeVisible();
   await expect(page.getByText('Second compte', { exact: true })).toBeVisible();
   await expect(page.getByText('Connexion à terminer')).toBeVisible();
   await expect(page.getByText('Connecté', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Add an account to Claude' }).click();
   const input = page.getByRole('textbox', { name: 'Nom du compte Claude' });
   await expect(input).toBeVisible();
   await expect(input).toHaveCSS('border-radius', '8px');
@@ -109,7 +110,7 @@ test('renaming and removing a profile updates the data immediately', async ({ pa
   await card.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(card.getByText('Nouveau', { exact: true })).toBeVisible();
   await expect.poll(() => refreshes).toBeGreaterThan(before);
-  await card.getByRole('button', { name: 'Supprimer' }).click();
+  await card.getByRole('button', { name: 'Remove the account Nouveau' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Retirer' }).click();
   await expect(card.getByText('Aucun compte supplémentaire ajouté.')).toBeVisible();
 });

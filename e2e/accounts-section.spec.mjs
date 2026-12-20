@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { test, expect } from "@playwright/test";
+import { auditUi } from "./ui-audit.mjs";
+import { seedStorage } from "./helpers/storage.mjs";
+
+test.beforeEach(async ({ page }) => { await seedStorage(page); });
+
+test("accounts section: every engine has + and −, engines not installed stay folded", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/e2e/accounts-section.html");
+  const accounts = page.locator("#comptes");
+  await expect(accounts.locator(".nyaccts-group")).toHaveCount(4);
+  await expect(accounts.getByRole("button", { name: /^Add an account to / })).toHaveCount(4);
+  // The accounts are on screen at once; no install row of an absent engine sits above them.
+  const box = await accounts.boundingBox();
+  expect(box.y + box.height).toBeLessThan(900);
+  const folded = page.locator(".engine-providers-more");
+  await expect(folded).toContainText("6 more engines");
+  await expect(page.getByText("OpenCode")).toBeHidden();
+  await folded.locator("summary").click();
+  await expect(page.getByText("OpenCode")).toBeVisible();
+
+  // Antigravity takes a second account through the same flow, then − removes it after a confirmation.
+  const agy = accounts.locator(".nyaccts-group[data-engine=antigravity]");
+  await agy.getByRole("button", { name: "Add an account to Antigravity" }).click();
+  await agy.getByLabel("Antigravity account name").fill("Travail");
+  await agy.getByRole("button", { name: "Ajouter un compte" }).click();
+  await expect(agy.locator(".nyacc-row")).toHaveCount(2);
+  await agy.getByRole("button", { name: "Remove the account Travail" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Retirer" }).click();
+  await expect(agy.locator(".nyacc-row")).toHaveCount(1);
+});
+
+for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], [390, "light"]]) {
+  test(`accounts section ergonomics (${width} px, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/e2e/accounts-section.html?theme=${theme}`);
+    const accounts = page.locator("#comptes");
+    await expect(accounts.locator(".nyaccts-group")).toHaveCount(4);
+    await accounts.getByRole("button", { name: "Add an account to Antigravity" }).click();
+    await accounts.getByRole("button", { name: "Add an account to Claude" }).click();
+    await page.locator(".engine-providers-more summary").click();
+    expect(await auditUi(page, { scope: "#comptes" })).toEqual([]);
+    expect(await auditUi(page, { scope: ".engine-providers-settings" })).toEqual([]);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/accounts-section-${width}-${theme}.png`, fullPage: true });
+  });
+}

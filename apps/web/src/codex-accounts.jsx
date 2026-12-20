@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Extra Codex accounts (settings) and account choice for a Codex agent.
 import React, { useEffect, useState } from "react";
-import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import { SignInModal } from "./sign-in-modal.jsx";
 import { PlanBadge } from "./plan-badge.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
-import { InfoTip } from "./info-tip.jsx";
+import { AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
 
 const quotaText = (quota) => (quota || []).filter((window) => Number.isFinite(window.remainingPercent)).map((window) => tr("common.left2", window.label, window.remainingPercent)).join(" · ");
 
 export function CodexAccountsSettings({ api }) {
   const [accounts, setAccounts] = useState(null);
-  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState(null);
@@ -28,13 +26,13 @@ export function CodexAccountsSettings({ api }) {
     setBusy(true); setNote("");
     try { await request(); setEditing(null); await load(); window.dispatchEvent(new Event("noyau:codex-accounts-changed")); } catch (error) { setNote(error.message); } finally { setBusy(false); }
   }
-  return <article className="setting-select-row module-settings engine-settings codex-accounts-settings"><span className="setting-symbol"><AppIcon name="settings"/></span><div>
-    <strong>{tr("codex.additionalCodexAccounts")}<InfoTip>{tr("codex.conversationsConfigurationSkillsStayShared")}</InfoTip></strong>
-    <p>{tr("codex.eachAccountKeepsOwnChatgpt")}</p>
-    <form className="engine-row-actions" onSubmit={(event) => { event.preventDefault(); act(async () => { const result = await api("/api/codex-accounts", { method: "POST", body: JSON.stringify({ name }) }); setName(""); setSigning(result.account); }); }}>
-      <input aria-label={tr("codex.codexAccountName")} placeholder={tr("codex.codexAccountName")} maxLength={60} value={name} onChange={(event) => setName(event.target.value)}/>
-      <button className="primary" disabled={busy || !name.trim()}>{tr("common.addAccount")}</button>
-    </form>
+  return <AccountGroup engine="codex" label={tr("common.codex")} className="codex-accounts-settings"
+    addForm={(close) => <AddAccountForm label={tr("codex.codexAccountName")} busy={busy} onCancel={close} onSubmit={async (name) => { let added = false; await act(async () => { const result = await api("/api/codex-accounts", { method: "POST", body: JSON.stringify({ name }) }); setSigning(result.account); added = true; close(); }); return added; }}/>}
+    empty={<>
+      {accounts && accounts.length === 0 && <small>{tr("common.noAdditionalAccountsAdded")}</small>}
+      {note && <small role="status">{note}</small>}
+      {signing && <SignInModal api={api} engine="codex" account={signing.id} name={`Codex · ${signing.name}`} onClose={() => setSigning(null)} onConnected={() => { load(); window.dispatchEvent(new Event("noyau:codex-accounts-changed")); }}/>}
+    </>}>
     <div className="engine-rows">{(accounts || []).map((account) => <div className="engine-row" key={account.id}>
       <div>{editing === account.id ? <input aria-label={tr("codex.codexAccountName")} maxLength={60} value={editName} onChange={(event) => setEditName(event.target.value)}/> : <b>{account.name}<PlanBadge plan={account.connected ? account.plan : null} provider="codex"/></b>}
         <small>{account.connected ? [tr("common.connected"), account.method ? tr(account.method) : null].filter(Boolean).join(" · ") : tr("common.signPending")}</small>
@@ -43,13 +41,10 @@ export function CodexAccountsSettings({ api }) {
       {editing === account.id
         ? <><button type="button" className="ghost" disabled={busy || !editName.trim()} onClick={() => act(() => api(`/api/codex-accounts/${encodeURIComponent(account.id)}`, { method: "PATCH", body: JSON.stringify({ name: editName }) }))}>{tr("common.save")}</button><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>{tr("common.cancel")}</button></>
         : <button type="button" className="ghost" disabled={busy} onClick={() => { setEditing(account.id); setEditName(account.name); }}>{tr("common.edit")}</button>}
-      <button type="button" className="ghost" disabled={busy} onClick={async () => { if (await noyauConfirm(tr("codex.removeCodexAccountSignFiles"), { tone: "danger", confirmLabel: tr("common.remove") })) act(() => api(`/api/codex-accounts/${encodeURIComponent(account.id)}`, { method: "DELETE" })); }}>{tr("common.delete")}</button>
+      <RemoveAccountButton name={account.name} disabled={busy} onClick={async () => { if (await noyauConfirm(tr("codex.removeCodexAccountSignFiles"), { tone: "danger", confirmLabel: tr("common.remove") })) act(() => api(`/api/codex-accounts/${encodeURIComponent(account.id)}`, { method: "DELETE" })); }}/>
       <button type="button" className={account.connected ? "ghost" : "primary"} onClick={() => setSigning(account)}>{account.connected ? tr("common.reconnect") : tr("common.sign")}</button>
     </div>)}</div>
-    {accounts && accounts.length === 0 && <small>{tr("common.noAdditionalAccountsAdded")}</small>}
-    {note && <small role="status">{note}</small>}
-    {signing && <SignInModal api={api} engine="codex" account={signing.id} name={`Codex · ${signing.name}`} onClose={() => setSigning(null)} onConnected={() => { load(); window.dispatchEvent(new Event("noyau:codex-accounts-changed")); }}/>}
-  </div></article>;
+  </AccountGroup>;
 }
 
 // In a Codex agent's "Model" panel: same thread, restarted on another account.

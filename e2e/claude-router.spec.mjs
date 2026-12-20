@@ -6,6 +6,7 @@ test.beforeEach(async ({ page }) => {
 });
 test("OpenRouter account: key sent once, never shown, editable without retyping it", async ({ page }) => {
   await page.goto("/e2e/claude-router.html");
+  await page.getByRole("button", { name: "Add an account to Claude" }).click();
   await page.getByRole("button", { name: "Ajouter OpenRouter ou une API compatible" }).click();
   const form = page.locator(".claude-router-form");
   await form.getByLabel("Nom du compte Claude").fill("Routeur");

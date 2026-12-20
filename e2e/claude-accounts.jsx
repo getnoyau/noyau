@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
+import { AccountsSection } from "../apps/web/src/account-group.jsx";
 import { createRoot } from "react-dom/client";
 import { ClaudeAccountsSettings } from "../apps/web/src/engine-controls.jsx";
 import "../apps/web/src/styles.css";
@@ -18,4 +19,4 @@ async function api(url, options) {
   if (options?.method === "POST") { const account = { id: "example", name: JSON.parse(options.body).name, connected: false }; accounts.push(account); return { account, accounts }; }
   return { accounts };
 }
-createRoot(document.getElementById("root")).render(<div className="settings-list"><ClaudeAccountsSettings api={api}/></div>);
+createRoot(document.getElementById("root")).render(<div className="settings-list"><AccountsSection><ClaudeAccountsSettings api={api}/></AccountsSection></div>);

@@ -32,6 +32,7 @@ const paths = {
   code: <><path d="m8 8-4 4 4 4m8-8 4 4-4 4m-3-11-2 14"/></>,
   arrowUp: <path d="M12 19V5M6 11l6-6 6 6"/>,
   plus: <path d="M12 5v14M5 12h14"/>,
+  minus: <path d="M5 12h14"/>,
   note: <><path d="M6 3.5h9l3 3V20.5H6z"/><path d="M9 9h6M9 12.5h6M9 16h3.5"/></>,
   bell: <><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></>,
   pin: <><path d="M9 4h6l-1 5 3 3v1.5H7V12l3-3z"/><path d="M12 13.5V20"/></>,

@@ -13,6 +13,7 @@ import { visibleClaudeAccounts, currentClaudeAccountOption, sameClaudeAccountAs 
 import { noyauConfirm } from "./dialog-host.jsx";
 import { PlanBadge, planLabel } from "./plan-badge.jsx";
 import { InfoTip } from "./info-tip.jsx";
+import { AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
 import { EngineMark } from "./engine-mark.jsx";
 import { usePhone } from "./use-phone.js";
 import "./engine-sheet.css";
@@ -299,7 +300,6 @@ const LOGIN_WARNING_MS = 7 * 86_400_000;
 
 export function ClaudeAccountsSettings({ api }) {
   const [accounts, setAccounts] = useState(null);
-  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
   const [editing, setEditing] = useState(null);
@@ -315,10 +315,10 @@ export function ClaudeAccountsSettings({ api }) {
     document.addEventListener("visibilitychange", onVisible);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, []);
-  async function add(event) {
-    event.preventDefault(); setBusy(true); setNote("");
-    try { const result = await api("/api/claude-accounts", { method: "POST", body: JSON.stringify({ name }) }); setName(""); await load(); changed(); if (result?.account && !result.account.connected) setSigning(result.account); }
-    catch (error) { setNote(error.message); } finally { setBusy(false); }
+  async function add(name, close) {
+    setBusy(true); setNote("");
+    try { const result = await api("/api/claude-accounts", { method: "POST", body: JSON.stringify({ name }) }); close(); await load(); changed(); if (result?.account && !result.account.connected) setSigning(result.account); return true; }
+    catch (error) { setNote(error.message); return false; } finally { setBusy(false); }
   }
   async function update(account, remove = false) {
     if (remove && !(await noyauConfirm(tr("engine.removeClaudeProfileAuthenticationFiles"), { tone: "danger", confirmLabel: tr("common.remove") }))) return;
@@ -328,14 +328,16 @@ export function ClaudeAccountsSettings({ api }) {
       setEditing(null); await load(); changed();
     } catch (error) { setNote(error.message); } finally { setBusy(false); }
   }
-  return <article className="setting-select-row module-settings engine-settings claude-accounts-settings"><span className="setting-symbol"><AppIcon name="settings"/></span><div>
-    <strong>{tr("engine.additionalClaudeAccounts")}<InfoTip>{tr("engine.namesJustLabelsTwoProfiles")}</InfoTip></strong>
-    <p>{tr("engine.topMainAccount")}</p>
-    <form className="engine-row-actions" onSubmit={add}>
-      <input aria-label={tr("common.claudeAccountName")} placeholder={tr("common.claudeAccountName")} maxLength={60} value={name} onChange={(event) => setName(event.target.value)}/>
-      <button className="primary" disabled={busy || !name.trim()}>{tr("common.addAccount")}</button>
-    </form>
-    <AddClaudeRouterAccount api={api} onDone={() => { load(); changed(); }}/>
+  return <AccountGroup engine="claude" label={tr("common.claude")} className="claude-accounts-settings"
+    addForm={(close) => <>
+      <AddAccountForm label={tr("common.claudeAccountName")} busy={busy} onSubmit={(name) => add(name, close)} onCancel={close}/>
+      <AddClaudeRouterAccount api={api} onDone={() => { load(); changed(); }}/>
+    </>}
+    empty={<>
+      {accounts && accounts.length === 0 && <small>{tr("common.noAdditionalAccountsAdded")}</small>}
+      {note && <small role="status">{note}</small>}
+      {signing && <SignInModal api={api} engine="claude" account={signing.id} name={`Claude · ${signing.name}`} onClose={() => setSigning(null)} onConnected={() => { load(); changed(); }}/>}
+    </>}>
     <div className="engine-rows">{(accounts || []).map((account) => <div className="engine-row" key={account.id}>
       <div>{editing === account.id ? <input aria-label={tr("common.claudeAccountName")} maxLength={60} value={editName} onChange={(event) => setEditName(event.target.value)} /> : <b>{account.name}<PlanBadge plan={account.connected ? account.plan : null} provider="claude"/></b>}<small>{account.router ? (account.connected ? tr("common.keySaved") : tr("engine.keyMissing")) : account.duplicateOf ? tr("common.reconnectionRequired") : account.tokenExpired ? tr("common.tokenExpired") : account.connected ? tr("common.connected") : tr("common.signPending")}</small>
         {account.connected && account.loginExpiresAt && !account.tokenExpired && <small>{tr("common.loginUntil", new Date(account.loginExpiresAt).toLocaleDateString())}
@@ -345,12 +347,8 @@ export function ClaudeAccountsSettings({ api }) {
         {editingRouter === account.id && <EditClaudeRouter api={api} account={account} onCancel={() => setEditingRouter(null)} onDone={() => { setEditingRouter(null); load(); changed(); }}/>}
       </div>
       {editing === account.id ? <><button type="button" className="ghost" disabled={busy || !editName.trim()} onClick={() => update(account)}>{tr("common.save")}</button><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>{tr("common.cancel")}</button></> : <button type="button" className="ghost" disabled={busy} onClick={() => { setEditing(account.id); setEditName(account.name); }}>{tr("common.edit")}</button>}
-      <button type="button" className="ghost" disabled={busy} onClick={() => update(account, true)}>{tr("common.delete")}</button>
+      <RemoveAccountButton name={account.name} disabled={busy} onClick={() => update(account, true)}/>
       {account.router ? <button type="button" className="ghost" disabled={busy} onClick={() => setEditingRouter(account.id)}>{tr("engine.providerKey")}</button> : <button type="button" className={account.connected && !account.tokenExpired && !account.duplicateOf ? "ghost" : "primary"} onClick={() => setSigning(account)}>{account.connected ? tr("common.reconnect") : tr("common.sign")}</button>}
     </div>)}</div>
-    {accounts && accounts.length === 0 && <small>{tr("common.noAdditionalAccountsAdded")}</small>}
-    {accounts && accounts.length > 0 && <button type="button" className="ghost" onClick={load}>{tr("common.refresh")}</button>}
-    {note && <small role="status">{note}</small>}
-    {signing && <SignInModal api={api} engine="claude" account={signing.id} name={`Claude · ${signing.name}`} onClose={() => setSigning(null)} onConnected={() => { load(); changed(); }}/>}
-  </div></article>;
+  </AccountGroup>;
 }

@@ -35,6 +35,8 @@ import { ClaudeAccountsSettings } from "../engine-controls.jsx";
 import { MemberClaudeAccount } from "../claude-sign-in.jsx";
 import { CodexAccountsSettings } from "../codex-accounts.jsx";
 import { EngineAccountsSettings } from "../engine-accounts.jsx";
+import { InfoTip } from "../info-tip.jsx";
+import { AccountsSection } from "../account-group.jsx";
 import { NativeSessionsImport } from "../native-sessions.jsx";
 import { ThreadSettingsPanel } from "../threads/thread-settings.jsx";
 import { STORE_APP } from "../native-app-store.js";
@@ -485,7 +487,13 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         ))}
       </SettingsSection>
       <SettingsSection id="moteurs" group={tr("common.agents")} title={tr("settings.accountsEngines")} description={tr("settings.agentsSubscriptionsAccountsEngines")}>
-        <SubscriptionsSettings api={api}/><EngineProvidersSettings api={api}/><ClaudeAccountsSettings api={api}/>{!isAdmin && <MemberClaudeAccount api={api}/>}<CodexAccountsSettings api={api}/><EngineAccountsSettings api={api}/><SubscriptionSharesSettings api={api}/><NativeSessionsImport api={api}/>
+        <SubscriptionsSettings api={api}/>{!isAdmin && <MemberClaudeAccount api={api}/>}
+        <AccountsSection>
+          <strong>{tr("accounts.title")}<InfoTip>{tr("engine.namesJustLabelsTwoProfiles")}</InfoTip></strong>
+          <p>{tr("accounts.description")}</p>
+          <ClaudeAccountsSettings api={api}/><CodexAccountsSettings api={api}/><EngineAccountsSettings api={api}/>
+        </AccountsSection>
+        <EngineProvidersSettings api={api}/><SubscriptionSharesSettings api={api}/><NativeSessionsImport api={api}/>
       </SettingsSection>
       <SettingsSection id="agents" group={tr("common.agents")} title={tr("settings.agentBehaviour")} description={tr("settings.contextReplyStyleHistory")}>
         <CoreAgentSettings/><ContextCompactSettings/><TerseRepliesSettings/>

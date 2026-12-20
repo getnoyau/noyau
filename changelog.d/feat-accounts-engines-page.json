@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever."
+  ]
+}

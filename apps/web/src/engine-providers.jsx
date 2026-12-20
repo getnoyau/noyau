@@ -125,17 +125,25 @@ export function EngineProvidersSettings({ api }) {
   const { busy, note, run } = useInstaller(api, reload);
   const [signing, setSigning] = useState(null);
   const engines = (registry?.engines || []).filter((engine) => !engine.builtin && !engine.custom);
-  return <article className="setting-select-row module-settings engine-settings engine-providers-settings"><span className="setting-symbol"><AppIcon name="settings"/></span><div>
-    <strong>{tr("engine.otherAgentEngines")}<InfoTip>{tr("engine.noyauDetectsInstallationSignWithout")}</InfoTip></strong>
-    <p>{tr("engine.opencodeCursorGrokKiroGemini")}</p>
-    <div className="engine-rows">{engines.map((engine) => <div className="engine-row" key={engine.id}>
+  // Not-installed engines (most of the list) stay behind one disclosure; an installing one stays visible.
+  const shown = engines.filter((engine) => engine.installed || engine.installing);
+  const hidden = engines.filter((engine) => !engine.installed && !engine.installing);
+  const renderEngine = (engine) => <div className="engine-row" key={engine.id}>
       <div><b>{engine.label}<PlanBadge plan={engine.auth?.state === "connected" ? engine.auth.plan : null} provider={engine.id}/></b><EngineStatus engine={engine} />{engine.error && <small className="engine-error">{engine.error}</small>}</div>
       <div className="engine-row-actions">
         {registry.canInstall && engine.installable && (!engine.installed || engine.available || engine.updatable) && <button type="button" className={!engine.installed || engine.available ? "primary" : "ghost"} disabled={Boolean(busy) || engine.installing} onClick={() => run(engine, "install")}>{busy === `install-${engine.id}` || engine.installing ? tr("common.installing") : !engine.installed ? tr("common.install") : engine.available ? tr("common.update") : tr("engine.reinstallUpdate")}</button>}
         {engine.installed && engine.loginCommand && <button type="button" className={engine.auth?.state === "connected" ? "ghost" : "primary"} onClick={() => setSigning(engine)}>{engine.auth?.state === "connected" ? tr("common.reconnect") : tr("common.sign")}</button>}
         <button type="button" className="ghost" disabled={Boolean(busy)} onClick={() => run(engine, "refresh")}>{busy === `refresh-${engine.id}` ? tr("common.verifying") : tr("common.check")}</button>
       </div>
-    </div>)}</div>
+    </div>;
+  return <article className="setting-select-row module-settings engine-settings engine-providers-settings"><span className="setting-symbol"><AppIcon name="settings"/></span><div>
+    <strong>{tr("engine.otherAgentEngines")}<InfoTip>{tr("engine.noyauDetectsInstallationSignWithout")}</InfoTip></strong>
+    <p>{tr("engine.opencodeCursorGrokKiroGemini")}</p>
+    <div className="engine-rows">{shown.map(renderEngine)}</div>
+    {hidden.length > 0 && <details className="more-engines engine-providers-more">
+      <summary><AppIcon name="chevron" size={14}/><span>{trCount(hidden.length, "accounts.moreEngine", "accounts.moreEngines")}</span><small>{tr("common.notInstalled")}</small></summary>
+      <div className="engine-rows">{hidden.map(renderEngine)}</div>
+    </details>}
     <AcpUsage rows={registry?.acpUsage} />
     {signing && <SignInModal api={api} engine={signing.id} name={signing.label} onClose={() => setSigning(null)} onConnected={() => { void reload(); window.dispatchEvent(new Event("noyau:engines-changed")); }}/>}
     {!registry && <small role="status">{tr("engine.loadingEngines")}</small>}

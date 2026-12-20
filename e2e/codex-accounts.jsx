@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React from "react";
+import { AccountsSection } from "../apps/web/src/account-group.jsx";
 import { createRoot } from "react-dom/client";
 import { CodexAccountsSettings, CodexAccountPicker } from "../apps/web/src/codex-accounts.jsx";
 import "../apps/web/src/styles.css";
@@ -24,4 +25,4 @@ async function api(url, options = {}) {
   return {};
 }
 window.confirm = () => true;
-createRoot(document.getElementById("root")).render(<><CodexAccountsSettings api={api}/><section className="engine-sheet" aria-label="Modèle"><CodexAccountPicker api={api} session={{ id: "noyau-1", assistant: "codex" }} working={false}/></section></>);
+createRoot(document.getElementById("root")).render(<><AccountsSection><CodexAccountsSettings api={api}/></AccountsSection><section className="engine-sheet" aria-label="Modèle"><CodexAccountPicker api={api} session={{ id: "noyau-1", assistant: "codex" }} working={false}/></section></>);

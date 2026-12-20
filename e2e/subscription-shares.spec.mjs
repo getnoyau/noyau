@@ -58,6 +58,7 @@ test("member adds their own Claude account and shares it selectively with admin"
 
   const claudeCard = page.locator(".claude-accounts-settings");
   await expect(claudeCard).toBeVisible({ timeout: 15_000 });
+  await claudeCard.getByRole("button", { name: "Add an account to Claude" }).click();
   await claudeCard.getByLabel("Nom du compte Claude").fill("Claude Alice");
   const created = page.waitForResponse((response) => response.url().endsWith("/api/claude-accounts") && response.request().method() === "POST");
   await claudeCard.getByRole("button", { name: "Ajouter un compte" }).click();

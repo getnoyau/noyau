@@ -15,10 +15,12 @@ test("engine accounts: add a Gemini CLI account, guided sign-in, manual plan bad
   await expect(perso.locator(".quota-plan-badge[data-manual]")).toHaveText("Google AI Ultra*");
   await expect(perso.locator(".quota-plan-badge")).toHaveAttribute("title", "Offre choisie à la main");
   await expect(settings.locator(".nyacc-group[data-engine=antigravity]")).toContainText("Antigravity");
-  await expect(settings.getByLabel("Moteur du compte").locator("option")).toHaveText(["Antigravity", "Gemini CLI"]);
+  // Every installed engine has its own group and its +; an engine that is not installed has none.
+  await expect(settings.locator(".nyaccts-group")).toHaveCount(2);
+  await expect(settings.getByRole("button", { name: /^Add an account to / })).toHaveCount(2);
 
-  await settings.getByLabel("Moteur du compte").selectOption("gemini");
-  await settings.getByLabel("Nom du compte", { exact: true }).first().fill("Travail");
+  await settings.getByRole("button", { name: "Add an account to Gemini CLI" }).click();
+  await settings.getByLabel("Gemini CLI account name").fill("Travail");
   await settings.getByRole("button", { name: "Ajouter un compte" }).click();
   const work = settings.locator(".nyacc-group[data-engine=gemini] .nyacc-row", { hasText: "Travail" });
   await expect(work.getByRole("link", { name: "Ouvrir la page de connexion" })).toHaveAttribute("href", /accounts\.google\.com/);
@@ -29,6 +31,16 @@ test("engine accounts: add a Gemini CLI account, guided sign-in, manual plan bad
   await expect(work.locator(".quota-plan-badge[data-manual]")).toHaveText("Google AI Pro*");
   await perso.getByLabel("Offre de Perso").selectOption("");
   await expect(perso.locator(".quota-plan-badge")).toHaveCount(0);
+
+  // Antigravity holds a second account through the same + flow; − asks first, then the account is gone.
+  await settings.getByRole("button", { name: "Add an account to Antigravity" }).click();
+  await settings.getByLabel("Antigravity account name").fill("Second");
+  await settings.getByRole("button", { name: "Ajouter un compte" }).click();
+  const antigravity = settings.locator(".nyaccts-group[data-engine=antigravity]");
+  await expect(antigravity.locator(".nyacc-row")).toHaveCount(3);
+  await antigravity.locator(".nyacc-row", { hasText: "Second" }).getByRole("button", { name: "Remove the account Second" }).click();
+  await page.getByRole("button", { name: "Supprimer" }).or(page.getByRole("button", { name: "Retirer" })).first().click();
+  await expect(antigravity.locator(".nyacc-row", { hasText: "Second" })).toHaveCount(0);
 
   const picker = page.locator(".engine-account-picker");
   const select = picker.getByLabel("Compte du moteur");

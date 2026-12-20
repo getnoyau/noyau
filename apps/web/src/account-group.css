@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Accounts section: one frame per engine, + in the header, − on each account. */
+.nyaccts-group { min-width: 0; margin-top: var(--ny-space-3); }
+.nyaccts-group > .engine-rows { grid-template-columns: minmax(0, 1fr); }
+.nyaccts-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); min-height: 36px; border-bottom: 1px solid var(--ny-border-subtle); }
+.nyaccts-head > .nysub-engine { min-width: 0; color: var(--ny-text); font-size: var(--ny-text-sm); font-weight: 600; }
+.nyaccts-head > .nysub-engine small { font-weight: 400; color: var(--ny-text-muted); }
+.nyaccts-group > :is(small, form, .engine-rows) { margin-top: var(--ny-space-2); }
+.nyaccts-icon { display: inline-grid; place-items: center; flex: none; width: 32px; min-width: 32px; height: 32px; min-height: 32px; padding: 0; }
+.nyaccts-icon svg { display: block; }
+.nyaccts-remove { color: var(--ny-danger, var(--ny-text-muted)); }
+.nyaccts-add { flex-wrap: wrap; }
+.nyaccts-add input { flex: 1 1 200px; min-width: 0; height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); outline: none; background: var(--ny-canvas); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.nyaccts-add input:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
+.engine-providers-more { margin: var(--ny-space-3) 0 0; }
+.engine-providers-more > .engine-rows { padding: var(--ny-space-2); }
+@media (max-width: 700px) {
+  .nyaccts-icon { width: 40px; min-width: 40px; height: 40px; min-height: 40px; }
+  .nyaccts-add :is(input, button) { min-height: 40px; height: 40px; }
+  .nyaccts-add input { font-size: 16px; }
+}
