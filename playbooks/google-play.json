@@ -24,7 +24,7 @@
     }
   ],
   "warnings": [
-    { "fr": "Création du compte, profil de paiement et bouton « Envoyer pour examen » restent à toi : tout est préparé.", "en": "Account creation, payments profile and the Send for review button stay with you: everything is prepared.", "es": "La creación de la cuenta, el perfil de pagos y el botón «Enviar a revisión» quedan en tus manos: todo está preparado.", "de": "Kontoerstellung, Zahlungsprofil und der Button „Zur Überprüfung senden“ bleiben bei dir: alles ist vorbereitet." },
+    { "en": "You give the keys, sign in when asked, and handle account creation, the payments profile, the app record and the content rating (prefilled to copy). The agent does the rest, including Data safety, and asks your OK before sending for review.", "fr": "You give the keys, sign in when asked, and handle account creation, the payments profile, the app record and the content rating (prefilled to copy). The agent does the rest, including Data safety, and asks your OK before sending for review.", "es": "You give the keys, sign in when asked, and handle account creation, the payments profile, the app record and the content rating (prefilled to copy). The agent does the rest, including Data safety, and asks your OK before sending for review.", "de": "You give the keys, sign in when asked, and handle account creation, the payments profile, the app record and the content rating (prefilled to copy). The agent does the rest, including Data safety, and asks your OK before sending for review." },
     { "fr": "Un nouveau compte personnel doit d'abord passer un test fermé avec des testeurs avant la production , l'agent prépare l'invitation des testeurs.", "en": "A new personal account must first run a closed test with testers before production, and the agent prepares the testers' invitation.", "es": "Una cuenta personal nueva debe pasar primero una prueba cerrada con testers antes de producción, y el agente prepara la invitación de los testers.", "de": "Ein neues privates Konto muss vor der Produktion erst einen geschlossenen Test mit Testern durchlaufen, der Agent bereitet die Einladung der Tester vor." }
   ],
   "stages": [
@@ -253,8 +253,9 @@
       "lane": "android",
       "needs": ["play-key"],
       "title": { "fr": "Créer l'app dans Play Console", "en": "Create the app in Play Console", "es": "Crear la app en Play Console", "de": "Die App in der Play Console anlegen" },
-      "detail": { "fr": "Créer une application : nom, langue, gratuite ou payante, déclarations.", "en": "Create app: name, language, free or paid, declarations.", "es": "Crear app: nombre, idioma, gratuita o de pago, declaraciones.", "de": "App erstellen: Name, Sprache, kostenlos oder kostenpflichtig, Erklärungen." },
-      "url": "https://play.google.com/console/developers"
+      "detail": { "en": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Google's API cannot create an app: Create app with the name, language, free or paid and declarations prepared by the agent.", "fr": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Google's API cannot create an app: Create app with the name, language, free or paid and declarations prepared by the agent.", "es": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Google's API cannot create an app: Create app with the name, language, free or paid and declarations prepared by the agent.", "de": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Google's API cannot create an app: Create app with the name, language, free or paid and declarations prepared by the agent." },
+      "url": "https://play.google.com/console/developers",
+      "minutes": 3
     },
     {
       "id": "versioning",
@@ -354,7 +355,18 @@
       },
       "title": { "fr": "Profil de paiement Google et banque", "en": "Google payments profile and bank", "es": "Perfil de pagos de Google y banco", "de": "Google-Zahlungsprofil und Bank" },
       "detail": { "fr": "Profil de paiement, lien du compte marchand, compte bancaire.", "en": "Payments profile, merchant account link, bank account.", "es": "Perfil de pagos, vínculo con la cuenta de comerciante, cuenta bancaria.", "de": "Zahlungsprofil, Verknüpfung mit dem Händlerkonto, Bankkonto." },
-      "url": "https://play.google.com/console/developers/payments-profile"
+      "url": "https://play.google.com/console/developers/payments-profile",
+      "minutes": 10
+    },
+    {
+      "id": "data-safety",
+      "kind": "auto",
+      "stage": "review",
+      "lane": "store",
+      "needs": ["listing"],
+      "gate": "approve",
+      "title": { "en": "Data safety form", "fr": "Data safety form", "es": "Data safety form", "de": "Data safety form" },
+      "detail": { "en": "The agent sends the Data safety answers through the Play API (applications.dataSafety, a CSV of the answers it prepared). You only approve them: they are a declaration made in your name.", "fr": "The agent sends the Data safety answers through the Play API (applications.dataSafety, a CSV of the answers it prepared). You only approve them: they are a declaration made in your name.", "es": "The agent sends the Data safety answers through the Play API (applications.dataSafety, a CSV of the answers it prepared). You only approve them: they are a declaration made in your name.", "de": "The agent sends the Data safety answers through the Play API (applications.dataSafety, a CSV of the answers it prepared). You only approve them: they are a declaration made in your name." }
     },
     {
       "id": "privacy-forms",
@@ -362,9 +374,10 @@
       "stage": "review",
       "lane": "store",
       "needs": ["listing"],
-      "title": { "fr": "Sécurité des données et classification du contenu", "en": "Data safety and content rating", "es": "Seguridad de los datos y clasificación del contenido", "de": "Datensicherheit und Einstufung der Inhalte" },
-      "detail": { "fr": "Formulaire Data safety (réponses préparées par l'agent), questionnaire de classification, public cible, contacts et URLs publiques.", "en": "Data safety form (answers prepared by the agent), rating questionnaire, target audience, contacts and public URLs.", "es": "Formulario Data safety (respuestas preparadas por el agente), cuestionario de clasificación, público objetivo, contactos y URL públicas.", "de": "Formular Data safety (Antworten vom Agenten vorbereitet), Einstufungsfragebogen, Zielgruppe, Kontakte und öffentliche URLs." },
-      "copy": { "fr": "Données collectées : adresse e-mail (compte), achats (abonnement). Aucune donnée vendue, aucun suivi publicitaire. Suppression du compte depuis l'app.", "en": "Data collected: email address (account), purchases (subscription). No data sold, no ad tracking. Account deletion from the app.", "es": "Datos recogidos: dirección de correo (cuenta), compras (suscripción). Ningún dato vendido, sin seguimiento publicitario. Eliminación de la cuenta desde la app.", "de": "Erhobene Daten: E-Mail-Adresse (Konto), Käufe (Abo). Keine Daten verkauft, kein Werbe-Tracking. Kontolöschung in der App." }
+      "title": { "en": "Content rating and target audience", "fr": "Content rating and target audience", "es": "Content rating and target audience", "de": "Content rating and target audience" },
+      "detail": { "en": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. The rating questionnaire, target audience, contacts and public URLs have no Play API: answers are prepared by the agent to copy. Data safety is sent by the agent.", "fr": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. The rating questionnaire, target audience, contacts and public URLs have no Play API: answers are prepared by the agent to copy. Data safety is sent by the agent.", "es": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. The rating questionnaire, target audience, contacts and public URLs have no Play API: answers are prepared by the agent to copy. Data safety is sent by the agent.", "de": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. The rating questionnaire, target audience, contacts and public URLs have no Play API: answers are prepared by the agent to copy. Data safety is sent by the agent." },
+      "copy": { "fr": "Données collectées : adresse e-mail (compte), achats (abonnement). Aucune donnée vendue, aucun suivi publicitaire. Suppression du compte depuis l'app.", "en": "Data collected: email address (account), purchases (subscription). No data sold, no ad tracking. Account deletion from the app.", "es": "Datos recogidos: dirección de correo (cuenta), compras (suscripción). Ningún dato vendido, sin seguimiento publicitario. Eliminación de la cuenta desde la app.", "de": "Erhobene Daten: E-Mail-Adresse (Konto), Käufe (Abo). Keine Daten verkauft, kein Werbe-Tracking. Kontolöschung in der App." },
+      "minutes": 4
     },
     {
       "id": "android-build",
@@ -377,13 +390,14 @@
     },
     {
       "id": "submit-android",
-      "kind": "founder",
+      "kind": "auto",
       "stage": "ship",
       "lane": "android",
-      "needs": ["android-build", "listing", "privacy-forms", "google-payments"],
-      "title": { "fr": "Envoyer en production sur Google Play", "en": "Send to production on Google Play", "es": "Enviar a producción en Google Play", "de": "In Google Play für die Produktion freigeben" },
-      "detail": { "fr": "Promouvoir la version interne puis « Envoyer pour examen ».", "en": "Promote the internal release, then “Send for review”.", "es": "Promociona la versión interna y luego «Enviar a revisión».", "de": "Die interne Version hochstufen, dann „Zur Prüfung senden“." },
-      "url": "https://play.google.com/console/developers"
+      "needs": ["android-build", "data-safety", "google-payments", "listing", "privacy-forms"],
+      "title": { "en": "Send to production on Google Play", "fr": "Send to production on Google Play", "es": "Send to production on Google Play", "de": "Send to production on Google Play" },
+      "detail": { "en": "The agent promotes the internal release and sends it for review through the Play API (edits.commit) once you approve. One click from you; nothing is sent before it.", "fr": "The agent promotes the internal release and sends it for review through the Play API (edits.commit) once you approve. One click from you; nothing is sent before it.", "es": "The agent promotes the internal release and sends it for review through the Play API (edits.commit) once you approve. One click from you; nothing is sent before it.", "de": "The agent promotes the internal release and sends it for review through the Play API (edits.commit) once you approve. One click from you; nothing is sent before it." },
+      "url": "https://play.google.com/console/developers",
+      "gate": "approve"
     }
   ]
 }

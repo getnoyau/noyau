@@ -24,7 +24,7 @@
     }
   ],
   "warnings": [
-    { "fr": "Création du compte, contrats, banque et bouton « Soumettre » restent à toi : tout est préparé.", "en": "Account creation, agreements, banking and the Submit button stay with you: everything is prepared.", "es": "La creación de la cuenta, los contratos, el banco y el botón «Enviar» quedan en tus manos: todo está preparado.", "de": "Kontoerstellung, Verträge, Bankdaten und der Button „Einreichen“ bleiben bei dir: alles ist vorbereitet." },
+    { "en": "You give the keys, sign in when asked, and handle account creation, agreements, banking, the app record and the privacy answers (prefilled to copy). The agent does the rest and asks your OK before submitting.", "fr": "You give the keys, sign in when asked, and handle account creation, agreements, banking, the app record and the privacy answers (prefilled to copy). The agent does the rest and asks your OK before submitting.", "es": "You give the keys, sign in when asked, and handle account creation, agreements, banking, the app record and the privacy answers (prefilled to copy). The agent does the rest and asks your OK before submitting.", "de": "You give the keys, sign in when asked, and handle account creation, agreements, banking, the app record and the privacy answers (prefilled to copy). The agent does the rest and asks your OK before submitting." },
     { "fr": "Mac obligatoire pour signer et envoyer le build : empêche sa mise en veille pendant l'envoi.", "en": "A Mac is required to sign and upload the build: keep it awake during the upload.", "es": "Hace falta un Mac para firmar y subir la build: evita que entre en reposo durante la subida.", "de": "Zum Signieren und Hochladen des Builds braucht es einen Mac: lass ihn während des Uploads nicht in den Ruhezustand gehen." }
   ],
   "stages": [
@@ -297,7 +297,8 @@
       "title": { "fr": "Créer l'App Group et le cocher sur chaque identifiant", "en": "Create the App Group and tick it on every identifier", "es": "Crear el App Group y marcarlo en cada identificador", "de": "Die App Group anlegen und bei jedem Identifier anhaken" },
       "detail": { "fr": "Identifiers › App Groups › + : group.<bundle>. Puis sur l'app et sur chaque extension (partage, widget) : capacité App Groups › Configurer › cocher ce groupe.", "en": "Identifiers › App Groups › + : group.<bundle>. Then on the app and on each extension (share, widget): App Groups capability › Configure › tick this group.", "es": "Identifiers › App Groups › + : group.<bundle>. Después, en la app y en cada extensión (compartir, widget): capacidad App Groups › Configurar › marcar este grupo.", "de": "Identifiers › App Groups › + : group.<bundle>. Dann bei der App und bei jeder Erweiterung (Teilen, Widget): Capability App Groups › Konfigurieren › diese Gruppe anhaken." },
       "tips": { "fr": "L'API App Store Connect ne sait ni créer un App Group ni l'associer à un identifiant. Un identifiant oublié fait échouer l'envoi sur les entitlements.", "en": "The App Store Connect API can neither create an App Group nor assign it to an identifier. A missed identifier makes the upload fail on entitlements.", "es": "La API de App Store Connect no puede crear un App Group ni asociarlo a un identificador. Un identificador olvidado hace fallar la subida por los entitlements.", "de": "Die App-Store-Connect-API kann eine App Group weder anlegen noch einem Identifier zuweisen. Ein vergessener Identifier lässt den Upload an den Entitlements scheitern." },
-      "url": "https://developer.apple.com/account/resources/identifiers/list/applicationGroup"
+      "url": "https://developer.apple.com/account/resources/identifiers/list/applicationGroup",
+      "minutes": 3
     },
     {
       "id": "ios-record",
@@ -306,8 +307,9 @@
       "lane": "ios",
       "needs": ["ios-identifiers"],
       "title": { "fr": "Créer la fiche de l'app dans App Store Connect", "en": "Create the app record in App Store Connect", "es": "Crear la ficha de la app en App Store Connect", "de": "Den App-Eintrag in App Store Connect anlegen" },
-      "detail": { "fr": "Mes apps › + › Nouvelle app : nom, langue, bundle ID et SKU préparés par l'agent.", "en": "My Apps › + › New App: name, language, bundle ID and SKU prepared by the agent.", "es": "Mis apps › + › Nueva app: nombre, idioma, bundle ID y SKU preparados por el agente.", "de": "Meine Apps › + › Neue App: Name, Sprache, Bundle ID und SKU vom Agenten vorbereitet." },
-      "url": "https://appstoreconnect.apple.com/apps"
+      "detail": { "en": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Apple's API cannot create an app record: My Apps > + > New App with the name, language, bundle ID and SKU prepared by the agent.", "fr": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Apple's API cannot create an app record: My Apps > + > New App with the name, language, bundle ID and SKU prepared by the agent.", "es": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Apple's API cannot create an app record: My Apps > + > New App with the name, language, bundle ID and SKU prepared by the agent.", "de": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Apple's API cannot create an app record: My Apps > + > New App with the name, language, bundle ID and SKU prepared by the agent." },
+      "url": "https://appstoreconnect.apple.com/apps",
+      "minutes": 3
     },
     {
       "id": "versioning",
@@ -408,7 +410,8 @@
       },
       "title": { "fr": "Contrat Applications payantes, banque et W-8BEN", "en": "Paid Applications agreement, bank and W-8BEN", "es": "Contrato de apps de pago, banco y W-8BEN", "de": "Vertrag für kostenpflichtige Apps, Bank und W-8BEN" },
       "detail": { "fr": "Accords, taxes et banque : accepter le contrat, ajouter le compte bancaire, remplir le W-8BEN.", "en": "Agreements, tax and banking: accept the agreement, add the bank account, fill in the W-8BEN.", "es": "Acuerdos, impuestos y banca: aceptar el contrato, añadir la cuenta bancaria, rellenar el W-8BEN.", "de": "Verträge, Steuern und Bankdaten: den Vertrag annehmen, das Bankkonto hinzufügen, das W-8BEN ausfüllen." },
-      "url": "https://appstoreconnect.apple.com/agreements"
+      "url": "https://appstoreconnect.apple.com/agreements",
+      "minutes": 10
     },
     {
       "id": "privacy-forms",
@@ -417,8 +420,9 @@
       "lane": "store",
       "needs": ["listing"],
       "title": { "fr": "Confidentialité et classification par âge", "en": "Privacy and age rating", "es": "Privacidad y clasificación por edad", "de": "Datenschutz und Altersfreigabe" },
-      "detail": { "fr": "Questionnaire App Privacy (réponses préparées par l'agent), classification par âge, contacts et URLs publiques.", "en": "App Privacy questionnaire (answers prepared by the agent), age rating, contacts and public URLs.", "es": "Cuestionario App Privacy (respuestas preparadas por el agente), clasificación por edad, contactos y URL públicas.", "de": "Fragebogen App Privacy (Antworten vom Agenten vorbereitet), Altersfreigabe, Kontakte und öffentliche URLs." },
-      "copy": { "fr": "Données collectées : adresse e-mail (compte), achats (abonnement). Aucune donnée vendue, aucun suivi publicitaire. Suppression du compte depuis l'app.", "en": "Data collected: email address (account), purchases (subscription). No data sold, no ad tracking. Account deletion from the app.", "es": "Datos recogidos: dirección de correo (cuenta), compras (suscripción). Ningún dato vendido, sin seguimiento publicitario. Eliminación de la cuenta desde la app.", "de": "Erhobene Daten: E-Mail-Adresse (Konto), Käufe (Abo). Keine Daten verkauft, kein Werbe-Tracking. Kontolöschung in der App." }
+      "detail": { "en": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Apple's API has no App Privacy endpoint: the questionnaire answers are prepared by the agent to copy. The agent submits the age rating itself through the API when it can.", "fr": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Apple's API has no App Privacy endpoint: the questionnaire answers are prepared by the agent to copy. The agent submits the age rating itself through the API when it can.", "es": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Apple's API has no App Privacy endpoint: the questionnaire answers are prepared by the agent to copy. The agent submits the age rating itself through the API when it can.", "de": "Everything is prepared: open the link, copy each value from the page Noyau shows (the agent fills it in beforehand), paste, save. Apple's API has no App Privacy endpoint: the questionnaire answers are prepared by the agent to copy. The agent submits the age rating itself through the API when it can." },
+      "copy": { "fr": "Données collectées : adresse e-mail (compte), achats (abonnement). Aucune donnée vendue, aucun suivi publicitaire. Suppression du compte depuis l'app.", "en": "Data collected: email address (account), purchases (subscription). No data sold, no ad tracking. Account deletion from the app.", "es": "Datos recogidos: dirección de correo (cuenta), compras (suscripción). Ningún dato vendido, sin seguimiento publicitario. Eliminación de la cuenta desde la app.", "de": "Erhobene Daten: E-Mail-Adresse (Konto), Käufe (Abo). Keine Daten verkauft, kein Werbe-Tracking. Kontolöschung in der App." },
+      "minutes": 5
     },
     {
       "id": "ios-build",
@@ -432,13 +436,14 @@
     },
     {
       "id": "submit-ios",
-      "kind": "founder",
+      "kind": "auto",
       "stage": "ship",
       "lane": "ios",
       "needs": ["ios-build", "listing", "privacy-forms", "apple-agreements"],
-      "title": { "fr": "Soumettre à la revue Apple", "en": "Submit for Apple review", "es": "Enviar a la revisión de Apple", "de": "Zur Apple-Prüfung einreichen" },
-      "detail": { "fr": "Tout est rempli : vérifie la fiche puis clique « Soumettre pour vérification ».", "en": "Everything is filled in: check the listing, then click “Submit for Review”.", "es": "Todo está rellenado: revisa la ficha y haz clic en «Enviar a revisión».", "de": "Alles ist ausgefüllt: prüfe den Eintrag und klicke dann auf „Zur Prüfung einreichen“." },
-      "url": "https://appstoreconnect.apple.com/apps"
+      "title": { "en": "Submit for Apple review", "fr": "Submit for Apple review", "es": "Submit for Apple review", "de": "Submit for Apple review" },
+      "detail": { "en": "The agent checks that every field is filled, then submits the version through the App Store Connect API (review submission) once you approve. One click from you; nothing is sent before it.", "fr": "The agent checks that every field is filled, then submits the version through the App Store Connect API (review submission) once you approve. One click from you; nothing is sent before it.", "es": "The agent checks that every field is filled, then submits the version through the App Store Connect API (review submission) once you approve. One click from you; nothing is sent before it.", "de": "The agent checks that every field is filled, then submits the version through the App Store Connect API (review submission) once you approve. One click from you; nothing is sent before it." },
+      "url": "https://appstoreconnect.apple.com/apps",
+      "gate": "approve"
     }
   ]
 }

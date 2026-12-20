@@ -6,6 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { PlaybookService, applies, blockingCounts, catalogOrder, depths, detectStep, plan, validatePlaybook } from "./playbooks.js";
+import { defaultSettings } from "../../packages/shared/playbook-plan.js";
+import { SOCIAL_CONNECT_BOOKS, withSocialConnect } from "../../packages/shared/social-connect.js";
 
 const t = (fr) => ({ fr, en: fr });
 const BOOK = {
@@ -320,6 +322,24 @@ test("the shipped catalog is valid", async () => {
   const stores = books.get("app-store");
   // The App Store Connect API cannot create or assign an App Group: it stays a manual step before the iOS build.
   assert.equal(stores.steps.find((step) => step.id === "ios-app-group").kind, "manual");
+  // What stays the founder's in the stores: only what no API does (record, groups, agreements, privacy answers); the submit waits for one approval.
+  const gplay = books.get("google-play");
+  for (const [book, ids] of [[stores, ["ios-app-group", "ios-record", "apple-agreements", "privacy-forms"]], [gplay, ["android-record", "google-payments", "privacy-forms"]]]) assert.deepEqual(book.steps.filter((step) => step.kind === "manual" || step.kind === "founder").map((step) => step.id), ids);
+  for (const [book, id] of [[stores, "submit-ios"], [gplay, "data-safety"], [gplay, "submit-android"]]) {
+    const step = book.steps.find((item) => item.id === id);
+    assert.deepEqual([step.kind, step.gate], ["auto", "approve"], `${book.id}/${id}`);
+  }
+  // Every brand account ends connected in Social: a Zernio key (optional at launch), the human authorization, then the agent links and checks it.
+  for (const [id, network] of Object.entries(SOCIAL_CONNECT_BOOKS)) {
+    const book = books.get(id);
+    // One definition: a copy that drifted from packages/shared/social-connect.js fails here (run scripts/sync-social-connect.mjs).
+    assert.deepEqual(book, withSocialConnect(book, network), `${id}: the Connect to Social stage drifted from the shared definition`);
+    assert.equal(book.stages.at(-1).id, "connect", id);
+    assert.deepEqual(book.steps.filter((step) => step.stage === "connect").map((step) => [step.id, step.kind]), [["zernio-key", "access"], ["social-route", "auto"], ["zernio-account", "founder"], ["social-link", "auto"], ["social-verify", "auto"]], id);
+    assert.equal(book.access.find((item) => item.id === "zernio").optional, true, id);
+    assert.equal(plan(book, { connectSocial: "no" }).steps.some((step) => step.stage === "connect"), false, `${id}: opt-out drops the stage`);
+    assert.deepEqual(plan(book, defaultSettings(book)).steps.filter((step) => step.kind === "founder").map((step) => step.id).sort(), ["zernio-account"], `${id}: one human step in Social`);
+  }
   assert.ok(stores.steps.find((step) => step.id === "ios-build").needs.includes("ios-app-group"));
   // Apple purchase checks need the In-App Purchase key, distinct from the API key.
   const iap = stores.access.find((item) => item.id === "iap");
@@ -375,14 +395,16 @@ test("stages, founder counter, prerequisites and a replayed quiz that keeps prog
     const { run } = await service.apply("me", "p1", "quiz", { settings: { pay: "stripe" } });
     assert.ok(run.quizAt);
     assert.deepEqual(run.prerequisites.map((item) => item.met), [true, false]);
-    assert.deepEqual(run.founder, { left: 2, total: 2 });
+    assert.deepEqual({ ...run.founder, minutes: undefined }, { left: 2, total: 2, minutes: undefined });
+    assert.ok(run.founder.minutes > 0, "the founder time is estimated");
     assert.deepEqual(run.stages.map((stage) => stage.id), ["access", "build", "ship"]);
     assert.equal(run.currentStage, "access");
     assert.equal(run.stages[0].next.who, "founder");
     names.entries = [{ secrets: ["STRIPE_KEY"], missing: [] }];
     await service.inventory(service.owned("p1", run.id));
     let view = await service.setStep("p1", run.id, "stripe-products", { state: "done", by: "agent" });
-    assert.deepEqual(view.founder, { left: 1, total: 2 });
+    assert.deepEqual({ ...view.founder, minutes: undefined }, { left: 1, total: 2, minutes: undefined });
+    assert.ok(view.founder.minutes < run.founder.minutes, "the estimate shrinks with the work");
     assert.equal(view.currentStage, "ship");
     assert.equal(view.progress.percent, 67);
     view = await service.update("p1", run.id, { settings: { pay: "paddle" }, prerequisites: { domain: true } });
@@ -558,7 +580,7 @@ test("a content playbook reuses the account its account playbook made and lets t
     const view = service.view(after);
     assert.deepEqual(view.access.map((item) => [item.id, item.optional, item.setupStep]), [["youtube", true, "youtube-setup"]]);
     assert.equal(view.steps.find((step) => step.id === "youtube-setup").owner, "agent");
-    assert.ok(!(await service.founderTodo("p1")).some((item) => item.kind === "access"), "no token to paste while the agent sets it up");
+    assert.ok(!(await service.founderTodo("p1")).some((item) => item.kind === "access" && item.runId === shorts.id), "no token to paste while the agent sets it up");
     const launched = await service.launch("p1", shorts.id);
     assert.equal(launched.briefed.length, 1);
 

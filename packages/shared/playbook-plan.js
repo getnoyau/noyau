@@ -180,7 +180,11 @@ export function ownerOf(run, step) {
   return gateOf(run, step) === "manual" ? "founder" : "agent";
 }
 
-const publicStep = ({ id, title, detail, tips, kind, stage, gate, lane, needs, when, url, copy, access }) => ({ id, title, detail, tips, kind, stage, gate, lane, needs, when, url, copy, access });
+// Founder time, in minutes: a step may carry its own estimate; otherwise a hand step is 5, an approval 1, a token to paste 3.
+export const MINUTES = { hand: 5, approve: 1, token: 3 };
+export const stepMinutes = (step) => (step.kind === "access" ? 0 : Number.isFinite(step.minutes) ? step.minutes : step.kind === "manual" || step.kind === "founder" ? MINUTES.hand : step.gate === "approve" ? MINUTES.approve : 0);
+
+const publicStep = ({ id, title, detail, tips, kind, stage, gate, lane, needs, when, url, copy, access, minutes }) => ({ id, title, detail, tips, kind, stage, gate, lane, needs, when, url, copy, access, minutes: stepMinutes({ kind, gate, minutes }) });
 const publicAccess = (item) => ({ id: item.id, service: item.service, title: item.title, url: item.url, scopes: list(item.scopes), help: item.help, tips: item.tips || null, when: item.when || null, revokeUrl: item.revokeUrl || null, verify: item.verify || "present", optional: Boolean(item.optional), fields: list(item.fields).map(({ name, label, role, file, optional, multiline }) => ({ name, label, role, file: Boolean(file), optional: Boolean(optional), multiline: Boolean(multiline) })) });
 
 // What a set of answers leaves: steps kept and actions on the founder (tokens, manual and founder steps, approvals).
@@ -188,7 +192,8 @@ export function planCounts(book, settings) {
   const { steps, access } = plan(book, settings);
   // A before-launch form is one action, and so is the browser hand-over it implies (captcha, terms, codes).
   const formActions = book.form ? 2 : 0;
-  return { steps: steps.length, founderActions: steps.filter((step) => step.kind === "manual" || step.kind === "founder").length + access.filter((item) => !item.setup).length + formActions, approvals: steps.filter((step) => step.gate === "approve").length };
+  return { steps: steps.length, founderActions: steps.filter((step) => step.kind === "manual" || step.kind === "founder").length + access.filter((item) => !item.setup).length + formActions, approvals: steps.filter((step) => step.gate === "approve").length,
+    founderMinutes: steps.reduce((sum, step) => sum + stepMinutes(step), 0) + access.filter((item) => !item.setup).length * MINUTES.token + formActions * 3 };
 }
 
 // Catalog order: complete playbooks before outlines, then by id, the same on the server and in the demo.
@@ -245,7 +250,7 @@ export function runView(book, run) {
       id: run.id, playbookId: run.playbookId, projectId: run.projectId, status: run.status, settings: run.settings, startedAt: run.startedAt, updatedAt: run.updatedAt,
       inventoryAt: run.inventoryAt || null, launchedAt: run.launchedAt || null, created: run.created, agentIds: run.agentIds,
       progress: { done, total: steps.length, percent: steps.length ? Math.round((done / steps.length) * 100) : 100 },
-      founder: { left: founderLeft, total: founderTotal }, stages, currentStage: current?.id || null,
+      founder: { left: founderLeft, total: founderTotal, minutes: steps.filter((step) => !finished(step)).reduce((sum, step) => sum + stepMinutes(step), 0) + accessView.filter((item) => !accessOk(item)).length * MINUTES.token }, stages, currentStage: current?.id || null,
       quizAt: run.quizAt || null, inputs: run.inputs || null, credential: run.credential || null, account: run.account || null, browser: run.browser || (book.form ? "chrome" : null), prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
       hidden: book.steps.length - steps.length,
       playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), form: formView(book), agents: list(book.agents).map(({ role, title }) => ({ role, title })) },

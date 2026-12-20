@@ -12,7 +12,8 @@
     "de": "Etwa 20 Minuten, mit dir für die Anmeldung"
   },
   "services": [
-    "linkedin"
+    "linkedin",
+    "zernio"
   ],
   "author": "Noyau",
   "license": "MIT",
@@ -120,6 +121,15 @@
         "es": "Perfil",
         "de": "Profil"
       }
+    },
+    {
+      "id": "connect",
+      "title": {
+        "en": "Connect to Social",
+        "fr": "Connect to Social",
+        "es": "Connect to Social",
+        "de": "Connect to Social"
+      }
     }
   ],
   "settings": [
@@ -156,6 +166,43 @@
             "en": "No, profile only",
             "es": "No, solo el perfil",
             "de": "Nein, nur das Profil"
+          }
+        }
+      ]
+    },
+    {
+      "id": "connectSocial",
+      "type": "choice",
+      "recommend": "yes",
+      "question": {
+        "en": "Connect this account to Social when it is ready?",
+        "fr": "Connect this account to Social when it is ready?",
+        "es": "Connect this account to Social when it is ready?",
+        "de": "Connect this account to Social when it is ready?"
+      },
+      "why": {
+        "en": "Social can then read the account and schedule posts for this project, without you setting up any API yourself.",
+        "fr": "Social can then read the account and schedule posts for this project, without you setting up any API yourself.",
+        "es": "Social can then read the account and schedule posts for this project, without you setting up any API yourself.",
+        "de": "Social can then read the account and schedule posts for this project, without you setting up any API yourself."
+      },
+      "options": [
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, connect it through Zernio",
+            "fr": "Yes, connect it through Zernio",
+            "es": "Yes, connect it through Zernio",
+            "de": "Yes, connect it through Zernio"
+          }
+        },
+        {
+          "id": "no",
+          "label": {
+            "en": "No, leave it unconnected",
+            "fr": "No, leave it unconnected",
+            "es": "No, leave it unconnected",
+            "de": "No, leave it unconnected"
           }
         }
       ]
@@ -366,6 +413,130 @@
         "es": "Cierra este paso con la URL de la página como prueba y publica un resumen: nombre de usuario, lo que se configuró, lo que queda.",
         "de": "Schließ diesen Schritt mit der Seiten-URL als Nachweis ab und poste eine Zusammenfassung: Handle, was eingerichtet wurde, was noch fehlt."
       }
+    },
+    {
+      "id": "zernio-key",
+      "kind": "access",
+      "stage": "connect",
+      "access": "zernio",
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "title": {
+        "en": "Zernio access",
+        "fr": "Zernio access",
+        "es": "Zernio access",
+        "de": "Zernio access"
+      }
+    },
+    {
+      "id": "social-route",
+      "kind": "auto",
+      "stage": "connect",
+      "lane": "social",
+      "needs": [
+        "report"
+      ],
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "title": {
+        "en": "Choose the Social route for LinkedIn",
+        "fr": "Choose the Social route for LinkedIn",
+        "es": "Choose the Social route for LinkedIn",
+        "de": "Choose the Social route for LinkedIn"
+      },
+      "detail": {
+        "en": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for LinkedIn: the account you just created is the one to link. Do not ask the founder anything here.",
+        "fr": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for LinkedIn: the account you just created is the one to link. Do not ask the founder anything here.",
+        "es": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for LinkedIn: the account you just created is the one to link. Do not ask the founder anything here.",
+        "de": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for LinkedIn: the account you just created is the one to link. Do not ask the founder anything here."
+      }
+    },
+    {
+      "id": "zernio-account",
+      "kind": "founder",
+      "stage": "connect",
+      "needs": [
+        "social-route",
+        "zernio-key"
+      ],
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "minutes": 2,
+      "url": "https://zernio.com",
+      "title": {
+        "en": "Authorize the LinkedIn account in Zernio",
+        "fr": "Authorize the LinkedIn account in Zernio",
+        "es": "Authorize the LinkedIn account in Zernio",
+        "de": "Authorize the LinkedIn account in Zernio"
+      },
+      "detail": {
+        "en": "Zernio > Accounts > Connect > LinkedIn: sign in to the account and accept the permissions (the sign-in and any code stay yours). Nothing else to copy.",
+        "fr": "Zernio > Accounts > Connect > LinkedIn: sign in to the account and accept the permissions (the sign-in and any code stay yours). Nothing else to copy.",
+        "es": "Zernio > Accounts > Connect > LinkedIn: sign in to the account and accept the permissions (the sign-in and any code stay yours). Nothing else to copy.",
+        "de": "Zernio > Accounts > Connect > LinkedIn: sign in to the account and accept the permissions (the sign-in and any code stay yours). Nothing else to copy."
+      }
+    },
+    {
+      "id": "social-link",
+      "kind": "auto",
+      "stage": "connect",
+      "lane": "social",
+      "needs": [
+        "zernio-account"
+      ],
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "access": "zernio",
+      "title": {
+        "en": "Link Zernio in Social for this project",
+        "fr": "Link Zernio in Social for this project",
+        "es": "Link Zernio in Social for this project",
+        "de": "Link Zernio in Social for this project"
+      },
+      "detail": {
+        "en": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat.",
+        "fr": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat.",
+        "es": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat.",
+        "de": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat."
+      }
+    },
+    {
+      "id": "social-verify",
+      "kind": "auto",
+      "stage": "connect",
+      "lane": "social",
+      "needs": [
+        "social-link"
+      ],
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "title": {
+        "en": "Check that Social reads the LinkedIn account",
+        "fr": "Check that Social reads the LinkedIn account",
+        "es": "Check that Social reads the LinkedIn account",
+        "de": "Check that Social reads the LinkedIn account"
+      },
+      "detail": {
+        "en": "Open the project in Social and confirm the LinkedIn account is listed and its figures appear. If not, say what is missing and retry the link; report the result to the founder in one line.",
+        "fr": "Open the project in Social and confirm the LinkedIn account is listed and its figures appear. If not, say what is missing and retry the link; report the result to the founder in one line.",
+        "es": "Open the project in Social and confirm the LinkedIn account is listed and its figures appear. If not, say what is missing and retry the link; report the result to the founder in one line.",
+        "de": "Open the project in Social and confirm the LinkedIn account is listed and its figures appear. If not, say what is missing and retry the link; report the result to the founder in one line."
+      }
     }
   ],
   "agents": [
@@ -387,6 +558,58 @@
         "es": "Creas y configuras la página de empresa de LinkedIn de la marca, con el fundador al tanto de lo que solo él puede hacer.",
         "de": "Du erstellst und richtest die LinkedIn-Unternehmensseite der Marke ein und beziehst den Gründer bei allem ein, was nur er tun darf."
       }
+    }
+  ],
+  "access": [
+    {
+      "id": "zernio",
+      "service": "Zernio",
+      "verify": "present",
+      "optional": true,
+      "when": {
+        "connectSocial": [
+          "yes"
+        ]
+      },
+      "title": {
+        "en": "Zernio API key",
+        "fr": "Zernio API key",
+        "es": "Zernio API key",
+        "de": "Zernio API key"
+      },
+      "url": "https://zernio.com",
+      "scopes": [
+        {
+          "en": "Sign up or sign in at zernio.com (free plan, no card)",
+          "fr": "Sign up or sign in at zernio.com (free plan, no card)",
+          "es": "Sign up or sign in at zernio.com (free plan, no card)",
+          "de": "Sign up or sign in at zernio.com (free plan, no card)"
+        },
+        {
+          "en": "Settings > API keys > Create key, then paste it here",
+          "fr": "Settings > API keys > Create key, then paste it here",
+          "es": "Settings > API keys > Create key, then paste it here",
+          "de": "Settings > API keys > Create key, then paste it here"
+        }
+      ],
+      "tips": {
+        "en": "Skipped when this project already has a Zernio key in its vault.",
+        "fr": "Skipped when this project already has a Zernio key in its vault.",
+        "es": "Skipped when this project already has a Zernio key in its vault.",
+        "de": "Skipped when this project already has a Zernio key in its vault."
+      },
+      "revokeUrl": "https://zernio.com",
+      "fields": [
+        {
+          "name": "ZERNIO_API_KEY",
+          "label": {
+            "en": "API key",
+            "fr": "API key",
+            "es": "API key",
+            "de": "API key"
+          }
+        }
+      ]
     }
   ]
 }

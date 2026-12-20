@@ -49,6 +49,8 @@ for (const run of RUNS) {
       await expect(form.locator(".pb-account-preview code")).toHaveText(/^INSTAGRAM_/);
       await expect(form.locator(".pb-handle").first()).toBeVisible();
       await audit("form");
+      // The founder's part is estimated on the card, and the playbook ends connected in Social.
+      await expect(page.getByTestId("pb-card-minutes")).toBeVisible();
 
       // Ready choices: the avatar already made for X fills both crops, no frame inside the round one.
       await expect(picker.getByTestId("pb-avatar-made-item")).toHaveCount(1);

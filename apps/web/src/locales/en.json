@@ -5634,6 +5634,7 @@
   "playbooks.mainStepsSetAgentWorks": "The main steps are set, the agent works out the details with you at launch.",
   "playbooks.manualSession": "Manual session",
   "playbooks.manualSession2": "Manual session ({0})",
+  "playbooks.minutes": "about {0} min of your time",
   "playbooks.missing": "Missing",
   "playbooks.nextStep": "Next step",
   "playbooks.noAccessGiveTheseAnswers": "No access to give for these answers.",

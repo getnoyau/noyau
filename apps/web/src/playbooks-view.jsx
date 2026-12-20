@@ -83,7 +83,7 @@ function CopyText({ text }) {
 }
 
 // "N actions de ta part": the number shrinks visibly when answers or progress remove work.
-function FounderCounter({ left, total }) {
+function FounderCounter({ left, total, minutes = 0 }) {
   const previous = useRef(left);
   const [delta, setDelta] = useState(0);
   useEffect(() => {
@@ -93,7 +93,7 @@ function FounderCounter({ left, total }) {
   }, [left]);
   return <div className={`pb-counter ${left === 0 ? "clear" : ""}`} aria-live="polite">
     <strong>{left}</strong>
-    <span>{left === 0 ? tr("playbooks.nothingLeftDo") : trCount(left, "playbooks.action", "playbooks.actions")}{total > left ? <small>{tr("playbooks.of", total)}</small> : null}</span>
+    <span>{left === 0 ? tr("playbooks.nothingLeftDo") : trCount(left, "playbooks.action", "playbooks.actions")}{total > left ? <small>{tr("playbooks.of", total)}</small> : null}{left > 0 && minutes > 0 ? <small data-testid="pb-minutes">{tr("playbooks.minutes", minutes)}</small> : null}</span>
     {delta < 0 && <em className="pb-delta">{delta}</em>}
   </div>;
 }
@@ -114,7 +114,7 @@ function StageBar({ view, onGo, waiting = null, idleAgent = null, onAllow = null
     <div className="pb-stagebar-head">
       <strong>{view.progress.percent}%</strong>
       <div className="pb-stagebar-track" role="progressbar" aria-valuenow={view.progress.percent} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${view.progress.percent}%` }} /></div>
-      <FounderCounter left={view.founder.left} total={view.founder.total} />
+      <FounderCounter left={view.founder.left} total={view.founder.total} minutes={view.founder.minutes} />
     </div>
     <ol className="pb-stages">
       {stages.map((stage) => <li key={stage.id} className={`${stage.complete ? "complete" : ""} ${stage.id === view.currentStage ? "current" : ""}`}>
@@ -231,7 +231,7 @@ function Detail({ api, card, projects, projectId, onProject, onApply, onApplied,
         <p>{pick(card.summary)}</p>
         <dl className="pb-facts">
           {card.duration && <div><dt>{tr("playbooks.duration")}</dt><dd>{pick(card.duration)}</dd></div>}
-          <div><dt>{tr("playbooks.fromYou")}</dt><dd>{trCount(card.founderActions, "playbooks.action2", "playbooks.actions2")}</dd></div>
+          <div><dt>{tr("playbooks.fromYou")}</dt><dd>{trCount(card.founderActions, "playbooks.action2", "playbooks.actions2")}{card.founderMinutes ? <small data-testid="pb-card-minutes"> · {tr("playbooks.minutes", card.founderMinutes)}</small> : null}</dd></div>
           <div><dt>{tr("common.steps")}</dt><dd>{card.steps}</dd></div>
           <div><dt>{tr("common.author")}</dt><dd>{card.author} · v{card.version} · {card.license}</dd></div>
         </dl>
