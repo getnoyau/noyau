@@ -73,7 +73,6 @@ export function newMission({ text = "", cadenceHours, budget, watchIncidents } =
   return {
     cycleCount: 0,
     cycles: [],
-    pendingDecisions: [],
     lastCycleAt: null,
     boardId: null,
     ...previous,

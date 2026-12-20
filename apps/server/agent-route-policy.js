@@ -92,14 +92,11 @@ export const AGENT_ROUTES = [
   rule("GET", `/api/google/calls/${ID}`),
   // scripts/noyau-board.mjs.
   rule("GET", `/api/projects/${ID}/tracking`),
-  rule("GET PUT DELETE", `/api/projects/${ID}/tracking/${ID}`),
-  rule("PUT", `/api/projects/${ID}/tracking/${ID}/kpis`),
-  rule("POST", `/api/projects/${ID}/tracking/${ID}/(?:items|reports)`),
-  rule("PATCH DELETE", `/api/projects/${ID}/tracking/${ID}/items/${ID}`),
+  rule("GET PUT", `/api/projects/${ID}/tracking/${ID}`),
+  rule("PUT", `/api/projects/${ID}/tracking/${ID}/(?:kpis|features)`),
+  rule("POST", `/api/projects/${ID}/tracking/${ID}/reports`),
   rule("DELETE", `/api/projects/${ID}/tracking/${ID}/reports/${ID}`),
   rule("GET", `/api/projects/${ID}/tracking/${ID}/files/${ID}`),
-  // Mission progress and spec submission; approving a spec stays the founder's.
-  rule("PUT", `/api/projects/${ID}/tracking/${ID}/(?:features|spec)`),
   rule("DELETE", `/api/projects/${ID}/tracking/${ID}/features/${ID}`),
 ];
 

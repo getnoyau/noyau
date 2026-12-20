@@ -162,7 +162,7 @@ export default {
         ],
         [
           "Orkestratie van agents",
-          "Plannen met nachtelijke runs op het tempo van je quota, geplande missies en cron, berichten tussen agents, review door een tweede model, volgborden",
+          "Plannen met nachtelijke runs op het tempo van je quota, geplande missies en cron, berichten tussen agents, review door een tweede model, een dashboard per project",
           "Codeerthreads met delegeren tussen engines; geplande taken; workflows in Labs (hervatten na herstart, planningen, webhooks, goedkeuringen)",
         ],
         [

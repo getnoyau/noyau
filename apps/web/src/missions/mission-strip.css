@@ -26,12 +26,22 @@
 .nyms-step.is-done .nyms-step-main > strong { color: var(--ny-text-muted); }
 .nyms-step.is-inProgress .nyms-step-main > strong { font-weight: var(--ny-weight-medium); }
 .nyms-step-main > small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
-.nyms-step .tracking-proofs { justify-content: flex-start; max-width: 100%; }
-.nyms-step .tracking-proof { max-width: 100%; background: color-mix(in srgb, var(--ny-text) 7%, transparent); }
+.nyms-proofs { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); min-width: 0; max-width: 100%; }
+.nyms-proof { display: inline-flex; align-items: center; gap: var(--ny-space-1); min-width: 0; max-width: min(220px, 100%); padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-md); background: color-mix(in srgb, var(--ny-text) 7%, transparent); font-size: var(--ny-text-xs); line-height: 1.7; }
+.nyms-proof em { color: var(--ny-text-muted); font-style: normal; }
+.nyms-proof code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--ny-font-mono); }
+.nyms-proof a { color: var(--ny-accent); }
 .nyms-status { color: var(--ny-text-muted); font-size: var(--ny-text-xs); white-space: nowrap; }
 .is-blocked > .nyms-status { color: var(--ny-state-error); }
 .is-waiting > .nyms-status { color: var(--ny-state-waiting); }
 .nyms-foot { flex: none; display: flex; justify-content: flex-end; padding: var(--ny-space-2) var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle); }
+
+/* Mission board: the same steps in a window, under the goal and the count. */
+.nyms-board .nyms-board-body { display: grid; align-content: start; gap: var(--ny-space-4); }
+.nyms-objective { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.nyms-board-progress { display: flex; align-items: center; gap: var(--ny-space-3); color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nyms-board-progress .nyms-bar { flex: 1; width: auto; }
+.nyms-board .nyms-steps { padding: 0; overflow: visible; }
 
 /* Phone: mission and count on the first line, current step and bar on the second. */
 @media (max-width: 759px) {

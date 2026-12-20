@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
 // Project layout specific to each profile: tab order, including modules added as full tabs.
-export const PROJECT_TABS = ["overview", "agents", "modules", "planning", "budget", "files", "vault", "chat"];
+export const PROJECT_TABS = ["overview", "agents", "modules", "dashboard", "budget", "files", "vault", "chat"];
 // Optional sections: visible if the project uses them, unless the profile chose explicitly (added or hidden).
-export const OPTIONAL_TABS = ["modules", "planning", "budget"];
+export const OPTIONAL_TABS = ["modules", "dashboard", "budget"];
+// Layouts saved before the Dashboard replaced Planning keep its place in the bar.
+const RENAMED_TABS = { planning: "dashboard" };
 const MAX_MODULE_TABS = 30;
 const PREFIX = "module:";
 
@@ -14,7 +16,7 @@ export function normalizeProjectLayout(input) {
   const order = [];
   let modules = 0;
   const push = (raw) => {
-    const id = String(raw || "").slice(0, 170);
+    const id = RENAMED_TABS[raw] || String(raw || "").slice(0, 170);
     if (order.includes(id)) return;
     if (PROJECT_TABS.includes(id)) order.push(id);
     else if (tabModuleId(id) && modules < MAX_MODULE_TABS) { modules += 1; order.push(id); }

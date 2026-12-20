@@ -22,12 +22,12 @@ test("on a real server, the open conversation follows the mission board without 
     const strip = page.getByTestId("mission-strip");
     await expect(strip).toHaveCount(0);
 
-    // Board items alone make a mission: most agents track their work this way.
-    const { id: item } = await noyau.api(context, "POST", `${board}/items`, { column: "inProgress", title: "Order page" });
-    await noyau.api(context, "POST", `${board}/items`, { column: "planned", title: "Receipts" });
+    const step = (feature, body) => noyau.api(context, "PUT", `${board}/features`, { feature, ...body });
+    await step("Order page", { status: "inProgress" });
+    await step("Receipts", { status: "planned" });
     await expect(strip.locator(".nyms-count")).toHaveText("0/2 steps", { timeout: 20_000 });
     await expect(strip.locator(".nyms-current")).toHaveText("Order page");
-    await noyau.api(context, "PATCH", `${board}/items/${item}`, { column: "done" });
+    await step("Order page", { status: "done", commit: "4f9c2a1" });
     await expect(strip.locator(".nyms-count")).toHaveText("1/2 steps", { timeout: 20_000 });
     await expect(strip.locator(".nyms-current")).toHaveText("Receipts");
   } finally {

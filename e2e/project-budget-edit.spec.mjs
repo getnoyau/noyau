@@ -21,7 +21,6 @@ for (const width of [390, 1280]) test(`edit a project budget line at ${width}px`
     else if (path === "/api/modules") body = { modules: [], proposals: [] };
     else if (path === "/api/projects") body = { projects: [project] };
     else if (path === "/api/todos") body = { todos: [], folders: [] };
-    else if (path === "/api/projects/project-test/tracking") body = { waiting: [] };
     else if (path === "/api/projects/project-test/budget/items/item-one" && request.method() === "PATCH") {
       const patch = request.postDataJSON(); patches++;
       project = { ...project, budget: { items: project.budget.items.map((item) => item.id === "item-one" ? { ...item, ...patch } : item) } };

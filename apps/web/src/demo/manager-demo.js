@@ -12,7 +12,7 @@ export function demoManagerAutonomy(state, sessionId, now) {
     enabled: true, paused: manager.isPaused, level: manager.level, levelPending: false, assistant, allowedLevels: ["eco", "normal", "max"], held: null, keepAliveExhausted: false, lastError: null,
     mission: {
       kind: "review", cadenceHours: manager.cadenceHours, nextCycleAt: manager.nextReviewAt, lastCycleAt: null, cycleCount: 0, running: manager.isRunning, requested: false, held: null,
-      budgetState: { status: "ok" }, budgets: { [assistant]: { cap: WEEKLY_CAP, status: "ok", percent: 0, resetsAt } }, watchIncidents: false, pendingDecisions: 0, cycles: [], forecast: { status: "pending" },
+      budgetState: { status: "ok" }, budgets: { [assistant]: { cap: WEEKLY_CAP, status: "ok", percent: 0, resetsAt } }, watchIncidents: false, cycles: [], forecast: { status: "pending" },
     },
   };
 }

@@ -162,7 +162,7 @@ export default {
         ],
         [
           "Orchestrazione degli agenti",
-          "Piani con esecuzioni notturne al ritmo delle quote, missioni pianificate e cron, messaggistica tra agenti, revisione da parte di un secondo modello, bacheche di monitoraggio",
+          "Piani con esecuzioni notturne al ritmo delle quote, missioni pianificate e cron, messaggistica tra agenti, revisione da parte di un secondo modello, una dashboard per progetto",
           "Thread di programmazione con delega tra motori; attività pianificate; workflow in Labs (ripresa dopo il riavvio, pianificazioni, webhook, approvazioni)",
         ],
         [

@@ -453,14 +453,6 @@
       "count": 27
     }
   },
-  "apps/web/src/project-tracking.css": {
-    "color-no-hex": {
-      "count": 1
-    },
-    "declaration-property-unit-disallowed-list": {
-      "count": 84
-    }
-  },
   "apps/web/src/projects-workspace.css": {
     "declaration-property-unit-disallowed-list": {
       "count": 42

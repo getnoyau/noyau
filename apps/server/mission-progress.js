@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
 
-// Feature list of a mission (tracking board): what is built, with the proof that it works.
+// Feature list of a mission: what is built, with the proof that it works.
 export const FEATURE_STATUSES = ["planned", "inProgress", "done", "blocked"];
 const STATUS_ALIASES = {
   planned: "planned", todo: "planned", plan: "planned", prevu: "planned",
@@ -94,14 +94,13 @@ export function renderProgress(boards, { limit = 4000 } = {}) {
   const sections = [];
   for (const board of boards) {
     const features = normalizeFeatures(board.features);
-    if (!features.length && !board.spec) continue;
+    if (!features.length) continue;
     const counts = progressCounts(features);
     const lines = features.map((feature) => {
       const proof = proofText(feature.proof);
       return `- [${feature.status}] ${feature.title} (#${feature.id})${proof ? ` · ${proof}` : ""}${feature.note ? ` · ${feature.note}` : ""}`;
     });
-    const spec = board.spec ? [`Spec version ${board.spec.version}: ${board.spec.status}${board.spec.status === "rejected" && board.spec.note ? ` (${board.spec.note})` : ""}`] : [];
-    sections.push([`### ${board.title} (board ${board.id}) · ${counts.done}/${counts.total} done`, ...spec, ...lines].join("\n"));
+    sections.push([`### ${board.title} (mission ${board.id}) · ${counts.done}/${counts.total} done`, ...lines].join("\n"));
   }
   const output = sections.join("\n\n");
   return output.length > limit ? `${output.slice(0, limit)}\n[…]` : output;

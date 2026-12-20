@@ -16,17 +16,17 @@ import { api } from "../app/api.js";
 import { LazyViewLoading } from "../app/boot-screens.jsx";
 import { assistantMeta } from "../app/engines.js";
 import { ShareDialog } from "../app/lazy-views.jsx";
-import { activeProfileId, profileCacheKey } from "../app/profile.js";
+import { activeProfileId } from "../app/profile.js";
 import { ProjectFilesSection } from "../app/project-files-section.jsx";
 import { AgentIcon, ProjectIcon } from "../app/project-icons.jsx";
 import { AgentStateText } from "../app/dashboard-cards.jsx";
-import { cachedView, storeView, useCachedView } from "../app/view-cache.js";
+import { cachedView, storeView } from "../app/view-cache.js";
 import { ProjectModule } from "./projects/project-module.jsx";
 import { ProjectManagerSection } from "./projects/project-manager.jsx";
-import { ProjectPlanning, ProjectReporting } from "./projects/project-planning.jsx";
+import { ProjectReporting } from "./projects/project-reporting.jsx";
 import { projectMonthlyBudget, ProjectBudgetSection } from "./projects/project-budget.jsx";
 
-const ProjectTracking = React.lazy(() => import("../project-tracking.jsx"));
+const ProjectDashboard = React.lazy(() => import("./projects/project-dashboard.jsx"));
 const VaultView = React.lazy(() => import("../vault-view.jsx"));
 
 // Keeps a tab this far from the bar's edges: clear of the fade, with a glimpse of the next tab.
@@ -97,24 +97,6 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
     setMobileProjectSections((old) => ({ ...old, [projectId]: section }));
   }
 
-  // Last known counts first: a card that grows a "to decide" badge after loading pushes the next ones down.
-  const [waitingDecisions, setWaitingDecisions] = useCachedView("project-decisions", {});
-  const [trackingBoards, setTrackingBoards] = useCachedView("project-boards", {});
-  const projectIds = projects.map((project) => project.id).join();
-  useEffect(() => {
-    let active = true;
-    for (const id of projectIds.split(",").filter(Boolean)) {
-      api(`/api/projects/${encodeURIComponent(id)}/tracking`).then((data) => {
-        if (!active) return;
-        const waiting = data?.waiting?.length || 0;
-        const boards = data?.boards?.length || 0;
-        setWaitingDecisions((old) => (old[id] === waiting ? old : { ...old, [id]: waiting }));
-        setTrackingBoards((old) => (old[id] === boards ? old : { ...old, [id]: boards }));
-      }).catch(() => {});
-    }
-    return () => { active = false; };
-  }, [projectIds]);
-
   const loadTodos = useCallback(async () => {
     try {
       const result = await api("/api/todos");
@@ -183,7 +165,6 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
         {shown.map((project) => {
           const agents = sessions.filter((session) => session.projectId === project.id);
           const stats = projectStats({ agents, todos: todos.filter((todo) => todo.projectId === project.id), modules: modules.filter((module) => module.projectId === project.id) });
-          const decisions = waitingDecisions[project.id] ?? project.tracking?.waiting ?? 0;
           return (
             <article
               className={`panel project-card pw-card ${draggedProject === project.id ? "dragging" : ""}`}
@@ -199,8 +180,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
                   {/* Open tasks arrive with /api/todos after the first paint: kept last so a longer count moves nothing. */}
                   <span><b>{stats.openTodos}</b> {trPlural(stats.openTodos, "projects.task", "projects.tasks")}</span>
                 </span>
-                {(decisions > 0 || stats.alerts > 0 || stats.waiting > 0) && <span className="pw-card-alerts">
-                  {decisions > 0 && <em>{tr("projects.decide2", decisions)}</em>}
+                {(stats.alerts > 0 || stats.waiting > 0) && <span className="pw-card-alerts">
                   {stats.alerts > 0 && <em className="bad">{trCount(stats.alerts, "projects.moduleCheck", "projects.modulesCheck")}</em>}
                   {stats.waiting > 0 && <em>{trCount(stats.waiting, "projects.agentWaiting", "projects.agentsWaiting")}</em>}
                 </span>}
@@ -222,16 +202,15 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
         const groups = groupProjectModules(ownModules, ownProposals);
         const projectTodos = todos.filter((todo) => todo.projectId === project.id);
         const stats = projectStats({ agents, todos: projectTodos, modules: ownModules });
-        const hasPlanning = ownModules.some((module) => module.hasPlanning);
-        const decisions = waitingDecisions[project.id] ?? project.tracking?.waiting ?? 0;
+        const { kpis: figures = 0, reports = 0 } = project.tracking || {};
         const savedTab = mobileProjectSections[project.id] || "overview";
         const busyAgents = agents.filter((session) => ["working", "waiting"].includes(session.agentStatus?.state));
-        const tabInfo = { overview: [tr("projects.overviewCurlyApostrophe")], agents: [tr("common.agents"), stats.agents], modules: [tr("common.modules"), stats.alerts ? `!${stats.alerts}` : stats.modules], planning: [tr("projects.planning"), decisions || null], budget: [tr("common.budget")], files: [tr("common.files")], ...(project.canEdit !== false ? { vault: [tr("common.vault")] } : {}), chat: [tr("projects.chat")] };
+        const tabInfo = { overview: [tr("projects.overviewCurlyApostrophe")], agents: [tr("common.agents"), stats.agents], modules: [tr("common.modules"), stats.alerts ? `!${stats.alerts}` : stats.modules], dashboard: [tr("dashboard.title")], budget: [tr("common.budget")], files: [tr("common.files")], ...(project.canEdit !== false ? { vault: [tr("common.vault")] } : {}), chat: [tr("projects.chat")] };
         const layout = layoutDrafts[project.id] || normalizeProjectLayout(project.layout);
-        // Hide Planning, Budget, and Modules by default when the project does not use them.
-        const used = { modules: ownModules.length + ownProposals.length > 0, planning: hasPlanning || decisions > 0 || (trackingBoards[project.id] ?? project.tracking?.boards ?? 0) > 0, budget: (project.budget?.items || []).length > 0 };
+        // Dashboard, Budget and Modules stay hidden while the project has nothing in them.
+        const used = { modules: ownModules.length + ownProposals.length > 0, dashboard: figures + reports > 0, budget: (project.budget?.items || []).length > 0 };
         const shownTab = (id) => tabShown(layout, id, used[id]);
-        const activeTab = (tabModuleId(savedTab) && !ownModules.some((module) => module.id === tabModuleId(savedTab))) || !shownTab(savedTab) ? "overview" : savedTab;
+        const activeTab = (tabModuleId(savedTab) && !ownModules.some((module) => module.id === tabModuleId(savedTab))) || !(tabInfo[savedTab] || tabModuleId(savedTab)) || !shownTab(savedTab) ? "overview" : savedTab;
         // Organizing is a mode of its own: no tab is current and the editor takes the panel's place.
         const tab = organizing === project.id ? "" : activeTab;
         const tabLabels = Object.fromEntries(Object.entries(tabInfo).map(([id, [label]]) => [id, label]));
@@ -266,7 +245,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
                 <button type="button" onClick={() => onOpenTodos?.(project.id)}><b>{stats.openTodos}</b><span>{trPlural(stats.openTodos, "projects.task", "projects.tasks")}</span><small>{tr("common.do2")}</small></button>
                 {shownTab("modules") && <button type="button" onClick={() => openMobileProjectSection(project.id, "modules")}><b>{stats.activeModules}/{stats.modules}</b><span>{tr("projects.activeModules")}</span><small className={stats.alerts ? "bad" : ""}>{stats.alerts ? tr("projects.check", stats.alerts) : tr("projects.allGood")}</small></button>}
                 {shownTab("budget") && <button type="button" onClick={() => openMobileProjectSection(project.id, "budget")}><b>{projectMonthlyBudget(project).toLocaleString(LOCALE, { maximumFractionDigits: 0 })} €</b><span>{tr("projects.budget")}</span><small>{tr("projects.perMonth")}</small></button>}
-                {shownTab("planning") && <button type="button" onClick={() => openMobileProjectSection(project.id, "planning")}><b>{decisions}</b><span>{trPlural(decisions, "projects.decision", "projects.decisions")}</span><small className={decisions ? "warn" : ""}>{decisions ? tr("projects.pendingToTake") : tr("projects.nothingDecide")}</small></button>}
+                {shownTab("dashboard") && <button type="button" onClick={() => openMobileProjectSection(project.id, "dashboard")}><b>{figures}</b><span>{trPlural(figures, "dashboard.figure", "dashboard.figures")}</span><small>{trCount(reports, "dashboard.report", "dashboard.reportCount")}</small></button>}
               </div>
               {groups.attention.length > 0 && <section className="pw-now">
                 <h3>{tr("common.checkReset")}</h3>
@@ -301,7 +280,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
               {groups.proposals.length > 0 && <section className="pw-module-group"><h3>{tr("projects.add")}</h3><div className="project-module-list">{groups.proposals.map(proposalButton)}</div></section>}
               {!ownModules.length && !ownProposals.length && <div className="pw-section-empty"><strong>{tr("projects.noModulesProject")}</strong><p>{tr("projects.moduleDescribesServiceProjectSite")}</p></div>}
             </ProjectTabPanel>}
-            {tab === "planning" && <ProjectTabPanel key="planning"><React.Suspense fallback={<LazyViewLoading />}><ProjectTracking project={project} api={api} onOpenAgent={onOpenAgent} storageKey={profileCacheKey(`planification-open-${project.id}`)} publications={hasPlanning ? <ProjectPlanning project={project} nested /> : null} /></React.Suspense></ProjectTabPanel>}
+            {tab === "dashboard" && <ProjectTabPanel key="dashboard"><React.Suspense fallback={<LazyViewLoading />}><ProjectDashboard project={project} onOpenAgent={onOpenAgent} /></React.Suspense></ProjectTabPanel>}
             {tab === "budget" && <ProjectTabPanel key="budget"><ProjectBudgetSection project={project} onRefresh={onRefresh} /></ProjectTabPanel>}
             {tab === "files" && <ProjectTabPanel key="files"><ProjectFilesSection project={project} agents={agents} onOpenAgent={onOpenAgent} startOpen /></ProjectTabPanel>}
             {tab === "vault" && <ProjectTabPanel key="vault"><React.Suspense fallback={<LazyViewLoading />}><VaultView api={api} project={project} /></React.Suspense></ProjectTabPanel>}

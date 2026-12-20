@@ -128,7 +128,7 @@ function MissionDetails({ autonomy, session, levelControl }) {
       <h4>{tr("autonomy.intelligence")}</h4>
       {levelControl}
     </section>
-    <p className="mbar-note"><AppIcon name="info" size={13}/><span>{session.yolo === false ? tr("autonomy.withoutFullPermissionsMissionStops") : tr("autonomy.publishingContactingSpendingWaitsGo")}</span></p>
+    <p className="mbar-note"><AppIcon name="info" size={13}/><span>{session.yolo === false ? tr("autonomy.withoutFullPermissionsMissionStops") : tr("autonomy.externalActionsWaitGo")}</span></p>
   </div>;
 }
 
@@ -252,7 +252,6 @@ export function AutonomyBanner({ session, autonomy, api, onChange, messages, onS
           </span>
           <svg className="mbar-chevron" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>
         </button>
-        {mission.pendingDecisions > 0 && <span className="mbar-decision" title={tr("autonomy.decideProjectsTrackingTab")}>{tr(mission.pendingDecisions > 1 ? "{0} decisions" : "{0} decision", mission.pendingDecisions)}</span>}
         {budget && <div className="mbar-head-budget"><BudgetMeter name={tr("common.budget")} budget={budget} current/></div>}
         <div className="mbar-actions">
           <button type="button" disabled={cycleBlocked} onClick={runCycle} title={mission.requested ? tr("autonomy.cycleRequested") : tr("autonomy.runCycleNow")} aria-label={tr("autonomy.runCycleNow")}><AppIcon name="play" size={15}/></button>

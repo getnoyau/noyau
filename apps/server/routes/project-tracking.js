@@ -2,12 +2,8 @@
 import path from "node:path";
 import { createRouter } from "./router.js";
 import { sendConfined } from "../safe-file.js";
-import { specPrompt } from "../spec-state.js";
 
-// Days shown by the project planning.
-const PLANNING_DAYS = 3;
-
-export function projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, startFromSpec = null, trackingService }) {
+export function projectTrackingRoutes({ projectChat, projectVisible, requireProject, trackingService }) {
   const router = createRouter();
   router.get("/api/projects/:id/chat", async (request, response, next) => {
     try {
@@ -36,17 +32,7 @@ export function projectTrackingRoutes({ agentCommunication, autonomousAgents, mo
     }
   });
 
-  router.get("/api/projects/:id/planning", async (request, response, next) => {
-    try {
-      if (!scopedProjects(request.profile.id)[request.params.id]) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
-      const days = Math.min(Math.max(Number(request.query.days) || 3, 1), 14);
-      response.json(await moduleService.planning(request.params.id, { days }));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  // Per-agent tracking pages: agents write through scripts/noyau-board.mjs, the founder reads them and settles decisions.
+  // Agents write through scripts/noyau-board.mjs; the Missions view reads the steps, the project Dashboard the KPIs and reports.
   function trackingProject(request) {
     return requireProject(request, request.method === "GET" ? "read" : "write");
   }
@@ -54,6 +40,14 @@ export function projectTrackingRoutes({ agentCommunication, autonomousAgents, mo
   router.get("/api/projects/:id/tracking", async (request, response, next) => {
     try {
       response.json(await trackingService.list(trackingProject(request)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.get("/api/projects/:id/dashboard", async (request, response, next) => {
+    try {
+      response.json(await trackingService.dashboard(trackingProject(request)));
     } catch (error) {
       next(error);
     }
@@ -69,17 +63,8 @@ export function projectTrackingRoutes({ agentCommunication, autonomousAgents, mo
 
   router.put("/api/projects/:id/tracking/:board", async (request, response, next) => {
     try {
-      const { title, objective, kpis, agentId, agentName } = request.body || {};
-      response.json(await trackingService.set(trackingProject(request), request.params.board, { title, objective, kpis, agentId, agentName }));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.delete("/api/projects/:id/tracking/:board", async (request, response, next) => {
-    try {
-      await trackingService.remove(trackingProject(request), request.params.board);
-      response.json({ ok: true });
+      const { title, objective, agentId, agentName } = request.body || {};
+      response.json(await trackingService.set(trackingProject(request), request.params.board, { title, objective, agentId, agentName }));
     } catch (error) {
       next(error);
     }
@@ -87,59 +72,8 @@ export function projectTrackingRoutes({ agentCommunication, autonomousAgents, mo
 
   router.put("/api/projects/:id/tracking/:board/kpis", async (request, response, next) => {
     try {
-      response.json(await trackingService.setKpi(trackingProject(request), request.params.board, request.body || {}));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.post("/api/projects/:id/tracking/:board/items", async (request, response, next) => {
-    try {
-      const { agentId, agentName, ...item } = request.body || {};
-      response.status(201).json(await trackingService.addItem(trackingProject(request), request.params.board, item, { agentId, agentName }));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.patch("/api/projects/:id/tracking/:board/items/:item", async (request, response, next) => {
-    try {
-      response.json(await trackingService.updateItem(trackingProject(request), request.params.board, request.params.item, request.body || {}));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.delete("/api/projects/:id/tracking/:board/items/:item", async (request, response, next) => {
-    try {
-      response.json(await trackingService.removeItem(trackingProject(request), request.params.board, request.params.item));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.post("/api/projects/:id/tracking/:board/items/:item/decision", async (request, response, next) => {
-    try {
-      const projectId = trackingProject(request);
-      const decision = String(request.body?.decision || "");
-      const note = String(request.body?.note || "");
-      const { item, board } = await trackingService.decide(projectId, request.params.board, request.params.item, { decision, note, by: request.profile.name });
-      let notified = false;
-      if (board.agentId) {
-        const verdict = decision === "go" ? "GO" : "NO";
-        const message = [
-          `Founder's decision on your “${board.title}” board: ${verdict} for “${item.title}” (#${item.id}).`,
-          note.trim() ? `Note : ${note.trim()}` : null,
-          decision === "go" ? `The item is now in progress. Start work and run \`node ${path.join(root, "scripts/noyau-board.mjs")} done ${board.id} ${item.id}\` when finished.` : "The item is marked done (declined). Do not start it.",
-        ].filter(Boolean).join("\n");
-        const callerName = `Tracking · ${request.profile.name || "founder"}`;
-        // Mission agent: the decision waits until it is idle and under its cap, never a wake-up beyond budget.
-        const target = await agentCommunication.resolve(board.agentId, { profileId: request.profile.id }).catch(() => null);
-        // A queued decision skips send(): it must carry the same write check.
-        const held = target && sessionWritable(request.profile.id, target.sessionId) ? await autonomousAgents.queueDecision(target.sessionId, `[Message inter-agent de « ${callerName} »]:\n${message}`) : false;
-        notified = held || await agentCommunication.send(board.agentId, { message, callerName, profileId: request.profile.id }).then(() => true, () => false);
-      }
-      response.json({ item, notified });
+      const { agentId, agentName, ...kpi } = request.body || {};
+      response.json(await trackingService.setKpi(trackingProject(request), request.params.board, kpi, { agentId, agentName }));
     } catch (error) {
       next(error);
     }
@@ -148,8 +82,8 @@ export function projectTrackingRoutes({ agentCommunication, autonomousAgents, mo
   // Mission progress: one feature at a time, addressed in the body (titles may hold slashes).
   router.put("/api/projects/:id/tracking/:board/features", async (request, response, next) => {
     try {
-      const { feature, title, status, test, commit, capture, note } = request.body || {};
-      response.json(await trackingService.setFeature(trackingProject(request), request.params.board, feature ?? title, { title, status, test, commit, capture, note }));
+      const { feature, title, status, test, commit, capture, note, agentId, agentName } = request.body || {};
+      response.json(await trackingService.setFeature(trackingProject(request), request.params.board, feature ?? title, { title, status, test, commit, capture, note }, { agentId, agentName }));
     } catch (error) {
       next(error);
     }
@@ -163,44 +97,10 @@ export function projectTrackingRoutes({ agentCommunication, autonomousAgents, mo
     }
   });
 
-  router.put("/api/projects/:id/tracking/:board/spec", async (request, response, next) => {
-    try {
-      const { text, agentId, agentName } = request.body || {};
-      response.json(await trackingService.submitSpec(trackingProject(request), request.params.board, { text, agentId, agentName }));
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  // Approve starts the owning agent afresh from the approved text; reject sends it the founder's note.
-  router.post("/api/projects/:id/tracking/:board/spec/decision", async (request, response, next) => {
-    try {
-      const projectId = trackingProject(request);
-      const decision = String(request.body?.decision || "");
-      const note = String(request.body?.note || "");
-      const { spec, board } = await trackingService.decideSpec(projectId, request.params.board, { decision, text: request.body?.text, note, by: request.profile.name });
-      const target = board.agentId ? await agentCommunication.resolve(board.agentId, { profileId: request.profile.id }).catch(() => null) : null;
-      const reachable = Boolean(target && sessionWritable(request.profile.id, target.sessionId));
-      let started = false;
-      let notified = false;
-      if (decision === "approve" && reachable && startFromSpec) {
-        await startFromSpec(target.sessionId, specPrompt({ spec, board, boardCommand: path.join(root, "scripts/noyau-board.mjs") }));
-        await trackingService.markSpecStarted(projectId, board.id, { sessionId: target.sessionId });
-        started = true;
-      } else if (decision === "reject" && reachable) {
-        const message = [`The founder rejected the spec of your "${board.title}" board (version ${spec.version}).`, note.trim() ? `Note: ${note.trim()}` : null, "Do not build it. Rewrite SPEC.md and submit it again if the work is still needed."].filter(Boolean).join("\n");
-        notified = await agentCommunication.send(board.agentId, { message, callerName: `Tracking · ${request.profile.name || "founder"}`, profileId: request.profile.id }).then(() => true, () => false);
-      }
-      response.json({ spec: started ? (await trackingService.get(projectId, board.id)).spec : spec, started, notified });
-    } catch (error) {
-      next(error);
-    }
-  });
-
   router.post("/api/projects/:id/tracking/:board/reports", async (request, response, next) => {
     try {
-      const { title, url, date, fileName, content } = request.body || {};
-      response.status(201).json(await trackingService.addReport(trackingProject(request), request.params.board, { title, url, date, fileName, content }));
+      const { title, url, date, fileName, content, agentId, agentName } = request.body || {};
+      response.status(201).json(await trackingService.addReport(trackingProject(request), request.params.board, { title, url, date, fileName, content }, { agentId, agentName }));
     } catch (error) {
       next(error);
     }
@@ -224,17 +124,6 @@ export function projectTrackingRoutes({ agentCommunication, autonomousAgents, mo
         : "default-src 'self' blob: data:; script-src 'none'; frame-ancestors 'self'";
       response.set({ "Content-Security-Policy": csp, "X-Frame-Options": "SAMEORIGIN", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=60" });
       await sendConfined(request, response, report.file, [path.dirname(report.file)], { type: report.type });
-    } catch (error) {
-      next(error);
-    }
-  });
-
-  router.patch("/api/projects/:id/planning/boost", async (request, response, next) => {
-    try {
-      if (!scopedProjects(request.profile.id)[request.params.id] || !moduleOwned(request.profile.id, String(request.body?.moduleId || ""))) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
-      if (!projectWritable(request.profile.id, request.params.id)) throw Object.assign(new Error("Read-only access."), { statusCode: 403 });
-      await moduleService.setBoost(request.params.id, String(request.body.moduleId), String(request.body?.entryId || ""), request.body?.enabled === true, request.body?.date ? String(request.body.date) : null);
-      response.json(await moduleService.planning(request.params.id, { days: PLANNING_DAYS }));
     } catch (error) {
       next(error);
     }

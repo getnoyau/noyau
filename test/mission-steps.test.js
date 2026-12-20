@@ -42,7 +42,7 @@ test("missionOf follows an agent's board through every change", async () => {
     assert.deepEqual([(await service.missionOf("p1", ["a1"])).done, (await service.missionOf("p1", ["a1"])).current], [1, null]);
     assert.equal(await service.missionOf("p1", ["other", undefined]), null);
     assert.equal(await service.missionOf(null, ["a1"]), null);
-    await service.remove("p1", "launch");
+    await service.removeFeature("p1", "launch", "Page");
     assert.equal(await service.missionOf("p1", ["a1"]), null);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });

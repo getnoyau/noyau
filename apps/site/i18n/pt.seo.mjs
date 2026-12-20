@@ -162,7 +162,7 @@ export default {
         ],
         [
           "Orquestração de agentes",
-          "Planos com execuções noturnas no ritmo das cotas, missões agendadas e cron, mensagens entre agentes, revisão por um segundo modelo, quadros de acompanhamento",
+          "Planos com execuções noturnas no ritmo das cotas, missões agendadas e cron, mensagens entre agentes, revisão por um segundo modelo, um painel por projeto",
           "Conversas de programação com delegação entre motores; tarefas agendadas; fluxos no Labs (retomada após reinício, agendamentos, webhooks, aprovações)",
         ],
         [

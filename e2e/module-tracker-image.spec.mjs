@@ -34,7 +34,6 @@ for (const width of [390, 1280]) test(`tracker: image post ideas with preview at
     else if (path === "/api/modules") body = { modules: [module], proposals: [] };
     else if (path === "/api/projects") body = { projects: [project] };
     else if (path === "/api/todos") body = { todos: [], folders: [] };
-    else if (path === "/api/projects/project-test/tracking") body = { waiting: [] };
     else if (path === "/api/modules/image-posts/tracker") body = { tracker, items, tags: {} };
     else if (path === "/api/modules/image-posts/tracker/items/b/image/preview") {
       uploads++;

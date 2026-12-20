@@ -9,7 +9,7 @@ import { chatConfig, readModuleChat } from "./module-chat.js";
 import { canonicalPath } from "./real-path.js";
 import { boardConfig, boardMedia, readModuleBoard } from "./module-board.js";
 import { trackerConfig } from "./module-tracker.js";
-import { delayMinutes, parseCalendarIterations, parseEnvironment, parseJournalRuns, parseTimerShow, planningConfig, queueOccurrences, queuePast, readPlanningState, slotFor, readBoosts, writeBoost, nearTime, parisDate, parisKey } from "./module-planning.js";
+import { planningConfig } from "./module-planning.js";
 import { swallow } from "./observability.js";
 import { DeviceBuilds, deviceBuildConfig } from "./module-builds.js";
 import { isInside } from "./platform/path-inside.js";
@@ -385,7 +385,6 @@ export class ModuleService {
       chat: await readModuleChat(module),
       board: await readModuleBoard(module),
       tracker: module.tracker || null,
-      hasPlanning: Boolean(module.planning?.length),
       deviceBuild,
       schedules: (module.schedules || []).map((schedule) => {
         const state = states.find((item) => item.Id === schedule.unit);
@@ -414,112 +413,6 @@ export class ModuleService {
       .filter((module) => module.removed && projectIds.has(module.projectId) && discovered.some((candidate) => candidate.id === module.id))
       .map((module) => ({ id: module.id, projectId: module.projectId, name: module.name, glyph: module.glyph, accent: module.accent, description: module.description }));
     return { modules: payloads, proposals, removed };
-  }
-
-  // Read-only: systemctl show + systemd-analyze calendar, never start/restart (a Persistent timer would publish).
-  async planning(projectId, { days = 3, pastHours = 24, now = new Date() } = {}) {
-    const until = new Date(now.getTime() + days * 86_400_000);
-    const since = new Date(now.getTime() - pastHours * 3_600_000);
-    const modules = Object.values(this.store.all()).filter((module) => module.projectId === projectId && !module.removed && module.planning?.length);
-    const entries = modules.flatMap((module) => module.planning.map((entry) => ({ module, entry })));
-    const timers = [...new Set(entries.map(({ entry }) => entry.unit).filter(Boolean))];
-    let states = new Map();
-    if (timers.length) {
-      try {
-        const { stdout } = await this.systemctl(["show", ...timers, "--no-pager", "--property=Id,LoadState,ActiveState,UnitFileState,Unit,TimersCalendar,RandomizedDelayUSec,NextElapseUSecRealtime"]);
-        states = parseTimerShow(stdout);
-      } catch { /* unreadable timers: empty planning rather than an error */ }
-    }
-    const serviceOf = (entry) => states.get(entry.unit)?.Unit || (entry.unit ? entry.unit.replace(/\.timer$/, ".service") : null);
-    const envServices = [...new Set(entries.filter(({ entry }) => entry.enabledEnv).map(({ entry }) => serviceOf(entry)).filter(Boolean))];
-    const environments = new Map();
-    if (envServices.length) {
-      try {
-        const { stdout } = await this.systemctl(["show", ...envServices, "--no-pager", "--property=Id,Environment"]);
-        for (const [id, state] of parseTimerShow(stdout)) environments.set(id, parseEnvironment(state.Environment));
-      } catch { /* unknown environment: treated as switched off */ }
-    }
-    const journalServices = [...new Set(entries.filter(({ entry }) => entry.kind !== "queue" && entry.unit).map(({ entry }) => serviceOf(entry)))];
-    let runs = new Map();
-    if (journalServices.length) {
-      try {
-        const { stdout } = await this.run("/usr/bin/journalctl", ["--user", ...journalServices.flatMap((unit) => ["-u", unit]), "JOB_TYPE=start", `--since=@${Math.floor(since.getTime() / 1000)}`, "-o", "json", "--output-fields=JOB_TYPE,JOB_RESULT,USER_UNIT,UNIT", "--no-pager"], { timeout: 15_000 });
-        runs = parseJournalRuns(stdout);
-      } catch { /* unreadable journal: no history */ }
-    }
-    const iterations = Math.min(200, days * 24 * 6 + 4);
-    const calendarCache = new Map();
-    const occurrencesOf = async (calendar) => {
-      if (!calendarCache.has(calendar)) {
-        calendarCache.set(calendar, this.run("/usr/bin/systemd-analyze", ["calendar", `--iterations=${iterations}`, `--base-time=@${Math.floor(now.getTime() / 1000)}`, calendar], { timeout: 10_000 })
-          .then(({ stdout }) => parseCalendarIterations(stdout))
-          .catch(() => []));
-      }
-      return calendarCache.get(calendar);
-    };
-    const boostFiles = new Map();
-    for (const { entry } of entries.filter(({ entry }) => entry.boost)) {
-      if (!boostFiles.has(entry.boost.file)) boostFiles.set(entry.boost.file, await readBoosts(entry.boost.file));
-    }
-    const boostState = (entry) => boostFiles.get(entry.boost.file) || { slots: {}, occurrences: {} };
-    const boosts = entries.filter(({ entry }) => entry.boost && !entry.boost.group).map(({ module, entry }) => ({ moduleId: module.id, entryId: entry.id, label: entry.label, keys: entry.boost.keys, enabled: entry.boost.keys.every((key) => boostState(entry).slots[key] === true), accent: module.accent }));
-    // Per-occurrence button: only on the boostable slot ("at"), read-only for the past.
-    const occurrenceBoost = (entry, date, past) => {
-      if (!entry.boost?.group || (entry.boost.at && !nearTime(date, entry.boost.at))) return {};
-      const boostKey = `${parisDate(date)}:${entry.boost.group}`;
-      return { boostKey, boost: boostState(entry).occurrences[boostKey] === true, boostable: !past };
-    };
-    const items = [];
-    const unscheduled = [];
-    for (const { module, entry } of entries) {
-      if (entry.kind === "boost") continue;
-      const state = entry.unit ? states.get(entry.unit) : null;
-      const service = serviceOf(entry);
-      const installed = !entry.unit || (state && state.LoadState !== "not-found");
-      const envValue = entry.enabledEnv ? environments.get(service)?.[entry.enabledEnv] : null;
-      const envOff = Boolean(entry.enabledEnv) && !["1", "true", "yes"].includes(String(envValue ?? "").toLowerCase());
-      const active = (entry.unit ? state?.ActiveState === "active" : true) && !envOff;
-      const proposal = await readPlanningState(entry);
-      const base = { moduleId: module.id, moduleName: module.name, accent: module.accent, entryId: entry.id, label: entry.label, kind: entry.kind, channels: entry.channels, unit: entry.unit, active };
-      const reason = !installed ? "timer not installed" : envOff ? `${entry.enabledEnv}=${envValue ?? "absent"}` : state?.ActiveState !== "active" && entry.unit ? "timer stopped" : "";
-      for (const run of (service && entry.kind !== "queue" ? runs.get(service) : null) || []) {
-        items.push({ ...base, ...slotFor(entry, new Date(run.startedAt)), ...occurrenceBoost(entry, new Date(run.startedAt), true), at: run.startedAt, finishedAt: run.finishedAt, past: true, result: run.result });
-      }
-      if (entry.kind === "queue") {
-        for (const occurrence of await queuePast(entry, since, now)) items.push({ ...base, ...occurrence });
-        for (const occurrence of await queueOccurrences(entry, now, until)) items.push({ ...base, ...occurrence });
-        continue;
-      }
-      // A stopped or missing timer publishes nothing: one status line instead of fictitious slots.
-      if (!installed || envOff || !state?.calendars?.length) {
-        unscheduled.push({ ...base, active: false, reason: reason || "not scheduled", preview: proposal?.preview || "", proposalStatus: proposal?.status || "" });
-        continue;
-      }
-      const randomized = delayMinutes(state.RandomizedDelayUSec);
-      for (const calendar of state.calendars) {
-        for (const at of await occurrencesOf(calendar)) {
-          if (at > until) break;
-          if (at >= now) items.push({ ...base, ...slotFor(entry, at), ...occurrenceBoost(entry, at, false), at: at.toISOString(), randomizedMinutes: randomized || 0, preview: proposal?.byAt?.[parisKey(at)] || proposal?.preview || "", reason });
-        }
-      }
-    }
-    items.sort((a, b) => a.at.localeCompare(b.at));
-    return { from: since.toISOString(), now: now.toISOString(), until: until.toISOString(), items: items.slice(0, 300), unscheduled, boosts };
-  }
-
-  async setBoost(projectId, moduleId, entryId, enabled, date = null, now = new Date()) {
-    const module = this.get(moduleId);
-    if (module.projectId !== projectId) throw publicError("module-not-found", "Module not found.", 404);
-    const entry = (module.planning || []).find((item) => item.id === entryId);
-    if (!entry?.boost) throw publicError("boost-not-found", "Boost not found.", 404);
-    if (!entry.boost.group) {
-      await writeBoost(entry.boost.file, { slots: entry.boost.keys, enabled: enabled === true }, { now });
-      return;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) throw publicError("invalid-boost-date", "Invalid boost date.");
-    // The script reads the day's key when it publishes: a past date would be useless.
-    if (date < parisDate(now)) throw publicError("past-occurrence-boost-cannot-be-edited", "Past occurrence: boost cannot be edited.");
-    await writeBoost(entry.boost.file, { occurrence: `${date}:${entry.boost.group}`, enabled: enabled === true }, { now });
   }
 
   async boardMedia(id, name) {

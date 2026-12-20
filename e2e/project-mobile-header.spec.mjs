@@ -80,19 +80,8 @@ for (const [device, viewport] of sizes) {
 
 for (const [device, viewport] of sizes) {
   for (const theme of device === "phone" ? ["noyau", "light"] : ["noyau"]) {
-    test(`project planning and discussion (${device}, ${theme})`, async ({ page }) => {
+    test(`project discussion (${device}, ${theme})`, async ({ page }) => {
       await openProject(page, viewport, theme, "Orbit");
-      await tab(page, "Planification").click();
-      const planning = page.locator(".project-tracking");
-      await planning.evaluate((node) => { node.open = true; });
-      await expect(page.locator(".tracking-waiting-item").first()).toBeVisible();
-      expect(await tabsClean(page)).toEqual([]);
-      // Meta line starts on the card's 12 px inner padding, not lower (desktop panel is zoomed 1.14).
-      const gap = await page.locator(".tracking-waiting-item").first().evaluate((card) => Math.round(card.querySelector(".tracking-waiting-board").getBoundingClientRect().top - card.getBoundingClientRect().top));
-      expect(gap).toBeLessThanOrEqual(device === "phone" ? 13 : 15);
-      await page.screenshot({ path: shotPath(`project-planning-${device}-${theme}.png`, shots) });
-      expect(await auditUi(page, { scope: ".tracking-waiting" })).toEqual([]);
-
       await tab(page, "Discussion").click();
       await expect(page.locator(".project-chat-message").nth(1)).toBeVisible();
       expect(await tabsClean(page)).toEqual([]);

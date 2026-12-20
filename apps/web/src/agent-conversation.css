@@ -1101,7 +1101,6 @@
 .mbar-copy small { color: var(--muted); font-size: 11.5px; }
 .mbar-chevron { flex: none; color: var(--muted); transition: transform .15s ease; }
 .mbar-main[aria-expanded="true"] .mbar-chevron { transform: rotate(180deg); }
-.mbar-decision { flex: none; padding: 3px 9px; border-radius: 999px; background: var(--ny-state-waiting); color: var(--ny-accent-contrast); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
 .mbar-head-budget { flex: 0 0 150px; }
 .mbar-meter { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 3px 9px; font-size: 11.5px; color: var(--muted); }
 .mbar-meter i { display: block; height: 5px; overflow: hidden; border-radius: 999px; background: #ffffff14; }

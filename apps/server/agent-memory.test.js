@@ -49,11 +49,12 @@ test("only an agent allowed on the real screen is told about noyau-screen", asyn
 test("the agent's mission progress is in its injected context and in memory read", async (t) => {
   const { store, options } = await fixture(t);
   const asked = [];
-  const missionProgress = async (projectId, agentIds) => { asked.push({ projectId, agentIds }); return "### CSV (board csv) · 1/2 done\n- [done] Export (#abc123) · commit abc1234"; };
+  const missionProgress = async (projectId, agentIds) => { asked.push({ projectId, agentIds }); return "### CSV (mission csv) · 1/2 done\n- [done] Export (#abc123) · commit abc1234"; };
   const memory = new AgentMemoryService({ ...options, missionProgress });
   const { instructions } = await memory.prepare(id, store.get(id));
-  assert.match(instructions, /<noyau_memory_data>[\s\S]*## Mission progress \(features and proofs\)\n### CSV \(board csv\) · 1\/2 done[\s\S]*<\/noyau_memory_data>/);
-  assert.match(instructions, /noyau-board\.mjs" spec <board> submit/);
+  assert.match(instructions, /<noyau_memory_data>[\s\S]*## Mission progress \(features and proofs\)\n### CSV \(mission csv\) · 1\/2 done[\s\S]*<\/noyau_memory_data>/);
+  assert.match(instructions, /SPEC\.md[^\n]*once the founder says go there[^\n]*noyau-board\.mjs" progress <mission> set[^\n]*\(kpi\)[^\n]*\(report\)[^\n]*Dashboard/);
+  assert.doesNotMatch(instructions, /spec <|<board>|\bboards\b|Planning|Suivi/);
   assert.deepEqual(asked[0], { projectId: "project-one", agentIds: [id, id] });
   const tmux = { list: async () => [{ ...store.get(id), id, managed: true }] };
   const read = await new AgentCommunicationService({ store, tmux, memory }).readMemory(alias, { profileId: "owner" });

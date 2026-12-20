@@ -1703,7 +1703,7 @@ async function agentBusyNow(id, metadata) {
 }
 // Restarting could lose a draft or queued message, or mix it into the resume prompt.
 const sendPending = async (id) => Boolean(tmux.inputGate?.busy(id) || tmux.submitQueues?.has(id));
-// Replaces the agent's context with a single prompt: mission cycles and approved specs start from it.
+// Replaces the agent's context with a single prompt: mission cycles start from it.
 async function freshStartSession(id, text) {
   const current = store.get(id);
   const { messages = [] } = await readAgentConversation(current, { handover, agentMap, working: false }).catch(async () => ({ messages: await storedHistory(current) }));
@@ -2011,7 +2011,7 @@ const notesBody = express.json({ limit: "1mb" });
 const questionBody = express.json({ limit: "256kb" });
 const vaultBody = express.json({ limit: "4mb" });
 const vaultImportBody = express.json({ limit: "16mb" });
-// Tracking reports carry base64 file data in JSON, capped at 10 MB after decoding.
+// Reports carry base64 file data in JSON, capped at 10 MB after decoding.
 const trackingReportBody = express.json({ limit: `${Math.ceil(MAX_REPORT_BYTES * 1.4 / 1024 / 1024)}mb` });
 // Image jobs allow up to eight 20 MB images encoded in base64.
 const aiJobBody = express.json({ limit: "180mb" });
@@ -2758,7 +2758,7 @@ function requireProject(request, need = "read") {
   return request.params.id;
 }
 
-app.use(projectTrackingRoutes({ agentCommunication, autonomousAgents, moduleOwned, moduleService, projectChat, projectVisible, projectWritable, requireProject, root, scopedProjects, sessionWritable, startFromSpec: freshStartSession, trackingService }));
+app.use(projectTrackingRoutes({ projectChat, projectVisible, requireProject, trackingService }));
 
 app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews, removeProjectFolder, scopedProjects, sessionOwned, store, trackingService }));
 app.use(prReviewSettingsRoutes({ service: prReviews, projects, projectVisible, engines: ({ profileId }) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }) }));

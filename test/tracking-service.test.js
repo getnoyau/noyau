@@ -4,76 +4,79 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { TrackingService, columnId } from "../apps/server/tracking-service.js";
+import { TrackingService } from "../apps/server/tracking-service.js";
 
-test("tracking boards keep columns, KPIs, decisions and confined report files", async () => {
+async function fixture(t) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-tracking-"));
-  const service = new TrackingService({ dir });
-  try {
-    assert.equal(columnId("En cours"), "inProgress");
-    assert.equal(columnId("décision"), "waiting");
-    assert.equal(columnId("nope"), null);
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  return { dir, service: new TrackingService({ dir }) };
+}
 
-    await service.set("p1", "marketing-auto", { title: "Marketing auto", objective: "Trafic organique", agentId: "a1", agentName: "Marketing" });
-    await service.setKpi("p1", "marketing-auto", { label: "Visites", value: "1200", note: "7 j" });
-    await service.setKpi("p1", "marketing-auto", { label: "visites", value: "1300" });
-    const planned = await service.addItem("p1", "marketing-auto", { column: "prévu", title: "Post X lundi", date: "2026-10-14", link: "http://insecure.example" });
-    assert.equal(planned.column, "planned");
-    assert.equal(planned.link, null);
-    const ask = await service.addItem("p1", "marketing-auto", { column: "waiting", title: "Budget pub 200 €", detail: "Test 7 jours" });
-    await Promise.all([1, 2, 3].map((n) => service.addItem("p1", "marketing-auto", { column: "done", title: `Fait ${n}` })));
-
-    let { boards, waiting } = await service.list("p1");
-    assert.deepEqual(boards[0].counts, { planned: 1, inProgress: 0, waiting: 1, done: 3 });
-    assert.deepEqual(boards[0].kpis, [{ label: "Visites", value: "1300", note: "7 j" }]);
-    assert.equal(waiting[0].boardTitle, "Marketing auto");
-    assert.equal(waiting[0].agentId, "a1");
-
-    const moved = await service.updateItem("p1", "marketing-auto", "post x", { column: "en cours" });
-    assert.equal(moved.id, planned.id);
-    assert.equal(moved.column, "inProgress");
-    await assert.rejects(service.updateItem("p1", "marketing-auto", "fait", { column: "done" }), /Multiple items match/);
-
-    const { item, board } = await service.decide("p1", "marketing-auto", ask.id, { decision: "go", note: "ok", by: "Alex" });
-    assert.equal(item.column, "inProgress");
-    assert.equal(item.decision.value, "go");
-    assert.equal(board.agentId, "a1");
-    await assert.rejects(service.decide("p1", "marketing-auto", ask.id, { decision: "go" }), /not awaiting a decision/);
-    ({ waiting } = await service.list("p1"));
-    assert.equal(waiting.length, 0);
-
-    const report = await service.addReport("p1", "marketing-auto", { title: "Audit", fileName: "../../audit.html", content: Buffer.from("<h1>Audit</h1>").toString("base64") });
-    assert.match(report.file, /^[0-9a-f]{6}-audit\.html$/);
-    const served = await service.reportFile("p1", "marketing-auto", report.file);
-    assert.equal(path.dirname(served.file), service.filesDir("p1", "marketing-auto"));
-    await assert.rejects(service.reportFile("p1", "marketing-auto", "../marketing-auto.json"));
-    await assert.rejects(service.addReport("p1", "marketing-auto", { title: "x", fileName: "run.sh", content: "aGk=" }), /html, pdf/);
-    await assert.rejects(service.addReport("p1", "marketing-auto", { title: "x", url: "http://a.b" }), /https/);
-    await assert.rejects(service.set("p1", "../evil", {}), /Invalid/i);
-    await assert.rejects(service.list("../p1"), /Invalid/i);
-
-    await service.removeReport("p1", "marketing-auto", report.id);
-    await assert.rejects(fs.stat(served.file));
-    await service.remove("p1", "marketing-auto");
-    assert.deepEqual((await service.list("p1")).boards, []);
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
+test("a KPI keeps its note and its previous value, so the Dashboard shows the change", async (t) => {
+  const { service } = await fixture(t);
+  await service.setKpi("p1", "audience", { label: "Visits", value: "1200", note: "7 d" }, { agentId: "a1", agentName: "Marketing" });
+  assert.deepEqual((await service.get("p1", "audience")).kpis, [{ label: "Visits", value: "1200", note: "7 d" }]);
+  await service.setKpi("p1", "audience", { label: "visits", value: "1300" });
+  // The same value again is not a change.
+  await service.setKpi("p1", "audience", { label: "Visits", value: "1300", note: "30 d" });
+  const { kpis: [kpi], agentId } = await service.get("p1", "audience");
+  assert.equal(agentId, "a1");
+  assert.deepEqual({ ...kpi, changedAt: undefined }, { label: "Visits", value: "1300", note: "30 d", previous: "1200", changedAt: undefined });
+  assert.ok(Date.parse(kpi.changedAt));
+  await assert.rejects(service.setKpi("p1", "audience", { label: " " }), /label required/);
+  await service.setKpi("p1", "audience", { label: "VISITS", remove: true });
+  assert.deepEqual((await service.get("p1", "audience")).kpis, []);
+  await assert.rejects(service.setKpi("p1", "nope", { label: "Visits", remove: true }), /not found/);
 });
 
-test("tracking counts follow every board change", async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-tracking-counts-"));
-  const service = new TrackingService({ dir });
-  try {
-    assert.deepEqual(await service.counts("p1"), { boards: 0, waiting: 0 });
-    await service.set("p1", "launch", { title: "Launch" });
-    const item = await service.addItem("p1", "launch", { column: "waiting", title: "Pick a price" });
-    assert.deepEqual(await service.counts("p1"), { boards: 1, waiting: 1 });
-    await service.removeItem("p1", "launch", item.id);
-    assert.deepEqual(await service.counts("p1"), { boards: 1, waiting: 0 });
-    await service.remove("p1", "launch");
-    assert.deepEqual(await service.counts("p1"), { boards: 0, waiting: 0 });
-  } finally {
-    await fs.rm(dir, { recursive: true, force: true });
-  }
+test("a full board refuses a new KPI instead of dropping it", async (t) => {
+  const { service } = await fixture(t);
+  for (let index = 0; index < 40; index += 1) await service.setKpi("p1", "audience", { label: `K${index}`, value: "1" });
+  await assert.rejects(service.setKpi("p1", "audience", { label: "one more", value: "1" }), /Maximum 40 KPIs/);
+  await service.setKpi("p1", "audience", { label: "K3", value: "2" });
+});
+
+test("reports are confined files or https links", async (t) => {
+  const { service } = await fixture(t);
+  const report = await service.addReport("p1", "audit", { title: "Audit", fileName: "../../audit.html", content: Buffer.from("<h1>Audit</h1>").toString("base64") }, { agentId: "a1" });
+  assert.match(report.file, /^[0-9a-f]{6}-audit\.html$/);
+  assert.equal((await service.get("p1", "audit")).agentId, "a1");
+  const served = await service.reportFile("p1", "audit", report.file);
+  assert.equal(path.dirname(served.file), service.filesDir("p1", "audit"));
+  await assert.rejects(service.reportFile("p1", "audit", "../audit.json"));
+  await assert.rejects(service.addReport("p1", "audit", { title: "x", fileName: "run.sh", content: "aGk=" }), /html, pdf/);
+  await assert.rejects(service.addReport("p1", "audit", { title: "x", url: "http://a.b" }), /https/);
+  await assert.rejects(service.set("p1", "../evil", {}), /Invalid/i);
+  await assert.rejects(service.list("../p1"), /Invalid/i);
+  await service.removeReport("p1", "audit", report.id);
+  await assert.rejects(fs.stat(served.file));
+});
+
+test("the Dashboard and its counts follow every write, and leave out boards that only hold steps", async (t) => {
+  const { service } = await fixture(t);
+  assert.deepEqual(await service.counts("p1"), { kpis: 0, reports: 0 });
+  await service.setFeature("p1", "launch", "Pricing page");
+  assert.deepEqual(await service.counts("p1"), { kpis: 0, reports: 0 });
+  await service.setKpi("p1", "audience", { label: "Visits", value: "12" });
+  await service.addReport("p1", "audience", { title: "November", url: "https://example.com/november" });
+  assert.deepEqual(await service.counts("p1"), { kpis: 1, reports: 1 });
+  const { boards } = await service.dashboard("p1");
+  assert.deepEqual(boards.map((board) => board.id), ["audience"]);
+  assert.equal(boards[0].reports[0].title, "November");
+});
+
+test("fields of older boards stay on disk after a write, and are no longer returned", async (t) => {
+  const { dir, service } = await fixture(t);
+  const item = { id: "a1b2c3", column: "waiting", title: "Pick a price", detail: "Three plans", decision: { value: "go" } };
+  const spec = { status: "pending", version: 1, text: "# Goal" };
+  await fs.mkdir(path.join(dir, "p1"));
+  const file = path.join(dir, "p1", "launch.json");
+  await fs.writeFile(file, JSON.stringify({ title: "Launch", agentId: "a1", items: [item], spec }));
+  // Steps kept as items still count in the mission progress.
+  assert.deepEqual((await service.list("p1")).boards[0].current, { title: "Pick a price", status: "waiting" });
+  await service.setKpi("p1", "launch", { label: "Sign-ups", value: "3" });
+  const stored = JSON.parse(await fs.readFile(file, "utf8"));
+  assert.deepEqual(stored.items, [item]);
+  assert.deepEqual(stored.spec, spec);
+  assert.equal((await service.get("p1", "launch")).spec, undefined);
 });

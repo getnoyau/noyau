@@ -162,7 +162,7 @@ export default {
         ],
         [
           "Orkiestracja agentów",
-          "Plany z pracą nocną dopasowaną do limitów, zaplanowane misje i cron, komunikacja między agentami, przegląd przez drugi model, tablice postępów",
+          "Plany z pracą nocną dopasowaną do limitów, zaplanowane misje i cron, komunikacja między agentami, przegląd przez drugi model, pulpit dla każdego projektu",
           "Wątki kodowania z delegowaniem między silnikami; zaplanowane zadania; workflow w Labs (wznawianie po restarcie, harmonogramy, webhooki, zatwierdzenia)",
         ],
         [

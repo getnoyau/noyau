@@ -203,18 +203,15 @@ test("router fills the quota stats window for every period and engine", () => {
   assert.ok(!route("GET", "/api/quota-stats?period=24h").providers.claude.rows.some((row) => row.deleted));
 });
 
-test("router serves Orbit tracking boards and records a decision", () => {
+test("router serves the Dashboard of Orbit; Atlas tracks nothing", () => {
   const route = createDemoRouter(demoData(0), () => 0);
-  const list = route("GET", "/api/projects/orbit/tracking");
-  assert.equal(list.boards.length, 2);
-  assert.equal(list.waiting.length, 3);
-  const board = route("GET", "/api/projects/orbit/tracking/launch");
-  assert.ok(board.kpis.length >= 3 && board.items.length > 8 && board.reports.length > 0 && board.objective);
-  assert.equal(list.boards[0].counts.waiting, board.items.filter((item) => item.column === "waiting").length);
-  route("POST", "/api/projects/orbit/tracking/launch/items/pricing/decision", JSON.stringify({ decision: "go", note: "Ok" }));
-  assert.equal(route("GET", "/api/projects/orbit/tracking").waiting.length, 2);
-  assert.equal(route("GET", "/api/projects/orbit/tracking/launch").items.find((item) => item.id === "pricing").decision.value, "go");
-  assert.deepEqual(route("GET", "/api/projects/atlas/tracking"), {});
+  const { boards } = route("GET", "/api/projects/orbit/dashboard");
+  assert.ok(boards.length >= 3 && boards.some((board) => board.reports.length));
+  assert.ok(boards.flatMap((board) => board.kpis).some((kpi) => kpi.previous && kpi.changedAt));
+  assert.deepEqual(route("GET", "/api/projects/atlas/dashboard"), { boards: [] });
+  const tracked = Object.fromEntries(route("GET", "/api/projects").projects.map((project) => [project.id, project.tracking]));
+  assert.ok(tracked.orbit.kpis > 8 && tracked.orbit.reports === 3);
+  assert.deepEqual(tracked.atlas, { kpis: 0, reports: 0 });
 });
 
 test("demo content is translated into every UI language, not left in English", () => {

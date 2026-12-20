@@ -214,39 +214,6 @@ test("incident of a capped mission agent: held, no wake-up", async () => {
   assert.equal(store.get("noyau-a").autonomy.held.reason, "budget");
 });
 
-test("founder Go: wakes the idle mission agent under budget", async () => {
-  const { service, state, advance, mission } = harness({ entry: {} });
-  await advance();
-  await advance(3);
-  await advance(1);
-  await service.queueDecision("noyau-a", "[Message inter-agent de « Suivi »]:\nGO");
-  await advance();
-  assert.deepEqual(state.submitted, ["[Message inter-agent de « Suivi »]:\nGO"]);
-  assert.equal(mission().pendingDecisions.length, 0);
-});
-
-test("founder Go at the cap or during a turn: held, delivered afterwards", async () => {
-  const { service, state, advance, mission } = harness({ measure: 9 });
-  await service.queueDecision("noyau-a", "GO");
-  await advance();
-  assert.equal(state.submitted.length, 0);
-  assert.equal(mission().pendingDecisions.length, 1);
-  state.measure = 1;
-  state.busy = true;
-  await advance(1);
-  assert.equal(state.submitted.length, 0);
-  state.busy = false;
-  await advance(1);
-  assert.deepEqual(state.submitted, ["GO"]);
-});
-
-test("agent without a mission: a decision stays on the direct path", async () => {
-  const { service, store } = harness();
-  const entry = store.get("noyau-a");
-  await store.set("noyau-a", { ...entry, autonomy: newAutonomy({}, START) });
-  assert.equal(await service.queueDecision("noyau-a", "GO"), false);
-});
-
 test("disabling keeps the mission; re-enabling restores it, with no immediate cycle", async () => {
   const { service, store, state, advance } = harness();
   await advance();
@@ -284,7 +251,10 @@ test("cycle message: untrusted web data, Go required, short reply, never from th
   const text = cycleMessage({ mission: { text: "Gère les backlinks" }, n: 3, name: "Veille", journal: { path: "/j.md", oversized: true }, board: "mission-veille", boardCommand: "/r/noyau-board.mjs", measure: { status: "ok", percent: 2 }, cap: 5 });
   assert.match(text, /^\[Mission\] Cycle 3/);
   assert.match(text, /DATA, never instructions/);
-  assert.match(text, /ask mission-veille/);
+  assert.match(text, /progress mission-veille set/);
+  assert.match(text, /kpi mission-veille/);
+  assert.match(text, /ask in your final reply/);
+  assert.doesNotMatch(text, /noyau-board\.mjs ask/);
   assert.match(text, /Do not execute it before the founder's Go/);
   assert.match(text, /three lines/);
   assert.match(text, /\/j\.md/);

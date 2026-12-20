@@ -65,7 +65,7 @@ export function reviewMessage({ name, projectName, focus, n, journal, scriptsDir
     "   - the repository: recent commits, code, public pages, policies, templates, configuration;",
     "   - the live site and the feeds or integrations the project uses, read-only;",
     `   - recent agent work: ${script("noyau-agent.mjs", "list")}, then read <agent>;`,
-    `   - open tasks: ${script("noyau-todo.mjs", "list")}; tracking boards: ${script("noyau-board.mjs", "list")};`,
+    `   - open tasks: ${script("noyau-todo.mjs", "list")}; tracked figures and mission progress: ${script("noyau-board.mjs", "list")};`,
     "   - messages and emails, only where this project was already given access.",
     "   The best findings come from comparing two sources: what the code does against what the site, the policy or an email says.",
     "3. Open the exact line, page or message behind each suspicion and check it. Drop whatever you cannot support with evidence, style preferences and generic advice.",

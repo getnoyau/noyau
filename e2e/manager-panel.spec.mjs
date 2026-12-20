@@ -34,7 +34,7 @@ const autonomyView = ({ mission = {}, ...extra } = {}) => ({
   assistant: "claude", activeIncidents: 0, held: null, lastIncident: null, keepAliveExhausted: false, lastError: null, estimate: { status: "pending" }, allowedLevels: ["eco", "normal", "max"], restrictions: null,
   mission: {
     text: FOCUS, kind: "review", cadenceHours: 24, nextCycleAt: iso(5 * HOUR_MS + 60_000), lastCycleAt: doneReview.startedAt, cycleCount: 3, running: false, requested: false, held: null,
-    budgetState: { status: "ok" }, budgets: { claude: okBudget(1.2), codex: { cap: 5, status: "unmeasurable", reason: "no-tokens" } }, watchIncidents: false, boardId: null, pendingDecisions: 0,
+    budgetState: { status: "ok" }, budgets: { claude: okBudget(1.2), codex: { cap: 5, status: "unmeasurable", reason: "no-tokens" } }, watchIncidents: false, boardId: null,
     cycles: [doneReview, quietReview], forecast: { status: "ok", percent: 2.8, cap: 5, tokensPerCycle: 400_000, cyclesPerWeek: 7, margin: 1.2, yieldSource: "current", base: { kind: "agent", samples: 2 } }, ...mission,
   },
   ...extra,

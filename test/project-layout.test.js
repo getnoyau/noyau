@@ -22,3 +22,9 @@ test("add, remove a tabbed module; the order can change", () => {
   assert.ok(!hasModuleTab(layout, "m1"));
   assert.deepEqual(moveItem(["a", "b", "c"], "c", -1), ["a", "c", "b"]);
 });
+
+test("a layout saved with Planning keeps its place for the Dashboard, not its visibility", () => {
+  const layout = normalizeProjectLayout({ order: ["chat", "planning", "overview"], sections: { planning: false } });
+  assert.deepEqual(layout.order.slice(0, 3), ["chat", "dashboard", "overview"]);
+  assert.deepEqual(layout.sections, {});
+});

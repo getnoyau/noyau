@@ -26,17 +26,11 @@ async function fixture() {
   await fs.writeFile(path.join(dataDir, "projects.json"), JSON.stringify({ projects: { p1: { name: "Shop" } } }));
   await fs.writeFile(path.join(dataDir, "access-token"), "test-token");
   const trackingService = new TrackingService({ dir: path.join(dir, "tracking") });
-  const started = [];
-  const sent = [];
   const app = express();
   app.use(express.json());
   app.use((request, _response, next) => { request.profile = { id: "founder", name: "Founder" }; next(); });
   app.use(projectTrackingRoutes({
-    agentCommunication: { resolve: async (id) => ({ id, sessionId: "noyau-claude-s1" }), send: async (id, payload) => { sent.push({ id, ...payload }); } },
     requireProject: (request) => request.params.id,
-    root,
-    sessionWritable: () => true,
-    startFromSpec: async (sessionId, text) => { started.push({ sessionId, text }); },
     trackingService,
   }));
   app.use((error, _request, response, _next) => response.status(error.statusCode || 400).json({ error: error.message }));
@@ -46,20 +40,20 @@ async function fixture() {
   const cli = async (...args) => (await run(process.execPath, [script, ...args], { cwd, env })).stdout.trim();
   const fails = (...args) => run(process.execPath, [script, ...args], { cwd, env }).then(() => assert.fail("expected the command to fail"), (error) => error.stderr.trim());
   const close = async () => { await new Promise((resolve) => server.close(resolve)); await fs.rm(dir, { recursive: true, force: true }); };
-  return { cli, fails, cwd, trackingService, started, sent, close, base: env.NOYAU_API_URL };
+  return { cli, fails, cwd, trackingService, close };
 }
 
 test("noyau-board progress: set, show as text and JSON, proof required for done, remove", async () => {
   const { cli, fails, trackingService, close } = await fixture();
   try {
-    await cli("set", "csv", "--title", "CSV export");
     assert.match(await cli("progress", "csv", "set", "Export", "rows", "--status", "doing"), /^Added #[0-9a-f]{6} \[inProgress\] Export rows · 0\/1 done$/);
+    await cli("set", "csv", "--title", "CSV export");
     assert.match(await fails("progress", "csv", "set", "Export rows", "--status", "done"), /needs a proof/);
     assert.match(await cli("progress", "csv", "set", "Export rows", "--status", "done", "--test", "test/export.test.js", "--commit", "abc1234"), /^Updated .* \[done\] Export rows · 1\/1 done$/);
     await cli("progress", "csv", "set", "Import", "--status", "blocked", "--note", "waiting for the format");
 
     const text = await cli("progress", "csv");
-    assert.match(text, /### CSV export \(board csv\) · 1\/2 done/);
+    assert.match(text, /### CSV export \(mission csv\) · 1\/2 done/);
     assert.match(text, /\[done\] Export rows .* test test\/export\.test\.js, commit abc1234/);
     assert.match(text, /\[blocked\] Import .* waiting for the format/);
 
@@ -78,34 +72,35 @@ test("noyau-board progress: set, show as text and JSON, proof required for done,
   }
 });
 
-test("noyau-board spec: submit SPEC.md, founder approves with edits, the agent restarts from it", async () => {
-  const { cli, fails, cwd, started, sent, trackingService, close, base } = await fixture();
-  const decide = (body) => fetch(`${base}/api/projects/p1/tracking/csv/spec/decision`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(async (response) => ({ status: response.status, body: await response.json() }));
+test("noyau-board kpi and report publish to the Dashboard", async () => {
+  const { cli, fails, cwd, trackingService, close } = await fixture();
   try {
-    assert.match(await fails("spec", "csv", "submit"), /Cannot read .*SPEC\.md/);
-    assert.match(await cli("spec", "csv"), /No spec on csv yet/);
-    await fs.writeFile(path.join(cwd, "SPEC.md"), "# Goal\nCSV export\n\n## Acceptance criteria\n- Exports all rows\n- Opens in a spreadsheet\n");
-    assert.match(await cli("spec", "csv", "submit"), /Spec version 1 submitted/);
-    assert.equal(JSON.parse(await cli("spec", "csv", "--json")).spec.status, "pending");
+    await cli("kpi", "audience", "Visits", "1200", "--note", "7 days");
+    const [kpi] = JSON.parse(await cli("kpi", "audience", "Visits", "1300"));
+    assert.equal(kpi.previous, "1200");
+    await fs.writeFile(path.join(cwd, "november.html"), "<h1>November</h1>");
+    const report = JSON.parse(await cli("report", "audience", "November", "--file", "november.html", "--date", "2026-11-30"));
+    assert.match(report.file, /-november\.html$/);
+    const { boards: [board] } = await trackingService.dashboard("p1");
+    assert.equal(board.agentId, "noyau-agent-a1");
+    assert.equal(board.reports[0].date, "2026-11-30");
+    await cli("report-rm", "audience", report.report);
+    assert.deepEqual(JSON.parse(await cli("kpi", "audience", "Visits", "--remove")), []);
+    assert.match(await fails("report", "audience", "Empty"), /Provide --url/);
+  } finally {
+    await close();
+  }
+});
 
-    const rejected = await decide({ decision: "reject", note: "Add the date column" });
-    assert.equal(rejected.body.spec.status, "rejected");
-    assert.equal(rejected.body.notified, true);
-    assert.match(sent[0].message, /rejected the spec[\s\S]*Add the date column/);
-    assert.equal(started.length, 0);
-
-    await fs.writeFile(path.join(cwd, "SPEC-v2.md"), "# Goal\nCSV export with dates\n\n## Acceptance criteria\n- Exports all rows\n");
-    assert.match(await cli("spec", "csv", "submit", "--file", "SPEC-v2.md"), /Spec version 2 submitted/);
-    const edited = "# Goal\nCSV export with dates\n\n## Acceptance criteria\n- Exports all rows\n- Dates in ISO format\n";
-    const approved = await decide({ decision: "approve", text: edited });
-    assert.equal(approved.status, 200);
-    assert.equal(approved.body.started, true);
-    assert.equal(approved.body.spec.status, "started");
-    assert.equal(started[0].sessionId, "noyau-claude-s1");
-    assert.match(started[0].text, /edited by the founder[\s\S]*<approved_spec>\n# Goal\nCSV export with dates/);
-    assert.deepEqual((await trackingService.get("p1", "csv")).features.map((feature) => feature.title), ["Exports all rows", "Dates in ISO format"]);
-    assert.match(await cli("spec", "csv"), /^Spec version 2 · started\n\n# Goal/);
-    assert.equal((await decide({ decision: "approve" })).status, 409);
+test("help lists only the commands that remain; the planning ones are refused", async () => {
+  const { cli, fails, close } = await fixture();
+  try {
+    const help = await cli("help");
+    for (const command of ["list", "show", "set", "progress", "kpi", "report", "report-rm"]) assert.match(help, new RegExp(`^  ${command} `, "m"));
+    for (const command of ["add", "edit", "move", "done", "ask", "rm", "spec", "delete-board"]) {
+      assert.doesNotMatch(help, new RegExp(`^  ${command} `, "m"));
+      assert.match(await fails(command, "csv", "x"), new RegExp(`Unknown command: ${command}`));
+    }
   } finally {
     await close();
   }

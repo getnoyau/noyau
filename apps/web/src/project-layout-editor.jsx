@@ -56,7 +56,7 @@ export function ProjectLayoutEditor({ layout, labels, modules, shown = () => tru
         </span>
       </header>
       <p id="pw-layout-help">{tr("projects.dragHandleChangeOrderTouch")}</p>
-      <p>{tr("projects.planningBudgetModulesOnlyAppear")}</p>
+      <p>{tr("projects.optionalTabsHelp")}</p>
       <ol ref={listRef}>
         {visible.map((tab) => (
           <li key={tab} data-tab={tab} {...sort.rowProps(tab)} className={`${rowClass(tab)}${sort.rowState(tab)}`}>

@@ -49,11 +49,11 @@ const SCRIPT_ROUTES = {
     ["POST", "/api/sessions/a1/browser/recordings"], ["POST", "/api/sessions/a1/browser/recordings/stop"], ["GET", "/api/sessions/a1/browser/recordings"], ["GET", "/api/sessions/a1/browser/recordings/rec-1"], ["POST", "/api/sessions/a1/browser/save-secret"],
   ],
   board: [
-    ["GET", `/api/projects/${P}/tracking`], ["GET", `/api/projects/${P}/tracking/b1`], ["PUT", `/api/projects/${P}/tracking/b1`], ["DELETE", `/api/projects/${P}/tracking/b1`],
-    ["PUT", `/api/projects/${P}/tracking/b1/kpis`], ["POST", `/api/projects/${P}/tracking/b1/items`], ["PATCH", `/api/projects/${P}/tracking/b1/items/i1`],
-    ["DELETE", `/api/projects/${P}/tracking/b1/items/i1`], ["POST", `/api/projects/${P}/tracking/b1/reports`], ["DELETE", `/api/projects/${P}/tracking/b1/reports/r1`],
+    ["GET", `/api/projects/${P}/tracking`], ["GET", `/api/projects/${P}/tracking/b1`], ["PUT", `/api/projects/${P}/tracking/b1`],
+    ["PUT", `/api/projects/${P}/tracking/b1/kpis`],
+    ["POST", `/api/projects/${P}/tracking/b1/reports`], ["DELETE", `/api/projects/${P}/tracking/b1/reports/r1`],
     ["GET", `/api/projects/${P}/tracking/b1/files/chart.png`],
-    ["PUT", `/api/projects/${P}/tracking/b1/features`], ["DELETE", `/api/projects/${P}/tracking/b1/features/f1`], ["PUT", `/api/projects/${P}/tracking/b1/spec`],
+    ["PUT", `/api/projects/${P}/tracking/b1/features`], ["DELETE", `/api/projects/${P}/tracking/b1/features/f1`],
   ],
 };
 

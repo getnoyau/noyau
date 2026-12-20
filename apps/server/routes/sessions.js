@@ -349,7 +349,7 @@ export function sessionRoutes({
         throw new Error(`Niveau interdit pour cet agent : ${body.autonomy.level}.`);
       }
       if (wantsAutonomy && body.autonomy.mission?.text?.trim() && !body.projectId) {
-        throw new Error("A mission must belong to a project: its decisions and tracking live there.");
+        throw new Error("A mission must belong to a project: its progress and figures live there.");
       }
       // Missing level falls back to the closest allowed level to "normal"; mission runs its first cycle right away.
       const autonomy = wantsAutonomy
@@ -513,7 +513,7 @@ export function sessionRoutes({
         throw new Error("This core Noyau agent stays in its project. Disable it in Settings to move it.");
       }
       if (!projectId && missionActive(current.autonomy)) {
-        throw new Error("A mission must stay linked to a project, which holds its decisions and tracking.");
+        throw new Error("A mission must stay linked to a project, which holds its progress and figures.");
       }
       const assistant = request.body?.assistant;
       if (assistant && assistant !== session.assistant) {
