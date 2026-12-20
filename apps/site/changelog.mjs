@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.341.0", start: "2026-12-18", end: "2026-12-20",
+    from: "0.328.14", to: "0.342.0", start: "2026-12-18", end: "2026-12-20",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -64,6 +64,8 @@ export const CHANGELOG = [
       "A plugin that sends a file stops sending it as soon as the server has answered, and keeps that answer.",
       "Skills: drag a skill onto Global, an agent or a project to move or copy it. Noyau asks which one you want.",
       "Skills: the skill menu has Make global and Move or copy, which also work on the phone.",
+      "A finished mission leaves its conversation an hour after its last step, and a button closes it at once, on every device.",
+      "An agent moved to another Claude account kept its replies out of the conversation after its context was refreshed, for example at each mission cycle. Its replies show again.",
     ] },
   },
   {

@@ -1,7 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "A finished mission leaves its conversation an hour after its last step, and a button closes it at once, on every device.",
-    "An agent moved to another Claude account kept its replies out of the conversation after its context was refreshed, for example at each mission cycle. Its replies show again."
-  ]
-}
