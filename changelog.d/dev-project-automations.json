@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Automations now shows, project by project, the timers and cron jobs already running for your projects, with their schedule, next run and last result. A menu filters the page by project."
-  ]
-}

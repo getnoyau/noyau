@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.344.0", start: "2026-12-18", end: "2026-12-20",
+    from: "0.328.14", to: "0.345.0", start: "2026-12-18", end: "2026-12-20",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -74,6 +74,8 @@ export const CHANGELOG = [
       "Plugins can see how many requests a connected service still allows, so they stay within its free limits.",
       "A dot on Administration and on Plugins tells you when a plugin has a new version, the Update section lists them, and each installed plugin has its own Update button. A new setting updates the plugins of the Noyau catalogue by itself; a version that asks for a new permission always waits for your OK.",
       "Project managers now wear an org chart icon instead of an eye.",
+      "Background AI checks no longer drain your subscriptions: the automatic check of agents' questions is gone, titles and suggestions use a small model with an hourly limit, and Noyau warns you, with the likely cause, when a quota falls unusually fast.",
+      "Automations now shows, project by project, the timers and cron jobs already running for your projects, with their schedule, next run and last result. A menu filters the page by project.",
     ] },
   },
   {

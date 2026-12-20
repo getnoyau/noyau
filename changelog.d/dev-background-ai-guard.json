@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Background AI checks no longer drain your subscriptions: the automatic check of agents' questions is gone, titles and suggestions use a small model with an hourly limit, and Noyau warns you, with the likely cause, when a quota falls unusually fast."
-  ]
-}
