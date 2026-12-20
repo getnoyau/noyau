@@ -12,7 +12,17 @@ const STATES = {
 };
 
 // Engine limit screen: its "esc to cancel" is not work, the agent is just waiting for the renewal.
-const LIMIT_HINT = /usage limit reached|you(?:'|’)ve hit your (?:[\w-]+ )?limit|limit · resets |limit resets (?:at|in)|continu(?:e|ing) automatically at|stop and wait for limit to reset|(?:third-party|individual)\s+quota\s+reached|resource_exhausted/i;
+// Only a notice printed by the engine counts (start of a line, after its mark) or its choice menu: the same words in a
+// reply, a command or its output are not a limit. Claude's fast mode has its own limit, the agent keeps working.
+// The mark is any short symbol, not a fixed list: engines change theirs.
+const LIMIT_HINT = new RegExp([
+  String.raw`^\s*(?:[^\s\p{L}\p{N}"'\x60❯›>$#/|+*-]{1,2}\s+){0,2}(?:error:\s*)?(?:(?:claude |codex )?(?:ai )?(?:[\w-]+ )?usage limit reached|you.ve hit your (?!fast )(?:[\w-]+ )?limit|(?:(?!fast )[\w-]+ ){0,2}limit (?:reached )?[·∙] resets |(?:[\w-]+ )?limit resets (?:at|in)|(?:third-party|individual)\s+quota\s+reached|resource_exhausted)`,
+  String.raw`^\s*[❯›>]?\s*\d+[.)]\s+(?:stop and wait for limit to reset|wait here, then continue automatically)`,
+  String.raw`^\s*(?:[⎿■⚠✗×]|\w*error\b)[^\n]*\b(?:(?:third-party|individual)\s+quota\s+reached|resource_exhausted)`,
+].join("|"), "iu");
+// Claude warns from 75 % on ("You've used 82% of your weekly limit · resets 9pm"), wrapped on a narrow pane: not a limit.
+const LIMIT_WARNING = /\b\d{1,2}\s?% (?:of your|used)\b/i;
+const isLimitLine = (line, previous = "") => LIMIT_HINT.test(line) && !LIMIT_WARNING.test(`${previous.trim()} ${line.trim()}`);
 
 // Working indicators: TUI duration counter, running tool output, interrupt hint, or Antigravity background/command status.
 // Copilot "Working ctrl+c interrupt", Pi "── ⠹ Working ───" (spinner inside the editor's top rule).
@@ -59,13 +69,13 @@ export function paneAgentState(screen) {
   if (!tail.trim()) return null;
   const lines = withoutInputBox(tail.split("\n"));
   const recentLines = lines.filter((line) => line.trim()).slice(-14);
-  const limitIndex = recentLines.findLastIndex((line) => LIMIT_HINT.test(line));
+  const limitIndex = recentLines.findLastIndex((line, index) => isLimitLine(line, recentLines[index - 1]));
   const after = recentLines.slice(limitIndex + 1);
   // A prompt typed after the limit clears it; Codex's empty composer ("› Ask Codex…" above its "% context left" footer) does not.
   const typedPrompt = (line, index) => /^[›❯>]\s*\S/.test(line) && !after.slice(index + 1).some((next) => CODEX_COMPOSER_FOOTER.test(next));
   const limited = limitIndex >= 0 && !after.some(typedPrompt);
   // Antigravity's shell mode footer ("activated bash mode · esc to cancel") is a typed "!", not a running turn.
-  const rest = lines.filter((line) => !LIMIT_HINT.test(line) && !SHELL_MODE_FOOTER.test(line) && !(limited && /enter to (?:select|confirm)|esc to cancel/i.test(line))).join("\n");
+  const rest = lines.filter((line, index) => !isLimitLine(line, lines[index - 1]) && !SHELL_MODE_FOOTER.test(line) && !(limited && /enter to (?:select|confirm)|esc to cancel/i.test(line))).join("\n");
   if (COMPACTING.test(rest) || WORKING_HINT.test(rest)) return "working";
   if (limited) return "limited";
   if (IDLE_HINT.test(tail)) return "available";

@@ -238,9 +238,10 @@ export function codexPaneQuotaExhausted(screen) {
 }
 
 // Antigravity prints third-party and individual quota errors only in its TUI, never in the transcript.
+// A line of its own, or after an error mark: the same words quoted in a sentence or a command are not an error.
 export function paneQuotaError(screen) {
   const tail = stripPaneControl(screen).split("\n").slice(-20).join("\n");
-  const found = activePaneMatch(tail, /(?:⚠\s*)?(?:(?:third-party|individual)\s+quota\s+reached|resource_exhausted)[^\n]*/i);
+  const found = activePaneMatch(tail, /^[ \t]*(?:(?:[⚠■⎿✗×]|\w*error\b)[^\n]*|_[ \t]+)?(?:(?:third-party|individual)\s+quota\s+reached|resource_exhausted)[^\n]*/im);
   if (!found) return null;
   const collected = [];
   for (const rawLine of found.after.split("\n")) {

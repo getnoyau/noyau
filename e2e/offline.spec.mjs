@@ -55,10 +55,10 @@ function fakeServer() {
   return { state, handle, elsewhere };
 }
 
-async function open(page, server, { width = 1280, height = 800, theme = "" } = {}) {
+async function open(page, server, { width = 1280, height = 800, theme = "", home = false } = {}) {
   await page.setViewportSize({ width, height });
   await page.route("**/api/**", server.handle);
-  await page.goto(`/e2e/offline.html?run=${Math.random().toString(36).slice(2)}${theme ? `&theme=${theme}` : ""}`);
+  await page.goto(`/e2e/offline.html?run=${Math.random().toString(36).slice(2)}${theme ? `&theme=${theme}` : ""}${home ? "&home" : ""}`);
   // The bench module sets window.ready after i18n.js has loaded its language table, which can land after the load event.
   await page.waitForFunction(() => window.ready);
   await page.evaluate(() => window.ready);
@@ -169,6 +169,42 @@ test("phone: compact badge and sheet panel", async ({ page }) => {
   await expect(panel.getByText("Tout est à jour sur cet appareil.")).toBeVisible();
   expect(server.state.todos[0].priority).toBe("high");
 });
+
+for (const theme of ["dark", "light"]) {
+  test(`phone home ${theme}: the badge is whole and the request field never covers the conflict`, async ({ page }, info) => {
+    const server = fakeServer();
+    await open(page, server, { width: 390, height: 844, theme: theme === "light" ? "light" : "", home: true });
+    await cut(page, server, true);
+    await page.evaluate(() => window.api("/api/todos/t1", { method: "PATCH", body: JSON.stringify({ dueDate: "2026-12-03" }) }));
+    Object.assign(server.state.todos[0], { dueDate: "2026-12-02" });
+    await cut(page, server, false);
+    await expect(pill(page)).toHaveClass(/nys-conflict/);
+    await page.screenshot({ path: info.outputPath(`home-badge-${theme}.png`) });
+    const clipped = await pill(page).evaluate((button) => {
+      const inner = button.getBoundingClientRect();
+      const badge = button.querySelector("b").getBoundingClientRect();
+      const outside = badge.top < inner.top || badge.right > inner.right;
+      return { outside, overflow: getComputedStyle(button).overflow };
+    });
+    expect(clipped).toEqual({ outside: true, overflow: "visible" });
+
+    await pill(page).click();
+    const panel = page.getByRole("dialog", { name: "Synchronisation" });
+    await expect(panel.locator(".nys-card")).toHaveCount(1);
+    await panel.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    await page.screenshot({ path: info.outputPath(`home-conflict-${theme}.png`) });
+    // Every line and button of the conflict is what a finger would hit, none sits under the field.
+    const covered = await panel.locator(".nys-card-head strong, .nys-card p, .nys-card dd, .nys-card button").evaluateAll((items) => items.filter((item) => {
+      const box = item.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return !hit || !(item.contains(hit) || hit.contains(item)) || hit.closest(".ny-home-composer");
+    }).map((item) => item.textContent));
+    expect(covered).toEqual([]);
+    const field = await page.locator(".ny-home-composer").evaluate((el) => { const box = el.getBoundingClientRect(); return Boolean(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest(".ny-home-composer")); });
+    expect(field, "the field stays under the sheet").toBe(false);
+    expect(await auditUi(page, { scope: ".nys-panel", touchMin: 36 })).toEqual([]);
+  });
+}
 
 // Ergonomics audit (ui-audit skill): offline badge, then panel with two conflicts and a pending operation.
 for (const theme of ["dark", "light"]) for (const width of [1280, 390]) {

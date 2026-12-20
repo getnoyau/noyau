@@ -12,6 +12,10 @@ import "../apps/web/src/design/theme-light.css";
 import "../apps/web/src/design/themes.css";
 import "../apps/web/src/design/tokens.css";
 import "../apps/web/src/design/shell.css";
+import "../apps/web/src/command-palette.css";
+import "../apps/web/src/mobile/mobile.css";
+import "../apps/web/src/mobile/home.css";
+import { HomeComposer } from "../apps/web/src/mobile/home-composer.jsx";
 
 const params = new URLSearchParams(location.search);
 if (params.get("theme") === "light") document.documentElement.dataset.theme = "light";
@@ -34,6 +38,13 @@ window.offline = client;
 window.api = (path, options = {}) => client.call(path, options, (nextPath = path, nextOptions = options) => online(nextPath, nextOptions));
 window.ready = (async () => { await client.ready(); await window.api("/api/todos"); await client.prefetchNotes(true); return true; })();
 
+// ?home: the phone home's shortcut row and its request field, as in mobile-dashboard.jsx.
+function PhoneHome() {
+  return <div className="mobile-dashboard ny-home" style={{ minHeight: "100vh", padding: "200px 16px 0", background: "var(--ny-canvas)", color: "var(--ny-text)" }}>
+    <nav className="mobile-home-quick"><SyncStatus compact/><button type="button" className="ghost mobile-home-search" aria-label="Search"/></nav>
+    <HomeComposer api={window.api}/>
+  </div>;
+}
 function Harness() {
   return <div style={{ minHeight: "100vh", background: "var(--ny-canvas)", color: "var(--ny-text)" }}>
     <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 52, padding: "0 16px", borderBottom: "1px solid var(--ny-border-subtle)" }}>
@@ -42,4 +53,4 @@ function Harness() {
     </header>
   </div>;
 }
-createRoot(document.getElementById("root")).render(<Harness/>);
+createRoot(document.getElementById("root")).render(params.has("home") ? <PhoneHome/> : <Harness/>);

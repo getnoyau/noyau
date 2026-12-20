@@ -8,8 +8,9 @@
 .nyc-panel { position: absolute; z-index: 90; top: calc(100% + 6px); right: 0; width: 380px; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 24px); max-height: min(560px, calc(75vh / var(--ny-zoom, 1))); display: flex; flex-direction: column; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-size: var(--ny-text-sm); text-align: left; overflow: hidden; animation: nyc-in var(--ny-duration) var(--ny-ease); }
 .nyc-panel button, .nyc-panel input, .nyc-panel select { font: inherit; color: inherit; }
 @keyframes nyc-in { from { opacity: 0; transform: translateY(-4px); } }
-.nyc-scrim { position: fixed; inset: 0; z-index: 89; background: var(--ny-overlay); }
-.nyc-sheet { position: fixed; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: calc(82dvh / var(--ny-zoom, 1)); padding-bottom: var(--ny-safe-bottom); border-radius: var(--ny-radius-xl) var(--ny-radius-xl) 0 0; border-bottom: 0; animation: nyc-up var(--ny-duration) var(--ny-ease); }
+/* Above the home composer (96), which would cover what the sheet says. */
+.nyc-scrim { position: fixed; inset: 0; z-index: 97; background: var(--ny-overlay); }
+.nyc-sheet { position: fixed; z-index: 98; top: auto; left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: calc(82dvh / var(--ny-zoom, 1)); padding-bottom: var(--ny-safe-bottom); border-radius: var(--ny-radius-xl) var(--ny-radius-xl) 0 0; border-bottom: 0; animation: nyc-up var(--ny-duration) var(--ny-ease); }
 @keyframes nyc-up { from { transform: translateY(24px); opacity: .6; } }
 .nyc-grip { align-self: center; width: 36px; height: 4px; margin: var(--ny-space-2) 0 0; border-radius: var(--ny-radius-pill); background: var(--ny-border); }
 

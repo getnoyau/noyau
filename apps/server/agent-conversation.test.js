@@ -46,6 +46,8 @@ test("paneQuotaError extracts Antigravity third-party quota message and clears a
   );
   assert.equal(paneQuotaError(`${active}\n> /model\n  Model set to Gemini 4 Neon`), null);
   assert.equal(paneQuotaError("> Third-party quota reached."), null);
+  assert.equal(paneQuotaError("● The log shows resource_exhausted, then individual quota reached.\n> "), null);
+  assert.equal(paneQuotaError("⚠ Agent execution error: RESOURCE_EXHAUSTED (code 429)\n> "), "Agent execution error: RESOURCE_EXHAUSTED (code 429)");
 });
 
 test("readAgentConversation reads further back as the client scrolls up, then keeps following the end", async () => {

@@ -68,3 +68,43 @@ test("paneAgentState detects Antigravity third-party quota error and clears afte
   ].join("\n");
   assert.equal(paneAgentState(switched), "available");
 });
+
+const CLAUDE_IDLE = ["", "─".repeat(40), "❯ ", "─".repeat(40), "  ⏵⏵ bypass permissions on (shift+tab to cycle)"];
+
+test("Claude's warning before a limit is not a limit", () => {
+  for (const warning of [
+    ["  You've used 82% of your session limit · resets 3am (Europe/Paris)"],
+    ["  You've used 82% of your weekly", "  limit · resets Nov 29, 9pm (Europe/Paris)"],
+    ["  You’ve used 95% of your 5-hour limit · resets 8pm"],
+    ["  82% used · resets 3am"],
+  ]) {
+    assert.notEqual(paneAgentState(["● Done.", ...warning, ...CLAUDE_IDLE].join("\n")), "limited", warning.join(" "));
+    assert.notEqual(paneAgentState(["● Done.", ...CLAUDE_IDLE, ...warning].join("\n")), "limited", warning.join(" "));
+  }
+});
+
+test("limit words in a reply, a command or its output are not a limit", () => {
+  for (const line of [
+    "● The banner says usage limit reached when the pane shows resource_exhausted.",
+    "  ⎿  apps/server/inbox.js:24: text: \"Usage limit reached.\"",
+    "  ⎿  $ rg \"you've hit your limit|limit resets at|continue automatically at\"",
+    "     \"⚠ Third-party quota reached. Please switch to Gemini models\",",
+    "  origin/main:apps/web/src/quota.js:1:const P = /individual quota reached|resource_exhausted/i;",
+    "  ⎿  You've hit your fast limit · resets in 12m",
+  ]) assert.notEqual(paneAgentState([line, ...CLAUDE_IDLE].join("\n")), "limited", line);
+});
+
+test("real limit notices are still found", () => {
+  for (const line of [
+    "  ⎿  You've hit your 5-hour limit · resets 8pm (Europe/Paris)",
+    "  ⎿  You've hit your session limit · resets 3am",
+    "  ⎿  5-hour limit reached ∙ resets 3pm",
+    "  ⎿  Claude AI usage limit reached",
+    "  ⎿  Claude usage limit reached. Your limit will reset at 3pm.",
+    "  _  You've hit your 5-hour limit _ resets 8pm (Europe/Paris)",
+    "  _  You_ve hit your weekly limit _ resets Nov 29, 9pm",
+    "_ Third-party quota reached. Please switch to Gemini models.",
+    "⚠ Individual quota reached. Resets in 2h.",
+    "⚠ Agent execution error: RESOURCE_EXHAUSTED (code 429)",
+  ]) assert.equal(paneAgentState([line, ...CLAUDE_IDLE].join("\n")), "limited", line);
+});
