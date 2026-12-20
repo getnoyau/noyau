@@ -21,8 +21,6 @@ const LIVE_REFS_FILE = path.join(ROOT, "live-refs.json");
 const MACHINE_LOCK = process.env.NOYAU_SUITES_LOCK || path.join(os.homedir(), ".suite.lock");
 const WAITING_FOR_LOCK = "waiting for the machine lock";
 const IDLE_POLL_MS = 10_000;
-// A job gives the lock to a waiting suite this many times at most, then keeps it until done.
-const MAX_YIELDS = 1;
 const KEPT_RUNS = 60;
 const E2E_WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 8;
 const BROWSERS = ["chromium", "webkit", "firefox"];
@@ -298,7 +296,7 @@ async function runJob(job) {
   if (current.isYielded) {
     log(`yielded ${job.branch}@${job.sha.slice(0, 8)} after ${steps.map((step) => step.name).join(", ") || "checkout"}`);
     current = null;
-    return { ...job, yields: (job.yields || 0) + 1, resume: { steps, mainSha, scope } };
+    return { ...job, resume: { steps, mainSha, scope } };
   }
   const result = {
     ...job,
@@ -519,9 +517,9 @@ function acquireMachineLock() {
   });
 }
 
-// A manual suite (the integrator's flock) waiting for the lock goes first: the job stops and is queued again.
+// A suite someone waits for (the merge gate's flock) always goes first: the job stops and is queued again.
 function yieldToWaitingSuite() {
-  if (!current || current.isCancelled || (current.job.yields || 0) >= MAX_YIELDS) return;
+  if (!current || current.isCancelled) return;
   let waiters = 0;
   try {
     waiters = countLockWaiters(fs.readFileSync("/proc/locks", "utf8"), fs.statSync(MACHINE_LOCK).ino);

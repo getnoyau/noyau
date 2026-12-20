@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
 import path from "node:path";
-import { agentsForBranch, changedRefs, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, skipReason, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE } from "./suites-queue.mjs";
+import { agentsForBranch, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE } from "./suites-queue.mjs";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -61,8 +61,6 @@ test("main yields: a branch job drops a queued main and stops a running one; mai
 test("the first poll only records heads; later polls return moved and new branches", () => {
   const refs = parseLsRemote(`${SHA_A}\trefs/heads/main\n${SHA_B}\trefs/heads/feat/x\n${SHA_C}\trefs/tags/v1\n`);
   assert.deepEqual(refs, { main: SHA_A, "feat/x": SHA_B });
-  assert.deepEqual(changedRefs(null, refs), []);
-  assert.deepEqual(changedRefs({ main: SHA_A, "feat/x": SHA_A }, { ...refs, "fix/z": SHA_C }), [{ branch: "feat/x", sha: SHA_B }, { branch: "fix/z", sha: SHA_C }]);
 });
 
 test("job ids sort by time and stay path-safe", () => {
@@ -195,15 +193,6 @@ test("the status line shows the running job, the queue and the last result", () 
   assert.equal(formatStatusLine({ isServiceActive: false, running: null, queue: [], last: null }), "ci-machine: service stopped · queue empty");
 });
 
-test("the poller skips heads already in main and integrate branches, unless queued by hand", () => {
-  assert.equal(skipReason("feat/x", { isMergedIntoMain: true }), "already in main");
-  assert.equal(skipReason("feat/x", { isMergedIntoMain: false }), null);
-  assert.equal(skipReason("integrate/0.316.2"), "integrate branches are run by the integrator");
-  assert.equal(skipReason("integrate/0.316.2", { isManual: true }), null);
-  assert.equal(skipReason("main"), "main runs in full each night");
-  assert.equal(skipReason("main", { isManual: true }), null);
-});
-
 test("queued and running jobs of deleted or merged branches are stale; main never is", () => {
   const liveRefs = { main: SHA_C, heads: { main: SHA_C, "feat/x": SHA_A }, syncedAt: new Date().toISOString() };
   assert.equal(staleReason(job("fix/gone", SHA_B), { liveRefs }), "branch deleted");
@@ -244,8 +233,6 @@ test("a head already stacked in an integrate branch is skipped, unless queued by
   assert.equal(findStackingBranch("fix/y", SHA_C, heads, contains), null);
   assert.equal(findStackingBranch("integrate/batch-1", SHA_B, heads, () => true), null, "an integrate branch never stacks itself");
   assert.equal(findStackingBranch("main", SHA_C, heads, () => true), null);
-  assert.equal(skipReason("feat/x", { stackedIn: "integrate/batch-1" }), "already stacked in integrate/batch-1");
-  assert.equal(skipReason("feat/x", { stackedIn: "integrate/batch-1", isManual: true }), null);
   const liveRefs = { main: SHA_C, heads, syncedAt: "2026-12-17T10:00:00Z" };
   const now = Date.parse("2026-12-17T10:01:00Z");
   assert.equal(staleReason(job("feat/x", SHA_A), { liveRefs, stackedIn: "integrate/batch-1", now }), "already stacked in integrate/batch-1");

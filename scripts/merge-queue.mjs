@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue (docs/merge-queue.md): reviewed branches go to main without a manual rebase, bump or suite run.
-// The integrator adds a branch once reviewed; run lands everything that waits, in batches, gated on the CI machine.
+// The integrator adds a branch once reviewed; run lands everything that waits in one gate run on the CI machine,
+// once the planned work is finished: never one run per branch.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,8 +30,6 @@ const REMOTE_ROOT = "noyau-merge-queue"; // relative to the remote home
 const REMOTE_PATH = "$HOME/ci-node/bin:$HOME/bin:$PATH";
 const MACHINE_LOCK = "~/.suite.lock"; // shared with the automatic and manual suites; a waiter makes the automatic one yield
 const SSH_OPTIONS = ["-i", CONFIG.sshKey || path.join(os.homedir(), ".ssh", "id_ed25519"), "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=8"];
-const MAX_BATCH = 6;
-const WATCH_INTERVAL_MS = 30_000;
 const LISTED_HISTORY = 5;
 const MS_PER_MINUTE = 60_000;
 
@@ -39,10 +38,10 @@ const USAGE = `Usage: node scripts/merge-queue.mjs <command>
   remove <branch>                            Take a branch out of the queue.
   status                                     Waiting branches and the last results.
   preview <branch>                           Replay it locally: version, changelog entry, public export check. No push, no gate.
-  run [--dry-run]                            Land every waiting branch, then exit. --dry-run: gate the batch, push nothing.
-  watch                                      Keep landing branches as they are added.`;
+  run [--dry-run]                            All the planned work is finished: land every waiting branch in one gate run, then exit.
+                                             --dry-run: gate the batch, push nothing.`;
 
-const commands = { add, remove, status, preview, run, watch };
+const commands = { add, remove, status, preview, run };
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { agent: { type: "string" }, "dry-run": { type: "boolean" } } });
 const [command, ...args] = positionals;
 if (!commands[command]) {
@@ -104,10 +103,11 @@ async function run() {
   const release = lockQueue();
   try {
     const seen = new Set();
+    // A branch added during the gate waits for the next run.
+    const wave = new Set(readQueue().map((entry) => entry.branch));
     for (;;) {
-      const waiting = readQueue();
-      if (!waiting.length) break;
-      const batch = waiting.slice(0, MAX_BATCH);
+      const batch = readQueue().filter((entry) => wave.has(entry.branch));
+      if (!batch.length) break;
       if (options["dry-run"]) return await dryRun(batch);
       log(`batch: ${batch.map((entry) => `${entry.branch}@${shortSha(entry.sha)}`).join(", ")}`);
       const outcome = await landBatch(batch, { prepare, gate, confirm, merge, isMainRed, eject });
@@ -122,16 +122,6 @@ async function run() {
     throw error;
   } finally {
     release();
-  }
-}
-
-async function watch() {
-  for (let lastFailure = null; ; await new Promise((resolve) => setTimeout(resolve, WATCH_INTERVAL_MS))) {
-    const waiting = readQueue().map((entry) => `${entry.branch}@${entry.sha}`).join();
-    // After a stop, wait for a change in the queue (add the branch again to retry) instead of repeating the message.
-    if (!waiting || waiting === lastFailure) continue;
-    lastFailure = null;
-    try { await run(); } catch (error) { log(error.message); lastFailure = readQueue().map((entry) => `${entry.branch}@${entry.sha}`).join(); }
   }
 }
 
@@ -197,7 +187,7 @@ function exportTree() {
 async function gate(prepared) {
   const exportProblem = exportTree();
   if (exportProblem) return { ok: false, reason: exportProblem, steps: [], isExportProblem: true };
-  return gateOn(prepared.tip, { base: prepared.main, isFailFast: prepared.kept.length > 1 });
+  return gateOn(prepared.tip, { base: prepared.main, isFailFast: false });
 }
 
 async function gateOn(sha, request) {
@@ -238,7 +228,7 @@ function remoteGate(sha, request, incoming) {
   });
 }
 
-// A build, a crash or a timeout may come from the machine: the whole gate runs once more before a lone branch is blamed.
+// A build, a crash or a timeout may come from the machine: the whole gate runs once more before anything is blamed.
 // Named tests were already run twice inside the gate.
 async function confirm(prepared, verdict) {
   if (isConfirmedFailure(verdict)) return verdict;

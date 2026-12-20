@@ -38,16 +38,13 @@ test("batch: green branches land together in one gate run", async () => {
   assert.deepEqual([state.main, state.gates, state.ejected], [["a", "b", "c"], ["abc"], []]);
 });
 
-test("batch: a red one is split, only the faulty branch is ejected, and what is already known is not run again", async () => {
+test("batch: a red one stays queued whole after one gate run, a lone red branch is ejected", async () => {
   const { state, ops } = fakeQueue({ faulty: ["d"] });
-  const outcome = await landBatch(["a", "b", "c", "d"], ops);
-  assert.deepEqual([state.main, state.ejected], [["a", "b", "c"], ["d"]]);
-  // "cd" and "d" follow a landed half of a red batch: their result is known.
-  assert.deepEqual(state.gates, ["abcd", "ab", "c"]);
-  assert.deepEqual(outcome.merged, ["a", "b", "c"]);
-  const two = fakeQueue({ faulty: ["a", "c"] });
-  await landBatch(["a", "b", "c"], two.ops);
-  assert.deepEqual([two.state.main, two.state.ejected], [["b"], ["a", "c"]]);
+  await assert.rejects(landBatch(["a", "b", "c", "d"], ops), (error) => error instanceof QueueStop && /stays queued[\s\S]*red/.test(error.message));
+  assert.deepEqual([state.main, state.gates, state.ejected], [[], ["abcd"], []]);
+  const lone = fakeQueue({ faulty: ["d"] });
+  await landBatch(["d"], lone.ops);
+  assert.deepEqual([lone.state.main, lone.state.gates, lone.state.ejected], [[], ["d"], ["d"]]);
 });
 
 test("batch: main red on its own stops the queue and ejects nobody", async () => {
@@ -68,13 +65,6 @@ test("batch: when main moves during the gate, the batch is replayed and gated ag
   const { state, ops } = fakeQueue({ movesAt: 1 });
   await landBatch(["a"], ops);
   assert.deepEqual([state.main, state.gates], [["*", "a"], ["a", "a"]]);
-});
-
-test("batch: when main moves while the first half lands, the second half is gated again instead of being blamed", async () => {
-  const { state, ops } = fakeQueue({ flakyGates: 1, movesAt: 1 });
-  await landBatch(["a", "b"], ops);
-  assert.deepEqual([state.main, state.ejected], [["*", "a", "b"], []]);
-  assert.deepEqual(state.gates, ["ab", "a", "a", "b"]);
 });
 
 test("batch: a lone branch is gated once more before it is ejected for a failure of the machine", async () => {

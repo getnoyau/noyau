@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Automatic full suites on the CI machine (docs/auto-suites.md): watch the private repo's branches, send each new head
-// to the queue there, and report finished runs to the agent of the branch and to the integrator.
+// Suites on the CI machine (docs/auto-suites.md): the nightly run of main and the runs queued by hand; finished runs are
+// reported to the agent of the branch and to the integrator.
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentsForBranch, changedRefs, failureKeys, formatStatusLine, formatSummary, findStackingBranch, INTEGRATE_PREFIX, isStackedBySubjects, MAIN_BRANCH, parseLsRemote, parseWorktreeList, skipReason } from "./suites-queue.mjs";
+import { agentsForBranch, failureKeys, formatStatusLine, formatSummary, INTEGRATE_PREFIX, MAIN_BRANCH, parseLsRemote, parseWorktreeList } from "./suites-queue.mjs";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 // Machine address, name, key and integrator stay out of the repo (it is exported publicly).
@@ -29,9 +29,8 @@ const POLL_UNIT_NAME = "noyau-suites-poll.service";
 
 const USAGE = `Usage: node scripts/suites.mjs <command>
   status [--json]        Queue and last result on ${HOST_NAME}, one line.
-  poll [--only regex]    One pass: queue new branch heads, report finished runs.
-  watch [--interval s] [--only regex]
-                         Poll forever (the ${POLL_UNIT_NAME} user unit runs this).
+  poll                   One pass: send main's head for the nightly run, report finished runs.
+  watch [--interval s]   Poll forever (the ${POLL_UNIT_NAME} user unit runs this).
   enqueue <branch> [sha] Queue a branch now (sha defaults to its head on origin), integrate/* included.
   cancel <branch|all>    Drop a branch's queued job and stop it if it runs; all: every job.
   results [count]        Recent results as JSON.
@@ -74,39 +73,20 @@ function cancel(target) {
   console.log(runner(["cancel", target]).trim());
 }
 
-function poll(...pollArgs) {
-  const only = optionValue(pollArgs, "--only");
+// Pushed branches are not queued: the merge gate tests them all in one run (docs/merge-queue.md).
+function poll() {
   const state = readState();
-  const allRefs = parseLsRemote(git(["ls-remote", "origin", "refs/heads/*"]));
-  const refs = Object.fromEntries(Object.entries(allRefs).filter(([branch]) => !only || new RegExp(only).test(branch)));
-  const isFirstPoll = !state.refs;
-  if (isFirstPoll) reportResults(state);
-  // The first poll only records the heads; main is not queued on push (it runs in full each night on the CI machine).
-  const changes = isFirstPoll ? [] : changedRefs(state.refs, refs);
-  // Before queuing: the runner must know a new branch exists, or it would drop its job as deleted.
-  syncLiveRefs(state, allRefs);
-  for (const { branch, sha } of changes) {
-    try {
-      const reason = skipReason(branch, { isMergedIntoMain: isMergedIntoMain(branch, sha, allRefs[MAIN_BRANCH]), stackedIn: stackingBranch(branch, sha, allRefs) });
-      if (reason) log(`skipped ${branch}@${sha.slice(0, 8)}: ${reason}`);
-      else log(`queued ${sendToQueue(branch, sha)}`);
-    } catch (error) {
-      log(`${branch}@${sha.slice(0, 8)} not queued: ${error.message}`);
-      delete refs[branch]; // retried on the next poll
-    }
-  }
-  state.refs = refs;
-  if (!isFirstPoll) reportResults(state);
+  syncLiveRefs(state, parseLsRemote(git(["ls-remote", "origin", "refs/heads/*"])));
+  reportResults(state);
   writeState(state);
 }
 
 async function watch(...watchArgs) {
   const intervalMs = (Number(optionValue(watchArgs, "--interval")) || DEFAULT_INTERVAL_SECONDS) * 1000;
-  const only = optionValue(watchArgs, "--only");
   log(`watching origin every ${intervalMs / 1000} s`);
   for (;;) {
     try {
-      poll(...(only ? ["--only", only] : []));
+      poll();
     } catch (error) {
       log(`poll failed: ${error.message.split("\n")[0]}`);
     }
@@ -151,28 +131,6 @@ function fetchIntoMirror(branch, sha) {
   ensureMirror();
   if (spawnSync("git", ["-C", MIRROR, "cat-file", "-e", `${sha}^{commit}`]).status === 0) return;
   git(["-C", MIRROR, "fetch", "--quiet", "origin", `+refs/heads/${branch}:refs/heads/${branch}`]);
-}
-
-function isMergedIntoMain(branch, sha, mainSha) {
-  if (branch === MAIN_BRANCH || !mainSha) return false;
-  fetchIntoMirror(MAIN_BRANCH, mainSha);
-  fetchIntoMirror(branch, sha);
-  return spawnSync("git", ["-C", MIRROR, "merge-base", "--is-ancestor", sha, mainSha]).status === 0;
-}
-
-// The integrate/* branch that already holds this head: the integrator tests that stack together.
-function stackingBranch(branch, sha, allRefs) {
-  return findStackingBranch(branch, sha, allRefs, (head, commit) => {
-    const name = Object.keys(allRefs).find((other) => allRefs[other] === head);
-    fetchIntoMirror(name, head);
-    fetchIntoMirror(branch, commit);
-    if (spawnSync("git", ["-C", MIRROR, "merge-base", "--is-ancestor", commit, head]).status === 0) return true;
-    const mainSha = allRefs[MAIN_BRANCH];
-    if (!mainSha) return false;
-    fetchIntoMirror(MAIN_BRANCH, mainSha);
-    const subjects = (tip) => spawnSync("git", ["-C", MIRROR, "log", "--no-merges", "--format=%s", `${mainSha}..${tip}`], { encoding: "utf8" }).stdout?.split("\n").filter(Boolean) || [];
-    return isStackedBySubjects(subjects(commit), subjects(head));
-  });
 }
 
 // Tells the runner which branches still exist and where main is, so it drops deleted, merged or stacked jobs.
@@ -240,9 +198,9 @@ function readConfig() {
 function readState() {
   try {
     const state = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
-    return { refs: state.refs || null, notified: state.notified || [], mainFailureKeys: state.mainFailureKeys || null, mainSha: state.mainSha || null, syncedMainSha: state.syncedMainSha || null };
+    return { notified: state.notified || [], mainFailureKeys: state.mainFailureKeys || null, mainSha: state.mainSha || null, syncedMainSha: state.syncedMainSha || null };
   } catch {
-    return { refs: null, notified: null, mainFailureKeys: null, mainSha: null, syncedMainSha: null };
+    return { notified: null, mainFailureKeys: null, mainSha: null, syncedMainSha: null };
   }
 }
 
@@ -310,7 +268,7 @@ WantedBy=default.target
 
 function pollUnit() {
   return `[Unit]
-Description=Noyau automatic suites: watch branches and report results (docs/auto-suites.md)
+Description=Noyau automatic suites: send main's head and report results (docs/auto-suites.md)
 After=network-online.target
 
 [Service]

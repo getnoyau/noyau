@@ -8,7 +8,7 @@ export const CANCEL_ALL = "all";
 // Older branch lists are not trusted for "deleted": the poller may be stopped or run older code.
 export const LIVE_REFS_MAX_AGE_MS = 10 * 60_000;
 export const MAX_LISTED_FAILURES = 15;
-// The full suite of main runs each night from this local hour; branches run only the specs their change affects.
+// The full suite of main runs each night from this local hour. Branches are tested by the merge gate, all in one run.
 export const NIGHTLY_HOUR = 2;
 const NIGHTLY_WINDOW_HOURS = 4;
 // Served by a static dist-site and a demo vite: run in the site step, not with the app's e2e.
@@ -66,17 +66,6 @@ export function takeNextJob(state) {
   if (!job) return { state, job: null };
   const queue = state.queue.filter((other) => other !== job && !(job.branch !== MAIN_BRANCH && other.branch === MAIN_BRANCH && !other.isNightly));
   return { state: { ...state, queue, running: job }, job };
-}
-
-// Why the poller must not queue a new head, or null to queue it. integrate/* branches are run by the integrator
-// under the machine lock; they are queued only by hand. stackedIn: the integrate/* branch that already contains the
-// head, since the integrator tests the stack together.
-export function skipReason(branch, { isMergedIntoMain = false, isManual = false, stackedIn = null } = {}) {
-  if (branch === MAIN_BRANCH) return isManual ? null : "main runs in full each night";
-  if (!isManual && branch.startsWith(INTEGRATE_PREFIX)) return "integrate branches are run by the integrator";
-  if (isMergedIntoMain) return "already in main";
-  if (stackedIn && !isManual) return `already stacked in ${stackedIn}`;
-  return null;
 }
 
 // The integrator re-applies a branch's commits on the integrate branch (renumbered versions, new shas): a branch is
@@ -177,14 +166,6 @@ export function cancelJobs(state, target) {
   const dropped = state.queue.filter(isTarget);
   const shouldCancelRunning = Boolean(state.running && isTarget(state.running));
   return { state: { ...state, queue: state.queue.filter((job) => !isTarget(job)) }, dropped, shouldCancelRunning };
-}
-
-// Branches whose head moved since the last poll. The first poll only records the heads, so old branches are not all queued.
-export function changedRefs(previousRefs, currentRefs) {
-  if (!previousRefs) return [];
-  return Object.entries(currentRefs)
-    .filter(([branch, sha]) => previousRefs[branch] !== sha)
-    .map(([branch, sha]) => ({ branch, sha }));
 }
 
 export function parseLsRemote(text) {
