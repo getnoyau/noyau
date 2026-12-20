@@ -37,6 +37,8 @@ async function api(url, options = {}) {
   if (url === "/api/codex-accounts") return { accounts: codex };
   return {};
 }
+window.confirms = [];
+window.confirm = (message) => { window.confirms.push(message); return true; };
 const theme = new URLSearchParams(location.search).get("theme") || "noyau";
 try { localStorage.setItem("noyau:theme", theme); } catch {}
 applyAppearance(theme, {});

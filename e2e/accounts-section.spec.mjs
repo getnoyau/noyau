@@ -15,10 +15,10 @@ test("accounts section: every engine has + and −, engines not installed stay f
   const box = await accounts.boundingBox();
   expect(box.y + box.height).toBeLessThan(900);
   const folded = page.locator(".engine-providers-more");
-  await expect(folded).toContainText("6 more engines");
-  await expect(page.getByText("OpenCode")).toBeHidden();
+  await expect(folded).toContainText("7 more engines");
+  await expect(page.getByText("Opencode", { exact: true })).toBeHidden();
   await folded.locator("summary").click();
-  await expect(page.getByText("OpenCode")).toBeVisible();
+  await expect(page.getByText("Opencode", { exact: true })).toBeVisible();
 
   // Antigravity takes a second account through the same flow, then − removes it after a confirmation.
   const agy = accounts.locator(".nyaccts-group[data-engine=antigravity]");
@@ -27,7 +27,7 @@ test("accounts section: every engine has + and −, engines not installed stay f
   await agy.getByRole("button", { name: "Ajouter un compte" }).click();
   await expect(agy.locator(".nyacc-row")).toHaveCount(2);
   await agy.getByRole("button", { name: "Remove the account Travail" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Retirer" }).click();
+  expect(await page.evaluate(() => window.confirms.length)).toBe(1);
   await expect(agy.locator(".nyacc-row")).toHaveCount(1);
 });
 

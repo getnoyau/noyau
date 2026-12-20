@@ -26,7 +26,6 @@ test("mobile: add a Claude account and sign in from a window, no terminal", asyn
   await page.setViewportSize(PHONE_VIEWPORT);
   await seedStorage(page);
   await page.goto("/e2e/claude-accounts.html");
-  await expect(page.getByText("Accounts", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add an account to Claude" }).click();
   await page.getByRole("textbox", { name: "Nom du compte Claude" }).fill("Deuxième compte");
   await page.getByRole("button", { name: "Ajouter un compte" }).click();

@@ -38,6 +38,7 @@ async function api(url, options = {}) {
   if (url.endsWith("/login") && method === "POST") { account.login = { state: "waiting", startedAt: 1, url: "https://accounts.google.com/o/oauth2/auth?x=1", needsCode: true }; return { login: account.login }; }
   if (url.endsWith("/login") && method === "DELETE") { account.login = null; return { ok: true }; }
   if (url.endsWith("/login")) return { login: account.login };
+  if (account && method === "DELETE") { accounts.splice(accounts.indexOf(account), 1); return { ok: true }; }
   if (account && method === "PATCH") {
     if (body.name !== undefined) account.name = body.name;
     if (body.manualPlan !== undefined) { account.manualPlan = body.manualPlan || undefined; account.plan = plan(account.engine, body.manualPlan); }
@@ -47,7 +48,8 @@ async function api(url, options = {}) {
   if (url.endsWith("/engine-account")) return { engine: "antigravity", current, accounts: accounts.filter((item) => item.engine === "antigravity").map(({ id: key, name, connected }) => ({ id: key, name, connected })) };
   return {};
 }
-window.confirm = () => true;
+window.confirms = [];
+window.confirm = (message) => { window.confirms.push(message); return true; };
 const theme = new URLSearchParams(location.search).get("theme") || "noyau";
 try { localStorage.setItem("noyau:theme", theme); } catch {}
 applyAppearance(theme, {});

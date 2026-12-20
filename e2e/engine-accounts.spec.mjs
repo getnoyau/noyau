@@ -38,9 +38,10 @@ test("engine accounts: add a Gemini CLI account, guided sign-in, manual plan bad
   await settings.getByRole("button", { name: "Ajouter un compte" }).click();
   const antigravity = settings.locator(".nyaccts-group[data-engine=antigravity]");
   await expect(antigravity.locator(".nyacc-row")).toHaveCount(3);
-  await antigravity.locator(".nyacc-row", { hasText: "Second" }).getByRole("button", { name: "Remove the account Second" }).click();
-  await page.getByRole("button", { name: "Supprimer" }).or(page.getByRole("button", { name: "Retirer" })).first().click();
-  await expect(antigravity.locator(".nyacc-row", { hasText: "Second" })).toHaveCount(0);
+  await expect(antigravity.getByRole("button", { name: "Remove the account Second" })).toBeDisabled(); // sign-in under way
+  await antigravity.locator(".nyacc-row", { hasText: "Ancien" }).getByRole("button", { name: "Remove the account Ancien" }).click();
+  expect(await page.evaluate(() => window.confirms.length)).toBe(1);
+  await expect(antigravity.locator(".nyacc-row")).toHaveCount(2);
 
   const picker = page.locator(".engine-account-picker");
   const select = picker.getByLabel("Compte du moteur");
