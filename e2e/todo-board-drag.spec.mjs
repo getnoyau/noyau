@@ -212,6 +212,50 @@ for (const input of ["mouse", "keyboard"]) test(`a refused save puts the card ba
   await context.close();
 });
 
+test("a move queued while the server fails leaves the moves already saved in place", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US", serviceWorkers: "block" });
+  const page = await context.newPage();
+  await seedStorage(page, { lang: "en" });
+  const profile = { id: "alex", name: "Alex", theme: "noyau", primary: true, hasPassword: true };
+  const todos = ["Book the train", "Call the hotel"].map((text, index) => ({ id: `todo-${index + 1}`, text, status: "todo", priority: "high", createdAt: "2026-11-20T10:00:00.000Z" }));
+  const answers = { "/api/auth/session": { authenticated: true, profile }, "/api/profiles": { profiles: [profile], activeProfileId: "alex" }, "/api/sessions": { sessions: [], quotas: {}, assistants: {} }, "/api/projects": { projects: [] }, "/api/modules": { modules: [], proposals: [] }, "/api/todos": { todos, folders: [] } };
+  let isDown = false;
+  await page.route("**/api/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const json = (status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (isDown && pathname.startsWith("/api/todos")) return json(503, { error: "Unavailable" });
+    if (route.request().method() === "PATCH") {
+      const todo = todos.find((item) => pathname.endsWith(item.id));
+      Object.assign(todo, route.request().postDataJSON(), { activityAt: new Date().toISOString() });
+      return json(200, { todo, todos, folders: [] });
+    }
+    return json(200, answers[pathname] || {});
+  });
+  await page.goto("/?view=todos");
+  await page.getByRole("button", { name: /^All tasks/ }).first().click();
+  const card = (id, status) => page.locator(`.todo-board-column[data-drop-status="${status}"] [data-todo-id="${id}"]`);
+  const moveRight = async (id) => {
+    const answered = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith(id));
+    await card(id, "todo").focus();
+    for (const key of ["Space", "ArrowRight", "Space"]) await page.keyboard.press(key);
+    await answered;
+  };
+  await moveRight("todo-1");
+  await expect(card("todo-1", "review")).toBeVisible();
+  isDown = true;
+  await moveRight("todo-2");
+  // Let the queued answer reach the screen: the old list used to come back with it.
+  await page.waitForTimeout(500);
+  await expect(card("todo-1", "review")).toBeVisible();
+  await expect(card("todo-2", "review")).toBeVisible();
+  isDown = false;
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => todos.map((todo) => todo.status)).toEqual(["review", "review"]);
+  await expect(card("todo-1", "review")).toBeVisible();
+  await expect(card("todo-2", "review")).toBeVisible();
+  await context.close();
+});
+
 test("phone: the folder name is the title beside its icon, cut with an ellipsis when long", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: "en-US", serviceWorkers: "block" });
   const page = await context.newPage();

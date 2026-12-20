@@ -40,7 +40,7 @@ export function applyTodoOps(view, ops = []) {
       const data = doneFlags(op.data || {}, op.at);
       todos = [{ id: op.target, status: "todo", completed: false, completedAt: null, priority: "medium", createdAt: op.at, comments: [], unread: 0, ...data, folderId: data.folderId || "root", pendingSync: true }, ...todos];
     } else if (op.type === "update") {
-      todos = todos.map((todo) => (todo.id === op.target ? { ...todo, ...doneFlags(op.data || {}, op.at), pendingSync: true } : todo));
+      todos = todos.map((todo) => (todo.id === op.target ? { ...todo, ...doneFlags(op.data || {}, op.at), activityAt: op.at, pendingSync: true } : todo));
     } else if (op.type === "delete") {
       todos = todos.filter((todo) => todo.id !== op.target);
     } else if (op.type === "move") {

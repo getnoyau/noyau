@@ -250,3 +250,81 @@ test("client: offline reads and writes go through the local copy", async () => {
   assert.equal(server.state.todos.length, 2);
   assert.equal(client.status().state, "synced");
 });
+
+// Client on a fake server whose task writes can fail with a 503 or wait for a signal.
+async function todosClient() {
+  const server = fakeServer();
+  server.state.todos = ["a", "b", "c"].map((id) => ({ id, text: id, status: "todo", completed: false, priority: "medium", folderId: "root" }));
+  const gate = { down: false, hold: null };
+  const transport = async (path, options = {}) => {
+    if (gate.down) return { ok: false, status: 503, body: { error: "Unavailable" } };
+    const response = structuredClone(await server.request(path, options));
+    if (gate.hold) await gate.hold;
+    return response;
+  };
+  const client = createOfflineClient({ transport, scope: () => "p", tr, storage: memoryStorage() });
+  const call = (path, options = {}) => client.call(path, options, async () => {
+    const response = await transport(path, options);
+    if (!response.ok) throw Object.assign(new Error(response.body.error), { status: response.status });
+    return response.body;
+  });
+  const read = () => call("/api/todos");
+  const move = (id, status) => call(`/api/todos/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+  // A read that works again replaces the 15 s retry, which would keep the test process alive.
+  const recover = () => { gate.down = false; return read(); };
+  await read();
+  return { server, gate, client, read, move, recover };
+}
+const statuses = (view) => Object.fromEntries(view.todos.map((todo) => [todo.id, todo.status]));
+
+test("client: a queued move keeps the moves the server already saved", async () => {
+  const { server, gate, client, read, move, recover } = await todosClient();
+  await move("a", "review");
+  gate.down = true;
+  const queued = await move("b", "done");
+  assert.equal(queued.offlineQueued, true);
+  assert.deepEqual(statuses(queued), { a: "review", b: "done", c: "todo" });
+  assert.equal(queued.todo.activityAt, client.engine.pending("todos")[0].at, "a queued move is dated, so the card keeps its place in the column");
+  assert.deepEqual(statuses(await read()), { a: "review", b: "done", c: "todo" }, "a failed refresh shows the same list");
+  await recover();
+  await client.sync();
+  assert.deepEqual(statuses(server.state), { a: "review", b: "done", c: "todo" });
+  gate.down = true;
+  assert.deepEqual(statuses(await read()), { a: "review", b: "done", c: "todo" }, "what the queue sent is kept too");
+});
+
+test("client: a queued move sent back over a saved one is not a conflict", async () => {
+  const { server, gate, client, move, recover } = await todosClient();
+  await move("a", "review");
+  gate.down = true;
+  await move("a", "done");
+  await recover();
+  await client.sync();
+  assert.equal(client.engine.conflicts().length, 0);
+  assert.equal(server.state.todos[0].status, "done");
+});
+
+test("client: a slow answer does not undo a newer move", async () => {
+  const { gate, move, recover } = await todosClient();
+  const hold = (target) => { let release; target.hold = new Promise((resolve) => { release = resolve; }); return release; };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+  let release = hold(gate);
+  const slowWrite = move("a", "review");
+  await settle();
+  gate.hold = null;
+  gate.down = true;
+  await move("b", "done");
+  release();
+  assert.deepEqual(statuses(await slowWrite), { a: "review", b: "done", c: "todo" }, "a write answered late keeps the queued move");
+  await recover();
+
+  const other = await todosClient();
+  release = hold(other.gate);
+  const slowRead = other.read();
+  await settle();
+  other.gate.hold = null;
+  await other.move("c", "review");
+  release();
+  assert.deepEqual(statuses(await slowRead), { a: "todo", b: "todo", c: "review" }, "a read that left before the move is out of date");
+});

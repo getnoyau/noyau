@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "When the connection drops or the server fails while you move a task, the tasks you moved just before stay where you put them."
+  ]
+}

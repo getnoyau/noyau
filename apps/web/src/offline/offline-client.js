@@ -61,6 +61,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     request: async (path, options = {}) => {
       let response;
       try { response = await transport(path, options); } catch (error) { throw new NetworkError(error?.message); }
+      if (response.ok && pathOf(path).startsWith("/api/todos")) keepTodos(response.body);
       return response;
     },
     adapters: { todos: todosAdapter, notes: notesAdapter({ copyTitle: (title) => tr("offline.offlineVersion", title || tr("common.untitled")) }), plugins: pluginsAdapter },
@@ -69,6 +70,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
   let timer = null;
   let bundleAt = 0;
   let readyScope = "";
+  let todosVersion = 0;
 
   async function ready() {
     const current = scope();
@@ -97,6 +99,14 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
 
   const offlineNow = () => forcedOffline() || (typeof navigator !== "undefined" && navigator.onLine === false);
   const todosView = () => applyTodoOps(engine.snapshot("todos") || { todos: [] }, engine.pending("todos"));
+
+  // Every task write answers with the whole list: keep it, or a later queued write rebuilds the screen from an older one.
+  function keepTodos(body) {
+    if (!Array.isArray(body?.todos)) return;
+    const { todo, ...view } = body;
+    todosVersion += 1;
+    engine.setSnapshot("todos", { ...engine.snapshot("todos"), ...view });
+  }
 
   function schedule(delay = 400) {
     clearTimeout(timer);
@@ -175,8 +185,17 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
   }
 
   // Fresh server response: kept for later, with still-pending local changes applied on top.
-  function remember(kind, path, info, body) {
-    if (kind === "todos-read" && body && Array.isArray(body.todos)) { engine.setSnapshot("todos", body); return engine.hasPending("todos") ? applyTodoOps(body, engine.pending("todos")) : body; }
+  function remember(kind, path, info, body, startedAt) {
+    if (kind === "todos-read" && Array.isArray(body?.todos)) {
+      // A write answered while this read was on its way: its list is the newer one.
+      if (startedAt !== todosVersion) return todosView();
+      engine.setSnapshot("todos", body);
+      return engine.hasPending("todos") ? todosView() : body;
+    }
+    if (kind === "todos-write" && Array.isArray(body?.todos)) {
+      keepTodos(body);
+      return engine.hasPending("todos") ? { ...body, ...todosView() } : body;
+    }
     if (kind === "notes-list") { storeNoteList(engine, body); prefetchNotes(); return overlayNoteList(engine, body, queryOf(path)); }
     if (kind === "note-read" && body?.note) {
       storeNote(engine, body.note);
@@ -213,11 +232,12 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     const read = method === "GET";
     if (read) {
       if (offlineNow()) { const local = localRead(kind, resolvedPath, info); if (local) return local; throw offlineError(tr("offline.notSavedDeviceYetOpen"), 503); }
+      const startedAt = todosVersion;
       try {
         const body = await online(resolvedPath, resolvedOptions);
         engine.setReachable(true);
         if (engine.pending().length) schedule();
-        return remember(kind, resolvedPath, info, body);
+        return remember(kind, resolvedPath, info, body, startedAt);
       } catch (error) {
         if (!isNetworkError(error) && !(error.status >= 500)) throw error;
         engine.setReachable(false);
@@ -239,7 +259,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
       const body = await online(resolvedPath, resolvedOptions);
       engine.setReachable(true);
       if (kind === "notes-write" && body?.note) storeNote(engine, body.note);
-      return body;
+      return kind === "todos-write" ? remember(kind, resolvedPath, info, body) : body;
     } catch (error) {
       if (!isNetworkError(error) && !(error.status >= 500)) throw error;
       engine.setReachable(false);
