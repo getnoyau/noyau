@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Internal test fix: the project sections test reads the translated empty Reports text."
+  ]
+}

@@ -26,7 +26,7 @@ for (const [name, viewport] of [["bureau", DESKTOP_VIEWPORT], ["téléphone", PH
     expect(await auditUi(page, { scope: ".pw-layout-editor" })).toEqual([]);
     await editor.getByRole("button", { name: "Terminé" }).click();
     await tabs.getByRole("button", { name: "Rapports", exact: true }).click();
-    await expect(page.locator(".nykb .nyp-empty")).toContainText("No report yet");
+    await expect(page.locator(".nykb .nyp-empty")).toContainText("Pas encore de rapport");
     // Scrolling tab bar on phone: bringing the active tab on screen shifts its content on purpose.
     expect(await auditUi(page, { scope: ".pw-workspace", ignore: [".pw-tabs-frame", ".pw-tabs"] })).toEqual([]);
     await page.screenshot({ path: shotPath(`project-sections-${name}.png`) });
