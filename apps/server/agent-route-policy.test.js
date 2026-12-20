@@ -66,7 +66,7 @@ const REFUSED = {
   ssh: [["GET", "/api/system/ssh-key"], ["POST", "/api/system/ssh-key"], ["GET", "/api/ssh/hosts"]],
   plugins: [["GET", "/api/plugins"], ["POST", "/api/plugins/install"]],
   "plugin setting and approvals": [
-    ["GET", "/api/plugins/agent-access"], ["PUT", "/api/plugins/agent-access"], ["GET", "/api/plugin-connections"], ["POST", "/api/plugin-connections/pcon-1/allow"], ["POST", "/api/plugin-connections/pcon-1/refuse"],
+    ["GET", "/api/plugins/agent-access"], ["PUT", "/api/plugins/agent-access"], ["GET", "/api/plugins/updates"], ["PUT", "/api/plugins/updates"], ["GET", "/api/plugin-connections"], ["POST", "/api/plugin-connections/pcon-1/allow"], ["POST", "/api/plugin-connections/pcon-1/refuse"],
     ["POST", "/api/agent/plugin-connections/pcon-1"], ["POST", "/api/agent/plugin-connections/pcon-1/allow"],
   ],
   "plugin administration": [
@@ -139,7 +139,7 @@ test("S-6 / S-7 on a real server", { timeout: 120_000 }, async (t) => {
   await t.test("the plugin setting and the approval card: a signed-in person only, never an agent nor the machine key", async () => {
     assert.equal((await alex("POST", "/api/profiles/alex/password", { json: { password: "motdepasse-test-1" } })).status, 200);
     const person = anyone((await anyone("")("POST", "/api/auth", { json: { profileId: "alex", password: "motdepasse-test-1" } })).data.token);
-    const routes = [["GET", "/api/plugins/agent-access"], ["PUT", "/api/plugins/agent-access", { enabled: true }], ["GET", "/api/plugin-connections"], ["POST", "/api/plugin-connections/pcon-1/allow", {}], ["POST", "/api/plugin-connections/pcon-1/refuse", {}]];
+    const routes = [["GET", "/api/plugins/agent-access"], ["PUT", "/api/plugins/agent-access", { enabled: true }], ["GET", "/api/plugins/updates"], ["PUT", "/api/plugins/updates", { automatic: true }], ["GET", "/api/plugin-connections"], ["POST", "/api/plugin-connections/pcon-1/allow", {}], ["POST", "/api/plugin-connections/pcon-1/refuse", {}]];
     for (const [method, url, json] of routes) {
       for (const [who, call, headers] of [["agent token", agent, {}], ["machine key", alex, {}], ["named agent", person, { "x-noyau-caller": "alex-agent" }]]) {
         const res = await call(method, url, { json, headers });
@@ -151,6 +151,7 @@ test("S-6 / S-7 on a real server", { timeout: 120_000 }, async (t) => {
     assert.deepEqual([off.status, off.data.code], [403, "agent-plugins-off"]);
     assert.equal((await sam("PUT", "/api/plugins/agent-access", { json: { enabled: true } })).data.code, "admin-only");
     assert.deepEqual((await person("PUT", "/api/plugins/agent-access", { json: { enabled: true } })).data, { enabled: true });
+    for (const method of ["GET", "PUT"]) assert.equal((await sam(method, "/api/plugins/updates", method === "GET" ? {} : { json: { automatic: true } })).data.code, "admin-only", `a member: ${method} updates`);
     assert.equal((await agent("GET", "/api/agent/plugins")).status, 200);
     assert.equal((await alex("GET", "/api/agent/plugins")).data.code, "agent-only", "the machine key names no agent");
     assert.equal((await person("POST", "/api/agent/plugins/social/connect", { json: {} })).data.code, "agent-only");

@@ -624,7 +624,7 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
       notShell && { id: "skills", icon: "sliders", label: tr("common.manageSkills"), onSelect: () => window.dispatchEvent(new CustomEvent("noyau:open-skills", { detail: { scopeId: `agent:${session.agentId || session.id}` } })) },
       session.managed && session.canEdit !== false && onEdit && { id: "settings", icon: "settings", label: tr("terminal.agentSettings"), onSelect: onEdit },
       session.managed && session.canEdit !== false && { id: "share", icon: "share", label: tr("terminal.shareAgentStraightApostrophe"), detail: attachedProject ? tr("common.project3", attachedProject.name) : session.shared ? tr("common.shared3") : null, disabled: Boolean(attachedProject && attachedProject.canEdit === false), onSelect: () => window.dispatchEvent(new CustomEvent("noyau:share-agent", { detail: { session } })) },
-      managerAction && { id: "manager", icon: "eye", label: managerAction.label, onSelect: async () => {
+      managerAction && { id: "manager", icon: "manager", label: managerAction.label, onSelect: async () => {
         try { const message = await managerAction.save(); window.dispatchEvent(new CustomEvent(THREAD_TOAST_EVENT, { detail: { message } })); onRefresh?.(); } catch (error) { noyauAlert(error.message); }
       } },
       !phone && { id: "desc", icon: "info", label: tr("common.agentDescription"), onSelect: () => setDescOpen(true) },

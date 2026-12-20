@@ -42,6 +42,7 @@
 .nyplug-card-main code, .nyplug-detail .ny-modal-desc code { color: var(--ny-text-faint); font-family: var(--ny-font-mono, ui-monospace, monospace); font-size: var(--ny-text-2xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nyplug-desc { display: -webkit-box; margin-top: var(--ny-space-1); overflow: hidden; color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.45; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .nyplug-card-action { display: inline-flex; align-items: center; gap: 6px; }
+.nyplug-card-controls { display: inline-flex; align-items: center; gap: var(--ny-space-3); min-height: var(--ny-control-lg); }
 
 .nyplug-icon { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); border: 1px solid var(--ny-border-subtle); color: var(--ny-accent); }
 .nyplug-icon.large { width: 44px; height: 44px; border-radius: var(--ny-radius-lg); }

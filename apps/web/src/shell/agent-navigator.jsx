@@ -94,7 +94,7 @@ const ThreadRow = React.memo(function ThreadRow({ session, lane, active, now, at
           {(session.shared || foreign) && <b className="shared-star" title={sharedTitle}>⇄{foreign && session.owner?.name ? ` ${session.owner.name}` : ""}</b>}
           <MissionBar mission={session.mission} />
         </span>
-        {session.autonomous?.isManager && <span className="ny-row-manager" role="img" aria-label={tr("manager.role")} title={tr("manager.role")}><AppIcon name="eye" size={13}/></span>}
+        {session.autonomous?.isManager && <span className="ny-row-manager" role="img" aria-label={tr("manager.role")} title={tr("manager.role")}><AppIcon name="manager" size={13}/></span>}
         {unread && <i className="ny-unread-dot" role="img" aria-label={tr("shell.newActivity")} />}
         {rowPrefs.showEngine && hasEngineLogo(session.assistant) && (
           <span className={`ny-thread-engine${rowPrefs.showPrevEngine && session.switchedFrom && session.switchedFrom !== session.assistant && hasEngineLogo(session.switchedFrom) ? " has-stack" : ""}`} aria-hidden="true">

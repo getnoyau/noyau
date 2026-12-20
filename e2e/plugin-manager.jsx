@@ -39,6 +39,7 @@ const registry = () => [
   release("noyau-weather", "Weather", "2.0.0", "Forecast widget for the home screen and an agent tool that answers weather questions.", ["network:api.open-meteo.com"], { categories: ["productivity"], contributes: { widgets: 1, tools: 1 }, icon: svg, installed: plugins.find((item) => item.id === "noyau-weather")?.version || null }),
 ];
 let agentAccess = false;
+let automatic = false;
 window.apiCalls = [];
 const fail = (message) => Object.assign(new Error(message), { status: 422 });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,6 +52,10 @@ async function api(url, options = {}) {
     if (method === "PUT" && params.get("agents") === "fail") throw fail("The setting could not be saved.");
     if (method === "PUT") agentAccess = body.enabled;
     return { enabled: agentAccess };
+  }
+  if (url.startsWith("/api/plugins/updates")) {
+    if (method === "PUT") automatic = body.automatic;
+    return { automatic, updates: [] };
   }
   if (url === "/api/plugins/registry") {
     if (params.get("registry") === "slow") await wait(60_000);

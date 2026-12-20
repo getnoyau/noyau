@@ -62,7 +62,7 @@ export function ManagerPanel({ session, autonomy, messages, error, isBusy, isDis
   return <section className="nymg-panel" data-tone={status.tone} aria-label={tr("manager.role")}>
     <div className="nymg-head">
       <button type="button" className="nymg-main" aria-expanded={isOpen} onClick={() => setIsOpen((value) => !value)} title={isOpen ? tr("autonomy.hideDetails") : tr("manager.showDetails")}>
-        <span className="nymg-mark" aria-hidden="true"><AppIcon name="eye" size={16}/></span>
+        <span className="nymg-mark" aria-hidden="true"><AppIcon name="manager" size={16}/></span>
         <span className="nymg-copy">
           <strong>{projectName ? tr("manager.roleOf", projectName) : tr("manager.role")}</strong>
           <small role="status" title={status.at ? fullDate(status.at) : undefined}><i aria-hidden="true"/><span>{status.label}</span></small>

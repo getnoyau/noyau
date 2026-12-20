@@ -14,7 +14,7 @@ const PATHS = {
   auto: <><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3" /><path d="M18 3v4h-4M6 21v-4h4" /></>,
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
   blank: null,
-  manager: <><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="2.8" /></>,
+  manager: <><circle cx="12" cy="5.5" r="3" /><circle cx="5.5" cy="18.5" r="2.5" /><circle cx="18.5" cy="18.5" r="2.5" /><path d="M12 8.5V12M5.5 16v-1.5A2.5 2.5 0 0 1 8 12h8a2.5 2.5 0 0 1 2.5 2.5V16" /></>,
   up: <path d="M12 19V5M6 11l6-6 6 6" />,
   down: <path d="M12 5v14M6 13l6 6 6-6" />,
   chip: <><rect x="3" y="7" width="18" height="10" rx="5" /><path d="M8 12h8" /></>,

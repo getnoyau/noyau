@@ -4,7 +4,7 @@ import { relativeDate } from "../relative-date.js";
 import { tr } from "../i18n.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { Modal } from "../ui/modal.jsx";
-import { trustOf } from "./catalog-model.js";
+import { trustOf, updateEntry } from "./catalog-model.js";
 import { Features, Permissions, PluginIcon, Requests, Runtime, Settings, TrustBadge, TypeChips, UnverifiedNotice, VerifiedNotice } from "./plugin-parts.jsx";
 
 // Detail of one plugin: a drawer on the right on desktop, a bottom sheet on the phone.
@@ -46,7 +46,7 @@ export function PluginDetail({ plugin, api, onClose, onChanged, onToggle, onInst
   const action = listed
     ? !installed ? { label: tr("common.install"), variant: "primary", disabled: !plugin.compatible, onClick: () => onInstall(plugin) }
       : plugin.update ? { label: tr("plugins.updateTo", plugin.version), variant: "primary", onClick: () => onInstall(plugin) } : null
-    : plugin.update ? { label: tr("plugins.updateTo", plugin.update), variant: "primary", onClick: () => onInstall({ ...plugin, installed: plugin.version, version: plugin.update }) } : null;
+    : plugin.update ? { label: tr("plugins.updateTo", plugin.update), variant: "primary", onClick: () => onInstall(updateEntry(plugin)) } : null;
   return <Modal variant="drawer" size="md" onClose={onClose} className="nyplug-detail" label={tr(plugin.name)}
     icon={<PluginIcon svg={plugin.icon} name={plugin.name} />} title={tr(plugin.name)} description={<code>{plugin.id}</code>}
     actions={action ? [{ label: tr("common.close"), dismiss: true }, action] : undefined}>

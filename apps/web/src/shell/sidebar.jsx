@@ -184,9 +184,10 @@ export function ShellSidebar({ playbookLeft = 0, sessions, projects = [], active
 
 function AdminFootButton({ active, onClick }) {
   const update = useUpdateAvailability();
-  const label = update.available ? tr("common.administrationNoyauAvailable", update.version) : tr("common.administration");
+  const hasUpdate = update.available || update.plugins > 0;
+  const label = update.available ? tr("common.administrationNoyauAvailable", update.version) : hasUpdate ? tr("common.administrationPluginUpdates") : tr("common.administration");
   return <button type="button" className={`ny-foot-settings ny-foot-admin has-update-pin${active ? " active" : ""}`} aria-label={label} title={label} aria-current={active ? "page" : undefined} onClick={onClick}>
-    <AppIcon name="lock" size={17}/>{update.available && <i className="ny-update-pin" aria-hidden="true" />}
+    <AppIcon name="lock" size={17}/>{hasUpdate && <i className="ny-update-pin" aria-hidden="true" />}
   </button>;
 }
 

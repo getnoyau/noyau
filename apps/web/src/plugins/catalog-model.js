@@ -31,9 +31,12 @@ export function withUpdates(installed, registry) {
   const releases = new Map((registry || []).map((entry) => [entry.id, entry]));
   return installed.map((plugin) => {
     const release = releases.get(plugin.id);
-    return release?.update && release.installed === plugin.version ? { ...plugin, update: release.version, versions: release.versions } : { ...plugin, versions: release?.versions || [] };
+    return plugin.kind !== "bundled" && release?.update && release.compatible && release.installed === plugin.version ? { ...plugin, update: release.version, versions: release.versions } : { ...plugin, versions: release?.versions || [] };
   });
 }
+
+// What the install dialog needs to replace this installed plugin by its waiting version.
+export const updateEntry = (plugin) => ({ ...plugin, installed: plugin.version, version: plugin.update });
 
 const searchable = (plugin) => [plugin.name, plugin.id, plugin.description, ...(plugin.categories || [])].join(" ").toLowerCase();
 

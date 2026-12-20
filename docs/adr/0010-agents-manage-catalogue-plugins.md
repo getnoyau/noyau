@@ -16,6 +16,8 @@ Agents were refused every plugin route. The rule protects against an agent that 
 | Other sources, uninstall, data deletion, an update with new permissions | Person only |
 | The setting, the card, plugin settings, pages and actions | Person only |
 
+Automatic updates (`plugins/updates.js`) follow the same line: off until an administrator turns them on, signed catalogue only, never with a new permission, never while the plugin is at work.
+
 ## Consequences
 - Installing accepts the permissions the plugin declares; the notification lists them. An update that asks for more is refused and the owner is told.
 - The agent learns allowed, refused, failed or expired. The plugin's own answer is dropped, because it could quote the value, and the value is masked in the plugin's logs while its process lives.

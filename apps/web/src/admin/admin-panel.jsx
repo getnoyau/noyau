@@ -25,6 +25,7 @@ import { friendlyError, withFriendlyErrors } from "./friendly-error.js";
 import { accountSummary, agentSummary, backupCommand, diskSummary, formatUptime, quotaSummary } from "./admin-summary.js";
 import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import { UpdateBanner, UpdatePanel } from "./noyau-update.jsx";
+import { PluginUpdatesCard } from "./plugin-updates.jsx";
 import { Banner } from "../ui/banner.jsx";
 import { Button } from "../ui/button.jsx";
 import { Card } from "../ui/card.jsx";
@@ -393,7 +394,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
     <SettingsSection id="passerelle" group={group.engines} title={tr("common.modelGateway")} description={tr("admin.providersModelsRulesKeysOpenai")} bare>
       {lazy(<GatewaySettings api={api} isAdmin />)}
     </SettingsSection>
-    <SettingsSection id="modules" group={group.system} title={tr("admin.pluginsModules")} description={tr("admin.whatInstallationOffersWhom")} bare>
+    <SettingsSection id="modules" group={group.system} title={tr("admin.pluginsModules")} badge={update.plugins ? tr("admin.pluginUpdatesAvailable") : ""} description={tr("admin.whatInstallationOffersWhom")} bare>
       <div className="nyadm">
         <ModulesPanel api={api} />
         {lazy(<PluginManager api={api} />)}
@@ -418,7 +419,10 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
       </div>
     </SettingsSection>
     <SettingsSection id="mise-a-jour" group={group.system} title={tr("admin.updateNoun")} badge={update.available ? tr("admin.noyauAvailable", update.version) : ""} description={tr("admin.newNoyauVersionReleaseNotes")} bare>
-      <UpdatePanel api={api} sessions={sessions} onFinished={load} />
+      <div className="nyadm">
+        <UpdatePanel api={api} sessions={sessions} onFinished={load} />
+        <PluginUpdatesCard api={api} />
+      </div>
     </SettingsSection>
     <SettingsSection id="stockage" group={group.system} title={tr("admin.storageBackups")} description={tr("admin.diskSpaceUsedWhatBack")} bare>
       <div className="nyadm">

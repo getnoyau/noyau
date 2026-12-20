@@ -285,15 +285,17 @@ export class PluginService {
     const { index, signature } = await this.registry.fetchIndex();
     const verified = verifyRegistryIndex(index, signature, { publicKey: this.registry.publicKey });
     // The whole index is signature-checked above, so every listed release is signed.
-    return { plugins: registryListing(verified).map((plugin) => {
+    const listing = registryListing(verified).map((plugin) => {
       const installed = this.state(plugin.id)?.installed ? this.state(plugin.id).version : null;
       const compatible = !plugin.noyau || satisfies(this.version, plugin.noyau);
       return {
         ...plugin, signed: true, compatible, installed,
-        update: Boolean(installed && parseVersion(installed) && parseVersion(plugin.version) && compareVersions(plugin.version, installed) > 0),
+        update: Boolean(installed && compatible && parseVersion(installed) && parseVersion(plugin.version) && compareVersions(plugin.version, installed) > 0),
         permissions: plugin.permissions.map((permission) => permissionInfo(permission) || { id: permission, label: permission, risk: "high" }),
       };
-    }) };
+    });
+    this.onCatalogue?.(listing);
+    return { plugins: listing };
   }
 
   stage(source) { return stageThirdPartyPlugin(this, source); }

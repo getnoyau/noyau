@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { refreshUpdateAvailability, setUpdateAvailability, useUpdateAvailability } from "../admin/update-store.js";
+import { refreshPluginUpdates, refreshUpdateAvailability, setPluginUpdateCount, setUpdateAvailability, useUpdateAvailability } from "../admin/update-store.js";
 import { AvatarFace } from "../user-avatar.jsx";
 import { useEffect, useRef, useState } from "react";
 import { ShellSidebar } from "../shell/sidebar.jsx";
@@ -28,9 +28,10 @@ import { AGENT_SORT_TOOLTIPS, renderTeamGroups } from "./agent-list.jsx";
 // "New version" badge: read for an admin only, never for a member.
 export function UpdateAvailabilityWatch({ admin, profileId }) {
   useEffect(() => {
-    if (!admin) { setUpdateAvailability(null); return undefined; }
-    void refreshUpdateAvailability(api);
-    const timer = setInterval(() => refreshUpdateAvailability(api), 30 * 60 * 1000);
+    if (!admin) { setUpdateAvailability(null); setPluginUpdateCount(0); return undefined; }
+    const refresh = () => { void refreshUpdateAvailability(api); void refreshPluginUpdates(api); };
+    refresh();
+    const timer = setInterval(refresh, 30 * 60 * 1000);
     return () => clearInterval(timer);
   }, [admin, profileId]);
   return null;
@@ -38,8 +39,9 @@ export function UpdateAvailabilityWatch({ admin, profileId }) {
 
 function AdminMenuEntry({ onClick }) {
   const update = useUpdateAvailability();
-  return <button type="button" className={update.available ? "has-update-pin" : undefined} onClick={onClick} aria-label={update.available ? tr("common.administrationNoyauAvailable", update.version) : undefined}>
-    {tr("common.administration")}{update.available && <i className="ny-update-pin" aria-hidden="true" />}
+  const hasUpdate = update.available || update.plugins > 0;
+  return <button type="button" className={hasUpdate ? "has-update-pin" : undefined} onClick={onClick} aria-label={update.available ? tr("common.administrationNoyauAvailable", update.version) : hasUpdate ? tr("common.administrationPluginUpdates") : undefined}>
+    {tr("common.administration")}{hasUpdate && <i className="ny-update-pin" aria-hidden="true" />}
   </button>;
 }
 

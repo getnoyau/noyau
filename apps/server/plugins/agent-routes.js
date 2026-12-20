@@ -5,7 +5,7 @@ import { createRouter } from "../routes/router.js";
 
 const forbidden = (message, code) => Object.assign(new Error(message), { statusCode: 403, code });
 
-export function agentPluginRoutes({ access, connections, store }) {
+export function agentPluginRoutes({ access, updates, connections, store }) {
   const router = createRouter();
   const route = (work) => async (request, response, next) => {
     try {
@@ -27,6 +27,8 @@ export function agentPluginRoutes({ access, connections, store }) {
 
   router.get("/api/plugins/agent-access", person((_request, profileId) => ({ enabled: access.isEnabled(profileId) })));
   router.put("/api/plugins/agent-access", person((request, profileId) => access.setEnabled(profileId, request.body?.enabled)));
+  router.get("/api/plugins/updates", person((_request, profileId) => updates.view(profileId)));
+  router.put("/api/plugins/updates", person((request, profileId) => updates.setAutomatic(profileId, request.body?.automatic)));
   router.get("/api/plugin-connections", person((request, profileId) => ({ requests: connections.list(profileId, { sessionId: request.query.session ? String(request.query.session) : null }) })));
   router.post("/api/plugin-connections/:id/allow", person(async (request, profileId) => ({ request: await connections.decide(profileId, request.params.id, true) })));
   router.post("/api/plugin-connections/:id/refuse", person(async (request, profileId) => ({ request: await connections.decide(profileId, request.params.id, false) })));

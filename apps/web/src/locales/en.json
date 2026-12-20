@@ -8775,5 +8775,15 @@
   "plugins.connectNote": "Noyau gives this value to the plugin. The agent never sees it.",
   "plugins.connectTitle": "{0} wants to connect {1}",
   "plugins.unlockAndAllow": "Unlock and allow",
-  "vault.sentToPlugin": "Given to a plugin"
+  "vault.sentToPlugin": "Given to a plugin",
+  "plugins.autoUpdate": "Update plugins automatically",
+  "plugins.autoUpdateHint": "Plugins from the signed Noyau catalogue. A version that asks for a new permission waits for your OK.",
+  "common.administrationPluginUpdates": "Administration · plugin updates available",
+  "workspace.spacePluginUpdates": "Space · plugin updates available",
+  "admin.pluginUpdatesAvailable": "Plugin updates available",
+  "admin.pluginsUpToDate": "Your plugins are up to date.",
+  "admin.pluginsUpToDateAutomatic": "Your plugins are up to date and update automatically.",
+  "admin.openPlugins": "Open plugins",
+  "admin.pluginVersionChange": "Version {0} installed, {1} available",
+  "admin.pluginAsksNewPermissions": "asks for a new permission"
 }

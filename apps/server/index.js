@@ -34,6 +34,7 @@ import { InputGate } from "./input-gate.js";
 import { resolveModules, migratedModules, applyModuleRoles } from "./app-modules.js";
 import { LoginAttempts } from "./login-attempts.js";
 import { AgentPlugins } from "./plugins/agent-access.js";
+import { PluginUpdates } from "./plugins/updates.js";
 import { agentPluginRoutes } from "./plugins/agent-routes.js";
 import { ConnectRequests } from "./plugins/connect-requests.js";
 import { PluginService } from "./plugins/service.js";
@@ -2208,6 +2209,11 @@ const pluginAgentDeps = {
   notify: (profileId, entry) => reminders.notify(profileId, entry),
 };
 const agentPlugins = await new AgentPlugins({ ...pluginAgentDeps, file: path.join(dataDir, "plugins", "agent-access.json") }).load();
+const pluginUpdates = await new PluginUpdates({
+  ...pluginAgentDeps, file: path.join(dataDir, "plugins", "updates.json"), run: (work) => agentPlugins.run(work),
+  adminIds: () => plugins.adminIds(), isCheckAllowed: () => updateChecker.settings().enabled,
+}).load();
+pluginUpdates.start();
 const pluginConnections = new ConnectRequests({
   ...pluginAgentDeps, vault, canUseVault: (profileId) => profileService.can(profileId, "vault"),
   agentProject: (profileId, agentId) => {
@@ -2216,7 +2222,7 @@ const pluginConnections = new ConnectRequests({
     return { id: meta.projectId, name: project.name, scope: vaultScope(meta.projectId), isProtected: guardrailsOf(meta).secrets };
   },
 });
-app.use(agentPluginRoutes({ access: agentPlugins, connections: pluginConnections, store }));
+app.use(agentPluginRoutes({ access: agentPlugins, updates: pluginUpdates, connections: pluginConnections, store }));
 
 // Playbooks: the founder drives runs from the interface; agents only read their project's runs and move their own steps.
 const playbookCaller = (request) => {

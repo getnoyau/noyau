@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
+import { refreshPluginUpdates } from "../admin/update-store.js";
 import { setModules } from "../app-modules.js";
 import { tr } from "../i18n.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
 import { SettingsRow } from "../ui/settings-row.jsx";
 import { Skeleton } from "../ui/skeleton.jsx";
 import { Switch } from "../ui/switch.jsx";
-import { availableFilters, filterPlugins, pluginTypes, sortPlugins, trustOf, withUpdates } from "./catalog-model.js";
+import { availableFilters, filterPlugins, pluginTypes, sortPlugins, trustOf, updateEntry, withUpdates } from "./catalog-model.js";
 import { ConfirmInstall, InstallFromSource } from "./install.jsx";
 import { PluginDetail } from "./plugin-detail.jsx";
 import { PluginIcon, TrustBadge, TypeChips, typeLabel } from "./plugin-parts.jsx";
@@ -25,13 +26,14 @@ function Toast({ toast, onDone }) {
   </div>;
 }
 
-function InstalledCard({ plugin, onOpen, onToggle, busy }) {
+function InstalledCard({ plugin, onOpen, onToggle, onUpdate, busy }) {
   const off = !plugin.installed || !plugin.enabled;
   return <article className={`nyplug-card${off ? " off" : ""}`} data-plugin={plugin.id}>
     <div className="nyplug-card-top">
       <PluginIcon svg={plugin.icon} name={plugin.name} large />
       {plugin.installed
-        ? <button type="button" role="switch" aria-checked={plugin.enabled} aria-label={tr("common.turn", tr(plugin.name))} disabled={busy || (!plugin.enabled && !plugin.compatible)} className={`ny-switch${plugin.enabled ? " on" : ""}`} onClick={() => onToggle(plugin)}><span aria-hidden="true" /></button>
+        ? <span className="nyplug-card-controls">{plugin.update && <button type="button" className="nyadm-primary nyplug-card-action" onClick={() => onUpdate(updateEntry(plugin))} aria-label={tr("plugins.updateName", tr(plugin.name))}>{tr("plugins.update")}</button>}
+          <button type="button" role="switch" aria-checked={plugin.enabled} aria-label={tr("common.turn", tr(plugin.name))} disabled={busy || (!plugin.enabled && !plugin.compatible)} className={`ny-switch${plugin.enabled ? " on" : ""}`} onClick={() => onToggle(plugin)}><span aria-hidden="true" /></button></span>
         : <span className="nyplug-chip">{tr("plugins.uninstalled")}</span>}
     </div>
     <button type="button" className="nyplug-card-main" onClick={() => onOpen(plugin)} aria-label={tr("plugins.openDetails", tr(plugin.name))}>
@@ -69,25 +71,25 @@ function CatalogCard({ entry, onOpen, onInstall }) {
   </article>;
 }
 
-// This administrator's own choice, for their own agents. Hidden where only a signed-in person may read it (machine key).
-function AgentAccessRow({ api }) {
-  const [state, setState] = useState({ isEnabled: false, isLoading: true, isHidden: false, error: "" });
+// A yes or no kept by the server. Hidden where only a signed-in person may read it (machine key).
+function PluginSetting({ api, path, field, label, hint }) {
+  const [state, setState] = useState({ isOn: false, isLoading: true, isHidden: false, error: "" });
   useEffect(() => {
     let isCurrent = true;
-    api("/api/plugins/agent-access").then(({ enabled }) => { if (isCurrent) setState({ isEnabled: enabled === true, isLoading: false, isHidden: false, error: "" }); }, () => { if (isCurrent) setState((now) => ({ ...now, isHidden: true })); });
+    api(path).then((reply) => { if (isCurrent) setState({ isOn: reply[field] === true, isLoading: false, isHidden: false, error: "" }); }, () => { if (isCurrent) setState((now) => ({ ...now, isHidden: true })); });
     return () => { isCurrent = false; };
-  }, [api]);
-  const change = async (isEnabled) => {
-    setState((now) => ({ ...now, isEnabled, isLoading: true, error: "" }));
+  }, [api, path, field]);
+  const change = async (isOn) => {
+    setState((now) => ({ ...now, isOn, isLoading: true, error: "" }));
     try {
-      const reply = await api("/api/plugins/agent-access", { method: "PUT", body: JSON.stringify({ enabled: isEnabled }) });
-      setState((now) => ({ ...now, isEnabled: reply.enabled, isLoading: false }));
-    } catch (failure) { setState((now) => ({ ...now, isEnabled: !isEnabled, isLoading: false, error: failure.message })); }
+      const reply = await api(path, { method: "PUT", body: JSON.stringify({ [field]: isOn }) });
+      setState((now) => ({ ...now, isOn: reply[field], isLoading: false }));
+    } catch (failure) { setState((now) => ({ ...now, isOn: !isOn, isLoading: false, error: failure.message })); }
   };
   if (state.isHidden) return null;
   return <>
-    <SettingsRow className="nyplug-agent-access" label={tr("plugins.agentAccess")} hint={tr("plugins.agentAccessHint")}>
-      <Switch checked={state.isEnabled} disabled={state.isLoading} onChange={change} label={tr("plugins.agentAccess")} />
+    <SettingsRow className="nyplug-agent-access" label={label} hint={hint}>
+      <Switch checked={state.isOn} disabled={state.isLoading} onChange={change} label={label} />
     </SettingsRow>
     {state.error && <p className="nyadm-error" role="alert">{state.error}</p>}
   </>;
@@ -117,7 +119,7 @@ export default function PluginManager({ api }) {
     try { const next = await api("/api/plugins"); if (mounted.current) { setData(next); setError(""); } } catch (failure) { if (mounted.current) setError(failure.message); }
   }, [api]);
   const loadRegistry = useCallback(async () => {
-    try { const reply = await api("/api/plugins/registry"); if (mounted.current) setRegistry({ plugins: reply.plugins || [] }); }
+    try { const reply = await api("/api/plugins/registry"); if (mounted.current) setRegistry({ plugins: reply.plugins || [] }); void refreshPluginUpdates(api); }
     catch (failure) { if (mounted.current) setRegistry({ plugins: [], error: failure.message }); }
   }, [api]);
   useEffect(() => { void load(); void loadRegistry(); }, [load, loadRegistry]);
@@ -167,7 +169,8 @@ export default function PluginManager({ api }) {
       <div><strong>{tr("common.plugins")}</strong>{data ? <p>{tr("plugins.activeSummary", active, installedPlugins.filter((plugin) => plugin.installed).length)}{updates ? ` · ${tr("plugins.updatesSummary", updates)}` : ""}</p> : <Skeleton kind="line" />}</div>
       <button type="button" className="nyadm-ghost" onClick={() => setFromSource(true)}>{tr("plugins.installFromSource")}</button>
     </header>
-    <AgentAccessRow api={api} />
+    <PluginSetting api={api} path="/api/plugins/updates" field="automatic" label={tr("plugins.autoUpdate")} hint={tr("plugins.autoUpdateHint")} />
+    <PluginSetting api={api} path="/api/plugins/agent-access" field="enabled" label={tr("plugins.agentAccess")} hint={tr("plugins.agentAccessHint")} />
     <div className="nyplug-toolbar">
       <div className="nyplug-tabs" role="tablist" aria-label={tr("common.plugins")}>
         {[["installed", tr("plugins.installedTab"), installedPlugins.filter((plugin) => plugin.installed).length], ["catalog", tr("plugins.catalogTab"), registry ? catalog.length : null]].map(([id, label, count]) => (
@@ -185,7 +188,7 @@ export default function PluginManager({ api }) {
     {tab === "catalog" && registry?.error && <div className="nyplug-empty" role="alert"><strong>{tr("plugins.catalogUnavailable")}</strong><small>{registry.error}</small><button type="button" className="nyadm-ghost" onClick={() => { setRegistry(null); void loadRegistry(); }}>{tr("common.retry")}</button></div>}
     {loading ? <div className="nyplug-grid" aria-busy="true">{[0, 1, 2].map((index) => <div key={index} className="nyplug-card nyplug-card-skeleton"><Skeleton kind="cards" count={1} /></div>)}</div>
       : shown.length ? <div className="nyplug-grid">{shown.map((plugin) => tab === "installed"
-        ? <InstalledCard key={plugin.id} plugin={plugin} busy={toggling === plugin.id} onToggle={toggle} onOpen={() => setOpenId({ id: plugin.id })} />
+        ? <InstalledCard key={plugin.id} plugin={plugin} busy={toggling === plugin.id} onToggle={toggle} onUpdate={setInstalling} onOpen={() => setOpenId({ id: plugin.id })} />
         : <CatalogCard key={plugin.id} entry={plugin} onInstall={setInstalling} onOpen={() => setOpenId({ id: plugin.id, catalog: true })} />)}</div>
       : !(tab === "catalog" && registry?.error) && (list.length
         ? <Empty title={tr("plugins.noMatch")} body={tr("plugins.noMatchHint")} action={<button type="button" className="nyadm-ghost" onClick={() => { setQuery(""); setType("all"); }}>{tr("plugins.clearFilters")}</button>} />

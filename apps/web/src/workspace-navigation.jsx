@@ -53,7 +53,7 @@ export function WorkspaceNavigation({ playbookLeft = 0, api, isAdmin = false, in
   const modules = useModules();
   const pluginNav = usePluginNav("more");
   const update = useUpdateAvailability();
-  const updateDot = isAdmin && update.available;
+  const updateDot = isAdmin && (update.available || update.plugins > 0);
   const phone = usePhone();
   const keyboard = useKeyboardOpen();
   const [screen, setScreen] = useState("");
@@ -237,7 +237,7 @@ export function WorkspaceNavigation({ playbookLeft = 0, api, isAdmin = false, in
     { id: "home", label: tr("common.home"), current: here("dashboard"), onClick: () => goView("dashboard"), glyph: <SpaceGlyph name="home" /> },
     { id: "threads", label: attention ? tr("workspace.agentsHandle", attention) : tr("common.agents"), current: screen === "threads" ? "page" : undefined, onClick: () => (screen === "threads" ? setScreen("") : openThreads()), glyph: <NyMark />, dot: attention > 0 },
     ...pinned.map((tile) => ({ id: `pin-${tile.id}`, pin: tile.id, label: tile.label, current: tile.view ? here(tile.view) : undefined, onClick: tile.onOpen, glyph: <SpaceGlyph name={tile.id} /> })),
-    { id: "space", label: updateDot ? tr("workspace.spaceNoyauAvailable", update.version) : tr("common.space"), current: screen === "space" ? "page" : undefined, onClick: () => { setSheet(""); setScreen(screen === "space" ? "" : "space"); }, glyph: <SpaceGlyph name="space" />, update: updateDot },
+    { id: "space", label: !updateDot ? tr("common.space") : update.available ? tr("workspace.spaceNoyauAvailable", update.version) : tr("workspace.spacePluginUpdates"), current: screen === "space" ? "page" : undefined, onClick: () => { setSheet(""); setScreen(screen === "space" ? "" : "space"); }, glyph: <SpaceGlyph name="space" />, update: updateDot },
   ];
   const looseCount = sessions.filter((item) => !projects.some((project) => project.id === item.projectId)).length;
   const row = (key, icon, title, hint, onClick, extra = {}) => <button type="button" className="ny-sheet-row" key={key} onClick={onClick} {...extra}>

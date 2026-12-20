@@ -15,7 +15,7 @@ const NEXT = `${MAJOR}.${MINOR + 1}.0`;
 // Administration > Update (demo): badge and banner for the admin, notes rendered without HTML, confirmation, progress, never for a member.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
 
-const prepare = (page, { member = false, theme = "noyau", lang = "fr", latency = 0 } = {}) => page.addInitScript(([asMember, value, language, delay]) => {
+const prepare = (page, { member = false, theme = "noyau", lang = "fr", latency = 0, pluginUpdates = null } = {}) => page.addInitScript(([asMember, value, language, delay, waitingPlugins]) => {
   localStorage.setItem("noyau:lang", language); localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:theme", value); localStorage.setItem("noyau:demo-theme", value);
   if (delay) localStorage.setItem("noyau:demo-latency", String(delay));
   window.updateRequests = [];
@@ -24,6 +24,11 @@ const prepare = (page, { member = false, theme = "noyau", lang = "fr", latency =
   const wrapped = async (input, init) => {
     const url = typeof input === "string" ? input : input.url;
     if (url.includes("/api/admin/update")) window.updateRequests.push(url);
+    if (waitingPlugins) {
+      const { pathname } = new URL(url, location.href);
+      if (pathname === "/api/plugins/updates") return Response.json({ automatic: false, checkedAt: null, error: null, updates: waitingPlugins });
+      if (pathname === "/api/admin/update") return Response.json({ ...await (await demoFetch(input, init)).json(), available: false });
+    }
     const response = await demoFetch(input, init);
     if (!asMember || !/\/api\/(profiles|auth\/session)$/.test(new URL(url, location.href).pathname)) return response;
     const body = await response.json();
@@ -33,7 +38,7 @@ const prepare = (page, { member = false, theme = "noyau", lang = "fr", latency =
     return new Response(JSON.stringify(body), { status: response.status, headers: { "content-type": "application/json" } });
   };
   Object.defineProperty(window, "fetch", { configurable: true, get: () => wrapped, set: (value) => { demoFetch = value; } });
-}, [member, theme, lang, latency]);
+}, [member, theme, lang, latency, pluginUpdates]);
 
 test("admin, desktop: badge, banner, release notes, password asked again, progress then success", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -120,6 +125,42 @@ test("admin, phone: badge on « Espace » and on the Administration tile", async
   await expect(page.locator("#reglages-mise-a-jour")).toContainText(`Tu as la ${CURRENT}`);
   await expect(page.getByRole("button", { name: `Mettre à jour vers ${NEXT}` })).toBeVisible();
 });
+
+const WAITING = [
+  { id: "noyau-social", name: "Social", version: "0.3.1", latest: "0.3.2", newPermissions: ["Read project data"] },
+  { id: "noyau-weather", name: "Weather", version: "1.0.0", latest: "1.1.0", newPermissions: [] },
+];
+for (const width of [1280, 390]) {
+  test(`plugin updates alone: a dot on Administration and Plugins, the list under Update, ${width}px`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width < 760 ? 844 : 900 });
+    await prepare(page, { lang: "en", pluginUpdates: WAITING });
+    await page.goto("/?demo=1");
+    if (width < 760) {
+      const space = page.getByRole("button", { name: "Space · plugin updates available" });
+      await expect(space.locator(".ny-pill-dot.update")).toBeVisible();
+      await space.click();
+      const tile = page.locator('.ny-space-tile[data-tile="admin"]');
+      await expect(tile.locator(".ny-update-pin")).toBeVisible();
+      await tile.click();
+    } else {
+      const entry = page.getByRole("button", { name: "Administration · plugin updates available" });
+      await expect(entry.locator(".ny-update-pin")).toBeVisible();
+      await entry.click();
+    }
+    const plugins = page.getByRole("button", { name: /^Plugins and modules/ });
+    await expect(plugins.getByRole("img", { name: "Plugin updates available" })).toBeVisible();
+    await page.screenshot({ path: info.outputPath(`plugin-updates-nav-${width}.png`) });
+    await page.getByRole("button", { name: /^Update/ }).first().click();
+    const card = page.getByTestId("plugin-updates");
+    await expect(card).toContainText("2 update(s) available");
+    await expect(card).toContainText("Version 0.3.1 installed, 0.3.2 available · asks for a new permission");
+    expect(await auditUi(page, { scope: '[data-testid="plugin-updates"]' })).toEqual([]);
+    await card.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath(`plugin-updates-card-${width}.png`) });
+    await card.getByRole("button", { name: "Open plugins" }).click();
+    await expect(page.getByTestId("plugin-manager")).toBeVisible();
+  });
+}
 
 test("member: no badge, no banner, no update request", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });

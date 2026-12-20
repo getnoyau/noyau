@@ -124,6 +124,25 @@ test("agents managing catalogue plugins: off by default, turned on by the person
   await expect(setting).toHaveAttribute("aria-checked", "false");
 });
 
+test("plugin updates: one click from the installed card, and automatic updates off until turned on", async ({ page }) => {
+  await page.goto("/e2e/plugin-manager.html");
+  const manager = page.getByTestId("plugin-manager");
+  const setting = page.getByRole("switch", { name: "Update plugins automatically" });
+  await expect(setting).toHaveAttribute("aria-checked", "false");
+  await setting.click();
+  await expect(setting).toHaveAttribute("aria-checked", "true");
+  expect(await lastCall(page, "PUT")).toEqual({ url: "/api/plugins/updates", method: "PUT", body: { automatic: true } });
+
+  await expect(manager.locator('[data-plugin="noyau-calendar"]').getByRole("button", { name: "Update Calendar" })).toHaveCount(0);
+  await manager.getByRole("button", { name: "Update Budget" }).click();
+  const update = page.getByRole("dialog", { name: "Update Budget" });
+  await expect(update).toContainText("replaces version 1.0.0");
+  await update.getByLabel("I grant these permissions").check();
+  await update.getByRole("button", { name: "Update", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Budget updated" })).toBeVisible();
+  await expect(manager.getByRole("button", { name: "Update Budget" })).toHaveCount(0);
+});
+
 test("plugin catalog: turn off a plugin's AI without uninstalling it", async ({ page }) => {
   await page.goto("/e2e/plugin-manager.html");
   await page.getByTestId("plugin-manager").getByRole("button", { name: "Details of Groceries" }).click();

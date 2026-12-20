@@ -256,6 +256,8 @@ export class PluginRuntime {
 
   reset(id) { this.health.delete(id); }
 
+  isBusy(id) { return Boolean(this.processes.get(id)?.calls.size); }
+
   stop(id) {
     this.processes.get(id)?.stop();
     this.processes.delete(id);

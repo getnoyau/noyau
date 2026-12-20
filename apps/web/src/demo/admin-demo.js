@@ -210,6 +210,10 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
   // The catalog mirrors the real signed registry (getnoyau/noyau-plugins); installing stays off in the demo.
   if (pathname === "/api/plugins/registry" && method === "GET") return { plugins: DEMO_REGISTRY.map((entry) => ({ ...entry, installed: admin.plugins.some((item) => item.id === entry.id) ? "1.0.0" : null })) };
   if (pathname.startsWith("/api/plugins/install/")) throw Object.assign(new Error(localized("Installing plugins is turned off in the demo.")), { status: 403 });
+  if (pathname === "/api/plugins/updates") {
+    if (method === "PUT") admin.pluginsAutomatic = body.automatic === true;
+    return { automatic: admin.pluginsAutomatic === true, checkedAt: new Date().toISOString(), error: null, updates: [] };
+  }
   const pluginMatch = pathname.match(/^\/api\/plugins\/([^/]+)$/);
   if (pluginMatch && !admin.plugins.some((item) => item.id === pluginMatch[1])) throw Object.assign(new Error("Plugin not found."), { status: 404 });
   if (pluginMatch) { admin.plugins = admin.plugins.map((item) => (item.id === pluginMatch[1] ? { ...item, enabled: body.enabled ?? item.enabled } : item)); return { plugin: plugin(admin.plugins.find((item) => item.id === pluginMatch[1])) }; }
