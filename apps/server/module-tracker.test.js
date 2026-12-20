@@ -87,3 +87,70 @@ test("tracker: imported image field, project path, old file deleted", async () =
   for (const bad of ["../secret.png", "/etc/x.png", "posts/../../x.png", "notes.txt"]) await assert.rejects(store.edit(module.id, config, item.id, { preview: bad }), { publicCode: "tracker-image-invalid" });
   await fs.rm(dir, { recursive: true, force: true });
 });
+
+const gallery = trackerConfig({
+  view: "gallery", titleField: "title",
+  fields: [
+    { id: "title", label: "Title", type: "text", required: true },
+    { id: "status", label: "Status", type: "select", options: ["Ready", "Published"] },
+    { id: "description", label: "Description", type: "longtext" },
+    { id: "cover", label: "Cover", type: "image" },
+    { id: "video", label: "Video", type: "video" },
+  ],
+});
+
+test("tracker gallery: view and special fields are derived from the manifest", () => {
+  assert.deepEqual([gallery.view, gallery.coverField, gallery.videoField, gallery.descriptionField], ["gallery", "cover", "video", "description"]);
+  assert.equal(config.view, "list");
+});
+
+test("tracker merge: manual fields win over agent upserts, release gives them back", async () => {
+  const store = new ModuleTrackerStore(await fs.mkdtemp(path.join(os.tmpdir(), "tracker-")));
+  const { item, created } = await store.upsert("m", gallery, "welcome", { title: "Welcome", description: "agent text" });
+  assert.equal(created, true);
+  await store.edit("m", gallery, item.id, { title: "My title" });
+  const again = (await store.upsert("m", gallery, "welcome", { title: "Agent title", description: "newer agent text", status: "Published" })).item;
+  assert.deepEqual([again.title, again.description, again.status, again.id], ["My title", "newer agent text", "Published", item.id]);
+  assert.deepEqual(again.manual, ["title"]);
+  await store.edit("m", gallery, item.id, { _release: ["title"] });
+  assert.equal((await store.upsert("m", gallery, "welcome", { title: "Agent title" })).item.title, "Agent title");
+  assert.equal((await store.list("m")).length, 1);
+  await assert.rejects(store.upsert("m", gallery, "../x", {}), { publicCode: "tracker-key-invalid" });
+});
+
+test("tracker merge: an item deleted by hand is not recreated by the agent", async () => {
+  const store = new ModuleTrackerStore(await fs.mkdtemp(path.join(os.tmpdir(), "tracker-")));
+  const { item } = await store.upsert("m", gallery, "a", { title: "A" });
+  await store.remove("m", item.id);
+  assert.deepEqual(await store.upsert("m", gallery, "a", { title: "A" }), { skipped: "deleted", key: "a" });
+  assert.equal((await store.list("m")).length, 0);
+});
+
+test("tracker video: magic bytes, confinement, upload cleanup", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "tracker-"));
+  const store = new ModuleTrackerStore(dir);
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "project-"));
+  const item = await store.create("m", gallery, { title: "V" });
+  await fs.mkdir(store.videosDir("m"), { recursive: true });
+  const fake = path.join(store.videosDir("m"), ".incoming-1");
+  await fs.writeFile(fake, "not a video at all");
+  await assert.rejects(store.saveVideo("m", gallery, item.id, "video", fake), { publicCode: "unsupported-video-format" });
+  await assert.rejects(fs.stat(fake));
+  const real = path.join(store.videosDir("m"), ".incoming-2");
+  await fs.writeFile(real, Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(40)]));
+  const saved = await store.saveVideo("m", gallery, item.id, "video", real);
+  assert.match(saved.video, /^upload:[0-9a-f-]{36}\.mp4$/);
+  const module = { id: "m", tracker: gallery, projectRoot: root };
+  assert.equal((await store.video(module, item.id, "video")).type, "video/mp4");
+  await assert.rejects(store.edit("m", gallery, item.id, { video: "../../etc/x.mp4" }), { publicCode: "tracker-video-invalid" });
+  await assert.rejects(store.edit("m", gallery, item.id, { video: "/abs/x.mp4" }), { publicCode: "tracker-video-invalid" });
+  await fs.writeFile(path.join(root, "out.mp4"), "x");
+  await fs.symlink("/etc/hostname", path.join(root, "link.mp4"));
+  await store.edit("m", gallery, item.id, { video: "out.mp4" });
+  assert.equal((await store.video(module, item.id, "video")).file, path.join(root, "out.mp4"));
+  await assert.rejects(fs.stat(path.join(store.videosDir("m"), saved.video.slice(7))));
+  await store.edit("m", gallery, item.id, { video: "link.mp4" });
+  await assert.rejects(store.video(module, item.id, "video"), { publicCode: "video-not-found" });
+  await fs.rm(dir, { recursive: true, force: true });
+  await fs.rm(root, { recursive: true, force: true });
+});

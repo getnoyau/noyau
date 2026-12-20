@@ -66,6 +66,9 @@ export const AGENT_ROUTES = [
   rule("PATCH", `/api/modules/${ID}/tracker/items/${ID}`),
   rule("PUT", `/api/modules/${ID}/tracker/(?:order|tags/${ID})`),
   rule("GET POST", `/api/modules/${ID}/tracker/items/${ID}/image/${ID}`),
+  rule("GET POST", `/api/modules/${ID}/tracker/items/${ID}/video/${ID}`),
+  rule("PUT", `/api/modules/${ID}/tracker/items/by-key/${ID}`),
+  rule("POST", `/api/modules/${ID}/tracker/items/by-key/${ID}/video/${ID}`),
   // scripts/noyau-file.mjs (put/get/list/delete) and noyau-agent.mjs files/putfile; never /grant.
   rule("GET POST", `/api/projects/${ID}/files`),
   rule("POST", `/api/projects/${ID}/files/folders`),

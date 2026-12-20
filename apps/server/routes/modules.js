@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import path from "node:path";
 import multer from "multer";
 import { createBuildGrant } from "../build-grant.js";
-import { IMAGE_MAX as TRACKER_IMAGE_MAX } from "../module-tracker.js";
+import { IMAGE_MAX as TRACKER_IMAGE_MAX, VIDEO_MAX as TRACKER_VIDEO_MAX } from "../module-tracker.js";
 import { sendConfined } from "../safe-file.js";
 import { createRouter } from "./router.js";
 
@@ -195,6 +197,55 @@ export function moduleRoutes({ assertModuleWritable, buildGrantSecret, httpsOrig
       if (!request.file?.buffer) throw new Error("No image received.");
       response.json({ item: await moduleTrackers.saveImage(module.id, module.tracker, request.params.item, request.params.field, request.file.buffer) });
     } catch (error) { next(error); }
+  });
+  router.get("/api/modules/:id/tracker/items/:item/video/:field", async (request, response, next) => {
+    try {
+      const module = trackerModule(request, { write: false });
+      const video = await moduleTrackers.video(module, request.params.item, request.params.field);
+      response.set("Cache-Control", "private, max-age=60");
+      await sendConfined(request, response, video.file, [video.root], { type: video.type });
+    } catch (error) { next(error); }
+  });
+  // Uploads stream to disk (up to 1 GB): never held in memory.
+  const trackerVideoUpload = multer({
+    storage: multer.diskStorage({
+      destination: (request, file, done) => {
+        const dir = moduleTrackers.videosDir(request.params.id);
+        fs.mkdir(dir, { recursive: true }).then(() => done(null, dir), done);
+      },
+      filename: (request, file, done) => done(null, `.incoming-${crypto.randomUUID()}`),
+    }),
+    limits: { fileSize: TRACKER_VIDEO_MAX, files: 1 },
+  });
+  router.post("/api/modules/:id/tracker/items/:item/video/:field", (request, response, next) => {
+    try { trackerModule(request); } catch (error) { return next(error); }
+    trackerVideoUpload.single("video")(request, response, async (failure) => {
+      try {
+        if (failure?.code === "LIMIT_FILE_SIZE") throw Object.assign(new Error("Video too large (1 GB maximum)."), { statusCode: 413 });
+        if (failure) throw failure;
+        if (!request.file?.path) throw new Error("No video received.");
+        const module = trackerModule(request);
+        response.json({ item: await moduleTrackers.saveVideo(module.id, module.tracker, request.params.item, request.params.field, request.file.path) });
+      } catch (error) { if (request.file?.path) await fs.rm(request.file.path, { force: true }); next(error); }
+    });
+  });
+  // Agents: create or update by stable key; fields edited by hand are kept, items deleted by hand are not brought back.
+  router.put("/api/modules/:id/tracker/items/by-key/:key", async (request, response, next) => {
+    try { const module = trackerModule(request); response.json(await moduleTrackers.upsert(module.id, module.tracker, request.params.key, request.body || {})); }
+    catch (error) { next(error); }
+  });
+  router.post("/api/modules/:id/tracker/items/by-key/:key/video/:field", (request, response, next) => {
+    try { trackerModule(request); } catch (error) { return next(error); }
+    trackerVideoUpload.single("video")(request, response, async (failure) => {
+      try {
+        if (failure) throw failure.code === "LIMIT_FILE_SIZE" ? Object.assign(new Error("Video too large (1 GB maximum)."), { statusCode: 413 }) : failure;
+        if (!request.file?.path) throw new Error("No video received.");
+        const module = trackerModule(request);
+        const found = (await moduleTrackers.list(module.id)).find((entry) => entry.key === request.params.key);
+        if (!found) throw Object.assign(new Error("Item not found."), { statusCode: 404 });
+        response.json({ item: await moduleTrackers.saveVideo(module.id, module.tracker, found.id, request.params.field, request.file.path, "agent") });
+      } catch (error) { if (request.file?.path) await fs.rm(request.file.path, { force: true }); next(error); }
+    });
   });
   router.delete("/api/modules/:id/tracker/items/:item", async (request, response, next) => {
     try { const module = trackerModule(request); response.json(await moduleTrackers.remove(module.id, request.params.item)); }
