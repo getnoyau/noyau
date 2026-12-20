@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .todos-page .todo-add { display: flex; align-items: center; gap: var(--ny-space-2); padding: var(--ny-space-2); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-xl); background: var(--ny-surface); transition: border-color var(--ny-duration) var(--ny-ease); }
+/* The calendar and its placeholder bring no space of their own. */
+.todos-page .todo-add + :is(.nycal, .nysk) { margin-top: var(--ny-space-3); }
 .todos-page .todo-add:has(> input:focus) { border-color: var(--ny-focus); }
 .todos-page .todo-add > input { flex: 1; min-width: 0; height: var(--ny-control-md); box-sizing: border-box; padding: 0 var(--ny-space-2); border: 0; outline: 0; background: transparent; text-overflow: ellipsis; color: var(--ny-text); font: var(--ny-weight-regular) var(--ny-text-md)/1.3 var(--ny-font-sans); }
 .todos-page .todo-add > input::placeholder { color: var(--ny-text-muted); }

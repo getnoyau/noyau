@@ -11,6 +11,7 @@ import { CDP_ONLY } from "./helpers/touch.mjs";
 // Parallel: every worker starts its own server, so a test never sees the tasks of another.
 const HOUR_PX = 48;
 const HOLD_MS = 450;
+const ADD_BAR_GAP_PX = 12;
 // A missing control fails in seconds, not at the end of the test.
 const ACTION_TIMEOUT_MS = 15_000;
 const NOW = { hours: 10, minutes: 8 };
@@ -300,3 +301,22 @@ test("phone: press and hold lifts a task, a plain swipe scrolls", async ({ brows
   expect((await stored("Lunch with Sofia")).dueTime).toBe("11:00");
   await context.close();
 });
+
+for (const viewport of [DESKTOP, PHONE]) {
+  test(`folder: the calendar keeps its distance from the add bar, ${viewport.width} px`, async ({ browser }) => {
+    await seed();
+    const { context, page } = await open(browser, { viewport });
+    const switcher = page.locator(".todo-view-switcher");
+    await switcher.getByRole("button", { name: "Kanban", exact: true }).click();
+    await page.locator(".todos-page").getByText("All tasks", { exact: true }).first().click();
+    await switcher.getByRole("button", { name: "Calendar", exact: true }).click();
+    await page.locator(".nywk-grid").waitFor();
+    await expect(switcher.locator("button.active")).toHaveAccessibleName("Calendar");
+    await switcher.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+    await page.screenshot({ path: shotPath(`tasks-calendar-folder-${viewport.width}.png`) });
+    const [bar, panel] = [await page.locator(".todo-add").boundingBox(), await page.locator(".nycal").boundingBox()];
+    expect(panel.y - bar.y - bar.height).toBeCloseTo(ADD_BAR_GAP_PX, 1);
+    expect(await auditUi(page, { scope: ".todos-page", ignore: [".nywk-cascade"] })).toEqual([]);
+    await context.close();
+  });
+}
