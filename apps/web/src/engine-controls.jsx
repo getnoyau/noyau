@@ -12,7 +12,6 @@ import { AddClaudeRouterAccount, ClaudeRouterSummary, EditClaudeRouter } from ".
 import { visibleClaudeAccounts, currentClaudeAccountOption, sameClaudeAccountAs } from "./claude-account-view.js";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { PlanBadge, planLabel } from "./plan-badge.jsx";
-import { InfoTip } from "./info-tip.jsx";
 import { AccountStatus, AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
 import { EngineMark } from "./engine-mark.jsx";
 import { usePhone } from "./use-phone.js";
