@@ -118,3 +118,16 @@ test("certified skills turn on only where the member can write", async (t) => {
   assert.equal((await call("DELETE", "/api/skills/certified/agent%3Ab1/demo")).status, 200);
   assert.deepEqual(calls, [["enable", "agent:b1", ["demo"]], ["disable", "agent:b1", "demo"]]);
 });
+
+test("the list marks a project shared as read-only, so nothing is offered to be added there", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-skills-readonly-"));
+  const manager = new SkillsManager({ dataDir: path.join(root, "data"), home: path.join(root, "home"), projects: () => ["mine", "shared"].map((id) => ({ id, name: id, root: path.join(root, id) })) });
+  const app = express();
+  app.use((request, _response, next) => { request.profile = { id: "bob" }; next(); });
+  registerSkillsRoutes(app, { manager, isPrimary: () => false, canAccess: () => true, projectWritable: (_profileId, id) => id === "mine" });
+  const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
+  t.after(async () => { server.close(); await fs.rm(root, { recursive: true, force: true }); });
+  const { scopes } = await (await fetch(`http://127.0.0.1:${server.address().port}/api/skills`)).json();
+  const isReadOnly = (id) => Boolean(scopes.find((scope) => scope.id === id).readOnly);
+  assert.deepEqual([isReadOnly("project:mine"), isReadOnly("project:shared"), isReadOnly("global")], [false, true, true]);
+});

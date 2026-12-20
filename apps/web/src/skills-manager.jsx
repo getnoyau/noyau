@@ -14,17 +14,16 @@ import { Modal } from "./ui/modal.jsx";
 import { Skeleton } from "./ui/skeleton.jsx";
 import { openPlaybook, playbooksUsing } from "./skill-links.js";
 import { CertifiedCatalogue } from "./skills-certified.jsx";
+import { NameField, RootPicker, isValidName, shortRoot } from "./skills/skill-fields.jsx";
+import { SkillTransferDialog } from "./skills/skill-transfer-dialog.jsx";
+import { canReceiveSkill } from "./skills/skill-transfer-plan.js";
+import { useSkillDrag } from "./skills/use-skill-drag.jsx";
 import "./skills-manager.css";
 import "./skills-certified.css";
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const enc = encodeURIComponent;
 const skillPath = (ref) => `/api/skills/${enc(ref.scope)}/${ref.root}/${enc(ref.name)}`;
 const sameRef = (a, b) => Boolean(a && b && a.scope === b.scope && Number(a.root) === Number(b.root) && a.name === b.name);
-const shortRoot = (root) => String(root || "").split("/").slice(-2).join("/");
-const validName = (name) => NAME.test(name) && !name.includes("..");
-// Destination scopes of a move or duplicate, grouped by kind.
-const GROUPS = [["global", "skills.global"], ["project", "common.projects"], ["agent", "common.agents"], ["engine", "admin.engines"], ["account", "Claude accounts"]];
 const TARGET_STATE = { installed: trKey("common.installed"), absent: trKey("misc.notInstalledAbsent"), conflict: trKey("common.conflict"), unavailable: trKey("misc.engineNotInstalled") };
 // Most useful first: shared skills, then the agents you work with, then projects; engine plumbing stays folded.
 const GROUP_LABELS = { agent: trKey("common.agents"), project: trKey("common.projects"), advanced: trKey("misc.enginesAccounts") };
@@ -94,29 +93,6 @@ function Dialog({ title, children, onClose, actions, dirty = false }) {
       ]}>
       {children}
     </Modal>
-  );
-}
-
-function NameField({ value, onChange, autoFocus = true, label = tr("skills.skillFolderName") }) {
-  const invalid = value && !validName(value);
-  return (
-    <label className="skills-field">
-      <span>{label}</span>
-      <input value={value} onChange={(event) => onChange(event.target.value.replace(/\s+/g, "-"))} autoFocus={autoFocus} spellCheck={false} autoCapitalize="off" maxLength={64} aria-invalid={invalid || undefined} placeholder="mon-skill" />
-      <small className={invalid ? "skills-field-error" : ""}>{invalid ? tr("skills.lettersDigitsDotDashUnderscore") : tr("skills.alsoCommandClaudeCodex", value || "mon-skill")}</small>
-    </label>
-  );
-}
-
-function RootPicker({ scope, value, onChange }) {
-  if (!scope || scope.roots.length < 2) return null;
-  return (
-    <label className="skills-field">
-      <span>{tr("common.folder")}</span>
-      <select value={value} onChange={(event) => onChange(Number(event.target.value))}>
-        {scope.roots.map((root) => <option key={root.index} value={root.index}>{shortRoot(root.path)}</option>)}
-      </select>
-    </label>
   );
 }
 
@@ -296,7 +272,7 @@ function FilesPanel({ api, skillRef, detail, readOnly, onChanged, notify }) {
   );
 }
 
-function SkillEditor({ api, skillRef, item, scope, scopes, data, onChanged, onSelect, onBack, narrow, notify, setDirty, askFolder }) {
+function SkillEditor({ api, skillRef, item, scope, canMakeGlobal, data, onChanged, onSelect, onTransfer, onBack, narrow, notify, setDirty, askFolder }) {
   const [detail, setDetail] = useState(null);
   const [draft, setDraft] = useState("");
   const [tab, setTab] = useState("edit");
@@ -347,7 +323,6 @@ function SkillEditor({ api, skillRef, item, scope, scopes, data, onChanged, onSe
 
   if (error) return <div className="skills-editor skills-editor-empty"><p className="skills-error">{error}</p><button type="button" className="ghost" onClick={onBack}>{tr("skills.backList")}</button></div>;
   if (!detail) return <div className="skills-editor skills-editor-empty"><p className="skills-muted">{tr("common.loading")}</p></div>;
-  const writableScopes = scopes.filter((candidate) => candidate.kind !== "trash" && !candidate.readOnly);
   const fileCount = detail.files.filter((file) => !file.dir).length;
   return (
     <div className="skills-editor">
@@ -368,8 +343,8 @@ function SkillEditor({ api, skillRef, item, scope, scopes, data, onChanged, onSe
             <summary role="button" className="ghost skills-icon-button" aria-label={tr("skills.skillActions")}><AppIcon name="more" /></summary>
             <div role="menu">
               {!detail.linked && <button type="button" role="menuitem" onClick={(event) => { event.currentTarget.closest("details").open = false; setDialog({ kind: "rename", name: skillRef.name }); }}><AppIcon name="edit" />{tr("common.rename")}</button>}
-              <button type="button" role="menuitem" onClick={(event) => { event.currentTarget.closest("details").open = false; setDialog({ kind: "duplicate", scope: skillRef.scope, root: Number(skillRef.root), name: "" }); }}><AppIcon name="copy" />{tr("skills.duplicateVerb")}</button>
-              {!detail.linked && <button type="button" role="menuitem" onClick={(event) => { event.currentTarget.closest("details").open = false; const first = writableScopes.find((candidate) => candidate.id !== skillRef.scope) || writableScopes[0]; setDialog({ kind: "move", scope: first.id, root: 0, name: skillRef.name }); }}><AppIcon name="swap" />{tr("skills.moveMove")}</button>}
+              {canMakeGlobal && !detail.linked && <button type="button" role="menuitem" data-testid="skill-make-global" onClick={(event) => { event.currentTarget.closest("details").open = false; onTransfer({ ref: skillRef, linked: detail.linked, toScope: "global", isFixed: true }); }}><AppIcon name="share" />{tr("skills.makeGlobal")}</button>}
+              {!scope?.readOnly && <button type="button" role="menuitem" data-testid="skill-move-or-copy" onClick={(event) => { event.currentTarget.closest("details").open = false; onTransfer({ ref: skillRef, linked: detail.linked }); }}><AppIcon name="swap" />{tr("skills.moveOrCopyMenu")}</button>}
               <button type="button" role="menuitem" className="skills-danger-item" onClick={(event) => { event.currentTarget.closest("details").open = false; setDialog({ kind: "delete" }); }}><AppIcon name="trash" />{detail.linked ? tr("skills.removeLink") : tr("common.delete")}</button>
             </div>
           </details>
@@ -419,7 +394,7 @@ function SkillEditor({ api, skillRef, item, scope, scopes, data, onChanged, onSe
       </div>
 
       {dialog?.kind === "rename" && (
-        <Dialog title={tr("common.rename2", skillRef.name)} onClose={() => setDialog(null)} actions={[{ label: tr("common.rename"), primary: true, disabled: !validName(dialog.name) || dialog.name === skillRef.name, run: async () => {
+        <Dialog title={tr("common.rename2", skillRef.name)} onClose={() => setDialog(null)} actions={[{ label: tr("common.rename"), primary: true, disabled: !isValidName(dialog.name) || dialog.name === skillRef.name, run: async () => {
           const result = await act(tr("skills.renamed"), () => api(`${base}/rename`, { method: "POST", body: JSON.stringify({ name: dialog.name }) }));
           if (result) { setDialog(null); await onChanged(); onSelect(result, true); }
         } }]}>
@@ -427,29 +402,6 @@ function SkillEditor({ api, skillRef, item, scope, scopes, data, onChanged, onSe
           {skillRef.scope === "global" && <p className="skills-muted">{tr("skills.engineAccountLinksFollowNew")}</p>}
         </Dialog>
       )}
-      {(dialog?.kind === "move" || dialog?.kind === "duplicate") && (() => {
-        const destination = writableScopes.find((candidate) => candidate.id === dialog.scope);
-        const moving = dialog.kind === "move";
-        return (
-          <Dialog title={moving ? tr("common.move2", skillRef.name) : tr("skills.duplicate", skillRef.name)} onClose={() => setDialog(null)} actions={[{ label: moving ? tr("skills.move") : tr("skills.duplicateVerb"), primary: true, disabled: Boolean(dialog.name) && !validName(dialog.name), run: async () => {
-            const result = await act(moving ? tr("skills.moved") : tr("skills.duplicated"), () => api(`${base}/${dialog.kind}`, { method: "POST", body: JSON.stringify({ toScope: dialog.scope, toRoot: dialog.root, name: dialog.name || undefined }) }));
-            if (result) { setDialog(null); await onChanged(); onSelect(result, true); }
-          } }]}>
-            <label className="skills-field">
-              <span>{tr("skills.to")}</span>
-              <select value={dialog.scope} onChange={(event) => setDialog({ ...dialog, scope: event.target.value, root: 0 })} autoFocus>
-                {GROUPS.map(([kind, label]) => {
-                  const options = writableScopes.filter((candidate) => candidate.kind === kind);
-                  return options.length ? <optgroup key={kind} label={tr(label)}>{options.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.kind === "global" ? tr("skills.global") : candidate.label}</option>)}</optgroup> : null;
-                })}
-              </select>
-            </label>
-            <RootPicker scope={destination} value={dialog.root} onChange={(root) => setDialog({ ...dialog, root })} />
-            <NameField autoFocus={false} label={moving ? tr("skills.nameDestination") : tr("skills.copyNameOptional")} value={dialog.name} onChange={(name) => setDialog({ ...dialog, name })} />
-            {moving && skillRef.scope === "global" && <p className="skills-muted">{tr("skills.linksEnginesAccountsWillRemoved")}</p>}
-          </Dialog>
-        );
-      })()}
       {dialog?.kind === "delete" && (
         <Dialog title={detail.linked ? tr("skills.removeLink2", skillRef.name) : tr("skills.delete", skillRef.name)} onClose={() => setDialog(null)} actions={[{ label: detail.linked ? tr("common.remove") : tr("common.moveTrash"), primary: true, danger: true, run: async () => {
           const result = await act(detail.linked ? tr("skills.linkRemoved") : tr("skills.skillMovedTrash"), () => api(base, { method: "DELETE" }));
@@ -522,6 +474,10 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
   const [dialog, setDialog] = useState(null);
   const [toast, setToast] = useState(null);
   const [dirty, setDirty] = useState(false);
+  // Move or copy window; the revision reopens the editor from disk once its unsaved changes were discarded.
+  const [transfer, setTransfer] = useState(null);
+  const [editorRevision, setEditorRevision] = useState(0);
+  const sidebarRef = useRef(null);
   const zipInput = useRef(null);
   const folderInput = useRef(null);
   const toastTimer = useRef(null);
@@ -575,6 +531,17 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
       if (ref) { setScopeId(ref.scope); setPane("editor"); } else setPane("list");
     };
     if (force) go(); else guarded(go);
+  };
+  const askTransfer = (request) => guarded(() => {
+    if (dirty) setEditorRevision((value) => value + 1);
+    const toScope = request.toScope || (scopes.find((candidate) => candidate.id !== request.ref.scope && canReceiveSkill(candidate)) || scope).id;
+    setTransfer({ ...request, toScope });
+  });
+  const finishTransfer = async (result, message, isError) => {
+    setTransfer(null);
+    notify(message, isError);
+    await load();
+    select(result, true);
   };
   const openScope = (id) => guarded(() => { setDirty(false); setScopeId(id); setSelected(null); setPane("list"); });
 
@@ -636,6 +603,13 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
   }, [visible, data]);
   const selectedItem = selected && scopes.find((candidate) => candidate.id === selected.scope)?.skills.find((item) => sameRef({ ...item, scope: selected.scope }, selected));
 
+  const skillDrag = useSkillDrag({
+    isEnabled: !narrow && !dialog && !transfer && Boolean(scope) && !scope.readOnly,
+    sidebarRef,
+    canDrop: (skill, id) => id !== skill.ref.scope && canReceiveSkill(scopes.find((candidate) => candidate.id === id)),
+    onDrop: (skill, id) => askTransfer({ ...skill, toScope: id, isFixed: true }),
+  });
+
   async function create() {
     const { name, description, root, category } = dialog;
     try {
@@ -686,7 +660,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
   const scopeRow = (candidate, label = candidate.label) => {
     const count = scopeCount(candidate);
     return (
-      <button key={candidate.id} type="button" className={`skills-scope${scopeId === candidate.id ? " active" : ""}`} aria-current={scopeId === candidate.id ? "page" : undefined} onClick={() => openScope(candidate.id)} title={candidate.projectName ? `${label} · ${candidate.projectName}` : label}>
+      <button key={candidate.id} type="button" className={`skills-scope${scopeId === candidate.id ? " active" : ""}${skillDrag.scopeClass(candidate.id)}`} data-skill-scope={candidate.id} aria-current={scopeId === candidate.id ? "page" : undefined} onClick={() => openScope(candidate.id)} title={candidate.projectName ? `${label} · ${candidate.projectName}` : label}>
         <ScopeIcon scope={candidate} renderScopeIcon={renderScopeIcon} />
         <span className="skills-scope-label"><span>{label}</span>{candidate.projectName && <small>{candidate.projectName}</small>}</span>
         {count > 0 && <b>{count}</b>}
@@ -719,7 +693,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
         <h3 title={tr(GROUP_HINTS[kind])}><span>{tr(GROUP_LABELS[kind])}</span><b>{all.length}</b></h3>
         {shown.map((candidate) => scopeRow(candidate))}
         {(hidden > 0 || (expanded[kind] && !scopeSearch && matching.length > SHORT_LIST + 1)) && (
-          <button type="button" className="skills-scope-more" onClick={() => setExpanded((prev) => ({ ...prev, [kind]: !prev[kind] }))}>
+          <button type="button" className="skills-scope-more" data-skill-unfold={hidden > 0 ? "" : undefined} onClick={() => setExpanded((prev) => ({ ...prev, [kind]: !prev[kind] }))}>
             <AppIcon name={expanded[kind] ? "chevron-up" : "chevron-down"} />
             <span>{expanded[kind] ? tr("skills.showFewer") : trCount(hidden, "skills.more", "skills.morePlural")}</span>
           </button>
@@ -744,7 +718,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
       {group("project", byName)}
       {advancedScopes.length > 0 && (
         <section className="skills-scope-group">
-          <button type="button" className="skills-scope-group-toggle" aria-expanded={showAdvanced} title={tr(GROUP_HINTS.advanced)} onClick={() => setAdvancedOpen(!showAdvanced)}>
+          <button type="button" className="skills-scope-group-toggle" data-skill-unfold={showAdvanced ? undefined : ""} aria-expanded={showAdvanced} title={tr(GROUP_HINTS.advanced)} onClick={() => setAdvancedOpen(!showAdvanced)}>
             <span>{tr(GROUP_LABELS.advanced)}</span>
             <b>{advancedScopes.length}</b>
             <AppIcon name={showAdvanced ? "chevron-up" : "chevron-down"} />
@@ -753,12 +727,12 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
         </section>
       )}
       <section className="skills-scope-group skills-scope-certified">
-        <button type="button" className={`skills-scope${scopeId === "certified" ? " active" : ""}`} onClick={() => openScope("certified")} data-testid="skills-certified-entry">
+        <button type="button" className={`skills-scope${scopeId === "certified" ? " active" : ""}${skillDrag.scopeClass("certified")}`} onClick={() => openScope("certified")} data-testid="skills-certified-entry">
           <ScopeIcon scope={{ kind: "certified" }} /><span className="skills-scope-label"><span>{tr("skillsCatalogue.title")}</span></span>{narrow && <AppIcon name="chevron" />}
         </button>
       </section>
       <section className="skills-scope-group skills-scope-trash">
-        <button type="button" className={`skills-scope${scopeId === "trash" ? " active" : ""}`} onClick={() => openScope("trash")}>
+        <button type="button" className={`skills-scope${scopeId === "trash" ? " active" : ""}${skillDrag.scopeClass("trash")}`} onClick={() => openScope("trash")}>
           <ScopeIcon scope={{ kind: "trash" }} /><span className="skills-scope-label"><span>{tr("common.trash")}</span></span>{trash.length > 0 && <b>{trash.length}</b>}{narrow && <AppIcon name="chevron" />}
         </button>
       </section>
@@ -843,7 +817,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
                     const conflicts = item.targets ? Object.values(item.targets).filter((state) => state === "conflict").length : 0;
                     return (
                       <li key={`${item.root}/${item.name}`}>
-                        <button type="button" className={`skills-item${sameRef(ref, selected) ? " active" : ""}`} aria-current={sameRef(ref, selected) || undefined} onClick={() => select(ref)}>
+                        <button type="button" className={`skills-item${sameRef(ref, selected) ? " active" : ""}${sameRef(ref, skillDrag.carried?.ref) ? " is-carried" : ""}`} aria-current={sameRef(ref, selected) || undefined} title={narrow || scopeLocked ? undefined : tr("skills.dragHint")} onClick={() => select(ref)} {...skillDrag.rowProps({ ref, linked: item.linked })}>
                           <span className="skills-item-main">
                             <strong>{item.name}</strong>
                             <small>{item.description || tr("skills.noDescription")}</small>
@@ -874,21 +848,23 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
     </div>
   );
   const editorPane = selected && !SPECIAL_VIEWS.has(scopeId)
-    ? <SkillEditor key={`${selected.scope}|${selected.root}|${selected.name}`} api={api} skillRef={selected} item={selectedItem} scope={scopes.find((candidate) => candidate.id === selected.scope)} scopes={scopes} data={data} onChanged={load} onSelect={select} onBack={requestBack} narrow={narrow} notify={notify} setDirty={setDirty} askFolder={askFolder} />
+    ? <SkillEditor key={`${selected.scope}|${selected.root}|${selected.name}|${editorRevision}`} api={api} skillRef={selected} item={selectedItem} scope={scopes.find((candidate) => candidate.id === selected.scope)} canMakeGlobal={selected.scope !== "global" && canReceiveSkill(globalScope)} data={data} onChanged={load} onSelect={select} onTransfer={askTransfer} onBack={requestBack} narrow={narrow} notify={notify} setDirty={setDirty} askFolder={askFolder} />
     : <div className="skills-editor skills-editor-empty"><AppIcon name="code" /><p>{tr("skills.pickSkillEditCreateOne")}</p></div>;
 
   const createScope = scope;
   return (
-    <div className={`page skills-page${narrow ? ` is-narrow pane-${pane}` : ""}`}>
+    <div className={`page skills-page${narrow ? ` is-narrow pane-${pane}` : ""}${skillDrag.carried ? " is-carrying" : ""}`}>
       <div className="skills-shell">
-        {(!narrow || pane === "scopes") && <aside className="skills-sidebar">{narrow && <div className="skills-mobile-title-row">{onExit && <button type="button" className="ghost skills-icon-button" onClick={() => window.dispatchEvent(new Event(SKILLS_EXIT_EVENT))} aria-label={exitLabel || tr("common.back")}><AppIcon name="chevron-left" /></button>}<h1 className="skills-mobile-title">{tr("common.skills")}</h1></div>}{narrow && <label className="skills-search skills-search-global"><AppIcon name="search" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("skills.searchSkills")} aria-label={tr("skills.searchSkills")} /></label>}{sidebar}</aside>}
+        {(!narrow || pane === "scopes") && <aside ref={sidebarRef} className="skills-sidebar">{narrow && <div className="skills-mobile-title-row">{onExit && <button type="button" className="ghost skills-icon-button" onClick={() => window.dispatchEvent(new Event(SKILLS_EXIT_EVENT))} aria-label={exitLabel || tr("common.back")}><AppIcon name="chevron-left" /></button>}<h1 className="skills-mobile-title">{tr("common.skills")}</h1></div>}{narrow && <label className="skills-search skills-search-global"><AppIcon name="search" /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("skills.searchSkills")} aria-label={tr("skills.searchSkills")} /></label>}{sidebar}</aside>}
         {(!narrow || pane === "list") && listPane}
         {(!narrow || pane === "editor") && !SPECIAL_VIEWS.has(scopeId) && editorPane}
       </div>
       {toast && <div className={`skills-toast${toast.isError ? " is-error" : ""}`} role="status">{toast.message}</div>}
 
+      {skillDrag.ghost}
+      {transfer && <SkillTransferDialog api={api} scopes={scopes} targets={data.targets} transfer={transfer} onClose={() => setTransfer(null)} onDone={finishTransfer} />}
       {dialog?.kind === "create" && (
-        <Dialog title={tr("skills.newSkill", createScope?.kind === "global" ? tr("skills.global") : createScope?.label)} dirty={Boolean(dialog.name.trim())} onClose={() => setDialog(null)} actions={[{ label: tr("common.create"), primary: true, disabled: !validName(dialog.name), run: create }]}>
+        <Dialog title={tr("skills.newSkill", createScope?.kind === "global" ? tr("skills.global") : createScope?.label)} dirty={Boolean(dialog.name.trim())} onClose={() => setDialog(null)} actions={[{ label: tr("common.create"), primary: true, disabled: !isValidName(dialog.name), run: create }]}>
           <NameField value={dialog.name} onChange={(name) => setDialog({ ...dialog, name })} />
           <label className="skills-field"><span>{tr("common.description")}</span><input value={dialog.description} onChange={(event) => setDialog({ ...dialog, description: event.target.value })} placeholder={tr("skills.whenAgentShouldUseSkill")} /></label>
           <RootPicker scope={createScope} value={dialog.root} onChange={(root) => setDialog({ ...dialog, root })} />

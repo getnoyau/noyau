@@ -54,12 +54,13 @@ export function registerSkillsRoutes(app, { manager, certified = null, isPrimary
     const allow = (id) => (id.startsWith("agent:") ? agentVisible(request.profile?.id, id.slice("agent:".length))
       : id.startsWith("project:") ? projectVisible(request.profile?.id, id.slice("project:".length))
         : isPrimary(request) || id === "global");
-    if (isPrimary(request)) return { ...data, skills: (data.skills || []).filter((skill) => allow(skill.scope)), scopes: (data.scopes || []).filter((scope) => allow(scope.id)) };
+    const scopes = (data.scopes || []).filter((scope) => allow(scope.id)).map((scope) => (memberWritable(request, scope.id) ? scope : { ...scope, readOnly: true }));
+    if (isPrimary(request)) return { ...data, skills: (data.skills || []).filter((skill) => allow(skill.scope)), scopes };
     return {
       ...data,
       skills: (data.skills || []).filter((skill) => allow(skill.scope)),
       targets: [],
-      scopes: (data.scopes || []).filter((scope) => allow(scope.id)).map((scope) => (scope.id === "global" ? { ...scope, readOnly: true } : scope)),
+      scopes,
     };
   }));
   // Everyone sees and acts only on trashed skills that came from a scope they can write.

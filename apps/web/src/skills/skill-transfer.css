@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Move or copy a skill: the window that asks, and the drag from the list to a scope. */
+.skills-transfer-modes { display: grid; margin: 0; padding: 0; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); list-style: none; }
+.skills-transfer-modes > li { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-4); }
+.skills-transfer-modes > li + li { border-top: 1px solid var(--ny-border); }
+.skills-transfer-modes svg { margin-top: var(--ny-space-1); color: var(--ny-text-muted); }
+.skills-transfer-modes strong { display: block; color: var(--ny-text); font-size: var(--ny-text-md); font-weight: var(--ny-weight-medium); line-height: 1.35; }
+.skills-transfer-modes p { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.45; }
+.skills-transfer .skills-transfer-enable { margin-top: var(--ny-space-3); padding: var(--ny-space-2) 0; }
+.skills-transfer .nyp-banner { margin-top: var(--ny-space-3); }
+
+.skills-drag-ghost { position: fixed; top: 0; left: 0; z-index: 220; display: flex; align-items: center; gap: var(--ny-space-2); max-width: 260px; height: var(--ny-control-md); padding: 0 var(--ny-space-3); border: 1px solid var(--ny-accent); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-mono); pointer-events: none; }
+.skills-drag-ghost svg { flex: none; color: var(--ny-accent); }
+.skills-drag-ghost span { overflow: hidden; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+
+.skills-page.is-carrying, .skills-page.is-carrying * { cursor: grabbing; user-select: none; }
+.skills-page .skills-item { -webkit-touch-callout: none; user-select: none; }
+.skills-page .skills-item.is-carried { opacity: .5; }
+.skills-scope { transition: opacity var(--ny-duration) var(--ny-ease), background var(--ny-duration) var(--ny-ease); }
+.skills-page .skills-scope.is-drop { color: var(--ny-text); }
+.skills-page .skills-scope.is-drop-over { background: var(--ny-accent-soft); box-shadow: inset 0 0 0 1px var(--ny-accent); color: var(--ny-text); }
+.skills-page .skills-scope.is-drop-off { opacity: .4; }
+@media (prefers-reduced-motion: reduce) { .skills-scope { transition: none; } }
