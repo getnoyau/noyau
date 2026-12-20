@@ -510,6 +510,26 @@ for (const [width, theme] of [[1280, 'noyau'], [1280, 'light'], [390, 'noyau'], 
   await expect(card.getByRole('alert')).toHaveText('Code de connexion invalide');
 });
 
+for (const [width, theme] of [[1280, 'noyau'], [390, 'light']]) test(`Claude signed in again: the card offers to restart, the agent is not "waiting for a reply" (${width}px, ${theme})`, async ({ page }) => {
+  const { auditUi } = await import('./ui-audit.mjs');
+  await page.setViewportSize({ width, height: 860 });
+  await page.addInitScript(() => {
+    window.fixtureAssistant = 'claude';
+    window.fixtureStatus = 'waiting';
+    window.fixtureMessages = [{ direction: 'in', text: 'Lis src/prix.js', at: new Date().toISOString() }];
+    window.fixtureExtra = { engineSetup: { engine: 'claude', step: 'login', refused: true, restartHelps: true } };
+  });
+  await page.goto(`/e2e/agent-conversation-themed.html?lang=en&theme=${theme}`);
+  const card = page.locator('.claude-sign-in');
+  await expect(card).toContainText('this conversation has to restart');
+  await expect(card.getByRole('button')).toHaveCount(1);
+  await expect(page.getByText('is waiting for a reply')).toHaveCount(0);
+  expect(await auditUi(page, { scope: '.claude-sign-in' })).toEqual([]);
+  await page.screenshot({ path: shotPath(`claude-restart-${width}-${theme}.png`) });
+  await card.getByRole('button', { name: 'Restart now' }).click();
+  await expect.poll(() => page.evaluate(() => window.signIn)).toEqual([{ action: 'relaunch', code: '' }]);
+});
+
 test('quota back: the agent stuck on its limit offers to resume the task', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('noyau:lang', 'fr');

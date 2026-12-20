@@ -2,7 +2,7 @@
 // @ts-check
 import { parsePanePrompt } from "./pane-prompt.js";
 import { blockedScreen } from "./submit-confirm.js";
-import { signInBlocking } from "./engine-setup.js";
+import { engineSetupPending, signInBlocking } from "./engine-setup.js";
 
 const STATES = {
   working: { state: "working", label: "Working" },
@@ -85,14 +85,16 @@ export function paneAgentState(screen) {
 export function agentStatus(session, metadata = {}, promptWaiting = false, now = Date.now(), pane = "") {
   // Its CLI died at launch: the session only shows why (see tmux watchLaunch).
   if (metadata?.launchError) return { state: "error", label: "Failed to start", detail: metadata.launchError.message, launchError: metadata.launchError };
-  if (promptWaiting) return STATES.waiting;
-  if (session.assistant === "shell") return STATES.available;
-  // Sign-in or folder-trust screen: the person must answer it; the client's queue must not type into it.
   const activityAt = Date.parse(session.activityAt || "");
   const recoveredAt = Date.parse(metadata.claudeAuthRecoveredAt || "");
   const claudeRecovered = (session.assistant === "claude" || session.assistant === "claude-design")
     && Number.isFinite(recoveredAt) && (!Number.isFinite(activityAt) || recoveredAt >= activityAt);
-  if (blockedScreen(pane, session.assistant) || (!claudeRecovered && signInBlocking(pane, session.assistant))) return { state: "waiting", label: "Sign-in required", blocked: true };
+  // Sign-in or folder-trust screen: the person must answer it; the client's queue must not type into it.
+  // Relaunched since: "Login expired" is only the old message still on screen, an open sign-in menu is not.
+  const isLeftover = claudeRecovered && engineSetupPending(pane, session.assistant)?.step === "expired";
+  if (session.assistant !== "shell" && (blockedScreen(pane, session.assistant) || (!isLeftover && signInBlocking(pane, session.assistant)))) return { state: "waiting", label: "Sign-in required", blocked: true };
+  if (promptWaiting) return STATES.waiting;
+  if (session.assistant === "shell") return STATES.available;
   // Menu open on screen: no Claude hook reliably reports it, the agent is blocked until it is answered.
   if (parsePanePrompt(pane)) return STATES.waiting;
   if (COMPACTING.test(String(pane || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").split("\n").slice(-18).join("\n"))) return { state: "working", label: "Compacting context", compacting: true };

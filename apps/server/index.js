@@ -344,7 +344,7 @@ import { GoogleTools } from "./google/google-tools.js";
 import { googleAdminRoutes, googleCallback, googleRoutes } from "./routes/google.js";
 import { mcpSignInPending } from "./mcp-oauth.js";
 import { OWN_LAUNCH_HANDLING, SendLedger, TERMINAL_WRITE_TYPES, blockedScreen } from "./submit-confirm.js";
-import { signInBlocking } from "./engine-setup.js";
+import { engineSetupPending, signInBlocking } from "./engine-setup.js";
 import { repairSharedHookPaths } from "./claude-agent-settings.js";
 import { EngineProviders } from "./engine-providers.js";
 import { registerEngineProviderRoutes } from "./engine-provider-routes.js";
@@ -2822,7 +2822,7 @@ async function codexFinishCheck(sessionId, source, metadata) {
 const turnHooks = new TurnHooks({ finishCheck: codexFinishCheck, activeDevice, agentMemory, agentWorking, claudeAccounts, migrations, notificationIcon, notifyChannels, primaryProfileId, projectSetup, projects, promptTriage, push, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }), sandboxAccounts, schedulePermissionRestart, sessionHandover, store, tmux, transcriptFile: (metadata) => agentTranscriptFile(metadata, handover), watchingSession });
 app.use(hookRoutes({ turnHooks }));
 
-app.use(sessionPromptRoutes({ promptWatcher, relaunchAgent, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => claudeSignInRecovery.switchExpired(id), tmux }));
+app.use(sessionPromptRoutes({ promptWatcher, relaunchClaude: (id) => claudeSignInRecovery.restart(id), sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude: (id) => claudeSignInRecovery.switchExpired(id), tmux }));
 app.use(autonomyRoutes({ autonomousAgents, engineEnabled, estimatorForAccount, installedAssistants, newAgentAccount: (profileId) => bestClaudeAccount({ profileId }), projectVisible, sessionOwned, sessionVisible, store }));
 
 const usagePrices = new UsagePrices({ file: path.join(dataDir, "usage-prices.json") });
@@ -3103,7 +3103,7 @@ function browserAskOf(id) {
   const ask = tab?.askView() || missionBrowsers.get(id)?.askView() || screenControl.get(id)?.askView() || (approval ? { reason: "", lent: true, url: tab.url } : null);
   return ask && { ...ask, approval, chrome: lentTabs.extensionPaired(store.get(id)?.profileId || primaryProfileId), inChrome: Boolean(lentTabs.handoverOf(id)) };
 }
-const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), store, subagentReader, tmux, usage });
+const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), restartHelpsClaude: (id) => claudeSignInRecovery.restartHelps(id), store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, screenControlEnabled, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
 app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
@@ -3216,15 +3216,20 @@ async function liveModelBlocker(id) {
 async function relaunchBlocker(id) {
   const metadata = store.get(id);
   const pane = await tmux.capture(id).catch(() => "");
+  // A sign-in menu over a refused message: nothing to lose, and the relaunch is what closes it.
+  if (engineSetupPending(await tmux.captureVisible(id).catch(() => ""), metadata?.assistant)?.refused) return null;
   if (parsePanePrompt(pane)) return "The agent is waiting for an answer. Reply to its question first.";
   if (agentStatus(metadata, metadata, promptWatcher.isWaiting(id), Date.now(), pane).state === "working") return "The agent is working. Try again when it finishes.";
   return null;
 }
 
+// With nobody watching, a message refused longer ago than this is left alone: it may no longer be wanted.
+const UNATTENDED_RESUME_MS = 24 * 3_600_000;
 const claudeAccountSwitchService = createClaudeAccountSwitchService({
   bestClaudeAccount, canUseSubscription, claudeAccountQuotas, claudeAccounts, claudeAccountsStore, inputGate, migrations,
   noteQuotaSwitch: (id, event) => quotaSwitchService.noteQuotaSwitch(id, event),
   primaryProfileId, relaunchAgent, relaunchBlocker, sessionHandover, store, subagentReader, subscriptions, terminalClients, tmux, usage,
+  recoverRefused: (id) => claudeSignInRecovery.recoverExpired(id, { maxAgeMs: UNATTENDED_RESUME_MS }),
   reloadOutdatedSignIn: (id, env) => claudeSignInRecovery.reloadOutdated(id, env),
 });
 const { claudeAccountHandover, claudeAccountSwitching, switchClaudeAccountInPlace } = claudeAccountSwitchService;

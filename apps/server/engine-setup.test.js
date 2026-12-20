@@ -29,9 +29,13 @@ test("Claude sign-in: mode choice then rejoined URL and bounded code", async () 
 test("Claude expired in-memory token screen is flagged and blocks until recovered", async () => {
   const { claudeSignInKeys, signInBlocking } = await import("./engine-setup.js");
   const expired = "> Il reste quoi à faire du coup?\n  └ 4 skills available\n\n:: Login expired · Please run /login\n\n> Once fixed, resend your message\n  ▸▸ bypass permissions on";
-  assert.deepEqual(engineSetupPending(expired, "claude"), { engine: "claude", step: "expired" });
+  assert.deepEqual(engineSetupPending(expired, "claude"), { engine: "claude", step: "expired", refused: true });
   assert.equal(signInBlocking(expired, "claude"), true);
-  assert.deepEqual(engineSetupPending("❯ hello\n  ⎿  OAuth token revoked · Please run /login\n❯ ", "claude"), { engine: "claude", step: "expired" });
+  assert.deepEqual(engineSetupPending("❯ hello\n  ⎿  OAuth token revoked · Please run /login\n❯ ", "claude"), { engine: "claude", step: "expired", refused: true });
+  const menu = "⏺ Login expired · Please run /login\n❯ /login\n Select login method:\n ❯ 1. Claude account with subscription · Pro, Max\n   2. Anthropic Console account\n Esc to cancel";
+  assert.deepEqual(engineSetupPending(menu, "claude"), { engine: "claude", step: "login", refused: true });
+  assert.equal(signInBlocking(menu, "claude"), true, "nothing may be typed into the menu");
+  assert.equal(engineSetupPending(`${menu.replace("Login expired", "Done")}\n❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle)`, "claude"), null, "a quoted menu above the input line");
   assert.equal(signInBlocking(expired, "codex"), false);
   assert.deepEqual(claudeSignInKeys({ engine: "claude", step: "expired" }, "login"), [{ literal: "/login" }, { key: "Enter" }]);
   assert.equal(engineSetupPending(`${expired}\n${"normal reply line\n".repeat(14)}`, "claude"), null);

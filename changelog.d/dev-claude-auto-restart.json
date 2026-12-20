@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Claude conversations stopped by \"Login expired\" restart by themselves once the account is signed in again, for every member, and take up the refused message. A sign-in screen is no longer shown as an agent waiting for a reply."
+  ]
+}

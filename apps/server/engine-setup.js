@@ -19,6 +19,10 @@ const CODE = /^[\w\-#.~]{8,500}$/;
 // Stale long-running Claude CLI processes keep an expired OAuth token in memory even after disk credentials refresh.
 const CLAUDE_EXPIRED = /Login expired\s*[·•-]\s*Please run \/login|OAuth token (?:has expired|(?:has been )?revoked)\b[\s\S]{0,120}\/login|Once fixed,\s*resend your message/i;
 
+// Claude Code's own input line: a sign-in menu replaces it, so a menu above it is only quoted text.
+const CLAUDE_COMPOSER = /⏵⏵|shift\+tab to cycle|\? for shortcuts/i;
+
+// "refused": the sign-in menu was opened over a message the expired sign-in refused.
 export function engineSetupPending(pane, assistant) {
   const text = String(pane || "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
   const engine = assistant === "claude-design" ? "claude" : assistant;
@@ -26,16 +30,15 @@ export function engineSetupPending(pane, assistant) {
     const google = antigravitySignIn(text);
     if (google) return google;
   }
-  const screen = SCREENS.find((item) => item.engine === engine && item.test.test(text));
+  const tail = text.split("\n").filter((line) => line.trim()).slice(-12).join("\n");
+  const isQuoted = engine === "claude" && CLAUDE_COMPOSER.test(tail);
+  const screen = isQuoted ? null : SCREENS.find((item) => item.engine === engine && item.test.test(text));
   if (screen) {
     const url = screen.step === "code" ? signInUrl(text) : null;
     if (screen.step === "terms") return { engine: screen.engine, step: "terms", ...termsState(text) };
-    return { engine: screen.engine, step: screen.step, ...(url ? { url } : {}) };
+    return { engine: screen.engine, step: screen.step, ...(url ? { url } : {}), ...(engine === "claude" && CLAUDE_EXPIRED.test(text) ? { refused: true } : {}) };
   }
-  if (engine === "claude") {
-    const tail = text.split("\n").filter((line) => line.trim()).slice(-12).join("\n");
-    if (CLAUDE_EXPIRED.test(tail)) return { engine: "claude", step: "expired" };
-  }
+  if (engine === "claude" && CLAUDE_EXPIRED.test(tail)) return { engine: "claude", step: "expired", refused: true };
   return null;
 }
 
@@ -71,8 +74,7 @@ export function signInBlocking(pane, assistant) {
     return Boolean(setup && ["login", "code", "error"].includes(setup.step));
   }
   if (assistant === "claude" || assistant === "claude-design") {
-    const setup = engineSetupPending(pane, assistant);
-    return setup?.step === "expired";
+    return ["expired", "login", "code"].includes(engineSetupPending(pane, assistant)?.step || "");
   }
   return false;
 }

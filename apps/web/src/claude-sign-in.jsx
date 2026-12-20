@@ -20,11 +20,11 @@ export function ClaudeSignInCard({ api, session, setup, onSent }) {
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
-  const isExpired = setup.step === "expired";
-  const title = isExpired
+  const isExpired = setup.step === "expired" || setup.restartHelps;
+  const title = setup.restartHelps ? tr("claude.restartNeededTitle") : isExpired
     ? tr("claude.sessionExpiredTitle")
     : (setup.personal ? tr("claude.connectOwnClaudeAccount") : tr("claude.claudeSignRequired"));
-  const intro = isExpired
+  const intro = setup.restartHelps ? tr("claude.restartNeededHint") : isExpired
     ? tr("claude.sessionExpiredHint")
     : (setup.personal ? tr("claude.agentsRunIsolatedSpaceThey") : tr("claude.claudeAccountIsntSignedServer"));
   return <section className={`claude-sign-in${isExpired ? " claude-sign-in-warning" : ""}`} role="status" aria-label={tr("claude.claudeSign")}>
@@ -34,9 +34,10 @@ export function ClaudeSignInCard({ api, session, setup, onSent }) {
       <p>{intro}</p>
       {isExpired ? (
         <div className="claude-sign-in-actions">
-          <button type="button" className="primary" disabled={busy} onClick={() => send("switch")}>{tr("claude.switchActiveAccount")}</button>
-          <button type="button" className="ghost" disabled={busy} onClick={() => send("login")}>{tr("claude.signInAgain")}</button>
-          <button type="button" className="ghost" disabled={busy} onClick={() => send("relaunch")}>{tr("claude.relaunchSession")}</button>
+          {setup.restartHelps && <button type="button" className="primary" disabled={busy} onClick={() => send("relaunch")}>{tr("claude.restartNow")}</button>}
+          {setup.step === "expired" && <button type="button" className={setup.restartHelps ? "ghost" : "primary"} disabled={busy} onClick={() => send("switch")}>{tr("claude.switchActiveAccount")}</button>}
+          {!setup.restartHelps && <button type="button" className="ghost" disabled={busy} onClick={() => send("login")}>{tr("claude.signInAgain")}</button>}
+          {!setup.restartHelps && <button type="button" className="ghost" disabled={busy} onClick={() => send("relaunch")}>{tr("claude.relaunchSession")}</button>}
         </div>
       ) : setup.step === "login" ? <>
         <p className="claude-sign-in-hint">{tr("claude.claudeSubscriptionProMaxTeam")}</p>

@@ -102,3 +102,13 @@ test("limit screen: the agent is not working but limited", () => {
   // New turn after renewal: the old message does not hide the work.
   assert.equal(paneAgentState(`${claude}\n✻ Doing… (3s · thinking)\n  Esc to interrupt`), "working");
 });
+
+test("a Claude sign-in screen is a sign-in to do, never a reply to give nor work in progress", () => {
+  const session = { assistant: "claude", activityAt: new Date(1_000).toISOString() };
+  const code = " Browser didn't open? Use the URL below to sign in\nhttps://claude.ai/oauth/authorize?code=true\n Paste code here if prompted >\n Esc to cancel";
+  const expired = "⏺ Login expired · Please run /login\n❯ \n  ⏵⏵ bypass permissions on (shift+tab to cycle)";
+  for (const screen of [code, expired]) assert.equal(agentStatus(session, {}, true, 2_000, screen).label, "Sign-in required");
+  const relaunched = { claudeAuthRecoveredAt: new Date(1_500).toISOString() };
+  assert.equal(agentStatus(session, relaunched, false, 2_000, expired).state, "available", "the old message still on screen");
+  assert.equal(agentStatus(session, relaunched, false, 2_000, code).label, "Sign-in required");
+});

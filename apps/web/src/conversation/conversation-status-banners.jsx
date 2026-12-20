@@ -163,7 +163,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
       )}
       {!panePrompt && panePromptSent && <PanePromptOutcome outcome={panePromptSent} />}
 
-      {!panePrompt && session.agentStatus?.state === "waiting" && !dismissedWait && (
+      {!panePrompt && session.agentStatus?.state === "waiting" && !session.agentStatus.blocked && !engineSetup && !dismissedWait && (
         <div className="agent-chat-progress waiting">
           <span className="agent-chat-pulse waiting" />
           <span className="agent-wait-text">{session.name}{" "}{tr("conversation.waitingReply")}</span>

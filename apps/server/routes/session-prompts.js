@@ -18,7 +18,7 @@ function sameChoices(candidate, labels) {
 }
 
 // Answers typed into an agent's terminal from the interface: menu choices, Claude sign-in, dismissing a wait.
-export function sessionPromptRoutes({ promptWatcher, relaunchAgent = null, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude = null, tmux }) {
+export function sessionPromptRoutes({ promptWatcher, relaunchClaude = null, sessionOwned, sessionVisible, sessionWritable, store, switchExpiredClaude = null, tmux }) {
   const router = createRouter();
   // Refuses unless the caller may drive the agent; returns true when the response was sent.
   const refuseUnlessWritable = (request, response) => {
@@ -74,8 +74,8 @@ export function sessionPromptRoutes({ promptWatcher, relaunchAgent = null, sessi
         if (!result?.switched) return response.status(409).json({ error: "No other active Claude account is available. Relaunch or sign in again." });
         return response.json({ ok: true, ...result });
       }
-      if (setup?.engine === "claude" && setup.step === "expired" && request.body?.action === "relaunch" && typeof relaunchAgent === "function") {
-        await relaunchAgent(id);
+      if (setup?.engine === "claude" && setup.refused && request.body?.action === "relaunch" && typeof relaunchClaude === "function") {
+        await relaunchClaude(id);
         return response.json({ ok: true, relaunched: true });
       }
       const keys = claudeSignInKeys(setup, request.body?.action, request.body?.code) || antigravitySignInKeys(setup, request.body?.action, request.body?.action === "accept" ? request.body?.share === true : request.body?.code);

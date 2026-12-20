@@ -24,6 +24,9 @@ const wait = (ms) => new Promise((resolve) => {
   setTimeout(resolve, ms);
 });
 
+// A member's agent runs inside wrappers whose arguments name claude too, with another environment.
+const isWrapper = (args) => path.basename(args[0] || "") === "bwrap" || args.some((arg) => /(^|[\\/])claude-token-run\.js$/.test(arg));
+
 // Manages in-place Claude account switches, live process reconciliation, and automatic quota failover between Claude accounts.
 export function createClaudeAccountSwitchService({
   bestClaudeAccount,
@@ -37,6 +40,7 @@ export function createClaudeAccountSwitchService({
   primaryProfileId,
   relaunchAgent,
   relaunchBlocker,
+  recoverRefused = async () => false,
   reloadOutdatedSignIn = async () => false,
   sessionHandover,
   store,
@@ -117,7 +121,7 @@ export function createClaudeAccountSwitchService({
     if (!panePid) return null;
     for (const pid of await usage.processTree(panePid).catch(() => [])) {
       const args = await platform.processArgs(pid).catch(() => []);
-      if (!args.some((arg) => /(^|\/)claude$/.test(arg)) || args.includes("--chrome-native-host")) continue;
+      if (!args.some((arg) => /(^|\/)claude$/.test(arg)) || args.includes("--chrome-native-host") || isWrapper(args)) continue;
       const env = await platform.processEnv(pid).catch(() => null);
       if (env) return env;
     }
@@ -137,12 +141,13 @@ export function createClaudeAccountSwitchService({
   async function reconcileClaudeAccounts() {
     for (const [id, entry] of Object.entries(store.all())) {
       if (entry?.assistant !== "claude" || Date.now() - (claudeAccountSwitching.get(id) || 0) < SWITCH_COOLDOWN_MS) continue;
-      // Sandboxed member agents run on a per-member credential mirror: their path never names an account.
-      if (memberSandboxed(entry)) continue;
       const env = await liveClaudeEnv(id);
       const live = accountOfEnv(env);
-      if (live === undefined) continue;
-      if (live === (entry.claudeAccountId || null)) { await reloadOutdatedSignIn(id, env); continue; }
+      // Sandboxed member agents run on a per-member credential mirror: their path never names an account.
+      if (memberSandboxed(entry) || live === undefined || live === (entry.claudeAccountId || null)) {
+        if (!await reloadOutdatedSignIn(id, env)) await recoverRefused(id);
+        continue;
+      }
       const root = live ? claudeAccounts.directory(live) : path.join(os.homedir(), ".claude");
       const marker = `${path.sep}projects${path.sep}`;
       const at = String(entry.transcriptPath || "").lastIndexOf(marker);

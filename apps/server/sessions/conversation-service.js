@@ -46,6 +46,7 @@ export class ConversationService {
     promptWatcher,
     providerState,
     recoverExpiredClaude = null,
+    restartHelpsClaude = async () => false,
     store,
     subagentReader,
     tmux,
@@ -64,6 +65,7 @@ export class ConversationService {
     this.promptWatcher = promptWatcher;
     this.providerState = providerState;
     this.recoverExpiredClaude = recoverExpiredClaude;
+    this.restartHelpsClaude = restartHelpsClaude;
     this.store = store;
     this.subagentReader = subagentReader;
     this.tmux = tmux;
@@ -228,7 +230,8 @@ export class ConversationService {
       && Number.isFinite(recoveredAt) && (!Number.isFinite(lastMessageAt) || recoveredAt >= lastMessageAt);
     const engineSetup = expiredAlreadyRecovered ? null : rawSetup;
     const effectivePaneError = expiredAlreadyRecovered && paneError?.kind === "auth" ? null : paneError;
-    if (engineSetup?.engine === "claude" && engineSetup.step === "expired" && typeof this.recoverExpiredClaude === "function") {
+    if (engineSetup?.engine === "claude" && engineSetup.refused && typeof this.recoverExpiredClaude === "function") {
+      engineSetup.restartHelps = await this.restartHelpsClaude(sessionId).catch(() => false);
       void this.recoverExpiredClaude(sessionId, metadata);
     }
 
