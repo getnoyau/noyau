@@ -5,9 +5,16 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.345.2", to: "0.345.2", start: "2026-12-20", end: "2026-12-20",
+    from: "0.345.2", to: "0.346.0", start: "2026-12-20", end: "2026-12-20",
     en: { title: "Latest improvements", items: [
       "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
+      "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever.",
+      "Agents can ask to connect a plugin's service for one project only: the request card names the project, and the plugin keeps that key apart when it supports it.",
+      "Module boards can now show videos from the board folder: a card plays them inline with a poster image and fullscreen.",
+      "Plugin pages get each project's logo with the project list, so their project pickers can show it like Noyau does.",
+      "Shares, Skills and the setup assistant show that they are loading instead of a blank page while they open for the first time after an update.",
+      "Internal test fix: the project sections test reads the translated empty Reports text.",
+      "A link title that ends with a question mark, such as a cited source, no longer counts as a question the agent asks you.",
     ] },
   },
   {
