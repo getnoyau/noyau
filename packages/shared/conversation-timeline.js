@@ -35,6 +35,8 @@ export function extractQuestions(text, { ignored = null, echoes = "" } = {}) {
   const value = String(text || "")
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`[^`]*`/g, " ")
+    // A link's label is a title the agent cites, such as a source "Do hashtags work?", not a question for the founder.
+    .replace(/!?\[[^\]\n]*\](?:\([^)\n]*\)|\[[^\]\n]*\])/g, " ")
     .replace(/https?:\/\/\S+/g, " ");
   const lines = value.split(/\n/);
   const script = lines.filter((line) => SPEAKER.test(line)).length >= 2;

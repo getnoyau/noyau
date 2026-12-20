@@ -23,6 +23,21 @@ test("questions inside a script, a table or straight quotes are content, not ask
   assert.deepEqual(extractQuestions("Q1 : Quel jour ?\nQ2 : Quel lieu ?").length, 2);
 });
 
+test("a link's title is a cited source, not a question", () => {
+  const sources = [
+    "Cinq hashtags au maximum depuis décembre.",
+    "",
+    "Sources :",
+    "- [Instapect — Do Hashtags Work on Instagram in 2026?](https://instapect.com/blog/do-hashtags-work-on-instagram)",
+    "- [Why Instagram limits hashtags?][1]",
+    "![Does it work?](https://example.com/a.png)",
+  ].join("\n");
+  assert.deepEqual(extractQuestions(sources), []);
+  assert.equal(inboxItem({ state: "available", messages: [{ direction: "out", final: true, text: sources }] }).kind, "reply");
+  // A real question next to a link still counts.
+  assert.deepEqual(extractQuestions("Voir [le guide](https://example.com). Je le publie ?"), ["Je le publie ?"]);
+});
+
 test("a question copied from the founder's own prompt is not asked back", () => {
   const messages = [
     { stableId: "u1", direction: "in", text: "Réécris ce script : « Et si ton code se corrigeait tout seul ? Tu en as marre des bugs ? »" },

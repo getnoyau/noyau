@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A link title that ends with a question mark, such as a cited source, no longer counts as a question the agent asks you."
+  ]
+}
