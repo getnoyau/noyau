@@ -47,8 +47,9 @@ async function linkAppTree(directory, dist) {
 // Always random free ports: a fixed one lets two runs on the same machine share a server and its data.
 // dist : build folder to serve instead of the repo's, for a test that modifies it (every other server reads the repo's dist/).
 // isolateNode : the server runs on a hard link of node in the temporary folder, because engine detection also looks next to node (the machine's npm -g tools).
-export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraEnv = {}, dist = null, isolateNode = false }) {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-term-"));
+// folderPrefix: one that starts with a dot puts the data under a hidden folder, like the .data of a real install.
+export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraEnv = {}, dist = null, isolateNode = false, folderPrefix = "noyau-term-" }) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), folderPrefix));
   const binary = path.join(directory, "fake-claude");
   await fs.writeFile(binary, claudeScript, { mode: 0o700 });
   for (const [name, content] of Object.entries(files)) await fs.writeFile(path.join(directory, name), content, { mode: 0o700 });

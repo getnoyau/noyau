@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Plugin pages open again after a forced reload or an update: they no longer show \"Not found\"."
+  ]
+}

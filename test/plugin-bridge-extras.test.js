@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { once } from "node:events";
 import test from "node:test";
+import express from "express";
+import { pluginFrameRoute } from "../apps/server/plugins/routes.js";
 import { FRAME_DOCUMENT_CSP, PluginService } from "../apps/server/plugins/service.js";
 import { frameImageSources, permissionInfo, validateManifest, withFrameImages } from "../packages/shared/plugin-manifest.js";
 import { reminderPermission, SHARE_MEMBERS_MAX, shareMembers } from "../apps/web/src/plugins/bridge.js";
@@ -54,6 +57,29 @@ test("frame page and signed frame link carry the granted image hosts in img-src"
     await svc.store.set("hello", { ...svc.state("hello"), granted: ["network:*"] });
     assert.ok(!(await svc.frameDocument("hello", "card", { admin: false })).html.includes("https://"));
   } finally { svc.stopAll(); }
+});
+
+test("a plugin installed under a hidden folder (.data) opens its page through the signed link, its own hidden files stay refused", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-plugin-link-"));
+  const base = path.join(root, ".data", "plugins", "installed", "hello", "1.0.0", "ui");
+  await fs.mkdir(path.join(base, "img"), { recursive: true });
+  for (const [name, text] of [["index.html", "<p>Hello</p>"], ["img/a b.svg", "<svg/>"], [".secret", "no"]]) await fs.writeFile(path.join(base, name), text);
+  const app = express();
+  app.get("/plugin-frame/:token/*file", pluginFrameRoute({ service: { frameTarget: (_token, name) => ({ file: path.join(base, name), base, permissions: [] }) } }));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const open = (name) => fetch(`http://127.0.0.1:${server.address().port}/plugin-frame/t/${name}`);
+  try {
+    const page = await open("index.html");
+    assert.deepEqual([page.status, await page.text()], [200, "<p>Hello</p>"]);
+    assert.match(page.headers.get("content-security-policy"), /^sandbox allow-scripts/);
+    assert.equal((await open("img/a%20b.svg")).status, 200);
+    assert.equal((await open(".secret")).status, 404);
+    assert.equal((await open("missing.js")).status, 404);
+  } finally {
+    server.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
 });
 
 test("reminders: a refusal is reported and never asked again; the first ask only when allowed", async () => {

@@ -39,7 +39,7 @@ export function resolveFrameTarget({ token, relative, frameKey, clock, resolveVi
   const file = path.resolve(base, relative || path.basename(view.entry));
   if (file !== base && !file.startsWith(`${base}${path.sep}`)) throw fail("The file is outside the view.", 403);
   if (file.split(path.sep).includes("node_modules")) throw fail("The file is outside the view.", 403);
-  return { file, pluginId: claims.p, permissions };
+  return { file, base, pluginId: claims.p, permissions };
 }
 
 // Bundles local scripts and styles inline and prepends the CSP meta tag before any plugin markup.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // HTTP routes for plugins: admin management, per-account invocation (U2), OAuth return bounce, paired devices, sandboxed frames.
+import path from "node:path";
 import express from "express";
 import { TEXT_FILE_TYPES, withFrameImages } from "../../../packages/shared/plugin-manifest.js";
 
@@ -269,8 +270,8 @@ export function textReply(reply) {
 // Sandboxed iframe asset route: CORP cross-origin is required because the opaque sandboxed origin lacks same-origin.
 export function pluginFrameRoute({ service }) {
   return (request, response) => {
-    let file, permissions;
-    try { ({ file, permissions } = service.frameTarget(request.params.token, [].concat(request.params.file || []).join("/"))); }
+    let file, base, permissions;
+    try { ({ file, base, permissions } = service.frameTarget(request.params.token, [].concat(request.params.file || []).join("/"))); }
     catch (error) { return response.status(error.statusCode || 404).type("text/plain").send(error.message); }
     response.set({
       "Content-Security-Policy": withFrameImages(FRAME_CSP, permissions),
@@ -279,7 +280,8 @@ export function pluginFrameRoute({ service }) {
       "Cache-Control": "private, no-store",
       "Cross-Origin-Resource-Policy": "cross-origin",
     });
-    response.sendFile(file, { dotfiles: "deny" }, (error) => {
+    // `root` keeps the dotfile rule to the plugin's own files: plugins are installed under .data, which starts with a dot itself.
+    response.sendFile(path.relative(base, file), { root: base, dotfiles: "deny" }, (error) => {
       if (error && !response.headersSent) response.status(404).type("text/plain").send("Not found.");
     });
   };
