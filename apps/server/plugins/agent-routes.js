@@ -39,8 +39,8 @@ export function agentPluginRoutes({ access, updates, connections, store }) {
   router.post("/api/agent/plugins/:id/enable", agent((request, profileId, caller) => access.setPluginEnabled(profileId, caller, request.params.id, true)));
   router.post("/api/agent/plugins/:id/disable", agent((request, profileId, caller) => access.setPluginEnabled(profileId, caller, request.params.id, false)));
   router.post("/api/agent/plugins/:id/connect", agent(async (request, profileId, caller) => {
-    const { service, entry, secret } = request.body || {};
-    return { request: await connections.request(profileId, caller, { plugin: request.params.id, service: String(service || ""), entry: String(entry || ""), secret: String(secret || "") }) };
+    const { service, entry, secret, project } = request.body || {};
+    return { request: await connections.request(profileId, caller, { plugin: request.params.id, service: String(service || ""), entry: String(entry || ""), secret: String(secret || ""), project: project ?? null }) };
   }));
   router.get("/api/agent/plugin-connections/:id", agent(async (request, profileId, caller) => ({ request: await connections.waitAsAgent(profileId, caller.id, request.params.id, request.query.wait) })));
   return router;

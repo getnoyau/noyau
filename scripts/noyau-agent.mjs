@@ -349,7 +349,7 @@ try {
       print(await api("/api/vault/secrets", { method: "POST", headers: caller, body: JSON.stringify({ entry, name, value }) }));
     } else throw new Error("Usage: vault list | vault request <service> <name...> [--note text] | vault inject <service|id> <name> <VARIABLE> [--file .env] | vault set <service|id> <name> (--stdin | --from-env VARIABLE)");
   } else if (command === "plugins" || command === "plugin") {
-    const usage = "Usage: plugins list | plugins install <id> | plugins update <id> | plugins enable <id> | plugins disable <id> | plugins connect <plugin> <service> --vault <entry> <secret> [--no-wait] | plugins request <request id>";
+    const usage = "Usage: plugins list | plugins install <id> | plugins update <id> | plugins enable <id> | plugins disable <id> | plugins connect <plugin> <service> --vault <entry> <secret> [--project <id|exact name>] [--no-wait] | plugins request <request id>";
     const action = (args[1] || "list").toLowerCase();
     if (action === "list") print(await api("/api/agent/plugins"));
     else if (["install", "update", "enable", "disable"].includes(action) && args[2]) {
@@ -361,9 +361,11 @@ try {
       const rest = args.slice(2).filter((arg) => arg !== "--no-wait");
       const at = rest.indexOf("--vault");
       const [entry, secret] = at < 0 ? [] : rest.splice(at, 3).slice(1);
+      const projectAt = rest.indexOf("--project");
+      const [, project] = projectAt < 0 ? [] : rest.splice(projectAt, 2);
       const [plugin, service] = rest;
-      if (!plugin || !service || !entry || !secret) throw new Error(usage);
-      let { request } = await api(`/api/agent/plugins/${encodeURIComponent(plugin)}/connect`, { method: "POST", body: JSON.stringify({ service, entry, secret }) });
+      if (!plugin || !service || !entry || !secret || (projectAt >= 0 && !project)) throw new Error(usage);
+      let { request } = await api(`/api/agent/plugins/${encodeURIComponent(plugin)}/connect`, { method: "POST", body: JSON.stringify({ service, entry, secret, project }) });
       if (!noWait) {
         process.stderr.write(`Waiting for your owner to allow it on the card in this conversation (request ${request.id}).\n`);
         while (request.status === "waiting") ({ request } = await api(`/api/agent/plugin-connections/${encodeURIComponent(request.id)}?wait=50000`));
@@ -510,9 +512,10 @@ try {
 - vault set <service|id> <name> (--stdin | --from-env VARIABLE) : Store a value you already hold (e.g. cv-secret get X | ... --stdin) without displaying it. Fills a missing value only; replacing one is the founder's.
 - plugins list              : List installed plugins and the signed Noyau catalogue (if your owner lets agents manage plugins).
 - plugins install <id> | update <id> | enable <id> | disable <id> : Manage a catalogue plugin. Other sources, new permissions and uninstalling stay with your owner.
-- plugins connect <plugin> <service> --vault <entry> <secret> [--no-wait]
+- plugins connect <plugin> <service> --vault <entry> <secret> [--project <id|exact name>] [--no-wait]
                             : Connect a service with a value of your project's vault. Your owner allows or refuses it on a card
                               in this conversation; you only learn allowed, refused, failed or expired, never the value.
+                              --project asks the plugin to keep the key for that project only; without it, the plugin's usual connection.
 - plugins request <request id> : Read the outcome of a connect request again.
 - ai workers                : List AI workers (GPU PC, local, and agy as fallback), their status, and capabilities.
 - ai run <capability> [--input img] [--mask img] [--prompt "..."] [--param key=value] [--out file|directory] [--priority high|normal|low] [--worker name] [--no-fallback] [--no-wait]

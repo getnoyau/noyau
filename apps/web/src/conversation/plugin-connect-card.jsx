@@ -47,6 +47,7 @@ function ConnectFields({ request }) {
   const fields = [
     ["plugin", tr("plugins.plugin"), request.plugin.name],
     ["service", tr("common.service"), request.service.title],
+    ...(request.forProject ? [["project", tr("common.project"), request.forProject.name]] : []),
     ["vault", tr("common.vault"), request.project.name],
     ["secret", tr("automations.secret"), `${request.entry} · ${request.secret}`],
   ];

@@ -401,14 +401,14 @@ export class PluginService {
   }
 
   // Hands one secret to the route a connection declares. Only says whether the plugin took it: its answer could quote the value.
-  async connectService(id, connectionId, value, { profileId, admin }) {
+  async connectService(id, connectionId, value, { profileId, admin, projectId = null }) {
     const { manifest, dir } = this.runnable(id, { admin });
     this.need(id, "secrets:account");
     const connection = (manifest.contributes.connections || []).find((item) => item.id === connectionId);
     if (!connection) throw fail("Unknown service.", 404);
     this.runtime.hide({ id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) }, value);
     try {
-      const reply = await this.invoke(id, "route", null, { ...connectionRoute(connection), query: {}, body: { [connection.field]: value } }, { profileId, admin });
+      const reply = await this.invoke(id, "route", null, { ...connectionRoute(connection), query: {}, body: { ...(projectId ? { project: projectId } : {}), [connection.field]: value } }, { profileId, admin });
       return reply?.status === undefined || (reply.status >= 200 && reply.status < 300);
     } catch { return false; }
   }

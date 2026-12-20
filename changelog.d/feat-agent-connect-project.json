@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Agents can ask to connect a plugin's service for one project only: the request card names the project, and the plugin keeps that key apart when it supports it."
+  ]
+}

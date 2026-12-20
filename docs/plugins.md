@@ -103,6 +103,8 @@ Every capability beyond `ctx.storage` and `ctx.settings` requires an explicit en
 
 Noyau calls that fixed POST or PUT route with `{ "<field>": "<value>" }` after the owner's Allow. Check the key and answer 2xx only when it works: any other status or an error shows as not connected. Your answer is not shown to anyone, and the value is masked in your logs.
 
+When the agent names a project, the body also has `"project": "<project id>"`, one the account can see: keep the key for that project only. The owner's card names the project. Without it, connect as usual. A route that cannot do this may ignore it or, better, answer 4xx so that the key is not used for every project.
+
 ## 5. Lifecycle & architecture in Noyau
 
 1. **Stage & verify (`apps/server/plugins/package.js`, `registry.js`, `installer.js`)**: Archives, Git repos, or signed registry entries are downloaded and validated (`packages/shared/plugin-manifest.js`, no symlinks, asset byte sniffing) before any code runs.

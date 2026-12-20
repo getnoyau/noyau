@@ -11,15 +11,18 @@ const fail = (message, statusCode, code) => Object.assign(new Error(message), { 
 
 export class ConnectRequests extends ApprovalQueue {
   // agentProject(profileId, agentId) -> { id, name, scope, isProtected } of a project this account owns, or throws.
-  constructor({ plugins, vault, agentProject, canUseVault, isAdmin, audit = async () => {}, notify = async () => {}, now }) {
+  // visibleProjects(profileId) -> [{ id, name }] this account, and so its agents, can see.
+  constructor({ plugins, vault, agentProject, visibleProjects, canUseVault, isAdmin, audit = async () => {}, notify = async () => {}, now }) {
     super({ prefix: "pcon", now });
-    Object.assign(this, { plugins, vault, agentProject, canUseVault, isAdmin, audit, notify });
+    Object.assign(this, { plugins, vault, agentProject, visibleProjects, canUseVault, isAdmin, audit, notify });
   }
 
-  async request(profileId, agent, { plugin: pluginId, service: serviceId, entry: entryRef, secret }) {
+  // `project`: the one project the plugin should keep this connection for, by id or exact name. Without it, the plugin decides.
+  async request(profileId, agent, { plugin: pluginId, service: serviceId, entry: entryRef, secret, project = null }) {
     const target = this.target(profileId, agent.id, pluginId, serviceId);
+    const forProject = project === null ? null : this.projectFor(profileId, project, target.connection);
     const entry = await this.vaultEntry(target.project, entryRef, secret);
-    const args = { entry: entry.ref, secret, scope: target.project.scope, version: target.version, route: target.connection.route, field: target.connection.field };
+    const args = { entry: entry.ref, secret, scope: target.project.scope, version: target.version, route: target.connection.route, field: target.connection.field, forProject: forProject?.id || null };
     this.prune();
     const pending = [...this.approvals.values()].filter((item) => item.profileId === profileId && item.agent.id === agent.id && item.status === "pending");
     const same = pending.find((item) => item.plugin.id === pluginId && item.service.id === serviceId && JSON.stringify(item.args) === JSON.stringify(args));
@@ -27,11 +30,11 @@ export class ConnectRequests extends ApprovalQueue {
     if (pending.length >= MAX_PENDING_PER_AGENT) throw fail("Too many requests are waiting for your owner. Wait for an answer first.", 429, "too-many-requests");
     const approval = this.add(profileId, {
       args, agent: { id: agent.id, name: agent.name }, plugin: { id: pluginId, name: target.name }, service: { id: serviceId, title: target.connection.title },
-      project: { id: target.project.id, name: target.project.name }, entry: entry.service, secret,
+      project: { id: target.project.id, name: target.project.name }, forProject, entry: entry.service, secret,
     });
     await this.audit(profileId, "plugin.connect.request", pluginId, this.auditDetails(approval));
     await this.notify(profileId, {
-      kind: "agent", title: `${agent.name} needs your OK`, body: `Connect ${target.connection.title} in ${target.name} with "${entry.service} · ${secret}" from the vault of ${target.project.name}.`,
+      kind: "agent", title: `${agent.name} needs your OK`, body: `Connect ${target.connection.title} in ${target.name}${forProject ? ` for the project ${forProject.name}` : ""} with "${entry.service} · ${secret}" from the vault of ${target.project.name}.`,
       group: `plugin-connect-${approval.id}`, url: `/?session=${encodeURIComponent(agent.id)}`,
     }).catch(() => {});
     return this.agentView(approval);
@@ -53,6 +56,18 @@ export class ConnectRequests extends ApprovalQueue {
     return { project, name: manifest.name, version: manifest.version, connection };
   }
 
+  // Exact id or name only: a key must never go to a project that merely looks like the one asked for. A hidden project reads as unknown.
+  projectFor(profileId, ref, connection) {
+    const wanted = String(ref).trim();
+    const projects = this.visibleProjects(profileId);
+    const byId = projects.find((item) => item.id === wanted);
+    const matches = byId ? [byId] : projects.filter((item) => wanted && item.name.trim().toLowerCase() === wanted.toLowerCase());
+    if (!matches.length) throw fail("Project not found. Give its id or its exact name.", 404, "unknown-project");
+    if (matches.length > 1) throw fail("Several projects have this name. Give the id of the project.", 409, "ambiguous-project");
+    if (connection.field === "project") throw fail("This plugin cannot connect this service for one project.", 409, "project-unsupported");
+    return { id: matches[0].id, name: matches[0].name };
+  }
+
   async vaultEntry(project, ref, secret) {
     const { entries } = await this.vault.names(project.scope);
     const wanted = String(ref || "");
@@ -71,8 +86,9 @@ export class ConnectRequests extends ApprovalQueue {
       const { project, version, connection } = this.target(profileId, agent.id, plugin.id, service.id);
       if (project.scope !== args.scope) throw fail("The agent changed project since it asked.", 409);
       if (version !== args.version || connection.route !== args.route || connection.field !== args.field) throw fail("The plugin changed since the agent asked.", 409);
+      if (args.forProject) this.projectFor(profileId, args.forProject, connection);
       await this.vault.useValue(args.scope, { entry: args.entry, name: args.secret, agent: agent.name, purpose: "plugin" }, async (value) => {
-        isAccepted = await this.plugins.connectService(plugin.id, service.id, value, { profileId, admin: this.isAdmin(profileId) }).catch(() => false);
+        isAccepted = await this.plugins.connectService(plugin.id, service.id, value, { profileId, admin: this.isAdmin(profileId), projectId: args.forProject }).catch(() => false);
       });
     } catch (error) {
       if (error.statusCode === 423) throw Object.assign(fail("The vault is locked. Unlock it to allow this.", 423, "vault-locked"), { keepPending: true });
@@ -91,16 +107,16 @@ export class ConnectRequests extends ApprovalQueue {
     return view;
   }
 
-  auditDetails({ agent, service, entry, secret, project }) {
-    return { service: service.id, entry, secret, projectId: project.id, agent: agent.name, agentId: agent.id };
+  auditDetails({ agent, service, entry, secret, project, forProject }) {
+    return { service: service.id, entry, secret, projectId: project.id, ...(forProject ? { forProjectId: forProject.id } : {}), agent: agent.name, agentId: agent.id };
   }
 
   view(approval) {
     return { ...super.view(approval), isVaultLocked: approval.status === "pending" && !this.vault.session(approval.args.scope) };
   }
 
-  agentView({ id, status, plugin, service, expiresAt }) {
-    return { id, status: AGENT_STATUS[status], plugin: plugin.id, service: service.id, expiresAt };
+  agentView({ id, status, plugin, service, forProject, expiresAt }) {
+    return { id, status: AGENT_STATUS[status], plugin: plugin.id, service: service.id, ...(forProject ? { project: forProject.id } : {}), expiresAt };
   }
 
   // An agent follows its own requests only.

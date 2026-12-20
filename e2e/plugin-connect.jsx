@@ -11,14 +11,15 @@ import "../apps/web/src/design/shell.css";
 import "../apps/web/src/agent-conversation.css";
 import "../apps/web/src/design/touch.css";
 
-// ?locked: the vault is closed, its password is "right"; ?fails: the plugin refuses the value; ?long: long names.
+// ?project: the key is for one project; ?locked: the vault is closed, its password is "right"; ?fails: the plugin refuses the value; ?long: long names.
 const params = new URLSearchParams(location.search);
 const isLong = params.has("long");
+const isForProject = isLong || params.has("project");
 let isLocked = params.has("locked");
 let requests = [{
   id: "pcon-1", status: "pending", createdAt: Date.now(), expiresAt: Date.now() + 30 * 60_000, agent: { id: "s1", name: isLong ? "Agent for the spring campaign of every shop in the region" : "Publisher" },
   plugin: { id: "social", name: "Social" }, service: { id: "zernio", title: isLong ? "Zernio for teams, European region" : "Zernio" }, project: { id: "atlas", name: isLong ? "Atlas-international-marketing-and-partnerships" : "Atlas" },
-  entry: isLong ? "zernio.production.europe-west.example.com" : "Zernio", secret: isLong ? "Publishing API key with read and write access" : "API key",
+  forProject: isForProject ? { id: "beacon", name: isLong ? "Beacon-regional-campaigns-and-events-team" : "Beacon" } : null, entry: isLong ? "zernio.production.europe-west.example.com" : "Zernio", secret: isLong ? "Publishing API key with read and write access" : "API key",
 }];
 window.apiCalls = [];
 const fail = (message, status) => Object.assign(new Error(message), { status });

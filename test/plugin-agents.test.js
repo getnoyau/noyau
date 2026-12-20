@@ -30,12 +30,14 @@ export default definePlugin({ routes: {
     await ctx.accountSecrets.set("mailer", body.key);
     return { connected: true, key: body.key };
   },
+  "PUT /echo": async ({ body }, ctx) => { await ctx.accountSecrets.set("body", JSON.stringify(Object.keys(body).sort().map((name) => (name === "key" ? name : [name, body[name]])))); return {}; },
+  "GET /body": async (_request, ctx) => JSON.parse(await ctx.accountSecrets.get("body")),
   "GET /has": async (_request, ctx) => ({ has: Boolean(await ctx.accountSecrets.get("mailer")) }),
 } });
 `;
 const manifest = (version, permissions, extra = {}) => ({
   manifestVersion: 1, id: "mailer", name: "Mailer", version, author: { name: "Noyau" }, license: "MIT", noyau: ">=0.300.0", permissions, server: "server.js",
-  contributes: { connections: [{ id: "mailer", title: "Mailer service", route: "PUT /connections/mailer", field: "key" }] }, ...extra,
+  contributes: { connections: [{ id: "mailer", title: "Mailer service", route: "PUT /connections/mailer", field: "key" }, { id: "echo", title: "Echo", route: "PUT /echo", field: "key" }, { id: "clash", title: "Clash", route: "PUT /echo", field: "project" }] }, ...extra,
 });
 
 async function bench(t, { admins = ["alex"], setting = true } = {}) {
@@ -69,14 +71,16 @@ async function bench(t, { admins = ["alex"], setting = true } = {}) {
   const { token } = await vault.setup(SCOPE, PASSWORD);
   await vault.save(SCOPE, token, { service: "Mailer", values: { "API key": SECRET, bad: "bad-value-123456", soft: "soft-value-12345" } });
   const project = { id: "atlas", name: "Atlas", scope: SCOPE, isProtected: false };
+  // Beacon is shared with alex; "Sam only" is not.
+  const seen = { alex: [{ id: "atlas", name: "Atlas" }, { id: "beacon", name: "Beacon" }, { id: "twin-1", name: "Twin" }, { id: "twin-2", name: "twin" }], sam: [{ id: "sam-only", name: "Sam only" }] };
   const clock = { now: Date.now() };
   const grants = { vault: true };
-  const connections = new ConnectRequests({ ...deps, vault, canUseVault: () => grants.vault, agentProject: () => project, now: () => clock.now });
+  const connections = new ConnectRequests({ ...deps, vault, canUseVault: () => grants.vault, agentProject: () => project, visibleProjects: (profileId) => seen[profileId], now: () => clock.now });
   onTeardown(t, async () => { plugins.stopAll(); await removeTempDir(dir); });
   audits.length = 0;
   const ask = (secret = "API key") => connections.request("alex", AGENT, { plugin: "mailer", service: "mailer", entry: "mailer", secret });
   const everything = async () => JSON.stringify([audits, notices, connections.list("alex"), plugins.list(), await vault.history(SCOPE)]);
-  return { access, plugins, connections, vault, project, clock, grants, audits, notices, publish, catalogue, ask, everything, dir };
+  return { access, plugins, connections, vault, project, seen, clock, grants, audits, notices, publish, catalogue, ask, everything, dir };
 }
 
 test("setting: off by default, an administrator's only, and every command refused while it is off", async (t) => {
@@ -115,7 +119,7 @@ test("install, update, disable, enable: signed catalogue only, recorded and anno
   assert.equal((await access.setPluginEnabled("alex", AGENT, "mailer", false)).status, "disabled");
   assert.equal(plugins.active("mailer"), false);
   assert.equal((await access.setPluginEnabled("alex", AGENT, "mailer", true)).status, "enabled");
-  assert.deepEqual((await access.list("alex")).installed[0], { id: "mailer", name: "Mailer", version: "1.1.0", enabled: true, compatible: true, source: "registry", manageable: true, services: [{ id: "mailer", title: "Mailer service" }] });
+  assert.deepEqual((await access.list("alex")).installed[0], { id: "mailer", name: "Mailer", version: "1.1.0", enabled: true, compatible: true, source: "registry", manageable: true, services: [{ id: "mailer", title: "Mailer service" }, { id: "echo", title: "Echo" }, { id: "clash", title: "Clash" }] });
   assert.deepEqual(audits.map(({ action, details }) => [action, details.agent, details.agentId]), Array(4).fill(0).map((_, index) => [index < 2 ? "plugin.install" : "plugin.update", AGENT.name, AGENT.id]));
   assert.equal(notices.length, 4);
   assert.ok(notices.every((notice) => notice.profileId === "alex" && notice.title.includes(AGENT.name)));
@@ -258,4 +262,43 @@ test("connect: an agent cannot pile up cards", async (t) => {
   const ask = (secret) => connections.request("alex", AGENT, { plugin: "mailer", service: "mailer", entry: "Many", secret });
   for (const name of names.slice(0, 5)) await ask(name);
   await assert.rejects(ask("f"), { statusCode: 429, code: "too-many-requests" });
+});
+
+test("connect for one project: the card and the notification name it, the plugin gets its id, and nothing changes without it", async (t) => {
+  const { access, plugins, connections, audits, notices } = await bench(t);
+  await access.install("alex", AGENT, "mailer");
+  const request = (fields) => connections.request("alex", AGENT, { plugin: "mailer", service: "echo", entry: "Mailer", secret: "API key", ...fields });
+  const body = async () => (await plugins.invoke("mailer", "route", null, { method: "GET", path: "/body", query: {}, body: null }, { profileId: "alex", admin: true })).body;
+  const plain = await request();
+  assert.equal("project" in plain, false);
+  const named = await request({ project: " BEACON " });
+  assert.notEqual(named.id, plain.id, "another card: the key does not go to the same place");
+  assert.equal((await request({ project: "beacon" })).id, named.id, "by id or by name, the same card");
+  assert.equal(named.project, "beacon");
+  assert.match(notices.at(-1).body, /Connect Echo in Mailer for the project Beacon with "Mailer · API key" from the vault of Atlas/);
+  const cards = Object.fromEntries(connections.list("alex").map((card) => [card.id, card.forProject]));
+  assert.deepEqual(cards, { [plain.id]: null, [named.id]: { id: "beacon", name: "Beacon" } });
+  assert.equal((await connections.decide("alex", named.id, true)).status, "done");
+  assert.deepEqual(await body(), ["key", ["project", "beacon"]]);
+  assert.equal(audits.at(-1).details.forProjectId, "beacon");
+  assert.equal((await connections.decide("alex", plain.id, true)).status, "done");
+  assert.deepEqual(await body(), ["key"]);
+  // This route knows nothing of projects.
+  assert.equal((await connections.decide("alex", (await request({ service: "mailer", project: "beacon" })).id, true)).status, "done");
+});
+
+test("connect for one project: unknown, hidden, ambiguous or no longer visible projects are refused", async (t) => {
+  const { access, connections, seen } = await bench(t);
+  await access.install("alex", AGENT, "mailer");
+  const request = (project, service = "echo") => connections.request("alex", AGENT, { plugin: "mailer", service, entry: "Mailer", secret: "API key", project });
+  const refusals = [];
+  for (const project of ["nowhere", "sam-only", "Sam only", "Beac", "", " ", {}]) await assert.rejects(request(project), (error) => { refusals.push(error.message); return error.statusCode === 404 && error.code === "unknown-project"; }, String(project));
+  assert.equal(new Set(refusals).size, 1, "a hidden project reads like one that does not exist");
+  await assert.rejects(request("Twin"), { statusCode: 409, code: "ambiguous-project" });
+  assert.equal((await request("twin-2")).project, "twin-2");
+  await assert.rejects(request("beacon", "clash"), { statusCode: 409, code: "project-unsupported" }, "the project never takes the place of the value");
+  const { id } = await request("beacon");
+  seen.alex = seen.alex.filter((item) => item.id !== "beacon");
+  const decided = await connections.decide("alex", id, true);
+  assert.deepEqual([decided.status, decided.error], ["failed", "Project not found. Give its id or its exact name."]);
 });

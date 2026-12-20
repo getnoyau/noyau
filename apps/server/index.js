@@ -2241,6 +2241,7 @@ const pluginConnections = new ConnectRequests({
     const project = ownerAccess.callerProject({ profile: { id: profileId } }, meta, "This agent is not attached to a project of its owner: each project has its own Vault.");
     return { id: meta.projectId, name: project.name, scope: vaultScope(meta.projectId), isProtected: guardrailsOf(meta).secrets };
   },
+  visibleProjects: (profileId) => Object.entries(projects.all()).filter(([id]) => projectVisible(profileId, id)).map(([id, { name }]) => ({ id, name: name || id })),
 });
 app.use(agentPluginRoutes({ access: agentPlugins, updates: pluginUpdates, connections: pluginConnections, store }));
 

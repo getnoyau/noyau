@@ -18,8 +18,8 @@ const MANIFEST = {
 // It prints the key and answers with it, as a careless plugin would.
 const SERVER = `import { definePlugin } from "@getnoyau/plugin-sdk";
 export default definePlugin({ routes: {
-  "PUT /connections/mailer": async ({ body }, ctx) => { console.error("got " + body.key); await ctx.accountSecrets.set("mailer", body.key); return { connected: true, key: body.key }; },
-  "GET /connections": async (_request, ctx) => ({ isRight: (await ctx.accountSecrets.get("mailer")) === ${JSON.stringify(SECRET)} }),
+  "PUT /connections/mailer": async ({ body }, ctx) => { console.error("got " + body.key); await ctx.accountSecrets.set("mailer", body.key); await ctx.accountSecrets.set("project", body.project || "none"); return { connected: true, key: body.key }; },
+  "GET /connections": async (_request, ctx) => ({ isRight: (await ctx.accountSecrets.get("mailer")) === ${JSON.stringify(SECRET)}, project: await ctx.accountSecrets.get("project") }),
 } });
 `;
 
@@ -87,7 +87,10 @@ test("on a real server, an agent manages a catalogue plugin and connects it once
     const guarded = await cli("connect", "mailer", "mailer", "--vault", "Mailer", "API key");
     expect(guarded.stderr).toContain("This project protects its secrets");
     await noyau.api(context, "PATCH", `/api/projects/${projectId}`, { agentSecrets: "allow" });
-    const asking = spawn(process.execPath, ["scripts/noyau-agent.mjs", "plugins", "connect", "mailer", "mailer", "--vault", "Mailer", "API key"], { env });
+    const unknown = await cli("connect", "mailer", "mailer", "--vault", "Mailer", "API key", "--project", "Nowhere");
+    expect(unknown.stderr).toContain("Project not found");
+    const { project: beacon } = await noyau.api(context, "POST", "/api/projects", { name: "Beacon", rootPath: noyau.directory });
+    const asking = spawn(process.execPath, ["scripts/noyau-agent.mjs", "plugins", "connect", "mailer", "mailer", "--vault", "Mailer", "API key", "--project", "beacon"], { env });
     let said = "";
     for (const stream of [asking.stdout, asking.stderr]) stream.on("data", (chunk) => { said += chunk; });
     const ended = new Promise((resolve) => asking.once("exit", resolve));
@@ -95,6 +98,7 @@ test("on a real server, an agent manages a catalogue plugin and connects it once
     const card = page.getByTestId("plugin-connect-card");
     await expect(card).toContainText("Publisher wants to connect Mailer service", { timeout: 25_000 });
     await expect(card).toContainText("Mailer · API key");
+    await expect(card.locator("dd").nth(2)).toHaveText("Beacon");
 
     // The agent that asked cannot answer for its owner.
     const [waiting] = (await noyau.api(context, "GET", `/api/plugin-connections?session=${id}`)).requests;
@@ -112,7 +116,7 @@ test("on a real server, an agent manages a catalogue plugin and connects it once
     await expect(card).toHaveCount(0, { timeout: 15_000 });
     expect(await ended).toBe(0);
     expect(said).toContain('"status": "allowed"');
-    expect((await noyau.api(context, "GET", "/api/plugins/mailer/routes/connections")).isRight).toBe(true);
+    expect((await noyau.api(context, "GET", "/api/plugins/mailer/routes/connections"))).toEqual({ isRight: true, project: beacon.id });
 
     const replay = await context.request.post(`${noyau.url}/api/plugin-connections/${waiting.id}/allow`, { data: {} });
     expect(replay.status()).toBe(409);

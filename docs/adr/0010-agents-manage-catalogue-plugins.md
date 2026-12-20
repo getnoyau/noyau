@@ -8,6 +8,7 @@ Agents were refused every plugin route. The rule protects against an agent that 
 - Only a signed-in person changes it or decides a request (`http/signed-in-person.js`): never an agent, an API token, a plugin, a chat bridge or the machine key, which agents on the host could read.
 - Agents get routes of their own under `/api/agent/plugins`. `agent-route-policy.js` still denies the plugin administration, settings, pages and actions, so no agent publishes through a plugin.
 - `plugins connect` always needs a card in the conversation, whatever the setting says. One use, 30 minutes, kept in memory (`approval-queue.js`, shared with the Google tools). On Allow the server reads the vault and hands the value to the one route the plugin declares in `contributes.connections`.
+- `plugins connect --project` asks for a connection of one project. The project must be one the account can see, by id or exact name; a hidden one reads as unknown. It is checked again on Allow, the card names it, and the plugin gets its id as `project`. A plugin that does not know the field connects as before.
 
 | Action | Agent |
 |---|---|
