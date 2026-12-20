@@ -5,6 +5,12 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.345.2", to: "0.345.2", start: "2026-12-20", end: "2026-12-20",
+    en: { title: "Latest improvements", items: [
+      "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
+    ] },
+  },
+  {
     from: "0.328.14", to: "0.345.1", start: "2026-12-18", end: "2026-12-20",
     en: { title: "New task views, computer control and plugins that work with your projects", items: [
       "Tasks, redesigned: the board has calmer cards with priority, assignee and tags at a glance, and shows where a card will land before you drop it. The list is now a table you can search and sort, with changes to several tasks at once.",
