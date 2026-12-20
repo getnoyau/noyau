@@ -15,8 +15,9 @@ import {
 } from "./conversation-cache.js";
 
 const EXCHANGES_POLL_MS = 20_000;
-const QUESTION_STATUS_DELAY_MS = 700;
 const RECAP_BATCH_DELAY_MS = 300;
+// Only the latest requests get a written title by themselves; opening an older one asks for its own.
+const TITLED_REQUESTS = 8;
 const DEFAULT_TIMELINE_LIMIT = 20;
 
 // Questions the founder closed from the pending pane, per conversation.
@@ -42,7 +43,6 @@ export function useConversationSideData({
   const [projectFiles, setProjectFiles] = useState([]);
   const [todos, setTodos] = useState([]);
   const [recaps, setRecaps] = useState({});
-  const [answeredQuestionIds, setAnsweredQuestionIds] = useState([]);
   const [notQuestions, setNotQuestions] = useState([]);
   const [dismissedQuestionIds, setDismissedQuestionIds] = useState(() => readDismissed(session.id));
   const [timelineLimit, setTimelineLimit] = useState(DEFAULT_TIMELINE_LIMIT);
@@ -63,7 +63,6 @@ export function useConversationSideData({
   }, [session.id]);
 
   useEffect(() => {
-    setAnsweredQuestionIds([]);
     setTimelineLimit(DEFAULT_TIMELINE_LIMIT);
     setSentExchanges([]);
     setPeerFilter(null);
@@ -163,41 +162,17 @@ export function useConversationSideData({
     api("/api/agent/not-questions", { method: "POST", body: JSON.stringify({ question }) }).catch(() => setNotQuestions((old) => old.filter((text) => text !== question)));
   };
 
-  const questionPayload = useMemo(() => {
-    const settled = new Set(obviouslyAnsweredIds(founderMessages));
-    return JSON.stringify(conversationQuestions(founderMessages, { ignored: ignoredQuestions }).filter((item) => !settled.has(item.id)).slice(-30));
-  }, [founderMessages, ignoredQuestions]);
-
-  useEffect(() => {
-    let active = true;
-    const questions = JSON.parse(questionPayload).reverse();
-    if (!questions.length) return () => { active = false; };
-    const batches = [];
-    for (let i = 0; i < questions.length; i += 5) batches.push(questions.slice(i, i + 5));
-    const work = async () => {
-      while (active && batches.length) {
-        const batch = batches.shift();
-        try {
-          const result = await pollAi(api, "/api/agent/question-status", { questions: batch }, () => active);
-          if (active && Array.isArray(result?.answered)) setAnsweredQuestionIds((old) => [...new Set([...old, ...result.answered])]);
-        } catch { /* unknown answers stay open */ }
-      }
-    };
-    const timer = setTimeout(() => { void work(); void work(); }, QUESTION_STATUS_DELAY_MS);
-    return () => { active = false; clearTimeout(timer); };
-  }, [questionPayload, api, session.id]);
-
   const questionsByMessage = useMemo(() => {
-    const answered = new Set([...answeredQuestionIds, ...dismissedQuestionIds, ...obviouslyAnsweredIds(founderMessages)]);
+    const answered = new Set([...dismissedQuestionIds, ...obviouslyAnsweredIds(founderMessages)]);
     const groups = new Map();
     for (const item of conversationQuestions(founderMessages, { ignored: ignoredQuestions })) {
       groups.set(item.messageId, [...(groups.get(item.messageId) || []), { ...item, answered: answered.has(item.id) }]);
     }
     return groups;
-  }, [founderMessages, answeredQuestionIds, dismissedQuestionIds, ignoredQuestions]);
+  }, [founderMessages, dismissedQuestionIds, ignoredQuestions]);
 
   const timelineItems = useMemo(() => buildConversationTimeline(founderMessages, {
-    answeredIds: [...answeredQuestionIds, ...dismissedQuestionIds],
+    answeredIds: dismissedQuestionIds,
     ignored: ignoredQuestions,
     working: session.agentStatus?.state === "working",
     limitPerRole: timelineLimit,
@@ -217,7 +192,7 @@ export function useConversationSideData({
       questions: message.questions,
       todo,
     };
-  }), [founderMessages, answeredQuestionIds, dismissedQuestionIds, ignoredQuestions, todos, projectId, session.agentStatus?.state, timelineLimit]);
+  }), [founderMessages, dismissedQuestionIds, ignoredQuestions, todos, projectId, session.agentStatus?.state, timelineLimit]);
 
   const loadRecap = useCallback(async (item) => {
     if (!item?.id || !item?.text || recaps[item.id]?.ai) return;
@@ -234,7 +209,7 @@ export function useConversationSideData({
     }
   }, [api, recaps]);
 
-  const titleRequests = useMemo(() => JSON.stringify(timelineItems.filter((item) => item.role === "user").map(({ id, text }) => ({ id, text: text.slice(0, 12000) }))), [timelineItems]);
+  const titleRequests = useMemo(() => JSON.stringify(timelineItems.filter((item) => item.role === "user").slice(-TITLED_REQUESTS).map(({ id, text }) => ({ id, text: text.slice(0, 12000) }))), [timelineItems]);
   useEffect(() => {
     let active = true;
     const queue = [];

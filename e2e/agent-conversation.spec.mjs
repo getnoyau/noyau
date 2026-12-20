@@ -168,7 +168,7 @@ test('requests stay pending without replies and assistant questions stay individ
  await page.goto('/e2e/agent-conversation.html');
  
  await expect(page.locator('.agent-chat-timeline-item.user .agent-chat-timeline-status-dot.working')).toHaveCount(5);
- await page.evaluate(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Planifie',at:1},{direction:'out',kind:'reply',text:'Quel jour ?\nQuel lieu ?',at:2},{direction:'in',kind:'founder',text:'Le jour : lundi',at:3}];});
+ await page.evaluate(()=>{window.fixtureMessages=[{direction:'in',kind:'founder',text:'Planifie',at:1},{direction:'out',kind:'reply',text:'Quel jour ?\nQuel lieu ?',at:2},{direction:'in',kind:'founder',text:'> Quel jour ?\n\nLundi',at:3}];});
  const reply=page.locator('.agent-chat-timeline-item.assistant');await expect(reply).toHaveCount(1,{timeout:8000});await expect(reply.locator('.agent-chat-timeline-status-dot.question')).toBeVisible();await expect(reply.locator('.agent-chat-unanswered')).toContainText('Quel lieu ?');await expect(reply.locator('.agent-chat-unanswered')).not.toContainText('Quel jour ?', {timeout:8000});
 });
 

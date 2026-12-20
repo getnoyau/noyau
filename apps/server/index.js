@@ -302,6 +302,8 @@ import { withGitScope } from "./agent-changes.js";
 import { PreviewService } from "./agent-preview.js";
 import { QuotaLinks, QuotaStatsService } from "./quota-stats-service.js";
 import { UsagePrices } from "./usage-prices.js";
+import { UsageWatch } from "./usage-watch.js";
+import { BackgroundAi } from "./background-ai.js";
 import { usageRoutes } from "./usage-routes.js";
 import { missionActive } from "./autonomy.js";
 import { permissionModeOf, resolvePermissionMode } from "../../packages/shared/permission-modes.js";
@@ -389,6 +391,13 @@ process.on("uncaughtExceptionMonitor", (error, origin) => {
   recordCrash(crashFile, error);
 });
 const backgroundTasks = new BackgroundTasks();
+// Model calls nobody asked for: small model, hourly budget, growing pause after a failure.
+const backgroundAi = new BackgroundAi({ backgroundTasks });
+const aiFetch = {
+  titles: backgroundAi.fetchFor("titles", { label: "Request titles", hourlyLimit: 40 }),
+  suggestions: backgroundAi.fetchFor("suggestions", { label: "Suggested next message", hourlyLimit: 30 }),
+  taskChecks: backgroundAi.fetchFor("task-checks", { label: "Finished task check", hourlyLimit: 30 }),
+};
 await migrateListenHost(dataDir, { log: (line) => console.log(line) });
 const serverConfig = resolveServerConfig({ file: await readServerConfig(dataDir) });
 // Reload administrator-added hostnames and the public URL after each save without restarting.
@@ -512,7 +521,7 @@ const plugins = new PluginService({
   aiComplete: async ({ profileId, system, prompt, json, maxTokens, signal }) => {
     const response = await fetch(process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-noyau-profile": profileId },
+      headers: { "content-type": "application/json", "x-noyau-profile": profileId, "x-llm-client": "noyau/plugins" },
       body: JSON.stringify({ model: "auto", max_tokens: maxTokens, ...(json ? { response_format: { type: "json_object" } } : {}), messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] }),
       signal,
     });
@@ -921,7 +930,7 @@ async function compactMemoryText(notes, { target }) {
     notes,
     "</notes>",
   ].join("\n");
-  const response = await fetch(LLM_PROXY_URL, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "auto", messages: [{ role: "user", content: prompt }] }), signal: AbortSignal.timeout(300_000) });
+  const response = await fetch(LLM_PROXY_URL, { method: "POST", headers: { "content-type": "application/json", "x-llm-client": "noyau/memory" }, body: JSON.stringify({ model: "auto", messages: [{ role: "user", content: prompt }] }), signal: AbortSignal.timeout(300_000) });
   if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
   return String((await response.json())?.choices?.[0]?.message?.content || "").replace(/^\s*<notes>\s*|\s*<\/notes>\s*$/g, "");
 }
@@ -1601,7 +1610,7 @@ const LLM_PROXY_URL = process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/
 async function mapSheetLlm(prompt) {
   const response = await fetch(LLM_PROXY_URL, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-llm-client": "noyau/map" },
     body: JSON.stringify({ model: "auto", messages: [{ role: "user", content: prompt }], response_format: { type: "json_object" } }),
     signal: AbortSignal.timeout(240_000),
   });
@@ -1614,7 +1623,7 @@ const projectChat = new ProjectChatService({
   llm: async ({ messages, backend }) => {
     const response = await fetch(LLM_PROXY_URL, {
       method: "POST",
-      headers: { "content-type": "application/json", ...(backend && backend !== "auto" ? { "x-llm-backend": backend } : {}) },
+      headers: { "content-type": "application/json", "x-llm-client": "noyau/project-chat", ...(backend && backend !== "auto" ? { "x-llm-backend": backend } : {}) },
       body: JSON.stringify({ model: "auto", messages }),
       signal: AbortSignal.timeout(300_000),
     });
@@ -1693,6 +1702,18 @@ await quotaLinks.load();
 quotaLinks.sync(store.all(), await agentArchiveService.list());
 void quotaLinks.importMemory(path.join(dataDir, "agent-memory"));
 store.onChange = (id, value) => quotaLinks.observe(id, value);
+// What drains the subscriptions without anyone asking is said once, with its likely cause.
+const usageWatch = new UsageWatch({
+  engines: () => [
+    { key: "codex", engine: "codex", label: "Codex", quota: providerState.get("codex") },
+    { key: "antigravity", engine: "antigravity", label: "Antigravity", quota: providerState.get("antigravity") },
+    ...claudeAccounts.list().map((account) => ({ key: `claude-${account.id}`, engine: "claude", label: `Claude (${account.name || "account"})`, quota: providerState.get(`claude-account:${account.id}`) })),
+  ],
+  quotaStats,
+  overLimit: () => backgroundAi.overLimit(),
+  proxyUrl: LLM_PROXY_URL,
+  notify: (entry) => reminders.notify(primaryProfileId, entry),
+});
 const missionJournalDir = path.join(dataDir, "mission-journals");
 const MISSION_JOURNAL_MAX_BYTES = 32 * 1024;
 const MISSION_JOURNAL_TEMPLATE = "# Mission log\n\nObservations, tests run, results, next steps. Kept by the agent and reread at the start of each cycle.\n";
@@ -2012,7 +2033,6 @@ const rawTodoBody = express.json({ limit: "4mb" });
 const groceryBody = express.json({ limit: "512kb" });
 // Notes can reach MAX_BODY (200,000 characters), so the default body limit is too small.
 const notesBody = express.json({ limit: "1mb" });
-const questionBody = express.json({ limit: "256kb" });
 const vaultBody = express.json({ limit: "4mb" });
 const vaultImportBody = express.json({ limit: "16mb" });
 // Reports carry base64 file data in JSON, capped at 10 MB after decoding.
@@ -2025,7 +2045,7 @@ const pluginRouteBody = express.json({ limit: "1mb" });
 // Drive uploads arrive as base64 (10 MB of file at most).
 const googleUploadBody = express.json({ limit: "15mb" });
 app.use(todoStateGeneration({ todoRuntimeService }));
-app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/playbooks\/form\/[^/]+\/source$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/vault\/import\/preview$/.test(request.path) && request.method === "POST" ? vaultImportBody : /^\/api\/extension\/(?:lend|handover)\/[^/]+\/frame$/.test(request.path) ? lentFrameBody : request.path === "/api/agent/question-status" ? questionBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
+app.use((request, response, next) => (request.path.startsWith("/api/webhooks/") || request.path === "/v1" || request.path.startsWith("/v1/") || /^\/api\/skills(?:\/|$)/.test(request.path) ? (_request, _response, pass) => pass() : /^\/api\/(?:mobile\/)?groceries(?:\/|$)/.test(request.path) ? groceryBody : /^\/api\/notes(?:\/|$)/.test(request.path) ? notesBody : /^\/api\/projects\/[^/]+\/vault\/entries$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/playbooks\/form\/[^/]+\/source$/.test(request.path) && request.method === "POST" ? vaultBody : /^\/api\/projects\/[^/]+\/vault\/import\/preview$/.test(request.path) && request.method === "POST" ? vaultImportBody : /^\/api\/extension\/(?:lend|handover)\/[^/]+\/frame$/.test(request.path) ? lentFrameBody : request.path === "/api/todos/raw" ? rawTodoBody : request.path === "/api/plugins/install/preview" ? pluginInstallBody : /^\/api\/plugins\/[^/]+\/(?:routes|device)(?:\/|$)/.test(request.path) ? pluginRouteBody : request.path === "/api/ai/jobs" && request.method === "POST" ? aiJobBody : request.path === "/api/google/tools/drive_upload" ? googleUploadBody : /^\/api\/projects\/[^/]+\/tracking\/[^/]+\/reports$/.test(request.path) && request.method === "POST" ? trackingReportBody : jsonBody)(request, response, next));
 // Remove built-in plugin routes when disabled or uninstalled, including public routes and callbacks.
 app.use("/api", (request, response, next) => (plugins.routeAllowed(request.originalUrl.split("?")[0], { admin: true }) ? next() : response.status(404).json({ error: "Plugin disabled.", code: "plugin-disabled" })));
 app.use("/v1", gateway.relay);
@@ -2751,7 +2771,7 @@ function recordContextMarker(sessionId, text) {
   Promise.resolve(store.set(sessionId, marker ? { ...next, contextEvents: appendContextEvent(latest.contextEvents, marker) } : next)).catch(swallow("store.contextEvents"));
 }
 
-const promptTriage = new PromptTriage({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId });
+const promptTriage = new PromptTriage({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId, aiFetch: aiFetch.taskChecks });
 
 app.use(todoRoutes({ adminShareList, announceShares, assertProjectWritable, boardService, ensureProfileRuntime, folderSharing, localLlm, profileService, projectVisible, projects, promptTriage, store, taskGit, taskLifecycle, taskReviews, textCorrector, todoAccessContext, todoRuntime, todoSeenService, todoUnreadCount, todosView }));
 
@@ -3114,7 +3134,7 @@ const notQuestionsFor = (profileId) => {
   if (!notQuestionStores.has(dir)) notQuestionStores.set(dir, new NotQuestionsStore({ dataDir: dir }));
   return notQuestionStores.get(dir);
 };
-app.use(agentSelfRoutes({ LLM_PROXY_URL, agentMap, aiJobs, assertSessionOwned, dataDir, handover, notQuestionsFor, projectAccessLevel, projectVisible, projects, scopedProjects, store, trackingService }));
+app.use(agentSelfRoutes({ LLM_PROXY_URL, agentMap, aiFetch, aiJobs, assertSessionOwned, dataDir, handover, notQuestionsFor, projectAccessLevel, projectVisible, projects, scopedProjects, store, trackingService }));
 async function measureTeam(sources, since) {
   const groups = [];
   const byAccount = new Map();
@@ -3529,7 +3549,7 @@ app.use(engineRoutes({ engineUpdates, isAdminRequest, outdatedAgents, relaunchBl
 startEngineMaintenance({ agentCommunication, claudeAccountHandover, engineUpdates, featureStore, outdatedAgents, promptWatcher, relaunchAgent, store, tmux });
 
 const sessionReset = new SessionReset({ agentArchiveService, agentMap, agentMemory, conversationResponses: conversationService.responses, handover, interruptSession, store, subagentReader, tmux, todosView, usage });
-app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }));
+app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiFetch, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }));
 app.use(sessionContextRoutes({ agentSettingsFile, assertSessionWritable, contextAudit, recordContextMarker, sessionReset, store, tmux }));
 
 // Return a JSON 404 for unknown API routes so newer clients do not receive Express's HTML page.
@@ -3647,6 +3667,7 @@ quotaNotifier.start();
 codexCapacityRetry.start();
 autonomousAgents.start();
 quotaStats.start();
+usageWatch.start();
 contextAutoFresh.start();
 contextAutoCompact.start();
 void removeOrphanFolders().then((count) => { if (count) logEvent("info", "orphan_todo_folders_removed", { count }); });

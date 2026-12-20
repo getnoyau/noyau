@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import test from 'node:test';import assert from 'node:assert/strict';import {extractQuestions,conversationQuestions,buildConversationTimeline,obviouslyAnsweredIds,quoteReply,splitQuote,isYesNoQuestion} from '../packages/shared/conversation-timeline.js';import {answeredQuestions} from '../apps/server/question-status.js';
+import test from 'node:test';import assert from 'node:assert/strict';import {extractQuestions,conversationQuestions,buildConversationTimeline,obviouslyAnsweredIds,quoteReply,splitQuote,isYesNoQuestion} from '../packages/shared/conversation-timeline.js';
 const m=(id,direction,text)=>({stableId:id,direction,text});
 test('requests stay working while the agent works, a finished reply closing every request before it',()=>{
   const statuses=(messages,options)=>buildConversationTimeline(messages,options).map(x=>x.status);
@@ -37,9 +37,6 @@ test('question extraction keeps only the asking sentence and skips quotes',()=>{
   assert.deepEqual(extractQuestions('C’est corrigé. Je déploie ?\n> Pourquoi ça casse ?'),['Je déploie ?']);
 });
 test('questions remain open individually until confirmed answered',()=>{const messages=[m('r','out','Q1 : Quel jour ?\nQ2 : Quel lieu ?'),m('u','in','Q1 : lundi.')];const q=conversationQuestions(messages);assert.equal(q.length,2);assert.equal(buildConversationTimeline(messages,{answeredIds:[q[0].id]})[0].status,'question');assert.equal(buildConversationTimeline(messages,{answeredIds:q.map(x=>x.id)})[0].status,'done');assert.equal(extractQuestions('Terminé, à toi de tester.').length,0);});
-test('rhetorical questions are closed by the model even without reply',async()=>{const q=[{id:'r',question:'Pourquoi ça casse ?',replies:[]}];const fetchImpl=async()=>({ok:true,json:async()=>({choices:[{message:{content:'{"answered":[],"notQuestions":["r","invented"]}'}}]})});assert.deepEqual(await answeredQuestions(q,{fetchImpl}),['r']);});
-test('question model response accepts only ids actually requested',async()=>{const q=[{id:'safe',question:'Quand ?',replies:['Demain']}];const fetchImpl=async()=>({ok:true,json:async()=>({choices:[{message:{content:'{"answered":[{"id":"safe","evidence":"Demain"},{"id":"invented","evidence":"Demain"}]}'}}]})});assert.deepEqual(await answeredQuestions(q,{fetchImpl}),['safe']);});
-
 test('a quoted reply settles only the question it quotes',()=>{
   const messages=[m('q','out','Je répare la sauvegarde ?\nEt quel projet choisir ?'),m('r','in',quoteReply('Je répare la sauvegarde ?','Oui'))];
   assert.deepEqual(obviouslyAnsweredIds(messages),['q#0']);

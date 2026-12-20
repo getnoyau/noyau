@@ -476,7 +476,7 @@ test("inbox: only visible non-shell agents, waiting agents first, search needs r
   const call = await serve(t, (app) => app.use(inboxRoutes({
     tmux: { list: async () => sessions, capture: async () => "" }, store: { get: () => ({}) }, handover: {}, agentMap: {},
     promptWatcher: { isWaiting: (id) => id === "a1" }, heavyReads: { get: (_key, read) => read() },
-    sessionVisible: (_profileId, id) => id !== "a2", notQuestionsFor: () => ({ ignored: () => null, examples: () => [] }),
+    sessionVisible: (_profileId, id) => id !== "a2", notQuestionsFor: () => ({ ignored: () => null }),
   })));
   const inbox = await call("GET", "/api/inbox");
   assert.equal(inbox.headers.get("cache-control"), "no-store");

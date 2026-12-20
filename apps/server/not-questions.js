@@ -5,7 +5,7 @@ import { normalizeQuestion } from "../../packages/shared/conversation-timeline.j
 
 const MAX_ITEMS = 400;
 
-// Phrases the founder flagged as "not a question": hidden everywhere and shown to the classifier as examples.
+// Phrases the founder flagged as "not a question": hidden everywhere.
 export class NotQuestionsStore {
   constructor({ dataDir }) {
     this.file = path.join(dataDir, "not-questions.json");
@@ -22,10 +22,6 @@ export class NotQuestionsStore {
 
   ignored() {
     return new Set(this.list().map((item) => normalizeQuestion(item.text)));
-  }
-
-  examples(limit = 20) {
-    return this.list().slice(-limit).map((item) => item.text);
   }
 
   add(text) {

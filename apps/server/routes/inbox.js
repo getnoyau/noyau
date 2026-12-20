@@ -5,7 +5,6 @@ import { missionStatus } from "../autonomy.js";
 import { readAgentConversation } from "../agent-conversation.js";
 import { InboxService, inboxItem } from "../inbox.js";
 import { parsePanePrompt } from "../pane-prompt.js";
-import { classifyInBackground, judgedNotQuestion } from "../question-status.js";
 
 // /api/inbox and /api/search/conversations : one read of each visible agent's recent conversation serves both.
 export function inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, heavyReads, sessionVisible, notQuestionsFor }) {
@@ -32,7 +31,7 @@ export function inboxRoutes({ tmux, store, handover, agentMap, promptWatcher, he
   async function inboxView(request) {
     {
       const items = (await inboxEntries(request.profile.id)).map(({ session, status, pane, messages }) => {
-        const item = inboxItem({ state: status.state, panePrompt: status.state === "waiting" ? parsePanePrompt(pane) : null, messages, ignored: notQuestionsFor(request.profile.id).ignored(), judged: judgedNotQuestion, classify: (questions) => classifyInBackground(questions, { examples: notQuestionsFor(request.profile.id).examples() }) });
+        const item = inboxItem({ state: status.state, panePrompt: status.state === "waiting" ? parsePanePrompt(pane) : null, messages, ignored: notQuestionsFor(request.profile.id).ignored() });
         return item && { ...item, sessionId: session.id, name: session.name || session.assistant, assistant: session.assistant, projectId: session.projectId || null, canEdit: session.profileId === request.profile.id };
       }).filter(Boolean);
       const rank = { prompt: 0, plan: 1, question: 2, limit: 3, reply: 4 };

@@ -17,9 +17,9 @@ function countLabel(count, one, many = `${one}s`) {
 }
 
 // An agent's conversation and lifetime: fresh context, rewind, clearing, archives and closing.
-export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }) {
+export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiFetch, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }) {
   const router = createRouter();
-  const nextPrompts = new NextPromptService({ url: LLM_PROXY_URL });
+  const nextPrompts = new NextPromptService({ url: LLM_PROXY_URL, fetchImpl: aiFetch.suggestions });
   const archivesOf = (profileId) => agentArchiveService.list({ profileId });
 
   // Same agent, empty context: requests, last answer and displayed history all survive.

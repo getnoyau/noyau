@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Inbox: what agents expect from the founder, all projects combined.
-import { echoesBefore, extractQuestions, questionContext } from "../../packages/shared/conversation-timeline.js";
+import { echoesBefore, extractQuestions } from "../../packages/shared/conversation-timeline.js";
 import { planAwaiting } from "../../packages/shared/plan-mode.js";
 
 const EXCERPT = 220;
@@ -20,8 +20,7 @@ function lastReply(messages = []) {
   return null;
 }
 
-// judged: sentences the classifier already ruled out; classify: asks it about the others in the background.
-export function inboxItem({ state, panePrompt = null, messages = [], ignored = null, judged = () => false, classify = null }) {
+export function inboxItem({ state, panePrompt = null, messages = [], ignored = null }) {
   if (state === "limited") return { kind: "limit", text: "Usage limit reached." };
   if (state === "waiting") return { kind: "prompt", text: excerpt(panePrompt?.question) || "Waiting for your reply in the terminal." };
   if (state === "working") return null;
@@ -29,9 +28,7 @@ export function inboxItem({ state, panePrompt = null, messages = [], ignored = n
   if (!reply) return null;
   const at = reply.at ? new Date(reply.at).toISOString() : null;
   if (planAwaiting(messages)) return { kind: "plan", text: excerpt(reply.text), at };
-  const found = extractQuestions(reply.text, { ignored, echoes: echoesBefore(messages, messages.indexOf(reply)) });
-  const questions = found.filter((question) => !judged(question));
-  if (questions.length && classify) classify(questions.map((question) => ({ id: `${reply.stableId || reply.at || "reply"}#${found.indexOf(question)}`, question, context: questionContext(reply.text, question), replies: [] })));
+  const questions = extractQuestions(reply.text, { ignored, echoes: echoesBefore(messages, messages.indexOf(reply)) });
   if (questions.length) return { kind: "question", text: excerpt(questions.at(-1)), at, questions: questions.length };
   return { kind: "reply", text: excerpt(reply.text), at };
 }

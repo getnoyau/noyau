@@ -17,8 +17,8 @@ const sameTodoTitle = (left, right) => { const a = todoTitleKey(left); const b =
 
 // Triage of a user request by the local model: it creates the task or comments the existing one, in the background.
 export class PromptTriage {
-  constructor({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId }) {
-    Object.assign(this, { store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId });
+  constructor({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId, aiFetch }) {
+    Object.assign(this, { store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId, aiFetch });
     this.triagedPrompts = new Map();
   }
 
@@ -52,7 +52,7 @@ export class PromptTriage {
     const profile = this.profileService.resolve(metadata.profileId || this.primaryProfileId);
     const view = await this.todosView(profile);
     const candidates = autoCloseCandidates(view.todos.filter((todo) => !moved.has(todo.id) && (!todo.sessionId || todo.sessionId === sessionId)), metadata.projectId);
-    const finished = await finishedTodos({ todos: candidates, reply }).catch(() => []);
+    const finished = await finishedTodos({ todos: candidates, reply, fetchImpl: this.aiFetch }).catch(() => []);
     for (const { id, evidence } of finished) {
       const todo = candidates.find((item) => item.id === id);
       const runtime = await this.todoRuntime(profile, { todoId: id });

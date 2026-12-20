@@ -6,9 +6,8 @@ import { redact } from "../agent-map.js";
 import { AiJobs } from "../ai-jobs.js";
 import { suggestMissions } from "../mission-suggestions.js";
 import { summarizeRequestPrompt } from "../prompt-recap.js";
-import { answeredQuestions } from "../question-status.js";
 
-export function agentSelfRoutes({ LLM_PROXY_URL, agentMap, aiJobs, assertSessionOwned, dataDir, handover, notQuestionsFor, projectAccessLevel, projectVisible, projects, scopedProjects, store, trackingService }) {
+export function agentSelfRoutes({ LLM_PROXY_URL, agentMap, aiFetch, aiJobs, assertSessionOwned, dataDir, handover, notQuestionsFor, projectAccessLevel, projectVisible, projects, scopedProjects, store, trackingService }) {
   const router = createRouter();
   // Sandboxed agents cannot read .data: their identity and project come from here, with their own token only.
   router.get("/api/agent/self", (request, response) => {
@@ -26,16 +25,6 @@ export function agentSelfRoutes({ LLM_PROXY_URL, agentMap, aiJobs, assertSession
       project: project ? { id: entry.projectId, name: project.name, todoTracking: project.todoTracking !== false, access: projectAccessLevel(request.profile.id, entry.projectId) } : null,
       profile: { id: request.profile.id, name: request.profile.name || null },
     });
-  });
-
-  router.post("/api/agent/question-status", async (request, response, next) => {
-    try {
-      const examples = notQuestionsFor(request.profile.id).examples();
-      const key = AiJobs.key("questions", [request.body?.questions, examples]);
-      response.json(await aiJobs.run(key, async () => ({ answered: await answeredQuestions(request.body?.questions, { examples }) })));
-    } catch (error) {
-      next(error);
-    }
   });
 
   router.get("/api/agent/not-questions", (request, response) => {
@@ -79,7 +68,7 @@ export function agentSelfRoutes({ LLM_PROXY_URL, agentMap, aiJobs, assertSession
   router.post("/api/agent/recap-prompt", async (request, response, next) => {
     try {
       const text = request.body?.text ? String(request.body.text) : "";
-      response.json(await aiJobs.run(AiJobs.key("recap", request.body?.kind, text), () => summarizeRequestPrompt({ text, kind: request.body?.kind, cacheFile: path.join(dataDir, "prompt-recaps.json") })));
+      response.json(await aiJobs.run(AiJobs.key("recap", request.body?.kind, text), () => summarizeRequestPrompt({ text, kind: request.body?.kind, fetchImpl: aiFetch.titles, cacheFile: path.join(dataDir, "prompt-recaps.json") })));
     } catch (error) {
       next(error);
     }

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { conversationQuestions, extractQuestions } from "../../packages/shared/conversation-timeline.js";
 import { inboxItem } from "./inbox.js";
-import { answeredQuestions, judgedNotQuestion } from "./question-status.js";
 
 const script = [
   "Voici le script de la vidéo :",
@@ -34,23 +33,4 @@ test("a question copied from the founder's own prompt is not asked back", () => 
   const item = inboxItem({ state: "idle", messages });
   assert.equal(item.kind, "question");
   assert.equal(item.questions, 1);
-});
-
-test("the classifier sees the context and its not-a-question verdict clears the inbox", async () => {
-  let sent = null;
-  const fetchImpl = async (_url, { body }) => {
-    sent = JSON.parse(JSON.parse(body).messages[1].content);
-    return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify({ answered: [], notQuestions: ["a#0"] }) } }] }) };
-  };
-  const question = "Combien de temps faut-il pour livrer une fonctionnalité ?";
-  const closed = await answeredQuestions([{ id: "a#0", question, context: "Exemples de questions pour la FAQ :", replies: [] }], { fetchImpl });
-  assert.deepEqual(closed, ["a#0"]);
-  assert.equal(sent[0].context, "Exemples de questions pour la FAQ :");
-  assert.equal(judgedNotQuestion(question), true);
-  const messages = [{ stableId: "a", direction: "out", text: `Exemples pour la FAQ :\n- ${question}` }];
-  const asked = [];
-  assert.equal(inboxItem({ state: "idle", messages, judged: judgedNotQuestion, classify: (items) => asked.push(items) }).kind, "reply");
-  assert.equal(asked.length, 0);
-  assert.equal(inboxItem({ state: "idle", messages, classify: (items) => asked.push(items) }).kind, "question");
-  assert.equal(asked[0][0].question, question);
 });
