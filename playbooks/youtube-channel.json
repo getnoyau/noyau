@@ -126,9 +126,9 @@
       "id": "connect",
       "title": {
         "en": "Connect to Social",
-        "fr": "Connect to Social",
-        "es": "Connect to Social",
-        "de": "Connect to Social"
+        "fr": "Connexion à Social",
+        "es": "Conexión a Social",
+        "de": "Mit Social verbinden"
       }
     }
   ],
@@ -176,33 +176,33 @@
       "recommend": "yes",
       "question": {
         "en": "Connect this account to Social when it is ready?",
-        "fr": "Connect this account to Social when it is ready?",
-        "es": "Connect this account to Social when it is ready?",
-        "de": "Connect this account to Social when it is ready?"
+        "fr": "Connecter ce compte à Social une fois prêt ?",
+        "es": "¿Conectar esta cuenta a Social cuando esté lista?",
+        "de": "Dieses Konto mit Social verbinden, sobald es fertig ist?"
       },
       "why": {
         "en": "Social can then read the account and schedule posts for this project, without you setting up any API yourself.",
-        "fr": "Social can then read the account and schedule posts for this project, without you setting up any API yourself.",
-        "es": "Social can then read the account and schedule posts for this project, without you setting up any API yourself.",
-        "de": "Social can then read the account and schedule posts for this project, without you setting up any API yourself."
+        "fr": "Social peut alors lire le compte et programmer des publications pour ce projet, sans que tu configures la moindre API.",
+        "es": "Así Social puede leer la cuenta y programar publicaciones para este proyecto, sin que configures ninguna API.",
+        "de": "So kann Social das Konto lesen und Beiträge für dieses Projekt planen, ohne dass du selbst eine API einrichtest."
       },
       "options": [
         {
           "id": "yes",
           "label": {
             "en": "Yes, connect it through Zernio",
-            "fr": "Yes, connect it through Zernio",
-            "es": "Yes, connect it through Zernio",
-            "de": "Yes, connect it through Zernio"
+            "fr": "Oui, connecte-le via Zernio",
+            "es": "Sí, conéctala con Zernio",
+            "de": "Ja, über Zernio verbinden"
           }
         },
         {
           "id": "no",
           "label": {
             "en": "No, leave it unconnected",
-            "fr": "No, leave it unconnected",
-            "es": "No, leave it unconnected",
-            "de": "No, leave it unconnected"
+            "fr": "Non, ne le connecte pas",
+            "es": "No, déjala sin conectar",
+            "de": "Nein, nicht verbinden"
           }
         }
       ]
@@ -423,9 +423,9 @@
       },
       "title": {
         "en": "Zernio access",
-        "fr": "Zernio access",
-        "es": "Zernio access",
-        "de": "Zernio access"
+        "fr": "Accès Zernio",
+        "es": "Acceso a Zernio",
+        "de": "Zernio-Zugang"
       }
     },
     {
@@ -443,15 +443,15 @@
       },
       "title": {
         "en": "Choose the Social route for YouTube",
-        "fr": "Choose the Social route for YouTube",
-        "es": "Choose the Social route for YouTube",
-        "de": "Choose the Social route for YouTube"
+        "fr": "Choisir la voie Social pour YouTube",
+        "es": "Elegir la vía de Social para YouTube",
+        "de": "Social-Weg für YouTube wählen"
       },
       "detail": {
         "en": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for YouTube: the account you just created is the one to link. Do not ask the founder anything here.",
-        "fr": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for YouTube: the account you just created is the one to link. Do not ask the founder anything here.",
-        "es": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for YouTube: the account you just created is the one to link. Do not ask the founder anything here.",
-        "de": "Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for YouTube: the account you just created is the one to link. Do not ask the founder anything here."
+        "fr": "Vérifie que le plugin Social est installé (node scripts/noyau-agent.mjs plugins list ; installe-le s'il manque). Utilise Zernio, que Social gère pour YouTube : le compte qui vient d'être créé est celui à relier. Ne demande rien au fondateur ici.",
+        "es": "Comprueba que el plugin Social está instalado (node scripts/noyau-agent.mjs plugins list; instálalo si falta). Usa Zernio, que Social admite para YouTube: la cuenta recién creada es la que hay que enlazar. No pidas nada al fundador aquí.",
+        "de": "Prüfe, dass das Social-Plugin installiert ist (node scripts/noyau-agent.mjs plugins list; installiere es, falls es fehlt). Nutze Zernio, das Social für YouTube unterstützt: Das gerade erstellte Konto wird verknüpft. Frage hier den Gründer nichts."
       }
     },
     {
@@ -471,15 +471,15 @@
       "url": "https://zernio.com",
       "title": {
         "en": "Authorize the YouTube account in Zernio",
-        "fr": "Authorize the YouTube account in Zernio",
-        "es": "Authorize the YouTube account in Zernio",
-        "de": "Authorize the YouTube account in Zernio"
+        "fr": "Autoriser le compte YouTube dans Zernio",
+        "es": "Autorizar la cuenta de YouTube en Zernio",
+        "de": "YouTube-Konto in Zernio autorisieren"
       },
       "detail": {
         "en": "Zernio > Accounts > Connect > YouTube: sign in to the account and accept the permissions (the sign-in and any code stay yours). Nothing else to copy.",
-        "fr": "Zernio > Accounts > Connect > YouTube: sign in to the account and accept the permissions (the sign-in and any code stay yours). Nothing else to copy.",
-        "es": "Zernio > Accounts > Connect > YouTube: sign in to the account and accept the permissions (the sign-in and any code stay yours). Nothing else to copy.",
-        "de": "Zernio > Accounts > Connect > YouTube: sign in to the account and accept the permissions (the sign-in and any code stay yours). Nothing else to copy."
+        "fr": "Zernio > Comptes > Connecter > YouTube : connecte-toi au compte et accepte les autorisations (la connexion et les éventuels codes restent à toi). Rien d'autre à copier.",
+        "es": "Zernio > Cuentas > Conectar > YouTube: inicia sesión en la cuenta y acepta los permisos (el inicio de sesión y los códigos son tuyos). No hay nada más que copiar.",
+        "de": "Zernio > Konten > Verbinden > YouTube: Melde dich beim Konto an und akzeptiere die Berechtigungen (Anmeldung und Codes bleiben bei dir). Sonst ist nichts zu kopieren."
       }
     },
     {
@@ -498,15 +498,15 @@
       "access": "zernio",
       "title": {
         "en": "Link Zernio in Social for this project",
-        "fr": "Link Zernio in Social for this project",
-        "es": "Link Zernio in Social for this project",
-        "de": "Link Zernio in Social for this project"
+        "fr": "Relier Zernio dans Social pour ce projet",
+        "es": "Enlazar Zernio en Social para este proyecto",
+        "de": "Zernio in Social für dieses Projekt verknüpfen"
       },
       "detail": {
         "en": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat.",
-        "fr": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat.",
-        "es": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat.",
-        "de": "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat."
+        "fr": "Lance node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entrée> ZERNIO_API_KEY --project <ce projet> : la demande de connexion passe par la carte d'accord du propriétaire, l'agent ne voit jamais la clé. Si la clé n'est pas dans le coffre-fort, lance d'abord vault request Zernio ZERNIO_API_KEY : le fondateur la saisit dans Noyau, jamais dans le chat.",
+        "es": "Ejecuta node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entrada> ZERNIO_API_KEY --project <este proyecto>: la solicitud de conexión pasa por la tarjeta de aprobación del propietario y el agente nunca ve la clave. Si la clave no está en la bóveda, ejecuta antes vault request Zernio ZERNIO_API_KEY: el fundador la escribe en Noyau, nunca en el chat.",
+        "de": "Führe node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <Eintrag> ZERNIO_API_KEY --project <dieses Projekt> aus: Die Verbindungsanfrage läuft über die Freigabekarte des Eigentümers, der Agent sieht den Schlüssel nie. Fehlt der Schlüssel im Tresor, starte zuerst vault request Zernio ZERNIO_API_KEY: Der Gründer gibt ihn in Noyau ein, nie im Chat."
       }
     },
     {
@@ -524,15 +524,15 @@
       },
       "title": {
         "en": "Check that Social reads the YouTube account",
-        "fr": "Check that Social reads the YouTube account",
-        "es": "Check that Social reads the YouTube account",
-        "de": "Check that Social reads the YouTube account"
+        "fr": "Vérifier que Social lit le compte YouTube",
+        "es": "Comprobar que Social lee la cuenta de YouTube",
+        "de": "Prüfen, dass Social das YouTube-Konto liest"
       },
       "detail": {
         "en": "Open the project in Social and confirm the YouTube account is listed and its figures appear. If not, say what is missing and retry the link; report the result to the founder in one line.",
-        "fr": "Open the project in Social and confirm the YouTube account is listed and its figures appear. If not, say what is missing and retry the link; report the result to the founder in one line.",
-        "es": "Open the project in Social and confirm the YouTube account is listed and its figures appear. If not, say what is missing and retry the link; report the result to the founder in one line.",
-        "de": "Open the project in Social and confirm the YouTube account is listed and its figures appear. If not, say what is missing and retry the link; report the result to the founder in one line."
+        "fr": "Ouvre le projet dans Social et confirme que le compte YouTube apparaît avec ses chiffres. Sinon, dis ce qui manque et relance la liaison ; donne le résultat au fondateur en une ligne.",
+        "es": "Abre el proyecto en Social y confirma que la cuenta de YouTube aparece con sus cifras. Si no, di qué falta y reintenta el enlace; informa del resultado al fundador en una línea.",
+        "de": "Öffne das Projekt in Social und bestätige, dass das YouTube-Konto mit seinen Zahlen erscheint. Falls nicht, nenne, was fehlt, und wiederhole die Verknüpfung; melde das Ergebnis dem Gründer in einer Zeile."
       }
     }
   ],
@@ -568,42 +568,42 @@
           "yes"
         ]
       },
+      "url": "https://zernio.com",
+      "revokeUrl": "https://zernio.com",
       "title": {
         "en": "Zernio API key",
-        "fr": "Zernio API key",
-        "es": "Zernio API key",
-        "de": "Zernio API key"
+        "fr": "Clé API Zernio",
+        "es": "Clave API de Zernio",
+        "de": "Zernio-API-Schlüssel"
       },
-      "url": "https://zernio.com",
       "scopes": [
         {
           "en": "Sign up or sign in at zernio.com (free plan, no card)",
-          "fr": "Sign up or sign in at zernio.com (free plan, no card)",
-          "es": "Sign up or sign in at zernio.com (free plan, no card)",
-          "de": "Sign up or sign in at zernio.com (free plan, no card)"
+          "fr": "Créer un compte ou te connecter sur zernio.com (offre gratuite, sans carte)",
+          "es": "Crear una cuenta o iniciar sesión en zernio.com (plan gratuito, sin tarjeta)",
+          "de": "Auf zernio.com ein Konto erstellen oder anmelden (kostenloser Plan, ohne Karte)"
         },
         {
           "en": "Settings > API keys > Create key, then paste it here",
-          "fr": "Settings > API keys > Create key, then paste it here",
-          "es": "Settings > API keys > Create key, then paste it here",
-          "de": "Settings > API keys > Create key, then paste it here"
+          "fr": "Réglages > Clés API > Créer une clé, puis la coller ici",
+          "es": "Ajustes > Claves API > Crear clave y pegarla aquí",
+          "de": "Einstellungen > API-Schlüssel > Schlüssel erstellen und hier einfügen"
         }
       ],
       "tips": {
         "en": "Skipped when this project already has a Zernio key in its vault.",
-        "fr": "Skipped when this project already has a Zernio key in its vault.",
-        "es": "Skipped when this project already has a Zernio key in its vault.",
-        "de": "Skipped when this project already has a Zernio key in its vault."
+        "fr": "Ignoré si ce projet a déjà une clé Zernio dans son coffre-fort.",
+        "es": "Se omite si este proyecto ya tiene una clave de Zernio en su bóveda.",
+        "de": "Entfällt, wenn dieses Projekt bereits einen Zernio-Schlüssel im Tresor hat."
       },
-      "revokeUrl": "https://zernio.com",
       "fields": [
         {
           "name": "ZERNIO_API_KEY",
           "label": {
             "en": "API key",
-            "fr": "API key",
-            "es": "API key",
-            "de": "API key"
+            "fr": "Clé API",
+            "es": "Clave API",
+            "de": "API-Schlüssel"
           }
         }
       ]
