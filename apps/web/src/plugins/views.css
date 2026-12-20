@@ -36,7 +36,7 @@
   /* A frame view fills the screen between the header and the bottom bar: the frame scrolls, not the page around it. */
   main.content:has(> .nyplug-page:not([hidden]) > :is(.nyplug-frame, .nyplug-frame-loading)) { display: flex; flex-direction: column; box-sizing: border-box; }
   main.content > .nyplug-page:not([hidden]):has(> :is(.nyplug-frame, .nyplug-frame-loading)) { display: flex; flex-direction: column; flex: 1 0 auto; }
-  main.content > .nyplug-page > :is(.nyplug-frame:not([hidden]), .nyplug-frame-loading.ny-loading) { flex: 1 0 auto; height: 0; min-height: 320px; }
+  main.content > .nyplug-page > :is(.nyplug-frame:not([hidden]), .nyplug-frame-loading.ny-loading) { flex: 1 0 auto; height: 0; min-height: calc(40vh / var(--ny-zoom, 1)); }
   /* main already keeps clear of the bottom bar. */
   body:has(.ny-pill-bar:not(.in-thread)) main.content:has(> .ny-m-viewbar) > .nyplug-page:has(> :is(.nyplug-frame, .nyplug-frame-loading)) { padding-bottom: 0 !important; }
 }
