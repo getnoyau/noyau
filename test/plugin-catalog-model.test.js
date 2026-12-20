@@ -17,12 +17,13 @@ test("trust: built-in, signed registry install, anything else unverified", () =>
 
 test("an update is shown only when the registry release targets the installed version", () => {
   const installed = [{ id: "a", version: "1.0.0" }, { id: "b", version: "2.0.0" }, { id: "c", version: "1.0.0" }];
-  const registry = [{ id: "a", version: "1.1.0", installed: "1.0.0", update: true, versions: [{ version: "1.1.0" }] }, { id: "b", version: "2.0.0", installed: "2.0.0", update: false, versions: [] }];
+  const registry = [{ id: "a", version: "1.1.0", installed: "1.0.0", update: true, compatible: true, versions: [{ version: "1.1.0" }] }, { id: "b", version: "2.0.0", installed: "2.0.0", update: false, versions: [] }];
   const [a, b, c] = withUpdates(installed, registry);
   assert.equal(a.update, "1.1.0");
   assert.deepEqual(a.versions, [{ version: "1.1.0" }]);
   assert.equal(b.update, undefined);
   assert.deepEqual(c.versions, []);
+  assert.equal(withUpdates(installed, [{ ...registry[0], compatible: false }])[0].update, undefined, "a release this Noyau cannot run is not an update");
 });
 
 test("search matches name, id, description and categories; filters by type or category; sorts", () => {
