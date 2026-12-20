@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { DEVICE_FILE_LIMITS, DEVICE_FILE_MAX_BYTES, NETWORK_PREFIX, TEXT_FILE_TYPES } from "../../../../packages/shared/plugin-manifest.js";
+import { DEVICE_FILE_LIMITS, DEVICE_FILE_MAX_BYTES, DOWNLOAD_IMAGE_MAX_BYTES, IMAGE_FILE_TYPES, NETWORK_PREFIX, TEXT_FILE_TYPES } from "../../../../packages/shared/plugin-manifest.js";
 
 // Checks behind the postMessage bridge of plugin frame pages (plugin-views.jsx). Kept free of React so tests can load it.
 import { trEnglish as plain } from "../i18n.js";
@@ -115,9 +115,26 @@ export function shareTextRequest(plugin, data, tr = plain) {
 }
 
 export const DOWNLOAD_CONTENT_MAX = 1024 * 1024;
-// noyau:download with content: a text file built by the page itself (calendar, list), 1 MB at most.
+const IMAGE_EXTENSIONS = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/gif": ".gif", "image/svg+xml": ".svg" };
+const IMAGE_DATA_URL = /^data:([a-z+/.-]+);base64,([A-Za-z0-9+/]*={0,2})$/;
+
+// An image as a base64 data URL, of one of IMAGE_FILE_TYPES and 8 MB at most once decoded.
+function imageContent(content, filename, pluginId, tr) {
+  const [, type = "", base64 = ""] = IMAGE_DATA_URL.exec(content) || [];
+  if (!IMAGE_FILE_TYPES.includes(type)) throw new Error(tr("plugins.fileTypeRefused", type || "data:"));
+  if (Math.floor((base64.length * 3) / 4) > DOWNLOAD_IMAGE_MAX_BYTES + 2) throw new Error(tr("plugins.imageTooLarge8Mb"));
+  let bytes;
+  try { bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0)); } catch { throw new Error(tr("plugins.invalidContent")); }
+  if (!bytes.length || bytes.length > DOWNLOAD_IMAGE_MAX_BYTES) throw new Error(bytes.length ? tr("plugins.imageTooLarge8Mb") : tr("plugins.invalidContent"));
+  // The extension follows the type: an image is never saved as a page or a script.
+  const stem = downloadName(filename, pluginId).replace(/\.[^.]*$/, "") || pluginId;
+  return { blob: new Blob([bytes], { type }), filename: `${stem}${IMAGE_EXTENSIONS[type]}` };
+}
+
+// noyau:download with content: a text file built by the page itself (calendar, list), 1 MB at most, or an image as a data URL.
 export function downloadContent(pluginId, data, tr = plain) {
   if (typeof data?.content !== "string") throw new Error(tr("plugins.invalidContent"));
+  if (data.content.startsWith("data:")) return imageContent(data.content, data.filename, pluginId, tr);
   const type = String(data.mimeType || "text/plain").split(";")[0].trim().toLowerCase();
   if (!TEXT_FILE_TYPES.includes(type)) throw new Error(tr("plugins.fileTypeRefused", type));
   if (new TextEncoder().encode(data.content).length > DOWNLOAD_CONTENT_MAX) throw new Error(tr("plugins.fileTooLarge1Mb"));

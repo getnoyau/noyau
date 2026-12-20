@@ -5796,6 +5796,7 @@
   "plugins.emptyText": "Empty text.",
   "plugins.fileTooLarge1Mb": "File too large (1 MB at most).",
   "plugins.fileTypeRefused": "File type refused: {0}.",
+  "plugins.imageTooLarge8Mb": "Image too large (8 MB at most).",
   "plugins.folderPath": "Folder path",
   "plugins.folderServer": "Folder on the server",
   "plugins.gitRepositoryHttps": "Git repository (https)",

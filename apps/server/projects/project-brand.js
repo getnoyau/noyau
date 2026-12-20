@@ -77,7 +77,7 @@ async function thumbnail(file, roots) {
  * @param {string[]} roots
  * @param {{ name?: string, logo?: { file: string, roots: string[] } | null, clock?: () => number, budgetMs?: number }} [options] logo: the one chosen in Noyau, and the folders it may be read from
  */
-export async function readProjectBrand(roots, { name = "", logo = null, ...options } = {}) {
+export async function readProjectBrand(roots, { name = "", logo = null, sources = false, ...options } = {}) {
   const walk = projectWalk({ ...options, skipDir: (dir) => SKIPPED_DIRS.has(dir) });
   const notes = brandNotes();
   const aside = brandNotes();
@@ -128,7 +128,8 @@ export async function readProjectBrand(roots, { name = "", logo = null, ...optio
     if (!image || seen.has(image.data)) continue;
     seen.add(image.data);
     perFolder.set(folder, (perFolder.get(folder) || 0) + 1);
-    logos.push({ file: relative, ...image });
+    // `sources`: where the original is, for readBrandFile only; never sent to a plugin.
+    logos.push({ file: relative, ...image, ...(sources ? { source: { file, within } } : {}) });
   }
   const colors = brandColors(notes, COLORS_MAX);
   const fonts = brandFonts(notes, FONTS_MAX);
@@ -141,3 +142,25 @@ export async function readProjectBrand(roots, { name = "", logo = null, ...optio
  * @param {T[]} first @param {T[]} second @param {keyof T} key
  */
 const merged = (first, second, key) => [...first, ...second.filter((item) => !first.some((other) => other[key] === item[key]))];
+
+export const BRAND_FILE_TYPES = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml" };
+
+/**
+ * The original of one image readProjectBrand lists, by its `file`: nothing else of the folder can be read this way.
+ * @param {string[]} roots @param {{ name?: string, logo?: { file: string, roots: string[] } | null, file: string }} options
+ * @returns {Promise<{ file: string, name: string, type: string, size: number, data: string } | null>}
+ */
+export async function readBrandFile(roots, { file, ...options }) {
+  const listed = (await readProjectBrand(roots, { ...options, sources: true })).logos.find((item) => item.file === file);
+  const type = listed && BRAND_FILE_TYPES[path.extname(listed.source.file).toLowerCase()];
+  if (!type) return null;
+  const opened = await openConfined(listed.source.file, listed.source.within);
+  if (!opened) return null;
+  try {
+    if (opened.stat.size > IMAGE_MAX_BYTES) return null;
+    const bytes = await opened.handle.readFile();
+    return { file, name: path.basename(listed.source.file), type, size: bytes.length, data: `data:${type};base64,${bytes.toString("base64")}` };
+  } finally {
+    await opened.handle.close().catch(() => {});
+  }
+}

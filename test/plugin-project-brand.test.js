@@ -9,7 +9,7 @@ import sharp from "sharp";
 import { testPlugin } from "../packages/plugin-sdk/index.js";
 import { runNoyauCall } from "../apps/server/plugins/capabilities.js";
 import { brandColors, brandFonts, brandNotes, cssColor, readStyles, readUses } from "../apps/server/projects/brand-parse.js";
-import { logoScore, readProjectBrand } from "../apps/server/projects/project-brand.js";
+import { logoScore, readBrandFile, readProjectBrand } from "../apps/server/projects/project-brand.js";
 import { ProjectImages } from "../apps/server/projects/project-images.js";
 import { projectMediaRoutes } from "../apps/server/routes/project-media.js";
 
@@ -75,6 +75,21 @@ test("a project's brand: its own colours, fonts, logos and documents, nothing el
   assert.equal((await readProjectBrand([root], { clock: () => (now += 10), budgetMs: 5 })).truncated, true);
 });
 
+test("brand file: the original of a listed image only, never another file of the folder", async () => {
+  const root = await tempDir();
+  await write(root, project);
+  const avatar = await sharp({ create: { width: 400, height: 400, channels: 3, background: "#123456" } }).png().toBuffer();
+  await write(root, { ".noyau/social/x/x-avatar.png": avatar, "src/images/notes.png": avatar });
+  const outside = await tempDir();
+  await write(outside, { "atlas-logo.svg": svg("#00ff00") });
+  await fs.symlink(path.join(outside, "atlas-logo.svg"), path.join(root, "src/images/logo.svg"));
+  const original = await readBrandFile([root], { name: "Atlas", file: ".noyau/social/x/x-avatar.png" });
+  assert.deepEqual([original.name, original.type, original.size], ["x-avatar.png", "image/png", avatar.length]);
+  assert.equal(original.data, `data:image/png;base64,${avatar.toString("base64")}`);
+  assert.equal((await readBrandFile([root], { name: "Atlas", file: "src/images/atlas-logo.svg" })).data, `data:image/svg+xml;base64,${Buffer.from(svg("#d1b461")).toString("base64")}`);
+  for (const file of ["src/images/notes.png", "src/images/logo.svg", "docs/brand/style-guide.md", "../outside/atlas-logo.svg", ""]) assert.equal(await readBrandFile([root], { name: "Atlas", file }), null, file);
+});
+
 test("logo names: partners, sized copies and other pictures are left out", () => {
   for (const file of ["src/payments/visa-logo.svg", "public/apple-touch-icon-57x57.png", "res/mipmap/ic_logo.png", "img/hero.png", "img/user-avatar.png"]) assert.equal(logoScore(file, "Atlas"), 0, file);
   assert.ok(logoScore("docs/brand/atlas-logo.svg", "Atlas") > logoScore("public/favicon.svg", "Atlas"));
@@ -100,6 +115,10 @@ test("brand route: only for an account that sees the project, and a member's log
     assert.deepEqual((await (await ask("sam")).json()).logos.map(({ file }) => file), ["src/images/atlas-logo.svg"]);
     admin = true;
     assert.deepEqual((await (await ask("sam")).json()).logos.map(({ file }) => file), ["mine.svg", "src/images/atlas-logo.svg"]);
+    assert.ok(!JSON.stringify(await (await ask("sam")).json()).includes(outside), "where a file is stays on the server");
+    const original = (profile, file) => fetch(`http://127.0.0.1:${server.address().port}/api/projects/project-abc-0a1b2c/brand-file?${new URLSearchParams({ file })}`, { headers: { "x-profile": profile } });
+    assert.equal((await (await original("sam", "mine.svg")).json()).data, `data:image/svg+xml;base64,${Buffer.from(svg("#00ff00")).toString("base64")}`);
+    assert.deepEqual([(await original("lea", "mine.svg")).status, (await original("sam", "brand.md")).status], [404, 404]);
   } finally { server.close(); }
 });
 
@@ -112,6 +131,10 @@ test("ctx.noyau.projects.brand: needs its permission and a real project id", asy
   await assert.rejects(runNoyauCall({ ...base, granted }, { name: "projects.brand", args: { projectId: "../admin" } }), { statusCode: 404 });
   await runNoyauCall({ ...base, granted }, { name: "projects.brand", args });
   assert.deepEqual(asked, [["GET", "/api/projects/project-abc-0a1b2c/brand", undefined]]);
+  await assert.rejects(runNoyauCall({ ...base, granted: ["projects:read"] }, { name: "projects.brandFile", args: { ...args, file: "logo.png" } }), { statusCode: 403 });
+  await assert.rejects(runNoyauCall({ ...base, granted }, { name: "projects.brandFile", args }), { statusCode: 400 });
+  await runNoyauCall({ ...base, granted }, { name: "projects.brandFile", args: { ...args, file: "docs/logo a&b.png" } });
+  assert.deepEqual(asked.at(-1), ["GET", "/api/projects/project-abc-0a1b2c/brand-file?file=docs%2Flogo+a%26b.png", undefined]);
   const bench = testPlugin({ actions: { go: (_payload, ctx) => ctx.noyau.projects.brand(args) } }, { permissions: granted, noyau: { projects: { brand: ({ projectId }) => ({ colors: [projectId] }) } } });
   assert.deepEqual((await bench.action("go")).colors, ["project-abc-0a1b2c"]);
 });

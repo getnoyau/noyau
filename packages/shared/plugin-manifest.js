@@ -59,6 +59,9 @@ export function withFrameImages(policy, permissions) {
 }
 // Text types a plugin may hand over as a file (route replies, noyau:download with content).
 export const TEXT_FILE_TYPES = ["text/plain", "text/calendar", "text/csv", "text/markdown"];
+// Images a page may hand over as a base64 data URL with noyau:download (a logo, an avatar).
+export const IMAGE_FILE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"];
+export const DOWNLOAD_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 
 export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices", "returns", "connections"];
 export const HOOKS = ["agent.create.before", "agent.open.before", "agent.turn.after", "agent.permission.before", "agent.close.after", "thread.archive.after"];

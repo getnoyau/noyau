@@ -55,6 +55,16 @@ export const NOYAU_CALLS = {
       return ["GET", `/api/projects/${args.projectId}/brand`];
     },
   },
+  "projects.brandFile": {
+    permission: "projects:brand",
+    // Only an image projects.brand lists, by its `file`.
+    request: (args) => {
+      if (!PROJECT_PATTERN.test(String(args.projectId || ""))) throw fail("Unknown project.", 404);
+      const file = String(args.file || "");
+      if (!file || file.length > 1000) throw fail("file expected.", 400);
+      return ["GET", `/api/projects/${args.projectId}/brand-file?${new URLSearchParams({ file })}`];
+    },
+  },
   "projects.data": {
     permission: "projects:data",
     // Its own file only: the plugin never names it.

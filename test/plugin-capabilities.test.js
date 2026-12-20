@@ -207,6 +207,18 @@ test("noyau:download with content: the text types of plugin routes, 1 MB, a safe
   assert.throws(() => downloadContent("menus", { content: 42 }), /Invalid content/);
 });
 
+test("noyau:download with an image: a data URL of an image type, 8 MB, the extension of its type", async () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const file = downloadContent("social", { content: `data:image/png;base64,${png.toString("base64")}`, filename: "Atlas logo.html" });
+  assert.deepEqual([file.filename, file.blob.type], ["Atlas logo.png", "image/png"]);
+  assert.deepEqual(Buffer.from(await file.blob.arrayBuffer()), png);
+  assert.equal(downloadContent("social", { content: `data:image/svg+xml;base64,${btoa("<svg/>")}` }).filename, "social.svg");
+  assert.throws(() => downloadContent("social", { content: `data:text/html;base64,${btoa("<b>")}` }), /File type refused/);
+  assert.throws(() => downloadContent("social", { content: "data:image/png,not-base64" }), /File type refused/);
+  assert.throws(() => downloadContent("social", { content: "data:image/png;base64," }), /Invalid content/);
+  assert.throws(() => downloadContent("social", { content: `data:image/png;base64,${"A".repeat(Math.ceil((8 * 1024 * 1024 + 3) / 3) * 4)}` }), /8 MB/);
+});
+
 test("noyau:reminders: notifications permission, 64 at most, bounded text, future dates within a year", () => {
   const now = Date.parse("2026-12-03T08:00:00Z");
   const plugin = { id: "menus", permissions: ["notifications"], views: [{ id: "main" }] };
