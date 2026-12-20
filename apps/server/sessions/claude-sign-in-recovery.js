@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { paneAgentState } from "../agent-status.js";
 import { readToken } from "../claude-long-token.js";
+import { engineSetupPending } from "../engine-setup.js";
 import { parsePanePrompt } from "../pane-prompt.js";
 
 const RECOVERY_COOLDOWN_MS = 10 * 60_000;
@@ -15,6 +16,7 @@ const TOKEN_ENV = "CLAUDE_CODE_OAUTH_TOKEN=";
 /**
  * Brings Claude agents back after their account's sign-in lapsed or was renewed. Claude Code takes its sign-in when it starts:
  * an agent already running keeps the old one until it is relaunched, on the same conversation.
+ * resume(id): asks a relaunched agent to take up the message its old sign-in refused.
  * busy(id): why the agent cannot be relaunched now, or null; liveEnv(id): environment of its running Claude process, or null.
  */
 export function createClaudeSignInRecovery({
@@ -28,6 +30,7 @@ export function createClaudeSignInRecovery({
   personalClaude,
   primaryProfileId,
   relaunchAgent,
+  resume = () => {},
   store,
   switchAccount,
   tmux,
@@ -73,6 +76,7 @@ export function createClaudeSignInRecovery({
     return paneAgentState(pane) === "working" || Boolean(parsePanePrompt(pane)) || Boolean(await busy(id));
   }
 
+  const refusedOnScreen = async (id) => engineSetupPending(await tmux.captureVisible(id).catch(() => ""), "claude")?.step === "expired";
   const relaunch = (id) => tmux.withSubmitLock(id, () => relaunchAgent(id));
 
   // Whether the running process holds another sign-in than the account's current one; null when it cannot be told.
@@ -100,10 +104,13 @@ export function createClaudeSignInRecovery({
       const token = await tokenOf(accountId);
       const signIn = `${accountId}:${token?.expiresAt || "ordinary"}`;
       if (!outdated(env, token) || reloadedFor.get(id) === signIn) return false;
-      if (!await signedIn(accountId) || await blocked(id, { keepShells: true })) return false;
+      // A refused message outweighs a background command: the agent could not use its result anyway.
+      const isRefused = await refusedOnScreen(id);
+      if (!await signedIn(accountId) || await blocked(id, { keepShells: !isRefused })) return false;
       reloadedFor.set(id, signIn);
       console.info(`[claude-auth] relaunching ${id} on its account's new sign-in`);
       await relaunch(id);
+      if (isRefused) resume(id);
       return true;
     });
   }
@@ -122,6 +129,7 @@ export function createClaudeSignInRecovery({
         lastRecovery.set(id, now());
         console.info(`[claude-auth] relaunching ${id} to reload its sign-in`);
         await relaunch(id);
+        resume(id);
         return true;
       }
       const profileId = entry.profileId || primaryProfileId;
@@ -130,6 +138,7 @@ export function createClaudeSignInRecovery({
       lastRecovery.set(id, now());
       console.info(`[claude-auth] moving ${id} to the signed-in account ${target}`);
       await tmux.withSubmitLock(id, () => switchAccount(id, target));
+      resume(id);
       return true;
     });
   }

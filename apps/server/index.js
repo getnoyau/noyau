@@ -216,7 +216,7 @@ import { createHttpAuthService, httpsOrigin, loopbackRequest, requestAddress, th
 import { createClaudeAccountSwitchService } from "./sessions/claude-account-switch.js";
 import { createClaudeSignInRecovery } from "./sessions/claude-sign-in-recovery.js";
 import { createQuotaSwitchService } from "./quotas/quota-switch-service.js";
-import { metadataWithGoal } from "./agent-goal.js";
+import { metadataWithGoal, resumeWithGoal } from "./agent-goal.js";
 import { createRealtimeSockets } from "./ws/realtime-sockets.js";
 import { startBackgroundSchedulers } from "./system/background-schedulers.js";
 import { createProjectPayloadService, forbidden, normalizeBudgetItem } from "./projects/project-payload.js";
@@ -3207,6 +3207,9 @@ const claudeSignInRecovery = createClaudeSignInRecovery({
   autoSwitchEnabled: (profileId) => subscriptions.mode(profileId) !== "off",
   bestClaudeAccount, busy: (id) => claudeAccountHandover.blocker(id), canUseSubscription, claudeAccounts, liveEnv: claudeAccountSwitchService.liveClaudeEnv,
   personalClaude, primaryProfileId, relaunchAgent, store, switchAccount: switchClaudeAccountInPlace, tmux,
+  resume: (id) => {
+    for (const message of resumeWithGoal("claude", "Noyau: your last message was refused because the Claude sign-in had expired. It is renewed and you were relaunched on the same conversation; any background command was stopped. Answer that message now.", store.get(id)?.goal)) tmux.deliverWhenReady(id, message);
+  },
 });
 setupLogins.onConnected = ({ engine }) => { if (engine === "claude") claudeAccountSwitchService.reconcileClaudeAccounts().catch(swallow("claude-accounts.signed-in")); };
 claudeAccountSwitchService.start();
