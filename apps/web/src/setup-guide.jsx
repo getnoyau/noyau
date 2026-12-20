@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { withTimeout } from "./with-timeout.js";
 import { setModules } from "./app-modules.js";
 import { applyAppearance, currentAppearance } from "./appearance.js";
 import { tr, trCount, trKey } from "./i18n.js";
@@ -101,10 +102,6 @@ const SETUP_CHECK_SLOW_MS = 4000;
 // Minimal status to continue the assistant without a check.
 export const UNCHECKED_STATUS = { unchecked: true, agents: [], lan: [], remote: { wireguard: {}, tailscale: {}, cloudflare: {} }, modules: {}, system: null };
 
-export function withTimeout(promise, ms, message) {
-  let timer;
-  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); })]).finally(() => clearTimeout(timer));
-}
 
 const LEADS = {
   welcome: trKey("misc.noyauRunsCodingAgentsClaude"),

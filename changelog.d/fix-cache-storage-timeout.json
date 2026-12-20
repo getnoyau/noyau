@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Plugins and project icons no longer load forever when the browser's storage stops answering, as can happen after a sudden restart: they come straight from the server."
+  ]
+}

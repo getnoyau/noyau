@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Versioned, profile-scoped image cache; API data and session tokens are never cached.
+import { BROWSER_STORAGE_MS, withTimeout } from './with-timeout.js';
 const THUMB_SIZE = 96;
 const thumbKey = (src) => {
   const url = new URL(src, 'https://localhost');
@@ -65,7 +66,16 @@ async function loadProjectImage(src, scope, { storage = globalThis.caches, fetch
   const cacheable = url.pathname.startsWith('/api/') && url.searchParams.has('v');
   let cache = null;
   if (cacheable && storage) {
-    try { cache = await storage.open(`project-images:${scope}`); const saved = await cache.match(url.href); if (saved) { const blob = await saved.blob(); if (!readProjectThumb(src)) void thumb(src, blob); revalidate(src, url, blob, cache, { fetchImpl, thumb, onChange }); return blob; } } catch { /* storage unavailable */ }
+    try {
+      // A stuck storage must not hide every icon: past the limit the image comes from the server, uncached.
+      const hit = await withTimeout((async () => {
+        const opened = await storage.open(`project-images:${scope}`);
+        const saved = await opened.match(url.href);
+        return { opened, blob: saved ? await saved.blob() : null };
+      })(), BROWSER_STORAGE_MS);
+      cache = hit.opened;
+      if (hit.blob) { if (!readProjectThumb(src)) void thumb(src, hit.blob); revalidate(src, url, hit.blob, cache, { fetchImpl, thumb, onChange }); return hit.blob; }
+    } catch { /* storage unavailable or stuck */ }
   }
   const response = await fetchImpl(src, { credentials: 'include' });
   // 204: the project has no logo, the default icon shows.
@@ -78,7 +88,11 @@ async function loadProjectImage(src, scope, { storage = globalThis.caches, fetch
   const blob = await response.blob();
   void thumb(src, blob);
   if (cache && blob.type.startsWith('image/') && blob.size <= 2 * 1024 * 1024) {
-    try { await cache.put(url.href, new Response(blob, { headers: { 'Content-Type': blob.type } })); if (cache.keys && cache.delete) { const keys = await cache.keys(); for (const key of keys.slice(0, Math.max(0, keys.length - 80))) await cache.delete(key); } } catch { /* storage full */ }
+    const store = cache;
+    void withTimeout((async () => {
+      await store.put(url.href, new Response(blob, { headers: { 'Content-Type': blob.type } }));
+      if (store.keys && store.delete) { const keys = await store.keys(); for (const key of keys.slice(0, Math.max(0, keys.length - 80))) await store.delete(key); }
+    })(), BROWSER_STORAGE_MS).catch(() => { /* storage full or stuck: the image still shows */ });
   }
   return blob;
 }

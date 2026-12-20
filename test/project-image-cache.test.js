@@ -50,3 +50,14 @@ test('a project that lost its logo forgets the saved thumbnail', async () => {
     assert.equal(saved.size, 0);
   } finally { delete globalThis.localStorage; }
 });
+
+test('a browser storage that never answers does not hide the image', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const stuck = { open: () => new Promise(() => {}) };
+  let count = 0; const fetchImpl = async () => { count++; return image('logo'); };
+  const pending = cachedProjectImage('/api/projects/9/logo?v=1', 'stuck', { storage: stuck, fetchImpl, thumb });
+  await Promise.resolve();
+  t.mock.timers.tick(3000);
+  assert.equal(await (await pending).text(), 'logo', 'the image comes from the server once the storage time is up');
+  assert.equal(count, 1);
+});

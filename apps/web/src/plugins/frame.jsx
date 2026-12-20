@@ -9,6 +9,7 @@ import { saveBlob } from "../project-file-utils.js";
 import { sessionAuthHeaders } from "../session-token.js";
 import { cachedProjectImage } from "../project-image-cache.js";
 import { profileCacheKey } from "../app/profile.js";
+import { BROWSER_STORAGE_MS, withTimeout } from "../with-timeout.js";
 import {
   coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
   pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
@@ -183,19 +184,23 @@ async function frameSource(api, host, pluginId, viewId, permissions = []) {
   if (doc?.html && host.native) return { srcdoc: doc.html };
   if (doc?.html && typeof caches !== "undefined" && typeof navigator !== "undefined" && navigator.serviceWorker?.controller) {
     const prefix = `/plugin-frame/local/${pluginId}/${viewId}/`;
-    const cache = await caches.open(FRAME_CACHE);
-    for (const old of await cache.keys()) if (new URL(old.url).pathname.startsWith(prefix)) await cache.delete(old);
     const url = `${prefix}${doc.hash || "page"}`;
-    await cache.put(url, new Response(doc.html, {
-      headers: {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Security-Policy": withFrameImages(FRAME_POLICY, permissions),
-        "X-Content-Type-Options": "nosniff",
-        "Cache-Control": "no-store",
-      },
-    }));
+    // A stuck Cache Storage (after an unclean shutdown) falls back to the signed link instead of loading forever.
+    const cached = await withTimeout((async () => {
+      const cache = await caches.open(FRAME_CACHE);
+      for (const old of await cache.keys()) if (new URL(old.url).pathname.startsWith(prefix)) await cache.delete(old);
+      await cache.put(url, new Response(doc.html, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy": withFrameImages(FRAME_POLICY, permissions),
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
+        },
+      }));
+      return true;
+    })(), BROWSER_STORAGE_MS).catch(() => false);
     // Omit sandbox attribute here because the service worker will not intercept sandboxed navigations; CSP enforces sandbox.
-    return { src: url, sandboxedByPolicy: true };
+    if (cached) return { src: url, sandboxedByPolicy: true };
   }
   const reply = await api(`/api/plugins/${encodeURIComponent(pluginId)}/frame/${encodeURIComponent(viewId)}`);
   return { src: reply.url };
