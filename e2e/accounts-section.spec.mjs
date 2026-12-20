@@ -10,14 +10,15 @@ test("accounts section: every engine has + and −, engines not installed stay f
   await page.goto("/e2e/accounts-section.html");
   const accounts = page.locator("#comptes");
   await expect(accounts.locator(".nyaccts-group")).toHaveCount(4);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/accounts-default-1280.png`, fullPage: true });
   await expect(accounts.getByRole("button", { name: /^Add an account to / })).toHaveCount(4);
   // The accounts are on screen at once; no install row of an absent engine sits above them.
   const box = await accounts.boundingBox();
   expect(box.y + box.height).toBeLessThan(900);
-  const folded = page.locator(".engine-providers-more");
+  const folded = page.locator(".nyaccts-fold");
   await expect(folded).toContainText("7 more engines");
   await expect(page.getByText("Opencode", { exact: true })).toBeHidden();
-  await folded.locator("summary").click();
+  await folded.getByRole("button", { name: "7 more engines" }).click();
   await expect(page.getByText("Opencode", { exact: true })).toBeVisible();
 
   // Antigravity takes a second account through the same flow, then − removes it after a confirmation.
@@ -37,9 +38,11 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     await page.goto(`/e2e/accounts-section.html?theme=${theme}`);
     const accounts = page.locator("#comptes");
     await expect(accounts.locator(".nyaccts-group")).toHaveCount(4);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/accounts-default-${width}-${theme}.png`, fullPage: true });
+    expect(await auditUi(page, { scope: "#comptes" })).toEqual([]);
     await accounts.getByRole("button", { name: "Add an account to Antigravity" }).click();
     await accounts.getByRole("button", { name: "Add an account to Claude" }).click();
-    await page.locator(".engine-providers-more summary").click();
+    await page.getByRole("button", { name: "7 more engines" }).click();
     expect(await auditUi(page, { scope: "#comptes" })).toEqual([]);
     expect(await auditUi(page, { scope: ".engine-providers-settings" })).toEqual([]);
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/accounts-section-${width}-${theme}.png`, fullPage: true });

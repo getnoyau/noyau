@@ -5,7 +5,7 @@ import { tr } from "./i18n.js";
 import { SignInModal } from "./sign-in-modal.jsx";
 import { PlanBadge } from "./plan-badge.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
-import { AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
+import { AccountStatus, AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
 
 const quotaText = (quota) => (quota || []).filter((window) => Number.isFinite(window.remainingPercent)).map((window) => tr("common.left2", window.label, window.remainingPercent)).join(" · ");
 
@@ -35,14 +35,15 @@ export function CodexAccountsSettings({ api }) {
     </>}>
     <div className="engine-rows">{(accounts || []).map((account) => <div className="engine-row" key={account.id}>
       <div>{editing === account.id ? <input aria-label={tr("codex.codexAccountName")} maxLength={60} value={editName} onChange={(event) => setEditName(event.target.value)}/> : <b>{account.name}<PlanBadge plan={account.connected ? account.plan : null} provider="codex"/></b>}
-        <small>{account.connected ? [tr("common.connected"), account.method ? tr(account.method) : null].filter(Boolean).join(" · ") : tr("common.signPending")}</small>
-        {account.connected && quotaText(account.quota) && <small>{quotaText(account.quota)}</small>}
+        <span className="nyacc-meta">{account.connected ? <AccountStatus tone="ok">{tr("common.connected")}</AccountStatus> : <AccountStatus>{tr("common.signPending")}</AccountStatus>}{account.connected && account.method && <small>{tr(account.method)}</small>}{account.connected && quotaText(account.quota) && <small>{quotaText(account.quota)}</small>}</span>
       </div>
-      {editing === account.id
-        ? <><button type="button" className="ghost" disabled={busy || !editName.trim()} onClick={() => act(() => api(`/api/codex-accounts/${encodeURIComponent(account.id)}`, { method: "PATCH", body: JSON.stringify({ name: editName }) }))}>{tr("common.save")}</button><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>{tr("common.cancel")}</button></>
-        : <button type="button" className="ghost" disabled={busy} onClick={() => { setEditing(account.id); setEditName(account.name); }}>{tr("common.edit")}</button>}
-      <RemoveAccountButton name={account.name} disabled={busy} onClick={async () => { if (await noyauConfirm(tr("codex.removeCodexAccountSignFiles"), { tone: "danger", confirmLabel: tr("common.remove") })) act(() => api(`/api/codex-accounts/${encodeURIComponent(account.id)}`, { method: "DELETE" })); }}/>
-      <button type="button" className={account.connected ? "ghost" : "primary"} onClick={() => setSigning(account)}>{account.connected ? tr("common.reconnect") : tr("common.sign")}</button>
+      <span className="engine-row-actions">
+        <button type="button" className={account.connected ? "ghost" : "primary"} onClick={() => setSigning(account)}>{account.connected ? tr("common.reconnect") : tr("common.sign")}</button>
+        {editing === account.id
+          ? <><button type="button" className="ghost" disabled={busy || !editName.trim()} onClick={() => act(() => api(`/api/codex-accounts/${encodeURIComponent(account.id)}`, { method: "PATCH", body: JSON.stringify({ name: editName }) }))}>{tr("common.save")}</button><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>{tr("common.cancel")}</button></>
+          : <button type="button" className="ghost" disabled={busy} onClick={() => { setEditing(account.id); setEditName(account.name); }}>{tr("common.rename")}</button>}
+        <RemoveAccountButton name={account.name} disabled={busy} onClick={async () => { if (await noyauConfirm(tr("codex.removeCodexAccountSignFiles"), { tone: "danger", confirmLabel: tr("common.remove") })) act(() => api(`/api/codex-accounts/${encodeURIComponent(account.id)}`, { method: "DELETE" })); }}/>
+      </span>
     </div>)}</div>
   </AccountGroup>;
 }

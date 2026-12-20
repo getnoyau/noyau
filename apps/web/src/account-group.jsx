@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import "./account-group.css";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
+import { Chip } from "./setup-accounts.jsx";
 
 export function AccountsSection({ children }) {
   return <article className="setting-select-row module-settings engine-settings nyaccts" id="comptes"><span className="setting-symbol"><AppIcon name="settings"/></span><div>{children}</div></article>;
@@ -25,12 +26,26 @@ export function AccountGroup({ engine, label, className = "", note, addForm, emp
   const close = () => setAdding(false);
   return <div className={`nyaccts-group ${className}`} data-engine={engine}>
     <div className="nyaccts-head">
-      <span className="nysub-engine">{label}{note}</span>
+      <span className="nysub-engine">{label}</span>{note && <small className="nyaccts-note">{note}</small>}
       {addForm && <button type="button" className="ghost nyaccts-icon" aria-expanded={adding} aria-label={tr("accounts.addAccountTo", label)} title={tr("accounts.addAccountTo", label)} onClick={() => setAdding(!adding)}><AppIcon name="plus" size={16}/></button>}
     </div>
     {adding && addForm?.(close)}
     {children}
     {empty}
+  </div>;
+}
+
+// One status pill for every engine: tone is ok, warn, danger or "" (neutral).
+export function AccountStatus({ tone = "", children }) {
+  return <Chip ok={tone === "ok"} warn={tone === "warn"} danger={tone === "danger"}>{children}</Chip>;
+}
+
+// Folded list (engines not installed): a plain disclosure row, same look as the other settings rows.
+export function FoldedList({ label, children }) {
+  const [open, setOpen] = useState(false);
+  return <div className="nyaccts-fold" data-open={open}>
+    <button type="button" className="ghost nyaccts-fold-toggle" aria-expanded={open} onClick={() => setOpen(!open)}><AppIcon name="chevron" size={16}/><span>{label}</span></button>
+    {open && children}
   </div>;
 }
 

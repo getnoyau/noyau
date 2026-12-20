@@ -7,10 +7,10 @@ import "./engine-accounts.css";
 import "./subscriptions-settings.css";
 import { tr } from "./i18n.js";
 import { ManualPlanSelect, PlanBadge } from "./plan-badge.jsx";
-import { Chip, LoginPanel } from "./setup-accounts.jsx";
+import { LoginPanel } from "./setup-accounts.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { InfoTip } from "./info-tip.jsx";
-import { AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
+import { AccountStatus, AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
 
 const ACTIVE = new Set(["starting", "waiting", "retrying"]);
 const quotaText = (quota) => (quota || []).filter((window) => Number.isFinite(window.remainingPercent)).map((window) => tr("common.left2", window.label, window.remainingPercent)).join(" · ");
@@ -53,10 +53,10 @@ function AccountRow({ api, account, engine, guided, onChanged }) {
     setLogin(null);
     await api(`${base}/login`, { method: "DELETE" }).catch(() => {});
   }
-  const chip = account.connected ? <Chip ok>{tr("common.connected")}</Chip>
-    : login?.state === "failed" ? <Chip danger>{tr("common.signFailed")}</Chip>
-    : active ? <Chip warn>{tr("common.signing")}</Chip>
-    : <Chip>{tr("common.notConnected")}</Chip>;
+  const chip = account.connected ? <AccountStatus tone="ok">{tr("common.connected")}</AccountStatus>
+    : login?.state === "failed" ? <AccountStatus tone="danger">{tr("common.signFailed")}</AccountStatus>
+    : active ? <AccountStatus tone="warn">{tr("common.signing")}</AccountStatus>
+    : <AccountStatus>{tr("common.notConnected")}</AccountStatus>;
   const quota = account.connected ? quotaText(account.quota) : "";
   return <div className="engine-row nyacc-row" data-account={account.id}>
     <div>
@@ -106,7 +106,7 @@ export function EngineAccountsSettings({ api }) {
   const groups = data.engines.map((item) => [item, data.accounts.filter((account) => account.engine === item.id)]).filter(([item, accounts]) => accounts.length || item.installed);
   return <div className="nyacc" id="comptes-moteurs">
     {!data.guided && <small className="nysub-hint">{tr("engine.guidedSignUnavailableMachineTmux")}</small>}
-    {groups.map(([item, accounts]) => <AccountGroup key={item.id} engine={item.id} label={item.label} className="nyacc-group" note={!item.quota && <small> · {tr("engine.quotaNotReportedEngine")}</small>}
+    {groups.map(([item, accounts]) => <AccountGroup key={item.id} engine={item.id} label={item.label} className="nyacc-group" note={!item.quota && tr("engine.quotaNotReportedEngine")}
       addForm={item.installed ? (close) => <AddAccountForm label={tr("accounts.accountNameOf", item.label)} placeholder={tr("common.accountNameEGWork")} onCancel={close} onSubmit={(name) => add(item.id, name, close)}/> : null}
       empty={accounts.length === 0 && <small>{tr("common.noAdditionalAccountsAdded")}</small>}>
       {accounts.length > 0 && <div className="engine-rows">{accounts.map((account) => <AccountRow key={account.id} api={api} engine={item} guided={data.guided && item.installed} account={account.id === fresh ? { ...account, autoStart: true } : account} onChanged={onChanged}/>)}</div>}

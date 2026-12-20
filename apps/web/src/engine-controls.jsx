@@ -13,7 +13,7 @@ import { visibleClaudeAccounts, currentClaudeAccountOption, sameClaudeAccountAs 
 import { noyauConfirm } from "./dialog-host.jsx";
 import { PlanBadge, planLabel } from "./plan-badge.jsx";
 import { InfoTip } from "./info-tip.jsx";
-import { AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
+import { AccountStatus, AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
 import { EngineMark } from "./engine-mark.jsx";
 import { usePhone } from "./use-phone.js";
 import "./engine-sheet.css";
@@ -339,16 +339,19 @@ export function ClaudeAccountsSettings({ api }) {
       {signing && <SignInModal api={api} engine="claude" account={signing.id} name={`Claude · ${signing.name}`} onClose={() => setSigning(null)} onConnected={() => { load(); changed(); }}/>}
     </>}>
     <div className="engine-rows">{(accounts || []).map((account) => <div className="engine-row" key={account.id}>
-      <div>{editing === account.id ? <input aria-label={tr("common.claudeAccountName")} maxLength={60} value={editName} onChange={(event) => setEditName(event.target.value)} /> : <b>{account.name}<PlanBadge plan={account.connected ? account.plan : null} provider="claude"/></b>}<small>{account.router ? (account.connected ? tr("common.keySaved") : tr("engine.keyMissing")) : account.duplicateOf ? tr("common.reconnectionRequired") : account.tokenExpired ? tr("common.tokenExpired") : account.connected ? tr("common.connected") : tr("common.signPending")}</small>
+      <div>{editing === account.id ? <input aria-label={tr("common.claudeAccountName")} maxLength={60} value={editName} onChange={(event) => setEditName(event.target.value)} /> : <b>{account.name}<PlanBadge plan={account.connected ? account.plan : null} provider="claude"/></b>}
+        <span className="nyacc-meta">{account.router ? (account.connected ? <AccountStatus tone="ok">{tr("common.keySaved")}</AccountStatus> : <AccountStatus tone="danger">{tr("engine.keyMissing")}</AccountStatus>) : account.duplicateOf ? <AccountStatus tone="warn">{tr("common.reconnectionRequired")}</AccountStatus> : account.tokenExpired ? <AccountStatus tone="danger">{tr("common.tokenExpired")}</AccountStatus> : account.connected ? <AccountStatus tone="ok">{tr("common.connected")}</AccountStatus> : <AccountStatus>{tr("common.signPending")}</AccountStatus>}</span>
         {account.connected && account.loginExpiresAt && !account.tokenExpired && <small>{tr("common.loginUntil", new Date(account.loginExpiresAt).toLocaleDateString())}
           {account.loginExpiresAt - Date.now() <= LOGIN_WARNING_MS && <strong> {tr("common.loginWarning")}</strong>}
         </small>}
         {account.router && <ClaudeRouterSummary router={account.router}/>}
         {editingRouter === account.id && <EditClaudeRouter api={api} account={account} onCancel={() => setEditingRouter(null)} onDone={() => { setEditingRouter(null); load(); changed(); }}/>}
       </div>
-      {editing === account.id ? <><button type="button" className="ghost" disabled={busy || !editName.trim()} onClick={() => update(account)}>{tr("common.save")}</button><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>{tr("common.cancel")}</button></> : <button type="button" className="ghost" disabled={busy} onClick={() => { setEditing(account.id); setEditName(account.name); }}>{tr("common.edit")}</button>}
-      <RemoveAccountButton name={account.name} disabled={busy} onClick={() => update(account, true)}/>
-      {account.router ? <button type="button" className="ghost" disabled={busy} onClick={() => setEditingRouter(account.id)}>{tr("engine.providerKey")}</button> : <button type="button" className={account.connected && !account.tokenExpired && !account.duplicateOf ? "ghost" : "primary"} onClick={() => setSigning(account)}>{account.connected ? tr("common.reconnect") : tr("common.sign")}</button>}
+      <span className="engine-row-actions">
+        {account.router ? <button type="button" className="ghost" disabled={busy} onClick={() => setEditingRouter(account.id)}>{tr("engine.providerKey")}</button> : <button type="button" className={account.connected && !account.tokenExpired && !account.duplicateOf ? "ghost" : "primary"} onClick={() => setSigning(account)}>{account.connected ? tr("common.reconnect") : tr("common.sign")}</button>}
+        {editing === account.id ? <><button type="button" className="ghost" disabled={busy || !editName.trim()} onClick={() => update(account)}>{tr("common.save")}</button><button type="button" className="ghost" disabled={busy} onClick={() => setEditing(null)}>{tr("common.cancel")}</button></> : <button type="button" className="ghost" disabled={busy} onClick={() => { setEditing(account.id); setEditName(account.name); }}>{tr("common.rename")}</button>}
+        <RemoveAccountButton name={account.name} disabled={busy} onClick={() => update(account, true)}/>
+      </span>
     </div>)}</div>
   </AccountGroup>;
 }

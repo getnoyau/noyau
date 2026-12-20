@@ -8,6 +8,7 @@ import { SignInModal } from "./sign-in-modal.jsx";
 import "./engine-providers.css";
 import { PlanBadge } from "./plan-badge.jsx";
 import { InfoTip } from "./info-tip.jsx";
+import { FoldedList } from "./account-group.jsx";
 
 // Copied from the server registry (apps/server/engine-registry.js) to show icons without waiting for the network.
 export const GENERIC_ASSISTANT_META = {
@@ -140,10 +141,9 @@ export function EngineProvidersSettings({ api }) {
     <strong>{tr("engine.otherAgentEngines")}<InfoTip>{tr("engine.noyauDetectsInstallationSignWithout")}</InfoTip></strong>
     <p>{tr("engine.opencodeCursorGrokKiroGemini")}</p>
     <div className="engine-rows">{shown.map(renderEngine)}</div>
-    {hidden.length > 0 && <details className="more-engines engine-providers-more">
-      <summary><AppIcon name="chevron" size={14}/><span>{trCount(hidden.length, "accounts.moreEngine", "accounts.moreEngines")}</span><small>{tr("common.notInstalled")}</small></summary>
+    {hidden.length > 0 && <FoldedList label={trCount(hidden.length, "accounts.moreEngine", "accounts.moreEngines")}>
       <div className="engine-rows">{hidden.map(renderEngine)}</div>
-    </details>}
+    </FoldedList>}
     <AcpUsage rows={registry?.acpUsage} />
     {signing && <SignInModal api={api} engine={signing.id} name={signing.label} onClose={() => setSigning(null)} onConnected={() => { void reload(); window.dispatchEvent(new Event("noyau:engines-changed")); }}/>}
     {!registry && <small role="status">{tr("engine.loadingEngines")}</small>}

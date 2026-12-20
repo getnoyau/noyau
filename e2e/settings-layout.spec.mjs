@@ -104,7 +104,7 @@ test('renaming and removing a profile updates the data immediately', async ({ pa
   await page.goto('/?view=settings&section=moteurs');
   const card = page.locator('.claude-accounts-settings');
   await expect(card.getByText('Ancien', { exact: true })).toBeVisible();
-  await card.getByRole('button', { name: 'Modifier' }).click();
+  await card.getByRole('button', { name: 'Renommer' }).click();
   await card.getByRole('textbox', { name: 'Nom du compte Claude' }).last().fill('Nouveau');
   const before = refreshes;
   await card.getByRole('button', { name: 'Enregistrer' }).click();

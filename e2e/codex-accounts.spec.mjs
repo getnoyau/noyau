@@ -7,7 +7,8 @@ test("Codex accounts: add one, sign it in from a window, move an agent onto a si
   await page.goto("/e2e/codex-accounts.html");
   const settings = page.locator(".codex-accounts-settings");
   await expect(settings.getByText("5 h : 72 % restant")).toBeVisible();
-  await expect(settings.getByText("Connecté · ChatGPT")).toBeVisible();
+  await expect(settings.getByText("Connecté", { exact: true })).toBeVisible();
+  await expect(settings.getByText("ChatGPT", { exact: true })).toBeVisible();
   await settings.getByRole("button", { name: "Add an account to Codex" }).click();
   await settings.getByLabel("Nom du compte Codex").fill("Travail");
   await settings.getByRole("button", { name: "Ajouter un compte" }).click();
