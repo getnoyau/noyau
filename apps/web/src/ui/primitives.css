@@ -152,3 +152,5 @@
 @media (prefers-reduced-motion: reduce) {
   .nyp-spin { animation: none; }
 }
+.nyp-filepick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); min-width: 0; }
+.nyp-filepick-name { min-width: 0; overflow: hidden; color: var(--ny-text-muted); font-size: var(--ny-text-sm); text-overflow: ellipsis; white-space: nowrap; }

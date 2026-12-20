@@ -71,6 +71,7 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`g
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("video.module-gallery-player")).toHaveAttribute("src", /video\/video/);
   await expect(dialog).toContainText("Agent text");
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect.getComputedTiming().iterations === Infinity));
   await page.screenshot({ path: shotPath(`gallery-detail-${theme}-${width}.png`) });
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -85,6 +86,7 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`g
   await dialog.getByRole("button", { name: /^(Edit|Modifier)$/ }).click();
   await expect(dialog.locator(".module-gallery-manual")).toHaveCount(1);
   expect(await auditUi(page, { scope: '[role="dialog"]' })).toEqual([]);
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect.getComputedTiming().iterations === Infinity));
   await page.screenshot({ path: shotPath(`gallery-edit-${theme}-${width}.png`) });
   await dialog.getByRole("button", { name: "Give back to the agent" }).click();
   await expect(dialog.locator(".module-gallery-manual")).toHaveCount(0);
@@ -92,10 +94,16 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`g
   await page.keyboard.press("Escape");
 
   // Add by hand with a cover and a video.
-  await workspace.getByRole("button", { name: /^(Add|Ajouter)\s?: video/ }).click();
+  await workspace.getByRole("button", { name: /^Add vidéo$|^Add video$/ }).click();
   await dialog.getByLabel("Title").fill("Hand made");
   await dialog.locator('input[type="file"]').nth(0).setInputFiles({ name: "c.png", mimeType: "image/png", buffer: PNG });
   await dialog.locator('input[type="file"]').nth(1).setInputFiles({ name: "v.mp4", mimeType: "video/mp4", buffer: Buffer.from("x") });
+  await expect(dialog.locator(".module-gallery-thumb")).toBeVisible();
+  const thumb = await dialog.locator(".module-gallery-thumb").boundingBox();
+  expect(Math.abs(thumb.height / thumb.width - 16 / 9)).toBeLessThan(0.05);
+  expect(await auditUi(page, { scope: '[role="dialog"]' })).toEqual([]);
+  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect.getComputedTiming().iterations === Infinity));
+  await page.screenshot({ path: shotPath(`gallery-add-cover-${theme}-${width}.png`) });
   await dialog.getByRole("button", { name: /^(Create|Créer)$/ }).click();
   await expect(dialog).toContainText("Hand made");
   expect(uploads).toEqual(["image:i3", "video:i3"]);

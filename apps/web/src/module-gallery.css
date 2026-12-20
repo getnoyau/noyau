@@ -20,3 +20,5 @@
 .module-gallery-field { margin-bottom: var(--ny-space-3); }
 .module-gallery-field input[type="file"] { max-width: 100%; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
 .module-gallery-field input[type="file"]::file-selector-button { height: var(--ny-control-md); margin-right: var(--ny-space-2); padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); color: var(--ny-text); font: inherit; cursor: pointer; }
+.module-gallery-thumb { display: block; width: 72px; aspect-ratio: 9 / 16; margin-top: var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); object-fit: cover; }
+.module-gallery-delete { color: var(--ny-state-error); }

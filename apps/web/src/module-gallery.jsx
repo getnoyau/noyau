@@ -4,6 +4,7 @@ import { tr } from "./i18n.js";
 import { Button } from "./ui/button.jsx";
 import { Chip } from "./ui/chip.jsx";
 import { Field, TextArea, TextInput } from "./ui/field.jsx";
+import { FilePick } from "./ui/file-pick.jsx";
 import { Segmented } from "./ui/segmented.jsx";
 import { Select } from "./ui/select.jsx";
 import { Modal } from "./ui/modal.jsx";
@@ -69,7 +70,7 @@ export function ModuleGallery({ module, api }) {
           <Chip selected={!filter} onClick={() => setFilter("")}>{tr("common.allEverything")} {items.length}</Chip>
           {options.map((option) => <Chip key={option} selected={filter === option} onClick={() => setFilter(filter === option ? "" : option)}>{option} {items.filter((item) => item[statusField.id] === option).length}</Chip>)}
         </div>}
-        <Button variant="primary" onClick={() => setEditing("new")}>{tr("module.add", config.itemLabel)}</Button>
+        <Button variant="primary" onClick={() => setEditing("new")}>{tr("gallery.add", config.itemLabel)}</Button>
       </header>
       {error && <Banner tone="error">{error}</Banner>}
       {shown.length === 0
@@ -93,7 +94,7 @@ export function ModuleGallery({ module, api }) {
         </ul>}
       {open && !editing && <GalleryDetail item={open} config={config} cover={config.coverField && src(open, config.coverField, "image")} video={config.videoField && src(open, config.videoField, "video")} tone={tone(open)} statusField={statusField}
         onClose={() => setOpenId(null)} onEdit={() => setEditing(open)} onDelete={() => remove(open)} />}
-      {editing && <GalleryForm item={editing === "new" ? null : editing} config={config} statusField={statusField} onClose={() => setEditing(null)}
+      {editing && <GalleryForm item={editing === "new" ? null : editing} coverSrc={editing !== "new" && config.coverField ? src(editing, config.coverField, "image") : ""} config={config} statusField={statusField} onClose={() => setEditing(null)}
         onSave={async (values, files) => { const saved = await save(editing === "new" ? null : editing, values, files); setEditing(null); setOpenId(saved.id); }}
         onRelease={async (fieldId) => { const saved = await save(editing, { _release: [fieldId] }, []); setEditing(saved); }} />}
     </div>
@@ -104,7 +105,8 @@ function GalleryDetail({ item, config, cover, video, tone, statusField, onClose,
   const description = config.descriptionField ? item[config.descriptionField] : "";
   return (
     <Modal open onClose={onClose} title={item[config.titleField]} size="md" className="module-gallery-detail"
-      actions={[{ label: tr("common.delete"), variant: "danger", onClick: onDelete }, { label: tr("common.edit"), variant: "primary", onClick: onEdit }]}>
+      footStart={<Button size="sm" variant="ghost" className="module-gallery-delete" onClick={onDelete}>{tr("common.delete")}</Button>}
+      actions={[{ label: tr("common.edit"), variant: "primary", onClick: onEdit }]}>
       {video
         ? <video className="module-gallery-player" src={video} poster={cover || undefined} controls playsInline preload="metadata" aria-label={item[config.titleField]} />
         : cover ? <img className="module-gallery-player" src={cover} alt={item[config.titleField]} /> : null}
@@ -114,13 +116,15 @@ function GalleryDetail({ item, config, cover, video, tone, statusField, onClose,
   );
 }
 
-function GalleryForm({ item, config, statusField, onClose, onSave, onRelease }) {
+function GalleryForm({ item, coverSrc, config, statusField, onClose, onSave, onRelease }) {
   const editable = config.fields.filter((field) => ["text", "longtext", "select"].includes(field.type));
   const [values, setValues] = useState(() => Object.fromEntries(editable.map((field) => [field.id, item?.[field.id] ?? (field.type === "select" ? field.options[0] : "")])));
   const [coverFile, setCoverFile] = useState(null);
   const [videoFile, setVideoFile] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const coverPreview = useMemo(() => (coverFile ? URL.createObjectURL(coverFile) : ""), [coverFile]);
+  useEffect(() => () => { if (coverPreview) URL.revokeObjectURL(coverPreview); }, [coverPreview]);
   const manual = new Set(item?.key ? item.manual || [] : []);
   const title = values[config.titleField]?.trim();
   useEffect(() => { if (item) setValues((current) => ({ ...current, ...Object.fromEntries(editable.filter((field) => !(field.id in current)).map((field) => [field.id, item[field.id] ?? ""])) })); }, [item]);
@@ -138,7 +142,7 @@ function GalleryForm({ item, config, statusField, onClose, onSave, onRelease }) 
     try { await onSave(changed, files); } catch (failure) { setError(failure.message); setBusy(false); }
   }
   return (
-    <Modal open onClose={onClose} title={item ? tr("gallery.editTitle", item[config.titleField]) : tr("module.add", config.itemLabel)} as="form" onSubmit={submit} dismissible={!busy}
+    <Modal open onClose={onClose} title={item ? tr("gallery.editTitle", item[config.titleField]) : tr("gallery.add", config.itemLabel)} as="form" onSubmit={submit} dismissible={!busy}
       dirty={Boolean(coverFile || videoFile || (item ? editable.some((field) => values[field.id] !== (item[field.id] ?? "")) : title))}
       actions={[{ label: tr("common.cancel"), variant: "ghost", onClick: onClose, disabled: busy }, { label: item ? tr("common.save") : tr("common.create"), variant: "primary", type: "submit", busy }]}>
       {error && <Banner tone="error">{error}</Banner>}
@@ -153,10 +157,12 @@ function GalleryForm({ item, config, statusField, onClose, onSave, onRelease }) 
         </div>
       ))}
       {config.coverField && <div className="module-gallery-field"><Field label={tr("gallery.cover")} hint={tr("gallery.coverHint")}>
-        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setCoverFile(event.target.files[0] || null)} />
-      </Field>{owned(config.coverField)}</div>}
+        <FilePick accept="image/png,image/jpeg,image/webp" file={coverFile} current={coverSrc ? tr("gallery.currentFile") : ""} onFile={setCoverFile} />
+      </Field>
+      {(coverPreview || coverSrc) && <img className="module-gallery-thumb" src={coverPreview || coverSrc} alt={tr("gallery.coverPreview")} />}
+      {owned(config.coverField)}</div>}
       {config.videoField && <div className="module-gallery-field"><Field label={tr("gallery.video")} hint={tr("gallery.videoHint")}>
-        <input type="file" accept="video/mp4,video/webm" onChange={(event) => setVideoFile(event.target.files[0] || null)} />
+        <FilePick accept="video/mp4,video/webm" file={videoFile} current={item?.[config.videoField] ? tr("gallery.currentFile") : ""} onFile={setVideoFile} />
       </Field>{owned(config.videoField)}</div>}
     </Modal>
   );
