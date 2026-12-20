@@ -2406,7 +2406,7 @@ const mcpService = createMcpService({ version: appVersion, toolAllowed: (name, c
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => plugins.stopAll());
 app.use("/api/threads", threadRoutes({ threads: threadService }));
 app.use(telegramRoutes({ telegram }));
-app.use("/api/automations", automationRoutes({ automations }));
+app.use("/api/automations", automationRoutes({ automations, detected: (profileId) => agentMap.automations({ visibleProjects: scopedProjects(profileId) }) }));
 // Plans: one board task and one agent per part; quota and tasks are read lazily, their services start further down.
 const PLAN_ENGINES = ["claude", "codex", "antigravity"];
 async function planEngines(profileId) {

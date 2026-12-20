@@ -5,6 +5,7 @@ import { listenCreate } from "./create-intents.js";
 import "./automations.css";
 import { tr, LOCALE, trKey } from "./i18n.js";
 import { Button } from "./ui/button.jsx";
+import { Select } from "./ui/select.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { Modal, useDirty } from "./ui/modal.jsx";
@@ -386,9 +387,44 @@ function TaskRow({ task, projects, onEdit, onRun, onToggle, onRemove, onRotate, 
   );
 }
 
+const DETECTED_STATUS = { err: ["bad", trKey("common.failedState")], run: ["good", trKey("common.running")], stop: ["", trKey("common.stopped")] };
+
+// A timer or cron job found on the machine: it is changed where it was written, so the row has no action.
+function DetectedRow({ item }) {
+  const [tone, label] = DETECTED_STATUS[item.status] || [];
+  const times = [item.scheduleText && tr(item.scheduleText), item.nextRun && tr("automations.next", when(item.nextRun)), item.lastRun && tr("automations.last", when(item.lastRun)), item.host].filter(Boolean);
+  return (
+    <article className={`nyt-task${item.status === "stop" ? " paused" : ""}`}>
+      <div className="nyt-task-main">
+        <strong>{item.name} {label && <span className={`nyt-pill ${tone}`.trim()}>{tr(label)}</span>}</strong>
+        {item.what && item.what !== item.name && <small>{item.what}</small>}
+        {times.length > 0 && <small>{times.join(" · ")}</small>}
+      </div>
+    </article>
+  );
+}
+
+function DetectedAutomations({ items, projects, projectId }) {
+  const groups = projects.map((project) => ({ project, items: items.filter((item) => item.projectId === project.id) })).filter((group) => group.items.length);
+  if (!groups.length) return null;
+  return (
+    <div className="nyt-detected">
+      <div className="nyt-subhead"><div><strong>{tr("automations.foundOnMachine")}</strong><small>{tr("automations.foundOnMachineHelp")}</small></div></div>
+      {groups.map(({ project, items: found }) => (
+        <details key={`${project.id}:${projectId}`} className="nyt-project" open={groups.length === 1}>
+          <summary><span>{project.name}</span><span className="nyt-muted">{found.length}</span></summary>
+          <div className="nyt-list">{found.map((item) => <DetectedRow key={item.id} item={item} />)}</div>
+        </details>
+      ))}
+    </div>
+  );
+}
+
 export default function AutomationsSettings({ api }) {
   const [tasks, setTasks] = useState(null);
   const [projects, setProjects] = useState([]);
+  const [detected, setDetected] = useState([]);
+  const [projectId, setProjectId] = useState("");
   const [editing, setEditing] = useState(null);
   const [created, setCreated] = useState(null);
   const [deliveries, setDeliveries] = useState(null);
@@ -401,10 +437,14 @@ export default function AutomationsSettings({ api }) {
   useEffect(() => {
     void load();
     api("/api/projects").then((data) => setProjects(data.projects || [])).catch(() => {});
+    api("/api/automations/detected").then((data) => setDetected(data.automations || [])).catch(() => {});
     const timer = setInterval(load, 30_000);
     return () => clearInterval(timer);
   }, [api, load]);
   useEffect(() => listenCreate("automation", () => { setEditing(blank()); setCreated(null); }), []);
+
+  const shownTasks = tasks?.filter((task) => !projectId || task.destination.project === projectId);
+  const shownDetected = projectId ? detected.filter((item) => item.projectId === projectId) : detected;
 
   const act = (work) => async () => { try { setError(""); const result = await work(); await load(); return result; } catch (failure) { setError(failure.message); return null; } };
 
@@ -417,9 +457,11 @@ export default function AutomationsSettings({ api }) {
       {error && <p className="nyt-error" role="alert">{error}</p>}
       {editing && <Editor api={api} projects={projects} initial={editing} onCancel={() => setEditing(null)} onSaved={(result) => { setEditing(null); if (result.secret || (!editing.id && result.task.webhook)) setCreated(result); void load(); }} />}
       {created && <Reveal origin={origin} created={created} onClose={() => setCreated(null)} />}
+      {projects.length > 1 && <Select className="nyt-project-filter" label={tr("common.project")} value={projectId} onChange={setProjectId} options={[{ value: "", label: tr("common.allProjects") }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />}
       <div className="nyt-list">
         {tasks?.length === 0 && !editing && <p className="nyt-empty">{tr("automations.noAutomationsYetExampleEvery")}</p>}
-        {tasks?.map((task) => (
+        {tasks?.length > 0 && shownTasks.length === 0 && !editing && <p className="nyt-empty">{tr(shownDetected.length ? "automations.noneFromNoyau" : "automations.noneInProject")}</p>}
+        {shownTasks?.map((task) => (
           <React.Fragment key={task.id}>
             <TaskRow task={task} projects={projects}
               onEdit={() => { setEditing(fromTask(task)); setCreated(null); }}
@@ -432,6 +474,7 @@ export default function AutomationsSettings({ api }) {
           </React.Fragment>
         ))}
       </div>
+      <DetectedAutomations items={shownDetected} projects={projects} projectId={projectId} />
     </section>
   );
 }

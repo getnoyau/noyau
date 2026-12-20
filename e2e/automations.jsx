@@ -7,6 +7,7 @@ import "../apps/web/src/design/theme-neutral.css";
 import "../apps/web/src/design/theme-light.css";
 import "../apps/web/src/design/themes.css";
 import "../apps/web/src/design/tokens.css";
+import "../apps/web/src/design/shell.css";
 import "../apps/web/src/design/settings.css";
 
 const now = Date.parse("2026-11-26T08:30:00Z");
@@ -21,11 +22,18 @@ const deliveries = [
   { at: now - 3 * hour, status: "filtered", code: 202, reason: "body.conclusion equals failure", headers: {}, bodyPreview: '{"conclusion":"success"}', size: 24 },
   { at: now - 4 * hour, status: "rejected", code: 401, reason: "Signature absente ou invalide.", headers: {}, bodyPreview: "{}", size: 2 },
 ];
+const detected = [
+  { id: "unit:orbit-digest.timer", projectId: "p2", kind: "timer", name: "orbit-digest", what: "Daily digest of the new sign-ups, sent to the team channel", scheduleText: "every day at 09:00 Paris", nextRun: new Date(now + hour).toISOString(), lastRun: new Date(now - 23 * hour).toISOString(), status: "ok", host: null },
+  { id: "unit:orbit-backup.timer", projectId: "p2", kind: "timer", name: "orbit-backup", what: "Database backup", scheduleText: "every day at 03:30 Paris", nextRun: new Date(now + 19 * hour).toISOString(), lastRun: new Date(now - 5 * hour).toISOString(), status: "err", host: null },
+  { id: "ext:prod:clean", projectId: "p2", kind: "cron", name: "CleanupCron", what: null, scheduleText: "every 5 min", nextRun: new Date(now + 60_000).toISOString(), lastRun: null, status: "unknown", host: "web-1" },
+  { id: "cron:noyau", projectId: "p1", kind: "cron", name: "changelog.mjs", what: null, scheduleText: "on Sunday at 19:00", nextRun: null, lastRun: null, status: "stop", host: null },
+];
 window.apiCalls = [];
 async function api(url, options = {}) {
   const body = options.body ? JSON.parse(options.body) : null;
   window.apiCalls.push({ url, method: options.method || "GET", body });
-  if (url === "/api/projects") return { projects: [{ id: "p1", name: "Noyau" }, { id: "p2", name: "Orbit" }] };
+  if (url === "/api/automations/detected") return { automations: detected };
+  if (url === "/api/projects") return { projects: [{ id: "p1", name: "Noyau" }, { id: "p2", name: "Orbit" }, { id: "p3", name: "Atlas" }] };
   if (url === "/api/automations/preview") {
     if (body.trigger.type === "webhook") {
       const sample = body.sample?.body || {};

@@ -2,13 +2,15 @@
 import express from "express";
 
 // /api/automations: managed by the owner (UI session). API tokens have no access to it.
-export function automationRoutes({ automations }) {
+export function automationRoutes({ automations, detected = async () => [] }) {
   const router = express.Router();
   router.use((request, response, next) => (request.apiTokenId || request.agentSessionId ? response.status(403).json({ error: "API tokens and agent tokens cannot manage automations." }) : next()));
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request, response)); } catch (error) { next(error); }
   };
   router.get("/", handle((request) => ({ tasks: automations.list(request.profile.id), now: Date.now() })));
+  // Timers and cron jobs of the account's projects, found on the machine: read only.
+  router.get("/detected", handle(async (request) => ({ automations: await detected(request.profile.id) })));
   router.post("/preview", handle((request) => automations.preview(request.body || {})));
   router.post("/", handle(async (request, response) => { response.status(201); return automations.create(request.profile.id, request.body || {}); }));
   router.patch("/:id", handle((request) => automations.update(request.profile.id, request.params.id, request.body || {})));

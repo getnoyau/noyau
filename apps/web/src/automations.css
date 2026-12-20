@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .nyt { padding: var(--ny-space-5); display: grid; gap: var(--ny-space-4); font-size: var(--ny-text-sm); color: var(--ny-text); }
-.nyt button, .nyt input, .nyt select, .nyt textarea { font: inherit; color: var(--ny-text); }
+.nyt button:where(:not(.nyp-button, .ny-menu-select-trigger)), .nyt input, .nyt select, .nyt textarea { font: inherit; color: var(--ny-text); }
 .nyt input, .nyt select, .nyt textarea { background: var(--ny-surface); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); padding: var(--ny-space-2) var(--ny-space-3); min-height: var(--ny-touch-target); width: 100%; box-sizing: border-box; }
 .nyt textarea { resize: vertical; line-height: 1.5; }
 .nyt :is(input, select, textarea, button):focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
@@ -65,7 +65,7 @@
 .nyt-task-main small { color: var(--ny-text-muted); line-height: 1.45; }
 .nyt-last { display: flex; gap: var(--ny-space-2); align-items: center; flex-wrap: wrap; }
 .nyt-task-actions { display: flex; gap: var(--ny-space-1); flex-wrap: wrap; justify-content: flex-end; }
-.nyt-pill { font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-regular); padding: 1px var(--ny-space-2); border-radius: var(--ny-radius-pill); border: 1px solid var(--ny-border); color: var(--ny-text-muted); white-space: nowrap; }
+.nyt-pill { font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-regular); padding: 2px var(--ny-space-2); border-radius: var(--ny-radius-pill); border: 1px solid var(--ny-border); color: var(--ny-text-muted); white-space: nowrap; }
 .nyt-pill.good { color: var(--ny-state-available); border-color: currentColor; }
 .nyt-pill.bad { color: var(--ny-state-error); border-color: currentColor; }
 .nyt-pill.warn { color: var(--ny-state-waiting); border-color: currentColor; }
@@ -138,9 +138,23 @@
 .nyt-group-title { margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); text-transform: uppercase; letter-spacing: .04em; }
 @media (max-width: 720px) {
   .nyt .nyt-chip { min-height: 40px; }
+  .nyt .nyt-task-actions button { min-height: var(--ny-control-touch); }
 }
 .nyt-modal :is(input, select, textarea) { margin: 0; background: var(--ny-canvas); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-regular); }
 .nyt-modal :is(input, select):not([type=checkbox]):not([type=radio]) { height: 36px; min-height: 36px; }
 @media (max-width: 759px) { .nyt-modal :is(input, select):not([type=checkbox]):not([type=radio]) { height: 44px; font-size: 16px; } .nyt-modal textarea { font-size: 16px; } }
 .nyt-modal .nyt-field { gap: 6px; font-size: var(--ny-text-xs); font-weight: var(--ny-weight-medium); color: var(--ny-text-muted); }
 .nyt-modal .nyt-field > label, .nyt-modal .nyt-field > span { font: inherit; color: inherit; margin: 0; }
+
+.nyt-project-filter { justify-self: start; }
+.nyt-subhead strong, .nyt-subhead small { display: block; }
+.nyt-subhead strong { font-weight: var(--ny-weight-strong); }
+.nyt-subhead small { color: var(--ny-text-muted); margin-top: var(--ny-space-1); line-height: 1.5; max-width: 64ch; }
+.nyt-detected { display: grid; gap: var(--ny-space-3); padding-top: var(--ny-space-4); border-top: 1px solid var(--ny-border-subtle); }
+.nyt-project { border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); padding: 0 var(--ny-space-4); }
+.nyt-project summary { display: flex; gap: var(--ny-space-2); align-items: center; min-height: var(--ny-control-touch); cursor: pointer; font-weight: var(--ny-weight-medium); list-style: none; }
+.nyt-project summary::-webkit-details-marker { display: none; }
+.nyt-project summary::before { content: "›"; width: 1em; color: var(--ny-text-muted); transition: transform 120ms; }
+.nyt-project[open] summary::before { transform: rotate(90deg); }
+.nyt-project summary .nyt-muted { font-weight: var(--ny-weight-regular); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .nyt-project summary::before { transition: none; } }

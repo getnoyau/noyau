@@ -98,3 +98,34 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   const b = await auditUi(page, { scope: ".nyt-modal", touchMin: w < 760 ? 40 : 36 });
   expect([...a, ...b]).toEqual([]);
 });
+
+test("each project shows the timers and cron jobs found on the machine, and the menu filters by project", async ({ page }) => {
+  const found = page.locator(".nyt-detected");
+  await expect(found.locator("summary")).toHaveText([/Noyau\s*1/, /Orbit\s*3/]);
+  await expect(found.getByText("orbit-digest")).toBeHidden();
+  await found.locator("summary", { hasText: "Orbit" }).click();
+  await expect(found.getByText("Database backup")).toBeVisible();
+  await expect(found.locator(".nyt-task", { hasText: "orbit-backup" }).locator(".nyt-pill.bad")).toBeVisible();
+
+  const filter = page.locator(".nyt-project-filter");
+  await filter.getByRole("button").click();
+  await page.getByRole("option", { name: "Orbit" }).click();
+  await expect(page.getByText("Revue des PR du matin")).toHaveCount(0);
+  await expect(found.locator("summary")).toHaveCount(1);
+  await expect(found.getByText("CleanupCron")).toBeVisible();
+
+  await filter.getByRole("button").click();
+  await page.getByRole("option", { name: "Atlas" }).click();
+  await expect(found).toHaveCount(0);
+  await expect(page.locator(".nyt-empty")).toBeVisible();
+});
+
+for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "light"]) test(`project automations audit ${w} ${theme}`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h });
+  await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+  await page.locator(".nyt-detected summary", { hasText: "Orbit" }).click();
+  // The colours of the theme change are animated: read them once settled.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((item) => item.effect?.getTiming().iterations !== Infinity).map((item) => item.finished.catch(() => {}))));
+  await page.screenshot({ path: shotPath(`automations-projects-${w}-${theme}.png`), fullPage: true });
+  expect(await auditUi(page, { scope: ".nyt", touchMin: w < 760 ? 40 : 36 })).toEqual([]);
+});

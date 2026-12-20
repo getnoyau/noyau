@@ -40,6 +40,15 @@ function scriptTail(script) {
   return `/${parts.slice(-2).join("/")}`;
 }
 
+function declareUnits(declaredUnits, module, map, moduleNodeId) {
+  for (const unit of module.controlUnits || []) declaredUnits.set(unit, { ...(declaredUnits.get(unit) || {}), module: moduleNodeId });
+  for (const schedule of module.planning || []) {
+    if (schedule.unit) declaredUnits.set(schedule.unit, { ...(declaredUnits.get(schedule.unit) || {}), module: declaredUnits.get(schedule.unit)?.module || moduleNodeId });
+  }
+  // "map.units" describes a unit without making it a unit this module controls.
+  for (const [unit, config] of Object.entries(map?.units || {})) declaredUnits.set(unit, { ...(declaredUnits.get(unit) || {}), ...config, module: declaredUnits.get(unit)?.module || null });
+}
+
 // The promise's value, or null once `ms` have passed; the timer is cleared either way.
 function resolveWithin(promise, ms) {
   let timer = null;
@@ -561,13 +570,8 @@ export class AgentMapService {
     for (const { module, map } of maps) {
       if (module.removed) continue;
       const moduleNode = graph.addNode(moduleNodeOf(module, map));
-      for (const unit of module.controlUnits || []) declaredUnits.set(unit, { ...(declaredUnits.get(unit) || {}), module: moduleNode.id });
-      for (const schedule of module.planning || []) {
-        if (schedule.unit) declaredUnits.set(schedule.unit, { ...(declaredUnits.get(schedule.unit) || {}), module: declaredUnits.get(schedule.unit)?.module || moduleNode.id });
-      }
+      declareUnits(declaredUnits, module, map, moduleNode.id);
       if (!map) continue;
-      // "map.units" describes a unit without making it a unit this module controls.
-      for (const [unit, config] of Object.entries(map.units)) declaredUnits.set(unit, { ...(declaredUnits.get(unit) || {}), ...config, module: declaredUnits.get(unit)?.module || null });
       const status = map.statusAction ? await this.moduleStatus(module, map.statusAction).catch(() => null) : null;
       if (status) {
         moduleNode.meta.reachable = status.reachable;
@@ -599,14 +603,14 @@ export class AgentMapService {
   }
 
   // systemd units owned by the project (by folder) or declared by a manifest or a map.
-  async addUnitNodes({ projectId, now, graph, dirOwner }, maps, declaredUnits) {
+  async addUnitNodes({ projectId, now, graph, dirOwner, units: knownUnits = null }, maps, declaredUnits) {
     const referencedUnits = new Set();
     for (const { map } of maps) {
       for (const link of map?.links || []) {
         for (const ref of [link.source, link.target]) if (ref.startsWith("unit:")) referencedUnits.add(ref.slice(5));
       }
     }
-    const units = await this.systemdUnits();
+    const units = knownUnits || await this.systemdUnits();
     const unitsById = new Map(units.map((unit) => [unit.Id, unit]));
     for (const unit of units) {
       for (const triggered of triggersOf(unit)) if (unitsById.has(triggered)) unitsById.get(triggered).triggeredBy = unit.Id;
@@ -631,7 +635,7 @@ export class AgentMapService {
       const isTimer = id.endsWith(".timer");
       const triggered = isTimer ? unitsById.get(String(unit.Triggers || "").split(/\s+/)[0]) : null;
       const declared = { ...(triggered ? declaredUnits.get(triggered.Id) : {}), ...(declaredUnits.get(id) || {}) };
-      const isShared = dirOwner(unitDir(unit)) !== projectId && !declared.module;
+      const isShared = dirOwner(unitDir(triggered || unit)) !== projectId && !declared.module;
       const ownerModule = declared.module ? graph.nodes.get(declared.module)?.label : null;
       graph.addNode(this.unitNode({ id, unit, triggered, declared, isShared, ownerModule, now }));
       if (isTimer) {
@@ -677,9 +681,9 @@ export class AgentMapService {
   }
 
   // Local crontab: schedule and script name only.
-  async addCrontabNodes({ projectId, now, graph, dirOwner }) {
+  async addCrontabNodes({ projectId, now, graph, dirOwner, cronJobs = null }) {
     const home = path.dirname(this.workspaceRoot);
-    for (const job of await this.crontab()) {
+    for (const job of cronJobs || await this.crontab()) {
       const own = job.paths.map((token) => topDir(token.replace(/^~/, home), this.workspaceRoot)).find(Boolean);
       if (dirOwner(own) !== projectId) continue;
       graph.addNode({
@@ -687,6 +691,32 @@ export class AgentMapService {
         meta: { schedule: job.schedule, scheduleText: describeCron(job.schedule, { timezone: "" }), nextRun: nextCronRun(job.schedule, { from: new Date(now), utc: false }), host: "Ce PC", script: job.script, what: null },
       });
     }
+  }
+
+  // Timers and cron jobs of every visible project, without the rest of the map. The machine is read once for all projects.
+  async automations({ visibleProjects }) {
+    const now = this.now();
+    const dirOwner = this.dirOwners();
+    const [units, cronJobs] = await Promise.all([this.systemdUnits(), this.crontab()]);
+    const perProject = await Promise.all(Object.keys(visibleProjects).map(async (projectId) => {
+      const graph = new MapGraph();
+      const context = { projectId, now, graph, dirOwner, units, cronJobs };
+      const maps = (await this.manifestMaps(projectId)).filter(({ module }) => !module.removed);
+      const declaredUnits = new Map();
+      await Promise.all(maps.map(async ({ module, map }) => {
+        const moduleNode = graph.addNode(moduleNodeOf(module, map));
+        declareUnits(declaredUnits, module, map, moduleNode.id);
+        if (map?.crons) await resolveWithin(this.addRemoteCrons(context, module, map, null, moduleNode, new Map()), ACTION_WAIT_MS);
+      }));
+      await this.addUnitNodes(context, maps, declaredUnits);
+      await this.addCrontabNodes(context);
+      applyOverrides(graph, this.scanStore?.overrides[projectId]);
+      return [...graph.nodes.values()].filter((node) => ["timer", "cron"].includes(node.type) && !node.shared).map((node) => ({
+        id: node.id, projectId, kind: node.type, name: node.label, what: node.meta.what || null, scheduleText: node.meta.scheduleText || null,
+        nextRun: node.meta.nextRun || null, lastRun: node.meta.lastRun || null, status: node.status, host: node.meta.host || null,
+      }));
+    }));
+    return perProject.flat().sort((a, b) => a.name.localeCompare(b.name));
   }
 
   // Applied scan (Explore button): detected providers, generated sheets, nodes no longer detected shown greyed out.
