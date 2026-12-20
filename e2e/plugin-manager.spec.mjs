@@ -111,6 +111,19 @@ test("plugin catalog: loading skeleton and catalog error state", async ({ page }
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
 });
 
+test("agents managing catalogue plugins: off by default, turned on by the person, back off when the save fails", async ({ page }) => {
+  await page.goto("/e2e/plugin-manager.html");
+  const setting = page.getByRole("switch", { name: "Let my agents manage catalogue plugins" });
+  await expect(setting).toHaveAttribute("aria-checked", "false");
+  await setting.click();
+  await expect(setting).toHaveAttribute("aria-checked", "true");
+  expect(await lastCall(page, "PUT")).toEqual({ url: "/api/plugins/agent-access", method: "PUT", body: { enabled: true } });
+  await page.goto("/e2e/plugin-manager.html?agents=fail");
+  await setting.click();
+  await expect(page.getByRole("alert")).toHaveText("The setting could not be saved.");
+  await expect(setting).toHaveAttribute("aria-checked", "false");
+});
+
 test("plugin catalog: turn off a plugin's AI without uninstalling it", async ({ page }) => {
   await page.goto("/e2e/plugin-manager.html");
   await page.getByTestId("plugin-manager").getByRole("button", { name: "Details of Groceries" }).click();

@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Agent tool calls on the member's own Google account, with the member's approval before any send, event change or upload.
-import crypto from "node:crypto";
+import { ApprovalQueue } from "../approval-queue.js";
 import { connectorAccess, googleTool, GOOGLE_TOOLS } from "../../../packages/shared/google-connectors.js";
 import { approvalPreview, googleRequest, GOOGLE_HANDLERS } from "./google-api.js";
 
-const APPROVAL_TTL_MS = 30 * 60_000;
-const KEPT_PER_PROFILE = 50;
 const RESULT_LIMIT = 20_000;
 
 const fail = (message, statusCode = 400, code = undefined) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 
-export class GoogleTools {
-  constructor({ connect, fetchFn = globalThis.fetch, now = () => Date.now(), onApproval = null }) {
-    Object.assign(this, { connect, fetchFn, now, onApproval });
-    this.approvals = new Map();
-    this.waiters = new Map();
+export class GoogleTools extends ApprovalQueue {
+  constructor({ connect, fetchFn = globalThis.fetch, now, onApproval }) {
+    super({ prefix: "gapr", now, onApproval });
+    Object.assign(this, { connect, fetchFn });
   }
 
   // Tools this member's agents may call now: connector enabled and its scopes granted.
@@ -61,84 +58,11 @@ export class GoogleTools {
 
   async request(profileId, tool, args, agent) {
     const preview = await approvalPreview(this.caller(profileId), tool.name, args);
-    this.prune();
-    const approval = {
-      id: `gapr-${crypto.randomBytes(8).toString("hex")}`, profileId, tool: tool.name, connector: tool.connector, args,
-      preview, agent: agent ? { id: agent.id || null, name: agent.name || null } : null,
-      status: "pending", createdAt: this.now(), expiresAt: this.now() + APPROVAL_TTL_MS,
-    };
-    this.approvals.set(approval.id, approval);
-    const own = [...this.approvals.values()].filter((item) => item.profileId === profileId);
-    for (const old of own.slice(0, Math.max(0, own.length - KEPT_PER_PROFILE))) this.approvals.delete(old.id);
-    this.onApproval?.(this.view(approval), profileId);
-    return approval;
+    return this.add(profileId, { tool: tool.name, connector: tool.connector, args, preview, agent: agent ? { id: agent.id || null, name: agent.name || null } : null });
   }
 
-  prune() {
-    for (const approval of this.approvals.values()) {
-      if (approval.status === "pending" && approval.expiresAt <= this.now()) this.settle(approval, { status: "expired" });
-    }
-  }
-
-  // Arguments stay on the server: the view carries the preview only (an upload's content is never echoed back).
-  view(approval) {
-    const { args: _args, profileId: _profile, ...rest } = approval;
-    return rest;
-  }
-
-  list(profileId, { sessionId = null } = {}) {
-    this.prune();
-    return [...this.approvals.values()]
-      .filter((item) => item.profileId === profileId && (!sessionId || item.agent?.id === sessionId))
-      .sort((a, b) => b.createdAt - a.createdAt).map((item) => this.view(item));
-  }
-
-  get(profileId, id) {
-    this.prune();
-    const approval = this.approvals.get(String(id || ""));
-    if (!approval || approval.profileId !== profileId) throw fail("Approval not found.", 404);
-    return approval;
-  }
-
-  settle(approval, patch) {
-    Object.assign(approval, patch, { decidedAt: this.now() });
-    for (const resolve of this.waiters.get(approval.id) || []) resolve();
-    this.waiters.delete(approval.id);
-  }
-
-  async decide(profileId, id, approve) {
-    const approval = this.get(profileId, id);
-    if (approval.status !== "pending") throw fail(`This request is already ${approval.status}.`, 409);
-    if (!approve) {
-      this.settle(approval, { status: "denied", args: null });
-      return this.view(approval);
-    }
-    approval.status = "running";
-    try {
-      const result = await this.run(profileId, approval.tool, approval.args);
-      const text = JSON.stringify(result);
-      this.settle(approval, { status: "done", result: text.length > RESULT_LIMIT ? { note: "Result too long to keep." } : result, args: null });
-    } catch (error) {
-      this.settle(approval, { status: "failed", error: error.message, args: null });
-    }
-    return this.view(approval);
-  }
-
-  // Long poll for the agent: returns as soon as the member decides, or after waitMs with the request still pending.
-  async wait(profileId, id, waitMs = 0) {
-    const approval = this.get(profileId, id);
-    if (approval.status === "pending" || approval.status === "running") {
-      const delay = Math.min(Math.max(0, Number(waitMs) || 0), 55_000, Math.max(0, approval.expiresAt - this.now()));
-      if (delay > 0) {
-        await new Promise((resolve) => {
-          const done = () => { clearTimeout(timer); resolve(); };
-          const timer = setTimeout(done, delay);
-          timer.unref?.();
-          this.waiters.set(id, [...(this.waiters.get(id) || []), done]);
-        });
-      }
-      this.prune();
-    }
-    return this.view(approval);
+  async perform(approval) {
+    const result = await this.run(approval.profileId, approval.tool, approval.args);
+    return { result: JSON.stringify(result).length > RESULT_LIMIT ? { note: "Result too long to keep." } : result };
   }
 }

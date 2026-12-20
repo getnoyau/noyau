@@ -6,7 +6,7 @@ import dns from "node:dns/promises";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, compareVersions, parseVersion, permissionInfo, satisfies, scheduleMs, validateManifest } from "../../../packages/shared/plugin-manifest.js";
+import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, compareVersions, connectionRoute, parseVersion, permissionInfo, satisfies, scheduleMs, validateManifest } from "../../../packages/shared/plugin-manifest.js";
 import { sanitizeBlocks } from "../../../packages/shared/plugin-blocks.js";
 import { pinnedHttpsRequest } from "../public-url-fetch.js";
 import { SessionStore } from "../session-store.js";
@@ -396,6 +396,19 @@ export class PluginService {
       const status = { "plugin-timeout": 504, "plugin-backoff": 503, "plugin-disabled": 503, "plugin-exit": 502 }[error.code] || 500;
       throw fail(error.message, status, error.code);
     }
+  }
+
+  // Hands one secret to the route a connection declares. Only says whether the plugin took it: its answer could quote the value.
+  async connectService(id, connectionId, value, { profileId, admin }) {
+    const { manifest, dir } = this.runnable(id, { admin });
+    this.need(id, "secrets:account");
+    const connection = (manifest.contributes.connections || []).find((item) => item.id === connectionId);
+    if (!connection) throw fail("Unknown service.", 404);
+    this.runtime.hide({ id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) }, value);
+    try {
+      const reply = await this.invoke(id, "route", null, { ...connectionRoute(connection), query: {}, body: { [connection.field]: value } }, { profileId, admin });
+      return reply?.status === undefined || (reply.status >= 200 && reply.status < 300);
+    } catch { return false; }
   }
 
   // A photo or a video picked in a page of the plugin. The page then gives its id to the plugin's own route.

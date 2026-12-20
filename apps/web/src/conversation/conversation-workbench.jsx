@@ -10,6 +10,7 @@ import { describePrompt } from "../../../../packages/shared/approval-card.js";
 import "./conversation-workbench.css";
 import { chipLabel } from "../tool-activity.jsx";
 import { describeApproval } from "../google-approvals.jsx";
+import { connectTitle } from "./plugin-connect-card.jsx";
 
 export const WORKBENCH_WIDTH = { min: 280, max: 760, initial: 340, wide: 520 };
 const WIDTH_KEY = "noyau:workbench-width";
@@ -112,9 +113,9 @@ export function PlanPane({ planSteps }) {
 }
 
 // Everything that blocks the agent until the founder answers. The answer itself stays in the conversation card.
-export function PendingPane({ prompt, secretRequest, googleApprovals = [], questions, onShowPrompt, onReply, onLocate, onDismiss }) {
+export function PendingPane({ prompt, secretRequest, googleApprovals = [], pluginConnections = [], questions, onShowPrompt, onReply, onLocate, onDismiss }) {
   const card = prompt ? describePrompt(prompt) : null;
-  if (!card && !secretRequest && !googleApprovals.length && !questions.length) return <Empty icon="check">{tr("workbench.nothingPending")}</Empty>;
+  if (!card && !secretRequest && !googleApprovals.length && !pluginConnections.length && !questions.length) return <Empty icon="check">{tr("workbench.nothingPending")}</Empty>;
   return (
     <ul className="agent-workbench-pending">
       {card && (
@@ -135,6 +136,13 @@ export function PendingPane({ prompt, secretRequest, googleApprovals = [], quest
         <li key={approval.id} className="agent-workbench-pending-item is-google">
           <small>{tr("google.approval.badge")}</small>
           <p>{describeApproval(approval).title}</p>
+          <button type="button" onClick={onShowPrompt}>{tr("workbench.answer")}</button>
+        </li>
+      ))}
+      {pluginConnections.map((request) => (
+        <li key={request.id} className="agent-workbench-pending-item is-secret">
+          <small>{tr("plugins.connectBadge")}</small>
+          <p>{connectTitle(request)}</p>
           <button type="button" onClick={onShowPrompt}>{tr("workbench.answer")}</button>
         </li>
       ))}

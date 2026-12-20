@@ -48,6 +48,10 @@ const SCRIPT_ROUTES = {
     ["POST", "/api/sessions/a1/browser/viewport"], ["GET", "/api/sessions/a1/browser/read"], ["GET", "/api/sessions/a1/browser/screenshot"], ["GET", "/api/sessions/a1/browser/annotations"],
     ["POST", "/api/sessions/a1/browser/recordings"], ["POST", "/api/sessions/a1/browser/recordings/stop"], ["GET", "/api/sessions/a1/browser/recordings"], ["GET", "/api/sessions/a1/browser/recordings/rec-1"], ["POST", "/api/sessions/a1/browser/save-secret"],
   ],
+  "agent plugins": [
+    ["GET", "/api/agent/plugins"], ["POST", "/api/agent/plugins/social/install"], ["POST", "/api/agent/plugins/social/update"], ["POST", "/api/agent/plugins/social/enable"],
+    ["POST", "/api/agent/plugins/social/disable"], ["POST", "/api/agent/plugins/social/connect"], ["GET", "/api/agent/plugin-connections/pcon-1"],
+  ],
   board: [
     ["GET", `/api/projects/${P}/tracking`], ["GET", `/api/projects/${P}/tracking/b1`], ["PUT", `/api/projects/${P}/tracking/b1`],
     ["PUT", `/api/projects/${P}/tracking/b1/kpis`],
@@ -61,6 +65,20 @@ const REFUSED = {
   admin: [["GET", "/api/admin/users"], ["POST", "/api/profiles"], ["PATCH", "/api/profiles/alex"], ["POST", "/api/profiles/sam/password"], ["GET", "/api/auth/api-tokens"], ["POST", "/api/auth/api-tokens"], ["GET", "/api/auth/sessions"]],
   ssh: [["GET", "/api/system/ssh-key"], ["POST", "/api/system/ssh-key"], ["GET", "/api/ssh/hosts"]],
   plugins: [["GET", "/api/plugins"], ["POST", "/api/plugins/install"]],
+  "plugin setting and approvals": [
+    ["GET", "/api/plugins/agent-access"], ["PUT", "/api/plugins/agent-access"], ["GET", "/api/plugin-connections"], ["POST", "/api/plugin-connections/pcon-1/allow"], ["POST", "/api/plugin-connections/pcon-1/refuse"],
+    ["POST", "/api/agent/plugin-connections/pcon-1"], ["POST", "/api/agent/plugin-connections/pcon-1/allow"],
+  ],
+  "plugin administration": [
+    ["POST", "/api/plugins/install/preview"], ["POST", "/api/plugins/install/confirm"], ["PATCH", "/api/plugins/social"], ["DELETE", "/api/plugins/social"], ["PUT", "/api/plugins/social/settings"],
+    ["DELETE", "/api/agent/plugins/social"], ["POST", "/api/agent/plugins/social/uninstall"], ["PUT", "/api/agent/plugins/agent-access"],
+  ],
+  // Publishing, scheduling and cancelling posts go through these.
+  "plugin pages": [
+    ["GET", "/api/plugins/social/routes/posts"], ["POST", "/api/plugins/social/routes/posts"], ["PUT", "/api/plugins/social/routes/connections/zernio"], ["DELETE", "/api/plugins/social/routes/posts/p1"],
+    ["POST", "/api/plugins/social/actions/publish"], ["GET", "/api/plugins/social/views/home"], ["POST", "/api/plugins/social/offline/posts"], ["POST", "/api/plugins/social/files"],
+    ["POST", "/api/agent/plugins/social/routes/posts"], ["POST", "/api/agent/plugins/social/actions/publish"],
+  ],
   automations: [["GET", "/api/automations"], ["POST", "/api/automations"], ["DELETE", "/api/automations/a1"]],
   exposure: [["GET", "/api/config/exposure"], ["PUT", "/api/config/exposure"], ["POST", "/api/exposure"], ["PATCH", "/api/config"]],
   grants: [["POST", `/api/projects/${P}/files/report.pdf/grant`], ["GET", `/api/projects/${P}/files/grant`], ["POST", `/api/projects/${P}/files/grant`], ["DELETE", `/api/projects/${P}/files/grant`]],
@@ -116,6 +134,26 @@ test("S-6 / S-7 on a real server", { timeout: 120_000 }, async (t) => {
     }
     assert.equal((await agent("GET", "/api/agent/self")).status, 200, "its own context still works");
     assert.equal((await agent("GET", `/api/projects/${ATLAS}/files`)).status, 200, "noyau-file list still works");
+  });
+
+  await t.test("the plugin setting and the approval card: a signed-in person only, never an agent nor the machine key", async () => {
+    assert.equal((await alex("POST", "/api/profiles/alex/password", { json: { password: "motdepasse-test-1" } })).status, 200);
+    const person = anyone((await anyone("")("POST", "/api/auth", { json: { profileId: "alex", password: "motdepasse-test-1" } })).data.token);
+    const routes = [["GET", "/api/plugins/agent-access"], ["PUT", "/api/plugins/agent-access", { enabled: true }], ["GET", "/api/plugin-connections"], ["POST", "/api/plugin-connections/pcon-1/allow", {}], ["POST", "/api/plugin-connections/pcon-1/refuse", {}]];
+    for (const [method, url, json] of routes) {
+      for (const [who, call, headers] of [["agent token", agent, {}], ["machine key", alex, {}], ["named agent", person, { "x-noyau-caller": "alex-agent" }]]) {
+        const res = await call(method, url, { json, headers });
+        assert.deepEqual([res.status, res.data?.code], [403, "person-only"], `${who}: ${method} ${url}`);
+      }
+    }
+    assert.deepEqual((await person("GET", "/api/plugins/agent-access")).data, { enabled: false }, "off by default, and still off");
+    const off = await agent("GET", "/api/agent/plugins");
+    assert.deepEqual([off.status, off.data.code], [403, "agent-plugins-off"]);
+    assert.equal((await sam("PUT", "/api/plugins/agent-access", { json: { enabled: true } })).data.code, "admin-only");
+    assert.deepEqual((await person("PUT", "/api/plugins/agent-access", { json: { enabled: true } })).data, { enabled: true });
+    assert.equal((await agent("GET", "/api/agent/plugins")).status, 200);
+    assert.equal((await alex("GET", "/api/agent/plugins")).data.code, "agent-only", "the machine key names no agent");
+    assert.equal((await person("POST", "/api/agent/plugins/social/connect", { json: {} })).data.code, "agent-only");
   });
 
   await t.test("an agent token cannot be swapped for its owner's login token", async () => {

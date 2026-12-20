@@ -11,6 +11,7 @@ const HOST_FILE = fileURLToPath(new URL("./host.mjs", import.meta.url));
 const TIMEOUTS = { route: 10_000, action: 10_000, view: 10_000, widget: 10_000, tool: 60_000, hook: 5_000, init: 10_000, schedule: 600_000 };
 const IDLE_MS = 10 * 60_000;
 const MAX_CRASHES = 5;
+const MAX_LOG_LINE_CHARS = 64 * 1024;
 
 // Node 20-21 uses --experimental-permission; Node 22+ uses --permission.
 export function permissionFlag(nodeVersion = process.versions.node) {
@@ -46,11 +47,30 @@ class PluginProcess {
     this.clocks = new Map();
     this.nextId = 1;
     this.logs = [];
+    this.logTail = "";
+    this.secrets = new Set();
     this.idleTimer = null;
     this.stopping = false;
   }
 
   get running() { return Boolean(this.child); }
+
+  log(lines) {
+    for (const line of lines.filter(Boolean)) this.logs.push(this.mask(line).slice(0, 500));
+    if (this.logs.length > 50) this.logs.splice(0, this.logs.length - 50);
+  }
+
+  // A vault value handed to the plugin never shows in its logs, which administrators read.
+  hide(value) {
+    for (const form of [value, value.trim(), JSON.stringify(value).slice(1, -1), encodeURIComponent(value), Buffer.from(value).toString("base64"), ...value.split("\n").filter((line) => line.length >= 8)]) if (form) this.secrets.add(form);
+    this.logs = this.logs.map((line) => this.mask(line));
+  }
+
+  mask(line) {
+    let out = line;
+    for (const secret of this.secrets) out = out.replaceAll(secret, "[secret]");
+    return out;
+  }
 
   start() {
     if (this.ready) return this.ready;
@@ -72,9 +92,12 @@ class PluginProcess {
       }
     });
     child.stderr.setEncoding("utf8");
+    this.logTail = "";
     child.stderr.on("data", (chunk) => {
-      for (const line of chunk.split("\n").filter(Boolean)) this.logs.push(line.slice(0, 500));
-      if (this.logs.length > 50) this.logs.splice(0, this.logs.length - 50);
+      // Whole lines only: a secret cut between two chunks would escape the masking.
+      const lines = `${this.logTail}${chunk}`.split("\n");
+      this.logTail = lines.pop().slice(0, MAX_LOG_LINE_CHARS);
+      this.log(lines);
     });
     child.stdin.on("error", () => {});
     child.on("exit", (code, signal) => {
@@ -86,6 +109,8 @@ class PluginProcess {
       this.pending.clear();
       this.calls.clear();
       const crashed = !this.stopping;
+      this.log([this.logTail]);
+      this.logTail = "";
       this.onExit({ code, signal, crashed, logs: this.logs.slice(-10) });
     });
     child.on("error", (error) => this.logs.push(`spawn: ${error.message}`));
@@ -220,6 +245,9 @@ export class PluginRuntime {
     if (health) health.crashes = Math.max(0, health.crashes - 1);
     return result;
   }
+
+  // Masks this value in the plugin's logs, before it is handed over.
+  hide(plugin, value) { this.process(plugin).hide(value); }
 
   async describe(plugin) {
     const proc = this.process(plugin);

@@ -13,3 +13,4 @@ Short records of decisions already in force. Format: context, decision, conseque
 | [0007](0007-sandboxed-member-agents.md) | Member agents run sandboxed under a separate user on Linux | 2026-11 |
 | [0008](0008-connect-relay-end-to-end.md) | Remote access through a relay that only carries end-to-end encrypted frames | 2026-12 |
 | [0009](0009-strict-sandbox-per-project.md) | Strict sandbox per project: no network but allowed hosts, through a gate in the server | 2026-12 |
+| [0010](0010-agents-manage-catalogue-plugins.md) | Agents manage signed catalogue plugins if their owner allows it, and connect a service after an approval card | 2026-12 |

@@ -37,6 +37,7 @@ The command text is parsed: options before the subcommand, wrappers (`sudo`, `en
 ## Secrets
 
 - `ask` (new projects): `.env*` (not `.example/.sample/.template/.dist`), `.data/**`, `~/.ssh/**`, `release-keys/**`, `cv-secret get`, `vault inject` blocked. The agent runs `node scripts/noyau-secrets.mjs request "<why>"`; the owner approves in « À valider »; access lasts 1 h, the agent restarts with it.
+- `plugins connect` (a vault value handed to a plugin, never to the agent) follows the same rule, then always needs the owner's Allow on a card ([ADR 0010](adr/0010-agents-manage-catalogue-plugins.md)).
 - `allow`: no secret rule. Existing projects were migrated to `allow` (`agent-secrets` marker).
 
 ## Per engine

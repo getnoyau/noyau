@@ -92,6 +92,16 @@ Every capability beyond `ctx.storage` and `ctx.settings` requires an explicit en
 | `ctx.schedules.run(id)` | Trigger a declared background schedule. Without account context, unless the schedule declares `"scope": "account"`: it then runs once per account that uses the plugin, with its `ctx.storage` and secrets | `schedules` |
 | `ctx.device` / `ctx.returns.state()` | Paired device caller / one-time OAuth return state | `devices` / `returns` |
 
+### Services an agent may connect
+
+`contributes.connections` (needs `secrets:account` and a `server`) names the route that receives a key, so an agent can ask its owner to connect the service from the project's vault:
+
+```json
+"connections": [{ "id": "zernio", "title": "Zernio", "route": "PUT /connections/zernio", "field": "key" }]
+```
+
+Noyau calls that fixed POST or PUT route with `{ "<field>": "<value>" }` after the owner's Allow. Check the key and answer 2xx only when it works: any other status or an error shows as not connected. Your answer is not shown to anyone, and the value is masked in your logs.
+
 ## 5. Lifecycle & architecture in Noyau
 
 1. **Stage & verify (`apps/server/plugins/package.js`, `registry.js`, `installer.js`)**: Archives, Git repos, or signed registry entries are downloaded and validated (`packages/shared/plugin-manifest.js`, no symlinks, asset byte sniffing) before any code runs.

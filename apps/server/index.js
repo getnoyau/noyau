@@ -33,6 +33,9 @@ import { BackgroundTasks, ClientErrorLog, HOURLY, HealthMonitor, logEvent, recor
 import { InputGate } from "./input-gate.js";
 import { resolveModules, migratedModules, applyModuleRoles } from "./app-modules.js";
 import { LoginAttempts } from "./login-attempts.js";
+import { AgentPlugins } from "./plugins/agent-access.js";
+import { agentPluginRoutes } from "./plugins/agent-routes.js";
+import { ConnectRequests } from "./plugins/connect-requests.js";
 import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
 import { agentsStatus, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
@@ -2199,6 +2202,21 @@ const ownerAccess = new ProjectOwnerAccess({ projects, projectVisible, primaryPr
 const vaultTransfer = new VaultTransfer({ vault, audit: ({ profileId, action, projectId, details }) => adminAudit.record({ actorId: profileId, action, targetId: projectId, details }) });
 app.use(vaultRoutes({ vault, transfer: vaultTransfer, passkeys: passkeyAuth, relyingParty, ownerAccess, secretsProtected: (meta) => guardrailsOf(meta).secrets }));
 app.use(googleRoutes({ connect: googleConnect, tools: googleTools, store }));
+const pluginAgentDeps = {
+  plugins, isAdmin: (profileId) => profileService.isAdmin(profileId),
+  audit: (actorId, action, targetId, details) => adminAudit.record({ actorId, action, targetId, details }),
+  notify: (profileId, entry) => reminders.notify(profileId, entry),
+};
+const agentPlugins = await new AgentPlugins({ ...pluginAgentDeps, file: path.join(dataDir, "plugins", "agent-access.json") }).load();
+const pluginConnections = new ConnectRequests({
+  ...pluginAgentDeps, vault, canUseVault: (profileId) => profileService.can(profileId, "vault"),
+  agentProject: (profileId, agentId) => {
+    const meta = store.get(agentId);
+    const project = ownerAccess.callerProject({ profile: { id: profileId } }, meta, "This agent is not attached to a project of its owner: each project has its own Vault.");
+    return { id: meta.projectId, name: project.name, scope: vaultScope(meta.projectId), isProtected: guardrailsOf(meta).secrets };
+  },
+});
+app.use(agentPluginRoutes({ access: agentPlugins, connections: pluginConnections, store }));
 
 // Playbooks: the founder drives runs from the interface; agents only read their project's runs and move their own steps.
 const playbookCaller = (request) => {
@@ -2561,6 +2579,7 @@ async function removeProfileEverywhere(id, { actorId, action, erase = false }) {
   await step("access", () => forgetProfileAccess(id));
   await step("invitations", () => invitations.revoke(id));
   await step("activity", () => profileActivity.forget(id));
+  await step("plugins", () => agentPlugins.forget(id));
   const erased = erase ? await step("erase", () => eraseProfileData(id, {
     store, projects, archives: agentArchiveService, stopAgent: stopAgentCompletely, profilesDir: path.join(dataDir, "profiles"),
     forgetProject: (projectId, project) => (project.gitRemote ? gitRemote.remove(projectId) : null),

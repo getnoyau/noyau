@@ -59,7 +59,7 @@ export function withFrameImages(policy, permissions) {
 // Text types a plugin may hand over as a file (route replies, noyau:download with content).
 export const TEXT_FILE_TYPES = ["text/plain", "text/calendar", "text/csv", "text/markdown"];
 
-export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices", "returns"];
+export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices", "returns", "connections"];
 export const HOOKS = ["agent.create.before", "agent.open.before", "agent.turn.after", "agent.permission.before", "agent.close.after", "thread.archive.after"];
 export const HOOK_PERMISSION = { "agent.create.before": "agents:configure", "agent.open.before": "agents:configure", "agent.turn.after": "threads:send", "agent.permission.before": "agents:approve", "agent.close.after": "threads:read", "thread.archive.after": "threads:read" };
 const SETTING_TYPES = ["text", "number", "boolean", "time", "select", "secret"];
@@ -224,6 +224,7 @@ function validateContributes(input, errors, warnings) {
   if (input.schedules !== undefined) out.schedules = validateSchedules(input.schedules, errors);
   if (input.devices !== undefined) out.devices = validateDevices(input.devices, errors);
   if (input.returns !== undefined) out.returns = validateReturns(input.returns, errors);
+  if (input.connections !== undefined) out.connections = validateConnections(input.connections, errors);
   for (const key of ["composer", "threadItems", "automations", "themes"]) if (input[key] !== undefined) out[key] = input[key];
   for (const key of Object.keys(out)) if (Array.isArray(out[key]) && !out[key].length && input[key] === undefined) delete out[key];
   return out;
@@ -309,6 +310,24 @@ function validateReturns(input, errors) {
   return routes;
 }
 
+// contributes.connections: services the plugin links with one secret. Noyau sends the value to this route, in this body field,
+// once the account's owner allows it: { id: "zernio", title: "Zernio", route: "PUT /connections/zernio", field: "key" }.
+const CONNECTION_ROUTE = /^(?:POST|PUT) (?:\/[a-zA-Z0-9._~-]+)+$/;
+function validateConnections(input, errors) {
+  if (Array.isArray(input) && input.length > 20) errors.push("contributes.connections must list at most 20 services.");
+  return validateList(input, "connections", errors, (item, where) => {
+    const isRoute = typeof item.route === "string" && CONNECTION_ROUTE.test(item.route) && !item.route.split("/").some((part) => part === "." || part === "..");
+    if (!isRoute) errors.push(`${where}.route is invalid (fixed POST or PUT path, e.g. "PUT /connections/zernio").`);
+    const isField = /^[a-zA-Z][a-zA-Z0-9_]{0,40}$/.test(item.field || "");
+    if (!isField) errors.push(`${where}.field is invalid (name of the body field that receives the secret).`);
+    return idTitle(item, where, errors, { route: item.route, field: item.field });
+  });
+}
+export function connectionRoute(connection) {
+  const [method, path] = connection.route.split(" ");
+  return { method, path };
+}
+
 // Returns { ok, errors, warnings, manifest }; manifest is the cleaned version, to be used only if ok.
 // official: package from the signed Noyau catalogue, hosted under the getnoyau organisation, so the reserved prefix is allowed.
 export function validateManifest(input, { bundled = false, official = false } = {}) {
@@ -347,7 +366,8 @@ export function validateManifest(input, { bundled = false, official = false } = 
   if (contributes.schedules?.length && !(permissions || []).includes("schedules")) errors.push("Declaring background tasks requires the schedules permission.");
   if (contributes.devices && !(permissions || []).includes("devices")) errors.push("Opening device routes requires the devices permission.");
   if (contributes.returns && !(permissions || []).includes("returns")) errors.push("Receiving third-party callbacks requires the returns permission.");
-  if (!server && !bundled && (contributes.schedules?.length || contributes.devices || contributes.returns)) errors.push("Background tasks, device routes, and callback routes require a server entry point.");
+  if (contributes.connections?.length && !(permissions || []).includes("secrets:account")) errors.push("Connecting a service requires the secrets:account permission.");
+  if (!server && !bundled && (contributes.schedules?.length || contributes.devices || contributes.returns || contributes.connections?.length)) errors.push("Background tasks, device routes, callback routes, and connections require a server entry point.");
   if (!bundled && contributes.views?.some((view) => view.kind === "builtin")) errors.push("Built-in views are reserved for built-in plugins.");
   const manifest = errors.length ? null : {
     manifestVersion: MANIFEST_VERSION, id, name, version: input.version.trim(), description, author, license,

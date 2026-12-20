@@ -38,6 +38,7 @@ const registry = () => [
   release("noyau-budget", "Budget", "1.1.0", "Monthly spending, savings and linked bank accounts.", ["network:api.enablebanking.com", "notifications", "storage:large"], { contributes: { views: 1, schedules: 1 }, installed: "1.0.0", update: plugins.find((item) => item.id === "noyau-budget").version === "1.0.0" }),
   release("noyau-weather", "Weather", "2.0.0", "Forecast widget for the home screen and an agent tool that answers weather questions.", ["network:api.open-meteo.com"], { categories: ["productivity"], contributes: { widgets: 1, tools: 1 }, icon: svg, installed: plugins.find((item) => item.id === "noyau-weather")?.version || null }),
 ];
+let agentAccess = false;
 window.apiCalls = [];
 const fail = (message) => Object.assign(new Error(message), { status: 422 });
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -46,6 +47,11 @@ async function api(url, options = {}) {
   const body = options.body ? JSON.parse(options.body) : null;
   window.apiCalls.push({ url, method, body });
   if (url === "/api/plugins") return { plugins: plugins.map(({ module: _module, ...rest }) => rest), problems: [] };
+  if (url === "/api/plugins/agent-access") {
+    if (method === "PUT" && params.get("agents") === "fail") throw fail("The setting could not be saved.");
+    if (method === "PUT") agentAccess = body.enabled;
+    return { enabled: agentAccess };
+  }
   if (url === "/api/plugins/registry") {
     if (params.get("registry") === "slow") await wait(60_000);
     if (params.get("registry") === "fail") throw new Error("Plugin catalog unavailable (502).");

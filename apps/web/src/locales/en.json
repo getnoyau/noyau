@@ -8766,5 +8766,14 @@
   "todos.timelineFilter": "Show or hide by progress",
   "plugins.chooseFile": "Choose a photo or a video.",
   "plugins.fileTooLarge": "This file is too large (at most {0} MB).",
-  "plugins.uploadInterrupted": "The upload was interrupted. Check your connection and try again."
+  "plugins.uploadInterrupted": "The upload was interrupted. Check your connection and try again.",
+  "plugins.agentAccess": "Let my agents manage catalogue plugins",
+  "plugins.agentAccessHint": "They install, update and turn on or off plugins of the signed Noyau catalogue, with the permissions each one asks for. You are told each time. The rest stays with you.",
+  "plugins.connectBadge": "Plugin · needs your OK",
+  "plugins.connectFailed": "Not connected",
+  "plugins.connectLocked": "The vault is locked. Enter its master password to allow this.",
+  "plugins.connectNote": "Noyau gives this value to the plugin. The agent never sees it.",
+  "plugins.connectTitle": "{0} wants to connect {1}",
+  "plugins.unlockAndAllow": "Unlock and allow",
+  "vault.sentToPlugin": "Given to a plugin"
 }

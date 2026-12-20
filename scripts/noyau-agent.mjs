@@ -348,6 +348,29 @@ try {
       if (!value) throw new Error(fromEnv ? `${fromEnv} is empty or not set.` : "Nothing on stdin.");
       print(await api("/api/vault/secrets", { method: "POST", headers: caller, body: JSON.stringify({ entry, name, value }) }));
     } else throw new Error("Usage: vault list | vault request <service> <name...> [--note text] | vault inject <service|id> <name> <VARIABLE> [--file .env] | vault set <service|id> <name> (--stdin | --from-env VARIABLE)");
+  } else if (command === "plugins" || command === "plugin") {
+    const usage = "Usage: plugins list | plugins install <id> | plugins update <id> | plugins enable <id> | plugins disable <id> | plugins connect <plugin> <service> --vault <entry> <secret> [--no-wait] | plugins request <request id>";
+    const action = (args[1] || "list").toLowerCase();
+    if (action === "list") print(await api("/api/agent/plugins"));
+    else if (["install", "update", "enable", "disable"].includes(action) && args[2]) {
+      print(await api(`/api/agent/plugins/${encodeURIComponent(args[2])}/${action}`, { method: "POST", body: "{}" }));
+    } else if (action === "request" && args[2]) {
+      print((await api(`/api/agent/plugin-connections/${encodeURIComponent(args[2])}`)).request);
+    } else if (action === "connect") {
+      const noWait = args.includes("--no-wait");
+      const rest = args.slice(2).filter((arg) => arg !== "--no-wait");
+      const at = rest.indexOf("--vault");
+      const [entry, secret] = at < 0 ? [] : rest.splice(at, 3).slice(1);
+      const [plugin, service] = rest;
+      if (!plugin || !service || !entry || !secret) throw new Error(usage);
+      let { request } = await api(`/api/agent/plugins/${encodeURIComponent(plugin)}/connect`, { method: "POST", body: JSON.stringify({ service, entry, secret }) });
+      if (!noWait) {
+        process.stderr.write(`Waiting for your owner to allow it on the card in this conversation (request ${request.id}).\n`);
+        while (request.status === "waiting") ({ request } = await api(`/api/agent/plugin-connections/${encodeURIComponent(request.id)}?wait=50000`));
+        if (request.status !== "allowed") process.exitCode = 2;
+      }
+      print(request);
+    } else throw new Error(usage);
   } else if (command === "ai" || command === "ia") {
     // Shared AI jobs: Noyau picks the worker (GPU PC, local, then agy as fallback) and keeps a single task per worker.
     const action = (args[1] || "workers").toLowerCase();
@@ -454,7 +477,7 @@ try {
     if (!response.ok) throw new Error(payload.error || `Error ${response.status}`);
     print(payload);
   } else {
-    print(`Usage: node scripts/noyau-agent.mjs [create | assign | stop | restart | list | read | send | find | rename | alias | engine | models | model | memory | files | putfile]
+    print(`Usage: node scripts/noyau-agent.mjs [create | assign | stop | restart | list | read | send | find | rename | alias | engine | models | model | memory | files | putfile | vault | plugins | ai]
 - create [--name <name>] [--prompt <text>] [--project <id|name>] [--assistant codex|claude|antigravity [--engine-strict]] [--model <id>] [--cwd <dir>] [--yolo|--no-yolo]
   Create a Noyau agent for a project with an initial prompt (inherits the yolo/dangerous permission by default).
   Without --assistant, Noyau picks the first engine/account with quota (codex > claude > antigravity). With --assistant,
@@ -485,6 +508,12 @@ try {
 - vault request <service> <name...> [--note text] : Ask the founder for a missing credential in your project's vault (they enter the value in Noyau).
 - vault inject <service|id> <name> <VARIABLE> [--file .env] : Write the value to a Git-ignored .env file without displaying it.
 - vault set <service|id> <name> (--stdin | --from-env VARIABLE) : Store a value you already hold (e.g. cv-secret get X | ... --stdin) without displaying it. Fills a missing value only; replacing one is the founder's.
+- plugins list              : List installed plugins and the signed Noyau catalogue (if your owner lets agents manage plugins).
+- plugins install <id> | update <id> | enable <id> | disable <id> : Manage a catalogue plugin. Other sources, new permissions and uninstalling stay with your owner.
+- plugins connect <plugin> <service> --vault <entry> <secret> [--no-wait]
+                            : Connect a service with a value of your project's vault. Your owner allows or refuses it on a card
+                              in this conversation; you only learn allowed, refused, failed or expired, never the value.
+- plugins request <request id> : Read the outcome of a connect request again.
 - ai workers                : List AI workers (GPU PC, local, and agy as fallback), their status, and capabilities.
 - ai run <capability> [--input img] [--mask img] [--prompt "..."] [--param key=value] [--out file|directory] [--priority high|normal|low] [--worker name] [--no-fallback] [--no-wait]
                             : Start an AI job (image.generate, image.edit, image.text-remove, image.inpaint, image.upscale, and more) and download the result.

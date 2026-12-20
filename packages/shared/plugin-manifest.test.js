@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { compareVersions, parseRange, permissionInfo, satisfies, validateManifest } from "./plugin-manifest.js";
+import { compareVersions, connectionRoute, parseRange, permissionInfo, satisfies, validateManifest } from "./plugin-manifest.js";
 
 const base = () => ({
   manifestVersion: 1, id: "atlas-timer", name: "Minuteur Atlas", version: "1.2.0", author: { name: "Alex" }, license: "MIT",
@@ -89,4 +89,20 @@ test("contributes.offline: declared views, actions, named collections", () => {
   assert.equal(bad.ok, false);
   assert.ok(bad.errors.some((error) => error.includes("absente")));
   assert.ok(bad.errors.some((error) => error.includes("collections[0]")));
+});
+
+test("contributes.connections: a fixed POST or PUT route, one body field, secrets:account and a server", () => {
+  const link = { id: "zernio", title: "Zernio", route: "PUT /connections/zernio", field: "key" };
+  const check = (connections, extra = {}) => validateManifest({ ...base(), permissions: ["secrets:account"], contributes: { connections }, ...extra });
+  const good = check([link]);
+  assert.deepEqual([good.errors, good.warnings, good.manifest.contributes.connections], [[], [], [link]]);
+  assert.deepEqual(connectionRoute(link), { method: "PUT", path: "/connections/zernio" });
+  for (const route of ["GET /connections/zernio", "DELETE /connections/zernio", "PUT /connections/:id", "PUT /connections/../posts", "PUT connections", "PUT /a b", "PUT /", "", undefined]) {
+    assert.ok(check([{ ...link, route }]).errors.some((error) => error.includes("connections[0].route")), String(route));
+  }
+  for (const field of ["", "a.b", "1key", undefined]) assert.ok(check([{ ...link, field }]).errors.some((error) => error.includes("connections[0].field")), String(field));
+  assert.ok(check([link], { permissions: [] }).errors.some((error) => error.includes("secrets:account")));
+  assert.ok(check([link], { server: undefined }).errors.some((error) => error.includes("server entry point")));
+  assert.equal(check([link, link]).ok, false, "two services with the same id");
+  assert.equal(check(Array.from({ length: 21 }, (_, index) => ({ ...link, id: `s${index}` }))).ok, false);
 });

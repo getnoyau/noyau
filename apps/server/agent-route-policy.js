@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Deny-by-default surface of agent tokens (nya_…): only what the agent CLIs and hooks call.
-// Anything else (admin, SSH keys, plugins, automations, server/exposure config, file grants, credentials) is refused.
+// Anything else (admin, SSH keys, plugin administration and pages, automations, server/exposure config, file grants, credentials) is refused.
 const ID = "[^/]+";
 // Express routes these words to their own handlers before /files/:filename.
 const FILE_NAME = "(?!(?:sort|trash|folders|move|tell-agent|grant)$)[^/]+";
@@ -90,6 +90,11 @@ export const AGENT_ROUTES = [
   rule("GET", "/api/google/tools"),
   rule("POST", `/api/google/tools/${ID}`),
   rule("GET", `/api/google/calls/${ID}`),
+  // noyau-agent.mjs plugins: catalogue plugins once the owner allowed it, and asking to connect a service
+  // (plugins/agent-routes.js); the setting, the approval, other sources, uninstalling and plugin pages stay with a person.
+  rule("GET", "/api/agent/plugins"),
+  rule("POST", `/api/agent/plugins/${ID}/(?:install|update|enable|disable|connect)`),
+  rule("GET", `/api/agent/plugin-connections/${ID}`),
   // scripts/noyau-board.mjs.
   rule("GET", `/api/projects/${ID}/tracking`),
   rule("GET PUT", `/api/projects/${ID}/tracking/${ID}`),
