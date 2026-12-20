@@ -54,32 +54,31 @@ for (const theme of ["noyau", "light"]) {
 }
 
 // Widths where the bar has the least room: below 1280 px only the active view keeps its label.
-for (const width of [820, 1024, 1180, 1280]) {
-  for (const isTouch of [false, true]) {
-    test(`view switcher keeps one row at ${width} px${isTouch ? ", touch" : ""}`, async ({ browser }, info) => {
-      const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: isTouch, isMobile: isTouch, locale: "fr-FR", serviceWorkers: "block" });
-      const page = await context.newPage();
-      await page.goto("/?demo=1&view=todos&lang=fr");
-      await page.locator(".todo-folder-card").filter({ hasText: "Atlas" }).first().click();
-      const bar = page.locator(".todos-hero .todo-command-bar");
-      const buttons = bar.locator(".todo-view-switcher button");
-      for (let index = 0; index < VIEWS.length; index++) {
-        await buttons.nth(index).click();
-        await expect(buttons.nth(index).locator(".todo-view-label")).toBeVisible();
-        const state = await bar.evaluate((root) => {
-          const boxes = [...root.querySelectorAll(".todo-missions-btn, .todo-view-switcher button, .todo-command-more > summary")].map((el) => el.getBoundingClientRect());
-          const middles = boxes.map((box) => box.top + box.height / 2);
-          const page = root.closest(".todos-page").getBoundingClientRect();
-          return { spread: Math.max(...middles) - Math.min(...middles), over: Math.max(...boxes.map((box) => box.right)) - page.right, narrowest: Math.min(...boxes.map((box) => box.width)) };
-        });
-        expect(state.spread, JSON.stringify(state)).toBeLessThanOrEqual(1);
-        expect(state.over, JSON.stringify(state)).toBeLessThanOrEqual(0);
-        expect(state.narrowest).toBeGreaterThanOrEqual(isTouch && width < 1280 ? TARGET_MIN_PX - 0.5 : 24);
-      }
-      await page.screenshot({ path: info.outputPath("bar.png") });
-      await context.close();
-    });
-  }
+const TIGHT_BARS = [820, 1024, 1180, 1280].flatMap((width) => [false, true].map((isTouch) => ({ width, isTouch, lang: "fr" })));
+for (const { width, isTouch, lang } of [...TIGHT_BARS, ...["es", "de"].map((lang) => ({ width: 820, isTouch: true, lang }))]) {
+  test(`view switcher keeps one row at ${width} px${isTouch ? ", touch" : ""}, ${lang}`, async ({ browser }, info) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, hasTouch: isTouch, isMobile: isTouch, locale: lang, serviceWorkers: "block" });
+    const page = await context.newPage();
+    await page.goto(`/?demo=1&view=todos&lang=${lang}`);
+    await page.locator(".todo-folder-card").filter({ hasText: "Atlas" }).first().click();
+    const bar = page.locator(".todos-hero .todo-command-bar");
+    const buttons = bar.locator(".todo-view-switcher button");
+    for (let index = 0; index < VIEWS.length; index++) {
+      await buttons.nth(index).click();
+      await expect(buttons.nth(index).locator(".todo-view-label")).toBeVisible();
+      const state = await bar.evaluate((root) => {
+        const boxes = [...root.querySelectorAll(".todo-missions-btn, .todo-view-switcher button, .todo-command-more > summary")].map((el) => el.getBoundingClientRect());
+        const middles = boxes.map((box) => box.top + box.height / 2);
+        const page = root.closest(".todos-page").getBoundingClientRect();
+        return { spread: Math.max(...middles) - Math.min(...middles), over: Math.max(...boxes.map((box) => box.right)) - page.right, narrowest: Math.min(...boxes.map((box) => box.width)) };
+      });
+      expect(state.spread, JSON.stringify(state)).toBeLessThanOrEqual(1);
+      expect(state.over, JSON.stringify(state)).toBeLessThanOrEqual(0);
+      expect(state.narrowest).toBeGreaterThanOrEqual(isTouch && width < 1280 ? TARGET_MIN_PX - 0.5 : 24);
+    }
+    await page.screenshot({ path: info.outputPath("bar.png") });
+    await context.close();
+  });
 }
 
 test("phone: a folder without a project keeps Share in Options, and the views at full size", async ({ browser }) => {

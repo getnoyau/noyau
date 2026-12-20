@@ -1313,6 +1313,11 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todos-page .todo-folder-meta { color: var(--ny-text-muted); }
 .todos-page .todo-folder-open-btn { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .todos-page .todo-folder-open-btn:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; border-radius: var(--ny-radius-sm); }
+/* Options is icon only where six 40 px views leave no room for the word, in any language. It stays the accessible name. */
+@media (max-width: 759px), (max-width: 1023px) and (pointer: coarse) {
+  .todos-page .todo-command-bar .todo-command-more > summary { width: var(--ny-control-touch); padding: 0; box-sizing: border-box; }
+  .todos-page .todo-command-bar .todo-command-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
 @media (max-width: 759px) {
   /* Toolbar: icon-only view switch on the left, Options on the right, all icons. */
   .todos-page .todo-command-bar { justify-content: space-between; gap: var(--ny-space-1); }
@@ -1322,9 +1327,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   .todos-page .todo-command-bar .todo-view-switcher button { flex: 0 1 var(--ny-control-touch); width: var(--ny-control-touch); min-width: 0; padding: 0; justify-content: center; }
   :root[data-theme] .todos-page .todo-view-switcher button.active { border-color: transparent; background: color-mix(in srgb, var(--ny-accent) 24%, var(--ny-surface)); color: var(--ny-text); }
   .todos-page .todo-command-bar .todo-command-more { margin-left: auto; }
-  /* Icon only: six 40 px views leave no room for the word, which stays the accessible name. */
-  .todos-page .todo-command-bar .todo-command-more > summary { width: var(--ny-control-touch); padding: 0; box-sizing: border-box; }
-  .todos-page .todo-command-bar .todo-command-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   /* Options panel: phone-only actions first, as a plain left-aligned list. */
   .todos-page .todo-command-phone { display: grid; gap: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--ny-border-subtle); }
