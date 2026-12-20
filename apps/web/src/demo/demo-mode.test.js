@@ -203,15 +203,15 @@ test("router fills the quota stats window for every period and engine", () => {
   assert.ok(!route("GET", "/api/quota-stats?period=24h").providers.claude.rows.some((row) => row.deleted));
 });
 
-test("router serves the Dashboard of Orbit; Atlas tracks nothing", () => {
+test("router serves the Reports of Orbit; Atlas tracks nothing", () => {
   const route = createDemoRouter(demoData(0), () => 0);
-  const { boards } = route("GET", "/api/projects/orbit/dashboard");
+  const { boards } = route("GET", "/api/projects/orbit/reports");
   assert.ok(boards.length >= 3 && boards.some((board) => board.reports.length));
   assert.ok(boards.flatMap((board) => board.kpis).some((kpi) => kpi.previous && kpi.changedAt));
-  assert.deepEqual(route("GET", "/api/projects/atlas/dashboard"), { boards: [] });
+  assert.deepEqual(route("GET", "/api/projects/atlas/reports"), { boards: [] });
   const tracked = Object.fromEntries(route("GET", "/api/projects").projects.map((project) => [project.id, project.tracking]));
   assert.ok(tracked.orbit.kpis > 8 && tracked.orbit.reports === 3);
-  assert.deepEqual(tracked.atlas, { kpis: 0, reports: 0 });
+  assert.deepEqual(tracked.atlas, { kpis: 0, reports: 0, latestReportAt: null });
 });
 
 test("demo content is translated into every UI language, not left in English", () => {

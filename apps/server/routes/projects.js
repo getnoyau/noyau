@@ -19,7 +19,7 @@ export function projectRoutes({ adminShareList, announceShares, assertProjectOwn
       const profileId = request.profile.id;
       const entries = Object.entries(scopedProjects(profileId));
       const list = sortProjects(entries, projectOrderStore.get(profileId)?.ids).map(([id, project]) => projectPayload(id, project, profileId));
-      // Figures and reports tracked: the Dashboard tab of a project shows only when it has some.
+      // Figures and reports tracked: the Reports tab of a project shows only when it has some.
       await Promise.all(list.map(async (project) => {
         project.tracking = await trackingService.counts(project.id).catch(() => undefined);
       }));

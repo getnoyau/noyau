@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
-// Mission progress (Missions view) and tracked figures and reports (project Dashboard), kept by the agents.
+// Mission progress (Missions view) and tracked figures and reports (Reports tab of the project), kept by the agents.
 import { compactJson, print } from "./agent-cli.mjs";
 // Noyau runs locally with a self-signed certificate: Node's TLS warning would only pollute the output.
 process.emitWarning = () => {};
@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentContext } from "../apps/server/agent-context.js";
 import { progressCounts, renderProgress } from "../apps/server/mission-progress.js";
+import { isStaleFigure } from "../packages/shared/tracked-figures.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
@@ -24,14 +25,15 @@ Mission progress, shown in the Missions view:
   progress <board> set <feature> [--status planned|inProgress|done|blocked] [--test T] [--commit SHA] [--capture C] [--note N] [--title T] [--json]
   progress <board> rm <feature>
 
-Figures and reports, shown in the project Dashboard:
-  kpi <board> <label> <value> [--note N] Same label = update: the Dashboard shows the change
+Figures and reports, shown in the Reports tab of the project:
+  kpi <board> <label> <value> [--note N] Same label = update: the tab shows the change and its history
   kpi <board> <label> --remove
   report <board> <title> (--url https://… | --file report.html|pdf|png) [--date YYYY-MM-DD]
   report-rm <board> <report-id>
 
 <board> = one mission or one theme, as a short lowercase ID (e.g. csv-export, backlinks); the first write creates it.
-Keep a figure short (a number and its unit) and put the context in --note. Ask for an approval in your conversation with the founder.`;
+A figure is a lasting measure: a number and its unit, no date or cycle number in the label, the context in --note.
+Republish it even when it has not moved, and remove the ones you no longer follow: past two weeks it is filed as not updated. Ask for an approval in your conversation with the founder.`;
 
 const FLAGS = new Set(["remove", "help"]);
 
@@ -112,7 +114,10 @@ try {
   } else if (command === "kpi") {
     const label = need(positional[2], "KPI label required.");
     const body = options.remove ? { label, remove: true } : { label, value: need(positional[3], "KPI value required."), ...(options.note !== undefined ? { note: String(options.note) } : {}), agentId, agentName };
-    print((await api(`/${seg(need(board, "Board required."))}/kpis`, send("PUT", body))).kpis);
+    const { kpis } = await api(`/${seg(need(board, "Board required."))}/kpis`, send("PUT", body));
+    print(kpis);
+    const stale = kpis.filter((kpi) => isStaleFigure(kpi)).map((kpi) => `"${kpi.label}"`);
+    if (stale.length) process.stderr.write(`Not updated for two weeks on ${board}: ${stale.join(", ")}. Republish each one under the same label, or remove it with --remove.\n`);
   } else if (command === "report") {
     const title = need(positional.slice(2).join(" "), "Report title required.");
     const body = { title, date: options.date, agentId, agentName };

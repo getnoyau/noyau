@@ -7,7 +7,7 @@ import { normalizeFeatures, progressCounts, removeFeature, upsertFeature } from 
 import { currentMission, missionSteps, summarizeSteps } from "../../packages/shared/mission-steps.js";
 
 // Boards kept by the agents: one JSON per board in <dir>/<project>/<board>.json, report files alongside in <board>.files/.
-// The Missions view reads the steps, the project Dashboard reads the KPIs and reports.
+// The Missions view reads the steps, the project Reports tab reads the KPIs and reports.
 // Older boards also hold a spec, decisions and step details: nothing reads them any more, every write keeps them as they are.
 const COLUMNS = ["planned", "inProgress", "waiting", "done"];
 const SLUG = /^[a-z0-9][a-z0-9-]{0,59}$/;
@@ -18,6 +18,7 @@ const MAX_ITEMS = 300;
 const MAX_REPORTS = 100;
 const MAX_KPIS = 40;
 const SUMMARY_KPIS = 4;
+const MAX_HISTORY = 60;
 export const MAX_REPORT_BYTES = 10 * 1024 * 1024;
 
 const text = (value, limit) => (typeof value === "string" || typeof value === "number" ? String(value).replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, limit) : "");
@@ -40,12 +41,22 @@ function cleanDate(value) {
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
 }
 
-// previous and changedAt give the Dashboard its trend; KPIs written before they existed have neither.
+const cleanHistory = (list) => (Array.isArray(list) ? list : []).map((point) => ({ value: text(point?.value, 40), at: cleanDate(point?.at) })).filter((point) => point.at).slice(-MAX_HISTORY);
+
+// updatedAt is the last time an agent confirmed the figure; KPIs written before it existed have no date, history or trend.
 function cleanKpis(list) {
   return (Array.isArray(list) ? list : []).slice(0, MAX_KPIS)
-    .map((kpi) => ({ label: text(kpi?.label, 60), value: text(kpi?.value, 40), note: text(kpi?.note, 160), ...(kpi?.changedAt ? { previous: text(kpi.previous, 40), changedAt: cleanDate(kpi.changedAt) } : {}) }))
+    .map((kpi) => ({
+      label: text(kpi?.label, 60), value: text(kpi?.value, 40), note: text(kpi?.note, 160),
+      ...(kpi?.updatedAt ? { updatedAt: cleanDate(kpi.updatedAt) } : {}),
+      ...(kpi?.changedAt ? { previous: text(kpi.previous, 40), changedAt: cleanDate(kpi.changedAt) } : {}),
+      ...(kpi?.history ? { history: cleanHistory(kpi.history) } : {}),
+    }))
     .filter((kpi) => kpi.label);
 }
+
+// The history only serves the detail of a figure in the Reports tab: agents read the current values.
+const withoutHistory = (kpis) => kpis.map(({ history, ...kpi }) => kpi);
 
 function normalizeBoard(value, slug) {
   const board = value && typeof value === "object" ? value : {};
@@ -67,12 +78,12 @@ function normalizeBoard(value, slug) {
 
 // What readers get: the fields in use, not the older ones kept on disk.
 function boardView({ id, title, objective, agentId, agentName, createdAt, updatedAt, kpis, reports, items, features }) {
-  return { id, title, objective, agentId, agentName, createdAt, updatedAt, kpis, reports, items, features };
+  return { id, title, objective, agentId, agentName, createdAt, updatedAt, kpis: withoutHistory(kpis), reports, items, features };
 }
 
 function boardSummary(board) {
   const { id, title, objective, agentId, agentName, updatedAt } = board;
-  return { id, title, objective, agentId, agentName, updatedAt, kpis: board.kpis.slice(0, SUMMARY_KPIS), reports: board.reports.length, ...summarizeSteps(missionSteps(board)) };
+  return { id, title, objective, agentId, agentName, updatedAt, kpis: withoutHistory(board.kpis.slice(0, SUMMARY_KPIS)), reports: board.reports.length, ...summarizeSteps(missionSteps(board)) };
 }
 
 function claim(board, { agentId, agentName } = {}) {
@@ -152,16 +163,17 @@ export class TrackingService {
   }
 
   // Every tracked figure and report of the project, by board; boards that hold only mission steps stay out.
-  async dashboard(projectId) {
+  async reports(projectId) {
     const boards = (await this.#readAll(projectId)).filter((board) => board.kpis.length || board.reports.length);
     return { boards: boards.map(({ id, title, agentId, agentName, updatedAt, kpis, reports }) => ({ id, title, agentId, agentName, updatedAt, kpis, reports })) };
   }
 
-  // Kept in memory until a board changes: the project list ships them, so the Dashboard tab is there from the first paint.
+  // Kept in memory until a board changes: the project list ships them, so the Reports tab is there from the first paint.
   async counts(projectId) {
     if (this.countCache.has(projectId)) return this.countCache.get(projectId);
-    const { boards } = await this.dashboard(projectId);
-    const counts = { kpis: boards.reduce((sum, board) => sum + board.kpis.length, 0), reports: boards.reduce((sum, board) => sum + board.reports.length, 0) };
+    const { boards } = await this.reports(projectId);
+    const dates = boards.flatMap((board) => board.reports.map((report) => report.date)).sort((a, b) => Date.parse(b) - Date.parse(a));
+    const counts = { kpis: boards.reduce((sum, board) => sum + board.kpis.length, 0), reports: dates.length, latestReportAt: dates[0] || null };
     this.countCache.set(projectId, counts);
     return counts;
   }
@@ -189,8 +201,11 @@ export class TrackingService {
       if (remove) { board.kpis = board.kpis.filter((kpi) => kpi !== existing); return; }
       if (!existing && board.kpis.length >= MAX_KPIS) throw new Error(`Maximum ${MAX_KPIS} KPIs per board: remove one, or use another board.`);
       claim(board, meta);
-      const kpi = { ...existing, label: existing?.label || name, value: text(value, 40), note: note !== undefined ? text(note, 160) : existing?.note || "" };
-      if (existing && existing.value !== kpi.value) Object.assign(kpi, { previous: existing.value, changedAt: new Date().toISOString() });
+      const at = new Date().toISOString();
+      const kpi = { ...existing, label: existing?.label || name, value: text(value, 40), note: note !== undefined ? text(note, 160) : existing?.note || "", updatedAt: at };
+      const isChanged = Boolean(existing) && existing.value !== kpi.value;
+      if (isChanged) Object.assign(kpi, { previous: existing.value, changedAt: at });
+      if (isChanged || !existing?.history) kpi.history = [...(existing?.history || []), { value: kpi.value, at }].slice(-MAX_HISTORY);
       board.kpis = existing ? board.kpis.map((entry) => (entry === existing ? kpi : entry)) : [...board.kpis, kpi];
     }, { create: !remove });
   }

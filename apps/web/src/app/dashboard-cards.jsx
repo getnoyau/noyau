@@ -16,11 +16,11 @@ const RelativeTime = ({ date }) => (date ? relativeToNow(date) : tr("api.unknown
 const CONTEXT_GAUGE_STEPS = 10;
 
 // Graduated gauge: each notch is 10% of the window used.
-// State dot and its word; calm states keep the word for screen readers only.
-export function AgentStateText({ session, separator = " · " }) {
+// State dot and its word; calm states keep the word for screen readers only, unless the dot would stand alone on its line.
+export function AgentStateText({ session, separator = " · ", withCalmWord = false }) {
   const state = session.agentStatus?.subagents ? "working" : session.agentStatus?.state || "available";
   const rawLabel = session.agentStatus?.label || "Available";
-  const shown = visibleStateLabel(state, rawLabel);
+  const shown = withCalmWord ? rawLabel : visibleStateLabel(state, rawLabel);
   return <>
     <i className={`agent-state-dot ${state}`} aria-hidden="true" />
     {" "}{shown ? <>{tr(shown)}{separator}</> : <span className="ny-sr-only">{tr(rawLabel)}{separator}</span>}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { localized } from "./demo-english.js";
 
-// Dashboard of Orbit in the demo: the figures and reports its agents track. Atlas has none, so it shows no Dashboard tab.
+// Reports tab of Orbit in the demo: the figures and reports its agents track. Atlas has none, so it shows no such tab.
 const PROJECT = "orbit";
 
 // Report opened in a new tab: local HTML page, nothing goes to a server.
@@ -16,12 +16,19 @@ function reportUrl(title, rows) {
 function demoBoards(at, sessions) {
   const iso = (minutesAgo) => new Date(at - minutesAgo * 60_000).toISOString();
   const agent = (id) => ({ agentId: id, agentName: sessions.find((session) => session.id === id)?.name || "Orbit" });
-  const kpi = (label, value, note, previous = null, changedAgo = 1_440) => ({ label, value, note, ...(previous ? { previous, changedAt: iso(changedAgo) } : {}) });
+  // Minutes since the last update; older holds earlier values, one per week before the previous one.
+  const kpi = (label, value, note, previous = null, changedAgo = 1_440, { updatedAgo = 12, older = [] } = {}) => ({
+    label, value, note, updatedAt: iso(updatedAgo),
+    ...(previous ? {
+      previous, changedAt: iso(changedAgo),
+      history: [...older, previous, value].map((entry, index, all) => ({ value: entry, at: iso(changedAgo + (all.length - 1 - index) * 10_080) })),
+    } : {}),
+  });
   return [
     {
       id: "launch", title: "Lancement v2", ...agent("demo-orbit-billing"), updatedAt: iso(12),
       kpis: [
-        kpi("Inscriptions (7 j)", "312", "+18 % en une semaine", "264", 12),
+        kpi("Inscriptions (7 j)", "312", "+18 % en une semaine", "264", 12, { older: ["171", "208", "226"] }),
         kpi("Essai vers payant", "6,4 %", "objectif 8 %", "5,9 %", 2_880),
         kpi("Revenu mensuel", "18 420 €", "+2 130 € ce mois", "16 290 €"),
         kpi("Résiliations", "2,1 %", "par mois", "2,4 %"),
@@ -35,7 +42,7 @@ function demoBoards(at, sessions) {
       id: "audience", title: "Audience", ...agent("demo-orbit-billing"), updatedAt: iso(55),
       kpis: [
         kpi("Visiteurs (7 j)", "8 940", "hors robots", "8 110", 55),
-        kpi("Sites qui font un lien", "57", "", "52", 8_600),
+        kpi("Sites qui font un lien", "57", "", "52", 8_600, { updatedAgo: 40_000 }),
         kpi("Abonnés, tous réseaux", "12 480", "quatre comptes", "12 530"),
         kpi("Prospects contactés", "94", "dont 11 réponses et 3 rendez-vous pris ; les relances partent après cinq jours sans réponse", "84"),
         kpi("Canal le plus actif", "Recherche naturelle, 61 % des visites", ""),
@@ -54,9 +61,9 @@ function demoBoards(at, sessions) {
   ].map(localized);
 }
 
-export function createDashboardDemo({ now = () => Date.now(), sessions = () => [] } = {}) {
+export function createReportsDemo({ now = () => Date.now(), sessions = () => [] } = {}) {
   let boards = null;
-  return function dashboard(projectId) {
+  return function reports(projectId) {
     if (projectId !== PROJECT) return { boards: [] };
     boards ||= demoBoards(now(), sessions()).map((board) => ({ ...board, reports: board.reports.map(({ rows, ...report }) => ({ ...report, file: `${report.id}.html`, url: reportUrl(report.title, rows) })) }));
     return { boards };

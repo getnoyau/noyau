@@ -135,6 +135,28 @@ for (const theme of ["noyau", "light"]) for (const [device, viewport] of [["desk
   });
 }
 
+for (const [device, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
+  test(`manager and mission cards line up with the others in the project overview on ${device}`, async ({ page }) => {
+    await openManager(page, { viewport, path: "/?view=projects" });
+    await page.locator(".pw-card-open", { hasText: "Atlas" }).first().click();
+    const cards = page.locator(".pw-overview-agents button");
+    await expect(cards).toHaveCount(3);
+    const layout = await cards.evaluateAll((items) => items.map((card) => {
+      const box = (selector) => card.querySelector(selector).getBoundingClientRect();
+      const [icon, name, state] = [box(".agent-icon"), box(".pw-agent-name"), box("small")];
+      const badge = card.querySelector(".autonomous-badge")?.getBoundingClientRect();
+      return { nameGap: Math.round(name.left - icon.right), isStateUnderName: state.top >= name.bottom - 1 && Math.abs(state.left - name.left) <= 1, isBadgeOnIcon: !badge || (badge.left < icon.right && badge.top < icon.bottom) };
+    }));
+    expect(new Set(layout.map((card) => card.nameGap)).size).toBe(1);
+    expect(layout.every((card) => card.isStateUnderName && card.isBadgeOnIcon), JSON.stringify(layout)).toBe(true);
+    // Alone on its line, the dot always comes with its word.
+    await expect(cards.filter({ hasText: "Checkout" }).locator("small")).toContainText("Available");
+    await waitForAnimations(page);
+    expect(await auditUi(page, { scope: ".pw-overview" })).toEqual([]);
+    await shot(page, `overview-${device}`);
+  });
+}
+
 test("settings, pause and an immediate review are sent to the agent", async ({ page }) => {
   const state = await openManager(page);
   const panel = panelOf(page);

@@ -1,6 +1,7 @@
 {
-  "kind": "patch",
+  "kind": "minor",
   "en": [
+    "Each project now has a Reports tab in place of the Dashboard: the reports your agents publish, newest first, next to the figures they keep up to date, with a search and a filter by mission. Open a figure to read its note, its curve and its earlier values; a figure nobody updated for two weeks is filed apart. In the project overview, the cards of the manager and of mission agents line up again.",
     "A plugin that sends a file stops sending it as soon as the server has answered, and keeps that answer."
   ]
 }

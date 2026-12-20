@@ -72,7 +72,7 @@ test("noyau-board progress: set, show as text and JSON, proof required for done,
   }
 });
 
-test("noyau-board kpi and report publish to the Dashboard", async () => {
+test("noyau-board kpi and report publish to the Reports tab", async () => {
   const { cli, fails, cwd, trackingService, close } = await fixture();
   try {
     await cli("kpi", "audience", "Visits", "1200", "--note", "7 days");
@@ -81,7 +81,7 @@ test("noyau-board kpi and report publish to the Dashboard", async () => {
     await fs.writeFile(path.join(cwd, "november.html"), "<h1>November</h1>");
     const report = JSON.parse(await cli("report", "audience", "November", "--file", "november.html", "--date", "2026-11-30"));
     assert.match(report.file, /-november\.html$/);
-    const { boards: [board] } = await trackingService.dashboard("p1");
+    const { boards: [board] } = await trackingService.reports("p1");
     assert.equal(board.agentId, "noyau-agent-a1");
     assert.equal(board.reports[0].date, "2026-11-30");
     await cli("report-rm", "audience", report.report);

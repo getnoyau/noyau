@@ -14,25 +14,25 @@ for (const [name, viewport] of [["bureau", DESKTOP_VIEWPORT], ["téléphone", PH
     await page.locator(".pw-card-open", { hasText: "Atlas" }).first().click();
     const tabs = page.locator(".pw-tabs");
     await expect(tabs).toBeVisible();
-    for (const label of ["Planification", "Planning", "Dashboard", "Budget", "Modules"]) await expect(tabs.getByRole("button", { name: label, exact: true })).toHaveCount(0);
+    for (const label of ["Planification", "Planning", "Dashboard", "Rapports", "Budget", "Modules"]) await expect(tabs.getByRole("button", { name: label, exact: true })).toHaveCount(0);
     await expect(page.locator(".pw-tiles")).not.toContainText("décision");
     await expect(page.locator(".pw-tiles")).not.toContainText("budget");
 
     await page.locator(".pw-tabs-organize").click();
     const editor = page.locator(".pw-layout-editor");
-    await editor.getByRole("button", { name: "Afficher Dashboard" }).click();
+    await editor.getByRole("button", { name: "Afficher Rapports" }).click();
     await expect(editor).not.toContainText(/Planification|Planning/);
-    await expect(tabs.getByRole("button", { name: "Dashboard", exact: true })).toBeVisible();
+    await expect(tabs.getByRole("button", { name: "Rapports", exact: true })).toBeVisible();
     expect(await auditUi(page, { scope: ".pw-layout-editor" })).toEqual([]);
     await editor.getByRole("button", { name: "Terminé" }).click();
-    await tabs.getByRole("button", { name: "Dashboard", exact: true }).click();
-    await expect(page.locator(".nykb .nyp-empty")).toContainText("No figures yet");
+    await tabs.getByRole("button", { name: "Rapports", exact: true }).click();
+    await expect(page.locator(".nykb .nyp-empty")).toContainText("No report yet");
     // Scrolling tab bar on phone: bringing the active tab on screen shifts its content on purpose.
     expect(await auditUi(page, { scope: ".pw-workspace", ignore: [".pw-tabs-frame", ".pw-tabs"] })).toEqual([]);
     await page.screenshot({ path: shotPath(`project-sections-${name}.png`) });
 
     await page.locator(".pw-tabs-organize").click();
-    await editor.getByRole("button", { name: "Masquer Dashboard" }).click();
-    await expect(tabs.getByRole("button", { name: "Dashboard", exact: true })).toHaveCount(0);
+    await editor.getByRole("button", { name: "Masquer Rapports" }).click();
+    await expect(tabs.getByRole("button", { name: "Rapports", exact: true })).toHaveCount(0);
   });
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { kpiTrend } from "./kpi-trend.js";
+import { kpiSeries, kpiTrend } from "./kpi-trend.js";
 
 const trend = (previous, value) => kpiTrend({ previous, value });
 
@@ -22,4 +22,12 @@ test("no change is shown for text, another unit, the same value or a missing one
   assert.equal(trend("12", "12"), null);
   assert.equal(trend("not measured", "57"), null);
   assert.equal(kpiTrend({ value: "57" }), null);
+});
+
+test("the history draws only the numbers of the latest unit, and nothing below two", () => {
+  const at = (value, day) => ({ value, at: `2026-12-0${day}T08:00:00.000Z` });
+  assert.deepEqual(kpiSeries([at("900 KB", 1), at("not measured", 2), at("1.2 MB", 3), at("1.4 MB", 4)]).map((point) => point.number), [1.2, 1.4]);
+  assert.deepEqual(kpiSeries([at("12", 1)]), []);
+  assert.deepEqual(kpiSeries([at("none", 1), at("yes", 2)]), []);
+  assert.deepEqual(kpiSeries(), []);
 });

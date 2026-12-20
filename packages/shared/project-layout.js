@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
 // Project layout specific to each profile: tab order, including modules added as full tabs.
-export const PROJECT_TABS = ["overview", "agents", "modules", "dashboard", "budget", "files", "vault", "chat"];
+export const PROJECT_TABS = ["overview", "agents", "modules", "reports", "budget", "files", "vault", "chat"];
 // Optional sections: visible if the project uses them, unless the profile chose explicitly (added or hidden).
-export const OPTIONAL_TABS = ["modules", "dashboard", "budget"];
-// Layouts saved before the Dashboard replaced Planning keep its place in the bar.
-const RENAMED_TABS = { planning: "dashboard" };
+export const OPTIONAL_TABS = ["modules", "reports", "budget"];
+// Former names of the Reports tab: a saved layout keeps its place in the bar.
+const RENAMED_TABS = { planning: "reports", dashboard: "reports" };
 const MAX_MODULE_TABS = 30;
 const PREFIX = "module:";
 
@@ -35,7 +35,9 @@ export function normalizeProjectLayout(input) {
   }
   for (const id of PROJECT_TABS) if (!order.includes(id)) order.push(id);
   const sections = {};
-  for (const id of OPTIONAL_TABS) if (typeof input?.sections?.[id] === "boolean") sections[id] = input.sections[id];
+  // The Dashboard had the same content, so its saved visibility still holds; Planning did not.
+  const saved = { reports: input?.sections?.dashboard, ...input?.sections };
+  for (const id of OPTIONAL_TABS) if (typeof saved[id] === "boolean") sections[id] = saved[id];
   return { order, sections };
 }
 

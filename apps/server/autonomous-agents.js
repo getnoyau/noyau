@@ -115,7 +115,7 @@ export function cycleMessage({ mission, n, name, journal, board, boardCommand, m
     `2. Check your mission steps: node ${boardCommand} show ${board}`,
     "3. Make real progress on the mission during this cycle: verify everything you can in read-only mode (sites, stats, data, files) and reach a concrete result with verified numbers and their source. Writing only a plan, or deferring a feasible check to the next cycle, is a wasted cycle. That is what the budget is for: as long as the cap is not reached, do not skip work to save tokens.",
     `4. Keep your steps current, the founder follows them in the Missions view: node ${boardCommand} progress ${board} set "<step>" --status planned|inProgress|done|blocked (done needs --test, --commit or --capture)`,
-    `5. Publish what you measured: it fills the project Dashboard. Figures: node ${boardCommand} kpi ${board} "<label>" "<value>" --note "<source, date>" (same label each time, so the change shows). Documents: node ${boardCommand} report ${board} "<title>" --file <html|pdf|png>`,
+    `5. Publish what you measured: it fills the Reports tab of the project. Figures: node ${boardCommand} kpi ${board} "<label>" "<value>" --note "<source, date>" (a lasting measure, no date or cycle number in the label; same label each time, so the change shows). Documents: node ${boardCommand} report ${board} "<title>" --file <html|pdf|png>`,
     "6. Update the journal at the end: observations, tests run, key figures, results, questions waiting for the founder, next steps. Keep it under 150 lines by condensing older entries.",
     "",
     "RULES:",

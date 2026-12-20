@@ -21,7 +21,7 @@ import { skillsDemo, terminalScreen } from "./skills-demo.js";
 import { createPlaybooksDemo } from "./playbooks-demo.js";
 import { createCatalogueDemo } from "./catalogue-demo.js";
 import { demoQuotaStats } from "./quota-stats-demo.js";
-import { createDashboardDemo } from "./dashboard-demo.js";
+import { createReportsDemo } from "./reports-demo.js";
 import { createPlansDemo } from "./plans-demo.js";
 import { createBrowserDemo } from "./browser-demo.js";
 import { TASK_SCENE_STEPS, TEAM_ID, seededTeam, teamConversation, teamSessions, teamTodos } from "./team-demo.js";
@@ -169,13 +169,14 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   const filesDemo = createFilesDemo({ now: now() });
   const catalogueDemo = createCatalogueDemo({ project: (id) => state.projects.find((project) => project.id === id) || null });
   const playbooksDemo = createPlaybooksDemo({ now, project: (id) => state.projects.find((project) => project.id === id) || null });
-  const dashboardDemo = createDashboardDemo({ now, sessions: () => state.sessions });
+  const reportsDemo = createReportsDemo({ now, sessions: () => state.sessions });
   const plansDemo = createPlansDemo({ now });
   const browserDemo = createBrowserDemo({ now });
   // Same counts the server ships with each project card.
   const demoTrackingCounts = (id) => {
-    const { boards } = dashboardDemo(id);
-    return { kpis: boards.reduce((sum, board) => sum + board.kpis.length, 0), reports: boards.reduce((sum, board) => sum + board.reports.length, 0) };
+    const { boards } = reportsDemo(id);
+    const dates = boards.flatMap((board) => board.reports.map((report) => report.date)).sort().reverse();
+    return { kpis: boards.reduce((sum, board) => sum + board.kpis.length, 0), reports: dates.length, latestReportAt: dates[0] || null };
   };
   // Team launched from the dialog, or seeded by the showcase renderer (same team across its clips).
   const launchTeam = ({ topic, members = [], projectId, capPercent = null }) => {
@@ -278,8 +279,8 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/profiles") return { profiles: [state.profile], activeProfileId: state.profile.id };
       if (pathname === "/api/sessions") return { sessions: withStatus(state.sessions), quotas: state.quotas || {}, assistants: state.assistants || {} };
       if (pathname === "/api/projects") return { projects: state.projects.map((project) => ({ ...project, tracking: demoTrackingCounts(project.id) })) };
-      const dashboard = pathname.match(/^\/api\/projects\/([^/]+)\/dashboard$/);
-      if (dashboard) return dashboardDemo(decodeURIComponent(dashboard[1]));
+      const reports = pathname.match(/^\/api\/projects\/([^/]+)\/reports$/);
+      if (reports) return reportsDemo(decodeURIComponent(reports[1]));
       if (pathname === "/api/modules") return { modules: [], proposals: [] };
       if (pathname === "/api/inbox") return { items: state.inbox };
       if (pathname === "/api/teams") { const projectId = new URL(url, "http://demo.local").searchParams.get("projectId"); return { teams: state.team && (!projectId || projectId === state.team.projectId) ? [state.team] : [] }; }

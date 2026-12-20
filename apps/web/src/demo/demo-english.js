@@ -182,7 +182,7 @@ const EN = {
   "Rédiger les exemples curl de la doc": "Write the curl examples for the docs",
   "Tester la pagination par curseur": "Test cursor pagination",
   "Scénario d'annulation tardive": "Late cancellation scenario",
-  // Dashboard of Orbit (dashboard-demo.js).
+  // Reports of Orbit (reports-demo.js).
   "Audience": "Audience",
   "Visiteurs (7 j)": "Visitors (7 d)",
   "8 940": "8,940",

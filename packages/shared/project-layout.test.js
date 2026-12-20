@@ -5,15 +5,15 @@ import { normalizeProjectLayout, setTabShown, tabShown, toggleModuleTab, reorder
 
 test("optional sections: visible according to usage, unless the profile chose", () => {
   const layout = normalizeProjectLayout({});
-  assert.equal(tabShown(layout, "dashboard", false), false);
-  assert.equal(tabShown(layout, "dashboard", true), true);
+  assert.equal(tabShown(layout, "reports", false), false);
+  assert.equal(tabShown(layout, "reports", true), true);
   assert.equal(tabShown(layout, "files", false), true);
   assert.equal(tabShown(setTabShown(layout, "budget", true), "budget", false), true);
   assert.equal(tabShown(setTabShown(layout, "modules", false), "modules", true), false);
 });
 
 test("sections: non-boolean or unknown values ignored, choice kept when adding a module", () => {
-  const layout = normalizeProjectLayout({ sections: { dashboard: "oui", budget: true, files: false, __proto__: { x: 1 } } });
+  const layout = normalizeProjectLayout({ sections: { reports: "oui", budget: true, files: false, __proto__: { x: 1 } } });
   assert.deepEqual(layout.sections, { budget: true });
   assert.deepEqual(toggleModuleTab(layout, "site", true).sections, { budget: true });
 });

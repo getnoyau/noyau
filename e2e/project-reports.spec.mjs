@@ -16,52 +16,79 @@ async function openProject(page, { width, theme, name }) {
   await expect(page.locator(".pw-tabs")).toBeVisible();
 }
 
+const REPORTS_TAB = { name: "Reports", exact: true };
+
 for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
-  test(`the Dashboard gathers the figures and reports of the project (${width}px, ${theme})`, async ({ page }) => {
+  test(`Reports lists what the agents publish and the figures they keep (${width}px, ${theme})`, async ({ page }) => {
     await openProject(page, { width, theme, name: "Orbit" });
     const tabs = page.locator(".pw-tabs");
-    await expect(tabs.getByRole("button", { name: "Planning", exact: true })).toHaveCount(0);
-    await expect(page.locator(".pw-tiles")).toContainText("figures");
+    await expect(page.locator(".pw-tiles button", { hasText: "Reports" })).toContainText("3");
     await waitForAnimations(page);
     expect(await auditUi(page, { scope: ".pw-head" })).toEqual([]);
     // Scrolling tab bar on phone: the last visible tab is cut by the fade on purpose.
     expect(await auditUi(page, { scope: ".pw-workspace", ignore: [".pw-tabs"] })).toEqual([]);
     await page.screenshot({ path: shotPath(`project-overview-${width}-${theme}.png`) });
 
-    await tabs.getByRole("button", { name: "Dashboard", exact: true }).click();
-    const dashboard = page.locator(".nykb");
-    const launch = dashboard.getByRole("region", { name: "v2 launch" });
+    await tabs.getByRole("button", REPORTS_TAB).click();
+    const view = page.locator(".nykb");
+    // Newest first, whatever the mission.
+    await expect(view.getByRole("region", { name: "Reports" }).locator("strong")).toHaveText(["Load measurements before and after", "Pricing comparison of six competitors", "Trial conversion, October and November cohorts"]);
+    const launch = view.getByRole("region", { name: "v2 launch" });
     await expect(launch.locator(".nykb-figure")).toHaveCount(4);
     await expect(launch.locator(".nykb-figure", { hasText: "Sign-ups" })).toContainText("+48");
-    await expect(launch.locator(".nykb-figure", { hasText: "Trial to paid" })).toContainText("+0.5%");
     await expect(launch.locator(".nykb-figure", { hasText: "Monthly revenue" })).toContainText("+€2,130");
-    const reports = dashboard.getByRole("region", { name: "Reports" });
-    // Newest first, whatever the board.
-    await expect(reports.locator("strong")).toHaveText(["Load measurements before and after", "Pricing comparison of six competitors", "Trial conversion, October and November cohorts"]);
+    // A figure nobody updated for two weeks is filed apart, folded.
+    const stale = view.locator(".nykb-stale");
+    await expect(stale.locator("summary")).toContainText("1");
+    await expect(stale.getByText("Sites linking to us")).toBeHidden();
+    await stale.locator("summary").click();
+    await expect(stale.getByText("Sites linking to us")).toBeVisible();
     await waitForAnimations(page);
     expect(await auditUi(page, { scope: ".nykb" })).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     // Tall window: the phone navigation bar stays off the figures.
-    await page.setViewportSize({ width, height: 1500 });
-    await page.screenshot({ path: shotPath(`project-dashboard-${width}-${theme}.png`), fullPage: true });
+    await page.setViewportSize({ width, height: 1700 });
+    await page.screenshot({ path: shotPath(`project-reports-${width}-${theme}.png`), fullPage: true });
+    await page.setViewportSize({ width, height: width < 760 ? 844 : 900 });
 
-    const note = dashboard.getByRole("button", { name: /follow-ups go out/ });
-    await note.click();
-    await expect(note).toHaveAttribute("aria-expanded", "true");
-    expect(await auditUi(page, { scope: ".nykb" })).toEqual([]);
+    await launch.getByRole("button", { name: /Sign-ups/ }).click();
+    const detail = page.getByRole("dialog", { name: /Sign-ups/ });
+    await expect(detail.getByRole("img")).toHaveAttribute("aria-label", /from 171 to 312/);
+    await expect(detail.locator(".nykb-history strong")).toHaveText(["312", "264", "226", "208", "171"]);
+    await waitForAnimations(page);
+    expect(await auditUi(page, { scope: ".nykb-detail-window" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`project-figure-${width}-${theme}.png`) });
+    await detail.getByRole("button", { name: "See this mission" }).click();
+    await expect(detail).toBeHidden();
+    await expect(view.locator(".nykb-figure")).toHaveCount(4);
+    await expect(view.getByRole("region", { name: "Reports" }).locator("strong")).toHaveCount(2);
   });
 }
 
-test("a project that tracks nothing has no Dashboard tab", async ({ page }) => {
+test("the search covers reports and figures, and can be cleared when nothing matches", async ({ page }) => {
+  await openProject(page, { width: 1280, theme: "noyau", name: "Orbit" });
+  await page.locator(".pw-tabs").getByRole("button", REPORTS_TAB).click();
+  const view = page.locator(".nykb");
+  const search = view.getByRole("searchbox");
+  await search.fill("pricing");
+  await expect(view.locator(".nykb-rows strong")).toHaveText(["Pricing comparison of six competitors"]);
+  await search.fill("zzz");
+  await expect(view.locator(".nyp-empty")).toContainText("Nothing matches this filter.");
+  await view.getByRole("button", { name: "Clear filter" }).click();
+  await expect(search).toHaveValue("");
+  await expect(view.getByRole("region", { name: "v2 launch" })).toBeVisible();
+});
+
+test("a project that publishes nothing has no Reports tab", async ({ page }) => {
   await openProject(page, { width: 1280, theme: "noyau", name: "Atlas" });
-  await expect(page.locator(".pw-tabs").getByRole("button", { name: "Dashboard", exact: true })).toHaveCount(0);
-  await expect(page.locator(".pw-tiles")).not.toContainText("figure");
+  await expect(page.locator(".pw-tabs").getByRole("button", REPORTS_TAB)).toHaveCount(0);
+  await expect(page.locator(".pw-tiles")).not.toContainText("Reports");
 });
 
 test("a report file opens in a sandboxed window", async ({ page }) => {
   await page.addInitScript(() => { delete URL.createObjectURL; });
   await openProject(page, { width: 1280, theme: "noyau", name: "Orbit" });
-  await page.locator(".pw-tabs").getByRole("button", { name: "Dashboard", exact: true }).click();
+  await page.locator(".pw-tabs").getByRole("button", REPORTS_TAB).click();
   await page.getByRole("region", { name: "Reports" }).getByRole("button", { name: /Pricing comparison/ }).click();
   const viewer = page.getByRole("dialog", { name: "Pricing comparison of six competitors" });
   const frame = viewer.locator("iframe");
@@ -71,7 +98,7 @@ test("a report file opens in a sandboxed window", async ({ page }) => {
   expect(await auditUi(page, { scope: ".nykb-viewer" })).toEqual([]);
 });
 
-test("on a real server, a first published figure brings the Dashboard tab, with its change and its report", async ({ browser }) => {
+test("on a real server, a first published figure brings the Reports tab, with its change, its history and its report", async ({ browser }) => {
   test.setTimeout(90_000);
   const noyau = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\necho 2.1.0\n" });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
@@ -87,7 +114,7 @@ test("on a real server, a first published figure brings the Dashboard tab, with 
       await expect(page.locator(".pw-tabs")).toBeVisible();
       return page;
     };
-    const tab = (page) => page.locator(".pw-tabs").getByRole("button", { name: "Dashboard", exact: true });
+    const tab = (page) => page.locator(".pw-tabs").getByRole("button", REPORTS_TAB);
     const before = await open();
     await expect(tab(before)).toHaveCount(0);
     await before.close();
@@ -101,7 +128,10 @@ test("on a real server, a first published figure brings the Dashboard tab, with 
     const page = await open();
     await tab(page).click();
     await expect(page.locator(".nykb-figure")).toContainText(["1,350"]);
-    await expect(page.locator(".nykb-trend")).toHaveText("+150");
+    await expect(page.locator(".nykb-figure .nykb-value small")).toHaveText("+150");
+    await page.locator(".nykb-figure").click();
+    await expect(page.locator(".nykb-history strong")).toHaveText(["1,350", "1,200"]);
+    await page.keyboard.press("Escape");
     await page.getByRole("region", { name: "Reports" }).getByRole("button", { name: /Weekly traffic/ }).click();
     await expect(page.frameLocator(".nykb-viewer iframe").getByRole("heading", { name: "Weekly traffic" })).toBeVisible();
   } finally {

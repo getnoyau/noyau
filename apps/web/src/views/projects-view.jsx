@@ -27,8 +27,9 @@ import { ProjectModule } from "./projects/project-module.jsx";
 import { ProjectManagerSection } from "./projects/project-manager.jsx";
 import { ProjectReporting } from "./projects/project-reporting.jsx";
 import { projectMonthlyBudget, ProjectBudgetSection } from "./projects/project-budget.jsx";
+import { reportWhen } from "./projects/report-date.js";
 
-const ProjectDashboard = React.lazy(() => import("./projects/project-dashboard.jsx"));
+const ProjectReports = React.lazy(() => import("./projects/project-reports.jsx"));
 const VaultView = React.lazy(() => import("../vault-view.jsx"));
 
 // Keeps a tab this far from the bar's edges: clear of the fade, with a glimpse of the next tab.
@@ -204,13 +205,13 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
         const groups = groupProjectModules(ownModules, ownProposals);
         const projectTodos = todos.filter((todo) => todo.projectId === project.id);
         const stats = projectStats({ agents, todos: projectTodos, modules: ownModules });
-        const { kpis: figures = 0, reports = 0 } = project.tracking || {};
+        const { kpis: figures = 0, reports = 0, latestReportAt = null } = project.tracking || {};
         const savedTab = mobileProjectSections[project.id] || "overview";
         const busyAgents = agents.filter((session) => ["working", "waiting"].includes(session.agentStatus?.state));
-        const tabInfo = { overview: [tr("projects.overviewCurlyApostrophe")], agents: [tr("common.agents"), stats.agents], modules: [tr("common.modules"), stats.alerts ? `!${stats.alerts}` : stats.modules], dashboard: [tr("dashboard.title")], budget: [tr("common.budget")], files: [tr("common.files")], ...(project.canEdit !== false ? { vault: [tr("common.vault")] } : {}), chat: [tr("projects.chat")] };
+        const tabInfo = { overview: [tr("projects.overviewCurlyApostrophe")], agents: [tr("common.agents"), stats.agents], modules: [tr("common.modules"), stats.alerts ? `!${stats.alerts}` : stats.modules], reports: [tr("projects.reports")], budget: [tr("common.budget")], files: [tr("common.files")], ...(project.canEdit !== false ? { vault: [tr("common.vault")] } : {}), chat: [tr("projects.chat")] };
         const layout = layoutDrafts[project.id] || normalizeProjectLayout(project.layout);
-        // Dashboard, Budget and Modules stay hidden while the project has nothing in them.
-        const used = { modules: ownModules.length + ownProposals.length > 0, dashboard: figures + reports > 0, budget: (project.budget?.items || []).length > 0 };
+        // Reports, Budget and Modules stay hidden while the project has nothing in them.
+        const used = { modules: ownModules.length + ownProposals.length > 0, reports: figures + reports > 0, budget: (project.budget?.items || []).length > 0 };
         const shownTab = (id) => tabShown(layout, id, used[id]);
         const activeTab = (tabModuleId(savedTab) && !ownModules.some((module) => module.id === tabModuleId(savedTab))) || !(tabInfo[savedTab] || tabModuleId(savedTab)) || !shownTab(savedTab) ? "overview" : savedTab;
         // Organizing is a mode of its own: no tab is current and the editor takes the panel's place.
@@ -247,7 +248,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
                 <button type="button" onClick={() => onOpenTodos?.(project.id)}><b>{stats.openTodos}</b><span>{trPlural(stats.openTodos, "projects.task", "projects.tasks")}</span><small>{tr("common.do2")}</small></button>
                 {shownTab("modules") && <button type="button" onClick={() => openMobileProjectSection(project.id, "modules")}><b>{stats.activeModules}/{stats.modules}</b><span>{tr("projects.activeModules")}</span><small className={stats.alerts ? "bad" : ""}>{stats.alerts ? tr("projects.check", stats.alerts) : tr("projects.allGood")}</small></button>}
                 {shownTab("budget") && <button type="button" onClick={() => openMobileProjectSection(project.id, "budget")}><b>{projectMonthlyBudget(project).toLocaleString(LOCALE, { maximumFractionDigits: 0 })} €</b><span>{tr("projects.budget")}</span><small>{tr("projects.perMonth")}</small></button>}
-                {shownTab("dashboard") && <button type="button" onClick={() => openMobileProjectSection(project.id, "dashboard")}><b>{figures}</b><span>{trPlural(figures, "dashboard.figure", "dashboard.figures")}</span><small>{trCount(reports, "dashboard.report", "dashboard.reportCount")}</small></button>}
+                {shownTab("reports") && <button type="button" onClick={() => openMobileProjectSection(project.id, "reports")}><b>{reports}</b><span>{trPlural(reports, "reports.unit", "reports.units")}</span>{latestReportAt && <small>{reportWhen(latestReportAt)}</small>}</button>}
               </div>
               {groups.attention.length > 0 && <section className="pw-now">
                 <h3>{tr("common.checkReset")}</h3>
@@ -257,7 +258,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
                 <section className="pw-overview-box">
                   <header><h3>{tr("common.agents")}</h3>{project.access !== "read" && <span className="pw-overview-actions"><button type="button" onClick={() => setTeamProject(project)}><AppIcon name="people" size={13}/>{tr("common.team")}</button><button type="button" onClick={() => onNewAgent?.(project.id)}><AppIcon name="plus" size={13}/>{tr("common.agent")}</button></span>}</header>
                   <div className="pw-overview-agents">
-                    {renderTeamGroups([...busyAgents, ...agents.filter((session) => !busyAgents.includes(session))], (session) => <button type="button" key={session.id} onClick={() => onOpenAgent(session.id)}><AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small /><span>{session.favorite && <i className="favorite-star">★</i>}{session.name}</span><small><AgentStateText session={session} separator="" /></small></button>)}
+                    {renderTeamGroups([...busyAgents, ...agents.filter((session) => !busyAgents.includes(session))], (session) => <button type="button" key={session.id} onClick={() => onOpenAgent(session.id)}><AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small /><span className="pw-agent-name">{session.favorite && <i className="favorite-star">★</i>}{session.name}</span><small><AgentStateText session={session} separator="" withCalmWord /></small></button>)}
                     {!agents.length && <p className="project-empty">{tr("projects.noAttachedAgent")}</p>}
                   </div>
                 </section>
@@ -282,7 +283,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
               {groups.proposals.length > 0 && <section className="pw-module-group"><h3>{tr("projects.add")}</h3><div className="project-module-list">{groups.proposals.map(proposalButton)}</div></section>}
               {!ownModules.length && !ownProposals.length && <div className="pw-section-empty"><strong>{tr("projects.noModulesProject")}</strong><p>{tr("projects.moduleDescribesServiceProjectSite")}</p></div>}
             </ProjectTabPanel>}
-            {tab === "dashboard" && <ProjectTabPanel key="dashboard"><React.Suspense fallback={<LazyViewLoading />}><ProjectDashboard project={project} onOpenAgent={onOpenAgent} /></React.Suspense></ProjectTabPanel>}
+            {tab === "reports" && <ProjectTabPanel key="reports"><React.Suspense fallback={<LazyViewLoading />}><ProjectReports project={project} onOpenAgent={onOpenAgent} /></React.Suspense></ProjectTabPanel>}
             {tab === "budget" && <ProjectTabPanel key="budget"><ProjectBudgetSection project={project} onRefresh={onRefresh} /></ProjectTabPanel>}
             {tab === "files" && <ProjectTabPanel key="files"><ProjectFilesSection project={project} agents={agents} onOpenAgent={onOpenAgent} startOpen /></ProjectTabPanel>}
             {tab === "vault" && <ProjectTabPanel key="vault"><React.Suspense fallback={<LazyViewLoading />}><VaultView api={api} project={project} /></React.Suspense></ProjectTabPanel>}

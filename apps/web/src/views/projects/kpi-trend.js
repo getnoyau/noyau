@@ -24,3 +24,11 @@ export function kpiTrend({ value, previous }, locale = "en-US") {
   const amount = Math.abs(difference).toLocaleString(locale, { maximumFractionDigits: Math.max(now.decimals, before.decimals) });
   return `${difference > 0 ? "+" : "−"}${now.currency}${amount}${now.unit && `${now.gap}${now.unit}`}`;
 }
+
+// Points of the figure's history that can be drawn: numbers of the unit of the latest value. Fewer than two: nothing to draw.
+export function kpiSeries(history = []) {
+  const points = history.map((point) => ({ ...point, figure: parseFigure(point.value) })).filter((point) => point.figure);
+  const latest = points.at(-1)?.figure;
+  const series = points.filter((point) => point.figure.unit === latest.unit && point.figure.currency === latest.currency).map(({ value, at, figure }) => ({ value, at, number: figure.number }));
+  return series.length > 1 ? series : [];
+}

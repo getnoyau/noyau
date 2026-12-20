@@ -82,8 +82,8 @@
 .pw-overview-agents { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 6px; }
 .pw-overview-agents button { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 9px; align-items: center; padding: 7px 9px; border: 1px solid transparent; border-radius: 9px; background: var(--ny-surface-raised); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pw-overview-agents button:hover { border-color: var(--green); }
-.pw-overview-agents .agent-icon { grid-row: span 2; }
-.pw-overview-agents span { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pw-overview-agents button > :first-child { grid-row: span 2; }
+.pw-overview-agents .pw-agent-name { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .pw-overview-agents small { display: flex; align-items: center; gap: 5px; overflow: hidden; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .pw-overview-modules { display: grid; gap: 2px; }
 .pw-overview-modules button { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }

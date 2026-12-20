@@ -32,7 +32,7 @@ export function projectTrackingRoutes({ projectChat, projectVisible, requireProj
     }
   });
 
-  // Agents write through scripts/noyau-board.mjs; the Missions view reads the steps, the project Dashboard the KPIs and reports.
+  // Agents write through scripts/noyau-board.mjs; the Missions view reads the steps, the project Reports tab the KPIs and reports.
   function trackingProject(request) {
     return requireProject(request, request.method === "GET" ? "read" : "write");
   }
@@ -45,9 +45,9 @@ export function projectTrackingRoutes({ projectChat, projectVisible, requireProj
     }
   });
 
-  router.get("/api/projects/:id/dashboard", async (request, response, next) => {
+  router.get("/api/projects/:id/reports", async (request, response, next) => {
     try {
-      response.json(await trackingService.dashboard(trackingProject(request)));
+      response.json(await trackingService.reports(trackingProject(request)));
     } catch (error) {
       next(error);
     }

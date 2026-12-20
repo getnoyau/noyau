@@ -12,17 +12,21 @@ async function fixture(t) {
   return { dir, service: new TrackingService({ dir }) };
 }
 
-test("a KPI keeps its note and its previous value, so the Dashboard shows the change", async (t) => {
+test("a KPI keeps its note and its previous value, so the Reports tab shows the change", async (t) => {
   const { service } = await fixture(t);
   await service.setKpi("p1", "audience", { label: "Visits", value: "1200", note: "7 d" }, { agentId: "a1", agentName: "Marketing" });
-  assert.deepEqual((await service.get("p1", "audience")).kpis, [{ label: "Visits", value: "1200", note: "7 d" }]);
+  const [first] = (await service.get("p1", "audience")).kpis;
+  assert.deepEqual({ ...first, updatedAt: undefined }, { label: "Visits", value: "1200", note: "7 d", updatedAt: undefined });
   await service.setKpi("p1", "audience", { label: "visits", value: "1300" });
   // The same value again is not a change.
   await service.setKpi("p1", "audience", { label: "Visits", value: "1300", note: "30 d" });
   const { kpis: [kpi], agentId } = await service.get("p1", "audience");
   assert.equal(agentId, "a1");
-  assert.deepEqual({ ...kpi, changedAt: undefined }, { label: "Visits", value: "1300", note: "30 d", previous: "1200", changedAt: undefined });
-  assert.ok(Date.parse(kpi.changedAt));
+  assert.deepEqual({ ...kpi, changedAt: undefined, updatedAt: undefined }, { label: "Visits", value: "1300", note: "30 d", previous: "1200", changedAt: undefined, updatedAt: undefined });
+  assert.ok(Date.parse(kpi.updatedAt) >= Date.parse(kpi.changedAt));
+  // The history holds each change once, and only the Reports tab receives it.
+  const { boards: [{ kpis: [tracked] }] } = await service.reports("p1");
+  assert.deepEqual(tracked.history.map((point) => point.value), ["1200", "1300"]);
   await assert.rejects(service.setKpi("p1", "audience", { label: " " }), /label required/);
   await service.setKpi("p1", "audience", { label: "VISITS", remove: true });
   assert.deepEqual((await service.get("p1", "audience")).kpis, []);
@@ -52,15 +56,17 @@ test("reports are confined files or https links", async (t) => {
   await assert.rejects(fs.stat(served.file));
 });
 
-test("the Dashboard and its counts follow every write, and leave out boards that only hold steps", async (t) => {
+test("the Reports tab and its counts follow every write, and leave out boards that only hold steps", async (t) => {
   const { service } = await fixture(t);
-  assert.deepEqual(await service.counts("p1"), { kpis: 0, reports: 0 });
+  assert.deepEqual(await service.counts("p1"), { kpis: 0, reports: 0, latestReportAt: null });
   await service.setFeature("p1", "launch", "Pricing page");
-  assert.deepEqual(await service.counts("p1"), { kpis: 0, reports: 0 });
+  assert.deepEqual(await service.counts("p1"), { kpis: 0, reports: 0, latestReportAt: null });
   await service.setKpi("p1", "audience", { label: "Visits", value: "12" });
   await service.addReport("p1", "audience", { title: "November", url: "https://example.com/november" });
-  assert.deepEqual(await service.counts("p1"), { kpis: 1, reports: 1 });
-  const { boards } = await service.dashboard("p1");
+  const counts = await service.counts("p1");
+  assert.deepEqual({ ...counts, latestReportAt: null }, { kpis: 1, reports: 1, latestReportAt: null });
+  assert.ok(Date.parse(counts.latestReportAt));
+  const { boards } = await service.reports("p1");
   assert.deepEqual(boards.map((board) => board.id), ["audience"]);
   assert.equal(boards[0].reports[0].title, "November");
 });
