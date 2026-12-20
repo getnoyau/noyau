@@ -4,6 +4,7 @@ import { tr } from "./i18n.js";
 import { Button } from "./ui/button.jsx";
 import { Chip } from "./ui/chip.jsx";
 import { Field, TextArea, TextInput } from "./ui/field.jsx";
+import { Segmented } from "./ui/segmented.jsx";
 import { Select } from "./ui/select.jsx";
 import { Modal } from "./ui/modal.jsx";
 import { Banner } from "./ui/banner.jsx";
@@ -142,21 +143,28 @@ function GalleryForm({ item, config, statusField, onClose, onSave, onRelease }) 
       actions={[{ label: tr("common.cancel"), variant: "ghost", onClick: onClose, disabled: busy }, { label: item ? tr("common.save") : tr("common.create"), variant: "primary", type: "submit", busy }]}>
       {error && <Banner tone="error">{error}</Banner>}
       {editable.map((field) => (
-        <Field key={field.id} label={field.label}>
+        <div key={field.id} className="module-gallery-field">
+        <Field label={field.label}>
           {field.type === "longtext" ? <TextArea rows={5} value={values[field.id]} onChange={(event) => setValues({ ...values, [field.id]: event.target.value })} />
-            : field.type === "select" ? <Select value={values[field.id]} onChange={(event) => setValues({ ...values, [field.id]: event.target.value })}>{(field.options.includes(values[field.id]) || !values[field.id] ? field.options : [...field.options, values[field.id]]).map((option) => <option key={option} value={option}>{option}</option>)}</Select>
+            : field.type === "select" ? <ChoiceInput field={field} value={values[field.id]} onChange={(value) => setValues({ ...values, [field.id]: value })} />
               : <TextInput value={values[field.id]} autoFocus={field.id === config.titleField} maxLength={160} onChange={(event) => setValues({ ...values, [field.id]: event.target.value })} />}
-          {owned(field.id)}
         </Field>
+        {owned(field.id)}
+        </div>
       ))}
-      {config.coverField && <Field label={tr("gallery.cover")} hint={tr("gallery.coverHint")}>
+      {config.coverField && <div className="module-gallery-field"><Field label={tr("gallery.cover")} hint={tr("gallery.coverHint")}>
         <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => setCoverFile(event.target.files[0] || null)} />
-        {owned(config.coverField)}
-      </Field>}
-      {config.videoField && <Field label={tr("gallery.video")} hint={tr("gallery.videoHint")}>
+      </Field>{owned(config.coverField)}</div>}
+      {config.videoField && <div className="module-gallery-field"><Field label={tr("gallery.video")} hint={tr("gallery.videoHint")}>
         <input type="file" accept="video/mp4,video/webm" onChange={(event) => setVideoFile(event.target.files[0] || null)} />
-        {owned(config.videoField)}
-      </Field>}
+      </Field>{owned(config.videoField)}</div>}
     </Modal>
   );
+}
+
+// 2-4 choices read as a segmented control, more as a menu (docs/ui-norms.md); a value an agent wrote stays selectable.
+function ChoiceInput({ field, value, onChange }) {
+  const list = !value || field.options.includes(value) ? field.options : [...field.options, value];
+  const options = list.map((option) => ({ value: option, label: option }));
+  return list.length <= 4 ? <Segmented options={options} value={value} onChange={onChange} label={field.label} /> : <Select options={options} value={value} onChange={onChange} label={field.label} />;
 }

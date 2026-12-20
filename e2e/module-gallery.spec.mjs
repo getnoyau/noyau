@@ -78,25 +78,25 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`g
 
   // Edit: the changed title becomes Manual and can be given back.
   await cards.nth(0).click();
-  await dialog.getByRole("button", { name: "Edit" }).click();
+  await dialog.getByRole("button", { name: /^(Edit|Modifier)$/ }).click();
   await dialog.getByLabel("Title").fill("My title");
-  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: /^(Save|Enregistrer)$/ }).click();
   await expect(dialog).toContainText("My title");
-  await dialog.getByRole("button", { name: "Edit" }).click();
+  await dialog.getByRole("button", { name: /^(Edit|Modifier)$/ }).click();
   await expect(dialog.locator(".module-gallery-manual")).toHaveCount(1);
   expect(await auditUi(page, { scope: '[role="dialog"]' })).toEqual([]);
   await page.screenshot({ path: shotPath(`gallery-edit-${theme}-${width}.png`) });
   await dialog.getByRole("button", { name: "Give back to the agent" }).click();
   await expect(dialog.locator(".module-gallery-manual")).toHaveCount(0);
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await dialog.getByRole("button", { name: /^(Cancel|Annuler)$/ }).click();
   await page.keyboard.press("Escape");
 
   // Add by hand with a cover and a video.
-  await workspace.getByRole("button", { name: "Add: video" }).click();
+  await workspace.getByRole("button", { name: /^(Add|Ajouter)\s?: video/ }).click();
   await dialog.getByLabel("Title").fill("Hand made");
   await dialog.locator('input[type="file"]').nth(0).setInputFiles({ name: "c.png", mimeType: "image/png", buffer: PNG });
   await dialog.locator('input[type="file"]').nth(1).setInputFiles({ name: "v.mp4", mimeType: "video/mp4", buffer: Buffer.from("x") });
-  await dialog.getByRole("button", { name: "Create" }).click();
+  await dialog.getByRole("button", { name: /^(Create|Créer)$/ }).click();
   await expect(dialog).toContainText("Hand made");
   expect(uploads).toEqual(["image:i3", "video:i3"]);
   await page.keyboard.press("Escape");
@@ -104,8 +104,8 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`g
 
   // Delete asks first.
   await cards.nth(2).click();
-  await dialog.getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+  await dialog.getByRole("button", { name: /^(Delete|Supprimer)$/ }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: /^(Delete|Supprimer)$/ }).click();
   await expect(cards).toHaveCount(2);
   await page.screenshot({ path: shotPath(`gallery-grid-${theme}-${width}.png`) });
 });
