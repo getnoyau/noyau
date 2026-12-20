@@ -451,3 +451,26 @@ test("a recogniser that never closes does not block the stop", async () => {
   await service.startDictation("noyau-claude-1");
   assert.equal((await service.finish()).listening, false);
 });
+
+test("in dictation, a called navigation command runs instead of being written", async () => {
+  const dictated = [];
+  const actions = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    onAction: (action) => actions.push(action),
+    onDictation: (entry) => dictated.push(entry),
+    listAgents: () => [{ id: "noyau-claude-1", name: "Noyau" }, { id: "noyau-codex-1", name: "Orbit" }],
+    spawnFn: () => fakeChild(),
+  });
+  service.dictation = "noyau-codex-1";
+  await service.handle("Noyau, ouvre la conversation Noyau");
+  assert.equal(actions.at(-1).action, "open-agent");
+  assert.equal(actions.at(-1).id, "noyau-claude-1");
+  assert.equal(dictated.length, 0);
+  await service.handle("la conversation Noyau");
+  assert.equal(actions.length, 2);
+  await service.handle("il faut ouvrir la conversation Noyau demain matin");
+  assert.equal(actions.length, 2);
+  assert.equal(dictated.length, 1);
+});

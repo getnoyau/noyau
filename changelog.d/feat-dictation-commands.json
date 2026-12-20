@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Spoken commands such as \"Noyau, open the Noyau conversation\" now work while you dictate a message: the conversation opens instead of the words being written, and the words already dictated stay in the composer."
+  ]
+}

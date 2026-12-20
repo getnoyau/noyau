@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { bestMatch, hasWakeWord, parseCommand } from "./voice-commands.js";
+import { bestMatch, hasWakeWord, parseCommand, parseDictationNavigation } from "./voice-commands.js";
 
 const agents = [
   { id: "noyau-codex-1", name: "Orbit" },
@@ -143,4 +143,25 @@ test("a sentence about something else does nothing, and an agent is only acted o
 
 test("what was not understood is given back whole", () => {
   assert.equal(parseCommand("sur l'onglet noyau ouvre machin truc", real).heard, "sur l'onglet noyau ouvre machin truc");
+});
+
+const mains = [{ id: "noyau-claude-9", name: "Noyau" }, ...agents];
+const projects = [{ id: "p1", name: "Harbor" }];
+const nav = (text) => parseDictationNavigation(text, { agents: mains, projects });
+
+test("while dictating, called or unambiguous navigation phrases open the target", () => {
+  for (const phrase of ["Noyau, ouvre la conversation Noyau", "ouvre Noyau", "va sur Noyau", "Noyau, Noyau", "la conversation Noyau", "Noyau, la conversation Noyau", "l'agent Noyau", "open the Noyau conversation", "Noyau, go to agent Noyau", "open Noyau"]) {
+    assert.equal(nav(phrase)?.action, "open-agent", phrase);
+    assert.equal(nav(phrase)?.id, "noyau-claude-9", phrase);
+  }
+  assert.equal(nav("le projet Harbor")?.action, "open-project");
+  assert.equal(nav("Noyau, va sur Harbor")?.action, "open-project");
+  assert.equal(nav("ouvre l'agent Atlas")?.id, "noyau-codex-2");
+});
+
+test("while dictating, everything else stays dictation", () => {
+  for (const phrase of [
+    "Noyau", "bonjour tout le monde", "ouvre la porte", "il faut ouvrir la conversation Noyau demain matin avec toute l'équipe",
+    "I will open the project plan tomorrow with the whole team", "la conversation était longue", "je pense que Noyau est bien", "va sur la plage",
+  ]) assert.equal(nav(phrase), null, phrase);
 });

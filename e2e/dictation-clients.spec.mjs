@@ -218,3 +218,25 @@ test("with Parakeet installed, any language is written with its punctuation, and
   await expect(field).toHaveValue(/And run the build Second message\./);
   await context.close();
 });
+
+for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
+  test(`a called command runs while dictating and the words already written stay, ${label}`, async ({ browser }) => {
+    const { context, page, mic, overlay, field } = await openDevice(browser, viewport);
+    await mic.click();
+    await expect(overlay).toContainText("Dictating");
+    await say("corrige le test du panier");
+    await expect(field).toHaveValue(/corrige le test du panier/);
+
+    await say("Noyau, ouvre l'agent Boréal");
+    await expect(overlay).toContainText("Agent Boréal");
+    await expect(page.locator(".agent-conversation textarea").first()).not.toHaveValue(/Noyau|ouvre/);
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`dictation-command-${label}.png`) });
+    expect(await auditUi(page, { scope: ".voice-overlay" })).toEqual([]);
+
+    // A plain sentence that merely mentions opening something is still dictation.
+    await say("il faut ouvrir la porte demain");
+    await expect(field).toHaveValue(/il faut ouvrir la porte demain/);
+    await context.close();
+  });
+}

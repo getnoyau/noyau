@@ -276,3 +276,42 @@ function openTarget(rest, { agents, projects, isAwake }) {
   if (isProject) return { action: "open-project", id: project.id, name: project.name, score: project.score };
   return agent ? { action: "open-agent", id: agent.id, name: agent.name, score: agent.score } : null;
 }
+
+// Navigation while dictating: the sentence is the message unless it clearly asks to open something. A long sentence
+// is never a command, and without the call word only a sure match on a real agent or project counts.
+const DICTATION_MAX_WORDS = 8;
+const DICTATION_NOUN = "(?:la conversation|la discussion|le fil|l agent|la session|le projet|the conversation|the chat|the agent|the project|conversation|agent|project)";
+const DICTATION_EN_VERB = /^(?:open|go to|switch to|show me|show|take me to)\s+/;
+const DICTATION_EN_FILLER = /^(?:the\s+)?(?:(?:conversation|chat|agent|project)\s+)?(?:with\s+|of\s+|called\s+|named\s+)?/;
+
+// Spoken English and noun-only phrases ("la conversation Noyau") rewritten as the French verb phrase parseCommand knows.
+function toOpenPhrase(rest) {
+  if (DICTATION_EN_VERB.test(rest)) {
+    const target = rest.replace(DICTATION_EN_VERB, "");
+    const noun = target.match(/^(?:the\s+)?(project)\b/) ? "projet" : "";
+    return `ouvre ${noun} ${target.replace(DICTATION_EN_FILLER, "")}`.replace(/\s+/g, " ").trim();
+  }
+  if (new RegExp(`^${DICTATION_NOUN}\\s+\\S`).test(rest)) {
+    const isProject = /^(le projet|the project|project)\b/.test(rest);
+    const target = rest.replace(new RegExp(`^${DICTATION_NOUN}\\s+`), "").replace(/^(?:with|of|called|named)\s+/, "");
+    return `ouvre ${isProject ? "projet " : ""}${target}`.trim();
+  }
+  if (/^(?:the\s+)?\S+\s+(?:conversation|chat)$/.test(rest)) return `ouvre ${rest.replace(/^(?:the\s+)?/, "").replace(/\s+(?:conversation|chat)$/, "")}`;
+  return null;
+}
+
+export function parseDictationNavigation(text, { agents = [], projects = [] } = {}) {
+  const spoken = normalize(text);
+  const words = spoken.split(" ").filter(Boolean);
+  if (!words.length || words.length > DICTATION_MAX_WORDS) return null;
+  const isCalled = WAKE_WORDS.includes(words[0]);
+  const rest = isCalled ? words.slice(1).join(" ") : spoken;
+  // "Noyau" alone is just a word of the message while dictating.
+  if (!rest) return null;
+  const open = toOpenPhrase(stripPolite(rest));
+  const command = parseCommand(isCalled ? `noyau ${open || rest}` : open || rest, { agents, projects });
+  if (!command) return null;
+  if (command.action === "view") return command;
+  const isOpening = command.action === "open-agent" || command.action === "open-project";
+  return isOpening && command.score >= SURE_SCORE ? command : null;
+}

@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { parseCommand, startsWithWakeWord } from "./voice-commands.js";
+import { parseCommand, parseDictationNavigation, startsWithWakeWord } from "./voice-commands.js";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { parseDictation } from "./dictation-commands.js";
 import { ParakeetEngine } from "./parakeet-engine.js";
@@ -588,6 +588,15 @@ export class VoiceService {
     if (this.dictation) {
       const spoken = String(text || "").trim();
       if (!spoken) return null;
+      // "Noyau, ouvre la conversation Noyau" while dictating opens it; the words already written stay in the composer.
+      const [agents, projects] = await Promise.all([this.listAgents(), this.listProjects()]);
+      const navigation = parseDictationNavigation(spoken, { agents: this.withAliases(agents || []), projects: this.withAliases(projects || []) });
+      if (navigation) {
+        this.lastHeard = { text: spoken, at: this.now().toISOString() };
+        this.lastAction = { ...navigation, at: this.now().toISOString() };
+        await this.onAction(navigation);
+        return navigation;
+      }
       const command = parseDictation(spoken, this.language, { isMultilingual: this.engine === "parakeet" });
       this.lastHeard = { text: spoken, at: this.now().toISOString() };
       const dictated = { action: "dictate", sessionId: this.dictation, text: command.text, ...(command.send ? { send: true } : {}), at: this.now().toISOString() };
