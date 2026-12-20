@@ -7,6 +7,8 @@ import { noyauConfirm } from "../dialog-host.jsx";
 import { LANGUAGE, tr } from "../i18n.js";
 import { saveBlob } from "../project-file-utils.js";
 import { sessionAuthHeaders } from "../session-token.js";
+import { cachedProjectImage } from "../project-image-cache.js";
+import { profileCacheKey } from "../app/profile.js";
 import {
   coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
   pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
@@ -18,8 +20,34 @@ const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
 const ASSET_CACHE = "plugin-assets";
 const ASSET_MEMORY_MAX = 64;
 const AVATAR_MAX_BYTES = 256 * 1024;
+const LOGO_SIZE = 64;
 const FRAME_CACHE = "plugin-frames";
 const FRAME_POLICY = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
+
+// A project's logo as a PNG data URL of 64 px at most, the only kind of image a frame page can show; null without a logo.
+const projectLogos = new Map();
+function projectLogo(src) {
+  if (!projectLogos.has(src)) {
+    const logo = cachedProjectImage(src, profileCacheKey("images")).then(smallImage, () => null);
+    // A missing logo is asked again next time: it may be added to the project's folder.
+    logo.then((value) => { if (!value) projectLogos.delete(src); });
+    projectLogos.set(src, logo);
+  }
+  return projectLogos.get(src);
+}
+// Through <img>, which also draws SVG logos, where createImageBitmap refuses them.
+async function smallImage(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const ratio = Math.min(1, LOGO_SIZE / Math.max(image.naturalWidth || LOGO_SIZE, image.naturalHeight || LOGO_SIZE));
+    const canvas = Object.assign(document.createElement("canvas"), { width: Math.max(1, Math.round((image.naturalWidth || LOGO_SIZE) * ratio)), height: Math.max(1, Math.round((image.naturalHeight || LOGO_SIZE) * ratio)) });
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png");
+  } catch { return null; } finally { URL.revokeObjectURL(url); }
+}
 
 // Design tokens passed to frame pages via noyau:context so plugins match Noyau's active theme.
 const THEME_TOKENS = [
@@ -250,7 +278,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
         if (data.type === "noyau:context") reply.result = frameContext({ host, offlineStore });
         else if (data.type === "noyau:item") reply.result = takeFrameItem(`plugin:${pluginId}/${viewId}`);
         else if (data.type === "noyau:offline") reply.result = await offlineBridge(offlineStore, pluginId, data);
-        else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr);
+        else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr, { logoOf: projectLogo });
         else if (data.type === "noyau:request") {
           const { path, method } = pluginRequestPath(pluginId, data, tr);
           reply.result = await api(path, { method, ...pluginRequestBody(method, data) });

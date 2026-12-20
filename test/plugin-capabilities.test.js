@@ -118,7 +118,16 @@ test("frame bridge: core calls need the matching permission and go through api()
   const writer = { id: "agenda", permissions: ["todos:write", "projects:read"] };
   assert.deepEqual(await coreBridge(writer, { op: "todos.update", args: { id: "a/b", dueDate: "2026-12-03", projectId: "other", evil: 1 } }, api), { todo: { id: "t" }, queued: true });
   assert.deepEqual(calls.at(-1), ["/api/todos/a%2Fb", "PATCH", { dueDate: "2026-12-03" }]);
-  assert.deepEqual(await coreBridge(writer, { op: "projects.list" }, api), { projects: [{ id: "p", name: "P", color: null, icon: null }] });
+  assert.deepEqual(await coreBridge(writer, { op: "projects.list" }, api), { projects: [{ id: "p", name: "P", color: null, icon: null, logo: null }] });
+});
+
+test("frame bridge: projects come with their logo as a data URL, or null", async () => {
+  const api = async () => ({ projects: [{ id: "a", name: "A", logoUrl: "/api/projects/a/logo?v=1" }, { id: "b", name: "B", logoUrl: "/api/projects/b/logo" }, { id: "c", name: "C" }] });
+  const logoOf = async (src) => { if (src.includes("/b/")) throw new Error("No logo"); return `data:image/png;base64,${src.length}`; };
+  const plugin = { id: "social", permissions: ["projects:read"] };
+  const { projects } = await coreBridge(plugin, { op: "projects.list" }, api, undefined, { logoOf });
+  assert.deepEqual(projects.map(({ id, logo }) => [id, logo]), [["a", "data:image/png;base64,24"], ["b", null], ["c", null]]);
+  assert.equal("logoUrl" in projects[0], false);
 });
 
 test("frame bridge: requests stay on the plugin's own routes, navigation on known screens", () => {

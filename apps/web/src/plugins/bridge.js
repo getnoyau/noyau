@@ -20,7 +20,8 @@ const granted = (plugin, permission) => (plugin?.permissions || []).includes(per
 
 // noyau:core : core data read and written on the plugin's behalf, checked against granted permissions; goes through
 // api(), so the device copy answers while offline and writes are queued.
-export async function coreBridge(plugin, data, api, tr = plain) {
+// logoOf(logoUrl) turns a project logo into a small data URL, the only images a frame page can show.
+export async function coreBridge(plugin, data, api, tr = plain, { logoOf = null } = {}) {
   const op = String(data?.op || "");
   const permission = CORE_CALLS[op];
   if (!permission) throw new Error(tr("plugins.unknownNoyauCall"));
@@ -42,7 +43,8 @@ export async function coreBridge(plugin, data, api, tr = plain) {
   }
   const reply = await api("/api/projects");
   const projects = Array.isArray(reply) ? reply : reply?.projects || [];
-  return { projects: projects.map(({ id, name, color, icon }) => ({ id, name, color: color || null, icon: icon || null })) };
+  const logos = await Promise.all(projects.map(({ logoUrl }) => (logoOf && logoUrl ? Promise.resolve(logoOf(logoUrl)).catch(() => null) : null)));
+  return { projects: projects.map(({ id, name, color, icon }, index) => ({ id, name, color: color || null, icon: icon || null, logo: logos[index] || null })) };
 }
 
 // noyau:request : the plugin's own routes only (/api/plugins/<id>/routes/…), on behalf of the signed-in account.
