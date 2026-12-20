@@ -47,6 +47,13 @@ export const NOYAU_CALLS = {
       return ["GET", `/api/projects/${args.projectId}/links?${new URLSearchParams({ hosts })}`];
     },
   },
+  "projects.brand": {
+    permission: "projects:brand",
+    request: (args) => {
+      if (!PROJECT_PATTERN.test(String(args.projectId || ""))) throw fail("Unknown project.", 404);
+      return ["GET", `/api/projects/${args.projectId}/brand`];
+    },
+  },
   "threads.list": { permission: "threads:read", request: () => ["GET", "/api/sessions"], map: (data) => ({ threads: (Array.isArray(data) ? data : data.sessions || []).map(({ id, name, projectId, status }) => ({ id, name, projectId: projectId || null, status: status || null })) }) },
 };
 

@@ -6,6 +6,7 @@ import { SVG_SANDBOX } from "../http/headers.js";
 import { IMAGE_EXTENSIONS } from "../project-logo.js";
 import { sendConfined } from "../safe-file.js";
 import { PROJECT_PATTERN } from "../projects/project-id.js";
+import { readProjectBrand } from "../projects/project-brand.js";
 import { findProjectLinks, linkHosts } from "../projects/project-links.js";
 
 const DEFAULT_IMAGE_PAGE_SIZE = 30;
@@ -50,6 +51,20 @@ export function projectMediaRoutes({ projectImages, projectLogos, projectVisible
       const { id } = request.params;
       if (!PROJECT_PATTERN.test(id) || !projects.get(id) || !projectVisible(request.profile.id, id)) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
       response.json(await findProjectLinks(projectImages.roots(id), linkHosts(request.query.hosts)));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // Colours, fonts, logos and brand documents of the project's folders, for plugins granted projects:brand.
+  router.get("/api/projects/:id/brand", async (request, response, next) => {
+    try {
+      const { id } = request.params;
+      const project = PROJECT_PATTERN.test(id) && projectVisible(request.profile.id, id) ? projects.get(id) : null;
+      if (!project) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
+      const file = await projectImages.chosenLogo(id);
+      const logo = file ? { file, roots: projectImages.logoRoots(id, file) || [path.dirname(file)] } : null;
+      response.json(await readProjectBrand(projectImages.roots(id), { name: project.name, logo }));
     } catch (error) {
       next(error);
     }

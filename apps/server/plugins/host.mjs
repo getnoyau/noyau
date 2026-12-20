@@ -105,7 +105,7 @@ function context(call, input) {
     noyau: {
       notes: { list: noyau("notes.list"), create: noyau("notes.create") },
       todos: { list: noyau("todos.list") },
-      projects: { list: noyau("projects.list"), links: noyau("projects.links") },
+      projects: { list: noyau("projects.list"), links: noyau("projects.links"), brand: noyau("projects.brand") },
       threads: { list: noyau("threads.list") },
       notify: noyau("notify"),
     },

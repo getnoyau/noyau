@@ -2,18 +2,14 @@
 // @ts-check
 // Finds links to given sites in a project's folder (plugins: ctx.noyau.projects.links). Only the links leave this
 // module, never the text around them: no query string, no fragment, no credentials.
-import fs from "node:fs/promises";
-import path from "node:path";
+import { projectWalk, readPlainFile } from "./project-walk.js";
 
-const SKIPPED_DIRS = new Set(["node_modules", "bower_components", "vendor", "third_party", "dist", "build", "out", "target", "coverage", "pods", "deriveddata", "venv", "__pycache__", "tmp", "logs", "cache", "dumps", "backups", "site-packages", "test-results", "playwright-report"]);
 const TEXT_FILE = /\.(?:html?|xhtml|md|mdx|txt|rst|jsx?|mjs|cjs|tsx?|vue|svelte|astro|php|twig|blade|erb|ejs|hbs|liquid|njk|py|rb|go|rs|java|kt|swift|dart|cs|json|ya?ml|toml|xml|plist|strings|arb|po|css|scss)$/i;
 const GENERATED_FILE = /(?:\.min\.[a-z]+|\.map|[.-]lock(?:\.[a-z]+)?)$|^(?:package-lock|npm-shrinkwrap)\.json$/i;
 const FILE_MAX_BYTES = 512 * 1024;
-const TOTAL_MAX_BYTES = 96 * 1024 * 1024;
-const ENTRIES_MAX = 40_000;
+const TOTAL_MAX_CHARS = 96 * 1024 * 1024;
 const LINKS_MAX = 200;
 const HOSTS_MAX = 20;
-const BUDGET_MS = 6_000;
 const HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/;
 
 /** @param {unknown} value */
@@ -42,60 +38,24 @@ export function linksInText(text, hosts) {
  * @param {string[]} hosts
  * @param {{ clock?: () => number, budgetMs?: number }} [options]
  */
-export async function findProjectLinks(roots, hosts, { clock = () => Date.now(), budgetMs = BUDGET_MS } = {}) {
-  const deadline = clock() + budgetMs;
+export async function findProjectLinks(roots, hosts, options) {
+  const walk = projectWalk(options);
   /** @type {Map<string, { url: string, files: Set<string> }>} */
   const found = new Map();
-  const seen = new Set();
-  let entries = 0;
-  let bytes = 0;
-  let truncated = false;
-  // Breadth first: a README or a site footer is read before deep folders if the time budget runs out.
-  const queue = (await Promise.all(roots.map((root) => fs.realpath(root).catch(() => null)))).flatMap((root) => (root ? [{ root, dir: root }] : []));
-  while (queue.length && !truncated) {
-    const { root, dir } = /** @type {{ root: string, dir: string }} */ (queue.shift());
-    if (seen.has(dir)) continue;
-    seen.add(dir);
-    const items = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
-    for (const item of items) {
-      entries += 1;
-      if (entries > ENTRIES_MAX || bytes > TOTAL_MAX_BYTES || clock() > deadline) { truncated = true; break; }
-      // Hidden entries hold settings and secrets (.env, .git). Symbolic links are neither files nor folders here.
-      if (item.name.startsWith(".")) continue;
-      const full = path.join(dir, item.name);
-      if (item.isDirectory()) {
-        if (!SKIPPED_DIRS.has(item.name.toLowerCase())) queue.push({ root, dir: full });
-        continue;
-      }
-      if (!item.isFile() || !TEXT_FILE.test(item.name) || GENERATED_FILE.test(item.name)) continue;
-      const stat = await fs.lstat(full).catch(() => null);
-      if (!stat?.isFile() || stat.size > FILE_MAX_BYTES) continue;
-      bytes += stat.size;
-      const text = await readPlainFile(full);
-      for (const url of linksInText(text, hosts)) {
-        const key = url.toLowerCase();
-        const link = found.get(key) || { url, files: new Set() };
-        link.files.add(path.relative(root, full));
-        found.set(key, link);
-      }
+  let chars = 0;
+  for await (const { file, relative } of walk.files(roots, (name) => TEXT_FILE.test(name) && !GENERATED_FILE.test(name))) {
+    const text = await readPlainFile(file, FILE_MAX_BYTES);
+    chars += text.length;
+    for (const url of linksInText(text, hosts)) {
+      const key = url.toLowerCase();
+      const link = found.get(key) || { url, files: new Set() };
+      link.files.add(relative);
+      found.set(key, link);
     }
+    if (chars > TOTAL_MAX_CHARS) { walk.truncated = true; break; }
   }
   const links = [...found.values()]
     .map(({ url, files }) => ({ url, count: files.size, file: [...files][0] }))
     .sort((a, b) => b.count - a.count || a.url.localeCompare(b.url));
-  return { links: links.slice(0, LINKS_MAX), truncated: truncated || links.length > LINKS_MAX };
-}
-
-// O_NOFOLLOW: an agent may swap the file for a link between the check and the read.
-/** @param {string} file */
-async function readPlainFile(file) {
-  let handle;
-  try {
-    handle = await fs.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
-    return await handle.readFile("utf8");
-  } catch {
-    return "";
-  } finally {
-    await handle?.close();
-  }
+  return { links: links.slice(0, LINKS_MAX), truncated: walk.truncated || links.length > LINKS_MAX };
 }

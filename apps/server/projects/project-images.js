@@ -33,14 +33,19 @@ export class ProjectImages {
     return this.roots(projectId);
   }
 
+  // The logo somebody picked for the project, if its file is still there.
+  async chosenLogo(projectId) {
+    const file = this.projects.get(projectId)?.logoPath;
+    if (!file || !IMAGE_EXTENSIONS.has(path.extname(file).toLowerCase())) return null;
+    const stat = await fs.stat(file).catch(() => null);
+    return stat?.isFile() ? file : null;
+  }
+
   // An explicit logo wins; otherwise the first logo found in the project's roots.
   async logoFile(projectId) {
-    const project = this.projects.get(projectId);
-    if (!project) return null;
-    if (project.logoPath && IMAGE_EXTENSIONS.has(path.extname(project.logoPath).toLowerCase())) {
-      const stat = await fs.stat(project.logoPath).catch(() => null);
-      if (stat?.isFile()) return project.logoPath;
-    }
+    if (!this.projects.get(projectId)) return null;
+    const chosen = await this.chosenLogo(projectId);
+    if (chosen) return chosen;
     for (const root of this.roots(projectId)) {
       const file = await this.projectLogos.find(root).catch(() => null);
       if (file) return file;

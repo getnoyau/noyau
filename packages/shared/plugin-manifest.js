@@ -19,6 +19,7 @@ export const PERMISSIONS = {
   "calendar:read": { label: "Read calendar", risk: "low" },
   "projects:read": { label: "Read project list", risk: "low" },
   "projects:links": { label: "Find links to chosen sites in project folders (only the links are read out)", risk: "medium" },
+  "projects:brand": { label: "Read the colours, fonts, logos and brand documents found in project folders", risk: "medium" },
   "threads:read": { label: "Read agent threads", risk: "medium" },
   "threads:send": { label: "Send messages to agents", risk: "high" },
   "agents:configure": { label: "Modify agent launch settings (variables, instructions, MCP servers)", risk: "high" },

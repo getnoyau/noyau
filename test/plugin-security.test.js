@@ -30,7 +30,7 @@ const SENSITIVE = [
   ["GET", "/api/admin/profiles"], ["POST", "/api/auth/api-tokens"], ["GET", "/api/auth/api-tokens"], ["POST", "/api/plugins/install"],
   ["POST", "/api/automations"], ["GET", "/api/vault"], ["POST", "/api/ssh/authorized-keys"], ["PUT", "/api/server-config"],
   ["POST", "/api/exposure"], ["GET", "/api/notes/../admin"], ["GET", "/api/notes%2f..%2fadmin"], ["DELETE", "/api/notes"],
-  ["GET", "/api/projects/project-abc-0a1b2c/files"], ["GET", "/api/projects/../links"], ["DELETE", "/api/projects/project-abc-0a1b2c"],
+  ["GET", "/api/projects/project-abc-0a1b2c/files"], ["GET", "/api/projects/../links"], ["GET", "/api/projects/../brand"], ["DELETE", "/api/projects/project-abc-0a1b2c"],
 ];
 
 test("plugin token: every ctx.noyau route is allowed, sensitive routes never are", () => {

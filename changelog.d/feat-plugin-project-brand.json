@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Plugins: a plugin can read a project's brand (colours, fonts, logos and brand documents found in its folders), once you grant it."
+  ]
+}
