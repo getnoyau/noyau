@@ -4,6 +4,7 @@ import { LOCALE, tr } from "../../i18n.js";
 import { AppIcon } from "../../app-icon.jsx";
 import { noyauConfirm } from "../../dialog-host.jsx";
 import { ModuleTracker } from "../../module-tracker.jsx";
+import { ModuleGallery } from "../../module-gallery.jsx";
 import { api } from "../../app/api.js";
 import { LazyViewLoading } from "../../app/boot-screens.jsx";
 import { ModuleSchedule, ModuleBoard, ModuleKnowledge } from "./module-knowledge.jsx";
@@ -144,7 +145,7 @@ export function ProjectModule({ module, settingsExtra, onEnvironment, onRemove, 
         )}
         {(module.actions || []).filter((action) => action.longRunning).map((action) => <ModuleLongAction key={action.id} module={module} action={action} onAction={onAction} />)}
         <ModuleBoard module={module} />
-        {module.tracker && <ModuleTracker module={module} api={api} />}
+        {module.tracker && (module.tracker.view === "gallery" ? <ModuleGallery module={module} api={api} /> : <ModuleTracker module={module} api={api} />)}
         {module.chat && <>
           <React.Suspense fallback={<LazyViewLoading />}><ChannelChat
             title={module.name}

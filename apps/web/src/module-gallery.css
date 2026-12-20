@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.module-gallery { display: grid; gap: var(--ny-space-3); }
+.module-gallery-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ny-space-2); }
+.module-gallery-filters { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); }
+.module-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
+@media (max-width: 479px) { .module-gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.module-gallery-card { position: relative; display: grid; gap: var(--ny-space-1); width: 100%; padding: 0; border: 0; background: none; color: var(--ny-text); font: inherit; text-align: left; cursor: pointer; }
+.module-gallery-cover { display: block; aspect-ratio: 9 / 16; overflow: hidden; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); }
+.module-gallery-cover img, .module-gallery-cover video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.module-gallery-cover i { display: grid; height: 100%; place-items: center; color: var(--ny-text-faint); font-style: normal; font-size: var(--ny-text-xl); }
+.module-gallery-card:hover .module-gallery-cover { border-color: var(--ny-accent); }
+.module-gallery-card:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; border-radius: var(--ny-radius-lg); }
+.module-gallery-card strong { overflow: hidden; font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+.module-gallery-badge { position: absolute; top: var(--ny-space-1); left: var(--ny-space-1); padding: 1px var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-surface); border: 1px solid var(--ny-border); color: var(--ny-text-muted); font-size: var(--ny-text-2xs); }
+.module-gallery-badge.success { color: var(--ny-state-available); border-color: color-mix(in srgb, var(--ny-state-available) 40%, transparent); }
+.module-gallery-player { display: block; width: 100%; max-height: 60vh; margin: 0 auto var(--ny-space-2); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised); object-fit: contain; }
+.module-gallery-description { margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.module-gallery-description.empty { color: var(--ny-text-faint); }
+.module-gallery-manual { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); margin-top: var(--ny-space-1); }
