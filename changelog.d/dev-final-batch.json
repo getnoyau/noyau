@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "When an agent asks you to do something in its browser, the card now stays at that point of the conversation and scrolls away with the messages, instead of staying under the latest one. A plugin that sends a file also keeps the answer of a server that replies before the whole file has arrived."
-  ]
-}
