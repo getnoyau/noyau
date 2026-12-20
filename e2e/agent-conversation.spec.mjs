@@ -608,3 +608,30 @@ for (const width of [1280, 390]) test(`a file relayed from another agent attache
   expect(await auditUi(page, { scope: '.agent-chat-message.assistant', ...(width === 390 ? { touchMin: 40 } : {}) })).toEqual([]);
   await page.screenshot({ path: shotPath(`relayed-files-${width}.png`) });
 });
+for (const [width, height] of [[1280, 860], [390, 844]]) test(`the browser ask stays where the agent asked and scrolls away with the messages at ${width}px`, async ({ page }) => {
+ await page.setViewportSize({ width, height });
+ await page.addInitScript(() => {
+  const reply = (at) => ({ direction: 'out', kind: 'reply', text: `Réponse ${at}\n\n${'Une ligne de suivi assez longue pour remplir la conversation. '.repeat(12)}`, at, final: true });
+  const turn = (at) => [{ direction: 'in', kind: 'founder', text: `Demande ${at}`, at }, reply(at + 10)];
+  window.fixtureMessages = [...turn(1000), ...turn(2000)];
+  window.fixtureExtra = { browserAsk: { id: 'ask-1', reason: 'Connecte-toi au NAS, puis rends-moi la main.', atMs: 2500 } };
+  window.addLaterMessages = () => { window.fixtureMessages = [...window.fixtureMessages, ...[3000, 4000, 5000, 6000].flatMap(turn)]; };
+ });
+ await page.goto('/e2e/agent-conversation-themed.html');
+ const card = page.getByTestId('browser-ask-card');
+ await expect(card).toBeInViewport();
+ await page.screenshot({ path: shotPath(`browser-ask-in-feed-${width}.png`) });
+ expect(await auditUi(page, { scope: '[data-testid=browser-ask-card]' })).toEqual([]);
+ await page.evaluate(() => window.addLaterMessages());
+ await expect(page.getByText('Demande 6000')).toBeVisible({ timeout: 15_000 });
+ await expect(card).toHaveCount(1);
+ const isBetween = await page.evaluate(() => {
+  const feed = document.querySelector('.agent-chat-feed').textContent;
+  const at = feed.indexOf('Connecte-toi au NAS');
+  return feed.indexOf('Réponse 2010') < at && at < feed.indexOf('Demande 3000');
+ });
+ expect(isBetween).toBe(true);
+ await expect(card).not.toBeInViewport();
+ await card.scrollIntoViewIfNeeded();
+ await page.screenshot({ path: shotPath(`browser-ask-scrolled-${width}.png`) });
+});

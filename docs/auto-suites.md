@@ -1,6 +1,6 @@
 # Automatic suites on the CI machine
 
-Every push of a branch to the private repo runs unit tests, checks and the e2e specs its change affects on the CI machine, a LAN desktop reached over ssh. The full suite runs on main each night at 02:00 (local time of the CI machine) as a safety net only: it never gates a release. Jobs queued by hand also run it. The result goes to the agent working on that branch and to the integrator.
+The full suite runs on main each night at 02:00 (local time of the CI machine, a LAN desktop reached over ssh) as a safety net only: it never gates a release. Branches queued by hand also run it. Pushed branches are not tested here: the merge gate tests them all in one run (`docs/merge-queue.md`), and a second run of the same code only made it wait. The result goes to the agent working on the branch and to the integrator.
 
 ## Affected specs
 
@@ -31,7 +31,7 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 ## Flow
 
 1. `scripts/suites.mjs watch` (user unit `noyau-suites-poll.service` on this server) runs `git ls-remote origin` every minute.
-2. A branch whose head moved: the commit, and the current main, are pushed into `~/noyau-suites/repo.git` on the CI machine (through a bare mirror in `~/.local/state/noyau-suites/mirror.git`), then queued.
+2. The current main is pushed into `~/noyau-suites/repo.git` on the CI machine (through a bare mirror in `~/.local/state/noyau-suites/mirror.git`) for the nightly run; `enqueue` pushes a branch the same way.
 3. `scripts/suites-runner.mjs serve` (user unit `noyau-suites.service` on the CI machine) runs one job at a time in a fresh worktree.
 4. The next poll reads finished runs and sends the summary with `scripts/noyau-agent.mjs send`.
 
@@ -40,14 +40,13 @@ The machine stays out of the repo (exported publicly): `~/.config/noyau/suites.j
 | Rule | Detail |
 |---|---|
 | One job at a time | The runner never starts a second job. |
-| Scope | A pushed branch runs its affected specs in Chromium (site step only for site specs, no WebKit or Firefox); a branch whose selection is `all` runs the full suite in Chromium only. main, the nightly run, `integrate/*` and jobs queued by hand run the full suite. A tree without `scripts/affected-specs.mjs`, or a selector error, runs the full suite. |
+| Scope | The nightly run and jobs queued by hand run the full suite. |
 | Nightly | From 02:00 to 06:00 local time, once a day, the runner queues main at its last polled head (`isNightly`). It runs before branches, and branch pushes neither drop nor stop it. |
-| Machine lock | Each job holds `~/.suite.lock` (flock) on the CI machine, shared with the integrator's manual runs: they queue instead of overlapping. A manual run waiting for the lock goes first: within 10 s the runner stops its job, releases the lock and queues it again (waiters are read from `/proc/locks`). The job keeps its worktree and resumes at the step it stopped in, finished steps skipped; it yields once at most, then keeps the lock until done. |
+| Machine lock | Each job holds `~/.suite.lock` (flock) on the CI machine, shared with the integrator's manual runs: they queue instead of overlapping. A manual run waiting for the lock goes first: within 10 s the runner stops its job, releases the lock and queues it again (waiters are read from `/proc/locks`). The job keeps its worktree and resumes at the step it stopped in, finished steps skipped. It gives way every time, so a nightly run resumed in the morning never holds up a merge. |
 | Newest push wins | A newer push of a branch drops its queued job and cancels its running job. |
-| Skipped by the poller | main pushes (main runs each night; `enqueue main` runs it now), a head already contained in main or in a live `integrate/*` branch (the integrator tests the stack together; since the integrator re-applies commits with new shas, a branch also counts as stacked when every commit subject it adds over main is on the integrate branch), and `integrate/*` branches (the integrator runs them under the lock himself) unless queued by hand with `enqueue`. |
+| Never queued by the poller | Pushes, of a branch or of main: `enqueue <branch>` runs one now. |
 | Dropped by the runner | A queued or running job whose branch was deleted on origin or whose commit is now in main or in a live `integrate/*` branch (jobs queued by hand excepted). Checked on every new request, before taking a job, before each step and every 10 s while it runs. The poller sends origin's heads and main (`sync-refs`) on each poll, before queuing, and pushes the `integrate/*` heads to the CI repo; "deleted" and "stacked" are only trusted from a list under 10 min old. |
-| Order | The nightly run and `integrate/*` jobs queued by hand first, then branches in push order. main runs only when nothing else waits (the integrator runs the full suite before pushing it): a branch job drops a queued main and stops a running one, a main push is not queued while a branch job waits, and a newer main replaces an older one. |
-| First poll | Records the current heads; nothing is queued. |
+| Order | The nightly run and `integrate/*` jobs first, then branches in the order they were queued, main last. |
 
 ## Job steps
 
@@ -93,7 +92,7 @@ On a branch: browsers is Chromium only, site build and the site step run only fo
 | `node scripts/suites.mjs enqueue <branch> [sha]` | Queue a branch by hand (integrate/* included). |
 | `node scripts/suites.mjs cancel <branch\|all>` | Drop a branch's queued job and stop it if it runs; `all` empties the queue and stops the running job. |
 | `node scripts/suites.mjs results [count]` | Recent results as JSON. |
-| `node scripts/suites.mjs poll [--only regex]` | One poll pass. |
+| `node scripts/suites.mjs poll` | One poll pass. |
 | `node scripts/suites.mjs install` | Copy the runner and its unit to the CI machine and restart it (after changing `scripts/suites-*.mjs`). |
 | `node scripts/suites.mjs install --local` | Same, plus the poll unit on this server, run from the current checkout (use the main checkout). |
 
@@ -102,5 +101,5 @@ Environment overrides: `NOYAU_SUITES_CONFIG`, `NOYAU_SUITES_STATE` (state dir, e
 ## Troubleshooting
 
 - `journalctl --user -u noyau-suites` on the CI machine, `journalctl --user -u noyau-suites-poll` here.
-- CI machine off: polls fail and are retried; branches that moved meanwhile are queued once it is back.
+- CI machine off: polls fail and are retried; the nightly run starts at the next 02:00.
 - Root actions on the CI machine go through the coordinator; never reboot it.

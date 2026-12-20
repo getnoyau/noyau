@@ -9,6 +9,12 @@ import { parseServerValue } from "./server-config.js";
 
 const SCOPE = "/app.slice/tmux-spawn-1a-2b.scope";
 
+// In one step, as the kernel does: a reader never sees a file being written.
+async function replace(file, text) {
+  await fs.writeFile(`${file}.new`, text);
+  await fs.rename(`${file}.new`, file);
+}
+
 async function machine(t, { cgroup = SCOPE, pids = [["41", "42"], []] } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-slice-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -21,12 +27,13 @@ async function machine(t, { cgroup = SCOPE, pids = [["41", "42"], []] } = {}) {
   let round = 0;
   // Like systemd: answers first, moves a moment later.
   const move = async () => {
-    await fs.writeFile(procs, (pids[round += 1] || []).join("\n"));
-    await fs.writeFile(path.join(root, "41/cgroup"), `0::/app.slice/${AGENT_SLICE}/noyau-agent-x.scope\n`);
+    const left = pids[round += 1] || [];
+    if (!left.includes("41")) await replace(path.join(root, "41/cgroup"), `0::/app.slice/${AGENT_SLICE}/noyau-agent-x.scope\n`);
+    await replace(procs, left.join("\n"));
   };
   const run = async (file, args) => {
     calls.push([file, ...args].join(" "));
-    if (args.includes("StartTransientUnit")) setTimeout(move, 15);
+    if (args.includes("StartTransientUnit")) setTimeout(() => move().catch(() => {}), 15); // the folder may be gone once the test is over
     return { stdout: "" };
   };
   return { calls, options: { run, proc: root, cgroupRoot: root, log: {} } };
@@ -72,7 +79,7 @@ test("a pane whose scope comes a moment later is still placed", async (t) => {
   await fs.writeFile(file, "0::/app.slice/noyau-agents-x.scope\n");
   const placing = new AgentSlice({ limit: "8G", ...options }).place(41);
   await new Promise((resolve) => setTimeout(resolve, 40));
-  await fs.writeFile(file, `0::${SCOPE}\n`);
+  await replace(file, `0::${SCOPE}\n`);
   assert.equal(await placing, true);
 });
 

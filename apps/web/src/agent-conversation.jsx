@@ -74,6 +74,7 @@ import { StepProgress } from "./ui/step-progress.jsx";
 import { MissionStrip } from "./missions/mission-strip.jsx";
 import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
 import { usePersona } from "./use-persona.js";
+import { BrowserAskCard } from "./conversation/browser-ask-card.jsx";
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
 import { useGoogleApprovals } from "./google-approvals.jsx";
 import { useConversationFeed } from "./conversation/use-conversation-feed.js";
@@ -1029,6 +1030,15 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     pendingIds.length, stableActions, agentsByName,
   ]);
 
+  // The browser ask stays where the agent asked: later messages push it up like any other.
+  const feedWithAsk = useMemo(() => {
+    const ask = session.canEdit === false ? null : feed.browserAsk;
+    if (!ask) return renderedFeedItems;
+    const next = ask.atMs ? feedMessages.findIndex((message) => stamp(message.at) > ask.atMs) : -1;
+    const at = next < 0 ? renderedFeedItems.length : next;
+    return [...renderedFeedItems.slice(0, at), <BrowserAskCard key="browser-ask" ask={ask} api={api} sessionId={session.id} />, ...renderedFeedItems.slice(at)];
+  }, [renderedFeedItems, feedMessages, feed.browserAsk, session.canEdit, session.id, api]);
+
   const pendingQuestions = useMemo(() => [...side.questionsByMessage.values()].flat().filter((item) => !item.answered), [side.questionsByMessage]);
   const pendingCount = (feed.panePrompt ? 1 : 0) + (activeSecretRequest ? 1 : 0) + googleApprovals.pending.length + pendingQuestions.length;
   const leaveNarrowSide = () => { if (narrowSide) setTimelineOpen(false); };
@@ -1122,7 +1132,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
           )}
           {feed.available !== null && displayMessages.length === 0 && <div className="agent-chat-empty"><b>{tr("agent.conversation")}{" "}{session.name}</b><p>{tr("agent.sendMessageGetStarted")}</p></div>}
           {feed.olderMessages > 0 && <button type="button" className="agent-chat-older" onClick={feed.showOlder}>{tr("agent.show20MoreMessages")}</button>}
-          {renderedFeedItems}
+          {feedWithAsk}
           <ConversationStatusBanners
             session={session}
             api={api}
@@ -1153,7 +1163,6 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             onRefreshNow={() => feed.refreshNow.current?.()}
             panePrompt={feed.panePrompt}
             secretRequest={activeSecretRequest}
-            browserAsk={feed.browserAsk}
             onSecretSaved={handleSecretSaved}
             onSecretDecline={dismissSecret}
             googleApprovals={googleApprovals}

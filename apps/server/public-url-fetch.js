@@ -35,14 +35,18 @@ export function pinnedHttpsRequest(value, { address, family = net.isIP(address),
   if (url.protocol !== 'https:' || !net.isIP(address)) return Promise.reject(new Error('Invalid pinned address.'));
   const lookup = (_host, opts, cb) => opts?.all ? cb(null, [{ address, family }]) : cb(null, address, family);
   return new Promise((resolve, reject) => {
+    let isAnswered = false;
     const req = https.request(url, { method, headers, signal, lookup, agent: false, ...(ca ? { ca } : {}) }, res => {
+      isAnswered = true;
       const status = res.statusCode || 500; const responseHeaders = new Headers();
       for (const [name, value] of Object.entries(res.headers)) if (value !== undefined) responseHeaders.set(name, Array.isArray(value) ? value.join(', ') : String(value));
       const chunks = []; let size = 0;
       res.on('data', chunk => { size += chunk.length; if (size > maxBytes) { res.destroy(new Error(tooLarge)); return; } chunks.push(chunk); });
       res.on('error', reject); res.on('end', () => resolve(new Response([204,205,304].includes(status) ? null : Buffer.concat(chunks), { status, headers: responseHeaders })));
-    }); req.on('error', reject);
-    // A server may answer, then close, before the whole stream is sent: its answer counts.
+    });
+    // A server may answer, then close, before the whole stream is sent: its answer counts, and the failed write does not.
+    // A cut answer still rejects, through the response's own error.
+    req.on('error', error => { if (!(isAnswered && ['EPIPE', 'ECONNRESET'].includes(error.code))) reject(error); });
     if (typeof body?.pipe === 'function') { body.on('error', error => req.destroy(error)); req.on('close', () => body.destroy()); body.pipe(req); return; }
     if (body !== undefined && body !== null) req.write(body); req.end();
   });

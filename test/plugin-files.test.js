@@ -207,6 +207,7 @@ test("pinnedHttpsRequest: streams a file, and keeps an answer given before the e
   const ca = await fs.readFile(cert);
   const server = https.createServer({ key: await fs.readFile(key), cert: ca }, async (request, response) => {
     if (request.url === "/refuse") return response.writeHead(403, { connection: "close" }).end("expired");
+    if (request.url === "/cut") { response.writeHead(200, { "content-length": "100" }).write("half"); return setTimeout(() => request.socket.destroy(), 20); }
     let size = 0;
     for await (const chunk of request) size += chunk.length;
     response.end(`${size} ${request.headers["content-length"]}`);
@@ -219,6 +220,7 @@ test("pinnedHttpsRequest: streams a file, and keeps an answer given before the e
   const early = Readable.from(big(MP4, size));
   const reply = await put("/refuse", early);
   assert.deepEqual([reply.status, await reply.text()], [403, "expired"]);
+  await assert.rejects(put("/cut", Readable.from(big(MP4, size))), "a cut answer is not an answer");
   const broken = new Readable({ read() { this.destroy(new Error("disk")); } });
   await assert.rejects(put("/", broken), /disk/);
 });
