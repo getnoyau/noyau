@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The NAS backup no longer reports a failure when the network share refuses to set file permissions: the files were copied, and any other error still fails the backup."
+  ]
+}
