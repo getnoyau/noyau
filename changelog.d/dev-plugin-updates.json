@@ -1,7 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "A dot on Administration and on Plugins tells you when a plugin has a new version, the Update section lists them, and each installed plugin has its own Update button. A new setting updates the plugins of the Noyau catalogue by itself; a version that asks for a new permission always waits for your OK.",
-    "Project managers now wear an org chart icon instead of an eye."
-  ]
-}

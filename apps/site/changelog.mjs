@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.343.0", start: "2026-12-18", end: "2026-12-20",
+    from: "0.328.14", to: "0.344.0", start: "2026-12-18", end: "2026-12-20",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -70,6 +70,10 @@ export const CHANGELOG = [
       "Your agents can install, update and turn on or off plugins of the signed Noyau catalogue once you allow it in Administration > Plugins. They can also ask to connect a plugin's service with a key from the project's vault: a card in the conversation lets you allow or refuse it, and the agent never sees the key.",
       "Plugin pages use the whole height of the window, and a plugin can read the figures your agents already collect in a project.",
       "The project chat says that it answers with your configured subscriptions, in their default priority order.",
+      "Claude conversations stopped by \"Login expired\" restart by themselves once the account is signed in again, for every member, and take up the refused message. A sign-in screen is no longer shown as an agent waiting for a reply.",
+      "Plugins can see how many requests a connected service still allows, so they stay within its free limits.",
+      "A dot on Administration and on Plugins tells you when a plugin has a new version, the Update section lists them, and each installed plugin has its own Update button. A new setting updates the plugins of the Noyau catalogue by itself; a version that asks for a new permission always waits for your OK.",
+      "Project managers now wear an org chart icon instead of an eye.",
     ] },
   },
   {

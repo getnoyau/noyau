@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Plugins can see how many requests a connected service still allows, so they stay within its free limits."
-  ]
-}
