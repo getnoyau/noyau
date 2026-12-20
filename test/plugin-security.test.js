@@ -148,6 +148,15 @@ test("ctx.fetch: redirects are re-checked per hop, capped at 5, credentials drop
   assert.equal(loop.sent.length, 6);
 });
 
+test("ctx.fetch: the reply gives limits, waits, missing rights and upload addresses, never cookies", async (t) => {
+  const useful = { "content-type": "text/plain", "ratelimit-policy": "600;w=86400", "x-ratelimit-remaining": "4", "vendor-ratelimit-credits": "0", "retry-after": "30", "www-authenticate": "Bearer error=\"insufficient_scope\"", location: "/uploads/1" };
+  const { service, context } = await fetchService(t, {
+    granted: ["network:api.orbit.test"], lookup: async () => [{ address: "93.184.216.34" }],
+    responses: [new Response("", { status: 201, headers: { ...useful, "set-cookie": "session=1", "x-internal": "no" } })],
+  });
+  assert.deepEqual((await service.hostCall("fetch", { url: "https://api.orbit.test/uploads", method: "POST" }, context)).headers, useful);
+});
+
 test("pinnedHttpsRequest: the socket goes to the pinned address, never to DNS", async (t) => {
   const dir = await tempDir(t, "noyau-pinned-");
   const key = path.join(dir, "key.pem"), cert = path.join(dir, "cert.pem");

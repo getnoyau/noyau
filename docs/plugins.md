@@ -80,7 +80,7 @@ Every capability beyond `ctx.storage` and `ctx.settings` requires an explicit en
 | `ctx.sharedStorage` | Instance-wide JSON store across all accounts | `storage:shared` |
 | `ctx.settings` / `ctx.secrets.get(k)` | Admin settings (secrets are sealed on disk) | — |
 | `ctx.accountSecrets` | Per-account sealed secrets (`get/set/delete`) | `secrets:account` |
-| `ctx.fetch(url, init)` | HTTPS relay (`fetch`/`net`/`dns` are blocked in worker) | `network:<host>` |
+| `ctx.fetch(url, init)` | HTTPS relay (`fetch`/`net`/`dns` are blocked in worker). Reply headers kept: `content-type`, `etag`, `last-modified`, `cache-control`, `retry-after`, `www-authenticate`, `location` and any `ratelimit` header | `network:<host>` |
 | `ctx.files.get(id)` / `delete(id)` | A photo or video picked in the plugin's page: `{ id, name, type, size }`, kept one hour for that account. `ctx.fetch(url, { method, headers, file: id })` streams it to a permitted host. Other binary bodies (`Uint8Array`, `ArrayBuffer`, `Blob`) are limited to 5 MB | `files:device` |
 | `ctx.noyau` | `notes.list/create`, `todos.list`, `projects.list`, `projects.links`, `projects.brand`, `projects.data`, `threads.list`, `notify` | matching `*:read/write` or `notifications` |
 | `ctx.noyau.notify({ title, body, view, item, tag })` | Notifies the account. `view` opens one of the plugin's views; its page reads `item` with `noyau:item`. The same `tag` enters the feed once (`{ sent: false }` after that) | `notifications` |

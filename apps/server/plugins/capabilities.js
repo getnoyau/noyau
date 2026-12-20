@@ -66,6 +66,9 @@ export const NOYAU_CALLS = {
   "threads.list": { permission: "threads:read", request: () => ["GET", "/api/sessions"], map: (data) => ({ threads: (Array.isArray(data) ? data : data.sessions || []).map(({ id, name, projectId, status }) => ({ id, name, projectId: projectId || null, status: status || null })) }) },
 };
 
+// What a plugin reads of a reply besides its body, plus any *ratelimit* header: never cookies.
+const REPLY_HEADERS = new Set(["content-type", "etag", "last-modified", "cache-control", "retry-after", "www-authenticate", "location"]);
+
 // Bounded WebP thumbnail on white background: 16-512 px square, quality 20-90, <= 256 KB.
 // fit "inside" keeps the shape of the image instead: its longest side is `size`, without a border.
 export async function thumbnailWebp(buffer, { size = 112, quality = 46, fit } = {}) {
@@ -158,11 +161,10 @@ export async function relayedResponse({ granted, lookup, pinnedFetch }, { url, m
     if (!REDIRECTS.has(response.status) || !response.headers.get("location")) {
       const buffer = Buffer.from(await response.arrayBuffer());
       if (buffer.length > maxBytes) throw fail(tooLarge, 502);
-      const keep = ["content-type", "etag", "last-modified", "cache-control"];
       return {
         status: response.status,
         url: target.href,
-        headers: Object.fromEntries(keep.map((name) => [name, response.headers.get(name)]).filter(([, value]) => value)),
+        headers: Object.fromEntries([...response.headers].filter(([name, value]) => value && (REPLY_HEADERS.has(name) || /(^|-)ratelimit(-|$)/.test(name)))),
         buffer,
       };
     }
