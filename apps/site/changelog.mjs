@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.340.1", start: "2026-12-18", end: "2026-12-20",
+    from: "0.328.14", to: "0.341.0", start: "2026-12-18", end: "2026-12-20",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -60,6 +60,10 @@ export const CHANGELOG = [
       "The project Planning tab becomes Dashboard: every tracked figure and report of the project in one place; agents ask for approval in the conversation.",
       "When an agent asks you to do something in its browser, the card now stays at that point of the conversation and scrolls away with the messages, instead of staying under the latest one. A plugin that sends a file also keeps the answer of a server that replies before the whole file has arrived.",
       "The buttons in a project's header have the same size, borders and colours as everywhere else, in the light theme too.",
+      "Each project now has a Reports tab in place of the Dashboard: the reports your agents publish, newest first, next to the figures they keep up to date, with a search and a filter by mission. Open a figure to read its note, its curve and its earlier values; a figure nobody updated for two weeks is filed apart. In the project overview, the cards of the manager and of mission agents line up again.",
+      "A plugin that sends a file stops sending it as soon as the server has answered, and keeps that answer.",
+      "Skills: drag a skill onto Global, an agent or a project to move or copy it. Noyau asks which one you want.",
+      "Skills: the skill menu has Make global and Move or copy, which also work on the phone.",
     ] },
   },
   {
