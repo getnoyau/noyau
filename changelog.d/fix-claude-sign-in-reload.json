@@ -1,7 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Reconnecting a Claude account now brings its agents back on their own: idle agents are relaunched on the new sign-in, in the same conversation, instead of answering \"Login expired\" until you restart each one by hand.",
-    "Agents can restart another agent of yours that is idle, with `noyau-agent.mjs restart`; it keeps its conversation."
-  ]
-}

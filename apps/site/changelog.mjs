@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.336.0", start: "2026-12-18", end: "2026-12-20",
+    from: "0.328.14", to: "0.337.0", start: "2026-12-18", end: "2026-12-20",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -40,6 +40,14 @@ export const CHANGELOG = [
       "Tasks calendar: now a view of its own next to Kanban and Classic, with a new week view: an hour grid and a line for the current time. Drag a task to another day or time, or move it with the arrow keys, click an empty slot to add one, and open a task to rename, reschedule or delete it. Tasks can now have a due time; the month view is one click away.",
       "Projects on a phone: the Budget tab is now a clean list with real switches, amounts lined up with names and a row menu, and the project tabs scroll without an empty gap.",
       "The task board is redesigned: calmer cards with priority, assignee and tags at a glance, and columns with a state icon and a live count. Drag a card with the mouse, a long press on a phone, or Space and the arrow keys, and see where it will land before you drop it.",
+      "Tasks have a Timeline view: each task is a bar from its start date to its due date, on a month or quarter scale. Drag a bar or its ends, or use the arrow keys, to change the dates. Tasks without dates wait beside it.",
+      "Plugin catalogue: the members of an organization can maintain the plugins it publishes.",
+      "Reconnecting a Claude account now brings its agents back on their own: idle agents are relaunched on the new sign-in, in the same conversation, instead of answering \"Login expired\" until you restart each one by hand.",
+      "Agents can restart another agent of yours that is idle, with `noyau-agent.mjs restart`; it keeps its conversation.",
+      "Noyau no longer says that an agent reached its limit when Claude only warns that a limit is getting close, or when an agent writes about limits.",
+      "On a phone, the sync and notification panels of the home page open above the request field, which used to hide what had to be resolved. Their count badges are no longer cut.",
+      "Plugins: on a phone, a plugin's page fills the screen between the header and the bottom bar.",
+      "Plugins: a plugin page can call its own routes without sending data.",
     ] },
   },
   {

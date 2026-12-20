@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Tasks have a Timeline view: each task is a bar from its start date to its due date, on a month or quarter scale. Drag a bar or its ends, or use the arrow keys, to change the dates. Tasks without dates wait beside it."
-  ]
-}

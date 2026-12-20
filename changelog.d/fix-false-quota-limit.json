@@ -1,7 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Noyau no longer says that an agent reached its limit when Claude only warns that a limit is getting close, or when an agent writes about limits.",
-    "On a phone, the sync and notification panels of the home page open above the request field, which used to hide what had to be resolved. Their count badges are no longer cut."
-  ]
-}
