@@ -32,8 +32,8 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`b
   await page.goto("/?view=projects");
   await page.locator(".pw-card-open", { hasText: "Projet test" }).click();
   const workspace = page.locator(".pw-workspace");
-  const summary = workspace.locator(".project-module summary").first();
-  if (!(await workspace.locator(".module-board").isVisible())) await summary.click();
+  await workspace.getByRole("button", { name: /^Modules/ }).click();
+  if (!(await workspace.locator(".module-board").isVisible())) await workspace.locator(".project-module summary").first().click();
   const video = workspace.locator("video.module-board-video");
   await expect(video).toBeVisible();
   await expect(video).toHaveAttribute("preload", "metadata");
@@ -43,5 +43,5 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`b
   const box = await video.boundingBox();
   expect(box.width).toBeLessThanOrEqual(width);
   expect(await auditUi(page, { scope: ".module-board" })).toEqual([]);
-  await page.screenshot({ path: shotPath(`module-board-video-${theme}-${width}`) });
+  await page.screenshot({ path: shotPath(`module-board-video-${theme}-${width}.png`) });
 });
