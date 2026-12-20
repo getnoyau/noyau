@@ -153,13 +153,13 @@ function page({ c, key, title, description, body, preload = "", main = "", schem
   const topLinks = [["features", c.nav.features], ["plugins", PLUGINS_COPY[c.lang].nav], ["compare", SEO_COPY[c.lang].navCompare], ["pricing", c.nav.pricing], ["docs", c.nav.docs]]
     .map(([target, label]) => `<a href="${url(target, c.lang)}"${isCurrent(target) ? ' aria-current="page"' : ""}${fallback(target, c.lang) ? ' hreflang="en"' : ""}>${esc(label)}</a>`).join("");
   const mobileLinks = topLinks + `<a href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(c.nav.demo)}</a>`;
-  const langList = versions.map(([lang, href]) => `<a href="${href}" hreflang="${langTag(lang)}" lang="${langTag(lang)}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`);
+  // Every site language, everywhere: one this page is not translated into leads to its home page.
   const versionMap = Object.fromEntries(versions);
-  const footLangList = LANGS.map((lang) => {
-    const href = versionMap[lang] || url("home", lang);
-    return `<a href="${href}" hreflang="${langTag(lang)}" lang="${langTag(lang)}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(COPY[lang].name)}</a>`;
-  });
-  const langs = versions.length > 1 ? `<details class="langs"><summary aria-label="${esc(c.nav.language)} : ${c.lang.toUpperCase()}">${ICON.globe}<span>${c.lang.toUpperCase()}</span></summary><div class="langs-list">${langList.join("")}</div></details>` : "";
+  const allLangs = key && !noindex ? LANGS.map((lang) => [lang, versionMap[lang] || url("home", lang)]) : versions;
+  const langLink = ([lang, href], label) => `<a href="${href}" hreflang="${langTag(lang)}" lang="${langTag(lang)}"${lang === c.lang ? ' aria-current="true"' : ""}>${esc(label)}</a>`;
+  const langList = allLangs.map((entry) => langLink(entry, COPY[entry[0]].name));
+  const footLangList = LANGS.map((lang) => langLink([lang, versionMap[lang] || url("home", lang)], COPY[lang].name));
+  const langs = allLangs.length > 1 ? `<details class="langs"><summary aria-label="${esc(c.nav.language)} : ${c.lang.toUpperCase()}">${ICON.globe}<span>${c.lang.toUpperCase()}</span></summary><div class="langs-list">${langList.join("")}</div></details>` : "";
   const alternates = versions.length > 1 ? versions.map(([lang, href]) => `<link rel="alternate" hreflang="${langTag(lang)}" href="${SITE}${href}">`).join("\n") + `\n<link rel="alternate" hreflang="x-default" href="${SITE}${ROUTES[key].en}">\n` : "";
   const ogLocales = versions.filter(([lang]) => lang !== c.lang).map(([lang]) => `<meta property="og:locale:alternate" content="${COPY[lang].locale}">`).join("\n");
   const ogImage = og({ c, key, title, description, body, preload });
@@ -209,7 +209,7 @@ ${langs}
 <a class="btn primary nav-cta get" href="${url("download", c.lang)}">${esc(c.nav.download)}</a>
 <details class="menu"><summary aria-label="${esc(c.nav.menu)}">${ICON.menu}</summary><div class="menu-sheet"><nav aria-label="${esc(c.nav.menu)}">${mobileLinks}<a href="${REPO}">GitHub</a></nav>
 <div class="menu-foot"><a class="btn primary" href="${url("download", c.lang)}">${esc(c.nav.download)}${ICON.arrow}</a><a class="btn" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${ICON.play}${esc(c.nav.demo)}</a>
-<div class="menu-prefs">${versions.length > 1 ? `<nav class="menu-langs" aria-label="${esc(c.nav.language)}">${versions.map(([lang, href]) => `<a href="${href}" hreflang="${langTag(lang)}" lang="${langTag(lang)}"${lang === c.lang ? ' aria-current="true"' : ""}>${lang.toUpperCase()}</a>`).join("")}</nav>` : ""}<button type="button" class="icon theme" aria-label="${esc(c.nav.theme)}">${ICON.theme}</button></div></div></div></details>
+<div class="menu-prefs">${allLangs.length > 1 ? `<nav class="menu-langs" aria-label="${esc(c.nav.language)}">${allLangs.map((entry) => langLink(entry, entry[0].toUpperCase())).join("")}</nav>` : ""}<button type="button" class="icon theme" aria-label="${esc(c.nav.theme)}">${ICON.theme}</button></div></div></div></details>
 </div>
 </div></header>
 <main id="main"${main}>

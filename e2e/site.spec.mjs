@@ -177,6 +177,25 @@ test("language selector to the equivalent page, header and footer", async ({ pag
   await expect(page.locator(".nav-demo")).toHaveAttribute("href", /lang=en$/);
 });
 
+test("every language in the menus, even on a page that exists only in English and French", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await context.newPage();
+  await page.goto(`${site}/docs/`);
+  await page.locator(".menu summary").click();
+  const langs = page.locator(".menu-langs a");
+  await expect(langs).toHaveCount(11);
+  expect(await audit(page, ".menu-prefs")).toEqual([]);
+  await expect(page.locator(".menu-langs a[hreflang=fr]")).toHaveAttribute("href", "/fr/docs/");
+  await page.locator(".menu-langs a[hreflang=es]").click();
+  await expect(page).toHaveURL(`${site}/es/`);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(`${site}/docs/`);
+  await page.locator("details.langs summary").click();
+  await expect(page.locator(".langs-list a")).toHaveCount(11);
+  expect(await audit(page, ".langs-list")).toEqual([]);
+  await context.close();
+});
+
 test("Japanese, Korean and Chinese pages use a CJK font, without Latin tracking", async ({ page }) => {
   for (const [route, font] of [["/ja/", /Hiragino Sans|Noto Sans (CJK )?JP/], ["/ko/", /Apple SD Gothic Neo|Noto Sans (CJK )?KR/], ["/zh/pricing/", /PingFang SC|Noto Sans (CJK )?SC/]]) {
     await page.goto(site + route);
