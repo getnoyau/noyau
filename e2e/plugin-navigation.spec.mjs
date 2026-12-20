@@ -58,6 +58,12 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
         expect(box.bar - box.frame.bottom).toBeLessThanOrEqual(32);
         expect(box.frame.top - box.header).toBeLessThanOrEqual(48);
         expect(box.scroll).toBeLessThanOrEqual(1);
+      } else {
+        // Same on a computer: no empty band under the frame.
+        const box = await plugin.locator(".nyplug-frame").evaluate((el) => ({ below: window.innerHeight - el.getBoundingClientRect().bottom, scroll: document.documentElement.scrollHeight - window.innerHeight }));
+        expect(box.below).toBeGreaterThanOrEqual(8);
+        expect(box.below).toBeLessThanOrEqual(24);
+        expect(box.scroll).toBeLessThanOrEqual(1);
       }
       // Keep local iframe state and the original document, not only cached HTML.
       await frame.locator("body").evaluate((body) => { body.dataset.retained = "yes"; });

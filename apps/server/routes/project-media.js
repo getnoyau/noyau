@@ -7,6 +7,7 @@ import { IMAGE_EXTENSIONS } from "../project-logo.js";
 import { sendConfined } from "../safe-file.js";
 import { PROJECT_PATTERN } from "../projects/project-id.js";
 import { readProjectBrand } from "../projects/project-brand.js";
+import { readPluginData } from "../projects/plugin-data.js";
 import { findProjectLinks, linkHosts } from "../projects/project-links.js";
 
 const DEFAULT_IMAGE_PAGE_SIZE = 30;
@@ -65,6 +66,17 @@ export function projectMediaRoutes({ projectImages, projectLogos, projectVisible
       const file = await projectImages.chosenLogo(id);
       const logo = file ? { file, roots: projectImages.logoRoots(id, file) || [path.dirname(file)] } : null;
       response.json(await readProjectBrand(projectImages.roots(id), { name: project.name, logo }));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // The data file the project's agents write for a plugin granted projects:data.
+  router.get("/api/projects/:id/plugin-data/:plugin", async (request, response, next) => {
+    try {
+      const { id, plugin } = request.params;
+      if (!PROJECT_PATTERN.test(id) || !projects.get(id) || !projectVisible(request.profile.id, id)) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
+      response.json(await readPluginData(projectImages.roots(id), plugin));
     } catch (error) {
       next(error);
     }

@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Plugin pages use the whole height of the window, and a plugin can read the figures your agents already collect in a project."
+  ]
+}

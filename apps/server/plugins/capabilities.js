@@ -55,6 +55,14 @@ export const NOYAU_CALLS = {
       return ["GET", `/api/projects/${args.projectId}/brand`];
     },
   },
+  "projects.data": {
+    permission: "projects:data",
+    // Its own file only: the plugin never names it.
+    request: (args, { pluginId }) => {
+      if (!PROJECT_PATTERN.test(String(args.projectId || ""))) throw fail("Unknown project.", 404);
+      return ["GET", `/api/projects/${args.projectId}/plugin-data/${pluginId}`];
+    },
+  },
   "threads.list": { permission: "threads:read", request: () => ["GET", "/api/sessions"], map: (data) => ({ threads: (Array.isArray(data) ? data : data.sessions || []).map(({ id, name, projectId, status }) => ({ id, name, projectId: projectId || null, status: status || null })) }) },
 };
 
@@ -297,7 +305,7 @@ export async function runNoyauCall({ pluginId, pluginName, views = [], profileId
   if (!call) throw fail(`Unknown ctx.noyau.${name}.`);
   if (!granted.includes(call.permission)) throw fail(`${call.permission} permission not granted.`, 403, "permission-denied");
   if (!noyauApi) throw fail("Noyau API unavailable.", 503);
-  const [method, apiPath, body] = call.request(args || {});
+  const [method, apiPath, body] = call.request(args || {}, { pluginId });
   const data = await noyauApi({ pluginId, profileId, name: pluginName })(method, apiPath, body);
   return call.map ? call.map(data) : data;
 }
