@@ -1,8 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Plugins: a plugin can look for links to chosen sites in your project folders, once you grant it.",
-    "Plugins: a background task can now run separately for each account that uses the plugin.",
-    "Plugins: official Noyau plugins can be installed from their Git address."
-  ]
-}

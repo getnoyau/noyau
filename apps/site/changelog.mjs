@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.337.0", start: "2026-12-18", end: "2026-12-20",
+    from: "0.328.14", to: "0.338.0", start: "2026-12-18", end: "2026-12-20",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -48,6 +48,13 @@ export const CHANGELOG = [
       "On a phone, the sync and notification panels of the home page open above the request field, which used to hide what had to be resolved. Their count badges are no longer cut.",
       "Plugins: on a phone, a plugin's page fills the screen between the header and the bottom bar.",
       "Plugins: a plugin page can call its own routes without sending data.",
+      "Plugins: a plugin can read a project's brand (colours, fonts, logos and brand documents found in its folders), once you grant it.",
+      "Plugins: a plugin can look for links to chosen sites in your project folders, once you grant it.",
+      "Plugins: a background task can now run separately for each account that uses the plugin.",
+      "Plugins: official Noyau plugins can be installed from their Git address.",
+      "Moving or editing the same task several times while offline no longer asks you to settle a conflict with your own earlier change. A change made by someone else in the meantime is still shown.",
+      "When the connection drops or the server fails while you move a task, the tasks you moved just before stay where you put them.",
+      "The calendar of a task folder no longer touches the bar that adds a task.",
     ] },
   },
   {
