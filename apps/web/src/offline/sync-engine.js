@@ -24,7 +24,7 @@ export class NetworkError extends Error {
   constructor(message = "network") { super(message); this.name = "NetworkError"; this.network = true; }
 }
 
-// adapters : { [collection]: { replay(op, ctx), coalesce?(previous, next), resolve?(conflict, choice, ctx) } }
+// adapters : { [collection]: { replay(op, ctx), coalesce?(previous, next), passes?(previous, next), resolve?(conflict, choice, ctx) } }
 // request(path, { method, body }) → { ok, status, body }; throws NetworkError if the server is unreachable.
 export function createSyncEngine({ storage = memoryStorage(), adapters = {}, request, now = () => Date.now(), uuid = randomId } = {}) {
   let scope = "";
@@ -101,13 +101,28 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
     const op = { id: uuid(), at: new Date(now()).toISOString(), ...input };
     const adapter = adapters[op.collection];
     // Continuous typing (note typed offline): a single operation per target until it has been sent.
-    const last = ops[ops.length - 1];
-    const merged = last && last.collection === op.collection && adapter?.coalesce && !(syncing && last.inFlight) ? adapter.coalesce(last, op) : null;
-    if (merged) ops[ops.length - 1] = { ...merged, id: last.id, at: last.at };
-    else ops.push(op);
+    // An adapter may let it reach past operations that do not depend on it.
+    let queued = op;
+    for (let index = ops.length - 1; index >= 0 && adapter?.coalesce; index -= 1) {
+      const earlier = ops[index];
+      if (syncing && earlier.inFlight) break;
+      const merged = earlier.collection === op.collection ? adapter.coalesce(earlier, op) : null;
+      if (merged) { queued = ops[index] = { ...merged, id: earlier.id, at: earlier.at }; break; }
+      if (!adapter.passes?.(earlier, op)) break;
+    }
+    if (queued === op) ops.push(op);
     saveOps();
     emit({ enqueued: op.collection });
-    return merged ? ops[ops.length - 1] : op;
+    return queued;
+  }
+
+  // My own change reached the server: what I queued after it starts from these values, not from the older ones.
+  function rebase(collection, target, values) {
+    for (const [index, op] of ops.entries()) {
+      if (op.collection !== collection || op.inFlight || !op.base || realId(op.target) !== target) continue;
+      ops[index] = { ...op, base: Object.fromEntries(Object.entries(op.base).map(([field, value]) => [field, field in values ? values[field] : value])) };
+    }
+    saveOps();
   }
 
   function addConflict(input) {
@@ -132,7 +147,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
       // Server read shared during a pass (e.g. todo list), invalidated by adapters after a write.
       cached: async (name, load) => { if (!fresh.has(name)) fresh.set(name, await load()); return fresh.get(name); },
       invalidate: (name) => fresh.delete(name),
-      snapshot, setSnapshot,
+      snapshot, setSnapshot, rebase,
     };
     while (ops.length) {
       const op = ops[0];
@@ -194,7 +209,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
   }
 
   return {
-    ready, status, snapshot, setSnapshot, snapshotNames, pending, hasPending, enqueue, sync, resolve, realId, rewrite, setReachable,
+    ready, status, snapshot, setSnapshot, snapshotNames, pending, hasPending, enqueue, rebase, sync, resolve, realId, rewrite, setReachable,
     get scope() { return scope; },
     get reachable() { return reachable; },
     conflicts: (all = false) => conflicts.filter((item) => all || !item.resolvedAt),

@@ -23,6 +23,7 @@ function fakeServer() {
       if (method === "PATCH") { Object.assign(todo, data); if (data.status) todo.completed = data.status === "done"; return reply(200, { todo, todos: state.todos }); }
       if (method === "DELETE") { state.todos = state.todos.filter((item) => item !== todo); return reply(200, { todos: state.todos }); }
     }
+    if (/^\/api\/todos\/[^/]+\/move$/.test(path)) return reply(200, { todos: state.todos });
     if (path === "/api/notes" && method === "POST") { const id = `n${++state.seq}`; state.notes[id] = { id, title: "", body: "", tags: [], folder: "", notebookId: null, pinned: false, trashedAt: null, ...data, updatedAt: 1000 + state.seq }; return reply(200, { note: state.notes[id] }); }
     match = /^\/api\/notes\/([^/]+)$/.exec(path);
     if (match) {
@@ -273,7 +274,7 @@ async function todosClient() {
   // A read that works again replaces the 15 s retry, which would keep the test process alive.
   const recover = () => { gate.down = false; return read(); };
   await read();
-  return { server, gate, client, read, move, recover };
+  return { server, gate, client, call, read, move, recover };
 }
 const statuses = (view) => Object.fromEntries(view.todos.map((todo) => [todo.id, todo.status]));
 
@@ -327,4 +328,95 @@ test("client: a slow answer does not undo a newer move", async () => {
   await other.move("c", "review");
   release();
   assert.deepEqual(statuses(await slowRead), { a: "todo", b: "todo", c: "review" }, "a read that left before the move is out of date");
+});
+
+const conflictFields = (client) => client.engine.conflicts().map((item) => item.fields);
+
+test("client: moving a task again while offline is never a conflict with my own move", async () => {
+  const { server, gate, client, move, recover } = await todosClient();
+  gate.down = true;
+  await move("a", "review");
+  await move("b", "review");
+  const queued = await move("a", "done");
+  assert.ok(queued.todo.activityAt >= queued.todos.find((todo) => todo.id === "b").activityAt, "the last card moved stays above");
+  await recover();
+  await client.sync();
+  assert.deepEqual(client.engine.conflicts(), []);
+  assert.deepEqual(statuses(server.state), { a: "done", b: "review", c: "todo" });
+});
+
+test("client: a change made elsewhere in between is still reported, once", async () => {
+  const { server, gate, client, move, recover } = await todosClient();
+  gate.down = true;
+  await move("a", "review");
+  await move("b", "review");
+  await move("a", "done");
+  server.state.todos[0].status = "doing";
+  await recover();
+  await client.sync();
+  assert.deepEqual(conflictFields(client), [{ status: { mine: "done", server: "doing", base: "todo" } }]);
+  assert.deepEqual(statuses(server.state), { a: "doing", b: "review", c: "todo" }, "the other change is not overwritten");
+});
+
+test("client: an edit or a delete queued after a move of the same task follows it", async () => {
+  const { server, gate, client, call, move, recover } = await todosClient();
+  gate.down = true;
+  for (const id of ["a", "b"]) await move(id, "review");
+  await call("/api/todos/a/move", { method: "POST", body: JSON.stringify({ beforeId: null }) });
+  await call("/api/todos/a", { method: "PATCH", body: JSON.stringify({ text: "a edited", status: "done" }) });
+  await call("/api/todos/b", { method: "DELETE" });
+  await recover();
+  await client.sync();
+  assert.deepEqual(client.engine.conflicts(), []);
+  assert.deepEqual(server.state.todos.map(({ id, text, status }) => ({ id, text, status })), [{ id: "a", text: "a edited", status: "done" }, { id: "c", text: "c", status: "todo" }]);
+});
+
+test("client: a field changed elsewhere stays a conflict after my move of the same task", async () => {
+  const { server, gate, client, call, move, recover } = await todosClient();
+  gate.down = true;
+  await move("a", "review");
+  await call("/api/todos/a/move", { method: "POST", body: JSON.stringify({ beforeId: null }) });
+  await call("/api/todos/a", { method: "PATCH", body: JSON.stringify({ text: "mine" }) });
+  server.state.todos[0].text = "theirs";
+  await recover();
+  await client.sync();
+  assert.deepEqual(conflictFields(client), [{ text: { mine: "mine", server: "theirs", base: "a" } }]);
+  assert.equal(server.state.todos[0].status, "review");
+});
+
+test("client: a first move whose answer is late or lost is still mine", async () => {
+  const late = await todosClient();
+  let release = null;
+  late.gate.hold = new Promise((resolve) => { release = resolve; });
+  const first = late.move("a", "review");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  late.gate.hold = null;
+  late.gate.down = true;
+  await late.move("a", "done");
+  release();
+  await first;
+  await late.recover();
+  await late.client.sync();
+  assert.deepEqual(late.client.engine.conflicts(), []);
+  assert.equal(late.server.state.todos[0].status, "done");
+
+  const lost = await todosClient();
+  lost.gate.down = true;
+  await lost.move("a", "review");
+  lost.server.state.todos[0].status = "review";
+  await lost.move("b", "review");
+  await lost.move("a", "done");
+  await lost.recover();
+  await lost.client.sync();
+  assert.deepEqual(lost.client.engine.conflicts(), []);
+  assert.equal(lost.server.state.todos[0].status, "done");
+});
+
+test("todos: a queue saved by an older version replays without a conflict with itself", async () => {
+  const { server, client } = await todosClient();
+  const change = (id, target, status) => ({ id, at: "2026-12-20T10:00:00.000Z", collection: "todos", type: "update", target, data: { status }, base: { status: "todo" }, title: target });
+  client.engine.replaceOps([change("1", "a", "review"), change("2", "b", "review"), change("3", "a", "done")]);
+  await client.sync();
+  assert.deepEqual(client.engine.conflicts(), []);
+  assert.deepEqual(statuses(server.state), { a: "done", b: "review", c: "todo" });
 });

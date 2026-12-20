@@ -212,21 +212,23 @@ for (const input of ["mouse", "keyboard"]) test(`a refused save puts the card ba
   await context.close();
 });
 
-test("a move queued while the server fails leaves the moves already saved in place", async ({ browser }) => {
+// Board on a fake server that saves moves, until it goes down.
+async function savingBoard(browser) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US", serviceWorkers: "block" });
   const page = await context.newPage();
   await seedStorage(page, { lang: "en" });
   const profile = { id: "alex", name: "Alex", theme: "noyau", primary: true, hasPassword: true };
-  const todos = ["Book the train", "Call the hotel"].map((text, index) => ({ id: `todo-${index + 1}`, text, status: "todo", priority: "high", createdAt: "2026-11-20T10:00:00.000Z" }));
+  const todos = ["Book the train", "Call the hotel"].map((text, index) => ({ id: `todo-${index + 1}`, text, status: "todo", completed: false, priority: "high", createdAt: "2026-11-20T10:00:00.000Z" }));
   const answers = { "/api/auth/session": { authenticated: true, profile }, "/api/profiles": { profiles: [profile], activeProfileId: "alex" }, "/api/sessions": { sessions: [], quotas: {}, assistants: {} }, "/api/projects": { projects: [] }, "/api/modules": { modules: [], proposals: [] }, "/api/todos": { todos, folders: [] } };
-  let isDown = false;
+  const server = { todos, isDown: false };
   await page.route("**/api/**", async (route) => {
     const { pathname } = new URL(route.request().url());
     const json = (status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-    if (isDown && pathname.startsWith("/api/todos")) return json(503, { error: "Unavailable" });
+    if (server.isDown && pathname.startsWith("/api/todos")) return json(503, { error: "Unavailable" });
     if (route.request().method() === "PATCH") {
       const todo = todos.find((item) => pathname.endsWith(item.id));
-      Object.assign(todo, route.request().postDataJSON(), { activityAt: new Date().toISOString() });
+      const changes = route.request().postDataJSON();
+      Object.assign(todo, changes, { completed: (changes.status || todo.status) === "done", activityAt: new Date().toISOString() });
       return json(200, { todo, todos, folders: [] });
     }
     return json(200, answers[pathname] || {});
@@ -234,25 +236,40 @@ test("a move queued while the server fails leaves the moves already saved in pla
   await page.goto("/?view=todos");
   await page.getByRole("button", { name: /^All tasks/ }).first().click();
   const card = (id, status) => page.locator(`.todo-board-column[data-drop-status="${status}"] [data-todo-id="${id}"]`);
-  const moveRight = async (id) => {
-    const answered = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith(id));
-    await card(id, "todo").focus();
+  const moveRight = async (id, from, to) => {
+    await card(id, from).focus();
     for (const key of ["Space", "ArrowRight", "Space"]) await page.keyboard.press(key);
-    await answered;
+    await expect(card(id, to)).toBeVisible();
+    // Let the answer reach the screen too: an older list used to come back with it.
+    await page.waitForTimeout(300);
   };
-  await moveRight("todo-1");
-  await expect(card("todo-1", "review")).toBeVisible();
-  isDown = true;
-  await moveRight("todo-2");
-  // Let the queued answer reach the screen: the old list used to come back with it.
-  await page.waitForTimeout(500);
-  await expect(card("todo-1", "review")).toBeVisible();
+  const reconnect = async () => { server.isDown = false; await page.evaluate(() => window.dispatchEvent(new Event("online"))); };
+  return { context, page, server, card, moveRight, reconnect };
+}
+
+test("a move queued while the server fails leaves the moves already saved in place", async ({ browser }) => {
+  const { context, server, card, moveRight, reconnect } = await savingBoard(browser);
+  await moveRight("todo-1", "todo", "review");
+  server.isDown = true;
+  await moveRight("todo-2", "todo", "review");
+  for (const id of ["todo-1", "todo-2"]) await expect(card(id, "review")).toBeVisible();
+  await reconnect();
+  await expect.poll(() => server.todos.map((todo) => todo.status)).toEqual(["review", "review"]);
+  for (const id of ["todo-1", "todo-2"]) await expect(card(id, "review")).toBeVisible();
+  await context.close();
+});
+
+test("a card moved twice while the server fails ends at its last place, without a conflict", async ({ browser }) => {
+  const { context, page, server, card, moveRight, reconnect } = await savingBoard(browser);
+  server.isDown = true;
+  await moveRight("todo-1", "todo", "review");
+  await moveRight("todo-2", "todo", "review");
+  await moveRight("todo-1", "review", "done");
+  await reconnect();
+  await expect.poll(() => server.todos.map((todo) => todo.status)).toEqual(["done", "review"]);
+  await expect(card("todo-1", "done")).toBeVisible();
   await expect(card("todo-2", "review")).toBeVisible();
-  isDown = false;
-  await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect.poll(() => todos.map((todo) => todo.status)).toEqual(["review", "review"]);
-  await expect(card("todo-1", "review")).toBeVisible();
-  await expect(card("todo-2", "review")).toBeVisible();
+  await expect(page.locator(".nys-button.nys-conflict")).toHaveCount(0);
   await context.close();
 });
 

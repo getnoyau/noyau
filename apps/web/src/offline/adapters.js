@@ -31,6 +31,12 @@ const doneFlags = (changes, at) => {
   return next;
 };
 
+// Fields a saved change settled: those I sent, and those the server adjusted along with them.
+export function settledTodoFields(data, before, after) {
+  const sent = Object.keys(doneFlags(data || {}));
+  return pickTodo(after, TODO_FIELDS.filter((field) => sent.includes(field) || (before && !equalValue(before[field], after?.[field]))));
+}
+
 export function applyTodoOps(view, ops = []) {
   const base = view && !Array.isArray(view) ? view : { todos: Array.isArray(view) ? view : [] };
   let todos = (base.todos || []).slice();
@@ -40,7 +46,7 @@ export function applyTodoOps(view, ops = []) {
       const data = doneFlags(op.data || {}, op.at);
       todos = [{ id: op.target, status: "todo", completed: false, completedAt: null, priority: "medium", createdAt: op.at, comments: [], unread: 0, ...data, folderId: data.folderId || "root", pendingSync: true }, ...todos];
     } else if (op.type === "update") {
-      todos = todos.map((todo) => (todo.id === op.target ? { ...todo, ...doneFlags(op.data || {}, op.at), activityAt: op.at, pendingSync: true } : todo));
+      todos = todos.map((todo) => (todo.id === op.target ? { ...todo, ...doneFlags(op.data || {}, op.changedAt || op.at), activityAt: op.changedAt || op.at, pendingSync: true } : todo));
     } else if (op.type === "delete") {
       todos = todos.filter((todo) => todo.id !== op.target);
     } else if (op.type === "move") {
@@ -97,9 +103,20 @@ async function todoList(ctx) {
 export const todosAdapter = {
   coalesce(previous, next) {
     if (previous.target !== next.target) return null;
-    if (previous.type === "update" && next.type === "update") return { ...previous, data: { ...previous.data, ...next.data }, base: { ...next.base, ...previous.base }, title: next.title || previous.title };
+    if (previous.type === "update" && next.type === "update") {
+      // Values I replaced before sending: the server may hold one if an answer got lost.
+      const replaced = { ...previous.replaced };
+      for (const field of Object.keys(next.data)) if (field in previous.data) replaced[field] = [...(replaced[field] || []), previous.data[field]];
+      return { ...previous, data: { ...previous.data, ...next.data }, base: { ...next.base, ...previous.base }, replaced, changedAt: next.at, title: next.title || previous.title };
+    }
     if (previous.type === "create" && next.type === "update") return { ...previous, data: { ...previous.data, ...next.data }, title: next.data.text || previous.title };
     return null;
+  },
+  // Changes to different tasks do not depend on each other; folder and column changes can move tasks.
+  passes(previous, next) {
+    if (next.type !== "update") return false;
+    if (previous.collection !== "todos") return true;
+    return previous.type === "raw" ? !/^\/api\/todos\/(folders|columns)/.test(previous.path) : previous.target !== next.target;
   },
   async replay(op, ctx) {
     if (op.type === "raw") return replayRaw(op, ctx);
@@ -133,13 +150,19 @@ export const todosAdapter = {
     }
     // update
     if (!server) return { conflict: { kind: "deleted-remote", server: null } };
-    const { apply, clash } = threeWay(op.base || {}, server, op.data || {});
+    const base = { ...op.base };
+    for (const [field, values] of Object.entries(op.replaced || {})) if (values.some((value) => equalValue(value, server[field]))) base[field] = server[field];
+    const { apply, clash } = threeWay(base, server, op.data || {});
+    let saved = server;
     if (Object.keys(apply).length) {
       const response = await ctx.request(`/api/todos/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(apply) });
       if (response.status === 404) return { conflict: { kind: "deleted-remote", server: null } };
       if (!response.ok) return retryable(response.status) ? "retry" : { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };
       ctx.invalidate("todos");
+      saved = response.body?.todo || { ...server, ...doneFlags(apply) };
     }
+    const settled = Object.fromEntries(Object.entries(op.data || {}).filter(([field]) => !(field in clash)));
+    ctx.rebase?.("todos", id, settledTodoFields(settled, server, saved));
     if (Object.keys(clash).length) return { conflict: { kind: "edit", fields: clash, server: { ...pickTodo(server), folderId: server.folderId ?? null, projectId: server.projectId ?? null } } };
     return "done";
   },

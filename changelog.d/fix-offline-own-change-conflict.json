@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Moving or editing the same task several times while offline no longer asks you to settle a conflict with your own earlier change. A change made by someone else in the meantime is still shown."
+  ]
+}

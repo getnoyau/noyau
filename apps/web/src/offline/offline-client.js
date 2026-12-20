@@ -5,7 +5,7 @@ import { NetworkError, createSyncEngine, memoryStorage } from "./sync-engine.js"
 import { trEnglish } from "../i18n.js";
 import {
   applyPluginRecordOps, applyTodoOps, localNoteList, localNotes, noteOperation, notesAdapter, overlayNoteList,
-  pluginCollectionName, pluginsAdapter, storeNote, storeNoteBundle, storeNoteList, todoOperation, todosAdapter,
+  pluginCollectionName, pluginsAdapter, settledTodoFields, storeNote, storeNoteBundle, storeNoteList, todoOperation, todosAdapter,
 } from "./adapters.js";
 
 // ---------- IndexedDB storage (in-memory fallback: private browsing, tests) ----------
@@ -259,6 +259,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
       const body = await online(resolvedPath, resolvedOptions);
       engine.setReachable(true);
       if (kind === "notes-write" && body?.note) storeNote(engine, body.note);
+      if (kind === "todos-write" && method === "PATCH" && body?.todo?.id) engine.rebase("todos", body.todo.id, settledTodoFields(JSON.parse(resolvedOptions.body || "{}"), null, body.todo));
       return kind === "todos-write" ? remember(kind, resolvedPath, info, body) : body;
     } catch (error) {
       if (!isNetworkError(error) && !(error.status >= 500)) throw error;
