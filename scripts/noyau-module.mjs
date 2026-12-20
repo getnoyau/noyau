@@ -13,7 +13,7 @@ const USAGE = `Usage: node scripts/noyau-module.mjs <command>
 
   list                                              Modules with their id and project
   items <module>                                    Items of the module tracker
-  upsert <module> <key> [--set field=value]... [--video field=file.mp4] [--cover field=file.png]
+  upsert <module> <key> [--set field=value]... [--video field=file.mp4]
       Creates or updates the item with this key. Fields the user edited by hand are left alone;
       an item the user deleted is not recreated (reported as skipped). <module> is its id or name.`;
 
