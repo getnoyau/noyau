@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.338.0", start: "2026-12-18", end: "2026-12-20",
+    from: "0.328.14", to: "0.338.1", start: "2026-12-18", end: "2026-12-20",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -55,6 +55,7 @@ export const CHANGELOG = [
       "Moving or editing the same task several times while offline no longer asks you to settle a conflict with your own earlier change. A change made by someone else in the meantime is still shown.",
       "When the connection drops or the server fails while you move a task, the tasks you moved just before stay where you put them.",
       "The calendar of a task folder no longer touches the bar that adds a task.",
+      "After a Claude sign-in is renewed, an agent whose message was refused now comes back and answers it on its own, even when nobody has its conversation open or a command was running in the background.",
     ] },
   },
   {

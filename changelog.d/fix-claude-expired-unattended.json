@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "After a Claude sign-in is renewed, an agent whose message was refused now comes back and answers it on its own, even when nobody has its conversation open or a command was running in the background."
-  ]
-}
