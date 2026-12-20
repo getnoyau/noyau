@@ -26,7 +26,9 @@ const RECENT_DONE_DAYS = 35;
 // Avatar, gaps and padding around a title inside its bar.
 const LABEL_CHROME_PX = 48;
 const CHECK_PX = 20;
-const TODAY_LABEL_CLEARANCE_PX = 40;
+// Left padding of a week label, and side padding of the Today pill.
+const AXIS_PADDING_PX = 8;
+const AXIS_GAP_PX = 4;
 const TIP_MARGIN_PX = 88;
 const KEY_MOVES = { ArrowLeft: -1, ArrowRight: 1, PageUp: -7, PageDown: 7 };
 
@@ -95,6 +97,12 @@ export function TimelineView({ items, columns, isTodoReadOnly, onUpdate, onCreat
   const { scrollerRef, canvasRef, dayWidth, viewWidth, showDay, visibleDays } = useTimelineScale({ zoom, range, today });
 
   const ordered = useStableOrder(dated);
+  // A week label the Today pill would cover, even in part, is left out.
+  const isUnderToday = (week, label) => {
+    const labelStart = (week - today - 0.5) * dayWidth + AXIS_PADDING_PX;
+    const pillHalf = textWidth(tr("common.today")) / 2 + AXIS_PADDING_PX + AXIS_GAP_PX;
+    return labelStart < pillHalf && labelStart + textWidth(label) > -pillHalf;
+  };
   const isOlderDone = ({ progress, span }) => progress === "done" && span.end < today - RECENT_DONE_DAYS;
   const matching = ordered.filter((task) => !hidden.includes(task.progress));
   const olderDoneCount = matching.filter(isOlderDone).length;
@@ -275,9 +283,10 @@ export function TimelineView({ items, columns, isTodoReadOnly, onUpdate, onCreat
               <>
                 <div className="nytl-axis" aria-hidden="true">
                   {monthsIn(range).map((month) => <span key={month.start} className="nytl-month" style={{ "--nytl-s": month.start, "--nytl-e": month.end }}><b>{monthLabel(month.start)}</b></span>)}
-                  {weeksIn(range).map((week) => (Math.abs(week - today) * dayWidth < TODAY_LABEL_CLEARANCE_PX ? null : (
-                    <span key={week} className="nytl-week" style={{ "--nytl-s": week }}>{zoom === "month" ? dayAndMonth(week) : dayNumber(week)}</span>
-                  )))}
+                  {weeksIn(range).map((week) => {
+                    const label = zoom === "month" ? dayAndMonth(week) : dayNumber(week);
+                    return isUnderToday(week, label) ? null : <span key={week} className="nytl-week" style={{ "--nytl-s": week }}>{label}</span>;
+                  })}
                 </div>
                 <div className="nytl-today" style={{ "--nytl-s": today }} aria-hidden="true"><span>{tr("common.today")}</span></div>
                 <ul className="nytl-rows" ref={listRef}>

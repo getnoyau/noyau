@@ -257,6 +257,30 @@ test("phone: a long press moves a bar, a swipe scrolls the timeline", async ({ b
   await context.close();
 });
 
+test("the Today pill never cuts a week label, on any weekday", async ({ browser }) => {
+  const { context, page } = await open(browser);
+  for (const zoom of ["Quarter", "Month"]) {
+    await page.getByRole("radio", { name: zoom }).click();
+    for (let day = 9; day < 16; day++) {
+      await page.clock.setFixedTime(new Date(`2026-11-${String(day).padStart(2, "0")}T10:00:00+01:00`));
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      const canvas = page.locator(".nytl-canvas");
+      await expect.poll(() => canvas.evaluate((el) => Number(el.querySelector(".nytl-today").style.getPropertyValue("--nytl-s")))).toBe(Date.UTC(2026, 10, day) / 86_400_000);
+      await waitForAnimations(page);
+      const cut = await canvas.evaluate((el) => {
+        const pill = el.querySelector(".nytl-today span").getBoundingClientRect();
+        return [...el.querySelectorAll(".nytl-week")].filter((week) => {
+          const range = document.createRange(); range.selectNodeContents(week);
+          const box = range.getBoundingClientRect();
+          return box.left < pill.right && box.right > pill.left;
+        }).map((week) => week.textContent);
+      });
+      expect(cut, `${zoom}, November ${day}`).toEqual([]);
+    }
+  }
+  await context.close();
+});
+
 test("the demo opens on a filled timeline, around today", async ({ page }) => {
   await page.goto("/?demo=1&view=todos&lang=en");
   await page.locator(".todo-folder-card").filter({ hasText: "Atlas" }).first().click();
