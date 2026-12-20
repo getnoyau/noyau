@@ -129,7 +129,7 @@ export class TurnHooks {
   ignoredReason(source, event, existing) {
     if (!existing) return "unmanaged-session";
     if (source !== existing.assistant && !(source === "claude" && existing.assistant === "claude-design")) return "previous-provider";
-    if (source === "claude" && existing.accountSessionGuard && event.session_id !== existing.agentSessionId) return "previous-session";
+    if (source === "claude" && existing.accountSessionGuard && existing.agentSessionId && event.session_id !== existing.agentSessionId) return "previous-session";
     // During a switch the old Claude still reports its account's thread when it stops: keeping it froze
     // the conversation on the old file and made the agent look limited.
     const reported = event.reportedTranscript || event.transcript_path;
@@ -149,6 +149,8 @@ export class TurnHooks {
       threadId: source === "codex" ? event["thread-id"] || existing.threadId : existing.threadId,
       transcriptPath: source === "claude" ? event.transcript_path || existing.transcriptPath : existing.transcriptPath,
       agentSessionId: source === "claude" ? event.session_id || existing.agentSessionId : existing.agentSessionId,
+      // The new account's session answers: the old one is gone, and a /clear may now change the session.
+      ...(source === "claude" && existing.accountSessionGuard ? { accountSessionGuard: false } : {}),
       agentState,
       agentStateUpdatedAt: completion || attention || idleNotice ? now : existing.agentStateUpdatedAt,
       ...(source === "claude" && completion && sameClaudeSession ? { lastClaudeTurnCompletedAt: now } : {}),

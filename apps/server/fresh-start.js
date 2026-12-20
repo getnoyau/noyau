@@ -42,13 +42,20 @@ export function freshStartPrompt({ messages = [], name = "this agent", maxReques
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+// An agent's entry without the fields that point at its engine conversation. The account guard goes with them:
+// it accepts reports from the session named here alone, so without a name it would refuse every one.
+export function withoutThread(entry) {
+  const { threadId, agentSessionId, transcriptPath, conversationId, accountSessionGuard, ...kept } = entry;
+  return kept;
+}
+
 // Same agent, empty context: shared by /fresh and mission cycles, each provides its own message.
 // The displayed history is kept apart (conversationHistory) and is never sent back to the model here.
 // `marker` replaces the "fresh" separator (rollback: dated at the cut point).
 export async function replaceContext({ id, tmux, store, messages, paneState, buildPrompt, auto = false, wait = pause, marker = null }) {
   const current = store.get(id);
   await tmux.restartAgent({ id, assistant: current.assistant, model: current.model, cwd: current.cwd, threadId: null, yolo: Boolean(current.yolo), resume: false });
-  const { threadId, agentSessionId, transcriptPath, conversationId, ...kept } = store.get(id) || current;
+  const kept = withoutThread(store.get(id) || current);
   await store.set(id, { ...kept, conversationHistory: messages, runningYolo: Boolean(current.yolo), runningPermissionMode: permissionModeOf(current), contextTransition: { kind: "fresh", ...(auto ? { auto: true } : {}), startedAt: new Date().toISOString() }, agentState: "working", agentStateUpdatedAt: new Date().toISOString() });
   // Resolved once the message is posted: the HTTP caller answers before, the new process takes a few seconds to start.
   return { delivered: (async () => {
@@ -68,7 +75,7 @@ export async function replaceContext({ id, tmux, store, messages, paneState, bui
 // Puts back the conversation a review had set aside, at the agent's usual engine and model. Written before the restart:
 // if that fails, the pending flag makes the next tick relaunch the agent on the thread saved here.
 export async function restoreContext({ id, tmux, store, parked }) {
-  const { threadId: _thread, agentSessionId: _session, transcriptPath: _transcript, conversationId: _conversation, ...kept } = store.get(id);
+  const kept = withoutThread(store.get(id));
   const { history, thread, ...fields } = parked;
   await store.set(id, { ...kept, ...fields, conversationHistory: history, contextTransition: null, autonomy: { ...kept.autonomy, parked: null }, restrictionRestartPending: true });
   await tmux.restartAgent({ id, assistant: parked.assistant, model: parked.model, cwd: kept.cwd, threadId: thread, yolo: Boolean(kept.yolo), resume: Boolean(thread) });

@@ -51,7 +51,7 @@ function hooksWith({ working = () => false, transcriptFile, assistant = "claude"
     watchingSession: () => false,
   }, { doneSettleMs: 30 });
   const report = (event) => hooks.handle({ masterAuthenticated: true, body: { source: assistant, sessionId: "agent", event: { session_id: "s1", ...event } } });
-  return { hooks, pushes, feed, report };
+  return { hooks, pushes, feed, report, store };
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve, 80));
 
@@ -189,4 +189,20 @@ test("alerts carry what the agent said or asks, for the toast, the push and the 
   await new Promise((resolve) => setTimeout(resolve, 60));
   assert.equal(feed[1].target.excerpt, "Done Paid in one tap: 48 tests passed.");
   assert.equal(feed[1].target.ask, undefined);
+});
+
+test("after an account switch, only the new session is heard until it has answered once", async () => {
+  const { report, store } = hooksWith();
+  store.set("agent", { ...store.get("agent"), accountSessionGuard: true, agentSessionId: "new" });
+  assert.equal((await report({ session_id: "old", hook_event_name: "Stop" })).body.reason, "previous-session");
+  await report({ session_id: "new", hook_event_name: "Stop" });
+  await report({ session_id: "after-clear", hook_event_name: "Stop" });
+  assert.equal(store.get("agent").agentSessionId, "after-clear");
+});
+
+test("an agent whose session was forgotten by a fresh context is heard again", async () => {
+  const { report, store } = hooksWith();
+  store.set("agent", { ...store.get("agent"), accountSessionGuard: true });
+  await report({ session_id: "next-cycle", transcript_path: "/tmp/next-cycle.jsonl", hook_event_name: "Stop" });
+  assert.deepEqual([store.get("agent").agentSessionId, store.get("agent").transcriptPath], ["next-cycle", "/tmp/next-cycle.jsonl"]);
 });

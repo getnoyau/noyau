@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { freshStartPrompt } from "../apps/server/fresh-start.js";
+import { freshStartPrompt, withoutThread } from "../apps/server/fresh-start.js";
 import { contextAdvice } from "../apps/server/context-advice.js";
 
 test("a fresh start carries every recent request and the last answer", () => {
@@ -59,4 +59,9 @@ test("a full context is reported as saturated, distinct from low", () => {
   assert.equal(contextAdvice({ assistant: "claude", usage: { contextPercent: 3 } }).level, "saturated");
   assert.equal(contextAdvice({ assistant: "claude", usage: { contextPercent: 10 } }).level, "critical");
   assert.equal(contextAdvice({ assistant: "claude", usage: { contextPercent: 20, remainingTokens: 0 } }).level, "saturated");
+});
+
+test("a fresh context forgets the session and its account guard together", () => {
+  const entry = { name: "Atlas", claudeAccountId: "second", threadId: "t", agentSessionId: "s", transcriptPath: "/x.jsonl", conversationId: "c", accountSessionGuard: true };
+  assert.deepEqual(withoutThread(entry), { name: "Atlas", claudeAccountId: "second" });
 });

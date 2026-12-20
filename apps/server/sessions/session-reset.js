@@ -2,7 +2,7 @@
 import path from "node:path";
 import { clearConversationCache, readAgentConversation, storedHistory } from "../agent-conversation.js";
 import { paneAgentState } from "../agent-status.js";
-import { freshStartPrompt, replaceContext } from "../fresh-start.js";
+import { freshStartPrompt, replaceContext, withoutThread } from "../fresh-start.js";
 import { TMUX_GONE, logEvent, swallow } from "../observability.js";
 import { projectExecFile } from "../project-exec.js";
 import { purgeProviderHistories, truncateHistory } from "../provider-history-purge.js";
@@ -29,16 +29,7 @@ async function gitOutput(cwd, args) {
   }
 }
 
-// Agent fields that point at its engine conversation; clearing them starts a new one.
-function withoutConversation(metadata) {
-  const cleared = { ...metadata };
-  delete cleared.threadId;
-  delete cleared.agentSessionId;
-  delete cleared.transcriptPath;
-  delete cleared.conversationId;
-  cleared.conversationHistory = null;
-  return cleared;
-}
+const withoutConversation = (metadata) => ({ ...withoutThread(metadata), conversationHistory: null });
 
 // Contexts emptied, threads cut, history purged: every reset of an agent's conversation goes through here.
 export class SessionReset {
