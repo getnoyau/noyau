@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.328.14", to: "0.342.1", start: "2026-12-18", end: "2026-12-20",
+    from: "0.328.14", to: "0.343.0", start: "2026-12-18", end: "2026-12-20",
     en: { title: "Computer control", items: [
       "The download page links to the newest desktop installers again after a deploy.",
       "Release notes on GitHub no longer list a stranger as a contributor when they mention @noyau.",
@@ -67,6 +67,9 @@ export const CHANGELOG = [
       "A finished mission leaves its conversation an hour after its last step, and a button closes it at once, on every device.",
       "An agent moved to another Claude account kept its replies out of the conversation after its context was refreshed, for example at each mission cycle. Its replies show again.",
       "Plugin pages open again after a forced reload or an update: they no longer show \"Not found\".",
+      "Your agents can install, update and turn on or off plugins of the signed Noyau catalogue once you allow it in Administration > Plugins. They can also ask to connect a plugin's service with a key from the project's vault: a card in the conversation lets you allow or refuse it, and the agent never sees the key.",
+      "Plugin pages use the whole height of the window, and a plugin can read the figures your agents already collect in a project.",
+      "The project chat says that it answers with your configured subscriptions, in their default priority order.",
     ] },
   },
   {

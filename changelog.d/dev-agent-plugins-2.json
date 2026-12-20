@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Your agents can install, update and turn on or off plugins of the signed Noyau catalogue once you allow it in Administration > Plugins. They can also ask to connect a plugin's service with a key from the project's vault: a card in the conversation lets you allow or refuse it, and the agent never sees the key."
-  ]
-}
