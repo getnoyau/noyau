@@ -2,7 +2,6 @@
 // Engine registry routes: list (agent creation), install and check (main profile).
 import { ENGINE_REGISTRY, publicEngine } from "./engine-registry.js";
 import { summarizeAcpUsage } from "./acp-client.js";
-import { listAcpRegistry } from "./acp-registry.js";
 import { updateAll, updatePlan } from "./engine-update-all.js";
 
 export function registerEngineProviderRoutes(app, { providers, installedAssistants, builtinVersions, isPrimary, canInstall = isPrimary, acpStateRoot = null, engineUpdates = null, adminDisabled = () => [] }) {
@@ -47,13 +46,6 @@ export function registerEngineProviderRoutes(app, { providers, installedAssistan
       if (!providers.view(request.params.id)) return response.status(404).json({ error: "Unknown engine." });
       providers.modelCache.delete(request.params.id);
       response.json(await providers.check(request.params.id));
-    } catch (error) { next(error); }
-  });
-
-  app.get("/api/engines/acp-registry", async (request, response, next) => {
-    try {
-      const agents = await listAcpRegistry({ force: request.query?.refresh === "1" });
-      response.json({ agents });
     } catch (error) { next(error); }
   });
 }

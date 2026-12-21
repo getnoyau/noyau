@@ -169,7 +169,7 @@ test("voice: one account holds the microphone while it listens, others see it bu
     installedLanguages: async () => ["fr"], state: () => ({ enabled: listening, listening }),
     start: async () => { listening = true; return { enabled: true, listening: true }; }, stop: () => { listening = false; return { enabled: false, listening: false }; },
     startDictation: async (sessionId, { language }) => ({ dictation: sessionId, language }), stopDictation: () => ({ dictation: null }),
-    handle: async (text) => ({ heard: text }), loadAliases: async () => {}, addAlias: async (name, heard) => [{ name, heard }], say: async (text) => text,
+    handle: async (text) => ({ heard: text }), say: async (text) => text,
   };
   voiceService.finish = async () => voiceService.stop();
   const broadcastVoice = (payload) => broadcast.push(payload);
@@ -187,7 +187,6 @@ test("voice: one account holds the microphone while it listens, others see it bu
   const dictation = await call("POST", "/api/voice/dictation", { body: { sessionId: "s1", language: "fr" } });
   assert.deepEqual(dictation.data, { dictation: "s1", language: "fr", ...engines });
   assert.deepEqual(broadcast, [{ type: "state", state: { dictation: "s1", language: "fr" } }]);
-  assert.deepEqual((await call("POST", "/api/voice/alias", { body: { name: "Atlas", heard: "atlas" } })).data, { aliases: [{ name: "Atlas", heard: "atlas" }] });
 });
 
 test("voice: only the account that spoke answers its confirmation, and only by naming it", async (t) => {

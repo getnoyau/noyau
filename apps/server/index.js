@@ -4032,7 +4032,7 @@ async function sameProjectRepo(top, project) {
   return Boolean(mine && theirs && mine === theirs);
 }
 const gitProvider = providerContextResolver({ accounts: gitAccounts, remote: gitRemote, projectOf: (id) => projects.get(id), sameRepo: sameProjectRepo });
-app.use("/api/sessions", gitRoutes({ session: changesSession, llm: localLlm, links: prLinks, watcher: prWatcher, snapshot: snapshotSessionTurn, hostGitHub: hostOwnerRequest, provider: gitProvider, prReview: prReviews, projectOf: (id) => projects.get(id), mergeGate: async ({ sessionId, prNumber }) => taskReviews.mergeRefusal(await tasksForMerge({ sessionId, prNumber })) }));
+app.use("/api/sessions", gitRoutes({ session: changesSession, llm: localLlm, links: prLinks, watcher: prWatcher, hostGitHub: hostOwnerRequest, provider: gitProvider, prReview: prReviews, projectOf: (id) => projects.get(id), mergeGate: async ({ sessionId, prNumber }) => taskReviews.mergeRefusal(await tasksForMerge({ sessionId, prNumber })) }));
 
 // New project from a connected account's repo: a fresh folder under the projects root, cloned through the Noyau mirror.
 async function cloneProject({ request, account, token, info, branch, name }) {

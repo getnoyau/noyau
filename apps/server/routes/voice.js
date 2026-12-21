@@ -126,17 +126,6 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
     }
   });
 
-  router.post("/api/voice/alias", async (request, response, next) => {
-    try {
-      voiceHolder.claim(request.profile.id);
-      await voiceService.loadAliases();
-      const aliases = await voiceService.addAlias(request.body?.name, request.body?.heard, request.profile.id);
-      response.json({ aliases });
-    } catch (error) {
-      next(error);
-    }
-  });
-
   router.post("/api/voice/say", async (request, response, next) => {
     try {
       voiceHolder.claim(request.profile.id);

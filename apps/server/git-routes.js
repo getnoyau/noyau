@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import express from "express";
-import { commitAll, diffSource, draftCommit, git, listCommits, listTurns, listWorkspaceFiles, pushBranch, readWorkspaceFile, repoState, stripAgentCredits, writeWorkspaceFile } from "./git-review.js";
+import { commitAll, diffSource, draftCommit, git, listCommits, listWorkspaceFiles, pushBranch, readWorkspaceFile, repoState, stripAgentCredits, writeWorkspaceFile } from "./git-review.js";
 import { branchFile, commentPullRequest, createPullRequest, ghRunner, ghStatus, listPullRequests, mergePullRequest, pullRequestAction, pullRequestDetail, pullRequestDiff, pullRequestForBranch, pullRequestListError, pullRequestRepo, setFileViewed, submitReview } from "./git-hosting.js";
 import { ghFeedback } from "./git-provider-api.js";
 import { buildPrReviewGuide, detectPrStack } from "./pr-review-guide.js";
@@ -46,7 +46,7 @@ async function assertPushable(context, branch) {
 // provider(request, current): connected-account context of the session's project, null for the gh path, or { denied } when
 // the project is tied to an account the caller may not use.
 // prReview: PrReviewService ("Review this PR" in the Guide tab); projectOf(id) gives its settings.
-export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghRunner(), snapshot = null, hostGitHub = () => true, provider = async () => null, mergeGate = async () => null, prReview = null, projectOf = () => null }) {
+export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghRunner(), hostGitHub = () => true, provider = async () => null, mergeGate = async () => null, prReview = null, projectOf = () => null }) {
   const router = express.Router();
   let ghCache = null;
   const ghInfo = async () => {
@@ -117,11 +117,6 @@ export function gitRoutes({ session, llm = null, links, watcher = null, gh = ghR
     return { ...state, github, branchPr, links: links ? await links.list(id) : [] };
   }));
   router.get("/:id/git/diff", handle(({ request, cwd, id }) => diffSource(cwd, { source: String(request.query.source || "uncommitted"), ref: request.query.ref ? String(request.query.ref) : null, sessionId: id, whitespace: request.query.ws === "1" })));
-  router.get("/:id/git/turns", handle(async ({ cwd, id }) => ({ turns: (await listTurns(cwd, id)).map(({ ref: _ref, commit: _commit, ...turn }) => turn) })));
-  router.post("/:id/git/turns", handle(async ({ request, id, current }) => {
-    if (!snapshot) throw new Error("Snapshots unavailable.");
-    return { turn: await snapshot(id, current.cwd, String(request.body?.prompt || "")) };
-  }));
   router.get("/:id/git/commits", handle(({ cwd }) => listCommits(cwd)));
   router.get("/:id/git/files", handle(({ cwd }) => listWorkspaceFiles(cwd)));
   router.get("/:id/git/file", handle(({ request, cwd }) => readWorkspaceFile(cwd, String(request.query.path || ""), { ref: request.query.ref ? String(request.query.ref) : null })));

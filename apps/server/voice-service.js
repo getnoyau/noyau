@@ -135,7 +135,7 @@ export class VoiceService {
     this.finishTimeoutMs = finishTimeoutMs;
   }
 
-  // Proper names come out distorted from the model: keep what each person associates.
+  // Proper names come out distorted from the model: names each person associated, read from an existing file.
   // A legacy flat file has no author: it goes to the primary profile.
   async loadAliases() {
     try {
@@ -154,18 +154,6 @@ export class VoiceService {
 
   aliasesFor(profileId = this.profileId() || this.fallbackOwner()) {
     return this.aliases.profiles[profileId] || {};
-  }
-
-  async addAlias(targetName, heard, profileId = this.profileId() || this.fallbackOwner()) {
-    const name = String(targetName || "").trim();
-    const spoken = String(heard || "").trim().toLowerCase();
-    if (!name || !spoken) throw new Error("Incomplete voice alias.");
-    const own = this.aliasesFor(profileId);
-    const current = new Set(own[name] || []);
-    current.add(spoken);
-    this.aliases = { profiles: { ...this.aliases.profiles, [profileId]: { ...own, [name]: [...current].slice(0, 12) } } };
-    await writeJsonAtomic(this.aliasFile, this.aliases, { newline: false });
-    return this.aliasesFor(profileId);
   }
 
   withAliases(entries) {

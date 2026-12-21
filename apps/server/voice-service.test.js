@@ -109,7 +109,8 @@ test("a learned alias catches a badly transcribed proper name", async () => {
   await service.handle("noyau ouvre l'agent obtenez");
   assert.equal(actions.at(-1).action, "unknown");
 
-  await service.addAlias("Orbit", "obtenez");
+  await fs.writeFile(path.join(directory, "voice-aliases.json"), JSON.stringify({ profiles: { default: { Orbit: ["obtenez"] } } }));
+  await service.loadAliases();
   await service.handle("noyau ouvre l'agent obtenez");
   assert.equal(actions.at(-1).action, "open-agent");
   assert.equal(actions.at(-1).id, "noyau-codex-1");
@@ -262,15 +263,13 @@ test("voice aliases belong to the person who taught them; legacy ones go to the 
   await service.handle("noyau ouvre l'agent obtenez");
   assert.equal(actions.at(-1).action, "unknown", "Sam does not inherit Alex's aliases");
 
-  await service.addAlias("Orbit Faker", "au bide", "sam");
+  await fs.writeFile(path.join(directory, "voice-aliases.json"), JSON.stringify({ profiles: { alex: { Orbit: ["obtenez"] }, sam: { "Orbit Faker": ["au bide"] } } }));
+  await service.loadAliases();
   owner = "alex";
   await service.handle("noyau ouvre l'agent obtenez");
   assert.equal(actions.at(-1).id, "noyau-codex-1");
   await service.handle("noyau ouvre l'agent au bide");
   assert.equal(actions.at(-1).action, "unknown", "Alex does not inherit Sam's aliases");
-
-  const saved = JSON.parse(await fs.readFile(path.join(directory, "voice-aliases.json"), "utf8"));
-  assert.deepEqual(saved, { profiles: { alex: { Orbit: ["obtenez"] }, sam: { "Orbit Faker": ["au bide"] } } });
 });
 
 test("dictation: a final send word sends the message instead of being written", async () => {
