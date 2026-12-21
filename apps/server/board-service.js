@@ -79,19 +79,15 @@ export class BoardService {
       this.cache = {};
       return this.cache;
     }
-    const parsed = await readJsonFile(this.file, {}).catch(() => ({}));
+    // Only a missing file means no boards: any other failure must reach the caller, or the next save would erase every board.
+    const parsed = await readJsonFile(this.file, {});
     this.cache = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     return this.cache;
   }
 
   async write(boards) {
+    if (this.file) await writeJsonAtomic(this.file, boards, { newline: false, mode: 0o644 });
     this.cache = boards;
-    if (!this.file) return;
-    try {
-      await writeJsonAtomic(this.file, boards, { newline: false, mode: 0o644 });
-    } catch (error) {
-      console.error(`BoardService write error: ${error.message}`);
-    }
   }
 
   // A board may have been stored as a plain list of columns: both forms are read.

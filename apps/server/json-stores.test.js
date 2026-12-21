@@ -6,9 +6,12 @@ import os from "node:os";
 import path from "node:path";
 import { AgentArchiveService } from "./agent-archive-service.js";
 import { BoardService } from "./board-service.js";
+import { PluginStorage } from "./plugins/storage.js";
+import { ProjectFilesService } from "./project-files-service.js";
 import { TodoSeenService } from "./todo-seen-service.js";
 import { ProjectChatService } from "./project-chat.js";
 import { SessionStore } from "./session-store.js";
+import { VoiceService } from "./voice-service.js";
 
 const quiet = (t) => { const warn = console.warn; console.warn = () => {}; t.after(() => { console.warn = warn; }); };
 
@@ -61,4 +64,52 @@ test("session store: concurrent stores on one file never share a temporary file"
   await Promise.all(Array.from({ length: 20 }, (_, index) => (index % 2 ? one : two).set(`s${index}`, { index })));
   JSON.parse(await fs.readFile(file, "utf8"));
   assert.deepEqual((await fs.readdir(dir)).filter((entry) => entry.endsWith(".tmp")), []);
+});
+
+// A folder where the file should be is a read error that is not "missing", whoever runs the test. Removing it is the disk coming back.
+test("a store that cannot be read refuses to save instead of replacing the real data", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-unreadable-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const files = new ProjectFilesService({ dataDir: dir });
+  const plugins = new PluginStorage({ rootDir: dir, granted: () => [] });
+  const boards = new BoardService({ file: path.join(dir, "boards.json") });
+  const archives = new AgentArchiveService({ file: path.join(dir, "archives.json") });
+  const voice = new VoiceService({ root: dir, dataDir: dir });
+  const cases = [
+    [boards.file, () => boards.setCorrection("bob", false)],
+    [archives.file, () => archives.archive("noyau-claude-1", { profileId: "bob" })],
+    [files.foldersFile("atlas"), () => files.createFolder("atlas", "Invoices")],
+    [plugins.storageFile("mailer", "bob"), () => plugins.write("mailer", "bob", (data) => { data.key = 1; })],
+    [plugins.accountSecretsFile("mailer", "bob"), () => plugins.accountSecret("mailer", "bob", "set", { name: "token", value: "x" })],
+    [voice.settingsFile, () => voice.setAssistantEnabled(false)],
+  ];
+  for (const [file, save] of cases) {
+    const name = path.relative(dir, file);
+    await fs.mkdir(file, { recursive: true });
+    await assert.rejects(save(), { code: "EISDIR" }, name);
+    assert.ok((await fs.stat(file)).isDirectory(), `${name} left as it was`);
+    await fs.rmdir(file);
+    await save();
+    assert.ok((await fs.stat(file)).isFile(), `${name} saved once readable`);
+  }
+});
+
+test("shared files still show when their folder index cannot be read", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-unreadable-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const files = new ProjectFilesService({ dataDir: dir });
+  await fs.writeFile(path.join(await files.ensureProjectDir("atlas"), "a.txt"), "a");
+  await fs.mkdir(files.foldersFile("atlas"), { recursive: true });
+  const { files: listed, folders } = await files.listWithFolders("atlas");
+  assert.deepEqual([listed.map((file) => [file.name, file.folder]), folders], [[["a.txt", null]], []]);
+});
+
+test("a board that could not be saved is reported and not shown as saved", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-unreadable-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const boards = new BoardService({ file: path.join(dir, "boards.json") });
+  await boards.columns("alex");
+  await fs.mkdir(boards.file);
+  await assert.rejects(boards.setCorrection("alex", false));
+  assert.equal((await boards.settings("alex")).correction, true);
 });

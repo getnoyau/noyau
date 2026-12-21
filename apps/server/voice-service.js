@@ -630,7 +630,7 @@ export class VoiceService {
   }
 
   async setLogEnabled(enabled) {
-    await writeJsonAtomic(this.settingsFile, { ...(await readJsonFile(this.settingsFile, {}).catch(() => ({}))), logCommands: Boolean(enabled) });
+    await writeJsonAtomic(this.settingsFile, { ...(await readJsonFile(this.settingsFile, {})), logCommands: Boolean(enabled) });
     if (!enabled) await this.clearLog();
     return this.logSettings();
   }
@@ -747,7 +747,7 @@ export class VoiceService {
   }
 
   async setAssistantEnabled(enabled) {
-    await writeJsonAtomic(this.settingsFile, { ...(await readJsonFile(this.settingsFile, {}).catch(() => ({}))), assistant: Boolean(enabled) });
+    await writeJsonAtomic(this.settingsFile, { ...(await readJsonFile(this.settingsFile, {})), assistant: Boolean(enabled) });
     return this.assistantSettings();
   }
 

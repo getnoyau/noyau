@@ -87,7 +87,8 @@ export class PluginStorage {
   async read(pluginId, profileId) {
     const key = `${pluginId}/${profileId}`;
     if (!this.cache.has(key)) {
-      const data = await readJsonFile(this.storageFile(pluginId, profileId), {}).catch(() => ({}));
+      // Only a missing file is an empty storage: a failed read must not be saved over the real one.
+      const data = await readJsonFile(this.storageFile(pluginId, profileId), {});
       this.cacheSet(key, data && typeof data === "object" ? data : {});
     } else {
       const data = this.cache.get(key);
@@ -126,7 +127,7 @@ export class PluginStorage {
   // Import path: writes sealed account secrets directly without requiring a live plugin call context.
   async writeAccountSecret(pluginId, profileId, name, value) {
     const file = this.accountSecretsFile(pluginId, profileId);
-    const boxes = await readJsonFile(file, {}).catch(() => ({})) || {};
+    const boxes = (await readJsonFile(file, {})) || {};
     if (boxes[name]) return;
     boxes[name] = seal(await this.secretKey(), value);
     await writeJsonAtomic(file, boxes, { space: 0, newline: false });
@@ -149,7 +150,7 @@ export class PluginStorage {
     }
     const file = this.accountSecretsFile(pluginId, profileId);
     const run = async () => {
-      const boxes = await readJsonFile(file, {}).catch(() => ({})) || {};
+      const boxes = (await readJsonFile(file, {})) || {};
       if (op === "get") return boxes[name] ? openBox(await this.secretKey(), boxes[name]) : null;
       if (op === "set") {
         if (!boxes[name] && Object.keys(boxes).length >= ACCOUNT_SECRETS_MAX) {

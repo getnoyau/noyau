@@ -29,12 +29,9 @@ export class AgentArchiveService {
       this.cache = [];
       return this.cache;
     }
-    try {
-      const parsed = await readJsonFile(this.file, []);
-      this.cache = Array.isArray(parsed) ? parsed : [];
-    } catch {
-      this.cache = [];
-    }
+    // Only a missing file means no archives: any other failure must reach the caller, or the next one would erase them all.
+    const parsed = await readJsonFile(this.file, []);
+    this.cache = Array.isArray(parsed) ? parsed : [];
     return this.cache;
   }
 

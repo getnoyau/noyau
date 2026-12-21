@@ -1745,7 +1745,8 @@ const quotaStats = new QuotaStatsService({
 });
 // Persist transcript links before a clean restart can erase them.
 await quotaLinks.load();
-quotaLinks.sync(store.all(), await agentArchiveService.list());
+// Unreadable archives must not stop the start: the next scan reads them again.
+quotaLinks.sync(store.all(), await agentArchiveService.list().catch((error) => { swallow("quota-links.archives")(error); return []; }));
 void quotaLinks.importMemory(path.join(dataDir, "agent-memory"));
 store.onChange = (id, value) => quotaLinks.observe(id, value);
 // What drains the subscriptions without anyone asking is said once, with its likely cause.

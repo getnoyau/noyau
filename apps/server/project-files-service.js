@@ -24,7 +24,8 @@ export class ProjectFilesService {
   }
 
   async readFolders(projectId) {
-    const read = await readJsonFile(this.foldersFile(projectId), {}).catch(() => ({}));
+    // Only a missing index means no folders: saving after a failed read would empty them all.
+    const read = await readJsonFile(this.foldersFile(projectId), {});
     const value = read && typeof read === "object" ? read : {};
     return { folders: Array.isArray(value.folders) ? value.folders.filter((name) => typeof name === "string") : [], assign: value.assign && typeof value.assign === "object" ? value.assign : {} };
   }
@@ -73,7 +74,9 @@ export class ProjectFilesService {
   }
 
   async listWithFolders(projectId) {
-    const [files, state] = await Promise.all([this.list(projectId), this.readFolders(projectId)]);
+    const [files, stored] = await Promise.all([this.list(projectId), this.readFolders(projectId).catch(swallow("project-files.folders.read"))]);
+    // Unreadable index: the files still show, without their folders, and nothing is written.
+    const state = stored || { folders: [], assign: {} };
     const names = new Set(files.map((file) => file.name));
     if (Object.keys(state.assign).some((file) => !names.has(file))) {
       for (const file of Object.keys(state.assign)) if (!names.has(file)) delete state.assign[file];
