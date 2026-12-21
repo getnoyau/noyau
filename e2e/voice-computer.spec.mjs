@@ -73,11 +73,13 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     const say = (text) => page.evaluate(async (spoken) => (await (await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) })).json()).command, text);
     const card = page.getByTestId("voice-card");
     const before = (await agentsOf(page)).length;
+    // The agent the first run creates is named after its goal, so each run asks for something else.
+    const goal = label === "desktop" ? "passe le mac en mode sombre" : "rends l'écran plus lumineux";
     const enabled = async () => (await (await page.request.get(`${noyau.url}/api/screen-control`)).json()).computer?.enabled;
 
-    expect((await say("passe le mac en mode sombre")).action).toBe("confirm-request");
+    expect((await say(goal)).action).toBe("confirm-request");
     await expect(card).toContainText("Do this on your computer?");
-    await expect(card).toContainText("passe le mac en mode sombre");
+    await expect(card).toContainText(goal);
     await expect(card).toContainText("Off: Confirm turns it on");
     await expect(card.getByLabel("Mode")).toHaveValue("supervised");
     await waitForAnimations(page);
@@ -89,7 +91,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     expect((await agentsOf(page)).length).toBe(before);
     expect(await enabled()).toBe(false);
 
-    expect((await say("passe le mac en mode sombre")).action).toBe("confirm-request");
+    expect((await say(goal)).action).toBe("confirm-request");
     await card.getByLabel("Mode").selectOption("autonomous");
     await card.getByRole("button", { name: "Confirm" }).click();
     await expect(card).toBeHidden();
