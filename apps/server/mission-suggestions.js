@@ -35,7 +35,7 @@ export function parseSuggestions(text) {
 export async function suggestMissions(context, { url, fetchImpl = fetch } = {}) {
   const response = await fetchImpl(url, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-llm-client": "noyau/mission-ideas" },
     body: JSON.stringify({ model: "auto", messages: [{ role: "user", content: suggestionsPrompt(context) }], response_format: { type: "json_object" } }),
     signal: AbortSignal.timeout(180_000),
   });

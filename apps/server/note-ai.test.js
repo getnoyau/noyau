@@ -18,8 +18,10 @@ test("cleanAiBody drops a wrapping markdown fence but keeps inner code blocks", 
 
 test("rewriteNote sends the instruction and the note, and fails clearly", async () => {
   let sent;
-  const result = await rewriteNote({ prompt: "Mets tout en checklist", title: "Courses", body: "lait, pain", fetchImpl: async (_url, init) => { sent = JSON.parse(init.body); return reply("- [ ] lait\n- [ ] pain")(); } });
+  let caller;
+  const result = await rewriteNote({ prompt: "Mets tout en checklist", title: "Courses", body: "lait, pain", fetchImpl: async (_url, init) => { caller = init.headers["x-llm-client"]; sent = JSON.parse(init.body); return reply("- [ ] lait\n- [ ] pain")(); } });
   assert.deepEqual(result, { body: "- [ ] lait\n- [ ] pain" });
+  assert.equal(caller, "noyau/notes", "the proxy's usage figures name the caller");
   assert.match(sent.messages[1].content, /Mets tout en checklist[\s\S]*<note>\nlait, pain\n<\/note>/);
   await assert.rejects(rewriteNote({ prompt: " ", body: "x", fetchImpl: reply("x") }), (error) => error.statusCode === 400);
   await assert.rejects(rewriteNote({ prompt: "x", body: "x", fetchImpl: async () => { throw new Error("down"); } }), (error) => error.statusCode === 503);

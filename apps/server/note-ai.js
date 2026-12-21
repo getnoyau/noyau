@@ -29,7 +29,7 @@ export async function rewriteNote({ prompt, title = "", body = "", fetchImpl = f
   try {
     response = await fetchImpl(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-llm-client": "noyau/notes" },
       body: JSON.stringify({ model: "auto", messages: [
         { role: "system", content: SYSTEM },
         { role: "user", content: `Instruction: ${instruction}\n\nTitle: ${String(title).slice(0, 200)}\n\n<note>\n${source}\n</note>` },

@@ -24,3 +24,12 @@ test("suggestions are cleaned, bounded and refused when unusable", () => {
 test("a proxy failure is reported, not turned into empty suggestions", async () => {
   await assert.rejects(suggestMissions({}, { url: "http://x", fetchImpl: async () => ({ ok: false, status: 503 }) }), /llm-proxy 503/);
 });
+
+test("the call names its caller for the proxy's usage figures", async () => {
+  let headers;
+  await suggestMissions({}, { url: "http://x", fetchImpl: async (_url, init) => {
+    headers = init.headers;
+    return { ok: true, json: async () => ({ choices: [{ message: { content: '{"suggestions":[{"title":"A","mission":"Do A"}]}' } }] }) };
+  } });
+  assert.equal(headers["x-llm-client"], "noyau/mission-ideas");
+});
