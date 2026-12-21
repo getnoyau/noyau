@@ -7,6 +7,7 @@ import { readConversationTail } from "./conversation-tail.js";
 import fs from "node:fs/promises";
 import { readAntigravityFts } from "./antigravity-fts.js";
 import { antigravityUserText } from "./handover.js";
+import { readAppendedLines } from "./platform/file-range.js";
 import { readGzipLines } from "./storage-maintenance.js";
 import { findPinnedMessage } from "../../packages/shared/pinned-messages.js";
 import { TranscriptCache, entryBytes, MAX_TRANSCRIPT_BYTES } from "./transcript-cache.js";
@@ -72,32 +73,21 @@ export async function transcriptEntries(file, assistant, agentMap, { depth = TAI
 
 // Parse only the bytes written since the cached read; null when the file no longer matches what was cached.
 async function appendedEntries(file, assistant, cached, stat) {
-  const handle = await fs.open(file, "r");
-  try {
-    const length = stat.size - cached.offset;
-    const block = Buffer.allocUnsafe(length);
-    const { bytesRead } = await handle.read(block, 0, length, cached.offset);
-    const end = block.subarray(0, bytesRead).lastIndexOf(10);
-    const keep = { ...cached, size: stat.size, mtimeMs: stat.mtimeMs };
-    if (end < 0) { conversationCache.set(file, keep); return cached.entries; }
-    const added = [];
-    let from = 0;
-    while (from < end) {
-      const stop = block.indexOf(10, from);
-      const line = block.subarray(from, stop);
-      from = stop + 1;
-      if (!line.length || line.length > 2 * 1024 * 1024 || !mayHoldMessage(line, assistant)) continue;
-      const entry = parseTranscriptLine(line.toString("utf8"), assistant);
-      if (entry) added.push(entry);
-    }
-    let entries = cached.entries;
-    if (added.length) {
-      const merged = [...cached.entries, ...added];
-      entries = Object.assign(merged.slice(-MAX_CACHED_ENTRIES), { partial: Boolean(cached.entries.partial) || merged.length > MAX_CACHED_ENTRIES });
-    }
-    conversationCache.set(file, { ...keep, offset: cached.offset + end + 1, entries });
-    return entries;
-  } finally { await handle.close(); }
+  const { lines, offset } = await readAppendedLines(file, cached.offset, stat.size);
+  const keep = { ...cached, size: stat.size, mtimeMs: stat.mtimeMs };
+  const added = [];
+  for (const line of lines) {
+    if (line.length > 2 * 1024 * 1024 || !mayHoldMessage(line, assistant)) continue;
+    const entry = parseTranscriptLine(line.toString("utf8"), assistant);
+    if (entry) added.push(entry);
+  }
+  let entries = cached.entries;
+  if (added.length) {
+    const merged = [...cached.entries, ...added];
+    entries = Object.assign(merged.slice(-MAX_CACHED_ENTRIES), { partial: Boolean(cached.entries.partial) || merged.length > MAX_CACHED_ENTRIES });
+  }
+  conversationCache.set(file, { ...keep, offset, entries });
+  return entries;
 }
 
 async function compressedEntries(file, assistant, stat) {

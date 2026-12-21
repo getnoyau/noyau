@@ -32,3 +32,23 @@ export async function readTail(file, bytes) {
   const { text, isCut } = await readLastBytes(file, bytes);
   return isCut ? text.slice(text.indexOf("\n") + 1) : text;
 }
+
+// Complete lines written from `offset` to `size`, as raw bytes, and the offset after the last one: a line still being
+// written is left for the next read.
+export async function readAppendedLines(file, offset, size) {
+  const handle = await fs.open(file, "r");
+  try {
+    const block = Buffer.allocUnsafe(size - offset);
+    const { bytesRead } = await handle.read(block, 0, block.length, offset);
+    const end = block.subarray(0, bytesRead).lastIndexOf(10);
+    const lines = [];
+    for (let from = 0; from <= end;) {
+      const stop = block.indexOf(10, from);
+      if (stop > from) lines.push(block.subarray(from, stop));
+      from = stop + 1;
+    }
+    return { lines, offset: offset + end + 1 };
+  } finally {
+    await handle.close();
+  }
+}

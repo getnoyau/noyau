@@ -6,8 +6,8 @@ import path from "node:path";
 import { describeCalendar, describeCron, nextCronRun } from "./schedule-text.js";
 import { diffInventories, scanDirs, sheetPrompt } from "./map-scanner.js";
 import { COSTS, LIFECYCLES, SCRIPT_FILE, ZONES, clip, execArgv, hash, normalizeMapConfig, parseCronListing, parseCrontab, parseProdStatus, parseUnitShow, redact, scriptName, slug, systemdTime, topDir, unitStatus } from "./map-sources.js";
-import { cleanText, conversationEvents, creatorOf, parseTranscriptLine } from "./transcript-events.js";
-import { readHead, readTail } from "./platform/file-range.js";
+import { cleanText, conversationEvents, creatorOf, mayHoldMessage, parseTranscriptLine } from "./transcript-events.js";
+import { readAppendedLines, readHead } from "./platform/file-range.js";
 import { setBounded } from "./platform/bounded-map.js";
 import { MapGraph, applyOverrides, mapKpis, markPaid, summarizeChats, weighActivity } from "./map-graph.js";
 import { DIFFUSION_UNIT, SCAN_SHEET_SOURCE, addDeclaredApis, addDeclaredLinks, addProviderNode, agentNode, declaredNode, moduleNodeOf, remoteCronNode, triggersOf } from "./map-nodes.js";
@@ -77,6 +77,7 @@ export class AgentMapService {
     this.now = now;
     this.snapshots = new Map();
     this.exchangeCache = new Map();
+    this.exchangeReads = new Map();
     this.transcripts = new TranscriptCache();
     this.prodStatus = new Map();
   }
@@ -93,15 +94,21 @@ export class AgentMapService {
     return null;
   }
 
+  // Messages of the transcript's last 8 MB, then of what each later call finds appended to it.
   async transcriptEntries(file, assistant) {
     const stat = await fs.stat(file).catch(() => null);
     if (!stat) return [];
-    const key = `${stat.size}:${stat.mtimeMs}`;
     const cached = this.transcripts.get(file);
-    if (cached?.key === key) return cached.entries;
-    const text = await readTail(file, TRANSCRIPT_TAIL_BYTES).catch(() => "");
-    const entries = text.split("\n").map((line) => parseTranscriptLine(line, assistant)).filter(Boolean);
-    this.transcripts.set(file, { key, entries });
+    if (cached && cached.ino === stat.ino && cached.size === stat.size && cached.mtimeMs === stat.mtimeMs) return cached.entries;
+    const follows = cached && cached.ino === stat.ino && stat.size > cached.size && stat.size - cached.offset <= TRANSCRIPT_TAIL_BYTES;
+    const start = follows ? cached.offset : Math.max(0, stat.size - TRANSCRIPT_TAIL_BYTES);
+    const read = await readAppendedLines(file, start, stat.size).catch(() => null);
+    if (!read) return [];
+    // A tail that starts inside the file starts inside a line.
+    const lines = !follows && start > 0 ? read.lines.slice(1) : read.lines;
+    const added = lines.filter((line) => mayHoldMessage(line, assistant)).map((line) => parseTranscriptLine(line.toString("utf8"), assistant)).filter(Boolean);
+    const entries = !follows ? added : added.length ? [...cached.entries, ...added] : cached.entries;
+    this.transcripts.set(file, { ino: stat.ino, size: stat.size, mtimeMs: stat.mtimeMs, offset: read.offset, entries });
     return entries;
   }
 
@@ -395,56 +402,69 @@ export class AgentMapService {
   // Light (no services or journals): the live view rereads it every few seconds.
   // projectId null = every visible project, agents without a project included.
   async exchanges({ projectId = null, window = "24h", visibleProjects, sessionVisible, agentId = null, viewer }) {
-    const since = this.now() - (WINDOWS[window] || WINDOWS["24h"]);
     const key = `${viewer}:${projectId}:${window}:${Object.keys(visibleProjects).sort().join(",")}`;
     const cached = this.exchangeCache.get(key);
     let list = cached && this.now() - cached.at < EXCHANGE_TTL_MS ? cached.value : null;
     if (!list) {
-      const inScope = (id) => (projectId ? id === projectId : !id || Boolean(visibleProjects[id]));
-      const agents = Object.entries(this.store.all())
-        .filter(([id, metadata]) => inScope(metadata.projectId) && sessionVisible(id) && metadata.assistant !== "shell")
-        .map(([id, metadata]) => ({ id, ...metadata }));
-      for (const entry of await this.archives.list().catch(() => [])) {
-        if (!inScope(entry.projectId) || (!entry.projectId && !projectId) || agents.some((agent) => agent.id === entry.id)) continue;
-        if (this.now() - Date.parse(entry.archivedAt || 0) <= ARCHIVE_RECENT_MS) agents.push({ ...entry, archived: true });
+      // Clients asking at the same time share one computation.
+      let pending = this.exchangeReads.get(key);
+      if (!pending) {
+        pending = this.readExchanges({ projectId, window, visibleProjects, sessionVisible })
+          .then((value) => { setBounded(this.exchangeCache, key, { at: this.now(), value }, CACHE_KEYS_LIMIT); return value; })
+          .finally(() => this.exchangeReads.delete(key));
+        this.exchangeReads.set(key, pending);
       }
-      const idByName = new Map();
-      for (const [id, metadata] of Object.entries(this.store.all())) if (metadata.name && sessionVisible(id)) idByName.set(metadata.name, id);
-      list = [];
-      for (const agent of agents) {
-        const file = await this.transcriptFile(agent);
-        if (!file) continue;
-        const events = conversationEvents(await this.transcriptEntries(file, agent.assistant), { creator: creatorOf(agent.description), since });
-        events.forEach((event, index) => {
-          if (event.direction !== "in" || event.kind !== "agent" || !event.at) return;
-          const next = events[index + 1];
-          list.push({
-            id: `${event.at}:${agent.id}`, at: new Date(event.at).toISOString(),
-            from: event.from, fromId: idByName.get(event.from) || null,
-            to: agent.name || agent.id, toId: agent.id, toArchived: Boolean(agent.archived), projectId: agent.projectId || null,
-            text: clip(redact(event.text), EXCHANGE_TEXT_CHARS),
-            reply: next?.direction === "out" ? clip(redact(next.text), EXCHANGE_TEXT_CHARS) : null,
-          });
-        });
-      }
-      for (const agent of agents) {
-        for (const item of agent.transcriptPath && this.subagents ? await this.subagents(agent) : []) {
-          const at = item.startedAt || item.updatedAt;
-          if (Date.parse(item.updatedAt) < since) continue;
-          list.push({
-            id: `sub:${item.id}`, at, kind: "subagent", running: item.running,
-            from: agent.name || agent.id, fromId: agent.id,
-            to: item.description || item.type || item.id, toId: null, toArchived: true, projectId: agent.projectId || null,
-            text: clip(redact(item.prompt), EXCHANGE_TEXT_CHARS),
-            reply: item.running ? null : clip(redact(item.lastText), EXCHANGE_TEXT_CHARS) || null,
-          });
-        }
-      }
-      list.sort((a, b) => a.at.localeCompare(b.at));
-      list = list.slice(-EXCHANGE_LIMIT);
-      setBounded(this.exchangeCache, key, { at: this.now(), value: list }, CACHE_KEYS_LIMIT);
+      list = await pending;
     }
     return agentId ? list.filter((item) => item.fromId === agentId || item.toId === agentId) : list;
+  }
+
+  async readExchanges({ projectId, window, visibleProjects, sessionVisible }) {
+    const since = this.now() - (WINDOWS[window] || WINDOWS["24h"]);
+    const inScope = (id) => (projectId ? id === projectId : !id || Boolean(visibleProjects[id]));
+    const agents = Object.entries(this.store.all())
+      .filter(([id, metadata]) => inScope(metadata.projectId) && sessionVisible(id) && metadata.assistant !== "shell")
+      .map(([id, metadata]) => ({ id, ...metadata }));
+    for (const entry of await this.archives.list().catch(() => [])) {
+      if (!inScope(entry.projectId) || (!entry.projectId && !projectId) || agents.some((agent) => agent.id === entry.id)) continue;
+      if (this.now() - Date.parse(entry.archivedAt || 0) <= ARCHIVE_RECENT_MS) agents.push({ ...entry, archived: true });
+    }
+    const idByName = new Map();
+    for (const [id, metadata] of Object.entries(this.store.all())) if (metadata.name && sessionVisible(id)) idByName.set(metadata.name, id);
+    const list = [];
+    for (const agent of agents) {
+      const file = await this.transcriptFile(agent);
+      // Last written before the window: nothing in it can be recent enough.
+      const writtenAt = file ? await fs.stat(file).then((stat) => stat.mtimeMs, () => 0) : 0;
+      if (writtenAt < since) continue;
+      const events = conversationEvents(await this.transcriptEntries(file, agent.assistant), { creator: creatorOf(agent.description), since });
+      events.forEach((event, index) => {
+        if (event.direction !== "in" || event.kind !== "agent" || !event.at) return;
+        const next = events[index + 1];
+        list.push({
+          id: `${event.at}:${agent.id}`, at: new Date(event.at).toISOString(),
+          from: event.from, fromId: idByName.get(event.from) || null,
+          to: agent.name || agent.id, toId: agent.id, toArchived: Boolean(agent.archived), projectId: agent.projectId || null,
+          text: clip(redact(event.text), EXCHANGE_TEXT_CHARS),
+          reply: next?.direction === "out" ? clip(redact(next.text), EXCHANGE_TEXT_CHARS) : null,
+        });
+      });
+    }
+    for (const agent of agents) {
+      for (const item of agent.transcriptPath && this.subagents ? await this.subagents(agent) : []) {
+        const at = item.startedAt || item.updatedAt;
+        if (Date.parse(item.updatedAt) < since) continue;
+        list.push({
+          id: `sub:${item.id}`, at, kind: "subagent", running: item.running,
+          from: agent.name || agent.id, fromId: agent.id,
+          to: item.description || item.type || item.id, toId: null, toArchived: true, projectId: agent.projectId || null,
+          text: clip(redact(item.prompt), EXCHANGE_TEXT_CHARS),
+          reply: item.running ? null : clip(redact(item.lastText), EXCHANGE_TEXT_CHARS) || null,
+        });
+      }
+    }
+    list.sort((a, b) => a.at.localeCompare(b.at));
+    return list.slice(-EXCHANGE_LIMIT);
   }
 
   async build({ projectId, span, window, visibleProjects, sessionVisible, withScan = true }) {
