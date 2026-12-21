@@ -18,7 +18,12 @@ const USAGE = `Usage: node scripts/noyau-module.mjs <command>
       Creates or updates the item with this key. Fields the user edited by hand are left alone;
       an item the user deleted is not recreated (reported as skipped). <module> is its id, its manifest id (e.g. video-board) or its name.`;
 
-const { token } = await agentContext({ dataDir, projects: false }).catch(() => ({ token: "" }));
+const context = await agentContext({ dataDir, projects: false }).catch(() => ({ token: "", sessions: {} }));
+const token = context.token;
+// The caller's project: the session this process runs in, else the session whose cwd holds ours.
+const session = (context.sessions || {})[process.env.NOYAU_SESSION_ID]
+  || Object.values(context.sessions || {}).filter((entry) => entry?.cwd && (process.cwd() === path.resolve(entry.cwd) || process.cwd().startsWith(`${path.resolve(entry.cwd)}${path.sep}`))).sort((a, b) => path.resolve(b.cwd).length - path.resolve(a.cwd).length)[0];
+const callerProject = session?.projectId || null;
 const base = process.env.NOYAU_API_URL || "https://127.0.0.1:4242";
 async function api(pathname, options = {}) {
   const response = await fetch(`${base}${pathname}`, { ...options, headers: { authorization: token ? `Bearer ${token}` : "", ...(options.json ? { "content-type": "application/json" } : {}) }, body: options.json ? JSON.stringify(options.json) : options.body, method: options.method });
@@ -28,7 +33,7 @@ async function api(pathname, options = {}) {
 }
 async function moduleOf(name) {
   const { modules } = await api("/api/modules");
-  const found = findModule(modules, name);
+  const found = findModule(modules, name, { projectId: callerProject, cwd: process.cwd() });
   if (!found?.tracker) throw new Error(`Module '${name}' not found or it has no tracker.`);
   return found;
 }
