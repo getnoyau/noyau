@@ -83,5 +83,5 @@ Validated in `packages/shared/plugin-manifest.js` (`validateVoice`), permission 
 - Screens: e2e with a scripted model behind `NOYAU_LLM_PROXY_URL` (`e2e/voice-assistant.spec.mjs`). Wait for `/api/voice/events` before the first sentence.
 - Evaluation: items of `EVAL.md` are frozen; never tune a prompt or tool to one item.
 
-## task and reminder tools
-`task_create`, `task_complete` (tools/tasks.js) and `reminder_create` (tools/reminders.js) only propose cards (`create-task`, `complete-task`, `create-reminder`); the host resolves projects, the open task and the date, the web kinds run the existing task and reminder APIs.
+## task tools
+`task_create` and `task_complete` (tools/tasks.js) only propose the `create-task` and `complete-task` cards; the host resolves the project, the open task and the date, the web kinds run the existing task API. Reminders belong to a note or a task in Noyau, so there is no free-standing reminder tool.

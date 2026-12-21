@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Requests the table cannot parse become cards through the assistant's tools: task, task done, reminder. Cancel changes
+// Requests the table cannot parse become cards through the assistant's tools: task, task done. Cancel changes
 // nothing; Confirm creates it. The model is a scripted stand-in that picks the tool from the sentence.
 import http from "node:http";
 import { test, expect } from "@playwright/test";
@@ -17,7 +17,6 @@ let model;
 const CALLS = [
   [/relancer le comptable/, () => ({ tool: "task_create", args: { text: "Relancer le comptable", project: "Harbor", date: dayAfter(1) } })],
   [/devis est bouclé/, () => ({ tool: "task_complete", args: { task: "Relancer le comptable" } })],
-  [/appeler la banque/, () => ({ tool: "reminder_create", args: { title: "Appeler la banque", date: dayAfter(2), time: "09:00" } })],
 ];
 const scriptedModel = () => new Promise((resolve) => {
   const server = http.createServer((request, response) => {
@@ -47,7 +46,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async () => { await noyau?.stop(); await new Promise((resolve) => model?.close(resolve)); });
 
 for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
-  test(`task, done and reminder cards from the assistant: cancel changes nothing, confirm does it, ${label}`, async ({ browser }) => {
+  test(`task and done cards from the assistant: cancel changes nothing, confirm does it, ${label}`, async ({ browser }) => {
     test.setTimeout(120_000);
     const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", locale: "en-US", viewport });
     await noyau.login(context);
@@ -57,15 +56,17 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await page.goto(`${noyau.url}/?view=todos`);
     await expect(page.getByRole("heading", { name: "Tasks" }).first()).toBeVisible({ timeout: 20_000 });
     await voiceEvents;
-    const say = (text) => page.evaluate(async (spoken) => (await (await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) })).json()).command, text);
+    const say = async (text) => {
+      const state = await (await page.request.post(`${noyau.url}/api/voice/dictation`, { data: { enabled: false } })).json();
+      expect(state.dictation, "dictation must be off before asking Noyau").toBeFalsy();
+      return page.evaluate(async (spoken) => (await (await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) })).json()).command, text);
+    };
     const card = page.getByTestId("voice-card");
     const todos = async () => (await (await page.request.get(`${noyau.url}/api/todos`)).json()).todos || [];
-    const reminders = async () => (await (await page.request.get(`${noyau.url}/api/reminders`)).json()).reminders || [];
     const suffix = label === "desktop" ? "" : " bis";
     const first = (await todos()).length;
-    const firstReminders = (await reminders()).length;
 
-    expect((await say(`note qu'il faut relancer le comptable demain${suffix}`)).action).toBe("confirm-request");
+    expect((await say(`il ne faut pas oublier de relancer le comptable demain${suffix}`)).action).toBe("confirm-request");
     await expect(card).toContainText("Relancer le comptable");
     await expect(card).toContainText("Harbor");
     await waitForAnimations(page);
@@ -74,7 +75,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await card.getByRole("button", { name: "Cancel" }).click();
     await expect(card).toBeHidden();
     expect((await todos()).length).toBe(first);
-    expect((await say(`note qu'il faut relancer le comptable demain${suffix}`)).action).toBe("confirm-request");
+    expect((await say(`il ne faut pas oublier de relancer le comptable demain${suffix}`)).action).toBe("confirm-request");
     await card.getByRole("button", { name: "Confirm" }).click();
     await expect(card).toBeHidden();
     await expect.poll(async () => (await todos()).length, { timeout: 20_000 }).toBe(first + 1);
@@ -84,14 +85,6 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await card.getByRole("button", { name: "Confirm" }).click();
     await expect.poll(async () => (await todos()).filter((todo) => todo.status === "done" || todo.completed).length, { timeout: 20_000 }).toBeGreaterThan(0);
 
-    expect((await say(`rappelle-moi après-demain à 9h d'appeler la banque${suffix}`)).action).toBe("confirm-request");
-    await expect(card).toContainText("Appeler la banque");
-    await expect(card).toContainText("09:00");
-    await waitForAnimations(page);
-    await page.screenshot({ path: shotPath(`voice-propose-reminder-${label}.png`) });
-    expect(await auditUi(page, { scope: "[data-testid='voice-card']" })).toEqual([]);
-    await card.getByRole("button", { name: "Confirm" }).click();
-    await expect.poll(async () => (await reminders()).length, { timeout: 20_000 }).toBe(firstReminders + 1);
     await context.close();
   });
 }

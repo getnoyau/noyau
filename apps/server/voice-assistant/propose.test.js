@@ -22,10 +22,3 @@ test("task_complete proposes only an open task found by its title", async () => 
   assert.equal(propose.values.todoId, "t1");
   assert.notEqual((await run({ tool: "task_complete", args: { task: "lanterns" } })).propose?.values?.todoId, "t2");
 });
-
-test("reminder_create needs a future day and an HH:MM time", async () => {
-  const { propose } = await run({ tool: "reminder_create", args: { title: "Call the bank", date: "2026-12-22", time: "09:00" } });
-  assert.deepEqual(propose, { kind: "create-reminder", values: { title: "Call the bank", date: "2026-12-22", time: "09:00" } });
-  assert.equal((await run({ tool: "reminder_create", args: { title: "x", date: "2026-12-20", time: "09:00" } })).propose, undefined);
-  assert.equal((await run({ tool: "reminder_create", args: { title: "x", date: "2026-12-22", time: "9h" } })).propose, undefined);
-});
