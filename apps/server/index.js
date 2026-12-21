@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { createReminderTarget } from "./reminder-target.js";
 import "./threadpool.js";
 import { antigravityFamily } from "../../packages/shared/antigravity-family.js";
 import { EngineHealth } from "./engine-health.js";
@@ -1582,19 +1583,8 @@ const obsidian = new ObsidianSync({ dir: dataDir, notes, files: noteFiles, isAdm
 await obsidian.load();
 obsidian.start();
 // Send note and task reminders to each profile's inbox, then via Web Push and APNs.
-async function reminderTarget(profileId, { kind, id }) {
-  if (kind === "note") {
-    const note = notes.notes.get(id);
-    if (!note || note.trashedAt || !notes.readableNote(note, profileId)) return null;
-    return { title: note.title || "Note sans titre", detail: notes.notebooks.get(note.notebookId)?.name || "", url: `/?view=notes&note=${encodeURIComponent(id)}` };
-  }
-  const profile = profileService.get(profileId);
-  if (!profile) return null;
-  const todo = (await todosView(profile)).todos.find((item) => item.id === id);
-  if (!todo || todo.status === "done") return null;
-  const project = todo.projectId && projectVisible(profileId, todo.projectId) ? projects.get(todo.projectId) : null;
-  return { title: todo.text, detail: project?.name || "", url: `/?view=todos&todo=${encodeURIComponent(id)}` };
-}
+// Lazy lookups: the task view and the project helpers are defined further down.
+const reminderTarget = createReminderTarget({ notes, profileService, todosView: (profile) => todosView(profile), projects: { get: (id) => projects.get(id) }, projectVisible: (profileId, id) => projectVisible(profileId, id) });
 const reminders = new RemindersService({
   dir: dataDir,
   resolveTarget: reminderTarget,
