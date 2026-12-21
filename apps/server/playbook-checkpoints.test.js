@@ -210,3 +210,45 @@ test("the catalogue lists every step closed on words alone", async () => {
   const expected = JSON.parse(await fs.readFile(new URL("./playbook-text-checks.json", import.meta.url), "utf8"));
   assert.deepEqual(found, expected, "the list of text-only steps changed: update playbook-text-checks.json (it should only shrink)");
 });
+
+test("a stopped agent is restarted once per checkpoint without the founder, who hears only when the restart fails", async () => {
+  const state = { value: "stopped" }; const restarts = []; const down = []; let failRestart = false;
+  const f = await fixture({
+    agentState: async () => state.value,
+    restartAgent: async (_profile, id, info) => { restarts.push({ id, ...info }); if (failRestart) throw new Error("no session"); },
+    notifyAgentDown: (_run, info) => down.push(info),
+  });
+  try {
+    await f.write("a.txt");
+    await f.service.checkpoint(f.live, { startup: true });
+    assert.deepEqual(restarts, [{ id: "ag1", state: "stopped" }], "restarted at the first pass, before any message");
+    assert.equal(f.live.agentDown, false);
+    state.value = "available";
+    f.clock.at += 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(restarts.length, 1, "alive again: nothing more to do");
+    assert.match(f.told.at(-1).message, /Resume at step "Make B"/, "and it is told where to resume");
+    // It dies again at the same checkpoint: no second restart, the founder is told once because the restart did not hold.
+    state.value = "stopped";
+    f.clock.at += 60_000;
+    await f.service.checkpoint(f.live);
+    await f.service.checkpoint(f.live);
+    assert.equal(restarts.length, 1, "one try per checkpoint");
+    assert.deepEqual(down, [{ stepId: "b", title: "Make B", state: "stopped" }]);
+    assert.equal(f.service.view(f.live).agentDown, true);
+    // Progress opens a new checkpoint: the agent may be restarted again, and the alarm clears. A restart that throws tells the founder at once.
+    await f.write("b.txt");
+    failRestart = true;
+    f.clock.at += 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(restarts.length, 2);
+    assert.equal(down.length, 2, "a failing restart is reported");
+    assert.equal(down[1].stepId, "c");
+    // A limited agent goes through the same door, so the account switch can act.
+    state.value = "limited";
+    f.live.watch.restartedFor = null; f.live.watch.agentDownNotified = false; failRestart = false;
+    f.clock.at += 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(restarts.at(-1).state, "limited");
+  } finally { await f.end(); }
+});

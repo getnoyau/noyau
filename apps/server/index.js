@@ -1554,6 +1554,13 @@ const playbooks = new PlaybookService({
     chromeConnected: (profileId) => lentTabs.extensionPaired(profileId),
     sitesWaiting: (run) => [...new Set(Object.values(run.agentIds || {}).map((id) => (lentTabs.get(id) || lentTabs.handoverOf(id))?.approval?.site).filter(Boolean))],
     // A run agent's question: the founder's phone rings and the run opens on the card.
+    agentState: async (id) => (await threadService.state(id)).state,
+    // Same restart as the agent's "Resume" in the interface; a quota limit is handed to the automatic account switch first.
+    restartAgent: async (profileId, id, { state }) => {
+      if (state === "limited") await quotaSwitchService.tick().catch(() => {});
+      if ((await threadService.state(id)).state !== "available" || state === "stopped") await relaunchAgent(id);
+    },
+    notifyAgentDown: (run, { title }) => inboxNotify(run.profileId, { kind: "agent", title: "A playbook agent could not be restarted", body: `The agent stopped at "${title}" and Noyau could not restart it. Open the run to resume it.`, tag: `playbook-agent-down-${run.id}`, url: `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}` }),
     notifyStuck: (run, { title, minutes }) => inboxNotify(run.profileId, { kind: "agent", title: "A playbook has stopped moving", body: `Nothing moved for ${minutes} minutes at "${title}". Open the run to see what is missing.`, tag: `playbook-stuck-${run.id}`, url: `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}` }),
     notifyQuestion: (run, question) => {
       const entry = question.by ? store.get(question.by) : null;

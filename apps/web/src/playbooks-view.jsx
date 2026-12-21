@@ -10,7 +10,7 @@ import ReviewQueue from "./playbooks-reviews.jsx";
 import RehearsalPanel from "./playbook-rehearsal.jsx";
 import { RunBrowsers, useRunBrowsers } from "./playbook-run-browser.jsx";
 import { QuestionCard, RunQuestions } from "./playbook-run-questions.jsx";
-import { agentPhase, openConversation } from "./playbook-run-agent-live.jsx";
+import { agentPhase } from "./playbook-run-agent-live.jsx";
 import { SERVICE_LOGOS } from "./service-logos.js";
 import { findSkill, openSkill } from "./skill-links.js";
 import { Modal } from "./ui/modal.jsx";
@@ -99,7 +99,7 @@ function FounderCounter({ left, total, minutes = 0 }) {
 }
 
 // waiting: a run agent waits on the founder right now ({ todo, sessionId }): the banner says it's their turn.
-function StageBar({ view, onGo, waiting = null, idleAgent = null, onAllow = null, onNudge = null, nudging = false }) {
+function StageBar({ view, onGo, waiting = null, idleAgent = null, onAllow = null }) {
   const prereqs = list(view.prerequisites);
   const prereqMet = prereqs.filter((item) => item.met).length;
   const stages = [
@@ -133,10 +133,6 @@ function StageBar({ view, onGo, waiting = null, idleAgent = null, onAllow = null
       <span><b>{tr("playbooks.nextStep")}</b> · {pick(next.title)}</span>
       <span className="pb-blocker-who">{next.ready ? who : tr("playbooks.waitingEarlierStep")}</span>
       {next.who === "founder" && next.ready && <button type="button" className="primary" onClick={() => onGo(next.id)}>{tr("playbooks.goThere")}</button>}
-      {agentStopped && <span className="pb-blocker-actions">
-        {onNudge && <button type="button" className="primary" disabled={nudging} aria-busy={nudging} onClick={() => onNudge(idleAgent)} data-testid="playbook-banner-nudge"><AppIcon name="play" size={14} />{tr("playbooks.resumeAgent")}</button>}
-        <button type="button" className="ghost" onClick={() => openConversation(idleAgent.sessionId)} data-testid="playbook-banner-open"><AppIcon name="chat" size={14} />{tr("playbooks.openConversation")}</button>
-      </span>}
     </div>}
     {!next && view.progress.percent === 100 && <div className="pb-blocker done"><span><b>{tr("playbooks.goalReached")}</b> · {pick(view.playbook.done)}</span></div>}
   </section>;
@@ -681,7 +677,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   ];
   return <div className="pb-run">
     <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("common.playbooks")}</button>
-    {view.stuck && view.checkpoint && <p className="pb-result failed" role="status" data-testid="playbook-stuck">{tr("playbooks.stuckAt", pick(view.steps.find((step) => step.id === view.checkpoint.stepId)?.title))}</p>}
+    {(view.agentDown || view.stuck) && view.checkpoint && <p className="pb-result failed" role="status" data-testid="playbook-stuck">{tr(view.agentDown ? "playbooks.agentDown" : "playbooks.stuckAt", pick(view.steps.find((step) => step.id === view.checkpoint.stepId)?.title))}</p>}
     <header className="pb-run-head">
       <div>
         <h2>{pick(view.playbook.title)}</h2>
@@ -708,7 +704,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     {notice && <p className={`pb-result pb-run-notice ${notice.tone}`} role="status" data-testid="playbook-run-notice"><span>{notice.text}</span><button type="button" className="ghost" aria-label={tr("common.close")} onClick={() => setNotice(null)}><AppIcon name="close" size={14} /></button></p>}
     <RunQuestions view={view} onAnswer={onAnswer} onUndo={onUndoAnswer} busy={busy} />
     <RunBrowsers api={api} project={project} agents={browsers} focusBrowser={focusBrowser} onChanged={() => setBrowserTick((tick) => tick + 1)} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
-    <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onAllow={allowFromBanner} onNudge={view.status === "active" ? nudge : null} nudging={nudging} />
+    <StageBar view={view} onGo={goStep} waiting={waiting} idleAgent={idleAgent} onAllow={allowFromBanner} />
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
     </nav>

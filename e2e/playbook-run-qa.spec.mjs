@@ -63,11 +63,14 @@ for (const view of VIEWS) {
     const run = page.locator(".pb-run");
     await expect(run.locator(".pb-run-head h2")).toBeVisible({ timeout: 30_000 });
 
-    // 2. The idle agent: "Resume agent" on its card and in the banner; the agent gets the message, the founder sees it went.
+    // 2. The idle agent: "Resume agent" on its card; the agent gets the message, the founder sees it went.
     const card = page.getByTestId("playbook-run-browser");
     await expect(card).toHaveAttribute("data-phase", "idle", { timeout: 30_000 });
-    await expect(page.getByTestId("playbook-banner-nudge")).toHaveText(view.t.resume);
-    await expect(page.getByTestId("playbook-banner-open")).toHaveText(view.t.conversation);
+    await expect(card.getByTestId("playbook-agent-nudge")).toHaveText(view.t.resume);
+    await expect(card.getByTestId("playbook-agent-open")).toHaveText(view.t.conversation);
+    // One place for the two buttons: the agent's card. The banner only says who acts next.
+    await expect(page.getByTestId("playbook-banner-nudge")).toHaveCount(0);
+    await expect(page.getByTestId("playbook-banner-open")).toHaveCount(0);
     await card.getByTestId("playbook-agent-nudge").click();
     await expect(page.getByTestId("playbook-run-notice")).toContainText(view.t.nudged);
     await expect.poll(told, { timeout: 15_000 }).toContain("The founder asks you to continue this run");

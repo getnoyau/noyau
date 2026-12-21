@@ -128,6 +128,38 @@ export const checkpointMethods = {
     await this.save(run);
   },
 
+  // The run's agents that are not alive are restarted with the same call as the "Resume agent" button; a quota limit goes through the
+  // automatic account switch. One try per checkpoint: the resume message is then retried by the tick until the agent hears it.
+  async revive(run, watch, open, now) {
+    const down = [];
+    for (const id of new Set(Object.values(run.agentIds || {}))) {
+      const state = await Promise.resolve(this.deps.agentState?.(id)).catch(() => null);
+      if (state && ["stopped", "limited", "error"].includes(state)) down.push({ id, state });
+    }
+    if (!down.length) { run.agentDown = false; watch.agentDownNotified = false; return; }
+    if (watch.restartedFor === open.id) {
+      // Already tried for this checkpoint: still down means the restart did not work.
+      run.agentDown = true;
+      if (!watch.agentDownNotified) {
+        watch.agentDownNotified = true;
+        await Promise.resolve(this.deps.notifyAgentDown?.(run, { stepId: open.id, title: String(open.title?.en || open.id), state: down[0].state })).catch(() => {});
+      }
+      return;
+    }
+    watch.restartedFor = open.id;
+    watch.restartedAt = now;
+    let failed = false;
+    for (const { id, state } of down) {
+      try { await this.deps.restartAgent?.(run.profileId, id, { state }); } catch { failed = true; }
+    }
+    watch.resumePending = true;
+    run.agentDown = failed;
+    if (failed && !watch.agentDownNotified) {
+      watch.agentDownNotified = true;
+      await Promise.resolve(this.deps.notifyAgentDown?.(run, { stepId: open.id, title: String(open.title?.en || open.id), state: down[0].state })).catch(() => {});
+    }
+  },
+
   // One pass over a run: steps done by hand, done steps whose check keeps failing, the checkpoint, the resume message, the stuck notice.
   // startup: the server just came back, so the agents are told where to resume even if nothing looks stuck.
   async checkpoint(run, { startup = false } = {}) {
@@ -166,7 +198,7 @@ export const checkpointMethods = {
     const watch = run.watch ||= { signature, at: now };
     const progressed = watch.signature !== signature;
     if (progressed) Object.assign(watch, { signature, at: now, notified: false, nudged: false });
-    if (progressed) run.stuck = false;
+    if (progressed) { run.stuck = false; run.agentDown = false; watch.agentDownNotified = false; }
     run.checkpoint = open ? { stepId: open.id, at: progressed || !run.checkpoint ? now : run.checkpoint.at } : null;
     if (shapedDone(steps, run)) run.status = "done";
     await this.save(run);
@@ -177,6 +209,9 @@ export const checkpointMethods = {
     if (reopened.length) lines.push(`${reopened.map(title).join(", ")} ${reopened.length > 1 ? "were" : "was"} reopened: ${reopened.length > 1 ? "their checks" : "its check"} failed twice.`);
     const openQuestions = list(run.questions).some((item) => !item.answer);
     const founderTurn = !open || this.owner(run, open) === "founder" || (run.steps[open.id].state === "waiting") || openQuestions;
+    // The agent itself is gone (session stopped, crashed, out of quota): Noyau restarts it, once per checkpoint, no founder click.
+    // Only a restart that fails reaches the founder.
+    if (open && !founderTurn) await this.revive(run, watch, open, now);
     const resumeText = `[Noyau] Run ${run.id}: ${lines.join(" ")} Resume at step ${open ? title(open) : ""}; the steps before it are verified done, never start again. Re-read noyau-playbook status ${run.id}.`.replace(/\s+/g, " ");
     if (startup) Object.assign(watch, { at: now, nudged: false, resumePending: true });
     if (open && !founderTurn && (lines.length || watch.resumePending)) {

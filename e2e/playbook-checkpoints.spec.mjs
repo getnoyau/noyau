@@ -67,6 +67,14 @@ test("a killed agent and a restarted server resume at the first unchecked step, 
     // The agent is back: it is told where to resume, and the steps it must not redo.
     await expect.poll(heard, { timeout: 30_000 }).toMatch(/Resume at step "Make B" \(b\); the steps before it are verified done, never start again/);
 
+    // The agent session dies again while the server stays up: the watchdog restarts it itself and tells it where to resume. No click.
+    await fs.rm(path.join(noyau.directory, "agent-input.log"), { force: true });
+    const live = (await noyau.tmux("list-sessions", "-F", "#{session_name}")).trim().split("\n").filter((item) => item && !item.startsWith("noyau-server"));
+    expect(live.length).toBeGreaterThan(0);
+    for (const name of live) await noyau.tmux("kill-session", "-t", name).catch(() => {});
+    await expect.poll(heard, { timeout: 40_000 }).toMatch(/Resume at step "Make B" \(b\); the steps before it are verified done, never start again/);
+    expect((await run()).agentDown, "the restart worked: the founder is not alarmed").toBe(false);
+
     // It stalls: after the stuck delay the founder is told once, on the run too.
     await expect.poll(async () => (await run()).stuck, { timeout: 30_000 }).toBe(true);
     const page = await context.newPage();
@@ -78,6 +86,9 @@ test("a killed agent and a restarted server resume at the first unchecked step, 
       await expect(page.getByTestId("playbook-stuck")).toContainText("Make B", { timeout: 20_000 });
       if (await page.getByRole("tab", { name: "Steps" }).count()) await page.getByRole("tab", { name: "Steps" }).click();
       await expect(page.locator(".pb-step").first()).toBeVisible();
+      // One place for "Resume agent" and "Conversation": the agent's card, never the banner too.
+      await expect(page.getByTestId("playbook-banner-nudge")).toHaveCount(0);
+      expect(await page.getByTestId("playbook-agent-nudge").count()).toBeLessThanOrEqual(1);
       expect(await auditUi(page, { scope: ".pb-view" }), `${width}px`).toEqual([]);
       await page.screenshot({ path: shotPath(`playbook-checkpoints-${width}.png`, process.env.NOYAU_SHOTS_DIR), fullPage: true });
     }

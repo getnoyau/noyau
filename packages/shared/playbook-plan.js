@@ -252,7 +252,7 @@ export function runView(book, run) {
       inventoryAt: run.inventoryAt || null, launchedAt: run.launchedAt || null, created: run.created, agentIds: run.agentIds,
       progress: { done, total: steps.length, percent: steps.length ? Math.round((done / steps.length) * 100) : 100 },
       founder: { left: founderLeft, total: founderTotal, minutes: steps.filter((step) => !finished(step)).reduce((sum, step) => sum + stepMinutes(step), 0) + accessView.filter((item) => !accessOk(item)).length * MINUTES.token }, stages, currentStage: current?.id || null,
-      checkpoint: run.checkpoint || null, stuck: Boolean(run.stuck), quizAt: run.quizAt || null, inputs: run.inputs || null, credential: run.credential || null, account: run.account || null, browser: run.browser || (book.form ? "chrome" : null), prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
+      checkpoint: run.checkpoint || null, stuck: Boolean(run.stuck), agentDown: Boolean(run.agentDown), quizAt: run.quizAt || null, inputs: run.inputs || null, credential: run.credential || null, account: run.account || null, browser: run.browser || (book.form ? "chrome" : null), prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
       hidden: book.steps.length - steps.length,
       playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), form: formView(book), agents: list(book.agents).map(({ role, title }) => ({ role, title })) },
       access: accessView,
