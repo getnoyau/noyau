@@ -4,7 +4,10 @@ import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { logEvent, swallow } from "./observability.js";
 
-const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "restrictions", "claudeAccountId", "autoClaudeSwitch", "missionParent", "core", "corePersonal"];
+const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "restrictions", "claudeAccountId", "autoClaudeSwitch", "missionParent", "core", "corePersonal",
+  "customCommand", "codexAccountId", "engineAccountId", "conversationId", "isolationRequired", "permissionPreset", "pinnedMessages"];
+// Settings tmux.create does not take: written back on the restored agent.
+const REAPPLIED_SETTINGS = ["engineEffort", "autoClaudeSwitch", "conversationId", "pinnedMessages"];
 
 export class AgentArchiveService {
   constructor({ file = null, maxEntries = 100 } = {}) {
@@ -136,6 +139,11 @@ export class AgentArchiveService {
         autonomy: autonomy || null,
         restrictions: settings.restrictions,
         claudeAccountId: settings.claudeAccountId,
+        codexAccountId: settings.codexAccountId,
+        engineAccountId: settings.engineAccountId,
+        customCommand: settings.customCommand ?? null,
+        isolationRequired: settings.isolationRequired,
+        permissionPreset: settings.permissionPreset,
         missionParent: settings.missionParent ?? null,
         agentId: archived.agentId,
         agentAliases: [...(archived.agentAliases || []), archived.id],
@@ -150,11 +158,12 @@ export class AgentArchiveService {
         shared: archived.shared,
         favorite: archived.favorite,
         threadId: archived.threadId,
-        agentSessionId: archived.agentSessionId,
+        // Antigravity resumes by conversation id.
+        agentSessionId: archived.agentSessionId || (archived.assistant === "antigravity" ? settings.conversationId : null) || null,
         transcriptPath: archived.transcriptPath,
       });
 
-      const extra = Object.fromEntries(["engineEffort", "autoClaudeSwitch"].filter((key) => settings[key] !== undefined).map((key) => [key, settings[key]]));
+      const extra = Object.fromEntries(REAPPLIED_SETTINGS.filter((key) => settings[key] !== undefined).map((key) => [key, settings[key]]));
       // A restored core agent takes its place back at the top, unless another one replaced it meanwhile.
       const replaced = Object.values(tmux.store?.all?.() || {}).some((other) => other.core && Boolean(other.corePersonal) === Boolean(settings.corePersonal) && (!settings.corePersonal || other.profileId === archived.profileId));
       if (settings.core && !replaced) Object.assign(extra, { core: true, corePersonal: Boolean(settings.corePersonal) || undefined, autoRestore: true });

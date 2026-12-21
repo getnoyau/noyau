@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { AgentArchiveService } from "./agent-archive-service.js";
+import { TmuxController } from "./tmux.js";
 
 test("AgentArchiveService archives, lists, filters by profile, and removes entries", async () => {
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-archive-test-"));
@@ -176,4 +177,39 @@ test("an account that closes many agents only pushes out its own oldest archives
   for (const id of ["1", "2", "3"]) await service.archive(`noyau-claude-b${id}`, { profileId: "bob", assistant: "claude" });
   assert.deepEqual((await service.list({ profileId: "alice" })).map((item) => item.id), ["noyau-claude-a"]);
   assert.deepEqual((await service.list({ profileId: "bob" })).map((item) => item.id).sort(), ["noyau-claude-b2", "noyau-claude-b3"]);
+});
+
+async function archiveAndRestore(t, entry) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-archive-test-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const entries = new Map(), launches = [];
+  const store = { get: (id) => entries.get(id) || null, all: () => Object.fromEntries(entries), set: async (id, value) => { entries.set(id, value); } };
+  // The real launch code, without tmux: only the command it would run is kept.
+  const tmux = new TmuxController({ store, workspaceRoot: dir });
+  Object.assign(tmux, { spawn: async (args, options) => { launches.push({ args, ...options }); return { isolation: {} }; }, applyScrollDefaults: async () => {}, acceptTrustPrompt: async () => {}, watchLaunch: () => {}, deliverWhenReady: () => {} });
+  const service = new AgentArchiveService({ file: path.join(dir, "agent-archives.json") });
+  await service.archive("noyau-old", { name: "Bot", cwd: dir, profileId: "alex", ...entry });
+  const session = await new AgentArchiveService({ file: service.file }).restore("noyau-old", { tmux, profileId: "alex" });
+  return { restored: entries.get(session.id), launch: launches[0] };
+}
+
+test("restoring an agent that runs its own command launches that command again", async (t) => {
+  const { restored, launch } = await archiveAndRestore(t, { assistant: "custom", customCommand: { command: "my-bot", args: ["--serve"], label: "Bot" } });
+  assert.deepEqual(launch.args.slice(-2), ["my-bot", "--serve"]);
+  assert.equal(restored.customCommand.command, "my-bot");
+});
+
+test("restoring keeps the isolation, the guardrails, the accounts, the conversation and the pins", async (t) => {
+  const pinnedMessages = [{ id: "pin-1", text: "Keep this" }];
+  const claude = await archiveAndRestore(t, { assistant: "claude", isolationRequired: true, permissionPreset: "locked", pinnedMessages });
+  assert.equal(claude.launch.launch.isolationRequired, true, "asked for at launch");
+  assert.equal(claude.restored.isolationRequired, true);
+  assert.equal(claude.restored.permissionPreset, "locked");
+  assert.deepEqual(claude.restored.pinnedMessages, pinnedMessages);
+  const codex = await archiveAndRestore(t, { assistant: "codex", codexAccountId: "codex-second" });
+  assert.equal(codex.restored.codexAccountId, "codex-second");
+  const antigravity = await archiveAndRestore(t, { assistant: "antigravity", engineAccountId: "agy-second", conversationId: "conv-42" });
+  assert.equal(antigravity.restored.engineAccountId, "agy-second");
+  assert.equal(antigravity.restored.conversationId, "conv-42");
+  assert.equal(antigravity.launch.args[antigravity.launch.args.indexOf("--conversation") + 1], "conv-42");
 });
