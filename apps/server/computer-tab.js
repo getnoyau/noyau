@@ -330,12 +330,25 @@ export class ComputerTab extends LentTab {
     this.url = page.url || this.url;
     this.title = page.title || "";
     const captcha = detectCaptcha(page);
+    // The person had the screen since the last read: say what changed, so the agent goes on from there, not from its plan.
+    const handBack = this.handBackSince(session, page);
     return {
+      ...(handBack ? { handBack } : {}),
       url: this.url, title: this.title, text: String(page.text || ""), isTruncated: false, untrusted: true,
       ...(captcha ? { captcha } : {}),
       ...(page.note ? { note: page.note } : {}),
       controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: "", selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }) })),
     };
+  }
+
+  handBackSince(session, page) {
+    const before = this.lastRead;
+    const turn = session.turn;
+    this.lastRead = { turn, url: page.url || "", title: page.title || "", labels: (page.controls || []).map((control) => control.label || "").join("|") };
+    if (!before || before.turn === turn) return null;
+    const changed = { url: before.url !== this.lastRead.url, title: before.title !== this.lastRead.title, controls: before.labels !== this.lastRead.labels };
+    if (!changed.url && !changed.title && !changed.controls) return { changed: false, note: "The person had the screen and changed nothing you can see: go on with your step." };
+    return { changed: true, from: { url: before.url, title: before.title }, to: { url: this.lastRead.url, title: this.lastRead.title }, note: "The person worked on the page while you waited. This is the new state: carry on from it, do not start over or redo what they did." };
   }
 
   // The founder's one-tap approval card (sign-in, payment, deletion, public post): the agent waits, the card is theirs.

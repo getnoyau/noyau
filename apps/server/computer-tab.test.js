@@ -200,3 +200,18 @@ test("a captcha after an action is asked once, never retried, and the agent resu
   assert.equal(tab.controller, "agent");
   assert.equal(state.asked.length, 1, "no second ask once solved");
 });
+
+test("after the person had the screen, the next read says what changed so the agent goes on from there", async (t) => {
+  const { browser, driver } = await setup(t);
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+  const tab = browser.get(AGENT);
+  assert.equal((await tab.read()).handBack, undefined, "nothing to say before the person acted");
+  tab.setController("user");
+  tab.setController("agent");
+  driver.page = { ...driver.page, url: "https://shop.example/step-2", title: "Step 2 - Google Chrome" };
+  const next = await tab.read();
+  assert.equal(next.handBack.changed, true);
+  assert.equal(next.handBack.from.url, "https://shop.example/signup");
+  assert.equal(next.handBack.to.url, "https://shop.example/step-2");
+  assert.equal((await tab.read()).handBack, undefined, "said once");
+});
