@@ -85,3 +85,6 @@ Validated in `packages/shared/plugin-manifest.js` (`validateVoice`), permission 
 
 ## task tools
 `task_create` and `task_complete` (tools/tasks.js) only propose the `create-task` and `complete-task` cards; the host resolves the project, the open task and the date, the web kinds run the existing task API. Reminders belong to a note or a task in Noyau, so there is no free-standing reminder tool.
+
+## computer tool
+`tools/computer.js`: `computer({goal, mode?})` proposes a `computer-task` card (never acts alone). Needs `deps.computer.status()` returning `{available, enabled, message}`. The web proposal (`voice-proposals/computer-task.js`) turns computer control on when `needsEnable` is set, then `POST /api/computer/tasks {goal, source:"voice", mode}` and opens the task conversation. A blocked card (no display) cannot be confirmed.

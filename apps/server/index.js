@@ -794,6 +794,8 @@ const voiceAssistant = await createVoiceAssistant({
     automations: () => automations,
     playbooks: () => playbooks,
     profileService,
+    // Declared further down this file: read when a request comes in.
+    computer: { status: () => { const { available, message, masterEnabled } = screenControl.availability(); return { available, message, enabled: masterEnabled }; } },
   },
 });
 const voiceService = new VoiceService({

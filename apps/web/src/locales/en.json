@@ -8905,5 +8905,14 @@
   "voice.delegateOutput.report": "Report",
   "voice.delegateOutput.dashboard": "Dashboard",
   "voice.delegateOutput.html": "HTML page",
-  "voice.delegateStarted": "Agent {0} started"
+  "voice.delegateStarted": "Agent {0} started",
+  "voice.computerTitle": "Do this on your computer?",
+  "voice.computerBlocked": "Computer control unavailable",
+  "voice.computerGoal": "Goal",
+  "voice.computerOff": "Computer control",
+  "voice.computerWillEnable": "Off: Confirm turns it on",
+  "voice.computerMode": "Mode",
+  "voice.computerSupervised": "Supervised (plan first)",
+  "voice.computerAutonomous": "Autonomous",
+  "voice.computerStarted": "Computer task started"
 }

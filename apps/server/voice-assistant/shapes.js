@@ -26,7 +26,9 @@ export function normalizeAnswer(args) {
 }
 
 // Proposal kinds a screen knows how to run after "Confirm" (apps/web/src/app/hooks/use-voice.js, runProposal). Add a kind here AND there.
-export const PROPOSAL_KINDS = ["create-task", "complete-task", "delegate-agent"];
+export const PROPOSAL_KINDS = ["create-task", "complete-task", "delegate-agent", "computer-task"];
+
+// computer-task: hands a goal to a computer-control agent. values: { goal, mode: "supervised"|"autonomous", needsEnable: "1"|"", blocked? }
 
 // delegate-agent: the card for "no view or data can answer this": start an agent that gathers, analyses and delivers.
 //   values: { goal, projectId|null, projectName|null, engine, output: "report"|"dashboard"|"html", brief }
