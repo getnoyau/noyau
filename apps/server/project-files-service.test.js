@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { promisify } from "node:util";
+import { withFileLock } from "./file-lock.js";
 import { ProjectFilesService } from "./project-files-service.js";
 
 test("ProjectFilesService handles upload, listing, download and deletion", async () => {
@@ -84,4 +87,42 @@ test("virtual folders: creation, filing, deleted file forgotten, deleted folder 
   listing = await service.listWithFolders(id);
   assert.deepEqual(listing.folders, []);
   assert.equal(listing.files[0].folder, null);
+});
+
+test("several agents filing at once: every move is kept, across processes", async (t) => {
+  const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-project-folders-lock-"));
+  t.after(() => fs.rm(tempDir, { recursive: true, force: true }));
+  const id = "project-lock";
+  const services = Array.from({ length: 4 }, () => new ProjectFilesService({ dataDir: tempDir }));
+  for (let index = 0; index < 4; index += 1) await services[0].saveFile(id, { originalname: `f${index}.txt`, buffer: Buffer.from("x") });
+  await services[0].createFolder(id, "Reports");
+  await Promise.all(services.map((service, index) => service.moveFile(id, `f${index}.txt`, "Reports")));
+  // A separate process, as scripts/noyau-file.mjs is, while this one keeps filing.
+  await services[0].saveFile(id, { originalname: "other.txt", buffer: Buffer.from("x") });
+  const module = new URL("./project-files-service.js", import.meta.url).href;
+  const child = promisify(execFile)(process.execPath, ["--input-type=module", "-e", `
+    const { ProjectFilesService } = await import(${JSON.stringify(module)});
+    const service = new ProjectFilesService({ dataDir: ${JSON.stringify(tempDir)} });
+    for (let index = 0; index < 30; index += 1) await service.createFolder(${JSON.stringify(id)}, "child " + index);
+    await service.moveFile(${JSON.stringify(id)}, "other.txt", "Reports");
+  `]);
+  for (let index = 0; index < 30; index += 1) await services[1].createFolder(id, `parent ${index}`);
+  await child;
+  const { assign, folders } = await services[0].readFolders(id);
+  assert.deepEqual(Object.keys(assign).sort(), ["f0.txt", "f1.txt", "f2.txt", "f3.txt", "other.txt"]);
+  assert.equal(folders.length, 61);
+  assert.deepEqual((await fs.readdir(services[0].foldersDir)).sort(), [`${id}.json`], "no lock left");
+});
+
+test("a lock left by a dead process is taken over; a failed change releases its own", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-file-lock-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "index.json");
+  await fs.writeFile(`${file}.lock`, "dead");
+  await assert.rejects(withFileLock(file, async () => "never", { waitMs: 60 }), /index\.json is busy/);
+  const old = new Date(Date.now() - 60_000);
+  await fs.utimes(`${file}.lock`, old, old);
+  assert.equal(await withFileLock(file, async () => "done"), "done");
+  await assert.rejects(withFileLock(file, async () => { throw new Error("refused"); }), /refused/);
+  assert.equal(await withFileLock(file, async () => "again", { waitMs: 60 }), "again");
 });

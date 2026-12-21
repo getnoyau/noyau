@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
 import path from "node:path";
+import { withFileLock } from "./file-lock.js";
 import { swallow } from "./observability.js";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
@@ -35,6 +36,16 @@ export class ProjectFilesService {
     await writeJsonAtomic(file, value, { newline: false, dirMode: 0o700 });
   }
 
+  // One change of the index at a time: two agents filing at once would otherwise each save their own copy of it.
+  async changeFolders(projectId, change) {
+    return withFileLock(this.foldersFile(projectId), async () => {
+      const state = await this.readFolders(projectId);
+      const result = await change(state);
+      if (result !== false) await this.writeFolders(projectId, state);
+      return result;
+    });
+  }
+
   static folderName(name) {
     const value = String(name || "").replace(/[\/\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
     if (!value) throw new Error("Folder name is empty.");
@@ -43,28 +54,29 @@ export class ProjectFilesService {
 
   async createFolder(projectId, name) {
     const folder = ProjectFilesService.folderName(name);
-    const state = await this.readFolders(projectId);
-    if (!state.folders.some((item) => item.toLowerCase() === folder.toLowerCase())) state.folders.push(folder);
-    await this.writeFolders(projectId, state);
-    return state.folders.find((item) => item.toLowerCase() === folder.toLowerCase());
+    return this.changeFolders(projectId, (state) => {
+      const existing = state.folders.find((item) => item.toLowerCase() === folder.toLowerCase());
+      if (!existing) state.folders.push(folder);
+      return existing || folder;
+    });
   }
 
   // Deleting a folder deletes no file: they go back to the root.
   async deleteFolder(projectId, name) {
-    const state = await this.readFolders(projectId);
-    state.folders = state.folders.filter((item) => item !== name);
-    for (const [file, folder] of Object.entries(state.assign)) if (folder === name) delete state.assign[file];
-    await this.writeFolders(projectId, state);
-    return true;
+    return this.changeFolders(projectId, (state) => {
+      state.folders = state.folders.filter((item) => item !== name);
+      for (const [file, folder] of Object.entries(state.assign)) if (folder === name) delete state.assign[file];
+      return true;
+    });
   }
 
   async moveFile(projectId, filename, folder) {
     await this.getFilePath(projectId, filename);
-    const state = await this.readFolders(projectId);
-    if (folder && !state.folders.includes(folder)) throw new Error("Folder not found.");
-    if (folder) state.assign[filename] = folder; else delete state.assign[filename];
-    await this.writeFolders(projectId, state);
-    return true;
+    return this.changeFolders(projectId, (state) => {
+      if (folder && !state.folders.includes(folder)) throw new Error("Folder not found.");
+      if (folder) state.assign[filename] = folder; else delete state.assign[filename];
+      return true;
+    });
   }
 
   async folderOf(projectId, filename) {
@@ -78,12 +90,19 @@ export class ProjectFilesService {
     // Unreadable index: the files still show, without their folders, and nothing is written.
     const state = stored || { folders: [], assign: {} };
     const names = new Set(files.map((file) => file.name));
-    if (Object.keys(state.assign).some((file) => !names.has(file))) {
-      for (const file of Object.keys(state.assign)) if (!names.has(file)) delete state.assign[file];
-      await this.writeFolders(projectId, state).catch(swallow("project-files.folders.prune"));
-    }
+    if (Object.keys(state.assign).some((file) => !names.has(file))) await this.pruneFolders(projectId).catch(swallow("project-files.folders.prune"));
     const known = new Set(state.folders);
     return { files: files.map((file) => ({ ...file, folder: known.has(state.assign[file.name]) ? state.assign[file.name] : null })), folders: state.folders };
+  }
+
+  // Files are listed again under the lock: one just added and filed must keep its folder.
+  pruneFolders(projectId) {
+    return this.changeFolders(projectId, async (state) => {
+      const names = new Set((await this.list(projectId)).map((file) => file.name));
+      const gone = Object.keys(state.assign).filter((file) => !names.has(file));
+      for (const file of gone) delete state.assign[file];
+      return gone.length > 0;
+    });
   }
 
   async ensureProjectDir(projectId) {
