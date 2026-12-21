@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.345.2", to: "0.346.0", start: "2026-12-20", end: "2026-12-20",
+    from: "0.345.2", to: "0.346.1", start: "2026-12-20", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
       "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever.",
@@ -15,6 +15,7 @@ export const CHANGELOG = [
       "Shares, Skills and the setup assistant show that they are loading instead of a blank page while they open for the first time after an update.",
       "Internal test fix: the project sections test reads the translated empty Reports text.",
       "A link title that ends with a question mark, such as a cited source, no longer counts as a question the agent asks you.",
+      "Plugins and project icons no longer load forever when the browser's storage stops answering, as can happen after a sudden restart: they come straight from the server.",
     ] },
   },
   {
