@@ -84,7 +84,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       <span className="nyds-banner-text">
         <strong>{tr(`screenControl.confirm.${confirm.kind === "sign-in" ? "signIn" : confirm.kind}`, active.name || tr("common.agent"))}</strong>
         <small>{confirm.summary}</small>
-        <small className={error ? "is-error" : ""}>{error || tr("screenControl.confirmHint")}</small>
+        <small className={error ? "is-error" : ""}>{error || tr(confirm.kind === "plan" ? "screenControl.confirmPlanHint" : "screenControl.confirmHint")}</small>
       </span>
       <button type="button" className="ny-btn" disabled={isBusy} onClick={() => onOpen(active.sessionId)} data-testid="screen-control-confirm-watch"><AppIcon name="eye" size={14} /><span>{tr("screenControl.watch")}</span></button>
       <button type="button" className="ny-btn" disabled={isBusy} onClick={() => answerConfirm(false)} data-testid="screen-control-confirm-decline">{tr("screenControl.confirmDecline")}</button>
