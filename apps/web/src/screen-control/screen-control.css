@@ -21,6 +21,9 @@
 .nyds-banner-text small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .nyds-banner-text small.is-error { color: var(--ny-state-error); }
 .nyds-banner .ny-btn { flex: none; }
+.nyds-request { z-index: 96; }
+.nyds-request .nyds-banner-text small { display: block; -webkit-line-clamp: unset; }
+.nyds-request .nyds-banner-text strong { white-space: normal; }
 @keyframes nyds-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .nyds-banner-dot { animation: none !important; } }
 @media (max-width: 640px) {

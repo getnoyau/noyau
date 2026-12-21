@@ -954,7 +954,7 @@ const screenControlEnabled = (sessionId, launching = null) => {
   const entry = store.get(sessionId) || launching;
   return Boolean(screenPermission(entry, projects.get(entry?.projectId), primaryProfileId));
 };
-const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: screenControlEnabled, missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
+const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: screenControlEnabled, screenRequestable: (sessionId, launching) => { const entry = store.get(sessionId) || launching; return Boolean(entry) && (entry.profileId || primaryProfileId) === primaryProfileId && entry.assistant !== "shell" && entry.screenControl !== false && screenControl.availability().available; }, missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
 setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
 const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Memory backup" });
@@ -3406,7 +3406,9 @@ app.use(missionBrowserRoutes({
 }));
 const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled });
 const screenControl = new ScreenControl({
-  dataDir, isEnabled: screenControlEnabled, turnOff: (sessionId) => setScreenControl(sessionId, false),
+  dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
+  canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
+  turnOff: (sessionId) => setScreenControl(sessionId, false),
   chromeHolder: () => chromeLock.status(null).holder,
   openPage: async (sessionId, address) => {
     const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
@@ -3425,6 +3427,11 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, 
 app.use(screenControlRoutes({
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
   setProjectEnabled: (projectId, isEnabled) => projects.set(projectId, { ...projects.get(projectId), screenControl: isEnabled }),
+  setMaster: (isEnabled) => featureStore.set("computerControl", { enabled: isEnabled }),
+  notifyEnable: (sessionId) => {
+    const entry = store.get(sessionId);
+    return inboxNotify(primaryProfileId, { kind: "agent", title: "An agent wants to control this computer", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau to allow or refuse.`, group: `agent:${sessionId}:enable`, url: `/?session=${encodeURIComponent(sessionId)}` });
+  },
   audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.sessionId || details.projectId, details }); },
   tellAgent: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The founder gave the screen back to you. Take a new screenshot (noyau-screen screenshot) before acting: what it shows may have changed. Then resume your step.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.giveBack")),
   notifyAsk: (sessionId, ask) => {

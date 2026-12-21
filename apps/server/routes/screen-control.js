@@ -11,7 +11,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
+export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -59,8 +59,54 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
   // The banner of every Noyau window: which agent is on the screen now.
   router.get("/api/screen-control", (request, response) => {
     const active = isOwner(request) ? screenControl.active() : null;
-    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" } });
+    const requests = isOwner(request) ? screenControl.pendingRequests().map(({ id, sessionId }) => ({ id, sessionId, name: store.get(sessionId)?.name || "" })) : [];
+    const { available, reason, message, masterEnabled } = screenControl.availability();
+    response.set("Cache-Control", "no-store").json({ active: active && { ...active, name: store.get(active.sessionId)?.name || "" }, ...(isOwner(request) ? { computer: { available, reason, message, enabled: masterEnabled, requests } } : {}) });
   });
+
+  // The owner's global option. Turning it on from an agent's request also allows that agent.
+  router.put("/api/screen-control/enabled", async (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      const isEnabled = request.body?.enabled === true;
+      if (isEnabled && !screenControl.availability().available) throw httpError(screenControl.availability().message, 409);
+      await setMaster(isEnabled);
+      if (isEnabled) {
+        for (const { sessionId } of screenControl.pendingRequests()) {
+          await setEnabled(sessionId, true);
+          screenControl.settleRequest(sessionId, "enabled");
+        }
+      } else {
+        await screenControl.closeAll();
+      }
+      audit(isEnabled ? "screen-control.master-enable" : "screen-control.master-disable", { profileId: request.profile.id });
+      response.set("Cache-Control", "no-store").json({ enabled: isEnabled, ...screenControl.availability() });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post("/api/screen-control/requests/:sessionId/deny", (request, response, next) => {
+    try {
+      if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
+      screenControl.settleRequest(request.params.sessionId, "denied");
+      response.set("Cache-Control", "no-store").json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // The agent found screen control off: asks the owner (a card in Noyau) and waits for the answer.
+  router.post("/api/sessions/:id/screen/enable-request", handle("agent", async ({ sessionId }) => {
+    const alreadyAllowed = screenControl.isMasterOn() && screenControl.isEnabled(sessionId);
+    if (alreadyAllowed) return { id: "", status: "enabled" };
+    const wasPending = screenControl.pendingRequests().some((item) => item.sessionId === sessionId);
+    const asked = screenControl.requestEnable(sessionId);
+    if (!wasPending) Promise.resolve(notifyEnable(sessionId)).catch(() => {});
+    return asked;
+  }));
+  router.get("/api/sessions/:id/screen/enable-request/:requestId", handle("agent", ({ request, sessionId }) => screenControl.waitForRequest(sessionId, String(request.params.requestId), Number(request.query.waitMs) || undefined)));
+  router.delete("/api/sessions/:id/screen/enable-request/:requestId", handle("agent", ({ request, sessionId }) => { screenControl.withdrawRequest(sessionId, String(request.params.requestId)); return { ok: true }; }));
 
   router.get("/api/sessions/:id/screen", handle(null, async ({ actor, sessionId }) => ({
     ...(await overview(sessionId)),

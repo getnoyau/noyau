@@ -158,8 +158,9 @@ async function serve(t) {
   const drivers = [];
   const told = [];
   const availability = { reason: null };
+  const master = { on: true };
   const manager = new ScreenControl({
-    dataDir, presenceCheckMs: 0, isEnabled: (id) => Boolean(screenPermission(entries[id], projects[entries[id]?.projectId], "owner")),
+    dataDir, presenceCheckMs: 0, isMasterOn: () => master.on, canRequest: (id) => entries[id]?.screenControl !== false, isEnabled: (id) => Boolean(screenPermission(entries[id], projects[entries[id]?.projectId], "owner")),
     turnOff: async (id) => { entries[id].screenControl = false; }, chromeHolder: () => chrome.holder,
     openPage: async (_id, url) => new URL(url).origin,
     pick: () => (availability.reason ? { driver: null, reason: availability.reason } : { driver: drivers[drivers.push(fakeDriver()) - 1], reason: null }),
@@ -174,6 +175,7 @@ async function serve(t) {
   app.use(screenControlRoutes({
     screenControl: manager, store: { get: (id) => entries[id] || null }, projects: { get: (id) => projects[id] }, setProjectEnabled: async (id, isEnabled) => { projects[id].screenControl = isEnabled; }, primaryProfileId: "owner", sessionVisible: () => true,
     setEnabled: async (id, isEnabled) => { entries[id].screenControl = isEnabled; }, tellAgent: (id) => told.push(id),
+    setMaster: async (isEnabled) => { master.on = isEnabled; }, notifyEnable: (id) => told.push(`enable:${id}`),
   }));
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const server = http.createServer(app);
@@ -190,7 +192,7 @@ async function serve(t) {
     const isJson = /json/.test(response.headers.get("content-type") || "");
     return { status: response.status, body: isJson ? await response.json() : await response.arrayBuffer() };
   };
-  return { call, manager, drivers, told, availability, dataDir, entries, chrome };
+  return { call, manager, drivers, told, availability, dataDir, entries, chrome, master };
 }
 
 const screenOf = (id, rest = "") => `/api/sessions/${id}/screen${rest}`;
@@ -200,7 +202,7 @@ test("the screen is off by default and only the computer owner turns it on, for 
   const { call, drivers, availability } = await serve(t);
   const refused = await call("POST", screenOf(OTHER, "/action"), { agent: OTHER, body: PRESS });
   assert.equal(refused.status, 403);
-  assert.match(refused.body.error, /off for this agent/);
+  assert.match(refused.body.error, /Screen control is off/);
   assert.equal((await call("GET", screenOf(OTHER, "/screenshot"), { agent: OTHER })).status, 403);
   assert.equal(drivers.length, 0);
 
@@ -302,4 +304,62 @@ test("an agent waits while another one drives Chrome on the same screen", async 
   chrome.holder = OWN;
   const opened = await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: { type: "open", url: "https://example.com/a?b=1" } });
   assert.equal(opened.body.step.site, "https://example.com");
+});
+
+test("computer control is off by default: an agent's request raises a card, and Enable allows the option and that agent", async (t) => {
+  const { call, master, entries, drivers, told } = await serve(t);
+  master.on = false;
+  const refused = await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS });
+  assert.equal(refused.status, 403);
+  assert.match(refused.body.error, /^Screen control is off\. The founder must turn it on/);
+  assert.equal(drivers.length, 0);
+
+  // Only an agent asks; the card is the owner's.
+  entries[OTHER].screenControl = undefined;
+  const request = await call("POST", screenOf(OTHER, "/enable-request"), { agent: OTHER });
+  assert.equal(request.body.status, "pending");
+  assert.deepEqual(told, [`enable:${OTHER}`]);
+  assert.equal((await call("POST", screenOf(OTHER, "/enable-request"), { agent: OTHER })).body.id, request.body.id);
+  assert.equal(told.length, 1);
+  const overview = await call("GET", "/api/screen-control");
+  assert.deepEqual(overview.body.computer.requests.map((item) => item.sessionId), [OTHER]);
+  assert.equal(overview.body.computer.enabled, false);
+  assert.equal((await call("PUT", "/api/screen-control/enabled", { agent: OTHER, body: { enabled: true } })).status, 403);
+  assert.equal((await call("PUT", "/api/screen-control/enabled", { profile: "guest", body: { enabled: true } })).status, 403);
+
+  const waiting = call("GET", screenOf(OTHER, `/enable-request/${request.body.id}?waitMs=5000`), { agent: OTHER });
+  assert.equal((await call("PUT", "/api/screen-control/enabled", { body: { enabled: true } })).body.enabled, true);
+  assert.equal((await waiting).body.status, "enabled");
+  assert.equal(entries[OTHER].screenControl, true);
+  assert.equal((await call("POST", screenOf(OTHER, "/action"), { agent: OTHER, body: PRESS })).status, 200);
+
+  // Switching the option off ends every session at once.
+  await call("PUT", "/api/screen-control/enabled", { body: { enabled: false } });
+  assert.equal((await call("POST", screenOf(OTHER, "/action"), { agent: OTHER, body: PRESS })).status, 403);
+});
+
+test("a declined request answers the agent, and an agent the founder stopped cannot ask again", async (t) => {
+  const { call, master, entries } = await serve(t);
+  master.on = false;
+  entries[OTHER].screenControl = undefined;
+  const request = await call("POST", screenOf(OTHER, "/enable-request"), { agent: OTHER });
+  await call("POST", `/api/screen-control/requests/${OTHER}/deny`);
+  assert.equal((await call("GET", screenOf(OTHER, `/enable-request/${request.body.id}?waitMs=2000`), { agent: OTHER })).body.status, "denied");
+  entries[OTHER].screenControl = false;
+  const stopped = await call("POST", screenOf(OTHER, "/enable-request"), { agent: OTHER });
+  assert.equal(stopped.status, 403);
+  assert.match(stopped.body.error, /founder stopped it/);
+});
+
+test("without a graphical session the option is not offered and a request says why in one line", async (t) => {
+  const { call, availability, master, entries } = await serve(t);
+  master.on = false;
+  availability.reason = "no-display";
+  entries[OTHER].screenControl = undefined;
+  const request = await call("POST", screenOf(OTHER, "/enable-request"), { agent: OTHER });
+  assert.equal(request.status, 503);
+  assert.equal(request.body.error, "This computer has no screen session Noyau can control.");
+  const overview = await call("GET", "/api/screen-control");
+  assert.deepEqual([overview.body.computer.available, overview.body.computer.reason], [false, "no-display"]);
+  assert.equal((await call("PUT", "/api/screen-control/enabled", { body: { enabled: true } })).status, 409);
 });

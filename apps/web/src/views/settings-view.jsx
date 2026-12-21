@@ -18,6 +18,7 @@ import { Modal } from "../ui/modal.jsx";
 import { useAllowedWidgets, setAllowedWidgets } from "../app-modules.js";
 import { requestWeatherLocation } from "../weather-location.js";
 import { AppIcon } from "../app-icon.jsx";
+import { ComputerControlSettings } from "../screen-control/computer-control-settings.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
 import { useOnboarding, OnboardingChecklist, openHelp } from "../guide/help-center.jsx";
 import { startTour } from "../guide/tour.jsx";
@@ -496,7 +497,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         <EngineProvidersSettings api={api}/><SubscriptionSharesSettings api={api}/><NativeSessionsImport api={api}/>
       </SettingsSection>
       <SettingsSection id="agents" group={tr("common.agents")} title={tr("settings.agentBehaviour")} description={tr("settings.contextReplyStyleHistory")}>
-        <CoreAgentSettings/><ContextCompactSettings/><TerseRepliesSettings/>
+        <CoreAgentSettings/><ContextCompactSettings/><TerseRepliesSettings/><ComputerControlSettings api={api}/>
         <article>
           <span className="setting-symbol"><AppIcon name="trash"/></span>
           <div>

@@ -87,7 +87,9 @@ export const AGENT_ROUTES = [
   // the setting, taking back, giving back and the live view stay with the user.
   rule("GET DELETE", `/api/sessions/${ID}/screen`),
   rule("POST", `/api/sessions/${ID}/screen/(?:action|ask)`),
-  rule("GET", `/api/sessions/${ID}/screen/(?:screenshot|ask/${ID})`),
+  rule("GET", `/api/sessions/${ID}/screen/(?:screenshot|ask/${ID}|enable-request/${ID})`),
+  rule("POST", `/api/sessions/${ID}/screen/enable-request`),
+  rule("DELETE", `/api/sessions/${ID}/screen/enable-request/${ID}`),
   rule("DELETE", `/api/sessions/${ID}/screen/ask/${ID}`),
   // scripts/noyau-google.mjs: tools on the owner's Google account; linking and approving stay with the member.
   rule("GET", "/api/google/tools"),

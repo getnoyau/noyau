@@ -14,6 +14,8 @@ const SWEEP_INTERVAL_MS = 10_000;
 const PRESENCE_CHECK_MS = 600;
 const MAX_HISTORY = 100;
 
+export const NEEDS_ENABLE = "Screen control is off. The founder must turn it on: the Noyau client asks them for you and waits; do not work around it.";
+const STOPPED = "Screen control is off for this agent: the founder stopped it. Do not look for another way; wait for their message.";
 const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -21,8 +23,11 @@ export class ScreenControl {
   // isEnabled(sessionId): the owner turned screen control on for this agent; turnOff(sessionId) takes it away at once,
   // before its promise settles (the write to disk); chromeHolder(): the agent driving Chrome now, which owns the same
   // mouse; openPage(sessionId, url): see ScreenSession.
-  constructor({ dataDir, isEnabled, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, turnOff, chromeHolder, openPage, pick, now, presenceCheckMs });
+  // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
+  // agent may ask for it (an agent the owner stopped may not).
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, now, presenceCheckMs });
+    this.requests = new Map();
     this.sessions = new Map();
     this.opening = null;
     this.logs = new Map();
@@ -32,7 +37,44 @@ export class ScreenControl {
 
   availability() {
     const { driver, reason } = this.pick();
-    return { available: Boolean(driver), reason, message: reason ? UNAVAILABLE[reason] : "" };
+    return { available: Boolean(driver), reason, message: reason ? UNAVAILABLE[reason] : "", masterEnabled: this.isMasterOn() };
+  }
+
+  // The agent asks the owner to turn computer control on. Headless servers have nothing to turn on: refused with why.
+  requestEnable(sessionId) {
+    const { available, message } = this.availability();
+    if (!available) throw httpError(message, 503);
+    if (!this.canRequest(sessionId)) throw httpError(STOPPED, 403);
+    const existing = this.requests.get(sessionId);
+    if (existing?.status === "pending") return existing;
+    const request = { id: `enable-${this.now().toString(36)}-${Math.random().toString(16).slice(2, 8)}`, sessionId, status: "pending", atMs: this.now() };
+    this.requests.set(sessionId, request);
+    return request;
+  }
+
+  pendingRequests() {
+    return [...this.requests.values()].filter((request) => request.status === "pending");
+  }
+
+  // Long-polls until the owner answers or waitMs passes.
+  async waitForRequest(sessionId, id, waitMs = 25_000) {
+    const deadline = this.now() + waitMs;
+    for (;;) {
+      const request = this.requests.get(sessionId);
+      if (!request || request.id !== id) throw httpError("No such request is waiting.", 404);
+      if (request.status !== "pending" || this.now() >= deadline) return { id, status: request.status };
+      await pause(Math.min(250, Math.max(1, deadline - this.now())));
+    }
+  }
+
+  settleRequest(sessionId, status) {
+    const request = this.requests.get(sessionId);
+    if (request?.status === "pending") request.status = status;
+    return request || null;
+  }
+
+  withdrawRequest(sessionId, id) {
+    if (this.requests.get(sessionId)?.id === id) this.requests.delete(sessionId);
   }
 
   get(sessionId) {
@@ -59,7 +101,8 @@ export class ScreenControl {
   }
 
   assertEnabled(sessionId) {
-    if (!this.isEnabled(sessionId)) throw httpError("Screen control is off for this agent. The user turns it on in the agent's or the project's settings; do not work around it.", 403);
+    if (this.isMasterOn() && this.isEnabled(sessionId)) return;
+    throw httpError(this.canRequest(sessionId) ? NEEDS_ENABLE : STOPPED, 403);
   }
 
   busyWith(sessionId) {

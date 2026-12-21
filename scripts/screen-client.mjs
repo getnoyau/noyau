@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Calls to the screen API shared by noyau-screen.mjs and noyau-desktop-mcp.mjs, with the agent's own token.
 const ASK_POLL_MS = 50_000;
+const ENABLE_WAIT_MS = 15 * 60_000;
+const NEEDS_ENABLE_PREFIX = "Screen control is off. The founder must turn it on";
 export const MS_PER_SECOND = 1000;
 export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 
@@ -8,11 +10,31 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
   const { NOYAU_AGENT_TOKEN: token, NOYAU_SESSION_ID: sessionId, NOYAU_API_URL: apiBase = "https://127.0.0.1:4242" } = env;
   if (!token || !sessionId) throw new Error("Run this from a Noyau agent (NOYAU_AGENT_TOKEN and NOYAU_SESSION_ID are missing).");
 
-  async function call(pathname, { method = "GET", body } = {}) {
+  // Screen control is off: the founder gets an "An agent wants to control this computer" card, and the command goes on
+  // once they enable it. A computer with no screen session, or an agent they stopped, fails with a one-line reason.
+  async function askToEnable(onWaiting = () => {}) {
+    const asked = await call("/enable-request", { method: "POST", skipEnable: true });
+    if (asked.status === "enabled") return;
+    onWaiting();
+    const deadline = Date.now() + ENABLE_WAIT_MS;
+    while (Date.now() < deadline) {
+      const outcome = await call(`/enable-request/${asked.id}?waitMs=${ASK_POLL_MS}`, { skipEnable: true });
+      if (outcome.status === "enabled") return;
+      if (outcome.status === "denied") throw new Error("The founder declined screen control. Do not look for another way.");
+    }
+    await call(`/enable-request/${asked.id}`, { method: "DELETE", skipEnable: true }).catch(() => {});
+    throw new Error("The founder did not answer the request to control this computer. Ask them in the conversation instead.");
+  }
+
+  async function call(pathname, { method = "GET", body, skipEnable = false } = {}) {
     const headers = { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) };
     const response = await fetchImpl(`${apiBase}/api/sessions/${encodeURIComponent(sessionId)}/screen${pathname}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
     if (!response.ok) {
       const payload = await response.json().catch(() => ({}));
+      if (response.status === 403 && !skipEnable && pathname !== "" && String(payload.error || "").startsWith(NEEDS_ENABLE_PREFIX)) {
+        await askToEnable(() => process.stderr.write("Waiting for the founder to allow computer control (they were notified)...\n"));
+        return call(pathname, { method, body, skipEnable: true });
+      }
       throw new Error(payload.error || `Noyau: error ${response.status}`);
     }
     return response.headers.get("content-type")?.startsWith("image/") ? response : response.json();
