@@ -68,7 +68,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await page.screenshot({ path: shotPath(`voice-delegate-card-${label}.png`) });
     expect(await auditUi(page, { scope: "[data-testid='voice-card']" })).toEqual([]);
     const small = [];
-    for (const control of await card.locator("select").all()) { const { height } = await control.boundingBox(); if (height < MIN_TOUCH_PX) small.push(`${await control.innerText().catch(() => "")}:${Math.round(height)}`); }
+    for (const control of await card.locator("button, select").all()) { const { height } = await control.boundingBox(); if (height < MIN_TOUCH_PX) small.push(`${await control.innerText().catch(() => "")}:${Math.round(height)}`); }
     expect(small).toEqual([]);
 
     // Cancel: nothing is created.
