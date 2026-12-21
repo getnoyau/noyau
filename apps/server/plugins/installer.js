@@ -114,6 +114,8 @@ export async function confirmThirdPartyPlugin(service, token, { accepted = [] } 
   await service.store.set(manifest.id, {
     installed: true, enabled: previous?.enabled ?? true, availability: previous?.availability || manifest.availability,
     granted: manifest.permissions, version: manifest.version, source: staged.source, settings: previous?.settings || {},
+    // An update keeps the sealed keys, and AI stays off where an administrator turned it off.
+    ...(previous?.secrets ? { secrets: previous.secrets } : {}), ...(previous?.aiOff ? { aiOff: true } : {}),
     installedAt: previous?.installedAt || now(), updatedAt: now(), ...(previous?.legacyImported ? { legacyImported: previous.legacyImported } : {}),
   });
   await service.importLegacyData(manifest.id);

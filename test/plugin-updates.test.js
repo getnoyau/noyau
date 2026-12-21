@@ -84,6 +84,18 @@ test("turned on: the waiting version installs at once, is logged and told, and s
   assert.equal((await create()).isAutomatic(), true);
 });
 
+test("an update keeps the plugin's saved keys, and AI off where an administrator turned it off", async (t) => {
+  const { plugins, publish, nextPass, turnOn, version } = await bench(t);
+  const secrets = { apiKey: "sealed-value" };
+  await plugins.store.set("mailer", { ...plugins.state("mailer"), secrets, aiOff: true });
+  await turnOn();
+  await publish("1.1.0");
+  await nextPass();
+  assert.equal(version(), "1.1.0");
+  assert.deepEqual(plugins.state("mailer").secrets, secrets);
+  assert.equal(plugins.state("mailer").aiOff, true);
+});
+
 test("a new permission waits for a person, who is asked once, even when the catalogue does not mention it", async (t) => {
   for (const listed of [["notifications", "todos:read"], ["notifications"]]) {
     const { updates, plugins, publish, notices, turnOn, nextPass, version } = await bench(t);
