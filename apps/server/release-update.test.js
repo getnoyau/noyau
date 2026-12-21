@@ -201,6 +201,21 @@ test("backupData: ignores large files and keeps the last three backups", async (
   await assert.rejects(fs.access(path.join(last, "backups")));
 });
 
+test("backupData: a file that disappears while Noyau runs does not stop the update, and large files are named", async (t) => {
+  const data = await tmp();
+  await fs.mkdir(path.join(data, "llm"));
+  await fs.writeFile(path.join(data, "llm", "settings.json"), "{}");
+  await fs.writeFile(path.join(data, "store.json"), "{}");
+  await fs.writeFile(path.join(data, "store.json.1.tmp"), "{}");
+  await fs.writeFile(path.join(data, "big.bin"), Buffer.alloc(6 * 1024 * 1024));
+  // The server renames its temporary file between the listing and the copy.
+  const { stat } = fs;
+  t.mock.method(fs, "stat", async (file, ...rest) => { if (String(file).endsWith(".tmp")) await fs.rm(file, { force: true }); return stat(file, ...rest); });
+  const backup = await backupData({ dataDir: data, version: "1.0.0" });
+  assert.deepEqual((await fs.readdir(backup.dir)).sort(), ["store.json"]);
+  assert.deepEqual(backup.large, ["big.bin"]);
+});
+
 test("installKind: Docker, npx, clone of another repository and data inside the application", async () => {
   const repo = "acme/noyau";
   const app = await tmp();

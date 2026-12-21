@@ -17,8 +17,9 @@ const MIN_FREE_BYTES = 1.5 * 1024 ** 3;
 const BACKUP_FILE_MAX = 5 * 1024 ** 2;
 const BACKUP_TOTAL_MAX = 1024 ** 3;
 const BACKUPS_KEPT = 3;
-// Large user-uploaded or regenerable content: left out of the update backup (not touched by it).
-const BACKUP_SKIP = new Set(["backups", "update", "project-files", "project-files-trash", "file-deliveries", "captures", "mobile-builds", "noyau-ios-workdir", "e2e-artifacts", "e2e-results", "logo-thumbs", "tmp", "cache"]);
+const BACKUP_NAMED_FILES = 10;
+// Uploads, downloaded models, sandboxed homes and regenerable content: left out of the update backup (an update never touches them).
+const BACKUP_SKIP = new Set(["backups", "update", "project-files", "project-files-trash", "file-deliveries", "captures", "mobile-builds", "noyau-ios-workdir", "e2e-artifacts", "e2e-results", "logo-thumbs", "tmp", "cache", "llm", "voice", "uploads", "sandbox-homes", "vite", "thumb-cache"]);
 const RELEASE_KEYS_DIR = "release-keys";
 
 export const UPDATE_STEPS = [
@@ -117,25 +118,29 @@ export async function verifyTag({ appDir, tag, commit, expectedCommit, run, read
   return { method: "signature" };
 }
 
-/** Copy of the data before an update, without the large uploaded files; keeps the last 3. */
+/** Copy of the data before an update, without the large files (named in `large`); keeps the last 3. */
 export async function backupData({ dataDir, version, now = Date.now() }) {
   const root = path.join(dataDir, "backups");
   const target = path.join(root, `update-${version}-${new Date(now).toISOString().replace(/[:.]/g, "-")}`);
   let total = 0;
   let skipped = 0;
+  const large = [];
+  // Noyau keeps running meanwhile: a file replaced or removed since it was listed is simply not there any more.
+  const ifPresent = (work) => work.catch((error) => { if (error.code === "ENOENT") return null; throw error; });
   const copy = async (from, to, depth) => {
     await fs.mkdir(to, { recursive: true, mode: 0o700 });
-    for (const entry of await fs.readdir(from, { withFileTypes: true })) {
+    for (const entry of await ifPresent(fs.readdir(from, { withFileTypes: true })) || []) {
       if (depth === 0 && BACKUP_SKIP.has(entry.name)) { skipped += 1; continue; }
       const source = path.join(from, entry.name);
       const dest = path.join(to, entry.name);
       if (entry.isDirectory()) await copy(source, dest, depth + 1);
       else if (entry.isFile()) {
-        const { size } = await fs.stat(source);
-        if (size > BACKUP_FILE_MAX) { skipped += 1; continue; }
-        total += size;
-        if (total > BACKUP_TOTAL_MAX) throw fail("Data backup exceeds 1 GB: update aborted, nothing was changed.", "failed");
-        await fs.copyFile(source, dest);
+        const stats = await ifPresent(fs.stat(source));
+        if (!stats) continue;
+        if (stats.size > BACKUP_FILE_MAX) { skipped += 1; large.push(path.relative(dataDir, source)); continue; }
+        total += stats.size;
+        if (total > BACKUP_TOTAL_MAX) throw fail(`Data backup exceeds 1 GB (stopped in "${path.relative(dataDir, from) || "."}"): update aborted, nothing was changed.`, "failed");
+        await ifPresent(fs.copyFile(source, dest));
       }
     }
   };
@@ -144,7 +149,7 @@ export async function backupData({ dataDir, version, now = Date.now() }) {
   const stamp = (name) => name.slice(-"2026-01-01T00-00-00-000Z".length);
   const kept = (await fs.readdir(root)).filter((name) => name.startsWith("update-")).sort((a, b) => stamp(b).localeCompare(stamp(a)));
   for (const name of kept.slice(BACKUPS_KEPT)) await fs.rm(path.join(root, name), { recursive: true, force: true });
-  return { dir: target, bytes: total, skipped };
+  return { dir: target, bytes: total, skipped, large };
 }
 
 async function readVersion(dir) {
@@ -235,6 +240,7 @@ export async function applyRelease({
 
     enter("backup");
     const backup = dataDir ? await backupData({ dataDir, version: from, now: now() }) : null;
+    if (backup?.large.length) log(`Left out of the backup (over 5 MB, not changed by the update): ${backup.large.slice(0, BACKUP_NAMED_FILES).join(", ")}${backup.large.length > BACKUP_NAMED_FILES ? ` and ${backup.large.length - BACKUP_NAMED_FILES} more` : ""}`);
     done(backup ? backup.dir : "no data");
 
     enter("prepare");
