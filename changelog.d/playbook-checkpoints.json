@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Playbook runs now check their own work: a step is done only when its check passes, a run that is interrupted resumes at the first step that is not done, and a step you do by hand is noticed and the agent carries on. When a step fails twice you get one question with clear choices, and a run that stops moving notifies you once."
+  ]
+}

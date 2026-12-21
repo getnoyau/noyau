@@ -190,6 +190,7 @@
     {
       "id": "inbox",
       "kind": "auto",
+      "check": "text",
       "stage": "inbox",
       "needs": ["cloudflare-key"],
       "lane": "inbox",
@@ -233,6 +234,7 @@
     {
       "id": "knowledge",
       "kind": "auto",
+      "check": "text",
       "stage": "help",
       "lane": "help",
       "title": { "fr": "Base de connaissances", "en": "Knowledge base", "es": "Base de conocimiento", "de": "Wissensdatenbank" },
@@ -241,6 +243,7 @@
     {
       "id": "faq",
       "kind": "auto",
+      "check": "text",
       "stage": "help",
       "gate": "approve",
       "needs": ["knowledge"],
@@ -251,6 +254,7 @@
     {
       "id": "help-page",
       "kind": "auto",
+      "check": "text",
       "stage": "help",
       "needs": ["faq", "promise"],
       "lane": "help",
@@ -260,6 +264,7 @@
     {
       "id": "widget",
       "kind": "auto",
+      "check": "text",
       "stage": "help",
       "needs": ["help-page"],
       "lane": "help",
@@ -272,6 +277,7 @@
     {
       "id": "macros",
       "kind": "auto",
+      "check": "text",
       "stage": "run",
       "gate": "approve",
       "needs": ["faq"],
@@ -282,6 +288,7 @@
     {
       "id": "triage",
       "kind": "auto",
+      "check": "text",
       "stage": "run",
       "needs": ["inbox", "imap-key", "macros"],
       "lane": "run",
@@ -292,6 +299,7 @@
     {
       "id": "weekly-review",
       "kind": "auto",
+      "check": "text",
       "stage": "run",
       "needs": ["triage"],
       "lane": "run",

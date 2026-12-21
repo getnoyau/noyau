@@ -200,6 +200,7 @@
     {
       "id": "dns",
       "kind": "auto",
+      "check": "text",
       "stage": "setup",
       "needs": ["brevo-key", "cloudflare-key"],
       "lane": "setup",
@@ -225,6 +226,7 @@
     {
       "id": "form",
       "kind": "auto",
+      "check": "text",
       "stage": "list",
       "needs": ["brevo-key"],
       "lane": "list",
@@ -234,6 +236,7 @@
     {
       "id": "embed",
       "kind": "auto",
+      "check": "text",
       "stage": "list",
       "needs": ["form"],
       "lane": "list",
@@ -255,6 +258,7 @@
     {
       "id": "welcome",
       "kind": "auto",
+      "check": "text",
       "stage": "list",
       "gate": "approve",
       "needs": ["form"],
@@ -265,6 +269,7 @@
     {
       "id": "template",
       "kind": "auto",
+      "check": "text",
       "stage": "send",
       "needs": ["brevo-key"],
       "lane": "send",
@@ -274,6 +279,7 @@
     {
       "id": "first-issue",
       "kind": "auto",
+      "check": "text",
       "stage": "send",
       "gate": "approve",
       "needs": ["template"],
@@ -285,6 +291,7 @@
     {
       "id": "test-send",
       "kind": "auto",
+      "check": "text",
       "stage": "send",
       "needs": ["first-issue", "sender", "dns", "dns-manual"],
       "lane": "send",
@@ -294,6 +301,7 @@
     {
       "id": "send",
       "kind": "auto",
+      "check": "text",
       "stage": "send",
       "needs": ["test-send"],
       "lane": "send",

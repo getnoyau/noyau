@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { PlaybookService } from "./playbooks.js";
+import { checkpointOf, failingChecks, proofKind } from "./playbook-checkpoints.js";
+
+const t = (en) => ({ en, fr: en, es: en, de: en });
+const BOOK = {
+  id: "ck", title: t("Checkpoints"), settings: [],
+  steps: [
+    { id: "a", kind: "auto", title: t("Make A"), detect: { files: ["a.txt"] } },
+    { id: "b", kind: "auto", needs: ["a"], title: t("Make B"), detect: { files: ["b.txt"] } },
+    { id: "c", kind: "auto", needs: ["b"], check: "text", optional: true, title: t("Write C") },
+    { id: "d", kind: "auto", needs: ["c"], title: t("Publish D") },
+    { id: "e", kind: "founder", needs: ["d"], title: t("Founder E") },
+  ],
+};
+
+async function fixture(extraDeps = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-checkpoints-"));
+  await fs.mkdir(path.join(dir, "catalog")); await fs.mkdir(path.join(dir, "repo"));
+  await fs.writeFile(path.join(dir, "catalog", "ck.json"), JSON.stringify(BOOK));
+  const clock = { at: 1_000_000 };
+  const told = [], stuck = [], asked = [];
+  const deps = {
+    project: () => ({ rootPath: path.join(dir, "repo") }), vaultNames: async () => ({ entries: [] }),
+    sendAgent: async (_profile, id, message) => { told.push({ id, message }); }, notifyStuck: (_run, info) => stuck.push(info), notifyQuestion: (_run, question) => asked.push(question),
+    checkUrl: async () => true, ...extraDeps,
+  };
+  const service = new PlaybookService({ file: path.join(dir, "p.json"), catalogDir: path.join(dir, "catalog"), deps, now: () => clock.at });
+  await service.load();
+  const { run } = await service.apply("me", "p1", "ck", {});
+  const live = service.store.get(run.id);
+  Object.assign(live, { launchedAt: clock.at, agentIds: { worker: "ag1" } });
+  const write = (name) => fs.writeFile(path.join(dir, "repo", name), "x");
+  const remove = (name) => fs.rm(path.join(dir, "repo", name), { force: true });
+  return { dir, service, live, clock, told, stuck, asked, write, remove, end: () => fs.rm(dir, { recursive: true, force: true }) };
+}
+
+test("proofs are told apart and a failing check says what is missing", () => {
+  assert.deepEqual(proofKind("https://example.test/x"), { kind: "url", value: "https://example.test/x" });
+  assert.deepEqual(proofKind("vault:STRIPE_KEY"), { kind: "vault", value: "STRIPE_KEY" });
+  assert.deepEqual(proofKind("file:docs/a.md"), { kind: "file", value: "docs/a.md" });
+  assert.equal(proofKind("I did it").kind, "text");
+  const facts = { secrets: new Set(), files: new Set(), urls: new Set(), automations: new Set() };
+  assert.deepEqual(failingChecks({ secrets: ["K"], files: ["a.txt"], urls: ["https://e.test"] }, facts), ["vault entry K is missing", "none of the files exists: a.txt", "https://e.test does not answer"]);
+});
+
+test("a restarted run resumes at the first step whose check fails, never from the start", async () => {
+  const f = await fixture();
+  try {
+    await f.write("a.txt");
+    const result = await f.service.checkpoint(f.live, { startup: true });
+    assert.deepEqual(result.byHand, ["a"], "A exists: verified done without redoing it");
+    assert.equal(f.live.steps.a.state, "done");
+    assert.equal(result.checkpoint.stepId, "b");
+    assert.equal(checkpointOf(f.service.book("ck"), f.live).id, "b");
+    assert.equal(f.told.length, 1);
+    assert.match(f.told[0].message, /Resume at step "Make B" \(b\)/);
+    assert.match(f.told[0].message, /never start again/);
+  } finally { await f.end(); }
+});
+
+test("a step the founder did by hand is noticed through its check and the agent continues", async () => {
+  const f = await fixture();
+  try {
+    await f.write("a.txt");
+    await f.service.checkpoint(f.live, { startup: true });
+    f.told.length = 0;
+    await f.write("b.txt");
+    f.clock.at += 60_000;
+    const result = await f.service.checkpoint(f.live);
+    assert.deepEqual(result.byHand, ["b"]);
+    assert.equal(f.live.steps.b.by, "inventory");
+    assert.equal(result.checkpoint.stepId, "c");
+    assert.match(f.told[0].message, /"Make B" \(b\) was done by hand/);
+    assert.match(f.told[0].message, /Resume at step "Write C" \(c\)/);
+  } finally { await f.end(); }
+});
+
+test("a done step reopens only when its check fails twice, minutes apart, and the run says why", async () => {
+  const f = await fixture();
+  try {
+    await f.write("a.txt");
+    await f.service.checkpoint(f.live, { startup: true });
+    await f.remove("a.txt");
+    f.clock.at += 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(f.live.steps.a.state, "done", "one failure is not enough: a page down for a minute undoes nothing");
+    f.clock.at += 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(f.live.steps.a.state, "done", "still inside the gap");
+    f.clock.at += 3 * 60_000;
+    const result = await f.service.checkpoint(f.live);
+    assert.deepEqual(result.reopened, ["a"]);
+    assert.equal(f.live.steps.a.state, "todo");
+    assert.match(f.live.steps.a.note, /Reopened: its check failed twice \(none of the files exists: a\.txt\)/);
+    assert.equal(result.checkpoint.stepId, "a");
+    // It comes back by itself the moment the check passes again, and the failing mark is cleared.
+    await f.write("a.txt");
+    f.clock.at += 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(f.live.steps.a.state, "done");
+  } finally { await f.end(); }
+});
+
+test("an agent closes a step only with a proof that holds", async () => {
+  const urls = new Set(["https://ok.test/page"]);
+  const f = await fixture({ checkUrl: async (url) => urls.has(url) });
+  try {
+    await f.write("a.txt"); await f.write("b.txt");
+    await f.service.checkpoint(f.live, { startup: true });
+    const close = (step, extra) => f.service.setStep("p1", f.live.id, step, { state: "done", by: "agent", ...extra });
+    // A step with a text check wants words; a step with no check wants something verifiable.
+    await assert.rejects(close("c"), /say in a few words/);
+    assert.equal((await close("c", { note: "C written" })).steps.find((step) => step.id === "c").state, "done");
+    await assert.rejects(close("d", { proof: "done, trust me" }), /needs a proof that can be checked/);
+    await assert.rejects(close("d", { proof: "https://down.test/x" }), /does not answer/);
+    await assert.rejects(close("d", { proof: "file:missing.md" }), /does not exist in the project/);
+    await assert.rejects(close("d", { proof: "vault:NOPE" }), /vault entry NOPE is missing/);
+    await assert.rejects(close("d", { proof: "file:../escape.md" }), /does not exist/);
+    const view = await close("d", { proof: "https://ok.test/page" });
+    assert.deepEqual(view.steps.find((step) => step.id === "d").proof, { kind: "url", value: "https://ok.test/page" });
+    // A step with its own check ignores words: its check decides.
+    await f.remove("a.txt");
+    await assert.rejects(close("a", { note: "done" }), /its check does not pass yet: none of the files exists/);
+  } finally { await f.end(); }
+});
+
+test("a step that fails twice opens one question with choices, and each choice does what it says", async () => {
+  const f = await fixture();
+  try {
+    await f.write("a.txt"); await f.write("b.txt");
+    await f.service.checkpoint(f.live, { startup: true });
+    const failed = (note) => f.service.setStep("p1", f.live.id, "c", { state: "failed", by: "agent", note });
+    const first = await failed("the site refused the login");
+    assert.match(first.steps.find((step) => step.id === "c").hint, /Try another way/);
+    assert.equal(f.asked.length, 0, "the first failure only asks the agent to try again another way");
+    const second = await failed("still refused");
+    assert.equal(f.asked.length, 1);
+    const question = f.asked[0];
+    assert.match(question.question, /Step "Write C" failed twice: still refused/);
+    assert.deepEqual(question.options, ["Retry", "I did it myself", "Skip this step"], "C is optional: it can be skipped");
+    assert.equal(second.questions.length, 1);
+    await failed("again");
+    assert.equal(f.asked.length, 1, "one question per failing step, never a pile");
+    await f.service.answer("p1", f.live.id, question.id, { option: "Retry" });
+    assert.equal(f.live.steps.c.state, "todo");
+    assert.equal(f.live.steps.c.attempts, 0);
+    // A step that can be checked: "I did it myself" runs the check, and a failing check sends it back with the reason.
+    await f.remove("b.txt");
+    f.live.steps.b = { state: "todo", by: null, at: null, note: "" };
+    await f.service.setStep("p1", f.live.id, "b", { state: "failed", by: "agent", note: "x" });
+    await f.service.setStep("p1", f.live.id, "b", { state: "failed", by: "agent", note: "y" });
+    const askedB = f.asked.at(-1);
+    assert.deepEqual(askedB.options, ["Retry", "I did it myself"], "B is not optional: no skip");
+    await f.service.answer("p1", f.live.id, askedB.id, { option: "I did it myself" });
+    assert.equal(f.live.steps.b.state, "todo");
+    assert.match(f.live.steps.b.note, /Founder says done, but none of the files exists: b\.txt/);
+  } finally { await f.end(); }
+});
+
+test("a run that stops moving is resumed once, then reported once, and any progress resets it", async () => {
+  const f = await fixture();
+  try {
+    await f.write("a.txt");
+    await f.service.checkpoint(f.live, { startup: true });
+    f.told.length = 0;
+    f.clock.at += 6 * 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(f.told.length, 1);
+    assert.match(f.told[0].message, /has not moved for 6 minutes\. Resume at step "Make B"/);
+    f.clock.at += 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(f.told.length, 1, "the agent is not nagged every tick");
+    assert.equal(f.stuck.length, 0);
+    f.clock.at += 20 * 60_000;
+    await f.service.checkpoint(f.live);
+    await f.service.checkpoint(f.live);
+    assert.deepEqual(f.stuck, [{ stepId: "b", title: "Make B", minutes: 27 }], "notified once");
+    assert.equal(f.service.view(f.live).stuck, true);
+    await f.write("b.txt");
+    f.clock.at += 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(f.service.view(f.live).stuck, false, "progress clears it");
+    // The founder's own turn is never "stuck": nothing is reported while the run waits for them.
+    f.live.steps.c = { state: "done", by: "agent", at: 1, note: "" }; f.live.steps.d = { state: "done", by: "agent", at: 1, note: "" };
+    f.stuck.length = 0;
+    f.clock.at += 60 * 60_000;
+    await f.service.checkpoint(f.live);
+    assert.equal(f.stuck.length, 0);
+  } finally { await f.end(); }
+});
+
+// The steps nobody can check by machine yet: closed on the agent's words. The list may only shrink: a step that gains a real check
+// is removed from it, and adding one here has to be a conscious edit of playbook-text-checks.json.
+test("the catalogue lists every step closed on words alone", async () => {
+  const catalog = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "..", "playbooks");
+  const found = [];
+  for (const name of (await fs.readdir(catalog)).filter((file) => file.endsWith(".json")).sort()) {
+    const book = JSON.parse(await fs.readFile(path.join(catalog, name), "utf8"));
+    for (const step of book.steps) {
+      if (step.check === "text") { assert.equal(step.detect, undefined, `${book.id}/${step.id}: a step with a check of its own does not take words`); found.push(`${book.id}/${step.id}`); }
+      else if (step.kind === "auto" && !step.detect && !step.access) assert.fail(`${book.id}/${step.id}: an agent step needs a detect, an access, or an explicit check: "text"`);
+    }
+  }
+  const expected = JSON.parse(await fs.readFile(new URL("./playbook-text-checks.json", import.meta.url), "utf8"));
+  assert.deepEqual(found, expected, "the list of text-only steps changed: update playbook-text-checks.json (it should only shrink)");
+});

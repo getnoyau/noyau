@@ -1,0 +1,217 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Checkpoints for playbook runs: proofs, a watchdog that resumes at the first step whose check fails, steps the founder did by
+// hand, failures that end in one precise question, and a single notice when a run stops moving. Mixed into PlaybookService.
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { depths, plan } from "../../packages/shared/playbook-plan.js";
+
+const list = (value) => (Array.isArray(value) ? value : []);
+const MIN = 60_000;
+export const TIMINGS = { idleMs: 5 * MIN, stuckMs: 20 * MIN, reopenGapMs: 3 * MIN, tickMs: MIN };
+export const FAILURES_BEFORE_QUESTION = 2;
+const finished = (state) => ["done", "skipped"].includes(state);
+
+// What a proof says it is: a page that answers, a vault entry, a file of the project, or the agent's own words.
+export function proofKind(proof) {
+  const text = String(proof || "").trim();
+  if (/^https?:\/\//i.test(text)) return { kind: "url", value: text };
+  if (/^vault:/i.test(text)) return { kind: "vault", value: text.replace(/^vault:/i, "").trim() };
+  if (/^file:/i.test(text)) return { kind: "file", value: text.replace(/^file:/i, "").trim() };
+  return { kind: "text", value: text };
+}
+
+// The first step still to do, in the order the plan runs them: where a run resumes, never from the start.
+export function checkpointOf(book, run) {
+  const steps = plan(book, run.settings).steps;
+  const depth = depths(steps);
+  const order = new Map(steps.map((step, index) => [step.id, index]));
+  return [...steps]
+    .filter((step) => step.kind !== "access" && !finished(run.steps?.[step.id]?.state))
+    .sort((a, b) => depth.get(a.id) - depth.get(b.id) || order.get(a.id) - order.get(b.id))[0] || null;
+}
+
+// Which parts of a step's check do not hold, in words the agent and the founder can act on.
+export function failingChecks(detect, facts) {
+  const out = [];
+  for (const name of list(detect?.secrets)) if (!facts.secrets.has(name)) out.push(`vault entry ${name} is missing`);
+  if (list(detect?.files).length && !list(detect.files).some((file) => facts.files.has(file))) out.push(`none of the files exists: ${detect.files.join(", ")}`);
+  for (const url of list(detect?.urls)) if (!facts.urls?.has(url)) out.push(`${url} does not answer`);
+  if (detect?.credential && !facts.credential) out.push("the account login is not in the vault");
+  if (detect?.account && !facts.account?.ready) out.push("the brand account is not ready");
+  if (detect?.automation && !facts.automations.has(detect.automation)) out.push(`automation ${detect.automation} does not exist`);
+  if (detect?.agent) out.push("no agent matches");
+  return out;
+}
+
+export const checkpointMethods = {
+  // Page answers: any status below 400 within 5 seconds. Injected in tests; the real fetch only runs for URLs a check names.
+  async urlOk(url) {
+    if (this.deps.checkUrl) return Boolean(await Promise.resolve(this.deps.checkUrl(url)).catch(() => false));
+    try {
+      const reply = await fetch(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000) });
+      return reply.status < 400;
+    } catch { return false; }
+  },
+
+  async urlFacts(book) {
+    const wanted = [...new Set(book.steps.flatMap((step) => list(step.detect?.urls)))].slice(0, 12);
+    const ok = await Promise.all(wanted.map((url) => this.urlOk(url)));
+    return new Set(wanted.filter((_, index) => ok[index]));
+  },
+
+  // The proof an agent gives for a step that has no check of its own. Words are accepted only where the playbook says the step cannot be checked.
+  async verifyProof(run, step, proof, facts) {
+    const given = proofKind(proof);
+    if (step.detect) {
+      const failing = failingChecks(step.detect, facts);
+      return failing.length ? { ok: false, reason: `its check does not pass yet: ${failing.join("; ")}` } : { ok: true, kind: "check" };
+    }
+    if (step.access) {
+      const item = list(this.book(run.playbookId).access).find((entry) => entry.id === step.access);
+      const missing = list(item?.fields).filter((field) => !field.optional && !facts.secrets.has(field.name)).map((field) => field.name);
+      return missing.length ? { ok: false, reason: `vault entry ${missing.join(", ")} is missing` } : { ok: true, kind: "vault" };
+    }
+    if (given.kind === "url") return (await this.urlOk(given.value)) ? { ok: true, ...given } : { ok: false, reason: `${given.value} does not answer` };
+    if (given.kind === "vault") return facts.secrets.has(given.value) ? { ok: true, ...given } : { ok: false, reason: `vault entry ${given.value} is missing` };
+    if (given.kind === "file") {
+      const root = this.deps.project?.(run.projectId)?.rootPath;
+      const target = root ? path.resolve(root, given.value) : null;
+      const inside = target && (target === path.resolve(root) || target.startsWith(path.resolve(root) + path.sep));
+      return inside && await fs.stat(target).then(() => true, () => false) ? { ok: true, ...given } : { ok: false, reason: `file ${given.value} does not exist in the project` };
+    }
+    if (step.check === "text") return given.value ? { ok: true, ...given } : { ok: false, reason: "say in a few words what proves this step is done" };
+    return { ok: false, reason: "this step needs a proof that can be checked: a URL, file:<path> or vault:<name>" };
+  },
+
+  // A failure the agent reports. The first one asks it to try another way; the second opens one question for the founder.
+  async recordFailure(run, step, note) {
+    const state = run.steps[step.id];
+    state.attempts = (state.attempts || 0) + 1;
+    if (state.attempts < FAILURES_BEFORE_QUESTION) {
+      state.hint = "Try another way to reach the same result. If it fails again, the founder is asked.";
+      return;
+    }
+    state.hint = "The founder has been asked what to do. Wait for the answer.";
+    await this.openFailureQuestion(run, step, note);
+  },
+
+  async openFailureQuestion(run, step, note) {
+    run.questions ||= [];
+    if (run.questions.some((item) => !item.answer && item.kind === "failure" && item.stepId === step.id)) return null;
+    const title = String(step.title?.en || step.title?.fr || step.id);
+    const options = ["Retry", "I did it myself", ...(step.optional || step.when ? ["Skip this step"] : [])];
+    const item = {
+      id: `pbq-${crypto.randomBytes(5).toString("hex")}`, stepId: step.id, kind: "failure", by: null, askedAt: this.now(), answer: null, actedAt: null,
+      question: `Step "${title}" failed twice${note ? `: ${String(note).slice(0, 300)}` : ""}. What should happen?`.slice(0, 500), options,
+    };
+    run.questions.push(item);
+    await this.save(run);
+    await Promise.resolve(this.deps.notifyQuestion?.(run, item)).catch(() => {});
+    return item;
+  },
+
+  // The founder's answer to a failure question. Retry reopens the step; "I did it myself" runs the check; skip drops it.
+  async settleFailure(run, question, answer) {
+    const step = run.steps[question.stepId];
+    if (!step) return;
+    const choice = answer.option;
+    if (choice === "Skip this step") Object.assign(step, { state: "skipped", by: "founder", at: this.now() });
+    else if (choice === "I did it myself") {
+      const facts = await this.facts(run);
+      const shaped = plan(this.book(run.playbookId), run.settings).steps.find((item) => item.id === question.stepId);
+      const failing = shaped?.detect ? failingChecks(shaped.detect, facts) : [];
+      if (failing.length) Object.assign(step, { state: "todo", at: this.now(), note: `Founder says done, but ${failing.join("; ")}.`, attempts: 0 });
+      else Object.assign(step, { state: "done", by: "founder", at: this.now() });
+    } else Object.assign(step, { state: "todo", at: this.now(), attempts: 0 });
+    delete step.hint;
+    await this.save(run);
+  },
+
+  // One pass over a run: steps done by hand, done steps whose check keeps failing, the checkpoint, the resume message, the stuck notice.
+  // startup: the server just came back, so the agents are told where to resume even if nothing looks stuck.
+  async checkpoint(run, { startup = false } = {}) {
+    if (run.status !== "active" || !run.launchedAt) return { changed: false };
+    const book = this.book(run.playbookId);
+    const now = this.now();
+    const timing = this.timings;
+    const facts = await this.facts(run);
+    const steps = plan(book, run.settings).steps;
+    const byHand = [];
+    const reopened = [];
+    for (const step of steps) {
+      const state = run.steps[step.id] ||= { state: "todo", by: null, at: null, note: "" };
+      if (!step.detect) continue;
+      const failing = failingChecks(step.detect, facts);
+      if (state.state === "skipped") continue;
+      if (state.state !== "done") {
+        if (!failing.length && step.kind !== "access") {
+          Object.assign(state, { state: "done", by: "inventory", at: now, note: state.note || "Checked: done." });
+          delete state.hint;
+          byHand.push(step);
+        }
+        continue;
+      }
+      // A page down for a minute must not undo work: the check has to fail twice, a few minutes apart.
+      if (!failing.length || state.by === "founder") { delete state.checkFail; continue; }
+      if (!state.checkFail) state.checkFail = { since: now, reason: failing.join("; ") };
+      else if (now - state.checkFail.since >= timing.reopenGapMs) {
+        Object.assign(state, { state: "todo", by: "inventory", at: now, note: `Reopened: its check failed twice (${failing.join("; ")}).`, attempts: 0 });
+        delete state.checkFail;
+        reopened.push(step);
+      }
+    }
+    const open = checkpointOf(book, run);
+    const signature = steps.map((step) => `${step.id}:${run.steps[step.id].state}`).join("|") + `|q${list(run.questions).filter((item) => !item.answer).length}`;
+    const watch = run.watch ||= { signature, at: now };
+    const progressed = watch.signature !== signature;
+    if (progressed) Object.assign(watch, { signature, at: now, notified: false, nudged: false });
+    run.checkpoint = open ? { stepId: open.id, at: progressed || !run.checkpoint ? now : run.checkpoint.at } : null;
+    if (shapedDone(steps, run)) run.status = "done";
+    await this.save(run);
+
+    const title = (step) => `"${String(step.title?.en || step.id)}" (${step.id})`;
+    const lines = [];
+    if (byHand.length) lines.push(`${byHand.map(title).join(", ")} ${byHand.length > 1 ? "were" : "was"} done by hand: its check passes, do not redo ${byHand.length > 1 ? "them" : "it"}.`);
+    if (reopened.length) lines.push(`${reopened.map(title).join(", ")} ${reopened.length > 1 ? "were" : "was"} reopened: ${reopened.length > 1 ? "their checks" : "its check"} failed twice.`);
+    const openQuestions = list(run.questions).some((item) => !item.answer);
+    const founderTurn = !open || this.owner(run, open) === "founder" || (run.steps[open.id].state === "waiting") || openQuestions;
+    if (open && !founderTurn && (lines.length || startup)) {
+      await this.tellAgents(run, `[Noyau] Run ${run.id}: ${lines.join(" ")} Resume at step ${title(open)}; the steps before it are verified done, never start again. Re-read noyau-playbook status ${run.id}.`.replace(/\s+/g, " "));
+    } else if (open && !founderTurn && now - watch.at >= timing.idleMs && !watch.nudged) {
+      // Nothing moved for a while: the agent is told once where to pick up (it may have crashed, hit its quota, or lost the thread).
+      const sent = await this.tellAgents(run, `[Noyau] Run ${run.id} has not moved for ${Math.round((now - watch.at) / MIN)} minutes. Resume at step ${title(open)}; the steps before it are verified done. Re-read noyau-playbook status ${run.id}.`);
+      watch.nudged = true;
+      watch.agentReached = sent > 0;
+    }
+    if (open && !founderTurn && now - watch.at >= timing.stuckMs && !watch.notified) {
+      watch.notified = true;
+      await Promise.resolve(this.deps.notifyStuck?.(run, { stepId: open.id, title: String(open.title?.en || open.id), minutes: Math.round((now - watch.at) / MIN) })).catch(() => {});
+    }
+    run.stuck = Boolean(watch.notified);
+    await this.store.set(run.id, run);
+    return { changed: progressed, byHand: byHand.map((step) => step.id), reopened: reopened.map((step) => step.id), checkpoint: run.checkpoint };
+  },
+
+  // Every run in progress, one after the other under its project's lock. Called at start and on each tick.
+  async checkpointAll(options = {}) {
+    for (const run of Object.values(this.store.all())) {
+      if (run.status !== "active" || !run.launchedAt) continue;
+      try { await this.serial(run.projectId, () => this.checkpoint(this.store.get(run.id) || run, options)); } catch { /* one broken run never stops the others */ }
+    }
+  },
+
+  startWatchdog() {
+    this.stopWatchdog();
+    void this.checkpointAll({ startup: true });
+    this.watchdog = setInterval(() => void this.checkpointAll(), this.timings.tickMs);
+    this.watchdog.unref?.();
+  },
+
+  stopWatchdog() {
+    if (this.watchdog) clearInterval(this.watchdog);
+    this.watchdog = null;
+  },
+};
+
+const shapedDone = (steps, run) => steps.length > 0 && steps.every((step) => finished(run.steps[step.id]?.state));

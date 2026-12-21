@@ -192,6 +192,7 @@
     {
       "id": "inventory",
       "kind": "auto",
+      "check": "text",
       "stage": "scan",
       "lane": "audit",
       "title": { "fr": "Carte de la surface d'attaque", "en": "Attack surface map", "es": "Mapa de la superficie de ataque", "de": "Karte der Angriffsfläche" },
@@ -200,6 +201,7 @@
     {
       "id": "secrets",
       "kind": "auto",
+      "check": "text",
       "stage": "scan",
       "needs": ["inventory"],
       "lane": "audit",
@@ -210,6 +212,7 @@
     {
       "id": "dependencies",
       "kind": "auto",
+      "check": "text",
       "stage": "scan",
       "needs": ["inventory"],
       "lane": "audit",
@@ -219,6 +222,7 @@
     {
       "id": "code-review",
       "kind": "auto",
+      "check": "text",
       "stage": "scan",
       "needs": ["inventory"],
       "lane": "audit",
@@ -229,6 +233,7 @@
     {
       "id": "web-config",
       "kind": "auto",
+      "check": "text",
       "stage": "scan",
       "needs": ["inventory"],
       "lane": "audit",
@@ -241,6 +246,7 @@
     {
       "id": "mobile-config",
       "kind": "auto",
+      "check": "text",
       "stage": "scan",
       "needs": ["inventory"],
       "lane": "audit",
@@ -253,6 +259,7 @@
     {
       "id": "report",
       "kind": "auto",
+      "check": "text",
       "stage": "report",
       "gate": "approve",
       "needs": ["secrets", "dependencies", "code-review", "web-config", "mobile-config"],
@@ -272,6 +279,7 @@
     {
       "id": "fix",
       "kind": "auto",
+      "check": "text",
       "stage": "fix",
       "gate": "approve",
       "needs": ["report"],

@@ -3,7 +3,7 @@
 // Pure playbook logic shared by the server engine and the browser demo: validation, the quiz-shaped plan, the run view.
 import { ACCOUNT_FORM, NETWORKS } from "./social-account.js";
 
-export const STEP_STATES = ["todo", "doing", "waiting", "done", "skipped"];
+export const STEP_STATES = ["todo", "doing", "waiting", "failed", "done", "skipped"];
 export const GATES = ["auto", "approve", "manual"];
 const KINDS = ["access", "manual", "founder", "auto"];
 const LEVELS = ["full", "skeleton"];
@@ -35,6 +35,7 @@ export function validatePlaybook(book, fileId = book?.id) {
   for (const step of steps) {
     if (!ID.test(step.id || "") || ids.has(step.id)) throw new Error(`${book.id}: bad or duplicate step id ${step.id}`);
     if (!KINDS.includes(step.kind)) throw new Error(`${book.id}/${step.id}: unknown kind ${step.kind}`);
+    if (step.check !== undefined && step.check !== "text") throw new Error(`${book.id}/${step.id}: check can only be "text" (a step with no machine check); use detect for the rest`);
     if (step.gate && !GATES.includes(step.gate)) throw new Error(`${book.id}/${step.id}: unknown gate ${step.gate}`);
     if (!step.title?.en) throw new Error(`${book.id}/${step.id}: title needs en`);
     ids.add(step.id);
@@ -251,7 +252,7 @@ export function runView(book, run) {
       inventoryAt: run.inventoryAt || null, launchedAt: run.launchedAt || null, created: run.created, agentIds: run.agentIds,
       progress: { done, total: steps.length, percent: steps.length ? Math.round((done / steps.length) * 100) : 100 },
       founder: { left: founderLeft, total: founderTotal, minutes: steps.filter((step) => !finished(step)).reduce((sum, step) => sum + stepMinutes(step), 0) + accessView.filter((item) => !accessOk(item)).length * MINUTES.token }, stages, currentStage: current?.id || null,
-      quizAt: run.quizAt || null, inputs: run.inputs || null, credential: run.credential || null, account: run.account || null, browser: run.browser || (book.form ? "chrome" : null), prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
+      checkpoint: run.checkpoint || null, stuck: Boolean(run.stuck), quizAt: run.quizAt || null, inputs: run.inputs || null, credential: run.credential || null, account: run.account || null, browser: run.browser || (book.form ? "chrome" : null), prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
       hidden: book.steps.length - steps.length,
       playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), form: formView(book), agents: list(book.agents).map(({ role, title }) => ({ role, title })) },
       access: accessView,

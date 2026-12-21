@@ -226,7 +226,8 @@
         "en": "Try the handle candidates in order (noyau-social.mjs plan lists them within TikTok's rules). Check with noyau-social.mjs check-handle, or with the sign-up form's own message. Note the first free one in the step.",
         "es": "Prueba los nombres de usuario candidatos en orden (noyau-social.mjs plan los lista según las reglas de TikTok). Comprueba con noyau-social.mjs check-handle o con el mensaje del propio formulario de registro. Anota el primero libre en el paso.",
         "de": "Probiere die Handle-Kandidaten der Reihe nach (noyau-social.mjs plan listet sie nach den Regeln von TikTok). Prüfe mit noyau-social.mjs check-handle oder mit der Meldung des Anmeldeformulars. Notiere das erste freie im Schritt."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "bio",
@@ -246,7 +247,8 @@
         "en": "Write the display name and bio in the chosen language and tone, within TikTok's limit (noyau-social.mjs plan gives it). Submit it for approval.",
         "es": "Escribe el nombre visible y la bio en el idioma y tono elegidos, dentro del límite de TikTok (noyau-social.mjs plan lo indica). Envíalos para aprobación.",
         "de": "Schreib Anzeigenamen und Bio in der gewählten Sprache und Tonalität, innerhalb des Limits von TikTok (noyau-social.mjs plan nennt es). Reich sie zur Freigabe ein."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "assets",
@@ -297,7 +299,8 @@
         "en": "Draft a first video script and caption to pin, in the brand's tone. Submit it for approval; publish it only after the profile is set.",
         "es": "Redacta un primer guion de vídeo y su texto para fijar, con el tono de la marca. Envíalos para aprobación; publica solo cuando el perfil esté listo.",
         "de": "Entwirf ein erstes Videoskript mit Beschreibung zum Anheften, im Ton der Marke. Reich es zur Freigabe ein; veröffentliche erst, wenn das Profil steht."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "signup",
@@ -318,7 +321,8 @@
         "en": "Open the sign-up page in the founder's Chrome with noyau-browser open <url> --chrome (never the isolated Chromium unless the founder chose it for this run), then run noyau-social.mjs signup: it fills the e-mail, name and handle, types the password from the vault, answers the cookie banner (refusing optional cookies when one click does it), ticks the terms and sends the form, then hands the tab to the founder (noyau-browser ask) only for the captcha and the codes. Any other cookie banner or terms screen is yours: accept it without asking. A site not allowed yet needs the founder's Allow only if they turned on \"Ask before an agent opens a new site\": then ask for it. If a field is missing, finish by hand with noyau-browser read / type / click.",
         "es": "Abre la página de registro en el Chrome del fundador con noyau-browser open <url> --chrome (nunca el Chromium aislado, salvo que el fundador lo haya elegido para esta ejecución) y luego ejecuta noyau-social.mjs signup: rellena el correo, el nombre y el nombre de usuario, escribe la contraseña desde la bóveda, responde al aviso de cookies (rechaza las opcionales cuando basta un clic), marca las condiciones y envía el formulario, y luego pasa la pestaña al fundador (noyau-browser ask) solo para el captcha y los códigos. Cualquier otro aviso de cookies o pantalla de condiciones es tuyo: acéptalo sin preguntar. Un sitio aún no permitido solo necesita el «Permitir» del fundador si activó «Preguntar antes de que un agente abra un sitio nuevo»: entonces pídeselo. Si falta un campo, termina a mano con noyau-browser read / type / click.",
         "de": "Öffne die Anmeldeseite im Chrome des Gründers mit noyau-browser open <url> --chrome (nie das isolierte Chromium, außer der Gründer hat es für diesen Lauf gewählt) und führe dann noyau-social.mjs signup aus: Es füllt E-Mail, Name und Handle aus, gibt das Passwort aus dem Tresor ein, beantwortet das Cookie-Banner (lehnt optionale Cookies ab, wenn ein Klick reicht), hakt die Nutzungsbedingungen an, sendet das Formular ab und übergibt den Tab dann dem Gründer (noyau-browser ask) nur für Captcha und Codes. Weitere Cookie-Banner oder Bedingungen erledigst du selbst, ohne zu fragen. Eine noch nicht erlaubte Website braucht das „Erlauben“ des Gründers nur, wenn er „Fragen, bevor ein Agent eine neue Website öffnet“ eingeschaltet hat: frag dann danach. Fehlt ein Feld, mach es von Hand mit noyau-browser read / type / click fertig."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "credentials",
@@ -365,7 +369,8 @@
         "en": "Signed in, set the name, bio, avatar, link, category and privacy. Switch to a business account to add the website link and a category; keep it public. Upload the images from .noyau/social with noyau-browser upload <file field or photo button> <png>. Anything that asks for a code or a phone goes to the founder with noyau-browser ask.",
         "es": "Con la sesión iniciada, configura el nombre, la bio, el avatar, el enlace, la categoría y la privacidad. Cambia a una cuenta de empresa para añadir el enlace del sitio web y una categoría; mantenla pública. Sube las imágenes de .noyau/social con noyau-browser upload <campo de archivo o botón de foto> <png>. Todo lo que pida un código o un teléfono va al fundador con noyau-browser ask.",
         "de": "Angemeldet legst du Name, Bio, Avatar, Link, Kategorie und Privatsphäre fest. Wechsle zu einem Unternehmenskonto, um den Website-Link und eine Kategorie hinzuzufügen; halte es öffentlich. Lade die Bilder aus .noyau/social mit noyau-browser upload <Dateifeld oder Foto-Button> <png> hoch. Alles, was einen Code oder eine Telefonnummer verlangt, geht mit noyau-browser ask an den Gründer."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "report",
@@ -386,7 +391,8 @@
         "en": "Close this step with the profile URL as proof, and post a summary: handle, what was set, what is left (verification, pinned post).",
         "es": "Cierra este paso con la URL del perfil como prueba y publica un resumen: nombre de usuario, lo que se configuró, lo que queda (verificación, publicación fijada).",
         "de": "Schließ diesen Schritt mit der Profil-URL als Nachweis ab und poste eine Zusammenfassung: Handle, was eingerichtet wurde, was noch fehlt (Verifizierung, angehefteter Beitrag)."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "zernio-key",
@@ -408,6 +414,7 @@
     {
       "id": "social-route",
       "kind": "auto",
+      "check": "text",
       "stage": "connect",
       "lane": "social",
       "needs": [
@@ -462,6 +469,7 @@
     {
       "id": "social-link",
       "kind": "auto",
+      "check": "text",
       "stage": "connect",
       "lane": "social",
       "needs": [
@@ -489,6 +497,7 @@
     {
       "id": "social-verify",
       "kind": "auto",
+      "check": "text",
       "stage": "connect",
       "lane": "social",
       "needs": [

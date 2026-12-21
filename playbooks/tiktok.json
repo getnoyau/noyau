@@ -307,6 +307,7 @@
     {
       "id": "hardware-check",
       "kind": "auto",
+      "check": "text",
       "stage": "setup",
       "lane": "content",
       "when": {
@@ -319,6 +320,7 @@
     {
       "id": "toolkit",
       "kind": "auto",
+      "check": "text",
       "stage": "setup",
       "needs": ["hardware-check"],
       "lane": "content",
@@ -329,6 +331,7 @@
     {
       "id": "editorial",
       "kind": "auto",
+      "check": "text",
       "stage": "setup",
       "gate": "approve",
       "lane": "content",
@@ -339,6 +342,7 @@
     {
       "id": "template",
       "kind": "auto",
+      "check": "text",
       "stage": "setup",
       "lane": "content",
       "title": { "fr": "Gabarit vertical 9:16", "en": "Vertical 9:16 template", "es": "Plantilla vertical 9:16", "de": "Vertikale 9:16-Vorlage" },
@@ -361,6 +365,7 @@
     {
       "id": "first-batch",
       "kind": "auto",
+      "check": "text",
       "stage": "produce",
       "gate": "approve",
       "needs": ["editorial", "template", "toolkit", "record"],
@@ -372,6 +377,7 @@
     {
       "id": "schedule",
       "kind": "auto",
+      "check": "text",
       "stage": "publish",
       "needs": ["first-batch"],
       "lane": "publish",
@@ -422,6 +428,7 @@
     {
       "id": "weekly-report",
       "kind": "auto",
+      "check": "text",
       "stage": "publish",
       "needs": ["schedule"],
       "lane": "publish",

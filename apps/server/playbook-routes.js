@@ -292,7 +292,7 @@ export function agentPlaybookRoutes({ playbooks, callerProject, oauth = null, va
   }));
   router.post("/:run/steps/:step", handle((request) => {
     const { projectId } = callerProject(request);
-    return playbooks.setStep(projectId, request.params.run, request.params.step, { state: request.body?.state, note: request.body?.note, by: "agent" });
+    return playbooks.setStep(projectId, request.params.run, request.params.step, { state: request.body?.state, note: request.body?.note, proof: request.body?.proof, by: "agent" });
   }));
   router.post("/:run/questions", handle(async (request) => {
     const { projectId, agentId } = callerProject(request);

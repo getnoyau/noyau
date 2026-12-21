@@ -263,7 +263,8 @@
       "stage": "prepare",
       "lane": "build",
       "title": { "fr": "Aligner version et numéro de build", "en": "Align version and build number", "es": "Alinear la versión y el número de build", "de": "Version und Build-Nummer angleichen" },
-      "detail": { "fr": "Version x.y.z partout ; versionCode = xyyzzz, toujours croissant.", "en": "Version x.y.z everywhere; versionCode = xyyzzz, always increasing.", "es": "Versión x.y.z en todas partes; versionCode = xyyzzz, siempre creciente.", "de": "Version x.y.z überall; versionCode = xyyzzz, immer steigend." }
+      "detail": { "fr": "Version x.y.z partout ; versionCode = xyyzzz, toujours croissant.", "en": "Version x.y.z everywhere; versionCode = xyyzzz, always increasing.", "es": "Versión x.y.z en todas partes; versionCode = xyyzzz, siempre creciente.", "de": "Version x.y.z überall; versionCode = xyyzzz, immer steigend." },
+      "check": "text"
     },
     {
       "id": "play-products",
@@ -275,7 +276,8 @@
         "billing": ["store"]
       },
       "title": { "fr": "Abonnements Google Play", "en": "Google Play subscriptions", "es": "Suscripciones de Google Play", "de": "Google-Play-Abos" },
-      "detail": { "fr": "Abonnements, offres de base et prix par pays.", "en": "Subscriptions, base plans and prices per country.", "es": "Suscripciones, planes base y precios por país.", "de": "Abos, Basis-Abos und Preise pro Land." }
+      "detail": { "fr": "Abonnements, offres de base et prix par pays.", "en": "Subscriptions, base plans and prices per country.", "es": "Suscripciones, planes base y precios por país.", "de": "Abos, Basis-Abos und Preise pro Land." },
+      "check": "text"
     },
     {
       "id": "rtdn",
@@ -287,7 +289,8 @@
         "billing": ["store"]
       },
       "title": { "fr": "Notifications temps réel Google (RTDN)", "en": "Google real-time notifications (RTDN)", "es": "Notificaciones en tiempo real de Google (RTDN)", "de": "Echtzeit-Benachrichtigungen von Google (RTDN)" },
-      "detail": { "fr": "Topic Pub/Sub, droit d'éditeur pour google-play-developer-notifications@system.gserviceaccount.com, abonnement push, message de test.", "en": "Pub/Sub topic, publisher right for google-play-developer-notifications@system.gserviceaccount.com, push subscription, test message.", "es": "Tema Pub/Sub, permiso de publicación para google-play-developer-notifications@system.gserviceaccount.com, suscripción push, mensaje de prueba.", "de": "Pub/Sub-Thema, Veröffentlichungsrecht für google-play-developer-notifications@system.gserviceaccount.com, Push-Abo, Testnachricht." }
+      "detail": { "fr": "Topic Pub/Sub, droit d'éditeur pour google-play-developer-notifications@system.gserviceaccount.com, abonnement push, message de test.", "en": "Pub/Sub topic, publisher right for google-play-developer-notifications@system.gserviceaccount.com, push subscription, test message.", "es": "Tema Pub/Sub, permiso de publicación para google-play-developer-notifications@system.gserviceaccount.com, suscripción push, mensaje de prueba.", "de": "Pub/Sub-Thema, Veröffentlichungsrecht für google-play-developer-notifications@system.gserviceaccount.com, Push-Abo, Testnachricht." },
+      "check": "text"
     },
     {
       "id": "purchase-backend",
@@ -299,7 +302,8 @@
         "billing": ["store"]
       },
       "title": { "fr": "Vérification des achats côté serveur", "en": "Server-side purchase verification", "es": "Verificación de compras en el servidor", "de": "Serverseitige Kaufprüfung" },
-      "detail": { "fr": "Abonnements vérifiés par l'API subscriptionsv2 (compte de service), droits d'accès à jour à chaque notification RTDN.", "en": "Subscriptions verified through the subscriptionsv2 API (service account), access rights updated on every RTDN notification.", "es": "Suscripciones verificadas con la API subscriptionsv2 (cuenta de servicio), derechos de acceso actualizados con cada notificación RTDN.", "de": "Abos über die subscriptionsv2-API geprüft (Dienstkonto), Zugriffsrechte bei jeder RTDN-Benachrichtigung aktualisiert." }
+      "detail": { "fr": "Abonnements vérifiés par l'API subscriptionsv2 (compte de service), droits d'accès à jour à chaque notification RTDN.", "en": "Subscriptions verified through the subscriptionsv2 API (service account), access rights updated on every RTDN notification.", "es": "Suscripciones verificadas con la API subscriptionsv2 (cuenta de servicio), derechos de acceso actualizados con cada notificación RTDN.", "de": "Abos über die subscriptionsv2-API geprüft (Dienstkonto), Zugriffsrechte bei jeder RTDN-Benachrichtigung aktualisiert." },
+      "check": "text"
     },
     {
       "id": "stripe-products",
@@ -311,7 +315,8 @@
         "billing": ["stripe"]
       },
       "title": { "fr": "Produits, prix et webhook Stripe", "en": "Stripe products, prices and webhook", "es": "Productos, precios y webhook de Stripe", "de": "Stripe-Produkte, -Preise und -Webhook" },
-      "detail": { "fr": "Produit, prix mensuel et annuel, portail client, webhook vers le serveur.", "en": "Product, monthly and yearly prices, customer portal, webhook to the server.", "es": "Producto, precios mensual y anual, portal del cliente, webhook hacia el servidor.", "de": "Produkt, Monats- und Jahrespreis, Kundenportal, Webhook zum Server." }
+      "detail": { "fr": "Produit, prix mensuel et annuel, portail client, webhook vers le serveur.", "en": "Product, monthly and yearly prices, customer portal, webhook to the server.", "es": "Producto, precios mensual y anual, portal del cliente, webhook hacia el servidor.", "de": "Produkt, Monats- und Jahrespreis, Kundenportal, Webhook zum Server." },
+      "check": "text"
     },
     {
       "id": "email",
@@ -324,7 +329,8 @@
       },
       "title": { "fr": "Adresse contact@ et support", "en": "contact@ and support address", "es": "contact@ y dirección de soporte", "de": "contact@ und Support-Adresse" },
       "detail": { "fr": "Email Routing vers ta boîte, enregistrements MX et SPF.", "en": "Email Routing to your inbox, MX and SPF records.", "es": "Email Routing hacia tu bandeja, registros MX y SPF.", "de": "Email Routing in dein Postfach, MX- und SPF-Einträge." },
-      "tips": { "fr": "Tu recevras un e-mail de vérification de l'adresse de destination : clique le lien.", "en": "You will get a verification email for the destination address: click the link.", "es": "Recibirás un correo de verificación para la dirección de destino: haz clic en el enlace.", "de": "Du bekommst eine Bestätigungs-E-Mail für die Zieladresse: klicke auf den Link." }
+      "tips": { "fr": "Tu recevras un e-mail de vérification de l'adresse de destination : clique le lien.", "en": "You will get a verification email for the destination address: click the link.", "es": "Recibirás un correo de verificación para la dirección de destino: haz clic en el enlace.", "de": "Du bekommst eine Bestätigungs-E-Mail für die Zieladresse: klicke auf den Link." },
+      "check": "text"
     },
     {
       "id": "review-account",
@@ -332,7 +338,8 @@
       "stage": "prepare",
       "lane": "build",
       "title": { "fr": "Compte de démonstration pour la revue", "en": "Demo account for review", "es": "Cuenta de demostración para la revisión", "de": "Demokonto für die Prüfung" },
-      "detail": { "fr": "Compte avec un code fixe, rangé au Coffre ; repris dans les notes de revue.", "en": "Account with a fixed code, kept in the Vault; quoted in the review notes.", "es": "Cuenta con un código fijo, guardada en el Cofre; citada en las notas de revisión.", "de": "Konto mit festem Code, im Tresor abgelegt; in den Prüfhinweisen genannt." }
+      "detail": { "fr": "Compte avec un code fixe, rangé au Coffre ; repris dans les notes de revue.", "en": "Account with a fixed code, kept in the Vault; quoted in the review notes.", "es": "Cuenta con un código fijo, guardada en el Cofre; citada en las notas de revisión.", "de": "Konto mit festem Code, im Tresor abgelegt; in den Prüfhinweisen genannt." },
+      "check": "text"
     },
     {
       "id": "listing",
@@ -343,7 +350,8 @@
       "needs": ["versioning"],
       "title": { "fr": "Fiche Play, captures et notes de revue", "en": "Play listing, screenshots and review notes", "es": "Ficha de Play, capturas y notas de revisión", "de": "Play-Eintrag, Screenshots und Prüfnotizen" },
       "detail": { "fr": "Description, mots-clés, captures aux bonnes tailles, notes pour les relecteurs.", "en": "Description, keywords, screenshots at the right sizes, notes for reviewers.", "es": "Descripción, palabras clave, capturas en los tamaños correctos, notas para los revisores.", "de": "Beschreibung, Schlüsselwörter, Screenshots in den richtigen Größen, Hinweise für die Prüfer." },
-      "tips": { "fr": "Les relecteurs veulent un chemin clair vers chaque fonction payante : la note de revue le décrit pas à pas.", "en": "Reviewers want a clear path to every paid feature: the review note walks through it.", "es": "Los revisores quieren un camino claro hacia cada función de pago: la nota de revisión lo recorre.", "de": "Die Prüfer wollen einen klaren Weg zu jeder kostenpflichtigen Funktion: der Prüfhinweis führt ihn durch." }
+      "tips": { "fr": "Les relecteurs veulent un chemin clair vers chaque fonction payante : la note de revue le décrit pas à pas.", "en": "Reviewers want a clear path to every paid feature: the review note walks through it.", "es": "Los revisores quieren un camino claro hacia cada función de pago: la nota de revisión lo recorre.", "de": "Die Prüfer wollen einen klaren Weg zu jeder kostenpflichtigen Funktion: der Prüfhinweis führt ihn durch." },
+      "check": "text"
     },
     {
       "id": "google-payments",
@@ -366,7 +374,8 @@
       "needs": ["listing"],
       "gate": "approve",
       "title": { "fr": "Formulaire Sécurité des données", "en": "Data safety form", "es": "Formulario de Seguridad de los datos", "de": "Formular zur Datensicherheit" },
-      "detail": { "fr": "L'agent envoie les réponses Sécurité des données via l'API Play (applications.dataSafety, un CSV des réponses qu'il a préparées). Tu les approuves seulement : c'est une déclaration faite en ton nom.", "en": "The agent sends the Data safety answers through the Play API (applications.dataSafety, a CSV of the answers it prepared). You only approve them: they are a declaration made in your name.", "es": "El agente envía las respuestas de Seguridad de los datos con la API de Play (applications.dataSafety, un CSV con las respuestas que preparó). Solo las apruebas: es una declaración hecha en tu nombre.", "de": "Der Agent sendet die Antworten zur Datensicherheit über die Play-API (applications.dataSafety, eine CSV mit den vorbereiteten Antworten). Du gibst sie nur frei: Es ist eine Erklärung in deinem Namen." }
+      "detail": { "fr": "L'agent envoie les réponses Sécurité des données via l'API Play (applications.dataSafety, un CSV des réponses qu'il a préparées). Tu les approuves seulement : c'est une déclaration faite en ton nom.", "en": "The agent sends the Data safety answers through the Play API (applications.dataSafety, a CSV of the answers it prepared). You only approve them: they are a declaration made in your name.", "es": "El agente envía las respuestas de Seguridad de los datos con la API de Play (applications.dataSafety, un CSV con las respuestas que preparó). Solo las apruebas: es una declaración hecha en tu nombre.", "de": "Der Agent sendet die Antworten zur Datensicherheit über die Play-API (applications.dataSafety, eine CSV mit den vorbereiteten Antworten). Du gibst sie nur frei: Es ist eine Erklärung in deinem Namen." },
+      "check": "text"
     },
     {
       "id": "privacy-forms",
@@ -386,7 +395,8 @@
       "lane": "android",
       "needs": ["android-record", "versioning"],
       "title": { "fr": "AAB sur la piste interne", "en": "AAB on the internal track", "es": "AAB en la pista interna", "de": "AAB im internen Track" },
-      "detail": { "fr": "Build signé, envoyé en brouillon sur la piste interne.", "en": "Signed build, uploaded as a draft to the internal track.", "es": "Build firmado, subido como borrador a la pista interna.", "de": "Signierter Build, als Entwurf in den internen Track hochgeladen." }
+      "detail": { "fr": "Build signé, envoyé en brouillon sur la piste interne.", "en": "Signed build, uploaded as a draft to the internal track.", "es": "Build firmado, subido como borrador a la pista interna.", "de": "Signierter Build, als Entwurf in den internen Track hochgeladen." },
+      "check": "text"
     },
     {
       "id": "submit-android",
@@ -397,7 +407,8 @@
       "title": { "fr": "Envoyer en production sur Google Play", "en": "Send to production on Google Play", "es": "Enviar a producción en Google Play", "de": "In Google Play in die Produktion senden" },
       "detail": { "fr": "L'agent promeut la version interne et l'envoie en examen via l'API Play (edits.commit) dès que tu approuves. Un clic de ta part ; rien n'est envoyé avant.", "en": "The agent promotes the internal release and sends it for review through the Play API (edits.commit) once you approve. One click from you; nothing is sent before it.", "es": "El agente promociona la versión interna y la envía a revisión con la API de Play (edits.commit) cuando apruebas. Un clic tuyo; no se envía nada antes.", "de": "Der Agent befördert das interne Release und sendet es über die Play-API (edits.commit) zur Prüfung, sobald du freigibst. Ein Klick von dir; vorher wird nichts gesendet." },
       "url": "https://play.google.com/console/developers",
-      "gate": "approve"
+      "gate": "approve",
+      "check": "text"
     }
   ]
 }

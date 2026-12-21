@@ -143,7 +143,8 @@
       "lane": "copy",
       "title": { "fr": "Positionnement", "en": "Positioning", "es": "Posicionamiento", "de": "Positionierung" },
       "detail": { "fr": "Pour qui, quel problème, quelle promesse, pourquoi toi : tiré du dépôt et du README, envoyé dans « À valider ».", "en": "Who it is for, which problem, which promise, why you: drawn from the repo and README, sent to the review queue.", "es": "Para quién, qué problema, qué promesa, por qué tú: sacado del repositorio y del README, enviado a «Por validar».", "de": "Für wen, welches Problem, welches Versprechen, warum du: aus dem Repository und der README abgeleitet, in die Freigabeliste geschickt." },
-      "tips": { "fr": "Une seule cible et une seule promesse. Ce qu'on retire rend le reste lisible.", "en": "One audience and one promise. What you cut makes the rest readable.", "es": "Un solo público y una sola promesa. Lo que se quita hace legible el resto.", "de": "Eine Zielgruppe und ein Versprechen. Was du streichst, macht den Rest lesbar." }
+      "tips": { "fr": "Une seule cible et une seule promesse. Ce qu'on retire rend le reste lisible.", "en": "One audience and one promise. What you cut makes the rest readable.", "es": "Un solo público y una sola promesa. Lo que se quita hace legible el resto.", "de": "Eine Zielgruppe und ein Versprechen. Was du streichst, macht den Rest lesbar." },
+      "check": "text"
     },
     {
       "id": "copy",
@@ -154,7 +155,8 @@
       "lane": "copy",
       "title": { "fr": "Textes de la page", "en": "Page copy", "es": "Textos de la página", "de": "Texte der Seite" },
       "detail": { "fr": "Titre, sous-titre, trois bénéfices, fonctionnement en trois temps, preuves, tarifs, FAQ et appel à l'action : envoyé dans « À valider ».", "en": "Headline, subheadline, three benefits, how it works in three steps, proof, pricing, FAQ and call to action: sent to the review queue.", "es": "Título, subtítulo, tres beneficios, funcionamiento en tres pasos, pruebas, precios, FAQ y llamada a la acción: enviado a «Por validar».", "de": "Überschrift, Unterzeile, drei Vorteile, Ablauf in drei Schritten, Belege, Preise, FAQ und Handlungsaufruf: in die Freigabeliste geschickt." },
-      "tips": { "fr": "Commente une phrase directement : l'agent renvoie une nouvelle version.", "en": "Comment right on a sentence: the agent sends back a new version.", "es": "Comenta directamente una frase: el agente devuelve una nueva versión.", "de": "Kommentiere direkt einen Satz: der Agent schickt eine neue Version." }
+      "tips": { "fr": "Commente une phrase directement : l'agent renvoie une nouvelle version.", "en": "Comment right on a sentence: the agent sends back a new version.", "es": "Comenta directamente una frase: el agente devuelve una nueva versión.", "de": "Kommentiere direkt einen Satz: der Agent schickt eine neue Version." },
+      "check": "text"
     },
     {
       "id": "visuals",
@@ -163,7 +165,8 @@
       "needs": ["positioning"],
       "lane": "design",
       "title": { "fr": "Captures et image de partage", "en": "Screenshots and share image", "es": "Capturas e imagen para compartir", "de": "Screenshots und Teilen-Bild" },
-      "detail": { "fr": "Captures du produit en situation, image Open Graph 1200×630, favicon et icône.", "en": "Product screenshots in context, 1200×630 Open Graph image, favicon and icon.", "es": "Capturas del producto en contexto, imagen Open Graph 1200×630, favicon e icono.", "de": "Produkt-Screenshots im Einsatz, Open-Graph-Bild 1200×630, Favicon und Icon." }
+      "detail": { "fr": "Captures du produit en situation, image Open Graph 1200×630, favicon et icône.", "en": "Product screenshots in context, 1200×630 Open Graph image, favicon and icon.", "es": "Capturas del producto en contexto, imagen Open Graph 1200×630, favicon e icono.", "de": "Produkt-Screenshots im Einsatz, Open-Graph-Bild 1200×630, Favicon und Icon." },
+      "check": "text"
     },
     {
       "id": "pages",
@@ -172,7 +175,8 @@
       "needs": ["copy", "visuals"],
       "lane": "build",
       "title": { "fr": "Construire le site", "en": "Build the site", "es": "Construir la web", "de": "Die Website bauen" },
-      "detail": { "fr": "Site statique, mobile d'abord, sans dépendance lourde : moins de 100 Ko de JavaScript, images WebP, page 404.", "en": "Static site, mobile first, no heavy dependency: under 100 KB of JavaScript, WebP images, a 404 page.", "es": "Web estática, primero móvil, sin dependencias pesadas: menos de 100 KB de JavaScript, imágenes WebP, página 404.", "de": "Statische Website, mobil zuerst, ohne schwere Abhängigkeiten: unter 100 KB JavaScript, WebP-Bilder, eine 404-Seite." }
+      "detail": { "fr": "Site statique, mobile d'abord, sans dépendance lourde : moins de 100 Ko de JavaScript, images WebP, page 404.", "en": "Static site, mobile first, no heavy dependency: under 100 KB of JavaScript, WebP images, a 404 page.", "es": "Web estática, primero móvil, sin dependencias pesadas: menos de 100 KB de JavaScript, imágenes WebP, página 404.", "de": "Statische Website, mobil zuerst, ohne schwere Abhängigkeiten: unter 100 KB JavaScript, WebP-Bilder, eine 404-Seite." },
+      "check": "text"
     },
     {
       "id": "waitlist",
@@ -184,7 +188,8 @@
         "cta": ["waitlist"]
       },
       "title": { "fr": "Liste d'attente", "en": "Waitlist", "es": "Lista de espera", "de": "Warteliste" },
-      "detail": { "fr": "Champ e-mail, confirmation par mail, inscrits stockés dans une base D1 exportable en CSV.", "en": "Email field, confirmation by mail, signups stored in an exportable D1 database (CSV).", "es": "Campo de correo, confirmación por email, inscritos guardados en una base D1 exportable a CSV.", "de": "E-Mail-Feld, Bestätigung per Mail, Anmeldungen in einer als CSV exportierbaren D1-Datenbank." }
+      "detail": { "fr": "Champ e-mail, confirmation par mail, inscrits stockés dans une base D1 exportable en CSV.", "en": "Email field, confirmation by mail, signups stored in an exportable D1 database (CSV).", "es": "Campo de correo, confirmación por email, inscritos guardados en una base D1 exportable a CSV.", "de": "E-Mail-Feld, Bestätigung per Mail, Anmeldungen in einer als CSV exportierbaren D1-Datenbank." },
+      "check": "text"
     },
     {
       "id": "contact",
@@ -196,7 +201,8 @@
         "cta": ["contact"]
       },
       "title": { "fr": "Formulaire de contact", "en": "Contact form", "es": "Formulario de contacto", "de": "Kontaktformular" },
-      "detail": { "fr": "Envoi vers ta boîte, protection Turnstile invisible, accusé de réception automatique.", "en": "Delivered to your inbox, invisible Turnstile protection, automatic acknowledgement.", "es": "Envío a tu bandeja, protección Turnstile invisible, acuse de recibo automático.", "de": "Zustellung in dein Postfach, unsichtbarer Turnstile-Schutz, automatische Eingangsbestätigung." }
+      "detail": { "fr": "Envoi vers ta boîte, protection Turnstile invisible, accusé de réception automatique.", "en": "Delivered to your inbox, invisible Turnstile protection, automatic acknowledgement.", "es": "Envío a tu bandeja, protección Turnstile invisible, acuse de recibo automático.", "de": "Zustellung in dein Postfach, unsichtbarer Turnstile-Schutz, automatische Eingangsbestätigung." },
+      "check": "text"
     },
     {
       "id": "signup",
@@ -208,7 +214,8 @@
         "cta": ["signup"]
       },
       "title": { "fr": "Boutons vers l'inscription", "en": "Buttons to sign up", "es": "Botones hacia el registro", "de": "Buttons zur Anmeldung" },
-      "detail": { "fr": "Liens vers l'app ou les stores, marqués UTM pour savoir d'où viennent les inscrits.", "en": "Links to the app or the stores, tagged with UTM to know where signups come from.", "es": "Enlaces a la app o a las tiendas, marcados con UTM para saber de dónde vienen los registros.", "de": "Links zur App oder zu den Stores, mit UTM markiert, um zu wissen, woher die Anmeldungen kommen." }
+      "detail": { "fr": "Liens vers l'app ou les stores, marqués UTM pour savoir d'où viennent les inscrits.", "en": "Links to the app or the stores, tagged with UTM to know where signups come from.", "es": "Enlaces a la app o a las tiendas, marcados con UTM para saber de dónde vienen los registros.", "de": "Links zur App oder zu den Stores, mit UTM markiert, um zu wissen, woher die Anmeldungen kommen." },
+      "check": "text"
     },
     {
       "id": "legal",
@@ -217,7 +224,8 @@
       "gate": "approve",
       "lane": "legal",
       "title": { "fr": "Mentions légales et confidentialité", "en": "Legal notice and privacy policy", "es": "Aviso legal y privacidad", "de": "Impressum und Datenschutz" },
-      "detail": { "fr": "Pages remplies avec ta structure et les services utilisés, sans bandeau cookies puisque la mesure n'en pose pas : envoyé dans « À valider ».", "en": "Pages filled in with your entity and the services used, no cookie banner since the analytics sets none: sent to the review queue.", "es": "Páginas completadas con tu estructura y los servicios usados, sin banner de cookies ya que la analítica no las usa: enviado a «Por validar».", "de": "Seiten mit deinem Unternehmen und den genutzten Diensten ausgefüllt, ohne Cookie-Banner, da die Statistik keine setzt: in die Freigabeliste geschickt." }
+      "detail": { "fr": "Pages remplies avec ta structure et les services utilisés, sans bandeau cookies puisque la mesure n'en pose pas : envoyé dans « À valider ».", "en": "Pages filled in with your entity and the services used, no cookie banner since the analytics sets none: sent to the review queue.", "es": "Páginas completadas con tu estructura y los servicios usados, sin banner de cookies ya que la analítica no las usa: enviado a «Por validar».", "de": "Seiten mit deinem Unternehmen und den genutzten Diensten ausgefüllt, ohne Cookie-Banner, da die Statistik keine setzt: in die Freigabeliste geschickt." },
+      "check": "text"
     },
     {
       "id": "preview",
@@ -227,7 +235,8 @@
       "needs": ["pages", "legal", "waitlist", "contact", "signup", "cloudflare-key"],
       "lane": "build",
       "title": { "fr": "Aperçu en ligne", "en": "Online preview", "es": "Vista previa en línea", "de": "Online-Vorschau" },
-      "detail": { "fr": "Déploiement sur Cloudflare Pages ; l'adresse d'aperçu arrive dans « À valider » avec captures bureau et téléphone.", "en": "Deployed to Cloudflare Pages; the preview address lands in the review queue with desktop and phone screenshots.", "es": "Despliegue en Cloudflare Pages; la dirección de vista previa llega a «Por validar» con capturas de escritorio y móvil.", "de": "Bereitstellung auf Cloudflare Pages; die Vorschauadresse landet mit Desktop- und Handy-Screenshots in der Freigabeliste." }
+      "detail": { "fr": "Déploiement sur Cloudflare Pages ; l'adresse d'aperçu arrive dans « À valider » avec captures bureau et téléphone.", "en": "Deployed to Cloudflare Pages; the preview address lands in the review queue with desktop and phone screenshots.", "es": "Despliegue en Cloudflare Pages; la dirección de vista previa llega a «Por validar» con capturas de escritorio y móvil.", "de": "Bereitstellung auf Cloudflare Pages; die Vorschauadresse landet mit Desktop- und Handy-Screenshots in der Freigabeliste." },
+      "check": "text"
     },
     {
       "id": "domain",
@@ -239,7 +248,8 @@
         "dns": ["cloudflare"]
       },
       "title": { "fr": "Domaine, HTTPS et redirections", "en": "Domain, HTTPS and redirects", "es": "Dominio, HTTPS y redirecciones", "de": "Domain, HTTPS und Weiterleitungen" },
-      "detail": { "fr": "Domaine relié au projet Pages, www redirigé vers le domaine nu, HTTPS forcé.", "en": "Domain attached to the Pages project, www redirected to the bare domain, HTTPS enforced.", "es": "Dominio vinculado al proyecto Pages, www redirigido al dominio sin www, HTTPS obligatorio.", "de": "Domain mit dem Pages-Projekt verbunden, www auf die nackte Domain umgeleitet, HTTPS erzwungen." }
+      "detail": { "fr": "Domaine relié au projet Pages, www redirigé vers le domaine nu, HTTPS forcé.", "en": "Domain attached to the Pages project, www redirected to the bare domain, HTTPS enforced.", "es": "Dominio vinculado al proyecto Pages, www redirigido al dominio sin www, HTTPS obligatorio.", "de": "Domain mit dem Pages-Projekt verbunden, www auf die nackte Domain umgeleitet, HTTPS erzwungen." },
+      "check": "text"
     },
     {
       "id": "domain-manual",
@@ -261,7 +271,8 @@
       "needs": ["domain", "domain-manual"],
       "lane": "build",
       "title": { "fr": "Mesure d'audience sans cookie", "en": "Cookie-free analytics", "es": "Analítica sin cookies", "de": "Statistik ohne Cookies" },
-      "detail": { "fr": "Cloudflare Web Analytics : visites, pages, sources et clics sur l'appel à l'action.", "en": "Cloudflare Web Analytics: visits, pages, sources and clicks on the call to action.", "es": "Cloudflare Web Analytics: visitas, páginas, fuentes y clics en la llamada a la acción.", "de": "Cloudflare Web Analytics: Besuche, Seiten, Quellen und Klicks auf den Handlungsaufruf." }
+      "detail": { "fr": "Cloudflare Web Analytics : visites, pages, sources et clics sur l'appel à l'action.", "en": "Cloudflare Web Analytics: visits, pages, sources and clicks on the call to action.", "es": "Cloudflare Web Analytics: visitas, páginas, fuentes y clics en la llamada a la acción.", "de": "Cloudflare Web Analytics: Besuche, Seiten, Quellen und Klicks auf den Handlungsaufruf." },
+      "check": "text"
     },
     {
       "id": "checks",
@@ -270,7 +281,8 @@
       "needs": ["analytics"],
       "lane": "build",
       "title": { "fr": "Contrôles avant annonce", "en": "Checks before the announcement", "es": "Comprobaciones antes del anuncio", "de": "Prüfungen vor der Ankündigung" },
-      "detail": { "fr": "Lighthouse au-dessus de 95, liens, aperçu de partage, formulaire testé de bout en bout, rendu sur trois tailles d'écran.", "en": "Lighthouse above 95, links, share preview, form tested end to end, rendering on three screen sizes.", "es": "Lighthouse por encima de 95, enlaces, vista previa al compartir, formulario probado de principio a fin, visualización en tres tamaños de pantalla.", "de": "Lighthouse über 95, Links, Teilen-Vorschau, Formular durchgängig getestet, Darstellung auf drei Bildschirmgrößen." }
+      "detail": { "fr": "Lighthouse au-dessus de 95, liens, aperçu de partage, formulaire testé de bout en bout, rendu sur trois tailles d'écran.", "en": "Lighthouse above 95, links, share preview, form tested end to end, rendering on three screen sizes.", "es": "Lighthouse por encima de 95, enlaces, vista previa al compartir, formulario probado de principio a fin, visualización en tres tamaños de pantalla.", "de": "Lighthouse über 95, Links, Teilen-Vorschau, Formular durchgängig getestet, Darstellung auf drei Bildschirmgrößen." },
+      "check": "text"
     },
     {
       "id": "go-live",

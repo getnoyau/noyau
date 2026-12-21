@@ -9,12 +9,13 @@ import { agentContext } from "../apps/server/agent-context.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
 const [command = "status", ...rest] = process.argv.slice(2);
-const STATES = ["doing", "waiting", "done"];
+const STATES = ["doing", "waiting", "failed", "done"];
 const pick = (text) => (typeof text === "string" ? text : text?.fr || text?.en || "");
 
 const USAGE = `Usage:
   node scripts/noyau-playbook.mjs status [run]                    Show project runs, steps, and who acts next
-  node scripts/noyau-playbook.mjs step <run> <step> <state> [note] States: ${STATES.join(", ")}
+  node scripts/noyau-playbook.mjs step <run> <step> <state> [note] [--proof <url|file:path|vault:NAME|text>] States: ${STATES.join(", ")}
+       done needs its check to pass (the proof is verified when it can be); failed twice asks the founder one question
   node scripts/noyau-playbook.mjs review --title <title> [--text <text> | --text-file <f>] [--caption <caption>]
        [--kind text|image|video|file] [--file <project file>] [--url <https>] [--at <ISO date>]
        [--run <run> --step <step>] [--id <item>]          Submit or resubmit an item for review
@@ -139,11 +140,13 @@ async function main() {
     return;
   }
   if (command === "step") {
-    const [run, step, state, ...note] = rest;
+    const [run, step, state, ...words] = rest;
     if (!run || !step || !STATES.includes(state)) throw new Error(USAGE);
-    const view = await api(`/api/agent/playbooks/${encodeURIComponent(run)}/steps/${encodeURIComponent(step)}`, { method: "POST", body: JSON.stringify({ state, note: note.join(" ") }) });
+    const at = words.indexOf("--proof");
+    const proof = at >= 0 ? words.splice(at, 2)[1] : undefined;
+    const view = await api(`/api/agent/playbooks/${encodeURIComponent(run)}/steps/${encodeURIComponent(step)}`, { method: "POST", body: JSON.stringify({ state, note: words.join(" "), ...(proof ? { proof } : {}) }) });
     const saved = view.steps.find((item) => item.id === step);
-    console.log(`${step} : ${saved?.state}${saved?.state === "waiting" && state === "done" ? " (waiting for the founder's validation)" : ""}`);
+    console.log(`${step} : ${saved?.state}${saved?.state === "waiting" && state === "done" ? " (waiting for the founder's validation)" : ""}${saved?.hint ? `\n${saved.hint}` : ""}`);
     return;
   }
   if (command === "connect") {

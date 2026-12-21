@@ -178,6 +178,7 @@
     {
       "id": "secrets-scan",
       "kind": "auto",
+      "check": "text",
       "stage": "clean",
       "gate": "approve",
       "lane": "clean",
@@ -197,6 +198,7 @@
     {
       "id": "history",
       "kind": "auto",
+      "check": "text",
       "stage": "clean",
       "gate": "approve",
       "needs": ["revoke"],
@@ -207,6 +209,7 @@
     {
       "id": "private-data",
       "kind": "auto",
+      "check": "text",
       "stage": "clean",
       "lane": "clean",
       "title": { "fr": "Données internes", "en": "Internal data", "es": "Datos internos", "de": "Interne Daten" },
@@ -215,6 +218,7 @@
     {
       "id": "deps",
       "kind": "auto",
+      "check": "text",
       "stage": "prepare",
       "lane": "prepare",
       "title": { "fr": "Licences des dépendances", "en": "Dependency licenses", "es": "Licencias de las dependencias", "de": "Lizenzen der Abhängigkeiten" },
@@ -223,6 +227,7 @@
     {
       "id": "readme",
       "kind": "auto",
+      "check": "text",
       "stage": "prepare",
       "gate": "approve",
       "needs": ["deps"],
@@ -233,6 +238,7 @@
     {
       "id": "community",
       "kind": "auto",
+      "check": "text",
       "stage": "prepare",
       "needs": ["github-key"],
       "lane": "prepare",
@@ -242,6 +248,7 @@
     {
       "id": "ci",
       "kind": "auto",
+      "check": "text",
       "stage": "prepare",
       "needs": ["github-key"],
       "lane": "ci",
@@ -251,6 +258,7 @@
     {
       "id": "fresh-clone",
       "kind": "auto",
+      "check": "text",
       "stage": "prepare",
       "needs": ["readme", "ci"],
       "lane": "ci",
@@ -260,6 +268,7 @@
     {
       "id": "protect",
       "kind": "auto",
+      "check": "text",
       "stage": "publish",
       "needs": ["ci", "github-key"],
       "lane": "publish",
@@ -277,6 +286,7 @@
     {
       "id": "release",
       "kind": "auto",
+      "check": "text",
       "stage": "publish",
       "needs": ["go-public", "npm-key"],
       "lane": "publish",
@@ -286,6 +296,7 @@
     {
       "id": "announce",
       "kind": "auto",
+      "check": "text",
       "stage": "publish",
       "gate": "approve",
       "needs": ["release"],

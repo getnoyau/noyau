@@ -1533,8 +1533,10 @@ const reviews = new ReviewService({ file: path.join(dataDir, "reviews.json") });
 await reviews.load();
 // Where providers send the founder back after an approval: the public address when set, else this computer.
 const playbookOAuthRedirect = () => `${serverConfig.publicUrl ? serverConfig.publicUrl.replace(/\/+$/, "") : `https://localhost:${port}`}${PLAYBOOK_OAUTH_PATH}`;
+// Minutes by default; the *_MS variables let a test watch a run stall in seconds.
+const playbookTimings = (env) => Object.fromEntries([["idleMs", env.NOYAU_PLAYBOOK_IDLE_MS], ["stuckMs", env.NOYAU_PLAYBOOK_STUCK_MS], ["reopenGapMs", env.NOYAU_PLAYBOOK_REOPEN_MS], ["tickMs", env.NOYAU_PLAYBOOK_TICK_MS]].filter(([, value]) => Number(value) > 0).map(([key, value]) => [key, Number(value)]));
 const playbooks = new PlaybookService({
-  file: path.join(dataDir, "playbooks.json"), catalogDir: path.join(root, "playbooks"), scriptPath: path.join(root, "scripts", "noyau-playbook.mjs"),
+  file: path.join(dataDir, "playbooks.json"), catalogDir: process.env.NOYAU_PLAYBOOKS_DIR || path.join(root, "playbooks"), timings: playbookTimings(process.env), scriptPath: path.join(root, "scripts", "noyau-playbook.mjs"),
   deps: {
     project: (id) => { const project = projects.get(id); return project ? { id, ...project } : null; },
     vaultNames: (projectId) => vault.names(`project-${projectId}`),
@@ -1552,6 +1554,7 @@ const playbooks = new PlaybookService({
     chromeConnected: (profileId) => lentTabs.extensionPaired(profileId),
     sitesWaiting: (run) => [...new Set(Object.values(run.agentIds || {}).map((id) => (lentTabs.get(id) || lentTabs.handoverOf(id))?.approval?.site).filter(Boolean))],
     // A run agent's question: the founder's phone rings and the run opens on the card.
+    notifyStuck: (run, { title, minutes }) => inboxNotify(run.profileId, { kind: "agent", title: "A playbook has stopped moving", body: `Nothing moved for ${minutes} minutes at "${title}". Open the run to see what is missing.`, tag: `playbook-stuck-${run.id}`, url: `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}` }),
     notifyQuestion: (run, question) => {
       const entry = question.by ? store.get(question.by) : null;
       const url = `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}`;
@@ -1560,6 +1563,7 @@ const playbooks = new PlaybookService({
   },
 });
 await playbooks.load();
+playbooks.startWatchdog();
 // "Run 3 times" on a playbook: rehearsals on the owner's engines with quota, through the headless reviewer runner (declared below).
 const playbookEvals = new PlaybookEvalService({
   file: path.join(dataDir, "playbook-evals.json"),

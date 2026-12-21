@@ -31,7 +31,7 @@ export function socialConnect(network, lastStep) {
     },
     steps: [
       { id: "zernio-key", kind: "access", stage: "connect", access: "zernio", when: WHEN, title: t("Zernio access", "Accès Zernio", "Acceso a Zernio", "Zernio-Zugang") },
-      { id: "social-route", kind: "auto", stage: "connect", lane: "social", needs: [lastStep], when: WHEN,
+      { id: "social-route", kind: "auto", check: "text", stage: "connect", lane: "social", needs: [lastStep], when: WHEN,
         title: t(`Choose the Social route for ${network}`, `Choisir la voie Social pour ${network}`, `Elegir la vía de Social para ${network}`, `Social-Weg für ${network} wählen`),
         detail: t(
           `Check that the Social plugin is installed (node scripts/noyau-agent.mjs plugins list; install it if missing). Use Zernio, which Social supports for ${network}: the account you just created is the one to link. Do not ask the founder anything here.`,
@@ -45,14 +45,14 @@ export function socialConnect(network, lastStep) {
           `Zernio > Comptes > Connecter > ${network} : connecte-toi au compte et accepte les autorisations (la connexion et les éventuels codes restent à toi). Rien d'autre à copier.`,
           `Zernio > Cuentas > Conectar > ${network}: inicia sesión en la cuenta y acepta los permisos (el inicio de sesión y los códigos son tuyos). No hay nada más que copiar.`,
           `Zernio > Konten > Verbinden > ${network}: Melde dich beim Konto an und akzeptiere die Berechtigungen (Anmeldung und Codes bleiben bei dir). Sonst ist nichts zu kopieren.`) },
-      { id: "social-link", kind: "auto", stage: "connect", lane: "social", needs: ["zernio-account"], when: WHEN, access: "zernio",
+      { id: "social-link", kind: "auto", check: "text", stage: "connect", lane: "social", needs: ["zernio-account"], when: WHEN, access: "zernio",
         title: t("Link Zernio in Social for this project", "Relier Zernio dans Social pour ce projet", "Enlazar Zernio en Social para este proyecto", "Zernio in Social für dieses Projekt verknüpfen"),
         detail: t(
           "Run node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entry> ZERNIO_API_KEY --project <this project>: it goes through the connection request, so the owner approves on the card and the agent never sees the key. If the key is not in the vault, run vault request Zernio ZERNIO_API_KEY first: the founder types it in Noyau, never in chat.",
           "Lance node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entrée> ZERNIO_API_KEY --project <ce projet> : la demande de connexion passe par la carte d'accord du propriétaire, l'agent ne voit jamais la clé. Si la clé n'est pas dans le coffre-fort, lance d'abord vault request Zernio ZERNIO_API_KEY : le fondateur la saisit dans Noyau, jamais dans le chat.",
           "Ejecuta node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <entrada> ZERNIO_API_KEY --project <este proyecto>: la solicitud de conexión pasa por la tarjeta de aprobación del propietario y el agente nunca ve la clave. Si la clave no está en la bóveda, ejecuta antes vault request Zernio ZERNIO_API_KEY: el fundador la escribe en Noyau, nunca en el chat.",
           "Führe node scripts/noyau-agent.mjs plugins connect noyau-social zernio --vault <Eintrag> ZERNIO_API_KEY --project <dieses Projekt> aus: Die Verbindungsanfrage läuft über die Freigabekarte des Eigentümers, der Agent sieht den Schlüssel nie. Fehlt der Schlüssel im Tresor, starte zuerst vault request Zernio ZERNIO_API_KEY: Der Gründer gibt ihn in Noyau ein, nie im Chat.") },
-      { id: "social-verify", kind: "auto", stage: "connect", lane: "social", needs: ["social-link"], when: WHEN,
+      { id: "social-verify", kind: "auto", check: "text", stage: "connect", lane: "social", needs: ["social-link"], when: WHEN,
         title: t(`Check that Social reads the ${network} account`, `Vérifier que Social lit le compte ${network}`, `Comprobar que Social lee la cuenta de ${network}`, `Prüfen, dass Social das ${network}-Konto liest`),
         detail: t(
           `Open the project in Social and confirm the ${network} account is listed and its figures appear. If not, say what is missing and retry the link; report the result to the founder in one line.`,

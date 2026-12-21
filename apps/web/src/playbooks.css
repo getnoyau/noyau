@@ -180,6 +180,7 @@
 .pb-step + .pb-step { border-top: 1px solid var(--ny-border-subtle); }
 .pb-step.blocked .pb-step-body > .pb-step-line strong, .pb-step.done .pb-step-body > .pb-step-line strong { color: var(--ny-text-muted); }
 .pb-state { display: grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--ny-text-faint); }
+.pb-state.failed { border-color: var(--ny-state-error); background: var(--ny-error-surface); }
 .pb-state.doing { border-color: var(--ny-state-working); border-style: dashed; }
 .pb-state.waiting { border-color: var(--ny-state-waiting); background: var(--ny-warning-surface); }
 .pb-state.done, .pb-state.skipped { border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); }

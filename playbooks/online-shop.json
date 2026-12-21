@@ -199,6 +199,7 @@
     {
       "id": "products",
       "kind": "auto",
+      "check": "text",
       "stage": "catalog",
       "gate": "approve",
       "lane": "catalog",
@@ -209,6 +210,7 @@
     {
       "id": "photos",
       "kind": "auto",
+      "check": "text",
       "stage": "catalog",
       "lane": "media",
       "title": { "fr": "Photos produits", "en": "Product photos", "es": "Fotos de producto", "de": "Produktfotos" },
@@ -226,6 +228,7 @@
     {
       "id": "catalog-sync",
       "kind": "auto",
+      "check": "text",
       "stage": "catalog",
       "needs": ["products", "photos", "vat", "stripe-key", "shopify-key"],
       "lane": "catalog",
@@ -235,6 +238,7 @@
     {
       "id": "checkout",
       "kind": "auto",
+      "check": "text",
       "stage": "sell",
       "needs": ["catalog-sync"],
       "lane": "sell",
@@ -248,6 +252,7 @@
     {
       "id": "theme",
       "kind": "auto",
+      "check": "text",
       "stage": "sell",
       "needs": ["catalog-sync"],
       "lane": "sell",
@@ -271,6 +276,7 @@
     {
       "id": "delivery",
       "kind": "auto",
+      "check": "text",
       "stage": "sell",
       "needs": ["catalog-sync"],
       "lane": "sell",
@@ -283,6 +289,7 @@
     {
       "id": "emails",
       "kind": "auto",
+      "check": "text",
       "stage": "sell",
       "gate": "approve",
       "needs": ["catalog-sync"],
@@ -293,6 +300,7 @@
     {
       "id": "legal",
       "kind": "auto",
+      "check": "text",
       "stage": "open",
       "gate": "approve",
       "needs": ["vat"],
@@ -303,6 +311,7 @@
     {
       "id": "test-order",
       "kind": "auto",
+      "check": "text",
       "stage": "open",
       "gate": "approve",
       "needs": ["checkout", "theme", "shipping", "delivery", "emails", "legal"],

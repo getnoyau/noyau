@@ -117,6 +117,7 @@
     {
       "id": "baseline",
       "kind": "auto",
+      "check": "text",
       "stage": "measure",
       "lane": "perf",
       "when": {
@@ -129,6 +130,7 @@
     {
       "id": "field-data",
       "kind": "auto",
+      "check": "text",
       "stage": "measure",
       "needs": ["baseline"],
       "lane": "perf",
@@ -141,6 +143,7 @@
     {
       "id": "server",
       "kind": "auto",
+      "check": "text",
       "stage": "measure",
       "lane": "perf",
       "title": { "fr": "Temps de réponse du serveur", "en": "Server response times", "es": "Tiempos de respuesta del servidor", "de": "Antwortzeiten des Servers" },
@@ -149,6 +152,7 @@
     {
       "id": "app-startup",
       "kind": "auto",
+      "check": "text",
       "stage": "measure",
       "lane": "perf",
       "when": {
@@ -160,6 +164,7 @@
     {
       "id": "report",
       "kind": "auto",
+      "check": "text",
       "stage": "report",
       "gate": "approve",
       "needs": ["baseline", "field-data", "server", "app-startup"],
@@ -170,6 +175,7 @@
     {
       "id": "fix",
       "kind": "auto",
+      "check": "text",
       "stage": "fix",
       "gate": "approve",
       "needs": ["report"],
@@ -184,6 +190,7 @@
     {
       "id": "budget",
       "kind": "auto",
+      "check": "text",
       "stage": "fix",
       "needs": ["report"],
       "lane": "fix",

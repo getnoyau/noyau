@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SessionStore } from "./session-store.js";
+import { checkpointMethods, TIMINGS } from "./playbook-checkpoints.js";
 import { SCREEN_RULES } from "./screen-control/rules.js";
 import { projectFacts } from "./social-prefill.js";
 import { accountPlan, NETWORKS, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
@@ -57,6 +58,7 @@ export function detectStep(detect, facts) {
   if (detect.agent) checks.push(Boolean(matchAgent(facts.agents, detect.agent)));
   if (detect.automation) checks.push(facts.automations.has(detect.automation));
   if (detect.credential) checks.push(Boolean(facts.credential));
+  if (list(detect.urls).length) checks.push(detect.urls.every((url) => facts.urls?.has(url)));
   if (detect.chrome) checks.push(Boolean(facts.chrome));
   if (detect.account) checks.push(Boolean(facts.account?.ready));
   if (detect.cloudflare) {
@@ -85,11 +87,11 @@ const CATALOG_MARKS = new Set(["hidden", "done"]);
 export class PlaybookService {
   // deps: project(id), vaultNames(projectId), agents(projectId), automations(profileId), createAutomation, setAutomationEnabled, removeAutomation,
   // startAgent(profileId, input), sendAgent(profileId, id, message), stopAgent(profileId, id), cloudflare(projectId), pendingReviews(projectId)
-  constructor({ file, catalogDir, deps = {}, now = () => Date.now(), scriptPath = "scripts/noyau-playbook.mjs" }) {
+  constructor({ file, catalogDir, deps = {}, now = () => Date.now(), scriptPath = "scripts/noyau-playbook.mjs", timings = {} }) {
     this.store = new SessionStore(file);
     // Per project: playbookId -> "hidden" | "done", how the founder sorted the catalog.
     this.marks = new SessionStore(file.replace(/\.json$/, "") + "-marks.json");
-    Object.assign(this, { catalogDir, deps, now, scriptPath });
+    Object.assign(this, { catalogDir, deps, now, scriptPath, timings: { ...TIMINGS, ...timings } });
     this.books = new Map();
     this.chains = new Map();
     // Question id -> callbacks of agents waiting on its answer (noyau-playbook ask --wait).
@@ -254,7 +256,8 @@ export class PlaybookService {
     // fill-secret --generate (or the browser "Save to vault" sheet) names the entry after the account (service = INSTAGRAM_NOYAU) and hold a password value.
     const credential = Boolean(run.credential?.name) && list(vault?.entries).some((entry) => entry.service === run.credential.name && list(entry.secrets).includes("password") && !list(entry.missing).includes("password"));
     const account = book.account ? await this.linkedAccount(run, vault) : null;
-    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account };
+    const urls = await this.urlFacts(book);
+    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account, urls };
   }
 
   // The brand account an account playbook (book.account) made for this project: its run, its vault login, its images.
@@ -339,7 +342,7 @@ export class PlaybookService {
     return this.runsOf(projectId).map((run) => this.view(run));
   }
 
-  async setStep(projectId, runId, stepId, { state, note, by = "founder" } = {}) {
+  async setStep(projectId, runId, stepId, { state, note, by = "founder", proof } = {}) {
     if (!STEP_STATES.includes(state)) throw fail("Unknown step state.");
     return this.serial(projectId, async () => {
       const run = this.owned(projectId, runId);
@@ -355,8 +358,17 @@ export class PlaybookService {
         if (state === "skipped") throw fail("Only the founder can skip a step.", 403);
       }
       const before = run.steps[stepId]?.state || "todo";
+      // A step is done only when its check passes: the agent proves it, the founder's word is theirs to give.
+      let proved = null;
+      if (by === "agent" && state === "done") {
+        proved = await this.verifyProof(run, step, proof ?? (step.check === "text" ? note : undefined), await this.facts(run));
+        if (!proved.ok) throw fail(`Not done: ${proved.reason}. Fix it, or report the step as failed.`, 409);
+      }
       if (by === "agent") this.markActed(run);
       Object.assign(run.steps[stepId] ||= {}, { state, by, at: this.now(), note: note === undefined ? run.steps[stepId]?.note || "" : clean(note, MAX_NOTE) });
+      if (proved) run.steps[stepId].proof = { kind: proved.kind, ...(proved.value ? { value: clean(proved.value, 300) } : {}) };
+      if (state === "failed") await this.recordFailure(run, step, note);
+      else if (state === "done" || state === "todo") Object.assign(run.steps[stepId], { attempts: 0, hint: undefined, checkFail: undefined });
       if (shaped.steps.every((item) => ["done", "skipped"].includes(run.steps[item.id]?.state))) run.status = "done";
       else if (run.status === "done") run.status = "active";
       await this.save(run);
@@ -473,6 +485,7 @@ export class PlaybookService {
       question.answer = { option: chosen || null, text: words || null, at: this.now() };
       question.actedAt = null;
       await this.save(run);
+      if (question.kind === "failure") await this.settleFailure(run, question, question.answer);
       return { run, question };
     });
     this.wake(questionId);
@@ -651,7 +664,7 @@ export class PlaybookService {
       `Playbook ${run.playbookId} (run ${run.id}).`,
       ...(run.founderLanguage ? [`Write step notes, proofs, questions, options and noyau-browser ask messages in the founder's interface language (${run.founderLanguage}), short and plain.`] : []),
       `State and steps: node ${this.scriptPath} status ${run.id}`,
-      `Close a step: node ${this.scriptPath} step ${run.id} <step> done "<proof>" (doing, waiting, done).`,
+      `Close a step: node ${this.scriptPath} step ${run.id} <step> done "<what you did>" [--proof <https url | file:<path> | vault:<NAME>>] (doing, waiting, failed, done). A step is done only when its check passes: Noyau verifies the proof and refuses otherwise. If a step fails, report it with "failed" and the reason, try another way, and report again: the second failure asks the founder one question. After a crash or a restart, resume at the first step that is not done; never redo a verified step.`,
       `Any yes/no or choice for the founder (accept a policy, pick a category, confirm a step): node ${this.scriptPath} ask --run ${run.id} [--step <step>] --question "…" [--options "A,B"] --wait. Never put a question only in a step note: the founder gets no button and no notification for it.`,
       `"Founder approval" step: submit the content with node ${this.scriptPath} review --run ${run.id} --step <step> --title "…" [--text-file f] [--kind image --file <project file>], then use comments and applied for their feedback.`,
       "Ne demande jamais de jeton : ils sont au Coffre du projet (noyau-agent.mjs vault list / inject). Ne les affiche jamais.",
@@ -778,3 +791,4 @@ export class PlaybookService {
   }
 }
 
+Object.assign(PlaybookService.prototype, checkpointMethods);

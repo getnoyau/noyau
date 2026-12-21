@@ -41,7 +41,7 @@ const SERVICES = {
   seedance: "Seedance", vercel: "Vercel", zernio: "Zernio", remotion: "Remotion", blender: "Blender",
 };
 const GATE_LABEL = { auto: tr("common.auto"), approve: tr("playbooks.iApprove"), manual: tr("playbooks.iDo") };
-const STATE_LABEL = { todo: tr("common.do"), doing: tr("common.progress"), waiting: tr("common.review"), done: tr("common.doneTaskState"), skipped: tr("playbooks.skipped") };
+const STATE_LABEL = { todo: tr("common.do"), doing: tr("common.progress"), waiting: tr("common.review"), failed: tr("playbooks.failedState"), done: tr("common.doneTaskState"), skipped: tr("playbooks.skipped") };
 // Caches kept between visits: coming back shows the last data at once, then refreshes.
 // resume: the screen to reopen when coming back from a skill's page.
 const cache = { catalog: null, runs: new Map(), todo: new Map(), marks: new Map(), skills: null, resume: null };
@@ -495,6 +495,7 @@ function StepRow({ step, view, stageAnswer = null, onStep, onSkip, onAnswers, on
       {pick(step.detail) && <p>{pick(step.detail)}</p>}
       {!step.ready && !finished(step) && <small className="pb-muted">{tr("playbooks.after", list(step.needs).map((id) => pick(view.steps.find((item) => item.id === id)?.title) || id).join(", "))}</small>}
       {step.note && <small className="pb-note">{step.note}</small>}
+      {step.state === "failed" && step.hint && <small className="pb-note" data-testid="playbook-step-hint">{step.hint}</small>}
       {isPaused && <small className="pb-step-paused" data-testid="playbook-step-paused"><AppIcon name="pause" size={12} /><span>{tr("playbooks.pausedYouHaveControl")}</span></small>}
       {browserAsk && <small className="pb-step-ask" data-testid="playbook-step-ask"><AppIcon name="globe" size={12} /><span>{tr("playbooks.waitingYouReason", browserAsk.reason)}</span></small>}
       {onAnswer && questions.map((question) => <QuestionCard key={question.id} question={question} view={view} onAnswer={onAnswer} onUndo={onUndoAnswer} busy={busy} compact />)}
@@ -680,6 +681,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   ];
   return <div className="pb-run">
     <button type="button" className="ghost pb-back" onClick={onBack}><AppIcon name="chevron" size={14} />{tr("common.playbooks")}</button>
+    {view.stuck && view.checkpoint && <p className="pb-result failed" role="status" data-testid="playbook-stuck">{tr("playbooks.stuckAt", pick(view.steps.find((step) => step.id === view.checkpoint.stepId)?.title))}</p>}
     <header className="pb-run-head">
       <div>
         <h2>{pick(view.playbook.title)}</h2>

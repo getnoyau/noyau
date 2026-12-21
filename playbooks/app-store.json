@@ -286,7 +286,8 @@
       "needs": ["asc-key"],
       "title": { "fr": "Identifiants, capacités et certificats iOS", "en": "iOS identifiers, capabilities and certificates", "es": "Identificadores, capacidades y certificados de iOS", "de": "iOS-Identifier, Capabilities und Zertifikate" },
       "detail": { "fr": "Bundle IDs de l'app et des extensions, push, achats intégrés ; certificats par xcodebuild -allowProvisioningUpdates. L'App Group reste à toi : l'API ne sait ni le créer ni l'associer.", "en": "Bundle IDs for the app and extensions, push, in-app purchase; certificates through xcodebuild -allowProvisioningUpdates. The App Group stays with you: the API can neither create nor assign it.", "es": "Bundle IDs de la app y de las extensiones, push, compras integradas; certificados con xcodebuild -allowProvisioningUpdates. El App Group queda en tus manos: la API no puede crearlo ni asociarlo.", "de": "Bundle IDs der App und der Erweiterungen, Push, In-App-Käufe; Zertifikate über xcodebuild -allowProvisioningUpdates. Die App Group bleibt bei dir: die API kann sie weder anlegen noch zuweisen." },
-      "tips": { "fr": "Les extensions (partage, widget) ont chacune leur bundle ID et héritent des contraintes de signature de l'app.", "en": "Each extension (share, widget) gets its own bundle ID and inherits the app's signing constraints.", "es": "Cada extensión (compartir, widget) tiene su propio bundle ID y hereda las restricciones de firma de la app.", "de": "Jede Erweiterung (Teilen, Widget) hat ihre eigene Bundle ID und erbt die Signaturvorgaben der App." }
+      "tips": { "fr": "Les extensions (partage, widget) ont chacune leur bundle ID et héritent des contraintes de signature de l'app.", "en": "Each extension (share, widget) gets its own bundle ID and inherits the app's signing constraints.", "es": "Cada extensión (compartir, widget) tiene su propio bundle ID y hereda las restricciones de firma de la app.", "de": "Jede Erweiterung (Teilen, Widget) hat ihre eigene Bundle ID und erbt die Signaturvorgaben der App." },
+      "check": "text"
     },
     {
       "id": "ios-app-group",
@@ -317,7 +318,8 @@
       "stage": "prepare",
       "lane": "build",
       "title": { "fr": "Aligner version et numéro de build", "en": "Align version and build number", "es": "Alinear la versión y el número de build", "de": "Version und Build-Nummer angleichen" },
-      "detail": { "fr": "Version x.y.z (CFBundleShortVersionString) et numéro de build croissant, identiques partout.", "en": "Version x.y.z (CFBundleShortVersionString) and an increasing build number, the same everywhere.", "es": "Versión x.y.z (CFBundleShortVersionString) y número de build creciente, idénticos en todas partes.", "de": "Version x.y.z (CFBundleShortVersionString) und steigende Build-Nummer, überall gleich." }
+      "detail": { "fr": "Version x.y.z (CFBundleShortVersionString) et numéro de build croissant, identiques partout.", "en": "Version x.y.z (CFBundleShortVersionString) and an increasing build number, the same everywhere.", "es": "Versión x.y.z (CFBundleShortVersionString) y número de build creciente, idénticos en todas partes.", "de": "Version x.y.z (CFBundleShortVersionString) und steigende Build-Nummer, überall gleich." },
+      "check": "text"
     },
     {
       "id": "ios-products",
@@ -329,7 +331,8 @@
         "billing": ["store"]
       },
       "title": { "fr": "Abonnements App Store", "en": "App Store subscriptions", "es": "Suscripciones de App Store", "de": "App-Store-Abos" },
-      "detail": { "fr": "Groupe, produits mensuel et annuel, prix et textes localisés.", "en": "Group, monthly and yearly products, prices and localized texts.", "es": "Grupo, productos mensual y anual, precios y textos localizados.", "de": "Gruppe, Monats- und Jahresprodukt, Preise und lokalisierte Texte." }
+      "detail": { "fr": "Groupe, produits mensuel et annuel, prix et textes localisés.", "en": "Group, monthly and yearly products, prices and localized texts.", "es": "Grupo, productos mensual y anual, precios y textos localizados.", "de": "Gruppe, Monats- und Jahresprodukt, Preise und lokalisierte Texte." },
+      "check": "text"
     },
     {
       "id": "assn",
@@ -342,7 +345,8 @@
       },
       "title": { "fr": "Notifications serveur App Store V2", "en": "App Store Server Notifications V2", "es": "App Store Server Notifications V2", "de": "App Store Server Notifications V2" },
       "detail": { "fr": "URL production et sandbox, test par requestTestNotification.", "en": "Production and sandbox URLs, test with requestTestNotification.", "es": "URLs de producción y sandbox, prueba con requestTestNotification.", "de": "Produktions- und Sandbox-URLs, Test mit requestTestNotification." },
-      "tips": { "fr": "En production, le test répond 401 tant que l'app n'est pas publiée : c'est normal.", "en": "In production the test answers 401 until the app is published: that is expected.", "es": "En producción la prueba responde 401 hasta que la app se publica: es lo esperado.", "de": "In der Produktion antwortet der Test mit 401, bis die App veröffentlicht ist: das ist normal." }
+      "tips": { "fr": "En production, le test répond 401 tant que l'app n'est pas publiée : c'est normal.", "en": "In production the test answers 401 until the app is published: that is expected.", "es": "En producción la prueba responde 401 hasta que la app se publica: es lo esperado.", "de": "In der Produktion antwortet der Test mit 401, bis die App veröffentlicht ist: das ist normal." },
+      "check": "text"
     },
     {
       "id": "purchase-backend",
@@ -354,7 +358,8 @@
         "billing": ["store"]
       },
       "title": { "fr": "Vérification des achats côté serveur", "en": "Server-side purchase verification", "es": "Verificación de compras en el servidor", "de": "Serverseitige Kaufprüfung" },
-      "detail": { "fr": "Transactions vérifiées par l'App Store Server API (clé In-App Purchase), droits d'accès à jour à chaque notification serveur.", "en": "Transactions verified through the App Store Server API (In-App Purchase key), access rights updated on every server notification.", "es": "Transacciones verificadas con la App Store Server API (clave In-App Purchase), derechos de acceso actualizados con cada notificación del servidor.", "de": "Transaktionen über die App Store Server API geprüft (In-App-Purchase-Schlüssel), Zugriffsrechte bei jeder Server-Benachrichtigung aktualisiert." }
+      "detail": { "fr": "Transactions vérifiées par l'App Store Server API (clé In-App Purchase), droits d'accès à jour à chaque notification serveur.", "en": "Transactions verified through the App Store Server API (In-App Purchase key), access rights updated on every server notification.", "es": "Transacciones verificadas con la App Store Server API (clave In-App Purchase), derechos de acceso actualizados con cada notificación del servidor.", "de": "Transaktionen über die App Store Server API geprüft (In-App-Purchase-Schlüssel), Zugriffsrechte bei jeder Server-Benachrichtigung aktualisiert." },
+      "check": "text"
     },
     {
       "id": "stripe-products",
@@ -366,7 +371,8 @@
         "billing": ["stripe"]
       },
       "title": { "fr": "Produits, prix et webhook Stripe", "en": "Stripe products, prices and webhook", "es": "Productos, precios y webhook de Stripe", "de": "Stripe-Produkte, -Preise und -Webhook" },
-      "detail": { "fr": "Produit, prix mensuel et annuel, portail client, webhook vers le serveur.", "en": "Product, monthly and yearly prices, customer portal, webhook to the server.", "es": "Producto, precios mensual y anual, portal del cliente, webhook hacia el servidor.", "de": "Produkt, Monats- und Jahrespreis, Kundenportal, Webhook zum Server." }
+      "detail": { "fr": "Produit, prix mensuel et annuel, portail client, webhook vers le serveur.", "en": "Product, monthly and yearly prices, customer portal, webhook to the server.", "es": "Producto, precios mensual y anual, portal del cliente, webhook hacia el servidor.", "de": "Produkt, Monats- und Jahrespreis, Kundenportal, Webhook zum Server." },
+      "check": "text"
     },
     {
       "id": "email",
@@ -379,7 +385,8 @@
       },
       "title": { "fr": "Adresse contact@ et support", "en": "contact@ and support address", "es": "contact@ y dirección de soporte", "de": "contact@ und Support-Adresse" },
       "detail": { "fr": "Email Routing vers ta boîte, enregistrements MX et SPF.", "en": "Email Routing to your inbox, MX and SPF records.", "es": "Email Routing hacia tu bandeja, registros MX y SPF.", "de": "Email Routing in dein Postfach, MX- und SPF-Einträge." },
-      "tips": { "fr": "Tu recevras un e-mail de vérification de l'adresse de destination : clique le lien.", "en": "You will get a verification email for the destination address: click the link.", "es": "Recibirás un correo de verificación para la dirección de destino: haz clic en el enlace.", "de": "Du bekommst eine Bestätigungs-E-Mail für die Zieladresse: klicke auf den Link." }
+      "tips": { "fr": "Tu recevras un e-mail de vérification de l'adresse de destination : clique le lien.", "en": "You will get a verification email for the destination address: click the link.", "es": "Recibirás un correo de verificación para la dirección de destino: haz clic en el enlace.", "de": "Du bekommst eine Bestätigungs-E-Mail für die Zieladresse: klicke auf den Link." },
+      "check": "text"
     },
     {
       "id": "review-account",
@@ -387,7 +394,8 @@
       "stage": "prepare",
       "lane": "build",
       "title": { "fr": "Compte de démonstration pour la revue", "en": "Demo account for review", "es": "Cuenta de demostración para la revisión", "de": "Demokonto für die Prüfung" },
-      "detail": { "fr": "Compte avec un code fixe, rangé au Coffre ; repris dans les notes de revue.", "en": "Account with a fixed code, kept in the Vault; quoted in the review notes.", "es": "Cuenta con un código fijo, guardada en el Cofre; citada en las notas de revisión.", "de": "Konto mit festem Code, im Tresor abgelegt; in den Prüfhinweisen genannt." }
+      "detail": { "fr": "Compte avec un code fixe, rangé au Coffre ; repris dans les notes de revue.", "en": "Account with a fixed code, kept in the Vault; quoted in the review notes.", "es": "Cuenta con un código fijo, guardada en el Cofre; citada en las notas de revisión.", "de": "Konto mit festem Code, im Tresor abgelegt; in den Prüfhinweisen genannt." },
+      "check": "text"
     },
     {
       "id": "listing",
@@ -398,7 +406,8 @@
       "needs": ["versioning"],
       "title": { "fr": "Fiche App Store, captures et notes de revue", "en": "App Store listing, screenshots and review notes", "es": "Ficha del App Store, capturas y notas de revisión", "de": "App-Store-Eintrag, Screenshots und Prüfnotizen" },
       "detail": { "fr": "Description, mots-clés, captures aux bonnes tailles, notes pour les relecteurs.", "en": "Description, keywords, screenshots at the right sizes, notes for reviewers.", "es": "Descripción, palabras clave, capturas en los tamaños correctos, notas para los revisores.", "de": "Beschreibung, Schlüsselwörter, Screenshots in den richtigen Größen, Hinweise für die Prüfer." },
-      "tips": { "fr": "Les relecteurs veulent un chemin clair vers chaque fonction payante : la note de revue le décrit pas à pas.", "en": "Reviewers want a clear path to every paid feature: the review note walks through it.", "es": "Los revisores quieren un camino claro hacia cada función de pago: la nota de revisión lo recorre.", "de": "Die Prüfer wollen einen klaren Weg zu jeder kostenpflichtigen Funktion: der Prüfhinweis führt ihn durch." }
+      "tips": { "fr": "Les relecteurs veulent un chemin clair vers chaque fonction payante : la note de revue le décrit pas à pas.", "en": "Reviewers want a clear path to every paid feature: the review note walks through it.", "es": "Los revisores quieren un camino claro hacia cada función de pago: la nota de revisión lo recorre.", "de": "Die Prüfer wollen einen klaren Weg zu jeder kostenpflichtigen Funktion: der Prüfhinweis führt ihn durch." },
+      "check": "text"
     },
     {
       "id": "apple-agreements",
@@ -432,7 +441,8 @@
       "needs": ["ios-identifiers", "ios-app-group", "ios-record", "versioning"],
       "title": { "fr": "Build iOS dans TestFlight", "en": "iOS build in TestFlight", "es": "Build de iOS en TestFlight", "de": "iOS-Build in TestFlight" },
       "detail": { "fr": "Archive, envoi, attente de processingState VALID.", "en": "Archive, upload, wait for processingState VALID.", "es": "Archivar, subir, esperar processingState VALID.", "de": "Archivieren, hochladen, auf processingState VALID warten." },
-      "tips": { "fr": "Le Mac de build peut s'endormir : caffeinate. Déverrouille le trousseau par stdin, jamais ssh -tt. Ne redirige pas l'envoi vers head (SIGPIPE). SDK iOS 27 obligatoire dès avril 2027.", "en": "The build Mac may sleep: caffeinate. Unlock the keychain through stdin, never ssh -tt. Do not pipe the upload into head (SIGPIPE). iOS 27 SDK required from April 2027.", "es": "El Mac de compilación puede dormirse: caffeinate. Desbloquea el llavero por stdin, nunca con ssh -tt. No pases la subida por head (SIGPIPE). SDK de iOS 27 obligatorio desde abril de 2027.", "de": "Der Build-Mac kann einschlafen: caffeinate. Den Schlüsselbund über stdin entsperren, nie ssh -tt. Den Upload nicht durch head leiten (SIGPIPE). iOS-27-SDK ab April 2027 Pflicht." }
+      "tips": { "fr": "Le Mac de build peut s'endormir : caffeinate. Déverrouille le trousseau par stdin, jamais ssh -tt. Ne redirige pas l'envoi vers head (SIGPIPE). SDK iOS 27 obligatoire dès avril 2027.", "en": "The build Mac may sleep: caffeinate. Unlock the keychain through stdin, never ssh -tt. Do not pipe the upload into head (SIGPIPE). iOS 27 SDK required from April 2027.", "es": "El Mac de compilación puede dormirse: caffeinate. Desbloquea el llavero por stdin, nunca con ssh -tt. No pases la subida por head (SIGPIPE). SDK de iOS 27 obligatorio desde abril de 2027.", "de": "Der Build-Mac kann einschlafen: caffeinate. Den Schlüsselbund über stdin entsperren, nie ssh -tt. Den Upload nicht durch head leiten (SIGPIPE). iOS-27-SDK ab April 2027 Pflicht." },
+      "check": "text"
     },
     {
       "id": "submit-ios",
@@ -443,7 +453,8 @@
       "title": { "fr": "Soumettre à la revue d'Apple", "en": "Submit for Apple review", "es": "Enviar a revisión de Apple", "de": "Zur Apple-Prüfung einreichen" },
       "detail": { "fr": "L'agent vérifie que tout est rempli, puis soumet la version via l'API App Store Connect (review submission) dès que tu approuves. Un clic de ta part ; rien n'est envoyé avant.", "en": "The agent checks that every field is filled, then submits the version through the App Store Connect API (review submission) once you approve. One click from you; nothing is sent before it.", "es": "El agente comprueba que todo está rellenado y envía la versión con la API de App Store Connect (review submission) cuando apruebas. Un clic tuyo; no se envía nada antes.", "de": "Der Agent prüft, dass alles ausgefüllt ist, und reicht die Version über die App-Store-Connect-API (Review Submission) ein, sobald du freigibst. Ein Klick von dir; vorher wird nichts gesendet." },
       "url": "https://appstoreconnect.apple.com/apps",
-      "gate": "approve"
+      "gate": "approve",
+      "check": "text"
     }
   ]
 }

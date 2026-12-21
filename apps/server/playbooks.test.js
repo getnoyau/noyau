@@ -362,7 +362,7 @@ const QUIZ = {
   steps: [
     { id: "stripe-key", kind: "access", access: "stripe", stage: "access", title: t("Clé Stripe") },
     { id: "paddle-key", kind: "access", access: "paddle", stage: "access", title: t("Clé Paddle") },
-    { id: "stripe-products", kind: "auto", stage: "build", needs: ["stripe-key"], when: { pay: ["stripe"] }, title: t("Produits Stripe") },
+    { id: "stripe-products", kind: "auto", check: "text", stage: "build", needs: ["stripe-key"], when: { pay: ["stripe"] }, title: t("Produits Stripe") },
     { id: "paddle-vendor", kind: "founder", stage: "build", needs: ["paddle-key"], when: { pay: ["paddle"] }, title: t("Vendeur Paddle") },
     { id: "ship", kind: "founder", stage: "ship", needs: ["stripe-products", "paddle-vendor"], title: t("Publier"), tips: t("Vérifie la fiche.") },
   ],
@@ -402,7 +402,7 @@ test("stages, founder counter, prerequisites and a replayed quiz that keeps prog
     assert.equal(run.stages[0].next.who, "founder");
     names.entries = [{ secrets: ["STRIPE_KEY"], missing: [] }];
     await service.inventory(service.owned("p1", run.id));
-    let view = await service.setStep("p1", run.id, "stripe-products", { state: "done", by: "agent" });
+    let view = await service.setStep("p1", run.id, "stripe-products", { state: "done", by: "agent", note: "created in Stripe" });
     assert.deepEqual({ ...view.founder, minutes: undefined }, { left: 1, total: 2, minutes: undefined });
     assert.ok(view.founder.minutes < run.founder.minutes, "the estimate shrinks with the work");
     assert.equal(view.currentStage, "ship");

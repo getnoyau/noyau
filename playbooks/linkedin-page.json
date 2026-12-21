@@ -226,7 +226,8 @@
         "en": "Try the candidates in order (noyau-social.mjs plan lists them within LinkedIn's rules); the page creation form tells whether they are free. Note the first free one in the step.",
         "es": "Prueba los candidatos en orden (noyau-social.mjs plan los lista según las reglas de LinkedIn); el formulario de creación de la página indica si están libres. Anota el primero libre en el paso.",
         "de": "Probiere die Kandidaten der Reihe nach (noyau-social.mjs plan listet sie nach den Regeln von LinkedIn); das Formular zum Erstellen der Seite zeigt, ob sie frei sind. Notiere den ersten freien im Schritt."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "bio",
@@ -246,7 +247,8 @@
         "en": "Write the page name and the tagline in the chosen language and tone, within LinkedIn's limit (noyau-social.mjs plan gives it). Submit it for approval.",
         "es": "Escribe el nombre de la página y el eslogan (tagline) en el idioma y tono elegidos, dentro del límite de LinkedIn (noyau-social.mjs plan lo indica). Envíalos para aprobación.",
         "de": "Schreib den Seitennamen und den Slogan (Tagline) in der gewählten Sprache und Tonalität, innerhalb des Limits von LinkedIn (noyau-social.mjs plan nennt es). Reich sie zur Freigabe ein."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "assets",
@@ -322,7 +324,8 @@
         "en": "Draft a first post to feature on the page, in the brand's tone. Submit it for approval; publish it only after the page is set.",
         "es": "Redacta una primera publicación destacada en la página, con el tono de la marca. Envíala para aprobación; publícala solo cuando la página esté lista.",
         "de": "Entwirf einen ersten hervorgehobenen Beitrag auf der Seite, im Ton der Marke. Reich ihn zur Freigabe ein; veröffentliche ihn erst, wenn die Seite steht."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "signup",
@@ -343,7 +346,8 @@
         "en": "Open page creation in the founder's Chrome with noyau-browser open <url> --chrome (never the isolated Chromium unless the founder chose it for this run), then run noyau-social.mjs signup: it hands the tab to the founder (noyau-browser ask) to sign in with the personal account that will manage the page, fills the name, public page URL, website and bio, answers the cookie banner (refusing optional cookies when one click does it) and ticks the terms. If the form still asks for the industry, company size and type, pick the closest to the brand yourself and create the page. Without an account, the founder may create one with the brand e-mail: type its password with fill-secret --generate --name <entry>, saved to the vault at once. Any other cookie banner or terms screen is yours: accept it without asking. A site not allowed yet needs the founder's Allow only if they turned on \"Ask before an agent opens a new site\": then ask for it. If a field is missing, finish by hand with noyau-browser read / type / click.",
         "es": "Abre la creación de la página en el Chrome del fundador con noyau-browser open <url> --chrome (nunca el Chromium aislado, salvo que el fundador lo haya elegido para esta ejecución) y luego ejecuta noyau-social.mjs signup: pasa la pestaña al fundador (noyau-browser ask) para iniciar sesión con la cuenta personal que gestionará la página, rellena el nombre, la URL pública de la página, el sitio web y la bio, responde al aviso de cookies (rechaza las opcionales cuando basta un clic) y marca las condiciones. Si el formulario aún pide el sector, el tamaño y el tipo de empresa, elige tú los más cercanos a la marca y crea la página. Sin cuenta, el fundador puede crear una con el correo de la marca: escribe su contraseña con fill-secret --generate --name <entrada>, guardada al instante en la bóveda. Cualquier otro aviso de cookies o pantalla de condiciones es tuyo: acéptalo sin preguntar. Un sitio aún no permitido solo necesita el «Permitir» del fundador si activó «Preguntar antes de que un agente abra un sitio nuevo»: entonces pídeselo. Si falta un campo, termina a mano con noyau-browser read / type / click.",
         "de": "Öffne die Seitenerstellung im Chrome des Gründers mit noyau-browser open <url> --chrome (nie das isolierte Chromium, außer der Gründer hat es für diesen Lauf gewählt) und führe dann noyau-social.mjs signup aus: Es übergibt den Tab dem Gründer (noyau-browser ask), damit er sich mit dem persönlichen Konto anmeldet, das die Seite verwaltet, füllt Name, öffentliche Seiten-URL, Website und Bio aus, beantwortet das Cookie-Banner (lehnt optionale Cookies ab, wenn ein Klick reicht) und hakt die Nutzungsbedingungen an. Fragt das Formular noch nach Branche, Unternehmensgröße und -typ, wähle selbst die passendsten für die Marke und erstelle die Seite. Ohne Konto kann der Gründer eines mit der Marken-E-Mail anlegen: Gib dessen Passwort mit fill-secret --generate --name <Eintrag> ein, sofort im Tresor gespeichert. Weitere Cookie-Banner oder Bedingungen erledigst du selbst, ohne zu fragen. Eine noch nicht erlaubte Website braucht das „Erlauben“ des Gründers nur, wenn er „Fragen, bevor ein Agent eine neue Website öffnet“ eingeschaltet hat: frag dann danach. Fehlt ein Feld, mach es von Hand mit noyau-browser read / type / click fertig."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "credentials",
@@ -391,7 +395,8 @@
         "en": "On the page, set the name, the tagline, logo, cover, website and the industry, company size and type. Upload the images from .noyau/social with noyau-browser upload <file field or photo button> <png>. Anything that asks for a code or a phone goes to the founder with noyau-browser ask.",
         "es": "En la página, configura el nombre, el eslogan (tagline), el logo, la portada, el sitio web y el sector, el tamaño y el tipo de empresa. Sube las imágenes de .noyau/social con noyau-browser upload <campo de archivo o botón de foto> <png>. Todo lo que pida un código o un teléfono va al fundador con noyau-browser ask.",
         "de": "Lege auf der Seite Name, den Slogan (Tagline), Logo, Titelbild, Website und Branche, Unternehmensgröße und -typ fest. Lade die Bilder aus .noyau/social mit noyau-browser upload <Dateifeld oder Foto-Button> <png> hoch. Alles, was einen Code oder eine Telefonnummer verlangt, geht mit noyau-browser ask an den Gründer."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "report",
@@ -412,7 +417,8 @@
         "en": "Close this step with the page URL as proof, and post a summary: handle, what was set, what is left.",
         "es": "Cierra este paso con la URL de la página como prueba y publica un resumen: nombre de usuario, lo que se configuró, lo que queda.",
         "de": "Schließ diesen Schritt mit der Seiten-URL als Nachweis ab und poste eine Zusammenfassung: Handle, was eingerichtet wurde, was noch fehlt."
-      }
+      },
+      "check": "text"
     },
     {
       "id": "zernio-key",
@@ -434,6 +440,7 @@
     {
       "id": "social-route",
       "kind": "auto",
+      "check": "text",
       "stage": "connect",
       "lane": "social",
       "needs": [
@@ -488,6 +495,7 @@
     {
       "id": "social-link",
       "kind": "auto",
+      "check": "text",
       "stage": "connect",
       "lane": "social",
       "needs": [
@@ -515,6 +523,7 @@
     {
       "id": "social-verify",
       "kind": "auto",
+      "check": "text",
       "stage": "connect",
       "lane": "social",
       "needs": [

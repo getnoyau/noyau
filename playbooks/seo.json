@@ -157,6 +157,7 @@
     {
       "id": "audit",
       "kind": "auto",
+      "check": "text",
       "stage": "tech",
       "gate": "approve",
       "lane": "tech",
@@ -166,6 +167,7 @@
     {
       "id": "fixes",
       "kind": "auto",
+      "check": "text",
       "stage": "tech",
       "needs": ["audit"],
       "lane": "tech",
@@ -175,6 +177,7 @@
     {
       "id": "structured",
       "kind": "auto",
+      "check": "text",
       "stage": "tech",
       "needs": ["audit"],
       "lane": "tech",
@@ -184,6 +187,7 @@
     {
       "id": "sitemap",
       "kind": "auto",
+      "check": "text",
       "stage": "tech",
       "needs": ["fixes", "google-key"],
       "lane": "tech",
@@ -205,6 +209,7 @@
     {
       "id": "keywords",
       "kind": "auto",
+      "check": "text",
       "stage": "strategy",
       "gate": "approve",
       "needs": ["google-key"],
@@ -216,6 +221,7 @@
     {
       "id": "competitors",
       "kind": "auto",
+      "check": "text",
       "stage": "strategy",
       "needs": ["keywords"],
       "lane": "strategy",
@@ -225,6 +231,7 @@
     {
       "id": "plan",
       "kind": "auto",
+      "check": "text",
       "stage": "strategy",
       "gate": "approve",
       "needs": ["competitors"],
@@ -235,6 +242,7 @@
     {
       "id": "pillars",
       "kind": "auto",
+      "check": "text",
       "stage": "content",
       "gate": "approve",
       "needs": ["plan", "structured"],
@@ -245,6 +253,7 @@
     {
       "id": "internal-links",
       "kind": "auto",
+      "check": "text",
       "stage": "content",
       "needs": ["pillars"],
       "lane": "content",
@@ -264,6 +273,7 @@
     {
       "id": "monthly",
       "kind": "auto",
+      "check": "text",
       "stage": "content",
       "needs": ["sitemap", "internal-links"],
       "lane": "content",
