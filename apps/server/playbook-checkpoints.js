@@ -40,8 +40,17 @@ export function failingChecks(detect, facts) {
   if (detect?.credential && !facts.credential) out.push("the account login is not in the vault");
   if (detect?.account && !facts.account?.ready) out.push("the brand account is not ready");
   if (detect?.automation && !facts.automations.has(detect.automation)) out.push(`automation ${detect.automation} does not exist`);
-  if (detect?.agent) out.push("no agent matches");
+  if (detect?.agent) out.push("no agent of the project matches");
+  if (detect?.chrome && !facts.chrome) out.push("Chrome is not connected");
+  if (detect?.cloudflare) out.push("the Cloudflare resource is missing");
   return out;
+}
+
+// [] when the check passes, else the reasons (never empty for a check that fails: the detectStep verdict decides, the words explain).
+function failures(service, detect, facts) {
+  if (service.detects(detect, facts)) return [];
+  const why = failingChecks(detect, facts);
+  return why.length ? why : ["its check does not pass yet"];
 }
 
 export const checkpointMethods = {
@@ -64,7 +73,7 @@ export const checkpointMethods = {
   async verifyProof(run, step, proof, facts) {
     const given = proofKind(proof);
     if (step.detect) {
-      const failing = failingChecks(step.detect, facts);
+      const failing = failures(this, step.detect, facts);
       return failing.length ? { ok: false, reason: `its check does not pass yet: ${failing.join("; ")}` } : { ok: true, kind: "check" };
     }
     if (step.access) {
@@ -120,7 +129,7 @@ export const checkpointMethods = {
     else if (choice === "I did it myself") {
       const facts = await this.facts(run);
       const shaped = plan(this.book(run.playbookId), run.settings).steps.find((item) => item.id === question.stepId);
-      const failing = shaped?.detect ? failingChecks(shaped.detect, facts) : [];
+      const failing = shaped?.detect ? failures(this, shaped.detect, facts) : [];
       if (failing.length) Object.assign(step, { state: "todo", at: this.now(), note: `Founder says done, but ${failing.join("; ")}.`, attempts: 0 });
       else Object.assign(step, { state: "done", by: "founder", at: this.now() });
     } else Object.assign(step, { state: "todo", at: this.now(), attempts: 0 });
@@ -174,7 +183,7 @@ export const checkpointMethods = {
     for (const step of steps) {
       const state = run.steps[step.id] ||= { state: "todo", by: null, at: null, note: "" };
       if (!step.detect) continue;
-      const failing = failingChecks(step.detect, facts);
+      const failing = failures(this, step.detect, facts);
       if (state.state === "skipped") continue;
       if (state.state !== "done") {
         if (!failing.length && step.kind !== "access") {

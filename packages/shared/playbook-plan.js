@@ -4,6 +4,8 @@
 import { ACCOUNT_FORM, NETWORKS } from "./social-account.js";
 
 export const STEP_STATES = ["todo", "doing", "waiting", "failed", "done", "skipped"];
+// What a step's detect can check (apps/server/playbooks.js detectStep): an unknown key would never pass, so it is refused.
+export const DETECT_KEYS = ["secrets", "files", "urls", "agent", "automation", "credential", "chrome", "account", "cloudflare"];
 export const GATES = ["auto", "approve", "manual"];
 const KINDS = ["access", "manual", "founder", "auto"];
 const LEVELS = ["full", "skeleton"];
@@ -35,6 +37,8 @@ export function validatePlaybook(book, fileId = book?.id) {
   for (const step of steps) {
     if (!ID.test(step.id || "") || ids.has(step.id)) throw new Error(`${book.id}: bad or duplicate step id ${step.id}`);
     if (!KINDS.includes(step.kind)) throw new Error(`${book.id}/${step.id}: unknown kind ${step.kind}`);
+    for (const key of Object.keys(step.detect || {})) if (!DETECT_KEYS.includes(key)) throw new Error(`${book.id}/${step.id}: detect.${key} is not a known check (${DETECT_KEYS.join(", ")})`);
+    if (step.detect !== undefined && !Object.keys(step.detect).length) throw new Error(`${book.id}/${step.id}: detect is empty`);
     if (step.check !== undefined && step.check !== "text") throw new Error(`${book.id}/${step.id}: check can only be "text" (a step with no machine check); use detect for the rest`);
     if (step.gate && !GATES.includes(step.gate)) throw new Error(`${book.id}/${step.id}: unknown gate ${step.gate}`);
     if (!step.title?.en) throw new Error(`${book.id}/${step.id}: title needs en`);

@@ -311,6 +311,8 @@ export class PlaybookService {
     return run;
   }
 
+  detects(detect, facts) { return detectStep(detect, facts); }
+
   gateOf(run, step) { return gateOf(run, step); }
 
   ready(run, step) { return ready(run, step); }

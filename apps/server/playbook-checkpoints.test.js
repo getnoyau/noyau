@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { PlaybookService } from "./playbooks.js";
+import { PlaybookService, validatePlaybook } from "./playbooks.js";
 import { checkpointOf, failingChecks, proofKind } from "./playbook-checkpoints.js";
 
 const t = (en) => ({ en, fr: en, es: en, de: en });
@@ -250,5 +250,27 @@ test("a stopped agent is restarted once per checkpoint without the founder, who 
     f.clock.at += 60_000;
     await f.service.checkpoint(f.live);
     assert.equal(restarts.at(-1).state, "limited");
+  } finally { await f.end(); }
+});
+
+test("a detect key nobody can verify is refused, so no step can be stuck behind a check that never passes", () => {
+  const book = { id: "ck", title: t("X"), steps: [{ id: "a", kind: "auto", title: t("A"), detect: { review: "banner" } }] };
+  assert.throws(() => validatePlaybook(book), /detect\.review is not a known check/);
+  assert.throws(() => validatePlaybook({ ...book, steps: [{ ...book.steps[0], detect: {} }] }), /detect is empty/);
+  assert.doesNotThrow(() => validatePlaybook({ ...book, steps: [{ ...book.steps[0], detect: { files: ["a.txt"] } }] }));
+});
+
+test("a check that only the detect verdict can judge never counts as passed by default", async () => {
+  const f = await fixture();
+  try {
+    // A project agent check with no matching agent: the step must not be marked done by the watchdog.
+    const book = f.service.book("ck");
+    book.steps.push({ id: "z", kind: "auto", needs: ["a"], title: t("Z"), detect: { agent: ["nobody"] } });
+    f.live.steps.z = { state: "todo", by: null, at: null, note: "" };
+    await f.write("a.txt");
+    const result = await f.service.checkpoint(f.live, { startup: true });
+    assert.equal(result.byHand.includes("z"), false);
+    assert.equal(f.live.steps.z.state, "todo");
+    await assert.rejects(f.service.setStep("p1", f.live.id, "z", { state: "done", by: "agent" }), /no agent of the project matches/);
   } finally { await f.end(); }
 });
