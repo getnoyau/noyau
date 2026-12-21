@@ -157,7 +157,7 @@ export default {
         title: "Sprich mit Noyau.",
         description: "Der Sprachassistent von Noyau öffnet Seiten, beantwortet Fragen aus deinen Aufgaben, Erinnerungen und Plugins und bietet an, für alles Weitere einen Agenten zu starten.",
         lead: "Tippe auf das Mikrofon und frag los. Noyau öffnet die gewünschte Seite, antwortet aus deinen eigenen Daten und bietet an, einen Agenten zu starten, wenn eine Anfrage echte Arbeit braucht.",
-        hero: "voice", heroAlt: "Der Sprachassistent beantwortet, was am Freitag ansteht",
+        hero: "voice", clip: "voice", heroAlt: "Der Sprachassistent beantwortet, was am Freitag ansteht",
         sections: [
           { title: "Per Sprache überallhin", text: "Sag „Öffne die Atlas-Unterhaltung“ oder „Geh zur Startseite“. Bekannte Befehle laufen sofort; eine Aufgabe anlegen oder als erledigt markieren fragt per Tipp nach." },
           { title: "Antworten aus deinen Daten", text: "„Was steht am Freitag an?“ liest deine Aufgaben, Erinnerungen, Automatisierungen, Playbook-Läufe und geplanten Beiträge. Plugins liefern eigene Antworten: Mit Social fragst du nach deinen Followern der letzten sieben Tage." },

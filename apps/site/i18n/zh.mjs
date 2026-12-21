@@ -458,7 +458,7 @@ export default {
         title: "和 Noyau 说话。",
         description: "Noyau 语音助手能打开页面，根据你的任务、提醒和插件回答问题，其他事情则建议启动一个智能体。",
         lead: "按下麦克风，直接提问。Noyau 会打开你想看的页面，用你自己的数据作答；遇到需要真正干活的请求，它会建议为此启动一个智能体。",
-        hero: "voice",
+        hero: "voice", clip: "voice",
         heroAlt: "语音助手回答周五的安排",
         sections: [
           {

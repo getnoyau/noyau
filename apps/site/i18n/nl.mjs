@@ -458,7 +458,7 @@ export default {
         title: "Praat met Noyau.",
         description: "De Noyau-spraakassistent opent pagina's, beantwoordt vragen uit je taken, herinneringen en plugins, en biedt aan een agent te starten voor al het andere.",
         lead: "Druk op de microfoon en vraag. Noyau opent de pagina die je wilt, antwoordt uit je eigen data en biedt aan een agent te starten als een verzoek echt werk vraagt.",
-        hero: "voice",
+        hero: "voice", clip: "voice",
         heroAlt: "De spraakassistent beantwoordt wat er vrijdag gepland staat",
         sections: [
           {

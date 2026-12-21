@@ -157,7 +157,7 @@ export default {
         title: "Talk to Noyau.",
         description: "The Noyau voice assistant opens pages, answers questions from your tasks, reminders and plugins, and offers to start an agent for anything else.",
         lead: "Press the microphone and ask. Noyau opens the page you want, answers from your own data, and when a request needs real work, it offers to start an agent for it.",
-        hero: "voice", heroAlt: "The voice assistant answering what is planned on Friday",
+        hero: "voice", clip: "voice", heroAlt: "The voice assistant answering what is planned on Friday",
         sections: [
           { title: "Go anywhere by voice", text: "Say \u201copen the Atlas conversation\u201d or \u201cgo to the home page\u201d. Known commands run at once; creating a task or marking one done asks for a tap to confirm." },
           { title: "Answers from your data", text: "\u201cWhat do I have planned on Friday?\u201d reads your tasks, reminders, automations, playbook runs and planned posts. Plugins add their own answers: with Social, ask for your followers over the last seven days." },

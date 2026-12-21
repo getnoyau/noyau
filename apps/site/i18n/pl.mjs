@@ -458,7 +458,7 @@ export default {
         title: "Porozmawiaj z Noyau.",
         description: "Asystent głosowy Noyau otwiera strony, odpowiada na pytania na podstawie Twoich zadań, przypomnień i wtyczek oraz proponuje uruchomienie agenta do wszystkiego innego.",
         lead: "Naciśnij mikrofon i zapytaj. Noyau otworzy wybraną stronę, odpowie na podstawie Twoich danych, a gdy prośba wymaga prawdziwej pracy, zaproponuje uruchomienie agenta.",
-        hero: "voice",
+        hero: "voice", clip: "voice",
         heroAlt: "Asystent głosowy odpowiada, co jest zaplanowane na piątek",
         sections: [
           {

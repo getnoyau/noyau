@@ -157,7 +157,7 @@ export default {
         title: "Habla con Noyau.",
         description: "El asistente de voz de Noyau abre páginas, responde a preguntas con tus tareas, recordatorios y plugins, y se ofrece a lanzar un agente para todo lo demás.",
         lead: "Pulsa el micrófono y pregunta. Noyau abre la página que quieres, responde con tus propios datos y, cuando una petición requiere trabajo de verdad, se ofrece a lanzar un agente.",
-        hero: "voice", heroAlt: "El asistente de voz respondiendo qué hay previsto el viernes",
+        hero: "voice", clip: "voice", heroAlt: "El asistente de voz respondiendo qué hay previsto el viernes",
         sections: [
           { title: "Ve a cualquier parte con la voz", text: "Di «abre la conversación de Atlas» o «ve a la página de inicio». Los comandos conocidos se ejecutan al instante; crear una tarea o marcarla como hecha pide un toque para confirmar." },
           { title: "Respuestas con tus datos", text: "«¿Qué tengo previsto el viernes?» lee tus tareas, recordatorios, automatizaciones, ejecuciones de playbooks y publicaciones planificadas. Los plugins añaden sus propias respuestas: con Social, pregunta por tus seguidores de los últimos siete días." },

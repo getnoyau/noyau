@@ -447,7 +447,7 @@ export default {
         title: "Parla con Noyau.",
         description: "L'assistente vocale di Noyau apre pagine, risponde alle domande dalle tue attività, promemoria e plugin, e si offre di avviare un agente per tutto il resto.",
         lead: "Premi il microfono e chiedi. Noyau apre la pagina che vuoi, risponde dai tuoi dati e, quando una richiesta richiede un vero lavoro, si offre di avviare un agente.",
-        hero: "voice",
+        hero: "voice", clip: "voice",
         heroAlt: "L'assistente vocale che risponde a cosa è in programma venerdì",
         sections: [
           {

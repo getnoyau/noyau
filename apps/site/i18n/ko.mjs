@@ -458,7 +458,7 @@ export default {
         title: "Noyau에게 말하세요.",
         description: "Noyau 음성 어시스턴트는 페이지를 열고, 작업, 알림, 플러그인의 데이터로 질문에 답하며, 그 밖의 일은 에이전트를 시작하도록 제안합니다.",
         lead: "마이크를 누르고 물어보세요. Noyau가 원하는 페이지를 열고, 내 데이터로 답하며, 진짜 작업이 필요한 요청이면 에이전트를 시작하자고 제안합니다.",
-        hero: "voice",
+        hero: "voice", clip: "voice",
         heroAlt: "금요일 일정을 답하는 음성 어시스턴트",
         sections: [
           {

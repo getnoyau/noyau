@@ -157,7 +157,7 @@ export default {
         title: "Parlez à Noyau.",
         description: "L'assistant vocal de Noyau ouvre des pages, répond à vos questions à partir de vos tâches, rappels et plugins, et propose de lancer un agent pour tout le reste.",
         lead: "Appuyez sur le micro et demandez. Noyau ouvre la page voulue, répond à partir de vos propres données, et quand une demande exige un vrai travail, il propose de lancer un agent.",
-        hero: "voice", heroAlt: "L'assistant vocal répondant à ce qui est prévu vendredi",
+        hero: "voice", clip: "voice", heroAlt: "L'assistant vocal répondant à ce qui est prévu vendredi",
         sections: [
           { title: "Aller partout à la voix", text: "Dites « ouvre la conversation Atlas » ou « va à la page d'accueil ». Les commandes connues s'exécutent aussitôt ; créer une tâche ou en marquer une comme terminée demande une touche de confirmation." },
           { title: "Des réponses tirées de vos données", text: "« Qu'est-ce que j'ai de prévu vendredi ? » lit vos tâches, rappels, automatisations, exécutions de playbooks et publications planifiées. Les plugins ajoutent leurs propres réponses : avec Social, demandez vos abonnés des sept derniers jours." },

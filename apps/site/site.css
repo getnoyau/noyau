@@ -224,6 +224,7 @@ section.tight{padding:48px 0 88px}
 .feature-media .shot img{margin:0 auto}
 .feature-media.is-phone .shot{max-width:340px;margin:0 auto}
 .feature-media .video.clip{max-width:870px;margin:0 auto}
+.video.clip.tall{aspect-ratio:4/5}.feature-media .video.clip.tall{max-width:min(100%,460px)}
 .feature-text h2{font-size:clamp(24px,2.6vw,32px);line-height:1.15;letter-spacing:-.02em;margin-bottom:14px}
 .feature.text-only{grid-template-columns:1fr;max-width:820px}
 .feature.text-only.flip .feature-text{order:0}
