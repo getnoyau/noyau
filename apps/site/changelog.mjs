@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.345.2", to: "0.353.1", start: "2026-12-20", end: "2026-12-21",
+    from: "0.345.2", to: "0.353.2", start: "2026-12-20", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
       "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever.",
@@ -43,6 +43,7 @@ export const CHANGELOG = [
       "Noyau now answers voice requests it has no fixed command for: it opens the right page and answers from your tasks, reminders and agents, and the voice panel says whether your words go to the agent or to Noyau.",
       "When you ask Noyau for something no screen or data can answer, the voice assistant now proposes an agent to gather it and deliver a report, a dashboard or a page; you choose the project, engine and form on the card, and at most five voice-started agents run per day.",
       "Agents can work in Chrome on pages that merely mention Noyau, such as its social media profiles; only Noyau's own window stays off limits.",
+      "The plugin SDK 0.7.0 validates the voice:read permission and the contributes.voice block, so catalogue plugins can declare voice links and queries.",
     ] },
   },
   {
