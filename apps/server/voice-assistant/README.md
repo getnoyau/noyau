@@ -72,7 +72,9 @@ Validated in `packages/shared/plugin-manifest.js` (`validateVoice`), permission 
   }
 }
 ```
-- Param types: `"project"` (the host resolves a spoken name to the project id), `"date"` (YYYY-MM-DD), `"range"` (`{from,to}` days, the host parses "7 jours", "ce mois"), `"text"`, `"number"`, or an array = enum. A trailing `?` = optional.
+- Param types: `"project"` (the host resolves a spoken name to the project id), `"date"` (YYYY-MM-DD), `"range"`, `"text"`, `"number"`, or an array = enum (values are passed as declared). A trailing `?` = optional: when the person did not say it, the key is absent (a query without `project` spans all projects).
+- **Canonical range:** a `range` param is resolved by the host and sent as THREE keys, never as `range=`: `from=YYYY-MM-DD`, `to=YYYY-MM-DD` (both inclusive, local dates of the person) and `days=<N>` (whole days, `to - from`). "depuis 7 jours" / "les 7 derniers jours" = `to` today, `from` today minus 7, `days=7`. Plugins read `from`/`to`; `days` is a convenience. In a deep link the same three keys are in `params`.
+- **Query string:** queries are called as `GET <route>?key=value&...` with those params (project = the project id). **Links:** the page receives `noyau:item` with `{ params: { tab, project, metric, from, to, days, ... } }` (an object; absent keys omitted); the old string item (`project/postId`) keeps working.
 - `links` open the plugin's view with the params (delivered to the page as `noyau:item` `params`); `queries` are read-only `GET` routes of the plugin's own server, called by the host with the account as caller. Reply JSON, small, with a `returns` description; numbers and dates only, no secrets.
 - Host side (phase 2, core owner): `tools/plugins.js` exposes the declared links/queries to the model through `dynamic(ctx)` as `plugin_open` and `plugin_query`. Plugin owners only write the manifest block, the routes and the page that reads `params`.
 

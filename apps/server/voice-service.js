@@ -810,11 +810,17 @@ export class VoiceService {
   }
 
   // yes, no or a choice: by voice or from the card's buttons. Anything old or unknown is ignored.
-  async answerPending({ answer, index }, heard = "", id = null) {
+  async answerPending({ answer, index, values = null }, heard = "", id = null) {
     const pending = this.livePending();
     if (!pending || (id && pending.id !== id)) return null;
     this.pending = null;
-    const result = { action: "confirm-answer", id: pending.id, answer: answer === "choose" ? "choose" : answer === "confirm" ? "confirm" : "cancel", ...(answer === "confirm" ? { proposal: pending.proposal } : {}) };
+    // A blocked proposal (a daily cap, say) cannot be confirmed, by voice or by a tap.
+    if (answer === "confirm" && pending.proposal?.values?.blocked) answer = "cancel";
+    // The card may let the person edit some values (project, engine...): only keys the proposal already has, only plain strings.
+    const edited = answer === "confirm" && pending.proposal && values && typeof values === "object"
+      ? { ...pending.proposal, values: { ...pending.proposal.values, ...Object.fromEntries(Object.entries(values).filter(([key, value]) => key in pending.proposal.values && key !== "blocked" && (typeof value === "string" || value === null)).map(([key, value]) => [key, typeof value === "string" ? value.slice(0, 300) : value])) } }
+      : pending.proposal;
+    const result = { action: "confirm-answer", id: pending.id, answer: answer === "choose" ? "choose" : answer === "confirm" ? "confirm" : "cancel", ...(answer === "confirm" ? { proposal: edited } : {}) };
     this.lastAction = { ...result, at: this.now().toISOString() };
     await this.onAction(result);
     if (answer === "choose" && pending.choices?.[index]) return this.emitIntent(pending.choices[index].action, heard);

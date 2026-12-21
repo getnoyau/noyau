@@ -158,6 +158,43 @@ export function VoiceAnswerCard() {
   );
 }
 
+// A proposal card: its rows, the fields the person may change (project, engine...), and Confirm unless the proposal is blocked.
+// Optional per kind (voice-proposals/<kind>.js): fields(values) -> [{ key, label, options: [{ value, label }] }]; values.blocked = text shown instead of Confirm.
+function ProposalCard({ pending, answer }) {
+  const kind = proposalFor(pending.proposal.kind);
+  const [edits, setEdits] = useState({});
+  const values = { ...pending.proposal.values, ...edits };
+  const rows = kind ? kind.rows(values) : [];
+  const fields = kind?.fields ? kind.fields(values) : [];
+  const blocked = pending.proposal.values?.blocked;
+  return (
+    <aside className="voice-card" role="alertdialog" aria-labelledby="voice-card-title" data-testid="voice-card">
+      <strong id="voice-card-title">{kind ? kind.title(values) : tr("voice.cannotDo")}</strong>
+      <dl className="voice-card-values">
+        {rows.map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value}</dd></React.Fragment>)}
+      </dl>
+      {fields.length > 0 && (
+        <div className="voice-card-fields">
+          {fields.map((field) => (
+            <label key={field.key}>
+              <span>{field.label}</span>
+              <select value={values[field.key] ?? ""} onChange={(event) => setEdits((current) => ({ ...current, [field.key]: event.target.value }))}>
+                {field.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
+      {blocked ? <small className="voice-card-hint" role="alert">{blocked}</small> : <small className="voice-card-hint">{tr("voice.sayYesOrNo")}</small>}
+      <div className="voice-card-actions">
+        <button type="button" className="ny-btn ny-btn--ghost voice-card-flag" onClick={() => { flagUtterance(pending.utteranceId); answer({ answer: "cancel" }); }}>{tr("voice.notWhatIMeant")}</button>
+        <button type="button" className="ny-btn ny-btn--ghost" onClick={() => answer({ answer: "cancel" })}>{tr("common.cancel")}</button>
+        {!blocked && <button type="button" className="ny-btn ny-btn--primary" onClick={() => answer({ answer: "confirm", ...(Object.keys(edits).length ? { values: edits } : {}) })}>{tr("voice.confirm")}</button>}
+      </div>
+    </aside>
+  );
+}
+
 // What Noyau understood and is about to do, with its values: nothing is created before "Confirm" (or "yes" said aloud).
 export function VoiceConfirmCard() {
   const pending = useVoicePending();
@@ -178,20 +215,5 @@ export function VoiceConfirmCard() {
       </aside>
     );
   }
-  const kind = proposalFor(pending.proposal.kind);
-  const rows = kind ? kind.rows(pending.proposal.values) : [];
-  return (
-    <aside className="voice-card" role="alertdialog" aria-labelledby="voice-card-title" data-testid="voice-card">
-      <strong id="voice-card-title">{kind ? kind.title(pending.proposal.values) : tr("voice.cannotDo")}</strong>
-      <dl className="voice-card-values">
-        {rows.map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value}</dd></React.Fragment>)}
-      </dl>
-      <small className="voice-card-hint">{tr("voice.sayYesOrNo")}</small>
-      <div className="voice-card-actions">
-        <button type="button" className="ny-btn ny-btn--ghost voice-card-flag" onClick={() => { flagUtterance(pending.utteranceId); answer({ answer: "cancel" }); }}>{tr("voice.notWhatIMeant")}</button>
-        <button type="button" className="ny-btn ny-btn--ghost" onClick={() => answer({ answer: "cancel" })}>{tr("common.cancel")}</button>
-        <button type="button" className="ny-btn ny-btn--primary" onClick={() => answer({ answer: "confirm" })}>{tr("voice.confirm")}</button>
-      </div>
-    </aside>
-  );
+  return <ProposalCard key={pending.id} pending={pending} answer={answer} />;
 }

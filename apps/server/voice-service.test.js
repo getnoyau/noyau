@@ -684,3 +684,20 @@ test("an assistant that proposes a change shows a confirmation card, never write
     await fs.rm(dataDir, { recursive: true, force: true });
   }
 });
+
+test("a card's edited values reach the confirmation, only for keys the proposal has, and a blocked proposal cannot be confirmed", async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-assistant-"));
+  try {
+    const actions = [];
+    const service = new VoiceService({ root: "/tmp/noyau", dataDir, onAction: (action) => actions.push(action), spawnFn: () => fakeChild() });
+    const propose = (values) => service.emitIntent({ action: "propose", proposal: { kind: "delegate-agent", values } }, "x");
+    await propose({ goal: "forecast", projectId: "p1", output: "report" });
+    await service.answerPending({ answer: "confirm", values: { projectId: "p2", output: "dashboard", injected: "x", goal: 7 } });
+    assert.deepEqual(actions.at(-1).proposal.values, { goal: "forecast", projectId: "p2", output: "dashboard" });
+    await propose({ goal: "forecast", blocked: "Daily limit reached." });
+    await service.answerPending({ answer: "confirm", values: { blocked: "" } });
+    assert.equal(actions.at(-1).answer, "cancel");
+  } finally {
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});

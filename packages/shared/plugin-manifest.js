@@ -320,6 +320,7 @@ function validateReturns(input, errors) {
 //   links:   deep links into the plugin's views: { id, view, title, aliases?, params: { tab: ["overview","calendar"], project: "project", range: "range?" } }
 //   queries: read-only GET routes the assistant may call: { id, description, route: "GET /voice/figures", params: {...}, returns?: "short text describing the reply" }
 // Param types: "project" | "date" | "range" | "text" | "number" | an array of allowed strings (enum); a trailing "?" makes it optional.
+// A "range" reaches the plugin as from=YYYY-MM-DD, to=YYYY-MM-DD (inclusive) and days=N; never as range=.
 export const VOICE_PARAM_TYPES = ["project", "date", "range", "text", "number"];
 const VOICE_ROUTE = /^GET (?:\/[a-zA-Z0-9._~-]+)+$/;
 const PARAM_NAME = /^[a-zA-Z][a-zA-Z0-9_]{0,30}$/;

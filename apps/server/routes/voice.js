@@ -69,7 +69,8 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
     try {
       const answer = ["confirm", "cancel", "choose"].includes(request.body?.answer) ? request.body.answer : "cancel";
       const index = Number.isInteger(request.body?.index) ? request.body.index : -1;
-      const result = await voiceService.answerPending({ answer, index }, "", String(request.body?.id || ""));
+      const values = request.body?.values && typeof request.body.values === "object" && !Array.isArray(request.body.values) ? request.body.values : null;
+      const result = await voiceService.answerPending({ answer, index, values }, "", String(request.body?.id || ""));
       response.json({ answered: Boolean(result) });
     } catch (error) {
       next(error);

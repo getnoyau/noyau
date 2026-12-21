@@ -21,7 +21,9 @@ const REFRESH_AFTER_SEND_MS = 1200;
 async function runProposal(proposal) {
   const known = proposalFor(proposal.kind);
   if (!known) throw new Error(tr("voice.cannotDo"));
-  return known.run(proposal.values);
+  const done = await known.run(proposal.values);
+  // run() returns a label, or { label, openAgent: id } to land in the conversation it started.
+  return typeof done === "string" ? { label: done } : { label: done?.label || "", openAgent: done?.openAgent || null };
 }
 
 function keepInDraft(drafts, sessionId, text) {
@@ -67,7 +69,7 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       else if (action.action === "ask-which") setVoicePending({ id: action.id, kind: "choice", choices: action.choices, heard: action.heard, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
       else if (action.action === "confirm-answer") {
         clearVoicePending(action.id);
-        if (action.answer === "confirm" && action.proposal) runProposal(action.proposal).then((label) => { updateVoiceFeed((current) => ({ ...current, events: [{ key: `${Date.now()}-done`, label, sent: false, isMissed: false }, ...current.events].slice(0, MAX_VOICE_EVENTS) })); refresh(); }).catch((error) => noyauAlert(error.message));
+        if (action.answer === "confirm" && action.proposal) runProposal(action.proposal).then(({ label, openAgent }) => { if (openAgent) { setActiveId(openAgent); setView("dashboard"); } updateVoiceFeed((current) => ({ ...current, events: [{ key: `${Date.now()}-done`, label, sent: false, isMissed: false }, ...current.events].slice(0, MAX_VOICE_EVENTS) })); refresh(); }).catch((error) => noyauAlert(error.message));
       }
       else if (action.action === "mute") { setSoundMuted(true); setMuted(true); }
       else if (action.action === "unmute") { setSoundMuted(false); setMuted(false); }
