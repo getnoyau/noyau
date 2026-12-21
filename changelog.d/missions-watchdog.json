@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Missions no longer stall: an idle agent on an unfinished mission is reminded (and restarted if it stopped), a blocked feature asks you a question you answer from the Missions view, and a mission with no progress for a day tells you once."
+  ]
+}

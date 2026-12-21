@@ -14,6 +14,7 @@ import { missionLabel } from "./mission-bar.jsx";
 import { StepProgress } from "../ui/step-progress.jsx";
 import { PageActions } from "../shell/page-head.jsx";
 import { Button } from "../ui/button.jsx";
+import { MissionFeatures } from "./mission-features.jsx";
 import "./missions-view.css";
 
 const POLL_MS = 15_000;
@@ -125,6 +126,7 @@ function MissionCard({ mission, project, technical, onOpenAgent }) {
       </header>
 
       {session.mission && <BoardProgress mission={session.mission} showTitle={session.mission.title !== mission.title} />}
+      {session.mission?.features && <MissionFeatures mission={session.mission} />}
 
       {(mission.progress || task) && (
         <div className="mission-work">

@@ -13,8 +13,17 @@ export function mainTask(tasks) {
   return [...tasks].sort((a, b) => (OPEN_RANK[taskStep(a)] ?? 2) - (OPEN_RANK[taskStep(b)] ?? 2) || time(b.activityAt || b.updatedAt) - time(a.activityAt || a.updatedAt))[0] || null;
 }
 
+// Who a feature waits for: the founder (a question), nobody (the agent is on it) or a nudge that did not help.
+export function featureState(feature) {
+  if (feature.status === "done") return null;
+  if (feature.question?.text) return "waiting";
+  if (feature.status === "blocked" || feature.stalled) return "stalled";
+  return feature.status === "inProgress" ? "working" : null;
+}
+
 export function missionStatus(session, task) {
   const state = session?.agentStatus?.subagents ? "working" : session?.agentStatus?.state;
+  if (session?.mission?.features?.some((feature) => feature.question?.text)) return "needs-you";
   if (state === "working") return "running";
   if (state === "waiting") return "needs-you";
   if (state === "limited" || state === "error") return "blocked";

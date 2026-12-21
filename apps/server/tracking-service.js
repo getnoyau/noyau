@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { writeJsonAtomic } from "./json-file.js";
-import { normalizeFeatures, progressCounts, removeFeature, upsertFeature } from "./mission-progress.js";
+import { answerFeature, normalizeFeatures, progressCounts, removeFeature, upsertFeature } from "./mission-progress.js";
 import { currentMission, missionSteps, summarizeSteps } from "../../packages/shared/mission-steps.js";
 
 // Boards kept by the agents: one JSON per board in <dir>/<project>/<board>.json, report files alongside in <board>.files/.
@@ -87,6 +87,12 @@ function boardSummary(board) {
   return { id, title, objective, agentId, agentName, updatedAt, kpis: withoutHistory(board.kpis.slice(0, SUMMARY_KPIS)), reports: board.reports.length, ...summarizeSteps(missionSteps(board)) };
 }
 
+// What the Missions view shows per feature: its step, and the question waiting for the founder.
+function featureCards(board) {
+  const asked = board.watch?.stalled || {};
+  return board.features.slice(0, 30).map(({ id, title, status, question, answer }) => ({ id, title, status, ...(question?.text ? { question: { text: question.text, choices: question.choices || [] } } : {}), ...(answer ? { answer: answer.text } : {}), ...(asked[id] ? { stalled: true } : {}) }));
+}
+
 function claim(board, { agentId, agentName } = {}) {
   if (board.agentId || !agentId) return;
   board.agentId = text(agentId, 80);
@@ -129,7 +135,7 @@ export class TrackingService {
   }
 
   // Writes serialized per board: two agents or CLIs in parallel do not overwrite each other.
-  async #mutate(projectId, slug, change, { create = false } = {}) {
+  async #mutate(projectId, slug, change, { create = false, touch = true } = {}) {
     const key = `${projectId}/${slug}`;
     const previous = this.locks.get(key) || Promise.resolve();
     let release;
@@ -143,7 +149,7 @@ export class TrackingService {
         board = normalizeBoard({}, slug);
       }
       const result = await change(board);
-      board.updatedAt = new Date().toISOString();
+      if (touch) board.updatedAt = new Date().toISOString();
       await this.#write(projectId, board);
       return result === undefined ? boardView(board) : result;
     } finally {
@@ -223,6 +229,26 @@ export class TrackingService {
     }, { create: true });
   }
 
+  // The founder answers a blocked feature: it goes back to work, the owner agent is told by the caller.
+  async answerFeature(projectId, slug, ref, answer) {
+    return this.#mutate(projectId, slug, (board) => {
+      const { features, feature } = answerFeature(board.features, ref, answer);
+      board.features = features;
+      board.dismissedAt = null;
+      return { feature, agentId: board.agentId, title: board.title, boardId: board.id };
+    });
+  }
+
+  // Boards the mission watchdog follows: an owner and features left to finish. The watch notes live in the board, away from its updatedAt.
+  async watchable(projectId) {
+    if (!PROJECT_ID.test(String(projectId || ""))) return [];
+    return (await this.#readAll(projectId)).filter((board) => board.agentId && !board.dismissedAt && board.features.length && board.features.some((feature) => feature.status !== "done"));
+  }
+
+  async patchWatch(projectId, slug, change) {
+    return this.#mutate(projectId, slug, (board) => { board.watch = change(board.watch || {}) || board.watch; return board.watch; }, { touch: false });
+  }
+
   // The user closed a finished mission: conversations and agent lists stop showing it.
   async dismissMission(projectId, slug) {
     return this.#mutate(projectId, slug, (board) => {
@@ -262,7 +288,7 @@ export class TrackingService {
     const boards = await this.#readAll(projectId);
     return boards.filter((board) => board.agentId).map((board) => ({
       agentId: board.agentId,
-      mission: { projectId, boardId: board.id, title: board.title, updatedAt: board.updatedAt, isDismissed: Boolean(board.dismissedAt), ...summarizeSteps(missionSteps(board)) },
+      mission: { projectId, boardId: board.id, title: board.title, updatedAt: board.updatedAt, isDismissed: Boolean(board.dismissedAt), ...summarizeSteps(missionSteps(board)), features: featureCards(board) },
     }));
   }
 

@@ -23,6 +23,7 @@ const USAGE = `Usage: node scripts/noyau-board.mjs <command> [...] [--project <n
 Mission progress, shown in the Missions view:
   progress <board> [--json]              Feature list, with proofs
   progress <board> set <feature> [--status planned|inProgress|done|blocked] [--test T] [--commit SHA] [--capture C] [--note N] [--title T] [--json]
+    blocked needs the exact question for the founder: --question Q [--choices "A|B"] (offered as buttons); the answer comes back in your conversation
   progress <board> rm <feature>
 
 Figures and reports, shown in the Reports tab of the project:
@@ -141,7 +142,7 @@ try {
     } else if (action === "set") {
       const feature = need(positional.slice(3).join(" "), "Feature required.");
       const body = { feature, agentId, agentName };
-      for (const key of ["status", "test", "commit", "capture", "note", "title"]) if (options[key] !== undefined) body[key] = options[key] === true ? "" : String(options[key]);
+      for (const key of ["status", "test", "commit", "capture", "note", "title", "question", "choices"]) if (options[key] !== undefined) body[key] = options[key] === true ? "" : String(options[key]);
       const result = await api("/" + id + "/features", send("PUT", body));
       print(compactJson ? result : `${result.created ? "Added" : "Updated"} #${result.feature.id} [${result.feature.status}] ${result.feature.title} · ${result.progress.done}/${result.progress.total} done`);
     } else if (action === "rm") {

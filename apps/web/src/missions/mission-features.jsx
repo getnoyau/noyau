@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Features still to do on a mission, each with who it waits for, and the answer card of a feature blocked on a question.
+import React, { useState } from "react";
+import { tr } from "../i18n.js";
+import { api } from "../app/api.js";
+import { Button } from "../ui/button.jsx";
+import { featureState } from "./missions-model.js";
+
+const STATE = { waiting: () => tr("missions.featureWaiting"), working: () => tr("missions.featureWorking"), stalled: () => tr("missions.featureStalled") };
+
+function AnswerCard({ mission, feature, onAnswered }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const send = async (answer) => {
+    const value = String(answer || "").trim();
+    if (!value || busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      await api(`/api/projects/${encodeURIComponent(mission.projectId)}/tracking/${encodeURIComponent(mission.boardId)}/features/${encodeURIComponent(feature.id)}/answer`, { method: "POST", body: JSON.stringify({ answer: value }) });
+      onAnswered(feature.id);
+    } catch { setFailed(true); setBusy(false); }
+  };
+  const choices = feature.question.choices || [];
+  return (
+    <div className="mission-answer" data-testid="mission-answer-card">
+      <p className="mission-answer-question">{feature.question.text}</p>
+      {choices.length > 0 && (
+        <div className="mission-answer-choices">
+          {choices.map((choice) => <Button key={choice} size="sm" variant="secondary" disabled={busy} onClick={() => send(choice)}>{choice}</Button>)}
+        </div>
+      )}
+      <form className="mission-answer-form" onSubmit={(event) => { event.preventDefault(); void send(text); }}>
+        <input value={text} onChange={(event) => setText(event.target.value)} maxLength={500} placeholder={tr(choices.length ? "missions.answerOther" : "missions.answerPlaceholder")} aria-label={tr("missions.answerLabel")} />
+        <Button type="submit" size="sm" variant="primary" busy={busy} disabled={!text.trim()}>{tr("missions.answerSend")}</Button>
+      </form>
+      {failed && <small className="mission-answer-error" role="alert">{tr("missions.answerFailed")}</small>}
+    </div>
+  );
+}
+
+export function MissionFeatures({ mission }) {
+  const [answered, setAnswered] = useState([]);
+  const open = (mission.features || []).filter((feature) => feature.status !== "done" && !answered.includes(feature.id));
+  if (!open.length) return null;
+  return (
+    <ul className="mission-features" data-testid="mission-features">
+      {open.map((feature) => {
+        const state = featureState(feature);
+        return (
+          <li key={feature.id} className="mission-feature" data-state={state || "planned"}>
+            <span className="mission-feature-title">{feature.title}</span>
+            {state && <span className="mission-feature-state" data-testid="mission-feature-state">{STATE[state]()}</span>}
+            {feature.question?.text && <AnswerCard mission={mission} feature={feature} onAnswered={(id) => setAnswered((list) => [...list, id])} />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

@@ -3,7 +3,7 @@ import path from "node:path";
 import { createRouter } from "./router.js";
 import { sendConfined } from "../safe-file.js";
 
-export function projectTrackingRoutes({ projectChat, projectVisible, requireProject, trackingService }) {
+export function projectTrackingRoutes({ projectChat, projectVisible, requireProject, trackingService, onAnswered }) {
   const router = createRouter();
   router.get("/api/projects/:id/chat", async (request, response, next) => {
     try {
@@ -82,8 +82,8 @@ export function projectTrackingRoutes({ projectChat, projectVisible, requireProj
   // Mission progress: one feature at a time, addressed in the body (titles may hold slashes).
   router.put("/api/projects/:id/tracking/:board/features", async (request, response, next) => {
     try {
-      const { feature, title, status, test, commit, capture, note, agentId, agentName } = request.body || {};
-      response.json(await trackingService.setFeature(trackingProject(request), request.params.board, feature ?? title, { title, status, test, commit, capture, note }, { agentId, agentName }));
+      const { feature, title, status, test, commit, capture, note, question, choices, agentId, agentName } = request.body || {};
+      response.json(await trackingService.setFeature(trackingProject(request), request.params.board, feature ?? title, { title, status, test, commit, capture, note, question, choices }, { agentId, agentName }));
     } catch (error) {
       next(error);
     }
@@ -93,6 +93,19 @@ export function projectTrackingRoutes({ projectChat, projectVisible, requireProj
   router.post("/api/projects/:id/tracking/:board/dismiss", async (request, response, next) => {
     try {
       response.json(await trackingService.dismissMission(trackingProject(request), request.params.board));
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // The founder answers the question a blocked feature carries; the owner agent hears it. Not open to agents (agent-route-policy.js).
+  router.post("/api/projects/:id/tracking/:board/features/:feature/answer", async (request, response, next) => {
+    try {
+      const project = trackingProject(request);
+      const answer = String(request.body?.answer ?? "");
+      const answered = await trackingService.answerFeature(project, request.params.board, request.params.feature, answer);
+      const told = await Promise.resolve(onAnswered?.(project, answered, answer.trim())).catch(() => false);
+      response.json({ feature: answered.feature, told: Boolean(told) });
     } catch (error) {
       next(error);
     }

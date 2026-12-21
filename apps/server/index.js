@@ -88,6 +88,7 @@ import { AgentArchiveService } from "./agent-archive-service.js";
 import { BoardService, TASK_MODES } from "./board-service.js";
 import { TaskLifecycle, gitTurnChanges, isOpen } from "./task-lifecycle.js";
 import { TrackingService, MAX_REPORT_BYTES } from "./tracking-service.js";
+import { MissionWatchdog } from "./mission-watchdog.js";
 import { renderProgress } from "./mission-progress.js";
 import { TodoSeenService } from "./todo-seen-service.js";
 import { VoiceService } from "./voice-service.js";
@@ -2820,7 +2821,7 @@ function requireProject(request, need = "read") {
   return request.params.id;
 }
 
-app.use(projectTrackingRoutes({ projectChat, projectVisible, requireProject, trackingService }));
+app.use(projectTrackingRoutes({ projectChat, projectVisible, requireProject, trackingService, onAnswered: (projectId, answered, answer) => tellMissionAgent(projectId, answered.agentId, `[Noyau] The founder answered your question on "${answered.feature.title}" (#${answered.feature.id}, mission ${answered.boardId}): ${answer}. The feature is back in progress: go on.`, { restart: true }) }));
 
 app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews, removeProjectFolder, scopedProjects, sessionOwned, store, trackingService }));
 app.use(prReviewSettingsRoutes({ service: prReviews, projects, projectVisible, engines: ({ profileId }) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }) }));
@@ -3208,6 +3209,25 @@ async function interruptSession(id) {
 
 
 // A manual restart reuses the same pane and resumes the current conversation.
+// The live session of the agent that owns a mission: the board keeps its stable id or the session id it first ran in.
+function missionSessionId(projectId, agentId) {
+  const entries = Object.entries(store.all()).filter(([id, entry]) => entry?.projectId === projectId && (id === agentId || entry.agentId === agentId));
+  return entries.sort(([, a], [, b]) => Date.parse(b.agentStateUpdatedAt || b.createdAt || 0) - Date.parse(a.agentStateUpdatedAt || a.createdAt || 0))[0]?.[0] || null;
+}
+async function restartMissionAgent(id, state) {
+  if (state === "limited") await quotaSwitchService.tick().catch(() => {});
+  if ((await threadService.state(id)).state === "stopped") { if (!(await tmux.restoreOne(id))) throw new Error("The session could not be recreated."); }
+  else if (state !== "limited" || (await threadService.state(id)).state === "limited") await relaunchAgent(id);
+}
+// The founder's answer reaches the owner agent, restarted first when it is down (it then hears the answer from its next message).
+async function tellMissionAgent(projectId, agentId, message, { restart = false } = {}) {
+  const id = missionSessionId(projectId, agentId);
+  if (!id) return false;
+  const state = (await threadService.state(id)).state;
+  if (restart && ["stopped", "limited", "error"].includes(state)) await restartMissionAgent(id, state).catch(swallow("missions.restart"));
+  await threadService.send(primaryProfileId, id, { message, full: true, callerName: "Noyau" }).catch(swallow("missions.tell"));
+  return true;
+}
 async function relaunchAgent(id) {
   const current = store.get(id);
   const threadId = current.assistant === "codex" ? current.threadId : current.agentSessionId;
@@ -3669,6 +3689,24 @@ export const ready = new Promise((resolve, reject) => {
 if (process.env.NODE_ENV !== "test") void syncExtensionCopies({ log: (result) => logEvent(result.error ? "warn" : "info", "chrome_extension_synced", result) });
 // After every dependency of the playbooks (the vault, the threads) exists: the first pass tells agents where to resume.
 playbooks.startWatchdog();
+const missionEnv = (name) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : undefined);
+new MissionWatchdog({
+  timings: Object.fromEntries(Object.entries({ idleMs: missionEnv("NOYAU_MISSION_IDLE_MS"), stallMs: missionEnv("NOYAU_MISSION_STALL_MS"), tickMs: missionEnv("NOYAU_MISSION_TICK_MS") }).filter(([, value]) => value)),
+  deps: {
+    projectIds: () => Object.keys(projects.all()),
+    boards: (projectId) => trackingService.watchable(projectId),
+    patch: (projectId, slug, change) => trackingService.patchWatch(projectId, slug, change),
+    sessionOf: (projectId, agentId) => missionSessionId(projectId, agentId),
+    agentState: async (id) => {
+      const state = (await threadService.state(id)).state;
+      return { state, at: Date.parse(store.get(id)?.agentStateUpdatedAt || "") || 0 };
+    },
+    restartAgent: (id, state) => restartMissionAgent(id, state),
+    tell: (id, message) => threadService.send(primaryProfileId, id, { message, full: true, callerName: "Noyau" }),
+    notifyQuestion: (projectId, board, feature) => inboxNotify(primaryProfileId, { kind: "agent", title: "Your answer is needed", body: `${board.agentName ? `${board.agentName}: ` : ""}${feature.question.text}`, tag: `mission-question-${board.id}-${feature.id}`, group: `mission:${board.id}`, url: `/?view=missions&project=${encodeURIComponent(projectId)}` }),
+    notifyStalled: (projectId, board, feature, { reason }) => inboxNotify(primaryProfileId, { kind: "agent", title: "A mission is stuck", body: `${board.title}: ${reason === "idle" ? "no progress for a day" : "the agent did not move after several reminders"} at "${feature.title}".`, tag: `mission-stalled-${board.id}`, url: `/?view=missions&project=${encodeURIComponent(projectId)}` }),
+  },
+}).start();
 frontDoor.listen(port, host, () => {
   noyauHome.localPort = frontDoor.address()?.port ?? port;
   void noyauHome.load().catch((error) => console.warn(`Noyau Connect not started: ${error.message}`));

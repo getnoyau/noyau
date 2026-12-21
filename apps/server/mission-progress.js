@@ -48,6 +48,19 @@ function findFeature(features, ref) {
     || null;
 }
 
+const MAX_CHOICES = 6;
+const cleanChoices = (value) => (Array.isArray(value) ? value : String(value ?? "").split("|")).map((choice) => text(choice, 60)).filter(Boolean).slice(0, MAX_CHOICES);
+
+// A blocked feature carries the question the founder answers. Agents that only wrote a note keep working: the note is the question.
+function blockedQuestion(previous, value, note, now) {
+  const before = previous?.status === "blocked" ? previous.question : null;
+  const asked = value.question !== undefined ? text(value.question, 300) : "";
+  const questionText = asked || before?.text || note;
+  if (!questionText) return null;
+  const choices = value.choices !== undefined ? cleanChoices(value.choices) : before?.choices || [];
+  return { text: questionText, choices, askedAt: before?.text === questionText ? before.askedAt : now };
+}
+
 // Creates the feature when no id or exact title matches. "done" needs a proof: no victory without evidence.
 export function upsertFeature(features, ref, value = {}, { now = new Date().toISOString() } = {}) {
   const list = normalizeFeatures(features);
@@ -59,12 +72,16 @@ export function upsertFeature(features, ref, value = {}, { now = new Date().toIS
   const proof = cleanProof(value, previous?.proof);
   if (status === "done" && !Object.keys(proof).length) throw new Error("A done feature needs a proof: --test, --commit or --capture.");
   if (!previous && list.length >= MAX_FEATURES) throw new Error(`Maximum ${MAX_FEATURES} features per mission.`);
+  const note = value.note !== undefined ? text(value.note, 300) : previous?.note || "";
+  const question = status === "blocked" ? blockedQuestion(previous, value, note, now) : null;
   const feature = {
     id: previous?.id || crypto.randomBytes(3).toString("hex"),
     title,
     status,
     proof,
-    note: value.note !== undefined ? text(value.note, 300) : previous?.note || "",
+    note,
+    ...(question ? { question } : {}),
+    ...(previous?.answer && status !== "done" ? { answer: previous.answer } : {}),
     createdAt: previous?.createdAt || now,
     updatedAt: now,
   };
@@ -104,4 +121,17 @@ export function renderProgress(boards, { limit = 4000 } = {}) {
   }
   const output = sections.join("\n\n");
   return output.length > limit ? `${output.slice(0, limit)}\n[…]` : output;
+}
+
+// The founder's answer: the feature goes back to work and keeps what was said, for the agent and for the card.
+export function answerFeature(features, ref, answer, { now = new Date().toISOString() } = {}) {
+  const list = normalizeFeatures(features);
+  const previous = findFeature(list, ref);
+  if (!previous) throw new Error(`Feature "${ref}" not found.`);
+  if (previous.status !== "blocked") throw new Error("This feature is not waiting for an answer.");
+  const reply = text(answer, 500);
+  if (!reply) throw new Error("Answer required.");
+  const { question, ...rest } = previous;
+  const feature = { ...rest, status: "inProgress", answer: { question: question?.text || "", text: reply, at: now }, updatedAt: now };
+  return { features: list.map((entry) => (entry === previous ? feature : entry)), feature };
 }
