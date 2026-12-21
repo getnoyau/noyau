@@ -40,7 +40,7 @@ const wrong = (code) => String((Number(code.slice(-3)) + 1) % 1000).padStart(3, 
 
 test("a request shows at once, without its code, and the token is for whoever types the last three digits", async () => {
   const notified = [];
-  const { pairing, phone, issued, audit } = setup({ notify: (request) => notified.push(request) });
+  const { pairing, phone, issued, audit, tick } = setup({ notify: (request) => notified.push(request) });
   const started = await beginPairing({ call: phone(), device: "iPhone de Sam" });
   assert.equal(shown(pairing).device, "iPhone de Sam");
   assert.deepEqual(Object.keys(shown(pairing)).sort(), ["device", "expiresAt", "id"], "nothing that says the code");
@@ -53,7 +53,11 @@ test("a request shows at once, without its code, and the token is for whoever ty
   assert.equal(done.token, "token-sam");
   assert.deepEqual(issued, [{ profileId: "sam", device: "iPhone de Sam" }]);
   assert.equal("sessionId" in done, false);
-  assert.deepEqual(await pollPairing({ call: phone(), pairing: started }), { state: "expired" }, "the token leaves only once");
+  assert.equal((await pollPairing({ call: phone(), pairing: started })).token, "token-sam", "a lost reply can be asked again");
+  assert.equal(issued.length, 1, "still a single session");
+  assert.deepEqual(await pollPairing({ call: phone("192.168.1.66"), pairing: started }), { state: "expired" }, "never for another address");
+  tick(2 * MINUTE + 1);
+  assert.deepEqual(await pollPairing({ call: phone(), pairing: started }), { state: "expired" }, "gone once the request expires");
   assert.equal(shown(pairing), null);
   const approved = audit.find((item) => item.action === "wifi-pairing.approved");
   assert.deepEqual([approved.profileId, approved.approverSession, approved.approverAddress], ["sam", "web-1", "192.168.1.5"]);

@@ -226,12 +226,12 @@ export class WifiPairing {
     return { state: "approved" };
   }
 
-  // The token leaves once, sealed to the phone's ephemeral key; later polls see nothing.
+  // The answer stays until the request expires, so a lost reply can be asked again. The token is sealed to the phone's
+  // ephemeral key and only sent to the address that started the pairing.
   poll({ pairingId, ip }) {
     this.#expire();
     const done = typeof pairingId === "string" ? this.delivered.get(pairingId) : null;
     if (done && done.ip === ip) {
-      this.delivered.delete(pairingId);
       return done.state === "approved" ? { state: "approved", envelope: done.envelope } : { state: "refused" };
     }
     const request = this.#current(pairingId, ip);

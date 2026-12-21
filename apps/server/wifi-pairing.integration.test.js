@@ -56,7 +56,7 @@ test("a phone on the private network is allowed from a signed-in page, into that
   const done = await pollPairing({ call, pairing });
   assert.equal(done.state, "approved");
   assert.equal(done.profile.id, "sam");
-  assert.deepEqual(await pollPairing({ call, pairing }), { state: "expired" }, "delivered once");
+  assert.equal((await pollPairing({ call, pairing })).token, done.token, "a lost reply can be asked again, without a second session");
 
   const session = await server.anyone(done.token)("GET", "/api/auth/session");
   assert.equal(session.data.profile.name, "Sam", "the token is for the person who allowed it");
