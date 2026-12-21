@@ -13,7 +13,7 @@ const chrome = process.env.CHROME_BIN || candidates.find((file) => fs.existsSync
 if (!chrome) { console.error("Google Chrome is not installed: set CHROME_BIN."); process.exit(2); }
 const result = spawnSync(process.execPath, [path.join(here, "..", "bench.mjs"), ...process.argv.slice(2)], {
   stdio: "inherit",
-  // The fake sites listen on IPv4 only; Windows resolves localhost to ::1 first.
-  env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS || ""} --dns-result-order=ipv4first`.trim(), CHROME_BIN: chrome, BENCH_HELPERS: path.join(here, "helpers-windows.mjs") },
+  // The fake sites listen on IPv4 only; this Windows resolves localhost to ::1 alone.
+  env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS || ""} --require ${JSON.stringify(path.join(here, "localhost-ipv4.cjs"))}`.trim(), CHROME_BIN: chrome, BENCH_HELPERS: path.join(here, "helpers-windows.mjs") },
 });
 process.exit(result.status ?? 1);
