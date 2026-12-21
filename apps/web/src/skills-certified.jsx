@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Certified catalogue in the skills manager: signed, pinned and reviewed skills (docs/skills-catalogue.md),
-// turned on for a project (every engine) or one agent, with an update notice and "turn off" to the trash.
+// turned on for global skills, a project (every engine) or one agent, with an update notice and "turn off" to the trash.
 import React, { useEffect, useMemo, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr, trCount } from "./i18n.js";
@@ -46,16 +46,21 @@ function SkillCard({ skill, state, busy, canWrite, onEnable, onDisable }) {
   </li>;
 }
 
-/** scopes: the manager's scopes; only projects and agents the profile can write are targets. */
+/** scopes: the manager's scopes; only global skills, projects and agents the profile can write are targets. initialTarget: the scope the user came from. */
+function targetLabel(scope) {
+  return scope.kind === "global" ? tr("skillsCatalogue.targetGlobal") : scope.kind === "project" ? tr("skillsCatalogue.targetProject", scope.label) : tr("skillsCatalogue.targetAgent", scope.label);
+}
+
 export function CertifiedCatalogue({ api, scopes, initialTarget, notify, narrow, onBack, onChanged }) {
-  const targets = useMemo(() => scopes.filter((scope) => (scope.kind === "project" || scope.kind === "agent") && !scope.readOnly), [scopes]);
+  const targets = useMemo(() => scopes.filter((scope) => (scope.kind === "global" || scope.kind === "project" || scope.kind === "agent") && !scope.readOnly), [scopes]);
   const [catalogue, setCatalogue] = useState(null);
   const [error, setError] = useState("");
-  const [target, setTarget] = useState(() => (targets.find((scope) => scope.id === initialTarget) || targets.find((scope) => scope.kind === "project") || targets[0])?.id || "");
+  const [target, setTarget] = useState(() => (targets.find((scope) => scope.id === initialTarget) || targets.find((scope) => scope.kind === "global") || targets[0])?.id || "");
   const [installed, setInstalled] = useState({});
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("");
   const [busy, setBusy] = useState("");
+  const targetScope = targets.find((scope) => scope.id === target);
 
   useEffect(() => { api("/api/skills/certified").then(setCatalogue, (failure) => setError(failure.message)); }, [api]);
   useEffect(() => {
@@ -77,7 +82,7 @@ export function CertifiedCatalogue({ api, scopes, initialTarget, notify, narrow,
         : await api(`/api/skills/certified/${enc(target)}/${enc(id)}`, { method: "DELETE" });
       const failed = (reply.results || []).find((item) => !item.ok);
       if (failed) notify(failed.error, true);
-      else notify(method === "POST" ? tr("skillsCatalogue.turnedOn", id) : tr("skillsCatalogue.turnedOff", id));
+      else notify(method === "POST" ? tr("skillsCatalogue.turnedOn", id, targetScope ? targetLabel(targetScope) : "") : tr("skillsCatalogue.turnedOff", id));
       setInstalled(reply.installed || {});
       onChanged();
     } catch (failure) { notify(failure.message, true); } finally { setBusy(""); }
@@ -93,10 +98,13 @@ export function CertifiedCatalogue({ api, scopes, initialTarget, notify, narrow,
         <AppIcon name="search" />
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tr("common.search")} aria-label={tr("skillsCatalogue.search")} />
       </label>
-      <select value={target} onChange={(event) => setTarget(event.target.value)} aria-label={tr("skillsCatalogue.target")} disabled={!targets.length}>
-        {!targets.length && <option value="">{tr("skillsCatalogue.noTarget")}</option>}
-        {targets.map((scope) => <option key={scope.id} value={scope.id}>{scope.kind === "project" ? tr("skillsCatalogue.targetProject", scope.label) : tr("skillsCatalogue.targetAgent", scope.label)}</option>)}
-      </select>
+      <label className="skc-target">
+        <span>{tr("skillsCatalogue.target")}</span>
+        <select value={target} onChange={(event) => setTarget(event.target.value)} aria-label={tr("skillsCatalogue.target")} disabled={!targets.length} data-testid="certified-target">
+          {!targets.length && <option value="">{tr("skillsCatalogue.noTarget")}</option>}
+          {targets.map((scope) => <option key={scope.id} value={scope.id}>{targetLabel(scope)}</option>)}
+        </select>
+      </label>
     </div>
     {catalogue && <div className="skc-kinds" role="group" aria-label={tr("skillsCatalogue.kindFilter")}>
       {["", ...catalogue.kinds].map((item) => <button key={item || "all"} type="button" className={kind === item ? "active" : ""} aria-pressed={kind === item} onClick={() => setKind(item)}>{item ? tr(KIND_LABEL[item]) : tr("skillsCatalogue.allKinds")}</button>)}

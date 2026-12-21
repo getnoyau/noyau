@@ -463,6 +463,9 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
   const [trash, setTrash] = useState([]);
   const [error, setError] = useState("");
   const [scopeId, setScopeId] = useState(initialScope || "global");
+  // The last real scope the user was in: the certified catalogue turns skills on there first.
+  const [cameFrom, setCameFrom] = useState(initialScope || "global");
+  useEffect(() => { if (!SPECIAL_VIEWS.has(scopeId)) setCameFrom(scopeId); }, [scopeId]);
   const [scopeQuery, setScopeQuery] = useState("");
   const [expanded, setExpanded] = useState({});
   const [advancedOpen, setAdvancedOpen] = useState(() => Boolean(initialScope?.startsWith("engine:") || initialScope?.startsWith("account:")));
@@ -757,7 +760,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
         : scope.kind === "account" ? tr("skills.skillsClaudeAccountOnly")
           : tr("skills.skillsVersionedProject");
   const listPane = scopeId === "trash" ? <TrashView api={api} items={trash} onChanged={load} notify={notify} narrow={narrow} onBack={requestBack} />
-    : scopeId === "certified" ? <CertifiedCatalogue api={api} scopes={scopes} initialTarget={initialScope} notify={notify} narrow={narrow} onBack={requestBack} onChanged={load} /> : (
+    : scopeId === "certified" ? <CertifiedCatalogue api={api} scopes={scopes} initialTarget={cameFrom} notify={notify} narrow={narrow} onBack={requestBack} onChanged={load} /> : (
     <div className="skills-list">
       <header className="skills-list-head">
         {narrow && <button type="button" className="ghost skills-icon-button" onClick={requestBack} aria-label={tr("skills.backScopes")}><AppIcon name="chevron-left" /></button>}
@@ -766,6 +769,7 @@ export function SkillsManagerView({ api, initialScope = null, initialSkill = nul
           <h2>{scope?.kind === "global" ? tr("skills.global") : scope?.label}</h2>
           <small title={scope?.roots.map((root) => root.path).join("\n")}>{scopeDescription}</small>
         </div>
+        <button type="button" className="skills-secondary skills-catalogue-button" onClick={() => openScope("certified")} data-testid="skills-browse-certified"><AppIcon name="star" /><span>{tr("skillsCatalogue.browse")}</span></button>
         {!scopeLocked && <button type="button" className="skills-primary" onClick={() => setDialog({ kind: "create", name: "", description: "", root: 0, category: "" })}><AppIcon name="plus" /><span>{tr("common.new")}</span></button>}
       </header>
       <div className="skills-toolbar">

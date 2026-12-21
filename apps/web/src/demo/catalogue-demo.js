@@ -31,7 +31,7 @@ export function createCatalogueDemo({ project }) {
   const installed = {};
   const stateOf = (scope) => (installed[scope] ||= {});
   const passes = {};
-  return function route(method, url, body = {}) {
+  const route = function route(method, url, body = {}) {
     const { pathname } = new URL(url, "http://demo.local");
     const patterns = pathname.match(/^\/api\/projects\/([^/]+)\/bug-patterns(?:\/(run|schedule))?$/);
     if (patterns) {
@@ -67,4 +67,10 @@ export function createCatalogueDemo({ project }) {
     if (method === "DELETE" && scoped[2]) { delete state[decodeURIComponent(scoped[2])]; return { installed: state }; }
     return { installed: state };
   };
+  // Certified skills turned on in a scope, as skill rows: the skills list of the demo shows them.
+  route.rowsIn = (scope, now) => Object.keys(installed[scope] || {}).map((id) => {
+    const found = SKILLS.find((item) => item.id === id);
+    return { name: id, root: 0, title: found?.title || id, description: found?.description || "", category: "Certified", modified: now, size: 1200, addedBy: "demo", addedByName: "Alex", addedAt: now, linked: null, readOnly: false };
+  });
+  return route;
 }

@@ -117,6 +117,11 @@ test("certified skills turn on only where the member can write", async (t) => {
   assert.equal((await call("GET", "/api/skills/certified/project%3Ap1")).status, 200);
   assert.equal((await call("DELETE", "/api/skills/certified/agent%3Ab1/demo")).status, 200);
   assert.deepEqual(calls, [["enable", "agent:b1", ["demo"]], ["disable", "agent:b1", "demo"]]);
+  // The primary profile may turn skills on in the global scope; the member above may not.
+  const admin = (method, url, body) => fetch(`http://127.0.0.1:${server.address().port}${url}`, { method, headers: { "x-test-profile": "admin", "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  assert.equal((await admin("POST", "/api/skills/certified/global", { ids: ["demo"] })).status, 200);
+  assert.equal((await admin("DELETE", "/api/skills/certified/global/demo")).status, 200);
+  assert.deepEqual(calls.slice(2), [["enable", "global", ["demo"]], ["disable", "global", "demo"]]);
 });
 
 test("the list marks a project shared as read-only, so nothing is offered to be added there", async (t) => {

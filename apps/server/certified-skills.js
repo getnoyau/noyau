@@ -89,10 +89,10 @@ export class CertifiedSkills {
     return this.fileData(entry, file);
   }
 
-  // Projects get the skill in .claude/skills (Claude) and .agents/skills (Codex, Antigravity); an agent in its own folder.
+  // Global skills have one root (the manager syncs it to every engine); projects get the skill in .claude/skills (Claude) and .agents/skills (Codex, Antigravity); an agent in its own folder.
   rootsFor(scopeId) {
     const scope = this.manager.scope(scopeId);
-    if (scope.kind !== "project" && scope.kind !== "agent") throw new SkillError("Certified skills are turned on for a project or an agent.", 400);
+    if (scope.kind !== "project" && scope.kind !== "agent" && scope.kind !== "global") throw new SkillError("Certified skills are turned on for global skills, a project or an agent.", 400);
     return scope.roots.map((root, index) => ({ root, index }));
   }
 

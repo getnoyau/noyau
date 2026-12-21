@@ -51,6 +51,37 @@ for (const [w, h] of SIZES) test(`certified catalogue ${w}`, async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
+// The catalogue opens on the scope the user came from, global skills included.
+for (const [w, h] of SIZES) test(`certified catalogue turns a skill on in the global skills ${w}`, async ({ page }) => {
+  test.setTimeout(180_000);
+  const phone = w < 760;
+  const errors = await start(page, w, h, "skills");
+  const globalRow = page.locator(".skills-scope", { hasText: "Global" }).first();
+  await globalRow.click({ timeout: 60_000 });
+  await expect(page.locator(".skills-list-head h2")).toHaveText("Global");
+  await page.getByTestId("skills-browse-certified").click();
+  const view = page.getByTestId("certified-catalogue");
+  const target = view.getByTestId("certified-target");
+  await expect(target).toHaveValue("global");
+  await expect(target.locator("option:checked")).toHaveText("Global skills");
+  await expect(view.locator(".skc-target")).toContainText("Turn on in");
+  const card = view.getByTestId("certified-brief-writer");
+  await card.getByRole("button", { name: "Turn on" }).click();
+  await expect(card.getByRole("button", { name: "Turn off" })).toBeVisible();
+  await expect(page.getByText("brief-writer is on in Global skills.")).toBeVisible();
+  await page.screenshot({ path: shotPath(`skills-catalogue-global-${w}.png`) });
+  await view.evaluate((list) => { list.scrollTop = 0; });
+  expect(await auditUi(page, { scope: ".skills-page", touchMin: phone ? 40 : 28 })).toEqual([]);
+
+  if (phone) await view.getByRole("button", { name: "Back to scopes" }).click();
+  await page.locator(".skills-scope", { hasText: "Global" }).first().click();
+  await expect(page.locator(".skills-item", { hasText: "brief-writer" })).toBeVisible();
+  await page.screenshot({ path: shotPath(`skills-global-after-${w}.png`) });
+  await expect(page.getByTestId("skills-browse-certified")).toBeVisible();
+  expect(await auditUi(page, { scope: ".skills-page", touchMin: phone ? 40 : 28 })).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 for (const [w, h] of SIZES) test(`starter pack at project creation ${w}`, async ({ page }) => {
   test.setTimeout(180_000);
   const phone = w < 760;

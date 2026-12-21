@@ -250,7 +250,14 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     const catalogueReply = catalogueDemo(method, url, parsed);
     if (catalogueReply !== undefined) return catalogueReply;
     const skillsReply = skillsDemo(method, url, state.sessions, now());
-    if (skillsReply !== undefined) return skillsReply;
+    if (skillsReply !== undefined) {
+      if (skillsReply.scopes) {
+        const global = skillsReply.scopes.find((scope) => scope.kind === "global");
+        const extra = catalogueDemo.rowsIn("global", now());
+        if (global && extra.length) return { ...skillsReply, scopes: skillsReply.scopes.map((scope) => (scope === global ? { ...scope, skills: [...scope.skills, ...extra] } : scope)) };
+      }
+      return skillsReply;
+    }
     const adminReply = adminDemo(state, method, url, parsed, now);
     if (adminReply !== undefined) return adminReply;
     const prReviewReply = prReviewDemo(state, method, url, parsed);

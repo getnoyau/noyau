@@ -4,7 +4,9 @@
   .skills-shell > .skc-view { grid-column: 2 / -1; border-right: 0; }
 }
 .skc-view { overflow: auto; }
-.skc-toolbar > select { max-width: 260px; min-width: 0; height: 32px; }
+.skc-target { display: flex; align-items: center; gap: var(--ny-space-2); min-width: 0; flex: 0 1 auto; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.skc-target > span { white-space: nowrap; }
+.skc-toolbar > select, .skc-target > select { max-width: 260px; min-width: 0; height: 32px; }
 .skc-kinds { display: flex; flex-wrap: wrap; gap: var(--ny-space-1); padding: var(--ny-space-2) var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle); }
 .skc-kinds button { min-height: 28px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .skc-kinds button.active { border-color: var(--ny-accent); background: var(--ny-accent-soft); color: var(--ny-text); font-weight: var(--ny-weight-medium); }
@@ -25,6 +27,7 @@
 @media (max-width: 759px) {
   .skc-list { grid-template-columns: minmax(0, 1fr); }
   .skc-toolbar { flex-wrap: wrap; }
-  .skc-toolbar > select { max-width: none; flex: 1 1 100%; height: 44px; }
+  .skc-target { flex: 1 1 100%; }
+  .skc-target > select { max-width: none; flex: 1; height: 44px; }
   .skc-kinds button, .skc-actions button, .skc-details summary { min-height: 44px; }
 }
