@@ -69,7 +69,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await page.goto(`${noyau.url}/?view=todos`);
     await expect(page.getByRole("heading", { name: "Tasks" }).first()).toBeVisible({ timeout: 20_000 });
     await voiceEvents;
-    const say = (text) => page.evaluate(async (spoken) => (await (await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) })).json()), text);
+    const say = (text) => page.evaluate(async (spoken) => (await (await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) })).json()).command, text);
     const card = page.getByTestId("voice-answer");
 
     expect((await say("qu'est-ce que j'ai de prévu demain ?")).action).toBe("answer");
