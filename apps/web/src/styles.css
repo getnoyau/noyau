@@ -2240,6 +2240,14 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .voice-overlay-stop { flex: none; height: 32px; padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: none; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); cursor: pointer; }
 .voice-overlay-stop:hover:not(:disabled) { border-color: var(--ny-state-error); color: var(--ny-state-error); }
 .voice-overlay-stop:disabled { opacity: .45; cursor: wait; }
+.voice-overlay-handle { display: inline-flex; flex: none; align-items: center; justify-content: center; align-self: stretch; width: 24px; margin: calc(-1 * var(--ny-space-1)) calc(-1 * var(--ny-space-2)) calc(-1 * var(--ny-space-1)) calc(-1 * var(--ny-space-2)); border-radius: var(--ny-radius-md); color: var(--ny-text-faint); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.voice-overlay-handle:hover { background: var(--ny-surface-hover); color: var(--ny-text); }
+.voice-overlay-handle:focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 2px; }
+.voice-overlay.dragging { box-shadow: var(--ny-shadow-pop), 0 0 0 2px var(--ny-accent); animation: none; user-select: none; }
+.voice-overlay.dragging .voice-overlay-handle { cursor: grabbing; }
+/* Parked by the user: left/top come from the inline style, the width stops depending on both edges. */
+.voice-overlay.placed { right: auto; bottom: auto; width: min(400px, calc(calc(100vw / var(--ny-zoom, 1)) - 2 * var(--ny-space-2))); animation: none; }
+.voice-overlay.placed.folded { width: auto; }
 .voice-overlay.folded { width: auto; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 2 * var(--ny-space-4)); border-radius: var(--ny-radius-pill); }
 .voice-overlay.folded header { padding: var(--ny-space-2) var(--ny-space-2) var(--ny-space-2) var(--ny-space-4); }
 .voice-overlay.folded header button { border-radius: var(--ny-radius-pill); }
@@ -2254,6 +2262,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   .voice-overlay.folded { left: auto; }
   .voice-overlay header button { height: 40px; }
   .voice-overlay-icon { width: 40px; }
+  .voice-overlay-handle { width: 32px; margin: 0 calc(-1 * var(--ny-space-2)) 0 calc(-1 * var(--ny-space-3)); }
   .voice-overlay-agent, .voice-overlay-stop { height: 40px; }
   .voice-overlay-title small { display: none; }
 }

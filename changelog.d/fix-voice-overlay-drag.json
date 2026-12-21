@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The floating dictation panel can now be dragged anywhere by its handle, with touch or the arrow keys. It remembers its place on each device, stays on screen, and can be reset with a double-click on the handle."
+  ]
+}

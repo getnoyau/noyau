@@ -51,3 +51,68 @@ test("dictation: the mic button also stops dictation", async ({ page }) => {
   await page.getByRole("button", { name: "Arrêter la dictée" }).click();
   await expect(page.locator(".voice-overlay")).toBeHidden();
 });
+
+const overlapping = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["phone", PHONE_VIEWPORT]]) {
+  test(`dictation panel: draggable, remembered, kept on screen, ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await seedStorage(page, { tourSeen: true });
+    await page.goto("/?demo=1&session=demo-atlas-checkout");
+    const mic = page.locator(".agent-chat-dictate").first();
+    await expect(mic).toBeVisible({ timeout: 15000 });
+    await mic.click();
+    const overlay = page.locator(".voice-overlay");
+    const handle = overlay.getByRole("button", { name: "Move the voice panel" });
+    await expect(handle).toBeVisible();
+    // By default it does not cover the composer's send button.
+    await page.locator(".agent-conversation textarea").first().fill("hello");
+    const send = page.locator(".agent-chat-send").first();
+    await expect(send).toBeVisible();
+    expect(overlapping(await overlay.boundingBox(), await send.boundingBox())).toBe(false);
+    const before = await overlay.boundingBox();
+    const grip = await handle.boundingBox();
+    const startX = grip.x + grip.width / 2;
+    const startY = grip.y + grip.height / 2;
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX - 60, startY + 180, { steps: 6 });
+    await page.mouse.up();
+    const moved = await overlay.boundingBox();
+    expect(moved.y).toBeGreaterThan(before.y + 100);
+    expect(await auditUi(page, { scope: ".voice-overlay" })).toEqual([]);
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`voice-moved-${label}.png`) });
+    // Dragged past every edge: it stays fully inside the viewport.
+    await page.mouse.move(moved.x + 20, moved.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(viewport.width + 400, viewport.height + 400, { steps: 4 });
+    await page.mouse.up();
+    const edge = await overlay.boundingBox();
+    expect(edge.x + edge.width).toBeLessThanOrEqual(viewport.width);
+    expect(edge.y + edge.height).toBeLessThanOrEqual(viewport.height);
+    expect(edge.x).toBeGreaterThanOrEqual(0);
+    // Keyboard: arrows move it, Home resets.
+    await handle.focus();
+    const parked = await overlay.boundingBox();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Shift+ArrowUp");
+    const nudged = await overlay.boundingBox();
+    expect(nudged.x).toBeLessThanOrEqual(parked.x);
+    expect(nudged.y).toBeLessThan(parked.y);
+    // The place survives a reload, then a resize keeps it on screen.
+    await page.reload();
+    await page.locator(".agent-chat-dictate").first().click();
+    await expect(overlay).toBeVisible();
+    const reloaded = await overlay.boundingBox();
+    expect(Math.abs(reloaded.x - nudged.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(reloaded.y - nudged.y)).toBeLessThanOrEqual(1);
+    await page.setViewportSize({ width: viewport.width, height: Math.round(viewport.height / 2) });
+    await expect.poll(async () => { const box = await overlay.boundingBox(); return box.y + box.height; }).toBeLessThanOrEqual(Math.round(viewport.height / 2));
+    await page.setViewportSize(viewport);
+    // Double-click on the handle brings it back to the default spot.
+    await overlay.getByRole("button", { name: "Move the voice panel" }).dblclick();
+    await expect.poll(async () => (await overlay.boundingBox()).y).toBeCloseTo(before.y, -1);
+    expect(await page.evaluate(() => localStorage.getItem("noyau:voice-overlay-position"))).toBeNull();
+  });
+}

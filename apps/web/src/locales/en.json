@@ -8838,5 +8838,7 @@
   "accounts.removeAccountNamed": "Remove the account {0}",
   "accounts.accountNameOf": "{0} account name",
   "accounts.moreEngine": "{0} more engine",
-  "accounts.moreEngines": "{0} more engines"
+  "accounts.moreEngines": "{0} more engines",
+  "voice.movePanel": "Move the voice panel",
+  "voice.movePanelHint": "Drag it, or use the arrow keys. Double-click to reset."
 }

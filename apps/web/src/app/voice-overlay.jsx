@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
 import { LANGUAGE, tr } from "../i18n.js";
@@ -7,6 +7,7 @@ import { api } from "./api.js";
 import { voiceCapture } from "./voice-capture.js";
 import { commandExamples } from "./voice-examples.js";
 import { useVoiceFeed } from "./voice-feed.js";
+import { useOverlayPosition } from "./voice-overlay-position.js";
 import { useVoicePending } from "./voice-pending.js";
 
 // Word that sends the message, in the language being recognised (apps/server/dictation-commands.js), whatever the interface's.
@@ -53,6 +54,8 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
   const [busy, setBusy] = useState("");
   const [link, setLink] = useState("live");
   const [viewportTop, setViewportTop] = useState(0);
+  const panel = useRef(null);
+  const placement = useOverlayPosition(panel, Boolean(voice?.listening), folded);
   useEffect(() => voiceCapture.onStatus(setLink), []);
   // iOS pans the page up when the keyboard opens: a fixed top sheet would slide out of sight, so it follows the visible area.
   useEffect(() => {
@@ -82,8 +85,9 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
   }
 
   return (
-    <aside className={`voice-overlay${folded ? " folded" : ""}${target ? " dictation" : ""}`} style={viewportTop ? { "--voice-overlay-shift": `${viewportTop}px` } : undefined} role="status" aria-live="polite" aria-label={target ? tr("app.dictating", target.name) : tr("app.voiceControl")}>
+    <aside ref={panel} className={`voice-overlay${folded ? " folded" : ""}${target ? " dictation" : ""}${placement.position ? " placed" : ""}${placement.dragging ? " dragging" : ""}`} style={placement.position ? { left: placement.position.x, top: placement.position.y } : viewportTop ? { "--voice-overlay-shift": `${viewportTop}px` } : undefined} role="status" aria-live="polite" aria-label={target ? tr("app.dictating", target.name) : tr("app.voiceControl")}>
       <header>
+        <span className="voice-overlay-handle" role="button" tabIndex={0} aria-label={tr("voice.movePanel")} title={tr("voice.movePanelHint")} {...placement.handleProps}><AppIcon name="grip" size={16}/></span>
         <VoiceMeter live={Boolean(feed.partial)} />
         <div className="voice-overlay-title">
           <strong>{target ? tr("app.dictating", target.name) : tr("app.voiceControl")}</strong>
