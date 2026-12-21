@@ -669,7 +669,7 @@ export class PlaybookService {
       `Close a step: node ${this.scriptPath} step ${run.id} <step> done "<what you did>" [--proof <https url | file:<path> | vault:<NAME>>] (doing, waiting, failed, done). A step is done only when its check passes: Noyau verifies the proof and refuses otherwise. If a step fails, report it with "failed" and the reason, try another way, and report again: the second failure asks the founder one question. After a crash or a restart, resume at the first step that is not done; never redo a verified step.`,
       `Any yes/no or choice for the founder (accept a policy, pick a category, confirm a step): node ${this.scriptPath} ask --run ${run.id} [--step <step>] --question "…" [--options "A,B"] --wait. Never put a question only in a step note: the founder gets no button and no notification for it.`,
       `"Founder approval" step: submit the content with node ${this.scriptPath} review --run ${run.id} --step <step> --title "…" [--text-file f] [--kind image --file <project file>], then use comments and applied for their feedback.`,
-      "Ne demande jamais de jeton : ils sont au Coffre du projet (noyau-agent.mjs vault list / inject). Ne les affiche jamais.",
+      "Never ask for a token: they are in the project's Vault (noyau-agent.mjs vault list / inject). Never display them.",
     ].join("\n");
   }
 
