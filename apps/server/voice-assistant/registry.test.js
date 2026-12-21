@@ -32,7 +32,8 @@ test("data sources are discovered by file and read the services they are given",
     sessionVisible: (_profile, id) => id === "s1",
   };
   const data = await loadSources(deps);
-  assert.deepEqual(Object.keys(data).sort(), ["agents", "reminders", "tasks"]);
+  // Inclusion, not equality: every feature adds its own sources.
+  for (const name of ["agents", "reminders", "tasks"]) assert.equal(typeof data[name], "function", name);
   assert.deepEqual(await data.tasks(), [{ id: "t1", text: "Call" }]);
   assert.deepEqual(await data.reminders(), [{ id: "r-p1", at: 1 }]);
   assert.deepEqual(await data.agents(), [{ id: "s1", name: "Atlas", state: "working", project: "Harbor" }]);
