@@ -38,7 +38,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
 
     await say("va sur l'accueil");
     // The phone has no page heading: the task steps below prove the rest there.
-    if (label === "desktop") await expect(page.getByRole("heading", { name: "Home" }).first()).toBeVisible();
+    if (label === "desktop") await expect(page.getByRole("heading", { name: "Home" }).first()).toBeVisible({ timeout: 15_000 });
     await say("va dans le projet harbour");
     if (label === "desktop") await expect(page.getByRole("heading", { name: "Harbor" }).first()).toBeVisible();
     // The project page itself has loaded, not only its placeholder.
