@@ -39,8 +39,14 @@ function launchChrome(name, url, { x = 0, y = 0 } = {}) {
   chromes.push(child);
 }
 function killChromes() {
-  try { execFileSync("pkill", ["-f", "bench-profile-"]); } catch { /* none running */ }
-  for (const name of ["a", "b", "probe"]) for (const file of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) execFileSync("rm", ["-f", path.join(profile(name), file)]);
+  // KILL and wait until nothing is left: a Chrome still shutting down on the same profile breaks the next launch.
+  try { execFileSync("pkill", ["-9", "-f", "bench-profile-"]); } catch { /* none running */ }
+  for (let waited = 0; waited < 50; waited += 1) { try { execFileSync("pgrep", ["-f", "bench-profile-"], { stdio: "ignore" }); execFileSync("sleep", ["0.1"]); } catch { break; } }
+  for (const name of ["a", "b", "probe"]) {
+    for (const file of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) execFileSync("rm", ["-f", path.join(profile(name), file)]);
+    // A killed Chrome would offer to restore its old tabs on the next start.
+    execFileSync("rm", ["-rf", path.join(profile(name), "Default", "Sessions"), path.join(profile(name), "Default", "Session Storage")]);
+  }
 }
 async function waitWindows(count, timeoutMs = 45_000) {
   const probe = linuxX11Driver({ env: process.env });
