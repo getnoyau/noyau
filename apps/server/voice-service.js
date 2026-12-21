@@ -63,6 +63,7 @@ export class VoiceService {
     this.onAction = (action) => onAction({ ...action, ...(this.utteranceId ? { utteranceId: this.utteranceId } : {}) });
     this.onDictation = (entry) => onDictation({ ...entry, ...(this.utteranceId ? { utteranceId: this.utteranceId } : {}) });
     this.logFile = path.join(this.voiceDir, "utterances.jsonl");
+    this.settingsFile = path.join(path.resolve(dataDir), "voice-settings.json");
     this.utteranceId = null;
     this.logUtterances = logUtterances;
     this.onPartial = onPartial;
@@ -602,11 +603,13 @@ export class VoiceService {
     }
   }
 
-  // Every sentence the microphone heard, with what Noyau did: text only, kept 30 days in a file only the owner reads.
+  // Voice commands, and sentences that nearly were one, are kept 30 days in a file only the owner reads, so that a misunderstood
+  // command can become a test case. Plain dictation is the person's own message: it is never stored.
   async handle(text, options = {}) {
     if (!this.logUtterances) return this.handleSentence(text, options);
     const id = randomUUID();
     this.utteranceId = id;
+    this.nearMiss = false;
     let result = null;
     try {
       result = await this.handleSentence(text, options);
@@ -616,13 +619,39 @@ export class VoiceService {
     }
   }
 
+  async logSettings() {
+    const stored = await readJsonFile(this.settingsFile, {}).catch(() => ({}));
+    const lines = (await fs.readFile(this.logFile, "utf8").catch(() => "")).split("\n").filter(Boolean).length;
+    return { enabled: stored?.logCommands !== false, entries: lines };
+  }
+
+  async setLogEnabled(enabled) {
+    await writeJsonAtomic(this.settingsFile, { ...(await readJsonFile(this.settingsFile, {}).catch(() => ({}))), logCommands: Boolean(enabled) });
+    if (!enabled) await this.clearLog();
+    return this.logSettings();
+  }
+
+  async clearLog() {
+    await fs.rm(this.logFile, { force: true });
+    return this.logSettings();
+  }
+
+  // What is worth keeping: a command that ran, a card, a refusal, a send word, or dictation that looked like a command.
+  loggable(result, isDictation) {
+    if (!result) return false;
+    if (result.action === "dictate") return Boolean(result.send) || this.nearMiss;
+    if (result.action === "unknown") return !result.isAside;
+    return true;
+  }
+
   async logUtterance(id, heard, result, isDictation) {
     const spoken = String(heard || "").trim();
-    if (!spoken) return;
-    const what = result ? { action: result.action, ...(result.name ? { name: result.name } : {}), ...(result.view ? { view: result.view } : {}), ...(result.proposal ? { kind: result.proposal.kind } : {}), ...(result.answer ? { answer: result.answer } : {}) } : { action: "ignored" };
-    // A plain dictated sentence is the person's own message: only its start is kept.
-    const text = result?.action === "dictate" ? spoken.slice(0, 200) : spoken.slice(0, 500);
-    const line = JSON.stringify({ id, at: this.now().toISOString(), heard: text, dictation: isDictation, result: what });
+    if (!spoken || !this.loggable(result, isDictation)) return;
+    if ((await this.logSettings()).enabled === false) return;
+    const what = { action: result.action, ...(result.name ? { name: result.name } : {}), ...(result.view ? { view: result.view } : {}), ...(result.proposal ? { kind: result.proposal.kind } : {}), ...(result.answer ? { answer: result.answer } : {}) };
+    // A send word ends a message: the message itself is not kept, only that it was sent.
+    const isSend = result.action === "dictate" && result.send && !this.nearMiss;
+    const line = JSON.stringify({ id, at: this.now().toISOString(), heard: isSend ? "" : spoken.slice(0, 300), dictation: isDictation, result: isSend ? { action: "send" } : what });
     try {
       await fs.mkdir(this.voiceDir, { recursive: true });
       await fs.appendFile(this.logFile, `${line}\n`, { mode: 0o600 });
@@ -670,6 +699,7 @@ export class VoiceService {
     const intent = spokenText ? parseIntent(spokenText, { ...known, todos, now: this.now(), isDictating: Boolean(dictation) }) : null;
     if (intent && intent.action !== "unknown") return this.emitIntent(intent, spokenText);
     // While dictating, a half-understood command is just text: nothing the person said is dropped.
+    if (intent?.understood && dictation) this.nearMiss = true;
     if (intent?.understood && !dictation) return this.reportUnknown(spokenText, intent.understood);
     // In dictation, the sentence is the message: only a called or clearly navigating sentence is a command, a final send word sends.
     if (dictation) {
@@ -682,6 +712,8 @@ export class VoiceService {
         await this.onAction(navigation);
         return navigation;
       }
+      // Said with the call word but understood as nothing: a near miss, worth keeping to learn from.
+      if (startsWithWakeWord(spoken)) this.nearMiss = true;
       return this.dictate(spoken, dictation);
     }
     const command = parseCommand(text, known);

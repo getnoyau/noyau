@@ -2644,7 +2644,7 @@ app.use(weatherRoutes({ primaryProfileId, providerState }));
 
 app.use(quotaRoutes({ antigravityQuota, claudeAccountQuotas, claudeQuota, codexQuota, dataDir, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), primaryProfileId, projectVisible, projects, providerState, quotaNotifier, quotaStats, sessionVisible, store }));
 
-app.use(voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, assertSessionWritable }));
+app.use(voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, assertSessionWritable, adminOnly: primaryProfileOnly }));
 
 
 // Task lifecycle (apps/server/task-lifecycle.js): git evidence of the session, PR state and reported commits drive task status.

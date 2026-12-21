@@ -3,7 +3,7 @@ import express from "express";
 import { voiceClientId } from "../voice-holder.js";
 
 // /api/voice : the machine's single voice recognition, held by one client of one account at a time (voice-holder.js), and its event stream.
-export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, assertSessionWritable }) {
+export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, assertSessionWritable, adminOnly = (_request, _response, next) => next() }) {
   const router = express.Router();
   const clientOf = (request) => voiceClientId(request.body?.client ?? request.query.client);
   const engines = async () => { const languages = await voiceService.installedLanguages(); return { installed: languages.length > 0, languages }; };
@@ -74,6 +74,17 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
     } catch (error) {
       next(error);
     }
+  });
+
+  // The log of voice commands: the owner sees it, turns it off and clears it.
+  router.get("/api/voice/log", adminOnly, async (_request, response, next) => {
+    try { response.json(await voiceService.logSettings()); } catch (error) { next(error); }
+  });
+  router.put("/api/voice/log", adminOnly, async (request, response, next) => {
+    try { response.json(await voiceService.setLogEnabled(request.body?.enabled !== false)); } catch (error) { next(error); }
+  });
+  router.delete("/api/voice/log", adminOnly, async (_request, response, next) => {
+    try { response.json(await voiceService.clearLog()); } catch (error) { next(error); }
   });
 
   // "Not what I meant" on a result: the sentence is marked in the local log.

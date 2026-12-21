@@ -68,6 +68,22 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     const file = path.join(noyau.directory, "voice", "utterances.jsonl");
     await expect.poll(async () => (await fs.readFile(file, "utf8").catch(() => "")).split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((entry) => entry.marked && entry.heard.includes("acheter du pain")).length).toBeGreaterThan(0);
     expect((await fs.stat(file)).mode & 0o077).toBe(0);
+
+    // The owner sees the log setting, clears it and turns it off; nothing is kept afterwards.
+    const entries = async () => (await fs.readFile(file, "utf8").catch(() => "")).split("\n").filter(Boolean).length;
+    await page.goto(`${noyau.url}/?view=settings&section=machine`);
+    const row = page.locator("article", { hasText: "Keep a log of voice commands" });
+    await expect(row).toContainText("kept");
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`voice-log-setting-${label}.png`) });
+    expect(await auditUi(page, { scope: "article:has-text('Keep a log of voice commands')" })).toEqual([]);
+    await row.getByRole("button", { name: "Clear log" }).click();
+    await expect.poll(entries).toBe(0);
+    await row.getByRole("switch", { name: "Keep a log of voice commands" }).click();
+    await page.evaluate(async () => { await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "va sur l'accueil" }) }); });
+    await page.waitForTimeout(500);
+    expect(await entries()).toBe(0);
+    await row.getByRole("switch", { name: "Keep a log of voice commands" }).click();
     await context.close();
   });
 }

@@ -550,7 +550,7 @@ test("while dictating, a clear task command becomes a card instead of text, and 
   assert.deepEqual([dictated.at(-1).text, dictated.at(-1).send], ["Là je dis envoi.", true]);
 });
 
-test("every sentence is logged with what Noyau did, marked on request, and kept 30 days", async () => {
+test("only commands and near misses are logged, never plain dictation; the log can be turned off and cleared", async () => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-log-"));
   let clock = new Date("2026-12-21T10:00:00Z");
   const actions = [];
@@ -559,31 +559,49 @@ test("every sentence is logged with what Noyau did, marked on request, and kept 
     dataDir,
     logUtterances: true,
     onAction: (action) => actions.push(action),
+    onDictation: () => {},
     listAgents: () => [{ id: "a1", name: "Noyau" }],
     listPages: () => [{ id: "plugin:social/main", name: "Social", aliases: ["Social"] }],
     spawnFn: () => fakeChild(),
     now: () => clock,
   });
+  const file = path.join(dataDir, "voice", "utterances.jsonl");
+  const logged = async () => (await fs.readFile(file, "utf8").catch(() => "")).trim().split("\n").filter(Boolean).map((line) => JSON.parse(line));
   try {
     await service.handle("va sur le plugin social");
-    assert.equal(actions.at(-1).view, "plugin:social/main");
     await service.handle("bonjour tout le monde");
-    const file = path.join(dataDir, "voice", "utterances.jsonl");
-    const entries = (await fs.readFile(file, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
-    assert.equal(entries.length, 2);
+    service.language = "fr";
+    service.dictation = "a1";
+    // Plain dictation is the person's own message: never stored.
+    await service.handle("je pense que le dashboard affiche bien le deadline avant le deploy");
+    // A near miss (a command said while dictating, half understood) is kept to learn from.
+    await service.handle("crée une tâche pour le projet");
+    // A send word is kept as a send, without the message.
+    await service.handle("corrige le test du panier envoie");
+    service.dictation = null;
+    const entries = await logged();
+    assert.deepEqual(entries.map((entry) => entry.heard), ["va sur le plugin social", "crée une tâche pour le projet", ""]);
     assert.deepEqual(entries[0].result, { action: "view", view: "plugin:social/main" });
+    assert.deepEqual(entries[2].result, { action: "send" });
     assert.equal(entries[0].id, actions[0].utteranceId);
     assert.equal((await fs.stat(file)).mode & 0o077, 0);
     // "Not what I meant" marks the line.
     assert.equal(await service.markUtterance(entries[0].id), true);
     assert.equal(await service.markUtterance("unknown"), false);
-    assert.equal(JSON.parse((await fs.readFile(file, "utf8")).split("\n")[0]).marked, true);
+    assert.equal((await logged())[0].marked, true);
     // 31 days later the old lines are dropped.
     clock = new Date(clock.getTime() + 31 * 86_400_000);
     service.prunedAt = 0;
     await service.handle("va sur l'accueil");
-    const left = (await fs.readFile(file, "utf8")).trim().split("\n").map((line) => JSON.parse(line));
-    assert.deepEqual(left.map((entry) => entry.heard), ["va sur l'accueil"]);
+    assert.deepEqual((await logged()).map((entry) => entry.heard), ["va sur l'accueil"]);
+    // Turned off: nothing more is kept, and what was kept goes.
+    assert.deepEqual(await service.setLogEnabled(false), { enabled: false, entries: 0 });
+    await service.handle("va sur les notes");
+    assert.deepEqual(await logged(), []);
+    assert.equal((await service.setLogEnabled(true)).enabled, true);
+    await service.handle("va sur les notes");
+    assert.equal((await logged()).length, 1);
+    assert.deepEqual(await service.clearLog(), { enabled: true, entries: 0 });
   } finally {
     await fs.rm(dataDir, { recursive: true, force: true });
   }
