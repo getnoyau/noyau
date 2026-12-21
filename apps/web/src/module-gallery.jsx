@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { tr } from "./i18n.js";
 import { Button } from "./ui/button.jsx";
 import { Chip } from "./ui/chip.jsx";
