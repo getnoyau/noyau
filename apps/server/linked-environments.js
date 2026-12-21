@@ -2,14 +2,22 @@
 // Linked Noyau environments (multi-machine): pin/rename favorite machines, health check, and thread handoff.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import net from "node:net";
 import path from "node:path";
 import { cipherKey } from "./secret-box.js";
 import { seal, open } from "./vault.js";
 import { keepsStoredKey } from "../../packages/shared/stored-key.js";
+import { isPrivateAddress } from "./git-url-guard.js";
 
-function cleanUrl(raw) {
-  const url = new URL(String(raw || "").trim());
-  if (!["http:", "https:"].includes(url.protocol)) throw Object.assign(new Error("Environment URL must be http or https."), { statusCode: 400 });
+const LOCAL_NAME = /^[^.]+$|\.(?:local|localhost|lan|internal|home\.arpa)$/i;
+
+/** The token and the conversation travel to this address: in clear, only to this machine or the local network. */
+export function assertPrivateLink(raw) {
+  let url;
+  try { url = new URL(String(raw || "").trim()); } catch { throw Object.assign(new Error("Invalid environment URL."), { statusCode: 400 }); }
+  const host = url.hostname.replace(/^\[|\]$/g, "");
+  const isLocal = net.isIP(host) ? isPrivateAddress(host) : LOCAL_NAME.test(host);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocal)) throw Object.assign(new Error("Use an https:// address: http is accepted only on the local network."), { statusCode: 400 });
   return url.origin;
 }
 
@@ -73,7 +81,7 @@ export class LinkedEnvironmentsStore {
   async add({ name, url, token = "", pinned = false } = {}) {
     const cleanName = String(name || "").trim().slice(0, 64);
     if (!cleanName) throw Object.assign(new Error("Environment name is required."), { statusCode: 400 });
-    const origin = cleanUrl(url);
+    const origin = assertPrivateLink(url);
     const entry = {
       id: `env-${crypto.randomBytes(6).toString("hex")}`,
       name: cleanName,
@@ -98,7 +106,7 @@ export class LinkedEnvironmentsStore {
       entry.name = cleanName;
     }
     if (patch.url !== undefined) {
-      const url = cleanUrl(patch.url);
+      const url = assertPrivateLink(patch.url);
       if (!keepsStoredKey(entry.url, url)) entry.sealedToken = null;
       entry.url = url;
     }

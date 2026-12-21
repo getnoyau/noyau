@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import express from "express";
+import { assertPrivateLink } from "./linked-environments.js";
 
 export function linkedEnvironmentsRoutes({ store, isPrimary, sessionHandover, sessionStore, tmux }) {
   const router = express.Router();
@@ -31,6 +32,8 @@ export function linkedEnvironmentsRoutes({ store, isPrimary, sessionHandover, se
   router.post("/:id/handoff", async (request, response, next) => {
     try {
       const env = store.getRaw(request.params.id);
+      // Addresses saved before https was required are refused here too.
+      assertPrivateLink(env.url);
       const token = store.tokenFor(env);
       const sessionId = String(request.body?.sessionId || "").trim();
       const session = (await tmux.list()).find((item) => item.id === sessionId);
@@ -40,6 +43,7 @@ export function linkedEnvironmentsRoutes({ store, isPrimary, sessionHandover, se
       const { prompt } = await sessionHandover.prompt({ session, metadata, target: targetAssistant, isRemote: true });
       const res = await fetch(`${env.url}/api/sessions`, {
         method: "POST",
+        redirect: "manual",
         headers: {
           "content-type": "application/json",
           ...(token ? { authorization: `Bearer ${token}` } : {}),
