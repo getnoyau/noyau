@@ -80,7 +80,8 @@ test("a task without a title is understood but not proposed", () => {
 test("while dictating, only a called or clear navigation command counts", () => {
   const dictating = (text) => brief(intent(text, { isDictating: true }));
   assert.equal(dictating("Noyau, crée une tâche acheter du pain"), "create-task:-:acheter du pain");
-  assert.equal(dictating("crée une tâche acheter du pain"), null);
+  // A clear "create a task" reaches the card even without the call word: it only proposes.
+  assert.equal(dictating("crée une tâche acheter du pain"), "create-task:-:acheter du pain");
   assert.equal(dictating("tasks"), null);
   assert.equal(dictating("va sur l'accueil"), "view:dashboard");
   assert.equal(dictating("il faut ouvrir la conversation Atlas demain matin avec toute l'équipe"), null);
@@ -118,4 +119,28 @@ test("marking a task done finds the task, in its project when named, and asks on
   assert.equal(done("termine la tâche write the release"), "ask:write the release notes|write the release plan");
   assert.equal(intent("mark the task xyz abc as done", { todos }).understood, "mark-done-no-match");
   assert.equal(done("mark the project as ready"), null);
+});
+
+// The founder's live transcripts (Parakeet garbles the project name) and variants: never dropped, the closest projects are offered.
+const founder = [
+  ["Crée une tâche pour le creger et quoi une vote pour demain pour manger un cafard.", "ask:Harbor|"],
+  ["Crée une tâche pour le projet Harbor pour demain pour manger un café", "create-task:p-harbor:manger un café:2026-12-22"],
+  ["Crée une tâche pour le projet har bor pour demain appeler Paul", "create-task:p-harbor:appeler Paul:2026-12-22"],
+  ["créer une tâche pour le projet harbour demain appeler Paul", "create-task:p-harbor:appeler Paul:2026-12-22"],
+  ["ajoute une tâche pour acheter du pain demain", "create-task:-:acheter du pain:2026-12-22"],
+  ["crée une tâche pour demain acheter du pain", "create-task:-:acheter du pain:2026-12-22"],
+  ["create a task for the Harbor project for tomorrow call Paul", "create-task:p-harbor:call Paul:2026-12-22"],
+];
+test("live transcripts of the founder reach the intent layer while dictating", () => {
+  const withSimilar = [...projects, { id: "p-quivote", name: "Quivote" }];
+  for (const [phrase, expected] of founder) {
+    const result = intent(phrase, { isDictating: true, projects: withSimilar });
+    if (expected.startsWith("ask:")) {
+      assert.equal(result.action, "ask-which", phrase);
+      assert.equal(result.choices.length, 3, phrase);
+      assert.ok(result.choices.every((choice) => choice.action.proposal.values.text === "manger un cafard" && choice.action.proposal.values.dueDate === "2026-12-22"), phrase);
+      // The garbled name sounds like Quivote: it is the first of the three offered.
+      assert.equal(result.choices[0].label, "Quivote", phrase);
+    } else assert.equal(brief(result), expected, phrase);
+  }
 });

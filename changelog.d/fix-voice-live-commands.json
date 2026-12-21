@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Saying \"create a task for project X for tomorrow ...\" while dictating now opens the task confirmation card instead of being typed into the message, even when the project name is badly heard: the three closest projects are offered. \"Au revoir\" now also sends when it is said alone or as the last sentence."
+  ]
+}

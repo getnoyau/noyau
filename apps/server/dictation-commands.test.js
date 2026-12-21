@@ -92,7 +92,11 @@ test("fr: those spellings inside or at the end of a sentence stay text", () => {
   assert.deepEqual(sends("it is sent", "en"), { text: "it is sent", send: false });
 });
 
-test("a real closing phrase is never a send word", () => {
-  assert.deepEqual(sends("Au revoir.", "fr"), { text: "Au revoir.", send: false });
-  assert.deepEqual(sends("merci et au revoir", "fr"), { text: "merci et au revoir", send: false });
+test("au revoir sends only as a whole utterance or as its own last sentence, never inside a sentence", () => {
+  assert.deepEqual(sends("Au revoir.", "fr"), { text: "", send: true });
+  assert.deepEqual(sends("au revoir", "fr"), { text: "", send: true });
+  // The founder's sample: Parakeet put the send word in the same final, after a period.
+  assert.deepEqual(sends("Là je dis envoi. Au revoir.", "fr"), { text: "Là je dis envoi.", send: true });
+  assert.deepEqual(sends("Crée une tâche pour demain. Au revoir.", "fr"), { text: "Crée une tâche pour demain.", send: true });
+  for (const text of ["merci et au revoir", "il m'a dit au revoir", "je lui ai dit au revoir hier soir", "dis au revoir à Paul"]) assert.deepEqual(sends(text, "fr"), { text, send: false }, text);
 });

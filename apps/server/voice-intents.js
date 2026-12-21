@@ -131,6 +131,49 @@ function splitProject(words, projects) {
   return best;
 }
 
+// A date said in the middle of the sentence: "pour demain", "tomorrow", "avant vendredi". {start, end, date}: its words, lead connector included.
+function middleDate(tail, from, now) {
+  const LEAD = new Set(["pour", "for", "avant", "before", "by", "on", "le", "ce", "this", "next", "prochain"]);
+  for (let at = from; at < tail.length; at += 1) {
+    const word = tail[at];
+    let length = 0;
+    let date = null;
+    if (word === "apres" && tail[at + 1] === "demain") { length = 2; date = dateOf(now, 2); }
+    else if (word === "demain" || word === "tomorrow") { length = 1; date = dateOf(now, 1); }
+    else if (word === "today") { length = 1; date = dateOf(now, 0); }
+    else if (word === "aujourd" && tail[at + 1] === "hui") { length = 2; date = dateOf(now, 0); }
+    else if (word in WEEKDAYS) { length = 1; date = dateOf(now, (WEEKDAYS[word] - now.getDay() + 7) % 7 || 7); }
+    if (!length) continue;
+    return { start: at > from && LEAD.has(tail[at - 1]) ? at - 1 : at, end: at + length, date };
+  }
+  return null;
+}
+
+// "pour le <project, however garbled> pour demain <title>": the project is what stands between the connector and the date.
+// A garbled name never drops the command: when no project is sure, the three closest are offered on a card.
+function boundedProject(words, tokens, text, ctx, index, cursor, tail) {
+  const hit = middleDate(tail, cursor, ctx.now);
+  if (!hit || hit.start <= cursor) return null;
+  let clause = tail.slice(cursor, hit.start);
+  const hasMarker = PROJECT_NOUNS.has(clause[0]);
+  if (hasMarker) clause = clause.slice(1);
+  let titleFrom = hit.end;
+  while (titleFrom < tail.length && (["pour", "de", "d", "to", "que", "qu"].includes(tail[titleFrom]) || TITLE_MARKERS.has(tail[titleFrom]))) titleFrom += 1;
+  if (!clause.length || clause.length > 8 || titleFrom >= tail.length) return null;
+  const hadDeterminer = tail.slice(0, cursor).some((word) => DETERMINERS.has(word));
+  const heard = nameOf(clause);
+  const scored = scoreCandidates(heard, ctx.projects);
+  const sure = candidatesFor(clause, ctx.projects, 0.7);
+  if (!sure.length && !hasMarker && !hadDeterminer && !(scored[0]?.score >= 0.6)) return null;
+  const first = index + titleFrom;
+  const title = text.slice(tokens[first].start, tokens[tokens.length - 1].end).trim().replace(/[.!?]+$/, "");
+  const make = (project) => ({ action: "propose", proposal: { kind: "create-task", values: { text: title, projectId: project?.id || null, projectName: project?.name || null, dueDate: hit.date } } });
+  if (!ctx.projects.length) return make(null);
+  const options = sure.length ? sure : scored.slice(0, 3);
+  if (options.length === 1) return make(options[0]);
+  return { action: "ask-which", heard: text.trim(), choices: options.map((project) => ({ label: project.name, action: make(project) })) };
+}
+
 function createTask(words, tokens, text, ctx) {
   let index = 0;
   if (!CREATE_VERBS.has(words[0])) return null;
@@ -145,6 +188,10 @@ function createTask(words, tokens, text, ctx) {
   let laterDue = null;
   let cursor = 0;
   while (cursor < tail.length && (CONNECTORS.has(tail[cursor]) || DETERMINERS.has(tail[cursor]))) cursor += 1;
+  if (cursor > 0) {
+    const bounded = boundedProject(words, tokens, text, ctx, index, cursor, tail);
+    if (bounded) return bounded;
+  }
   const markerAt = tail.findIndex((word, position) => position >= cursor && PROJECT_NOUNS.has(word) && position <= cursor);
   if (cursor > 0 && (markerAt === cursor || tail.slice(0, cursor).some((word) => CONNECTORS.has(word)))) {
     let from = cursor;
@@ -183,10 +230,18 @@ function createTask(words, tokens, text, ctx) {
       }
     }
   }
+  // "pour acheter du pain", "pour demain acheter du pain": the connector and a leading date are not the title.
+  while (titleFrom < titleTo && ["pour", "to", "de", "d", "que", "qu", "for"].includes(words[titleFrom])) titleFrom += 1;
+  const leading = middleDate(words.slice(titleFrom, titleTo), 0, ctx.now);
+  if (leading && leading.start === 0) {
+    laterDue = laterDue || { count: 0, date: leading.date };
+    titleFrom += leading.end;
+    while (titleFrom < titleTo && ["pour", "to", "de", "d", "que", "qu", "for"].includes(words[titleFrom])) titleFrom += 1;
+  }
   const titleWords = words.slice(titleFrom, titleTo);
   const due = laterDue || trailingDue(titleWords, ctx.now);
   if (due && !laterDue) titleTo -= due.count;
-  if (titleTo <= titleFrom) return { action: "unknown", heard: text.trim(), understood: "create-task-without-title" };
+  if (titleTo <= titleFrom || words.slice(titleFrom, titleTo).every((word) => PROJECT_NOUNS.has(word) || DETERMINERS.has(word) || CONNECTORS.has(word))) return { action: "unknown", heard: text.trim(), understood: "create-task-without-title" };
   const title = text.slice(tokens[titleFrom].start, tokens[titleTo - 1].end).trim();
   const make = (project) => ({ action: "propose", proposal: { kind: "create-task", values: { text: title, projectId: project?.id || null, projectName: project?.name || null, dueDate: due?.date || null } } });
   if (projectMatch && projectMatch.length > 1) return { action: "ask-which", heard: text.trim(), choices: projectMatch.map((project) => ({ label: project.name, action: make(project) })) };
@@ -332,16 +387,17 @@ export function parseIntent(text, { agents = [], projects = [], todos = [], now 
   const rest = words.slice(from);
   const ctx = { agents, projects, todos, now, isDictating };
   const restTokens = tokens.slice(from);
-  if (isDictating && !called && rest.length > 8) return null;
   const hadVerb = VERBS.has(rest[0]);
+  // "Crée une tâche ...", "marque la tâche ... comme faite" are clear enough to run while dictating: they only propose a card.
+  const created = createTask(rest, restTokens, text, ctx);
+  if (created) return created;
+  const done = markDone(rest, restTokens, text, ctx);
+  if (done) return done;
   if (!isDictating || called) {
-    const created = createTask(rest, restTokens, String(text).slice(0, 0) + text, ctx);
-    if (created) return created;
-    const done = markDone(rest, restTokens, text, ctx);
-    if (done) return done;
     const agent = newAgent(rest, ctx);
     if (agent) return agent;
   }
+  if (isDictating && !called && rest.length > 8) return null;
   return navigate(rest, ctx, { called, hadVerb });
 }
 

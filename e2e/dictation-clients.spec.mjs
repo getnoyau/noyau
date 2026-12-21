@@ -59,6 +59,8 @@ test.beforeAll(async ({ browser }) => {
   await noyau.login(context);
   agents.first = await noyau.createSession(context, "Agent Atlas");
   agents.second = await noyau.createSession(context, "Agent Boréal");
+  await noyau.api(context, "POST", "/api/projects", { name: "Quivote" });
+  await noyau.api(context, "POST", "/api/projects", { name: "Lantern" });
   await context.close();
 });
 test.afterAll(async () => { await noyau?.stop(); });
@@ -237,6 +239,37 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     // A plain sentence that merely mentions opening something is still dictation.
     await say("il faut ouvrir la porte demain");
     await expect(field).toHaveValue(/il faut ouvrir la porte demain/);
+    await context.close();
+  });
+}
+
+for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
+  test(`a garbled task command said while dictating becomes a card, not text, ${label}`, async ({ browser }) => {
+    const { context, page, mic, overlay, field } = await openDevice(browser, viewport);
+    await mic.click();
+    await expect(overlay).toContainText("Dictating");
+    // The founder's live transcript: Parakeet wrote the project name as "creger et quoi une vote".
+    await say("Crée une tâche pour le creger et quoi une vote pour demain pour manger un cafard.");
+    const card = page.getByTestId("voice-card");
+    await expect(card).toContainText("Which one do you mean?");
+    await expect(field).toHaveValue("");
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`dictation-task-choice-${label}.png`) });
+    expect(await auditUi(page, { scope: ".voice-card" })).toEqual([]);
+    await card.getByRole("button", { name: "Quivote" }).click();
+    const tomorrow = new Date(Date.now() + 86_400_000);
+    const date = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
+    await expect(card).toContainText("Create this task?");
+    await expect(card).toContainText("manger un cafard");
+    await expect(card).toContainText("Quivote");
+    await expect(card).toContainText(date);
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`dictation-task-confirm-${label}.png`) });
+    await card.getByRole("button", { name: "Confirm" }).click();
+    await expect(card).toBeHidden();
+    const tasks = () => page.evaluate(async () => (await (await fetch("/api/todos")).json()).todos.map((todo) => ({ text: todo.text, dueDate: todo.dueDate })));
+    await expect.poll(tasks).toContainEqual({ text: "manger un cafard", dueDate: date });
+    await expect(field).toHaveValue("");
     await context.close();
   });
 }

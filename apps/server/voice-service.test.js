@@ -524,3 +524,28 @@ test("dictation: a long sentence is written at once, without waiting for the age
   await Promise.race([settle(service), new Promise((resolve) => setTimeout(resolve, 200))]);
   assert.equal(dictated[0]?.text, long);
 });
+
+test("while dictating, a clear task command becomes a card instead of text, and a long task sentence is not lost", async () => {
+  const dictated = [];
+  const actions = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    onAction: (action) => actions.push(action),
+    onDictation: (entry) => dictated.push(entry),
+    listProjects: () => [{ id: "p1", name: "Quivote" }, { id: "p2", name: "Lantern" }],
+    spawnFn: () => fakeChild(),
+  });
+  service.dictation = "noyau-codex-1";
+  service.language = "fr";
+  await service.handle("Crée une tâche pour le creger et quoi une vote pour demain pour manger un cafard.");
+  assert.equal(actions.at(-1).action, "ask-which");
+  assert.equal(dictated.length, 0);
+  await service.handle("annule");
+  // A half-understood command is written, never dropped.
+  await service.handle("crée une tâche pour le projet");
+  assert.equal(dictated.at(-1).text, "crée une tâche pour le projet");
+  // The send word as the last sentence of the same final.
+  await service.handle("Là je dis envoi. Au revoir.");
+  assert.deepEqual([dictated.at(-1).text, dictated.at(-1).send], ["Là je dis envoi.", true]);
+});

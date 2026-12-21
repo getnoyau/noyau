@@ -614,7 +614,8 @@ export class VoiceService {
     const todos = /\b(marque|coch|termin|fini|cl[oô]tur|clore|mark|complet|finish|check|tick|close|valid)/i.test(spokenText) ? await Promise.resolve(this.listTodos()).catch(() => []) : [];
     const intent = spokenText ? parseIntent(spokenText, { ...known, todos, now: this.now(), isDictating: Boolean(dictation) }) : null;
     if (intent && intent.action !== "unknown") return this.emitIntent(intent, spokenText);
-    if (intent?.understood) return this.reportUnknown(spokenText, intent.understood);
+    // While dictating, a half-understood command is just text: nothing the person said is dropped.
+    if (intent?.understood && !dictation) return this.reportUnknown(spokenText, intent.understood);
     // In dictation, the sentence is the message: only a called or clearly navigating sentence is a command, a final send word sends.
     if (dictation) {
       const spoken = spokenText;

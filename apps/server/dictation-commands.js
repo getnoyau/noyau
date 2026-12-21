@@ -11,7 +11,7 @@
 export const DICTATION_COMMANDS = {
   fr: {
     send: ["envoie", "envoyer", "envoie le message", "envoyer le message", "envoie le", "envoie ca", "envoie maintenant"],
-    alone: ["envoi", "envois", "en voie", "en voix", "en voies", "an voie", "envoyee", "envoye", "envoyez", "envoyes"],
+    alone: ["envoi", "envois", "en voie", "en voix", "en voies", "an voie", "envoyee", "envoye", "envoyez", "envoyes", "au revoir"],
     blockBefore: ["je", "j", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles", "me", "m", "te", "t", "se", "s", "le", "la", "les", "l", "lui", "leur", "en", "y", "ne", "n", "pas", "vais", "vas", "va", "allons", "allez", "vont", "dois", "doit", "devons", "devez", "doivent", "veux", "veut", "voulons", "voulez", "veulent", "peux", "peut", "pouvons", "pouvez", "peuvent", "faut", "pour", "de", "d", "a", "sans", "et", "ou", "qui", "que", "qu", "faire", "oublie", "oublier"],
   },
   en: {
@@ -57,8 +57,10 @@ function parseWith(table, raw) {
     const tail = words.slice(words.length - phrase.length);
     if (tail.join(" ") !== phrase.join(" ")) continue;
     const before = words.slice(0, words.length - phrase.length);
-    if (before.length && alone.has(phrase.join(" "))) continue;
     const rest = stripTrailingWords(raw, phrase.length);
+    // A spelling that is also a real phrase counts alone: the whole utterance, or its own last sentence after a break
+    // the recogniser punctuated ("Là je dis envoi. Au revoir."). Inside a sentence it stays text.
+    if (before.length && alone.has(phrase.join(" ")) && !/[.!?…]$/.test(rest)) continue;
     // A punctuated sentence ended just before: what precedes cannot be part of the command.
     if (/[.!?…]$/.test(rest)) return { text: rest, send: true };
     if (table.standalone && before.length) return { text: raw, send: false };
