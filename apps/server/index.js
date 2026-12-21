@@ -3478,7 +3478,7 @@ app.use(prReviewSettingsRoutes({ service: prReviews, projects, projectVisible, e
 
 app.use(projectMediaRoutes({ projectMediaFiles, projectImages, projectLogos, projectVisible, projects, provenProfiles: (id) => playbooks.provenProfiles(id) }));
 app.use(fileSortRoutes({ agentArchiveService, agentCommunication, fileSortService, projectFilesService, projects, requireProject, root, store, tmux }));
-app.use(projectFileRoutes({ adminShareList, agentCommunication, announceShares, buildGrantSecret, dataDir, fileAccess, fileSortService, fileUpload, folderSharing, primaryProfileId, profileService, projectFilesService, projectVisible, projects, requireProject, serveProjectFile, store }));
+app.use(projectFileRoutes({ adminShareList, agentCommunication, announceShares, buildGrantSecret, dataDir, fileAccess, fileSortService, fileUpload, folderSharing, profileService, projectFilesService, projects, requireProject, serveProjectFile, store }));
 app.use(uploadRoutes({ uploadNames, fileUpload, store, tmux, primaryProfileId, profileUploadDir, sessionVisible, sessionWritable, sendStoredFile }));
 
 app.use(notificationRoutes({ push, tmux, projects, sessionVisible, notificationIcon, recordNotification: (profileId, entry) => reminders.notify(profileId, entry, { push: false }) }));

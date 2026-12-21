@@ -4,10 +4,10 @@ import { createRouter } from "./router.js";
 import { normalizeSharing } from "../access-control.js";
 import { createProjectFileGrant } from "../build-grant.js";
 import { recordFileDelivery } from "../file-deliveries.js";
-import { fileFolderAccess, filesSharingKey, scopedFilesListing } from "../files-access.js";
+import { filesSharingKey, scopedFilesListing } from "../files-access.js";
 import { swallow } from "../observability.js";
 
-export function projectFileRoutes({ adminShareList, agentCommunication, announceShares, buildGrantSecret, dataDir, fileAccess, fileSortService, fileUpload, folderSharing, primaryProfileId, profileService, projectFilesService, projectVisible, projects, requireProject, serveProjectFile, store }) {
+export function projectFileRoutes({ adminShareList, agentCommunication, announceShares, buildGrantSecret, dataDir, fileAccess, fileSortService, fileUpload, folderSharing, profileService, projectFilesService, projects, requireProject, serveProjectFile, store }) {
   const router = createRouter();
   // Trash for one or more hand-picked files; each name needs write access.
   router.post("/api/projects/:id/files/trash", async (request, response, next) => {
@@ -48,22 +48,6 @@ export function projectFileRoutes({ adminShareList, agentCommunication, announce
     } catch (error) {
       next(error);
     }
-  });
-
-  router.get("/api/files/shared-folders", (request, response) => {
-    const viewerId = request.profile.id;
-    const folders = [];
-    if (profileService.isActive(viewerId)) {
-      for (const [key, sharing] of Object.entries(folderSharing.all())) {
-        const match = /^files:(project-[a-z0-9]+-[a-f0-9]{6})\/(.+)$/.exec(key);
-        const project = match && projects.get(match[1]);
-        if (!project || projectVisible(viewerId, match[1])) continue;
-        const ownerId = project.profileId || primaryProfileId;
-        const access = fileFolderAccess({ ownerId, viewerId, projectLevel: null, sharingOf: () => sharing }, match[2]);
-        if (access) folders.push({ projectId: match[1], projectName: project.name, folder: match[2], access, ownerProfileId: ownerId, ownerName: profileService.get(ownerId)?.name || null });
-      }
-    }
-    response.json({ folders });
   });
 
   router.get("/api/projects/:id/files", async (request, response, next) => {
