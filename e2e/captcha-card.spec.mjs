@@ -84,3 +84,50 @@ for (const viewport of VIEWPORTS) {
     await expect.poll(() => server.controls).toEqual([{ controller: "agent", note: "Captcha done" }]);
   });
 }
+
+// A slider puzzle: the person presses the knob, drags it along the track and lets go on the gap. Every pointer action is the
+// person's (never the agent's), with real intermediate points.
+const SLIDER = { from: { x: 800, y: 550 }, to: { x: 1100, y: 550 } };
+
+for (const [viewport, pointer] of [[VIEWPORTS[0], "mouse"], [VIEWPORTS[1], "touch"]]) {
+  test.describe(`slider puzzle ${viewport.name}`, () => {
+    test.use({ hasTouch: pointer === "touch" });
+    test(`a press-drag-release in the card reaches the screen as ${pointer} down, moves and up`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const server = await mockScreen(page);
+      await page.goto("/e2e/captcha-card.html");
+      const image = page.getByTestId("captcha-view").locator("img").first();
+      await expect(image).toBeVisible();
+      await page.waitForTimeout(600);
+      const box = await image.boundingBox();
+      const onScreen = (point) => ({ x: box.x + (point.x / SCREEN.widthPx) * box.width, y: box.y + (point.y / SCREEN.heightPx) * box.height });
+      const start = onScreen(SLIDER.from);
+      const end = onScreen(SLIDER.to);
+      if (pointer === "mouse") {
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(end.x, end.y, { steps: 24 });
+        await page.mouse.up();
+      } else {
+        const client = await page.context().newCDPSession(page);
+        const touch = (type, x, y) => client.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+        await touch("touchStart", start.x, start.y);
+        for (let step = 1; step <= 24; step += 1) { await touch("touchMove", start.x + ((end.x - start.x) * step) / 24, start.y); await page.waitForTimeout(20); }
+        await touch("touchEnd");
+      }
+      await expect.poll(() => server.actions.filter((action) => action.type === "pointer").at(-1)?.phase).toBe("up");
+      const phases = server.actions.filter((action) => action.type === "pointer");
+      expect(phases[0].phase).toBe("down");
+      expect(Math.abs(phases[0].x - SLIDER.from.x)).toBeLessThan(12);
+      expect(Math.abs(phases[0].y - SLIDER.from.y)).toBeLessThan(12);
+      const moves = phases.filter((action) => action.phase === "move");
+      expect(moves.length).toBeGreaterThanOrEqual(4);
+      expect(new Set(moves.map((action) => action.x)).size).toBeGreaterThanOrEqual(4);
+      const last = phases.at(-1);
+      expect(Math.abs(last.x - SLIDER.to.x)).toBeLessThan(12);
+      expect(server.actions.some((action) => action.type === "click")).toBe(false);
+      expect(await auditUi(page, { scope: ".nyds-captcha" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`captcha-card-${viewport.name}-3-slider.png`) });
+    });
+  });
+}

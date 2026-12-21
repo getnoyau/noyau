@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "In the captcha card and the live screen view, pressing and dragging now works like a real mouse, so slider puzzles can be solved by hand; a two-finger drag scrolls and a Move the view button pans when zoomed."
+  ]
+}

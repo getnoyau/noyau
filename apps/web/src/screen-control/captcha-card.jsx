@@ -18,6 +18,7 @@ export function CaptchaCard({ ask, api, sessionId }) {
   const stageRef = useRef(null);
   const [isTyping, setIsTyping] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [panning, setPanning] = useState(false);
   const [error, setError] = useState("");
   const host = String(ask.reason || "").replace(REASON_PREFIX, "");
   // The frame can be smaller than the screen: the region is in screen pixels.
@@ -43,6 +44,8 @@ export function CaptchaCard({ ask, api, sessionId }) {
           label={tr("screenControl.captchaView")}
           waitingText={tr("screenControl.waitingFirstFrame")}
           canInteract
+          forwardDrag
+          panning={panning}
           isTyping={isTyping}
           keepFocus={isTyping}
           onAct={screen.act}
@@ -52,6 +55,7 @@ export function CaptchaCard({ ask, api, sessionId }) {
         {isTyping && <TypeBar onAct={screen.act} onClose={() => setIsTyping(false)} />}
       </div>
       <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} isFullscreen={false} onFullscreen={() => {}}>
+        {zoom > 1 && <button type="button" className="ny-btn" aria-pressed={panning} onClick={() => setPanning(!panning)} title={tr("screenControl.moveViewHint")} data-testid="captcha-pan">{tr("screenControl.moveView")}</button>}
         {region && <button type="button" className="ny-btn" onClick={() => stageRef.current?.showRegion()} data-testid="captcha-focus">{tr("screenControl.captchaFocus")}</button>}
       </DriveBar>
       {error && <p className="agent-chat-secret-error" role="alert">{error}</p>}

@@ -4,6 +4,8 @@ import { tr } from "../i18n.js";
 
 const TYPE_FLUSH_MS = 300;
 const SCROLL_FLUSH_MS = 120;
+// A drag forwarded to the screen sends at most this many pointer moves a second, real points along the path.
+const DRAG_MOVE_MS = 33;
 const MIN_BOX_PX = 6;
 const TAP_SLOP_PX = 8;
 const MIN_ZOOM = 1;
@@ -32,9 +34,9 @@ function clampPan(pan, zoom, fit) {
   return { x: clamp(pan.x, fit.widthPx - fit.widthPx * zoom, 0), y: clamp(pan.y, fit.heightPx - fit.heightPx * zoom, 0) };
 }
 
-// The page as the server renders it. When the user drives: tap = click, drag = scroll (or pan once zoomed),
+// The page as the server renders it. When the user drives: tap = click, drag = scroll (or pan once zoomed; with forwardDrag a drag is a real press-drag-release on the screen and only the Move-the-view tool pans),
 // pinch or ctrl+wheel = zoom, hardware keys go to the page. The point and box tools annotate whoever drives.
-export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, tool, canInteract, isTyping = false, keepFocus = false, label = tr("missionBrowser.livePage"), waitingText = tr("missionBrowser.waitingFirstFrame"), onAct, onPoint, onBox, onZoomChange, region = null }, ref) {
+export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, tool, canInteract, forwardDrag = false, panning = false, isTyping = false, keepFocus = false, label = tr("missionBrowser.livePage"), waitingText = tr("missionBrowser.waitingFirstFrame"), onAct, onPoint, onBox, onZoomChange, region = null }, ref) {
   const stageRef = useRef(null);
   const screenRef = useRef(null);
   const typedRef = useRef({ text: "", timer: null });
@@ -44,6 +46,7 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
   const scrollRef = useRef({ deltaY: 0, timer: null });
   const pointersRef = useRef(new Map());
   const gestureRef = useRef(null);
+  const dragRef = useRef({ latest: null, timer: null, inFlight: false });
   const lastTapRef = useRef(null);
   const [fit, setFit] = useState({ widthPx: 0, heightPx: 0, scale: 1, left: 0, top: 0 });
   const [view, setView] = useState({ zoom: 1, pan: { x: 0, y: 0 } });
@@ -146,6 +149,33 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
     }, SCROLL_FLUSH_MS);
   }
 
+  // Press-drag-release as the person: pointer down at the start, moves along the path, up at the end (a slider captcha).
+  const holdsPointer = (gesture) => gesture?.kind === "hold";
+  function sendDragMove() {
+    const drag = dragRef.current;
+    drag.timer = null;
+    if (!drag.latest || drag.inFlight) return;
+    const point = drag.latest;
+    drag.latest = null;
+    drag.inFlight = true;
+    Promise.resolve(onAct({ type: "pointer", phase: "move", ...point })).catch(() => null).then(() => {
+      drag.inFlight = false;
+      if (drag.latest && !drag.timer) drag.timer = setTimeout(sendDragMove, DRAG_MOVE_MS);
+    });
+  }
+  function queueDragMove(point) {
+    const drag = dragRef.current;
+    drag.latest = point;
+    if (!drag.timer && !drag.inFlight) drag.timer = setTimeout(sendDragMove, DRAG_MOVE_MS);
+  }
+  function endDrag(point) {
+    const drag = dragRef.current;
+    clearTimeout(drag.timer);
+    drag.timer = null;
+    drag.latest = null;
+    onAct({ type: "pointer", phase: "up", ...point });
+  }
+
   function handlePointerDown(event) {
     // Keeps the typing field focused (and the phone keyboard up) while the user taps the page.
     if (keepFocus) event.preventDefault();
@@ -160,9 +190,10 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
     if (pointersRef.current.size === 2) {
       const [a, b] = [...pointersRef.current.values()];
       const rect = stageRef.current.getBoundingClientRect();
-      gestureRef.current = { kind: "pinch", startDistance: distance(a, b) || 1, startView: view, anchor: { x: (a.x + b.x) / 2 - rect.left - fit.left, y: (a.y + b.y) / 2 - rect.top - fit.top } };
+      if (holdsPointer(gestureRef.current)) endDrag(gestureRef.current.lastPoint);
+      gestureRef.current = { kind: "pinch", lastMidY: (a.y + b.y) / 2, startDistance: distance(a, b) || 1, startView: view, anchor: { x: (a.x + b.x) / 2 - rect.left - fit.left, y: (a.y + b.y) / 2 - rect.top - fit.top } };
     } else if (pointersRef.current.size === 1) {
-      gestureRef.current = { kind: "tap", start: at, last: at, pointerType: event.pointerType };
+      gestureRef.current = { kind: "tap", start: at, last: at, pointerType: event.pointerType, startPoint: pagePoint(event) };
     }
   }
 
@@ -179,9 +210,28 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
     if (gesture.kind === "pinch" && pointersRef.current.size >= 2) {
       const [a, b] = [...pointersRef.current.values()];
       setView(zoomAt(gesture.startView.zoom * (distance(a, b) / gesture.startDistance), gesture.anchor, gesture.startView));
+      // Two fingers also scroll the page when one finger is the drag.
+      if (forwardDrag && canInteract && tool === "interact") {
+        const midY = (a.y + b.y) / 2;
+        queueScroll(-(midY - gesture.lastMidY) / (fit.scale * view.zoom));
+        gesture.lastMidY = midY;
+      }
+      return;
+    }
+    if (holdsPointer(gesture)) {
+      gesture.lastPoint = pagePoint(event);
+      queueDragMove(gesture.lastPoint);
       return;
     }
     if (gesture.kind === "tap" && distance(at, gesture.start) < TAP_SLOP_PX) return;
+    if (gesture.kind === "tap" && forwardDrag && canInteract && tool === "interact" && !panning) {
+      gesture.kind = "hold";
+      gesture.lastPoint = pagePoint(event);
+      flushTyped();
+      onAct({ type: "pointer", phase: "down", ...gesture.startPoint });
+      queueDragMove(gesture.lastPoint);
+      return;
+    }
     if (gesture.kind === "tap") gesture.kind = "drag";
     if (gesture.kind !== "drag") return;
     const dx = at.x - gesture.last.x;
@@ -213,6 +263,7 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
       return;
     }
     gestureRef.current = null;
+    if (holdsPointer(gesture)) return endDrag(pagePoint(event));
     if (!known || gesture?.kind !== "tap") return;
     const point = pagePoint(event);
     if (tool === "point") return onPoint(point);
@@ -225,6 +276,7 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
 
   function handlePointerCancel(event) {
     pointersRef.current.delete(event.pointerId);
+    if (holdsPointer(gestureRef.current)) endDrag(gestureRef.current.lastPoint);
     if (!pointersRef.current.size) gestureRef.current = null;
     setDraft(null);
   }

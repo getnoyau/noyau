@@ -70,3 +70,12 @@ Permission or consent missing: throw at `open()` with what the owner must click 
   Chrome's page (Chrome is started with accessibility on).
 - Unit tests next to the driver (`drivers/<name>.test.js`, no display needed where possible); the shared contract checks are
   `input.test.js` (pickDriver) and `xvfb.test.js` (a real session: use it as a template).
+
+## The person's press-drag-release
+
+A person who drags on the live view (a slider captcha, a drag handle) reaches the driver as `move(point)`, `button("left", true)`,
+many `move(point)` along the path, `button("left", false)`; the core never calls `releaseAll()` while that drag is held, so a
+driver must keep the button down across calls until `button(.., false)` or `releaseAll()`. Moves while a button is held must
+generate real drag motion (X11: XTEST motion with the button down; Wayland: `NotifyPointerMotionAbsolute` with the button
+pressed; macOS: `leftMouseDragged` events; Windows: `SendInput` moves with the button down). It is the person acting, never
+the agent: the core refuses these actions from the agent.

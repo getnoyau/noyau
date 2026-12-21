@@ -4605,6 +4605,8 @@
   "screenControl.captchaHint": "Solve it right here: your taps and typing go to the real window. The agent carries on by itself.",
   "screenControl.captchaView": "The captcha, live",
   "screenControl.captchaFocus": "Zoom on the captcha",
+  "screenControl.moveView": "Move the view",
+  "screenControl.moveViewHint": "Drag to move the zoomed view instead of pressing and dragging on the screen",
   "screenControl.captchaDone": "I solved it",
   "screenControl.giveBack": "Give back",
   "screenControl.hideScreen": "Hide the screen",

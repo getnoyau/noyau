@@ -392,6 +392,26 @@ test("windows and sites off limits for agents are refused and logged", async () 
   await session.close();
 });
 
+test("the person's press-drag-release holds the button down between pointer actions; the agent cannot use it", async () => {
+  const driver = fakeDriver();
+  const session = await new ScreenSession({ sessionId: OWN, driver, mode: "autonomous" }).start();
+  session.setController("user");
+  driver.calls.length = 0;
+  await session.act("user", { type: "pointer", phase: "down", x: 10, y: 20 });
+  await session.act("user", { type: "pointer", phase: "move", x: 40, y: 20 });
+  await session.act("user", { type: "pointer", phase: "move", x: 90, y: 22 });
+  assert.ok(!driver.calls.some(([name]) => name === "releaseAll"), "the button stays down while the drag goes on");
+  const up = await session.act("user", { type: "pointer", phase: "up", x: 120, y: 22 });
+  assert.equal(up.action, "drag");
+  const names = driver.calls.map(([name, ...args]) => (name === "button" ? `button:${args.join(",")}` : name)).filter((name) => name === "move" || name.startsWith("button") || name === "releaseAll");
+  assert.deepEqual(names.slice(0, 6), ["move", "button:left,true", "move", "move", "move", "button:left,false"]);
+  assert.equal(names.at(-1), "releaseAll");
+  await assert.rejects(session.act("user", { type: "pointer", phase: "dance", x: 1, y: 1 }), /Unknown pointer phase/);
+  session.setController("agent");
+  await assert.rejects(session.act("agent", { type: "pointer", phase: "down", x: 1, y: 1 }), { statusCode: 403 });
+  await session.close();
+});
+
 test("Supervised (the default): no action before the plan is approved, then each one waits 3 s with a Stop; Autonomous skips both", async () => {
   const driver = fakeDriver();
   const session = await new ScreenSession({ sessionId: OWN, driver }).start();

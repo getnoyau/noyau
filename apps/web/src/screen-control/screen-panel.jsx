@@ -64,6 +64,7 @@ export function ScreenPanel({ session, api }) {
   const stageRef = useRef(null);
   const [clickMode, setClickMode] = useState("left");
   const [zoom, setZoom] = useState(1);
+  const [panning, setPanning] = useState(false);
   const isUserDriving = screen.state?.controller === "user";
   const ask = screen.state?.ask || null;
   const { isFullscreen, setIsFullscreen, isTyping, setIsTyping, setDriver, leave } = useDriveView({ ask, isUserDriving, setController: screen.setController });
@@ -108,6 +109,7 @@ export function ScreenPanel({ session, api }) {
       {ask && <AskBanner key={ask.id} ask={ask} title={tr("screenControl.yourTurn")} onDone={(note) => setDriver("agent", note)} />}
       {isUserDriving && (
         <DriveBar zoom={zoom} stageRef={stageRef} isTyping={isTyping} onKeyboard={() => setIsTyping(!isTyping)} isFullscreen={isFullscreen} onFullscreen={() => setIsFullscreen(!isFullscreen)}>
+          {zoom > 1 && <button type="button" className="ny-btn" aria-pressed={panning} onClick={() => setPanning(!panning)} title={tr("screenControl.moveViewHint")} data-testid="screen-pan">{tr("screenControl.moveView")}</button>}
           <select value={clickMode} onChange={(event) => setClickMode(event.target.value)} aria-label={tr("screenControl.nextClick")} title={tr("screenControl.nextClick")}>
             {CLICK_MODES.map(([value, label]) => <option key={value} value={value}>{tr(label)}</option>)}
           </select>
@@ -121,6 +123,8 @@ export function ScreenPanel({ session, api }) {
         label={tr("screenControl.liveScreen")}
         waitingText={tr("screenControl.waitingFirstFrame")}
         canInteract={isUserDriving}
+        forwardDrag
+        panning={panning}
         isTyping={isTyping}
         keepFocus={isTyping}
         onAct={act}

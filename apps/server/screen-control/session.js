@@ -140,6 +140,7 @@ export class ScreenSession {
     this.motion = { count: 0, sinceMs: 0 };
     if (isChange) {
       this.turn += 1;
+      this.heldPointer = null;
       this.driver.releaseAll().catch(() => {});
     }
     if (controller === "agent") {
@@ -211,7 +212,8 @@ export class ScreenSession {
         const step = this.logStep(actor, detail.action, detail.fields);
         return detail.result ? { ...step, ...detail.result } : step;
       } finally {
-        await this.driver.releaseAll().catch(() => {});
+        // A person's drag in progress keeps its button down between the pointer actions.
+        if (!(action?.type === "pointer" && action.phase !== "up" && this.heldPointer)) await this.driver.releaseAll().catch(() => {});
         this.lastActionAtMs = this.now();
       }
     });
@@ -240,6 +242,24 @@ export class ScreenSession {
     if (type === "move") {
       await this.driver.move(at(action));
       return { action: "move", fields: rounded(action) };
+    }
+    // The person's press-drag-release (a slider captcha): down, many moves along the path, up. Never the agent's.
+    if (type === "pointer") {
+      if (actor !== "user") throw httpError("Only the person at the screen can hold the pointer down.", 403);
+      const phase = String(action.phase || "");
+      if (!["down", "move", "up"].includes(phase)) throw httpError("Unknown pointer phase.");
+      await this.driver.move(at(action));
+      if (phase === "down") {
+        await pause(CLICK_SETTLE_MS);
+        await this.driver.button("left", true);
+        this.heldPointer = { from: rounded(action) };
+        return { silent: true };
+      }
+      if (phase === "move") return { silent: true };
+      await this.driver.button("left", false);
+      const from = this.heldPointer?.from;
+      this.heldPointer = null;
+      return { action: "drag", fields: from ? { ...from, toX: rounded(action).x, toY: rounded(action).y } : rounded(action) };
     }
     if (type === "drag") {
       await this.drag(at(action.from || {}), at(action.to || {}), check);
