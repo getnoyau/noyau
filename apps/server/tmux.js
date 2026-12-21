@@ -1143,7 +1143,8 @@ export class TmuxController {
     return run;
   }
 
-  async restartAgent({ id, assistant, model = null, cwd, threadId, yolo = false, resume = true }) {
+  // model: the agent's own by default, so that no caller can put it back on the engine's default model by leaving it out.
+  async restartAgent({ id, assistant, model = undefined, cwd, threadId, yolo = false, resume = true }) {
     if (!validSessionId(id) || !launchableAssistant(assistant)) throw new Error("Invalid agent for restart.");
     this.assertAgentsAllowed(this.store.get?.(id)?.profileId, this.store.get?.(id)?.assistant);
     this.assertLaunchAllowed(this.store.get?.(id)?.profileId, { cwd: cwd || this.store.get?.(id)?.cwd || null, projectId: this.store.get?.(id)?.projectId || null });
@@ -1152,6 +1153,7 @@ export class TmuxController {
     // A terminal has no conversation to resume: the shell is simply relaunched.
     if (assistant === "shell") { await this.spawn(["respawn-pane", "-k", "-t", `=${id}:0.0`, "-c", workingDirectory, ...this.sessionEnv(id)]); await this.clearHistory(id); return undefined; }
     const before = { ...this.store.get?.(id), assistant, cwd: workingDirectory };
+    if (model === undefined) model = before.model ?? null;
     if (before.hibernatedAt) await this.store.set(id, { ...this.store.get(id), hibernatedAt: null });
     // Account folder change: the old Claude still writes its thread while dying, so it is stopped before copying.
     if (assistant === "claude" && before.transcriptPath && before.claudeAccountId && this.claudeConfigForAccount && !before.transcriptPath.startsWith(`${this.claudeRootFor(before.profileId, before.claudeAccountId)}${path.sep}`)) {

@@ -107,3 +107,16 @@ test("a sandboxed member's thread follows an account switch into its private cop
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a restart keeps the agent's chosen model unless another one is asked for", async () => {
+  const id = "noyau-claude-1", entry = { profileId: "alex", assistant: "claude", cwd: "/tmp", model: "opus" };
+  const tmux = new TmuxController({ store: { get: () => entry, set: async () => {} }, workspaceRoot: "/tmp" });
+  const launches = [];
+  Object.assign(tmux, { spawn: async (args) => { launches.push(args); }, clearHistory: async () => {}, acceptTrustPrompt: async () => {} });
+  const modelOf = (args) => (args.includes("--model") ? args[args.indexOf("--model") + 1] : null);
+  // What a permission change sends: no model.
+  await tmux.restartAgent({ id, assistant: "claude", cwd: "/tmp", threadId: null, yolo: false });
+  await tmux.restartAgent({ id, assistant: "claude", model: "sonnet", cwd: "/tmp", threadId: null });
+  await tmux.restartAgent({ id, assistant: "claude", model: null, cwd: "/tmp", threadId: null });
+  assert.deepEqual(launches.map(modelOf), ["opus", "sonnet", null]);
+});
