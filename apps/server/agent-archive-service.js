@@ -2,7 +2,7 @@
 import { permissionModeOf } from "../../packages/shared/permission-modes.js";
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
-import { swallow } from "./observability.js";
+import { logEvent, swallow } from "./observability.js";
 
 const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "restrictions", "claudeAccountId", "autoClaudeSwitch", "missionParent", "core", "corePersonal"];
 
@@ -39,6 +39,15 @@ export class AgentArchiveService {
   async write(archives) {
     if (this.file) await writeJsonAtomic(this.file, archives, { newline: false, mode: 0o644 });
     this.cache = archives;
+  }
+
+  // Each account keeps its own latest archives: one that closes many agents never pushes out another's.
+  trim(archives, profileId) {
+    const own = archives.filter((item) => (item.profileId || null) === profileId).sort((a, b) => (b.archivedAt || "").localeCompare(a.archivedAt || ""));
+    const dropped = new Set(own.slice(this.maxEntries));
+    if (!dropped.size) return archives;
+    logEvent("info", "agent_archives_trimmed", { profileId, dropped: dropped.size, kept: this.maxEntries });
+    return archives.filter((item) => !dropped.has(item));
   }
 
   async list({ profileId = null } = {}) {
@@ -85,7 +94,7 @@ export class AgentArchiveService {
         archivedAt: new Date().toISOString(),
         reason,
       };
-      const next = [archivedItem, ...filtered].slice(0, this.maxEntries);
+      const next = this.trim([archivedItem, ...filtered], archivedItem.profileId);
       await this.write(next);
       return archivedItem;
     });

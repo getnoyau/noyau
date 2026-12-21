@@ -169,3 +169,11 @@ test("an archive that cannot be written is reported, then kept once the disk is 
   await service.archive("noyau-claude-1", { profileId: "alex", assistant: "claude" });
   assert.equal((await new AgentArchiveService({ file: service.file }).list()).length, 1);
 });
+
+test("an account that closes many agents only pushes out its own oldest archives", async () => {
+  const service = new AgentArchiveService({ maxEntries: 2 });
+  await service.archive("noyau-claude-a", { profileId: "alice", assistant: "claude" });
+  for (const id of ["1", "2", "3"]) await service.archive(`noyau-claude-b${id}`, { profileId: "bob", assistant: "claude" });
+  assert.deepEqual((await service.list({ profileId: "alice" })).map((item) => item.id), ["noyau-claude-a"]);
+  assert.deepEqual((await service.list({ profileId: "bob" })).map((item) => item.id).sort(), ["noyau-claude-b2", "noyau-claude-b3"]);
+});
