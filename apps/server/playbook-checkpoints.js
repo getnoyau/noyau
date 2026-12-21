@@ -4,6 +4,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { publicPageStatus } from "./git-url-guard.js";
 import { depths, plan } from "../../packages/shared/playbook-plan.js";
 import { parseCommentProfileUrl } from "./comments/account-candidates.js";
 
@@ -57,13 +58,14 @@ function failures(service, detect, facts) {
 }
 
 export const checkpointMethods = {
-  // Page answers: any status below 400 within 5 seconds. Injected in tests; the real fetch only runs for URLs a check names.
+  // Page answers: any status below 400 within 5 seconds. The address may come from an agent's proof: it must never tell
+  // which services answer on the local network.
   async urlOk(url) {
     if (this.deps.checkUrl) return Boolean(await Promise.resolve(this.deps.checkUrl(url)).catch(() => false));
     try {
-      const reply = await fetch(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000) });
+      const status = await (this.deps.pageStatus || publicPageStatus)(url, { signal: AbortSignal.timeout(5000) });
       // A page behind a bot wall still exists (401, 403, 429, LinkedIn's 999); only a missing or broken one fails.
-      return reply.status < 400 || [401, 403, 429, 999].includes(reply.status);
+      return status < 400 || [401, 403, 429, 999].includes(status);
     } catch { return false; }
   },
 

@@ -286,15 +286,24 @@ test("a check that only the detect verdict can judge never counts as passed by d
 });
 
 test("a page behind a bot wall still counts as existing, a missing one does not", async () => {
+  const status = { "/ok": 200, "/wall": 403, "/linkedin": 999, "/gone": 404, "/broken": 500 };
+  const f = await fixture({ checkUrl: undefined, pageStatus: async (url) => status[new URL(url).pathname] });
+  try {
+    const results = await Promise.all(Object.keys(status).map((route) => f.service.urlOk(`https://shop.example.com${route}`)));
+    assert.deepEqual(results, [true, true, true, false, false]);
+  } finally { await f.end(); }
+});
+
+test("an agent's proof never tells which services answer on the local network", async () => {
   const { createServer } = await import("node:http");
-  const server = createServer((request, response) => { response.statusCode = { "/wall": 403, "/ok": 200, "/gone": 404, "/broken": 500 }[request.url] || 404; response.end(); });
+  const asked = [];
+  const server = createServer((request, response) => { asked.push(request.url); response.end(); });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const { port } = server.address();
   const f = await fixture({ checkUrl: undefined });
   try {
-    f.service.deps.checkUrl = undefined;
-    const results = await Promise.all(["/ok", "/wall", "/gone", "/broken"].map((route) => f.service.urlOk(base + route)));
-    assert.deepEqual(results, [true, true, false, false]);
+    for (const host of ["127.0.0.1", "localhost", "[::1]"]) assert.equal(await f.service.urlOk(`http://${host}:${port}/admin`), false, host);
+    assert.deepEqual(asked, []);
   } finally { server.close(); await f.end(); }
 });
 

@@ -70,6 +70,26 @@ export async function assertPublicHost(hostname, { allowPrivate = false, lookup 
 }
 
 /**
+ * Whether a page exists, for an address an agent chose: public HTTPS hosts only, every redirect checked like the first one.
+ * Returns the HTTP status; an http address is asked over https. Throws when a hop is refused or does not answer.
+ */
+export async function publicPageStatus(value, { redirects = 5, signal, lookup, request = pinnedHttpsRequest } = {}) {
+  let url = new URL(value);
+  for (let hop = 0; ; hop += 1) {
+    if (url.protocol === "http:") url = new URL(`https://${url.hostname}${url.pathname}${url.search}`);
+    if (url.protocol !== "https:" || url.username || url.password) throw fail("Only public web addresses are accepted.", 400);
+    const target = await assertPublicHost(url.hostname, lookup ? { lookup } : {});
+    let response;
+    try { response = await request(url, { address: target.address, family: target.family, method: "HEAD", signal }); }
+    catch (error) { if (error.status) return error.status; throw error; }
+    const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
+    if (!location) return response.status;
+    if (hop >= redirects) throw fail("Too many redirects.", 502);
+    url = new URL(location, url);
+  }
+}
+
+/**
  * fetch for a host the user typed (GitLab, GitHub Enterprise, Jira): the socket connects to the address that was checked,
  * so a second DNS answer (rebinding) cannot send the request, and its token, into the local network.
  * An injected fetchFn (tests) or an admin-allowed private host keeps the plain fetch.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { assertPublicHost, isPrivateAddress, normalizeServerUrl, guardedFetch } from "./git-url-guard.js";
+import { assertPublicHost, isPrivateAddress, normalizeServerUrl, guardedFetch, publicPageStatus } from "./git-url-guard.js";
 
 test("internal addresses are recognised, including IPv4-mapped IPv6", () => {
   for (const address of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "::", "fe80::1", "fd00::1", "::ffff:10.0.0.1", "::ffff:7f00:1", "224.0.0.1"]) {
@@ -55,4 +55,22 @@ test("guardedFetch connects to the address it checked, so DNS rebinding cannot r
   assert.equal(calls[0].host, "gitlab.example.com", "TLS still checks the host name");
   await assert.rejects(guardedFetch("https://gitlab.example.com/api/v4/user", {}, { lookup, request }), { statusCode: 403 });
   assert.equal(calls.length, 1, "a private answer sends nothing");
+});
+
+test("publicPageStatus checks every redirect, asks http over https and pins the address", async () => {
+  const lookup = async (host) => [{ address: { "shop.example": "93.184.216.34", "www.shop.example": "93.184.216.35", "inside.example": "192.168.1.20" }[host], family: 4 }];
+  const asked = [];
+  const answers = { "https://shop.example/": [301, "https://www.shop.example/home"], "https://www.shop.example/home": [200], "https://shop.example/in": [302, "http://inside.example/admin"], "https://shop.example/loop": [302, "/loop"] };
+  const request = async (url, { address, method }) => {
+    asked.push([url.href, address, method]);
+    const [status, location] = answers[url.href];
+    return new Response(null, { status, headers: location ? { location } : {} });
+  };
+  assert.equal(await publicPageStatus("http://shop.example/", { lookup, request }), 200);
+  assert.deepEqual(asked, [["https://shop.example/", "93.184.216.34", "HEAD"], ["https://www.shop.example/home", "93.184.216.35", "HEAD"]]);
+  await assert.rejects(publicPageStatus("https://shop.example/in", { lookup, request }), /internal network/);
+  assert.equal(asked.some(([href]) => href.includes("inside.example")), false);
+  await assert.rejects(publicPageStatus("https://shop.example/loop", { lookup, request }), /Too many redirects/);
+  await assert.rejects(publicPageStatus("ftp://shop.example/", { lookup, request }), /public web addresses/);
+  assert.equal(await publicPageStatus("https://shop.example/", { lookup, request: async () => { throw Object.assign(new Error("x"), { status: 999 }); } }), 999);
 });

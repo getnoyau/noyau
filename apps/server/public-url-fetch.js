@@ -43,6 +43,8 @@ export function pinnedHttpsRequest(value, { address, family = net.isIP(address),
       const chunks = []; let size = 0;
       res.on('data', chunk => { size += chunk.length; if (size > maxBytes) { res.destroy(new Error(tooLarge)); return; } chunks.push(chunk); });
       res.on('error', reject); res.on('end', () => {
+        // Response refuses codes outside 200-599 (LinkedIn answers 999): thrown here, it would stop the server.
+        if (status < 200 || status > 599) { reject(Object.assign(new Error(`Unexpected HTTP status ${status}.`), { status })); req.destroy(); return; }
         resolve(new Response([204,205,304].includes(status) ? null : Buffer.concat(chunks), { status, headers: responseHeaders }));
         req.destroy(); // what is left of the body has no reader any more
       });

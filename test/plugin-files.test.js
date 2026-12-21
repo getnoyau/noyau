@@ -210,6 +210,7 @@ test("pinnedHttpsRequest: streams a file, and keeps an answer given before the e
     // Answers and reads nothing more; closing here would reset the connection and could drop the answer itself.
     if (request.url === "/refuse") return request.socket.write("HTTP/1.1 403 Forbidden\r\ncontent-length: 7\r\n\r\nexpired");
     if (request.url === "/cut") { response.writeHead(200, { "content-length": "100" }).write("half"); return setTimeout(() => request.socket.destroy(), 20); }
+    if (request.url === "/odd") return request.socket.write("HTTP/1.1 999 Denied\r\ncontent-length: 0\r\n\r\n");
     let size = 0;
     for await (const chunk of request) size += chunk.length;
     response.end(`${size} ${request.headers["content-length"]}`);
@@ -227,6 +228,7 @@ test("pinnedHttpsRequest: streams a file, and keeps an answer given before the e
   await assert.rejects(put("/cut", Readable.from(big(MP4, size))), "a cut answer is not an answer");
   const broken = new Readable({ read() { this.destroy(new Error("disk")); } });
   await assert.rejects(put("/", broken), /disk/);
+  await assert.rejects(put("/odd"), { status: 999 }, "a code Response refuses rejects instead of stopping the server");
 });
 
 test("noyau:upload: permission, a real file, and the limits before anything is sent", () => {
