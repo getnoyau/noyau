@@ -75,7 +75,7 @@ async function thumbnail(file, roots) {
 
 /**
  * @param {string[]} roots
- * @param {{ name?: string, logo?: { file: string, roots: string[] } | null, clock?: () => number, budgetMs?: number }} [options] logo: the one chosen in Noyau, and the folders it may be read from
+ * @param {{ name?: string, logo?: { file: string, roots: string[] } | null, clock?: () => number, budgetMs?: number, sources?: boolean }} [options] logo: the one chosen in Noyau, and the folders it may be read from
  */
 export async function readProjectBrand(roots, { name = "", logo = null, sources = false, ...options } = {}) {
   const walk = projectWalk({ ...options, skipDir: (dir) => SKIPPED_DIRS.has(dir) });
