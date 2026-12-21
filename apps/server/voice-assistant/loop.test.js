@@ -47,7 +47,8 @@ test("the system prompt carries today's date, the language and the tools, and no
   assert.match(prompt, /French/);
   assert.match(prompt, /tasks_list/);
   assert.match(prompt, /nearest occurrence/);
-  assert.doesNotMatch(prompt, /social|followers|luminosit|brightness/i);
+  // The loop's own text (without any tool, whose descriptions name their sources) carries no rule for an app, a metric or a setting.
+  assert.doesNotMatch(systemPrompt({ now: NOW, language: "fr", views: ["dashboard"], tools: [] }), /social|followers|luminosit|brightness|instagram|calendar/i);
 });
 
 test("a read then an answer: tasks of a day come from the tool result, and the answer is the model's text", async () => {
