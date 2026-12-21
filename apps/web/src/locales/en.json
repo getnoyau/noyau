@@ -8894,5 +8894,15 @@
   "voice.sources": "Sources",
   "voice.couldNotDoThat": "I could not do that.",
   "voice.toAgentHint": "Your words go to {0}. Start with “Noyau” to ask Noyau instead.",
-  "voice.toNoyauHint": "Your words go to Noyau: ask or command, no call word needed."
+  "voice.toNoyauHint": "Your words go to Noyau: ask or command, no call word needed.",
+  "voice.delegateTitle": "Start an agent for this?",
+  "voice.delegateLimit": "Voice agent limit reached",
+  "voice.delegateLimitReason": "Limit",
+  "voice.delegateGoal": "Goal",
+  "voice.delegateEngine": "Engine",
+  "voice.delegateOutputLabel": "Deliver as",
+  "voice.delegateOutput.report": "Report",
+  "voice.delegateOutput.dashboard": "Dashboard",
+  "voice.delegateOutput.html": "HTML page",
+  "voice.delegateStarted": "Agent {0} started"
 }
