@@ -230,6 +230,21 @@ test("boot restore resumes exact agent contexts", async () => {
   assert.deepEqual(commands[2], ["new-session", "-d", "-s", "noyau-shell-safe", "-c", os.tmpdir(), "-e", "NOYAU_SESSION_ID=noyau-shell-safe"]);
 });
 
+test("an agent closed while the others are being restored is not relaunched", async () => {
+  const agent = { assistant: "claude", cwd: os.tmpdir(), autoRestore: true };
+  const data = { "noyau-claude-one": { ...agent }, "noyau-claude-two": { ...agent }, "noyau-claude-three": { ...agent } };
+  const store = { all: () => data, get: (id) => data[id] || null, set: async (id, value) => { data[id] = value; } };
+  const controller = new TmuxController({ store, workspaceRoot: os.tmpdir() });
+  controller.list = async () => [];
+  controller.run = async () => ({ stdout: "" });
+  const restoring = controller.restorePersisted({ spacingMs: 60 });
+  // During the wait before the second relaunch: the second agent is closed, the third is being stopped.
+  setTimeout(() => { delete data["noyau-claude-two"]; data["noyau-claude-three"].autoRestore = false; }, 20);
+  const result = await restoring;
+  assert.deepEqual(result, { restored: ["noyau-claude-one"], failed: [] });
+  assert.equal(data["noyau-claude-two"], undefined);
+});
+
 test("boot restore brings long-idle agents back asleep instead of launching their CLI", async () => {
   const data = {
     "noyau-claude-idle": { assistant: "claude", cwd: os.tmpdir(), agentSessionId: "idle", autoRestore: true, agentState: "available", agentStateUpdatedAt: "2026-01-01T00:00:00.000Z" },

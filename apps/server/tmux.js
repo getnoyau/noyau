@@ -766,15 +766,18 @@ export class TmuxController {
     const restored = [];
     const failed = [];
     let launched = 0;
-    for (const [id, stored] of Object.entries(this.store.all())) {
-      if (!stored.autoRestore || live.has(id) || !validSessionId(id) || !id.startsWith("noyau-")) continue;
+    for (const id of Object.keys(this.store.all())) {
+      // Read at its turn, not from the first list: an agent closed while the others relaunch must stay closed.
+      let entry = this.store.all()[id];
+      if (!entry?.autoRestore || live.has(id) || !validSessionId(id) || !id.startsWith("noyau-")) continue;
       try {
-        let entry = stored;
         if (!entry.hibernatedAt && ["claude", "codex"].includes(entry.assistant) && asleep?.(id, entry)) {
           entry = { ...entry, hibernatedAt: new Date().toISOString() };
-          await this.store.set(id, { ...(this.store.get?.(id) || stored), hibernatedAt: entry.hibernatedAt });
+          await this.store.set(id, entry);
         }
         if (!entry.hibernatedAt && launched++ && spacingMs) await wait(spacingMs);
+        entry = this.store.all()[id];
+        if (!entry?.autoRestore) continue;
         await this.restoreOne(id, entry);
         live.add(id);
         restored.push(id);
