@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { composeModel, currentSelection, defaultModelEntry, parseAntigravityModels, parseCodexModels, transcriptModel } from "../apps/server/engine-catalog.js";
 import { compareVersions, EngineUpdates, parseVersion, processStartMs, startedBeforeInstall } from "../apps/server/engine-updates.js";
 import { launchPlan } from "../apps/server/agent-restrictions.js";
@@ -88,4 +91,26 @@ test("Claude model list follows the installed CLI catalog", async () => {
   assert.equal(currentSelection(models, { model: "fable" }, "claude", {}).label, "Fable 5.2");
   assert.equal(claudeModelsFrom("").find((m) => m.family === "haiku").id, "haiku");
   assert.deepEqual(claudeModelsFrom("").map((m) => m.label), ["Fable 5.2", "Opus 5.6", "Sonnet 5.6", "Haiku 5.5"]);
+});
+
+test("two screens asking for the Claude models at once share one scan of the binary", async (t) => {
+  const { EngineCatalog } = await import("../apps/server/engine-catalog.js");
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-scan-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const binary = path.join(dir, "claude");
+  await fs.writeFile(binary, "x");
+  let scans = 0;
+  const run = async (command) => {
+    if (command !== "grep") return { stdout: `${binary}\n` };
+    scans += 1;
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    return { stdout: 'claude-opus-5-5"' };
+  };
+  const catalog = new EngineCatalog({ antigravityBinary: "agy", home: dir, run });
+  const [first, second] = await Promise.all([catalog.claudeModels(), catalog.claudeModels()]);
+  assert.equal(scans, 1);
+  assert.deepEqual(first, second);
+  assert.ok(first.some((model) => model.id === "claude-opus-5-5"));
+  await catalog.claudeModels();
+  assert.equal(scans, 1, "then answered from memory");
 });

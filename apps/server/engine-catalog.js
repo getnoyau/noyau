@@ -186,6 +186,14 @@ export class EngineCatalog {
     const stat = binary ? await fs.stat(binary).catch(() => null) : null;
     const key = stat ? `${binary}:${stat.mtimeMs}:${stat.size}` : "";
     if (key && this.claudeModelCache?.key === key) return this.claudeModelCache.models;
+    // Two screens asking at once share one scan of the binary.
+    if (key && this.claudeModelScan?.key === key) return this.claudeModelScan.models;
+    const scan = { key, models: this.scanClaudeModels(binary, key) };
+    this.claudeModelScan = scan;
+    try { return await scan.models; } finally { if (this.claudeModelScan === scan) this.claudeModelScan = null; }
+  }
+
+  async scanClaudeModels(binary, key) {
     const text = binary ? await this.run("grep", ["-aoE", "claude-(fable|opus|sonnet|haiku)-[0-9]{1,2}-[0-9]{1,2}[^0-9-]", binary], { timeout: 30000, maxBuffer: 16 * 1024 * 1024 }).then(({ stdout }) => stdout, () => "") : "";
     const models = claudeModelsFrom(text);
     if (key && text) this.claudeModelCache = { key, models };
