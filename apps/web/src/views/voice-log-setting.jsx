@@ -15,7 +15,7 @@ export function VoiceLogSetting({ api }) {
     try { setLog(await request()); } catch { /* shown as unchanged */ } finally { setBusy(false); }
   };
   return (
-    <article>
+    <article data-setting="voice-log">
       <span className="setting-symbol"><AppIcon name="list"/></span>
       <div>
         <strong>{tr("settings.voiceLog")}</strong>

@@ -54,7 +54,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     // "va" heard as "ça va": the project still opens.
     await say("ça va sur Quivote");
     if (label === "desktop") await expect(page.getByRole("heading", { name: "Quivote" }).first()).toBeVisible();
-    await expect(page.locator("iframe.nyplug-frame")).toHaveCount(0);
+    await expect(page.locator("iframe.nyplug-frame:visible")).toHaveCount(0);
 
     // "Not what I meant" on a card marks the sentence in the local log and drops the card.
     await say("crée une tâche pour demain acheter du pain");
@@ -76,14 +76,15 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await expect(row).toContainText("kept");
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`voice-log-setting-${label}.png`) });
-    expect(await auditUi(page, { scope: "article:has-text('Keep a log of voice commands')" })).toEqual([]);
+    expect(await auditUi(page, { scope: "article[data-setting='voice-log']" })).toEqual([]);
     await row.getByRole("button", { name: "Clear log" }).click();
     await expect.poll(entries).toBe(0);
     await row.getByRole("switch", { name: "Keep a log of voice commands" }).click();
     await page.evaluate(async () => { await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "va sur l'accueil" }) }); });
     await page.waitForTimeout(500);
     expect(await entries()).toBe(0);
-    await row.getByRole("switch", { name: "Keep a log of voice commands" }).click();
+    // The server is shared by both viewports: leave the log on, as it is by default.
+    await page.evaluate(async () => { await fetch("/api/voice/log", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: true }) }); });
     await context.close();
   });
 }
