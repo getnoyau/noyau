@@ -22,6 +22,7 @@ import {
   downloadProjectFile
 } from "./project-file-utils.js";
 import { tr } from "./i18n.js";
+import { useCopy } from "./ui/copy-button.jsx";
 
 export {
   formatFileBytes,
@@ -105,9 +106,9 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
   }, [previewUrl, category, profileId, file?.name, ext, token, retry]);
 
   const [textContent, setTextContent] = useState("");
+  const textCopy = useCopy(textContent);
   const [loadingText, setLoadingText] = useState(false);
   const [textError, setTextError] = useState("");
-  const [copied, setCopied] = useState(false);
   // On phone, without wrapping, code runs off the screen.
   const [wrapLines, setWrapLines] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(max-width: 640px)").matches);
   const [viewMode, setViewMode] = useState("default");
@@ -115,7 +116,6 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
 
   useEffect(() => {
     setImgDimensions(null);
-    setCopied(false);
     setCsvFilter("");
     setViewMode("default");
 
@@ -158,14 +158,6 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [hasPrev, hasNext, currentIndex, files, onSelectFile]);
-
-  function copyText() {
-    if (!textContent) return;
-    navigator.clipboard?.writeText(textContent).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }).catch(() => {});
-  }
 
   const csvData = useMemo(() => {
     if (category !== "csv" || !textContent) return null;
@@ -399,10 +391,10 @@ export function ProjectFilePreviewModal({ file, files = [], project, onClose, on
                   <button
                     type="button"
                     className="ghost"
-                    onClick={copyText}
+                    onClick={textCopy.copy}
                     title={tr("projects.copyContentClipboard")}
                   >
-                    {copied ? tr("common.copied2") : tr("projects.copyText")}
+                    {textCopy.feedback || tr("projects.copyText")}
                   </button>
                 </div>
               </div>

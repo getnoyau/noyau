@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Button } from "../ui/button.jsx";
 import { Card } from "../ui/card.jsx";
+import { useCopy } from "../ui/copy-button.jsx";
 import { Switch } from "../ui/switch.jsx";
 import { GOOGLE_CONNECTORS, GOOGLE_IDENTITY_SCOPES, shortScope } from "../../../../packages/shared/google-connectors.js";
 import { tr } from "../i18n.js";
@@ -14,15 +15,12 @@ const CONSOLE = "https://console.cloud.google.com";
 const CALLBACK_PATH = "/api/google/oauth/callback";
 
 function CopyValue({ label, value }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* clipboard unavailable */ }
-  };
+  const { copy, feedback } = useCopy(value);
   return (
     <div className="nyadm-oidc-callback">
       <span className="nyadm-oidc-callback-label">{label}</span>
       <code>{value}</code>
-      <Button onClick={copy}>{copied ? tr("common.copied") : tr("common.copy")}</Button>
+      <Button onClick={copy}>{feedback || tr("common.copy")}</Button>
     </div>
   );
 }

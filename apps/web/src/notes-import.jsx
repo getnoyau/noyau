@@ -5,6 +5,7 @@ import { tr, trCount, trKey } from "./i18n.js";
 import { relativeDate } from "./relative-date.js";
 import { forgetVaultHandle, localVaultSupported, pickVault, saveVaultHandle, syncLocalVault, vaultPermission, loadVaultHandle } from "./obsidian-local.js";
 import { Modal } from "./ui/modal.jsx";
+import { useCopy } from "./ui/copy-button.jsx";
 import "./notes-import.css";
 
 const SOURCES = [
@@ -95,7 +96,7 @@ function OneNote({ api, notebooks, defaultNotebook, onImported, flash }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState(flash?.error || "");
   const [result, setResult] = useState(null);
-  const [copied, setCopied] = useState(false);
+  const redirect = useCopy(status?.redirectUri || "");
   const load = useCallback(async () => {
     try {
       // Partial response (demo mode, older server): no section list rather than a crashed screen.
@@ -123,7 +124,7 @@ function OneNote({ api, notebooks, defaultNotebook, onImported, flash }) {
     {setup ? <section className="nyi-card">
       <h4>{tr("notes.1MicrosoftApplication")}</h4>
       <p className="nyi-hint">{tr("notes.registerApplicationAzurePortalMicrosoft")}</p>
-      <label className="nyi-field"><span>{tr("notes.redirectUriRegister")}</span><span className="nyi-copy"><code>{status.redirectUri}</code><button type="button" className="nyn-icon" aria-label={tr("notes.copyRedirectUri")} onClick={async () => { try { await navigator.clipboard.writeText(status.redirectUri); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* clipboard denied */ } }}><AppIcon name={copied ? "check" : "copy"} size={13}/></button></span></label>
+      <label className="nyi-field"><span>{tr("notes.redirectUriRegister")}</span><span className="nyi-copy"><code>{status.redirectUri}</code>{redirect.feedback && <small role="status">{redirect.feedback}</small>}<button type="button" className="nyn-icon" aria-label={tr("notes.copyRedirectUri")} onClick={redirect.copy}><AppIcon name={redirect.state === "copied" ? "check" : "copy"} size={13}/></button></span></label>
       <div className="nyi-row">
         <label className="nyi-field nyi-grow"><span>{tr("notes.applicationClientId")}</span><input value={clientId} onChange={(event) => setClientId(event.target.value)} placeholder="00000000-0000-0000-0000-000000000000" spellCheck={false} autoComplete="off"/></label>
         <label className="nyi-field"><span>{tr("notes.tenant")}</span><input value={tenant} onChange={(event) => setTenant(event.target.value)} placeholder="common" spellCheck={false} autoComplete="off"/></label>

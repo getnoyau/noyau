@@ -5,6 +5,7 @@ import { Card } from "../ui/card.jsx";
 import { Switch } from "../ui/switch.jsx";
 import { LOCALE, tr } from "../i18n.js";
 import { MenuSelect } from "../shell/menu-select.jsx";
+import { useCopy } from "../ui/copy-button.jsx";
 import { keepsStoredKey } from "../../../../packages/shared/stored-key.js";
 
 const PROVISIONING_OPTIONS = [
@@ -61,7 +62,6 @@ export function OidcSsoPanel({ api }) {
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [initialEnabled, setInitialEnabled] = useState(false);
   const [savedIssuer, setSavedIssuer] = useState("");
@@ -76,6 +76,7 @@ export function OidcSsoPanel({ api }) {
     allowedDomains: "",
     callbackUrl: `${window.location.origin}/api/auth/oidc/callback`,
   });
+  const callback = useCopy(form.callbackUrl);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -162,14 +163,6 @@ export function OidcSsoPanel({ api }) {
     }
   };
 
-  const copyCallback = async () => {
-    try {
-      await navigator.clipboard.writeText(form.callbackUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch { /* clipboard unavailable */ }
-  };
-
   const showDetails = form.enabled || expanded || form.enabled !== initialEnabled;
 
   return (
@@ -237,7 +230,7 @@ export function OidcSsoPanel({ api }) {
               <div className="nyadm-oidc-callback">
                 <span className="nyadm-oidc-callback-label">{tr("oidc.callbackUri")}</span>
                 <code>{form.callbackUrl}</code>
-                <Button onClick={copyCallback}>{copied ? tr("common.copied") : tr("common.copy")}</Button>
+                <Button onClick={callback.copy}>{callback.feedback || tr("common.copy")}</Button>
               </div>
 
               {error && <p className="nyadm-error" role="alert">{error}</p>}

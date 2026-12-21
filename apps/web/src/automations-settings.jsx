@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { listenCreate } from "./create-intents.js";
 import "./automations.css";
 import { tr, LOCALE, trKey } from "./i18n.js";
+import { CopyButton } from "./ui/copy-button.jsx";
 import { Button } from "./ui/button.jsx";
 import { Select } from "./ui/select.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
@@ -70,14 +71,6 @@ function payloadOf(form) {
     body.webhook = { signature, filters: form.webhook.filters, dedupKey: form.webhook.dedupKey, coalesce: form.webhook.coalesce.key ? form.webhook.coalesce : { key: "" } };
   }
   return body;
-}
-
-function CopyButton({ text, label = "Copy" }) {
-  const [done, setDone] = useState(false);
-  async function copy() {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1600); } catch { setDone(false); }
-  }
-  return <button type="button" className="nyt-ghost" onClick={copy}>{done ? tr("common.copied") : tr(label)}</button>;
 }
 
 function Pill({ status }) {
@@ -321,8 +314,8 @@ function Reveal({ origin, created, onClose }) {
   return (
     <div className="nyt-reveal" role="status">
       <p><b>{tr("automations.ready", created.task.name)}</b> {created.secret ? tr("automations.copySecretNowNoyauKeeps") : tr("automations.keepUrlPrivateEnoughTrigger")}</p>
-      {url && <div className="nyt-code"><span className="nyt-k">{tr("common.url")}</span><code>{url}</code><CopyButton text={url} /></div>}
-      {created.secret && <div className="nyt-code nyt-secret"><span className="nyt-k">{tr("automations.secret")}</span><code>{created.secret}</code><CopyButton text={created.secret} label={trKey("misc.copySecret")} /></div>}
+      {url && <div className="nyt-code"><span className="nyt-k">{tr("common.url")}</span><code>{url}</code><CopyButton className="nyt-ghost" value={url} /></div>}
+      {created.secret && <div className="nyt-code nyt-secret"><span className="nyt-k">{tr("automations.secret")}</span><code>{created.secret}</code><CopyButton className="nyt-ghost" value={created.secret} label={tr("misc.copySecret")} /></div>}
       {created.secret && <p className="nyt-muted">{tr("automations.githubSettingsWebhooksPayloadUrl")}</p>}
       <div className="nyt-actions"><button type="button" className="nyt-ghost" onClick={onClose}>{tr("common.gotNoted")}</button></div>
     </div>

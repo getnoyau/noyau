@@ -7,6 +7,7 @@ import { EngineMark } from "./engine-mark.jsx";
 import { tr } from "./i18n.js";
 import { SignInModal } from "./sign-in-modal.jsx";
 import { Button } from "./ui/button.jsx";
+import { CopyButton } from "./ui/copy-button.jsx";
 
 export const CHROME_EXTENSION_GUIDE_URL = "https://getnoyau.com/docs/chrome-extension/";
 const POLL_MS = 5000;
@@ -108,14 +109,12 @@ export function ChromeAgentsPanel({ api }) {
 
 // Google Chrome loads an extension Noyau did not get from its store only by hand: the steps and the folder to give it.
 function ManualLoad({ folder }) {
-  const [isCopied, setIsCopied] = useState(false);
-  const copy = () => navigator.clipboard.writeText(folder).then(() => { setIsCopied(true); setTimeout(() => setIsCopied(false), 1600); }, () => {});
   return <div className="nyca-manual" data-testid="chrome-local-manual">
     <ol className="nyce-steps">
       <li>{tr("chromeAgents.manualOpen")}</li>
       <li>{tr("chromeAgents.manualLoad")}</li>
     </ol>
-    <div className="nya-code"><code>{folder}</code><button type="button" className="nya-ghost" onClick={copy}>{isCopied ? tr("common.copied") : tr("chromeAgents.copyFolder")}</button></div>
+    <div className="nya-code"><code>{folder}</code><CopyButton value={folder} label={tr("chromeAgents.copyFolder")} /></div>
   </div>;
 }
 

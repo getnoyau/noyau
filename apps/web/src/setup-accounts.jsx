@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Assistant > Accounts: one or more accounts per engine, guided sign-in (link, code, retry) without a terminal.
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { writeClipboard } from "./copy-text.js";
 import { tr, trCount } from "./i18n.js";
 import { planLabel } from "./plan-badge.jsx";
+import { CopyButton } from "./ui/copy-button.jsx";
 
 const ACTIVE = new Set(["starting", "waiting", "retrying"]);
 // Engines offered even if not installed; the others are grouped under "Other engines".
@@ -22,18 +22,8 @@ export function loginMessage(error) {
   }
 }
 
-export function CopyButton({ value, label = "Copy" }) {
-  const [state, setState] = useState("");
-  async function copy() {
-    const done = await writeClipboard(String(value)).catch(() => false);
-    setState(done ? "copied" : "failed");
-    setTimeout(() => setState(""), 2000);
-  }
-  return <button type="button" className={`ghost setup-copy ${state}`} onClick={copy}>{state === "copied" ? tr("common.copied") : state === "failed" ? tr("common.copyRefused") : tr(label)}</button>;
-}
-
 export function Code({ children }) {
-  return <div className="setup-command"><code>{children}</code><CopyButton value={children} /></div>;
+  return <div className="setup-command"><code>{children}</code><CopyButton className="ghost setup-copy" value={children} /></div>;
 }
 
 export const Chip = ({ ok, warn, danger, children }) => <span className={`setup-chip${ok ? " ok" : warn ? " warn" : danger ? " danger" : ""}`}>{children}</span>;
@@ -100,12 +90,12 @@ export function LoginPanel({ login, onInput, onRetry, onCancel }) {
         <span>{tr("setup.openSignPageSignSubscription")}</span>
         <div className="setup-login-row">
           <a className="primary setup-login-open" href={login.url} target="_blank" rel="noreferrer noopener">{tr("common.openSignPage")}</a>
-          <CopyButton value={login.url} label={tr("misc.copyLink")} />
+          <CopyButton className="ghost setup-copy" value={login.url} label={tr("misc.copyLink")} />
         </div>
       </li>
       {login.userCode && <li>
         <span>{tr("setup.pageEnterCode")}</span>
-        <div className="setup-login-row"><code className="setup-login-code">{login.userCode}</code><CopyButton value={login.userCode} /></div>
+        <div className="setup-login-row"><code className="setup-login-code">{login.userCode}</code><CopyButton className="ghost setup-copy" value={login.userCode} /></div>
       </li>}
       {login.needsCode ? <li>
         <span>{tr("setup.pageThenShowsCodePaste")}</span>

@@ -42,3 +42,20 @@ test("mobile: the form fits a phone screen", async ({ page }) => {
   await expect(page.getByRole("radio", { name: /Complet/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("copying says so when the browser refuses it, instead of doing nothing", async ({ page }) => {
+  await seedStorage(page);
+  // What a plain HTTP address on the local network gives: no clipboard API, and the legacy command refused.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+    document.execCommand = () => false;
+  });
+  await page.goto("/e2e/api-access.html");
+  await page.getByText("Brancher un client").click();
+  const code = page.locator(".nya-snippets .nya-code");
+  await code.getByRole("button", { name: "Copier", exact: true }).click();
+  await expect(code.getByRole("button", { name: "Copie refusée", exact: true })).toBeVisible();
+  await page.evaluate(() => { document.execCommand = () => true; });
+  await code.getByRole("button").click();
+  await expect(code.getByRole("button", { name: "Copié", exact: true })).toBeVisible();
+});

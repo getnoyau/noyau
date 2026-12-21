@@ -4,6 +4,7 @@ import { useCachedSync } from "./admin/admin-cache.js";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import "./admin-ollama.css";
 import { LOCALE, tr } from "./i18n.js";
+import { useCopy } from "./ui/copy-button.jsx";
 import { formatBytes } from "./admin-format.js";
 import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
@@ -15,9 +16,8 @@ function ConfirmButton({ label, confirmLabel, onConfirm, disabled, ariaLabel }) 
 }
 
 function CopyCommand({ value, label = tr("common.copyCommand") }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => { try { await navigator.clipboard.writeText(value); setDone(true); setTimeout(() => setDone(false), 1600); } catch { setDone(false); } };
-  return <div className="nyadm-copy nyol-command"><code>{value}</code><button type="button" className="nyadm-ghost" onClick={copy} aria-label={label}>{done ? tr("common.copied") : tr("common.copy")}</button></div>;
+  const { copy, feedback } = useCopy(value);
+  return <div className="nyadm-copy nyol-command"><code>{value}</code><button type="button" className="nyadm-ghost" onClick={copy} aria-label={label}>{feedback || tr("common.copy")}</button></div>;
 }
 
 const contextLabel = (value) => (value ? (value >= 1024 ? tr("admin.kTokens", Math.round(value / 1024)) : tr("admin.tokensTranslatedUnit", value)) : "");

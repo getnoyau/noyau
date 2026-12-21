@@ -4,6 +4,7 @@ import "./api-access.css";
 import "./chrome-extension-settings.css";
 import { ChromeAgentsPanel } from "./chrome-agents.jsx";
 import { tr, LOCALE } from "./i18n.js";
+import { CopyButton } from "./ui/copy-button.jsx";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
 
@@ -22,14 +23,6 @@ function useMinutesLeft(expiresAt) {
     return () => clearInterval(timer);
   }, [expiresAt]);
   return expiresAt ? Math.max(0, Math.ceil((expiresAt - now) / 60_000)) : 0;
-}
-
-function CopyButton({ text, label }) {
-  const [done, setDone] = useState(false);
-  async function copy() {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1600); } catch { setDone(false); }
-  }
-  return <button type="button" className="nya-ghost" onClick={copy}>{done ? tr("common.copied") : label}</button>;
 }
 
 const REQUESTS_POLL_MS = 5000;
@@ -126,7 +119,7 @@ export default function ChromeExtensionSettings({ api }) {
             <li>{tr("chromeExtension.stepOpen")}</li>
             <li>{tr("chromeExtension.stepPaste")}</li>
           </ol>
-          <div className="nya-code nya-secret nyce-link"><code>{connectionLink(origin, pairing.code)}</code><CopyButton text={connectionLink(origin, pairing.code)} label={tr("chromeExtension.copyLink")} /></div>
+          <div className="nya-code nya-secret nyce-link"><code>{connectionLink(origin, pairing.code)}</code><CopyButton value={connectionLink(origin, pairing.code)} label={tr("chromeExtension.copyLink")} /></div>
           <div className="nyce-code-row">
             <div><small>{tr("chromeExtension.server")}</small><code>{origin}</code></div>
             <div><small>{tr("chromeExtension.code")}</small><code className="nyce-code" data-testid="chrome-extension-code">{pairing.code}</code></div>

@@ -4,6 +4,7 @@ import "./api-access.css";
 import "./gateway.css";
 import { tr, LOCALE, trKey } from "./i18n.js";
 import { RefusedSaves, useRefusedSaves, useStillOpen } from "./ui/refused-saves.jsx";
+import { CopyButton } from "./ui/copy-button.jsx";
 import { keepsStoredKey } from "../../../packages/shared/stored-key.js";
 
 const LIFETIMES = [[30, trKey("api.30Days")], [90, trKey("misc.90Days")], [365, trKey("misc.1Year")], [7, trKey("api.7Days")], [0, trKey("common.noExpiry")]];
@@ -30,14 +31,6 @@ export function gatewaySnippets(origin, model = "<model>", key = "") {
   ];
 }
 
-function CopyButton({ text, label = "Copy" }) {
-  const [done, setDone] = useState(false);
-  async function copy() {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1600); } catch { setDone(false); }
-  }
-  return <button type="button" className="nya-ghost" onClick={copy}>{done ? tr("common.copied") : tr(label)}</button>;
-}
-
 function Tabs({ items, active, onChange, label }) {
   return <div className="nya-tabs" role="tablist" aria-label={label}>
     {items.map(([id, text]) => <button key={id} type="button" role="tab" aria-selected={active === id} className={active === id ? "active" : ""} onClick={() => onChange(id)}>{text}</button>)}
@@ -52,11 +45,11 @@ function Snippets({ origin, models, secret }) {
   const current = snippets.find((snippet) => snippet.id === active) || snippets[0];
   return <div className="nya-snippets nyg-snippets">
     <div className="nyg-row">
-      <label className="nya-field nyg-grow"><span>{tr("gateway.baseUrl")}</span><div className="nya-code"><code>{`${origin}/v1`}</code><CopyButton text={`${origin}/v1`} /></div></label>
+      <label className="nya-field nyg-grow"><span>{tr("gateway.baseUrl")}</span><div className="nya-code"><code>{`${origin}/v1`}</code><CopyButton value={`${origin}/v1`} /></div></label>
       {models.length > 0 && <label className="nya-field"><span>{tr("common.model")}</span><select value={model} onChange={(event) => setModel(event.target.value)}>{models.map((id) => <option key={id} value={id}>{id}</option>)}</select></label>}
     </div>
     <Tabs items={snippets.map((snippet) => [snippet.id, snippet.label])} active={current.id} onChange={setActive} label={tr("common.tool")} />
-    <div className="nya-code"><pre>{current.text}</pre><CopyButton text={current.text} /></div>
+    <div className="nya-code"><pre>{current.text}</pre><CopyButton value={current.text} /></div>
   </div>;
 }
 
@@ -97,7 +90,7 @@ function Keys({ api, status, origin }) {
     </form>}
     {created?.key && <div className="nya-reveal" role="status">
       <p><b>{tr("gateway.copyKeyNow")}</b> {tr("gateway.noyauOnlyKeepsFingerprintWont")}</p>
-      <div className="nya-code nya-secret"><code>{created.key}</code><CopyButton text={created.key} label={trKey("misc.copyKey")} /></div>
+      <div className="nya-code nya-secret"><code>{created.key}</code><CopyButton value={created.key} label={tr("misc.copyKey")} /></div>
       <Snippets origin={origin} models={models} secret={created.key} />
       <div className="nya-actions"><button type="button" className="nya-ghost" onClick={() => setCreated(null)}>{tr("gateway.iCopiedKey")}</button></div>
     </div>}

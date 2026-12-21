@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import "./api-access.css";
 import "./telegram-settings.css";
 import { tr, LOCALE } from "./i18n.js";
+import { CopyButton } from "./ui/copy-button.jsx";
 import { SettingSwitch } from "./shell/setting-switch.jsx";
 
 const BOTFATHER_URL = "https://t.me/BotFather";
@@ -25,14 +26,6 @@ const ACTIVITY_LABELS = {
   "telegram.webhook.disabled": "telegram.activityWebhookDisabled",
 };
 const when = (iso) => (iso ? new Date(iso).toLocaleString(LOCALE, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
-
-function CopyButton({ text }) {
-  const [done, setDone] = useState(false);
-  async function copy() {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1600); } catch { setDone(false); }
-  }
-  return <button type="button" className="nya-ghost" onClick={copy}>{done ? tr("common.copied") : tr("common.copy")}</button>;
-}
 
 function ConnectForm({ busy, onConnect }) {
   const [token, setToken] = useState("");
@@ -127,7 +120,7 @@ export default function TelegramSettings({ api }) {
         {code && (
           <div className="nya-reveal nytg-code" role="status">
             <p>{tr("telegram.sendCodeToBot", bot.username ? `@${bot.username}` : "the bot")}</p>
-            <div className="nya-code nya-secret"><code>{code.code}</code><CopyButton text={code.code} /></div>
+            <div className="nya-code nya-secret"><code>{code.code}</code><CopyButton value={code.code} /></div>
             <div className="nya-actions">
               <button type="button" className="nya-ghost" onClick={() => setCode(null)}>{tr("common.cancel")}</button>
               {code.link && <a className="nya-primary" href={code.link} target="_blank" rel="noopener noreferrer">{tr("telegram.openLink")}</a>}

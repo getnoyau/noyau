@@ -15,6 +15,7 @@ import { AvatarFace } from "./user-avatar.jsx";
 import { AppIcon } from "./app-icon.jsx";
 import { auditPhrase, deviceLabel, formatBytes, inviteLink, shareKindLabel, userStatus } from "./admin-format.js";
 import { Button } from "./ui/button.jsx";
+import { useCopy } from "./ui/copy-button.jsx";
 import { Card } from "./ui/card.jsx";
 import { Switch } from "./ui/switch.jsx";
 import { SubscriptionSharesGiven, SubscriptionSharesReceived, useSubscriptionShares } from "./subscription-shares.jsx";
@@ -57,9 +58,8 @@ function ApiKeyEditor({ status, busy, onSave, onClear }) {
 }
 
 function CopyField({ value, label }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => { try { await navigator.clipboard.writeText(value); setDone(true); setTimeout(() => setDone(false), 1600); } catch { setDone(false); } };
-  return <div className="nyadm-copy"><code>{value}</code><Button onClick={copy} aria-label={label}>{done ? tr("common.copied") : tr("common.copy")}</Button></div>;
+  const { copy, feedback } = useCopy(value);
+  return <div className="nyadm-copy"><code>{value}</code><Button onClick={copy} aria-label={label}>{feedback || tr("common.copy")}</Button></div>;
 }
 
 const ENGINE_OPTIONS = [["claude", "Claude"], ["codex", "Codex"], ["antigravity", "Antigravity"]];

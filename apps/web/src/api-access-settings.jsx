@@ -2,6 +2,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import "./api-access.css";
 import { tr, LOCALE, trKey } from "./i18n.js";
+import { CopyButton } from "./ui/copy-button.jsx";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
 
@@ -26,14 +27,6 @@ export function setupSnippets(origin, token) {
   ];
 }
 
-function CopyButton({ text, label = "Copy" }) {
-  const [done, setDone] = useState(false);
-  async function copy() {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1600); } catch { setDone(false); }
-  }
-  return <button type="button" className="nya-ghost" onClick={copy}>{done ? tr("common.copied") : tr(label)}</button>;
-}
-
 function Snippets({ origin, token }) {
   const snippets = setupSnippets(origin, token);
   const [active, setActive] = useState(snippets[0].id);
@@ -43,7 +36,7 @@ function Snippets({ origin, token }) {
       <div className="nya-tabs" role="tablist" aria-label={tr("api.setup")}>
         {snippets.map((snippet) => <button key={snippet.id} type="button" role="tab" aria-selected={snippet.id === active} className={snippet.id === active ? "active" : ""} onClick={() => setActive(snippet.id)}>{snippet.label}</button>)}
       </div>
-      <div className="nya-code"><pre>{current.text}</pre><CopyButton text={current.text} /></div>
+      <div className="nya-code"><pre>{current.text}</pre><CopyButton value={current.text} /></div>
     </div>
   );
 }
@@ -105,7 +98,7 @@ export default function ApiAccessSettings({ api }) {
       {created && (
         <div className="nya-reveal" role="status">
           <p><b>{tr("api.tokenCreated", created.name)}</b> {tr("api.copyNowNoyauOnlyKeeps")}</p>
-          <div className="nya-code nya-secret"><code>{created.token}</code><CopyButton text={created.token} label={trKey("plugins.copyToken")} /></div>
+          <div className="nya-code nya-secret"><code>{created.token}</code><CopyButton value={created.token} label={tr("plugins.copyToken")} /></div>
           <Snippets origin={origin} token={created.token} />
           <div className="nya-actions"><button type="button" className="nya-ghost" onClick={() => setCreated(null)}>{tr("api.iCopiedToken")}</button></div>
         </div>
