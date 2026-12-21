@@ -117,3 +117,39 @@ test("a damaged history file reads as empty and is kept aside", async (t) => {
   assert.deepEqual(await fresh.conversationHistory(store.get("a")), []);
   assert.ok((await fs.readdir(path.join(dir, "conversation-history"))).some((name) => name.startsWith("a.json.corrupt-")));
 });
+
+test("a state set, or an agent removed, while a long history is being saved is not undone", async (t) => {
+  const dir = await tempDir(t);
+  const file = path.join(dir, "sessions.json");
+  const store = new SessionsStore(file, { log: quiet });
+  await store.load();
+  await store.set("a", { name: "Atlas", agentState: "working" });
+  await store.set("b", { name: "Birch" });
+  const saving = store.set("a", { ...store.get("a"), conversationHistory: history(4) });
+  await store.set("a", { ...store.get("a"), agentState: "waiting" });
+  const savingRemoved = store.set("b", { ...store.get("b"), conversationHistory: history(4) });
+  const removing = store.remove("b");
+  await Promise.all([saving, savingRemoved, removing]);
+  assert.equal(store.get("a").agentState, "waiting");
+  assert.deepEqual(await store.conversationHistory(store.get("a")), history(4));
+  assert.equal(store.get("b"), null);
+  await assert.rejects(fs.access(store.historyFile("b")), { code: "ENOENT" });
+  const onDisk = JSON.parse(await fs.readFile(file, "utf8"));
+  assert.equal(onDisk.a.agentState, "waiting");
+  assert.equal(onDisk.b, undefined);
+});
+
+test("a history that could not be written fails the save and is not shown as saved", async (t) => {
+  const dir = await tempDir(t);
+  const store = new SessionsStore(path.join(dir, "sessions.json"), { log: quiet });
+  await store.load();
+  await store.set("a", { name: "Atlas", conversationHistory: history(2) });
+  await fs.rm(store.historyDir, { recursive: true });
+  await fs.writeFile(store.historyDir, "not a folder");
+  await assert.rejects(store.set("a", { ...store.get("a"), conversationHistory: history(5) }));
+  await fs.rm(store.historyDir);
+  assert.deepEqual(await store.conversationHistory(store.get("a")), []);
+  // The queue is not blocked by the failure.
+  await store.set("a", { ...store.get("a"), conversationHistory: history(3) });
+  assert.deepEqual(await store.conversationHistory(store.get("a")), history(3));
+});

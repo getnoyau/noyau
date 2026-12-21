@@ -41,17 +41,30 @@ export class SessionsStore extends SessionStore {
     if (!inline.length) return;
     const backup = `${this.file}.pre-history`;
     await fs.copyFile(this.file, backup, fs.constants.COPYFILE_EXCL).catch((error) => { if (error.code !== "EEXIST") throw error; });
-    for (const [id, value] of inline) this.data[id] = await this.detach(id, value);
+    for (const [id, value] of inline) {
+      const { stored, written } = this.detach(id, value);
+      await written;
+      this.data[id] = stored;
+    }
     await this.persist();
     this.log.warn?.(`[stockage] historique de ${inline.length} conversation(s) sorti de ${path.basename(this.file)} (copie d'origine : ${path.basename(backup)}).`);
   }
 
-  async set(id, value) { return super.set(id, await this.detach(id, value)); }
+  async set(id, value) { return this.setMany([[id, value]]); }
 
+  // Metadata lands at once, in call order; only the files are awaited. Waiting for a long history first let its older
+  // copy of the agent overwrite a state set meanwhile, or bring back an agent removed meanwhile.
   async setMany(entries) {
-    const detached = [];
-    for (const [id, value] of entries) detached.push([id, await this.detach(id, value)]);
-    return super.setMany(detached);
+    const files = [];
+    for (const [id, value] of entries) {
+      const { stored, written } = this.detach(id, value);
+      this.data[id] = stored;
+      this.onChange?.(id, stored);
+      files.push(written);
+    }
+    const failed = (await Promise.allSettled(files)).find((result) => result.status === "rejected");
+    await this.persist();
+    if (failed) throw failed.reason;
   }
 
   // An archived agent keeps its own copy of the history, in the same folder so that backups and moves carry it.
@@ -80,31 +93,48 @@ export class SessionsStore extends SessionStore {
   dropArchivedHistory(id) { return this.serial(() => fs.rm(this.archivedHistoryFile(id), { force: true })); }
 
   async remove(id) {
-    await super.remove(id);
+    delete this.data[id];
     this.cache.delete(id);
-    await this.serial(() => fs.rm(this.historyFile(id), { force: true }));
+    // Queued now, so an agent created again under this id writes its own history after this removal.
+    const removed = this.serial(() => fs.rm(this.historyFile(id), { force: true }));
+    await Promise.all([this.persist(), removed]);
   }
 
-  async detach(id, value) {
-    if (!value || typeof value !== "object") return value;
+  // Metadata to store now, and the promise of its history file.
+  detach(id, value) {
+    if (!value || typeof value !== "object") return { stored: value, written: null };
     const { [FIELD]: history, ...rest } = value;
     if (Object.hasOwn(value, FIELD)) {
-      if (Array.isArray(history) && history.length) {
-        await this.serial(() => writeJsonAtomic(this.historyFile(id), history, { space: 0, dirMode: 0o700 }));
-        this.remember(id, history);
-        return { ...rest, [REF]: id };
-      }
+      if (Array.isArray(history) && history.length) return { stored: { ...rest, [REF]: id }, written: this.writeHistory(id, history) };
       delete rest[REF];
       this.cache.delete(id);
-      await this.serial(() => fs.rm(this.historyFile(id), { force: true }));
-      return rest;
+      return { stored: rest, written: this.serial(() => fs.rm(this.historyFile(id), { force: true })) };
     }
     // Metadata copied from another session: give this one its own copy, so deleting either keeps the other's history.
-    if (rest[REF] && rest[REF] !== id) {
-      const copied = await this.historyOf(rest[REF]);
-      return this.detach(id, { ...rest, [FIELD]: copied });
-    }
-    return rest;
+    if (rest[REF] && rest[REF] !== id) return { stored: rest, written: this.copyHistory(rest[REF], id) };
+    return { stored: rest, written: null };
+  }
+
+  writeHistory(id, history) {
+    this.remember(id, history);
+    return this.serial(() => writeJsonAtomic(this.historyFile(id), history, { space: 0, dirMode: 0o700 })).catch((error) => {
+      // Not on disk: reads must not show it as saved.
+      this.cache.delete(id);
+      throw error;
+    });
+  }
+
+  async copyHistory(source, id) {
+    // Same queue as the source's removal: the file is read before it can go.
+    const copied = await this.serial(async () => {
+      const history = this.cache.get(source)?.entries || await this.readHistory(source);
+      if (history.length) await writeJsonAtomic(this.historyFile(id), history, { space: 0, dirMode: 0o700 });
+      return history;
+    });
+    const current = this.data[id];
+    if (current?.[REF] !== source) return;
+    const { [REF]: _source, ...rest } = current;
+    this.data[id] = copied.length ? { ...rest, [REF]: id } : rest;
   }
 
   remember(id, history) {
@@ -115,10 +145,15 @@ export class SessionsStore extends SessionStore {
     if (!ref) return [];
     const cached = this.cache.get(ref);
     if (cached) return cached.entries;
-    const history = await readJsonFile(this.historyFile(ref), [], { log: this.log });
-    const list = Array.isArray(history) ? history : [];
-    this.remember(ref, list);
+    const list = await this.serial(() => this.readHistory(ref));
+    // A history set while this one was read is the current one.
+    if (!this.cache.get(ref)) this.remember(ref, list);
     return list;
+  }
+
+  async readHistory(ref) {
+    const history = await readJsonFile(this.historyFile(ref), [], { log: this.log });
+    return Array.isArray(history) ? history : [];
   }
 
   // Stored history for this metadata (inline in tests and old copies, otherwise read from its file on demand).
