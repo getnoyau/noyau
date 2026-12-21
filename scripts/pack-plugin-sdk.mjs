@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SDK = path.join(root, "packages", "plugin-sdk");
-export const SDK_FILES = ["index.js", "blocks.js", "offline.js", "manifest.js", "bin/", "README.md", "LICENSE"];
+export const SDK_FILES = ["index.js", "blocks.js", "offline.js", "page.js", "manifest.js", "bin/", "README.md", "LICENSE"];
 export const SDK_TAG_PREFIX = "plugin-sdk-v";
 
 export async function sdkPackage() {

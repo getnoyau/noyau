@@ -14,6 +14,7 @@ Noyau provides this SDK to installed plugins, so it stays a development dependen
 | `blocks` | Declarative blocks for views and widgets (`view`, `text`, `stat`, `list`, `button`, `form`…). Noyau renders them; plugins never send HTML. |
 | `storedCollection(key)` | Offline collection with revisions and conflict detection. |
 | `testPlugin(definition, options)` | Runs a plugin without Noyau: storage per account, simulated network and Noyau API, permissions checked like on the server. |
+| `onItem(show)` from `@getnoyau/plugin-sdk/page` | In a frame page: receives what Noyau asks it to show, a notification's item or a voice link `{ link, params }`. Return the title of what is on screen to confirm a link. Bundle it with the page. |
 | `@getnoyau/plugin-sdk/manifest` | `validateManifest`, the same check Noyau and the catalogue run. |
 
 Command line:

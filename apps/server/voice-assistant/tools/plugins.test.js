@@ -39,7 +39,7 @@ test("every declared link and query becomes a tool named from the manifest, with
 test("a link opens the plugin's view with checked params: project id, enum member, range as from/to/days", async () => {
   const tools = await toolMap();
   const outcome = await tools.get("open_social_overview").run({ project: "harbour", metric: "Followers", range: { days: 7 } });
-  assert.deepEqual(outcome.action, { action: "view", view: "plugin:social/main", params: { project: "p1", metric: "followers", from: "2026-12-14", to: "2026-12-21", days: "7" } });
+  assert.deepEqual(outcome.action, { action: "view", view: "plugin:social/main", link: "overview", title: "Overview", in: "Social", params: { project: "p1", metric: "followers", from: "2026-12-14", to: "2026-12-21", days: "7" } });
   const calendar = await tools.get("open_social_calendar").run({ tab: "calendar" });
   assert.deepEqual(calendar.action.params, { tab: "calendar" });
 });
@@ -84,4 +84,10 @@ test("end to end: the founder's Social sentences with a scripted model", async (
   assert.equal(actions[0].view, "plugin:social/main");
   assert.equal(actions[0].params.metric, "followers");
   assert.deepEqual(result, { text: "Harbor a 1200 followers, +100 (+9,1 %) sur 7 jours.", sources: ["Social"], tools: ["open_social_overview", "social_figures", "answer"] });
+});
+
+test("a link without params still names itself: the page knows where to go", async () => {
+  const links = [{ id: "calendar", view: "main", title: "Calendar", params: { project: { type: "project", required: false } } }];
+  const [tool] = await dynamic({ ...ctx, deps: { ...deps, plugins: { ...deps.plugins, voiceDeclarations: () => [{ ...declaration, links, queries: [] }] } } });
+  assert.deepEqual((await tool.run({})).action, { action: "view", view: "plugin:social/main", link: "calendar", title: "Calendar", in: "Social", params: {} });
 });

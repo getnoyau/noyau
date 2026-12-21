@@ -188,6 +188,7 @@ import { powerRoutes } from "./routes/power.js";
 import { presenceRoutes } from "./routes/presence.js";
 import { voiceRoutes } from "./routes/voice.js";
 import { createVoiceAssistant } from "./voice-assistant/index.js";
+import { assertCapacity } from "./voice-assistant/model-capacity.js";
 import { mapRoutes } from "./routes/map.js";
 import { claudeAccountRoutes } from "./routes/claude-accounts.js";
 import { engineRoutes } from "./routes/engines.js";
@@ -770,7 +771,9 @@ function voiceAllowed(sessionId) {
 const voiceAssistant = await createVoiceAssistant({
   complete: async ({ system, messages, strong, signal }) => {
     const owner = voiceOwner();
-    const response = await fetch(process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions", {
+    const url = process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions";
+    await assertCapacity({ url, signal });
+    const response = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", "x-llm-client": "noyau/voice", ...(owner ? { "x-noyau-profile": owner } : {}), ...(strong ? {} : { "x-llm-tier": "mini" }) },
       body: JSON.stringify({ model: "auto", max_tokens: 700, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, ...messages] }),

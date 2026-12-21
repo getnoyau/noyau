@@ -137,7 +137,7 @@ export async function providePluginSdk(sdkDir, codeDir) {
     const target = path.join(codeDir, "node_modules", ...name.split("/"));
     if (await fs.stat(target).then(() => true, () => false)) continue;
     await fs.mkdir(target, { recursive: true });
-    for (const file of ["package.json", "index.js", "blocks.js", "offline.js"]) {
+    for (const file of ["package.json", "index.js", "blocks.js", "offline.js", "page.js"]) {
       await fs.copyFile(path.join(sdkDir, file), path.join(target, file)).catch(swallow("plugin.sdk.copy", { ignore: ["ENOENT"] }));
     }
   }

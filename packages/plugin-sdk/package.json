@@ -8,7 +8,8 @@
   "exports": {
     ".": "./index.js",
     "./blocks": "./blocks.js",
-    "./offline": "./offline.js"
+    "./offline": "./offline.js",
+    "./page": "./page.js"
   },
   "bin": {
     "noyau-plugin": "bin/noyau-plugin.js"

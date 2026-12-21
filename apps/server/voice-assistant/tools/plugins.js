@@ -24,7 +24,7 @@ export async function dynamic(ctx) {
         async run(args) {
           const resolved = resolveParams(link.params, args, ctx);
           if (resolved.error) return { result: { error: resolved.error } };
-          return { action: { action: "view", view: `plugin:${plugin.id}/${link.view}`, params: { ...resolved.query } }, result: { ok: true, opened: `${plugin.name}: ${link.title}`, params: resolved.query } };
+          return { action: { action: "view", view: `plugin:${plugin.id}/${link.view}`, link: link.id, title: link.title, in: plugin.name, params: { ...resolved.query } }, result: { asked: `${plugin.name}: ${link.title}`, params: resolved.query } };
         },
       });
     }

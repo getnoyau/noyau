@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { VoiceAssistant, parseToolCall, systemPrompt } from "./loop.js";
+import { AssistantBusyError, assertCapacity, busyFrom } from "./model-capacity.js";
 import { loadGroups } from "./registry.js";
 
 const groups = await loadGroups();
@@ -170,4 +171,54 @@ test("a group can declare tools for this person at run time, and a bad one is sk
   assert.equal(result.text, "12");
   assert.match(model.seen[0].system, /plugin_query/);
   assert.doesNotMatch(model.seen[0].system, /Bad Name/);
+});
+
+test("a page that did not confirm is never said to be open by the model, unless the answer also carries data", async () => {
+  const group = { file: "pages.js", tools: [
+    { name: "open_page", description: "Open a page.", args: {}, run: async () => ({ action: { action: "view", view: "plugin:a/main", link: "calendar", title: "Calendar", in: "Charts" }, result: { asked: "Charts: Calendar" } }) },
+    { name: "figures", description: "Figures.", args: {}, run: async () => ({ result: { value: 12 } }) },
+  ] };
+  const run = async (page, replies) => {
+    const model = scripted(replies);
+    const result = await new VoiceAssistant({ complete: model.complete, groups: [group], now: () => NOW }).run("open the calendar", { known, onAction: async () => page });
+    return { result, read: model.seen[1].messages.at(-1).content };
+  };
+  const open = { tool: "open_page", args: {} };
+  const claim = { tool: "answer", args: { text: "The calendar is open." } };
+  const confirmed = await run({ confirmed: true, showing: "Calendar" }, [open, claim]);
+  assert.equal(confirmed.result.text, "The calendar is open.");
+  assert.equal(confirmed.result.opened, undefined);
+  assert.match(confirmed.read, /"confirmed":true,"showing":"Calendar"/);
+  const other = await run({ confirmed: false, showing: "Overview" }, [open, claim]);
+  assert.deepEqual(other.result, { text: "", opened: { in: "Charts", title: "Calendar", confirmed: false, showing: "Overview" }, tools: ["open_page", "answer"] });
+  const withData = await run({ confirmed: false, showing: null }, [open, { tool: "figures", args: {} }, { tool: "answer", args: { text: "12 followers." } }]);
+  assert.equal(withData.result.text, "12 followers.");
+  assert.equal(withData.result.opened.confirmed, false);
+});
+
+test("a model over its limit ends the turn at once, and a turn out of time is busy too, never not understood", async () => {
+  let calls = 0;
+  const full = new VoiceAssistant({ complete: async () => { calls += 1; throw new AssistantBusyError(12); }, groups, data, now: () => NOW });
+  assert.deepEqual(await full.run("anything new", { known }), { text: null, busy: { minutes: 12 }, tools: [] });
+  assert.equal(calls, 1);
+  const slow = new VoiceAssistant({ complete: ({ signal }) => new Promise((_resolve, reject) => { signal.addEventListener("abort", () => reject(signal.reason)); }), groups, data, now: () => NOW });
+  const timeout = new AbortController();
+  setTimeout(() => timeout.abort(), 20);
+  assert.deepEqual(await slow.run("anything new", { known, signal: timeout.signal }), { text: null, busy: { minutes: null }, tools: [] });
+});
+
+test("the proxy's health tells when Claude is full; a proxy without Claude or without health is tried as usual", async () => {
+  const now = Date.parse("2026-12-21T10:00:00Z");
+  const claude = { id: "claude", available: true, requestsLastHour: 60, hourlyLimit: 60 };
+  assert.deepEqual(busyFrom({ backends: [{ ...claude, hourlyFreeAt: "2026-12-21T10:11:30Z" }] }, now), { minutes: 12 });
+  assert.deepEqual(busyFrom({ backends: [claude] }, now), { minutes: null });
+  assert.deepEqual(busyFrom({ backends: [{ id: "claude", available: false, exhaustedUntil: "2026-12-21T10:40:00Z" }] }, now), { minutes: 40 });
+  assert.equal(busyFrom({ backends: [{ ...claude, requestsLastHour: 59 }] }, now), null);
+  assert.equal(busyFrom({ backends: [{ id: "codex", available: false }] }, now), null);
+  const url = "http://127.0.0.1:3001/v1/chat/completions";
+  const asked = [];
+  await assert.rejects(assertCapacity({ url, now: () => now, fetchImpl: async (target) => { asked.push(String(target)); return Response.json({ backends: [claude] }); } }), { code: "assistant-busy", minutes: null });
+  assert.deepEqual(asked, ["http://127.0.0.1:3001/health"]);
+  await assertCapacity({ url, fetchImpl: async () => { throw new Error("no proxy"); } });
+  await assertCapacity({ url, fetchImpl: async () => new Response("no", { status: 404 }) });
 });

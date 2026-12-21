@@ -701,3 +701,36 @@ test("a card's edited values reach the confirmation, only for keys the proposal 
     await fs.rm(dataDir, { recursive: true, force: true });
   }
 });
+
+test("a link waits for the page: the same link confirms, another one tells what shows, silence is unconfirmed", async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-opening-"));
+  try {
+    const page = { answer: null };
+    const actions = [];
+    const assistant = { run: async (_text, { onAction }) => ({ text: "ok", opened: await onAction({ action: "view", view: "plugin:a/main", link: "calendar", params: {} }), tools: [] }) };
+    const service = new VoiceService({ root: "/tmp/noyau", dataDir, assistant, openWaitMs: 60, openTakenMs: 20, spawnFn: () => fakeChild(), onAction: (action) => { actions.push(action); if (action.link) page.answer?.(action.opening); } });
+    const ask = async (answer) => { page.answer = answer; return (await service.handle("fais-moi un truc inconnu")).opened; };
+    assert.deepEqual(await ask((opening) => service.confirmOpening({ opening, link: "calendar", showing: "Calendar" })), { confirmed: true, showing: "Calendar" });
+    assert.deepEqual(await ask((opening) => service.confirmOpening({ opening, link: "overview", showing: "Overview" })), { confirmed: false, showing: "Overview" });
+    assert.deepEqual(await ask((opening) => service.confirmOpening({ opening })), { confirmed: false, showing: null });
+    assert.deepEqual(await ask(null), { confirmed: false, showing: null });
+    assert.equal(service.openings.size, 0);
+    assert.equal(service.confirmOpening({ opening: "unknown", link: "calendar" }), false);
+  } finally {
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("a busy model is told as busy, not as a sentence that was not understood", async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-busy-"));
+  try {
+    const actions = [];
+    const service = new VoiceService({ root: "/tmp/noyau", dataDir, assistant: { run: async () => ({ text: null, busy: { minutes: 12 }, tools: [] }) }, onAction: (action) => actions.push(action), spawnFn: () => fakeChild() });
+    const result = await service.handle("fais-moi un truc inconnu");
+    assert.deepEqual(result.busy, { minutes: 12 });
+    assert.equal(result.failed, true);
+    assert.deepEqual(actions.map((action) => action.action), ["assistant-thinking", "answer"]);
+  } finally {
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});

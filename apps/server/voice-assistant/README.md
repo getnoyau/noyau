@@ -74,7 +74,7 @@ Validated in `packages/shared/plugin-manifest.js` (`validateVoice`), permission 
 ```
 - Param types: `"project"` (the host resolves a spoken name to the project id), `"date"` (YYYY-MM-DD), `"range"`, `"text"`, `"number"`, or an array = enum (values are passed as declared). A trailing `?` = optional: when the person did not say it, the key is absent (a query without `project` spans all projects).
 - **Canonical range:** a `range` param is resolved by the host and sent as THREE keys, never as `range=`: `from=YYYY-MM-DD`, `to=YYYY-MM-DD` (both inclusive, local dates of the person) and `days=<N>` (whole days, `to - from`). "depuis 7 jours" / "les 7 derniers jours" = `to` today, `from` today minus 7, `days=7`. Plugins read `from`/`to`; `days` is a convenience. In a deep link the same three keys are in `params`.
-- **Query string:** queries are called as `GET <route>?key=value&...` with those params (project = the project id). **Links:** the page receives `noyau:item` with `{ params: { tab, project, metric, from, to, days, ... } }` (an object; absent keys omitted); the old string item (`project/postId`) keeps working.
+- **Query string:** queries are called as `GET <route>?key=value&...` with those params (project = the project id). **Links:** the page receives `noyau:item` with `{ link, params: { tab, project, metric, from, to, days, ... } }` (`link` is the declared id, always there; absent params omitted), then sends `noyau:opened` with `{ link, showing }`. The tool result carries `confirmed` and `showing`: the answer says a page is open only when it confirmed; the old string item (`project/postId`) keeps working.
 - `links` open the plugin's view with the params (delivered to the page as `noyau:item` `params`); `queries` are read-only `GET` routes of the plugin's own server, called by the host with the account as caller. Reply JSON, small, with a `returns` description; numbers and dates only, no secrets.
 - Host side (phase 2, core owner): `tools/plugins.js` exposes the declared links/queries to the model through `dynamic(ctx)` as `plugin_open` and `plugin_query`. Plugin owners only write the manifest block, the routes and the page that reads `params`.
 
@@ -91,3 +91,6 @@ Validated in `packages/shared/plugin-manifest.js` (`validateVoice`), permission 
 
 ## spoken answers
 The web client reads an `answer` with the browser speech synthesis when this device turned it on (`apps/web/src/app/voice-speech.js`, setting `voice-speak`); the microphone is held while it reads, closing the card stops it. A4 (what is planned on a date) is carried by `tools/agenda.js` and its sources.
+
+## model without room
+`model-capacity.js` reads the proxy's `/health` before each call. When Claude is over its limit the turn ends at once with `busy: { minutes }` (minutes null when the proxy does not say when a slot frees); a turn that runs out of time ends the same way. Neither is reported as "not understood".

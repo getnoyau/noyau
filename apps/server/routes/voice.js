@@ -77,6 +77,12 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
     }
   });
 
+  // A plugin page tells what it shows after a link of the assistant (docs/plugins.md, noyau:opened).
+  router.post("/api/voice/opened", (request, response) => {
+    const { opening, link, showing } = request.body || {};
+    response.json({ known: voiceService.confirmOpening({ opening, link: typeof link === "string" ? link : null, showing }) });
+  });
+
   // The log of voice commands: the owner sees it, turns it off and clears it.
   router.get("/api/voice/log", adminOnly, async (_request, response, next) => {
     try { response.json(await voiceService.logSettings()); } catch (error) { next(error); }

@@ -14,7 +14,7 @@ import {
   coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
   pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
 } from "./bridge.js";
-import { FRAME_ITEM_EVENT, takeFrameItem } from "./frame-item.js";
+import { FRAME_ITEM_EVENT, frameOpening, takeFrameItem } from "./frame-item.js";
 
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
 
@@ -281,7 +281,16 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
       try {
         if (!active && ["noyau:open", "noyau:shareText", "noyau:share", "noyau:navigate", "noyau:download", "noyau:reminders"].includes(data.type)) throw new Error(tr("plugins.invalidAction"));
         if (data.type === "noyau:context") reply.result = frameContext({ host, offlineStore });
-        else if (data.type === "noyau:item") reply.result = takeFrameItem(`plugin:${pluginId}/${viewId}`);
+        else if (data.type === "noyau:item") {
+          reply.result = takeFrameItem(`plugin:${pluginId}/${viewId}`);
+          const opening = reply.result?.link ? frameOpening(`plugin:${pluginId}/${viewId}`) : null;
+          if (opening) void api("/api/voice/opened", { method: "POST", body: JSON.stringify({ opening }) }).catch(() => {});
+        } else if (data.type === "noyau:opened") {
+          // The page says which link it followed and what it shows now: the assistant's answer waits for it.
+          const opening = frameOpening(`plugin:${pluginId}/${viewId}`, { done: true });
+          if (opening) await api("/api/voice/opened", { method: "POST", body: JSON.stringify({ opening, link: String(data.link || ""), showing: String(data.showing || "").slice(0, 80) }) });
+          reply.result = Boolean(opening);
+        }
         else if (data.type === "noyau:offline") reply.result = await offlineBridge(offlineStore, pluginId, data);
         else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr, { logoOf: projectLogo });
         else if (data.type === "noyau:request") {

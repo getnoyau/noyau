@@ -17,12 +17,14 @@ let model;
 let source;
 let seen;
 let harborId;
+// What the proxy says of its room: null = no /health at all, as another proxy.
+let health = null;
 
-const PAGE = `<!doctype html><html><body><h1>Charts page</h1><output id="params">none</output>
+const PAGE = `<!doctype html><html><body><h1>Charts page</h1><output id="params">none</output><output id="link">none</output>
 <script>
 let next = 0; const waiting = {};
 const call = (message) => new Promise((resolve) => { const id = ++next; waiting[id] = resolve; parent.postMessage({ ...message, id }, "*"); });
-const ask = async () => { const item = await call({ type: "noyau:item" }); if (item && item.params) document.getElementById("params").textContent = JSON.stringify(item.params); };
+const ask = async () => { const item = await call({ type: "noyau:item" }); if (!item || !item.link) return; document.getElementById("params").textContent = JSON.stringify(item.params); document.getElementById("link").textContent = item.link; if (item.link !== "silent") call({ type: "noyau:opened", link: item.link === "wrong" ? "overview" : item.link, showing: item.link === "wrong" ? "Overview" : "Shown " + item.link }); };
 addEventListener("message", ({ source, data }) => {
   if (source !== parent) return;
   if (data.type === "noyau:item") ask();
@@ -39,6 +41,7 @@ function scriptedModel() {
   seen = [];
   return new Promise((resolve) => {
     const server = http.createServer((request, response) => {
+      if (request.method === "GET") { response.writeHead(health ? 200 : 404, { "content-type": "application/json" }).end(JSON.stringify(health || {})); return; }
       const chunks = [];
       request.on("data", (chunk) => chunks.push(chunk));
       request.on("end", () => {
@@ -50,10 +53,11 @@ function scriptedModel() {
         const reply = (call) => { response.setHeader("content-type", "application/json"); response.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(call) } }] })); };
         if (last.role === "user" && last.content.startsWith("TOOL_RESULT")) {
           const data = JSON.parse(last.content.replace(/^[^{]*/, ""));
-          if (data.opened && asked.includes("followers")) return reply({ tool: "charts_figures", args: { project: "Harbor", metric: "followers", range: { days: 7 } } });
+          if (data.asked && asked.includes("followers")) return reply({ tool: "charts_figures", args: { project: "Harbor", metric: "followers", range: { days: 7 } } });
           if (data.value !== undefined) return reply({ tool: "answer", args: { text: `Harbor: ${data.value} followers, ${data.delta >= 0 ? "+" : ""}${data.delta} over ${data.days} days.`, sources: ["Charts"] } });
-          return reply({ tool: "answer", args: { text: "Done." } });
+          return reply({ tool: "answer", args: { text: "The page is open." } });
         }
+        for (const link of ["agenda", "silent", "wrong"]) if (asked.includes(link)) return reply({ tool: `open_charts_${link}`, args: {} });
         if (asked.includes("calendrier")) return reply({ tool: "open_charts_calendar", args: { tab: "calendar" } });
         return reply({ tool: "open_charts_overview", args: { project: "Harbour", metric: "followers", range: { days: 7 } } });
       });
@@ -76,6 +80,9 @@ test.beforeAll(async ({ browser }) => {
         links: [
           { id: "overview", view: "main", title: "Overview", params: { project: "project", metric: ["followers", "impressions"], range: "range?" } },
           { id: "calendar", view: "main", title: "Calendar", aliases: ["agenda"], params: { tab: ["overview", "calendar"] } },
+          { id: "agenda", view: "main", title: "Agenda", params: { project: "project?" } },
+          { id: "silent", view: "main", title: "Silent", params: {} },
+          { id: "wrong", view: "main", title: "Trends", params: {} },
         ],
         queries: [{ id: "figures", description: "Value of a metric for a project over a range and its change.", route: "GET /voice/figures", params: { project: "project", metric: ["followers", "impressions"], range: "range" }, returns: "{ value, previous, delta }" }],
       },
@@ -136,6 +143,66 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`voice-plugin-declared-${label}.png`) });
     expect(await auditUi(page, { scope: ".voice-answer" })).toEqual([]);
+    await context.close();
+  });
+}
+
+test("a link without params opens its page, and the answer claims it only when the page confirms it", async ({ browser }) => {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", locale: "en-US", viewport: DESKTOP_VIEWPORT });
+  await noyau.login(context);
+  await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+  const page = await context.newPage();
+  const voiceEvents = page.waitForResponse((response) => response.url().includes("/api/voice/events"), { timeout: 30_000 });
+  await page.goto(`${noyau.url}/?view=todos`);
+  await voiceEvents;
+  const say = (text) => page.evaluate(async (spoken) => (await (await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) })).json()).command, text);
+  const link = page.frameLocator("iframe.nyplug-frame").locator("#link");
+  const answer = page.getByTestId("voice-answer");
+
+  expect((await say("montre la page agenda de Charts")).opened).toMatchObject({ confirmed: true, showing: "Shown agenda" });
+  await expect(link).toHaveText("agenda");
+  await expect(answer).toContainText("The page is open.");
+
+  expect((await say("montre la page silent de Charts")).opened).toMatchObject({ confirmed: false });
+  await expect(link).toHaveText("silent");
+  await expect(answer).toContainText("Charts opened, but it did not confirm that “Silent” is shown.");
+  await expect(answer).not.toContainText("The page is open.");
+
+  await say("montre la page wrong de Charts");
+  await expect(answer).toContainText("Charts opened on “Overview”, not on “Trends”.");
+  await waitForAnimations(page);
+  await page.screenshot({ path: shotPath("voice-plugin-unconfirmed-desktop.png") });
+  expect(await auditUi(page, { scope: ".voice-answer" })).toEqual([]);
+  await context.close();
+});
+
+for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_VIEWPORT]]) {
+  test(`over the model's limit the card says so at once, with the wait, and never "not understood", ${label}`, async ({ browser }) => {
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", locale: "en-US", viewport });
+    await noyau.login(context);
+    await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+    const page = await context.newPage();
+    const voiceEvents = page.waitForResponse((response) => response.url().includes("/api/voice/events"), { timeout: 30_000 });
+    await page.goto(`${noyau.url}/?view=todos`);
+    await voiceEvents;
+    const say = (text) => page.evaluate(async (spoken) => (await (await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) })).json()).command, text);
+    const answer = page.getByTestId("voice-answer");
+    seen.length = 0;
+    try {
+      health = { backends: [{ id: "claude", available: true, requestsLastHour: 60, hourlyLimit: 60, hourlyFreeAt: new Date(Date.now() + 11.5 * 60_000).toISOString() }] };
+      const started = Date.now();
+      expect((await say("ouvre le calendrier dans Charts")).busy).toEqual({ minutes: 12 });
+      expect(Date.now() - started).toBeLessThan(5000);
+      await expect(answer).toContainText("The AI is busy: its limit is reached. Try again in 12 min.");
+      await expect(page.getByText("Not understood")).toHaveCount(0);
+      expect(seen).toEqual([]);
+      await waitForAnimations(page);
+      await page.screenshot({ path: shotPath(`voice-busy-${label}.png`) });
+      expect(await auditUi(page, { scope: ".voice-answer" })).toEqual([]);
+      delete health.backends[0].hourlyFreeAt;
+      await say("ouvre le calendrier dans Charts");
+      await expect(answer).toContainText("The AI is busy. Try again in a few minutes.");
+    } finally { health = null; }
     await context.close();
   });
 }

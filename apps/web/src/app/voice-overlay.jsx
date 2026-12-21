@@ -8,7 +8,7 @@ import { voiceCapture } from "./voice-capture.js";
 import { commandExamples } from "./voice-examples.js";
 import { updateVoiceFeed, useVoiceFeed } from "./voice-feed.js";
 import { useOverlayPosition } from "./voice-overlay-position.js";
-import { clearVoiceAnswer, useVoiceAnswer } from "./voice-answer.js";
+import { answerText, clearVoiceAnswer, useVoiceAnswer } from "./voice-answer.js";
 import { useVoicePending } from "./voice-pending.js";
 import { proposalFor } from "./voice-proposals/index.js";
 
@@ -37,7 +37,7 @@ export function describeVoiceAction(action) {
   if (action.action === "ask-which") return tr("voice.whichAsked");
   if (action.action === "confirm-answer") return tr(action.answer === "confirm" ? "voice.confirmed" : "voice.cancelled");
   if (action.action === "assistant-thinking") return tr("voice.thinking");
-  if (action.action === "answer") return action.failed ? tr("voice.couldNotDoThat") : action.text;
+  if (action.action === "answer") return answerText(action);
   if (action.action === "unknown") return tr("app.notUnderstood", action.heard || action.target || "") + (action.isAside ? "" : ` ${tr("voice.tryExamples")}`);
   return action.action;
 }
@@ -148,7 +148,7 @@ export function VoiceAnswerCard() {
       <small className="voice-card-hint">{card.heard}</small>
       {isThinking
         ? <strong>{tr("voice.thinking")}</strong>
-        : <p className="voice-answer-text">{card.failed ? tr("voice.couldNotDoThat") : card.text}</p>}
+        : <p className="voice-answer-text">{card.text}</p>}
       {!isThinking && card.sources?.length > 0 && <ul className="voice-answer-sources" aria-label={tr("voice.sources")}>{card.sources.map((source) => <li key={source}>{source}</li>)}</ul>}
       <div className="voice-card-actions">
         {!isThinking && <button type="button" className="ny-btn ny-btn--ghost voice-card-flag" onClick={() => { flagUtterance(card.utteranceId); clearVoiceAnswer(card.id); }}>{tr("voice.notWhatIMeant")}</button>}

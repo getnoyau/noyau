@@ -9,7 +9,7 @@ import { voiceClient, voiceEventsOverSocket, voiceCapture } from "../voice-captu
 import { readVoice, startVoice, stopVoice, voiceRequest } from "../voice-control.js";
 import { updateVoiceFeed } from "../voice-feed.js";
 import { describeVoiceAction } from "../voice-overlay.jsx";
-import { clearVoiceAnswer, setVoiceAnswer } from "../voice-answer.js";
+import { answerText, clearVoiceAnswer, setVoiceAnswer } from "../voice-answer.js";
 import { onSpeakingChange, speakAnswer } from "../voice-speech.js";
 import { clearVoicePending, setVoicePending } from "../voice-pending.js";
 import { proposalFor } from "../voice-proposals/index.js";
@@ -66,10 +66,10 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       if (action.action === "open-agent") { setActiveId(action.id); setView("dashboard"); }
       else if (action.action === "open-project") { if (action.tasks && openProjectTasks) openProjectTasks(action.id); else if (openProject) openProject(action.id); else setView("projects"); }
       else if (action.action === "new-agent") openNewAgent?.(action.id);
-      else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); if (action.params) openFrameItem(action.view, null, action.params); }
+      else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); if (action.link) openFrameItem(action.view, null, action); }
       else if (action.action === "assistant-thinking") setVoiceAnswer({ id: action.id, state: "thinking", heard: action.heard });
       else if (action.action === "assistant-done") clearVoiceAnswer(action.id);
-      else if (action.action === "answer") { setVoiceAnswer({ id: action.id, state: "answer", heard: action.heard, text: action.text, sources: action.sources || [], failed: Boolean(action.failed), utteranceId: action.utteranceId || null }); if (!action.failed) speakAnswer(action.text); }
+      else if (action.action === "answer") { setVoiceAnswer({ id: action.id, state: "answer", heard: action.heard, text: answerText(action), sources: action.sources || [], utteranceId: action.utteranceId || null }); speakAnswer(answerText(action)); }
       else if (action.action === "confirm-request") setVoicePending({ id: action.id, kind: "confirm", proposal: action.proposal, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
       else if (action.action === "ask-which") setVoicePending({ id: action.id, kind: "choice", choices: action.choices, heard: action.heard, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
       else if (action.action === "confirm-answer") {

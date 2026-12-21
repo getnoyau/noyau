@@ -4,24 +4,37 @@
 const ITEM_MAX = 200;
 export const FRAME_ITEM_EVENT = "noyau:plugin-item";
 let waiting = null;
+// The voice link each view took last and has not confirmed yet: view -> opening id (kept from the page).
+const unconfirmed = new Map();
 
-// params: a voice deep link ({ tab, project, metric, from, to, days... }): the page then reads { params } instead of a string item.
-export function openFrameItem(view, item, params = null) {
-  const cleaned = params && typeof params === "object" ? Object.fromEntries(Object.entries(params).filter(([, value]) => ["string", "number"].includes(typeof value)).slice(0, 12).map(([key, value]) => [key, typeof value === "string" ? value.slice(0, ITEM_MAX) : value])) : null;
-  if ((!item && !cleaned) || !/^plugin:[a-z0-9-]+\/[a-z0-9-]+$/.test(view || "")) return;
-  waiting = { view, item: item ? String(item).slice(0, ITEM_MAX) : null, params: cleaned && Object.keys(cleaned).length ? cleaned : null };
+const cleanParams = (params) => Object.fromEntries(Object.entries(params && typeof params === "object" ? params : {}).filter(([, value]) => ["string", "number"].includes(typeof value)).slice(0, 12).map(([key, value]) => [key, typeof value === "string" ? value.slice(0, ITEM_MAX) : value]));
+
+// voice: a link of the assistant, { link, params, opening }. The page then reads { link, params } instead of a string item:
+// link is the id its manifest declares, so a link without any param still says where to go.
+export function openFrameItem(view, item, voice = null) {
+  if ((!item && !voice?.link) || !/^plugin:[a-z0-9-]+\/[a-z0-9-]+$/.test(view || "")) return;
+  waiting = { view, item: item ? String(item).slice(0, ITEM_MAX) : null, voice: voice?.link ? { link: String(voice.link).slice(0, ITEM_MAX), params: cleanParams(voice.params), opening: voice.opening || null } : null };
   window.dispatchEvent(new CustomEvent(FRAME_ITEM_EVENT, { detail: { view } }));
 }
 
 export function takeFrameItem(view) {
   const url = new URL(location.href);
   const atAddress = url.searchParams.get("view") === view ? url.searchParams.get("item") : null;
-  const params = waiting?.view === view ? waiting.params : null;
-  const item = waiting?.view === view ? waiting.item : atAddress?.slice(0, ITEM_MAX) || null;
-  if (waiting?.view === view) waiting = null;
+  const mine = waiting?.view === view ? waiting : null;
+  const item = mine ? mine.item : atAddress?.slice(0, ITEM_MAX) || null;
+  if (mine) waiting = null;
   if (atAddress) {
     url.searchParams.delete("item");
     history.replaceState(history.state, "", `${url.pathname}${url.search}${url.hash}`);
   }
-  return params ? { params, ...(item ? { item } : {}) } : item;
+  if (!mine?.voice) return item;
+  if (mine.voice.opening) unconfirmed.set(view, mine.voice.opening);
+  return { link: mine.voice.link, params: mine.voice.params };
+}
+
+// The opening a view still has to confirm; `done` forgets it, so a page confirms a link once.
+export function frameOpening(view, { done = false } = {}) {
+  const opening = unconfirmed.get(view) || null;
+  if (done) unconfirmed.delete(view);
+  return opening;
 }

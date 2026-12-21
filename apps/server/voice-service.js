@@ -22,6 +22,9 @@ const STREAM_GRACE_MS = 15_000;
 // End of a dictation: audio still on its way gets this long to arrive, then the recogniser gets that long to close its sentence.
 const FINISH_SETTLE_MS = 150;
 const FINISH_TIMEOUT_MS = 3000;
+// How long an answer waits for a plugin page to say what it shows: loading it, then once it took the link.
+const OPEN_WAIT_MS = 6000;
+const OPEN_TAKEN_MS = 1500;
 // Parakeet may still be loading when a short dictation ends.
 const PARAKEET_FINISH_TIMEOUT_MS = 15_000;
 // Above this many words a dictated sentence cannot be a spoken command.
@@ -55,6 +58,8 @@ export class VoiceService {
     streamGraceMs = STREAM_GRACE_MS,
     finishSettleMs = FINISH_SETTLE_MS,
     finishTimeoutMs = FINISH_TIMEOUT_MS,
+    openWaitMs = OPEN_WAIT_MS,
+    openTakenMs = OPEN_TAKEN_MS,
     parakeet = null,
   }) {
     this.root = path.resolve(root);
@@ -99,6 +104,10 @@ export class VoiceService {
     // Dictation: speech goes as is to an agent, without call word or command.
     this.dictation = null;
     this.pending = null;
+    // Pages opened by the assistant that have not said yet what they show, by opening id.
+    this.openings = new Map();
+    this.openWaitMs = openWaitMs;
+    this.openTakenMs = openTakenMs;
     // Finals are handled one after the other: a slow one never lets a later sentence overtake it.
     this.queue = Promise.resolve();
     this.dictationStartedMic = false;
@@ -741,6 +750,28 @@ export class VoiceService {
     return command;
   }
 
+  // A plugin page opened by a link: the screen gets it, then the page says what it shows. The answer waits for that, briefly.
+  openLink(action) {
+    const opening = randomUUID();
+    return new Promise((resolve) => {
+      const entry = { link: action.link, settle: (outcome) => { clearTimeout(entry.timer); this.openings.delete(opening); resolve(outcome); } };
+      const waitFor = (ms) => { clearTimeout(entry.timer); entry.timer = setTimeout(() => entry.settle({ confirmed: false, showing: null }), ms); };
+      entry.taken = () => waitFor(this.openTakenMs);
+      this.openings.set(opening, entry);
+      waitFor(this.openWaitMs);
+      Promise.resolve(this.onAction({ ...action, opening })).catch(() => entry.settle({ confirmed: false, showing: null }));
+    });
+  }
+
+  // From the screen: the page took the link (link null), then shows something. Only the first page to answer counts.
+  confirmOpening({ opening, link = null, showing = "" }) {
+    const entry = this.openings.get(String(opening || ""));
+    if (!entry) return false;
+    if (!link) entry.taken();
+    else entry.settle({ confirmed: link === entry.link, showing: String(showing || "").trim().slice(0, 80) || null });
+    return true;
+  }
+
   async assistantSettings() {
     const stored = await readJsonFile(this.settingsFile, {}).catch(() => ({}));
     return { available: Boolean(this.assistant), enabled: stored?.assistant !== false };
@@ -761,12 +792,19 @@ export class VoiceService {
     this.lastHeard = { text: heard, at: this.now().toISOString() };
     let result;
     try {
-      result = await this.assistant.run(heard, { known, language: this.language, onAction: (action) => this.onAction(action), signal: AbortSignal.timeout(ASSISTANT_TIMEOUT_MS) });
+      result = await this.assistant.run(heard, { known, language: this.language, onAction: (action) => (action.link ? this.openLink(action) : this.onAction(action)), signal: AbortSignal.timeout(ASSISTANT_TIMEOUT_MS) });
     } catch {
       result = { text: null, tools: [] };
     }
+    // The model has no room or took too long: said plainly, with the wait when it is known. The sentence itself was fine.
+    if (result.busy) {
+      const busy = { action: "answer", id, heard, text: "", failed: true, busy: result.busy, tools: result.tools || [] };
+      this.lastAction = { ...busy, at: this.now().toISOString() };
+      await this.onAction(busy);
+      return busy;
+    }
     // No answer (model down, unusable replies): the thinking card goes and the sentence is reported as not understood, as without a model.
-    if (!result.text && !result.propose) {
+    if (!result.text && !result.propose && !result.opened) {
       await this.onAction({ action: "assistant-done", id });
       return null;
     }
@@ -775,7 +813,7 @@ export class VoiceService {
       await this.onAction({ action: "assistant-done", id });
       return this.emitIntent({ action: "propose", proposal: result.propose }, heard);
     }
-    const answer = { action: "answer", id, heard, text: result.text, failed: false, tools: result.tools || [], ...(result.sources ? { sources: result.sources } : {}), ...(result.speak ? { speak: true } : {}) };
+    const answer = { action: "answer", id, heard, text: result.text, failed: false, tools: result.tools || [], ...(result.opened ? { opened: result.opened } : {}), ...(result.sources ? { sources: result.sources } : {}), ...(result.speak ? { speak: true } : {}) };
     this.lastAction = { ...answer, at: this.now().toISOString() };
     await this.onAction(answer);
     return answer;
