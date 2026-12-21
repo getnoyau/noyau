@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Task reminders now reach the inbox and push notifications again: the reminder could not find its task, so nothing was delivered."
-  ]
-}

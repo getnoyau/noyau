@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.345.2", to: "0.347.0", start: "2026-12-20", end: "2026-12-21",
+    from: "0.345.2", to: "0.348.0", start: "2026-12-20", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
       "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever.",
@@ -21,6 +21,10 @@ export const CHANGELOG = [
       "Module galleries: a module can show its items as a grid of vertical covers with a video player, a description and a status. You can add, edit and delete cards by hand, upload the cover and the video, and see which fields you changed; agents keep filling the gallery without overwriting your edits.",
       "The NAS backup no longer reports a failure when the network share refuses to set file permissions: the files were copied, and any other error still fails the backup.",
       "Brand account playbooks now end with the account connected in Social: you only authorize the account in Zernio, and the agent links and checks it. The App Store and Google Play playbooks now let the agent submit for review after your approval and send the Play Data safety form, and every playbook shows who does each step and roughly how much of your time it takes.",
+      "Noyau can now be driven by voice: go to any page or settings section by name in French or English, open a project or conversation by its name even when it is misheard, and ask for a new task or conversation. Anything that creates data shows a confirmation card first, answered with a button or by saying yes or cancel.",
+      "Dictation no longer loses words: sentences are written in the order they were said, words still shown while you speak are kept when the microphone stops, and browser dictation keeps listening through pauses. Dictation also listens in the interface language you chose instead of the browser's first language.",
+      "The agent command for module lists now accepts a module's manifest id as well as its full id or name.",
+      "Task reminders now reach the inbox and push notifications again: the reminder could not find its task, so nothing was delivered.",
     ] },
   },
   {
