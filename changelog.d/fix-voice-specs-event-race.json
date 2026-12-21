@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Tests for voice commands wait until the page listens to voice events before saying a sentence."
+  ]
+}
