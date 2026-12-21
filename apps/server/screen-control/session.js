@@ -456,10 +456,19 @@ export class ScreenSession {
   }
 
   // A bot check the person must solve: the card knows it is one (and which), so it opens on the check.
-  requestCaptcha(reason, kind) {
-    const view = this.requestUser(reason);
+  requestCaptcha(reason, kind, region = null) {
+    this.requestUser(reason);
     this.asks.current.captcha = String(kind || "captcha");
-    return { ...view, captcha: this.asks.current.captcha };
+    this.asks.current.region = region;
+    return this.askView();
+  }
+
+  setCaptchaRegion(region) {
+    const ask = this.asks.current;
+    if (!ask || ask.captcha === undefined) return;
+    const moved = JSON.stringify(ask.region) !== JSON.stringify(region);
+    ask.region = region;
+    if (moved) this.broadcast("state", this.state());
   }
 
   // The accessibility tree as it is, whoever holds the screen: reading moves nothing.

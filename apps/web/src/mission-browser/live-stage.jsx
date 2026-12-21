@@ -34,7 +34,7 @@ function clampPan(pan, zoom, fit) {
 
 // The page as the server renders it. When the user drives: tap = click, drag = scroll (or pan once zoomed),
 // pinch or ctrl+wheel = zoom, hardware keys go to the page. The point and box tools annotate whoever drives.
-export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, tool, canInteract, isTyping = false, keepFocus = false, label = tr("missionBrowser.livePage"), waitingText = tr("missionBrowser.waitingFirstFrame"), onAct, onPoint, onBox, onZoomChange }, ref) {
+export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, tool, canInteract, isTyping = false, keepFocus = false, label = tr("missionBrowser.livePage"), waitingText = tr("missionBrowser.waitingFirstFrame"), onAct, onPoint, onBox, onZoomChange, region = null }, ref) {
   const stageRef = useRef(null);
   const screenRef = useRef(null);
   const typedRef = useRef({ text: "", timer: null });
@@ -94,7 +94,19 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
     });
   }
 
+  // A region of the page to show first (a captcha): zoomed to fill the stage; zooming out shows it all again.
+  const regionKey = region ? `${region.x},${region.y},${region.width},${region.height}` : "";
+  const regionFit = () => {
+    if (!region?.width || !region.height || !fit.widthPx) return;
+    const zoom = clamp(Math.min(pageWidthPx / region.width, pageHeightPx / region.height) * 0.95, MIN_ZOOM, MAX_ZOOM);
+    const stage = stageRef.current;
+    const at = { x: (region.x + region.width / 2) * fit.scale * zoom, y: (region.y + region.height / 2) * fit.scale * zoom };
+    setView({ zoom, pan: clampPan({ x: (stage?.clientWidth || fit.widthPx) / 2 - fit.left - at.x, y: (stage?.clientHeight || fit.heightPx) / 2 - fit.top - at.y }, zoom, fit) });
+  };
+  useEffect(regionFit, [regionKey, fit.widthPx]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useImperativeHandle(ref, () => ({
+    showRegion: regionFit,
     zoomBy: (factor) => setView((current) => zoomAt(current.zoom * factor, { x: fit.widthPx / 2, y: fit.heightPx / 2 }, current)),
     resetZoom: () => setView({ zoom: 1, pan: { x: 0, y: 0 } }),
   }));

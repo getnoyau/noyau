@@ -36,6 +36,20 @@ export function detectCaptcha(page) {
   const hit = CAPTCHAS.find(([, pattern]) => pattern.test(haystack));
   return hit ? { kind: hit[0] } : null;
 }
+
+const REGION_PAD_PX = 170;
+// Where the check is on the real screen (controls are centred points): the card zooms the live view on it.
+export function captchaRegion(page, screen) {
+  const marks = (page?.controls || []).filter((control) => CAPTCHAS.some(([, pattern]) => pattern.test(control.label || "")));
+  if (!marks.length || !screen?.widthPx) return null;
+  const left = Math.min(...marks.map((mark) => mark.x - mark.width / 2)) - REGION_PAD_PX;
+  const top = Math.min(...marks.map((mark) => mark.y - mark.height / 2)) - REGION_PAD_PX;
+  const right = Math.max(...marks.map((mark) => mark.x + mark.width / 2)) + REGION_PAD_PX;
+  const bottom = Math.max(...marks.map((mark) => mark.y + mark.height / 2)) + REGION_PAD_PX;
+  const x = Math.max(0, Math.round(left));
+  const y = Math.max(0, Math.round(top));
+  return { x, y, width: Math.min(screen.widthPx, Math.round(right)) - x, height: Math.min(screen.heightPx, Math.round(bottom)) - y };
+}
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export const NOT_AT_POINT = "In the founder's Chrome a control is named by its position: use the @x,y that read shows (click @120,340), or click x y from a screenshot.";
@@ -164,7 +178,7 @@ export class ComputerTab extends LentTab {
       if (!found) return null;
       let host = "this site";
       try { host = new URL(page.url || this.url).host || host; } catch { /* keep the default */ }
-      const view = session.requestCaptcha(CAPTCHA_REASON(host), found.kind);
+      const view = session.requestCaptcha(CAPTCHA_REASON(host), found.kind, captchaRegion(page, session.screen));
       ask = session.ask;
       Promise.resolve(this.notifyAsk(this.sessionId, view)).catch(() => {});
     }
@@ -173,6 +187,7 @@ export class ComputerTab extends LentTab {
     for (;;) {
       if (!session.ask || session.ask.id !== ask.id) return "solved";
       const page = await this.readQuiet(session).catch(() => null);
+      if (page && session.ask?.id === ask.id) { const region = captchaRegion(page, session.screen); if (region) session.setCaptchaRegion(region); }
       if (page && !detectCaptcha(page)) {
         session.setController("agent", { note: "Captcha gone" });
         return "solved";

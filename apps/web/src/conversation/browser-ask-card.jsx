@@ -6,6 +6,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { BotCheckNotice, OpenInMyBrowser } from "../mission-browser/bot-check-notice.jsx";
 import { ChromeRequests, ContinueInChromeButton, suitsUserChrome, useUserChrome } from "../mission-browser/continue-in-chrome.jsx";
+import { CaptchaCard } from "../screen-control/captcha-card.jsx";
 import { openScreenPane } from "../screen-control/screen-steps.js";
 import { ClampedText } from "../mission-browser/clamped-text.jsx";
 // The card also shows in a playbook run, where the conversation styles may not be loaded yet.
@@ -29,6 +30,7 @@ export function BrowserAskCard({ ask, api = null, sessionId = "", onOpen = ask.s
   const site = ask.approval?.site || "";
   const allow = () => api(`/api/sessions/${encodeURIComponent(sessionId)}/browser/allow`, { method: "POST", body: JSON.stringify({ site }) })
     .then(() => setAllowError(""), (failure) => setAllowError(failure.message));
+  if (ask.captcha && ask.screen && api && sessionId) return <CaptchaCard ask={ask} api={api} sessionId={sessionId} />;
   return (
     <div className="agent-chat-secret-card agent-chat-browser-ask" role="status" data-testid="browser-ask-card">
       <div className="agent-chat-secret-head">
