@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.345.2", to: "0.351.0", start: "2026-12-20", end: "2026-12-21",
+    from: "0.345.2", to: "0.352.0", start: "2026-12-20", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
       "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever.",
@@ -36,6 +36,9 @@ export const CHANGELOG = [
       "More playbook steps are now checked for real: the brand account playbooks verify the banner image and the public profile URL, the landing site verifies its preview and domain addresses, and the App Store and Google Play playbooks verify the review account saved in the Vault.",
       "A voice command said while the page is still opening or reconnecting is no longer lost: Noyau keeps it for 15 seconds and hands it to the page when it listens.",
       "Missions no longer stall: an idle agent on an unfinished mission is reminded (and restarted if it stopped), a blocked feature asks you a question you answer from the Missions view, and a mission with no progress for a day tells you once.",
+      "When Computer control is on, agents that open a page with noyau-browser use your own Chrome through the screen, with no extension to install; playbooks and sign-ups follow without any change, and everything keeps working as before when the option is off.",
+      "Agents now find the right Chrome window, open dropdowns, fill fields by their label and look again or reload before giving up, and you only get asked for a captcha, a code or a one-tap approval.",
+      "A captcha opens a card that shows the real window zoomed on the check, so you can solve it from your phone; the agent carries on by itself once it is gone.",
     ] },
   },
   {

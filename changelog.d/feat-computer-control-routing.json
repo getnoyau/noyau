@@ -1,8 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "When Computer control is on, agents that open a page with noyau-browser use your own Chrome through the screen, with no extension to install; playbooks and sign-ups follow without any change, and everything keeps working as before when the option is off.",
-    "Agents now find the right Chrome window, open dropdowns, fill fields by their label and look again or reload before giving up, and you only get asked for a captcha, a code or a one-tap approval.",
-    "A captcha opens a card that shows the real window zoomed on the check, so you can solve it from your phone; the agent carries on by itself once it is gone."
-  ]
-}
