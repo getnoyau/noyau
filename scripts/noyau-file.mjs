@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 import { print } from "./agent-cli.mjs";
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
-import { accessSync, constants as fsConstants } from "node:fs";
+import { accessSync, constants as fsConstants, createReadStream } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { lastDepositor, readFileDeliveries, recordFileDelivery } from "../apps/server/file-deliveries.js";
@@ -22,6 +23,14 @@ function formatBytes(bytes) {
 function sanitizeFilename(name) {
   const base = path.basename(String(name || "")).replace(/[/\\?%*:|"<>]/g, "_").trim();
   return base.slice(0, 150) || "fichier";
+}
+
+async function sameContent(first, second) {
+  const [a, b] = await Promise.all([first, second].map((file) => fs.stat(file).catch(() => null)));
+  if (!a || !b || a.size !== b.size) return false;
+  const digest = async (file) => { const hash = crypto.createHash("sha256"); for await (const chunk of createReadStream(file)) hash.update(chunk); return hash.digest("hex"); };
+  const [left, right] = await Promise.all([digest(first), digest(second)]);
+  return left === right;
 }
 
 async function loadData() {
@@ -289,14 +298,18 @@ try {
 
     const service = new ProjectFilesService({ dataDir });
     const wanted = sanitizeFilename(destName || path.basename(resolvedSource));
-    // Putting a file again updates it. Only a file another agent delivered is kept, unless --replace is given.
+    // Putting a file again updates it. Only a file another agent delivered is kept, unless --replace is given
+    // or the content is the same: that shares it again, as a preview card, without a second copy.
     const senderId = process.env.NOYAU_SESSION_ID;
     const depositor = sessions[senderId]?.agentId || senderId;
     const replaceAny = process.argv.includes("--replace");
+    let reshared = false;
     const mayReplace = async (name) => {
       if (replaceAny || !depositor) return true;
       const owner = await lastDepositor(dataDir, { projectId: targetProject.id, name });
-      return !owner || owner === depositor;
+      if (!owner || owner === depositor) return true;
+      reshared = await sameContent(resolvedSource, path.join(rootFilesDir, targetProject.id, name));
+      return reshared;
     };
     // This agent's file was already renamed for that reason: update that one instead of adding another.
     const renamed = depositor && !replaceAny && !(await mayReplace(wanted)) && (await readFileDeliveries(dataDir, depositor, { limit: Infinity, allowProject: (id) => id === targetProject.id })).findLast((entry) => entry.wanted === wanted)?.name;
@@ -306,7 +319,7 @@ try {
       folder = await service.createFolder(targetProject.id, folderOption);
       await service.moveFile(targetProject.id, filename, folder);
     }
-    if (depositor) await recordFileDelivery(dataDir, depositor, { projectId: targetProject.id, name: filename, ...(filename !== wanted ? { wanted } : {}), size: stat.size, extension: path.extname(filename).toLowerCase(), at: new Date().toISOString() }).catch(() => {});
+    if (depositor) await recordFileDelivery(dataDir, depositor, { projectId: targetProject.id, name: filename, ...(filename !== wanted ? { wanted } : {}), ...(reshared ? { reshared } : {}), size: stat.size, extension: path.extname(filename).toLowerCase(), at: new Date().toISOString() }).catch(() => {});
 
     print({
       success: true,

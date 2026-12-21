@@ -54,3 +54,32 @@ test("an agent updates its own file, but does not replace the one another agent 
   assert.equal((await put("s1", "unrecorded")).filename, "report.md");
   assert.deepEqual((await fs.readdir(files)).sort(), ["report.md", "report_1.md"]);
 });
+
+test("sharing another agent's file again unchanged refreshes it, and its author can still update it", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-file-reshare-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const dataDir = path.join(dir, "data");
+  await fs.mkdir(dataDir);
+  await fs.writeFile(path.join(dataDir, "projects.json"), JSON.stringify({ "p-atlas": { name: "Atlas" } }));
+  await fs.writeFile(path.join(dataDir, "sessions.json"), JSON.stringify({ s1: { agentId: "agent-1", projectId: "p-atlas" }, s2: { agentId: "agent-2", projectId: "p-atlas" } }));
+  const source = path.join(dir, "report.md");
+  const put = async (sessionId, text) => {
+    await fs.writeFile(source, text);
+    const env = { PATH: process.env.PATH, NOYAU_DATA_DIR: dataDir, NOYAU_SESSION_ID: sessionId };
+    return JSON.parse((await promisify(execFile)(process.execPath, [script, "put", source], { env, cwd: dir })).stdout);
+  };
+  const files = path.join(dataDir, "project-files", "p-atlas");
+  const target = path.join(files, "report.md");
+  await put("s1", "first");
+  await fs.utimes(target, new Date(0), new Date(0));
+  const shared = await put("s2", "first");
+  assert.equal(shared.filename, "report.md");
+  assert.equal(shared.note, undefined);
+  assert.ok((await fs.stat(target)).mtimeMs > 0, "refreshed");
+  assert.deepEqual((await readFileDeliveries(dataDir, "agent-2")).map((entry) => entry.name), ["report.md"], "shown as the second agent's card");
+  assert.equal((await put("s1", "newer")).filename, "report.md", "still the author's file");
+  assert.deepEqual(await fs.readdir(files), ["report.md"]);
+  // Same size, other content: not the same file.
+  assert.equal((await put("s2", "older")).filename, "report_1.md");
+  assert.equal(await fs.readFile(target, "utf8"), "newer");
+});
