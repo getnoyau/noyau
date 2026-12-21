@@ -98,8 +98,8 @@ export const LiveStage = React.forwardRef(function LiveStage({ frame, viewport, 
   const regionKey = region ? `${region.x},${region.y},${region.width},${region.height}` : "";
   const regionFit = () => {
     if (!region?.width || !region.height || !fit.widthPx) return;
-    const zoom = clamp(Math.min(pageWidthPx / region.width, pageHeightPx / region.height) * 0.95, MIN_ZOOM, MAX_ZOOM);
     const stage = stageRef.current;
+    const zoom = clamp(Math.min((stage?.clientWidth || fit.widthPx) / (region.width * fit.scale), (stage?.clientHeight || fit.heightPx) / (region.height * fit.scale)) * 0.95, MIN_ZOOM, MAX_ZOOM);
     const at = { x: (region.x + region.width / 2) * fit.scale * zoom, y: (region.y + region.height / 2) * fit.scale * zoom };
     setView({ zoom, pan: clampPan({ x: (stage?.clientWidth || fit.widthPx) / 2 - fit.left - at.x, y: (stage?.clientHeight || fit.heightPx) / 2 - fit.top - at.y }, zoom, fit) });
   };

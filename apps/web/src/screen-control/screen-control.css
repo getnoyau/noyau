@@ -37,3 +37,6 @@
   .nyds-banner-text strong { white-space: normal; }
   .nyds-banner .ny-btn { flex: 1 1 0; height: 40px; justify-content: center; }
 }
+
+/* The captcha card: a stage tall enough to read the check. */
+.nyds-captcha-view .mission-browser-stage { min-height: 320px; }
