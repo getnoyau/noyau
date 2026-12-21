@@ -46,6 +46,13 @@ test("only an agent allowed on the real screen is told about noyau-screen", asyn
   assert.match(await told((sessionId) => sessionId === id), /noyau-screen\.mjs.*Never type a password/s);
 });
 
+test("the short-replies setting covers chat replies only", async (t) => {
+  const { store, options } = await fixture(t);
+  const told = async (terse) => (await new AgentMemoryService({ ...options, terse: () => terse }).prepare(id, store.get(id))).instructions;
+  assert.doesNotMatch(await told(false), /Short replies are turned on/);
+  assert.match(await told(true), /complete sentences[^\n]*chat replies only: write code, documents, handovers and reports for their own readers/);
+});
+
 test("the agent's mission progress is in its injected context and in memory read", async (t) => {
   const { store, options } = await fixture(t);
   const asked = [];
