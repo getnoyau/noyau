@@ -72,9 +72,11 @@ test("only a local X11 session has a driver; the others say why not", () => {
   const cases = {
     macos: { platform: "darwin" }, windows: { platform: "win32" }, unsupported: { platform: "freebsd" },
     wayland: { env: { DISPLAY: ":0", XDG_SESSION_TYPE: "wayland" } }, "no-display": { hasSocket: () => false },
+    "no-display without DISPLAY": { env: {}, reason: "no-display" },
   };
-  for (const [reason, options] of Object.entries(cases)) {
-    assert.deepEqual(pick(options), { driver: null, reason });
+  for (const [name, options] of Object.entries(cases)) {
+    const reason = options.reason || name;
+    assert.deepEqual(pick(Object.fromEntries(Object.entries(options).filter(([key]) => key !== "reason"))), { driver: null, reason });
     assert.ok(UNAVAILABLE[reason]);
   }
 });

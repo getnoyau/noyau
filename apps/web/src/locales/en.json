@@ -4607,6 +4607,7 @@
   "screenControl.requestBody": "{0} needs this computer's screen, mouse and keyboard.",
   "screenControl.requestDeny": "Not now",
   "screenControl.requestEnable": "Enable",
+  "screenControl.requestWarning": "You watch live and can take over; Ctrl+Alt+Esc stops everything. Passwords, codes, captchas, payments, deletions and public posts always wait for you.",
   "screenControl.requestTitle": "An agent wants to control this computer",
   "screenControl.settingTitle": "Computer control",
   "screenControl.warning": "Agents will see this computer's screen and use its mouse and keyboard, with your own signed-in Chrome. Off by default. You watch live, can take over at any moment, and stop everything with Ctrl+Alt+Esc. Passwords, codes, captchas, payments, deletions and public posts always wait for you.",

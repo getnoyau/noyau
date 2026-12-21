@@ -22,6 +22,8 @@
 .nyds-banner-text small.is-error { color: var(--ny-state-error); }
 .nyds-banner .ny-btn { flex: none; }
 .nyds-request { z-index: 96; }
+/* Under the conversation's tab strip, so the header and the tabs stay visible. */
+@media (min-width: 641px) { .nyds-request { top: calc(var(--ny-safe-top, 0px) + 124px); } }
 .nyds-request .nyds-banner-text small { display: block; -webkit-line-clamp: unset; }
 .nyds-request .nyds-banner-text strong { white-space: normal; }
 @keyframes nyds-pulse { 50% { opacity: .35; } }

@@ -185,4 +185,5 @@ export function linuxX11Driver({ env = process.env } = {}) {
   };
 }
 
-export const hasX11Display = (env = process.env) => displayNumber(env.DISPLAY || ":0") !== null;
+// A server started without DISPLAY has no graphical session to control, even when an X socket exists on the machine.
+export const hasX11Display = (env = process.env) => Boolean(env.DISPLAY) && displayNumber(env.DISPLAY) !== null;

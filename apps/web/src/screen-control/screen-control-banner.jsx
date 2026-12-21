@@ -65,7 +65,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       <span className="nyds-banner-text">
         <strong>{tr("screenControl.requestTitle")}</strong>
         <small className={error ? "is-error" : ""}>{error || tr("screenControl.requestBody", request.name || tr("common.agent"))}</small>
-        <small>{tr("screenControl.warning")}</small>
+        <small>{tr("screenControl.requestWarning")}</small>
       </span>
       <button type="button" className="ny-btn" disabled={isBusy} onClick={() => answer(false)} data-testid="computer-control-request-deny">{tr("screenControl.requestDeny")}</button>
       <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answer(true)} data-testid="computer-control-request-enable">{tr("screenControl.requestEnable")}</button>
@@ -85,6 +85,8 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answerConfirm(true)} data-testid="screen-control-confirm-approve">{tr("screenControl.confirmApprove")}</button>
     </aside>
   );
+  // A pending approval replaces the banner: it carries Watch, and nothing stacks over the conversation.
+  if (confirmCard) return <>{card}{confirmCard}</>;
   if (!active) return card || null;
   const name = active.name || tr("common.agent");
   const isAgentDriving = active.controller === "agent";
@@ -92,7 +94,6 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   return (
     <>
     {card}
-    {confirmCard}
     <aside className={`nyds-banner${isAgentDriving ? " is-agent" : ""}`} role="status" data-testid="screen-control-banner" data-controller={active.controller}>
       <span className="nyds-banner-dot" aria-hidden="true" />
       <span className="nyds-banner-text">
