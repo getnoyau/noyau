@@ -1558,7 +1558,9 @@ const playbooks = new PlaybookService({
     // Same restart as the agent's "Resume" in the interface; a quota limit is handed to the automatic account switch first.
     restartAgent: async (profileId, id, { state }) => {
       if (state === "limited") await quotaSwitchService.tick().catch(() => {});
-      if ((await threadService.state(id)).state !== "available" || state === "stopped") await relaunchAgent(id);
+      // No session at all (crash, tmux gone): it is recreated like at boot; a session whose CLI died is relaunched in place.
+      if ((await threadService.state(id)).state === "stopped") { if (!(await tmux.restoreOne(id))) throw new Error("The session could not be recreated."); }
+      else if (state !== "limited" || (await threadService.state(id)).state === "limited") await relaunchAgent(id);
     },
     notifyAgentDown: (run, { title }) => inboxNotify(run.profileId, { kind: "agent", title: "A playbook agent could not be restarted", body: `The agent stopped at "${title}" and Noyau could not restart it. Open the run to resume it.`, tag: `playbook-agent-down-${run.id}`, url: `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}` }),
     notifyStuck: (run, { title, minutes }) => inboxNotify(run.profileId, { kind: "agent", title: "A playbook has stopped moving", body: `Nothing moved for ${minutes} minutes at "${title}". Open the run to see what is missing.`, tag: `playbook-stuck-${run.id}`, url: `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}` }),
