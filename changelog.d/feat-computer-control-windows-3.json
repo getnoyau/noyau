@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "On Windows, agents now need your confirmation on the sensitive panels of the Settings app (accounts, privacy, updates, recovery), and what they type is read back to check that every character arrived."
+  ]
+}

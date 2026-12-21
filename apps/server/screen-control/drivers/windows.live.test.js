@@ -140,7 +140,12 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     const { Confirmations } = await import("../confirm.js");
     const front = async (panel, pattern) => {
       spawn("cmd", ["/c", "start", "", panel], { stdio: "ignore" });
-      return until(async () => (await driver.windows()).find((window) => window.isActive && pattern.test(window.title)), 15_000, () => panel);
+      // Windows may open it behind the form: bring it to the front, as the agent does.
+      return until(async () => {
+        const settings = (await driver.windows()).find((window) => window.app === "SystemSettings");
+        if (settings && !settings.isActive) await driver.focusWindow(settings.id);
+        return settings?.isActive && pattern.test(settings.title) ? settings : null;
+      }, 15_000, () => panel);
     };
     const needed = (window) => new Confirmations().needed({ type: "click" }, window);
     const display = await front("ms-settings:display", /Display/);
