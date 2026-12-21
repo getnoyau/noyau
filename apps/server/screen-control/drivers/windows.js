@@ -12,6 +12,8 @@ const HOST_SCRIPT = fileURLToPath(new URL("./windows-host.ps1", import.meta.url)
 const REQUEST_TIMEOUT_MS = 20_000;
 const PAGE_TIMEOUT_MS = 12_000;
 const START_TIMEOUT_MS = 45_000;
+const FIELD_STEADY_MS = 4000;
+const FIELD_POLL_MS = 200;
 // NOYAU_WINDOWS_TRACE=1 prints how long each host call takes.
 const TRACE = process.env.NOYAU_WINDOWS_TRACE === "1";
 
@@ -165,7 +167,19 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
     async focusWindow(id) { return Boolean(await call("focus", { window: Number(id) })); },
 
     // No paste(): Unicode keystrokes arrive whole here, so the person's clipboard is never touched.
-    fieldValue: () => call("field", {}, PAGE_TIMEOUT_MS).catch(() => null),
+    // An application goes on handling keystrokes after they were sent: the text counts once two reads agree.
+    async fieldValue() {
+      const read = () => call("field", {}, PAGE_TIMEOUT_MS).catch(() => null);
+      const deadline = Date.now() + FIELD_STEADY_MS;
+      let value = await read();
+      while (value !== null && Date.now() < deadline) {
+        await new Promise((resolve) => { setTimeout(resolve, FIELD_POLL_MS); });
+        const next = await read();
+        if (next === value) break;
+        value = next;
+      }
+      return value;
+    },
     async readPage() { return asPage(await call("page", {}, PAGE_TIMEOUT_MS).catch(() => null)); },
     async readPageOf(title) { return asPage(await call("pageOf", { title: String(title) }, PAGE_TIMEOUT_MS).catch(() => null)); },
     async chromeWindows() { return (await call("chrome", {}, PAGE_TIMEOUT_MS).catch(() => null))?.windows || []; },

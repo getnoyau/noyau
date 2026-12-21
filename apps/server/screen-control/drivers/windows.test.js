@@ -18,7 +18,7 @@ rl.on("line", (line) => {
   else if (q.cmd === "size") reply({ widthPx: 4, heightPx: 2 });
   else if (q.cmd === "capture") reply({ widthPx: q.width, heightPx: q.height, data: zlib.deflateRawSync(Buffer.alloc(q.width * q.height * 4, 7)).toString("base64") });
   else if (q.cmd === "scan") reply(q.text === "A" ? { vk: 0x41, state: 1 } : q.text === "a" ? { vk: 0x41, state: 0 } : q.text === "€" ? null : { vk: 0xbe, state: 0 });
-  else if (q.cmd === "hang") {}
+  else if (q.cmd === "field") { globalThis.reads = (globalThis.reads || 0) + 1; reply("abcdef".slice(0, 2 * globalThis.reads)); }
   else if (q.cmd === "page") reply(null);
   else if (q.cmd === "fail") out({ id: q.id, error: "nope" });
   else reply(null);
@@ -96,6 +96,10 @@ test("type sends one character at a time and stops when beforeEach throws", asyn
     await assert.rejects(driver.type("abcdef", async () => { count += 1; if (count === 3) throw new Error("taken over"); }), /taken over/);
     assert.equal(count, 3);
   });
+});
+
+test("fieldValue waits until the application has handled every keystroke", async () => {
+  await withHost(async (driver) => { assert.equal(await driver.fieldValue(), "abcdef"); });
 });
 
 test("host errors reach the caller and a silent host does not hang the driver", async () => {
