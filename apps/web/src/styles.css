@@ -2204,9 +2204,9 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 /* Mic overlay: visible on every screen while Noyau listens. */
 .voice-overlay { position: fixed; top: calc(72px + var(--ny-safe-top) + var(--voice-overlay-shift, 0px)); right: calc(var(--ny-space-4) + var(--ny-safe-right)); z-index: 90; width: min(400px, calc(calc(100vw / var(--ny-zoom, 1)) - 2 * var(--ny-space-4))); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); background: var(--ny-surface-raised); box-shadow: var(--ny-shadow-pop); color: var(--ny-text); font-family: var(--ny-font-sans); animation: voice-overlay-in var(--ny-duration) var(--ny-ease); }
 @keyframes voice-overlay-in { from { opacity: 0; transform: translateY(-8px); } }
-.voice-overlay header { display: flex; align-items: center; gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-3) var(--ny-space-3) var(--ny-space-4); }
-.voice-overlay-title { display: grid; flex: 1; gap: 2px; min-width: 0; }
-.voice-overlay-title strong { overflow: hidden; color: var(--ny-text); font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); white-space: nowrap; text-overflow: ellipsis; }
+.voice-overlay header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2) var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-3) var(--ny-space-3) var(--ny-space-4); }
+.voice-overlay-title { display: grid; flex: 1 1 120px; gap: 2px; min-width: 0; }
+.voice-overlay-title strong { color: var(--ny-text); font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); line-height: 1.3; overflow-wrap: anywhere; }
 .voice-overlay-title small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.4; }
 .voice-overlay header button { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: var(--ny-space-1); height: 32px; border-radius: var(--ny-radius-md); font: var(--ny-weight-medium) var(--ny-text-sm)/1 var(--ny-font-sans); cursor: pointer; transition: background var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease), color var(--ny-duration) var(--ny-ease); }
 .voice-overlay-icon { width: 32px; padding: 0; border: 1px solid transparent; background: none; color: var(--ny-text-muted); }
@@ -2249,7 +2249,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .voice-overlay.placed { right: auto; bottom: auto; width: min(400px, calc(calc(100vw / var(--ny-zoom, 1)) - 2 * var(--ny-space-2))); animation: none; }
 .voice-overlay.placed.folded { width: auto; }
 .voice-overlay.folded { width: auto; max-width: calc(calc(100vw / var(--ny-zoom, 1)) - 2 * var(--ny-space-4)); border-radius: var(--ny-radius-pill); }
-.voice-overlay.folded header { padding: var(--ny-space-2) var(--ny-space-2) var(--ny-space-2) var(--ny-space-4); }
+.voice-overlay.folded header { flex-wrap: nowrap; padding: var(--ny-space-2) var(--ny-space-2) var(--ny-space-2) var(--ny-space-4); }
 .voice-overlay.folded header button { border-radius: var(--ny-radius-pill); }
 /* Live mic level: five bars driven by the browser mic, breathing when the host mic listens. */
 .voice-meter { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 3px; width: 36px; height: 36px; border-radius: 50%; background: var(--ny-accent-soft); }

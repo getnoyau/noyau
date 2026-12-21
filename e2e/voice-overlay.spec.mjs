@@ -70,6 +70,10 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["ph
     const send = page.locator(".agent-chat-send").first();
     await expect(send).toBeVisible();
     expect(overlapping(await overlay.boundingBox(), await send.boundingBox())).toBe(false);
+    // The title is shown in full, not cut with an ellipsis.
+    const title = overlay.locator(".voice-overlay-title strong");
+    await expect(title).toContainText("Dictée pour");
+    expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight && getComputedStyle(node).textOverflow === "clip")).toBe(true);
     const before = await overlay.boundingBox();
     const grip = await handle.boundingBox();
     const startX = grip.x + grip.width / 2;
