@@ -11,9 +11,9 @@ const ALL_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 // Claude Code has no command to list its models: known families, versions read from its binary.
 const CLAUDE_FAMILIES = [
-  { family: "fable", label: "Fable", version: "5.1", defaultEffort: "high", note: "Most powerful, for the hardest and longest tasks", cost: 4 },
-  { family: "opus", label: "Opus", version: "5.5", defaultEffort: "medium", note: "For everyday and complex tasks", cost: 3 },
-  { family: "sonnet", label: "Sonnet", version: "5.5", defaultEffort: "medium", note: "Efficient for routine tasks", cost: 2 },
+  { family: "fable", label: "Fable", version: "5.2", defaultEffort: "high", note: "Most powerful, for the hardest and longest tasks", cost: 4 },
+  { family: "opus", label: "Opus", version: "5.6", defaultEffort: "medium", note: "For everyday and complex tasks", cost: 3 },
+  { family: "sonnet", label: "Sonnet", version: "5.6", defaultEffort: "medium", note: "Efficient for routine tasks", cost: 2 },
   { family: "haiku", label: "Haiku", version: "5.5", defaultEffort: "medium", note: "Fastest, for simple answers", cost: 1 },
 ];
 const CLAUDE_MODEL_ID = /claude-(fable|opus|sonnet|haiku)-(\d{1,2})-(\d{1,2})(?![\d-])/g;

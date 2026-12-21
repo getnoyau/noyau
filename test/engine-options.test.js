@@ -87,4 +87,5 @@ test("Claude model list follows the installed CLI catalog", async () => {
   assert.deepEqual(models.slice(0, 2).map((m) => [m.id, m.label]), [["claude-fable-5-2", "Fable 5.2"], ["claude-opus-5-5", "Opus 5.5"]]);
   assert.equal(currentSelection(models, { model: "fable" }, "claude", {}).label, "Fable 5.2");
   assert.equal(claudeModelsFrom("").find((m) => m.family === "haiku").id, "haiku");
+  assert.deepEqual(claudeModelsFrom("").map((m) => m.label), ["Fable 5.2", "Opus 5.6", "Sonnet 5.6", "Haiku 5.5"]);
 });
