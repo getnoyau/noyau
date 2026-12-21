@@ -35,9 +35,9 @@
 .now-text .text-link{padding:0;color:var(--accent)}
 .now-media{position:relative;aspect-ratio:4/5;border:1px solid rgba(232,237,233,.16);border-radius:18px;overflow:hidden;background:#0a0d0c;box-shadow:0 40px 100px -20px rgba(0,0,0,.6)}
 :root[data-theme=light] .now-media{border-color:rgba(10,13,12,.3);box-shadow:0 34px 80px -30px rgba(10,13,12,.45)}
-.now-media .video.clip{aspect-ratio:4/5;height:100%;border-radius:0}
 .now-media video,.now-still img{display:block;width:100%;height:100%;object-fit:cover;object-position:left top}
-.now-still{height:100%}
+.now-still{position:relative;height:100%}
+.now-clip video{position:absolute;inset:0}
 .now-soon{display:grid;place-items:center;height:100%;background:radial-gradient(closest-side,rgba(184,255,94,.16),transparent)}
 .now-soon .logo3d{position:relative;top:auto;left:auto;width:78%}
 .soon-hero{max-width:870px;margin:0 auto;aspect-ratio:16/10;border:1px solid rgba(232,237,233,.16);border-radius:14px;overflow:hidden;background:#0a0d0c}
@@ -51,8 +51,7 @@
 .now-card h3 a::after{content:"";position:absolute;inset:0;z-index:1}
 .now-card h3 svg{width:.6em;height:.6em;margin-left:.3em;color:var(--accent);transition:transform .2s}
 .now-card:hover h3 svg{transform:translateX(5px)}
-.now-card .video.clip .play{position:relative;z-index:2}
-.now-card p{margin:10px 0 0;color:var(--muted);font-size:15px;line-height:1.5}
+.now-card p{margin:10px 0 0;color:var(--muted);font-size:14px;line-height:1.5}
 
 /* Captures of the demo workspace in a window frame; the capture stays dark in both themes, like the app by default. */
 .app-win{border:1px solid rgba(232,237,233,.16);border-radius:14px;overflow:hidden;background:#000;box-shadow:0 40px 100px -20px rgba(0,0,0,.6)}

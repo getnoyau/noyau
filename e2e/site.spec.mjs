@@ -531,7 +531,7 @@ for (const [width, height] of [[1280, 860], [390, 844]]) {
     await expect(now.locator(".now-text .text-link")).toHaveAttribute("href", "/features/computer-control/");
     await expect(now.locator(".now-card h3 a")).toHaveText(["Talk to Noyau.", "Work that checks itself.", "Plugins, like Social."]);
     expect(await now.locator(".now-card h3 a").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(["/features/voice-assistant/", "/features/agents/", "/plugins/"]);
-    // The playbooks card loops its clip once in sight, and stops it out of sight.
+    // The playbooks card adds its looping clip once in sight, and stops it out of sight.
     const clip = now.locator(".now-card video").first();
     await expect.poll(() => clip.evaluate((video) => !video.paused)).toBe(true);
     await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
@@ -542,6 +542,12 @@ for (const [width, height] of [[1280, 860], [390, 844]]) {
     await now.screenshot({ path: shotPath(`home-now-${width}.png`) });
     await page.goto(`${site}/fr/`);
     await expect(page.locator("#now .now-text .text-link")).toHaveAttribute("href", "/fr/fonctions/controle-ordinateur/");
+    // Under reduced motion the clips stay stills: no video is ever added.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`${site}/`);
+    await page.locator("#now .now-cards").scrollIntoViewIfNeeded();
+    await expect(page.locator("#now .now-clip img").first()).toBeVisible();
+    await expect(page.locator("main video")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

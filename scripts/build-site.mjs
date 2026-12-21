@@ -385,7 +385,8 @@ const hasShot = (key, lang) => Boolean(media[shotName(key, lang)]);
 const pickClip = (name, lang) => [`${name}-${lang}.mp4`, `${name}-en.mp4`].find((file) => media[file]) || null;
 function nowMedia(c, key, label) {
   const clip = pickClip(`now-${key}`, c.lang), still = pickMedia(`now-${key}`, c.lang);
-  if (clip && still) return player(c.home.hero, { src: media[clip], cover: media[still], width: 720, height: 900, label, clip: true });
+  // The clip is only a still in the page: site.js adds its muted video once in sight, never under reduced motion.
+  if (clip && still) return `<div class="now-still now-clip" data-src="${media[clip]}">${shot(still, label)}</div>`;
   if (still) return `<div class="now-still">${shot(still, label)}</div>`;
   return soonBox(c);
 }

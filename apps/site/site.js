@@ -175,6 +175,25 @@
     video.addEventListener("dblclick", full);
   });
 
+  // Homepage "now" clips: a still in the page, its muted loop added and played only while in sight.
+  if (!still && "IntersectionObserver" in window) $$(".now-clip").forEach(function (box) {
+    var video = null;
+    new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          if (!video) {
+            video = document.createElement("video");
+            video.muted = true; video.loop = true; video.playsInline = true;
+            video.setAttribute("playsinline", ""); video.setAttribute("aria-hidden", "true");
+            video.poster = $("img", box).currentSrc || $("img", box).src; video.src = box.dataset.src;
+            box.append(video);
+          }
+          video.play().catch(function () {});
+        } else if (video && !video.paused) video.pause();
+      });
+    }, { threshold: 0.15 }).observe(box);
+  });
+
   // Homepage 3D logo: its loop, an animated image that starts on the still, covers it once the page has loaded, while the logo is in sight.
   // Not a video: some phone browsers open even a muted one in their full-screen player.
   var connection = navigator.connection, hero = $(".home-hero .logo3d");
