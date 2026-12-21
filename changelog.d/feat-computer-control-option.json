@@ -1,6 +1,7 @@
 {
   "kind": "minor",
   "en": [
+    "Agents can control this computer's screen, mouse and keyboard through a new Computer control option in Settings. It is off by default: when an agent needs the computer, Noyau shows an \"An agent wants to control this computer\" card with an Enable button, and the option is not offered on servers without a graphical session.",
     "Computer control refuses to act in Noyau itself, terminals, password managers and banks, and asks for your one-tap approval before a payment, a deletion, a public post or signing in to an existing account."
   ]
 }
