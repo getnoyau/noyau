@@ -40,3 +40,6 @@
 
 /* The captcha card: a stage tall enough to read the check. */
 .nyds-captcha-view .mission-browser-stage { min-height: 320px; }
+.nyds-captcha { grid-template-columns: minmax(0, 1fr); }
+.nyds-captcha .mission-browser-drivebar { flex-wrap: wrap; padding-inline: 0; }
+.nyds-captcha [data-testid="mission-browser-fullscreen"] { display: none; }
