@@ -41,6 +41,8 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `close()` | sync | disconnect and free everything |
 | `windows()` | none | `[{ id, title, app, x, y, width, height, isActive }]` top-level windows, front first; `app` = process or WM class (the deny list reads it) |
 | `focusWindow(id)` | window id | boolean: raised and focused |
+| `paste(text)` (optional) | string | put the text on the clipboard, press the paste shortcut, give the person's clipboard back; the core uses it for long or non-ASCII text (typing it key by key loses or doubles characters) |
+| `fieldValue()` (optional) | none | the text of the focused editable field, or `null` when nothing can say; the core reads it back after typing and retypes once through `paste` on a mismatch |
 | `isPasswordFocused()` | none | boolean: the focused field is a password field (accessibility API) |
 
 Optional (accessibility); a driver without them answers `undefined` and the core says "use screenshots":

@@ -19,6 +19,8 @@ export function startFakeSites({ port }) {
       case "/record": record(url.searchParams.get("k"), url.searchParams.get("v")); return json({ ok: true });
       case "/state": return json(recorded);
       case "/reset": recorded.values = {}; recorded.events = []; return json({ ok: true });
+      case "/composer": return send(page("Compose a post", `<div id="t" role="textbox" aria-label="Post text" aria-multiline="true" contenteditable="true" style="min-height:160px;border:1px solid #888;padding:8px"></div><button id="p" type="button">Post</button>`,
+        `document.getElementById("p").onclick=()=>fetch("/record?k=composer-text&v="+encodeURIComponent(document.getElementById("t").innerText.replace(/\\s+/g," ").trim()))`));
       case "/decoy": return send(page("Decoy window", "<p>This is the other window. Nothing to do here.</p>"));
       case "/target": return send(page("Shop settings", `<p>Welcome to the shop settings.</p><label for="e">Email</label><input id="e" type="email"><button id="s" type="button">Save settings</button>`,
         `document.getElementById("s").onclick=()=>fetch("/record?k=target-email&v="+encodeURIComponent(document.getElementById("e").value))`));

@@ -40,6 +40,9 @@ export const MODES = ["supervised", "autonomous"];
 // What changes something on screen: in Supervised mode each of these shows for a moment, and the founder can stop it.
 const MUTATING = new Set(["click", "type", "press", "scroll", "drag"]);
 const STOP_WINDOW_MS = 3000;
+// Text longer than this goes through the clipboard; so does any non-ASCII text.
+const PASTE_FROM_CHARS = 40;
+const VERIFY_SETTLE_MS = 250;
 const STOP_SLICE_MS = 100;
 export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
@@ -279,13 +282,11 @@ export class ScreenSession {
     if (type === "type") {
       const text = String(action.text ?? "").slice(0, MAX_TYPED_CHARS);
       if (!text) throw httpError("Nothing to type.");
-      // "name<Tab>secret" reaches the next field on the way: each part is checked where it lands.
-      for (const part of text.match(/[\t\n]+|[^\t\n]+/g)) {
-        if (actor === "agent" && !/[\t\n]/.test(part)) await this.assertNoPassword(check);
-        await this.driver.type(part, check);
-      }
+      const before = actor === "agent" ? await this.driver.fieldValue?.() ?? null : null;
+      await this.typeParts(actor, text, check);
       // What the user types themselves (a code, a password) is never kept.
-      return { action: "type", fields: actor === "agent" ? { text: text.slice(0, MAX_LOGGED_CHARS) } : {} };
+      const result = actor === "agent" ? { typed: await this.verifyTyped(text, before, check) } : undefined;
+      return { action: "type", fields: actor === "agent" ? { text: text.slice(0, MAX_LOGGED_CHARS), ...(result.typed.check === "retyped" ? { retyped: true } : {}) } : {}, ...(result ? { result } : {}) };
     }
     if (type === "press") {
       // Letters, digits and paste write in a field too.
@@ -336,6 +337,39 @@ export class ScreenSession {
     // The remote view lost focus mid-shortcut: releaseAll runs after every action.
     if (type === "release") return { silent: true };
     throw httpError("Unknown screen action.");
+  }
+
+  // "name<Tab>secret" reaches the next field on the way: each part is checked where it lands. Long or non-ASCII text goes through
+  // the clipboard (typed key by key it loses or doubles characters); the keys are for short text and for Tab and Enter.
+  async typeParts(actor, text, check) {
+    for (const part of text.match(/[\t\n]+|[^\t\n]+/g)) {
+      const isSeparator = /[\t\n]/.test(part);
+      if (actor === "agent" && !isSeparator) await this.assertNoPassword(check);
+      if (!isSeparator && this.driver.paste && (part.length > PASTE_FROM_CHARS || /[^\x20-\x7e]/.test(part))) await this.driver.paste(part);
+      else await this.driver.type(part, check);
+    }
+  }
+
+  // Reads the field back: what was typed must be there. A mismatch is retyped once through the clipboard over an empty field,
+  // then reported; a field nobody can read back is said to be unchecked, never claimed right.
+  async verifyTyped(text, before, check) {
+    if (before === null || /\t/.test(text) || !this.driver.fieldValue) return { check: "unchecked" };
+    const flat = (value) => String(value ?? "").replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\s+/g, " ").trim();
+    const matches = async () => {
+      await pause(VERIFY_SETTLE_MS);
+      const after = await this.driver.fieldValue();
+      return after === null ? null : flat(after).includes(flat(text));
+    };
+    const first = await matches();
+    if (first === null) return { check: "unchecked" };
+    if (first) return { check: "matched" };
+    if (!flat(before) && this.driver.paste) {
+      check();
+      await this.driver.press("Control+a");
+      await this.driver.paste(text);
+      if (await matches()) return { check: "retyped" };
+    }
+    throw httpError("The field does not show exactly what was typed (characters were lost or added). Take a screenshot, look at the field, then clear it and type again in shorter parts, or run ask \"<what to fix>\".", 409);
   }
 
   // Browser windows of every process, and bringing the one with a given title to the front: a page is never "missing"

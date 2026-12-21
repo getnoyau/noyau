@@ -89,6 +89,7 @@ async function recorded() {
 }
 
 // ---------- scenarios: each returns the final facts it checks; a throw is a failed step ----------
+const THREAD_TEXT = "1/5 Caf\u00e9 cr\u00e8me, na\u00efve fa\u00e7ade: \u00e9t\u00e9 \u2014 a long first line that goes past forty characters \ud83d\ude80\nRead more at https://example.org/path/a-b_c?x=1&y=two#part and tell us what you think!\n2/5 Second post: \u00fcber, \u00f1o\u00f1o, \u00e7a va?";
 const scenarios = {
   // The page opens in a Chrome process that is not in front: the agent must find that window and work in it.
   async "two windows, target in the second"({ browser, step, hooks }) {
@@ -136,6 +137,16 @@ const scenarios = {
     await step("create", () => tab.act("agent", { type: "click", selector: "Create my shop" }));
     await pause(800);
     return { "signup-email": "team@example.com", "signup-shop": "Noyau Shop", "signup-terms": "yes", "signup-done": "yes" };
+  },
+
+  // A long multi-line text with accents, an emoji and a URL into a contenteditable composer (like X's): every character must land.
+  async "long text into a rich composer"({ browser, step }) {
+    const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/composer` } }); return browser.get(SESSION); });
+    await step("wait for the page", () => tab.act("agent", { type: "wait-text", text: "Compose a post", timeoutMs: 30_000 }));
+    await step("type the thread text", () => tab.act("agent", { type: "type", selector: "Post text", text: THREAD_TEXT }));
+    await step("post", () => tab.act("agent", { type: "click", selector: "Post" }));
+    await pause(600);
+    return { "composer-text": THREAD_TEXT.replace(/\s+/g, " ").trim() };
   },
 
   // The agent fills identifier and password from the vault; only the final Sign in needs the founder's one tap.

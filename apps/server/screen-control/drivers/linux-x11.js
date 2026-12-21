@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Screen driver for Linux under X11. The contract every driver follows is in drivers/README.md.
 import fs from "node:fs";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { KeyMap, keysymsOf } from "../keys.js";
@@ -16,10 +16,25 @@ const LOCK_CHECK_TIMEOUT_MS = 1500;
 const KEYMAP_SETTLE_MS = 60;
 const FOCUSED_FIELD = fileURLToPath(new URL("./focused-field.py", import.meta.url));
 const FOCUSED_FIELD_TIMEOUT_MS = 2000;
+const CLIPBOARD_HELPER = fileURLToPath(new URL("./clipboard.py", import.meta.url));
+const FIELD_VALUE = fileURLToPath(new URL("./field-value.py", import.meta.url));
+const PASTE_SETTLE_MS = 250;
+const HELPER_TIMEOUT_MS = 4000;
+// A short pause between two keystrokes: an application that gets them too fast drops or doubles characters.
+const KEY_DELAY_MS = 6;
 const PAGE_READER = fileURLToPath(new URL("./page-reader.py", import.meta.url));
 const PAGE_READER_TIMEOUT_MS = 12_000;
 // Control and Alt in the pointer's modifier mask; with Escape, the stop shortcut.
 const STOP_MODIFIERS = (1 << 2) | (1 << 3);
+
+async function* readLines(stream) {
+  let buffer = "";
+  for await (const chunk of stream) {
+    buffer += chunk;
+    let at;
+    while ((at = buffer.indexOf("\n")) >= 0) { yield buffer.slice(0, at).trim(); buffer = buffer.slice(at + 1); }
+  }
+}
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -187,11 +202,44 @@ export function linuxX11Driver({ env = process.env } = {}) {
             stroke = { keycode: spare, holds: [] };
           }
           await strike(x11, stroke);
+          await pause(KEY_DELAY_MS);
           if (stroke.keycode === spare) await pause(KEYMAP_SETTLE_MS);
         }
       } finally {
         if (spare && !x11.isClosed) x11.setKeycode(spare, [0, 0]);
       }
+    },
+
+    // Pastes text through the clipboard (long or non-ASCII text typed key by key loses or doubles characters) and gives the
+    // person's clipboard back afterwards.
+    async paste(text) {
+      const x11 = await connected();
+      const helper = spawn("python3", ["-I", CLIPBOARD_HELPER], { env, stdio: ["pipe", "pipe", "ignore"] });
+      helper.stdout.setEncoding("utf8");
+      const lines = readLines(helper.stdout);
+      const kill = () => { helper.kill(); };
+      try {
+        helper.stdin.write(`${JSON.stringify(text)}\n`);
+        const ready = await Promise.race([lines.next(), pause(HELPER_TIMEOUT_MS).then(() => ({ value: "timeout" }))]);
+        if (ready.value !== "ready") throw Object.assign(new Error("The clipboard is not available here: type shorter text."), { statusCode: 503 });
+        await strike(x11, (await keyMap(x11)).comboOf("Control+v"));
+        await pause(PASTE_SETTLE_MS);
+        helper.stdin.write("restore\n");
+        await Promise.race([lines.next(), pause(HELPER_TIMEOUT_MS)]);
+        // It keeps serving the person's clipboard until something else takes it: let it go on alone.
+        helper.unref();
+        helper.stdin.destroy();
+        helper.stdout.destroy();
+      } catch (error) {
+        kill();
+        throw error;
+      }
+    },
+
+    // The text of the focused editable field, or null when no application says (to check what was typed).
+    async fieldValue() {
+      const reply = await run("python3", ["-I", "-W", "ignore", FIELD_VALUE], { env, timeout: HELPER_TIMEOUT_MS, maxBuffer: 4_000_000 }).catch(() => null);
+      try { return JSON.parse(reply?.stdout || "{}").value ?? null; } catch { return null; }
     },
 
     // Nothing stays pressed once the agent stops, whatever it was doing.

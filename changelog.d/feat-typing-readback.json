@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Typing through the screen tool is exact: long or accented text is pasted through the clipboard (yours is given back), and the field is read back to confirm what was typed, retyping once or reporting a mismatch instead of claiming success."
+  ]
+}
