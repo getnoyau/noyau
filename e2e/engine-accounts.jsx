@@ -37,7 +37,7 @@ async function api(url, options = {}) {
   if (url === "/api/engine-accounts") return { engines, guided: true, accounts: structuredClone(accounts) };
   if (url.endsWith("/login") && method === "POST") { account.login = { state: "waiting", startedAt: 1, url: "https://accounts.google.com/o/oauth2/auth?x=1", needsCode: true }; return { login: account.login }; }
   if (url.endsWith("/login") && method === "DELETE") { account.login = null; return { ok: true }; }
-  if (url.endsWith("/login")) return { login: account.login };
+  if (url.endsWith("/login")) { const login = structuredClone(account.login); await window.heldPoll; return { login }; }
   if (account && method === "DELETE") { accounts.splice(accounts.indexOf(account), 1); return { ok: true }; }
   if (account && method === "PATCH") {
     if (body.name !== undefined) account.name = body.name;

@@ -4,8 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { tr, trCount } from "./i18n.js";
 import { planLabel } from "./plan-badge.jsx";
 import { CopyButton } from "./ui/copy-button.jsx";
+import { useEngineLogin } from "./use-engine-login.js";
 
-const ACTIVE = new Set(["starting", "waiting", "retrying"]);
 // Engines offered even if not installed; the others are grouped under "Other engines".
 const FEATURED = new Set(["claude", "codex", "antigravity"]);
 const ONE_CLICK = new Set(["claude", "codex"]);
@@ -119,40 +119,11 @@ export function LoginPanel({ login, onInput, onRetry, onCancel }) {
 }
 
 function AccountRow({ api, engine, account, onChanged }) {
-  const [login, setLogin] = useState(account.login || null);
   const [confirming, setConfirming] = useState(false);
-  const [error, setError] = useState("");
   const base = `/api/setup/accounts/${encodeURIComponent(engine.id)}/${encodeURIComponent(account.id)}`;
-  // Sign-in abandoned ("Later"): a list reloaded just before must not bring it back.
-  const dismissed = useRef(0);
-  useEffect(() => { if (account.login && (account.login.startedAt ?? 0) > dismissed.current) setLogin(account.login); }, [account.login]);
-  const active = ACTIVE.has(login?.state);
-  useEffect(() => {
-    if (!active) return undefined;
-    const timer = setInterval(async () => {
-      const next = await api(`${base}/login`).catch(() => null);
-      if (!next?.login) return;
-      setLogin(next.login);
-      if (next.login.state === "connected") { setLogin(null); onChanged(); }
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [active, api, base, onChanged]);
-  const start = useCallback(async () => {
-    setError("");
-    try { setLogin((await api(`${base}/login`, { method: "POST" })).login); }
-    catch (failure) { setError(failure.message); }
-  }, [api, base]);
+  const { login, error, setError, isActive: active, start, input, cancel } = useEngineLogin({ api, base, reported: account.login, onConnected: onChanged });
   // Account just added: sign-in starts on its own.
   useEffect(() => { if (account.autoStart && !account.connected) void start(); }, [account.autoStart, account.connected, start]);
-  async function input(payload) {
-    const next = (await api(`${base}/login/input`, { method: "POST", body: JSON.stringify(payload) })).login;
-    if (next?.state === "connected") { setLogin(null); onChanged(); } else setLogin(next);
-  }
-  async function cancel() {
-    dismissed.current = Math.max(dismissed.current, login?.startedAt ?? 0);
-    setLogin(null);
-    await api(`${base}/login`, { method: "DELETE" }).catch(() => {});
-  }
   async function remove() {
     try { await api(base, { method: "DELETE" }); onChanged(); } catch (failure) { setError(failure.message); }
   }

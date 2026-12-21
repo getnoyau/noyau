@@ -1,58 +1,32 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Accounts of the other engines (Gemini CLI, Antigravity, OpenCode…): settings, in-app sign-in, plan and quota,
 // and the account an agent runs on. Each person sees and manages only the accounts they added.
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import "./setup-guide.css";
 import "./engine-accounts.css";
 import "./subscriptions-settings.css";
 import { tr } from "./i18n.js";
 import { ManualPlanSelect, PlanBadge } from "./plan-badge.jsx";
 import { LoginPanel } from "./setup-accounts.jsx";
+import { useEngineLogin } from "./use-engine-login.js";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { InfoTip } from "./info-tip.jsx";
 import { AccountStatus, AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
 
-const ACTIVE = new Set(["starting", "waiting", "retrying"]);
 const quotaText = (quota) => (quota || []).filter((window) => Number.isFinite(window.remainingPercent)).map((window) => tr("common.left2", window.label, window.remainingPercent)).join(" · ");
 const changed = () => window.dispatchEvent(new Event("noyau:engine-accounts-changed"));
 
 function AccountRow({ api, account, engine, guided, onChanged }) {
   const base = `/api/engine-accounts/${encodeURIComponent(account.id)}`;
-  const [login, setLogin] = useState(account.login || null);
+  const { login, error, setError, isActive: active, start, input, cancel } = useEngineLogin({ api, base, reported: account.login, onConnected: onChanged });
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(account.name);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const dismissed = useRef(0);
-  useEffect(() => { if (account.login && (account.login.startedAt ?? 0) > dismissed.current) setLogin(account.login); }, [account.login]);
-  const active = ACTIVE.has(login?.state);
-  useEffect(() => {
-    if (!active) return undefined;
-    const timer = setInterval(async () => {
-      const next = await api(`${base}/login`).catch(() => null);
-      if (!next?.login) return;
-      if (next.login.state === "connected") { setLogin(null); onChanged(); } else setLogin(next.login);
-    }, 1500);
-    return () => clearInterval(timer);
-  }, [active, api, base, onChanged]);
   async function act(request) {
     setBusy(true); setError("");
     try { await request(); onChanged(); } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   }
-  const start = useCallback(async () => {
-    setError("");
-    try { setLogin((await api(`${base}/login`, { method: "POST" })).login); } catch (failure) { setError(failure.message); }
-  }, [api, base]);
   useEffect(() => { if (account.autoStart && !account.connected && guided) void start(); }, [account.autoStart, account.connected, guided, start]);
-  async function input(payload) {
-    const next = (await api(`${base}/login/input`, { method: "POST", body: JSON.stringify(payload) })).login;
-    if (next?.state === "connected") { setLogin(null); onChanged(); } else setLogin(next);
-  }
-  async function cancel() {
-    dismissed.current = Math.max(dismissed.current, login?.startedAt ?? 0);
-    setLogin(null);
-    await api(`${base}/login`, { method: "DELETE" }).catch(() => {});
-  }
   const chip = account.connected ? <AccountStatus tone="ok">{tr("common.connected")}</AccountStatus>
     : login?.state === "failed" ? <AccountStatus tone="danger">{tr("common.signFailed")}</AccountStatus>
     : active ? <AccountStatus tone="warn">{tr("common.signing")}</AccountStatus>

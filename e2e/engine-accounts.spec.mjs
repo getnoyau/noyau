@@ -68,3 +68,17 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/engine-accounts-${width}-${theme}.png`, fullPage: true });
   });
 }
+
+test("a sign-in cancelled while its status is loading stays cancelled", async ({ page }) => {
+  await page.goto("/e2e/engine-accounts.html");
+  const row = page.locator("#comptes-moteurs .nyacc-row", { hasText: "Ancien" });
+  await row.getByRole("button", { name: "Se connecter" }).click();
+  await expect(row.getByLabel("Code de connexion")).toBeVisible();
+  // The next status request leaves now and answers only after the cancel.
+  await page.evaluate(() => { window.heldPoll = new Promise((resolve) => { window.releasePoll = resolve; }); window.calls.length = 0; });
+  await expect.poll(() => page.evaluate(() => window.calls.some(([method, url]) => method === "GET" && url.endsWith("/login")))).toBe(true);
+  await row.getByRole("button", { name: "Annuler" }).click();
+  await expect(row.getByLabel("Code de connexion")).toBeHidden();
+  await page.evaluate(async () => { window.releasePoll(); await new Promise((resolve) => setTimeout(resolve, 100)); });
+  await expect(row.getByLabel("Code de connexion")).toBeHidden();
+});
