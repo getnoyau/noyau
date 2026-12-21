@@ -134,7 +134,7 @@ async function routesApp({ admin = true, apply = [] } = {}) {
   }));
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}/u`;
-  return { base, audit, close: () => new Promise((resolve) => server.close(resolve)) };
+  return { base, audit, dataDir, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
 test("routes: admin only, password asked again, job started on the exact release", async () => {
@@ -156,5 +156,24 @@ test("routes: admin only, password asked again, job started on the exact release
     assert.equal(jobs[0].release.tag, "v1.2.0");
     assert.equal(jobs[0].release.commit, COMMIT);
     assert.equal(audit.entries.at(-1).action, "update.start");
+  } finally { await close(); }
+});
+
+test("routes: a truncated update status does not block the page nor a new update", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const jobs = [];
+  const { base, dataDir, close } = await routesApp({ apply: jobs });
+  const statusFile = path.join(dataDir, "update", "status.json");
+  const truncate = async () => { await fs.mkdir(path.dirname(statusFile), { recursive: true }); await fs.writeFile(statusFile, '{"state":"runn'); };
+  try {
+    await truncate();
+    const view = await fetch(base);
+    assert.equal(view.status, 200);
+    assert.equal((await view.json()).status, null);
+    await truncate();
+    const accepted = await fetch(`${base}/apply`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: "1.2.0", password: "bon" }) });
+    assert.equal(accepted.status, 202);
+    assert.equal(jobs.length, 1);
+    assert.equal(JSON.parse(await fs.readFile(statusFile, "utf8")).to, "1.2.0");
   } finally { await close(); }
 });

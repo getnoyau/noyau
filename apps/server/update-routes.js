@@ -5,6 +5,7 @@ import express from "express";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { installKind } from "./release-update.js";
 import { compareSemver } from "./update-check.js";
 import { createIdentityCheck } from "./http/confirm-identity.js";
@@ -13,7 +14,8 @@ const fail = (statusCode, message, extra = {}) => Object.assign(new Error(messag
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; } };
 
 export async function readUpdateStatus(dataDir) {
-  const status = JSON.parse(await fs.readFile(path.join(dataDir, "update", "status.json"), "utf8").catch(() => "null"));
+  // Only a progress report: a damaged or unreadable one must not block the update page.
+  const status = await readJsonFile(path.join(dataDir, "update", "status.json"), null).catch(() => null);
   // Process vanished mid-update (machine powered off): does not block a new attempt.
   const stale = status?.state === "running" && (status.pid ? !alive(status.pid) : Date.now() - Date.parse(status.startedAt || 0) > 60_000);
   if (stale) Object.assign(status, { state: "failed", error: status.error || "The update stopped partway through." });
@@ -88,10 +90,9 @@ export function updateRoutes({
       const job = { appDir, dataDir, port, host, actorId: request.profile.id, from: state.current, release: latest };
       // Status set before launch: the screen follows progress without waiting for the process, which rewrites it afterwards.
       const statusFile = path.join(dataDir, "update", "status.json");
-      await fs.mkdir(path.dirname(statusFile), { recursive: true, mode: 0o700 });
-      await fs.writeFile(statusFile, JSON.stringify({ state: "running", from: state.current, to: latest.version, tag: latest.tag, pid: null, startedAt: new Date().toISOString(), steps: [] }), { mode: 0o600 });
+      await writeJsonAtomic(statusFile, { state: "running", from: state.current, to: latest.version, tag: latest.tag, pid: null, startedAt: new Date().toISOString(), steps: [] }, { dirMode: 0o700 });
       try { await spawnJob({ appDir, dataDir, job }); } catch (error) {
-        await fs.writeFile(statusFile, JSON.stringify({ state: "failed", from: state.current, to: latest.version, error: `Launch failed: ${error.message}`, steps: [] }), { mode: 0o600 });
+        await writeJsonAtomic(statusFile, { state: "failed", from: state.current, to: latest.version, error: `Launch failed: ${error.message}`, steps: [] });
         throw error;
       }
       response.status(202).json({ status: await readUpdateStatus(dataDir) });
