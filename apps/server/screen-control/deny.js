@@ -4,8 +4,8 @@
 const TERMINALS = /gnome-terminal|xterm|konsole|alacritty|kitty|tilix|xfce4-terminal|terminator|wezterm|ghostty|^foot$|lxterminal|x-terminal-emulator|iterm|windowsterminal|^cmd$|powershell/i;
 const PASSWORD_MANAGERS = /1password|bitwarden|keepass|lastpass|dashlane|enpass|proton ?pass|seahorse|passwords and keys|gnome-keyring|keychain access/i;
 const BANKS = /\b(?:bank|banque|banking|paypal|revolut|n26|boursorama|chase|wells fargo|bnp paribas|cr[ée]dit agricole|soci[ée]t[ée] g[ée]n[ée]rale|hsbc|barclays|santander|capital one|credit mutuel|cr[ée]dit mutuel|la banque postale|stripe dashboard)\b/i;
-// Noyau's own page title is "Noyau" or "Noyau - <view>"; a page that only mentions the name (a profile, a post) is not Noyau.
-const NOYAU_TITLE = /^noyau(?:\s+[-\u2013\u2014\u00b7]\s+.*)?$/i;
+// Noyau never sets document.title: its window is exactly "Noyau" (plus the browser's suffix); any other page that names it is not Noyau.
+const NOYAU_TITLE = /^noyau$/i;
 const BROWSER_SUFFIX = /\s+[-\u2013\u2014]\s+(?:google chrome|chromium|mozilla firefox|firefox|microsoft edge|brave|opera|vivaldi|safari)\s*$/i;
 const HOSTS = /(?:^|\.)(?:paypal\.com|revolut\.com|n26\.com|boursorama\.com|chase\.com|wellsfargo\.com|bnpparibas\.[a-z.]+|hsbc\.[a-z.]+|barclays\.[a-z.]+|santander\.[a-z.]+|capitalone\.com|creditmutuel\.fr|labanquepostale\.fr|1password\.com|bitwarden\.com|lastpass\.com|dashlane\.com|proton\.me|getnoyau\.com)$|bank|banque/i;
 
