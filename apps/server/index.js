@@ -3734,6 +3734,12 @@ export const ready = new Promise((resolve, reject) => {
   frontDoor.once("error", reject);
   frontDoor.once("listening", () => resolve({ port: frontDoor.address()?.port ?? port, host, secure: Boolean(secureServer) }));
 });
+// Port taken or refused: a server nobody can reach must not keep running its timers on the same data. No store is flushed:
+// another Noyau may own that data. The failure code makes the service manager try again. Started by start.js, the caller decides.
+ready.catch((error) => {
+  logEvent("error", "listen_failed", { message: error.message });
+  if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(1);
+});
 
 // Browsers here load an unpacked Noyau for Chrome: give them this version (they reload themselves).
 if (process.env.NODE_ENV !== "test") void syncExtensionCopies({ log: (result) => logEvent(result.error ? "warn" : "info", "chrome_extension_synced", result) });

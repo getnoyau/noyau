@@ -146,7 +146,8 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
     if (blockers.length) { for (const line of blockers) log(line); log("Then run the same command again. See docs/install.md for the full setup, including dependencies and the service."); return 1; }
     const { start } = await import("../start.js");
     // Use ~/.noyau/data like the other commands, not the app directory (the npx cache is cleared between versions).
-    const info = await start({ port: options.port, host: options.host, dataDir: dataOf(options) });
+    // The server's timers would keep the command running after a failed start.
+    const info = await start({ port: options.port, host: options.host, dataDir: dataOf(options) }).catch((error) => { console.error(`noyau: ${error.message}`); process.exit(1); });
     log(`Noyau started: ${info.url}`);
     return null;
   }
