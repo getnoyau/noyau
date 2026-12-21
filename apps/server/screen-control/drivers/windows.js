@@ -12,6 +12,8 @@ const HOST_SCRIPT = fileURLToPath(new URL("./windows-host.ps1", import.meta.url)
 const REQUEST_TIMEOUT_MS = 20_000;
 const PAGE_TIMEOUT_MS = 12_000;
 const START_TIMEOUT_MS = 45_000;
+// NOYAU_WINDOWS_TRACE=1 prints how long each host call takes.
+const TRACE = process.env.NOYAU_WINDOWS_TRACE === "1";
 
 const VK = {
   Enter: 0x0d, Tab: 0x09, Escape: 0x1b, Backspace: 0x08, Delete: 0x2e, Space: 0x20, Insert: 0x2d,
@@ -83,6 +85,7 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
         if (host === child) { host = null; child.kill(); }
       }, timeoutMs);
       pending.set(id, { resolve, reject, timer });
+      if (TRACE) { const began = Date.now(); const done = pending.get(id); const { resolve: ok, reject: no } = done; done.resolve = (value) => { console.error(`[windows] ${cmd} ${Date.now() - began} ms`); ok(value); }; done.reject = (error) => { console.error(`[windows] ${cmd} failed after ${Date.now() - began} ms: ${error.message}`); no(error); }; }
       child.stdin.write(`${asAscii(JSON.stringify({ id, cmd, ...params }))}\n`);
     });
   }

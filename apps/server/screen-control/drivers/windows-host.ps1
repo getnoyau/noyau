@@ -464,6 +464,20 @@ public static class N
 
     static bool IsBrowser(string app) { return Array.IndexOf(BROWSERS, app.ToLowerInvariant()) >= 0; }
 
+    // Browsers show an address without its scheme: a place on this computer or with a port is plain http, the rest https.
+    static string WithScheme(string url)
+    {
+        if (url.Length == 0 || url.IndexOf(' ') >= 0 || url.IndexOf("://") > 0) return url;
+        string[] kept = { "about:", "data:", "chrome:", "edge:", "file:", "view-source:", "blob:", "javascript:", "brave:", "opera:", "vivaldi:" };
+        foreach (string prefix in kept) if (url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return url;
+        string host = url;
+        int cut = host.IndexOfAny(new char[] { '/', '?', '#' });
+        if (cut >= 0) host = host.Substring(0, cut);
+        bool isLocal = host.StartsWith("localhost", StringComparison.OrdinalIgnoreCase) || host.StartsWith("[") || host.IndexOf(':') > 0
+            || System.Text.RegularExpressions.Regex.IsMatch(host, @"^\d+\.\d+\.\d+\.\d+");
+        return (isLocal ? "http://" : "https://") + url;
+    }
+
     static string UrlOf(IntPtr h)
     {
         try
@@ -475,9 +489,7 @@ public static class N
             object pattern;
             if (!bar.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)) return "";
             string url = ((ValuePattern)pattern).Current.Value ?? "";
-            // Chromium shows the address without its scheme.
-            if (url.Length > 0 && url.IndexOf("://") < 0 && url.IndexOf(' ') < 0 && url.IndexOf('.') > 0) url = "https://" + url;
-            return url;
+            return WithScheme(url);
         }
         catch (Exception) { return ""; }
     }
