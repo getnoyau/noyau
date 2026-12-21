@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Saying the send word while dictating now works when it is heard as \"en voie\", \"en voix\", \"envoi\" or \"envoyé\", as long as it is said alone after a pause."
+  ]
+}
