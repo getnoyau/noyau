@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Maintenance: unused local files are no longer part of the source tree."
-  ]
-}

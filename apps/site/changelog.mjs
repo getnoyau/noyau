@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.345.2", to: "0.353.2", start: "2026-12-20", end: "2026-12-21",
+    from: "0.345.2", to: "0.354.0", start: "2026-12-20", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
       "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever.",
@@ -44,6 +44,10 @@ export const CHANGELOG = [
       "When you ask Noyau for something no screen or data can answer, the voice assistant now proposes an agent to gather it and deliver a report, a dashboard or a page; you choose the project, engine and form on the card, and at most five voice-started agents run per day.",
       "Agents can work in Chrome on pages that merely mention Noyau, such as its social media profiles; only Noyau's own window stays off limits.",
       "The plugin SDK 0.7.0 validates the voice:read permission and the contributes.voice block, so catalogue plugins can declare voice links and queries.",
+      "Agents can use pages titled Noyau - something, such as the Noyau YouTube channel; only the Noyau window itself stays off limits.",
+      "Agents can use a terminal window they opened themselves during a screen session; terminals that were already open stay off limits.",
+      "The scratch desktop used to evaluate computer control now opens file dialogs, so saving a file and choosing a wallpaper can be tested.",
+      "Maintenance: unused local files are no longer part of the source tree.",
     ] },
   },
   {
