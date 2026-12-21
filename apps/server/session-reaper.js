@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { HOURLY, swallow } from "./observability.js";
+
 // An agent that exits by itself (exit, /exit, crash) must go away for good.
 // Only sessions seen alive in this process are purged: after a reboot,
 // no session has been seen, so automatic restore stays intact.
@@ -61,15 +63,24 @@ export class SessionReaper {
         continue;
       }
       if (this.now() - since < this.graceMs) continue;
-      this.forget(id);
       // The core agent is never archived: a crash or an OOM kill relaunches it in place.
       if (entry.core) {
+        this.forget(id);
         await Promise.resolve(this.onCoreLost(id, entry)).catch(() => {});
         continue;
       }
       if (this.archiveService) {
-        await this.archiveService.archive(id, entry, { reason: "reaped" }).catch(() => {});
+        const isArchived = await this.archiveService.archive(id, entry, { reason: "reaped" }).then(() => true, (error) => {
+          swallow("reaper.archive", { repeatMs: HOURLY })(error);
+          return false;
+        });
+        // Disk full, folder not writable: the agent stays listed and its archive is tried again after another grace period.
+        if (!isArchived) {
+          this.missingSince.set(id, this.now());
+          continue;
+        }
       }
+      this.forget(id);
       await this.store.remove(id);
       this.onReap(id, entry);
       reaped.push(id);

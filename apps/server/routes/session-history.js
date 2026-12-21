@@ -172,8 +172,8 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
         await screenControl?.purge(id).catch(swallow("session.screen-control"));
         return response.status(204).end();
       }
-      // Closing by hand also goes through the archive: the conversation can always be reopened.
-      await agentArchiveService.archive(id, store.get(id) || {}, { reason: "closed" }).catch(swallow("session.archive"));
+      // Closing by hand also goes through the archive: the conversation can always be reopened. No archive, no closing ("Quit completely" still works).
+      await agentArchiveService.archive(id, store.get(id) || {}, { reason: "closed" });
       await tmux.kill(id);
       response.status(204).end();
     } catch (error) {

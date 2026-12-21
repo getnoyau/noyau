@@ -154,3 +154,18 @@ test("a restored core agent gets its core place back unless another core replace
   assert.equal(restored.autoRestore, true);
   assert.equal((await restoreWith({ "noyau-agent-other": { core: true } })).core, undefined);
 });
+
+test("an archive that cannot be written is reported, then kept once the disk is back", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-archive-test-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  // A plain file where the folder should be: every write fails, whoever runs the test.
+  const folder = path.join(dir, "data");
+  await fs.writeFile(folder, "");
+  const service = new AgentArchiveService({ file: path.join(folder, "agent-archives.json") });
+  service.cache = [];
+  await assert.rejects(service.archive("noyau-claude-1", { profileId: "alex", assistant: "claude" }));
+  assert.deepEqual(await service.list(), [], "not announced as archived");
+  await fs.rm(folder);
+  await service.archive("noyau-claude-1", { profileId: "alex", assistant: "claude" });
+  assert.equal((await new AgentArchiveService({ file: service.file }).list()).length, 1);
+});

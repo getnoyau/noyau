@@ -90,7 +90,12 @@ export function fileSortRoutes({ agentArchiveService, agentCommunication, fileSo
       const session = agentId ? store.get(agentId) : null;
       if (session && !session.core && (session.name === FILE_SORT_AGENT_NAME || session.name === "Tri fichiers partagés")) {
         setTimeout(async () => {
-          await agentArchiveService.archive(agentId, store.get(agentId) || session, { reason: "closed" }).catch(swallow("fileSort.archive"));
+          try {
+            await agentArchiveService.archive(agentId, store.get(agentId) || session, { reason: "closed" });
+          } catch (error) {
+            swallow("fileSort.archive")(error);
+            return;
+          }
           await tmux.kill(agentId).catch(swallow("fileSort.kill"));
         }, FINISH_STOP_DELAY_MS);
       }

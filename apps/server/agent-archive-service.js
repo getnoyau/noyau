@@ -2,6 +2,7 @@
 import { permissionModeOf } from "../../packages/shared/permission-modes.js";
 import path from "node:path";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
+import { swallow } from "./observability.js";
 
 const ARCHIVED_SETTINGS = ["description", "model", "engineEffort", "autonomy", "restrictions", "claudeAccountId", "autoClaudeSwitch", "missionParent", "core", "corePersonal"];
 
@@ -34,14 +35,10 @@ export class AgentArchiveService {
     return this.cache;
   }
 
+  // A failed write reaches the caller: an agent is only closed once its archive is on disk.
   async write(archives) {
+    if (this.file) await writeJsonAtomic(this.file, archives, { newline: false, mode: 0o644 });
     this.cache = archives;
-    if (!this.file) return;
-    try {
-      await writeJsonAtomic(this.file, archives, { newline: false, mode: 0o644 });
-    } catch (error) {
-      console.error(`AgentArchiveService write error: ${error.message}`);
-    }
   }
 
   async list({ profileId = null } = {}) {
@@ -153,8 +150,8 @@ export class AgentArchiveService {
       const replaced = Object.values(tmux.store?.all?.() || {}).some((other) => other.core && Boolean(other.corePersonal) === Boolean(settings.corePersonal) && (!settings.corePersonal || other.profileId === archived.profileId));
       if (settings.core && !replaced) Object.assign(extra, { core: true, corePersonal: Boolean(settings.corePersonal) || undefined, autoRestore: true });
       if (Object.keys(extra).length && tmux.store?.get(session.id)) await tmux.store.set(session.id, { ...tmux.store.get(session.id), ...extra });
-      const next = archives.filter((item) => item.id !== id);
-      await this.write(next);
+      // The agent is back: an archive left behind by a failed write must not be reported as a failed restore.
+      await this.write(archives.filter((item) => item.id !== id)).catch(swallow("archives.restored"));
       return session;
     });
   }

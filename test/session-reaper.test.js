@@ -103,3 +103,18 @@ test("the core agent is relaunched, never archived, when its process dies", asyn
   assert.deepEqual(lost, ["noyau-agent-core"]);
   assert.equal(state.has("noyau-agent-core"), true);
 });
+
+test("an agent whose archive cannot be written stays listed until the archive succeeds", async () => {
+  let live = ["noyau-claude-1"], isDiskFull = true;
+  const { reaper, state, advance } = harness({ entries: { "noyau-claude-1": { autoRestore: true } }, live: () => live });
+  reaper.archiveService = { archive: async () => { if (isDiskFull) throw new Error("ENOSPC"); } };
+  await reaper.tick();
+  live = [];
+  await reaper.tick();
+  advance(21_000);
+  assert.deepEqual(await reaper.tick(), []);
+  assert.equal(state.has("noyau-claude-1"), true);
+  isDiskFull = false;
+  advance(21_000);
+  assert.deepEqual(await reaper.tick(), ["noyau-claude-1"]);
+});
