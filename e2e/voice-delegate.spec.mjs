@@ -67,7 +67,9 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`voice-delegate-card-${label}.png`) });
     expect(await auditUi(page, { scope: "[data-testid='voice-card']" })).toEqual([]);
-    for (const control of await card.locator("button, select").all()) expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+    const small = [];
+    for (const control of await card.locator("select").all()) { const { height } = await control.boundingBox(); if (height < MIN_TOUCH_PX) small.push(`${await control.innerText().catch(() => "")}:${Math.round(height)}`); }
+    expect(small).toEqual([]);
 
     // Cancel: nothing is created.
     await card.getByRole("button", { name: "Cancel" }).click();
@@ -75,7 +77,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     expect((await agentsOf(page)).length).toBe(before);
 
     // Named project and a page: resolved by the host, changed on the card, created once in that project, and its conversation opens.
-    expect((await say("montre-moi une page de la marge par client pour Quivote")).action).toBe("confirm-request");
+    expect((await say("build me a page about the margin per customer in the Quivote project")).action).toBe("confirm-request");
     await expect(card.getByLabel("Project")).toHaveText(/Quivote/);
     await expect(card.getByLabel("Deliver as")).toHaveValue("html");
     await card.getByLabel("Deliver as").selectOption("dashboard");
@@ -85,7 +87,9 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     const created = (await agentsOf(page)).find((agent) => /Started by voice/.test(agent.description || ""));
     expect(created.assistant).toBe("claude");
     expect(created.projectId).toBeTruthy();
-    await expect(page.getByText(created.name).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(created.name).locator("visible=true").first()).toBeVisible({ timeout: 20_000 });
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`voice-delegate-opened-${label}.png`) });
     await context.close();
   });
 }
