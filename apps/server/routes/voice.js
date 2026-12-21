@@ -64,6 +64,18 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
     }
   });
 
+  // The buttons of a confirmation or choice card: the same answer as saying yes, no or a name.
+  router.post("/api/voice/pending", async (request, response, next) => {
+    try {
+      const answer = ["confirm", "cancel", "choose"].includes(request.body?.answer) ? request.body.answer : "cancel";
+      const index = Number.isInteger(request.body?.index) ? request.body.index : -1;
+      const result = await voiceService.answerPending({ answer, index }, "", String(request.body?.id || ""));
+      response.json({ answered: Boolean(result) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post("/api/voice/alias", async (request, response, next) => {
     try {
       voiceHolder.claim(request.profile.id);

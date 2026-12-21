@@ -9,9 +9,21 @@ import { voiceClient, voiceEventsOverSocket, voiceCapture } from "../voice-captu
 import { readVoice, startVoice, stopVoice, voiceRequest } from "../voice-control.js";
 import { updateVoiceFeed } from "../voice-feed.js";
 import { describeVoiceAction } from "../voice-overlay.jsx";
+import { clearVoicePending, setVoicePending } from "../voice-pending.js";
+import { openSettingsSection } from "../../shell/settings-sections.jsx";
 
 const MAX_VOICE_EVENTS = 5;
 const REFRESH_AFTER_SEND_MS = 1200;
+
+// What a confirmed proposal does: the same calls as the screens that offer it.
+async function runProposal(proposal) {
+  if (proposal.kind === "create-task") {
+    const { text, projectId, dueDate, projectName } = proposal.values;
+    await api("/api/todos", { method: "POST", body: JSON.stringify({ text, projectId: projectId || undefined, dueDate: dueDate || undefined, priority: "medium" }) });
+    return tr("voice.taskCreated", text, projectName || tr("voice.noProject"));
+  }
+  throw new Error(tr("voice.cannotDo"));
+}
 
 function keepInDraft(drafts, sessionId, text) {
   const saved = drafts?.get(sessionId) || {};
@@ -21,7 +33,7 @@ function keepInDraft(drafts, sessionId, text) {
 
 // Voice control and sound mute: the mic drives the app through a stream of events.
 // followId: the agent whose message field is on screen, null when there is none.
-export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, setView, refresh, registerAgentInteraction }) {
+export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, setView, refresh, registerAgentInteraction, openProject, openNewAgent }) {
   // installed stays unknown until the server has answered: a failed first request must not read as "voice not installed".
   const [voice, setVoice] = useState({ enabled: false, listening: false, installed: null });
   const draftsRef = useRef(drafts);
@@ -45,8 +57,15 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       // No beep per dictated sentence: on iOS a second audio context during capture can stall the mic.
       if (action.action !== "dictate" && !action.isAside) sounds.voiceHeard();
       if (action.action === "open-agent") { setActiveId(action.id); setView("dashboard"); }
-      else if (action.action === "open-project") setView("projects");
-      else if (action.action === "view") { setActiveId(null); setView(action.view); }
+      else if (action.action === "open-project") { if (openProject) openProject(action.id); else setView("projects"); }
+      else if (action.action === "new-agent") openNewAgent?.(action.id);
+      else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); }
+      else if (action.action === "confirm-request") setVoicePending({ id: action.id, kind: "confirm", proposal: action.proposal, expiresAt: action.expiresAt });
+      else if (action.action === "ask-which") setVoicePending({ id: action.id, kind: "choice", choices: action.choices, heard: action.heard, expiresAt: action.expiresAt });
+      else if (action.action === "confirm-answer") {
+        clearVoicePending(action.id);
+        if (action.answer === "confirm" && action.proposal) runProposal(action.proposal).then((label) => { updateVoiceFeed((current) => ({ ...current, events: [{ key: `${Date.now()}-done`, label, sent: false, isMissed: false }, ...current.events].slice(0, MAX_VOICE_EVENTS) })); refresh(); }).catch((error) => noyauAlert(error.message));
+      }
       else if (action.action === "mute") { setSoundMuted(true); setMuted(true); }
       else if (action.action === "unmute") { setSoundMuted(false); setMuted(false); }
       else if (action.action === "stop-listening") {

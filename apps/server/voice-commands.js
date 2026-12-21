@@ -39,7 +39,7 @@ const OPEN_SCORE = 0.55;
 const SURE_SCORE = 0.7;
 const UNCALLED_SCORE = 0.75;
 
-function normalize(value) {
+export function normalize(value) {
   return String(value || "")
     .toLowerCase()
     .normalize("NFD")
@@ -109,7 +109,7 @@ function scoreName(spoken, target) {
   return Math.max(whole, isPartOfName ? 0.82 : 0, inside >= 0.75 ? inside * 0.88 : 0);
 }
 
-function scoreCandidates(heard, candidates) {
+export function scoreCandidates(heard, candidates) {
   const spoken = normalize(heard);
   if (!spoken) return [];
   return candidates

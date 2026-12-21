@@ -3,6 +3,8 @@ import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parseCommand, parseDictationNavigation, startsWithWakeWord } from "./voice-commands.js";
+import { PENDING_TTL_MS, parseAnswer, parseIntent } from "./voice-intents.js";
+import { randomUUID } from "node:crypto";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { parseDictation } from "./dictation-commands.js";
 import { ParakeetEngine } from "./parakeet-engine.js";
@@ -79,6 +81,7 @@ export class VoiceService {
     this.aliases = { profiles: {} };
     // Dictation: speech goes as is to an agent, without call word or command.
     this.dictation = null;
+    this.pending = null;
     this.dictationStartedMic = false;
     // Microphone kept from the last scan of available inputs.
     this.device = null;
@@ -584,13 +587,25 @@ export class VoiceService {
   async handle(text) {
     // What Piper says must not loop back into the mic.
     if (this.speaking) return null;
-    // In dictation, the sentence is the message: no call word, only a final send word is a command.
+    // The list may need tmux: wait for it rather than aim at a dead input.
+    const [agents, projects] = await Promise.all([this.listAgents(), this.listProjects()]);
+    const known = { agents: this.withAliases(agents || []), projects: this.withAliases(projects || []) };
+    const spokenText = String(text || "").trim();
+    // A card waits for yes / no, or a choice: the answer is never dictated or taken for a command.
+    const pending = this.livePending();
+    if (pending && spokenText) {
+      const answer = parseAnswer(spokenText, pending);
+      if (answer) return this.answerPending(answer, spokenText);
+    }
+    const intent = spokenText ? parseIntent(spokenText, { ...known, now: this.now(), isDictating: Boolean(this.dictation) }) : null;
+    if (intent && intent.action !== "unknown") return this.emitIntent(intent, spokenText);
+    if (intent?.understood) return this.reportUnknown(spokenText, intent.understood);
+    // In dictation, the sentence is the message: only a called or clearly navigating sentence is a command, a final send word sends.
     if (this.dictation) {
-      const spoken = String(text || "").trim();
+      const spoken = spokenText;
       if (!spoken) return null;
       // "Noyau, ouvre la conversation Noyau" while dictating opens it; the words already written stay in the composer.
-      const [agents, projects] = await Promise.all([this.listAgents(), this.listProjects()]);
-      const navigation = parseDictationNavigation(spoken, { agents: this.withAliases(agents || []), projects: this.withAliases(projects || []) });
+      const navigation = parseDictationNavigation(spoken, known);
       if (navigation) {
         this.lastHeard = { text: spoken, at: this.now().toISOString() };
         this.lastAction = { ...navigation, at: this.now().toISOString() };
@@ -604,12 +619,7 @@ export class VoiceService {
       await this.onDictation(dictated);
       return dictated;
     }
-    // The list may need tmux: wait for it rather than aim at a dead input.
-    const [agents, projects] = await Promise.all([this.listAgents(), this.listProjects()]);
-    const command = parseCommand(text, {
-      agents: this.withAliases(agents || []),
-      projects: this.withAliases(projects || []),
-    });
+    const command = parseCommand(text, known);
     // Without an answer, a person whose words were misheard believes that nothing listens. Single words are often just noise.
     if (!command || command.action === "unknown") return this.reportUnknown(text);
     this.lastHeard = { text, at: this.now().toISOString() };
@@ -625,12 +635,52 @@ export class VoiceService {
     return command;
   }
 
+  livePending() {
+    if (this.pending && this.pending.expiresAt <= this.now().getTime()) this.pending = null;
+    return this.pending || null;
+  }
+
+  // A proposal or a question becomes a card on every screen and waits a short time for the answer.
+  async emitIntent(intent, heard) {
+    const at = this.now().toISOString();
+    let action = intent;
+    if (intent.action === "propose" || intent.action === "ask-which") {
+      const id = randomUUID();
+      const expiresAt = this.now().getTime() + PENDING_TTL_MS;
+      if (intent.action === "propose") {
+        this.pending = { id, kind: "confirm", proposal: intent.proposal, expiresAt };
+        action = { action: "confirm-request", id, proposal: intent.proposal, expiresAt };
+      } else {
+        this.pending = { id, kind: "choice", choices: intent.choices, expiresAt };
+        action = { action: "ask-which", id, heard: intent.heard, choices: intent.choices.map((choice) => ({ label: choice.label })), expiresAt };
+      }
+    } else if (intent.action !== "view" && intent.action !== "open-project" && intent.action !== "open-agent" && intent.action !== "new-agent") {
+      action = intent;
+    }
+    this.lastHeard = { text: heard, at };
+    this.lastAction = { ...action, at };
+    await this.onAction(action);
+    return action;
+  }
+
+  // yes, no or a choice: by voice or from the card's buttons. Anything old or unknown is ignored.
+  async answerPending({ answer, index }, heard = "", id = null) {
+    const pending = this.livePending();
+    if (!pending || (id && pending.id !== id)) return null;
+    this.pending = null;
+    const result = { action: "confirm-answer", id: pending.id, answer: answer === "choose" ? "choose" : answer === "confirm" ? "confirm" : "cancel", ...(answer === "confirm" ? { proposal: pending.proposal } : {}) };
+    this.lastAction = { ...result, at: this.now().toISOString() };
+    await this.onAction(result);
+    if (answer === "choose" && pending.choices?.[index]) return this.emitIntent(pending.choices[index].action, heard);
+    return result;
+  }
+
   // isAside: shown only, never said aloud, since the sentence was perhaps meant for someone else in the room.
-  async reportUnknown(text) {
+  async reportUnknown(text, understood = null) {
     const heard = String(text).trim();
     const isAside = !startsWithWakeWord(heard);
     if (isAside && heard.split(/\s+/).length < 2) return null;
-    const unknown = { action: "unknown", heard, isAside };
+    const unknown = { action: "unknown", heard, isAside, ...(understood ? { understood } : {}) };
     this.lastHeard = { text: heard, at: this.now().toISOString() };
     await this.onAction(unknown);
     return unknown;

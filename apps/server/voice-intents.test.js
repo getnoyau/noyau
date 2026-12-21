@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseAnswer, parseIntent } from "./voice-intents.js";
+
+const agents = [{ id: "a-noyau", name: "Noyau" }, { id: "a-atlas", name: "Atlas" }, { id: "a-harbor", name: "Harbor" }];
+const projects = [{ id: "p-harbor", name: "Harbor" }, { id: "p-lantern", name: "Lantern" }, { id: "p-orbit", name: "Orbit Scraper" }, { id: "p-orbit2", name: "Orbit Faker" }];
+const now = new Date("2026-12-21T10:00:00");
+const intent = (text, extra = {}) => parseIntent(text, { agents, projects, now, ...extra });
+const brief = (action) => {
+  if (!action) return null;
+  if (action.action === "view") return `view:${action.view}${action.section ? `:${action.section}` : ""}`;
+  if (action.action === "propose") { const { kind, values } = action.proposal; return `${kind}:${values.projectId || "-"}:${values.text}${values.dueDate ? `:${values.dueDate}` : ""}`; }
+  if (action.action === "ask-which") return `ask:${action.choices.map((choice) => choice.label).join("|")}`;
+  return `${action.action}:${action.id ?? "-"}${action.tasks ? ":tasks" : ""}`;
+};
+
+const PHRASES = [
+  // Views, French and English, with the founder's own sentences.
+  ["go to the home page", "view:dashboard"],
+  ["change page, go home", "view:dashboard"],
+  ["Noyau, va sur l'accueil", "view:dashboard"],
+  ["va sur l'accueil", "view:dashboard"],
+  ["retourne au tableau de bord", "view:dashboard"],
+  ["go to the project", "view:projects"],
+  ["va dans les projets", "view:projects"],
+  ["tasks", "view:todos"],
+  ["my calendar", "view:todos"],
+  ["ouvre mon agenda", "view:todos"],
+  ["affiche les tâches", "view:todos"],
+  ["open the notes", "view:notes"],
+  ["va sur les playbooks", "view:playbooks"],
+  ["show me the shared files", "view:shared"],
+  ["ouvre les partages", "view:shared"],
+  ["open settings", "view:settings"],
+  ["ouvre les réglages", "view:settings"],
+  ["open settings notifications", "view:settings:notifications"],
+  ["va dans les paramètres de stockage", "view:settings:stockage"],
+  ["go to appearance settings", "view:settings:apparence"],
+  // Projects, conversations, tasks of a project.
+  ["go to the Harbor project", "open-project:p-harbor"],
+  ["va dans le projet harbour", "open-project:p-harbor"],
+  ["Noyau, ouvre le projet lantern", "open-project:p-lantern"],
+  ["open project Lantern", "open-project:p-lantern"],
+  ["open the Atlas conversation", "open-agent:a-atlas"],
+  ["ouvre la conversation Atlas", "open-agent:a-atlas"],
+  ["la conversation Noyau", "open-agent:a-noyau"],
+  ["go to agent Atlas", "open-agent:a-atlas"],
+  ["tasks of project Lantern", "open-project:p-lantern:tasks"],
+  ["tâches du projet lantern", "open-project:p-lantern:tasks"],
+  ["new conversation in project Lantern", "new-agent:p-lantern"],
+  ["nouvelle conversation dans le projet lantern", "new-agent:p-lantern"],
+  // Several candidates: ask which one.
+  ["open the Orbit project", "ask:Orbit Scraper|Orbit Faker"],
+  ["va sur Harbor", "ask:Harbor (project)|Harbor"],
+  // Creating a task: always a proposal.
+  ["crée une nouvelle tâche pour le projet Harbour appeler Paul", "create-task:p-harbor:appeler Paul"],
+  ["create a new task for the Harbor project call Paul", "create-task:p-harbor:call Paul"],
+  ["add a task call Paul in the Lantern project tomorrow", "create-task:p-lantern:call Paul:2026-12-22"],
+  ["ajoute une tâche pour lantern acheter du pain vendredi", "create-task:p-lantern:acheter du pain:2026-12-25"],
+  ["create a task buy milk", "create-task:-:buy milk"],
+  ["Noyau, nouvelle tâche envoyer la facture demain", "create-task:-:envoyer la facture:2026-12-22"],
+  // Nothing here: the older command parser or the dictation takes over.
+  ["bonjour tout le monde", null],
+  ["je pense que le projet avance bien", null],
+  ["tell Atlas to fix the route", null],
+];
+
+test("spoken phrasings map to the expected intent", () => {
+  for (const [phrase, expected] of PHRASES) assert.equal(brief(intent(phrase)), expected, phrase);
+  assert.ok(PHRASES.length >= 30);
+});
+
+test("a task without a title is understood but not proposed", () => {
+  const result = intent("create a new task for the Harbor project");
+  assert.equal(result.action, "unknown");
+  assert.equal(result.understood, "create-task-without-title");
+});
+
+test("while dictating, only a called or clear navigation command counts", () => {
+  const dictating = (text) => brief(intent(text, { isDictating: true }));
+  assert.equal(dictating("Noyau, crée une tâche acheter du pain"), "create-task:-:acheter du pain");
+  assert.equal(dictating("crée une tâche acheter du pain"), null);
+  assert.equal(dictating("tasks"), null);
+  assert.equal(dictating("va sur l'accueil"), "view:dashboard");
+  assert.equal(dictating("il faut ouvrir la conversation Atlas demain matin avec toute l'équipe"), null);
+});
+
+test("answers to a card: yes, no, a number or a name", () => {
+  const confirm = { kind: "confirm" };
+  assert.deepEqual(parseAnswer("oui", confirm), { answer: "confirm" });
+  assert.deepEqual(parseAnswer("Noyau, confirme", confirm), { answer: "confirm" });
+  assert.deepEqual(parseAnswer("yes", confirm), { answer: "confirm" });
+  assert.deepEqual(parseAnswer("annule", confirm), { answer: "cancel" });
+  assert.equal(parseAnswer("oui mais plutôt demain", confirm), null);
+  const choice = { kind: "choice", choices: [{ label: "Orbit Scraper" }, { label: "Orbit Faker" }] };
+  assert.deepEqual(parseAnswer("the second", choice), { answer: "choose", index: 1 });
+  assert.deepEqual(parseAnswer("faker", choice), { answer: "choose", index: 1 });
+  assert.equal(parseAnswer("oui", choice), null);
+});

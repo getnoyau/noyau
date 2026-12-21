@@ -7,6 +7,7 @@ import { api } from "./api.js";
 import { voiceCapture } from "./voice-capture.js";
 import { commandExamples } from "./voice-examples.js";
 import { useVoiceFeed } from "./voice-feed.js";
+import { useVoicePending } from "./voice-pending.js";
 
 // Word that sends the message, in the language being recognised (apps/server/dictation-commands.js), whatever the interface's.
 const SEND_WORDS = { fr: "envoie", en: "send", es: "envía", de: "senden" };
@@ -25,7 +26,11 @@ export function describeVoiceAction(action) {
   if (action.action === "mute") return tr("app.mute");
   if (action.action === "unmute") return tr("app.unmute");
   if (action.action === "stop-listening") return tr("app.stopListening");
-  if (action.action === "unknown") return tr("app.notUnderstood", action.heard || action.target || "");
+  if (action.action === "new-agent") return tr("voice.newAgent", action.name || "");
+  if (action.action === "confirm-request") return tr("voice.confirmAsked");
+  if (action.action === "ask-which") return tr("voice.whichAsked");
+  if (action.action === "confirm-answer") return tr(action.answer === "confirm" ? "voice.confirmed" : "voice.cancelled");
+  if (action.action === "unknown") return tr("app.notUnderstood", action.heard || action.target || "") + (action.isAside ? "" : ` ${tr("voice.tryExamples")}`);
   return action.action;
 }
 
@@ -118,6 +123,41 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
           )}
         </div>
       )}
+    </aside>
+  );
+}
+
+// What Noyau understood and is about to do, with its values: nothing is created before "Confirm" (or "yes" said aloud).
+export function VoiceConfirmCard() {
+  const pending = useVoicePending();
+  if (!pending) return null;
+  const answer = (body) => api("/api/voice/pending", { method: "POST", body: JSON.stringify({ id: pending.id, ...body }) }).catch((error) => noyauAlert(error.message));
+  if (pending.kind === "choice") {
+    return (
+      <aside className="voice-card" role="alertdialog" aria-labelledby="voice-card-title" data-testid="voice-card">
+        <strong id="voice-card-title">{tr("voice.whichOne")}</strong>
+        <small className="voice-card-hint">{tr("voice.saySecondOrName")}</small>
+        <ul className="voice-card-choices">
+          {pending.choices.map((choice, index) => <li key={choice.label}><button type="button" className="ny-btn" onClick={() => answer({ answer: "choose", index })}>{choice.label}</button></li>)}
+        </ul>
+        <div className="voice-card-actions"><button type="button" className="ny-btn ny-btn--ghost" onClick={() => answer({ answer: "cancel" })}>{tr("common.cancel")}</button></div>
+      </aside>
+    );
+  }
+  const { text, projectName, dueDate } = pending.proposal.values;
+  return (
+    <aside className="voice-card" role="alertdialog" aria-labelledby="voice-card-title" data-testid="voice-card">
+      <strong id="voice-card-title">{tr("voice.createTask")}</strong>
+      <dl className="voice-card-values">
+        <dt>{tr("voice.task")}</dt><dd>{text}</dd>
+        <dt>{tr("common.project")}</dt><dd>{projectName || tr("voice.noProject")}</dd>
+        <dt>{tr("voice.due")}</dt><dd>{dueDate || tr("voice.noDue")}</dd>
+      </dl>
+      <small className="voice-card-hint">{tr("voice.sayYesOrNo")}</small>
+      <div className="voice-card-actions">
+        <button type="button" className="ny-btn ny-btn--ghost" onClick={() => answer({ answer: "cancel" })}>{tr("common.cancel")}</button>
+        <button type="button" className="ny-btn ny-btn--primary" onClick={() => answer({ answer: "confirm" })}>{tr("voice.confirm")}</button>
+      </div>
     </aside>
   );
 }

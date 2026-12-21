@@ -52,7 +52,7 @@ import { Dashboard } from "./dashboard.jsx";
 import { sortAgents } from "./agent-list.jsx";
 import { UpdateAvailabilityWatch, Sidebar, Header, TouchSystemBar } from "./shell.jsx";
 import { ViewScrollReset, ViewBoundary } from "./view-boundary.jsx";
-import { VoiceOverlay } from "./voice-overlay.jsx";
+import { VoiceConfirmCard, VoiceOverlay } from "./voice-overlay.jsx";
 import { createAgentActions } from "./agent-actions.js";
 import { createModuleActions } from "./module-actions.js";
 import { useAgentSort } from "./hooks/use-agent-sort.js";
@@ -150,6 +150,8 @@ export function App() {
   const { power, isPowerBusy, togglePower } = useSystemPower();
   const { voice, setVoice, muted, toggleVoice, toggleMuted } = useVoice({
     auth, activeIdRef, setActiveId, setView, refresh, registerAgentInteraction, drafts: conversationDrafts,
+    openProject: (id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); },
+    openNewAgent: (projectId) => { setNewAgentProject(projectId || null); setModal(true); },
     // A shell runs what is written to it: dictation only goes there when asked for.
     followId: sessions.some((session) => session.id === activeId && session.assistant !== "shell" && session.canEdit !== false) ? activeId : null,
   });
@@ -561,6 +563,7 @@ export function App() {
       <HoverTipHost />
       {!offlineMode && <GuideHost api={api} setupCompleted={setupCompleted} view={view} projects={projects} sessions={orderedSessions} prepare={guidePrepare} onAction={guideAction} />}
       {!offlineMode && <ThreadsHost api={api} sessions={orderedSessions} projects={projects} interactions={lastInteractedMap} onPatch={(id, changes) => setSessions((items) => items.map((item) => item.id === id ? { ...item, ...changes } : item))} onRefresh={refresh} onArchive={archiveAgent} onDelete={deleteAgent} onNewScratch={() => { setNewAgentProject(null); setModal("scratch"); }} />}
+      <VoiceConfirmCard />
       <VoiceOverlay voice={voice} sessions={orderedSessions} onVoice={toggleVoice} onOpenAgent={(id) => { openAgentSession(id); setMenu(false); }} />
       {newTask && <NewTaskDialog api={api} projects={projects} initialProjectId={newTask.projectId} onClose={() => setNewTask(null)} onCreated={(todo) => { setNewTask(null); if (todo?.id) window.dispatchEvent(new CustomEvent("noyau:navigate-todo", { detail: { id: todo.id } })); else { setActiveId(null); setView("todos"); } }} />}
       {projectModalId && <ProjectModal project={editingProject} isAdmin={isAdmin} onOpenGitSettings={() => { setProjectModalId(null); openSettingsSection("depots"); setView("settings"); }} onClose={() => { setProjectModalId(null); refresh(); }} onSaved={(saved) => { if (!editingProject && saved?.id) setCreatedProjectId(saved.id); setProjectModalId(null); refresh(); }} />}

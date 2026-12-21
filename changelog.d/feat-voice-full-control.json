@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Noyau can now be driven by voice: go to any page or settings section by name in French or English, open a project or conversation by its name even when it is misheard, and ask for a new task or conversation. Anything that creates data shows a confirmation card first, answered with a button or by saying yes or cancel."
+  ]
+}
