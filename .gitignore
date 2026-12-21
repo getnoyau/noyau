@@ -40,3 +40,5 @@ apps/mobile/android/keystore.properties
 *.pem
 *.key
 .cache/
+.noyau/social/
+/*.png
