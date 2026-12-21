@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
-import path from "node:path";
+import { keepsStoredKey } from "../../packages/shared/stored-key.js";
+import { assertPublicHost, guardedFetch } from "./git-url-guard.js";
+import { writeJsonAtomic } from "./json-file.js";
+import { open, seal } from "./vault.js";
 
+export const MCP_OAUTH_CALLBACK_PATH = "/api/mcp-servers/oauth/callback";
 const STATE_TTL_MS = 10 * 60_000;
 const FETCH_TIMEOUT_MS = 12_000;
+const MAX_ANSWER_BYTES = 1024 * 1024;
+const MAX_REDIRECTS = 3;
+const MAX_DETAIL_CHARS = 200;
 
 function base64Url(buffer) {
   return buffer.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -13,82 +20,114 @@ function base64Url(buffer) {
 function assertSafeOAuthUrl(raw, label) {
   let url;
   try { url = new URL(String(raw || "")); } catch { throw new Error(`Invalid ${label} URL.`); }
-  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1" || url.hostname === "::1";
-  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) {
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLoopback(url))) {
     throw new Error(`${label} must use HTTPS.`);
   }
   return url;
 }
 
-async function fetchJson(url, options = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, { ...options, signal: controller.signal });
-    const text = await res.text();
+const isLoopback = (url) => ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+
+// Every address after the first comes from the remote server: only the MCP server the administrator typed may be on the
+// local network, along with its own host, so that its metadata cannot make Noyau call the router or a local service.
+function mayBeLocal(serverUrl, url) {
+  const server = new URL(serverUrl);
+  return url.hostname === server.hostname || (isLoopback(server) && isLoopback(url));
+}
+
+async function assertReachable(serverUrl, raw, label, { lookup } = {}) {
+  const url = assertSafeOAuthUrl(raw, label);
+  await assertPublicHost(url.hostname, { allowPrivate: mayBeLocal(serverUrl, url), ...(lookup ? { lookup } : {}) });
+  return url;
+}
+
+async function readCapped(response) {
+  const chunks = []; let size = 0;
+  for await (const chunk of response.body || []) {
+    size += chunk.length;
+    if (size > MAX_ANSWER_BYTES) throw new Error("OAuth server answer too large.");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+// Redirects are followed for reads only, and each one is checked like the first address: a code or a secret never follows one.
+async function fetchJson(serverUrl, raw, options = {}, network = {}) {
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  let url = assertSafeOAuthUrl(raw, "OAuth address");
+  for (let hop = 0; ; hop += 1) {
+    const response = await guardedFetch(url, { ...options, redirect: "manual", signal }, { ...network, allowPrivate: mayBeLocal(serverUrl, url), maxBytes: MAX_ANSWER_BYTES });
+    const location = response.status >= 300 && response.status < 400 ? response.headers.get("location") : null;
+    if (location && !options.method && hop < MAX_REDIRECTS) {
+      await response.body?.cancel();
+      url = assertSafeOAuthUrl(new URL(location, url), "OAuth redirect");
+      continue;
+    }
+    const text = await readCapped(response);
     let json = null;
     try { json = text ? JSON.parse(text) : null; } catch { json = null; }
-    return { ok: res.ok, status: res.status, json, text };
-  } finally {
-    clearTimeout(timer);
+    return { ok: response.ok, status: response.status, json };
   }
 }
 
 // Discovers OAuth 2.1 metadata for a remote MCP server (RFC 9728 protected-resource -> RFC 8414 auth server).
-export async function discoverMcpOAuth(serverUrl) {
+export async function discoverMcpOAuth(serverUrl, network = {}) {
   const target = assertSafeOAuthUrl(serverUrl, "MCP endpoint");
   let authOrigin = target.origin;
   let scopesSupported = [];
 
-  const resourceMeta = await fetchJson(`${target.origin}/.well-known/oauth-protected-resource`).catch(() => null);
+  const resourceMeta = await fetchJson(serverUrl, `${target.origin}/.well-known/oauth-protected-resource`, {}, network).catch(() => null);
   if (resourceMeta?.ok && resourceMeta.json) {
     const authServer = Array.isArray(resourceMeta.json.authorization_servers) ? resourceMeta.json.authorization_servers[0] : null;
     if (authServer) {
-      authOrigin = assertSafeOAuthUrl(authServer, "authorization server").origin;
+      authOrigin = (await assertReachable(serverUrl, authServer, "authorization server", network)).origin;
     }
     if (Array.isArray(resourceMeta.json.scopes_supported)) {
       scopesSupported = resourceMeta.json.scopes_supported.filter((s) => typeof s === "string");
     }
   }
 
-  const serverMeta = await fetchJson(`${authOrigin}/.well-known/oauth-authorization-server`).catch(() => null);
-  const oidcMeta = !serverMeta?.ok ? await fetchJson(`${authOrigin}/.well-known/openid-configuration`).catch(() => null) : null;
+  const serverMeta = await fetchJson(serverUrl, `${authOrigin}/.well-known/oauth-authorization-server`, {}, network).catch(() => null);
+  const oidcMeta = !serverMeta?.ok ? await fetchJson(serverUrl, `${authOrigin}/.well-known/openid-configuration`, {}, network).catch(() => null) : null;
   const meta = serverMeta?.ok ? serverMeta.json : (oidcMeta?.ok ? oidcMeta.json : null);
   if (!meta?.authorization_endpoint || !meta?.token_endpoint) {
     throw new Error("OAuth discovery failed: server does not expose /.well-known/oauth-authorization-server metadata.");
   }
 
   return {
-    authorizationEndpoint: assertSafeOAuthUrl(meta.authorization_endpoint, "authorization_endpoint").href,
-    tokenEndpoint: assertSafeOAuthUrl(meta.token_endpoint, "token_endpoint").href,
-    registrationEndpoint: meta.registration_endpoint ? assertSafeOAuthUrl(meta.registration_endpoint, "registration_endpoint").href : null,
+    authorizationEndpoint: (await assertReachable(serverUrl, meta.authorization_endpoint, "authorization_endpoint", network)).href,
+    tokenEndpoint: (await assertReachable(serverUrl, meta.token_endpoint, "token_endpoint", network)).href,
+    registrationEndpoint: meta.registration_endpoint ? (await assertReachable(serverUrl, meta.registration_endpoint, "registration_endpoint", network)).href : null,
     scopes: scopesSupported.length ? scopesSupported : (Array.isArray(meta.scopes_supported) ? meta.scopes_supported.slice(0, 8) : []),
   };
 }
 
 // Manages PKCE OAuth 2.1 browser authorization and private token storage for remote MCP servers.
 export class McpOAuthManager {
-  constructor(tokensFile) {
+  /** network: { lookup, fetchFn } injected by the tests. */
+  constructor(tokensFile, secret, { network = {} } = {}) {
     this.tokensFile = tokensFile;
+    this.key = crypto.createHash("sha256").update(`mcp-oauth:${secret}`).digest();
+    this.network = network;
     this.tokens = new Map();
     this.pending = new Map();
   }
 
   async load() {
-    try {
-      const parsed = JSON.parse(await fs.readFile(this.tokensFile, "utf8"));
-      if (parsed && typeof parsed === "object") {
-        for (const [id, entry] of Object.entries(parsed)) {
-          if (entry && typeof entry === "object") this.tokens.set(id, entry);
-        }
-      }
-    } catch { /* no tokens saved yet */ }
+    let parsed = null;
+    try { parsed = JSON.parse(await fs.readFile(this.tokensFile, "utf8")); } catch { /* no tokens saved yet */ }
+    let hasPlainEntry = false;
+    for (const [id, entry] of Object.entries(parsed || {})) {
+      if (!entry || typeof entry !== "object") continue;
+      if (!entry.sealed) { hasPlainEntry = true; this.tokens.set(id, entry); continue; }
+      try { this.tokens.set(id, open(this.key, entry.sealed)); } catch { /* sealed with another key: sign in again */ }
+    }
+    // Tokens saved in clear by an earlier version are sealed at the first start.
+    if (hasPlainEntry) await this.save();
   }
 
   async save() {
-    const data = Object.fromEntries(this.tokens.entries());
-    await fs.mkdir(path.dirname(this.tokensFile), { recursive: true });
-    await fs.writeFile(this.tokensFile, JSON.stringify(data, null, 2), { mode: 0o600 });
+    await writeJsonAtomic(this.tokensFile, Object.fromEntries([...this.tokens].map(([id, entry]) => [id, { sealed: seal(this.key, entry) }])));
   }
 
   // Public metadata only: never return accessToken or refreshToken to API callers.
@@ -105,7 +144,14 @@ export class McpOAuthManager {
 
   async disconnect(serverId) {
     this.tokens.delete(serverId);
+    for (const [state, item] of this.pending) if (item.serverId === serverId) this.pending.delete(state);
     await this.save();
+  }
+
+  /** A sign-in ends without a code: true when `state` is one Noyau started, which is then used up. */
+  abandon(state) {
+    this.prunePending();
+    return this.pending.delete(String(state || ""));
   }
 
   prunePending() {
@@ -117,18 +163,19 @@ export class McpOAuthManager {
 
   async startAuthorization({ serverId, serverUrl, origin, clientId = "" }) {
     this.prunePending();
-    const meta = await discoverMcpOAuth(serverUrl);
-    const redirectUri = `${assertSafeOAuthUrl(origin, "origin").origin}/api/mcp-servers/oauth/callback`;
+    const meta = await discoverMcpOAuth(serverUrl, this.network);
+    const redirectUri = `${assertSafeOAuthUrl(origin, "origin").origin}${MCP_OAUTH_CALLBACK_PATH}`;
 
     let resolvedClientId = String(clientId || "").trim();
     let resolvedClientSecret = "";
     const existing = this.tokens.get(serverId);
-    if (!resolvedClientId && existing?.clientId) {
+    // The client id and secret were given by one server: another address registers again.
+    if (!resolvedClientId && existing?.clientId && keepsStoredKey(existing.serverUrl, serverUrl)) {
       resolvedClientId = existing.clientId;
       resolvedClientSecret = existing.clientSecret || "";
     }
     if (!resolvedClientId && meta.registrationEndpoint) {
-      const reg = await fetchJson(meta.registrationEndpoint, {
+      const reg = await fetchJson(serverUrl, meta.registrationEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({
@@ -138,7 +185,7 @@ export class McpOAuthManager {
           response_types: ["code"],
           token_endpoint_auth_method: "none",
         }),
-      });
+      }, this.network);
       if (reg.ok && reg.json?.client_id) {
         resolvedClientId = String(reg.json.client_id);
         resolvedClientSecret = reg.json.client_secret ? String(reg.json.client_secret) : "";
@@ -192,14 +239,14 @@ export class McpOAuthManager {
     });
     if (pending.clientSecret) body.set("client_secret", pending.clientSecret);
 
-    const exchanged = await fetchJson(pending.tokenEndpoint, {
+    const exchanged = await fetchJson(pending.serverUrl, pending.tokenEndpoint, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body: body.toString(),
-    });
+    }, this.network);
     if (!exchanged.ok || !exchanged.json?.access_token) {
       const detail = exchanged.json?.error_description || exchanged.json?.error || `HTTP ${exchanged.status}`;
-      throw new Error(`Token exchange failed: ${detail}`);
+      throw new Error(`Token exchange failed: ${String(detail).slice(0, MAX_DETAIL_CHARS)}`);
     }
 
     const expiresInSec = Number(exchanged.json.expires_in);
@@ -208,6 +255,7 @@ export class McpOAuthManager {
       : null;
 
     this.tokens.set(pending.serverId, {
+      serverUrl: pending.serverUrl,
       clientId: pending.clientId,
       clientSecret: pending.clientSecret || undefined,
       accessToken: String(exchanged.json.access_token),

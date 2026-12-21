@@ -160,6 +160,12 @@ test("security campaign: members never reach the machine or another account", { 
     assert.equal((await request(port, token, "POST", "/api/projects", { json: { name: "csrf" }, headers: { "sec-fetch-site": "cross-site" } })).status, 201, "a bearer token is not sent by a browser on its own");
   });
 
+  await t.test("the return of an MCP server's sign-in is judged on its state, not on a session the browser cannot send", async () => {
+    const answer = await request(port, "", "GET", "/api/mcp-servers/oauth/callback?state=unknown&code=x");
+    assert.equal(answer.status, 400);
+    assert.equal((await request(port, "", "GET", "/api/mcp-servers")).status, 401);
+  });
+
   await t.test("read-only sharing never writes", async () => {
     assert.equal((await kim("PATCH", `/api/projects/${ATLAS}`, { json: { name: "pris" } })).status >= 400, true);
     assert.ok((await kim("POST", `/api/projects/${ATLAS}/files`, { form: { file: { name: "x.txt", content: "x" } } })).status >= 400);

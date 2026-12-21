@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import express from "express";
+import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 import { oauthCallbackHtml } from "./http/oauth-callback-page.js";
 
 function mcpCallbackHtml({ ok, serverId = "", message = "" }) {
@@ -10,22 +11,27 @@ function mcpCallbackHtml({ ok, serverId = "", message = "" }) {
   });
 }
 
+/**
+ * The authorization server sends the browser back here from another site, without the SameSite=Strict session cookie:
+ * mounted before the session check, the single-use 256-bit state is the proof. `oauth()` returns the manager.
+ */
+export function mcpOAuthCallback({ oauth }) {
+  return async (request, response) => {
+    response.set("Cache-Control", "no-store");
+    const { state, code, error } = request.query || {};
+    try {
+      // The text of the remote error is shown only for a sign-in Noyau started.
+      if (error) throw new Error(oauth().abandon(state) ? String(request.query.error_description || error).slice(0, 200) : "OAuth state expired or invalid. Restart sign-in from Settings.");
+      const done = await oauth().completeAuthorization({ state, code });
+      response.status(200).type("html").send(mcpCallbackHtml({ ok: true, serverId: done.serverId }));
+    } catch (failure) {
+      response.status(400).type("html").send(mcpCallbackHtml({ ok: false, message: failure.message }));
+    }
+  };
+}
+
 export function mcpServersRoutes({ store, oauth = null, isPrimary }) {
   const router = express.Router();
-
-  // Browser OAuth redirect callback: validated by single-use 256-bit state token bound to the pending server.
-  router.get("/oauth/callback", async (request, response) => {
-    response.set("Cache-Control", "no-store");
-    if (!oauth) return response.status(503).type("html").send(mcpCallbackHtml({ ok: false, message: "MCP OAuth gateway not configured." }));
-    const err = request.query?.error ? String(request.query.error_description || request.query.error) : "";
-    if (err) return response.status(400).type("html").send(mcpCallbackHtml({ ok: false, message: err }));
-    try {
-      const done = await oauth.completeAuthorization({ state: request.query?.state, code: request.query?.code });
-      return response.status(200).type("html").send(mcpCallbackHtml({ ok: true, serverId: done.serverId }));
-    } catch (error) {
-      return response.status(400).type("html").send(mcpCallbackHtml({ ok: false, message: error.message }));
-    }
-  });
 
   router.use((request, response, next) => {
     if (!isPrimary(request)) return response.status(403).json({ error: "Administrators only." });
@@ -47,7 +53,12 @@ export function mcpServersRoutes({ store, oauth = null, isPrimary }) {
   });
 
   router.patch("/:id", async (request, response, next) => {
-    try { response.json({ server: enrich(await store.update(request.params.id, request.body || {})) }); } catch (error) { next(error); }
+    try {
+      const before = store.list().find((item) => item.id === request.params.id)?.url;
+      const server = await store.update(request.params.id, request.body || {});
+      if (oauth && !keepsStoredKey(before, server.url)) await oauth.disconnect(server.id);
+      response.json({ server: enrich(server) });
+    } catch (error) { next(error); }
   });
 
   router.delete("/:id", async (request, response, next) => {

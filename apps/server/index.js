@@ -350,8 +350,8 @@ import { GitAccountStore } from "./git-accounts.js";
 import { JiraAccountStore } from "./jira-accounts.js";
 import { jiraRoutes } from "./jira-routes.js";
 import { McpServersStore } from "./mcp-servers-store.js";
-import { McpOAuthManager } from "./mcp-oauth-gateway.js";
-import { mcpServersRoutes } from "./mcp-servers-routes.js";
+import { MCP_OAUTH_CALLBACK_PATH, McpOAuthManager } from "./mcp-oauth-gateway.js";
+import { mcpOAuthCallback, mcpServersRoutes } from "./mcp-servers-routes.js";
 import { LinearAccountStore } from "./linear-client.js";
 import { linearRoutes } from "./linear-routes.js";
 import { LinkedEnvironmentsStore } from "./linked-environments.js";
@@ -2544,6 +2544,7 @@ app.use("/api/webhooks/telegram", telegramWebhookRoutes({ telegram }));
 app.use("/api/webhooks", webhookReceiver({ automations }));
 app.get(ONENOTE_CALLBACK, oneNoteCallback({ onenote }));
 app.get(GOOGLE_CALLBACK_PATH, googleCallback({ connect: googleConnect }));
+app.get(MCP_OAUTH_CALLBACK_PATH, mcpOAuthCallback({ oauth: () => mcpOAuth }));
 // Before session checks, allow background apps to fetch alerts using just their device token.
 // Login, passkey/biometric, signup, invitation, switch, setup and logout answer before the session check, so its CSRF filter
 // never sees them: a page on another localhost port could sign the user out or into an attacker's account.
@@ -4056,7 +4057,7 @@ app.use("/api/git-accounts", gitAccountRoutes({ accounts: gitAccounts, cloneProj
 app.use("/api/jira", jiraRoutes({ accounts: jiraAccounts, projectOf: (id) => projects.get(id), assertOwned: assertProjectOwned, saveBackend: saveTaskBackend, syncProject: syncJiraTasks }));
 const mcpServersStore = new McpServersStore(path.join(dataDir, "mcp-servers.json"));
 await mcpServersStore.load();
-const mcpOAuth = new McpOAuthManager(path.join(dataDir, "mcp-oauth-tokens.json"));
+const mcpOAuth = new McpOAuthManager(path.join(dataDir, "mcp-oauth-tokens.json"), signingSecret);
 await mcpOAuth.load();
 app.use("/api/mcp-servers", mcpServersRoutes({ store: mcpServersStore, oauth: mcpOAuth, isPrimary: (req) => req.profile?.id === primaryProfileId }));
 const linearAccounts = new LinearAccountStore(path.join(dataDir, "linear-accounts.json"), signingSecret);
