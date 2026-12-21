@@ -32,6 +32,8 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await page.goto(`${noyau.url}/?view=todos`);
     const tasksHeading = page.getByRole("heading", { name: "Tasks" });
     await expect(tasksHeading.first()).toBeVisible({ timeout: 20_000 });
+    // One name per run: both viewports share one server.
+    const name = label === "desktop" ? "Paul" : "Marie";
     const say = (text) => page.evaluate(async (spoken) => { await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) }); }, text);
 
     await say("va sur l'accueil");
@@ -40,10 +42,10 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await say("va dans le projet harbour");
     if (label === "desktop") await expect(page.getByRole("heading", { name: "Harbor" }).first()).toBeVisible();
 
-    await say("crée une nouvelle tâche pour le projet Harbour appeler Paul");
+    await say(`crée une nouvelle tâche pour le projet Harbour appeler ${name}`);
     const card = page.getByTestId("voice-card");
     await expect(card).toContainText("Create this task?");
-    await expect(card).toContainText("appeler Paul");
+    await expect(card).toContainText(`appeler ${name}`);
     await expect(card).toContainText("Harbor");
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`voice-confirm-card-${label}.png`) });
@@ -57,7 +59,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await say("oui");
     await expect(card).toBeHidden();
     await expect.poll(async () => (await tasks()).length).toBe(before.length + 1);
-    expect((await tasks()).filter((task) => task.text === "appeler Paul" && task.projectId === projectId)).not.toHaveLength(0);
+    expect((await tasks()).filter((task) => task.text === `appeler ${name}` && task.projectId === projectId)).not.toHaveLength(0);
 
     // "Tasks of project X" opens the Tasks view on that project's folder.
     await say("tâches du projet harbour");
@@ -65,10 +67,10 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await expect.poll(() => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.includes("todo-folder") && !key.includes("subfolder"))?.[1])).toBe(folderId);
 
     // Marking a task done: found by its title, confirmed, then done.
-    const statusOf = () => page.evaluate(async () => (await (await fetch("/api/todos")).json()).todos.filter((todo) => todo.text === "appeler Paul").map((todo) => todo.status));
-    await say("marque la tâche appeler Paul comme faite");
+    const statusOf = () => page.evaluate(async (text) => (await (await fetch("/api/todos")).json()).todos.filter((todo) => todo.text === text).map((todo) => todo.status), `appeler ${name}`);
+    await say(`marque la tâche appeler ${name} comme faite`);
     await expect(card).toContainText("Mark this task as done?");
-    await expect(card).toContainText("appeler Paul");
+    await expect(card).toContainText(`appeler ${name}`);
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`voice-done-card-${label}.png`) });
     expect(await auditUi(page, { scope: ".voice-card" })).toEqual([]);

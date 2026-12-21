@@ -783,7 +783,7 @@ const voiceService = new VoiceService({
   listProjects: () => Object.entries(projects.all()).filter(([id]) => voiceOwner() && projectVisible(voiceOwner(), id)).map(([id, project]) => ({ id, name: project.name })),
   // Open tasks of the person holding the voice: "mark the task X done" finds its task among them.
   listTodos: async () => {
-    const profile = voiceOwner() ? profileService.get(voiceOwner()) : null;
+    const profile = voiceOwner() ? profileService.getPublic(voiceOwner()) : null;
     if (!profile) return [];
     return (await todosView(profile)).todos.filter((todo) => todo.status !== "done" && !todo.completed).map((todo) => ({ id: todo.id, name: todo.text, projectId: todo.projectId || null }));
   },
