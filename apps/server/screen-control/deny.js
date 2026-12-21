@@ -7,7 +7,7 @@ const BANKS = /\b(?:bank|banque|banking|paypal|revolut|n26|boursorama|chase|well
 const NOYAU = /\bnoyau\b/i;
 const HOSTS = /(?:^|\.)(?:paypal\.com|revolut\.com|n26\.com|boursorama\.com|chase\.com|wellsfargo\.com|bnpparibas\.[a-z.]+|hsbc\.[a-z.]+|barclays\.[a-z.]+|santander\.[a-z.]+|capitalone\.com|creditmutuel\.fr|labanquepostale\.fr|1password\.com|bitwarden\.com|lastpass\.com|dashlane\.com|proton\.me|getnoyau\.com)$|bank|banque/i;
 
-export const DENIED_WINDOW = "This window is off limits for agents (Noyau itself, a terminal, a password manager or a bank). Nothing was done: run ask \"<what to do>\" and let the founder do it.";
+export const DENIED_WINDOW = "This window is off limits for agents (Noyau itself, a terminal, a password manager or a bank). Nothing was done: bring another window to the front (noyau-screen windows, then focus <id>), or run ask \"<what to do>\" and let the founder do it.";
 export const DENIED_SITE = "This site is off limits for agents (a bank, a password manager or Noyau itself). Run ask \"<what to do>\" and let the founder do it.";
 
 // window: { app, title }. -> a short reason or null.
