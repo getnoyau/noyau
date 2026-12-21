@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
+import { TmuxController } from "../apps/server/tmux.js";
+import { hasTmux } from "../apps/server/test-support/real-server.js";
 import { SessionReaper } from "../apps/server/session-reaper.js";
 
 function harness({ entries, live, migrating = () => false }) {
@@ -117,4 +124,33 @@ test("an agent whose archive cannot be written stays listed until the archive su
   isDiskFull = false;
   advance(21_000);
   assert.deepEqual(await reaper.tick(), ["noyau-claude-1"]);
+});
+
+test("a lone agent is restored after a tmux crash, and removed when it quits by itself", { skip: !hasTmux }, async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-reaper-"));
+  const socket = path.join(dir, "tmux.sock"), id = "noyau-claude-1", { TMUX: _outer, ...env } = process.env;
+  // Always this test's own socket: never the machine's tmux.
+  const run = (args) => promisify(execFile)("tmux", ["-S", socket, ...args], { env });
+  t.after(async () => { await run(["kill-server"]).catch(() => {}); await fs.rm(dir, { recursive: true, force: true }); });
+  const state = new Map(), lost = [];
+  let clock = 1_000;
+  const store = { get: (key) => state.get(key) || null, all: () => Object.fromEntries(state), remove: async (key) => state.delete(key) };
+  const tmux = new TmuxController({ store, workspaceRoot: dir });
+  tmux.run = run;
+  tmux.cachedRead = (_key, read) => read();
+  const reaper = new SessionReaper({ tmux, store, graceMs: 20_000, now: () => clock, onMassLoss: async (ids) => { lost.push(...ids); } });
+  const launch = async () => { state.set(id, { autoRestore: true }); await run(["-f", "/dev/null", "new-session", "-d", "-s", id, "sleep", "60"]); await reaper.tick(); };
+
+  await launch();
+  await run(["kill-server"]);
+  assert.deepEqual(await reaper.tick(), []);
+  assert.deepEqual(lost, [id], "crash: a restore is asked for");
+  assert.equal(state.has(id), true);
+
+  await launch();
+  await run(["kill-session", "-t", id]);
+  await reaper.tick();
+  clock += 21_000;
+  assert.deepEqual(await reaper.tick(), [id]);
+  assert.deepEqual(lost, [id], "quit by itself: nothing to restore");
 });

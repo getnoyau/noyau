@@ -468,6 +468,16 @@ export class TmuxController {
     }
   }
 
+  // By default tmux stops with its last session: a lone agent that quits would look like a tmux crash. Kept running, the two differ.
+  async keepServer() {
+    await this.run(["set-option", "-s", "exit-empty", "off"]);
+    return true;
+  }
+
+  async isServerGone() {
+    return this.run(["show-options", "-s", "exit-empty"]).then(() => false, (error) => /no server running|error connecting/i.test(`${error.stderr || ""}${error.message || ""}`));
+  }
+
   async run(args) {
     await (this.socketDirReady ??= prepareTmuxSocketDir(this.binary).catch(() => null));
     if (args[0] === "new-session") await this.ensureServer();

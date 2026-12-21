@@ -21,6 +21,15 @@ export class SessionReaper {
     this.seen = new Set();
     this.missingSince = new Map();
     this.timer = null;
+    // True once tmux was told to outlive its last session: only then does a missing server mean a crash.
+    this.isServerKept = false;
+  }
+
+  // One agent alone on a server that crashed: same loss as several agents falling at once.
+  async hasLostServer() {
+    if (!this.isServerKept || !await this.tmux.isServerGone().catch(() => false)) return false;
+    this.isServerKept = false;
+    return true;
   }
 
   isProtected(entry) {
@@ -42,7 +51,10 @@ export class SessionReaper {
       this.missingSince.delete(id);
     }
     const vanished = [...this.seen].filter((id) => !liveIds.has(id) && !this.missingSince.has(id));
-    if (vanished.length >= this.massLossThreshold || (vanished.length > 1 && liveIds.size === 0)) {
+    if (liveIds.size && !this.isServerKept) this.isServerKept = await Promise.resolve(this.tmux.keepServer?.()).then(Boolean, () => false);
+    const isLoneLoss = vanished.length === 1 && liveIds.size === 0 && await this.hasLostServer();
+    if (vanished.length >= this.massLossThreshold || (vanished.length > 1 && liveIds.size === 0) || isLoneLoss) {
+      this.isServerKept = false;
       for (const id of vanished) this.forget(id);
       await Promise.resolve(this.onMassLoss(vanished)).catch(() => {});
       return [];
