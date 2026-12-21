@@ -88,7 +88,7 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`g
   expect(await auditUi(page, { scope: '[role="dialog"]' })).toEqual([]);
   await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running" || animation.effect.getComputedTiming().iterations === Infinity));
   await page.screenshot({ path: shotPath(`gallery-edit-${theme}-${width}.png`) });
-  await dialog.getByRole("button", { name: "Give back to the agent" }).click();
+  await dialog.getByRole("button", { name: "Rendre à l'agent" }).click();
   await expect(dialog.locator(".module-gallery-manual")).toHaveCount(0);
   await dialog.getByRole("button", { name: /^(Cancel|Annuler)$/ }).click();
   await page.keyboard.press("Escape");

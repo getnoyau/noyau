@@ -63,7 +63,7 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["ph
     await expect(mic).toBeVisible({ timeout: 15000 });
     await mic.click();
     const overlay = page.locator(".voice-overlay");
-    const handle = overlay.getByRole("button", { name: "Move the voice panel" });
+    const handle = overlay.getByRole("button", { name: "Déplacer le panneau vocal" });
     await expect(handle).toBeVisible();
     // By default it does not cover the composer's send button.
     await page.locator(".agent-conversation textarea").first().fill("hello");
@@ -115,7 +115,7 @@ for (const [label, viewport] of [["desktop", { width: 1280, height: 800 }], ["ph
     await expect.poll(async () => { const box = await overlay.boundingBox(); return box.y + box.height; }).toBeLessThanOrEqual(Math.round(viewport.height / 2));
     await page.setViewportSize(viewport);
     // Double-click on the handle brings it back to the default spot.
-    await overlay.getByRole("button", { name: "Move the voice panel" }).dblclick();
+    await overlay.getByRole("button", { name: "Déplacer le panneau vocal" }).dblclick();
     await expect.poll(async () => (await overlay.boundingBox()).y).toBeCloseTo(before.y, -1);
     expect(await page.evaluate(() => localStorage.getItem("noyau:voice-overlay-position"))).toBeNull();
   });

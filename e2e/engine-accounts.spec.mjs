@@ -17,9 +17,9 @@ test("engine accounts: add a Gemini CLI account, guided sign-in, manual plan bad
   await expect(settings.locator(".nyacc-group[data-engine=antigravity]")).toContainText("Antigravity");
   // Every installed engine has its own group and its +; an engine that is not installed has none.
   await expect(settings.locator(".nyaccts-group")).toHaveCount(2);
-  await expect(settings.getByRole("button", { name: /^Add an account to / })).toHaveCount(2);
+  await expect(settings.getByRole("button", { name: /^Ajouter un compte à / })).toHaveCount(2);
 
-  await settings.getByRole("button", { name: "Add an account to Gemini CLI" }).click();
+  await settings.getByRole("button", { name: "Ajouter un compte à Gemini CLI" }).click();
   await settings.getByLabel("Gemini CLI account name").fill("Travail");
   await settings.getByRole("button", { name: "Ajouter un compte" }).click();
   const work = settings.locator(".nyacc-group[data-engine=gemini] .nyacc-row", { hasText: "Travail" });
@@ -33,13 +33,13 @@ test("engine accounts: add a Gemini CLI account, guided sign-in, manual plan bad
   await expect(perso.locator(".quota-plan-badge")).toHaveCount(0);
 
   // Antigravity holds a second account through the same + flow; − asks first, then the account is gone.
-  await settings.getByRole("button", { name: "Add an account to Antigravity" }).click();
+  await settings.getByRole("button", { name: "Ajouter un compte à Antigravity" }).click();
   await settings.getByLabel("Antigravity account name").fill("Second");
   await settings.getByRole("button", { name: "Ajouter un compte" }).click();
   const antigravity = settings.locator(".nyaccts-group[data-engine=antigravity]");
   await expect(antigravity.locator(".nyacc-row")).toHaveCount(3);
-  await expect(antigravity.getByRole("button", { name: "Remove the account Second" })).toBeDisabled(); // sign-in under way
-  await antigravity.locator(".nyacc-row", { hasText: "Ancien" }).getByRole("button", { name: "Remove the account Ancien" }).click();
+  await expect(antigravity.getByRole("button", { name: "Retirer le compte Second" })).toBeDisabled(); // sign-in under way
+  await antigravity.locator(".nyacc-row", { hasText: "Ancien" }).getByRole("button", { name: "Retirer le compte Ancien" }).click();
   expect(await page.evaluate(() => window.confirms.length)).toBe(1);
   await expect(antigravity.locator(".nyacc-row")).toHaveCount(2);
 
