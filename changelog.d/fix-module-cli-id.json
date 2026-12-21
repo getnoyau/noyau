@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The agent command for module lists now accepts a module's manifest id as well as its full id or name."
+  ]
+}

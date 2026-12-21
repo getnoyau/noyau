@@ -5,6 +5,7 @@ import "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { findModule } from "../apps/server/module-lookup.js";
 import { agentContext } from "../apps/server/agent-context.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -15,7 +16,7 @@ const USAGE = `Usage: node scripts/noyau-module.mjs <command>
   items <module>                                    Items of the module tracker
   upsert <module> <key> [--set field=value]... [--video field=file.mp4]
       Creates or updates the item with this key. Fields the user edited by hand are left alone;
-      an item the user deleted is not recreated (reported as skipped). <module> is its id or name.`;
+      an item the user deleted is not recreated (reported as skipped). <module> is its id, its manifest id (e.g. video-board) or its name.`;
 
 const { token } = await agentContext({ dataDir, projects: false }).catch(() => ({ token: "" }));
 const base = process.env.NOYAU_API_URL || "https://127.0.0.1:4242";
@@ -27,7 +28,7 @@ async function api(pathname, options = {}) {
 }
 async function moduleOf(name) {
   const { modules } = await api("/api/modules");
-  const found = modules.find((module) => module.id === name) || modules.find((module) => module.name.toLowerCase() === String(name).toLowerCase());
+  const found = findModule(modules, name);
   if (!found?.tracker) throw new Error(`Module '${name}' not found or it has no tracker.`);
   return found;
 }
