@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Typing through the screen tool is exact: long or accented text is pasted through the clipboard (yours is given back), and the field is read back to confirm what was typed, retyping once or reporting a mismatch instead of claiming success. A click or drag made from a screenshot is refused when the page changed under the target, so a page that shifted while loading can no longer send it to the wrong button."
-  ]
-}

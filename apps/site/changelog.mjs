@@ -5,11 +5,15 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.355.1", start: "2026-12-21", end: "2026-12-21",
+    from: "0.355.0", to: "0.356.0", start: "2026-12-21", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
       "The getnoyau.com site now shows computer control, the voice assistant, playbooks that check their own work and the Social plugin, with new feature and documentation pages in every language. The iPhone app is now announced as the iOS app, coming soon.",
+      "Typing through the screen tool is exact: long or accented text is pasted through the clipboard (yours is given back), and the field is read back to confirm what was typed, retyping once or reporting a mismatch instead of claiming success. A click or drag made from a screenshot is refused when the page changed under the target, so a page that shifted while loading can no longer send it to the wrong button.",
+      "Voice answers can be read aloud by your device's own speech voice: turn it on in Settings, off by default, and the microphone pauses while it reads.",
+      "The voice assistant can now propose a task or mark one done from a free sentence, each on a card you confirm.",
+      "Ask Noyau by voice to do something on your computer: it shows a card, and Confirm turns computer control on if needed and starts the task.",
     ] },
   },
   {
