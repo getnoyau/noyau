@@ -4,7 +4,7 @@
 # chunks of three on a fresh desktop and bus, and the totals are added up here. Usage: run-bench-chunked.sh [runs=10]
 here="$(cd "$(dirname "$0")" && pwd)"
 runs="${1:-10}"
-scenarios=("two windows" "no Chrome" "native select" "multi-step" "long text" "vault sign-in" "captcha")
+scenarios=("two windows" "no Chrome" "native select" "multi-step" "long text" "layout shift" "vault sign-in" "captcha")
 out="$(mktemp)"
 for scenario in "${scenarios[@]}"; do
   left="$runs"

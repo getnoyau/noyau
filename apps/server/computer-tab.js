@@ -236,7 +236,7 @@ export class ComputerTab extends LentTab {
         return done;
       }
       case "click": {
-        if (!action.selector) return step({ type: "click", x: action.x, y: action.y, ...(action.intent ? { intent: action.intent } : {}) });
+        if (!action.selector) return step({ type: "click", fromShot: true, x: action.x, y: action.y, ...(action.intent ? { intent: action.intent } : {}) });
         const { point, control, page } = await this.target(action.selector);
         const signsIn = control && SIGN_IN.test(String(control.label || "").trim()) && page.controls.some((item) => item.type === "password");
         const intent = action.intent || (signsIn ? "sign-in" : undefined);

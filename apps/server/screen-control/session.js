@@ -6,6 +6,7 @@ import { Confirmations, confirmNeeded } from "./confirm.js";
 import { DENIED_SITE, DENIED_WINDOW, deniedSite, deniedWindow } from "./deny.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
+import { CHANGED_FRACTION, STALE_TARGET, changedFraction, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox } from "./scale.js";
 
@@ -65,6 +66,8 @@ export class ScreenSession {
     this.batching = false;
     // Fingerprint of the last image the agent saw: each action is logged with what it was based on.
     this.lastShot = null;
+    this.looked = null;
+    this.staleRefusals = 0;
     this.controller = "agent";
     // Why the user drives: "noyau" (Take back), "input" (real mouse or keyboard), "ask" (the agent asked).
     this.takenBy = null;
@@ -240,6 +243,7 @@ export class ScreenSession {
     const at = (point) => toScreenPoint(point, this.screen, view);
     const rounded = (point) => ({ x: Math.round(Number(point.x)), y: Math.round(Number(point.y)) });
     const type = String(action.type || "");
+    if ((type === "click" || type === "drag") && action.fromShot) await this.assertTargetSteady(at(type === "drag" ? action.from || {} : action));
     if (type === "click") {
       const button = BUTTONS.has(action.button) ? action.button : "left";
       const count = Math.min(MAX_CLICKS, Math.max(1, Math.round(Number(action.count)) || 1));
@@ -355,10 +359,12 @@ export class ScreenSession {
   async verifyTyped(text, before, check) {
     if (before === null || /\t/.test(text) || !this.driver.fieldValue) return { check: "unchecked" };
     const flat = (value) => String(value ?? "").replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\s+/g, " ").trim();
+    let shown = "";
     const matches = async () => {
       await pause(VERIFY_SETTLE_MS);
       const after = await this.driver.fieldValue();
-      return after === null ? null : flat(after).includes(flat(text));
+      shown = flat(after);
+      return after === null ? null : shown.includes(flat(text));
     };
     const first = await matches();
     if (first === null) return { check: "unchecked" };
@@ -369,7 +375,24 @@ export class ScreenSession {
       await this.driver.paste(text);
       if (await matches()) return { check: "retyped" };
     }
-    throw httpError("The field does not show exactly what was typed (characters were lost or added). Take a screenshot, look at the field, then clear it and type again in shorter parts, or run ask \"<what to fix>\".", 409);
+    const wanted = flat(text);
+    let at = 0;
+    while (at < wanted.length && wanted[at] === shown[at]) at += 1;
+    throw httpError(`The field does not show exactly what was typed (it has ${shown.length} characters, ${wanted.length} expected; first difference at ${at}: "${shown.slice(at, at + 12)}" instead of "${wanted.slice(at, at + 12)}"). Take a screenshot, look at the field, then clear it and type again in shorter parts, or run ask \"<what to fix>\".`, 409);
+  }
+
+  // A click or drag start made from a screenshot: the region under it must still look like the screenshot (a page that shifted
+  // while the agent was thinking would send the click to something else). No screenshot taken, nothing to compare with.
+  async assertTargetSteady(point) {
+    const looked = this.looked;
+    if (!looked) return;
+    const box = targetBox(point, this.screen, looked);
+    if (!box) return;
+    const fresh = await this.driver.capture(box);
+    if (changedFraction(looked, fresh, box) <= CHANGED_FRACTION) return;
+    this.staleRefusals += 1;
+    this.logStep("agent", "stale-target", {});
+    throw httpError(STALE_TARGET, 409);
   }
 
   // Browser windows of every process, and bringing the one with a given title to the front: a page is never "missing"
@@ -469,6 +492,7 @@ export class ScreenSession {
     const image = await encodeScreen(capture, { maxWidthPx: AGENT_MAX_WIDTH_PX, pointer: { x: pointer.x - (area?.x || 0), y: pointer.y - (area?.y || 0) }, format: "png" });
     this.assertCanAct("agent");
     this.lastShot = crypto.createHash("sha256").update(image.data).digest("hex");
+    this.looked = { capture, area };
     this.logStep("agent", "screenshot", region ? { region: true } : {});
     return image;
   }

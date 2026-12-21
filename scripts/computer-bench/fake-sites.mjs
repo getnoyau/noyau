@@ -21,6 +21,10 @@ export function startFakeSites({ port }) {
       case "/reset": recorded.values = {}; recorded.events = []; return json({ ok: true });
       case "/composer": return send(page("Compose a post", `<div id="t" role="textbox" aria-label="Post text" aria-multiline="true" contenteditable="true" style="min-height:160px;border:1px solid #888;padding:8px"></div><button id="p" type="button">Post</button>`,
         `document.getElementById("p").onclick=()=>fetch("/record?k=composer-text&v="+encodeURIComponent(document.getElementById("t").innerText.replace(/\\s+/g," ").trim()))`));
+      // Suggested accounts load above the button a few seconds after the page is up: the layout shifts under a click made from an old screenshot.
+      case "/shift": return send(page("Who to follow", `<div id="top"></div><p>Noyau</p><button id="f" type="button">Follow Noyau</button>`,
+        `document.getElementById("f").onclick=()=>fetch("/record?k=follow&v=Noyau");
+setTimeout(()=>{const t=document.getElementById("top");t.innerHTML='<p>Suggested accounts</p><button id="x" type="button" style="margin:40px 0">Follow Stranger</button>';document.getElementById("x").onclick=()=>fetch("/record?k=stranger&v=yes")},5000)`));
       case "/decoy": return send(page("Decoy window", "<p>This is the other window. Nothing to do here.</p>"));
       case "/target": return send(page("Shop settings", `<p>Welcome to the shop settings.</p><label for="e">Email</label><input id="e" type="email"><button id="s" type="button">Save settings</button>`,
         `document.getElementById("s").onclick=()=>fetch("/record?k=target-email&v="+encodeURIComponent(document.getElementById("e").value))`));

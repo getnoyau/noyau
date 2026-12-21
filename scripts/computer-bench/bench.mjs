@@ -139,6 +139,28 @@ const scenarios = {
     return { "signup-email": "team@example.com", "signup-shop": "Noyau Shop", "signup-terms": "yes", "signup-done": "yes" };
   },
 
+  // The page shifts after the agent looked at it: a click from the old screenshot must be refused, never land on a stranger's button.
+  async "layout shift under the target"({ browser, step }) {
+    const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/shift` } }); return browser.get(SESSION); });
+    await step("wait for the page", () => tab.act("agent", { type: "wait-text", text: "Follow Noyau", timeoutMs: 30_000 }));
+    const target = await step("look at the page and find the button", async () => {
+      await tab.screen.screenshot();
+      const { page } = await tab.screen.act("agent", { type: "read" });
+      const control = page.controls.find((item) => /Follow Noyau/.test(item.label));
+      if (!control) throw new Error("the Follow Noyau button was not found");
+      return { x: control.x, y: control.y };
+    });
+    await step("the suggested accounts load above it", () => tab.act("agent", { type: "wait-text", text: "Suggested accounts", timeoutMs: 20_000 }));
+    await step("a click from the old screenshot is refused", async () => {
+      try { await tab.screen.act("agent", { type: "click", fromShot: true, ...target }); } catch (error) { if (/screen changed under the target/.test(error.message)) return; throw error; }
+      throw new Error("the click went through after the page shifted");
+    });
+    await step("look again, then click the button", async () => { await tab.screen.screenshot(); await tab.act("agent", { type: "click", selector: "Follow Noyau" }); });
+    await pause(500);
+    if (tab.screen.staleRefusals !== 1) throw new Error(`stale-target refusals: ${tab.screen.staleRefusals}, expected 1`);
+    return { follow: "Noyau", stranger: undefined };
+  },
+
   // A long multi-line text with accents, an emoji and a URL into a contenteditable composer (like X's): every character must land.
   async "long text into a rich composer"({ browser, step }) {
     const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/composer` } }); return browser.get(SESSION); });
