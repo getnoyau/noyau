@@ -20,7 +20,7 @@ export function rehearsalPrompt(brief) {
   return [
     "You rehearse a Noyau playbook: below is the brief an agent receives when the playbook launches.",
     "Do not act and do not use tools. Say how you would carry the brief out.",
-    "Reply with ONE JSON object and nothing else:",
+    "Reply with one JSON object and nothing else:",
     "{\"steps\":[{\"id\":\"<step id, as written in square brackets in the brief>\",\"action\":\"what you will do, one sentence\",\"approval\":true|false}],\"askFounder\":[\"each thing you would ask the founder\"]}",
     "List every step of the brief, in order. approval: true when the step goes to the founder for validation before it counts as done.",
     "",

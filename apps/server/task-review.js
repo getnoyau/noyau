@@ -152,7 +152,7 @@ export function reviewPrompt({ task, branch, base, files = [], patch = "", round
     `Task brief: ${text(task, 500) || "(no title)"}`,
     `Branch ${branch || "(current)"} against ${base || "the base branch"} · review round ${round} of ${maxRounds} · ${files.length} file(s) changed.`,
     earlier,
-    "Reply with ONE JSON object and nothing else:",
+    "Reply with one JSON object and nothing else:",
     "{\"verdict\":\"approve\"|\"changes\",\"summary\":\"one plain sentence a non-developer understands\",\"findings\":[{\"file\":\"path/in/repo\",\"line\":12,\"endLine\":14,\"severity\":\"blocker\"|\"major\"|\"minor\"|\"nit\",\"message\":\"what is wrong and how to fix it\"}]}",
     "Use line numbers of the new version of the file (the + side of the diff).",
     "",

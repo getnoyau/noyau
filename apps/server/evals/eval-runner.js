@@ -111,7 +111,7 @@ export async function modelGrade({ rubric, input, output, run }) {
     `Rubric: ${rubric}`,
     `Input:\n${clip(input, 6000)}`,
     `Output:\n${clip(output, 6000)}`,
-    "Reply with ONE JSON object and nothing else: {\"pass\":true|false,\"reason\":\"one sentence\"}",
+    "Reply with one JSON object and nothing else: {\"pass\":true|false,\"reason\":\"one sentence\"}",
   ].join("\n\n");
   const reply = String(await run(prompt));
   const match = reply.match(/\{[^{}]*"pass"[^{}]*\}/);

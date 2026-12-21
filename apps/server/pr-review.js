@@ -104,7 +104,7 @@ export function prReviewPrompt({ title, description, brief = "", request = "", r
     ">>>",
     brief ? `\nTask brief from Noyau:\n<<<\n${String(brief).slice(0, MAX_DESCRIPTION_CHARS)}\n>>>` : null,
     "",
-    "Reply with ONE JSON object and nothing else:",
+    "Reply with one JSON object and nothing else:",
     "{\"verdict\":\"approve\"|\"changes\",\"summary\":\"one or two plain sentences\",\"findings\":[{\"file\":\"path/in/repo\",\"line\":12,\"endLine\":14,\"severity\":\"blocker\"|\"major\"|\"minor\"|\"nit\",\"message\":\"what is wrong and how to fix it\"}]}",
     "Use line numbers of the new version of the file (the + side of the diff).",
     "",

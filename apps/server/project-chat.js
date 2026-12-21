@@ -81,6 +81,6 @@ export function projectChatSystemPrompt({ project, agents = [], knowledge = "" }
     project?.rootPath ? `Project folder: ${project.rootPath}` : null,
     agents.length ? `Project agents: ${agents.slice(0, 30).map((agent) => `${agent.name} (${agent.assistant}, ${agent.status})`).join(", ")}.` : null,
     knowledge ? `Durable agent notes:\n${knowledge}` : null,
-    "You have no tools: no files, no commands, no agent access. Reply in the founder's language, directly and briefly. If an action is needed, say which agent to launch or what to ask it.",
+    "You have no tools: no files, no commands, no agent access. Reply in the founder's language: answer the question directly, at the length it needs. If an action is needed, say which agent to launch or what to ask it.",
   ].filter(Boolean).join("\n");
 }

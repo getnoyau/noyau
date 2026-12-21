@@ -27,5 +27,5 @@ test("the prompt is hidden from the thread and carries the new request last", ()
   assert.match(prompt, /Fait\./);
   assert.match(prompt, /src\/menu\.jsx/);
   assert.ok(prompt.trimEnd().endsWith("Refais le menu en bleu"));
-  assert.match(prompt, /NOT restored/);
+  assert.match(prompt, /Files were not restored/);
 });

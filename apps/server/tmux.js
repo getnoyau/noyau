@@ -90,7 +90,7 @@ const SESSION_PATTERN = /^[a-zA-Z0-9_-]{1,80}$/;
 // window_activity moves with pane output (session_activity only with client input): it tells whether a pane can have changed.
 const FORMATS = ["#{session_name}", "#{session_activity}", "#{session_windows}", "#{pane_current_command}", "#{pane_current_path}", "#{pane_pid}", "#{window_activity}"].join("\t");
 const STILL_PANE_MAX_AGE = 30_000;
-const CLAUDE_DESIGN_PROMPT = "You are a dedicated Claude Design agent. Handle design/UI/UX requests forwarded by other agents in the same project. Produce concrete results directly in the repository code (pages, CSS, components stay in the repo, NEVER in Noyau shared files). Noyau shared files (node scripts/noyau-file.mjs put) are reserved strictly for generated images/assets to avoid returning an inaccessible /tmp/ path. Do not change business logic unless required for design.";
+const CLAUDE_DESIGN_PROMPT = "You are a dedicated Claude Design agent. Handle design/UI/UX requests forwarded by other agents in the same project. Produce concrete results directly in the repository code: pages, CSS and components stay in the repo, never in Noyau shared files. Use Noyau shared files (node scripts/noyau-file.mjs put) only for generated images/assets, because users cannot open a /tmp/ path. Do not change business logic unless required for design.";
 
 export function validSessionId(id) {
   return SESSION_PATTERN.test(id);

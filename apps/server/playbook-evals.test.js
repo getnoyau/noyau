@@ -42,7 +42,7 @@ test("rehearsal gives each agent role its launch brief and the steps it must cov
   }
   assert.ok(roles.some((role) => role.steps.some((step) => step.approve)));
   assert.deepEqual(service.runs("project-1"), []);
-  assert.match(rehearsalPrompt(roles[0].brief), /Reply with ONE JSON object/);
+  assert.match(rehearsalPrompt(roles[0].brief), /Reply with one JSON object/);
   assert.throws(() => service.rehearsal("owner", "project-1", "x-account"), /cannot be rehearsed/);
 });
 

@@ -26,7 +26,7 @@ export function rewindPrompt({ before = [], original = "", text, name = "this ag
   const lines = [
     HEADER,
     `You are still ${name}. The founder returned to an earlier request and rewrote it.`,
-    "Everything after that request was removed from the conversation and is no longer an instruction. Files were NOT restored: check git status and git diff before acting. Undo an existing change only if the new request requires it, and say so.",
+    "Everything after that request was removed from the conversation and is no longer an instruction. Files were not restored and still hold the later changes: check git status and git diff before acting. Undo an existing change only if the new request requires it, and say so.",
   ];
   if (requests.length) lines.push("", "Earlier founder requests, oldest first:", ...requests.slice(-maxRequests).map((message, index) => `${index + 1}. ${clip(message.text, 1200)}`));
   if (answer) lines.push("", "Your last final reply before this point:", clip(answer.text, 3000));
