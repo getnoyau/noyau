@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.345.2", to: "0.350.0", start: "2026-12-20", end: "2026-12-21",
+    from: "0.345.2", to: "0.351.0", start: "2026-12-20", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
       "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever.",
@@ -34,6 +34,8 @@ export const CHANGELOG = [
       "Playbook runs now check their own work: a step is done only when its check passes, a run that is interrupted resumes at the first step that is not done, and a step you do by hand is noticed and the agent carries on. When a step fails twice you get one question with clear choices, and a run that stops moving notifies you once.",
       "A playbook agent that dies again after being restarted is restarted again, up to three times, before you are alerted.",
       "More playbook steps are now checked for real: the brand account playbooks verify the banner image and the public profile URL, the landing site verifies its preview and domain addresses, and the App Store and Google Play playbooks verify the review account saved in the Vault.",
+      "A voice command said while the page is still opening or reconnecting is no longer lost: Noyau keeps it for 15 seconds and hands it to the page when it listens.",
+      "Missions no longer stall: an idle agent on an unfinished mission is reminded (and restarted if it stopped), a blocked feature asks you a question you answer from the Missions view, and a mission with no progress for a day tells you once.",
     ] },
   },
   {
