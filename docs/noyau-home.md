@@ -29,6 +29,8 @@ Offre payante, pas encore ouverte (ouverture prévue avec les apps App Store et 
 | `MONTHLY_TRANSFER_GB` | 50 Go/mois |
 | `REQUESTS_PER_MINUTE` | 1200 |
 | `MAX_STREAMS` / `MAX_CLIENT_SOCKETS` | 128 / 32 |
+| `VISITOR_SHARE_PERCENT` | 75 % des trois limites ci-dessus par adresse de visiteur |
+| `VISITOR_DAILY_TRANSFER_GB` | 5 Go/jour par adresse de visiteur |
 | `MAX_REQUEST_MB` | 100 Mo par envoi |
 | `DAILY_PUSHES` | 2000/jour |
 | Message WebSocket | 1 Mo |
