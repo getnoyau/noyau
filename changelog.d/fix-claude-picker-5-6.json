@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Changing the model of a running Claude agent works again with the newest Claude Code."
+  ]
+}
