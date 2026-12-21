@@ -267,10 +267,6 @@
   .ny-create-modal .new-agent-options > summary { min-height: 44px; }
   .ny-create-modal .suggest-link { display: inline-flex; align-items: center; min-height: 40px; margin: 0; padding: 0 var(--ny-space-1, 4px); }
   .ny-create-modal .form-row-between > label { margin: 0; }
-  .ny-create-modal .modal-actions { flex-wrap: wrap; margin: 0; padding: var(--ny-space-3, 12px) var(--ny-space-4, 16px) max(var(--ny-space-3, 12px), env(safe-area-inset-bottom)); }
-  .ny-create-modal .modal-actions button { height: 44px; min-height: 44px; }
-  .ny-create-modal .modal-actions > .ghost { flex: 1 1 0; margin: 0; }
-  .ny-create-modal .modal-actions > .primary { flex: 1 1 100%; }
 }
 @keyframes ny-launch-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 /* Project window: the help is an explanation, not a warning. */

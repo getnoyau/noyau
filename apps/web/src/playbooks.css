@@ -162,7 +162,6 @@
 .pb-blocker > span:first-child { flex: 1 1 240px; min-width: 0; }
 .pb-blocker-who { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .pb-blocker.mine .pb-blocker-who { color: var(--ny-accent); font-weight: var(--ny-weight-medium); }
-.pb-blocker-actions { display: flex; align-items: center; gap: var(--ny-space-2); flex-wrap: wrap; }
 .pb-run-notice { display: flex; align-items: center; gap: var(--ny-space-2); }
 .pb-run-notice > span { flex: 1 1 auto; min-width: 0; }
 .pb-run-notice > button { flex: none; min-height: 28px; padding: 0 var(--ny-space-1); }

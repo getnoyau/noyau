@@ -3,10 +3,6 @@
 :where(.gac, .gac-picker) :where(button, input, select) { font: inherit; color: var(--ny-text); }
 .gac input, .gac select, .gac-picker input, .gac-picker select { width: 100%; box-sizing: border-box; background: var(--ny-surface); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-md); padding: var(--ny-space-2) var(--ny-space-3); min-height: var(--ny-touch-target); }
 .gac :focus-visible, .gac-picker :focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
-.gac-head { display: flex; gap: var(--ny-space-4); align-items: flex-start; justify-content: space-between; }
-.gac-head strong, .gac-head small { display: block; }
-.gac-head strong { font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
-.gac-head small { color: var(--ny-text-muted); margin-top: var(--ny-space-1); line-height: 1.5; max-width: 64ch; }
 .gac-primary, .gac-ghost, .gac-danger, .gac-more { flex: none; cursor: pointer; min-height: var(--ny-touch-target); border-radius: var(--ny-radius-md); padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid var(--ny-border); background: transparent; transition: background var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease); }
 .gac .gac-primary { background: var(--ny-accent); border-color: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: var(--ny-weight-medium); }
 .gac .gac-primary:disabled { opacity: .6; cursor: default; }
@@ -49,7 +45,6 @@
 @media (prefers-reduced-motion: reduce) { .gac-primary, .gac-ghost, .gac-danger, .gac-more { transition: none; } }
 @media (max-width: 720px) {
   .gac { padding: var(--ny-space-4); }
-  .gac-head { flex-direction: column; align-items: stretch; }
   .gac-account { flex-wrap: wrap; }
   .gac-account .gac-danger { width: 100%; }
   .gac-clone-fields { grid-template-columns: 1fr; }

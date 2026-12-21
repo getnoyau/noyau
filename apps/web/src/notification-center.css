@@ -72,7 +72,6 @@
 .nyc-empty svg { color: var(--ny-text-faint); margin-bottom: var(--ny-space-1); }
 .nyc-empty p { margin: 0; color: var(--ny-text); font-weight: var(--ny-weight-medium); }
 .nyc-empty small { color: var(--ny-text-faint); font-size: var(--ny-text-xs); }
-.nyc-foot { flex: none; display: flex; justify-content: center; padding: var(--ny-space-1); border-top: 1px solid var(--ny-border-subtle); }
 .nyc-clear { color: var(--ny-text-muted); }
 
 /* Touch screen: no hover, actions stay visible and the time moves aside. */

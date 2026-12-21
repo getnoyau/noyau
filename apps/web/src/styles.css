@@ -12,45 +12,35 @@
   --c-000000: #000000;
   --c-000000-88: #00000088;
   --c-000000-99: #00000099;
-  --c-000000-bb: #000000bb;
-  --c-34d399-40: #34d39966;
   --c-000000-cc: #000000cc;
   --c-080b0a: #080b0a;
-  --c-080c0a: #080c0a;
   --c-090c0b: #090c0b;
   --c-090d0b: #090d0b;
   --c-090d0b-ef: #090d0bef;
   --c-0a0d0c: #0a0d0c;
   --c-0a0e0c: #0a0e0c;
-  --c-0b0e0d: #0b0e0d;
   --c-0b0f0d: #0b0f0d;
   --c-0b100d: #0b100d;
   --c-0c100e: #0c100e;
-  --c-0d100f: #0d100f;
   --c-0d110f: #0d110f;
   --c-0d120f: #0d120f;
   --c-0d1210: #0d1210;
   --c-0e1210: #0e1210;
   --c-0e1310: #0e1310;
-  --c-101411: #101411;
   --c-101412: #101412;
   --c-101412-e8: #101412e8;
   --c-10150d: #10150d;
   --c-10150f: #10150f;
   --c-101512: #101512;
-  --c-101512-fa: #101512fa;
   --c-101720: #101720;
   --c-111513: #111513;
   --c-111613: #111613;
-  --c-111713: #111713;
   --c-121713: #121713;
   --c-121714: #121714;
   --c-141916: #141916;
   --c-141d12: #141d12;
   --c-151a17: #151a17;
   --c-151b20: #151b20;
-  --c-151c17: #151c17;
-  --c-152017: #152017;
   --c-152033: #152033;
   --c-171b19: #171b19;
   --c-171c19: #171c19;
@@ -58,15 +48,9 @@
   --c-1a1326: #1a1326;
   --c-1e2820: #1e2820;
   --c-1e3025: #1e3025;
-  --c-34d399: #34d399;
   --c-4a524d: #4a524d;
   --c-4d3366: #4d3366;
-  --c-7d877f: #7d877f;
-  --c-9ca3af: #9ca3af;
-  --c-9fdc52: #9fdc52;
-  --c-e5e7eb: #e5e7eb;
   --c-171d19: #171d19;
-  --c-172018: #172018;
   --c-172019: #172019;
   --c-172116: #172116;
   --c-17231a: #17231a;
@@ -77,18 +61,12 @@
   --c-1b2719: #1b2719;
   --c-1d1610: #1d1610;
   --c-1d221f: #1d221f;
-  --c-1d2420: #1d2420;
-  --c-1d2a1e: #1d2a1e;
   --c-1e2320: #1e2320;
-  --c-1e2620: #1e2620;
   --c-1f2421: #1f2421;
-  --c-1f2521: #1f2521;
   --c-202521: #202521;
   --c-202622: #202622;
   --c-202822: #202822;
-  --c-22301f: #22301f;
   --c-232b26: #232b26;
-  --c-241718: #241718;
   --c-242b27: #242b27;
   --c-242c27: #242c27;
   --c-251719: #251719;
@@ -102,56 +80,39 @@
   --c-27302a: #27302a;
   --c-282f2a: #282f2a;
   --c-283029: #283029;
-  --c-28302b: #28302b;
-  --c-292f2b: #292f2b;
   --c-29302b: #29302b;
   --c-29312c: #29312c;
   --c-29322c: #29322c;
   --c-29332c: #29332c;
-  --c-2a352e: #2a352e;
   --c-2b322e: #2b322e;
   --c-2b332e: #2b332e;
   --c-2c332e: #2c332e;
   --c-2c342f: #2c342f;
   --c-2e3b32: #2e3b32;
   --c-2f4257: #2f4257;
-  --c-303732: #303732;
   --c-303832: #303832;
   --c-303833: #303833;
-  --c-303a33: #303a33;
   --c-303a34: #303a34;
   --c-313a34: #313a34;
   --c-333c36: #333c36;
-  --c-334039: #334039;
   --c-33412f: #33412f;
   --c-343b36: #343b36;
   --c-343b37: #343b37;
   --c-344039: #344039;
   --c-354039: #354039;
   --c-35413a: #35413a;
-  --c-35423a: #35423a;
-  --c-38423c: #38423c;
   --c-3b463f: #3b463f;
   --c-3b4650: #3b4650;
-  --c-3b473f: #3b473f;
   --c-3d4d66: #3d4d66;
-  --c-3d5931: #3d5931;
   --c-405534: #405534;
   --c-40562f: #40562f;
   --c-465048: #465048;
-  --c-4b603e: #4b603e;
   --c-4f5752: #4f5752;
-  --c-505853: #505853;
-  --c-523237: #523237;
   --c-526b3e: #526b3e;
-  --c-526b42: #526b42;
-  --c-535b56: #535b56;
   --c-565e59: #565e59;
   --c-56605a: #56605a;
-  --c-566159: #566159;
   --c-583034: #583034;
   --c-58743d: #58743d;
-  --c-594a2e: #594a2e;
   --c-59605c: #59605c;
   --c-59615c: #59615c;
   --c-59635d: #59635d;
@@ -169,9 +130,7 @@
   --c-60a5fa-24: #60a5fa24;
   --c-60a5fa-88: #60a5fa88;
   --c-616a64: #616a64;
-  --c-617067: #617067;
   --c-626b65: #626b65;
-  --c-626e66: #626e66;
   --c-64dd96: #64dd96;
   --c-657069: #657069;
   --c-666666: #666666;
@@ -182,50 +141,30 @@
   --c-68726b: #68726b;
   --c-68736c: #68736c;
   --c-68756d: #68756d;
-  --c-69716c: #69716c;
   --c-69726c: #69726c;
-  --c-69736c: #69736c;
-  --c-6d766f: #6d766f;
   --c-6d7a72: #6d7a72;
   --c-6e7771: #6e7771;
   --c-6e7972: #6e7972;
-  --c-6ee7a0: #6ee7a0;
-  --c-6ee7a0-77: #6ee7a077;
   --c-6f7a73: #6f7a73;
-  --c-707a73: #707a73;
   --c-717a74: #717a74;
   --c-718078: #718078;
   --c-727b75: #727b75;
-  --c-727c75: #727c75;
   --c-728078: #728078;
   --c-737c76: #737c76;
   --c-73806f: #73806f;
-  --c-738078: #738078;
   --c-747e77: #747e77;
-  --c-747f78: #747f78;
   --c-748078: #748078;
   --c-766735: #766735;
   --c-778079: #778079;
   --c-78817b: #78817b;
-  --c-78847c: #78847c;
-  --c-788579: #788579;
   --c-79837c: #79837c;
-  --c-7b887f: #7b887f;
   --c-7d8881: #7d8881;
   --c-7d8fa3: #7d8fa3;
-  --c-7e8a82: #7e8a82;
   --c-7eaa4c: #7eaa4c;
-  --c-7f8d85: #7f8d85;
-  --c-819087: #819087;
   --c-859088: #859088;
-  --c-86928b: #86928b;
-  --c-88938c: #88938c;
   --c-89928c: #89928c;
-  --c-89958d: #89958d;
-  --c-8b958e: #8b958e;
   --c-8b968f: #8b968f;
   --c-8b9690: #8b9690;
-  --c-8d5f2c: #8d5f2c;
   --c-8d9690: #8d9690;
   --c-8dc44a: #8dc44a;
   --c-8e9992: #8e9992;
@@ -233,8 +172,6 @@
   --c-8fb6e0: #8fb6e0;
   --c-909992: #909992;
   --c-929b95: #929b95;
-  --c-93a099: #93a099;
-  --c-9ba69f: #9ba69f;
   --c-9ca59f: #9ca59f;
   --c-9cb3c7: #9cb3c7;
   --c-9da8a1: #9da8a1;
@@ -258,37 +195,23 @@
   --c-b8ff5e-12: #b8ff5e12;
   --c-b8ff5e-22: #b8ff5e22;
   --c-b8ff5e-24: #b8ff5e24;
-  --c-b8ff5e-55: #b8ff5e55;
   --c-b8ff5e-66: #b8ff5e66;
   --c-b8ff5e-77: #b8ff5e77;
-  --c-b8ff5e-88: #b8ff5e88;
   --c-b9c1bb: #b9c1bb;
-  --c-b9c6bf: #b9c6bf;
   --c-bca46e: #bca46e;
-  --c-bdc8c0: #bdc8c0;
-  --c-bfcac2: #bfcac2;
-  --c-c2ccc6: #c2ccc6;
   --c-c4cbc6: #c4cbc6;
   --c-c7cfc9: #c7cfc9;
   --c-c7ff81: #c7ff81;
   --c-c9777d: #c9777d;
-  --c-cbd4ce: #cbd4ce;
   --c-d3dbd6: #d3dbd6;
-  --c-d5ddd7: #d5ddd7;
-  --c-d6dfd9: #d6dfd9;
-  --c-d7dfd9: #d7dfd9;
-  --c-d88a90: #d88a90;
   --c-d8dfda: #d8dfda;
-  --c-d9e0db: #d9e0db;
   --c-dbe3dd: #dbe3dd;
   --c-dbe4de: #dbe4de;
   --c-dce4de: #dce4de;
   --c-dce4df: #dce4df;
   --c-dce5df: #dce5df;
   --c-df8087: #df8087;
-  --c-e0e7e2: #e0e7e2;
   --c-e37f87: #e37f87;
-  --c-e37f87-10: #e37f8710;
   --c-e58a91: #e58a91;
   --c-e6c56b: #e6c56b;
   --c-e79098: #e79098;
@@ -301,11 +224,9 @@
   --c-f7a65a-10: #f7a65a10;
   --c-f7a65a-12: #f7a65a12;
   --c-f7a65a-24: #f7a65a24;
-  --c-f7a65a-77: #f7a65a77;
   --c-f7a65a-88: #f7a65a88;
   --c-ff8d8d: #ff8d8d;
   --c-ff9b9b: #ff9b9b;
-  --c-ffffff: #ffffff;
   --c-ffffff-08: #ffffff08;
 
   /* Tints used without a definition: without them borders and backgrounds fell to nothing. */
@@ -318,9 +239,7 @@
   --c-121814: #121814;
   --c-121815: #121815;
   --c-131915: #131915;
-  --c-131a16: #131a16;
   --c-141816: #141816;
-  --c-141a16: #141a16;
   --c-141a17: #141a17;
   --c-141c17: #141c17;
   --c-141d15: #141d15;
@@ -330,7 +249,6 @@
   --c-161d19: #161d19;
   --c-161e19: #161e19;
   --c-161f1a: #161f1a;
-  --c-16201a: #16201a;
   --c-171f1b: #171f1b;
   --c-18201b: #18201b;
   --c-18211c: #18211c;
@@ -338,16 +256,8 @@
   --c-18241d: #18241d;
   --c-19221c: #19221c;
   --c-1a221d: #1a221d;
-  --c-1a241f: #1a241f;
-  --c-1b221a: #1b221a;
-  --c-1b221d: #1b221d;
-  --c-1b221e: #1b221e;
-  --c-1c211e: #1c211e;
-  --c-1c241f: #1c241f;
   --c-1c2720: #1c2720;
-  --c-1d231f: #1d231f;
   --c-1e2621: #1e2621;
-  --c-1e2722: #1e2722;
   --c-1f2722: #1f2722;
   --c-222a25: #222a25;
   --c-222b25: #222b25;
@@ -355,7 +265,6 @@
   --c-242d27: #242d27;
   --c-263029: #263029;
   --c-2a342d: #2a342d;
-  --c-2b352e: #2b352e;
   --c-2b362e: #2b362e;
   --c-2b362f: #2b362f;
   --c-2b3d24: #2b3d24;
@@ -364,102 +273,77 @@
   --c-2e3831: #2e3831;
   --c-2f3b33: #2f3b33;
   --c-344038: #344038;
-  --c-354037: #354037;
   --c-35483a: #35483a;
   --c-354d3b: #354d3b;
-  --c-39473e: #39473e;
   --c-3c4b41: #3c4b41;
   --c-3d4a42: #3d4a42;
   --c-445048: #445048;
-  --c-44544a: #44544a;
   --c-4a574e: #4a574e;
   --c-4a574f: #4a574f;
-  --c-4a5c51: #4a5c51;
   --c-4b3827: #4b3827;
-  --c-4d5750: #4d5750;
   --c-4d6b33: #4d6b33;
   --c-58645d: #58645d;
   --c-58675c: #58675c;
   --c-5f6962: #5f6962;
-  --c-626d66: #626d66;
   --c-657068: #657068;
   --c-667269: #667269;
   --c-6a4a2d: #6a4a2d;
   --c-6c7870: #6c7870;
   --c-6c8ccb: #6c8ccb;
   --c-727f76: #727f76;
-  --c-748377: #748377;
-  --c-75827b: #75827b;
   --c-7ea0c4: #7ea0c4;
   --c-859188: #859188;
-  --c-85918a: #85918a;
-  --c-85e627: #85e627;
   --c-8c978f: #8c978f;
   --c-8fa093: #8fa093;
   --c-97a09a: #97a09a;
-  --c-99a39d: #99a39d;
   --c-9daaa0: #9daaa0;
-  --c-a0aba3: #a0aba3;
   --c-a0aca3: #a0aca3;
   --c-a2ada5: #a2ada5;
   --c-a8b2aa: #a8b2aa;
   --c-b7c1ba: #b7c1ba;
   --c-b8ff5e-18: #b8ff5e18;
-  --c-b8ff5e-26: #b8ff5e26;
   --c-bcc5be: #bcc5be;
   --c-c3ccc6: #c3ccc6;
   --c-c5d0c8: #c5d0c8;
   --c-cad3cd: #cad3cd;
-  --c-e1eae4: #e1eae4;
-  --c-e6ede7: #e6ede7;
 }
 
 :root[data-theme="moving-castle"] {
   --c-000000: #050508;
   --c-000000-88: #080a1288;
   --c-000000-99: #080a1299;
-  --c-000000-bb: #080a12bb;
   --c-000000-cc: #080a12cc;
   --c-080b0a: #0d0f16;
-  --c-080c0a: #0d0f17;
   --c-090c0b: #0e1017;
   --c-090d0b: #0e1018;
   --c-090d0b-ef: #080a12ef;
   --c-0a0d0c: #0f1119;
   --c-0a0e0c: #0f1119;
-  --c-0b0e0d: #0f121a;
   --c-0b0f0d: #10121b;
   --c-0b100d: #10131c;
   --c-0c100e: #11131c;
-  --c-0d100f: #11141d;
   --c-0d110f: #11141e;
   --c-0d120f: #12151e;
   --c-0d1210: #12151e;
   --c-0e1210: #12151f;
   --c-0e1310: #131620;
-  --c-101411: #141722;
   --c-101412: #141722;
   --c-101412-e8: #080a12e8;
   --c-10150d: #36432d;
   --c-10150f: #141722;
   --c-101512: #141823;
-  --c-101512-fa: #080a12fa;
   --c-101720: #3f7ba6;
   --c-111513: #151824;
   --c-111613: #151924;
-  --c-111713: #161925;
   --c-121713: #161a26;
   --c-141916: #181c29;
   --c-141d12: #36432d;
   --c-151a17: #191d2a;
   --c-151b20: #1b202e;
-  --c-151c17: #1a1e2c;
-  --c-152017: #1b202e;
   --c-152033: #3f7ba6;
   --c-171b19: #1a1e2c;
   --c-171c19: #1a1f2d;
   --c-171d19: #1b1f2e;
-  --c-172018: #1c2130;
   --c-172019: #1c2130;
   --c-172116: #1c2130;
   --c-17231a: #1d2232;
@@ -470,18 +354,12 @@
   --c-1b2719: #202536;
   --c-1d1610: #b66620;
   --c-1d221f: #202536;
-  --c-1d2420: #202637;
-  --c-1d2a1e: #23293b;
   --c-1e2320: #202637;
-  --c-1e2620: #222739;
   --c-1f2421: #212739;
-  --c-1f2521: #222739;
   --c-202521: #22283a;
   --c-202622: #23283b;
   --c-202822: #23293c;
-  --c-22301f: #262d41;
   --c-232b26: #262c41;
-  --c-241718: #c43145;
   --c-242b27: #262d41;
   --c-242c27: #272d42;
   --c-251719: #c43145;
@@ -495,56 +373,39 @@
   --c-27302a: #2a2f3c;
   --c-282f2a: #2a2f3c;
   --c-283029: #2a2f3d;
-  --c-28302b: #2a2f3d;
-  --c-292f2b: #2a2f3d;
   --c-29302b: #2a2f3d;
   --c-29312c: #2b303e;
   --c-29322c: #2b303e;
   --c-29332c: #2c313f;
-  --c-2a352e: #2d3241;
   --c-2b322e: #2c3140;
   --c-2b332e: #2d3240;
   --c-2c332e: #2d3241;
   --c-2c342f: #2e3341;
   --c-2e3b32: #313747;
   --c-2f4257: #3f7ba6;
-  --c-303732: #313646;
   --c-303832: #313746;
   --c-303833: #313746;
-  --c-303a33: #323848;
   --c-303a34: #323848;
   --c-313a34: #323848;
   --c-333c36: #343a4b;
-  --c-334039: #363c4d;
   --c-33412f: #343b4b;
   --c-343b36: #343a4b;
   --c-343b37: #343a4b;
   --c-344039: #363c4e;
   --c-354039: #373d4e;
   --c-35413a: #373d4f;
-  --c-35423a: #373e50;
-  --c-38423c: #393f52;
   --c-3b463f: #3c4356;
   --c-3b4650: #40485c;
-  --c-3b473f: #3c4357;
   --c-3d4d66: #3f7ba6;
-  --c-3d5931: #46573a;
   --c-405534: #46563a;
   --c-40562f: #435438;
   --c-465048: #454d63;
-  --c-4b603e: #485168;
   --c-4f5752: #4c556d;
-  --c-505853: #4d556e;
-  --c-523237: #c43145;
   --c-526b3e: #566a47;
-  --c-526b42: #586d49;
-  --c-535b56: #4f5872;
   --c-565e59: #525b76;
   --c-56605a: #535c77;
-  --c-566159: #535d77;
   --c-583034: #c43145;
   --c-58743d: #5a704a;
-  --c-594a2e: #b66620;
   --c-59605c: #545e79;
   --c-59615c: #545e79;
   --c-59635d: #555f7a;
@@ -562,9 +423,7 @@
   --c-60a5fa-24: #88b3d224;
   --c-60a5fa-88: #88b3d288;
   --c-616a64: #5c6684;
-  --c-617067: #5e6987;
   --c-626b65: #5c6785;
-  --c-626e66: #5e6987;
   --c-64dd96: #e1b047;
   --c-657069: #606b8a;
   --c-666666: #5c6784;
@@ -575,50 +434,30 @@
   --c-68726b: #626e8d;
   --c-68736c: #626e8e;
   --c-68756d: #636f8f;
-  --c-69716c: #626e8d;
   --c-69726c: #626e8e;
-  --c-69736c: #636e8e;
-  --c-6d766f: #667293;
   --c-6d7a72: #687495;
   --c-6e7771: #677394;
   --c-6e7972: #687495;
-  --c-6ee7a0: #e1b047;
-  --c-6ee7a0-77: #e1b04777;
   --c-6f7a73: #687596;
-  --c-707a73: #697597;
   --c-717a74: #6a7697;
   --c-718078: #6d799a;
   --c-727b75: #6b7798;
-  --c-727c75: #6c7899;
   --c-728078: #6e7a9a;
   --c-737c76: #6c7899;
   --c-73806f: #6c7899;
-  --c-738078: #6f7a9b;
   --c-747e77: #6e7a9a;
-  --c-747f78: #6f7a9b;
   --c-748078: #6f7b9b;
   --c-766735: #b66620;
   --c-778079: #717d9c;
   --c-78817b: #727e9d;
-  --c-78847c: #74809f;
-  --c-788579: #75809f;
   --c-79837c: #74809f;
-  --c-7b887f: #9f8c62;
   --c-7d8881: #9f8d63;
   --c-7d8fa3: #aa9974;
-  --c-7e8a82: #a18f65;
   --c-7eaa4c: #7d9a68;
-  --c-7f8d85: #a29067;
-  --c-819087: #a4936a;
   --c-859088: #a5946d;
-  --c-86928b: #a7966f;
-  --c-88938c: #a89771;
   --c-89928c: #a89771;
-  --c-89958d: #a99872;
-  --c-8b958e: #aa9974;
   --c-8b968f: #aa9a74;
   --c-8b9690: #aa9a74;
-  --c-8d5f2c: #b66620;
   --c-8d9690: #ab9b75;
   --c-8dc44a: #e1b047;
   --c-8e9992: #ac9c78;
@@ -626,8 +465,6 @@
   --c-8fb6e0: #97bdd8;
   --c-909992: #ad9d79;
   --c-929b95: #ae9f7c;
-  --c-93a099: #b1a27f;
-  --c-9ba69f: #b6a888;
   --c-9ca59f: #b6a888;
   --c-9cb3c7: #8fb7d4;
   --c-9da8a1: #b7aa8a;
@@ -651,37 +488,23 @@
   --c-b8ff5e-12: #e1b04712;
   --c-b8ff5e-22: #e1b04722;
   --c-b8ff5e-24: #e1b04724;
-  --c-b8ff5e-55: #e1b04755;
   --c-b8ff5e-66: #e1b04766;
   --c-b8ff5e-77: #e1b04777;
-  --c-b8ff5e-88: #e1b04788;
   --c-b9c1bb: #cbc2ab;
-  --c-b9c6bf: #cdc4ae;
   --c-bca46e: #df904b;
-  --c-bdc8c0: #d0c7b2;
-  --c-bfcac2: #d1c8b4;
-  --c-c2ccc6: #d3cbb7;
   --c-c4cbc6: #d3cbb8;
   --c-c7cfc9: #d6cebc;
   --c-c7ff81: #e1b047;
   --c-c9777d: #d96776;
-  --c-cbd4ce: #d9d2c2;
   --c-d3dbd6: #dfd9cb;
-  --c-d5ddd7: #e0dbcd;
-  --c-d6dfd9: #e2dccf;
-  --c-d7dfd9: #e2dcd0;
-  --c-d88a90: #e0828f;
   --c-d8dfda: #e2ddd0;
-  --c-d9e0db: #e3ded1;
   --c-dbe3dd: #e5e0d5;
   --c-dbe4de: #e5e1d5;
   --c-dce4de: #e6e1d6;
   --c-dce4df: #e6e1d6;
   --c-dce5df: #e6e1d6;
   --c-df8087: #df808d;
-  --c-e0e7e2: #e8e4da;
   --c-e37f87: #e0828f;
-  --c-e37f87-10: #e0828f10;
   --c-e58a91: #e28d98;
   --c-e6c56b: #e5a46c;
   --c-e79098: #e4939e;
@@ -694,11 +517,9 @@
   --c-f7a65a-10: #e5a46c10;
   --c-f7a65a-12: #e5a46c12;
   --c-f7a65a-24: #e5a46c24;
-  --c-f7a65a-77: #e5a46c77;
   --c-f7a65a-88: #e5a46c88;
   --c-ff8d8d: #e8a4ad;
   --c-ff9b9b: #ebafb7;
-  --c-ffffff: #f3f1ec;
   --c-ffffff-08: #f3f1ec08;
 
   --c-060907: #0d0f16;
@@ -710,9 +531,7 @@
   --c-121814: #161a26;
   --c-121815: #161a26;
   --c-131915: #181c29;
-  --c-131a16: #181c29;
   --c-141816: #181c29;
-  --c-141a16: #181c29;
   --c-141a17: #191d2a;
   --c-141c17: #1a1e2c;
   --c-141d15: #1a1e2c;
@@ -722,7 +541,6 @@
   --c-161d19: #1b1f2e;
   --c-161e19: #1b1f2e;
   --c-161f1a: #1c2130;
-  --c-16201a: #1c2130;
   --c-171f1b: #1c2130;
   --c-18201b: #1c2130;
   --c-18211c: #1e2333;
@@ -730,16 +548,8 @@
   --c-18241d: #1d2232;
   --c-19221c: #1e2333;
   --c-1a221d: #1e2333;
-  --c-1a241f: #202637;
-  --c-1b221a: #1e2334;
-  --c-1b221d: #1e2334;
-  --c-1b221e: #1e2334;
-  --c-1c211e: #1e2334;
-  --c-1c241f: #202637;
   --c-1c2720: #222739;
-  --c-1d231f: #202536;
   --c-1e2621: #222739;
-  --c-1e2722: #222739;
   --c-1f2722: #23283b;
   --c-222a25: #262c41;
   --c-222b25: #262c41;
@@ -747,7 +557,6 @@
   --c-242d27: #272d42;
   --c-263029: #292e3b;
   --c-2a342d: #2d3241;
-  --c-2b352e: #2d3241;
   --c-2b362e: #2d3241;
   --c-2b362f: #2d3241;
   --c-2b3d24: #2d3241;
@@ -756,54 +565,39 @@
   --c-2e3831: #313746;
   --c-2f3b33: #313747;
   --c-344038: #363c4e;
-  --c-354037: #373d4e;
   --c-35483a: #373e50;
   --c-354d3b: #3c4357;
-  --c-39473e: #3c4357;
   --c-3c4b41: #3c4357;
   --c-3d4a42: #3c4357;
   --c-445048: #454d63;
-  --c-44544a: #454d63;
   --c-4a574e: #4c556d;
   --c-4a574f: #4c556d;
-  --c-4a5c51: #4c556d;
   --c-4b3827: #c43145;
-  --c-4d5750: #4c556d;
   --c-4d6b33: #566a47;
   --c-58645d: #555f7a;
   --c-58675c: #555f7a;
   --c-5f6962: #5a6481;
-  --c-626d66: #5e6987;
   --c-657068: #606b8a;
   --c-667269: #616c8b;
   --c-6a4a2d: #b66620;
   --c-6c7870: #667293;
   --c-6c8ccb: #aa9974;
   --c-727f76: #6e7a9a;
-  --c-748377: #6f7b9b;
-  --c-75827b: #727e9d;
   --c-7ea0c4: #8fb7d4;
   --c-859188: #a5946d;
-  --c-85918a: #a7966f;
-  --c-85e627: #e1b047;
   --c-8c978f: #aa9a74;
   --c-8fa093: #ad9d79;
   --c-97a09a: #b1a27f;
-  --c-99a39d: #b6a888;
   --c-9daaa0: #b7aa8a;
-  --c-a0aba3: #b7aa8a;
   --c-a0aca3: #b7aa8a;
   --c-a2ada5: #b7aa8a;
   --c-a8b2aa: #bfb397;
   --c-b7c1ba: #cbc1aa;
   --c-b8ff5e-18: #e1b04718;
-  --c-b8ff5e-26: #e1b04726;
   --c-bcc5be: #cdc4ae;
   --c-c3ccc6: #d3cbb7;
   --c-c5d0c8: #d6cebc;
   --c-cad3cd: #d9d2c2;
-  --c-e1eae4: #e8e4da;
-  --c-e6ede7: #eeeae3;
 }
 
 :root {
@@ -1245,17 +1039,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .boot-step.error { color: var(--c-ff9b9b); }
 .boot-content button.ghost { background: transparent; border: 1px solid var(--c-2c332e); color: var(--c-a9b3ac); padding: 9px 14px; border-radius: 9px; font-weight: 600; }
 .boot-content button.ghost.danger { border-color: var(--c-5a2a2a); color: var(--c-ff9b9b); }
-.login-card { width: min(390px, 100%); padding: 39px; background: var(--c-101412-e8); border: 1px solid var(--c-29302b); border-radius: 12px; box-shadow: 0 30px 90px var(--c-000000-88); }.login-card > .mark { width: 35px; height: 35px; margin-bottom: 30px; }.login-card h1 { font-size: 36px; letter-spacing: -1.5px; margin: 0 0 7px; }.login-card .muted { margin-bottom: 34px; }.login-card form { display: grid; }.login-card label { color: var(--c-9ca59f); font-size: 10px; font-weight: 650; margin-bottom: 8px; }.login-card input, .terminal-controls textarea { min-width: 0; background: var(--c-090d0b); border: 1px solid var(--c-2b332e); color: var(--text); border-radius: 6px; height: 43px; padding: 0 12px; }.login-card .wide { width: 100%; margin-top: 13px; }.login-hint { color: var(--c-535b56); font-size: 9px; text-align: center; margin: 21px 0 0; }.form-error { color: var(--c-ff8d8d); font-size: 10px; margin: 8px 0 0; }
-.login-profile-picker { margin-bottom: 20px; }
-.login-profile-label { display: block; color: var(--c-9ca59f); font-size: 10px; font-weight: 650; margin-bottom: 8px; }
-.login-profiles-list { display: flex; gap: 8px; flex-wrap: wrap; }
-.login-profile-btn { flex: 1; min-width: 90px; padding: 10px 12px; border: 1px solid var(--c-2b332e); border-radius: 7px; background: var(--c-090d0b); color: var(--c-9ca59f); cursor: pointer; text-align: left; }
-.login-profile-btn.active { border-color: var(--green); background: var(--c-b8ff5e-08); color: var(--text); }
-.login-profile-btn strong { display: block; font-size: 11px; }
-.login-profile-btn small { display: block; font-size: 8px; color: var(--c-657069); margin-top: 3px; }
-.login-profile-btn.active small { color: var(--green); }
-.login-remember { display: flex; align-items: center; gap: 9px; margin-top: 14px; font-size: 10px; color: var(--c-9ca59f); cursor: pointer; }
-.login-remember input { width: 16px; height: 16px; min-width: 16px; accent-color: var(--green); margin: 0; cursor: pointer; }
+.login-card { width: min(390px, 100%); padding: 39px; background: var(--c-101412-e8); border: 1px solid var(--c-29302b); border-radius: 12px; box-shadow: 0 30px 90px var(--c-000000-88); }.login-card > .mark { width: 35px; height: 35px; margin-bottom: 30px; }.login-card h1 { font-size: 36px; letter-spacing: -1.5px; margin: 0 0 7px; }.login-card .muted { margin-bottom: 34px; }.login-card form { display: grid; }.login-card label { color: var(--c-9ca59f); font-size: 10px; font-weight: 650; margin-bottom: 8px; }.login-card input, .terminal-controls textarea { min-width: 0; background: var(--c-090d0b); border: 1px solid var(--c-2b332e); color: var(--text); border-radius: 6px; height: 43px; padding: 0 12px; }.login-card .wide { width: 100%; margin-top: 13px; }.form-error { color: var(--c-ff8d8d); font-size: 10px; margin: 8px 0 0; }
 .profile-pwd-strength { margin: 6px 0 10px; font-size: 8px; display: flex; align-items: center; gap: 8px; }
 .profile-pwd-meter { display: inline-flex; gap: 3px; }
 .profile-pwd-meter span { width: 18px; height: 4px; border-radius: 2px; background: var(--c-2b332e); }
@@ -1781,23 +1565,11 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   .touch-system-stats > span:nth-child(2), .touch-system-stats > span:nth-child(3) { display: none; }
 }
 .todo-error { margin: 10px 0 0; border-radius: 7px; }
-.todo-check { min-width: 0; display: flex; align-items: center; gap: 11px; cursor: pointer; }
-.todo-check input { flex: none; width: 19px; height: 19px; accent-color: var(--green); }
-.todo-check input, .project-todo input { appearance: none; display: grid; place-items: center; border: 1px solid var(--c-3b463f); border-radius: 5px; background: var(--c-090d0b); color: var(--c-0c100e); cursor: pointer; }
-.todo-check input::after, .project-todo input::after { content: ""; width: 4px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0); transition: transform .12s ease; }
-.todo-check input:checked, .project-todo input:checked { border-color: var(--green); background: var(--green); }
-.todo-check input:checked::after, .project-todo input:checked::after { transform: rotate(45deg) scale(1); }
-.todo-check input:disabled, .project-todo input:disabled { opacity: .45; cursor: wait; }
-.todo-check span { min-width: 0; }
-.todo-check strong, .todo-check small { display: block; }
-.todo-check strong { overflow-wrap: anywhere; color: var(--c-dce4df); font-size: 13px; line-height: 1.45; }
-.todo-check small { margin-top: 5px; color: var(--c-68756d); font-size: 8px; }
-.todo-check small.overdue { color: var(--c-e58a91); }
-.todo-move-panel button { min-width: 94px; }
-
-@media (max-width: 720px) {
-  .todo-move-panel button { flex: 1; }
-}
+.project-todo input { appearance: none; display: grid; place-items: center; border: 1px solid var(--c-3b463f); border-radius: 5px; background: var(--c-090d0b); color: var(--c-0c100e); cursor: pointer; }
+.project-todo input::after { content: ""; width: 4px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) scale(0); transition: transform .12s ease; }
+.project-todo input:checked { border-color: var(--green); background: var(--green); }
+.project-todo input:checked::after { transform: rotate(45deg) scale(1); }
+.project-todo input:disabled { opacity: .45; cursor: wait; }
 
 .brand { align-items: center; padding-bottom: 14px; }
 .brand span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -1824,34 +1596,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .settings-fold { margin-top: 10px; }
 .settings-fold > summary > i { transition: transform .15s ease; }
 .settings-fold[open] > summary > i { transform: rotate(90deg); }
-.todo-folder-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 2px 12px; border-bottom: 1px solid var(--c-1e2320); margin-bottom: 6px; }
-.todo-folder-head strong { font-size: 13px; }
-.todo-move { min-width: 30px; height: 30px; border: 1px solid var(--c-2b332e); border-radius: 6px; background: transparent; color: var(--c-8d9690); font-size: 12px; cursor: pointer; }
-.todo-move:hover:not(:disabled) { border-color: var(--c-405534); color: var(--text); }
-.todo-move:disabled { opacity: .35; cursor: default; }
-.touch-shell .todo-move { min-width: 44px; height: 44px; }
-.todo-check strong { font-size: 14px; }
-.todo-check small { font-size: 10px; margin-top: 4px; }
-.todo-move-group { display: inline-flex; gap: 4px; }
-.todo-move { width: 34px; min-width: 34px; height: 34px; }
-.todo-folder-head { gap: 8px; padding-bottom: 10px; }
-.todo-folder-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
-.todo-folder-toggle i { flex: none; color: var(--c-68736c); font-style: normal; font-size: 10px; }
-.todo-folder-toggle strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.todo-folder-toggle em { flex: none; color: var(--c-68736c); font-style: normal; font-size: 10px; }
-.todo-folder-add { color: var(--green); font-size: 15px; line-height: 1; }
-.todo-inline-add { display: flex; gap: 8px; padding: 2px 0 12px; }
-.todo-inline-add input { flex: 1; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--c-303a34); border-radius: 8px; background: var(--c-090d0b); color: var(--c-dbe3dd); font-size: 16px; }
-.todo-inline-add button { flex: none; padding: 0 16px; border-radius: 8px; }
-
-@media (max-width: 720px) {
-  .todo-move { width: 40px; min-width: 40px; height: 40px; font-size: 14px; }
-  .todo-check strong { font-size: 15px; }
-}
-.todo-folder-head { padding: 15px 18px 11px; }
-.todo-inline-add { padding: 12px 18px; }
-.todo-check { gap: 13px; }
-.todo-check strong { line-height: 1.4; }
 .project-todo.review {
   border-left: 3px solid var(--ny-state-waiting);
   background: var(--ny-state-waiting)0a;
@@ -1875,7 +1619,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 .todo-comment-form button { flex: none; height: 34px; padding: 0 12px; border-radius: 6px; font-size: 11px; }
 
 @media (max-width: 720px) {
-  .todo-folder-head, .todo-inline-add, .todo-done-toggle { padding-left: 16px; padding-right: 16px; }
+  .todo-done-toggle { padding-left: 16px; padding-right: 16px; }
 }
 
 /* Todo: the page lists folders, a click opens its content. */
@@ -1906,8 +1650,7 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 }
 
 .todo-board-card.highlight-targeted,
-.todo-table-row.highlight-targeted,
-.todo-row.highlight-targeted {
+.todo-table-row.highlight-targeted {
   animation: todo-highlight-pulse 1.8s ease-out forwards;
   z-index: 25;
 }
@@ -1958,18 +1701,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   white-space: nowrap;
 }
 .todo-ref-pill:hover { border-color: var(--green); color: var(--green); }
-.todo-date-quick { display: flex; gap: 6px; flex-wrap: wrap; }
-.todo-date-quick button {
-  flex: 1 1 auto; min-height: 28px; padding: 0 8px; border: 1px solid var(--c-344038); border-radius: 6px;
-  background: var(--c-141a17); color: var(--c-c3ccc6); font-size: 10px; font-weight: 600; cursor: pointer;
-}
-.todo-date-quick button:hover { border-color: var(--green); color: var(--green); }
-.todo-date-exact { display: flex; gap: 6px; align-items: center; }
-.todo-date-exact input {
-  flex: 1; height: 30px; padding: 0 8px; border: 1px solid var(--c-344038); border-radius: 6px;
-  background: var(--c-090d0b); color: var(--c-dbe3dd); font-size: 11px;
-}
-.todo-date-exact button { height: 30px; padding: 0 10px; font-size: 10px; border-radius: 6px; }
 
 /* Agent archive: folded under the active agent list */
 .agent-archives { margin-top: 12px; border-top: 1px solid var(--line); }
@@ -2050,70 +1781,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 }
 .danger-action:hover:not(:disabled) { background: var(--ny-state-error)2e; border-color: var(--ny-state-error); }
 .danger-action:disabled { opacity: .5; }
-.todo-folder-emoji-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-.todo-folder-emoji-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 58px;
-  height: 58px;
-  min-width: 58px;
-  background: var(--c-090c0b);
-  border: 1px solid var(--c-2b332e);
-  border-radius: 8px;
-  cursor: pointer;
-  padding: 4px;
-  transition: border-color 0.15s ease, transform 0.1s ease;
-}
-.todo-folder-emoji-btn:hover { border-color: var(--c-8dc44a); transform: scale(1.03); }
-.todo-folder-emoji-large { font-size: 24px; line-height: 1; }
-.todo-folder-emoji-label { font-size: 8px; color: var(--c-9ca59f); margin-top: 3px; text-transform: uppercase; letter-spacing: 0.5px; }
-.todo-folder-emoji-quick { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.todo-emoji-chip {
-  width: 32px;
-  height: 32px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  background: var(--c-0c100e);
-  border: 1px solid var(--c-282f2a);
-  border-radius: 6px;
-  cursor: pointer;
-  padding: 0;
-  transition: all 0.15s ease;
-}
-.todo-emoji-chip:hover { border-color: var(--c-8dc44a); background: var(--c-16201a); }
-.todo-emoji-chip.selected { border-color: var(--c-8dc44a); background: var(--c-b8ff5e-08); }
-.todo-emoji-chip.more { font-size: 10px; color: var(--c-9ca59f); }
-.todo-emoji-picker-grid {
-  display: grid;
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
-  background: var(--c-090c0b);
-  border: 1px solid var(--c-2b332e);
-  border-radius: 8px;
-  padding: 10px;
-  margin-bottom: 16px;
-  max-height: 160px;
-  overflow-y: auto;
-}
-.todo-emoji-pick {
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 17px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  cursor: pointer;
-  padding: 0;
-  transition: all 0.12s ease;
-}
-.todo-emoji-pick:hover { background: var(--c-16201a); border-color: var(--c-8dc44a); transform: scale(1.15); }
-.todo-emoji-pick.selected { background: var(--c-b8ff5e-08); border-color: var(--c-8dc44a); }
 
 /* Toggle settings: mic and sounds */
 .setting-toggle {
@@ -2280,37 +1947,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
 }
 
 /* Priority badges */
-.todo-priority-pill {
-  font-size: 9px;
-  font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 5px;
-  border: 1px solid var(--c-2b362e);
-  background: var(--c-171f1b);
-  color: var(--c-8d9690);
-  cursor: pointer;
-  line-height: 1.2;
-  transition: all .12s ease;
-}
-.todo-priority-pill.prio-high {
-  border-color: rgba(239, 68, 68, 0.45);
-  background: rgba(239, 68, 68, 0.15);
-  color: var(--ny-state-error);
-}
-.todo-priority-pill.prio-low {
-  border-color: rgba(34, 197, 94, 0.45);
-  background: rgba(34, 197, 94, 0.15);
-  color: var(--ny-state-available);
-}
-.todo-priority-pill.empty {
-  border-style: dashed;
-  opacity: 0.65;
-}
-.todo-priority-pill:hover {
-  opacity: 1;
-  border-color: var(--green);
-  color: var(--green);
-}
 
 /* Todo assignment (profiles, everyone) */
 .todo-assignee-select {
@@ -2361,16 +1997,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   color: var(--text);
   font-size: 12px;
 }
-.todo-zone-select {
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--c-2b362e);
-  border-radius: 5px;
-  background: var(--c-171f1b);
-  color: var(--c-8d9690);
-  font-size: 10px;
-  cursor: pointer;
-}
 
 .project-production > summary small.warn { color: var(--orange); }
 
@@ -2386,19 +2012,6 @@ a.ghost { display: inline-flex; align-items: center; justify-content: center; te
   font-weight: 700;
   color: var(--c-dbe3dd);
   letter-spacing: -0.01em;
-}
-.todo-shared-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ny-state-working);
-  background: rgba(59, 130, 246, 0.14);
-  border: 1px solid rgba(59, 130, 246, 0.28);
-  border-radius: 12px;
-  padding: 1px 8px;
-  white-space: nowrap;
 }
 .unscheduled-head-title {
   display: flex;
@@ -2595,10 +2208,6 @@ html.native-platform, html.native-platform body { overscroll-behavior-y: none; b
 .file-type-icon[data-file-icon="archive"], .file-type-icon[data-file-icon="folder"] { color: #d9ba79; }
 .file-type-icon[data-file-icon="code"] { color: #9fd59c; }
 .project-file-icon { display: inline-flex; align-items: center; justify-content: center; }
-.login-setup-form { margin-top: 18px; }
-.login-setup-form label { display: block; margin: 14px 0 6px; }
-.login-setup-form label:first-of-type { margin-top: 0; }
-.login-setup-form button.primary { margin-top: 18px; }
 .sidebar-map-actions { display: inline-flex; align-items: center; gap: 2px; flex: none; }
 .new-agent-options { margin-top: 8px; }
 .new-agent-options > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 6px 0; }

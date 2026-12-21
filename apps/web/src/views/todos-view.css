@@ -283,17 +283,6 @@
 /* Todo text: two lines at rest, full once expanded or editing */
 textarea.todo-text-input { resize: none; overflow: hidden; line-height: 1.35; max-height: 4.05em; white-space: pre-wrap; }
 textarea.todo-text-input.open { max-height: none; overflow: visible; }
-.todo-card-delete {
-  width: 24px; height: 24px; padding: 0; display: grid; place-items: center;
-  border: 1px solid var(--c-2a342d); border-radius: 5px; background: var(--c-151d18);
-  color: var(--c-8d9690); font-size: 11px; cursor: pointer; transition: all .15s ease;
-  opacity: 0.35;
-}
-.todo-card-delete:hover:not(:disabled),
-.todo-card-delete:focus-visible {
-  opacity: 1;
-  border-color: var(--ny-state-error); color: var(--ny-state-error); background: var(--ny-error-surface);
-}
 /* Date picker: bubble placed under the card, without breaking the layout */
 .todo-board-wrap { margin-top: 14px; }
 .todo-board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -1206,7 +1195,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
 .todo-subfolder-read-btn:disabled { opacity: .35; cursor: default; }
 /* Keep folder drop targets visible while scrolling a long task list. */
 .todo-subfolder-bar { position: sticky; top: var(--todo-sticky-offset, 0px); z-index: 20; background: var(--c-0b0f0d); border-bottom: 1px solid var(--c-2b362f); }
-.todo-pill-badge.taken-pill { background: color-mix(in srgb, #6d7cff 16%, transparent); color: #6d7cff; }
 /* Tasks view: one-time suggestion to switch a Git project to Tickets. */
 .task-ticket-suggest { display: flex; align-items: center; gap: var(--ny-space-3, 12px); margin: var(--ny-space-2, 8px) 0; padding: var(--ny-space-3, 12px) var(--ny-space-4, 16px); border: 1px solid color-mix(in srgb, var(--ny-accent) 35%, transparent); border-radius: var(--ny-radius-md, 10px); background: color-mix(in srgb, var(--ny-accent) 7%, var(--ny-surface)); color: var(--ny-text); }
 .task-ticket-suggest > svg { flex: none; color: var(--ny-accent); }
@@ -1275,7 +1263,6 @@ textarea.todo-text-input.open { max-height: none; overflow: visible; }
   .todos-page .todo-ref-pill::before { content: ""; position: absolute; inset: -9px 0; }
   /* Light theme: these greys (#efefef, #f0f0f0) blended with the browser's raw button. */
   :root[data-theme="light"] .todos-page .todo-view-switcher button.active { background: color-mix(in srgb, var(--ny-accent) 10%, var(--ny-surface)); }
-  :root[data-theme="light"] .todos-page .todo-card-delete { background: var(--ny-surface); }
 }
 /* Card pills and "All read" on theme tokens: the legacy greys turned into raw browser buttons in light, priorities were unreadable. */
 .todos-page .todo-unread-pill, .todos-page .todo-board-toolbar .todo-mark-seen-btn { border: 1px solid color-mix(in srgb, var(--ny-accent) 40%, transparent); background: var(--ny-accent-soft); color: var(--ny-text); }

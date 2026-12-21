@@ -148,7 +148,6 @@ for (const theme of ["noyau", "light"]) {
     await open(page, { theme, width: 390, height: 844, init: { "noyau:sidebar-width": "440", "noyau:sidebar-side": "right" }, phone: true });
     // The saved side and width only apply from 760 px: the phone layout ignores them.
     await expect(handle(page)).toBeHidden();
-    await expect(sidebar(page).locator(".ny-sidebar-dock")).toBeHidden();
     const content = await box(page.locator(".content"));
     expect([Math.round(content.x), Math.round(content.width)]).toEqual([0, 390]);
     expect(await auditUi(page)).toEqual([]);

@@ -19,7 +19,7 @@
       "count": 35
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 762
+      "count": 755
     },
     "function-disallowed-list": {
       "count": 81
@@ -49,7 +49,7 @@
   },
   "apps/web/src/ai-workers.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 33
+      "count": 31
     }
   },
   "apps/web/src/ansi-text.css": {
@@ -178,7 +178,7 @@
   },
   "apps/web/src/engine-accounts.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 9
+      "count": 7
     }
   },
   "apps/web/src/engine-mark.css": {
@@ -539,13 +539,13 @@
   },
   "apps/web/src/styles.css": {
     "color-no-hex": {
-      "count": 843
+      "count": 636
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 1018
+      "count": 861
     },
     "function-disallowed-list": {
-      "count": 61
+      "count": 50
     }
   },
   "apps/web/src/subagent-promote.css": {
@@ -722,7 +722,7 @@
   },
   "apps/web/src/design/todo-board.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 10
+      "count": 6
     }
   },
   "apps/web/src/design/touch.css": {
@@ -732,7 +732,7 @@
   },
   "apps/web/src/design/views.css": {
     "declaration-property-unit-disallowed-list": {
-      "count": 58
+      "count": 53
     }
   },
   "apps/web/src/guide/guide.css": {
@@ -919,13 +919,13 @@
       "count": 2
     },
     "color-no-hex": {
-      "count": 7
+      "count": 6
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 510
+      "count": 442
     },
     "function-disallowed-list": {
-      "count": 7
+      "count": 3
     }
   },
   "apps/web/src/views/session-modals.css": {
@@ -960,13 +960,13 @@
       "count": 2
     },
     "color-no-hex": {
-      "count": 18
+      "count": 14
     },
     "declaration-property-unit-disallowed-list": {
-      "count": 530
+      "count": 318
     },
     "function-disallowed-list": {
-      "count": 43
+      "count": 28
     }
   },
   "apps/web/src/views/projects/project-manager.css": {
@@ -975,11 +975,8 @@
     }
   },
   "apps/web/src/views/todos/task-board.css": {
-    "color-named": {
-      "count": 1
-    },
     "declaration-property-unit-disallowed-list": {
-      "count": 35
+      "count": 16
     }
   },
   "apps/web/src/agent-guardrails.css": {

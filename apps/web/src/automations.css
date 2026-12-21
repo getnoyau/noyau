@@ -5,10 +5,7 @@
 .nyt textarea { resize: vertical; line-height: 1.5; }
 .nyt :is(input, select, textarea, button):focus-visible { outline: 2px solid var(--ny-focus); outline-offset: 1px; }
 .nyt-mono { font-family: var(--ny-font-mono) !important; font-size: var(--ny-text-xs) !important; }
-.nyt-head, .nyt-subhead { display: flex; gap: var(--ny-space-4); align-items: flex-start; justify-content: space-between; }
-.nyt-head strong, .nyt-head small { display: block; }
-.nyt-head strong { font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); }
-.nyt-head small { color: var(--ny-text-muted); margin-top: var(--ny-space-1); line-height: 1.5; max-width: 64ch; }
+.nyt-subhead { display: flex; gap: var(--ny-space-4); align-items: flex-start; justify-content: space-between; }
 .nyt .nyt-primary, .nyt .nyt-ghost, .nyt .nyt-danger { flex: none; width: auto; cursor: pointer; border-radius: var(--ny-radius-md); padding: var(--ny-space-2) var(--ny-space-3); border: 1px solid var(--ny-border); background: transparent; transition: background var(--ny-duration) var(--ny-ease), border-color var(--ny-duration) var(--ny-ease), color var(--ny-duration) var(--ny-ease); }
 .nyt .nyt-primary { background: var(--ny-accent); border-color: var(--ny-accent); color: var(--ny-accent-contrast); font-weight: var(--ny-weight-medium); }
 .nyt .nyt-primary:disabled { opacity: .6; cursor: default; }
@@ -81,7 +78,6 @@
 @media (prefers-reduced-motion: reduce) { .nyt .nyt-primary, .nyt .nyt-ghost, .nyt .nyt-danger { transition: none; } }
 @media (max-width: 720px) {
   .nyt { padding: var(--ny-space-4); }
-  .nyt-head { flex-direction: column; align-items: stretch; }
   .nyt-modes, .nyt-three { grid-template-columns: 1fr; }
   .nyt-narrow { max-width: none; }
   .nyt-filter { grid-template-columns: 1fr auto; }

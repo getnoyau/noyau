@@ -1032,15 +1032,9 @@
 .agent-chat-actions .agent-chat-delegate { margin-left: auto; }
 .agent-chat-actions .agent-chat-delegate.active { color: var(--ny-accent); background: var(--ny-accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ny-accent) 40%, transparent); }
 .agent-chat-delegated { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid color-mix(in srgb, var(--ny-accent) 25%, transparent); border-radius: 999px; color: var(--ny-accent); font-size: 11px; }
-
-.autonomy-mission { display: grid; gap: 4px; font-size: 12.5px; }
-.autonomy-mission-text { margin: 0; color: var(--text, inherit); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.autonomy-mission-result, .autonomy-limits, .autonomy-forecast { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
-.autonomy-mission-result { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.autonomy-mission-result b, .autonomy-forecast b { color: var(--text, inherit); font-weight: 600; }
+.autonomy-forecast { margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.autonomy-forecast b { color: var(--text, inherit); font-weight: 600; }
 .autonomy-forecast.over .autonomy-forecast-warn { color: var(--ny-state-waiting); }
-.autonomy-budgets { display: flex; flex-wrap: wrap; gap: 6px; }
-.autonomy-cycle-now { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 2px 9px; font-size: 12px; }
 .autonomy-cycles summary { cursor: pointer; color: var(--muted); }
 .autonomy-cycles ul { margin: 4px 0 0; padding-left: 16px; color: var(--muted); }
 .agent-chat-mission summary { cursor: pointer; }
