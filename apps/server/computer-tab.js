@@ -116,7 +116,7 @@ export class ComputerTab extends LentTab {
   // A control named by what the page shows: its visible text or label, best match first, from a fresh read.
   async find(name, { tags = null, page = null } = {}) {
     const wanted = String(name || "").trim().toLowerCase();
-    const read = page || await this.read();
+    let read = page || await this.read();
     const rank = (control) => {
       const label = String(control.label || "").trim().toLowerCase();
       if (!wanted || !label) return 0;
@@ -126,6 +126,17 @@ export class ComputerTab extends LentTab {
     };
     const candidates = read.controls.filter((control) => (!tags || tags.has(control.tag)) && rank(control) > 0)
       .sort((a, b) => rank(b) - rank(a));
+    // Not there yet: a page still loading or not yet exposed. Look again, then reload once, before giving up.
+    if (!candidates.length && !page) {
+      const again = (list) => list.some((control) => rank(control) > 0 && (!tags || tags.has(control.tag)));
+      for (const attempt of [0, 1, 2]) {
+        const session = await this.session();
+        if (attempt === 2) await session.act("agent", { type: "press", key: "F5" });
+        await pause(attempt === 2 ? 2000 : 800);
+        read = await this.read();
+        if (again(read.controls)) return this.find(name, { tags, page: read });
+      }
+    }
     if (!candidates.length) {
       const seen = read.controls.map((control) => control.label).filter(Boolean).slice(0, 12).join(" | ");
       throw fail(`No control named "${name}" on this page. It shows: ${seen || "no labelled control (use screenshots)"}.`, 404);
@@ -222,7 +233,15 @@ export class ComputerTab extends LentTab {
         const { point, control, page } = await this.target(action.selector);
         const signsIn = control && SIGN_IN.test(String(control.label || "").trim()) && page.controls.some((item) => item.type === "password");
         const intent = action.intent || (signsIn ? "sign-in" : undefined);
-        return step({ type: "click", ...point, ...(intent ? { intent } : {}) });
+        const clicked = await step({ type: "click", ...point, ...(intent ? { intent } : {}) });
+        // A checkbox that did not change state is clicked once more: the first click may have only focused the page.
+        if (control && control.checked !== undefined) {
+          await pause(SETTLE_MS);
+          const after = await this.read();
+          const same = after.controls.find((item) => item.label === control.label && Math.abs(item.center.x - point.x) < 6 && Math.abs(item.center.y - point.y) < 6);
+          if (same && same.checked === control.checked) return step({ type: "click", ...point });
+        }
+        return clicked;
       }
       case "type": {
         const { point, control } = action.selector ? await this.target(action.selector, FIELD_TAGS) : { point: null };
