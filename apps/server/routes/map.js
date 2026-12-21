@@ -10,7 +10,7 @@ export function mapRoutes({ agentMap, tmux, scopedProjects, projectWritable, ses
     const projectId = String(project || "");
     if (!visibleProjects[projectId]) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
     if (write && !projectWritable(request.profile.id, projectId)) throw Object.assign(new Error("Read-only access."), { statusCode: 403 });
-    return { projectId, window: request.query.window === "7d" ? "7d" : "24h", visibleProjects, sessionVisible: (id) => sessionVisible(request.profile.id, id) };
+    return { projectId, window: request.query.window === "7d" ? "7d" : "24h", visibleProjects, viewer: request.profile.id, sessionVisible: (id) => sessionVisible(request.profile.id, id) };
   }
 
   router.get("/api/map", async (request, response, next) => {
@@ -32,6 +32,7 @@ export function mapRoutes({ agentMap, tmux, scopedProjects, projectWritable, ses
         window: request.query.window === "7d" ? "7d" : "24h",
         agentId: request.query.agent ? String(request.query.agent) : null,
         visibleProjects,
+        viewer: request.profile.id,
         sessionVisible: (id) => sessionVisible(request.profile.id, id),
       });
       response.json({ exchanges, generatedAt: new Date().toISOString() });

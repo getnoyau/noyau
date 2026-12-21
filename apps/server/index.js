@@ -1791,7 +1791,7 @@ const autonomousAgents = new AutonomousAgents({
     map: async (projectId, entry) => {
       const visibleProjects = scopedProjects(entry.profileId);
       if (!visibleProjects[projectId]) return [];
-      const snapshot = await agentMap.snapshot({ projectId, window: "24h", visibleProjects, sessionVisible: (id) => sessionVisible(entry.profileId, id) });
+      const snapshot = await agentMap.snapshot({ projectId, window: "24h", visibleProjects, viewer: entry.profileId, sessionVisible: (id) => sessionVisible(entry.profileId, id) });
       const foreign = projectId !== entry.projectId ? visibleProjects[projectId].name : null;
       return snapshot.nodes.filter((node) => node.status === "err" && FAILED_NODE_TYPES.has(node.type) && !node.archived).map((node) => ({ id: node.id, type: node.type, label: node.label, project: foreign }));
     },

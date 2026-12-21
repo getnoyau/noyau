@@ -23,7 +23,7 @@ const TRANSCRIPT_TAIL_BYTES = 8 * 1024 * 1024;
 const EXCHANGE_TTL_MS = 4_000;
 const EXCHANGE_TEXT_CHARS = 8000;
 const EXCHANGE_LIMIT = 300;
-// Snapshot and exchange caches are keyed by project, window and visible projects: bounded so many accounts cannot grow them forever.
+// Snapshot and exchange caches are keyed by viewer (two profiles with the same projects still have private agents), project, window and visible projects: bounded so many accounts cannot grow them forever.
 const CACHE_KEYS_LIMIT = 64;
 // How long a map build waits for a module status action before drawing without it.
 const ACTION_WAIT_MS = 8000;
@@ -382,9 +382,9 @@ export class AgentMapService {
     this.exchangeCache.clear();
   }
 
-  async snapshot({ projectId, window = "24h", visibleProjects, sessionVisible }) {
+  async snapshot({ projectId, window = "24h", visibleProjects, sessionVisible, viewer }) {
     const span = WINDOWS[window] || WINDOWS["24h"];
-    const key = `${projectId}:${window}:${Object.keys(visibleProjects).sort().join(",")}`;
+    const key = `${viewer}:${projectId}:${window}:${Object.keys(visibleProjects).sort().join(",")}`;
     const cached = this.snapshots.get(key);
     if (cached && this.now() - cached.at < SNAPSHOT_TTL_MS) return cached.value;
     const value = await this.build({ projectId, span, window, visibleProjects, sessionVisible });
@@ -394,9 +394,9 @@ export class AgentMapService {
 
   // Light (no services or journals): the live view rereads it every few seconds.
   // projectId null = every visible project, agents without a project included.
-  async exchanges({ projectId = null, window = "24h", visibleProjects, sessionVisible, agentId = null }) {
+  async exchanges({ projectId = null, window = "24h", visibleProjects, sessionVisible, agentId = null, viewer }) {
     const since = this.now() - (WINDOWS[window] || WINDOWS["24h"]);
-    const key = `${projectId}:${window}:${Object.keys(visibleProjects).sort().join(",")}`;
+    const key = `${viewer}:${projectId}:${window}:${Object.keys(visibleProjects).sort().join(",")}`;
     const cached = this.exchangeCache.get(key);
     let list = cached && this.now() - cached.at < EXCHANGE_TTL_MS ? cached.value : null;
     if (!list) {
