@@ -164,6 +164,8 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
     windows: () => call("windows"),
     async focusWindow(id) { return Boolean(await call("focus", { window: Number(id) })); },
 
+    // No paste(): Unicode keystrokes arrive whole here, so the person's clipboard is never touched.
+    fieldValue: () => call("field", {}, PAGE_TIMEOUT_MS).catch(() => null),
     async readPage() { return asPage(await call("page", {}, PAGE_TIMEOUT_MS).catch(() => null)); },
     async readPageOf(title) { return asPage(await call("pageOf", { title: String(title) }, PAGE_TIMEOUT_MS).catch(() => null)); },
     async chromeWindows() { return (await call("chrome", {}, PAGE_TIMEOUT_MS).catch(() => null))?.windows || []; },

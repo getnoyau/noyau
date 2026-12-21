@@ -41,6 +41,8 @@ public static class N
     [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr obj, int index, StringBuilder info, int length, out int needed);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr p);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc proc, IntPtr p);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder name, int max);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
@@ -376,6 +378,22 @@ public static class N
     static string App(IntPtr h)
     {
         uint pid; GetWindowThreadProcessId(h, out pid);
+        string app = ProcessName(pid);
+        if (!app.Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)) return app;
+        // A Store application (Settings, Calculator) sits in a frame of another process: the rules must see the real one.
+        string inner = "";
+        EnumChildWindows(h, delegate(IntPtr child, IntPtr p)
+        {
+            uint childPid; GetWindowThreadProcessId(child, out childPid);
+            if (childPid == pid) return true;
+            inner = ProcessName(childPid);
+            return inner.Length == 0;
+        }, IntPtr.Zero);
+        return inner.Length > 0 ? inner : app;
+    }
+
+    static string ProcessName(uint pid)
+    {
         IntPtr p = OpenProcess(0x1000, false, pid);
         if (p == IntPtr.Zero) return "";
         try
@@ -418,10 +436,29 @@ public static class N
         return "";
     }
 
+    // A Store application keeps one title whatever it shows ("Settings"): its breadcrumb names the panel, which the shared
+    // rules read in the title to ask for a confirmation on the sensitive ones.
+    static string Breadcrumb(IntPtr h)
+    {
+        StringBuilder name = new StringBuilder(64); GetClassNameW(h, name, name.Capacity);
+        if (name.ToString() != "ApplicationFrameWindow") return "";
+        try
+        {
+            StringBuilder path = new StringBuilder();
+            foreach (AutomationElement e in AutomationElement.FromHandle(h).FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "Microsoft.UI.Xaml.Controls.BreadcrumbBarItem")))
+            {
+                string part = e.Current.Name;
+                if (!string.IsNullOrEmpty(part)) path.Append(" - ").Append(part);
+            }
+            return path.ToString();
+        }
+        catch (Exception) { return ""; }
+    }
+
     static string Describe(IntPtr h, IntPtr active)
     {
         RECT r; string min = Box(h, out r);
-        return "{\"id\":" + h.ToInt64() + ",\"title\":" + Str(Title(h)) + ",\"app\":" + Str(App(h)) + ",\"x\":" + (r.left - originX) + ",\"y\":" + (r.top - originY)
+        return "{\"id\":" + h.ToInt64() + ",\"title\":" + Str(Title(h) + (h == active ? Breadcrumb(h) : "")) + ",\"app\":" + Str(App(h)) + ",\"x\":" + (r.left - originX) + ",\"y\":" + (r.top - originY)
             + ",\"width\":" + (r.right - r.left) + ",\"height\":" + (r.bottom - r.top) + ",\"isActive\":" + Bool(h == active) + ",\"isMinimized\":" + Bool(min == "min") + "}";
     }
 
@@ -617,6 +654,26 @@ public static class N
         try { return Bool(AutomationElement.FocusedElement.Current.IsPassword); } catch (Exception) { return "false"; }
     }
 
+    // The text of the focused editable field, null when it is not one, is a password or cannot say.
+    public static string FieldValue()
+    {
+        try
+        {
+            AutomationElement e = AutomationElement.FocusedElement;
+            if (e == null || e.Current.IsPassword) return "null";
+            ControlType type = e.Current.ControlType;
+            object pattern;
+            bool hasValue = e.TryGetCurrentPattern(ValuePattern.Pattern, out pattern);
+            if (hasValue && ((ValuePattern)pattern).Current.IsReadOnly) return "null";
+            if (!hasValue && type != ControlType.Edit && type != ControlType.Document) return "null";
+            string value = hasValue ? ((ValuePattern)pattern).Current.Value : "";
+            if (string.IsNullOrEmpty(value) && e.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) value = ((TextPattern)pattern).DocumentRange.GetText(200000);
+            else if (!hasValue) return "null";
+            return Str(value ?? "");
+        }
+        catch (Exception) { return "null"; }
+    }
+
     public static string ValueAt(int x, int y)
     {
         try
@@ -655,6 +712,7 @@ while ($true) {
       'windows' { [N]::Windows() }
       'focus' { [N]::Focus([long]$q.window) }
       'password' { [N]::IsPasswordFocused() }
+      'field' { [N]::FieldValue() }
       'page' { [N]::ReadPage($null) }
       'pageOf' { [N]::ReadPage([string]$q.title) }
       'chrome' { [N]::ChromeWindows() }

@@ -95,6 +95,7 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await driver.press("F2");
     await until(() => state()?.notes === "AA\r\n", 8000, () => JSON.stringify(state()));
     assert.equal(await driver.readValueAt({ x: notes.x, y: notes.y }), "AA\r\n");
+    assert.equal(await driver.fieldValue(), "AA\r\n");
   });
 
   await t.test("a password field is reported and never read", async () => {
@@ -105,6 +106,7 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await until(async () => await driver.isPasswordFocused(), 8000, () => "password focus");
     await driver.type("hunter2", async () => { assert.equal(await driver.isPasswordFocused(), true); });
     await until(() => state()?.secret === "hunter2");
+    assert.equal(await driver.fieldValue(), null);
     const page = await driver.readPage();
     assert.equal(page.controls.find((item) => item.label === "Secret").type, "password");
     assert.ok(!JSON.stringify(page).includes("hunter2"), "the page never carries the password");
@@ -122,6 +124,32 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await driver.move({ x: 300, y: 300 });
     await pause(500);
     assert.deepEqual(physical, []);
+  });
+
+  await t.test("a held button drags through separate moves", async () => {
+    const slider = await control("Slider");
+    const left = slider.x - Math.round(slider.width / 2) + 14;
+    await driver.move({ x: left, y: slider.y - 10 });
+    await driver.button("left", true);
+    for (let step = 1; step <= 10; step += 1) { await driver.move({ x: left + step * 25, y: slider.y - 10 }); await pause(30); }
+    await driver.button("left", false);
+    await until(() => state()?.slider > 30, 4000, () => JSON.stringify(state()));
+  });
+
+  await t.test("a Store application shows its real process, and Settings names its panel so the sensitive ones need a card", async () => {
+    const { Confirmations } = await import("../confirm.js");
+    const front = async (panel, pattern) => {
+      spawn("cmd", ["/c", "start", "", panel], { stdio: "ignore" });
+      return until(async () => (await driver.windows()).find((window) => window.isActive && pattern.test(window.title)), 15_000, () => panel);
+    };
+    const needed = (window) => new Confirmations().needed({ type: "click" }, window);
+    const display = await front("ms-settings:display", /Display/);
+    assert.equal(display.app, "SystemSettings");
+    assert.equal(needed(display), null);
+    for (const [panel, pattern] of [["ms-settings:recovery", /Recovery/], ["ms-settings:otherusers", /Accounts/], ["ms-settings:windowsupdate", /Update/], ["ms-settings:privacy", /Privacy/]]) {
+      assert.equal(needed(await front(panel, pattern)), "system", panel);
+    }
+    await driver.press("Alt+F4");
   });
 
   await t.test("releaseAll lets go of a held button and key", async () => {
