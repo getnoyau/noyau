@@ -8,12 +8,32 @@ MAX_SECONDS = 2.0
 MAX_NODES = 6000
 
 
-def main():
+try:
+    import gi
+    gi.require_version("Atspi", "2.0")
+    from gi.repository import Atspi
+except (ImportError, ValueError):
+    Atspi = None
+
+
+def text_of(node, depth=0):
+    """A rich editor reports one object-replacement character per paragraph: its text is in the children."""
     try:
-        import gi
-        gi.require_version("Atspi", "2.0")
-        from gi.repository import Atspi
-    except (ImportError, ValueError):
+        text = Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node))
+    except Exception:
+        text = ""
+    if "\ufffc" not in text or depth > 6:
+        return text
+    parts = []
+    for index in range(node.get_child_count()):
+        child = node.get_child_at_index(index)
+        if child is not None:
+            parts.append(text_of(child, depth + 1))
+    return "\n".join(parts)
+
+
+def main():
+    if Atspi is None:
         return None
     Atspi.init()
     deadline = time.monotonic() + MAX_SECONDS
@@ -32,7 +52,7 @@ def main():
         try:
             states = node.get_state_set()
             if states.contains(Atspi.StateType.FOCUSED) and states.contains(Atspi.StateType.EDITABLE):
-                return Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node))
+                return text_of(node)
             queue += [node.get_child_at_index(item) for item in range(node.get_child_count())]
         except Exception:
             continue
