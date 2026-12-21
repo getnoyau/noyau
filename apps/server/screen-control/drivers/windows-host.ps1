@@ -1,0 +1,658 @@
+# Windows screen host: one long-lived Windows PowerShell 5.1 process in the signed-in user's session.
+# Protocol (ASCII only, one JSON object per line): in {"id":1,"cmd":"size",...}, out {"id":1,"ok":true,"result":...} or
+# {"id":1,"error":"..."}; unsolicited {"event":"input","kind":"key|button|motion|stop"} for the person's real input.
+# Capture is GDI, input is SendInput, windows and pages come from Win32 and UI Automation. C# 5 only (what PowerShell compiles).
+$ErrorActionPreference = 'Stop'
+Add-Type -ReferencedAssemblies System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Automation;
+
+public static class N
+{
+    // ---------- Win32 ----------
+    [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Sequential)] struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Explicit)] struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public INPUTUNION u; }
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int left, top, right, bottom; }
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int x, y; }
+    [StructLayout(LayoutKind.Sequential)] struct WINDOWPLACEMENT { public int length, flags, showCmd; public POINT ptMin, ptMax; public RECT rcNormal; }
+    [StructLayout(LayoutKind.Sequential)] struct BITMAPINFOHEADER { public int biSize, biWidth, biHeight; public short biPlanes, biBitCount; public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant; }
+    [StructLayout(LayoutKind.Sequential)] struct BITMAPINFO { public BITMAPINFOHEADER header; public int colors; }
+    delegate bool EnumProc(IntPtr h, IntPtr p);
+    delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] inputs, int size);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern short VkKeyScanW(char c);
+    [DllImport("user32.dll")] static extern uint MapVirtualKeyW(uint code, uint type);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern IntPtr OpenInputDesktop(uint flags, bool inherit, uint access);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr desktop);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformationW(IntPtr obj, int index, StringBuilder info, int length, out int needed);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr p);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr h, StringBuilder text, int max);
+    [DllImport("user32.dll")] static extern int GetWindowLongW(IntPtr h, int index);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint flags);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookExW(int id, HookProc proc, IntPtr module, uint thread);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll")] static extern int GetMessageW(out MSG msg, IntPtr h, uint min, uint max);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandleW(string name);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder name, ref int size);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out RECT value, int size);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int attribute, out int value, int size);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFO info, uint usage, out IntPtr bits, IntPtr section, uint offset);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool BitBlt(IntPtr dest, int x, int y, int w, int h, IntPtr src, int sx, int sy, uint rop);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [StructLayout(LayoutKind.Sequential)] struct MSG { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public POINT pt; }
+
+    const uint INPUT_MOUSE = 0, INPUT_KEYBOARD = 1;
+    const uint KEYEVENTF_EXTENDED = 1, KEYEVENTF_KEYUP = 2, KEYEVENTF_UNICODE = 4;
+    const uint MOUSE_MOVE = 1, MOUSE_LEFTDOWN = 2, MOUSE_LEFTUP = 4, MOUSE_RIGHTDOWN = 8, MOUSE_RIGHTUP = 16, MOUSE_MIDDLEDOWN = 32, MOUSE_MIDDLEUP = 64, MOUSE_WHEEL = 0x800, MOUSE_VIRTUALDESK = 0x4000, MOUSE_ABSOLUTE = 0x8000;
+    // Marks our own input in the low-level hooks next to the injected flag.
+    static readonly IntPtr OWN = new IntPtr(0x4E4F5941);
+
+    static int originX, originY, widthPx, heightPx;
+    static readonly object outLock = new object();
+    static readonly HashSet<ushort> heldKeys = new HashSet<ushort>();
+    static readonly HashSet<string> heldButtons = new HashSet<string>();
+
+    // ---------- JSON out ----------
+    public static string Str(string s)
+    {
+        if (s == null) return "null";
+        StringBuilder b = new StringBuilder("\"");
+        foreach (char c in s)
+        {
+            if (c == '"') b.Append("\\\""); else if (c == '\\') b.Append("\\\\");
+            else if (c < 32 || c > 126) b.Append("\\u").Append(((int)c).ToString("x4"));
+            else b.Append(c);
+        }
+        return b.Append('"').ToString();
+    }
+
+    static string Bool(bool v) { return v ? "true" : "false"; }
+
+    public static void Write(string line)
+    {
+        lock (outLock) { Console.Out.WriteLine(line); Console.Out.Flush(); }
+    }
+
+    public static void Reply(object id, string json) { Write("{\"id\":" + id + ",\"ok\":true,\"result\":" + json + "}"); }
+    public static void Fail(object id, string message) { Write("{\"id\":" + id + ",\"error\":" + Str(message) + "}"); }
+
+    // ---------- start ----------
+    static Thread hookThread;
+
+    public static string Init()
+    {
+        try { if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetProcessDPIAware(); } catch (Exception) { try { SetProcessDPIAware(); } catch (Exception) { } }
+        if (Process.GetCurrentProcess().SessionId == 0) throw new Exception("Noyau runs in the services session (0) and cannot see the screen: start it in the signed-in user's session.");
+        Size();
+        if (hookThread == null)
+        {
+            hookThread = new Thread(HookLoop);
+            hookThread.IsBackground = true;
+            hookThread.SetApartmentState(ApartmentState.STA);
+            hookThread.Start();
+        }
+        return Size();
+    }
+
+    public static string Size()
+    {
+        originX = GetSystemMetrics(76); originY = GetSystemMetrics(77);
+        widthPx = GetSystemMetrics(78); heightPx = GetSystemMetrics(79);
+        if (widthPx <= 0 || heightPx <= 0) throw new Exception("This computer has no screen to control.");
+        return "{\"widthPx\":" + widthPx + ",\"heightPx\":" + heightPx + "}";
+    }
+
+    // ---------- the person's own input ----------
+    static HookProc keyProc, mouseProc;
+    static long lastMotion;
+
+    static void HookLoop()
+    {
+        keyProc = KeyHook; mouseProc = MouseHook;
+        IntPtr module = GetModuleHandleW(null);
+        SetWindowsHookExW(13, keyProc, module, 0);
+        SetWindowsHookExW(14, mouseProc, module, 0);
+        MSG msg;
+        while (GetMessageW(out msg, IntPtr.Zero, 0, 0) > 0) { }
+    }
+
+    static void Event(string kind) { Write("{\"event\":\"input\",\"kind\":\"" + kind + "\"}"); }
+
+    static IntPtr KeyHook(int code, IntPtr wParam, IntPtr lParam)
+    {
+        if (code >= 0)
+        {
+            int flags = Marshal.ReadInt32(lParam, 8);
+            long extra = Marshal.ReadIntPtr(lParam, 24).ToInt64();
+            bool own = (flags & 0x10) != 0 && extra == OWN.ToInt64();
+            if (!own)
+            {
+                int message = wParam.ToInt32();
+                int vk = Marshal.ReadInt32(lParam, 0);
+                bool isDown = message == 0x100 || message == 0x104;
+                if (isDown && vk == 0x1B && (GetAsyncKeyState(0x11) & 0x8000) != 0 && (GetAsyncKeyState(0x12) & 0x8000) != 0)
+                {
+                    Event("stop");
+                    return (IntPtr)1;
+                }
+                Event("key");
+            }
+        }
+        return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+    }
+
+    static IntPtr MouseHook(int code, IntPtr wParam, IntPtr lParam)
+    {
+        if (code >= 0)
+        {
+            int flags = Marshal.ReadInt32(lParam, 12);
+            long extra = Marshal.ReadIntPtr(lParam, 24).ToInt64();
+            bool own = (flags & 1) != 0 && extra == OWN.ToInt64();
+            if (!own)
+            {
+                int message = wParam.ToInt32();
+                if (message == 0x200)
+                {
+                    long now = Environment.TickCount;
+                    if (now - lastMotion > 40) { lastMotion = now; Event("motion"); }
+                }
+                else if (message != 0x20E) Event("button");
+            }
+        }
+        return CallNextHookEx(IntPtr.Zero, code, wParam, lParam);
+    }
+
+    // ---------- input ----------
+    static void Send(List<INPUT> inputs)
+    {
+        if (inputs.Count == 0) return;
+        INPUT[] array = inputs.ToArray();
+        if (SendInput((uint)array.Length, array, Marshal.SizeOf(typeof(INPUT))) != array.Length)
+            throw new Exception("Windows refused the input: a window of an administrator, or a secure screen, has the focus.");
+    }
+
+    static INPUT Mouse(uint flags, int dx, int dy, uint data)
+    {
+        INPUT i = new INPUT(); i.type = INPUT_MOUSE;
+        i.u.mi.dx = dx; i.u.mi.dy = dy; i.u.mi.mouseData = data; i.u.mi.dwFlags = flags; i.u.mi.dwExtraInfo = OWN;
+        return i;
+    }
+
+    static INPUT Key(ushort vk, ushort scan, uint flags)
+    {
+        INPUT i = new INPUT(); i.type = INPUT_KEYBOARD;
+        i.u.ki.wVk = vk; i.u.ki.wScan = scan; i.u.ki.dwFlags = flags; i.u.ki.dwExtraInfo = OWN;
+        return i;
+    }
+
+    static bool IsExtended(int vk)
+    {
+        return (vk >= 0x21 && vk <= 0x2E && vk != 0x2C && vk != 0x29 && vk != 0x2B) || vk == 0x5B || vk == 0x5C || vk == 0x5D || vk == 0xA3 || vk == 0xA5 || vk == 0x6F;
+    }
+
+    public static string Move(int x, int y)
+    {
+        int nx = (int)Math.Round(Math.Max(0, Math.Min(widthPx - 1, x)) * 65535.0 / Math.Max(1, widthPx - 1));
+        int ny = (int)Math.Round(Math.Max(0, Math.Min(heightPx - 1, y)) * 65535.0 / Math.Max(1, heightPx - 1));
+        List<INPUT> l = new List<INPUT>(); l.Add(Mouse(MOUSE_MOVE | MOUSE_ABSOLUTE | MOUSE_VIRTUALDESK, nx, ny, 0));
+        Send(l);
+        return "null";
+    }
+
+    public static string Button(string name, bool isDown)
+    {
+        uint flag = name == "right" ? (isDown ? MOUSE_RIGHTDOWN : MOUSE_RIGHTUP) : name == "middle" ? (isDown ? MOUSE_MIDDLEDOWN : MOUSE_MIDDLEUP) : (isDown ? MOUSE_LEFTDOWN : MOUSE_LEFTUP);
+        List<INPUT> l = new List<INPUT>(); l.Add(Mouse(flag, 0, 0, 0));
+        Send(l);
+        if (isDown) heldButtons.Add(name); else heldButtons.Remove(name);
+        return "null";
+    }
+
+    public static string Wheel(int notches)
+    {
+        List<INPUT> l = new List<INPUT>(); l.Add(Mouse(MOUSE_WHEEL, 0, 0, unchecked((uint)(notches * 120))));
+        Send(l);
+        return "null";
+    }
+
+    // events: pairs (vk, isDown) of one chord, sent in one call so nothing interleaves with it.
+    public static string Keys(int[] vks, bool[] downs)
+    {
+        List<INPUT> l = new List<INPUT>();
+        for (int n = 0; n < vks.Length; n++)
+        {
+            uint flags = (IsExtended(vks[n]) ? KEYEVENTF_EXTENDED : 0) | (downs[n] ? 0 : KEYEVENTF_KEYUP);
+            l.Add(Key((ushort)vks[n], (ushort)MapVirtualKeyW((uint)vks[n], 0), flags));
+            if (downs[n]) heldKeys.Add((ushort)vks[n]); else heldKeys.Remove((ushort)vks[n]);
+        }
+        Send(l);
+        return "null";
+    }
+
+    // The key and shift state (1 Shift, 2 Control, 4 Alt) that types this character in the current layout, or null.
+    public static string ScanChar(string text)
+    {
+        short r = VkKeyScanW(text[0]);
+        if (r == -1) return "null";
+        return "{\"vk\":" + (r & 0xff) + ",\"state\":" + ((r >> 8) & 0xff) + "}";
+    }
+
+    public static string Text(string text)
+    {
+        List<INPUT> l = new List<INPUT>();
+        foreach (char c in text)
+        {
+            if (c == '\r') continue;
+            if (c == '\n' || c == '\t')
+            {
+                ushort vk = c == '\n' ? (ushort)0x0D : (ushort)0x09;
+                l.Add(Key(vk, (ushort)MapVirtualKeyW(vk, 0), 0)); l.Add(Key(vk, (ushort)MapVirtualKeyW(vk, 0), KEYEVENTF_KEYUP));
+            }
+            else
+            {
+                // A key of the layout behaves like real typing everywhere; a Unicode packet is for what the layout lacks.
+                short scan = VkKeyScanW(c);
+                if (scan != -1 && ((scan >> 8) & 6) == 0)
+                {
+                    ushort vk = (ushort)(scan & 0xff);
+                    bool shift = ((scan >> 8) & 1) != 0;
+                    if (shift) l.Add(Key(0xA0, (ushort)MapVirtualKeyW(0xA0, 0), 0));
+                    l.Add(Key(vk, (ushort)MapVirtualKeyW(vk, 0), IsExtended(vk) ? KEYEVENTF_EXTENDED : 0)); l.Add(Key(vk, (ushort)MapVirtualKeyW(vk, 0), KEYEVENTF_KEYUP | (IsExtended(vk) ? KEYEVENTF_EXTENDED : 0)));
+                    if (shift) l.Add(Key(0xA0, (ushort)MapVirtualKeyW(0xA0, 0), KEYEVENTF_KEYUP));
+                }
+                else { l.Add(Key(0, c, KEYEVENTF_UNICODE)); l.Add(Key(0, c, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)); }
+            }
+        }
+        Send(l);
+        return "null";
+    }
+
+    public static string ReleaseAll()
+    {
+        List<INPUT> l = new List<INPUT>();
+        foreach (ushort vk in heldKeys) l.Add(Key(vk, (ushort)MapVirtualKeyW(vk, 0), (IsExtended(vk) ? KEYEVENTF_EXTENDED : 0) | KEYEVENTF_KEYUP));
+        foreach (string b in heldButtons) l.Add(Mouse(b == "right" ? MOUSE_RIGHTUP : b == "middle" ? MOUSE_MIDDLEUP : MOUSE_LEFTUP, 0, 0, 0));
+        heldKeys.Clear(); heldButtons.Clear();
+        try { Send(l); } catch (Exception) { }
+        return "null";
+    }
+
+    public static string Pointer()
+    {
+        POINT p; GetCursorPos(out p);
+        int mask = ((GetAsyncKeyState(0x11) & 0x8000) != 0 ? 4 : 0) | ((GetAsyncKeyState(0x12) & 0x8000) != 0 ? 8 : 0);
+        return "{\"x\":" + (p.x - originX) + ",\"y\":" + (p.y - originY) + ",\"mask\":" + mask + "}";
+    }
+
+    // The lock screen and the UAC prompt run on a desktop this process cannot open.
+    public static string IsLocked()
+    {
+        IntPtr desktop = OpenInputDesktop(0, false, 0x1);
+        if (desktop == IntPtr.Zero) return "true";
+        try
+        {
+            StringBuilder name = new StringBuilder(256); int needed;
+            if (!GetUserObjectInformationW(desktop, 2, name, name.Capacity * 2, out needed)) return "false";
+            return Bool(!name.ToString().Equals("Default", StringComparison.OrdinalIgnoreCase));
+        }
+        finally { CloseDesktop(desktop); }
+    }
+
+    // ---------- capture ----------
+    public static string Capture(int x, int y, int w, int h)
+    {
+        Size();
+        if (x < 0) { w += x; x = 0; }
+        if (y < 0) { h += y; y = 0; }
+        w = Math.Min(w, widthPx - x); h = Math.Min(h, heightPx - y);
+        if (w <= 0 || h <= 0) throw new Exception("That part of the screen is outside the screen.");
+        IntPtr screen = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(screen), bitmap = IntPtr.Zero;
+        try
+        {
+            BITMAPINFO info = new BITMAPINFO();
+            info.header.biSize = Marshal.SizeOf(typeof(BITMAPINFOHEADER)); info.header.biWidth = w; info.header.biHeight = -h;
+            info.header.biPlanes = 1; info.header.biBitCount = 32;
+            IntPtr bits;
+            bitmap = CreateDIBSection(screen, ref info, 0, out bits, IntPtr.Zero, 0);
+            if (bitmap == IntPtr.Zero) throw new Exception("The screen cannot be captured now.");
+            IntPtr old = SelectObject(dc, bitmap);
+            // CAPTUREBLT (0x40000000) includes layered windows.
+            if (!BitBlt(dc, 0, 0, w, h, screen, originX + x, originY + y, 0x00CC0020 | 0x40000000))
+                throw new Exception("The screen cannot be captured now: it is locked or showing a secure prompt.");
+            byte[] raw = new byte[w * h * 4];
+            Marshal.Copy(bits, raw, 0, raw.Length);
+            SelectObject(dc, old);
+            using (MemoryStream packed = new MemoryStream())
+            {
+                using (DeflateStream z = new DeflateStream(packed, CompressionLevel.Fastest, true)) z.Write(raw, 0, raw.Length);
+                return "{\"widthPx\":" + w + ",\"heightPx\":" + h + ",\"data\":\"" + Convert.ToBase64String(packed.ToArray()) + "\"}";
+            }
+        }
+        finally
+        {
+            if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+            DeleteDC(dc); ReleaseDC(IntPtr.Zero, screen);
+        }
+    }
+
+    // ---------- windows ----------
+    static string Title(IntPtr h) { StringBuilder t = new StringBuilder(512); GetWindowTextW(h, t, t.Capacity); return t.ToString(); }
+
+    static string App(IntPtr h)
+    {
+        uint pid; GetWindowThreadProcessId(h, out pid);
+        IntPtr p = OpenProcess(0x1000, false, pid);
+        if (p == IntPtr.Zero) return "";
+        try
+        {
+            StringBuilder name = new StringBuilder(1024); int size = name.Capacity;
+            if (!QueryFullProcessImageNameW(p, 0, name, ref size)) return "";
+            string file = Path.GetFileNameWithoutExtension(name.ToString());
+            return file;
+        }
+        finally { CloseHandle(p); }
+    }
+
+    static List<IntPtr> Listed()
+    {
+        List<IntPtr> found = new List<IntPtr>();
+        EnumWindows(delegate(IntPtr h, IntPtr p)
+        {
+            if (!IsWindowVisible(h)) return true;
+            int ex = GetWindowLongW(h, -20);
+            bool isApp = (ex & 0x40000) != 0;
+            if ((ex & 0x80) != 0 && !isApp) return true;
+            if (GetWindow(h, 4) != IntPtr.Zero && !isApp) return true;
+            int cloaked; if (DwmGetWindowAttribute(h, 13, out cloaked, 4) == 0 && cloaked != 0) return true;
+            string title = Title(h);
+            if (title.Length == 0 || title == "Program Manager") return true;
+            found.Add(h);
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    static string Box(IntPtr h, out RECT r)
+    {
+        if (IsIconic(h))
+        {
+            WINDOWPLACEMENT wp = new WINDOWPLACEMENT(); wp.length = Marshal.SizeOf(typeof(WINDOWPLACEMENT));
+            GetWindowPlacement(h, ref wp); r = wp.rcNormal; return "min";
+        }
+        if (DwmGetWindowAttribute(h, 9, out r, Marshal.SizeOf(typeof(RECT))) != 0) GetWindowRect(h, out r);
+        return "";
+    }
+
+    static string Describe(IntPtr h, IntPtr active)
+    {
+        RECT r; string min = Box(h, out r);
+        return "{\"id\":" + h.ToInt64() + ",\"title\":" + Str(Title(h)) + ",\"app\":" + Str(App(h)) + ",\"x\":" + (r.left - originX) + ",\"y\":" + (r.top - originY)
+            + ",\"width\":" + (r.right - r.left) + ",\"height\":" + (r.bottom - r.top) + ",\"isActive\":" + Bool(h == active) + ",\"isMinimized\":" + Bool(min == "min") + "}";
+    }
+
+    public static string Windows()
+    {
+        Size();
+        IntPtr active = GetAncestor(GetForegroundWindow(), 2);
+        List<string> items = new List<string>();
+        foreach (IntPtr h in Listed()) { if (items.Count >= 60) break; items.Add(Describe(h, active)); }
+        return "[" + string.Join(",", items.ToArray()) + "]";
+    }
+
+    public static string Focus(long id)
+    {
+        IntPtr h = new IntPtr(id);
+        if (!IsWindow(h)) return "false";
+        if (IsIconic(h)) ShowWindow(h, 9);
+        if (GetAncestor(GetForegroundWindow(), 2) == GetAncestor(h, 2)) return "true";
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            IntPtr front = GetForegroundWindow(); uint pid;
+            uint frontThread = GetWindowThreadProcessId(front, out pid), own = GetCurrentThreadId();
+            if (attempt == 1)
+            {
+                // A tap on Alt lets this process take the foreground when Windows would only flash the taskbar.
+                List<INPUT> tap = new List<INPUT>(); tap.Add(Key(0x12, 0, 0)); tap.Add(Key(0x12, 0, KEYEVENTF_KEYUP));
+                try { Send(tap); } catch (Exception) { }
+            }
+            bool attached = frontThread != 0 && frontThread != own && AttachThreadInput(own, frontThread, true);
+            BringWindowToTop(h); SetForegroundWindow(h);
+            if (attached) AttachThreadInput(own, frontThread, false);
+            Thread.Sleep(80);
+            if (GetAncestor(GetForegroundWindow(), 2) == GetAncestor(h, 2)) return "true";
+        }
+        return "false";
+    }
+
+    // ---------- accessibility ----------
+    static readonly string[] BROWSERS = { "chrome", "msedge", "brave", "firefox", "vivaldi", "opera", "chromium" };
+
+    static bool IsBrowser(string app) { return Array.IndexOf(BROWSERS, app.ToLowerInvariant()) >= 0; }
+
+    static string UrlOf(IntPtr h)
+    {
+        try
+        {
+            AutomationElement root = AutomationElement.FromHandle(h);
+            AutomationElement bar = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "OmniboxViewViews"));
+            if (bar == null) bar = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, "urlbar-input"));
+            if (bar == null) return "";
+            object pattern;
+            if (!bar.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)) return "";
+            string url = ((ValuePattern)pattern).Current.Value ?? "";
+            // Chromium shows the address without its scheme.
+            if (url.Length > 0 && url.IndexOf("://") < 0 && url.IndexOf(' ') < 0 && url.IndexOf('.') > 0) url = "https://" + url;
+            return url;
+        }
+        catch (Exception) { return ""; }
+    }
+
+    public static string ChromeWindows()
+    {
+        Size();
+        IntPtr active = GetAncestor(GetForegroundWindow(), 2);
+        List<string> items = new List<string>();
+        foreach (IntPtr h in Listed())
+        {
+            if (!IsBrowser(App(h))) continue;
+            RECT r; Box(h, out r);
+            items.Add("{\"id\":" + h.ToInt64() + ",\"title\":" + Str(Title(h)) + ",\"url\":" + Str(UrlOf(h)) + ",\"x\":" + (r.left - originX) + ",\"y\":" + (r.top - originY)
+                + ",\"width\":" + (r.right - r.left) + ",\"height\":" + (r.bottom - r.top) + ",\"active\":" + Bool(h == active) + "}");
+        }
+        return "{\"windows\":[" + string.Join(",", items.ToArray()) + "]}";
+    }
+
+    static string Tag(ControlType t)
+    {
+        if (t == ControlType.Button || t == ControlType.SplitButton) return "button";
+        if (t == ControlType.Hyperlink) return "link";
+        if (t == ControlType.Edit || t == ControlType.Document) return "input";
+        if (t == ControlType.CheckBox) return "checkbox";
+        if (t == ControlType.RadioButton) return "radio";
+        if (t == ControlType.ComboBox) return "select";
+        if (t == ControlType.MenuItem) return "menuitem";
+        if (t == ControlType.TabItem) return "tab";
+        if (t == ControlType.ListItem) return "option";
+        if (t == ControlType.TreeItem) return "treeitem";
+        if (t == ControlType.Slider) return "slider";
+        if (t == ControlType.Spinner) return "spinner";
+        return "";
+    }
+
+    public static string ReadPage(string wanted)
+    {
+        Size();
+        IntPtr h = IntPtr.Zero;
+        if (string.IsNullOrEmpty(wanted)) h = GetAncestor(GetForegroundWindow(), 2);
+        else foreach (IntPtr w in Listed()) if (IsBrowser(App(w)) && Title(w) == wanted) { h = w; break; }
+        if (h == IntPtr.Zero) return "{\"note\":" + Str(string.IsNullOrEmpty(wanted) ? "No window is in front." : "No browser window has this title.") + "}";
+        try
+        {
+            AutomationElement window = AutomationElement.FromHandle(h);
+            AutomationElement scope = window;
+            bool isBrowser = IsBrowser(App(h));
+            if (isBrowser)
+            {
+                AutomationElement document = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+                if (document != null) scope = document;
+            }
+            CacheRequest cache = new CacheRequest();
+            cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.ControlTypeProperty); cache.Add(AutomationElement.BoundingRectangleProperty);
+            cache.Add(AutomationElement.IsOffscreenProperty); cache.Add(AutomationElement.IsPasswordProperty); cache.Add(AutomationElement.HelpTextProperty);
+            cache.Add(TogglePattern.ToggleStateProperty); cache.Add(SelectionItemPattern.IsSelectedProperty); cache.Add(ValuePattern.ValueProperty);
+            cache.TreeScope = TreeScope.Element;
+            Condition controlsOnly = new OrCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.SplitButton),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Hyperlink), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.CheckBox), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.RadioButton),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ComboBox), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.MenuItem),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TabItem), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TreeItem), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Slider),
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Spinner), new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+            AutomationElementCollection controls, texts;
+            using (cache.Activate())
+            {
+                controls = scope.FindAll(TreeScope.Descendants, controlsOnly);
+                texts = scope.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
+            }
+            List<string> shown = new List<string>(), hidden = new List<string>();
+            foreach (AutomationElement e in controls)
+            {
+                string tag = Tag(e.Cached.ControlType);
+                // In a browser the documents are the page and its frames, not fields.
+                if (isBrowser && e.Cached.ControlType == ControlType.Document) continue;
+                System.Windows.Rect box = e.Cached.BoundingRectangle;
+                if (tag == "" || box.IsEmpty || double.IsInfinity(box.Width) || box.Width < 1 || box.Height < 1) continue;
+                bool offscreen = e.Cached.IsOffscreen, password = e.Cached.IsPassword;
+                string label = e.Cached.Name;
+                if (string.IsNullOrEmpty(label)) label = e.Cached.HelpText;
+                if (label == null) label = "";
+                if (label.Length > 120) label = label.Substring(0, 120);
+                StringBuilder j = new StringBuilder("{\"tag\":" + Str(tag) + ",\"type\":" + Str(tag == "input" ? (password ? "password" : "text") : tag) + ",\"label\":" + Str(label));
+                j.Append(",\"x\":" + (int)Math.Round(box.X + box.Width / 2 - originX) + ",\"y\":" + (int)Math.Round(box.Y + box.Height / 2 - originY));
+                j.Append(",\"width\":" + (int)Math.Round(box.Width) + ",\"height\":" + (int)Math.Round(box.Height));
+                object toggle = e.GetCachedPropertyValue(TogglePattern.ToggleStateProperty), selected = e.GetCachedPropertyValue(SelectionItemPattern.IsSelectedProperty);
+                if (toggle is ToggleState) j.Append(",\"checked\":" + Bool((ToggleState)toggle == ToggleState.On));
+                else if (selected is bool && (tag == "radio" || tag == "option" || tag == "tab")) j.Append(",\"checked\":" + Bool((bool)selected));
+                if (tag == "input" && !password)
+                {
+                    object value = e.GetCachedPropertyValue(ValuePattern.ValueProperty);
+                    string text = value as string;
+                    if (!string.IsNullOrEmpty(text)) j.Append(",\"value\":" + Str(text.Length > 200 ? text.Substring(0, 200) : text));
+                }
+                if (offscreen) j.Append(",\"hidden\":true");
+                j.Append("}");
+                (offscreen ? hidden : shown).Add(j.ToString());
+            }
+            List<string> all = shown;
+            foreach (string item in hidden) all.Add(item);
+            if (all.Count > 400) all.RemoveRange(400, all.Count - 400);
+
+            StringBuilder text2 = new StringBuilder(); string previous = null;
+            foreach (AutomationElement e in texts)
+            {
+                string name = e.Cached.Name;
+                if (string.IsNullOrEmpty(name) || name == previous || e.Cached.IsOffscreen) continue;
+                previous = name;
+                if (text2.Length + name.Length > 8000) break;
+                text2.Append(name).Append('\n');
+            }
+            return "{\"title\":" + Str(Title(h)) + ",\"url\":" + Str(IsBrowser(App(h)) ? UrlOf(h) : "") + ",\"text\":" + Str(text2.ToString().TrimEnd()) + ",\"controls\":[" + string.Join(",", all.ToArray()) + "]}";
+        }
+        catch (Exception e)
+        {
+            return "{\"note\":" + Str("The accessibility service did not answer: use screenshots. (" + e.Message + ")") + "}";
+        }
+    }
+
+    public static string IsPasswordFocused()
+    {
+        try { return Bool(AutomationElement.FocusedElement.Current.IsPassword); } catch (Exception) { return "false"; }
+    }
+
+    public static string ValueAt(int x, int y)
+    {
+        try
+        {
+            AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x + originX, y + originY));
+            if (e == null || e.Current.IsPassword) return Str("");
+            object pattern;
+            if (e.TryGetCurrentPattern(ValuePattern.Pattern, out pattern)) { string v = ((ValuePattern)pattern).Current.Value; if (!string.IsNullOrEmpty(v)) return Str(v); }
+            if (e.TryGetCurrentPattern(TextPattern.Pattern, out pattern)) return Str(((TextPattern)pattern).DocumentRange.GetText(4000));
+            return Str(e.Current.Name);
+        }
+        catch (Exception) { return Str(""); }
+    }
+}
+'@
+
+[Console]::InputEncoding = [System.Text.Encoding]::ASCII
+while ($true) {
+  $line = [Console]::In.ReadLine()
+  if ($null -eq $line) { break }
+  $q = $line | ConvertFrom-Json
+  try {
+    $result = switch ($q.cmd) {
+      'init' { [N]::Init() }
+      'size' { [N]::Size() }
+      'locked' { [N]::IsLocked() }
+      'capture' { [N]::Capture([int]$q.x, [int]$q.y, [int]$q.width, [int]$q.height) }
+      'pointer' { [N]::Pointer() }
+      'move' { [N]::Move([int]$q.x, [int]$q.y) }
+      'button' { [N]::Button([string]$q.name, [bool]$q.isDown) }
+      'wheel' { [N]::Wheel([int]$q.notches) }
+      'keys' { [N]::Keys([int[]]@($q.vks), [bool[]]@($q.downs)) }
+      'scan' { [N]::ScanChar([string]$q.text) }
+      'text' { [N]::Text([string]$q.text) }
+      'release' { [N]::ReleaseAll() }
+      'windows' { [N]::Windows() }
+      'focus' { [N]::Focus([long]$q.window) }
+      'password' { [N]::IsPasswordFocused() }
+      'page' { [N]::ReadPage($null) }
+      'pageOf' { [N]::ReadPage([string]$q.title) }
+      'chrome' { [N]::ChromeWindows() }
+      'value' { [N]::ValueAt([int]$q.x, [int]$q.y) }
+      default { throw "unknown command $($q.cmd)" }
+    }
+    [N]::Reply($q.id, [string]$result)
+  } catch {
+    $message = $_.Exception.Message
+    if ($_.Exception.InnerException) { $message = $_.Exception.InnerException.Message }
+    [N]::Fail($q.id, $message)
+  }
+}

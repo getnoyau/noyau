@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Screen driver for Windows: GDI capture, SendInput, Win32 windows and UI Automation, all in one PowerShell host
+// (windows-host.ps1) that runs in the signed-in user's session. The contract is in drivers/README.md.
+// The UAC prompt and the lock screen run on a desktop no ordinary process can read or drive: isLocked() reports them
+// and the core hands the screen to a person.
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { inflateRawSync } from "node:zlib";
+import { parseCombo } from "../keys.js";
+
+const HOST_SCRIPT = fileURLToPath(new URL("./windows-host.ps1", import.meta.url));
+const REQUEST_TIMEOUT_MS = 20_000;
+const PAGE_TIMEOUT_MS = 12_000;
+const START_TIMEOUT_MS = 45_000;
+
+const VK = {
+  Enter: 0x0d, Tab: 0x09, Escape: 0x1b, Backspace: 0x08, Delete: 0x2e, Space: 0x20, Insert: 0x2d,
+  ArrowLeft: 0x25, ArrowUp: 0x26, ArrowRight: 0x27, ArrowDown: 0x28, Home: 0x24, End: 0x23, PageUp: 0x21, PageDown: 0x22,
+  Control: 0xa2, Shift: 0xa0, Alt: 0xa4, Meta: 0x5b, Menu: 0x5d,
+};
+const SHIFT_STATE = 1;
+const CONTROL_STATE = 2;
+const ALT_STATE = 4;
+
+const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+// The host reads ASCII only: anything else travels as a JSON escape.
+const asAscii = (text) => text.replace(/[\u007f-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST_SCRIPT], spawnHost = spawn } = {}) {
+  let host = null;
+  let starting = null;
+  let nextId = 1;
+  let onPhysicalInput = null;
+  let stderr = "";
+  const pending = new Map();
+
+  function failAll(error) {
+    for (const { reject, timer } of pending.values()) { clearTimeout(timer); reject(error); }
+    pending.clear();
+  }
+
+  function onLine(line) {
+    let message;
+    try { message = JSON.parse(line); } catch { return; }
+    if (message.event === "input") { onPhysicalInput?.(message.kind); return; }
+    const entry = pending.get(message.id);
+    if (!entry) return;
+    pending.delete(message.id);
+    clearTimeout(entry.timer);
+    if (message.ok) entry.resolve(message.result);
+    else entry.reject(Object.assign(new Error(message.error || "The Windows screen host failed."), { statusCode: 400 }));
+  }
+
+  function launch() {
+    const child = spawnHost(command, args, { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    let buffered = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      buffered += chunk;
+      let end;
+      while ((end = buffered.indexOf("\n")) >= 0) { onLine(buffered.slice(0, end).trim()); buffered = buffered.slice(end + 1); }
+    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-2000); });
+    child.stdin.on("error", () => {});
+    child.on("error", (error) => { if (host === child) host = null; failAll(Object.assign(new Error(`Windows PowerShell could not start: ${error.message}`), { statusCode: 500 })); });
+    child.on("exit", () => {
+      if (host === child) host = null;
+      failAll(Object.assign(new Error(`The Windows screen host stopped. ${stderr.trim().split("\n")[0] || ""}`.trim()), { statusCode: 500 }));
+    });
+    return child;
+  }
+
+  function send(cmd, params = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+    const child = host;
+    if (!child) return Promise.reject(httpError("The Windows screen host is not running.", 500));
+    return new Promise((resolve, reject) => {
+      const id = nextId++;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(httpError(`The Windows screen host did not answer "${cmd}" in time. ${stderr.trim().slice(0, 300)}`.trim(), 504));
+        // A host stuck in one call (an application that does not answer accessibility) is replaced by the next call.
+        if (host === child) { host = null; child.kill(); }
+      }, timeoutMs);
+      pending.set(id, { resolve, reject, timer });
+      child.stdin.write(`${asAscii(JSON.stringify({ id, cmd, ...params }))}\n`);
+    });
+  }
+
+  async function connected() {
+    if (host) return;
+    starting ||= (async () => {
+      host = launch();
+      try { await send("init", {}, START_TIMEOUT_MS); } catch (error) { host?.kill(); host = null; throw error; }
+    })().finally(() => { starting = null; });
+    await starting;
+  }
+
+  async function call(cmd, params, timeoutMs) {
+    await connected();
+    return send(cmd, params, timeoutMs);
+  }
+
+  // [vk, ...] events of one chord: modifiers down, key down, key up, modifiers up.
+  async function chordOf(combo) {
+    const { modifiers, key } = parseCombo(combo);
+    let vk = VK[key];
+    const holds = modifiers.map((name) => VK[name]);
+    if (!vk && /^F([1-9]|1[0-2])$/.test(key)) vk = 0x70 + Number(key.slice(1)) - 1;
+    if (!vk) {
+      const scan = await call("scan", { text: key });
+      if (!scan) throw httpError(`This keyboard cannot type "${key}".`);
+      vk = scan.vk;
+      if (scan.state & SHIFT_STATE && !holds.includes(VK.Shift)) holds.push(VK.Shift);
+      if (scan.state & CONTROL_STATE && !holds.includes(VK.Control)) holds.push(VK.Control);
+      if (scan.state & ALT_STATE && !holds.includes(VK.Alt)) holds.push(VK.Alt);
+    }
+    return { vks: [...holds, vk, vk, ...[...holds].reverse()], downs: [...holds.map(() => true), true, false, ...holds.map(() => false)] };
+  }
+
+  const asPage = (reply) => reply || { note: "The accessibility service did not answer: use screenshots." };
+
+  return {
+    id: "windows",
+
+    async open(listener) {
+      onPhysicalInput = listener;
+      await connected();
+    },
+
+    size: () => call("size"),
+    async isLocked() { return call("locked").catch(() => false); },
+    isPasswordFocused: () => call("password").catch(() => false),
+
+    async capture(region) {
+      const area = region || { ...(await this.size()), x: 0, y: 0 };
+      const reply = await call("capture", { x: Math.round(area.x ?? 0), y: Math.round(area.y ?? 0), width: Math.round(area.width ?? area.widthPx), height: Math.round(area.height ?? area.heightPx) });
+      const data = inflateRawSync(Buffer.from(reply.data, "base64"));
+      if (data.length !== reply.widthPx * reply.heightPx * 4) throw httpError("The screen picture came back incomplete: try again.", 502);
+      return { data, widthPx: reply.widthPx, heightPx: reply.heightPx };
+    },
+
+    pointer: () => call("pointer"),
+    async move({ x, y }) { await call("move", { x: Math.round(x), y: Math.round(y) }); },
+    async button(name, isDown) { await call("button", { name, isDown: Boolean(isDown) }); },
+    async wheel(direction) { await call("wheel", { notches: direction === "up" ? 1 : -1 }); },
+    async press(combo) { await call("keys", await chordOf(combo)); },
+
+    // beforeEach throws to stop between two characters (the user took the screen back).
+    async type(text, beforeEach) {
+      for (const char of text) {
+        await beforeEach?.();
+        await call("text", { text: char });
+      }
+    },
+
+    async releaseAll() {
+      if (host) await send("release").catch(() => {});
+    },
+
+    windows: () => call("windows"),
+    async focusWindow(id) { return Boolean(await call("focus", { window: Number(id) })); },
+
+    async readPage() { return asPage(await call("page", {}, PAGE_TIMEOUT_MS).catch(() => null)); },
+    async readPageOf(title) { return asPage(await call("pageOf", { title: String(title) }, PAGE_TIMEOUT_MS).catch(() => null)); },
+    async chromeWindows() { return (await call("chrome", {}, PAGE_TIMEOUT_MS).catch(() => null))?.windows || []; },
+    async readValueAt(point) { return String(await call("value", { x: Math.round(point.x), y: Math.round(point.y) }, PAGE_TIMEOUT_MS).catch(() => "") || ""); },
+
+    close() {
+      onPhysicalInput = null;
+      const child = host;
+      host = null;
+      failAll(httpError("The screen driver was closed.", 499));
+      if (child) { child.stdin.end(); setTimeout(() => child.kill(), 500).unref(); }
+    },
+  };
+}
+
+// ---------- driver contract (drivers/README.md) ----------
+export const info = { id: "windows", platforms: ["win32"], priority: 10 };
+
+// A Windows service runs in the "Services" session; the host checks the session itself at open().
+export function detect({ env = process.env } = {}) {
+  if (env.SESSIONNAME === "Services") return { available: false, reason: "no-display" };
+  return { available: true };
+}
+
+export const create = () => windowsDriver();
