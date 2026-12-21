@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ComputerBrowser } from "./computer-tab.js";
+import { ComputerBrowser, detectCaptcha } from "./computer-tab.js";
 import { ScreenControl } from "./screen-control/manager.js";
 
 const AGENT = "noyau-agent-one";
@@ -36,13 +36,13 @@ async function setup(t, { master = true, allowed = true, available = true } = {}
       { tag: "button", type: "", label: "Sign in", x: 300, y: 320, width: 100, height: 30 },
     ],
   });
-  const state = { master, allowed, opened: [], notified: [] };
+  const state = { master, allowed, opened: [], notified: [], asked: [] };
   const screenControl = new ScreenControl({
     dataDir, presenceCheckMs: 0, isEnabled: () => state.allowed, isMasterOn: () => state.master, canRequest: () => true,
     openPage: async (_id, url) => { state.opened.push(url); return new URL(url).origin; },
     pick: () => (available ? { driver, reason: null } : { driver: null, reason: "no-display" }),
   });
-  const browser = new ComputerBrowser({ screenControl, notifyEnable: (id) => state.notified.push(id) });
+  const browser = new ComputerBrowser({ screenControl, notifyEnable: (id) => state.notified.push(id), notifyAsk: (id, ask) => state.asked.push([id, ask]) });
   t.after(async () => { await screenControl.closeAll(); await fs.rm(dataDir, { recursive: true, force: true }); });
   return { driver, state, screenControl, browser };
 }
@@ -171,4 +171,32 @@ test("select picks an option from the page's list and checks the value, else fal
   shown = "Choose";
   driver.type = originalType;
   await assert.rejects(browser.get(AGENT).act("agent", { type: "select", selector: "Country", option: "France" }), /take a screenshot and click the option by its position/);
+});
+
+test("detectCaptcha recognises the usual bot checks and leaves normal pages alone", () => {
+  const page = (text, labels = []) => ({ title: "", text, controls: labels.map((label) => ({ label })) });
+  assert.equal(detectCaptcha(page("Create your shop")), null);
+  assert.equal(detectCaptcha(page("", ["I'm not a robot"])).kind, "recaptcha");
+  assert.equal(detectCaptcha(page("Select all images with traffic lights")).kind, "image-check");
+  assert.equal(detectCaptcha(page("Verify you are human")).kind, "turnstile");
+  assert.equal(detectCaptcha(page("Press & hold to confirm")).kind, "image-check");
+});
+
+test("a captcha after an action is asked once, never retried, and the agent resumes when it is gone", async (t) => {
+  const { browser, driver, state } = await setup(t);
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+  const tab = browser.get(AGENT);
+  const clean = driver.page;
+  driver.page = { ...clean, text: "Please complete the check", controls: [...clean.controls, { tag: "checkbox", type: "", label: "I'm not a robot", x: 10, y: 10, width: 20, height: 20 }] };
+  const held = tab.act("agent", { type: "click", selector: "Sign up" });
+  for (let waited = 0; !tab.ask && waited < 3000; waited += 50) await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.match(tab.ask.reason, /^Captcha to solve on shop\.example$/);
+  assert.equal(tab.askView().captcha, "recaptcha");
+  assert.equal(state.asked.length, 1, "one push, one card");
+  driver.page = clean;
+  const done = await held;
+  assert.equal(done.captcha, "solved");
+  assert.equal(tab.ask, null);
+  assert.equal(tab.controller, "agent");
+  assert.equal(state.asked.length, 1, "no second ask once solved");
 });

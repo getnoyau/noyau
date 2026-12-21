@@ -17,14 +17,34 @@ const CHOICE_TAGS = new Set(["select", "button", "input", "combobox"]);
 const OPTION_TAGS = new Set(["option", "menuitem", "a", "button", "listitem"]);
 // A click that signs in to an existing account needs the founder's one-tap approval, whatever the agent says.
 const SIGN_IN = /^(?:sign[ -]?in|log[ -]?in|se connecter|connexion|anmelden|iniciar sesi[oó]n)\b/i;
+// A bot check is never solved by Noyau: it is recognised so that the agent asks the person once and waits.
+const CAPTCHAS = [
+  ["recaptcha", /\bi'?m not a robot\b|\brecaptcha\b/i],
+  ["hcaptcha", /\bhcaptcha\b|\bverify you are (?:a )?human by completing\b/i],
+  ["turnstile", /\bverify(?:ing)? you are (?:a )?human\b|\bjust a moment\.\.\.|\bchecking (?:if the site connection is secure|your browser)\b|\bcloudflare\b.*\bverify\b/i],
+  ["arkose", /\bfuncaptcha\b|\barkose\b|\bsolve the puzzle\b|\bpick the (?:image|picture)\b/i],
+  ["image-check", /\bselect all (?:images|squares)\b|\bpress (?:&|and) hold\b|\bi am not a robot\b|\bprove you(?:'re| are) (?:a )?human\b/i],
+];
+const CAPTCHA_AFTER = new Set(["navigate", "click", "press", "wait-text", "select", "type"]);
+const CAPTCHA_POLL_MS = 1500;
+const CAPTCHA_CALL_MS = 240_000;
+const CAPTCHA_MAX_MS = 30 * 60_000;
+export const CAPTCHA_REASON = (host) => `Captcha to solve on ${host}`;
+
+export function detectCaptcha(page) {
+  const haystack = [page?.title || "", page?.text || "", ...(page?.controls || []).map((control) => control.label || "")].join("\n");
+  const hit = CAPTCHAS.find(([, pattern]) => pattern.test(haystack));
+  return hit ? { kind: hit[0] } : null;
+}
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export const NOT_AT_POINT = "In the founder's Chrome a control is named by its position: use the @x,y that read shows (click @120,340), or click x y from a screenshot.";
 
 export class ComputerTab extends LentTab {
-  constructor({ sessionId, profileId, url, now, screenControl }) {
+  constructor({ sessionId, profileId, url, now, screenControl, notifyAsk = async () => {} }) {
     super({ sessionId, profileId, tokenId: "computer", url, title: "", now, mode: "lend" });
     this.screenControl = screenControl;
+    this.notifyAsk = notifyAsk;
     this.computer = true;
   }
 
@@ -128,6 +148,48 @@ export class ComputerTab extends LentTab {
   }
 
   async act(actor, rawAction) {
+    const done = await this.perform(actor, rawAction);
+    if (actor !== "agent" || !CAPTCHA_AFTER.has(rawAction?.type)) return done;
+    const outcome = await this.holdForCaptcha();
+    return outcome ? { ...done, captcha: outcome } : done;
+  }
+
+  // A bot check on the page: one card for the person (never retried, never solved here), then the agent goes on at once.
+  async holdForCaptcha() {
+    const session = await this.session();
+    let ask = session.ask?.captcha ? session.ask : null;
+    if (!ask) {
+      const page = await this.readQuiet(session);
+      const found = detectCaptcha(page);
+      if (!found) return null;
+      let host = "this site";
+      try { host = new URL(page.url || this.url).host || host; } catch { /* keep the default */ }
+      const view = session.requestCaptcha(CAPTCHA_REASON(host), found.kind);
+      ask = session.ask;
+      Promise.resolve(this.notifyAsk(this.sessionId, view)).catch(() => {});
+    }
+    const startedAt = this.now();
+    const callEnd = startedAt + CAPTCHA_CALL_MS;
+    for (;;) {
+      if (!session.ask || session.ask.id !== ask.id) return "solved";
+      const page = await this.readQuiet(session).catch(() => null);
+      if (page && !detectCaptcha(page)) {
+        session.setController("agent", { note: "Captcha gone" });
+        return "solved";
+      }
+      if (this.now() - (ask.atMs || startedAt) > CAPTCHA_MAX_MS) { session.cancelAsk(ask.id); return "timeout"; }
+      if (this.now() >= callEnd) return "waiting";
+      await pause(CAPTCHA_POLL_MS);
+    }
+  }
+
+  // Reads the tree without moving the window: the person may be solving the check in it.
+  async readQuiet(session) {
+    const page = await session.readPageQuiet();
+    return { url: page?.url || this.url, title: page?.title || "", text: String(page?.text || ""), controls: page?.controls || [] };
+  }
+
+  async perform(actor, rawAction) {
     const action = rawAction || {};
     const session = await this.session();
     const step = (detail) => session.act(actor, detail);
@@ -227,12 +289,16 @@ export class ComputerTab extends LentTab {
 
   async read() {
     const session = await this.session();
+    // The person is solving a bot check: reading waits for them instead of failing or asking again.
+    if (session.ask?.captcha && await this.holdForCaptcha() === "waiting") throw fail("Still waiting for the person to solve the captcha: call again to keep waiting.", 409, "captcha-waiting");
     await this.ensureFront(session);
     const { page } = await session.act("agent", { type: "read" });
     this.url = page.url || this.url;
     this.title = page.title || "";
+    const captcha = detectCaptcha(page);
     return {
       url: this.url, title: this.title, text: String(page.text || ""), isTruncated: false, untrusted: true,
+      ...(captcha ? { captcha } : {}),
       ...(page.note ? { note: page.note } : {}),
       controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: "", selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }) })),
     };
@@ -284,8 +350,8 @@ export class ComputerTab extends LentTab {
 //   otherwise: today's path (Chrome through the extension, else the isolated browser); where the computer would help,
 //   the founder is offered the Enable card, once in a while.
 export class ComputerBrowser {
-  constructor({ screenControl, now = () => Date.now(), notifyEnable = async () => {} }) {
-    Object.assign(this, { screenControl, now, notifyEnable });
+  constructor({ screenControl, now = () => Date.now(), notifyEnable = async () => {}, notifyAsk = async () => {} }) {
+    Object.assign(this, { screenControl, now, notifyEnable, notifyAsk });
     this.tabs = new Map();
     this.declined = new Map();
   }
@@ -319,7 +385,7 @@ export class ComputerBrowser {
     if (this.usable(sessionId)) {
       const target = missionBrowserUrl(body?.url || "https://www.google.com/", []);
       if (!target) throw fail("Only http(s) addresses are allowed, and never Noyau itself.", 400);
-      const tab = this.tabs.get(sessionId) || new ComputerTab({ sessionId, profileId, url: target.toString(), now: this.now, screenControl: this.screenControl });
+      const tab = this.tabs.get(sessionId) || new ComputerTab({ sessionId, profileId, url: target.toString(), now: this.now, screenControl: this.screenControl, notifyAsk: this.notifyAsk });
       this.tabs.set(sessionId, tab);
       await tab.act("agent", { type: "navigate", url: target.toString() });
       return { ...tab.state(), chrome: true };

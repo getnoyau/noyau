@@ -3468,7 +3468,15 @@ const notifyEnableCard = (sessionId) => {
   const entry = store.get(sessionId);
   return inboxNotify(primaryProfileId, { kind: "agent", title: "An agent wants to control this computer", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau to allow or refuse.`, group: `agent:${sessionId}:enable`, url: `/?session=${encodeURIComponent(sessionId)}` });
 };
-const computerBrowser = new ComputerBrowser({ screenControl, notifyEnable: notifyEnableCard });
+function notifyScreenAsk(sessionId, ask) {
+  const entry = store.get(sessionId);
+  const run = playbooks.runOfAgent(sessionId);
+  const url = run
+    ? `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1`
+    : `/?session=${encodeURIComponent(sessionId)}&screen=1`;
+  return inboxNotify(primaryProfileId, { kind: "agent", title: ask.captcha ? "Captcha to solve" : "Your turn on the screen", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
+}
+const computerBrowser = new ComputerBrowser({ screenControl, notifyEnable: notifyEnableCard, notifyAsk: notifyScreenAsk });
 setInterval(async () => {
   if (!screenControl.sessions.size) return;
   const live = await tmux.list().catch(() => null);
@@ -3490,14 +3498,7 @@ app.use(screenControlRoutes({
   },
   audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.sessionId || details.projectId, details }); },
   tellAgent: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The founder gave the screen back to you. Take a new screenshot (noyau-screen screenshot) before acting: what it shows may have changed. Then resume your step.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.giveBack")),
-  notifyAsk: (sessionId, ask) => {
-    const entry = store.get(sessionId);
-    const run = playbooks.runOfAgent(sessionId);
-    const url = run
-      ? `/?view=playbooks&project=${encodeURIComponent(run.projectId)}&run=${encodeURIComponent(run.id)}&browser=1`
-      : `/?session=${encodeURIComponent(sessionId)}&screen=1`;
-    return inboxNotify(primaryProfileId, { kind: "agent", title: "Your turn on the screen", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
-  },
+  notifyAsk: notifyScreenAsk,
 }));
 app.use(sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }));
 app.use(sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, liveModelBlocker, primaryProfileId, relaunchAgent, relaunchBlocker, sessionVisible, sessionWritable, store, tmux }));

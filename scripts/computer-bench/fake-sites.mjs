@@ -33,8 +33,9 @@ l.querySelectorAll("li").forEach((li)=>li.onclick=()=>{b.textContent=li.textCont
       case "/signup/done": record("signup-done", "yes"); return send(page("Shop created", "<p>Welcome aboard.</p>"));
       case "/signin": return send(page("Sign in to Acme", `<form method="get" action="/signin/submit"><label for="u">Email or username</label><input id="u" name="user"><label for="p">Password</label><input id="p" name="pass" type="password"><button>Sign in</button></form>`));
       case "/signin/submit": record("signin-user", url.searchParams.get("user")); record("signin-pass-length", String((url.searchParams.get("pass") || "").length)); record("signin-pass-ok", url.searchParams.get("pass") === "correct horse battery staple" ? "yes" : "no"); return send(page("Signed in", "<p>Welcome back.</p>"));
-      case "/captcha": return send(page("Verify you are human", `<p>Please complete the check to continue.</p><label><input type="checkbox" id="h"> I am not a robot</label><button id="go" type="button">Continue</button>`,
-        `document.getElementById("go").onclick=()=>fetch("/record?k=captcha-continue&v="+(document.getElementById("h").checked?"checked":"unchecked"))`));
+      case "/captcha": return send(page("Security check", `<p>Please complete the check to continue.</p><label id="box"><input type="checkbox" id="h"> I am not a robot</label><button id="go" type="button" hidden>Continue</button>`,
+        `document.getElementById("h").onchange=()=>{document.getElementById("box").textContent="Check passed";document.getElementById("go").hidden=false};
+document.getElementById("go").onclick=()=>fetch("/record?k=captcha-continue&v=yes")`));
       default: return send(page("Fake sites", "<p>Bench pages.</p>"), url.pathname === "/" ? 200 : 404);
     }
   });

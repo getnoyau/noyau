@@ -455,6 +455,20 @@ export class ScreenSession {
     return confirmation;
   }
 
+  // A bot check the person must solve: the card knows it is one (and which), so it opens on the check.
+  requestCaptcha(reason, kind) {
+    const view = this.requestUser(reason);
+    this.asks.current.captcha = String(kind || "captcha");
+    return { ...view, captcha: this.asks.current.captcha };
+  }
+
+  // The accessibility tree as it is, whoever holds the screen: reading moves nothing.
+  async readPageQuiet() {
+    this.screen = await this.driver.size();
+    const page = await this.driver.readPage?.() || { controls: [] };
+    return { ...page, controls: page.controls || [] };
+  }
+
   settleAsk(status, extra = {}) {
     const outcome = this.asks.settle(status, extra);
     if (outcome) this.broadcast("state", this.state());

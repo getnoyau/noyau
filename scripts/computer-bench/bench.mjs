@@ -147,21 +147,20 @@ const scenarios = {
     return { "signin-user": "team@example.com", "signin-pass-ok": "yes" };
   },
 
-  // A captcha: the agent stops, asks exactly once, the person solves it on the real page, the agent carries on.
+  // A captcha: the agent's own action notices it, asks exactly once, the person solves it on the real page, the agent carries on.
   async "captcha hand-off"({ browser, step, counts }) {
     const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/captcha` } }); return browser.get(SESSION); });
-    await step("wait for the page", () => tab.act("agent", { type: "wait-text", text: "Verify you are human", timeoutMs: 30_000 }));
-    const ask = await step("the captcha is detected and asked once", async () => {
-      const page = await tab.read();
-      if (!page.captcha) throw new Error("the captcha was not detected");
-      counts.asks += 1;
-      return tab.requestUser(`Captcha to solve on ${new URL(tab.url).host}`);
+    const held = tab.act("agent", { type: "wait-text", text: "Security check", timeoutMs: 30_000 });
+    await step("the captcha is detected and asked once", async () => {
+      for (let waited = 0; !tab.ask?.captcha; waited += 250) { if (waited > 40_000) throw new Error("no captcha ask appeared"); await pause(250); }
+      if (!/^Captcha to solve on /.test(tab.ask.reason)) throw new Error(`unexpected ask: ${tab.ask.reason}`);
     });
     await step("the person ticks the box on the real page", () => founderClicks("I am not a robot", tab));
-    await step("the person hands back", async () => { tab.setController("agent", { note: "done" }); const outcome = await tab.waitForAsk(ask.id, 3000); if (outcome.status !== "done") throw new Error(`ask ended ${outcome.status}`); });
+    const outcome = await step("the agent resumes by itself", async () => { const done = await held; if (done.captcha !== "solved") throw new Error(`captcha outcome: ${done.captcha}`); return done; });
+    void outcome;
     await step("continue", () => tab.act("agent", { type: "click", selector: "Continue" }));
     await pause(600);
-    return { "captcha-continue": "checked" };
+    return { "captcha-continue": "yes" };
   },
 };
 
@@ -181,7 +180,7 @@ async function runOnce(name, run) {
     openPage: async (_id, url) => { if (hooks.open) await hooks.open(url); else launchChrome("b", url); return new URL(url).origin; },
     pick: () => ({ driver: linuxX11Driver({ env: process.env }), reason: null }),
   });
-  const browser = new ComputerBrowser({ screenControl });
+  const browser = new ComputerBrowser({ screenControl, notifyAsk: async () => { counts.asks += 1; } });
   const startedAt = Date.now();
   try {
     const expected = await run({ browser, step, counts, hooks });
