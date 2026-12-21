@@ -39,8 +39,8 @@ export class LinkedEnvironmentsStore {
     this.items = [];
   }
 
-  async load() {
-    const raw = await readJsonFile(this.file, null);
+  async load({ onAside } = {}) {
+    const raw = await readJsonFile(this.file, null, { onUnreadable: "aside", onAside });
     this.items = Array.isArray(raw?.environments) ? raw.environments : [];
     return this.items;
   }

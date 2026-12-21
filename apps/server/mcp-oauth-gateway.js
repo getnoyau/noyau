@@ -112,8 +112,8 @@ export class McpOAuthManager {
     this.pending = new Map();
   }
 
-  async load() {
-    const parsed = await readJsonFile(this.tokensFile, {});
+  async load({ onAside } = {}) {
+    const parsed = await readJsonFile(this.tokensFile, {}, { onUnreadable: "aside", onAside });
     let hasPlainEntry = false;
     for (const [id, entry] of Object.entries(parsed || {})) {
       if (!entry || typeof entry !== "object") continue;

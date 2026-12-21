@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { createDamagedFileReporter } from "./damaged-file-notice.js";
 import { LinearAccountStore } from "./linear-client.js";
 import { LinkedEnvironmentsStore } from "./linked-environments.js";
 import { McpOAuthManager } from "./mcp-oauth-gateway.js";
@@ -39,11 +40,38 @@ for (const [name, [open, save]] of Object.entries(STORES)) {
     assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
   });
 
-  test(`${name}: a file that cannot be read is reported, never taken for an empty one`, async (t) => {
+  test(`${name}: a file that cannot be read does not stop the start, and is kept and reported`, async (t) => {
+    t.mock.method(console, "warn", () => {});
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-unreadable-"));
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
     // A folder in its place fails with something else than "not found", even for root.
-    await assert.rejects(open(dir).load(), { code: "EISDIR" });
-    await open(path.join(dir, "missing.json")).load();
+    const file = path.join(dir, "store.json");
+    await fs.mkdir(file);
+    await fs.writeFile(path.join(file, "inside"), "kept");
+    const damages = [];
+    const store = open(file);
+    await store.load({ onAside: (damage) => damages.push(damage) });
+    await save(store);
+    assert.equal(damages.length, 1);
+    assert.equal(damages[0].file, file);
+    assert.match(path.basename(damages[0].aside), /^store\.json\.corrupt-\d+$/);
+    assert.equal(await fs.readFile(path.join(damages[0].aside, "inside"), "utf8"), "kept");
+    JSON.parse(await fs.readFile(file, "utf8"));
+    // A missing file is a normal first start.
+    await open(path.join(dir, "missing.json")).load({ onAside: () => assert.fail("nothing to report") });
   });
 }
+
+test("every administrator is told which file was damaged and where its copy is", async () => {
+  const sent = [];
+  const logged = [];
+  const report = createDamagedFileReporter({ adminIds: () => ["alex", "sam"], notify: async (id, entry) => { sent.push([id, entry]); }, log: (...entry) => logged.push(entry) });
+  report({ file: "/data/teams.json", aside: "/data/teams.json.corrupt-1", error: new Error("bad") });
+  assert.deepEqual(sent.map(([id]) => id), ["alex", "sam"]);
+  assert.equal(sent[0][1].level, "alert");
+  assert.match(sent[0][1].title, /teams\.json$/);
+  assert.match(sent[0][1].body, /\/data\/teams\.json\.corrupt-1/);
+  assert.equal(logged[0][1], "settings_file_damaged");
+  report({ file: "/data/teams.json", aside: null, error: new Error("bad") });
+  assert.match(sent.at(-1)[1].body, /could not move it aside/);
+});

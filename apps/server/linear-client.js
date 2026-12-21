@@ -108,8 +108,8 @@ export class LinearAccountStore {
     this.records = {};
   }
 
-  async load() {
-    this.records = await readJsonFile(this.file, {}) || {};
+  async load({ onAside } = {}) {
+    this.records = await readJsonFile(this.file, {}, { onUnreadable: "aside", onAside }) || {};
     return this.records;
   }
 

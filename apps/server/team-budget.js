@@ -14,8 +14,8 @@ export class TeamBudgetService {
     this.timer = null; this.running = null;
   }
 
-  async load() {
-    this.teams = (await readJsonFile(this.file, null, { log: this.log }))?.teams || {};
+  async load({ onAside } = {}) {
+    this.teams = (await readJsonFile(this.file, null, { log: this.log, onUnreadable: "aside", onAside }))?.teams || {};
   }
 
   async save() {

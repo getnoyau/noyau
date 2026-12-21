@@ -109,6 +109,7 @@ import { MissionWatchdog, questionTag } from "./mission-watchdog.js";
 import { renderProgress } from "./mission-progress.js";
 import { TodoSeenService } from "./todo-seen-service.js";
 import { VoiceService } from "./voice-service.js";
+import { createDamagedFileReporter } from "./damaged-file-notice.js";
 import { readFileDeliveries } from "./file-deliveries.js";
 import { TelegramService } from "./telegram/telegram-service.js";
 import { createTelegramApiTokens, telegramNoyauClient } from "./telegram/telegram-loopback.js";
@@ -2028,6 +2029,7 @@ function inboxNotify(profileId, entry) { return reminders.notify(profileId || pr
 function inboxSink(defaults) { return { send: async ({ tag, ...payload }, profileId) => ((await inboxNotify(profileId, { ...payload, group: tag, ...defaults })) ? 1 : 0) }; }
 await reminders.load();
 outgoing.start("reminders", () => reminders.start());
+const reportDamagedFile = createDamagedFileReporter({ adminIds: () => profileService.list().filter((profile) => profileService.isAdmin(profile.id) && profileService.isActive(profile.id)).map((profile) => profile.id), notify: inboxNotify });
 credentialNotify = (entry) => reminders.notify(primaryProfileId, entry);
 for (const pending of pendingCredentialAlerts.splice(0)) credentialNotify(pending.entry).then(pending.resolve, pending.reject);
 const mapScanStore = new MapScanStore({ file: path.join(dataDir, "map-scan.json"), overridesFile: path.join(dataDir, "map-overrides.json"), providersFile: path.join(dataDir, "map-providers.json") });
@@ -3824,7 +3826,7 @@ const teamBudget = new TeamBudgetService({
   isWorking: async (id) => { const metadata = store.get(id); return Boolean(metadata) && await agentBusyNow(id, metadata); },
   notify: (team, title, body) => inboxNotify(team.profileId, { kind: "team", level: "alert", title, body, group: `team-${team.id}`, url: team.projectId ? `/?project=${encodeURIComponent(team.projectId)}` : "/" }),
 });
-await teamBudget.load();
+await teamBudget.load({ onAside: reportDamagedFile });
 teamBudget.start();
 agentCommunication.teams = teamBudget;
 app.use(agentMemoryRoutes({
@@ -4056,15 +4058,15 @@ async function cloneProject({ request, account, token, info, branch, name }) {
 app.use("/api/git-accounts", gitAccountRoutes({ accounts: gitAccounts, cloneProject }));
 app.use("/api/jira", jiraRoutes({ accounts: jiraAccounts, projectOf: (id) => projects.get(id), assertOwned: assertProjectOwned, saveBackend: saveTaskBackend, syncProject: syncJiraTasks }));
 const mcpServersStore = new McpServersStore(path.join(dataDir, "mcp-servers.json"));
-await mcpServersStore.load();
+await mcpServersStore.load({ onAside: reportDamagedFile });
 const mcpOAuth = new McpOAuthManager(path.join(dataDir, "mcp-oauth-tokens.json"), signingSecret);
-await mcpOAuth.load();
+await mcpOAuth.load({ onAside: reportDamagedFile });
 app.use("/api/mcp-servers", mcpServersRoutes({ store: mcpServersStore, oauth: mcpOAuth, isPrimary: (req) => req.profile?.id === primaryProfileId }));
 const linearAccounts = new LinearAccountStore(path.join(dataDir, "linear-accounts.json"), signingSecret);
-await linearAccounts.load();
+await linearAccounts.load({ onAside: reportDamagedFile });
 app.use("/api/linear", linearRoutes({ accounts: linearAccounts }));
 const linkedEnvironments = new LinkedEnvironmentsStore(path.join(dataDir, "linked-environments.json"), signingSecret);
-await linkedEnvironments.load();
+await linkedEnvironments.load({ onAside: reportDamagedFile });
 app.use("/api/environments", linkedEnvironmentsRoutes({ store: linkedEnvironments, isPrimary: (req) => req.profile?.id === primaryProfileId, sessionHandover, sessionStore: store, tmux }));
 app.use("/api/devices/simulators", deviceSimulatorsRoutes({ isPrimary: (req) => req.profile?.id === primaryProfileId }));
 

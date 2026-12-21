@@ -65,8 +65,8 @@ export class McpServersStore {
     this.servers = [];
   }
 
-  async load() {
-    const raw = await readJsonFile(this.file, null);
+  async load({ onAside } = {}) {
+    const raw = await readJsonFile(this.file, null, { onUnreadable: "aside", onAside });
     this.servers = Array.isArray(raw?.servers) ? raw.servers : [];
     return this.servers;
   }

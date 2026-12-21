@@ -57,21 +57,33 @@ export function writeJsonAtomic(file, value, { space = 2, newline = true, ...opt
 
 // A missing file is the default; a damaged one is moved aside (never overwritten later by the default) and reported.
 // onCorrupt: "aside" (default) keeps the server running on the fallback, "throw" lets the caller refuse to start.
-export async function readJsonFile(file, fallback, { onCorrupt = "aside", log = console } = {}) {
+// onUnreadable: same choice for a file that exists but cannot be read (permissions, disk error); "throw" by default.
+/**
+ * @param {string} file
+ * @param {any} fallback
+ * @param {{ onCorrupt?: "aside" | "throw", onUnreadable?: "aside" | "throw", onAside?: (damage: { file: string, aside: string | null, error: Error }) => void, log?: { warn?: (line: string) => void } }} [options]
+ */
+export async function readJsonFile(file, fallback, { onCorrupt = "aside", onUnreadable = "throw", onAside, log = console } = {}) {
+  const useFallback = () => (typeof fallback === "function" ? fallback() : fallback);
+  const setAside = async (error) => {
+    const copy = `${file}.corrupt-${Date.now()}`;
+    const aside = await fs.rename(file, copy).then(() => copy, (failure) => { swallow("json-file.set-aside", { ignore: ["ENOENT"] })(failure); return null; });
+    log.warn?.(`[storage] Could not read ${path.basename(file)} (${error.message}); using defaults. ${aside ? `Damaged file saved as ${path.basename(aside)}.` : "The damaged file could not be moved."}`);
+    onAside?.({ file, aside, error });
+    return useFallback();
+  };
   let text;
   try {
     text = await fs.readFile(file, "utf8");
   } catch (error) {
-    if (error.code === "ENOENT") return typeof fallback === "function" ? fallback() : fallback;
-    throw error;
+    if (error.code === "ENOENT") return useFallback();
+    if (onUnreadable === "throw") throw error;
+    return setAside(error);
   }
   try {
     return JSON.parse(text);
   } catch (error) {
     if (onCorrupt === "throw") throw new CorruptJsonError(file, error);
-    const aside = `${file}.corrupt-${Date.now()}`;
-    await fs.rename(file, aside).catch(swallow("json-file.set-aside", { ignore: ["ENOENT"] }));
-    log.warn?.(`[storage] Could not read ${path.basename(file)} (${error.message}); using defaults. Damaged file saved as ${path.basename(aside)}.`);
-    return typeof fallback === "function" ? fallback() : fallback;
+    return setAside(error);
   }
 }
