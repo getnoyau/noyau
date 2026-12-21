@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { NativePushService } from "../apps/server/native-push-service.js";
 import { NoyauHome, RELAY_HEADER } from "../apps/server/noyau-home.js";
 import { registerNoyauHomeRoutes, relayedRequestMiddleware } from "../apps/server/noyau-home-routes.js";
-import { decodeFrame, encodeFrame, FRAME, forwardableHeaders, hostOnlyCookie, normalizePairingCode, signedMessage } from "../packages/shared/noyau-home-protocol.js";
+import { decodeFrame, encodeFrame, FRAME, forwardableHeaders, hostOnlyCookie, normalizePairingCode, signedMessage, verifyEd25519 } from "../packages/shared/noyau-home-protocol.js";
 
 const dirs = [];
 after(async () => { await Promise.all(dirs.map((dir) => fs.rm(dir, { recursive: true, force: true }))); });
@@ -39,6 +39,35 @@ test("private identity, local secret recognized only from loopback", async () =>
   assert.equal(home.isRelayed(fakeRequest({})), false);
   assert.equal(home.status().phase, "unpaired");
   await assert.rejects(home.setEnabled(true), /Pair this machine/);
+  home.close();
+});
+
+test("pairing: when a second code is refused, the one on screen still works", async () => {
+  const registered = new Map();
+  let isRefusing = false;
+  const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
+  const fetchImpl = async (url, { body }) => {
+    const { publicKey, timestamp, nonce, signature } = JSON.parse(body);
+    const poll = /pairings\/([^/]+)\/poll$/.exec(url)?.[1];
+    if (!poll) {
+      if (isRefusing) return reply(429, { error: "Too many requests" });
+      const id = `pair_${registered.size + 1}`;
+      registered.set(id, publicKey);
+      return reply(201, { pairingId: id, code: `CODE-000${registered.size}`, approveUrl: "https://relay.invalid/pair", expiresAt: Date.now() + 60_000, fingerprint: "F" });
+    }
+    const isSigned = await verifyEd25519(registered.get(poll), signature, signedMessage.pairPoll({ pairingId: poll, timestamp, nonce }));
+    return isSigned ? reply(200, { status: "pending" }) : reply(401, { error: "Signature invalide." });
+  };
+  const home = await newHome({ fetchImpl });
+  await home.startPairing("Atlas");
+  isRefusing = true;
+  await assert.rejects(home.startPairing("Atlas"), /Too many requests/);
+  assert.equal(home.status().pairing.code, "CODE-0001");
+  assert.equal((await home.poll()).phase, "pairing");
+  isRefusing = false;
+  assert.equal((await home.startPairing("Atlas")).pairing.code, "CODE-0002");
+  assert.equal((await home.poll()).phase, "pairing", "the new code answers with the new key");
+  assert.equal(JSON.parse(await fs.readFile(path.join(home.dir, "identity.json"), "utf8")).publicKey, registered.get("pair_2"));
   home.close();
 });
 

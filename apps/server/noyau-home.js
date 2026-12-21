@@ -52,14 +52,20 @@ export class NoyauHome {
     if (!regenerate) {
       try { const stored = JSON.parse(await fs.readFile(file, "utf8")); this.key = { publicKey: stored.publicKey, privateKey: crypto.createPrivateKey(stored.privateKey) }; return this.key; } catch (error) { if (error.code !== "ENOENT") throw error; }
     }
-    const pair = crypto.generateKeyPairSync("ed25519");
-    const publicKey = pair.publicKey.export({ format: "jwk" }).x;
-    await writeJsonAtomic(file, { publicKey, privateKey: pair.privateKey.export({ format: "pem", type: "pkcs8" }), createdAt: new Date().toISOString() }, { space: 0, newline: false });
-    await fs.chmod(file, 0o600);
-    this.key = { publicKey, privateKey: pair.privateKey };
-    return this.key;
+    return this.saveIdentity(this.newKey());
   }
-  sign(message) { return crypto.sign(null, Buffer.from(message), this.key.privateKey).toString("base64url"); }
+  newKey() {
+    const pair = crypto.generateKeyPairSync("ed25519");
+    return { publicKey: pair.publicKey.export({ format: "jwk" }).x, privateKey: pair.privateKey };
+  }
+  async saveIdentity(key) {
+    const file = path.join(this.dir, "identity.json");
+    this.key = key;
+    await writeJsonAtomic(file, { publicKey: key.publicKey, privateKey: key.privateKey.export({ format: "pem", type: "pkcs8" }), createdAt: new Date().toISOString() }, { space: 0, newline: false });
+    await fs.chmod(file, 0o600);
+    return key;
+  }
+  sign(message, key = this.key) { return crypto.sign(null, Buffer.from(message), key.privateKey).toString("base64url"); }
 
   publicHost() { try { return this.state.url ? new URL(this.state.url).host.toLowerCase() : ""; } catch { return ""; } }
   // Request arrived through the tunnel: exact secret and local socket (nobody else reaches the loopback with this secret).
@@ -95,10 +101,14 @@ export class NoyauHome {
     if (this.state.instanceId) throw Object.assign(new Error("Noyau Connect is already paired: unpair first."), { status: 409 });
     const label = String(name || this.defaultName).replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 60) || "Noyau";
     // New key at each pairing: a machine removed from an account never reuses its old identity.
-    const { publicKey } = await this.identity(true);
+    // It replaces the current one only once the relay accepted it: until then a code already on screen stays valid.
+    const key = this.newKey(); const { publicKey } = key;
     const timestamp = Date.now(); const value = nonce();
-    const result = await this.request("/v1/pairings", { publicKey, name: label, timestamp, nonce: value, signature: this.sign(signedMessage.pairStart({ publicKey, name: label, timestamp, nonce: value })) });
+    const result = await this.request("/v1/pairings", { publicKey, name: label, timestamp, nonce: value, signature: this.sign(signedMessage.pairStart({ publicKey, name: label, timestamp, nonce: value }), key) });
+    // The previous code was approved while this one was being asked for: that pairing stands.
+    if (this.state.instanceId) return this.status();
     this.state = { version: STATE_VERSION, enabled: false, name: label, pairing: { id: result.pairingId, code: result.code, approveUrl: result.approveUrl, expiresAt: result.expiresAt, fingerprint: result.fingerprint } };
+    await this.saveIdentity(key);
     await this.save();
     this.schedulePoll(2000);
     return this.status();
@@ -116,6 +126,8 @@ export class NoyauHome {
     if (pairing.expiresAt < Date.now()) { this.state.pairing = null; await this.save(); return this.status(); }
     const timestamp = Date.now(); const value = nonce();
     const result = await this.request(`/v1/pairings/${pairing.id}/poll`, { timestamp, nonce: value, signature: this.sign(signedMessage.pairPoll({ pairingId: pairing.id, timestamp, nonce: value })) });
+    // Answer about a code that a newer one replaced meanwhile.
+    if (this.state.pairing?.id !== pairing.id) return this.status();
     if (result.status === "approved") {
       this.state = { version: STATE_VERSION, enabled: true, name: result.name || this.state.name, instanceId: result.instanceId, subdomain: result.subdomain, url: result.url, pairedAt: new Date().toISOString(), fingerprint: pairing.fingerprint, pairing: null };
       this.connection.error = "";
