@@ -152,7 +152,9 @@ export const checkpointMethods = {
       if (state && ["stopped", "limited", "error"].includes(state)) down.push({ id, state });
     }
     if (!down.length) { run.agentDown = false; watch.agentDownNotified = false; return; }
-    if (watch.restartedFor === open.id) {
+    // A restart that worked and an agent that died again is a new outage, not a failed restart: it is restarted again, three times per checkpoint at most.
+    const again = watch.restartedFor === open.id && !watch.restartFailed && (watch.restarts || 0) < 3 && now - (watch.restartedAt || 0) >= this.timings.tickMs * 2;
+    if (watch.restartedFor === open.id && !again) {
       // Already tried for this checkpoint: still down means the restart did not work.
       run.agentDown = true;
       if (!watch.agentDownNotified) {
@@ -161,6 +163,7 @@ export const checkpointMethods = {
       }
       return;
     }
+    watch.restarts = watch.restartedFor === open.id ? (watch.restarts || 0) + 1 : 1;
     watch.restartedFor = open.id;
     watch.restartedAt = now;
     let failed = false;
@@ -168,6 +171,7 @@ export const checkpointMethods = {
       try { await this.deps.restartAgent?.(run.profileId, id, { state }); } catch { failed = true; }
     }
     watch.resumePending = true;
+    watch.restartFailed = failed;
     run.agentDown = failed;
     if (failed && !watch.agentDownNotified) {
       watch.agentDownNotified = true;

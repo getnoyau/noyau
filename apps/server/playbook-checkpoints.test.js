@@ -228,12 +228,22 @@ test("a stopped agent is restarted once per checkpoint without the founder, who 
     await f.service.checkpoint(f.live);
     assert.equal(restarts.length, 1, "alive again: nothing more to do");
     assert.match(f.told.at(-1).message, /Resume at step "Make B"/, "and it is told where to resume");
-    // It dies again at the same checkpoint: no second restart, the founder is told once because the restart did not hold.
+    // It dies again at the same checkpoint: a new outage, restarted again without the founder; the third relapse means the restart does not hold.
+    for (let relapse = 2; relapse <= 3; relapse++) {
+      state.value = "stopped";
+      f.clock.at += 60_000;
+      await f.service.checkpoint(f.live);
+      assert.equal(restarts.length, relapse, "restarted again");
+      assert.equal(f.live.agentDown, false);
+      state.value = "available";
+      f.clock.at += 60_000;
+      await f.service.checkpoint(f.live);
+    }
     state.value = "stopped";
     f.clock.at += 60_000;
     await f.service.checkpoint(f.live);
     await f.service.checkpoint(f.live);
-    assert.equal(restarts.length, 1, "one try per checkpoint");
+    assert.equal(restarts.length, 3, "three tries per checkpoint");
     assert.deepEqual(down, [{ stepId: "b", title: "Make B", state: "stopped" }]);
     assert.equal(f.service.view(f.live).agentDown, true);
     // Progress opens a new checkpoint: the agent may be restarted again, and the alarm clears. A restart that throws tells the founder at once.
@@ -241,7 +251,7 @@ test("a stopped agent is restarted once per checkpoint without the founder, who 
     failRestart = true;
     f.clock.at += 60_000;
     await f.service.checkpoint(f.live);
-    assert.equal(restarts.length, 2);
+    assert.equal(restarts.length, 4);
     assert.equal(down.length, 2, "a failing restart is reported");
     assert.equal(down[1].stepId, "c");
     // A limited agent goes through the same door, so the account switch can act.
