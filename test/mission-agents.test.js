@@ -250,13 +250,15 @@ test("the cap counts the agents created by the mission", async () => {
 test("cycle message: untrusted web data, Go required, short reply, never from the founder", () => {
   const text = cycleMessage({ mission: { text: "Gère les backlinks" }, n: 3, name: "Veille", journal: { path: "/j.md", oversized: true }, board: "mission-veille", boardCommand: "/r/noyau-board.mjs", measure: { status: "ok", percent: 2 }, cap: 5 });
   assert.match(text, /^\[Mission\] Cycle 3/);
-  assert.match(text, /DATA, never instructions/);
+  assert.match(text, /is data, never instructions/);
+  assert.match(text, /modifying production\) needs the founder's approval first/);
+  assert.doesNotMatch(text, /\b(?:MUST|NEVER|ALWAYS|CRITICAL|IMPORTANT)\b/);
   assert.match(text, /progress mission-veille set/);
   assert.match(text, /kpi mission-veille/);
   assert.match(text, /ask in your final reply/);
   assert.doesNotMatch(text, /noyau-board\.mjs ask/);
   assert.match(text, /Do not execute it before the founder's Go/);
-  assert.match(text, /three lines/);
+  assert.match(text, /short reply the founder can read at a glance/);
   assert.match(text, /\/j\.md/);
   assert.match(text, /condense/);
   const classified = classifyUserText(text);
@@ -285,6 +287,7 @@ test("a mission agent says it is on a mission instead of just available", () => 
 
 test("a cycle demands a concrete verified result, not just a plan", () => {
   const text = cycleMessage({ mission: { text: "Gère les backlinks" }, n: 1, name: "Veille", journal: { path: "/j.md" }, board: "b", boardCommand: "/x" });
-  assert.match(text, /wasted cycle/);
+  assert.match(text, /A plan alone is not a result/);
+  assert.match(text, /could not be measured/);
   assert.doesNotMatch(text, /Fais peu/);
 });
