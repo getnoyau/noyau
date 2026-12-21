@@ -98,25 +98,25 @@ export function linuxX11Driver({ env = process.env } = {}) {
 
     // The page in the front window through the accessibility tree: text and controls with their screen centres.
     async readPage() {
-      const reply = await run("python3", ["-I", PAGE_READER], { env, timeout: PAGE_READER_TIMEOUT_MS, maxBuffer: 4_000_000 }).catch(() => null);
+      const reply = await run("python3", ["-I", "-W", "ignore", PAGE_READER], { env, timeout: PAGE_READER_TIMEOUT_MS, maxBuffer: 4_000_000 }).catch(() => null);
       try { return JSON.parse(reply?.stdout || ""); } catch { return { note: "The accessibility service did not answer: use screenshots." }; }
     },
 
     // Every browser window of every process, with the address of the page it shows.
     async chromeWindows() {
-      const reply = await run("python3", ["-I", PAGE_READER, "windows"], { env, timeout: PAGE_READER_TIMEOUT_MS }).catch(() => null);
+      const reply = await run("python3", ["-I", "-W", "ignore", PAGE_READER, "windows"], { env, timeout: PAGE_READER_TIMEOUT_MS }).catch(() => null);
       try { return JSON.parse(reply?.stdout || "{}").windows || []; } catch { return []; }
     },
 
     // The page of the browser window with exactly this title, front or not.
     async readPageOf(title) {
-      const reply = await run("python3", ["-I", PAGE_READER, "read", String(title)], { env, timeout: PAGE_READER_TIMEOUT_MS, maxBuffer: 4_000_000 }).catch(() => null);
+      const reply = await run("python3", ["-I", "-W", "ignore", PAGE_READER, "read", String(title)], { env, timeout: PAGE_READER_TIMEOUT_MS, maxBuffer: 4_000_000 }).catch(() => null);
       try { return JSON.parse(reply?.stdout || ""); } catch { return { note: "The accessibility service did not answer: use screenshots." }; }
     },
 
     // What the element under a screen point shows (a key in a console), for saving it to the vault.
     async readValueAt(point) {
-      const reply = await run("python3", ["-I", PAGE_READER, "value", String(Math.round(point.x)), String(Math.round(point.y))], { env, timeout: PAGE_READER_TIMEOUT_MS }).catch(() => null);
+      const reply = await run("python3", ["-I", "-W", "ignore", PAGE_READER, "value", String(Math.round(point.x)), String(Math.round(point.y))], { env, timeout: PAGE_READER_TIMEOUT_MS }).catch(() => null);
       try { return String(JSON.parse(reply?.stdout || "{}").value || ""); } catch { return ""; }
     },
 

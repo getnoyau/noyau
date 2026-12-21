@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Reliability bench of computer control: end-to-end scenarios on a real (virtual) desktop with real Chrome windows and
+// local fake sites. Each run counts only if its final check passes. `node bench.mjs [--runs 10] [--only name] [--probe]`.
+// Needs DISPLAY on an X server with a window manager, a session bus with AT-SPI, and google-chrome (see run-bench.sh).
+import { spawn, execFileSync } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { ComputerBrowser } from "../../apps/server/computer-tab.js";
+import { linuxX11Driver } from "../../apps/server/screen-control/linux-x11.js";
+import { ScreenControl } from "../../apps/server/screen-control/manager.js";
+import { startFakeSites } from "./fake-sites.mjs";
+
+const PORT = Number(process.env.BENCH_PORT) || 4701;
+const args = process.argv.slice(2);
+const flag = (name, fallback) => { const index = args.indexOf(name); return index < 0 ? fallback : (args[index + 1] ?? true); };
+const RUNS = Number(flag("--runs", 10));
+const ONLY = flag("--only", null);
+const PROBE = args.includes("--probe");
+const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const SESSION = "noyau-agent-bench";
+const TARGET = `http://localhost:${PORT}`;
+const OTHER = `http://127.0.0.1:${PORT}`;
+const VAULT_PASSWORD = "correct horse battery staple";
+const work = await fs.mkdtemp(path.join(os.tmpdir(), "bench-"));
+const profile = (name) => path.join(work, `bench-profile-${name}`);
+
+const chromes = [];
+// A used profile starts several times faster than a new one: every profile is created once, then only reused.
+async function warmUp() {
+  for (const name of ["a", "b"]) launchChrome(name, "about:blank");
+  await waitWindows(2);
+  killChromes();
+  await pause(1500);
+}
+function launchChrome(name, url, { x = 0, y = 0 } = {}) {
+  const child = spawn("google-chrome", ["--force-renderer-accessibility", `--user-data-dir=${profile(name)}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--test-type", "--disable-sync", "--hide-crash-restore-bubble", "--disable-session-crashed-bubble", "--window-size=1000,700", `--window-position=${x},${y}`, url], { stdio: "ignore", detached: true });
+  child.unref();
+  chromes.push(child);
+}
+function killChromes() {
+  try { execFileSync("pkill", ["-f", "bench-profile-"]); } catch { /* none running */ }
+  for (const name of ["a", "b", "probe"]) for (const file of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) execFileSync("rm", ["-f", path.join(profile(name), file)]);
+}
+async function waitWindows(count, timeoutMs = 45_000) {
+  const probe = linuxX11Driver({ env: process.env });
+  const deadline = Date.now() + timeoutMs;
+  let seen = [];
+  while (Date.now() < deadline) {
+    seen = await probe.chromeWindows();
+    if (seen.length >= count) { probe.close(); return seen; }
+    await pause(400);
+  }
+  const x11 = (await probe.windows().catch(() => [])).map((window) => `${window.app}:${window.title}`);
+  probe.close();
+  throw new Error(`Chrome did not show ${count} window(s) in ${timeoutMs} ms (a11y saw ${JSON.stringify(seen.map((window) => window.title))}; X11 has ${JSON.stringify(x11)})`);
+}
+async function raiseWindowShowing(host) {
+  const probe = linuxX11Driver({ env: process.env });
+  const shown = (await probe.chromeWindows()).find((window) => window.url.includes(host));
+  const match = shown && (await probe.windows()).find((window) => window.title === shown.title);
+  if (match) await probe.focusWindow(match.id);
+  probe.close();
+  await pause(500);
+}
+
+// ---------- the fake founder: what a person does on the screen, through real input ----------
+async function founderClicks(label, tab) {
+  const page = await tab.read();
+  const control = page.controls.find((item) => item.label.toLowerCase().includes(label.toLowerCase()));
+  if (!control) throw new Error(`The founder cannot see "${label}"`);
+  const driver = linuxX11Driver({ env: process.env });
+  await driver.open(() => {});
+  await driver.move({ x: control.center.x, y: control.center.y });
+  await driver.button("left", true);
+  await driver.button("left", false);
+  driver.close();
+}
+
+async function recorded() {
+  return (await fetch(`${TARGET}/state`)).json();
+}
+
+// ---------- scenarios: each returns the final facts it checks; a throw is a failed step ----------
+const scenarios = {
+  // The page opens in a Chrome process that is not in front: the agent must find that window and work in it.
+  async "two windows, target in the second"({ browser, step, hooks }) {
+    launchChrome("a", `${OTHER}/decoy`, { x: 220, y: 70 });
+    launchChrome("b", `${OTHER}/decoy`, { x: 0, y: 0 });
+    await step("both Chrome windows are up", () => waitWindows(2));
+    hooks.open = async (url) => { launchChrome("b", url); await pause(2500); await raiseWindowShowing("127.0.0.1"); };
+    const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/target` } }); return browser.get(SESSION); });
+    await step("the page is found in the other window", () => tab.act("agent", { type: "wait-text", text: "Welcome to the shop settings", timeoutMs: 30_000 }));
+    await step("fill the email", () => tab.act("agent", { type: "type", selector: "Email", text: "team@example.com" }));
+    await step("save", () => tab.act("agent", { type: "click", selector: "Save settings" }));
+    await pause(500);
+    return { "target-email": "team@example.com" };
+  },
+
+  // No Chrome at all: opening the page launches it.
+  async "no Chrome running"({ browser, step }) {
+    const tab = await step("open the page (Chrome starts)", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/target` } }); return browser.get(SESSION); });
+    await step("wait for the page", () => tab.act("agent", { type: "wait-text", text: "Welcome to the shop settings", timeoutMs: 30_000 }));
+    await step("fill the email", () => tab.act("agent", { type: "type", selector: "Email", text: "launch@example.com" }));
+    await step("save", () => tab.act("agent", { type: "click", selector: "Save settings" }));
+    await pause(500);
+    return { "target-email": "launch@example.com" };
+  },
+
+  async "native select and custom dropdown"({ browser, step }) {
+    const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/dropdowns` } }); return browser.get(SESSION); });
+    await step("wait for the page", () => tab.act("agent", { type: "wait-text", text: "Shop options", timeoutMs: 30_000 }));
+    await step("native select: Country = France", () => tab.act("agent", { type: "select", selector: "Country", option: "France" }));
+    await step("custom dropdown: Plan = Pro", () => tab.act("agent", { type: "select", selector: "Plan", option: "Pro" }));
+    await pause(500);
+    return { country: "France", plan: "Pro" };
+  },
+
+  async "multi-step sign-up form"({ browser, step }) {
+    const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/signup/1` } }); return browser.get(SESSION); });
+    await step("wait for step 1", () => tab.act("agent", { type: "wait-text", text: "step 1 of 3", timeoutMs: 30_000 }));
+    await step("email", () => tab.act("agent", { type: "type", selector: "Email address", text: "team@example.com" }));
+    await step("continue", () => tab.act("agent", { type: "click", selector: "Continue" }));
+    await step("wait for step 2", () => tab.act("agent", { type: "wait-text", text: "step 2 of 3", timeoutMs: 15_000 }));
+    await step("shop name", () => tab.act("agent", { type: "type", selector: "Shop name", text: "Noyau Shop" }));
+    await step("accept the terms", () => tab.act("agent", { type: "click", selector: "I accept the terms" }));
+    await step("continue", () => tab.act("agent", { type: "click", selector: "Continue" }));
+    await step("wait for step 3", () => tab.act("agent", { type: "wait-text", text: "step 3 of 3", timeoutMs: 15_000 }));
+    await step("create", () => tab.act("agent", { type: "click", selector: "Create my shop" }));
+    await pause(800);
+    return { "signup-email": "team@example.com", "signup-shop": "Noyau Shop", "signup-terms": "yes", "signup-done": "yes" };
+  },
+
+  // The agent fills identifier and password from the vault; only the final Sign in needs the founder's one tap.
+  async "vault sign-in with the approval card"({ browser, step, counts }) {
+    const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/signin` } }); return browser.get(SESSION); });
+    await step("wait for the page", () => tab.act("agent", { type: "wait-text", text: "Sign in to Acme", timeoutMs: 30_000 }));
+    await step("identifier", () => tab.act("agent", { type: "type", selector: "Email or username", text: "team@example.com" }));
+    await step("password from the vault", () => tab.fillFromVault("agent", { entry: "ACME", secret: "password", selector: "Password" }, async (_ref, consume) => { await consume(VAULT_PASSWORD); return { service: "ACME", secret: "password" }; }));
+    await step("Sign in is refused without the approval", async () => {
+      try { await tab.act("agent", { type: "click", selector: "Sign in" }); } catch (error) { if (/one-tap confirmation/.test(error.message)) return; throw error; }
+      throw new Error("Sign in went through without approval");
+    });
+    await step("ask for the approval", async () => { counts.confirms += 1; const card = await tab.requestConfirm("sign-in", "Sign in to Acme as team@example.com"); tab.screen.answerConfirm(card.id, true); });
+    await step("sign in", () => tab.act("agent", { type: "click", selector: "Sign in" }));
+    await pause(800);
+    return { "signin-user": "team@example.com", "signin-pass-ok": "yes" };
+  },
+
+  // A captcha: the agent stops, asks exactly once, the person solves it on the real page, the agent carries on.
+  async "captcha hand-off"({ browser, step, counts }) {
+    const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/captcha` } }); return browser.get(SESSION); });
+    await step("wait for the page", () => tab.act("agent", { type: "wait-text", text: "Verify you are human", timeoutMs: 30_000 }));
+    const ask = await step("the captcha is detected and asked once", async () => {
+      const page = await tab.read();
+      if (!page.captcha) throw new Error("the captcha was not detected");
+      counts.asks += 1;
+      return tab.requestUser(`Captcha to solve on ${new URL(tab.url).host}`);
+    });
+    await step("the person ticks the box on the real page", () => founderClicks("I am not a robot", tab));
+    await step("the person hands back", async () => { tab.setController("agent", { note: "done" }); const outcome = await tab.waitForAsk(ask.id, 3000); if (outcome.status !== "done") throw new Error(`ask ended ${outcome.status}`); });
+    await step("continue", () => tab.act("agent", { type: "click", selector: "Continue" }));
+    await pause(600);
+    return { "captcha-continue": "checked" };
+  },
+};
+
+// ---------- runner ----------
+async function runOnce(name, run) {
+  const sites = await fetch(`${TARGET}/reset`);
+  void sites;
+  killChromes();
+  await pause(600);
+  const counts = { asks: 0, confirms: 0 };
+  const hooks = {};
+  let current = "start";
+  const steps = [];
+  const step = async (label, work) => { current = label; const startedAt = Date.now(); const result = await work(); steps.push([label, Date.now() - startedAt]); return result; };
+  const screenControl = new ScreenControl({
+    dataDir: work, presenceCheckMs: 0, isEnabled: () => true, isMasterOn: () => true, canRequest: () => true,
+    openPage: async (_id, url) => { if (hooks.open) await hooks.open(url); else launchChrome("b", url); return new URL(url).origin; },
+    pick: () => ({ driver: linuxX11Driver({ env: process.env }), reason: null }),
+  });
+  const browser = new ComputerBrowser({ screenControl });
+  const startedAt = Date.now();
+  try {
+    const expected = await run({ browser, step, counts, hooks });
+    await pause(300);
+    const state = (await recorded()).values;
+    for (const [key, value] of Object.entries(expected)) if (state[key] !== value) throw new Error(`final check: ${key} is ${JSON.stringify(state[key])}, expected ${JSON.stringify(value)}`);
+    if (name === "captcha hand-off" && counts.asks !== 1) throw new Error(`asks: ${counts.asks}, expected exactly 1`);
+    if (name !== "captcha hand-off" && counts.asks !== 0) throw new Error(`asked ${counts.asks} time(s) for something the agent can do itself`);
+    return { ok: true, ms: Date.now() - startedAt, steps };
+  } catch (error) {
+    return { ok: false, ms: Date.now() - startedAt, failedStep: current, cause: String(error.message).slice(0, 300), steps };
+  } finally {
+    await screenControl.closeAll();
+    killChromes();
+  }
+}
+
+const sites = await startFakeSites({ port: PORT });
+const results = {};
+try {
+  if (!PROBE) await warmUp();
+  if (PROBE) {
+    launchChrome("a", `${TARGET}/dropdowns`);
+    await waitWindows(1);
+    const driver = linuxX11Driver({ env: process.env });
+    await driver.open(() => {});
+    let page;
+    for (let attempt = 0; attempt < 40; attempt += 1) { page = await driver.readPage(); if (page.text?.includes("Shop options")) break; await pause(500); }
+    const show = (label, p) => console.log(label, JSON.stringify((p.controls || []).filter((c) => c.y > 120).map((c) => [c.tag, c.label, c.x, c.y])), p.note || "");
+    show("page", page);
+    for (const label of ["Country", "Plan"]) {
+      const control = page.controls.find((c) => c.label.startsWith(label));
+      console.log(label, "value before:", JSON.stringify(await driver.readValueAt({ x: control.x, y: control.y })));
+      await driver.move({ x: control.x, y: control.y }); await driver.button("left", true); await driver.button("left", false);
+      await pause(800);
+      show(`after click ${label}`, await driver.readPage());
+      await driver.press("Escape");
+      await pause(500);
+    }
+    driver.close();
+  } else {
+    for (const [name, run] of Object.entries(scenarios)) {
+      if (ONLY && !name.includes(ONLY)) continue;
+      results[name] = [];
+      for (let index = 0; index < RUNS; index += 1) {
+        const outcome = await runOnce(name, run);
+        results[name].push(outcome);
+        process.stdout.write(`${outcome.ok ? "ok  " : "FAIL"} ${name} #${index + 1} ${Math.round(outcome.ms / 100) / 10}s${outcome.ok ? "" : ` at "${outcome.failedStep}": ${outcome.cause}`}\n`);
+      }
+    }
+    console.log("\nScenario | success | failures");
+    let allGood = true;
+    for (const [name, outcomes] of Object.entries(results)) {
+      const passed = outcomes.filter((outcome) => outcome.ok).length;
+      if (passed / outcomes.length < 0.9) allGood = false;
+      console.log(`${name} | ${passed}/${outcomes.length} | ${outcomes.filter((o) => !o.ok).map((o) => `${o.failedStep}: ${o.cause}`).join(" ; ") || "-"}`);
+    }
+    await fs.writeFile(path.join(process.env.BENCH_OUT || work, "bench-results.json"), JSON.stringify(results, null, 1));
+    process.exitCode = allGood ? 0 : 1;
+  }
+} finally {
+  killChromes();
+  await sites.close();
+  await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+}
+process.exit(process.exitCode || 0);

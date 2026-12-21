@@ -177,7 +177,15 @@ export class ComputerTab extends LentTab {
     const wanted = String(option || "").trim();
     if (!selector || !wanted) throw fail('select needs the dropdown and the option: select "Country" "France".', 400);
     const { point, control } = await this.target(selector, CHOICE_TAGS);
-    const shows = async () => String(await session.readValueAt(point) || "");
+    // The value is checked where the control is: its own text, else a label shown next to it (a native select shows its
+    // current value as a child item).
+    const shows = async () => {
+      const own = String(await session.readValueAt(point) || "");
+      if (own.toLowerCase().includes(wanted.toLowerCase())) return own;
+      const page = await this.read();
+      const near = page.controls.find((item) => String(item.label || "").toLowerCase().includes(wanted.toLowerCase()) && Math.abs(item.center.y - point.y) < 45 && Math.abs(item.center.x - point.x) < 260);
+      return near ? near.label : own;
+    };
     const done = (method, step) => ({ ...step, method, verified: true, value: wanted });
     await session.act("agent", { type: "click", ...point });
     await pause(SETTLE_MS);

@@ -18,7 +18,7 @@ ROLES = {
     "PUSH_BUTTON": ("button", ""), "BUTTON": ("button", ""), "LINK": ("a", ""), "TEXT": ("input", "text"), "ENTRY": ("input", "text"),
     "PASSWORD_TEXT": ("input", "password"), "CHECK_BOX": ("input", "checkbox"), "RADIO_BUTTON": ("input", "radio"),
     "COMBO_BOX": ("select", ""), "TOGGLE_BUTTON": ("button", "toggle"), "MENU_ITEM": ("menuitem", ""),
-    "PAGE_TAB": ("tab", ""), "OPTION": ("option", ""), "LIST_BOX": ("listbox", ""), "RADIO_MENU_ITEM": ("menuitem", ""), "CHECK_MENU_ITEM": ("menuitem", ""), "SPIN_BUTTON": ("input", "number"), "SLIDER": ("input", "range"),
+    "PAGE_TAB": ("tab", ""), "LIST_ITEM": ("listitem", ""), "OPTION": ("option", ""), "LIST_BOX": ("listbox", ""), "RADIO_MENU_ITEM": ("menuitem", ""), "CHECK_MENU_ITEM": ("menuitem", ""), "SPIN_BUTTON": ("input", "number"), "SLIDER": ("input", "range"),
 }
 
 
@@ -56,13 +56,32 @@ def value_at(px, py):
                     text = Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node))
                 except Exception:
                     text = ""
-                text = (text or node.get_name() or "").strip()
+                text = (text or "").replace("\ufffc", "").strip() or (node.get_name() or "").strip()
                 if text and (best is None or area < best[0]):
                     best = (area, text)
             queue += [child for child in (node.get_child_at_index(item) for item in range(node.get_child_count())) if child]
         except Exception:
             continue
     return best[1] if best else ""
+
+
+def doc_url(node, Atspi):
+    """The address of a web document node, when the browser serves it."""
+    try:
+        return node.get_attributes().get("DocURL", "")
+    except Exception:
+        return ""
+
+
+def omnibox_url(node, Atspi):
+    """The text of the address bar (Chrome shows the address of the page in front, often without the scheme)."""
+    try:
+        text = Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node)).strip()
+    except Exception:
+        return ""
+    if not text or " " in text:
+        return ""
+    return text if "://" in text else "http://" + text
 
 
 def browser_windows():
@@ -92,13 +111,16 @@ def browser_windows():
                 url = ""
                 queue = [window]
                 seen = 0
-                while queue and seen < 2500 and not url and time.monotonic() < deadline:
+                while queue and seen < 2500 and time.monotonic() < deadline:
                     node = queue.pop(0)
                     seen += 1
                     try:
                         if node.get_role_name() == "document web":
-                            url = node.get_attributes().get("DocURL", "")
-                            break
+                            url = doc_url(node, Atspi) or url
+                        elif not url and (node.get_name() or "").lower().startswith("address and search"):
+                            url = omnibox_url(node, Atspi)
+                            if url:
+                                break
                         queue += [child for child in (node.get_child_at_index(n) for n in range(node.get_child_count())) if child]
                     except Exception:
                         continue
@@ -168,10 +190,9 @@ def main(title=None):
                         item["checked"] = has(node, Atspi.StateType.CHECKED)
                     controls.append(item)
             elif name == "DOCUMENT_WEB" and not url:
-                try:
-                    url = node.get_attributes().get("DocURL", "")
-                except Exception:
-                    pass
+                url = doc_url(node, Atspi)
+            if not url and label.lower().startswith("address and search") and name in ("ENTRY", "TEXT", "EDITBAR"):
+                url = omnibox_url(node, Atspi)
             queue += [child for child in (node.get_child_at_index(item) for item in range(node.get_child_count())) if child]
         except Exception:
             continue
