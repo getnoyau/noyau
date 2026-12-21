@@ -606,3 +606,61 @@ test("only commands and near misses are logged, never plain dictation; the log c
     await fs.rm(dataDir, { recursive: true, force: true });
   }
 });
+
+test("a request the table does not understand goes to the assistant, in or out of a conversation as decided", async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-assistant-"));
+  try {
+    const actions = [];
+    const dictated = [];
+    const asked = [];
+    const assistant = { run: async (text, { onAction }) => { asked.push(text); await onAction({ action: "view", view: "todos" }); return { text: `Réponse à ${text}`, tools: ["navigate", "answer"] }; } };
+    const service = new VoiceService({ root: "/tmp/noyau", dataDir, assistant, logUtterances: true, onAction: (action) => actions.push(action), onDictation: (entry) => dictated.push(entry), spawnFn: () => fakeChild() });
+
+    // Outside a conversation: no call word needed.
+    const result = await service.handle("combien de tâches j'ai cette semaine");
+    assert.equal(result.action, "answer");
+    assert.equal(result.text, "Réponse à combien de tâches j'ai cette semaine");
+    assert.deepEqual(actions.map((action) => action.action), ["assistant-thinking", "view", "answer"]);
+    assert.equal(actions[0].id, actions[2].id);
+
+    // In a conversation: speech is for the agent, unless it starts with the call word.
+    service.dictation = "noyau-agent-1";
+    await service.handle("alors je pense que la requête est lente", { dictation: "noyau-agent-1" });
+    assert.equal(asked.length, 1);
+    assert.equal(dictated.at(-1).text, "alors je pense que la requête est lente");
+    const called = await service.handle("Noyau, combien de followers pour Harbor", { dictation: "noyau-agent-1" });
+    assert.equal(called.action, "answer");
+    assert.equal(asked.at(-1), "combien de followers pour Harbor");
+
+    // Turned off: the table only, and the sentence is reported as before.
+    await service.setAssistantEnabled(false);
+    service.dictation = null;
+    const off = await service.handle("combien de tâches j'ai cette semaine");
+    assert.equal(off.action, "unknown");
+    assert.equal(asked.length, 2);
+    await service.setAssistantEnabled(true);
+
+    // The log keeps the sentence, the tools and the outcome, never the answer text.
+    const lines = (await fs.readFile(path.join(dataDir, "voice", "utterances.jsonl"), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+    const kept = lines.find((line) => line.heard.startsWith("combien de tâches"));
+    assert.deepEqual(kept.result, { action: "answer", tools: ["navigate", "answer"], failed: false });
+    assert.doesNotMatch(JSON.stringify(lines), /Réponse à/);
+  } finally {
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("an assistant that cannot answer says so instead of staying silent", async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-assistant-"));
+  try {
+    const actions = [];
+    const service = new VoiceService({ root: "/tmp/noyau", dataDir, assistant: { run: async () => ({ text: null, tools: [] }) }, onAction: (action) => actions.push(action), spawnFn: () => fakeChild() });
+    const result = await service.handle("fais-moi un truc impossible");
+    assert.equal(result.action, "answer");
+    assert.equal(result.failed, true);
+    assert.equal(result.text, "");
+    assert.deepEqual((await service.assistantSettings()), { available: true, enabled: true });
+  } finally {
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});

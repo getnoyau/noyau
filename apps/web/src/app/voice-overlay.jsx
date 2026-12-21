@@ -9,6 +9,7 @@ import { voiceCapture } from "./voice-capture.js";
 import { commandExamples } from "./voice-examples.js";
 import { updateVoiceFeed, useVoiceFeed } from "./voice-feed.js";
 import { useOverlayPosition } from "./voice-overlay-position.js";
+import { clearVoiceAnswer, useVoiceAnswer } from "./voice-answer.js";
 import { useVoicePending } from "./voice-pending.js";
 
 // Word that sends the message, in the language being recognised (apps/server/dictation-commands.js), whatever the interface's.
@@ -43,6 +44,8 @@ export function describeVoiceAction(action) {
   if (action.action === "confirm-request") return tr("voice.confirmAsked");
   if (action.action === "ask-which") return tr("voice.whichAsked");
   if (action.action === "confirm-answer") return tr(action.answer === "confirm" ? "voice.confirmed" : "voice.cancelled");
+  if (action.action === "assistant-thinking") return tr("voice.thinking");
+  if (action.action === "answer") return action.failed ? tr("voice.couldNotDoThat") : action.text;
   if (action.action === "unknown") return tr("app.notUnderstood", action.heard || action.target || "") + (action.isAside ? "" : ` ${tr("voice.tryExamples")}`);
   return action.action;
 }
@@ -103,7 +106,7 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
         <VoiceMeter live={Boolean(feed.partial)} />
         <div className="voice-overlay-title">
           <strong>{target ? tr("app.dictating", target.name) : tr("app.voiceControl")}</strong>
-          {!folded && <small>{target ? tr("app.speakTextGoesIntoMessage") : tr("app.sayNoyauOpenAtlasStop")}</small>}
+          {!folded && <small>{target ? tr("voice.toAgentHint", target.name) : tr("voice.toNoyauHint")}</small>}
         </div>
         <button type="button" className="voice-overlay-icon" onClick={() => setFolded((value) => !value)} aria-label={folded ? tr("app.expand") : tr("app.collapseFold")} title={folded ? tr("app.expand") : tr("app.collapseFold")}><AppIcon name={folded ? "expand" : "minimize"} size={15}/></button>
         <button type="button" className="voice-overlay-off" onClick={() => onVoice(false)}><AppIcon name="stop" size={13}/>{tr("common.muteMic")}</button>
@@ -139,6 +142,25 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
           )}
         </div>
       )}
+    </aside>
+  );
+}
+
+// The assistant's answer to a request the command table does not know: thinking first, then the text (or an honest "could not").
+export function VoiceAnswerCard() {
+  const card = useVoiceAnswer();
+  if (!card) return null;
+  const isThinking = card.state === "thinking";
+  return (
+    <aside className="voice-card voice-answer" role="status" aria-live="polite" aria-busy={isThinking} data-testid="voice-answer">
+      <small className="voice-card-hint">{card.heard}</small>
+      {isThinking
+        ? <strong>{tr("voice.thinking")}</strong>
+        : <p className="voice-answer-text">{card.failed ? tr("voice.couldNotDoThat") : card.text}</p>}
+      <div className="voice-card-actions">
+        {!isThinking && <button type="button" className="ny-btn ny-btn--ghost voice-card-flag" onClick={() => { flagUtterance(card.utteranceId); clearVoiceAnswer(card.id); }}>{tr("voice.notWhatIMeant")}</button>}
+        <button type="button" className="ny-btn ny-btn--ghost" onClick={() => clearVoiceAnswer(card.id)}>{tr("common.close")}</button>
+      </div>
     </aside>
   );
 }

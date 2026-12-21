@@ -26,3 +26,25 @@ export function VoiceLogSetting({ api }) {
     </article>
   );
 }
+
+// The model behind the voice commands: on by default, the owner turns it off to keep every request on this server.
+export function VoiceAssistantSetting({ api }) {
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api("/api/voice/assistant").then(setState).catch(() => {}); }, [api]);
+  if (!state?.available) return null;
+  const change = async (enabled) => {
+    setBusy(true);
+    try { setState(await api("/api/voice/assistant", { method: "PUT", body: JSON.stringify({ enabled }) })); } catch { /* shown as unchanged */ } finally { setBusy(false); }
+  };
+  return (
+    <article data-setting="voice-assistant">
+      <span className="setting-symbol"><AppIcon name="sparkle"/></span>
+      <div>
+        <strong>{tr("settings.voiceAssistant")}</strong>
+        <small>{tr("settings.voiceAssistantHint")}</small>
+      </div>
+      <SettingSwitch checked={state.enabled} disabled={busy} onChange={change} label={tr("settings.voiceAssistant")} />
+    </article>
+  );
+}

@@ -2823,3 +2823,4 @@ main#main-content:focus { outline: none; }
 .voice-overlay-events li { align-items: center; }
 .voice-overlay-flag { flex: none; min-height: 36px; padding: 0 var(--ny-space-2); border: 0; background: none; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-xs) var(--ny-font-sans); text-decoration: underline; cursor: pointer; }
 .voice-overlay-flag:hover { color: var(--ny-text); }
+.voice-answer-text { margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }

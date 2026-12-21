@@ -52,7 +52,7 @@ import { Dashboard } from "./dashboard.jsx";
 import { sortAgents } from "./agent-list.jsx";
 import { UpdateAvailabilityWatch, Sidebar, Header, TouchSystemBar } from "./shell.jsx";
 import { ViewScrollReset, ViewBoundary } from "./view-boundary.jsx";
-import { VoiceConfirmCard, VoiceOverlay } from "./voice-overlay.jsx";
+import { VoiceAnswerCard, VoiceConfirmCard, VoiceOverlay } from "./voice-overlay.jsx";
 import { showProjectTasks } from "./voice-project-tasks.js";
 import { createAgentActions } from "./agent-actions.js";
 import { createModuleActions } from "./module-actions.js";
@@ -566,6 +566,7 @@ export function App() {
       {!offlineMode && <GuideHost api={api} setupCompleted={setupCompleted} view={view} projects={projects} sessions={orderedSessions} prepare={guidePrepare} onAction={guideAction} />}
       {!offlineMode && <ThreadsHost api={api} sessions={orderedSessions} projects={projects} interactions={lastInteractedMap} onPatch={(id, changes) => setSessions((items) => items.map((item) => item.id === id ? { ...item, ...changes } : item))} onRefresh={refresh} onArchive={archiveAgent} onDelete={deleteAgent} onNewScratch={() => { setNewAgentProject(null); setModal("scratch"); }} />}
       <VoiceConfirmCard />
+      <VoiceAnswerCard />
       <VoiceOverlay voice={voice} sessions={orderedSessions} onVoice={toggleVoice} onOpenAgent={(id) => { openAgentSession(id); setMenu(false); }} />
       {newTask && <NewTaskDialog api={api} projects={projects} initialProjectId={newTask.projectId} onClose={() => setNewTask(null)} onCreated={(todo) => { setNewTask(null); if (todo?.id) window.dispatchEvent(new CustomEvent("noyau:navigate-todo", { detail: { id: todo.id } })); else { setActiveId(null); setView("todos"); } }} />}
       {projectModalId && <ProjectModal project={editingProject} isAdmin={isAdmin} onOpenGitSettings={() => { setProjectModalId(null); openSettingsSection("depots"); setView("settings"); }} onClose={() => { setProjectModalId(null); refresh(); }} onSaved={(saved) => { if (!editingProject && saved?.id) setCreatedProjectId(saved.id); setProjectModalId(null); refresh(); }} />}

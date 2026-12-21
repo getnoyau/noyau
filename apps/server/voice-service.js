@@ -6,6 +6,7 @@ import { parseCommand, parseDictationNavigation, startsWithWakeWord } from "./vo
 import { PENDING_TTL_MS, parseAnswer, parseIntent } from "./voice-intents.js";
 import { randomUUID } from "node:crypto";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
+import { ASSISTANT_TIMEOUT_MS } from "./voice-assistant.js";
 import { parseDictation } from "./dictation-commands.js";
 import { ParakeetEngine } from "./parakeet-engine.js";
 
@@ -41,6 +42,7 @@ export class VoiceService {
     listTodos = () => [],
     listPages = () => [],
     logUtterances = false,
+    assistant = null,
     profileId = () => null,
     defaultProfileId = () => null,
     recordBinary = "arecord",
@@ -66,6 +68,8 @@ export class VoiceService {
     this.settingsFile = path.join(path.resolve(dataDir), "voice-settings.json");
     this.utteranceId = null;
     this.logUtterances = logUtterances;
+    // The model behind the table (voice-assistant.js): null = table only.
+    this.assistant = assistant;
     this.onPartial = onPartial;
     this.listAgents = listAgents;
     this.listProjects = listProjects;
@@ -648,7 +652,7 @@ export class VoiceService {
     const spoken = String(heard || "").trim();
     if (!spoken || !this.loggable(result, isDictation)) return;
     if ((await this.logSettings()).enabled === false) return;
-    const what = { action: result.action, ...(result.name ? { name: result.name } : {}), ...(result.view ? { view: result.view } : {}), ...(result.proposal ? { kind: result.proposal.kind } : {}), ...(result.answer ? { answer: result.answer } : {}) };
+    const what = { action: result.action, ...(result.name ? { name: result.name } : {}), ...(result.view ? { view: result.view } : {}), ...(result.proposal ? { kind: result.proposal.kind } : {}), ...(result.answer ? { answer: result.answer } : {}), ...(result.tools ? { tools: result.tools, failed: result.failed } : {}) };
     // A send word ends a message: the message itself is not kept, only that it was sent.
     const isSend = result.action === "dictate" && result.send && !this.nearMiss;
     const line = JSON.stringify({ id, at: this.now().toISOString(), heard: isSend ? "" : spoken.slice(0, 300), dictation: isDictation, result: isSend ? { action: "send" } : what });
@@ -700,7 +704,7 @@ export class VoiceService {
     if (intent && intent.action !== "unknown") return this.emitIntent(intent, spokenText);
     // While dictating, a half-understood command is just text: nothing the person said is dropped.
     if (intent?.understood && dictation) this.nearMiss = true;
-    if (intent?.understood && !dictation) return this.reportUnknown(spokenText, intent.understood);
+    if (intent?.understood && !dictation) return (await this.askAssistant(spokenText, known)) || this.reportUnknown(spokenText, intent.understood);
     // In dictation, the sentence is the message: only a called or clearly navigating sentence is a command, a final send word sends.
     if (dictation) {
       const spoken = spokenText;
@@ -713,12 +717,17 @@ export class VoiceService {
         return navigation;
       }
       // Said with the call word but understood as nothing: a near miss, worth keeping to learn from.
-      if (startsWithWakeWord(spoken)) this.nearMiss = true;
+      // In an agent's conversation the words are for the agent, except what starts with the call word: that goes to Noyau.
+      if (startsWithWakeWord(spoken)) {
+        const asked = await this.askAssistant(spoken, known);
+        if (asked) return asked;
+        this.nearMiss = true;
+      }
       return this.dictate(spoken, dictation);
     }
     const command = parseCommand(text, known);
     // Without an answer, a person whose words were misheard believes that nothing listens. Single words are often just noise.
-    if (!command || command.action === "unknown") return this.reportUnknown(text);
+    if (!command || command.action === "unknown") return (await this.askAssistant(text, known)) || this.reportUnknown(text);
     this.lastHeard = { text, at: this.now().toISOString() };
     this.lastAction = { ...command, at: this.now().toISOString() };
     if (command.action === "stop-listening") {
@@ -730,6 +739,36 @@ export class VoiceService {
     }
     await this.onAction(command);
     return command;
+  }
+
+  async assistantSettings() {
+    const stored = await readJsonFile(this.settingsFile, {}).catch(() => ({}));
+    return { available: Boolean(this.assistant), enabled: stored?.assistant !== false };
+  }
+
+  async setAssistantEnabled(enabled) {
+    await writeJsonAtomic(this.settingsFile, { ...(await readJsonFile(this.settingsFile, {}).catch(() => ({}))), assistant: Boolean(enabled) });
+    return this.assistantSettings();
+  }
+
+  // What the table did not understand goes to the model: it navigates, reads and answers. Null = not asked (the caller reports it as unknown).
+  async askAssistant(text, known) {
+    if (!this.assistant || (await this.assistantSettings()).enabled === false) return null;
+    const heard = String(text || "").replace(/^\s*(noyau|noyaux|noyo)\b[\s,:;.!?-]*/i, "").trim();
+    if (heard.split(/\s+/).length < 2) return null;
+    const id = randomUUID();
+    await this.onAction({ action: "assistant-thinking", id, heard });
+    this.lastHeard = { text: heard, at: this.now().toISOString() };
+    let result;
+    try {
+      result = await this.assistant.run(heard, { known, language: this.language, onAction: (action) => this.onAction(action), signal: AbortSignal.timeout(ASSISTANT_TIMEOUT_MS) });
+    } catch {
+      result = { text: null, tools: [] };
+    }
+    const answer = { action: "answer", id, heard, text: result.text || "", failed: !result.text, tools: result.tools || [] };
+    this.lastAction = { ...answer, at: this.now().toISOString() };
+    await this.onAction(answer);
+    return answer;
   }
 
   livePending() {

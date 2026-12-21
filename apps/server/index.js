@@ -186,6 +186,7 @@ import { storageRoutes } from "./routes/storage.js";
 import { powerRoutes } from "./routes/power.js";
 import { presenceRoutes } from "./routes/presence.js";
 import { voiceRoutes } from "./routes/voice.js";
+import { VoiceAssistant } from "./voice-assistant.js";
 import { mapRoutes } from "./routes/map.js";
 import { claudeAccountRoutes } from "./routes/claude-accounts.js";
 import { engineRoutes } from "./routes/engines.js";
@@ -774,8 +775,32 @@ function voiceAllowed(sessionId) {
   return Boolean(voiceOwner()) && sessionWritable(voiceOwner(), sessionId);
 }
 
+// The model behind the voice table: Haiku first through the llm-proxy, Sonnet when the first reply is not usable. User-initiated, so it uses the person's Claude accounts.
+const voiceAssistant = new VoiceAssistant({
+  complete: async ({ system, messages, strong, signal }) => {
+    const owner = voiceOwner();
+    const response = await fetch(process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-llm-client": "noyau/voice", ...(owner ? { "x-noyau-profile": owner } : {}), ...(strong ? {} : { "x-llm-tier": "mini" }) },
+      body: JSON.stringify({ model: "auto", max_tokens: 700, response_format: { type: "json_object" }, messages: [{ role: "system", content: system }, ...messages] }),
+      signal,
+    });
+    if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
+    return (await response.json())?.choices?.[0]?.message?.content || "";
+  },
+  data: {
+    // Only the voice owner's own items, and only the fields the model needs.
+    tasks: async () => {
+      const profile = voiceOwner() ? profileService.getPublic(voiceOwner()) : null;
+      return profile ? (await todosView(profile)).todos : [];
+    },
+    reminders: async () => (voiceOwner() ? reminders.list(voiceOwner()) : []),
+    agents: async () => Object.entries(store.all()).filter(([id, session]) => session?.name && voiceOwner() && sessionVisible(voiceOwner(), id)).map(([, session]) => ({ name: session.name, state: session.agentState || "available", project: session.projectId ? projects.get(session.projectId)?.name || null : null })),
+  },
+});
 const voiceService = new VoiceService({
   logUtterances: true,
+  assistant: voiceAssistant,
   root,
   dataDir,
   profileId: voiceOwner,

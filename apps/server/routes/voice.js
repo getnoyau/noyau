@@ -87,6 +87,14 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
     try { response.json(await voiceService.clearLog()); } catch (error) { next(error); }
   });
 
+  // The model behind the table: on by default, the owner turns it off to keep every request local.
+  router.get("/api/voice/assistant", adminOnly, async (_request, response, next) => {
+    try { response.json(await voiceService.assistantSettings()); } catch (error) { next(error); }
+  });
+  router.put("/api/voice/assistant", adminOnly, async (request, response, next) => {
+    try { response.json(await voiceService.setAssistantEnabled(request.body?.enabled !== false)); } catch (error) { next(error); }
+  });
+
   // "Not what I meant" on a result: the sentence is marked in the local log.
   router.post("/api/voice/utterances/:id/mark", async (request, response, next) => {
     try {

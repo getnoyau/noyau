@@ -6706,6 +6706,8 @@
   "settings.voiceLog": "Keep a log of voice commands",
   "settings.voiceLogHint": "Only commands and sentences that nearly were one, kept 30 days on this server, never plain dictation. {0} kept.",
   "settings.voiceLogClear": "Clear log",
+  "settings.voiceAssistant": "Let Noyau use a model for other voice requests",
+  "settings.voiceAssistantHint": "A request that is not a known command is sent to a model, with the names of your views and projects; it reads your tasks, reminders and agents only to answer. Plain dictation never leaves this server. Off: known commands only.",
   "settings.micMode": "Mic mode",
   "settings.muted": "Muted",
   "settings.nameThemePasswordPasskeysSigned": "Your name, theme, password, passkeys and signed-in devices.",
@@ -8887,5 +8889,9 @@
   "accounts.moreEngine": "{0} more engine",
   "accounts.moreEngines": "{0} more engines",
   "voice.movePanel": "Move the voice panel",
-  "voice.movePanelHint": "Drag it, or use the arrow keys. Double-click to reset."
+  "voice.movePanelHint": "Drag it, or use the arrow keys. Double-click to reset.",
+  "voice.thinking": "Thinking…",
+  "voice.couldNotDoThat": "I could not do that.",
+  "voice.toAgentHint": "Your words go to {0}. Start with “Noyau” to ask Noyau instead.",
+  "voice.toNoyauHint": "Your words go to Noyau: ask or command, no call word needed."
 }
