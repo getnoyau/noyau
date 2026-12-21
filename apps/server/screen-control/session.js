@@ -358,7 +358,8 @@ export class ScreenSession {
   // Reads the field back: what was typed must be there. A mismatch is retyped once through the clipboard over an empty field,
   // then reported; a field nobody can read back is said to be unchecked, never claimed right.
   async verifyTyped(text, before, check) {
-    if (before === null || /\t/.test(text) || !this.driver.fieldValue) return { check: "unchecked" };
+    // A text that ends with Enter submits the field: what it showed is gone, there is nothing to compare with.
+    if (before === null || /\t/.test(text) || /\n\s*$/.test(text) || !this.driver.fieldValue) return { check: "unchecked" };
     const flat = (value) => String(value ?? "").replace(/[\u200b-\u200d\ufeff]/g, "").replace(/\s+/g, " ").trim();
     let shown = "";
     const matches = async () => {

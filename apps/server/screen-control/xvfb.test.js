@@ -20,7 +20,7 @@ async function until(check, what) {
   throw new Error(`Timed out: ${what}`);
 }
 
-test("on a virtual screen, the agent finds a native dialog, types in it and confirms it", { skip: isMissing && "needs Xvfb and zenity" }, async (t) => {
+test("on a virtual screen, the agent finds a native dialog, types in it and confirms it", { skip: isMissing && "needs Xvfb and zenity", timeout: 90_000 }, async (t) => {
   const server = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1024x768x24", "-nolisten", "tcp"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
   const [line] = await once(server.stdio[3], "data");
   const env = { ...process.env, DISPLAY: `:${String(line).trim()}`, XAUTHORITY: "/dev/null", GDK_BACKEND: "x11" };
@@ -34,6 +34,8 @@ test("on a virtual screen, the agent finds a native dialog, types in it and conf
     await once(server, "exit");
   });
   dialog = spawn("dbus-run-session", ["--", "zenity", "--entry", "--title=Your name"], { env, stdio: ["ignore", "pipe", "ignore"] });
+  // Listening from the start: the dialog can close while the typing call is still returning.
+  const closed = once(dialog, "close");
   let answer = "";
   dialog.stdout.on("data", (chunk) => { answer += chunk; });
   const window = await until(async () => (await session.act("agent", { type: "windows" })).windows.find((item) => item.title === "Your name"), "dialog");
@@ -41,7 +43,7 @@ test("on a virtual screen, the agent finds a native dialog, types in it and conf
   assert.ok((await session.screenshot()).data.length > 1000);
   await session.act("agent", { type: "wait", ms: 500 });
   await session.act("agent", { type: "type", text: "Zoé 2026\n" });
-  await once(dialog, "close");
+  await closed;
   // The accessibility daemon started on the same bus may print a line of its own first.
   assert.equal(answer.trim().split("\n").at(-1), "Zoé 2026");
   assert.ok(session.steps.find((step) => step.action === "type").shot);

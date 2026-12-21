@@ -81,3 +81,15 @@ test("a clipboard that does not answer falls back to the keys, once, with no dou
   assert.deepEqual(driver.calls.map(([name]) => name), ["type"]);
   await session.close();
 });
+
+test("text that ends with Enter is not read back: the field it filled is gone", async () => {
+  const driver = composer();
+  let reads = 0;
+  const read = driver.fieldValue;
+  driver.fieldValue = async () => { reads += 1; return read(); };
+  const session = await open(driver);
+  const result = await session.act("agent", { type: "type", text: "hello there\n" });
+  assert.equal(result.typed.check, "unchecked");
+  assert.equal(reads, 1, "only the read before typing");
+  await session.close();
+});
