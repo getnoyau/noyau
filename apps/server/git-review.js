@@ -14,6 +14,9 @@ const MAX_PATCH = 900_000;
 const MAX_VIEW = 1_500_000;
 const MAX_TURNS = 60;
 const MAX_UNTRACKED_SNAPSHOT = 4000;
+// Compiled apps embed keys (Google, Firebase) that would stay in the repository's objects: untracked ones are left out,
+// even in a project whose .gitignore forgets them.
+const BUILD_OUTPUT = ["**/android/**/build/**", "**/.gradle/**", "**/ios/**/build/**", "**/DerivedData/**"].map((pattern) => `:(exclude,glob)${pattern}`);
 
 // Callers pass a toplevel from repoTop: it is pinned with --work-tree so a config edited after the check cannot move it.
 export function git(cwd, args, { timeout = 20000, allowFail = false, env = null, run = execFileAsync, truncate = false, discover = false } = {}) {
@@ -56,8 +59,8 @@ export async function workingTree(top) {
     const env = { GIT_INDEX_FILE: temp };
     if (!copied) await git(top, (await headCommit(top)) ? ["read-tree", "HEAD"] : ["read-tree", "--empty"], { env });
     const untracked = (await git(top, ["ls-files", "--others", "--exclude-standard", "-z"], { truncate: true, allowFail: true })) || "";
-    if (untracked.split("\0").filter(Boolean).length > MAX_UNTRACKED_SNAPSHOT) await git(top, ["add", "-u"], { env, timeout: 60000 });
-    else await git(top, ["add", "-A"], { env, timeout: 60000 });
+    await git(top, ["add", "-u"], { env, timeout: 60000 });
+    if (untracked.split("\0").filter(Boolean).length <= MAX_UNTRACKED_SNAPSHOT) await git(top, ["add", "-A", "--", ".", ...BUILD_OUTPUT], { env, timeout: 60000 });
     return (await git(top, ["write-tree"], { env })).trim();
   } finally {
     await fs.rm(temp, { force: true }).catch(() => {});

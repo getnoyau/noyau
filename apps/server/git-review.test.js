@@ -211,3 +211,21 @@ test("member scope: git show never reads a host repository named by a .git file"
   assert.equal(await withGitScope([host], () => repoTop(host)), host);
   assert.equal(typeof (await withGitScope([host], () => readWorkspaceFile(host, "a.txt", { ref: "HEAD" }))).content, "string");
 });
+
+test("turn snapshots leave untracked mobile build output out of the repository's objects", async () => {
+  const dir = await repo();
+  const write = async (name, text) => { await fs.mkdir(path.dirname(path.join(dir, name)), { recursive: true }); await fs.writeFile(path.join(dir, name), text); };
+  await write("apps/mobile/android/app/build/tracked.txt", "one\n");
+  await sh(dir, "add", "-f", ".");
+  await sh(dir, "commit", "-qm", "tracked output");
+  await write("apps/mobile/android/app/build/tracked.txt", "two\n");
+  await write("apps/mobile/android/app/build/generated/values.xml", "key\n");
+  await write("android/app/build/values.xml", "key\n");
+  await write("android/.gradle/cache.bin", "key\n");
+  await write("src/build/index.js", "kept\n");
+  const { tree } = await snapshotTurn(dir, "agent-1", "Build");
+  const names = (await sh(dir, "ls-tree", "-r", "--name-only", tree)).split("\n");
+  assert.deepEqual(names.filter((name) => /values\.xml|\.gradle/.test(name)), []);
+  assert.ok(names.includes("src/build/index.js"));
+  assert.equal((await sh(dir, "show", `${tree}:apps/mobile/android/app/build/tracked.txt`)).trim(), "two", "a file the project tracks is still followed");
+});
