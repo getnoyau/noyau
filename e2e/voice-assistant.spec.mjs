@@ -64,8 +64,11 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await noyau.login(context);
     await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
     const page = await context.newPage();
+    // A sentence said before the page listens to the voice events is lost, not queued.
+    const voiceEvents = page.waitForResponse((response) => response.url().includes("/api/voice/events"), { timeout: 30_000 });
     await page.goto(`${noyau.url}/?view=todos`);
     await expect(page.getByRole("heading", { name: "Tasks" }).first()).toBeVisible({ timeout: 20_000 });
+    await voiceEvents;
     const say = (text) => page.evaluate(async (spoken) => (await (await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) })).json()).command, text);
     const card = page.getByTestId("voice-answer");
 
