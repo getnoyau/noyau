@@ -50,7 +50,7 @@ export async function probeClaudeToken(token, { fetchImpl = fetch, cliVersion = 
   const response = await fetchImpl(MESSAGES_URL, {
     method: "POST",
     headers: { ...oauthHeaders(token, cliVersion), "anthropic-version": "2023-06-01" },
-    body: JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
+    body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 1, messages: [{ role: "user", content: "ok" }] }),
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
   await response.body?.cancel();

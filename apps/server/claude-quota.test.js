@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ClaudeQuotaService, retryAfterMs } from "./claude-quota.js";
+import { ClaudeQuotaService, probeClaudeToken, retryAfterMs } from "./claude-quota.js";
 
 test("a throttled usage request preserves the last real quota and timestamp", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "claude-quota-"));
@@ -171,4 +171,11 @@ test("the usage poll stores account grants and only announces a gain after a bas
     assert.equal((await service.refresh()).limitResets.left, count);
   }
   assert.deepEqual(notices, [1]);
+});
+
+test("the smallest quota request uses the current Haiku and no setting it rejects", async () => {
+  let body;
+  await probeClaudeToken("fake", { fetchImpl: async (_url, options) => { body = JSON.parse(options.body); return { status: 200, headers: new Headers(), body: null }; } });
+  assert.equal(body.model, "claude-haiku-5-5");
+  assert.deepEqual(Object.keys(body).sort(), ["max_tokens", "messages", "model"]);
 });
