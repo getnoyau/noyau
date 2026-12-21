@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.345.2", to: "0.349.0", start: "2026-12-20", end: "2026-12-21",
+    from: "0.345.2", to: "0.350.0", start: "2026-12-20", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
       "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever.",
@@ -30,6 +30,10 @@ export const CHANGELOG = [
       "The certified skills catalogue now has a Browse button next to New in every skills scope, and it can turn a skill on in your global skills. It opens on the scope you came from, shows where a skill will go before you turn it on, and names that place when it is done.",
       "The floating dictation panel can now be dragged anywhere by its handle, with touch or the arrow keys. It remembers its place on each device, stays on screen, and can be reset with a double-click on the handle.",
       "Saying the send word while dictating now works when it is heard as \"en voie\", \"en voix\", \"envoi\" or \"envoyé\", as long as it is said alone after a pause.",
+      "Voice navigation now understands plugin pages (\"go to the Social plugin\"), picks the right kind of target when a name is shared, and accepts misheard navigation verbs. Every voice sentence is kept 30 days in a local log, and a \"Not what I meant\" button on the result marks it so it can become a test case.",
+      "Playbook runs now check their own work: a step is done only when its check passes, a run that is interrupted resumes at the first step that is not done, and a step you do by hand is noticed and the agent carries on. When a step fails twice you get one question with clear choices, and a run that stops moving notifies you once.",
+      "A playbook agent that dies again after being restarted is restarted again, up to three times, before you are alerted.",
+      "More playbook steps are now checked for real: the brand account playbooks verify the banner image and the public profile URL, the landing site verifies its preview and domain addresses, and the App Store and Google Play playbooks verify the review account saved in the Vault.",
     ] },
   },
   {

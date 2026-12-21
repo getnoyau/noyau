@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Voice navigation now understands plugin pages (\"go to the Social plugin\"), picks the right kind of target when a name is shared, and accepts misheard navigation verbs. Every voice sentence is kept 30 days in a local log, and a \"Not what I meant\" button on the result marks it so it can become a test case."
-  ]
-}

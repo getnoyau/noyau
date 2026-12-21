@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A playbook agent that dies again after being restarted is restarted again, up to three times, before you are alerted."
-  ]
-}

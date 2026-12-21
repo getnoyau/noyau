@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "More playbook steps are now checked for real: the brand account playbooks verify the banner image and the public profile URL, the landing site verifies its preview and domain addresses, and the App Store and Google Play playbooks verify the review account saved in the Vault."
-  ]
-}
