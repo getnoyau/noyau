@@ -323,7 +323,11 @@ function viewOf(phrase, { fuzzy }) {
   for (const entry of VIEW_TABLE) if (entry.names.includes(target)) return { action: "view", view: entry.view };
   if (phrase.length > 4) return null;
   const hit = bestMatch(target, VIEW_TABLE.map((entry) => ({ id: entry.view, name: entry.names[0], aliases: entry.names })), fuzzy ? 0.86 : 0.97);
-  return hit ? { action: "view", view: hit.id } : null;
+  if (!hit) return null;
+  // "open the calendar in Social": a view name followed by words that name something else is a request for the assistant, not the view.
+  const named = new Set(normalize(hit.matched).split(" "));
+  const extra = phrase.filter((word) => !named.has(word) && !CONNECTORS.has(word) && !FILLERS.has(word) && !DETERMINERS.has(word));
+  return extra.length ? null : { action: "view", view: hit.id };
 }
 
 function settingsOf(phrase, hadSettingsWord) {
@@ -390,7 +394,9 @@ function rankTargets(phrase, ctx, { isAsked, pageHint }) {
   const entries = [];
   const view = viewOf(phrase, { fuzzy: isAsked });
   if (view) entries.push({ kind: "page", score: 1, label: nameOf(phrase), action: view });
-  for (const page of candidatesFor(phrase, ctx.pages || [], isAsked ? 0.7 : 0.95)) entries.push({ kind: "plugin", score: page.score, label: page.name, action: { action: "view", view: page.id } });
+  // A plugin page counts only when the name covers what was said: "the calendar in Social" is for the assistant (a tab of the page), not the page.
+  const covers = (page) => { const named = new Set(normalize(page.matched || page.name).split(" ")); return phrase.every((word) => named.has(word) || CONNECTORS.has(word) || FILLERS.has(word) || DETERMINERS.has(word)); };
+  for (const page of candidatesFor(phrase, ctx.pages || [], isAsked ? 0.7 : 0.95)) if (covers(page)) entries.push({ kind: "plugin", score: page.score, label: page.name, action: { action: "view", view: page.id } });
   if (isAsked && !(pageHint && entries.length)) {
     for (const project of candidatesFor(phrase, ctx.projects)) entries.push({ kind: "project", score: project.score, label: project.name, action: { action: "open-project", id: project.id, name: project.name, score: project.score } });
     for (const agent of candidatesFor(phrase, ctx.agents)) entries.push({ kind: "agent", score: agent.score, label: agent.name, action: { action: "open-agent", id: agent.id, name: agent.name, score: agent.score } });

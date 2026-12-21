@@ -158,3 +158,12 @@ test("live transcripts of the founder reach the intent layer while dictating", (
     } else assert.equal(brief(result), expected, phrase);
   }
 });
+
+test("a view name followed by words naming something else is left to the assistant, a bare view or plugin name still opens at once", () => {
+  const ctx = { pages: [{ id: "plugin:charts/main", name: "Charts" }], projects: [{ id: "p1", name: "Harbor" }], agents: [] };
+  for (const phrase of ["ouvre le calendrier dans Charts", "ouvre le calendrier dans Social", "open the calendar in Charts", "affiche les tâches dans Charts"]) assert.equal(parseIntent(phrase, ctx), null, phrase);
+  assert.deepEqual(parseIntent("ouvre le calendrier", ctx), { action: "view", view: "todos" });
+  assert.deepEqual(parseIntent("va sur les tâches", ctx), { action: "view", view: "todos" });
+  assert.deepEqual(parseIntent("va sur charts", ctx), { action: "view", view: "plugin:charts/main" });
+  assert.deepEqual(parseIntent("ouvre le plugin charts", ctx), { action: "view", view: "plugin:charts/main" });
+});
