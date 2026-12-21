@@ -341,22 +341,3 @@ async function assertLinkedWorktree(dir, branch, run) {
     throw new Error(`Layout script must create a linked worktree (git worktree add) on ${branch} in ${dir}.`);
   }
 }
-
-// Separate folder still useful? Uncommitted changes in one of the repositories.
-async function worktreeDirty(dir, run = execFileAsync) {
-  const out = await git(run)(dir, ["status", "--porcelain"], { timeout: 10_000, allowFail: true });
-  return Boolean(out);
-}
-
-/** Removes a separate folder: approved layout.remove script, then git worktree remove (refused if modified, unless force). */
-export async function removeProjectWorktree({ path: target, repositories = [], config = {}, approvals = {}, anchor = null, branch = "", force = false, run = execFileAsync, shell = runShell }) {
-  const repos = repositories.length ? repositories : [{ source: (await git(run)(target, ["rev-parse", "--path-format=absolute", "--git-common-dir"], { allowFail: true }))?.replace(/[\\/]\.git$/, ""), path: target }];
-  if (!force) for (const repo of repos) if (await worktreeDirty(repo.path, run)) throw Object.assign(new Error(`Uncommitted changes in ${repo.path}: nothing was removed.`), { statusCode: 409 });
-  if (config.layout?.remove && isApproved(approvals, "layout.remove", config.layout.remove)) {
-    await shell(config.layout.remove, { cwd: anchor || target, env: layoutEnv({ projectRoot: anchor || target, wtRoot: target, projectPath: target, branch, base: "", repositories: repos.map((repo) => repo.source || repo.path) }) });
-  }
-  for (const repo of repos) if (repo.source) await git(run)(repo.source, ["worktree", "remove", ...(force ? ["--force"] : []), repo.path], { allowFail: true });
-  await fs.rm(target, { recursive: true, force: true });
-  for (const repo of repos) if (repo.source) await git(run)(repo.source, ["worktree", "prune"], { allowFail: true });
-  return { removed: true, path: target };
-}

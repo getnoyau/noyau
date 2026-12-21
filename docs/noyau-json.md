@@ -18,7 +18,7 @@ Réglages : fiche du projet → « Worktrees, scripts et dépôts (noyau.json) �
     "sparsePatternsPath": ".noyau/sparse.txt",
     "copyFiles": [".env.local"],
     "linkFiles": ["node_modules"],
-    "layout": { "create": "./scripts/wt-create.sh", "remove": "./scripts/wt-remove.sh" }
+    "layout": { "create": "./scripts/wt-create.sh" }
   },
   "repositories": { "include": ["libs/shared"], "ignore": ["old"] },
   "autoPull": true,
@@ -42,7 +42,7 @@ Réglages : fiche du projet → « Worktrees, scripts et dépôts (noyau.json) �
 | `worktrees.sparsePatternsPath` | — | Fichier de motifs (syntaxe non-cone) dans le dépôt. |
 | `worktrees.copyFiles` | `[]` | Copiés depuis le dossier principal (copie-sur-écriture si le système de fichiers le permet). |
 | `worktrees.linkFiles` | `[]` | Liens symboliques vers le dossier principal. |
-| `worktrees.layout` | — | Scripts `create` / `remove` qui construisent le worktree eux-mêmes. Approbation requise. |
+| `worktrees.layout` | — | Script `create` qui construit le worktree lui-même. Approbation requise. Noyau ne supprime jamais un worktree : utilisez `git worktree remove`. |
 | `repositories.include` / `ignore` | `[]` | Multi-dépôts : ajout de dépôts plus profonds, exclusion. |
 | `autoPull` | `false` | Fast-forward du dossier principal toutes les 5 min. |
 | `scripts` | `[]` | Voir plus bas (50 max). |
@@ -68,7 +68,7 @@ Variables dans `command` et `previewUrl` : `{port}` (5400–5499, aussi `$PORT`)
 
 ## Approbations
 
-Toute commande du fichier qui part sans clic (`runOnWorktreeCreate`, `runOnSettle`, `worktrees.layout.*`) doit être approuvée une fois dans le projet. L'approbation porte sur l'empreinte de la commande exacte : si un commit la change, elle repasse en attente. Un agent (jeton maître) ne peut pas approuver : `403`. Les scripts locaux, écrits dans Noyau, n'en ont pas besoin.
+Toute commande du fichier qui part sans clic (`runOnWorktreeCreate`, `runOnSettle`, `worktrees.layout.create`) doit être approuvée une fois dans le projet. L'approbation porte sur l'empreinte de la commande exacte : si un commit la change, elle repasse en attente. Un agent (jeton maître) ne peut pas approuver : `403`. Les scripts locaux, écrits dans Noyau, n'en ont pas besoin.
 
 ## Script de layout
 

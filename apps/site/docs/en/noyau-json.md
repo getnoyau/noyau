@@ -18,7 +18,7 @@ Settings: project card → "Worktrees, scripts and repositories (noyau.json)". T
     "sparsePatternsPath": ".noyau/sparse.txt",
     "copyFiles": [".env.local"],
     "linkFiles": ["node_modules"],
-    "layout": { "create": "./scripts/wt-create.sh", "remove": "./scripts/wt-remove.sh" }
+    "layout": { "create": "./scripts/wt-create.sh" }
   },
   "repositories": { "include": ["libs/shared"], "ignore": ["old"] },
   "autoPull": true,
@@ -42,7 +42,7 @@ Settings: project card → "Worktrees, scripts and repositories (noyau.json)". T
 | `worktrees.sparsePatternsPath` | — | Pattern file (non-cone syntax) in the repository. |
 | `worktrees.copyFiles` | `[]` | Copied from the main folder (copy-on-write if the file system supports it). |
 | `worktrees.linkFiles` | `[]` | Symbolic links to the main folder. |
-| `worktrees.layout` | — | `create` / `remove` scripts that build the worktree themselves. Approval required. |
+| `worktrees.layout` | — | `create` script that builds the worktree itself. Approval required. Noyau never deletes a worktree: use `git worktree remove`. |
 | `repositories.include` / `ignore` | `[]` | Multi-repository: add deeper repositories, exclude some. |
 | `autoPull` | `false` | Fast-forward of the main folder every 5 min. |
 | `scripts` | `[]` | See below (50 max). |
@@ -68,7 +68,7 @@ Variables in `command` and `previewUrl`: `{port}` (5400–5499, also `$PORT`), `
 
 ## Approvals
 
-Any command from the file that runs without a click (`runOnWorktreeCreate`, `runOnSettle`, `worktrees.layout.*`) must be approved once in the project. The approval covers the fingerprint of the exact command: if a commit changes it, it goes back to pending. An agent (master token) cannot approve: `403`. Local scripts, written in Noyau, do not need approval.
+Any command from the file that runs without a click (`runOnWorktreeCreate`, `runOnSettle`, `worktrees.layout.create`) must be approved once in the project. The approval covers the fingerprint of the exact command: if a commit changes it, it goes back to pending. An agent (master token) cannot approve: `403`. Local scripts, written in Noyau, do not need approval.
 
 ## Layout script
 

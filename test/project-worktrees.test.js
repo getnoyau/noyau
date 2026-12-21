@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { commandHash, parseConfigFile, resolveConfig, approvalState, semanticPrefix, normalizeOverrides, readConfigFile, starterConfig } from "../apps/server/project-config.js";
-import { createProjectWorktree, discoverRepositories, layoutEnv, removeProjectWorktree } from "../apps/server/project-worktrees.js";
+import { createProjectWorktree, discoverRepositories, layoutEnv } from "../apps/server/project-worktrees.js";
 
 const gitEnv = { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_CONFIG_NOSYSTEM: "1" };
 // Local-path submodules: allowed for the test, including for the git calls made by the module.
@@ -55,11 +55,11 @@ test("noyau.json: Noyau shape and T3 keys, source of each value", () => {
 });
 
 test("approvals: bound to the exact command", () => {
-  const { config: file } = parseConfigFile(JSON.stringify({ worktrees: { layout: { create: "a" } }, scripts: [{ name: "Setup", command: "npm ci", runOnWorktreeCreate: true }, { name: "Manuel", command: "make" }] }));
+  const { config: file } = parseConfigFile(JSON.stringify({ worktrees: { layout: { create: "a", remove: "rm -rf old" } }, scripts: [{ name: "Setup", command: "npm ci", runOnWorktreeCreate: true }, { name: "Manuel", command: "make" }] }));
   const resolved = resolveConfig({ file });
   const approvals = { "layout.create": commandHash("a"), "script.setup": commandHash("npm ci --old") };
   const state = approvalState(resolved, approvals);
-  assert.deepEqual(state.map((item) => [item.key, item.approved]), [["layout.create", true], ["script.setup", false]]);
+  assert.deepEqual(state.map((item) => [item.key, item.approved]), [["layout.create", true], ["script.setup", false]], "no approval asked for layout.remove, which never runs");
 });
 
 test("semantic prefix and skeleton", () => {
@@ -97,11 +97,6 @@ test("single repo: naming, location, copied and linked files, suffix, removal", 
   assert.equal(git(main, "config", "branch.bot/ecran-d-accueil.noyauBase"), "main");
   const second = await createProjectWorktree({ root: main, name: "Écran d'accueil", config: cfg, projectName: "Mon App" });
   assert.equal(second.branch, "bot/ecran-d-accueil-2");
-  await fs.writeFile(path.join(second.path, "README.md"), "modifié\n");
-  await assert.rejects(removeProjectWorktree({ path: second.path }), /Uncommitted changes/);
-  await removeProjectWorktree({ path: second.path, force: true });
-  assert.equal(await fs.stat(second.path).catch(() => null), null);
-  assert.ok(!git(main, "worktree", "list").includes("ecran-d-accueil-2"));
   await fs.rm(dir, { recursive: true, force: true });
 });
 
@@ -158,8 +153,6 @@ test("multi-repo: discovery, ignored, mirror with linked files, external repo", 
   assert.equal(result.cwd, path.join(result.path, "web"));
   const only = await createProjectWorktree({ root: project, name: "seul", config: cfg, repositories: ["web"] });
   assert.deepEqual(only.repositories.map((r) => r.rel), ["web"]);
-  await removeProjectWorktree({ path: result.path, repositories: result.repositories });
-  assert.ok(!git(path.join(project, "web"), "worktree", "list").includes("multi"));
   await fs.rm(dir, { recursive: true, force: true });
 });
 
@@ -167,7 +160,7 @@ test("layout script: refused without approval, Noyau and T3 variables, rollback 
   const dir = await tmp();
   const main = await repo(path.join(dir, "app"));
   const create = 'git worktree add -q -b "$T3_WORKTREE_BRANCH" "$NOYAU_WORKTREE_PROJECT_PATH" && echo ok > "$NOYAU_WORKTREE_PROJECT_PATH/layout.txt"';
-  const cfg = config({}, { layout: { create, remove: null } });
+  const cfg = config({}, { layout: { create } });
   await assert.rejects(createProjectWorktree({ root: main, name: "l", config: cfg }), (error) => error.code === "layout-not-approved");
   const result = await createProjectWorktree({ root: main, name: "l", config: cfg, approvals: { "layout.create": commandHash(create) } });
   assert.equal(result.layout, true);

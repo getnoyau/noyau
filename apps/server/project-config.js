@@ -90,10 +90,10 @@ function normalizeScripts(list, origin, errors) {
 
 function normalizeLayout(raw, errors) {
   if (raw == null) return null;
-  if (typeof raw !== "object") { errors.push("worktrees.layout must be an object { create, remove }."); return null; }
+  if (typeof raw !== "object") { errors.push("worktrees.layout must be an object { create }."); return null; }
   const create = text(raw.create, 4000);
   if (!create) { errors.push("worktrees.layout.create is required."); return null; }
-  return { create, remove: text(raw.remove, 4000) };
+  return { create };
 }
 
 // Inherited fields read from an object (file, server or project setting); invalid values are ignored.
@@ -219,7 +219,6 @@ export const commandHash = (command) => crypto.createHash("sha256").update(Strin
 export function approvalItems(config) {
   const items = [];
   if (config.layout?.create) items.push({ key: "layout.create", label: "worktrees.layout.create", command: config.layout.create });
-  if (config.layout?.remove) items.push({ key: "layout.remove", label: "worktrees.layout.remove", command: config.layout.remove });
   for (const script of config.scripts) {
     if (script.origin !== "file" || !(script.runOnWorktreeCreate || script.runOnSettle)) continue;
     items.push({ key: `script.${script.id}`, label: script.name, command: script.command });
