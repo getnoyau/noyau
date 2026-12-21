@@ -46,7 +46,8 @@ export function sessionContextRoutes({ agentSettingsFile, assertSessionWritable,
       const mode = request.body?.mode === "clear" ? "clear" : "compact";
       const command = optimizeCommand(current.assistant, mode);
       if (mode === "clear") {
-        await sessionReset.clearConversation(id);
+        const { restartError } = await sessionReset.clearConversation(id);
+        if (restartError) throw restartError;
         return response.json({ ok: true, mode, command, cleared: true });
       }
       await tmux.submit(id, command, { force: true, byPerson: true });

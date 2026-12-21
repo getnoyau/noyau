@@ -123,6 +123,7 @@ export class SessionReset {
     return { status: 200, body: { ok: true, dropped: cut.dropped } };
   }
 
+  // Returns { restartError }: the conversation is gone either way, but an agent left stopped must be reported.
   async clearConversation(id) {
     const { store, tmux } = this;
     const current = store.get(id);
@@ -143,8 +144,14 @@ export class SessionReset {
       if (key.includes(`|${id}|`)) this.conversationResponses.delete(key);
     }
     const restart = { id, assistant: current.assistant, model: current.model, cwd: current.cwd, threadId: null, yolo: Boolean(current.yolo), resume: false };
-    await tmux.restartAgent(restart).catch(swallow("agent.clear.restart", { ignoreMatch: TMUX_GONE }));
+    let restartError = null;
+    await tmux.restartAgent(restart).catch((error) => {
+      swallow("agent.clear.restart", { ignoreMatch: TMUX_GONE })(error);
+      // Already stopped before the request: there was nothing to restart.
+      if (session) restartError = new Error(`The conversation was cleared, but the agent could not restart: ${error.message}`);
+    });
     await tmux.clearHistory(id).catch(() => {});
+    return { restartError };
   }
 
   async clearLiveSession(session) {

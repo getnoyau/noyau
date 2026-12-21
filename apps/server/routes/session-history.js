@@ -85,9 +85,10 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
   const clearConversation = async (request, response, next) => {
     try {
       assertSessionWritable(request.profile.id, request.params.id);
-      await sessionReset.clearConversation(request.params.id);
+      const { restartError } = await sessionReset.clearConversation(request.params.id);
       const current = store.get(request.params.id);
       if (current?.pinnedMessages?.length) await store.set(request.params.id, { ...current, pinnedMessages: [] });
+      if (restartError) throw restartError;
       response.json(CLEARED);
     } catch (error) {
       next(error);
