@@ -45,5 +45,10 @@ document.getElementById("go").onclick=()=>fetch("/record?k=captcha-continue&v=ye
       default: return send(page("Fake sites", "<p>Bench pages.</p>"), url.pathname === "/" ? 200 : 404);
     }
   });
-  return new Promise((resolve) => server.listen(port, "0.0.0.0", () => resolve({ server, recorded, close: () => new Promise((done) => { server.close(done); server.closeAllConnections?.(); }) })));
+  const started = (resolve) => () => resolve({ server, recorded, close: () => new Promise((done) => { server.close(done); server.closeAllConnections?.(); }) });
+  // "::" answers IPv4 and IPv6: "localhost" resolves to ::1 alone on some Windows machines. Without IPv6, IPv4 only.
+  return new Promise((resolve) => {
+    server.once("error", (error) => { if (error.code === "EAFNOSUPPORT" || error.code === "EADDRNOTAVAIL") server.listen(port, "0.0.0.0", started(resolve)); });
+    server.listen(port, "::", started(resolve));
+  });
 }
