@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.345.2", to: "0.346.1", start: "2026-12-20", end: "2026-12-21",
+    from: "0.345.2", to: "0.347.0", start: "2026-12-20", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "The website's language menus offer every language on every page. A page that is not translated leads to the home page in that language.",
       "Settings now has one Accounts section where every engine, Claude, Codex, Antigravity and the others, can hold several accounts: a + adds one and a − removes it. Engines that are not installed are folded away instead of making the page scroll forever.",
@@ -16,6 +16,11 @@ export const CHANGELOG = [
       "Internal test fix: the project sections test reads the translated empty Reports text.",
       "A link title that ends with a question mark, such as a cited source, no longer counts as a question the agent asks you.",
       "Plugins and project icons no longer load forever when the browser's storage stops answering, as can happen after a sudden restart: they come straight from the server.",
+      "Spoken commands such as \"Noyau, open the Noyau conversation\" now work while you dictate a message: the conversation opens instead of the words being written, and the words already dictated stay in the composer.",
+      "Plugins can save an image their page shows, such as a logo or an avatar, and read the original of a brand image found in a project's folder.",
+      "Module galleries: a module can show its items as a grid of vertical covers with a video player, a description and a status. You can add, edit and delete cards by hand, upload the cover and the video, and see which fields you changed; agents keep filling the gallery without overwriting your edits.",
+      "The NAS backup no longer reports a failure when the network share refuses to set file permissions: the files were copied, and any other error still fails the backup.",
+      "Brand account playbooks now end with the account connected in Social: you only authorize the account in Zernio, and the agent links and checks it. The App Store and Google Play playbooks now let the agent submit for review after your approval and send the Play Data safety form, and every playbook shows who does each step and roughly how much of your time it takes.",
     ] },
   },
   {

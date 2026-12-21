@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Brand account playbooks now end with the account connected in Social: you only authorize the account in Zernio, and the agent links and checks it. The App Store and Google Play playbooks now let the agent submit for review after your approval and send the Play Data safety form, and every playbook shows who does each step and roughly how much of your time it takes."
-  ]
-}
