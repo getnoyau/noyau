@@ -76,7 +76,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   const confirmCard = confirm && (
     <aside className="nyds-banner nyds-request" role="alertdialog" aria-label={tr("screenControl.confirmTitle")} data-testid="screen-control-confirm">
       <span className="nyds-banner-text">
-        <strong>{tr(`screenControl.confirm.${confirm.kind}`, active.name || tr("common.agent"))}</strong>
+        <strong>{tr(`screenControl.confirm.${confirm.kind === "sign-in" ? "signIn" : confirm.kind}`, active.name || tr("common.agent"))}</strong>
         <small>{confirm.summary}</small>
         <small className={error ? "is-error" : ""}>{error || tr("screenControl.confirmHint")}</small>
       </span>

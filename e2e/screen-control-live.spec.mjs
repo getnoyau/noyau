@@ -74,6 +74,7 @@ test("an allowed agent opens a page, answers the native file picker, and Stop en
     await fs.writeFile(path.join(noyau.directory, ".claude.json"), JSON.stringify({ oauthAccount: { emailAddress: EMAIL } }));
     await fs.writeFile(path.join(noyau.directory, "invoice.pdf"), "%PDF");
     await noyau.login(context);
+    await noyau.api(context, "PUT", "/api/screen-control/enabled", { enabled: true });
     const { project } = await noyau.api(context, "POST", "/api/projects", { name: "Shop", rootPath: noyau.directory });
     const { enabled } = await noyau.api(context, "PUT", `/api/projects/${project.id}/screen/enabled`, { enabled: true });
     expect(enabled).toBe(true);

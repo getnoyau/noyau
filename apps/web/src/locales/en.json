@@ -4614,7 +4614,7 @@
   "screenControl.confirm.delete": "{0} wants to delete something",
   "screenControl.confirm.pay": "{0} wants to make a payment",
   "screenControl.confirm.publish": "{0} wants to publish publicly",
-  "screenControl.confirm.sign-in": "{0} wants to sign in to an existing account",
+  "screenControl.confirm.signIn": "{0} wants to sign in to an existing account",
   "screenControl.confirmApprove": "Approve",
   "screenControl.confirmDecline": "Decline",
   "screenControl.confirmHint": "Nothing happens until you approve. One approval allows one action.",
