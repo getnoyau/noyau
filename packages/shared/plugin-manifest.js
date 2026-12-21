@@ -42,6 +42,7 @@ export const PERMISSIONS = {
   "web:read": { label: "Read text from any public web page (respecting robots.txt)", risk: "medium" },
   "web:capture": { label: "Open a page from its network hosts in an isolated browser and capture responses", risk: "high" },
   "ai:complete": { label: "Send text to Noyau's AI model on behalf of the active account", risk: "critical" },
+  "ai:web": { label: "Let Noyau's AI search the web and read public pages while it answers (search and page reading only, no other tool, no sign-in)", risk: "high" },
 };
 export const NETWORK_PREFIX = "network:";
 // Photos and videos a frame page hands to its server (noyau:upload).
@@ -426,6 +427,7 @@ export function validateManifest(input, { bundled = false, official = false } = 
   if (contributes.returns && !(permissions || []).includes("returns")) errors.push("Receiving third-party callbacks requires the returns permission.");
   if ((contributes.voice?.links?.length || contributes.voice?.queries?.length) && !(permissions || []).includes("voice:read")) errors.push("Declaring voice links or queries requires the voice:read permission.");
   if (!server && !bundled && contributes.voice?.queries?.length) errors.push("Voice queries require a server entry point.");
+  if ((permissions || []).includes("ai:web") && !(permissions || []).includes("ai:complete")) errors.push("The ai:web permission requires the ai:complete permission.");
   if (contributes.connections?.length && !(permissions || []).includes("secrets:account")) errors.push("Connecting a service requires the secrets:account permission.");
   if (!server && !bundled && (contributes.schedules?.length || contributes.devices || contributes.returns || contributes.connections?.length)) errors.push("Background tasks, device routes, callback routes, and connections require a server entry point.");
   if (!bundled && contributes.views?.some((view) => view.kind === "builtin")) errors.push("Built-in views are reserved for built-in plugins.");

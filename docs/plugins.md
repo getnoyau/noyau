@@ -85,6 +85,7 @@ Every capability beyond `ctx.storage` and `ctx.settings` requires an explicit en
 | `ctx.noyau` | `notes.list/create`, `todos.list`, `projects.list`, `projects.links`, `projects.brand`, `projects.brandFile`, `projects.data`, `threads.list`, `notify` | matching `*:read/write` or `notifications` |
 | `ctx.noyau.notify({ title, body, view, item, tag })` | Notifies the account. `view` opens one of the plugin's views; its page reads `item` with `noyau:item`. The same `tag` enters the feed once (`{ sent: false }` after that) | `notifications` |
 | `ctx.ai.complete(...)` | Model completion billed to the calling account | `ai:complete` |
+| `ctx.ai.complete({ ..., web: true })` | Same, while the model searches the web and reads public pages (no other tool, no sign-in); 5 min, 12 calls per 10 min per account | `ai:complete` + `ai:web` |
 | `ctx.web.read(url)` / `capture(...)` | Public web reader (`robots.txt` checked) / isolated browser capture | `web:read` / `web:capture` |
 | `ctx.media.thumbnail` / `video` | Bounded WebP thumbnailing (square on white, or the image's own shape with `fit: "inside"`) / public video metadata | `media:thumbnail` / `media:video` |
 | `ctx.noyau.projects.links({ projectId, hosts })` | Links to the given sites found in a project's folder: `{ links: [{ url, count, file }], truncated }`. Hidden, vendor and build folders are skipped | `projects:links` |

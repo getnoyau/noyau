@@ -31,6 +31,9 @@ const AI_TIMEOUT_MS = 90_000;
 const AI_WINDOW_MS = 10 * 60_000;
 const AI_CALLS = 30;
 const AI_BACKGROUND_CALLS = 5;
+// A call that searches the web takes minutes and has its own budget, shared by the account's pages and the plugin's tasks.
+const AI_WEB_TIMEOUT_MS = 5 * 60_000;
+const AI_WEB_CALLS = 12;
 
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 
@@ -259,7 +262,7 @@ export async function mediaVideo({ granted, lookup, budgets, clock, videoReader 
   }
 }
 
-export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets, clock, audit }, pluginId, profileId, { system = "", prompt = "", json = false, maxTokens } = {}) {
+export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets, clock, audit }, pluginId, profileId, { system = "", prompt = "", json = false, maxTokens, web = false } = {}) {
   if (aiOff) throw fail("AI is disabled for this plugin in its settings.", 403, "ai-disabled");
   if (!aiComplete) throw fail("AI is unavailable on this server.", 503, "ai-unavailable");
   const input = { system: String(system || ""), prompt: String(prompt || "") };
@@ -268,13 +271,15 @@ export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets,
   if (size > AI_INPUT_MAX_CHARS) throw fail(`Text too long for AI (at most ${AI_INPUT_MAX_CHARS} characters).`, 413);
   const account = profileId || primaryProfileId();
   if (!account) throw fail("No account available to bill the AI call.", 409, "ai-unavailable");
-  spendBudget(budgets, clock(), `ai:${pluginId}:${profileId ? account : "background"}`, profileId ? AI_CALLS : AI_BACKGROUND_CALLS, AI_WINDOW_MS, "Too many AI calls. Try again in a few minutes.");
+  const searching = web === true;
+  if (searching) spendBudget(budgets, clock(), `ai-web:${pluginId}:${account}`, AI_WEB_CALLS, AI_WINDOW_MS, "Too many web searches by AI. Try again in a few minutes.");
+  else spendBudget(budgets, clock(), `ai:${pluginId}:${profileId ? account : "background"}`, profileId ? AI_CALLS : AI_BACKGROUND_CALLS, AI_WINDOW_MS, "Too many AI calls. Try again in a few minutes.");
   const tokens = Math.min(AI_OUTPUT_TOKENS, Math.max(1, Math.round(Number(maxTokens) || AI_OUTPUT_TOKENS)));
   const started = clock();
   let text = "";
   let ok = false;
   try {
-    const reply = await aiComplete({ profileId: account, system: input.system, prompt: input.prompt, json: json === true, maxTokens: tokens, signal: AbortSignal.timeout(AI_TIMEOUT_MS) });
+    const reply = await aiComplete({ profileId: account, system: input.system, prompt: input.prompt, json: json === true, maxTokens: tokens, ...(searching ? { web: true } : {}), signal: AbortSignal.timeout(searching ? AI_WEB_TIMEOUT_MS : AI_TIMEOUT_MS) });
     text = String(reply?.text ?? reply ?? "");
     if (json === true) {
       const start = text.indexOf("{");
@@ -291,7 +296,7 @@ export async function completeAi({ aiOff, aiComplete, primaryProfileId, budgets,
     if (error?.statusCode) throw error;
     throw fail(error?.name === "TimeoutError" ? "AI took too long to respond." : "AI is currently unreachable.", 502, "ai-failed");
   } finally {
-    await audit({ action: "plugin.ai.complete", pluginId, profileId: account, background: !profileId, inputChars: size, outputChars: text.length, ms: clock() - started, ok }).catch(() => {});
+    await audit({ action: "plugin.ai.complete", pluginId, profileId: account, background: !profileId, ...(searching ? { web: true } : {}), inputChars: size, outputChars: text.length, ms: clock() - started, ok }).catch(() => {});
   }
 }
 

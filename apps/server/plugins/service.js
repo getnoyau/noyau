@@ -663,6 +663,7 @@ export class PluginService {
       case "media.video": this.need(pluginId, "media:video"); return mediaVideo(deps, pluginId, params);
       case "ai.complete":
         this.need(pluginId, "ai:complete");
+        if (params?.web === true) this.need(pluginId, "ai:web");
         return completeAi({ aiOff: this.state(pluginId)?.aiOff, aiComplete: this.aiComplete, primaryProfileId: this.primaryProfileId, budgets: this.budgets, clock: this.clock, audit: this.audit }, pluginId, profileId, params);
       case "schedules.run": this.need(pluginId, "schedules"); return this.runScheduleNow(pluginId, String(params.id || ""), profileId);
       case "noyau": return runNoyauCall({ pluginId, pluginName: this.entry(pluginId).manifest.name, views: (this.entry(pluginId).manifest.contributes?.views || []).map((view) => view.id), profileId, granted: this.granted(pluginId), notify: this.notify, noyauApi: this.noyauApi }, params);

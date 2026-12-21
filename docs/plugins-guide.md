@@ -98,6 +98,7 @@ Un crochet se déclare aussi dans `contributes.agents.hooks` et demande sa permi
 | `ctx.web.read(url)` | Texte d'une page publique quelconque (robots.txt respecté), permission `web:read`. |
 | `ctx.web.capture(url, { responses, html })` | Réponses d'une page rendue par un navigateur isolé, hôtes `network:` seulement, permission `web:capture`. |
 | `ctx.ai.complete({ system, prompt, json })` | Réponse du modèle de Noyau au nom du compte, permission `ai:complete`. |
+| `ctx.ai.complete({ ..., web: true })` | Le modèle cherche sur le web et lit des pages publiques en répondant (aucun autre outil, aucune connexion), permission `ai:web` en plus. |
 | `ctx.log(...)` | Journal visible dans Administration > Plugins. |
 
 Tâches de fond (permission `schedules`) : `schedules: { prix: async (ctx) => {} }` et, dans le manifest, `contributes.schedules: [{ "id": "prix", "every": "6h" }]`. Pas de compte dans une tâche : `ctx.storage` refuse, `ctx.sharedStorage` sert. Avec `"scope": "account"`, la tâche tourne une fois par compte qui a des données dans le plugin, avec son `ctx.storage` et ses secrets (dans `testPlugin` : `schedule("prix", { as: "sam" })`). `ctx.schedules.run("prix")` la lance sans attendre (`{ started: false }` si elle tourne déjà) : utile pour traiter une file posée par une route. Dans `testPlugin`, `schedule("prix")`, `route(..., { device: true })` et les options `thumbnail`, `video`, `web`, `capture` et `ai` simulent ces cas.

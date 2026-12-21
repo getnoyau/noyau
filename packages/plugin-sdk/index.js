@@ -177,6 +177,7 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
       ai: {
         async complete(options = {}) {
           need("ai:complete");
+          if (options.web === true) need("ai:web");
           if (!String(options.prompt || "").trim()) throw fail("prompt vide.", { statusCode: 400 });
           if (!ai) throw new Error("testPlugin : passez { ai } pour simuler ctx.ai.complete.");
           const reply = await ai({ ...options, profileId: profile });

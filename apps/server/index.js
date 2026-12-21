@@ -37,6 +37,7 @@ import { LoginAttempts } from "./login-attempts.js";
 import { AgentPlugins } from "./plugins/agent-access.js";
 import { PluginUpdates } from "./plugins/updates.js";
 import { agentPluginRoutes } from "./plugins/agent-routes.js";
+import { proxyComplete } from "./plugins/ai-proxy.js";
 import { ConnectRequests } from "./plugins/connect-requests.js";
 import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
@@ -523,17 +524,7 @@ const plugins = new PluginService({
   accounts: () => profileService.list().filter((profile) => profileService.isActive(profile.id)).map((profile) => ({ id: profile.id, admin: profileService.isAdmin(profile.id) })),
   // Called only after startup (legacy data import on reinstall), once profileService exists.
   primaryProfileId: () => profileService.primaryId(),
-  // ai:complete: Noyau's model proxy, tagged with the account the call is charged to. Text only, no tools.
-  aiComplete: async ({ profileId, system, prompt, json, maxTokens, signal }) => {
-    const response = await fetch(process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions", {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-noyau-profile": profileId, "x-llm-client": "noyau/plugins" },
-      body: JSON.stringify({ model: "auto", max_tokens: maxTokens, ...(json ? { response_format: { type: "json_object" } } : {}), messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }] }),
-      signal,
-    });
-    if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
-    return { text: (await response.json())?.choices?.[0]?.message?.content || "" };
-  },
+  aiComplete: proxyComplete(),
   // Sizes and duration only, never the text (adminAudit is created further down, called at run time).
   audit: async ({ action, pluginId, profileId, ...details }) => adminAudit.record({ actorId: profileId, action, targetId: pluginId, details }),
 });

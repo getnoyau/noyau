@@ -113,7 +113,8 @@ function context(call, input) {
       read: (url) => host("web.read", { url: String(url) }),
       capture: (url, options = {}) => host("web.capture", { url: String(url), responses: options.responses, html: options.html === true }),
     },
-    ai: { complete: (options = {}) => host("ai.complete", { system: options.system, prompt: options.prompt, json: options.json === true, maxTokens: options.maxTokens }) },
+    // web: true lets the model search the web and read public pages (permission ai:web).
+    ai: { complete: (options = {}) => host("ai.complete", { system: options.system, prompt: options.prompt, json: options.json === true, maxTokens: options.maxTokens, web: options.web === true }) },
     noyau: {
       notes: { list: noyau("notes.list"), create: noyau("notes.create") },
       todos: { list: noyau("todos.list") },
