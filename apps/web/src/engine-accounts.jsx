@@ -11,9 +11,8 @@ import { LoginPanel } from "./setup-accounts.jsx";
 import { useEngineLogin } from "./use-engine-login.js";
 import { noyauConfirm } from "./dialog-host.jsx";
 import { InfoTip } from "./info-tip.jsx";
-import { AccountStatus, AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
+import { AccountStatus, AccountGroup, AddAccountForm, RemoveAccountButton, quotaText } from "./account-group.jsx";
 
-const quotaText = (quota) => (quota || []).filter((window) => Number.isFinite(window.remainingPercent)).map((window) => tr("common.left2", window.label, window.remainingPercent)).join(" · ");
 const changed = () => window.dispatchEvent(new Event("noyau:engine-accounts-changed"));
 
 function AccountRow({ api, account, engine, guided, onChanged }) {

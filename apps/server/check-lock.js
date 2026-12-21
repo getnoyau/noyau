@@ -4,13 +4,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pidAlive } from "./process-reaper.js";
 
 export const CHECK_LOCK_FILE = path.join(os.tmpdir(), "noyau-stop-check.lock");
 export const CHECK_LOCK_WAIT_MS = Number(process.env.NOYAU_STOP_LOCK_WAIT_MS) || 300_000;
-
-const pidAlive = (pid) => {
-  try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; }
-};
 
 /** One attempt: a release function, or null while a live process holds the lock. A dead holder's lock is taken over. */
 export function tryLock(file = CHECK_LOCK_FILE, { pid = process.pid, alive = pidAlive } = {}) {

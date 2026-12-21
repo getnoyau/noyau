@@ -5,9 +5,7 @@ import { tr } from "./i18n.js";
 import { SignInModal } from "./sign-in-modal.jsx";
 import { PlanBadge } from "./plan-badge.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
-import { AccountStatus, AccountGroup, AddAccountForm, RemoveAccountButton } from "./account-group.jsx";
-
-const quotaText = (quota) => (quota || []).filter((window) => Number.isFinite(window.remainingPercent)).map((window) => tr("common.left2", window.label, window.remainingPercent)).join(" · ");
+import { AccountStatus, AccountGroup, AddAccountForm, RemoveAccountButton, quotaText } from "./account-group.jsx";
 
 export function CodexAccountsSettings({ api }) {
   const [accounts, setAccounts] = useState(null);

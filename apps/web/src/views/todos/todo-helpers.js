@@ -2,6 +2,7 @@
 import { tr } from "../../i18n.js";
 import { profileCacheKey } from "../../app/profile.js";
 import { cachedAt, viewCache } from "../../app/view-cache.js";
+import { localDay } from "../../../../../packages/shared/local-day.js";
 
 export const ROOT_FOLDER = "root";
 export const TODO_RENDER_STEP = 60;
@@ -22,14 +23,12 @@ export function storeLocalView(key, value) {
   try { localStorage.setItem(`noyau-cache-${scopedKey}`, JSON.stringify({ value, at: cachedAt(key) || null })); } catch { /* optional storage */ }
 }
 
-export function localIsoDate(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
+export { localDay as localIsoDate };
 
 export function shiftIsoDate(days, from = new Date()) {
   const date = new Date(from);
   date.setDate(date.getDate() + days);
-  return localIsoDate(date);
+  return localDay(date);
 }
 
 // Counters only reflect remaining work: a finished task no longer counts.

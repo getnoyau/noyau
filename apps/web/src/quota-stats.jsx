@@ -4,6 +4,7 @@ import { LOCALE, tr } from "./i18n.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { Modal } from "./ui/modal.jsx";
 import "./quota-stats.css";
+import { localDay } from "../../../packages/shared/local-day.js";
 
 const PROVIDER_TABS = [["claude", "Claude"], ["codex", "Codex"], ["antigravity", "Antigravity"]];
 const DAY_UNIT = LOCALE.startsWith("fr") ? "j" : LOCALE.startsWith("de") ? "T" : "d";
@@ -18,7 +19,6 @@ const percentText = (value) => (value > 0 && value < 1 ? "< 1 %" : `${Math.round
 // Order of magnitude: a decimal only makes sense under 10 %.
 const estimateText = (value) => (value < 0.1 ? `< ${(0.1).toLocaleString(LOCALE)} %` : `≈ ${(value < 10 ? Math.round(value * 10) / 10 : Math.round(value)).toLocaleString(LOCALE)} %`);
 const shortDate = (value) => new Date(value).toLocaleDateString(LOCALE, { day: "numeric", month: "short" });
-const dayInput = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const shortPath = (value) => String(value || "").replace(/^\/home\/[^/]+/, "~");
 
 const entryLabel = (entry) => ({
@@ -145,7 +145,7 @@ function DailyBars({ daily, from, to }) {
     const cursor = new Date(from);
     cursor.setHours(12, 0, 0, 0);
     for (let guard = 0; cursor.getTime() < new Date(to).getTime() + 43_200_000 && guard < 400; guard += 1) {
-      const key = dayInput(cursor);
+      const key = localDay(cursor);
       list.push({ key, fresh: daily[key]?.fresh || 0, cached: daily[key]?.cached || 0, date: new Date(cursor) });
       cursor.setDate(cursor.getDate() + 1);
     }
@@ -189,8 +189,8 @@ function ProviderNotes({ provider, id, proxy }) {
 
 export function QuotaStatsDialog({ api, onClose }) {
   const [period, setPeriod] = useState("7d");
-  const today = dayInput(new Date());
-  const [range, setRange] = useState(() => ({ from: dayInput(new Date(Date.now() - 6 * 86_400_000)), to: today }));
+  const today = localDay(new Date());
+  const [range, setRange] = useState(() => ({ from: localDay(new Date(Date.now() - 6 * 86_400_000)), to: today }));
   const [tab, setTab] = useState("claude");
   const [data, setData] = useState(null);
   const [error, setError] = useState("");

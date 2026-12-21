@@ -3,6 +3,7 @@
 // The client just runs the actions it receives. Pure and synchronous, so a table test covers the phrasings.
 // Anything that creates or changes data becomes a proposal the person confirms; navigation runs at once.
 import { asksForPartOf, bestMatch, normalize, scoreCandidates } from "./voice-commands.js";
+import { localDay } from "../../packages/shared/local-day.js";
 
 const WAKE = new Set(["noyau", "noyaux", "noyo"]);
 export const PENDING_TTL_MS = 60_000;
@@ -99,10 +100,7 @@ function candidatesFor(heardWords, list, threshold = 0.7) {
   return scored.filter((entry) => scored[0].score - entry.score < 0.06 && entry.id !== undefined).slice(0, 4);
 }
 
-const dateOf = (now, offsetDays) => {
-  const date = new Date(now.getTime() + offsetDays * 86_400_000);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-};
+const dateOf = (now, offsetDays) => localDay(new Date(now.getTime() + offsetDays * 86_400_000));
 
 // A due date said at the end of the title: "demain", "tomorrow", "lundi", "pour vendredi".
 function trailingDue(words, now) {

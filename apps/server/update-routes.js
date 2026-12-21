@@ -9,15 +9,15 @@ import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { installKind } from "./release-update.js";
 import { compareSemver } from "./update-check.js";
 import { createIdentityCheck } from "./http/confirm-identity.js";
+import { pidAlive } from "./process-reaper.js";
 
 const fail = (statusCode, message, extra = {}) => Object.assign(new Error(message), { statusCode, ...extra });
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; } };
 
 export async function readUpdateStatus(dataDir) {
   // Only a progress report: a damaged or unreadable one must not block the update page.
   const status = await readJsonFile(path.join(dataDir, "update", "status.json"), null).catch(() => null);
   // Process vanished mid-update (machine powered off): does not block a new attempt.
-  const stale = status?.state === "running" && (status.pid ? !alive(status.pid) : Date.now() - Date.parse(status.startedAt || 0) > 60_000);
+  const stale = status?.state === "running" && (status.pid ? !pidAlive(status.pid) : Date.now() - Date.parse(status.startedAt || 0) > 60_000);
   if (stale) Object.assign(status, { state: "failed", error: status.error || "The update stopped partway through." });
   return status;
 }

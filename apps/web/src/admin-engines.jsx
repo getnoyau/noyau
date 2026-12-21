@@ -4,19 +4,16 @@ import { useCachedSync } from "./admin/admin-cache.js";
 import { AdminSkeleton } from "./admin/admin-skeleton.jsx";
 import "./admin-engines.css";
 import { tr } from "./i18n.js";
+import { SettingSwitch } from "./shell/setting-switch.jsx";
 
 // Administration > Engines: engines enabled for the whole instance. Ollama has its own panel (admin-ollama.jsx).
-function Switch({ checked, onChange, label, disabled }) {
-  return <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} className={`ny-switch${checked ? " on" : ""}`} onClick={() => onChange(!checked)}><span aria-hidden="true" /></button>;
-}
-
 function EngineRow({ engine, busy, onToggle }) {
   const hint = engine.enabled
     ? (engine.detected ? tr("admin.offeredWhenCreatingAgents") : tr("admin.butNotDetectedMachine"))
     : (engine.detected ? tr("admin.detectedButHiddenEverywhere") : tr("common.notDetected"));
   return <article className={`nyeng-engine${engine.enabled ? "" : " off"}`}>
     <div><strong>{tr(engine.label)}</strong><small>{engine.vendor ? `${tr(engine.vendor)} · ` : ""}{hint}</small></div>
-    <Switch checked={engine.enabled} disabled={busy} label={tr("common.turn", tr(engine.label))} onChange={(enabled) => onToggle(engine, enabled)} />
+    <SettingSwitch checked={engine.enabled} disabled={busy} label={tr("common.turn", tr(engine.label))} onChange={(enabled) => onToggle(engine, enabled)} />
   </article>;
 }
 

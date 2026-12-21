@@ -3,6 +3,7 @@
 // in Obsidian, with Noyau's fields kept in a trailing <!-- noyau:{...} --> comment on each line.
 // dueDate "YYYY-MM-DD" is optional, and so is dueTime "HH:MM" (24 h): it only exists with a dueDate.
 import crypto from "node:crypto";
+import { localDay } from "../../packages/shared/local-day.js";
 
 // Past 20 tasks, losing more than 80 % at once looks like a failed read, not a cleanup.
 export const MASS_LOSS_MIN_TASKS = 20;
@@ -68,14 +69,12 @@ export function validTimestamp(value) {
   return !Number.isNaN(new Date(value).getTime());
 }
 
-export function localDate(date) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-}
+export { localDay as localDate };
 
 export function shiftDate(value, days) {
   const date = new Date(`${value}T12:00:00`);
   date.setDate(date.getDate() + days);
-  return localDate(date);
+  return localDay(date);
 }
 
 function cleanPr(value) {

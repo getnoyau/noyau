@@ -16,6 +16,7 @@ import { useDismiss } from "./use-dismiss.js";
 import { usePersona } from "./use-persona.js";
 import { quotaAccounts, tightestWindow, hasReading } from "./app/quotas.js";
 import "./usage-rings.css";
+import { localDay } from "../../../packages/shared/local-day.js";
 
 const DAY_MS = 86_400_000;
 const TREND_DAYS = 7;
@@ -87,8 +88,7 @@ export function trendSeries(daily = {}, now = new Date()) {
   const days = [];
   for (let offset = TREND_DAYS - 1; offset >= 0; offset -= 1) {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    days.push(daily[key]?.fresh || 0);
+    days.push(daily[localDay(date)]?.fresh || 0);
   }
   return days;
 }

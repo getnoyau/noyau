@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Planned posts of any enabled plugin that declares a `planned` query in contributes.voice (the Social plugin does).
 // Returns { available, posts }: available is false when no plugin offers the query, so "none planned" is never guessed.
+import { localDay } from "../../../../packages/shared/local-day.js";
+
 const text = (value, size) => String(value ?? "").slice(0, size);
 const stamp = (post) => post.at ?? post.date ?? post.scheduledAt ?? post.when ?? null;
 const rowsOf = (body) => (Array.isArray(body) ? body : Array.isArray(body?.posts) ? body.posts : Array.isArray(body?.planned) ? body.planned : []);
@@ -25,7 +27,7 @@ export const source = {
       if (!params.range && params.date) {
         const last = new Date(`${to}T00:00:00`);
         for (const day = new Date(`${from}T00:00:00`); day <= last && asked.length < 14; day.setDate(day.getDate() + 1)) {
-          asked.push({ date: `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`, ...(projectId && params.project ? { project: projectId } : {}) });
+          asked.push({ date: localDay(day), ...(projectId && params.project ? { project: projectId } : {}) });
         }
       }
       for (const queryString of asked) {

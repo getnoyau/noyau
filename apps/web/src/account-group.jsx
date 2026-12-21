@@ -35,6 +35,9 @@ export function AccountGroup({ engine, label, className = "", note, addForm, emp
   </div>;
 }
 
+/** "Weekly: 64% left", one part per window that was read. */
+export const quotaText = (quota) => (quota || []).filter((window) => Number.isFinite(window.remainingPercent)).map((window) => tr("common.left2", window.label, window.remainingPercent)).join(" · ");
+
 // One status pill for every engine: tone is ok, warn, danger or "" (neutral).
 export function AccountStatus({ tone = "", children }) {
   return <Chip ok={tone === "ok"} warn={tone === "warn"} danger={tone === "danger"}>{children}</Chip>;

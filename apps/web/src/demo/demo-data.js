@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Fake data for demo mode (screenshots, README video). No real names: projects Atlas, Orbit, Helix, Lumen.
 import { demoEnglish, inEnglish } from "./demo-english.js";
+import { localDay } from "../../../../packages/shared/local-day.js";
 
 const MIN = 60000;
 
@@ -81,7 +82,7 @@ export function demoData(now = Date.now()) {
   const day = (offset) => {
     const date = new Date(now);
     date.setDate(date.getDate() + offset);
-    return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+    return localDay(date);
   };
   const span = (start, end) => ({ startDate: day(start), dueDate: day(end) });
   const todos = [

@@ -8,6 +8,7 @@ import path from "node:path";
 import os from "node:os";
 import { usageFromLine } from "./autonomy-estimate.js";
 import { writeJsonAtomic } from "./json-file.js";
+import { localDay } from "../../packages/shared/local-day.js";
 
 const HOUR_MS = 3_600_000;
 const CHUNK_BYTES = 1024 * 1024;
@@ -515,10 +516,7 @@ function addModelUsage(state, usage) {
   row[4] += usage.messages;
 }
 
-const dayKey = (start) => {
-  const date = new Date(start);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-};
+const dayKey = (start) => localDay(new Date(start));
 
 // Tokens per provider and model over [from, to). What the breakdown does not cover (files gone before it) stays "unbroken down".
 function aggregateModelUsage({ files, from, to }) {
@@ -572,8 +570,7 @@ function usageBetween(state, from, to, daily) {
     total.cached += bucket[1];
     total.messages += bucket[2];
     if (daily) {
-      const date = new Date(start);
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+      const key = dayKey(start);
       const day = daily[key] || (daily[key] = { fresh: 0, cached: 0 });
       day.fresh += bucket[0];
       day.cached += bucket[1];

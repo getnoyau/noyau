@@ -71,6 +71,7 @@ import { useVoice } from "./hooks/use-voice.js";
 import { useWidgetRouting } from "./hooks/use-widget-routing.js";
 import { useSidebarLayout } from "../shell/sidebar-layout.js";
 import { setStopKeyName } from "../screen-control/stop-keys.js";
+import { localDay } from "../../../../packages/shared/local-day.js";
 
 const SETUP_DONE_KEY = "noyau:setup-done";
 
@@ -478,8 +479,7 @@ export function App() {
 
   const offlineHomeProps = () => {
     const now = new Date();
-    // Local calendar day, not UTC.
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const today = localDay(now);
     let groceries = null;
     try { groceries = JSON.parse(localStorage.getItem(groceriesStorageKey(`${nativeServer() || "unpaired"}:${profileId}`)) || "null"); } catch { /* nothing saved */ }
     const summaries = {

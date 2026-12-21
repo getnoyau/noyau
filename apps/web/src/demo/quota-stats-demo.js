@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { localized } from "./demo-english.js";
+import { localDay } from "../../../../packages/shared/local-day.js";
 
 // "Who uses what" in the demo: same shape as /api/quota-stats (filterQuotaStats + addQuotaEstimates), made-up but stable numbers.
 const DAY = 86_400_000;
 const HOME = "/home/camille";
-const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const hash = (text) => [...text].reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 7);
 // Busy week, quiet weekend, and a bit of stable noise per day and per engine.
 const dayFactor = (key, provider) => {
@@ -68,7 +68,7 @@ function providerStats(id, config, { from, to, at, sessions, projects }) {
     const dayStart = new Date(cursor); dayStart.setHours(0, 0, 0, 0);
     const dayEnd = dayStart.getTime() + DAY;
     const covered = (Math.min(dayEnd, to) - Math.max(dayStart.getTime(), start)) / DAY;
-    const key = dayKey(dayStart);
+    const key = localDay(dayStart);
     const fresh = config.perDay * dayFactor(key, id) * covered;
     if (fresh > 0) { daily[key] = { fresh: Math.round(fresh), cached: Math.round(fresh * config.cacheRatio) }; total += fresh; }
     cursor = new Date(dayEnd);

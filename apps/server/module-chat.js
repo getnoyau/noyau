@@ -2,6 +2,7 @@
 import { publicError } from "./http-error.js";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { localDay } from "../../packages/shared/local-day.js";
 
 const MAX_BYTES = 2 * 1024 * 1024;
 const STATUSES = new Set(["sent", "failed", "pending", "received", "skipped", "unknown"]);
@@ -27,7 +28,7 @@ export function chatDayKey(value) {
   if (!value) return null;
   const at = new Date(value);
   if (Number.isNaN(at.getTime())) return null;
-  return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
+  return localDay(at);
 }
 
 // One day at a time (today, otherwise the last active day); prevDay/nextDay = neighboring days with messages.

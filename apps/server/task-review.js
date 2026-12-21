@@ -9,7 +9,6 @@ import { SessionStore } from "./session-store.js";
 export const REVIEW_MODES = ["off", "suggest", "required", "main"];
 export const DEFAULT_REVIEW_MODE = "main";
 const DEFAULT_BRANCHES = ["main", "master"];
-export const REVIEW_STATES = ["running", "approved", "changes", "exhausted", "failed", "unavailable"];
 export const SEVERITIES = ["blocker", "major", "minor", "nit"];
 export const DEFAULT_MAX_ROUNDS = 3;
 const MAX_ROUNDS_LIMIT = 5;

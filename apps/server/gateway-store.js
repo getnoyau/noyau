@@ -7,6 +7,7 @@ import { SecretBox, writePrivate } from "./secret-box.js";
 import { HOURLY, swallow } from "./observability.js";
 import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 import { httpError as fail } from "./http-error.js";
+import { localDay } from "../../packages/shared/local-day.js";
 
 // Model gateway: users' ny_ keys, upstream providers (encrypted key), access rules and usage log.
 // Everything lives under <dataDir>/gateway, mode 0600. The upstream key never leaves this module in clear, except to upstream().
@@ -467,7 +468,7 @@ export class RateLimiter {
   }
 }
 
-const localDay = (at) => { const date = new Date(at); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; };
+const dayKey = (at) => localDay(new Date(at));
 const KEPT_ENTRIES = 50_000;
 
 // Append-only JSONL log; compacted to the last KEPT_ENTRIES lines when it doubles.
@@ -493,11 +494,11 @@ export class GatewayUsageService {
   add(entry) {
     this.entries.push(entry);
     if (this.entries.length > KEPT_ENTRIES * 1.2) this.entries = this.entries.slice(-KEPT_ENTRIES);
-    const key = `${entry.profileId}|${localDay(entry.at)}`;
+    const key = `${entry.profileId}|${dayKey(entry.at)}`;
     this.daily.set(key, (this.daily.get(key) || 0) + (entry.totalTokens || 0));
   }
 
-  tokensToday(profileId) { return this.daily.get(`${profileId}|${localDay(this.now())}`) || 0; }
+  tokensToday(profileId) { return this.daily.get(`${profileId}|${dayKey(this.now())}`) || 0; }
 
   record(input) {
     const entry = {
