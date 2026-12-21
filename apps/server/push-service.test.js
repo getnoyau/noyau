@@ -28,6 +28,18 @@ test("unsubscribing with a profile drops only that account's device", async () =
   assert.deepEqual(push.subscriptions.map((item) => item.endpoint), ["https://push.example/a"]);
 });
 
+test("a failed save is reported once, then saving works again", async () => {
+  const push = new PushService({ dataDir: "/nonexistent", defaultProfileId: "admin" });
+  push.subscriptions = [{ endpoint: "https://push.example/a", profileId: "admin" }];
+  const saved = [];
+  let isDiskFull = true;
+  push.write = async (_file, value) => { if (isDiskFull) throw new Error("ENOSPC"); saved.push(value.length); };
+  await assert.rejects(push.persist(), /ENOSPC/);
+  isDiskFull = false;
+  await push.unsubscribe("https://push.example/a", "admin");
+  assert.deepEqual(saved, [0]);
+});
+
 const keys = { p256dh: "p", auth: "a" };
 
 test("push endpoints: only known browser push services", () => {

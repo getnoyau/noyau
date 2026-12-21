@@ -120,7 +120,8 @@ export class PushService {
   }
 
   async persist() {
-    this.queue = this.queue.then(() => this.write(this.subscriptionsFile, this.subscriptions));
+    // One failed save must not refuse every later one.
+    this.queue = this.queue.catch(() => {}).then(() => this.write(this.subscriptionsFile, this.subscriptions));
     return this.queue;
   }
 
