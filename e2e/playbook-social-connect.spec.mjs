@@ -114,6 +114,11 @@ test("on a real server, the X account playbook ends linked in Social with one hu
       await page.locator(".pb-runcard").filter({ hasText: "X brand account" }).first().click();
       await expect(page.getByRole("region", { name: "Progress" })).toContainText(/Connect to Social\s*5\/5/);
       await page.getByRole("tab", { name: "Steps" }).click();
+      // Every step of the stage depends on one answer: its button shows once, at the heading.
+      await expect(page.getByTestId("playbook-stage-answer")).toHaveCount(1);
+      const connect = page.locator(".pb-plan-stage").filter({ hasText: "Connect to Social" });
+      await expect(connect.getByTestId("playbook-stage-answer")).toHaveCount(1);
+      await expect(connect.getByTestId("playbook-step-answer")).toHaveCount(0);
       await expect(page.locator(".pb-who").first()).toBeVisible({ timeout: 20_000 });
       expect(await auditUi(page, { scope: ".pb-view" }), `${width}px`).toEqual([]);
       await page.screenshot({ path: shotPath(`playbook-social-connect-${width}.png`, process.env.NOYAU_SHOTS_DIR), fullPage: true });

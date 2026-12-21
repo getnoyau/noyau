@@ -478,7 +478,7 @@ function ManualSession({ view, onStep, onSkip, busy, reviewOf, onReview }) {
   </section>;
 }
 
-function StepRow({ step, view, onStep, onSkip, onAnswers, onGate, onAccess, busy, reviewOf, onReview, browserAskOf, pausedOf, onAnswer, onUndoAnswer }) {
+function StepRow({ step, view, stageAnswer = null, onStep, onSkip, onAnswers, onGate, onAccess, busy, reviewOf, onReview, browserAskOf, pausedOf, onAnswer, onUndoAnswer }) {
   const questions = list(view.questions).filter((question) => question.stepId === step.id);
   const browserAsk = browserAskOf?.(step.id) || null;
   const isPaused = Boolean(pausedOf?.(step.id));
@@ -511,18 +511,26 @@ function StepRow({ step, view, onStep, onSkip, onAnswers, onGate, onAccess, busy
       {!waitingMe && step.kind !== "access" && step.owner === "founder" && !finished(step) && <button type="button" className="ghost" disabled={busy || !step.ready} onClick={() => onStep(step.id, "done")}>{tr("playbooks.done")}</button>}
       {step.skippable && !finished(step) && <button type="button" className="ghost" disabled={busy} onClick={() => onSkip(step.id)} data-testid="playbook-step-skip">{tr("playbooks.dontWantStep")}</button>}
       {step.state === "skipped" && <button type="button" className="ghost" disabled={busy} onClick={() => onStep(step.id, "todo")} data-testid="playbook-step-undo"><AppIcon name="refresh" size={14} />{tr("playbooks.undoSkip")}</button>}
-      {answer && onAnswers && <button type="button" className="ghost pb-link" onClick={() => onAnswers(answer)} data-testid="playbook-step-answer">{tr("playbooks.changeAnswer")}</button>}
+      {answer && answer !== stageAnswer && onAnswers && <button type="button" className="ghost pb-link" onClick={() => onAnswers(answer)} data-testid="playbook-step-answer">{tr("playbooks.changeAnswer")}</button>}
     </div>
   </li>;
 }
 
 function PlanList({ view, ...actions }) {
   const stages = list(view.stages);
-  const groups = stages.map((stage) => ({ ...stage, steps: view.steps.filter((step) => (step.stage || stages[0]?.id) === stage.id || stage.id === "all") }));
+  const groups = stages.map((stage) => {
+    const steps = view.steps.filter((step) => (step.stage || stages[0]?.id) === stage.id || stage.id === "all");
+    // One answer behind every step of a stage: its button sits once at the heading, a step on another answer keeps its own.
+    const answers = new Set(steps.map((step) => Object.keys(step.when || {})[0] || null));
+    return { ...stage, steps, answer: steps.length > 1 && answers.size === 1 ? [...answers][0] : null };
+  });
   return <div className="pb-plan">
     {groups.map((stage) => <section key={stage.id} className={`pb-plan-stage ${stage.id === view.currentStage ? "current" : ""}`}>
-      <h3>{pick(stage.title)}<small>{stage.done}/{stage.total}</small></h3>
-      <ul>{stage.steps.map((step) => <StepRow key={step.id} step={step} view={view} {...actions} />)}</ul>
+      <div className="pb-plan-stage-head">
+        <h3>{pick(stage.title)}<small>{stage.done}/{stage.total}</small></h3>
+        {stage.answer && actions.onAnswers && <button type="button" className="ghost pb-link" onClick={() => actions.onAnswers(stage.answer)} data-testid="playbook-stage-answer">{tr("playbooks.changeAnswer")}</button>}
+      </div>
+      <ul>{stage.steps.map((step) => <StepRow key={step.id} step={step} view={view} stageAnswer={stage.answer} {...actions} />)}</ul>
     </section>)}
     {view.hidden > 0 && <p className="pb-muted pb-hidden">{trCount(view.hidden, "playbooks.stepRemovedAnswers", "playbooks.stepsRemovedAnswers")}</p>}
   </div>;
