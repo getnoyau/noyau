@@ -41,6 +41,9 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     if (label === "desktop") await expect(page.getByRole("heading", { name: "Home" }).first()).toBeVisible();
     await say("va dans le projet harbour");
     if (label === "desktop") await expect(page.getByRole("heading", { name: "Harbor" }).first()).toBeVisible();
+    // The project page itself has loaded, not only its placeholder.
+    await expect(page.locator(".view-skeleton")).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByText("Harbor").first()).toBeVisible();
 
     await say(`crée une nouvelle tâche pour le projet Harbour appeler ${name}`);
     const card = page.getByTestId("voice-card");

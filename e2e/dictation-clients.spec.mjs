@@ -262,7 +262,8 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await expect(card).toContainText("Create this task?");
     await expect(card).toContainText("manger un cafard");
     await expect(card).toContainText("Quivote");
-    await expect(card).toContainText(date);
+    await expect(card).toContainText(/Tomorrow, /);
+    await expect(card).not.toContainText(date);
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`dictation-task-confirm-${label}.png`) });
     await card.getByRole("button", { name: "Confirm" }).click();

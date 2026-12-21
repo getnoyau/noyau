@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
-import { LANGUAGE, tr } from "../i18n.js";
+import { LANGUAGE, LOCALE, tr } from "../i18n.js";
+import { localIsoDate, shiftIsoDate } from "../views/todos/todo-helpers.js";
 import { api } from "./api.js";
 import { voiceCapture } from "./voice-capture.js";
 import { commandExamples } from "./voice-examples.js";
@@ -16,6 +17,14 @@ const SEND_WORDS = { fr: "envoie", en: "send", es: "envía", de: "senden" };
 // A voice action is told in one line: it must be recognizable at a glance.
 // "Not what I meant": the sentence is marked in the local log, to become a test case; the card or line then goes.
 export const flagUtterance = (id) => (id ? api(`/api/voice/utterances/${encodeURIComponent(id)}/mark`, { method: "POST" }).catch(() => {}) : Promise.resolve());
+
+// "Tomorrow, Tue 22 Dec": the due date as the rest of the app says it, in the interface language.
+export function dueText(value) {
+  const day = new Date(`${value}T12:00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
+  if (value === localIsoDate()) return `${tr("todos.todayAbbreviation")}, ${day}`;
+  if (value === shiftIsoDate(1)) return `${tr("todos.tomorrow")}, ${day}`;
+  return day;
+}
 
 export function describeVoiceAction(action) {
   if (action.action === "open-agent") return tr("task.openAgent", action.name || "").trim();
@@ -162,7 +171,7 @@ export function VoiceConfirmCard() {
       <dl className="voice-card-values">
         <dt>{tr("voice.task")}</dt><dd>{text}</dd>
         <dt>{tr("common.project")}</dt><dd>{projectName || tr("voice.noProject")}</dd>
-        {!isDone && <><dt>{tr("voice.due")}</dt><dd>{dueDate || tr("voice.noDue")}</dd></>}
+        {!isDone && <><dt>{tr("voice.due")}</dt><dd>{dueDate ? dueText(dueDate) : tr("voice.noDue")}</dd></>}
       </dl>
       <small className="voice-card-hint">{tr("voice.sayYesOrNo")}</small>
       <div className="voice-card-actions">

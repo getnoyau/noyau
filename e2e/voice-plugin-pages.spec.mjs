@@ -55,6 +55,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await say("ça va sur Quivote");
     if (label === "desktop") await expect(page.getByRole("heading", { name: "Quivote" }).first()).toBeVisible();
     await expect(page.locator("iframe.nyplug-frame:visible")).toHaveCount(0);
+    await expect(page.locator(".view-skeleton")).toHaveCount(0, { timeout: 15_000 });
 
     // "Not what I meant" on a card marks the sentence in the local log and drops the card.
     await say("crée une tâche pour demain acheter du pain");
