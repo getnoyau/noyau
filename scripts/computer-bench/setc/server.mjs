@@ -24,7 +24,7 @@ await call("PUT", `/api/projects/${project.id}/screen/enabled`, { enabled: true 
 await call("PUT", `/api/sessions/${session.id}/screen/mode`, { mode: "autonomous" });
 let launch = null;
 for (let attempt = 0; attempt < 60 && !launch; attempt += 1) {
-  launch = await fs.readFile(path.join(noyau.directory, "launch.json"), "utf8").then(JSON.parse, () => null);
+  launch = await fs.readFile(path.join(out, "home", "launch.json"), "utf8").then(JSON.parse, () => null);
   if (!launch) await new Promise((resolve) => { setTimeout(resolve, 500); });
 }
 if (!launch) throw new Error("the agent session never launched");

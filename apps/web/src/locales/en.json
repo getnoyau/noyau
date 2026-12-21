@@ -4631,7 +4631,7 @@
   "screenControl.confirmApprove": "Approve",
   "screenControl.confirmDecline": "Decline",
   "screenControl.confirmHint": "Nothing happens until you approve. One approval allows one action.",
-  "screenControl.confirmPlanHint": "Approve once: each action then shows for 3 seconds and you can stop it.",
+  "screenControl.confirmPlanHint": "Approving runs these steps one after the other; you can stop at any moment (Stop or Ctrl+Alt+Esc).",
   "screenControl.confirmTitle": "Approve with one tap",
   "screenControl.optionTitle": "Control this computer's screen",
   "screenControl.stepAsk": "asked you: {0}",
