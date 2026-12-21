@@ -190,6 +190,25 @@ test("voice: one account holds the microphone while it listens, others see it bu
   assert.deepEqual((await call("POST", "/api/voice/alias", { body: { name: "Atlas", heard: "atlas" } })).data, { aliases: [{ name: "Atlas", heard: "atlas" }] });
 });
 
+test("voice: only the account that spoke answers its confirmation, and only by naming it", async (t) => {
+  const answered = [];
+  const voiceService = {
+    installedLanguages: async () => ["fr"], state: () => ({ enabled: false, listening: false }), stop: () => ({}), handle: async (text) => ({ heard: text }),
+    answerPending: async (answer, _heard, id) => { answered.push([answer.answer, id]); return { id }; }, markUtterance: async (id) => id === "u1",
+  };
+  const voiceHolder = createVoiceHolder({ state: voiceService.state, stop: voiceService.stop, broadcast: () => {} });
+  const call = await serve(t, (app) => app.use(voiceRoutes({ voiceService, voiceHolder, broadcastVoice: () => {}, voiceClients: new Map(), assertSessionWritable: () => {} })));
+  await call("POST", "/api/voice/simulate", { body: { text: "new agent" } });
+  const sam = { "x-profile": "sam" };
+  assert.equal((await call("POST", "/api/voice/pending", { body: { id: "p1", answer: "confirm", values: { projectId: "other" } }, headers: sam })).status, 403);
+  assert.equal((await call("POST", "/api/voice/utterances/u1/mark", { headers: sam })).status, 403);
+  assert.equal((await call("POST", "/api/voice/pending", { body: { answer: "confirm" } })).status, 400);
+  assert.deepEqual(answered, []);
+  assert.deepEqual((await call("POST", "/api/voice/pending", { body: { id: "p1", answer: "confirm" } })).data, { answered: true });
+  assert.deepEqual(answered, [["confirm", "p1"]]);
+  assert.deepEqual((await call("POST", "/api/voice/utterances/u1/mark")).data, { marked: true });
+});
+
 test("map: only visible projects, writes need write access, messages only reach a running visible agent", async (t) => {
   const submitted = [];
   let invalidated = 0;

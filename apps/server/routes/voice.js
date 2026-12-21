@@ -6,6 +6,11 @@ import { voiceClientId } from "../voice-holder.js";
 export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, replayVoice = () => 0, assertSessionWritable, adminOnly = (_request, _response, next) => next() }) {
   const router = express.Router();
   const clientOf = (request) => voiceClientId(request.body?.client ?? request.query.client);
+  // A command, its confirmation and its log entry belong to the account that spoke, never to another one signed in here.
+  const refuseOtherAccount = (request) => {
+    const holder = voiceHolder.profileId();
+    if (holder && holder !== request.profile.id) throw Object.assign(new Error("This voice command belongs to another account."), { statusCode: 403 });
+  };
   const engines = async () => { const languages = await voiceService.installedLanguages(); return { installed: languages.length > 0, languages }; };
   router.get("/api/voice", async (request, response, next) => {
     try {
@@ -73,10 +78,13 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
   // The buttons of a confirmation or choice card: the same answer as saying yes, no or a name.
   router.post("/api/voice/pending", async (request, response, next) => {
     try {
+      refuseOtherAccount(request);
+      const id = typeof request.body?.id === "string" ? request.body.id : "";
+      if (!id) throw Object.assign(new Error("Say which voice command this answers."), { statusCode: 400 });
       const answer = ["confirm", "cancel", "choose"].includes(request.body?.answer) ? request.body.answer : "cancel";
       const index = Number.isInteger(request.body?.index) ? request.body.index : -1;
       const values = request.body?.values && typeof request.body.values === "object" && !Array.isArray(request.body.values) ? request.body.values : null;
-      const result = await voiceService.answerPending({ answer, index, values, client: clientOf(request) || null }, "", String(request.body?.id || ""));
+      const result = await voiceService.answerPending({ answer, index, values, client: clientOf(request) || null }, "", id);
       response.json({ answered: Boolean(result) });
     } catch (error) {
       next(error);
@@ -111,6 +119,7 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
   // "Not what I meant" on a result: the sentence is marked in the local log.
   router.post("/api/voice/utterances/:id/mark", async (request, response, next) => {
     try {
+      refuseOtherAccount(request);
       response.json({ marked: await voiceService.markUtterance(String(request.params.id || "")) });
     } catch (error) {
       next(error);
