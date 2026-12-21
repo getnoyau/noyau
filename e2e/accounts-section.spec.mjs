@@ -25,7 +25,7 @@ test("accounts section: every engine has + and −, engines not installed stay f
   const agy = accounts.locator(".nyaccts-group[data-engine=antigravity]");
   await agy.getByRole("button", { name: "Ajouter un compte à Antigravity" }).click();
   await agy.getByLabel("Nom du compte Antigravity").fill("Travail");
-  await agy.getByRole("button", { name: "Ajouter un compte" }).click();
+  await agy.getByRole("button", { name: "Ajouter un compte", exact: true }).click();
   await expect(agy.locator(".nyacc-row")).toHaveCount(2);
   await agy.getByRole("button", { name: "Retirer le compte Travail" }).click();
   expect(await page.evaluate(() => window.confirms.length)).toBe(1);
