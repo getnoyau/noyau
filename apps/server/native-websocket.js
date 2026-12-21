@@ -4,11 +4,12 @@ import crypto from "node:crypto";
 export const NATIVE_ORIGINS = new Set(["capacitor://localhost", "https://localhost", "http://localhost"]);
 export class NativeWebSocketTickets {
   constructor({ now = () => Date.now() } = {}) { this.now = now; this.entries = new Map(); }
-  issue(profileId, path) {
+  // credential: what signed the asking device in, so the socket closes when that sign-in is revoked.
+  issue(profileId, path, credential = {}) {
     for (const [key, entry] of this.entries) if (entry.expiresAt <= this.now()) this.entries.delete(key);
     if (this.entries.size >= 500) throw new Error("Too many pending mobile connections.");
     const token = crypto.randomBytes(32).toString("base64url");
-    this.entries.set(crypto.createHash("sha256").update(token).digest("hex"), { profileId, path, expiresAt: this.now() + 30000 });
+    this.entries.set(crypto.createHash("sha256").update(token).digest("hex"), { profileId, path, credential, expiresAt: this.now() + 30000 });
     return { ticket: token, expiresIn: 30 };
   }
   take(token, path) {

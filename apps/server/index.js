@@ -315,6 +315,7 @@ import { AllowedSites } from "./allowed-sites.js";
 import { BrowserInstaller, extensionZip } from "./chrome-browsers.js";
 import { LentTabs, registerLentTabRoutes } from "./lent-tabs.js";
 import { handledChanges } from "./http/handled-changes.js";
+import { LiveConnections } from "./http/live-connections.js";
 import { noApiToken } from "./http/no-api-token.js";
 import { mobileRoutes } from "./routes/mobile.js";
 import { configRoutes } from "./routes/config.js";
@@ -2467,6 +2468,8 @@ const httpAuth = createHttpAuthService({
   primaryProfileId, profileActivity, profileService, signingSecret, store,
 });
 const { authenticated, grantedBuild, isAdminRequest, issueSession, signOutEverywhere, tokenMatches } = httpAuth;
+const liveConnections = new LiveConnections({ isAllowed: httpAuth.connectionAllowed, sessionVisible: (profileId, id) => sessionVisible(profileId, id) });
+loginSessions.onRevoke = () => liveConnections.sweep();
 
 
 const app = express();
@@ -2644,6 +2647,8 @@ app.use("/api", async (request, response, next) => {
     next(error);
   }
 });
+
+app.use("/api", liveConnections.trackStreams);
 
 const machineMemory = (profileId) => memoryStatus({
   memoryGuard,
@@ -4328,8 +4333,8 @@ if (secureServer) setInterval(() => {
   }).catch((error) => console.warn(`Local HTTPS certificate not reissued: ${error.message}`));
 }, 5 * 60_000).unref();
 const realtimeSockets = createRealtimeSockets({
-  TERMINAL_WRITE_TYPES, agentStop, app, authenticated, broadcastVoice, buildSessionsResponse, clearSkillsCache,
-  heavyReads, hostAllowed, inputGate, instanceId, listModules, nativeWebSocketTickets, noteRefusedHost, noyauHome,
+  TERMINAL_WRITE_TYPES, agentStop, app, authenticated, broadcastVoice, buildSessionsResponse, clearSkillsCache, connectionAllowed: httpAuth.connectionAllowed,
+  heavyReads, hostAllowed, inputGate, instanceId, listModules, liveConnections, nativeWebSocketTickets, noteRefusedHost, noyauHome,
   primaryProfileId, profileService, profileUploadDir, projectOrderStore, promptTriage, promptWatcher,
   recordContextMarker, runnerHub, scopedProjects, sendLedger, serverConfig, sessionVisible, sessionWritable,
   setAgentState, signInScreen, skillsManager, snapshotSessionTurn, store, terminalClients, terminalPtys,

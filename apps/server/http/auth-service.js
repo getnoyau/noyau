@@ -83,10 +83,10 @@ export function createHttpAuthService({
 
   // Login token: signed, not predating a forced sign-out, and still registered if tied to a login session.
   // Legacy / passkey / biometric tokens without a session id keep the shorter default lifetime.
-  function verifyLoginToken(token) {
+  function verifyLoginToken(token, { touch = true } = {}) {
     const verified = verifySessionToken(token, signingSecret, REMEMBER_SESSION_MS);
     if (!verified || !profileService.tokenValid(verified.profileId, verified.issuedAt)) return null;
-    if (verified.sessionId) return loginSessions.check(verified.sessionId, verified.profileId) ? verified : null;
+    if (verified.sessionId) return loginSessions.check(verified.sessionId, verified.profileId, { touch }) ? verified : null;
     return Date.now() - verified.issuedAt <= SESSION_MAX_AGE_MS ? verified : null;
   }
 
@@ -97,6 +97,15 @@ export function createHttpAuthService({
       && (!verified.biometricDeviceId || biometricAuth.active(verified.biometricDeviceId, verified.profileId))
       && (!verified.passkeyId || passkeyAuth.active(verified.passkeyId, verified.profileId)),
     );
+  }
+
+  // For a connection already open: the login that opened it was not revoked and has not expired, and its account is active.
+  // Agent and API tokens open no socket; an agent's own stream ends with the agent.
+  function connectionAllowed(request) {
+    const profileId = request.profileId || request.profile?.id || request.sessionProfileId;
+    if (profileId && !profileService.isActive(profileId)) return false;
+    if (request.masterAuthenticated || request.apiTokenId || !request.rawSessionToken) return true;
+    return Boolean(loginTokenActive(verifyLoginToken(request.rawSessionToken, { touch: false })));
   }
 
   // Opens a registered login session (visible and revocable) and sets the HttpOnly cookie.
@@ -253,6 +262,7 @@ export function createHttpAuthService({
 
   return {
     authenticated,
+    connectionAllowed,
     grantedBuild,
     isAdminRequest,
     issueSession,

@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { sendMobileRelease } from "../mobile-releases.js";
 import { deviceRef, scrubPushMessage } from "../native-push-service.js";
+import { credentialOf } from "../http/live-connections.js";
 import { createRouter } from "./router.js";
 
 const TERMINAL_SOCKET = /^\/ws\/terminal\/([a-zA-Z0-9_-]{1,80})$/;
@@ -37,7 +38,7 @@ export function mobileRoutes({ backgroundAlerts, dataDir, nativePush, nativeWebS
       if (target === "/ws/session-changes" && request.agentSessionId) return response.sendStatus(403);
       const terminalAllowed = match && sessionVisible(request.profile.id, match[1]);
       if (target !== "/ws/voice" && target !== "/ws/session-changes" && !terminalAllowed) throw new Error("Mobile session unreachable.");
-      response.set("Cache-Control", "no-store").json(nativeWebSocketTickets.issue(request.profile.id, target));
+      response.set("Cache-Control", "no-store").json(nativeWebSocketTickets.issue(request.profile.id, target, credentialOf(request)));
     } catch (error) {
       next(error);
     }

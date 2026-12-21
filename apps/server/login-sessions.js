@@ -31,6 +31,8 @@ export class LoginSessions {
     this.store = store;
     this.now = now;
     this.touched = new Map();
+    /** Set by the server: closes what the signed-out devices still have open. */
+    this.onRevoke = () => {};
   }
 
   async create(profileId, { remember = false, userAgent = "", address = "", method = "password", ttlMs = null, device = "" } = {}) {
@@ -46,13 +48,13 @@ export class LoginSessions {
     return { id, ...entry };
   }
 
-  // Valid session for this profile; activity is recorded at most once a minute.
-  check(id, profileId) {
+  // Valid session for this profile; activity is recorded at most once a minute. touch false: an open connection is not activity.
+  check(id, profileId, { touch = true } = {}) {
     if (!SESSION_ID.test(String(id || ""))) return null;
     const entry = this.store.get(id);
     if (!entry || entry.profileId !== profileId || entry.expiresAt <= this.now()) return null;
     const at = this.now();
-    if (at - (this.touched.get(id) || entry.lastSeenAt || 0) > TOUCH_EVERY_MS) {
+    if (touch && at - (this.touched.get(id) || entry.lastSeenAt || 0) > TOUCH_EVERY_MS) {
       this.touched.set(id, at);
       this.store.set(id, { ...entry, lastSeenAt: at }).catch(swallow("login-sessions.last-seen", { repeatMs: HOURLY }));
     }
@@ -71,6 +73,7 @@ export class LoginSessions {
     if (!this.store.get(id)) return false;
     await this.store.remove(id);
     this.touched.delete(id);
+    this.onRevoke();
     return true;
   }
 
@@ -83,6 +86,7 @@ export class LoginSessions {
       this.touched.delete(id);
       count += 1;
     }
+    if (count) this.onRevoke();
     return count;
   }
 

@@ -30,6 +30,8 @@ const SMALL_WS_MAX_PAYLOAD_BYTES = 1024;
 const SESSIONS_CACHE_FRESH_MS = 1_500;
 const SESSIONS_CACHE_MAX_STALE_MS = 30_000;
 const ACCESS_RECHECK_INTERVAL_MS = 2_000;
+const SIGNED_OUT_CLOSE_CODE = 4401;
+const SIGNED_OUT_GRACE_MS = 1_000;
 const INPUT_SEQ_TTL_MS = 6 * 60 * 60 * 1_000;
 const INPUT_SEQ_SWEEP_MS = 30 * 60 * 1_000;
 const MAX_CLIENT_ID_CHARS = 80;
@@ -80,11 +82,13 @@ export function createRealtimeSockets({
   broadcastVoice,
   buildSessionsResponse,
   clearSkillsCache,
+  connectionAllowed,
   heavyReads,
   hostAllowed,
   inputGate,
   instanceId,
   listModules,
+  liveConnections,
   nativeWebSocketTickets,
   noteRefusedHost,
   noyauHome,
@@ -137,8 +141,17 @@ export function createRealtimeSockets({
     onError: (error) => logSwallowed("sessions.changeStream", error),
   });
 
+  // A device signed out loses its open sockets at once. One that ignores the close frame is cut.
+  function trackSocket(websocket, request) {
+    websocket.once("close", liveConnections.add(request, () => {
+      websocket.close(SIGNED_OUT_CLOSE_CODE, "signed-out");
+      setTimeout(() => websocket.terminate(), SIGNED_OUT_GRACE_MS).unref();
+    }));
+  }
+
   sessionChangeSockets.on("connection", (websocket, request) => {
     guardSocket(websocket, "session changes");
+    trackSocket(websocket, request);
     websocket.noyauProfileId = request.profileId;
     answerPings(websocket);
     sessionChanges.add(request.profileId, websocket);
@@ -151,6 +164,7 @@ export function createRealtimeSockets({
   // Browser microphone stream: client streams audio, Noyau host transcribes.
   voiceSockets.on("connection", (websocket, request) => {
     guardSocket(websocket, "voix");
+    trackSocket(websocket, request);
     websocket.noyauProfileId = request.profileId;
     const params = new URL(request.url || "/", "http://noyau").searchParams;
     const clientId = voiceClientId(params.get("client"));
@@ -200,7 +214,7 @@ export function createRealtimeSockets({
 
   // Agents: token must remain valid (agents right, not archived); people: active account and visible agent.
   function terminalStillVisible(request) {
-    if (!profileService.isActive(request.profileId) || !sessionVisible(request.profileId, request.sessionId)) {
+    if (!connectionAllowed(request) || !sessionVisible(request.profileId, request.sessionId)) {
       return false;
     }
     if (request.agentSessionId) {
@@ -265,6 +279,7 @@ export function createRealtimeSockets({
     const nativeTicket = secure && NATIVE_ORIGINS.has(request.headers.origin)
       ? nativeWebSocketTickets.take(url.searchParams.get("ticket"), url.pathname)
       : null;
+    if (nativeTicket) Object.assign(request, nativeTicket.credential);
     const verified = nativeTicket || authenticated(request);
     const requestedProfileId = url.searchParams.get("profile");
     const resolved = verified ? profileService.resolve(nativeTicket?.profileId || request.sessionProfileId) : null;
@@ -339,6 +354,7 @@ export function createRealtimeSockets({
 
   sockets.on("connection", (websocket, request) => {
     guardSocket(websocket, "terminal");
+    trackSocket(websocket, request);
     websocket.noyauProfileId = request.profileId;
     websocket.noyauRequest = request;
     // Phone terminals that keep reconnecting leave no other trace: log their opens and closes.
