@@ -5,6 +5,13 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.355.0", to: "0.355.0", start: "2026-12-21", end: "2026-12-21",
+    en: { title: "Latest improvements", items: [
+      "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
+      "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
+    ] },
+  },
+  {
     from: "0.345.2", to: "0.354.1", start: "2026-12-20", end: "2026-12-21",
     en: { title: "Noyau by voice, computer control in your own Chrome, and playbooks that check their work", items: [
       "Noyau can be driven by voice: go to any page, settings section or plugin page by name in French or English, open a project or conversation even when its name is misheard, and ask for a new task or conversation. Anything that creates data shows a confirmation card first, answered with a button or by saying yes or cancel.",

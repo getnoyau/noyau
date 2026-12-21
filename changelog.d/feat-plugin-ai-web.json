@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent."
-  ]
-}

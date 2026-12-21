@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it."
-  ]
-}
