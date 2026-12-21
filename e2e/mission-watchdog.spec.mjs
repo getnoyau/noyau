@@ -37,6 +37,8 @@ test("an idle agent is nudged, a blocked feature asks the founder, and the answe
 
     // A blocked feature carries a question: it shows as an answer card with buttons, and the card is the only thing waiting.
     await feature({ feature: "Launch", status: "blocked", question: "Which domain do we launch on?", choices: "example.com|example.org" });
+    const asked = () => noyau.api(context, "GET", "/api/notifications/feed").then((feed) => (feed.items || []).filter((item) => item.title === "Your answer is needed"));
+    await expect.poll(async () => (await asked()).length, { timeout: 20_000 }).toBe(1);
     const page = await context.newPage();
     for (const [width, height] of [[1280, 860], [390, 844]]) {
       await page.setViewportSize({ width, height });
@@ -45,7 +47,10 @@ test("an idle agent is nudged, a blocked feature asks the founder, and the answe
       await expect(card).toContainText("Which domain do we launch on?", { timeout: 30_000 });
       await expect(card.getByRole("button", { name: "example.com" })).toBeVisible();
       await expect(page.getByTestId("mission-feature-state").filter({ hasText: "Waiting for you" })).toHaveCount(1);
-      await expect(page.getByTestId("mission-feature-state").filter({ hasText: "Stalled" })).toHaveCount(1); // the nudged feature has not moved since
+      await expect(page.getByTestId("mission-feature-state").filter({ hasText: "Stalled" })).toHaveCount(1, { timeout: 20_000 }); // a board change clears the mark; the agent stays idle, so it is nudged and marked again
+      // One way to answer: the card. The footer button only opens the conversation.
+      await expect(page.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Open conversation" })).toHaveCount(1);
       expect(await auditUi(page, { scope: ".missions-page" }), `${width}px`).toEqual([]);
       await page.screenshot({ path: shotPath(`mission-answer-${width}.png`, process.env.NOYAU_SHOTS_DIR), fullPage: true });
     }
@@ -57,6 +62,7 @@ test("an idle agent is nudged, a blocked feature asks the founder, and the answe
     await expect(page.getByTestId("mission-answer-card")).toHaveCount(0, { timeout: 20_000 });
     await expect.poll(heard, { timeout: 20_000 }).toContain("The founder answered your question on \"Launch\"");
     expect(await heard()).toContain("example.org");
+    expect(await asked(), "the answered question leaves the inbox").toHaveLength(0);
     const after = await noyau.api(context, "GET", board);
     expect(after.features.find((item) => item.title === "Launch").status).toBe("inProgress");
   } finally {

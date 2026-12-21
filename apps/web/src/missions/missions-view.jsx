@@ -105,6 +105,8 @@ function MissionCard({ mission, project, technical, onOpenAgent }) {
   const openAgent = () => onOpenAgent?.(session.id);
   const git = useTaskGit(task, { enabled: Boolean(task) });
   const state = session.agentStatus?.subagents ? "working" : session.agentStatus?.state || "available";
+  // A question on the card is answered there: the button then only opens the conversation.
+  const asking = Boolean(session.mission?.features?.some((feature) => feature.question?.text));
   return (
     <article className="mission-card" data-status={mission.status}>
       <header className="mission-card-head">
@@ -158,8 +160,8 @@ function MissionCard({ mission, project, technical, onOpenAgent }) {
             </ol>
           </details>
         ) : <span />}
-        <button type="button" className={mission.status === "needs-you" ? "primary" : "ghost"} onClick={openAgent}>
-          {mission.status === "needs-you" ? tr("common.reply") : tr("missions.openAgent")}
+        <button type="button" className={mission.status === "needs-you" && !asking ? "primary" : "ghost"} onClick={openAgent}>
+          {mission.status === "needs-you" && !asking ? tr("common.reply") : asking ? tr("missions.openConversation") : tr("missions.openAgent")}
         </button>
       </footer>
     </article>

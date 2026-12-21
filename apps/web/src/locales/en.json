@@ -4677,6 +4677,7 @@
   "missions.lastQuestion": "Waiting on you",
   "missions.lastReply": "Last reply",
   "missions.openAgent": "Open agent",
+  "missions.openConversation": "Open conversation",
   "missions.featureWaiting": "Waiting for you",
   "missions.featureWorking": "Agent working",
   "missions.featureStalled": "Stalled",

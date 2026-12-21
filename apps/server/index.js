@@ -88,7 +88,7 @@ import { AgentArchiveService } from "./agent-archive-service.js";
 import { BoardService, TASK_MODES } from "./board-service.js";
 import { TaskLifecycle, gitTurnChanges, isOpen } from "./task-lifecycle.js";
 import { TrackingService, MAX_REPORT_BYTES } from "./tracking-service.js";
-import { MissionWatchdog } from "./mission-watchdog.js";
+import { MissionWatchdog, questionTag } from "./mission-watchdog.js";
 import { renderProgress } from "./mission-progress.js";
 import { TodoSeenService } from "./todo-seen-service.js";
 import { VoiceService } from "./voice-service.js";
@@ -2821,7 +2821,7 @@ function requireProject(request, need = "read") {
   return request.params.id;
 }
 
-app.use(projectTrackingRoutes({ projectChat, projectVisible, requireProject, trackingService, onAnswered: (projectId, answered, answer) => tellMissionAgent(projectId, answered.agentId, `[Noyau] The founder answered your question on "${answered.feature.title}" (#${answered.feature.id}, mission ${answered.boardId}): ${answer}. The feature is back in progress: go on.`, { restart: true }) }));
+app.use(projectTrackingRoutes({ projectChat, projectVisible, requireProject, trackingService, onAnswered: (projectId, answered, answer) => { void reminders.dismissTag(primaryProfileId, questionTag(answered.boardId, answered.feature.id)).catch(swallow("missions.inbox")); return tellMissionAgent(projectId, answered.agentId, `[Noyau] The founder answered your question on "${answered.feature.title}" (#${answered.feature.id}, mission ${answered.boardId}): ${answer}. The feature is back in progress: go on.`, { restart: true }); } }));
 
 app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews, removeProjectFolder, scopedProjects, sessionOwned, store, trackingService }));
 app.use(prReviewSettingsRoutes({ service: prReviews, projects, projectVisible, engines: ({ profileId }) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }) }));
@@ -3703,7 +3703,8 @@ new MissionWatchdog({
     },
     restartAgent: (id, state) => restartMissionAgent(id, state),
     tell: (id, message) => threadService.send(primaryProfileId, id, { message, full: true, callerName: "Noyau" }),
-    notifyQuestion: (projectId, board, feature) => inboxNotify(primaryProfileId, { kind: "agent", title: "Your answer is needed", body: `${board.agentName ? `${board.agentName}: ` : ""}${feature.question.text}`, tag: `mission-question-${board.id}-${feature.id}`, group: `mission:${board.id}`, url: `/?view=missions&project=${encodeURIComponent(projectId)}` }),
+    notifyQuestion: (projectId, board, feature) => inboxNotify(primaryProfileId, { kind: "agent", title: "Your answer is needed", body: `${board.agentName ? `${board.agentName}: ` : ""}${feature.question.text}`, tag: questionTag(board.id, feature.id), group: `mission:${board.id}:${feature.id}`, url: `/?view=missions&project=${encodeURIComponent(projectId)}` }),
+    clearQuestion: (_projectId, board, featureId) => reminders.dismissTag(primaryProfileId, questionTag(board.id, featureId)),
     notifyStalled: (projectId, board, feature, { reason }) => inboxNotify(primaryProfileId, { kind: "agent", title: "A mission is stuck", body: `${board.title}: ${reason === "idle" ? "no progress for a day" : "the agent did not move after several reminders"} at "${feature.title}".`, tag: `mission-stalled-${board.id}`, url: `/?view=missions&project=${encodeURIComponent(projectId)}` }),
   },
 }).start();

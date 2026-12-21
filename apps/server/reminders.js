@@ -231,6 +231,14 @@ export class RemindersService {
     return { removed: items.length - next.length, unread: next.filter((item) => !item.readAt).length };
   }
 
+  // Takes away the items that carry a tag: a question answered elsewhere leaves the inbox.
+  async dismissTag(profileId, tag) {
+    const items = this.items(profileId);
+    const next = items.filter((item) => item.tag !== tag);
+    if (next.length !== items.length) { await this.feedStore.set(profileId, { items: next }); this.emit(profileId); }
+    return { removed: items.length - next.length };
+  }
+
   async pruneFeed() {
     const cutoff = this.now() - FEED_DAYS * 86_400_000;
     const readCutoff = this.now() - READ_HOURS * 3_600_000;

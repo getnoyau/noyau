@@ -4,6 +4,7 @@
 export const MISSION_TIMINGS = { idleMs: 30 * 60_000, stallMs: 24 * 3600_000, tickMs: 60_000 };
 export const MAX_NUDGES = 3;
 
+export const questionTag = (boardId, featureId) => `mission-question-${boardId}-${featureId}`;
 const DOWN = new Set(["stopped", "limited", "error"]);
 const at = (value) => Date.parse(value || "") || 0;
 
@@ -11,7 +12,7 @@ export const nextFeature = (features) => features.find((feature) => feature.stat
 
 export class MissionWatchdog {
   // deps: projectIds(), boards(projectId), patch(projectId, slug, change), sessionOf(projectId, agentId) -> session id or null,
-  // agentState(sessionId) -> { state, at }, restartAgent(sessionId, state), tell(sessionId, message), notifyQuestion(), notifyStalled().
+  // agentState(sessionId) -> { state, at }, restartAgent(sessionId, state), tell(sessionId, message), notifyQuestion(), clearQuestion(), notifyStalled().
   constructor({ deps, timings = {}, now = () => Date.now() }) {
     this.deps = deps;
     this.timings = { ...MISSION_TIMINGS, ...timings };
@@ -53,6 +54,14 @@ export class MissionWatchdog {
       if (watch.asked?.[feature.id] === feature.question.askedAt) continue;
       await Promise.resolve(this.deps.notifyQuestion?.(projectId, board, feature)).catch(() => {});
       patches.push((state) => ({ ...state, asked: { ...state.asked, [feature.id]: feature.question.askedAt } }));
+    }
+
+    // A question answered (from the card, or by the agent unblocking the feature) leaves the inbox.
+    const live = new Set(asking.map((feature) => feature.id));
+    for (const id of Object.keys(watch.asked || {})) {
+      if (live.has(id)) continue;
+      await Promise.resolve(this.deps.clearQuestion?.(projectId, board, id)).catch(() => {});
+      patches.push((state) => { const { [id]: _gone, ...asked } = state.asked || {}; return { ...state, asked }; });
     }
 
     const state = sessionId ? await Promise.resolve(this.deps.agentState(sessionId)).catch(() => null) : null;

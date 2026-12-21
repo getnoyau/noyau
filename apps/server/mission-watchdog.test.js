@@ -14,7 +14,7 @@ async function fixture({ state = "available" } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-mission-"));
   const tracking = new TrackingService({ dir });
   const clock = { at: Date.now() };
-  const env = { state, told: [], restarts: [], questions: [], stalled: [], stateAt: clock.at };
+  const env = { state, told: [], restarts: [], questions: [], cleared: [], stalled: [], stateAt: clock.at };
   const watchdog = new MissionWatchdog({
     now: () => clock.at,
     timings: { idleMs: 30 * MINUTE, stallMs: 24 * 60 * MINUTE, tickMs: MINUTE },
@@ -27,6 +27,7 @@ async function fixture({ state = "available" } = {}) {
       restartAgent: async (_id, from) => { env.restarts.push(from); env.state = "available"; env.stateAt = clock.at; },
       tell: async (_id, message) => { env.told.push(message); },
       notifyQuestion: async (_p, _b, feature) => { env.questions.push(feature.question.text); },
+      clearQuestion: async (_p, _b, id) => { env.cleared.push(id); },
       notifyStalled: async (_p, _b, feature, info) => { env.stalled.push({ title: feature.title, ...info }); },
     },
   });
@@ -147,5 +148,25 @@ test("a mission with no progress for a day tells the founder once, naming the fe
     await f.wait(1);
     await f.wait(25 * 60);
     assert.equal(f.env.stalled.length, 2, "progress re-arms it");
+  } finally { await f.end(); }
+});
+
+test("an answered question, or a feature the agent unblocks, leaves the inbox", async () => {
+  const f = await fixture({ state: "working" });
+  try {
+    const { feature } = await f.set("Build", { status: "blocked", question: "Which?" });
+    await f.tick();
+    assert.deepEqual(f.env.cleared, []);
+    await f.tracking.answerFeature("p1", "site", "Build", "A");
+    await f.tick();
+    assert.deepEqual(f.env.cleared, [feature.id]);
+    await f.tick();
+    assert.equal(f.env.cleared.length, 1, "cleared once");
+    await f.set("Other", { status: "blocked", question: "And?" });
+    await f.tick();
+    const other = (await f.tracking.get("p1", "site")).features.find((item) => item.title === "Other");
+    await f.set("Other", { status: "inProgress" });
+    await f.tick();
+    assert.deepEqual(f.env.cleared, [feature.id, other.id], "the agent unblocking it clears it too");
   } finally { await f.end(); }
 });

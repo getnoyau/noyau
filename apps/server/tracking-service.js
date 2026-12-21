@@ -242,7 +242,7 @@ export class TrackingService {
   // Boards the mission watchdog follows: an owner and features left to finish. The watch notes live in the board, away from its updatedAt.
   async watchable(projectId) {
     if (!PROJECT_ID.test(String(projectId || ""))) return [];
-    return (await this.#readAll(projectId)).filter((board) => board.agentId && !board.dismissedAt && board.features.length && board.features.some((feature) => feature.status !== "done"));
+    return (await this.#readAll(projectId)).filter((board) => board.agentId && !board.dismissedAt && board.features.length && (board.features.some((feature) => feature.status !== "done") || Object.keys(board.watch?.asked || {}).length));
   }
 
   async patchWatch(projectId, slug, change) {
