@@ -66,8 +66,9 @@ async function raiseWindowShowing(host) {
 
 // ---------- the fake founder: what a person does on the screen, through real input ----------
 async function founderClicks(label, tab) {
-  const page = await tab.read();
-  const control = page.controls.find((item) => item.label.toLowerCase().includes(label.toLowerCase()));
+  // The person looks at the screen: the quiet read never waits for them.
+  const page = await tab.screen.readPageQuiet();
+  const control = page.controls.map((item) => ({ label: item.label || "", center: { x: item.x, y: item.y } })).find((item) => item.label.toLowerCase().includes(label.toLowerCase()));
   if (!control) throw new Error(`The founder cannot see "${label}"`);
   const driver = linuxX11Driver({ env: process.env });
   await driver.open(() => {});
