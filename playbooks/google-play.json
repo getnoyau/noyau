@@ -338,8 +338,10 @@
       "stage": "prepare",
       "lane": "build",
       "title": { "fr": "Compte de démonstration pour la revue", "en": "Demo account for review", "es": "Cuenta de demostración para la revisión", "de": "Demokonto für die Prüfung" },
-      "detail": { "fr": "Compte avec un code fixe, rangé au Coffre ; repris dans les notes de revue.", "en": "Account with a fixed code, kept in the Vault; quoted in the review notes.", "es": "Cuenta con un código fijo, guardada en el Cofre; citada en las notas de revisión.", "de": "Konto mit festem Code, im Tresor abgelegt; in den Prüfhinweisen genannt." },
-      "check": "text"
+      "detail": { "fr": "Compte avec un code fixe, rangé au Coffre ; repris dans les notes de revue. Enregistre le code dans le Coffre sous REVIEW_ACCOUNT_CODE : l'étape est faite quand cette entrée existe.", "en": "Account with a fixed code, kept in the Vault; quoted in the review notes. Save the code in the Vault as REVIEW_ACCOUNT_CODE: the step is done when that entry exists.", "es": "Cuenta con un código fijo, guardada en el Cofre; citada en las notas de revisión. Guarda el código en la Bóveda como REVIEW_ACCOUNT_CODE: el paso está hecho cuando esa entrada existe.", "de": "Konto mit festem Code, im Tresor abgelegt; in den Prüfhinweisen genannt. Speichere den Code im Tresor als REVIEW_ACCOUNT_CODE: Der Schritt ist erledigt, sobald dieser Eintrag existiert." },
+      "detect": {
+        "secrets": ["REVIEW_ACCOUNT_CODE"]
+      }
     },
     {
       "id": "listing",

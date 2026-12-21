@@ -204,7 +204,7 @@ test("the catalogue lists every step closed on words alone", async () => {
     const book = JSON.parse(await fs.readFile(path.join(catalog, name), "utf8"));
     for (const step of book.steps) {
       if (step.check === "text") { assert.equal(step.detect, undefined, `${book.id}/${step.id}: a step with a check of its own does not take words`); found.push(`${book.id}/${step.id}`); }
-      else if (step.kind === "auto" && !step.detect && !step.access) assert.fail(`${book.id}/${step.id}: an agent step needs a detect, an access, or an explicit check: "text"`);
+      else if (step.kind === "auto" && !step.detect && !step.access && step.check !== "proof") assert.fail(`${book.id}/${step.id}: an agent step needs a detect, an access, or an explicit check ("proof" or "text")`);
     }
   }
   const expected = JSON.parse(await fs.readFile(new URL("./playbook-text-checks.json", import.meta.url), "utf8"));
@@ -273,4 +273,49 @@ test("a check that only the detect verdict can judge never counts as passed by d
     assert.equal(f.live.steps.z.state, "todo");
     await assert.rejects(f.service.setStep("p1", f.live.id, "z", { state: "done", by: "agent" }), /no agent of the project matches/);
   } finally { await f.end(); }
+});
+
+test("a page behind a bot wall still counts as existing, a missing one does not", async () => {
+  const { createServer } = await import("node:http");
+  const server = createServer((request, response) => { response.statusCode = { "/wall": 403, "/ok": 200, "/gone": 404, "/broken": 500 }[request.url] || 404; response.end(); });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const f = await fixture({ checkUrl: undefined });
+  try {
+    f.service.deps.checkUrl = undefined;
+    const results = await Promise.all(["/ok", "/wall", "/gone", "/broken"].map((route) => f.service.urlOk(base + route)));
+    assert.deepEqual(results, [true, true, false, false]);
+  } finally { server.close(); await f.end(); }
+});
+
+test("a step that waits for the founder's approval is never closed by its check alone", async () => {
+  const f = await fixture();
+  try {
+    f.service.book("ck").steps.push({ id: "g", kind: "auto", gate: "approve", title: t("Gated"), detect: { files: ["g.txt"] } });
+    f.live.steps.g = { state: "todo", by: null, at: null, note: "" };
+    await f.write("g.txt");
+    await f.service.checkpoint(f.live, { startup: true });
+    assert.equal(f.live.steps.g.state, "todo", "the file exists, but the founder still approves");
+    // The agent proves its part (the file exists) and the step goes to the founder, not to done.
+    const view = await f.service.setStep("p1", f.live.id, "g", { state: "done", by: "agent" });
+    assert.equal(view.steps.find((step) => step.id === "g").state, "waiting");
+  } finally { await f.end(); }
+});
+
+test("the most used playbooks close their key steps on a real check or a verifiable proof", async () => {
+  const catalog = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "..", "playbooks");
+  const read = async (id) => JSON.parse(await fs.readFile(path.join(catalog, `${id}.json`), "utf8"));
+  const step = (book, id) => book.steps.find((item) => item.id === id);
+  for (const id of ["instagram-account", "tiktok-account", "x-account", "facebook-page", "linkedin-page", "youtube-channel"]) {
+    const book = await read(id);
+    for (const name of ["signup", "profile", "report"]) assert.equal(step(book, name).check, "proof", `${id}/${name}`);
+    assert.ok(step(book, "assets").detect.files.length, `${id}/assets`);
+    assert.ok(step(book, "credentials").detect.credential, `${id}/credentials`);
+  }
+  for (const [id, network] of [["x-account", "x"], ["youtube-channel", "youtube"], ["facebook-page", "facebook"], ["linkedin-page", "linkedin"]]) {
+    assert.deepEqual(step(await read(id), "banner").detect, { files: [`.noyau/social/${network}/${network}-banner.png`] });
+  }
+  const landing = await read("landing-site");
+  for (const name of ["preview", "domain"]) assert.equal(step(landing, name).check, "proof", `landing-site/${name}`);
+  for (const id of ["app-store", "google-play"]) assert.deepEqual(step(await read(id), "review-account").detect, { secrets: ["REVIEW_ACCOUNT_CODE"] }, id);
 });

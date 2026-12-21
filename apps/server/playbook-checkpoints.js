@@ -59,7 +59,8 @@ export const checkpointMethods = {
     if (this.deps.checkUrl) return Boolean(await Promise.resolve(this.deps.checkUrl(url)).catch(() => false));
     try {
       const reply = await fetch(url, { method: "HEAD", redirect: "follow", signal: AbortSignal.timeout(5000) });
-      return reply.status < 400;
+      // A page behind a bot wall still exists (401, 403, 429, LinkedIn's 999); only a missing or broken one fails.
+      return reply.status < 400 || [401, 403, 429, 999].includes(reply.status);
     } catch { return false; }
   },
 
@@ -186,7 +187,7 @@ export const checkpointMethods = {
       const failing = failures(this, step.detect, facts);
       if (state.state === "skipped") continue;
       if (state.state !== "done") {
-        if (!failing.length && step.kind !== "access") {
+        if (!failing.length && step.kind !== "access" && this.gateOf(run, step) !== "approve") {
           Object.assign(state, { state: "done", by: "inventory", at: now, note: state.note || "Checked: done." });
           delete state.hint;
           byHand.push(step);

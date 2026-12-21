@@ -235,8 +235,8 @@
       "needs": ["pages", "legal", "waitlist", "contact", "signup", "cloudflare-key"],
       "lane": "build",
       "title": { "fr": "Aperçu en ligne", "en": "Online preview", "es": "Vista previa en línea", "de": "Online-Vorschau" },
-      "detail": { "fr": "Déploiement sur Cloudflare Pages ; l'adresse d'aperçu arrive dans « À valider » avec captures bureau et téléphone.", "en": "Deployed to Cloudflare Pages; the preview address lands in the review queue with desktop and phone screenshots.", "es": "Despliegue en Cloudflare Pages; la dirección de vista previa llega a «Por validar» con capturas de escritorio y móvil.", "de": "Bereitstellung auf Cloudflare Pages; die Vorschauadresse landet mit Desktop- und Handy-Screenshots in der Freigabeliste." },
-      "check": "text"
+      "detail": { "fr": "Déploiement sur Cloudflare Pages ; l'adresse d'aperçu arrive dans « À valider » avec captures bureau et téléphone. Preuve : l'adresse de prévisualisation (--proof <url>) ; elle doit répondre.", "en": "Deployed to Cloudflare Pages; the preview address lands in the review queue with desktop and phone screenshots. Proof: the preview address (--proof <url>); it must answer.", "es": "Despliegue en Cloudflare Pages; la dirección de vista previa llega a «Por validar» con capturas de escritorio y móvil. Prueba: la dirección de vista previa (--proof <url>); debe responder.", "de": "Bereitstellung auf Cloudflare Pages; die Vorschauadresse landet mit Desktop- und Handy-Screenshots in der Freigabeliste. Nachweis: die Vorschau-Adresse (--proof <url>); sie muss antworten." },
+      "check": "proof"
     },
     {
       "id": "domain",
@@ -248,8 +248,8 @@
         "dns": ["cloudflare"]
       },
       "title": { "fr": "Domaine, HTTPS et redirections", "en": "Domain, HTTPS and redirects", "es": "Dominio, HTTPS y redirecciones", "de": "Domain, HTTPS und Weiterleitungen" },
-      "detail": { "fr": "Domaine relié au projet Pages, www redirigé vers le domaine nu, HTTPS forcé.", "en": "Domain attached to the Pages project, www redirected to the bare domain, HTTPS enforced.", "es": "Dominio vinculado al proyecto Pages, www redirigido al dominio sin www, HTTPS obligatorio.", "de": "Domain mit dem Pages-Projekt verbunden, www auf die nackte Domain umgeleitet, HTTPS erzwungen." },
-      "check": "text"
+      "detail": { "fr": "Domaine relié au projet Pages, www redirigé vers le domaine nu, HTTPS forcé. Preuve : l'adresse du site sur son domaine (--proof https://<domaine>) ; elle doit répondre en HTTPS.", "en": "Domain attached to the Pages project, www redirected to the bare domain, HTTPS enforced. Proof: the site's address on its domain (--proof https://<domain>); it must answer over HTTPS.", "es": "Dominio vinculado al proyecto Pages, www redirigido al dominio sin www, HTTPS obligatorio. Prueba: la dirección del sitio en su dominio (--proof https://<dominio>); debe responder por HTTPS.", "de": "Domain mit dem Pages-Projekt verbunden, www auf die nackte Domain umgeleitet, HTTPS erzwungen. Nachweis: die Adresse der Website auf ihrer Domain (--proof https://<Domain>); sie muss über HTTPS antworten." },
+      "check": "proof"
     },
     {
       "id": "domain-manual",

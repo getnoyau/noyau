@@ -39,7 +39,7 @@ export function validatePlaybook(book, fileId = book?.id) {
     if (!KINDS.includes(step.kind)) throw new Error(`${book.id}/${step.id}: unknown kind ${step.kind}`);
     for (const key of Object.keys(step.detect || {})) if (!DETECT_KEYS.includes(key)) throw new Error(`${book.id}/${step.id}: detect.${key} is not a known check (${DETECT_KEYS.join(", ")})`);
     if (step.detect !== undefined && !Object.keys(step.detect).length) throw new Error(`${book.id}/${step.id}: detect is empty`);
-    if (step.check !== undefined && step.check !== "text") throw new Error(`${book.id}/${step.id}: check can only be "text" (a step with no machine check); use detect for the rest`);
+    if (step.check !== undefined && !["text", "proof"].includes(step.check)) throw new Error(`${book.id}/${step.id}: check is "text" (closed on words) or "proof" (closed with a URL, file or vault proof); use detect for a check the runner makes itself`);
     if (step.gate && !GATES.includes(step.gate)) throw new Error(`${book.id}/${step.id}: unknown gate ${step.gate}`);
     if (!step.title?.en) throw new Error(`${book.id}/${step.id}: title needs en`);
     ids.add(step.id);
