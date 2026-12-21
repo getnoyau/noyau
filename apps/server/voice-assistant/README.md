@@ -88,3 +88,6 @@ Validated in `packages/shared/plugin-manifest.js` (`validateVoice`), permission 
 
 ## computer tool
 `tools/computer.js`: `computer({goal, mode?})` proposes a `computer-task` card (never acts alone). Needs `deps.computer.status()` returning `{available, enabled, message}`. The web proposal (`voice-proposals/computer-task.js`) turns computer control on when `needsEnable` is set, then `POST /api/computer/tasks {goal, source:"voice", mode}` and opens the task conversation. A blocked card (no display) cannot be confirmed.
+
+## spoken answers
+The web client reads an `answer` with the browser speech synthesis when this device turned it on (`apps/web/src/app/voice-speech.js`, setting `voice-speak`); the microphone is held while it reads, closing the card stops it. A4 (what is planned on a date) is carried by `tools/agenda.js` and its sources.

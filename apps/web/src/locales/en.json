@@ -6710,6 +6710,8 @@
   "settings.voiceLogClear": "Clear log",
   "settings.voiceAssistant": "Let Noyau use a model for other voice requests",
   "settings.voiceAssistantHint": "A request that is not a known command is sent to a model, with the names of your views and projects; it reads your tasks, reminders and agents only to answer. Plain dictation never leaves this server. Off: known commands only.",
+  "settings.voiceSpeak": "Read voice answers aloud",
+  "settings.voiceSpeakHint": "Noyau's spoken answers are read by this device's own speech voice. Nothing is sent anywhere; the voice may sound uneven. Off by default.",
   "settings.micMode": "Mic mode",
   "settings.muted": "Muted",
   "settings.nameThemePasswordPasskeysSigned": "Your name, theme, password, passkeys and signed-in devices.",

@@ -10,6 +10,7 @@ import { readVoice, startVoice, stopVoice, voiceRequest } from "../voice-control
 import { updateVoiceFeed } from "../voice-feed.js";
 import { describeVoiceAction } from "../voice-overlay.jsx";
 import { clearVoiceAnswer, setVoiceAnswer } from "../voice-answer.js";
+import { onSpeakingChange, speakAnswer } from "../voice-speech.js";
 import { clearVoicePending, setVoicePending } from "../voice-pending.js";
 import { proposalFor } from "../voice-proposals/index.js";
 import { openFrameItem } from "../../plugins/frame-item.js";
@@ -35,6 +36,9 @@ function keepInDraft(drafts, sessionId, text) {
 
 // Voice control and sound mute: the mic drives the app through a stream of events.
 // followId: the agent whose message field is on screen, null when there is none.
+// The microphone pauses while this device reads an answer aloud.
+onSpeakingChange((isSpeaking) => voiceCapture.hold(isSpeaking));
+
 export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, setView, refresh, registerAgentInteraction, openProject, openProjectTasks, openNewAgent }) {
   // installed stays unknown until the server has answered: a failed first request must not read as "voice not installed".
   const [voice, setVoice] = useState({ enabled: false, listening: false, installed: null });
@@ -65,7 +69,7 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); if (action.params) openFrameItem(action.view, null, action.params); }
       else if (action.action === "assistant-thinking") setVoiceAnswer({ id: action.id, state: "thinking", heard: action.heard });
       else if (action.action === "assistant-done") clearVoiceAnswer(action.id);
-      else if (action.action === "answer") setVoiceAnswer({ id: action.id, state: "answer", heard: action.heard, text: action.text, sources: action.sources || [], failed: Boolean(action.failed), utteranceId: action.utteranceId || null });
+      else if (action.action === "answer") { setVoiceAnswer({ id: action.id, state: "answer", heard: action.heard, text: action.text, sources: action.sources || [], failed: Boolean(action.failed), utteranceId: action.utteranceId || null }); if (!action.failed) speakAnswer(action.text); }
       else if (action.action === "confirm-request") setVoicePending({ id: action.id, kind: "confirm", proposal: action.proposal, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
       else if (action.action === "ask-which") setVoicePending({ id: action.id, kind: "choice", choices: action.choices, heard: action.heard, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
       else if (action.action === "confirm-answer") {

@@ -20,7 +20,7 @@ import { requestWeatherLocation } from "../weather-location.js";
 import { AppIcon } from "../app-icon.jsx";
 import { ComputerControlSettings } from "../screen-control/computer-control-settings.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
-import { VoiceAssistantSetting, VoiceLogSetting } from "./voice-log-setting.jsx";
+import { VoiceAssistantSetting, VoiceLogSetting, VoiceSpeakSetting } from "./voice-log-setting.jsx";
 import { useOnboarding, OnboardingChecklist, openHelp } from "../guide/help-center.jsx";
 import { startTour } from "../guide/tour.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
@@ -560,6 +560,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         <article><span className="setting-symbol"><AppIcon name="settings"/></span><div><strong>{tr("settings.micMode")}</strong><small>{voice?.installed === false ? tr("settings.voiceEnginesMissingRunScripts") : voice?.error ? voice.error : voice?.listening ? tr("settings.listeningSayNoyauOpenAgent") : tr("settings.offNothingCaptured")}</small></div><SettingSwitch checked={Boolean(voice?.listening)} onChange={(on) => onVoice(on)} disabled={voice?.installed === false} label={tr("settings.micMode")} /></article>
         {voice?.languages?.length > 1 && <article className="setting-select-row"><span className="setting-symbol"><AppIcon name="microphone"/></span><div><strong>{tr("settings.dictationLanguage")}</strong><small>{tr("settings.dictationLanguageHint")}</small></div><MenuSelect className="setting-select" value={dictationLanguage} onChange={(id) => { chooseDictationLanguage(id); setDictationLanguage(id); }} label={tr("settings.dictationLanguage")} options={[{ value: "", label: tr("settings.dictationLanguageAutomatic") }, ...LANGUAGE_OPTIONS.filter((option) => voice.languages.includes(option.value))]}/></article>}
         {isAdmin && <VoiceAssistantSetting api={api} />}
+        <VoiceSpeakSetting />
         {isAdmin && <VoiceLogSetting api={api} />}
       </SettingsSection>
       <SettingsSection id="stockage" group={tr("common.system")} title={tr("common.storage")} description={isAdmin ? tr("settings.spaceUsedConversationsLogsTemporary") : tr("settings.spaceUsedArchivedConversationsAttachments")}>

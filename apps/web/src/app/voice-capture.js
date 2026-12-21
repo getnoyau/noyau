@@ -21,6 +21,7 @@ export const voiceCapture = (() => {
   let processor = null;
   let source = null;
   let mute = null;
+  let held = false;
   let wanted = false;
   let reconnecting = null;
   // Agent the words go to; sent again with a reopened link, since a restarted server forgot it.
@@ -136,7 +137,8 @@ export const voiceCapture = (() => {
         let energy = 0;
         for (let index = 0; index < input.length; index += 4) energy += input[index] * input[index];
         emitLevel(Math.min(1, Math.sqrt(energy / (input.length / 4)) * 6));
-        if (socket?.readyState !== WebSocket.OPEN) return;
+        // The device is reading an answer aloud: its own voice must not come back as a sentence.
+        if (held || socket?.readyState !== WebSocket.OPEN) return;
         // Averaging each window down to 16 kHz keeps quiet speech readable for the recogniser.
         const length = Math.floor(input.length / ratio);
         const pcm = new Int16Array(length);
@@ -158,6 +160,7 @@ export const voiceCapture = (() => {
       mute.connect(context.destination);
       return true;
     },
+    hold(isHeld) { held = Boolean(isHeld); },
     // Stops hearing without closing the link, which still brings back the last words in the native app.
     mute() {
       wanted = false;

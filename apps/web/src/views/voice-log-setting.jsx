@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
+import { canSpeak, setSpeaking, speakingOn } from "../app/voice-speech.js";
 
 // The log of voice commands: on by default, only commands and near misses (never plain dictation), the owner clears or stops it here.
 export function VoiceLogSetting({ api }) {
@@ -45,6 +46,22 @@ export function VoiceAssistantSetting({ api }) {
         <small>{tr("settings.voiceAssistantHint")}</small>
       </div>
       <SettingSwitch checked={state.enabled} disabled={busy} onChange={change} label={tr("settings.voiceAssistant")} />
+    </article>
+  );
+}
+
+// Answers read aloud by this device's own speech synthesis; off by default, nothing is sent anywhere.
+export function VoiceSpeakSetting() {
+  const [on, setOn] = useState(speakingOn);
+  if (!canSpeak()) return null;
+  return (
+    <article data-setting="voice-speak">
+      <span className="setting-symbol"><AppIcon name="microphone"/></span>
+      <div>
+        <strong>{tr("settings.voiceSpeak")}</strong>
+        <small>{tr("settings.voiceSpeakHint")}</small>
+      </div>
+      <SettingSwitch checked={on} onChange={(next) => { setSpeaking(next); setOn(next); }} label={tr("settings.voiceSpeak")} />
     </article>
   );
 }
