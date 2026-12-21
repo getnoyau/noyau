@@ -3,10 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseAnswer, parseIntent } from "./voice-intents.js";
 
-const agents = [{ id: "a-noyau", name: "Noyau" }, { id: "a-atlas", name: "Atlas" }, { id: "a-harbor", name: "Harbor" }];
-const projects = [{ id: "p-harbor", name: "Harbor" }, { id: "p-lantern", name: "Lantern" }, { id: "p-orbit", name: "Orbit Scraper" }, { id: "p-orbit2", name: "Orbit Faker" }];
+const agents = [{ id: "a-noyau", name: "Noyau" }, { id: "a-atlas", name: "Atlas" }, { id: "a-harbor", name: "Harbor" }, { id: "a-social", name: "Plugin Social" }];
+const pages = [{ id: "plugin:social/main", name: "Social", aliases: ["Social"] }, { id: "plugin:parcel/main", name: "Parcel", aliases: ["Parcel"] }];
+const projects = [{ id: "p-harbor", name: "Harbor" }, { id: "p-lantern", name: "Lantern" }, { id: "p-orbit", name: "Orbit Scraper" }, { id: "p-orbit2", name: "Orbit Faker" }, { id: "p-quivote", name: "Quivote" }];
 const now = new Date("2026-12-21T10:00:00");
-const intent = (text, extra = {}) => parseIntent(text, { agents, projects, now, ...extra });
+const intent = (text, extra = {}) => parseIntent(text, { agents, projects, pages, now, ...extra });
 const brief = (action) => {
   if (!action) return null;
   if (action.action === "view") return `view:${action.view}${action.section ? `:${action.section}` : ""}`;
@@ -52,7 +53,7 @@ const PHRASES = [
   ["nouvelle conversation dans le projet lantern", "new-agent:p-lantern"],
   // Several candidates: ask which one.
   ["open the Orbit project", "ask:Orbit Scraper|Orbit Faker"],
-  ["va sur Harbor", "ask:Harbor (project)|Harbor"],
+  ["va sur Harbor", "ask:Harbor (project)|Harbor (agent)"],
   // Creating a task: always a proposal.
   ["crée une nouvelle tâche pour le projet Harbour appeler Paul", "create-task:p-harbor:appeler Paul"],
   ["create a new task for the Harbor project call Paul", "create-task:p-harbor:call Paul"],
@@ -60,6 +61,19 @@ const PHRASES = [
   ["ajoute une tâche pour lantern acheter du pain vendredi", "create-task:p-lantern:acheter du pain:2026-12-25"],
   ["create a task buy milk", "create-task:-:buy milk"],
   ["Noyau, nouvelle tâche envoyer la facture demain", "create-task:-:envoyer la facture:2026-12-22"],
+  // Live failures of the founder: a plugin page is a target, and "va" is often misheard.
+  ["va sur le plugin social", "view:plugin:social/main"],
+  ["ouvre le plugin Social", "view:plugin:social/main"],
+  ["le plugin social", "view:plugin:social/main"],
+  ["va sur la page parcel", "view:plugin:parcel/main"],
+  ["go to the Parcel plugin", "view:plugin:parcel/main"],
+  ["va sur Quivote", "open-project:p-quivote"],
+  ["Va sur Quivote.", "open-project:p-quivote"],
+  ["ça va sur Quivote", "open-project:p-quivote"],
+  ["vas sur quivote", "open-project:p-quivote"],
+  ["vah sur Quivote", "open-project:p-quivote"],
+  ["ouvert le projet Quivote", "open-project:p-quivote"],
+  ["va sur social", "view:plugin:social/main"],
   // Nothing here: the older command parser or the dictation takes over.
   ["bonjour tout le monde", null],
   ["je pense que le projet avance bien", null],

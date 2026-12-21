@@ -770,6 +770,7 @@ function voiceAllowed(sessionId) {
 }
 
 const voiceService = new VoiceService({
+  logUtterances: true,
   root,
   dataDir,
   profileId: voiceOwner,
@@ -787,6 +788,13 @@ const voiceService = new VoiceService({
     const profile = voiceOwner() ? profileService.getPublic(voiceOwner()) : null;
     if (!profile) return [];
     return (await todosView(profile)).todos.filter((todo) => todo.status !== "done" && !todo.completed).map((todo) => ({ id: todo.id, name: todo.text, projectId: todo.projectId || null }));
+  },
+  // Plugin pages are targets of "go to the Social plugin".
+  listPages: () => {
+    const owner = voiceOwner();
+    if (!owner) return [];
+    const { plugins: list } = plugins.contributions({ admin: profileService.isAdmin(owner) });
+    return list.filter((plugin) => plugin.kind !== "bundled").flatMap((plugin) => (plugin.views || []).filter((view) => view.kind !== "builtin").map((view) => ({ id: `plugin:${plugin.id}/${view.id}`, name: view.title, aliases: [plugin.name] })));
   },
   // Dictation fills the open terminal without submitting so the user can review it first.
   onDictation: async (dictated) => {

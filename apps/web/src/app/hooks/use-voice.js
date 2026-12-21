@@ -57,15 +57,15 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       const action = payload.action;
       // Only the last misheard sentence is worth showing: older ones would push the commands that worked out of sight.
       const isMissed = action.action === "unknown";
-      updateVoiceFeed((current) => ({ partial: "", events: [{ key: `${Date.now()}-${current.events.length}`, label: describeVoiceAction(action), sent: Boolean(action.send), isMissed }, ...current.events.filter((event) => !(isMissed && event.isMissed))].slice(0, MAX_VOICE_EVENTS) }));
+      updateVoiceFeed((current) => ({ partial: "", events: [{ key: `${Date.now()}-${current.events.length}`, label: describeVoiceAction(action), sent: Boolean(action.send), isMissed, utteranceId: action.utteranceId || null }, ...current.events.filter((event) => !(isMissed && event.isMissed))].slice(0, MAX_VOICE_EVENTS) }));
       // No beep per dictated sentence: on iOS a second audio context during capture can stall the mic.
       if (action.action !== "dictate" && !action.isAside) sounds.voiceHeard();
       if (action.action === "open-agent") { setActiveId(action.id); setView("dashboard"); }
       else if (action.action === "open-project") { if (action.tasks && openProjectTasks) openProjectTasks(action.id); else if (openProject) openProject(action.id); else setView("projects"); }
       else if (action.action === "new-agent") openNewAgent?.(action.id);
       else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); }
-      else if (action.action === "confirm-request") setVoicePending({ id: action.id, kind: "confirm", proposal: action.proposal, expiresAt: action.expiresAt });
-      else if (action.action === "ask-which") setVoicePending({ id: action.id, kind: "choice", choices: action.choices, heard: action.heard, expiresAt: action.expiresAt });
+      else if (action.action === "confirm-request") setVoicePending({ id: action.id, kind: "confirm", proposal: action.proposal, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
+      else if (action.action === "ask-which") setVoicePending({ id: action.id, kind: "choice", choices: action.choices, heard: action.heard, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
       else if (action.action === "confirm-answer") {
         clearVoicePending(action.id);
         if (action.answer === "confirm" && action.proposal) runProposal(action.proposal).then((label) => { updateVoiceFeed((current) => ({ ...current, events: [{ key: `${Date.now()}-done`, label, sent: false, isMissed: false }, ...current.events].slice(0, MAX_VOICE_EVENTS) })); refresh(); }).catch((error) => noyauAlert(error.message));

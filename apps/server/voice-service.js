@@ -25,6 +25,7 @@ const FINISH_TIMEOUT_MS = 3000;
 const PARAKEET_FINISH_TIMEOUT_MS = 15_000;
 // Above this many words a dictated sentence cannot be a spoken command.
 const MAX_COMMAND_WORDS = 24;
+const LOG_DAYS = 30;
 
 // Noyau microphone mode: the microphone feeds a transcriber, heard sentences become actions. Everything stays local.
 // Dictation uses Parakeet when it is installed (all its languages at once, punctuated); Vosk does the rest and takes over without it.
@@ -38,6 +39,8 @@ export class VoiceService {
     listAgents = () => [],
     listProjects = () => [],
     listTodos = () => [],
+    listPages = () => [],
+    logUtterances = false,
     profileId = () => null,
     defaultProfileId = () => null,
     recordBinary = "arecord",
@@ -55,8 +58,13 @@ export class VoiceService {
     this.root = path.resolve(root);
     this.voiceDir = path.join(path.resolve(dataDir), "voice");
     this.parakeet = parakeet || new ParakeetEngine({ root: this.root, voiceDir: this.voiceDir, pythonBinary, spawnFn });
-    this.onAction = onAction;
-    this.onDictation = onDictation;
+    this.listPages = listPages;
+    // Every action carries the id of the utterance that caused it, so a screen can say "not what I meant" about it.
+    this.onAction = (action) => onAction({ ...action, ...(this.utteranceId ? { utteranceId: this.utteranceId } : {}) });
+    this.onDictation = (entry) => onDictation({ ...entry, ...(this.utteranceId ? { utteranceId: this.utteranceId } : {}) });
+    this.logFile = path.join(this.voiceDir, "utterances.jsonl");
+    this.utteranceId = null;
+    this.logUtterances = logUtterances;
     this.onPartial = onPartial;
     this.listAgents = listAgents;
     this.listProjects = listProjects;
@@ -594,7 +602,54 @@ export class VoiceService {
     }
   }
 
-  async handle(text, { dictation = this.dictation } = {}) {
+  // Every sentence the microphone heard, with what Noyau did: text only, kept 30 days in a file only the owner reads.
+  async handle(text, options = {}) {
+    if (!this.logUtterances) return this.handleSentence(text, options);
+    const id = randomUUID();
+    this.utteranceId = id;
+    let result = null;
+    try {
+      result = await this.handleSentence(text, options);
+      return result;
+    } finally {
+      await this.logUtterance(id, text, result, Boolean(options.dictation ?? this.dictation));
+    }
+  }
+
+  async logUtterance(id, heard, result, isDictation) {
+    const spoken = String(heard || "").trim();
+    if (!spoken) return;
+    const what = result ? { action: result.action, ...(result.name ? { name: result.name } : {}), ...(result.view ? { view: result.view } : {}), ...(result.proposal ? { kind: result.proposal.kind } : {}), ...(result.answer ? { answer: result.answer } : {}) } : { action: "ignored" };
+    // A plain dictated sentence is the person's own message: only its start is kept.
+    const text = result?.action === "dictate" ? spoken.slice(0, 200) : spoken.slice(0, 500);
+    const line = JSON.stringify({ id, at: this.now().toISOString(), heard: text, dictation: isDictation, result: what });
+    try {
+      await fs.mkdir(this.voiceDir, { recursive: true });
+      await fs.appendFile(this.logFile, `${line}\n`, { mode: 0o600 });
+      if (!this.prunedAt || this.now().getTime() - this.prunedAt > 86_400_000) { this.prunedAt = this.now().getTime(); await this.pruneLog(); }
+    } catch { /* a log that cannot be written never stops the dictation */ }
+  }
+
+  async pruneLog() {
+    const limit = this.now().getTime() - LOG_DAYS * 86_400_000;
+    const lines = (await fs.readFile(this.logFile, "utf8").catch(() => "")).split("\n").filter(Boolean);
+    const kept = lines.filter((line) => { try { return Date.parse(JSON.parse(line).at) >= limit; } catch { return false; } });
+    if (kept.length !== lines.length) await fs.writeFile(this.logFile, kept.length ? `${kept.join("\n")}\n` : "", { mode: 0o600 });
+  }
+
+  // "Not what I meant": the line stays in the log, marked, for the script that turns it into a test row.
+  async markUtterance(id) {
+    const lines = (await fs.readFile(this.logFile, "utf8").catch(() => "")).split("\n").filter(Boolean);
+    let found = false;
+    const next = lines.map((line) => {
+      try { const entry = JSON.parse(line); if (entry.id === id) { found = true; return JSON.stringify({ ...entry, marked: true }); } } catch { /* keep as is */ }
+      return line;
+    });
+    if (found) await fs.writeFile(this.logFile, `${next.join("\n")}\n`, { mode: 0o600 });
+    return found;
+  }
+
+  async handleSentence(text, { dictation = this.dictation } = {}) {
     // What Piper says must not loop back into the mic.
     if (this.speaking) return null;
     const spokenText = String(text || "").trim();
@@ -602,8 +657,8 @@ export class VoiceService {
     // A long sentence in dictation is text, never a command: it must not wait for the agent lists either.
     if (dictation && spokenText.split(/\s+/).length > MAX_COMMAND_WORDS) return this.dictate(spokenText, dictation);
     // The list may need tmux: wait for it rather than aim at a dead input.
-    const [agents, projects] = await Promise.all([this.listAgents(), this.listProjects()]);
-    const known = { agents: this.withAliases(agents || []), projects: this.withAliases(projects || []) };
+    const [agents, projects, pages] = await Promise.all([this.listAgents(), this.listProjects(), Promise.resolve(this.listPages()).catch(() => [])]);
+    const known = { agents: this.withAliases(agents || []), projects: this.withAliases(projects || []), pages: pages || [] };
     // A card waits for yes / no, or a choice: the answer is never dictated or taken for a command.
     const pending = this.livePending();
     if (pending && spokenText) {

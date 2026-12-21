@@ -6,7 +6,7 @@ import { LANGUAGE, tr } from "../i18n.js";
 import { api } from "./api.js";
 import { voiceCapture } from "./voice-capture.js";
 import { commandExamples } from "./voice-examples.js";
-import { useVoiceFeed } from "./voice-feed.js";
+import { updateVoiceFeed, useVoiceFeed } from "./voice-feed.js";
 import { useOverlayPosition } from "./voice-overlay-position.js";
 import { useVoicePending } from "./voice-pending.js";
 
@@ -14,6 +14,9 @@ import { useVoicePending } from "./voice-pending.js";
 const SEND_WORDS = { fr: "envoie", en: "send", es: "envía", de: "senden" };
 
 // A voice action is told in one line: it must be recognizable at a glance.
+// "Not what I meant": the sentence is marked in the local log, to become a test case; the card or line then goes.
+export const flagUtterance = (id) => (id ? api(`/api/voice/utterances/${encodeURIComponent(id)}/mark`, { method: "POST" }).catch(() => {}) : Promise.resolve());
+
 export function describeVoiceAction(action) {
   if (action.action === "open-agent") return tr("task.openAgent", action.name || "").trim();
   if (action.action === "open-project") return tr("app.openProject", action.name || "").trim();
@@ -102,7 +105,7 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
           {target && <small className="voice-overlay-hint">{heardLanguage !== LANGUAGE && `${tr("app.listeningInLanguage", new Intl.DisplayNames([LANGUAGE], { type: "language" }).of(heardLanguage))} `}{tr("app.sayEndSend", SEND_WORDS[heardLanguage])}</small>}
           {feed.events.length > 0 && (
             <ul className="voice-overlay-events">
-              {feed.events.slice(0, 3).map((event) => <li key={event.key} className={event.sent ? "sent" : event.isMissed ? "missed" : undefined}><AppIcon name={event.isMissed ? "alert" : "check"} size={13}/><span>{event.label}</span></li>)}
+              {feed.events.slice(0, 3).map((event) => <li key={event.key} className={event.sent ? "sent" : event.isMissed ? "missed" : undefined}><AppIcon name={event.isMissed ? "alert" : "check"} size={13}/><span>{event.label}</span>{event.utteranceId && !event.flagged && <button type="button" className="voice-overlay-flag" onClick={() => { flagUtterance(event.utteranceId); updateVoiceFeed((current) => ({ ...current, events: current.events.map((item) => (item.key === event.key ? { ...item, flagged: true } : item)) })); }}>{tr("voice.notWhatIMeant")}</button>}</li>)}
             </ul>
           )}
           {!target && (
@@ -144,7 +147,10 @@ export function VoiceConfirmCard() {
         <ul className="voice-card-choices">
           {pending.choices.map((choice, index) => <li key={choice.label}><button type="button" className="ny-btn" onClick={() => answer({ answer: "choose", index })}>{choice.label}</button></li>)}
         </ul>
-        <div className="voice-card-actions"><button type="button" className="ny-btn ny-btn--ghost" onClick={() => answer({ answer: "cancel" })}>{tr("common.cancel")}</button></div>
+        <div className="voice-card-actions">
+          <button type="button" className="ny-btn ny-btn--ghost voice-card-flag" onClick={() => { flagUtterance(pending.utteranceId); answer({ answer: "cancel" }); }}>{tr("voice.notWhatIMeant")}</button>
+          <button type="button" className="ny-btn ny-btn--ghost" onClick={() => answer({ answer: "cancel" })}>{tr("common.cancel")}</button>
+        </div>
       </aside>
     );
   }
@@ -160,6 +166,7 @@ export function VoiceConfirmCard() {
       </dl>
       <small className="voice-card-hint">{tr("voice.sayYesOrNo")}</small>
       <div className="voice-card-actions">
+        <button type="button" className="ny-btn ny-btn--ghost voice-card-flag" onClick={() => { flagUtterance(pending.utteranceId); answer({ answer: "cancel" }); }}>{tr("voice.notWhatIMeant")}</button>
         <button type="button" className="ny-btn ny-btn--ghost" onClick={() => answer({ answer: "cancel" })}>{tr("common.cancel")}</button>
         <button type="button" className="ny-btn ny-btn--primary" onClick={() => answer({ answer: "confirm" })}>{tr("voice.confirm")}</button>
       </div>

@@ -44,10 +44,15 @@ export const SETTINGS_TABLE = [
 ];
 
 const SETTINGS_WORDS = ["reglages", "parametres", "settings", "options", "preferences", "configuration"];
-const VERBS = new Set(["va", "vas", "aller", "allez", "go", "goto", "open", "ouvre", "ouvrir", "ouvrez", "affiche", "afficher", "montre", "montrer", "show", "take", "emmene", "change", "changer", "switch", "passe", "passer", "bascule", "retourne", "reviens", "back", "lance", "navigate"]);
+// The model often writes "va sur" as "ça va sur", "vas", "vah" or "vois": those count as the verb too.
+const VERBS = new Set(["ca", "vah", "vois", "vais", "vat", "bah", "ba", "ouvres", "ouvrent", "ouvert", "alle", "allons", "montres", "va", "vas", "aller", "allez", "go", "goto", "open", "ouvre", "ouvrir", "ouvrez", "affiche", "afficher", "montre", "montrer", "show", "take", "emmene", "change", "changer", "switch", "passe", "passer", "bascule", "retourne", "reviens", "back", "lance", "navigate"]);
 const FILLERS = new Set(["sur", "a", "au", "aux", "dans", "vers", "to", "on", "in", "the", "la", "le", "les", "l", "ma", "mon", "mes", "my", "des", "du", "de", "un", "une", "me", "moi", "page", "pages", "view", "vue", "onglet", "ecran", "screen", "tab", "please", "stp", "svp", "s", "il", "te", "plait", "vous", "ce", "cette", "this", "that", "of", "d", "up", "mets", "mettre"]);
 const TRAILING = new Set(["page", "view", "vue", "ecran", "screen", "tab", "onglet", "section", "please", "stp", "svp", "merci", "now", "maintenant"]);
 const PROJECT_NOUNS = new Set(["projet", "project"]);
+const PLUGIN_NOUNS = new Set(["plugin", "plugins", "extension", "extensions", "module", "modules", "integration"]);
+const PAGE_WORDS = new Set(["page", "onglet", "ecran", "vue", "tab", "screen", "view"]);
+// Without a word that says what kind of target it is, the nearest kind wins in this order; kinds that match about equally are asked.
+const KIND_ORDER = ["project", "page", "plugin", "agent"];
 const AGENT_NOUNS = new Set(["conversation", "discussion", "agent", "session", "fil", "chat", "thread"]);
 const TASK_NOUNS = new Set(["tache", "taches", "task", "tasks", "todo", "todos"]);
 const POLITE_START = [["est", "ce", "que", "tu", "peux"], ["tu", "peux"], ["peux", "tu"], ["pourrais", "tu"], ["can", "you"], ["could", "you"], ["please"], ["s", "il", "te", "plait"], ["alors"], ["donc"], ["bon"], ["ok"], ["je", "veux"], ["je", "voudrais"], ["i", "want", "to"], ["i", "d", "like", "to"], ["let", "s"], ["hey"], ["euh"]];
@@ -350,6 +355,17 @@ function navigate(words, ctx, { called, hadVerb }) {
     const hit = isAsked || !ctx.isDictating ? openNamed(name, ctx, { wantsProject: true, toTasks: true }) : null;
     if (hit) return hit;
   }
+  // "the Social plugin", "plugin social": the plugin pages only.
+  if (PLUGIN_NOUNS.has(target[0]) || PLUGIN_NOUNS.has(target.at(-1))) {
+    const isLeading = PLUGIN_NOUNS.has(target[0]);
+    const name = strip(isLeading ? target.slice(1) : target.slice(0, -1)).filter((word) => !["avec", "with", "of", "called", "named", "nomme", "de", "du"].includes(word));
+    if (!name.length) return null;
+    const hits = candidatesFor(name, ctx.pages || [], 0.7);
+    if (!hits.length) return null;
+    const open = (page) => ({ action: "view", view: page.id });
+    if (hits.length > 1) return { action: "ask-which", heard: nameOf(name), choices: hits.slice(0, 4).map((page) => ({ label: page.name, action: open(page) })) };
+    return open(hits[0]);
+  }
   if (PROJECT_NOUNS.has(target[0]) || AGENT_NOUNS.has(target[0]) || PROJECT_NOUNS.has(target.at(-1)) || AGENT_NOUNS.has(target.at(-1))) {
     const isProject = PROJECT_NOUNS.has(target[0]) || PROJECT_NOUNS.has(target.at(-1));
     const isLeading = PROJECT_NOUNS.has(target[0]) || AGENT_NOUNS.has(target[0]);
@@ -365,15 +381,33 @@ function navigate(words, ctx, { called, hadVerb }) {
   const trailing = !leading && SETTINGS_WORDS.includes(phrase.at(-1)) && phrase.length > 1;
   const section = settingsOf(leading ? strip(phrase.slice(1)) : trailing ? phrase.slice(0, -1) : phrase, leading || trailing);
   if (section) return section;
+  return rankTargets(phrase, ctx, { isAsked, pageHint: words.some((word) => PAGE_WORDS.has(word)) });
+}
+
+// No word says what kind of target it is: every kind is looked at, the nearest wins (project, page, plugin, agent on a tie),
+// and kinds that match about equally are asked rather than guessed.
+function rankTargets(phrase, ctx, { isAsked, pageHint }) {
+  const entries = [];
   const view = viewOf(phrase, { fuzzy: isAsked });
-  if (view) return view;
-  if (isAsked) return openNamed(phrase, ctx, {});
-  return null;
+  if (view) entries.push({ kind: "page", score: 1, label: nameOf(phrase), action: view });
+  for (const page of candidatesFor(phrase, ctx.pages || [], isAsked ? 0.7 : 0.95)) entries.push({ kind: "plugin", score: page.score, label: page.name, action: { action: "view", view: page.id } });
+  if (isAsked && !(pageHint && entries.length)) {
+    for (const project of candidatesFor(phrase, ctx.projects)) entries.push({ kind: "project", score: project.score, label: project.name, action: { action: "open-project", id: project.id, name: project.name, score: project.score } });
+    for (const agent of candidatesFor(phrase, ctx.agents)) entries.push({ kind: "agent", score: agent.score, label: agent.name, action: { action: "open-agent", id: agent.id, name: agent.name, score: agent.score } });
+  }
+  if (!entries.length) return null;
+  entries.sort((a, b) => b.score - a.score || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));
+  const close = entries.filter((entry) => entries[0].score - entry.score < 0.06);
+  if (close.length > 1) {
+    const kinds = new Set(close.map((entry) => entry.kind));
+    return { action: "ask-which", heard: nameOf(phrase), choices: close.slice(0, 4).map((entry) => ({ label: kinds.size > 1 ? `${entry.label} (${entry.kind})` : entry.label, action: entry.action })) };
+  }
+  return entries[0].action;
 }
 
 // text: what was said. Returns an action for the client, or null when nothing here understands it.
 // isDictating: the person is writing a message by voice, so only a called command or a clear "go to" counts.
-export function parseIntent(text, { agents = [], projects = [], todos = [], now = new Date(), isDictating = false } = {}) {
+export function parseIntent(text, { agents = [], projects = [], pages = [], todos = [], now = new Date(), isDictating = false } = {}) {
   const tokens = tokenize(text);
   let words = tokens.map((token) => token.norm);
   if (!words.length || words.length > 24) return null;
@@ -385,7 +419,7 @@ export function parseIntent(text, { agents = [], projects = [], todos = [], now 
   // "Noyau, Noyau": the second is the name of the agent.
   if (called && !words.slice(from).length) return null;
   const rest = words.slice(from);
-  const ctx = { agents, projects, todos, now, isDictating };
+  const ctx = { agents, projects, pages, todos, now, isDictating };
   const restTokens = tokens.slice(from);
   const hadVerb = VERBS.has(rest[0]);
   // "Crée une tâche ...", "marque la tâche ... comme faite" are clear enough to run while dictating: they only propose a card.

@@ -76,6 +76,15 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
     }
   });
 
+  // "Not what I meant" on a result: the sentence is marked in the local log.
+  router.post("/api/voice/utterances/:id/mark", async (request, response, next) => {
+    try {
+      response.json({ marked: await voiceService.markUtterance(String(request.params.id || "")) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.post("/api/voice/alias", async (request, response, next) => {
     try {
       voiceHolder.claim(request.profile.id);

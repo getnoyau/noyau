@@ -8711,6 +8711,7 @@
   "voice.confirm": "Confirm",
   "voice.taskDone": "Task done: {0}",
   "voice.markDone": "Mark this task as done?",
+  "voice.notWhatIMeant": "Not what I meant",
   "voice.restart": "Restart {0}",
   "native.unknownPlan": "Unknown plan.",
   "projects.egNoyau": "e.g. Noyau",
