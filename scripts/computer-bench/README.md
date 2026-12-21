@@ -1,7 +1,7 @@
 # Computer-control reliability bench
 
-`bench.mjs` runs six end-to-end scenarios (two Chrome windows, no Chrome, native select + custom dropdown, multi-step form,
-vault sign-in with the approval card, captcha hand-off) against local fake sites, on whatever desktop it is started on. A run
+`bench.mjs` runs eight end-to-end scenarios (two Chrome windows, no Chrome, native select + custom dropdown, multi-step form,
+long text in a rich composer, layout shift under the target, vault sign-in with the approval card, captcha hand-off) against local fake sites, on whatever desktop it is started on. A run
 counts only if its final check passes; target 9/10 per scenario.
 
 An OS brings its own runner in `scripts/computer-bench/<os>/` that prepares a desktop, then starts `node bench.mjs [--runs N] [--only name] [--probe]`:

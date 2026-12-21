@@ -194,15 +194,23 @@ const scenarios = {
 
   // A captcha: the agent's own action notices it, asks exactly once, the person solves it on the real page, the agent carries on.
   async "captcha hand-off"({ browser, step, counts }) {
-    const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/captcha` } }); return browser.get(SESSION); });
-    const held = tab.act("agent", { type: "wait-text", text: "Security check", timeoutMs: 30_000 });
+    // A fast desktop shows the check before the opening call returns: that call then holds for the person, so nobody awaits it here.
+    const held = browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/captcha` } })
+      .then(() => browser.get(SESSION).act("agent", { type: "wait-text", text: "Security check", timeoutMs: 30_000 }));
+    held.catch(() => {});
+    const opened = async () => { for (let waited = 0; !browser.get(SESSION); waited += 50) { if (waited > 40_000) throw new Error("the page never opened"); await pause(50); } return browser.get(SESSION); };
+    // The race reports a failed opening at once.
+    const tab = await step("open the page", () => Promise.race([opened(), held.then(opened)]));
     await step("the captcha is detected and asked once", async () => {
       for (let waited = 0; !tab.ask?.captcha; waited += 250) { if (waited > 40_000) throw new Error("no captcha ask appeared"); await pause(250); }
       if (!/^Captcha to solve on /.test(tab.ask.reason)) throw new Error(`unexpected ask: ${tab.ask.reason}`);
     });
     await step("the person ticks the box on the real page", () => founderClicks("I am not a robot", tab));
-    const outcome = await step("the agent resumes by itself", async () => { const done = await held; if (done.captcha !== "solved") throw new Error(`captcha outcome: ${done.captcha}`); return done; });
-    void outcome;
+    await step("the agent resumes by itself", async () => {
+      const done = await Promise.race([held, pause(20_000).then(() => { throw new Error("the agent still waits 20 s after the check was solved"); })]);
+      // No outcome on this action means the opening call was the one that held.
+      if (tab.ask || (done.captcha !== undefined && done.captcha !== "solved")) throw new Error(`captcha outcome: ${done.captcha}, ask left: ${Boolean(tab.ask)}`);
+    });
     await step("continue", () => tab.act("agent", { type: "click", selector: "Continue" }));
     await pause(600);
     return { "captcha-continue": "yes" };
