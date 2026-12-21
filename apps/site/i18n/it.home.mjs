@@ -7,6 +7,18 @@ export default {
     platforms: { web: "App web per telefono" },
     points: { engines: "I tuoi abbonamenti, qualsiasi motore.", review: "Un secondo modello controlla il lavoro.", browser: "Agenti che usano il web." },
     trust: ["Open source", "Self-hosted", "Zero telemetria"],
+    now: {
+      computer: {
+        title: "I tuoi agenti usano il tuo computer, come faresti tu.",
+        points: ["Qualsiasi app, qualsiasi impostazione di sistema.", "Supervisionato: approvi un piano. Oppure autonomo.", "Tocca il mouse e lo schermo torna tuo.", "Captcha e accessi arrivano a te, anche sul telefono."],
+        note: "Disattivato di default. Linux oggi; macOS e Windows in arrivo.",
+        cta: "Controllo del computer",
+      },
+      voice: { title: "Parla con Noyau.", text: "Apre pagine, risponde dai tuoi dati e propone un agente per il resto." },
+      playbooks: { title: "Un lavoro che si controlla da solo.", text: "I playbook verificano ogni passaggio e riprendono dopo un crash. Le missioni non si bloccano mai." },
+      plugins: { title: "Plugin, come Social.", text: "Account, calendario di pubblicazione, audit e tendenze, in un solo plugin." },
+      soon: "Video in arrivo",
+    },
   },
   scenes: {
     label: "Noyau, scena dopo scena", play: "Riproduci", pause: "Pausa", seek: "Posizione nella scena", speed: "Velocità doppia",

@@ -152,6 +152,7 @@ export const REGISTRY_TEXT = {
     "noyau-budget": { name: "Budget", description: "Dépenses du mois, épargne, comptes bancaires reliés par Enable Banking, conseils et agent budget." },
     "noyau-calendar": { name: "Calendrier", description: "Agenda des tâches à échéance, abonnements iCal partageables entre comptes et export .ics." },
     "noyau-groceries": { name: "Courses", description: "Menus de la semaine, liste de courses partagée par le foyer, recettes importées et prix datés des magasins." },
+    "noyau-social": { name: "Social", description: "Chiffres, calendrier de publication, aperçu du profil, page de marque, audit et tendances pour les comptes sociaux de chaque projet. Publie seulement les posts que vous programmez, via un service que vous connectez." },
     hello: { name: "Bonjour" },
   },
 };

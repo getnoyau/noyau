@@ -50,6 +50,8 @@ for (const [key, slugs] of Object.entries(USECASES)) ROUTES[`usecase-${key}`] = 
 // Feature pages, in reading order; each one's folder under its language's Features page.
 export const FEATURES = {
   agents: { en: "agents", fr: "agents", es: "agentes", de: "agenten", it: "agenti", pt: "agentes", nl: "agents", pl: "agenci", ja: "agents", ko: "agents", zh: "agents" },
+  computer: { en: "computer-control", fr: "controle-ordinateur", es: "control-del-ordenador", de: "computersteuerung", it: "controllo-computer", pt: "controle-do-computador", nl: "computerbediening", pl: "sterowanie-komputerem", ja: "computer-control", ko: "computer-control", zh: "computer-control" },
+  voice: { en: "voice-assistant", fr: "assistant-vocal", es: "asistente-de-voz", de: "sprachassistent", it: "assistente-vocale", pt: "assistente-de-voz", nl: "spraakassistent", pl: "asystent-glosowy", ja: "voice-assistant", ko: "voice-assistant", zh: "voice-assistant" },
   accounts: { en: "accounts-memory", fr: "comptes-memoire", es: "cuentas-memoria", de: "konten-gedaechtnis", it: "account-memoria", pt: "contas-memoria", nl: "accounts-geheugen", pl: "konta-pamiec", ja: "accounts-memory", ko: "accounts-memory", zh: "accounts-memory" },
   collaboration: { en: "collaboration", fr: "collaboration", es: "colaboracion", de: "zusammenarbeit", it: "collaborazione", pt: "colaboracao", nl: "samenwerking", pl: "wspolpraca", ja: "collaboration", ko: "collaboration", zh: "collaboration" },
   maps: { en: "maps", fr: "cartes", es: "mapas", de: "karten", it: "mappe", pt: "mapas", nl: "kaarten", pl: "mapy", ja: "maps", ko: "maps", zh: "maps" },

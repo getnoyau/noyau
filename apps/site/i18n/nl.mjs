@@ -51,6 +51,7 @@ export default {
         macos: "Download voor macOS",
         windows: "Download voor Windows",
         linux: "Download voor Linux",
+        iosNote: "iOS-app binnenkort",
       },
       eyebrow: "Open source · Self-hosted · Multi-user",
       title: "De self-hosted workspace voor je AI-agents.",
@@ -347,7 +348,7 @@ export default {
   },
   features: {
     title: "Functies · Noyau",
-    description: "Alles wat Noyau doet: agents en engines, gedeeld geheugen over engines heen, agents die samenwerken, team en sandbox, telefoon, notities en taken, plugins, model-gateway en security.",
+    description: "Alles wat Noyau doet: agents en engines, computerbediening, een spraakassistent, gedeeld geheugen over engines heen, agents die samenwerken, team en sandbox, telefoon, notities en taken, plugins, model-gateway en security.",
     hero: {
       eyebrow: "Functies",
       title: "Alles wat een team van agents nodig heeft, op je eigen machine.",
@@ -396,12 +397,92 @@ export default {
             points: ["Bewerk vanaf elk bericht: de agent herstart vlak daarvoor", "Projectscripts en -instellingen in een noyau.json-bestand"],
           },
           {
+            title: "Playbooks die hun eigen werk controleren",
+            text: "Playbooks zijn stapsgewijze gidsen die je agents samen met jou uitvoeren. Elke stap wordt echt gecontroleerd voordat de volgende begint, en een run gaat verder waar hij stopte na een crash of herstart.",
+            points: [
+              "Missies lopen nooit vast: een stilvallende agent krijgt een duwtje",
+              "De vragen van een agent wachten op je op een kaart"
+            ]
+          },
+          {
             title: "Missies, automatiseringen en goedkeuringen",
             text: "Geef een agent een doel en laat hem in cycli werken tot hij oplevert, plan terugkerende prompts in, of start een prompt vanuit een webhook. Vier goedkeuringsmodi, met een standaard per project, bepalen wat een agent zonder te vragen mag doen.",
             points: ["Duidelijke goedkeuringskaarten, te beantwoorden met een cijfertoets", "Een melding als een agent op je wacht"],
           },
         ],
         docs: ["introduction", "first-run", "noyau-json"],
+      },
+      computer: {
+        tag: "Computerbediening",
+        summary: "Agents gebruiken je computer zoals jij: elke app, elke systeeminstelling, en jij houdt de regie.",
+        title: "Agents die je computer gebruiken, zoals jij dat doet.",
+        description: "Noyau-agents zien je scherm en gebruiken muis en toetsenbord in elke app en in de systeeminstellingen, onder toezicht of autonoom, en geven je captcha's en inlogschermen door. Standaard uit.",
+        lead: "Als een browser niet genoeg is, kan een agent het scherm, de muis en het toetsenbord van deze computer gebruiken: elke app, bestandskiezers, systeemvensters en instellingen. Je kijkt live mee en neemt op elk moment over. Standaard uit.",
+        hero: "computer",
+        heroAlt: "Het plan van een agent op het live scherm, in afwachting van goedkeuring",
+        sections: [
+          {
+            title: "Onder toezicht of autonoom",
+            text: "Onder toezicht toont de agent zijn plan en wacht op je goedkeuring; daarna is elke actie drie seconden zichtbaar voordat hij gebeurt. Autonoom voert hij het hele plan uit en stopt alleen voor wat jou nodig heeft.",
+            points: [
+              "Per agent of per project aan te zetten, standaard uit",
+              "Elke actie staat in de schermgeschiedenis van de agent"
+            ]
+          },
+          {
+            title: "Raak de muis aan, het scherm is van jou",
+            text: "Beweeg de muis of druk op een toets en de agent stopt en wacht; geef het scherm terug als je klaar bent. Stop, of Ctrl+Alt+Esc op de computer, beëindigt het meteen.",
+            points: [
+              "De agent typt nooit in een wachtwoordveld",
+              "Betalingen, verwijderingen, openbare berichten, inlogacties en gevoelige instellingen wachten op je goedkeuring"
+            ]
+          },
+          {
+            title: "Captcha's komen naar jou",
+            text: "Als een captcha, een code of een login een mens nodig heeft, verschijnt in Noyau een kaart met het live venster, op je computer of je telefoon. Los het daar op: je tikken en typen gaan naar het echte venster en de agent gaat verder.",
+            img: "captcha",
+            alt: "Een captchakaart met het live venster, opgelost vanuit Noyau"
+          },
+          {
+            title: "Vandaag op Linux",
+            text: "Computerbediening draait op Linux, in een X11-sessie. macOS en Windows volgen."
+          }
+        ],
+        docs: [
+          "computer-control"
+        ]
+      },
+      voice: {
+        tag: "Spraakassistent",
+        summary: "Praat met Noyau: het opent pagina's, antwoordt uit je data en start een agent voor de rest.",
+        title: "Praat met Noyau.",
+        description: "De Noyau-spraakassistent opent pagina's, beantwoordt vragen uit je taken, herinneringen en plugins, en biedt aan een agent te starten voor al het andere.",
+        lead: "Druk op de microfoon en vraag. Noyau opent de pagina die je wilt, antwoordt uit je eigen data en biedt aan een agent te starten als een verzoek echt werk vraagt.",
+        hero: "voice",
+        heroAlt: "De spraakassistent beantwoordt wat er vrijdag gepland staat",
+        sections: [
+          {
+            title: "Ga overal heen met je stem",
+            text: "Zeg “open het gesprek met Atlas” of “ga naar de startpagina”. Bekende commando's worden direct uitgevoerd; een taak maken of afvinken vraagt om een tik ter bevestiging."
+          },
+          {
+            title: "Antwoorden uit je data",
+            text: "“Wat staat er vrijdag gepland?” leest je taken, herinneringen, automatiseringen, playbook-runs en geplande berichten. Plugins voegen eigen antwoorden toe: met Social vraag je naar je volgers van de afgelopen zeven dagen."
+          },
+          {
+            title: "Een agent voor de rest",
+            text: "Een verzoek dat geen pagina of data kan beantwoorden, wordt een kaart: het doel, de engine en wat er moet komen, een rapport, een dashboard of een webpagina. Bevestig, en de agent start.",
+            img: "voice-delegate",
+            alt: "De kaart die een agent start voor een spraakverzoek"
+          },
+          {
+            title: "Je woorden blijven thuis",
+            text: "Dicteren verlaat je server nooit. Verzoeken die geen commando zijn gaan alleen naar een model als je dat toestaat in Instellingen."
+          }
+        ],
+        docs: [
+          "voice-assistant"
+        ]
       },
       accounts: {
         tag: "Gedeeld geheugen",
@@ -614,6 +695,10 @@ export default {
             text: "Projecten, taken en notities zijn kernmodules die je kunt beperken. Agenda, boodschappen en budget zijn ingebouwde plugins, uitgeschakeld bij een nieuwe installatie.",
           },
           {
+            title: "Social, uit de catalogus",
+            text: "De Social-plugin volgt de socialemedia-accounts van elk project: cijfers, een publicatiekalender, een profielvoorbeeld, een audit en trends. Hij publiceert alleen de berichten die je inplant, via een dienst die je koppelt."
+          },
+          {
             title: "Bouw je eigen",
             text: "Een plugin is een map met een noyau-plugin.json-manifest, servercode en weergaven. Hij declareert de permissies die hij nodig heeft, draait in een geïsoleerd proces en houdt zijn eigen data bij. Je kunt hem zonder Noyau uitproberen voordat je hem installeert.",
             points: ["Hooks op agent-events", "Weergaven als blokken of in een frame", "Een handleiding en een voorbeeldplugin"],
@@ -718,7 +803,7 @@ export default {
         android: "Android",
         web: "App op beginscherm",
         apk: "APK",
-        soon: "iPhone-app binnenkort in de App Store.", play: "Ontdek het op Google Play", directApk: "Directe APK",
+        soon: "iOS-app binnenkort.", play: "Ontdek het op Google Play", directApk: "Directe APK",
       },
       terminal: {
         name: "Terminal",
@@ -818,7 +903,7 @@ export default {
     },
     mobile: {
       title: "Op je telefoon",
-      text: "Haal de Android-app op Google Play. Op iPhone open je Noyau in de browser en zet je het op je beginscherm; de App Store-app komt binnenkort.",
+      text: "Haal de Android-app op Google Play. Op iPhone open je Noyau in de browser en zet je het op je beginscherm; de iOS-app komt binnenkort.",
       link: "Mobiele app",
     },
     requirements: {
@@ -837,15 +922,15 @@ export default {
     hero: {
       eyebrow: "Mobiele app",
       title: "Je agents, in je broekzak.",
-      lead: "Volg je agents, beantwoord hun vragen en start nieuwe vanaf je telefoon. Haal de Android-app op Google Play; op iPhone zet je Noyau op je beginscherm tot de App Store-app er is.",
+      lead: "Volg je agents, beantwoord hun vragen en start nieuwe vanaf je telefoon. Haal de Android-app op Google Play; op iPhone zet je Noyau op je beginscherm tot de iOS-app er is.",
     },
     stores: {
       available: "Beschikbaar",
       title: "In de stores",
       soon: "Binnenkort",
-      ios: "App Store",
+      ios: "iOS-app",
       android: "Google Play",
-      text: "De Android-app staat op Google Play. De iPhone-app komt binnenkort in de App Store; tot dan doet de web-app hieronder precies hetzelfde.",
+      text: "De Android-app staat op Google Play. De iOS-app komt binnenkort; tot dan doet de web-app hieronder precies hetzelfde.",
     },
     pwa: {
       title: "Zet het nu op je beginscherm",

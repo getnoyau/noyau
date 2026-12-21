@@ -51,6 +51,7 @@ export default {
         macos: "下载 macOS 版",
         windows: "下载 Windows 版",
         linux: "下载 Linux 版",
+        iosNote: "iOS 应用即将推出",
       },
       eyebrow: "开源 · 自托管 · 多用户",
       title: "你的 AI 智能体专属的自托管工作区。",
@@ -347,7 +348,7 @@ export default {
   },
   features: {
     title: "功能 · Noyau",
-    description: "Noyau 的全部能力：智能体与引擎、跨引擎共享记忆、智能体协作、团队与沙箱、手机端、笔记与任务、插件、模型网关和安全。",
+    description: "Noyau 的全部能力：智能体与引擎、电脑操控、语音助手、跨引擎共享记忆、智能体协作、团队与沙箱、手机端、笔记与任务、插件、模型网关和安全。",
     hero: {
       eyebrow: "功能",
       title: "一支智能体团队所需的一切，都在你自己的机器上。",
@@ -396,12 +397,92 @@ export default {
             points: ["从任意一条消息开始修改：智能体回到这条消息之前重新开始", "项目脚本和设置写在 noyau.json 文件中"],
           },
           {
+            title: "会自我检查的 Playbook",
+            text: "Playbook 是智能体与你一起执行的分步指南。每一步都会被真正检查通过后才进入下一步，崩溃或重启后，运行会从中断处继续。",
+            points: [
+              "任务目标不会停滞：闲置的智能体会被提醒一下",
+              "智能体的问题会以卡片形式等你回复"
+            ]
+          },
+          {
             title: "任务目标、自动化与审批",
             text: "给智能体一个目标，让它循环工作直到交付；也可以定时运行周期性提示词，或通过 webhook 触发提示词。四种审批模式（每个项目可设默认）决定智能体哪些操作无需询问。",
             points: ["审批卡片一目了然，按数字键即可回应", "智能体等你回应时立即通知你"],
           },
         ],
         docs: ["introduction", "first-run", "noyau-json"],
+      },
+      computer: {
+        tag: "电脑操控",
+        summary: "智能体像你一样使用电脑：任何应用、任何系统设置，控制权始终在你手里。",
+        title: "像你一样使用电脑的智能体。",
+        description: "Noyau 智能体能看到你的屏幕，在任何应用和系统设置中使用鼠标和键盘，可在监督下运行或完全自主，遇到人机验证和登录会交给你。默认关闭。",
+        lead: "当浏览器不够用时，智能体可以使用这台电脑的屏幕、鼠标和键盘：任何应用、文件选择器、系统对话框和设置。你可以实时观看，随时接管。默认关闭。",
+        hero: "computer",
+        heroAlt: "实时屏幕上等待批准的智能体计划",
+        sections: [
+          {
+            title: "监督运行或自主运行",
+            text: "监督模式下，智能体先展示计划并等你批准，之后每个操作会在执行前显示三秒。自主模式下，它会执行整个计划，只在需要你的时候停下。",
+            points: [
+              "可按智能体或按项目开启，默认关闭",
+              "每个操作都会列在智能体的屏幕历史中"
+            ]
+          },
+          {
+            title: "一碰鼠标，屏幕就归你",
+            text: "移动鼠标或按下任意键，智能体就会停下等待；用完后再把屏幕交还给它。点击停止，或在电脑上按 Ctrl+Alt+Esc，即可立即结束。",
+            points: [
+              "智能体绝不会在密码框中输入",
+              "付款、删除、公开发布、登录和敏感设置都要等你批准"
+            ]
+          },
+          {
+            title: "人机验证会交给你",
+            text: "当人机验证、验证码或登录需要真人时，Noyau 里会出现一张带实时窗口的卡片，在你的电脑或手机上都能看到。直接在那里完成：你的点击和输入会送到真实窗口，智能体随后继续。",
+            img: "captcha",
+            alt: "带实时窗口的人机验证卡片，在 Noyau 中完成"
+          },
+          {
+            title: "目前支持 Linux",
+            text: "电脑操控目前在 Linux 的 X11 会话中运行，macOS 和 Windows 即将支持。"
+          }
+        ],
+        docs: [
+          "computer-control"
+        ]
+      },
+      voice: {
+        tag: "语音助手",
+        summary: "和 Noyau 对话：它会打开页面、用你的数据作答，其余的交给智能体。",
+        title: "和 Noyau 说话。",
+        description: "Noyau 语音助手能打开页面，根据你的任务、提醒和插件回答问题，其他事情则建议启动一个智能体。",
+        lead: "按下麦克风，直接提问。Noyau 会打开你想看的页面，用你自己的数据作答；遇到需要真正干活的请求，它会建议为此启动一个智能体。",
+        hero: "voice",
+        heroAlt: "语音助手回答周五的安排",
+        sections: [
+          {
+            title: "用语音去任何地方",
+            text: "说“打开 Atlas 对话”或“回到首页”。已知命令会立即执行；创建任务或把任务标为完成时，会请你点一下确认。"
+          },
+          {
+            title: "用你的数据作答",
+            text: "“我周五有什么安排？”会读取你的任务、提醒、自动化、Playbook 运行记录和已排期的帖子。插件也能提供自己的答案：装了 Social，就能问最近七天的粉丝数。"
+          },
+          {
+            title: "其余的交给智能体",
+            text: "页面和数据都答不了的请求会变成一张卡片：目标、引擎，以及交付物，比如报告、仪表盘或网页。确认后，智能体就开始工作。",
+            img: "voice-delegate",
+            alt: "为语音请求启动智能体的卡片"
+          },
+          {
+            title: "你的话留在本地",
+            text: "语音听写绝不会离开你的服务器。不属于命令的请求，只有在你于设置中允许时才会发送给模型。"
+          }
+        ],
+        docs: [
+          "voice-assistant"
+        ]
       },
       accounts: {
         tag: "共享记忆",
@@ -614,6 +695,10 @@ export default {
             text: "项目、任务和笔记是核心模块，可以限制访问。日历、购物清单和预算是内置插件，全新安装时默认关闭。",
           },
           {
+            title: "目录中的 Social",
+            text: "Social 插件会跟踪每个项目的社交账号：数据、发布日历、资料预览、审计和趋势。它只发布你排期的帖子，并通过你连接的服务发出。"
+          },
+          {
             title: "开发你自己的插件",
             text: "一个插件就是一个文件夹，包含 noyau-plugin.json 清单、服务端代码和视图。它声明所需的权限，在隔离进程中运行，并保存自己的数据。安装之前，你可以脱离 Noyau 先试用。",
             points: ["挂接智能体事件的钩子", "以区块或内嵌框架呈现的视图", "开发指南和示例插件"],
@@ -718,7 +803,7 @@ export default {
         android: "Android",
         web: "主屏幕应用",
         apk: "APK",
-        soon: "iPhone 应用即将上架 App Store。", play: "下载应用，请到 Google Play", directApk: "直接下载 APK",
+        soon: "iOS 应用即将推出。", play: "下载应用，请到 Google Play", directApk: "直接下载 APK",
       },
       terminal: {
         name: "终端",
@@ -818,7 +903,7 @@ export default {
     },
     mobile: {
       title: "在手机上",
-      text: "从 Google Play 获取 Android 应用。在 iPhone 上，用浏览器打开 Noyau 并添加到主屏幕即可；App Store 版本即将推出。",
+      text: "从 Google Play 获取 Android 应用。在 iPhone 上，用浏览器打开 Noyau 并添加到主屏幕即可；iOS 应用即将推出。",
       link: "手机应用",
     },
     requirements: {
@@ -837,15 +922,15 @@ export default {
     hero: {
       eyebrow: "手机应用",
       title: "你的智能体，装进口袋。",
-      lead: "在手机上跟进智能体、回答它们的问题、启动新的智能体。从 Google Play 获取 Android 应用；在 iPhone 上，App Store 版本推出前可先把 Noyau 安装到主屏幕。",
+      lead: "在手机上跟进智能体、回答它们的问题、启动新的智能体。从 Google Play 获取 Android 应用；在 iPhone 上，iOS 应用推出前可先把 Noyau 安装到主屏幕。",
     },
     stores: {
       available: "已上架",
       title: "应用商店",
       soon: "即将推出",
-      ios: "App Store",
+      ios: "iOS 应用",
       android: "Google Play",
-      text: "Android 应用已上架 Google Play。iPhone 应用即将上架 App Store；在此之前，下面的网页应用同样好用。",
+      text: "Android 应用已上架 Google Play。iOS 应用即将推出；在此之前，下面的网页应用同样好用。",
     },
     pwa: {
       title: "现在就添加到主屏幕",

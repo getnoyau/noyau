@@ -24,7 +24,7 @@ import { pluginTypes } from "../apps/web/src/plugins/catalog-model.js";
 import { validateManifest } from "../packages/shared/plugin-manifest.js";
 import { CONTACT_COPY } from "../apps/site/contact-page.mjs";
 import { SCENES_COPY } from "../apps/site/scenes-copy.mjs";
-import { HOME_COPY, HOME_POINTS } from "../apps/site/home-copy.mjs";
+import { HOME_COPY, HOME_NOW, HOME_POINTS } from "../apps/site/home-copy.mjs";
 import { appWindow, logo3d, phones, scenePlayer } from "../apps/site/scenes.mjs";
 import { ogJob, renderOgImages } from "./og-images.mjs";
 
@@ -378,6 +378,17 @@ const OS_BUTTON = (c, label) => `<a class="btn primary" data-os-download${dlData
 const accent = (title, part) => esc(title).replace(esc(part), `<span class="grad">${esc(part)}</span>`).replace(/\p{L}+-\p{L}+/gu, '<span class="nobr">$&</span>');
 // Systems Noyau runs on, as icons: the three desktops, the Android app and the phone web app.
 const platforms = (c, p) => `<ul class="os-row" aria-label="${esc(p.label)}">${[["Windows", ICON_WINDOWS], ["macOS", ICON_APPLE], ["Linux", ICON_LINUX]].map(([name, icon]) => `<li title="${name}">${icon}<span class="sr">${name}</span></li>`).join("")}<li class="os-play"><a href="${PLAY_STORE}" rel="noopener" title="${esc(p.play)}" aria-label="${esc(p.play)}">${ICON_ANDROID}</a></li><li><a href="${url("mobile", c.lang)}" title="${esc(p.web)}" aria-label="${esc(p.web)}">${ICON_PHONE}</a></li></ul>`;
+// Placeholder of a capture or clip still being made: the 3D logo and a short note.
+const soonBox = (c) => `<div class="now-soon">${logo3d(media, size)}<p>${esc(HOME_COPY[c.lang].now.soon)}</p></div>`;
+const hasShot = (key, lang) => Boolean(media[shotName(key, lang)]);
+// Media of a "Now in Noyau" block, 4:5: its looping clip, else its still, else a placeholder until the clip is rendered.
+const pickClip = (name, lang) => [`${name}-${lang}.mp4`, `${name}-en.mp4`].find((file) => media[file]) || null;
+function nowMedia(c, key, label) {
+  const clip = pickClip(`now-${key}`, c.lang), still = pickMedia(`now-${key}`, c.lang);
+  if (clip && still) return player(c.home.hero, { src: media[clip], cover: media[still], width: 720, height: 900, label, clip: true });
+  if (still) return `<div class="now-still">${shot(still, label)}</div>`;
+  return soonBox(c);
+}
 function home(c) {
   const h = c.home, x = HOME_COPY[c.lang], t = SCENES_COPY[c.lang];
   const actions = `<div class="actions">${OS_BUTTON(c, c.nav.download)}<a class="text-link" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(x.demo)}${ICON.arrow}</a></div>${osNote(c)}`;
@@ -392,6 +403,13 @@ ${platforms(c, x.platforms)}
 </div></section>
 <section id="scenes" class="home-scenes"><div class="wrap">
 ${scenePlayer(t, c.lang, media, filmWorker)}
+</div></section>
+<section id="now" class="home-now"><div class="wrap">
+<div class="now-lead">
+<div class="now-text"><h2>${esc(x.now.computer.title)}</h2>${ticks(x.now.computer.points)}<p class="note">${esc(x.now.computer.note)}</p><a class="text-link" href="${url("feature-computer", c.lang)}">${esc(x.now.computer.cta)}${ICON.arrow}</a></div>
+<div class="now-media">${nowMedia(c, "computer", x.now.computer.title)}</div>
+</div>
+<div class="now-cards">${HOME_NOW.map(([key, target, clip]) => `<article class="now-card"><div class="now-media">${nowMedia(c, clip || key, x.now[key].title)}</div><h3><a href="${url(target, c.lang)}">${esc(x.now[key].title)}${ICON.arrow}</a></h3><p>${esc(x.now[key].text)}</p></article>`).join("")}</div>
 </div></section>
 <section id="points" class="home-points"><div class="wrap points">
 ${points}
@@ -429,7 +447,7 @@ function featuresIndex(c) {
   const f = c.features;
   const cards = Object.keys(FEATURES).map((key) => {
     const p = f.pages[key];
-    return `<a class="card feature-card" href="${url(`feature-${key}`, c.lang)}"><div class="thumb${p.heroPhone ? " phone" : ""}">${shot(shotName(p.clip || p.hero || "quota", c.lang), "")}</div><div class="feature-card-text"><p class="tag">${esc(p.tag)}</p><h2>${esc(p.title)}</h2><p>${esc(p.summary)}</p></div></a>`;
+    return `<a class="card feature-card" href="${url(`feature-${key}`, c.lang)}"><div class="thumb${p.heroPhone ? " phone" : ""}">${hasShot(p.clip || p.hero || "quota", c.lang) ? shot(shotName(p.clip || p.hero || "quota", c.lang), "") : soonBox(c)}</div><div class="feature-card-text"><p class="tag">${esc(p.tag)}</p><h2>${esc(p.title)}</h2><p>${esc(p.summary)}</p></div></a>`;
   }).join("\n");
   const actions = `<a class="btn primary" href="${DEMO}?tour=1&amp;lang=${demoLang(c.lang)}">${esc(f.cta.tour)}</a><a class="btn" href="${url("download", c.lang)}">${esc(f.cta.download)}</a>`;
   const body = `<section class="hero"><div class="wrap">
@@ -447,9 +465,9 @@ function featurePage(c, key) {
   const index = keys.indexOf(key);
   const prev = keys[index - 1];
   const next = keys[index + 1];
-  const visual = p.video ? video(c, c.home.hero, p.title) : p.clip ? clipVideo(c, p.clip, p.heroAlt) : `<div class="shot${p.heroPhone ? " phone" : ""}">${shot(shotName(p.hero, c.lang), p.heroAlt, ' fetchpriority="high"')}</div>`;
+  const visual = p.video ? video(c, c.home.hero, p.title) : p.clip ? clipVideo(c, p.clip, p.heroAlt) : !hasShot(p.hero, c.lang) ? `<div class="soon-hero">${soonBox(c)}</div>` : `<div class="shot${p.heroPhone ? " phone" : ""}">${shot(shotName(p.hero, c.lang), p.heroAlt, ' fetchpriority="high"')}</div>`;
   const sections = p.sections.map((s, i) => {
-    const side = s.clip ? clipVideo(c, s.clip, s.alt) : s.img ? `<div class="shot">${shot(shotName(s.img, c.lang), s.alt)}</div>` : s.code ? `<div class="code-card"><pre tabindex="0"><code id="code-${key}-${i}">${esc(s.code)}</code></pre><button type="button" class="btn copy small" data-copy-target="code-${key}-${i}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>` : "";
+    const side = s.clip ? clipVideo(c, s.clip, s.alt) : s.img && hasShot(s.img, c.lang) ? `<div class="shot">${shot(shotName(s.img, c.lang), s.alt)}</div>` : s.code ? `<div class="code-card"><pre tabindex="0"><code id="code-${key}-${i}">${esc(s.code)}</code></pre><button type="button" class="btn copy small" data-copy-target="code-${key}-${i}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>` : "";
     return `<article class="feature${side ? "" : " text-only"}${i % 2 ? " flip" : ""}">
 <div class="feature-text"><h2>${esc(s.title)}</h2><p>${esc(s.text)}</p>${s.points ? ticks(s.points) : ""}</div>
 ${side}
@@ -474,7 +492,7 @@ ${sections}
 <section class="tight"><div class="wrap narrow">
 <nav class="pager" aria-label="${esc(c.nav.features)}">${step(prev, "prev", c.common.previous)}${step(next, "next", c.common.next)}</nav>
 </div></section>`;
-  return page({ c, key: `feature-${key}`, title: `${p.tag} · Noyau`, description: p.description, body, preload: preloadImage(p.video ? poster(c) : media[shotName(p.clip || p.hero, c.lang)]), schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.nav.features, `${SITE}${url("features", c.lang)}`], [p.tag, `${SITE}${url(`feature-${key}`, c.lang)}`]] } });
+  return page({ c, key: `feature-${key}`, title: `${p.tag} · Noyau`, description: p.description, body, preload: p.video || hasShot(p.clip || p.hero, c.lang) ? preloadImage(p.video ? poster(c) : media[shotName(p.clip || p.hero, c.lang)]) : "", schema: { breadcrumbs: [["Noyau", `${SITE}${url("home", c.lang)}`], [c.nav.features, `${SITE}${url("features", c.lang)}`], [p.tag, `${SITE}${url(`feature-${key}`, c.lang)}`]] } });
 }
 
 function personal(c) {

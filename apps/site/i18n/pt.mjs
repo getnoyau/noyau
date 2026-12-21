@@ -51,6 +51,7 @@ export default {
         macos: "Baixar para macOS",
         windows: "Baixar para Windows",
         linux: "Baixar para Linux",
+        iosNote: "App iOS em breve",
       },
       eyebrow: "Open source · Auto-hospedado · Multiusuário",
       title: "O espaço de trabalho auto-hospedado para seus agentes de IA.",
@@ -347,7 +348,7 @@ export default {
   },
   features: {
     title: "Recursos · Noyau",
-    description: "Tudo o que o Noyau faz: agentes e motores, memória compartilhada entre motores, agentes que trabalham juntos, equipe e sandbox, celular, notas e tarefas, plugins, gateway de modelos, segurança.",
+    description: "Tudo o que o Noyau faz: agentes e motores, controle do computador, assistente de voz, memória compartilhada entre motores, agentes que trabalham juntos, equipe e sandbox, celular, notas e tarefas, plugins, gateway de modelos, segurança.",
     hero: {
       eyebrow: "Recursos",
       title: "Tudo o que uma equipe de agentes precisa, na sua própria máquina.",
@@ -396,12 +397,79 @@ export default {
             points: ["Edite a partir de qualquer mensagem: o agente recomeça logo antes dela", "Scripts e configurações do projeto em um arquivo noyau.json"],
           },
           {
+            title: "Playbooks que conferem o próprio trabalho",
+            text: "Playbooks são guias passo a passo que os seus agentes seguem com você. Cada passo é conferido de verdade antes de o próximo começar, e uma execução continua de onde parou depois de uma falha ou de um reinício.",
+            points: ["Missões nunca travam: um agente parado recebe um empurrãozinho", "As perguntas de um agente esperam por você em um cartão"],
+          },
+          {
             title: "Missões, automações e aprovações",
             text: "Dê um objetivo a um agente e deixe que ele trabalhe em ciclos até entregar, agende prompts recorrentes ou dispare um prompt por webhook. Quatro modos de aprovação, com um padrão por projeto, definem o que um agente pode fazer sem perguntar.",
             points: ["Cards de aprovação claros, respondidos com uma tecla numérica", "Notificação quando um agente está esperando por você"],
           },
         ],
         docs: ["introduction", "first-run", "noyau-json"],
+      },
+      computer: {
+        tag: "Controle do computador",
+        summary: "Os agentes usam o seu computador como você usaria: qualquer app, qualquer configuração do sistema, com você no comando.",
+        title: "Agentes que usam o seu computador, como você.",
+        description: "Os agentes do Noyau enxergam a sua tela e usam mouse e teclado em qualquer app e nas configurações do sistema, supervisionados ou autônomos, e passam para você captchas e logins. Desativado por padrão.",
+        lead: "Quando um navegador não basta, um agente pode usar a tela, o mouse e o teclado deste computador: qualquer app, seletores de arquivos, diálogos do sistema e configurações. Você acompanha ao vivo e assume o controle a qualquer momento. Desativado por padrão.",
+        hero: "computer",
+        heroAlt: "O plano de um agente na tela ao vivo, aguardando aprovação",
+        sections: [
+          {
+            title: "Supervisionado ou autônomo",
+            text: "No modo supervisionado, o agente mostra o plano e espera a sua aprovação; depois, cada ação aparece por três segundos antes de acontecer. No modo autônomo, ele executa o plano inteiro e só para quando precisa de você.",
+            points: ["Ativado por agente ou por projeto, desativado por padrão", "Cada ação fica listada no histórico de tela do agente"],
+          },
+          {
+            title: "Mexeu o mouse, a tela é sua",
+            text: "Mova o mouse ou pressione uma tecla e o agente para e espera; devolva a tela quando terminar. Parar, ou Ctrl+Alt+Esc no computador, encerra na hora.",
+            points: ["O agente nunca digita em um campo de senha", "Pagamentos, exclusões, posts públicos, logins e configurações sensíveis esperam a sua aprovação"],
+          },
+          {
+            title: "Os captchas vêm até você",
+            text: "Quando um captcha, um código ou um login precisa de uma pessoa, um cartão com a janela ao vivo aparece no Noyau, no seu computador ou no celular. Resolva ali mesmo: seus toques e o que você digita vão para a janela real, e o agente continua.",
+            img: "captcha",
+            alt: "Um cartão de captcha com a janela ao vivo, resolvido pelo Noyau",
+          },
+          {
+            title: "Linux por enquanto",
+            text: "O controle do computador roda no Linux, em uma sessão X11. macOS e Windows estão a caminho.",
+          },
+        ],
+        docs: ["computer-control"],
+      },
+      voice: {
+        tag: "Assistente de voz",
+        summary: "Fale com o Noyau: ele abre páginas, responde com os seus dados e inicia um agente para o resto.",
+        title: "Fale com o Noyau.",
+        description: "O assistente de voz do Noyau abre páginas, responde a perguntas com as suas tarefas, lembretes e plugins, e se oferece para iniciar um agente para todo o resto.",
+        lead: "Toque no microfone e pergunte. O Noyau abre a página que você quer, responde com os seus próprios dados e, quando um pedido exige trabalho de verdade, se oferece para iniciar um agente.",
+        hero: "voice",
+        heroAlt: "O assistente de voz respondendo o que está planejado para sexta-feira",
+        sections: [
+          {
+            title: "Vá a qualquer lugar por voz",
+            text: "Diga “abrir a conversa do Atlas” ou “ir para a página inicial”. Comandos conhecidos rodam na hora; criar uma tarefa ou marcar uma como concluída pede um toque para confirmar.",
+          },
+          {
+            title: "Respostas com os seus dados",
+            text: "“O que tenho planejado para sexta?” lê as suas tarefas, lembretes, automações, execuções de playbooks e posts planejados. Os plugins trazem as próprias respostas: com o Social, pergunte quantos seguidores você teve nos últimos sete dias.",
+          },
+          {
+            title: "Um agente para todo o resto",
+            text: "Um pedido que nenhuma página ou dado consegue responder vira um cartão: o objetivo, o motor e o que entregar, um relatório, um painel ou uma página web. Confirme, e o agente começa.",
+            img: "voice-delegate",
+            alt: "O cartão que inicia um agente para um pedido por voz",
+          },
+          {
+            title: "Suas palavras ficam em casa",
+            text: "O ditado nunca sai do seu servidor. Pedidos que não são comandos só vão para um modelo se você permitir em Configurações.",
+          },
+        ],
+        docs: ["voice-assistant"],
       },
       accounts: {
         tag: "Memória compartilhada",
@@ -614,6 +682,10 @@ export default {
             text: "Projetos, tarefas e notas são módulos principais que você pode restringir. Agenda, compras e orçamento são plugins integrados, desativados em uma instalação nova.",
           },
           {
+            title: "Social, direto do catálogo",
+            text: "O plugin Social acompanha as contas sociais de cada projeto: números, calendário de publicação, prévia do perfil, auditoria e tendências. Ele publica só os posts que você agenda, por meio de um serviço que você conecta.",
+          },
+          {
             title: "Crie o seu",
             text: "Um plugin é uma pasta com um manifesto noyau-plugin.json, código de servidor e views. Ele declara as permissões de que precisa, roda em um processo isolado e guarda os próprios dados. Você pode testá-lo sem o Noyau antes de instalar.",
             points: ["Hooks em eventos dos agentes", "Views em blocos ou em um frame", "Um guia e um plugin de exemplo"],
@@ -718,7 +790,7 @@ export default {
         android: "Android",
         web: "App na tela inicial",
         apk: "APK",
-        soon: "App para iPhone em breve na App Store.", play: "Disponível no Google Play", directApk: "APK direto",
+        soon: "App iOS em breve.", play: "Disponível no Google Play", directApk: "APK direto",
       },
       terminal: {
         name: "Terminal",
@@ -818,7 +890,7 @@ export default {
     },
     mobile: {
       title: "No seu celular",
-      text: "Baixe o app Android no Google Play. No iPhone, abra o Noyau no navegador e adicione à tela inicial; o app da App Store chega em breve.",
+      text: "Baixe o app Android no Google Play. No iPhone, abra o Noyau no navegador e adicione à tela inicial; o app iOS chega em breve.",
       link: "App para celular",
     },
     requirements: {
@@ -837,15 +909,15 @@ export default {
     hero: {
       eyebrow: "App para celular",
       title: "Seus agentes, no seu bolso.",
-      lead: "Acompanhe seus agentes, responda às perguntas deles e inicie novos pelo celular. Baixe o app Android no Google Play; no iPhone, instale o Noyau na tela inicial enquanto o app da App Store não chega.",
+      lead: "Acompanhe seus agentes, responda às perguntas deles e inicie novos pelo celular. Baixe o app Android no Google Play; no iPhone, instale o Noyau na tela inicial enquanto o app iOS não chega.",
     },
     stores: {
       available: "Disponível",
       title: "Nas lojas",
       soon: "Em breve",
-      ios: "App Store",
+      ios: "App iOS",
       android: "Google Play",
-      text: "O app Android está no Google Play. O app para iPhone chega em breve à App Store; até lá, o app web abaixo faz o mesmo trabalho.",
+      text: "O app Android está no Google Play. O app iOS chega em breve; até lá, o app web abaixo faz o mesmo trabalho.",
     },
     pwa: {
       title: "Instale agora na tela inicial",

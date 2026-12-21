@@ -27,6 +27,8 @@ export const DOC_GROUPS = [
   ] },
   { id: "use", pages: [
     { slug: "using", en: tr("en", "using"), fr: tr("fr", "using") },
+    { slug: "computer-control", en: tr("en", "computer-control"), fr: tr("fr", "computer-control") },
+    { slug: "voice-assistant", en: tr("en", "voice-assistant"), fr: tr("fr", "voice-assistant") },
     { slug: "agent-memory", en: en("agent-memory"), fr: tr("fr", "agent-memory") },
     { slug: "agent-identities", en: en("agent-identities"), fr: tr("fr", "agent-identities") },
     { slug: "agent-map", en: tr("en", "agent-map"), fr: tr("fr", "agent-map") },

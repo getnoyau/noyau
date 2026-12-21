@@ -7,6 +7,32 @@ export default {
     platforms: { web: "Webapp op je telefoon" },
     points: { engines: "Jouw abonnementen, elke engine.", review: "Een tweede model controleert het werk.", browser: "Agents die het web gebruiken." },
     trust: ["Open source", "Self-hosted", "Nul telemetrie"],
+    now: {
+      computer: {
+        title: "Je agents gebruiken je computer, zoals jij dat doet.",
+        points: [
+          "Elke app, elke systeeminstelling.",
+          "Onder toezicht: jij keurt een plan goed. Of autonoom.",
+          "Raak de muis aan en het scherm is weer van jou.",
+          "Captcha's en logins komen naar jou, ook op je telefoon."
+        ],
+        note: "Standaard uit. Vandaag Linux; macOS en Windows volgen.",
+        cta: "Computerbediening"
+      },
+      voice: {
+        title: "Praat met Noyau.",
+        text: "Het opent pagina's, antwoordt uit je data en biedt een agent aan voor de rest."
+      },
+      playbooks: {
+        title: "Werk dat zichzelf controleert.",
+        text: "Playbooks controleren elke stap en gaan na een crash verder. Missies lopen nooit vast."
+      },
+      plugins: {
+        title: "Plugins, zoals Social.",
+        text: "Accounts, een publicatiekalender, een audit en trends, in één plugin."
+      },
+      soon: "Video binnenkort"
+    },
   },
   scenes: {
     label: "Noyau, scène voor scène", play: "Afspelen", pause: "Pauzeren", seek: "Positie in de scène", speed: "Dubbele snelheid",

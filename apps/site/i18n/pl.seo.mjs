@@ -191,7 +191,7 @@ export default {
           "Notatki (import z Obsidian/Notion), zadania Kanban, współdzielone pliki, mapa maszyn i usług na żywo",
           "Skupienie na sesjach kodowania, Git worktree i diffach",
         ],
-        ["Sterowanie AI i głosem", "Pasek poleceń AI Ctrl+K i dyktowanie głosowe", "Wprowadzanie głosowe"],
+        ["Sterowanie AI i głosem", "Pasek poleceń AI Ctrl+K i asystent głosowy, który otwiera strony, odpowiada na podstawie Twoich danych i uruchamia agentów", "Wprowadzanie głosowe"],
         [
           "Bramka modeli i modele lokalne",
           "Bramka /v1 OpenAI i Anthropic z osobistymi kluczami ny_ i dziennymi limitami; Ollama i modele lokalne",

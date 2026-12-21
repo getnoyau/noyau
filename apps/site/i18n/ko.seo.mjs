@@ -183,7 +183,7 @@ export default {
           "노트(Obsidian/Notion 가져오기), Kanban 작업, 공유 파일, 실시간 머신 및 서비스 맵",
           "코딩 세션, Git worktree, diff에 집중",
         ],
-        ["AI 및 음성 제어", "Ctrl+K AI 명령 바와 음성 받아쓰기", "음성 입력"],
+        ["AI 및 음성 제어", "Ctrl+K AI 명령 바와 페이지를 열고, 내 데이터로 답하고, 에이전트를 시작하는 음성 어시스턴트", "음성 입력"],
         [
           "모델 게이트웨이 및 로컬 모델",
           "사용자별 ny_ 키와 일일 한도를 갖춘 OpenAI 및 Anthropic /v1 게이트웨이. Ollama 및 로컬 모델",

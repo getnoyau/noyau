@@ -191,7 +191,7 @@ export default {
           "Notities (import uit Obsidian/Notion), Kanban-taken, gedeelde bestanden, live kaart van machines en services",
           "Gericht op codeersessies, Git-worktrees en diffs",
         ],
-        ["AI- & spraakbediening", "Ctrl+K AI-commandobalk en spraakdicteren", "Spraakinvoer"],
+        ["AI- & spraakbediening", "Ctrl+K AI-commandobalk en een spraakassistent die pagina's opent, antwoordt uit je data en agents start", "Spraakinvoer"],
         [
           "Modelgateway & lokale modellen",
           "/v1-gateway voor OpenAI en Anthropic met ny_-sleutels en daglimieten per gebruiker; Ollama en lokale modellen",

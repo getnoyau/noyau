@@ -191,7 +191,7 @@ export default {
           "Note (importazione da Obsidian/Notion), attività Kanban, file condivisi, mappa in tempo reale di macchine e servizi",
           "Incentrato su sessioni di programmazione, Git worktree e diff",
         ],
-        ["IA e controllo vocale", "Barra di comando IA Ctrl+K e dettatura vocale", "Input vocale"],
+        ["IA e controllo vocale", "Barra di comando IA Ctrl+K e assistente vocale che apre pagine, risponde dai tuoi dati e avvia agenti", "Input vocale"],
         [
           "Gateway di modelli e modelli locali",
           "Gateway /v1 OpenAI e Anthropic con chiavi ny_ per utente e limiti giornalieri; Ollama e modelli locali",

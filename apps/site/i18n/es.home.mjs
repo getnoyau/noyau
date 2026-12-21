@@ -7,6 +7,18 @@ export default {
     platforms: { web: "App web móvil" },
     points: { engines: "Tus suscripciones, cualquier motor.", review: "Un segundo modelo revisa el trabajo.", browser: "Agentes que usan la web." },
     trust: ["Open source", "Autoalojado", "Cero telemetría"],
+    now: {
+      computer: {
+        title: "Tus agentes usan tu ordenador, como lo harías tú.",
+        points: ["Cualquier app, cualquier ajuste del sistema.", "Supervisado: apruebas un plan. O autónomo.", "Toca el ratón y la pantalla vuelve a ser tuya.", "Captchas e inicios de sesión te llegan a ti, incluso en el teléfono."],
+        note: "Desactivado por defecto. Linux por ahora; macOS y Windows llegarán.",
+        cta: "Control del ordenador",
+      },
+      voice: { title: "Habla con Noyau.", text: "Abre páginas, responde con tus datos y propone un agente para el resto." },
+      playbooks: { title: "Un trabajo que se comprueba solo.", text: "Los playbooks verifican cada paso y se reanudan tras un fallo. Las misiones nunca se atascan." },
+      plugins: { title: "Plugins, como Social.", text: "Cuentas, calendario de publicación, auditoría y tendencias, en un solo plugin." },
+      soon: "Vídeo próximamente",
+    },
   },
   scenes: {
     label: "Noyau, escena a escena", play: "Reproducir", pause: "Pausa", seek: "Posición en la escena", speed: "Velocidad doble",

@@ -7,6 +7,32 @@ export default {
     platforms: { web: "Aplikacja webowa w telefonie" },
     points: { engines: "Twoje subskrypcje, dowolny silnik.", review: "Drugi model sprawdza pracę.", browser: "Agenci, którzy korzystają z sieci." },
     trust: ["Open source", "Self-hosted", "Zero telemetrii"],
+    now: {
+      computer: {
+        title: "Twoi agenci używają Twojego komputera tak jak Ty.",
+        points: [
+          "Dowolna aplikacja, dowolne ustawienie systemu.",
+          "Pod nadzorem: zatwierdzasz plan. Albo autonomicznie.",
+          "Ruszasz myszą i ekran znów jest Twój.",
+          "Captchy i logowania trafiają do Ciebie, nawet na telefon."
+        ],
+        note: "Domyślnie wyłączone. Dziś Linux; macOS i Windows wkrótce.",
+        cta: "Sterowanie komputerem"
+      },
+      voice: {
+        title: "Porozmawiaj z Noyau.",
+        text: "Otwiera strony, odpowiada na podstawie Twoich danych i proponuje agenta do reszty."
+      },
+      playbooks: {
+        title: "Praca, która sama się sprawdza.",
+        text: "Playbooki weryfikują każdy krok i wznawiają się po awarii. Misje nigdy nie utykają."
+      },
+      plugins: {
+        title: "Wtyczki, jak Social.",
+        text: "Konta, kalendarz publikacji, audyt i trendy, w jednej wtyczce."
+      },
+      soon: "Wideo wkrótce"
+    },
   },
   scenes: {
     label: "Noyau, scena po scenie", play: "Odtwórz", pause: "Pauza", seek: "Pozycja w scenie", speed: "Podwójna prędkość",

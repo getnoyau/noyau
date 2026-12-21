@@ -7,6 +7,32 @@ export default {
     platforms: { web: "手机网页应用" },
     points: { engines: "用你的订阅，任选引擎。", review: "由另一个模型检查成果。", browser: "会上网办事的智能体。" },
     trust: ["开源", "自托管", "零遥测"],
+    now: {
+      computer: {
+        title: "你的智能体像你一样使用电脑。",
+        points: [
+          "任何应用，任何系统设置。",
+          "监督运行：由你批准计划。或者完全自主。",
+          "一碰鼠标，屏幕又归你。",
+          "人机验证和登录会交给你，手机上也行。"
+        ],
+        note: "默认关闭。目前支持 Linux，macOS 和 Windows 即将支持。",
+        cta: "电脑操控"
+      },
+      voice: {
+        title: "和 Noyau 说话。",
+        text: "它会打开页面、用你的数据作答，其余的建议交给智能体。"
+      },
+      playbooks: {
+        title: "会自我检查的工作。",
+        text: "Playbook 会验证每一步，崩溃后自动续跑。任务目标不会停滞。"
+      },
+      plugins: {
+        title: "插件，比如 Social。",
+        text: "账号、发布日历、审计和趋势，尽在一个插件里。"
+      },
+      soon: "视频即将上线"
+    },
   },
   scenes: {
     label: "Noyau 分幕演示", play: "播放", pause: "暂停", seek: "场景位置", speed: "两倍速",

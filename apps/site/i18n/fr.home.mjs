@@ -7,6 +7,18 @@ export default {
     platforms: { web: "Application web mobile" },
     points: { engines: "Vos abonnements, tous les moteurs.", review: "Un second modèle vérifie le travail.", browser: "Des agents qui vont sur le web." },
     trust: ["Open source", "Auto-hébergé", "Zéro télémétrie"],
+    now: {
+      computer: {
+        title: "Vos agents utilisent votre ordinateur, comme vous.",
+        points: ["N'importe quelle appli, n'importe quel réglage système.", "Supervisé : vous approuvez un plan. Ou autonome.", "Touchez la souris et l'écran est de nouveau à vous.", "Captchas et connexions viennent à vous, même sur votre téléphone."],
+        note: "Désactivé par défaut. Linux aujourd'hui ; macOS et Windows arrivent.",
+        cta: "Contrôle de l'ordinateur",
+      },
+      voice: { title: "Parlez à Noyau.", text: "Il ouvre des pages, répond à partir de vos données et propose un agent pour le reste." },
+      playbooks: { title: "Un travail qui se vérifie tout seul.", text: "Les playbooks vérifient chaque étape et reprennent après un plantage. Les missions ne calent jamais." },
+      plugins: { title: "Des plugins, comme Social.", text: "Comptes, calendrier de publication, audit et tendances, dans un seul plugin." },
+      soon: "Vidéo bientôt disponible",
+    },
   },
   scenes: {
     label: "Noyau, scène par scène", play: "Lecture", pause: "Pause", seek: "Position dans la scène", speed: "Vitesse double",

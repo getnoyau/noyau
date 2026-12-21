@@ -51,6 +51,7 @@ export default {
         macos: "Pobierz na macOS",
         windows: "Pobierz na Windows",
         linux: "Pobierz na Linuksa",
+        iosNote: "Aplikacja na iOS wkrótce",
       },
       eyebrow: "Open source · Self-hosted · Wielu użytkowników",
       title: "Self-hosted przestrzeń robocza dla Twoich agentów AI.",
@@ -347,7 +348,7 @@ export default {
   },
   features: {
     title: "Funkcje · Noyau",
-    description: "Wszystko, co robi Noyau: agenci i silniki, wspólna pamięć między silnikami, agenci, którzy współpracują, zespół i sandbox, telefon, notatki i zadania, wtyczki, bramka modeli, bezpieczeństwo.",
+    description: "Wszystko, co robi Noyau: agenci i silniki, sterowanie komputerem, asystent głosowy, wspólna pamięć między silnikami, agenci, którzy współpracują, zespół i sandbox, telefon, notatki i zadania, wtyczki, bramka modeli, bezpieczeństwo.",
     hero: {
       eyebrow: "Funkcje",
       title: "Wszystko, czego potrzebuje zespół agentów, na Twojej maszynie.",
@@ -396,12 +397,92 @@ export default {
             points: ["Edytuj dowolną wiadomość: agent wraca do miejsca tuż przed nią", "Skrypty i ustawienia projektu w pliku noyau.json"],
           },
           {
+            title: "Playbooki, które sprawdzają własną pracę",
+            text: "Playbooki to instrukcje krok po kroku, które Twoi agenci wykonują razem z Tobą. Każdy krok jest naprawdę sprawdzany, zanim zacznie się następny, a przebieg po awarii lub restarcie rusza od miejsca, w którym stanął.",
+            points: [
+              "Misje nigdy nie utykają: bezczynny agent dostaje szturchnięcie",
+              "Pytania agenta czekają na Ciebie na karcie"
+            ]
+          },
+          {
             title: "Misje, automatyzacje i zatwierdzenia",
             text: "Daj agentowi cel i pozwól mu pracować w cyklach, aż dowiezie, zaplanuj cykliczne prompty albo uruchamiaj prompt webhookiem. Cztery tryby zatwierdzania, z domyślnym per projekt, decydują, co agent może zrobić bez pytania.",
             points: ["Czytelne karty zatwierdzeń, obsługiwane klawiszem z cyfrą", "Powiadomienie, gdy agent na Ciebie czeka"],
           },
         ],
         docs: ["introduction", "first-run", "noyau-json"],
+      },
+      computer: {
+        tag: "Sterowanie komputerem",
+        summary: "Agenci używają Twojego komputera tak jak Ty: dowolnej aplikacji i dowolnego ustawienia systemu, a kontrola zostaje po Twojej stronie.",
+        title: "Agenci, którzy używają Twojego komputera tak jak Ty.",
+        description: "Agenci Noyau widzą Twój ekran i używają myszy oraz klawiatury w dowolnej aplikacji i w ustawieniach systemu, pod nadzorem lub autonomicznie, a captchy i logowania oddają Tobie. Domyślnie wyłączone.",
+        lead: "Gdy przeglądarka nie wystarcza, agent może używać ekranu, myszy i klawiatury tego komputera: dowolnej aplikacji, okien wyboru plików, okien systemowych i ustawień. Patrzysz na żywo i w każdej chwili przejmujesz stery. Domyślnie wyłączone.",
+        hero: "computer",
+        heroAlt: "Plan agenta na ekranie na żywo, czekający na zatwierdzenie",
+        sections: [
+          {
+            title: "Pod nadzorem lub autonomicznie",
+            text: "Pod nadzorem agent pokazuje plan i czeka na Twoją zgodę, a potem każda akcja jest widoczna przez trzy sekundy, zanim się wykona. Autonomicznie wykonuje cały plan i zatrzymuje się tylko tam, gdzie potrzebuje Ciebie.",
+            points: [
+              "Włączane dla agenta lub projektu, domyślnie wyłączone",
+              "Każda akcja na liście w historii ekranu agenta"
+            ]
+          },
+          {
+            title: "Ruszasz myszą, ekran wraca do Ciebie",
+            text: "Ruszysz myszą lub naciśniesz klawisz, a agent zatrzyma się i poczeka; oddaj mu ekran, gdy skończysz. Przycisk Zatrzymaj lub Ctrl+Alt+Esc na komputerze kończy pracę natychmiast.",
+            points: [
+              "Agent nigdy nie wpisuje nic w polu hasła",
+              "Płatności, usuwanie, publiczne wpisy, logowania i wrażliwe ustawienia czekają na Twoją zgodę"
+            ]
+          },
+          {
+            title: "Captchy trafiają do Ciebie",
+            text: "Gdy captcha, kod lub logowanie wymaga człowieka, w Noyau pojawia się karta z oknem na żywo, na komputerze lub telefonie. Rozwiąż to od razu: Twoje dotknięcia i pisanie trafiają do prawdziwego okna, a agent działa dalej.",
+            img: "captcha",
+            alt: "Karta captchy z oknem na żywo, rozwiązana w Noyau"
+          },
+          {
+            title: "Dziś Linux",
+            text: "Sterowanie komputerem działa na Linuksie, w sesji X11. macOS i Windows wkrótce."
+          }
+        ],
+        docs: [
+          "computer-control"
+        ]
+      },
+      voice: {
+        tag: "Asystent głosowy",
+        summary: "Porozmawiaj z Noyau: otwiera strony, odpowiada na podstawie Twoich danych i uruchamia agenta do reszty.",
+        title: "Porozmawiaj z Noyau.",
+        description: "Asystent głosowy Noyau otwiera strony, odpowiada na pytania na podstawie Twoich zadań, przypomnień i wtyczek oraz proponuje uruchomienie agenta do wszystkiego innego.",
+        lead: "Naciśnij mikrofon i zapytaj. Noyau otworzy wybraną stronę, odpowie na podstawie Twoich danych, a gdy prośba wymaga prawdziwej pracy, zaproponuje uruchomienie agenta.",
+        hero: "voice",
+        heroAlt: "Asystent głosowy odpowiada, co jest zaplanowane na piątek",
+        sections: [
+          {
+            title: "Przejdź gdziekolwiek głosem",
+            text: "Powiedz „otwórz rozmowę Atlas” lub „przejdź do strony głównej”. Znane polecenia wykonują się od razu; utworzenie zadania lub oznaczenie go jako zrobione wymaga potwierdzenia dotknięciem."
+          },
+          {
+            title: "Odpowiedzi z Twoich danych",
+            text: "„Co mam zaplanowane na piątek?” czyta Twoje zadania, przypomnienia, automatyzacje, uruchomienia playbooków i zaplanowane wpisy. Wtyczki dodają własne odpowiedzi: z Social zapytasz o liczbę obserwujących z ostatnich siedmiu dni."
+          },
+          {
+            title: "Agent do wszystkiego innego",
+            text: "Prośba, na którą nie odpowie żadna strona ani dane, staje się kartą: cel, silnik i to, co ma powstać, czyli raport, dashboard lub strona WWW. Potwierdź, a agent ruszy.",
+            img: "voice-delegate",
+            alt: "Karta uruchamiająca agenta na podstawie prośby głosowej"
+          },
+          {
+            title: "Twoje słowa zostają u Ciebie",
+            text: "Dyktowanie nigdy nie opuszcza Twojego serwera. Prośby, które nie są poleceniami, trafiają do modelu tylko wtedy, gdy pozwolisz na to w Ustawieniach."
+          }
+        ],
+        docs: [
+          "voice-assistant"
+        ]
       },
       accounts: {
         tag: "Wspólna pamięć",
@@ -614,6 +695,10 @@ export default {
             text: "Projekty, zadania i notatki to moduły główne, których dostęp możesz ograniczyć. Kalendarz, zakupy i budżet to wbudowane wtyczki, wyłączone po świeżej instalacji.",
           },
           {
+            title: "Social, prosto z katalogu",
+            text: "Wtyczka Social śledzi konta w mediach społecznościowych każdego projektu: statystyki, kalendarz publikacji, podgląd profilu, audyt i trendy. Publikuje wyłącznie wpisy, które zaplanujesz, przez usługę, którą połączysz."
+          },
+          {
             title: "Zbuduj własną",
             text: "Wtyczka to folder z manifestem noyau-plugin.json, kodem serwera i widokami. Deklaruje potrzebne uprawnienia, działa w izolowanym procesie i trzyma własne dane. Możesz ją przetestować bez Noyau, zanim ją zainstalujesz.",
             points: ["Hooki na zdarzenia agentów", "Widoki jako bloki lub w ramce", "Przewodnik i przykładowa wtyczka"],
@@ -718,7 +803,7 @@ export default {
         android: "Android",
         web: "Aplikacja na ekranie głównym",
         apk: "APK",
-        soon: "Aplikacja na iPhone'a wkrótce w App Store.", play: "Pobierz z Google Play", directApk: "Bezpośredni plik APK",
+        soon: "Aplikacja na iOS wkrótce.", play: "Pobierz z Google Play", directApk: "Bezpośredni plik APK",
       },
       terminal: {
         name: "Terminal",
@@ -818,7 +903,7 @@ export default {
     },
     mobile: {
       title: "Na telefonie",
-      text: "Pobierz aplikację na Androida z Google Play. Na iPhonie otwórz Noyau w przeglądarce i dodaj do ekranu głównego; aplikacja z App Store już wkrótce.",
+      text: "Pobierz aplikację na Androida z Google Play. Na iPhonie otwórz Noyau w przeglądarce i dodaj do ekranu głównego; aplikacja na iOS już wkrótce.",
       link: "Aplikacja mobilna",
     },
     requirements: {
@@ -837,15 +922,15 @@ export default {
     hero: {
       eyebrow: "Aplikacja mobilna",
       title: "Twoi agenci w kieszeni.",
-      lead: "Śledź agentów, odpowiadaj na ich pytania i uruchamiaj nowych z telefonu. Pobierz aplikację na Androida z Google Play; na iPhonie zainstaluj Noyau na ekranie głównym, zanim pojawi się aplikacja w App Store.",
+      lead: "Śledź agentów, odpowiadaj na ich pytania i uruchamiaj nowych z telefonu. Pobierz aplikację na Androida z Google Play; na iPhonie zainstaluj Noyau na ekranie głównym, zanim pojawi się aplikacja na iOS.",
     },
     stores: {
       available: "Dostępna",
       title: "W sklepach",
       soon: "Wkrótce",
-      ios: "App Store",
+      ios: "Aplikacja na iOS",
       android: "Google Play",
-      text: "Aplikacja na Androida jest w Google Play. Aplikacja na iPhone'a wkrótce trafi do App Store; do tego czasu aplikacja webowa poniżej robi to samo.",
+      text: "Aplikacja na Androida jest w Google Play. Aplikacja na iOS wkrótce; do tego czasu aplikacja webowa poniżej robi to samo.",
     },
     pwa: {
       title: "Zainstaluj na ekranie głównym już teraz",

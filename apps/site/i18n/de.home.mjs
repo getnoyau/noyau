@@ -7,6 +7,18 @@ export default {
     platforms: { web: "Web-App fürs Handy" },
     points: { engines: "Deine Abos, jede Engine.", review: "Ein zweites Modell prüft die Arbeit.", browser: "Agenten, die das Web nutzen." },
     trust: ["Open Source", "Selbst gehostet", "Keine Telemetrie"],
+    now: {
+      computer: {
+        title: "Deine Agenten nutzen deinen Rechner, wie du es tun würdest.",
+        points: ["Jede App, jede Systemeinstellung.", "Beaufsichtigt: Du gibst einen Plan frei. Oder autonom.", "Maus berührt, und der Bildschirm gehört wieder dir.", "Captchas und Anmeldungen kommen zu dir, auch aufs Handy."],
+        note: "Standardmäßig aus. Heute Linux; macOS und Windows folgen.",
+        cta: "Computersteuerung",
+      },
+      voice: { title: "Sprich mit Noyau.", text: "Seiten öffnen, aus deinen Daten antworten und für den Rest einen Agenten anbieten." },
+      playbooks: { title: "Arbeit, die sich selbst prüft.", text: "Playbooks prüfen jeden Schritt und machen nach einem Absturz weiter. Missionen bleiben nie hängen." },
+      plugins: { title: "Plugins, wie Social.", text: "Konten, Veröffentlichungskalender, Audit und Trends, in einem Plugin." },
+      soon: "Video demnächst",
+    },
   },
   scenes: {
     label: "Noyau, Szene für Szene", play: "Abspielen", pause: "Pause", seek: "Position in der Szene", speed: "Doppelte Geschwindigkeit",

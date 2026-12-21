@@ -368,13 +368,13 @@ test("page introuvable", async ({ page }) => {
   await expect(page.locator("a.btn").first()).toBeVisible();
 });
 
-// Homepage: the brief is a calm page. Six blocks, under 300 visible words, no competitor named, the long reads one link away.
-test("homepage: six blocks, few words, comparison and questions on their own pages", async ({ page }) => {
+// Homepage: the brief is a calm page. Seven blocks, under 300 visible words, no competitor named, the long reads one link away.
+test("homepage: seven blocks, few words, comparison and questions on their own pages", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const route of ["/", "/fr/", "/es/", "/de/", "/it/", "/pt/", "/nl/", "/pl/"]) {
     await page.goto(site + route);
-    await expect(page.locator("main > section")).toHaveCount(6);
+    await expect(page.locator("main > section")).toHaveCount(7);
     // What the drawn terminals print is part of the picture, not copy to read.
     const text = await page.locator("main").evaluate((main) => {
       const pictures = [...main.querySelectorAll('[aria-hidden="true"]')];
@@ -517,6 +517,48 @@ for (const [width, height] of [[1280, 860], [390, 844]]) {
   }
 }
 
+// What Noyau does today: computer control first, then voice, playbooks and plugins, each linking to its page.
+for (const [width, height] of [[1280, 860], [390, 844]]) {
+  test(`homepage: computer control, voice, playbooks and plugins at ${width}px`, async ({ page }) => {
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.setViewportSize({ width, height });
+    await page.goto(`${site}/`);
+    const now = page.locator("#now");
+    await now.scrollIntoViewIfNeeded();
+    await expect(now.locator(".now-text h2")).toHaveText("Your agents use your computer, like you would.");
+    await expect(now.locator(".now-text .ticks li")).toHaveCount(4);
+    await expect(now.locator(".now-text .text-link")).toHaveAttribute("href", "/features/computer-control/");
+    await expect(now.locator(".now-card h3 a")).toHaveText(["Talk to Noyau.", "Work that checks itself.", "Plugins, like Social."]);
+    expect(await now.locator(".now-card h3 a").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(["/features/voice-assistant/", "/features/agents/", "/plugins/"]);
+    // The playbooks card loops its clip once in sight, and stops it out of sight.
+    const clip = now.locator(".now-card video").first();
+    await expect.poll(() => clip.evaluate((video) => !video.paused)).toBe(true);
+    await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    await expect.poll(() => clip.evaluate((video) => video.paused)).toBe(true);
+    await now.scrollIntoViewIfNeeded();
+    expect(await audit(page, "#now")).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await now.screenshot({ path: shotPath(`home-now-${width}.png`) });
+    await page.goto(`${site}/fr/`);
+    await expect(page.locator("#now .now-text .text-link")).toHaveAttribute("href", "/fr/fonctions/controle-ordinateur/");
+    expect(errors).toEqual([]);
+  });
+}
+
+test("computer control and voice assistant: feature pages and their docs", async ({ page }) => {
+  for (const [route, title, doc] of [["/features/computer-control/", "Agents that use your computer, like you would.", "/docs/computer-control/"], ["/features/voice-assistant/", "Talk to Noyau.", "/docs/voice-assistant/"]]) {
+    await page.goto(site + route);
+    await expect(page.locator("h1")).toHaveText(title);
+    await expect(page.locator(`.doc-links a[href="${doc}"]`)).toHaveCount(1);
+    await page.goto(site + doc);
+    await expect(page.locator("main h1")).toHaveCount(1);
+  }
+  await page.goto(`${site}/features/`);
+  await expect(page.locator('.feature-card[href="/features/computer-control/"]')).toHaveCount(1);
+  await expect(page.locator('.feature-card[href="/features/voice-assistant/"]')).toHaveCount(1);
+});
+
 // Android is on Google Play: the store comes first everywhere, the APK stays as a direct link, iOS stays "coming soon".
 test("Google Play: download card, mobile page, hero row, JSON-LD and llms.txt", async ({ browser, request }) => {
   for (const width of [1280, 390]) {
@@ -530,7 +572,7 @@ test("Google Play: download card, mobile page, hero row, JSON-LD and llms.txt", 
       expect(await card.locator(".btn.primary").getAttribute("download")).toBeNull();
       const apk = card.locator('a[href$="-android.apk"]');
       if (await apk.count()) { await expect(apk).toHaveText("Direct APK"); await expect(apk).toHaveAttribute("download", ""); }
-      await expect(card).toContainText("iPhone app coming soon to the App Store.");
+      await expect(card).toContainText("iOS app coming soon.");
       expect(await audit(page, '.dl-card[data-os="mobile"]')).toEqual([]);
       await card.screenshot({ path: shotPath(`play-download-card-${width}-${colorScheme}.png`) });
 
@@ -683,7 +725,7 @@ for (const [name, phone] of Object.entries(PHONES)) {
       await expect(button).toHaveAttribute("href", phone.href);
       expect(await button.getAttribute("download")).toBe(phone.download);
       const note = page.locator(".home-hero .os-note");
-      if (phone.note) await expect(note).toHaveText("App Store soon"); else await expect(note).toBeHidden();
+      if (phone.note) await expect(note).toHaveText("iOS app coming soon"); else await expect(note).toBeHidden();
       await expect(page.locator(".home-hero .text-link")).toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       expect(await audit(page, ".home-hero")).toEqual([]);
