@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The computer-control evaluation desktop opens GTK 4 file dialogs inside the app, as a normal desktop does."
-  ]
-}

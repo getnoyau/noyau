@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.357.2", start: "2026-12-21", end: "2026-12-21",
+    from: "0.355.0", to: "0.357.3", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -18,6 +18,8 @@ export const CHANGELOG = [
       "New Claude models appear in the model menu as soon as Claude Code updates, without restarting Noyau.",
       "Changing the model of a running Claude agent works again with the newest Claude Code.",
       "A computer-control approval card no longer disappears after two minutes while it waits for you.",
+      "The computer-control bench runs on any desktop, and its captcha scenario no longer waits for itself on a fast one.",
+      "The computer-control evaluation desktop opens GTK 4 file dialogs inside the app, as a normal desktop does.",
     ] },
   },
   {
