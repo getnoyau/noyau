@@ -20,7 +20,7 @@ test("engine accounts: add a Gemini CLI account, guided sign-in, manual plan bad
   await expect(settings.getByRole("button", { name: /^Ajouter un compte à / })).toHaveCount(2);
 
   await settings.getByRole("button", { name: "Ajouter un compte à Gemini CLI" }).click();
-  await settings.getByLabel("Gemini CLI account name").fill("Travail");
+  await settings.getByLabel("Nom du compte Gemini CLI").fill("Travail");
   await settings.getByRole("button", { name: "Ajouter un compte" }).click();
   const work = settings.locator(".nyacc-group[data-engine=gemini] .nyacc-row", { hasText: "Travail" });
   await expect(work.getByRole("link", { name: "Ouvrir la page de connexion" })).toHaveAttribute("href", /accounts\.google\.com/);
@@ -34,7 +34,7 @@ test("engine accounts: add a Gemini CLI account, guided sign-in, manual plan bad
 
   // Antigravity holds a second account through the same + flow; − asks first, then the account is gone.
   await settings.getByRole("button", { name: "Ajouter un compte à Antigravity" }).click();
-  await settings.getByLabel("Antigravity account name").fill("Second");
+  await settings.getByLabel("Nom du compte Antigravity").fill("Second");
   await settings.getByRole("button", { name: "Ajouter un compte" }).click();
   const antigravity = settings.locator(".nyaccts-group[data-engine=antigravity]");
   await expect(antigravity.locator(".nyacc-row")).toHaveCount(3);

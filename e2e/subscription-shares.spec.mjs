@@ -61,7 +61,7 @@ test("member adds their own Claude account and shares it selectively with admin"
   await claudeCard.getByRole("button", { name: "Ajouter un compte à Claude" }).click();
   await claudeCard.getByLabel("Nom du compte Claude").fill("Claude Alice");
   const created = page.waitForResponse((response) => response.url().endsWith("/api/claude-accounts") && response.request().method() === "POST");
-  await claudeCard.getByRole("button", { name: "Ajouter un compte" }).click();
+  await claudeCard.getByRole("button", { name: "Ajouter un compte", exact: true }).click();
   expect((await created).status()).toBe(201);
   // The list reload inspects every account's sign-in first: slow on a loaded machine.
   await expect(claudeCard).toContainText("Claude Alice", { timeout: 30_000 });

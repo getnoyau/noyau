@@ -94,7 +94,7 @@ for (const theme of ["noyau", "light"]) for (const width of [390, 1280]) test(`g
   await page.keyboard.press("Escape");
 
   // Add by hand with a cover and a video.
-  await workspace.getByRole("button", { name: /^Add vidéo$|^Add video$/ }).click();
+  await workspace.getByRole("button", { name: /^(Ajouter|Add) (vidéo|video)$/i }).click();
   await dialog.getByLabel("Title").fill("Hand made");
   await dialog.locator('input[type="file"]').nth(0).setInputFiles({ name: "c.png", mimeType: "image/png", buffer: PNG });
   await dialog.locator('input[type="file"]').nth(1).setInputFiles({ name: "v.mp4", mimeType: "video/mp4", buffer: Buffer.from("x") });

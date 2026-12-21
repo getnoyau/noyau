@@ -28,7 +28,7 @@ test("mobile: add a Claude account and sign in from a window, no terminal", asyn
   await page.goto("/e2e/claude-accounts.html");
   await page.getByRole("button", { name: "Ajouter un compte à Claude" }).click();
   await page.getByRole("textbox", { name: "Nom du compte Claude" }).fill("Deuxième compte");
-  await page.getByRole("button", { name: "Ajouter un compte" }).click();
+  await page.getByRole("button", { name: "Ajouter un compte", exact: true }).click();
   await signInThroughModal(page, "Deuxième compte");
   await expect(page.getByRole("button", { name: "Copier la commande" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Reconnecter" })).toBeVisible();
