@@ -106,3 +106,31 @@ test("contributes.connections: a fixed POST or PUT route, one body field, secret
   assert.equal(check([link, link]).ok, false, "two services with the same id");
   assert.equal(check(Array.from({ length: 21 }, (_, index) => ({ ...link, id: `s${index}` }))).ok, false);
 });
+
+test("contributes.voice: deep links and read-only queries are validated and cleaned", () => {
+  const voiceManifest = (voice, extra = {}) => ({
+    ...base(), permissions: ["voice:read"], ...extra,
+    contributes: { views: [{ id: "main", title: "Social" }], voice },
+  });
+  const voice = {
+    links: [{ id: "calendar", view: "main", title: "Calendar", aliases: ["agenda"], params: { tab: ["overview", "calendar"], project: "project", range: "range?" } }],
+    queries: [{ id: "figures", description: "Metric value and change over a range", route: "GET /voice/figures", params: { project: "project", metric: ["followers", "impressions"], range: "range" }, returns: "{ value, previous }" }],
+  };
+  const { ok, errors, manifest } = validateManifest(voiceManifest(voice));
+  assert.deepEqual(errors, []);
+  assert.ok(ok);
+  assert.deepEqual(manifest.contributes.voice.links[0].params, { tab: { type: "enum", values: ["overview", "calendar"], required: true }, project: { type: "project", required: true }, range: { type: "range", required: false } });
+  assert.deepEqual(manifest.contributes.voice.queries[0].params.metric, { type: "enum", values: ["followers", "impressions"], required: true });
+  assert.equal(manifest.contributes.voice.links[0].aliases[0], "agenda");
+});
+
+test("contributes.voice: refuses unknown views, unsafe routes, bad param types and a missing permission", () => {
+  const withVoice = (voice, permissions = ["voice:read"]) => validateManifest({ ...base(), permissions, contributes: { views: [{ id: "main", title: "Social" }], voice } });
+  assert.ok(withVoice({ links: [{ id: "x", view: "nope", title: "X" }] }).errors.some((error) => error.includes("not declared in contributes.views")));
+  assert.ok(withVoice({ queries: [{ id: "q", description: "d", route: "POST /voice/q" }] }).errors.some((error) => error.includes("route is invalid")));
+  assert.ok(withVoice({ queries: [{ id: "q", description: "d", route: "GET /voice/../admin" }] }).errors.some((error) => error.includes("route is invalid")));
+  assert.ok(withVoice({ queries: [{ id: "q", description: "d", route: "GET /voice/q", params: { who: "person" } }] }).errors.some((error) => error.includes("type must be one of")));
+  assert.ok(withVoice({ queries: [{ id: "q", route: "GET /voice/q" }] }).errors.some((error) => error.includes("description is missing")));
+  assert.ok(withVoice({ links: [{ id: "x", view: "main", title: "X" }] }, ["notes:read"]).errors.some((error) => error.includes("voice:read")));
+  assert.ok(validateManifest({ ...base(), server: undefined, permissions: ["voice:read"], contributes: { views: [{ id: "main", title: "S" }], voice: { queries: [{ id: "q", description: "d", route: "GET /voice/q" }] } } }).errors.some((error) => error.includes("server entry point")));
+});

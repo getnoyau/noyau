@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
-import { LANGUAGE, LOCALE, tr } from "../i18n.js";
-import { localIsoDate, shiftIsoDate } from "../views/todos/todo-helpers.js";
+import { LANGUAGE, tr } from "../i18n.js";
 import { api } from "./api.js";
 import { voiceCapture } from "./voice-capture.js";
 import { commandExamples } from "./voice-examples.js";
@@ -11,6 +10,7 @@ import { updateVoiceFeed, useVoiceFeed } from "./voice-feed.js";
 import { useOverlayPosition } from "./voice-overlay-position.js";
 import { clearVoiceAnswer, useVoiceAnswer } from "./voice-answer.js";
 import { useVoicePending } from "./voice-pending.js";
+import { proposalFor } from "./voice-proposals/index.js";
 
 // Word that sends the message, in the language being recognised (apps/server/dictation-commands.js), whatever the interface's.
 const SEND_WORDS = { fr: "envoie", en: "send", es: "envía", de: "senden" };
@@ -18,14 +18,6 @@ const SEND_WORDS = { fr: "envoie", en: "send", es: "envía", de: "senden" };
 // A voice action is told in one line: it must be recognizable at a glance.
 // "Not what I meant": the sentence is marked in the local log, to become a test case; the card or line then goes.
 export const flagUtterance = (id) => (id ? api(`/api/voice/utterances/${encodeURIComponent(id)}/mark`, { method: "POST" }).catch(() => {}) : Promise.resolve());
-
-// "Tomorrow, Tue 22 Dec": the due date as the rest of the app says it, in the interface language.
-export function dueText(value) {
-  const day = new Date(`${value}T12:00:00`).toLocaleDateString(LOCALE, { weekday: "short", day: "numeric", month: "short" });
-  if (value === localIsoDate()) return `${tr("todos.todayAbbreviation")}, ${day}`;
-  if (value === shiftIsoDate(1)) return `${tr("todos.tomorrow")}, ${day}`;
-  return day;
-}
 
 export function describeVoiceAction(action) {
   if (action.action === "open-agent") return tr("task.openAgent", action.name || "").trim();
@@ -157,6 +149,7 @@ export function VoiceAnswerCard() {
       {isThinking
         ? <strong>{tr("voice.thinking")}</strong>
         : <p className="voice-answer-text">{card.failed ? tr("voice.couldNotDoThat") : card.text}</p>}
+      {!isThinking && card.sources?.length > 0 && <ul className="voice-answer-sources" aria-label={tr("voice.sources")}>{card.sources.map((source) => <li key={source}>{source}</li>)}</ul>}
       <div className="voice-card-actions">
         {!isThinking && <button type="button" className="ny-btn ny-btn--ghost voice-card-flag" onClick={() => { flagUtterance(card.utteranceId); clearVoiceAnswer(card.id); }}>{tr("voice.notWhatIMeant")}</button>}
         <button type="button" className="ny-btn ny-btn--ghost" onClick={() => clearVoiceAnswer(card.id)}>{tr("common.close")}</button>
@@ -185,15 +178,13 @@ export function VoiceConfirmCard() {
       </aside>
     );
   }
-  const { text, projectName, dueDate } = pending.proposal.values;
-  const isDone = pending.proposal.kind === "complete-task";
+  const kind = proposalFor(pending.proposal.kind);
+  const rows = kind ? kind.rows(pending.proposal.values) : [];
   return (
     <aside className="voice-card" role="alertdialog" aria-labelledby="voice-card-title" data-testid="voice-card">
-      <strong id="voice-card-title">{tr(isDone ? "voice.markDone" : "voice.createTask")}</strong>
+      <strong id="voice-card-title">{kind ? kind.title(pending.proposal.values) : tr("voice.cannotDo")}</strong>
       <dl className="voice-card-values">
-        <dt>{tr("voice.task")}</dt><dd>{text}</dd>
-        <dt>{tr("common.project")}</dt><dd>{projectName || tr("voice.noProject")}</dd>
-        {!isDone && <><dt>{tr("voice.due")}</dt><dd>{dueDate ? dueText(dueDate) : tr("voice.noDue")}</dd></>}
+        {rows.map(([label, value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value}</dd></React.Fragment>)}
       </dl>
       <small className="voice-card-hint">{tr("voice.sayYesOrNo")}</small>
       <div className="voice-card-actions">

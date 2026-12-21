@@ -6,7 +6,7 @@ import { parseCommand, parseDictationNavigation, startsWithWakeWord } from "./vo
 import { PENDING_TTL_MS, parseAnswer, parseIntent } from "./voice-intents.js";
 import { randomUUID } from "node:crypto";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
-import { ASSISTANT_TIMEOUT_MS } from "./voice-assistant.js";
+import { ASSISTANT_TIMEOUT_MS } from "./voice-assistant/loop.js";
 import { parseDictation } from "./dictation-commands.js";
 import { ParakeetEngine } from "./parakeet-engine.js";
 
@@ -68,7 +68,7 @@ export class VoiceService {
     this.settingsFile = path.join(path.resolve(dataDir), "voice-settings.json");
     this.utteranceId = null;
     this.logUtterances = logUtterances;
-    // The model behind the table (voice-assistant.js): null = table only.
+    // The model behind the table (voice-assistant/): null = table only.
     this.assistant = assistant;
     this.onPartial = onPartial;
     this.listAgents = listAgents;
@@ -766,11 +766,16 @@ export class VoiceService {
       result = { text: null, tools: [] };
     }
     // No answer (model down, unusable replies): the thinking card goes and the sentence is reported as not understood, as without a model.
-    if (!result.text) {
+    if (!result.text && !result.propose) {
       await this.onAction({ action: "assistant-done", id });
       return null;
     }
-    const answer = { action: "answer", id, heard, text: result.text, failed: false, tools: result.tools || [] };
+    // A tool proposed a change: the card is the answer; the thinking card goes and nothing is written before "Confirm".
+    if (result.propose) {
+      await this.onAction({ action: "assistant-done", id });
+      return this.emitIntent({ action: "propose", proposal: result.propose }, heard);
+    }
+    const answer = { action: "answer", id, heard, text: result.text, failed: false, tools: result.tools || [], ...(result.sources ? { sources: result.sources } : {}), ...(result.speak ? { speak: true } : {}) };
     this.lastAction = { ...answer, at: this.now().toISOString() };
     await this.onAction(answer);
     return answer;

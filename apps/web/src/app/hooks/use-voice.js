@@ -11,23 +11,17 @@ import { updateVoiceFeed } from "../voice-feed.js";
 import { describeVoiceAction } from "../voice-overlay.jsx";
 import { clearVoiceAnswer, setVoiceAnswer } from "../voice-answer.js";
 import { clearVoicePending, setVoicePending } from "../voice-pending.js";
+import { proposalFor } from "../voice-proposals/index.js";
 import { openSettingsSection } from "../../shell/settings-sections.jsx";
 
 const MAX_VOICE_EVENTS = 5;
 const REFRESH_AFTER_SEND_MS = 1200;
 
-// What a confirmed proposal does: the same calls as the screens that offer it.
+// What a confirmed proposal does: the same calls as the screens that offer it (voice-proposals/<kind>.js).
 async function runProposal(proposal) {
-  if (proposal.kind === "create-task") {
-    const { text, projectId, dueDate, projectName } = proposal.values;
-    await api("/api/todos", { method: "POST", body: JSON.stringify({ text, projectId: projectId || undefined, dueDate: dueDate || undefined, priority: "medium" }) });
-    return tr("voice.taskCreated", text, projectName || tr("voice.noProject"));
-  }
-  if (proposal.kind === "complete-task") {
-    await api(`/api/todos/${encodeURIComponent(proposal.values.todoId)}`, { method: "PATCH", body: JSON.stringify({ status: "done" }) });
-    return tr("voice.taskDone", proposal.values.text);
-  }
-  throw new Error(tr("voice.cannotDo"));
+  const known = proposalFor(proposal.kind);
+  if (!known) throw new Error(tr("voice.cannotDo"));
+  return known.run(proposal.values);
 }
 
 function keepInDraft(drafts, sessionId, text) {
@@ -68,7 +62,7 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); }
       else if (action.action === "assistant-thinking") setVoiceAnswer({ id: action.id, state: "thinking", heard: action.heard });
       else if (action.action === "assistant-done") clearVoiceAnswer(action.id);
-      else if (action.action === "answer") setVoiceAnswer({ id: action.id, state: "answer", heard: action.heard, text: action.text, failed: Boolean(action.failed), utteranceId: action.utteranceId || null });
+      else if (action.action === "answer") setVoiceAnswer({ id: action.id, state: "answer", heard: action.heard, text: action.text, sources: action.sources || [], failed: Boolean(action.failed), utteranceId: action.utteranceId || null });
       else if (action.action === "confirm-request") setVoicePending({ id: action.id, kind: "confirm", proposal: action.proposal, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
       else if (action.action === "ask-which") setVoicePending({ id: action.id, kind: "choice", choices: action.choices, heard: action.heard, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
       else if (action.action === "confirm-answer") {

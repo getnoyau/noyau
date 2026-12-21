@@ -186,7 +186,7 @@ import { storageRoutes } from "./routes/storage.js";
 import { powerRoutes } from "./routes/power.js";
 import { presenceRoutes } from "./routes/presence.js";
 import { voiceRoutes } from "./routes/voice.js";
-import { VoiceAssistant } from "./voice-assistant.js";
+import { createVoiceAssistant } from "./voice-assistant/index.js";
 import { mapRoutes } from "./routes/map.js";
 import { claudeAccountRoutes } from "./routes/claude-accounts.js";
 import { engineRoutes } from "./routes/engines.js";
@@ -776,7 +776,7 @@ function voiceAllowed(sessionId) {
 }
 
 // The model behind the voice table: Haiku first through the llm-proxy, Sonnet when the first reply is not usable. User-initiated, so it uses the person's Claude accounts.
-const voiceAssistant = new VoiceAssistant({
+const voiceAssistant = await createVoiceAssistant({
   complete: async ({ system, messages, strong, signal }) => {
     const owner = voiceOwner();
     const response = await fetch(process.env.NOYAU_LLM_PROXY_URL || "http://127.0.0.1:3001/v1/chat/completions", {
@@ -788,14 +788,21 @@ const voiceAssistant = new VoiceAssistant({
     if (!response.ok) throw new Error(`llm-proxy ${response.status}`);
     return (await response.json())?.choices?.[0]?.message?.content || "";
   },
-  data: {
-    // Only the voice owner's own items, and only the fields the model needs.
-    tasks: async () => {
-      const profile = voiceOwner() ? profileService.getPublic(voiceOwner()) : null;
-      return profile ? (await todosView(profile)).todos : [];
-    },
-    reminders: async () => (voiceOwner() ? reminders.list(voiceOwner()) : []),
-    agents: async () => Object.entries(store.all()).filter(([id, session]) => session?.name && voiceOwner() && sessionVisible(voiceOwner(), id)).map(([, session]) => ({ name: session.name, state: session.agentState || "available", project: session.projectId ? projects.get(session.projectId)?.name || null : null })),
+  // What the assistant's data sources may read (voice-assistant/sources/*.js): the voice owner's own items only.
+  deps: {
+    owner: () => voiceOwner(),
+    profile: () => (voiceOwner() ? profileService.getPublic(voiceOwner()) : null),
+    todosView: (profile) => todosView(profile),
+    // Wrapped: these services are created further down this file.
+    reminders: { list: (profileId) => reminders.list(profileId) },
+    store,
+    projects,
+    sessionVisible: (profileId, id) => sessionVisible(profileId, id),
+    projectVisible: (profileId, id) => projectVisible(profileId, id),
+    plugins,
+    automations: () => automations,
+    playbooks: () => playbooks,
+    profileService,
   },
 });
 const voiceService = new VoiceService({

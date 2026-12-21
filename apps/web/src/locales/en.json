@@ -8891,6 +8891,7 @@
   "voice.movePanel": "Move the voice panel",
   "voice.movePanelHint": "Drag it, or use the arrow keys. Double-click to reset.",
   "voice.thinking": "Thinking…",
+  "voice.sources": "Sources",
   "voice.couldNotDoThat": "I could not do that.",
   "voice.toAgentHint": "Your words go to {0}. Start with “Noyau” to ask Noyau instead.",
   "voice.toNoyauHint": "Your words go to Noyau: ask or command, no call word needed."

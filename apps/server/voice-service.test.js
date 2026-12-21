@@ -664,3 +664,23 @@ test("an assistant that cannot answer clears its card and the sentence is report
     await fs.rm(dataDir, { recursive: true, force: true });
   }
 });
+
+test("an assistant that proposes a change shows a confirmation card, never writes, and keeps the answer's sources", async () => {
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-assistant-"));
+  try {
+    const actions = [];
+    const proposal = { kind: "delegate-agent", values: { goal: "sales forecast", output: "report" } };
+    let mode = "propose";
+    const assistant = { run: async () => (mode === "propose" ? { text: "", propose: proposal, tools: ["start_report"] } : { text: "Rien de prévu.", sources: ["Tasks"], tools: ["answer"] }) };
+    const service = new VoiceService({ root: "/tmp/noyau", dataDir, assistant, onAction: (action) => actions.push(action), spawnFn: () => fakeChild() });
+    await service.handle("montre-moi les prévisions de vente la semaine prochaine");
+    assert.deepEqual(actions.map((action) => action.action), ["assistant-thinking", "assistant-done", "confirm-request"]);
+    assert.deepEqual(actions.at(-1).proposal, proposal);
+    assert.equal(service.livePending().proposal.kind, "delegate-agent");
+    mode = "answer";
+    await service.handle("qu'est-ce que j'ai demain exactement");
+    assert.deepEqual(actions.at(-1).sources, ["Tasks"]);
+  } finally {
+    await fs.rm(dataDir, { recursive: true, force: true });
+  }
+});

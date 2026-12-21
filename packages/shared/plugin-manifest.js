@@ -35,6 +35,7 @@ export const PERMISSIONS = {
   sharing: { label: "Open the sharing dialog (list of accounts on the instance)", risk: "medium" },
   schedules: { label: "Run periodic background tasks", risk: "low" },
   devices: { label: "Pair devices via revocable token, opening chosen routes without a session", risk: "high" },
+  "voice:read": { label: "Let the voice assistant open its pages at a tab or filter and read the figures it declares", risk: "low" },
   returns: { label: "Receive callbacks from a third-party site (bank, OAuth login) on chosen GET routes, on behalf of the signed-in account", risk: "medium" },
   "media:thumbnail": { label: "Create thumbnails of images downloaded from its network hosts", risk: "low" },
   "media:video": { label: "Read title, description, and subtitles of public videos (YouTube, TikTok, Instagram) from its network hosts", risk: "medium" },
@@ -63,7 +64,7 @@ export const TEXT_FILE_TYPES = ["text/plain", "text/calendar", "text/csv", "text
 export const IMAGE_FILE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"];
 export const DOWNLOAD_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 
-export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices", "returns", "connections"];
+export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices", "returns", "connections", "voice"];
 export const HOOKS = ["agent.create.before", "agent.open.before", "agent.turn.after", "agent.permission.before", "agent.close.after", "thread.archive.after"];
 export const HOOK_PERMISSION = { "agent.create.before": "agents:configure", "agent.open.before": "agents:configure", "agent.turn.after": "threads:send", "agent.permission.before": "agents:approve", "agent.close.after": "threads:read", "thread.archive.after": "threads:read" };
 const SETTING_TYPES = ["text", "number", "boolean", "time", "select", "secret"];
@@ -229,6 +230,7 @@ function validateContributes(input, errors, warnings) {
   if (input.devices !== undefined) out.devices = validateDevices(input.devices, errors);
   if (input.returns !== undefined) out.returns = validateReturns(input.returns, errors);
   if (input.connections !== undefined) out.connections = validateConnections(input.connections, errors);
+  if (input.voice !== undefined) out.voice = validateVoice(input.voice, (out.views || []).map((view) => view.id), errors);
   for (const key of ["composer", "threadItems", "automations", "themes"]) if (input[key] !== undefined) out[key] = input[key];
   for (const key of Object.keys(out)) if (Array.isArray(out[key]) && !out[key].length && input[key] === undefined) delete out[key];
   return out;
@@ -314,6 +316,57 @@ function validateReturns(input, errors) {
   return routes;
 }
 
+// contributes.voice: what the voice assistant may do with the plugin, declared so the host stays generic (docs: apps/server/voice-assistant/README.md).
+//   links:   deep links into the plugin's views: { id, view, title, aliases?, params: { tab: ["overview","calendar"], project: "project", range: "range?" } }
+//   queries: read-only GET routes the assistant may call: { id, description, route: "GET /voice/figures", params: {...}, returns?: "short text describing the reply" }
+// Param types: "project" | "date" | "range" | "text" | "number" | an array of allowed strings (enum); a trailing "?" makes it optional.
+export const VOICE_PARAM_TYPES = ["project", "date", "range", "text", "number"];
+const VOICE_ROUTE = /^GET (?:\/[a-zA-Z0-9._~-]+)+$/;
+const PARAM_NAME = /^[a-zA-Z][a-zA-Z0-9_]{0,30}$/;
+function voiceParams(input, where, errors) {
+  if (input === undefined) return {};
+  if (!input || typeof input !== "object" || Array.isArray(input)) { errors.push(`${where}.params must be an object.`); return {}; }
+  const entries = Object.entries(input);
+  if (entries.length > 12) errors.push(`${where}.params may declare at most 12 parameters.`);
+  const params = {};
+  for (const [name, spec] of entries.slice(0, 12)) {
+    if (!PARAM_NAME.test(name)) { errors.push(`${where}.params: invalid parameter name "${name}".`); continue; }
+    if (Array.isArray(spec)) {
+      const values = spec.filter((value) => typeof value === "string" && value.trim() && value.length <= 40).map((value) => value.trim());
+      if (!values.length || values.length > 30 || values.length !== spec.length) errors.push(`${where}.params.${name}: an enum lists 1 to 30 short strings.`);
+      else params[name] = { type: "enum", values, required: true };
+      continue;
+    }
+    const required = typeof spec === "string" && !spec.endsWith("?");
+    const type = typeof spec === "string" ? spec.replace(/\?$/, "") : "";
+    if (!VOICE_PARAM_TYPES.includes(type)) errors.push(`${where}.params.${name}: type must be one of ${VOICE_PARAM_TYPES.join(", ")}, or a list of allowed strings.`);
+    else params[name] = { type, required };
+  }
+  return params;
+}
+function validateVoice(input, views, errors) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) { errors.push("contributes.voice must be an object."); return {}; }
+  const links = validateList(input.links, "voice.links", errors, (item, where) => {
+    const checked = idTitle(item, where, errors, {});
+    if (!checked) return null;
+    if (!views.includes(item.view)) errors.push(`${where}.view "${item.view}" is not declared in contributes.views.`);
+    const aliases = Array.isArray(item.aliases) ? item.aliases.filter((alias) => typeof alias === "string" && alias.trim() && alias.length <= 60).map((alias) => alias.trim()).slice(0, 10) : [];
+    return { ...checked, view: item.view, ...(aliases.length ? { aliases } : {}), params: voiceParams(item.params, where, errors) };
+  });
+  const queries = validateList(input.queries, "voice.queries", errors, (item, where) => {
+    const id = LOCAL_ID.test(item.id || "") ? item.id : null;
+    const description = text(item.description, 300);
+    if (!id) errors.push(`${where}.id is invalid (lowercase letters, digits, hyphens).`);
+    if (!description) errors.push(`${where}.description is missing (at most 300 characters): the assistant reads it to know when to call the query.`);
+    const route = typeof item.route === "string" && VOICE_ROUTE.test(item.route) && !item.route.split("/").some((part) => part === "." || part === "..") ? item.route : null;
+    if (!route) errors.push(`${where}.route is invalid (fixed GET path, e.g. "GET /voice/figures").`);
+    return id && description && route ? { id, description, route, params: voiceParams(item.params, where, errors), ...(text(item.returns, 200) ? { returns: item.returns.trim() } : {}) } : null;
+  });
+  if (links.length > 20) errors.push("contributes.voice.links lists at most 20 deep links.");
+  if (queries.length > 20) errors.push("contributes.voice.queries lists at most 20 queries.");
+  return { links, queries };
+}
+
 // contributes.connections: services the plugin links with one secret. Noyau sends the value to this route, in this body field,
 // once the account's owner allows it: { id: "zernio", title: "Zernio", route: "PUT /connections/zernio", field: "key" }.
 const CONNECTION_ROUTE = /^(?:POST|PUT) (?:\/[a-zA-Z0-9._~-]+)+$/;
@@ -370,6 +423,8 @@ export function validateManifest(input, { bundled = false, official = false } = 
   if (contributes.schedules?.length && !(permissions || []).includes("schedules")) errors.push("Declaring background tasks requires the schedules permission.");
   if (contributes.devices && !(permissions || []).includes("devices")) errors.push("Opening device routes requires the devices permission.");
   if (contributes.returns && !(permissions || []).includes("returns")) errors.push("Receiving third-party callbacks requires the returns permission.");
+  if ((contributes.voice?.links?.length || contributes.voice?.queries?.length) && !(permissions || []).includes("voice:read")) errors.push("Declaring voice links or queries requires the voice:read permission.");
+  if (!server && !bundled && contributes.voice?.queries?.length) errors.push("Voice queries require a server entry point.");
   if (contributes.connections?.length && !(permissions || []).includes("secrets:account")) errors.push("Connecting a service requires the secrets:account permission.");
   if (!server && !bundled && (contributes.schedules?.length || contributes.devices || contributes.returns || contributes.connections?.length)) errors.push("Background tasks, device routes, callback routes, and connections require a server entry point.");
   if (!bundled && contributes.views?.some((view) => view.kind === "builtin")) errors.push("Built-in views are reserved for built-in plugins.");
