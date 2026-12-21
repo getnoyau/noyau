@@ -3,7 +3,7 @@
 export * as blocks from "./blocks.js";
 export { storedCollection } from "./offline.js";
 
-const TABLES = ["tools", "routes", "actions", "views", "widgets", "hooks", "schedules"];
+const TABLES = ["tools", "routes", "actions", "views", "widgets", "schedules"];
 const NOYAU_PERMISSIONS = {
   "notes.list": "notes:read",
   "notes.create": "notes:write",
@@ -37,6 +37,8 @@ const fail = (message, extra = {}) => Object.assign(new Error(message), extra);
 export function definePlugin(definition) {
   if (!definition || typeof definition !== "object") throw new TypeError("definePlugin attend un objet.");
   for (const key of Object.keys(definition)) {
+    // Noyau never ran agent hooks: a plugin that still lists some keeps loading.
+    if (key === "hooks") continue;
     if (!TABLES.includes(key) && key !== "setup" && key !== "offline") throw new TypeError(`definePlugin : clé inconnue « ${key} ».`);
   }
   for (const table of TABLES) {
@@ -242,7 +244,6 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
     action: (name, payload = {}, { as = profileId } = {}) => handler("actions", name)(payload, context(as)),
     view: (name, payload = {}, { as = profileId } = {}) => handler("views", name)(payload, context(as)),
     widget: (name, payload = {}, { as = profileId } = {}) => handler("widgets", name)(payload, context(as)),
-    hook: (name, payload = {}, { as = profileId } = {}) => handler("hooks", name)(payload, context(as)),
     // { as }: the account of a task declared with scope "account".
     schedule: (name, { as = null } = {}) => handler("schedules", name)(context(as)),
     async pull(name, query = {}, { as = profileId } = {}) {

@@ -253,19 +253,20 @@ test("member request: admins notified, cleared when the plugin is opened to them
   await assert.rejects(service.request("hello", { profileId: "lea", name: "Léa", admin: false }), { statusCode: 409 });
 });
 
-test("agent hooks: never on another account's agent", async () => {
+test("a plugin written for agent hooks still loads and runs its tools", async () => {
   const { service } = await thirdParty();
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-plugin-hook-"));
-  await fs.writeFile(path.join(dir, "noyau-plugin.json"), JSON.stringify({ manifestVersion: 1, id: "watcher", name: "Veilleur", version: "1.0.0", author: "Sam", license: "MIT", noyau: ">=0.229.0", availability: "members", permissions: ["threads:read"], server: "index.mjs", contributes: { agents: { hooks: ["agent.close.after"] } } }));
-  await fs.writeFile(path.join(dir, "index.mjs"), "export default { hooks: { 'agent.close.after': (payload, ctx) => ({ seen: payload.id, as: ctx.profile.id }) } };");
-  const preview = await service.stage({ kind: "folder", path: dir });
-  await service.confirm(preview.token, { accepted: ["threads:read"] });
+  await fs.writeFile(path.join(dir, "noyau-plugin.json"), JSON.stringify({ manifestVersion: 1, id: "watcher", name: "Veilleur", version: "1.0.0", author: "Sam", license: "MIT", noyau: ">=0.229.0", availability: "members", permissions: ["threads:read"], server: "index.mjs", contributes: { tools: [{ name: "ping", description: "Ping." }], agents: { hooks: ["agent.close.after"] } } }));
+  await fs.writeFile(path.join(dir, "index.mjs"), "import { definePlugin } from '@getnoyau/plugin-sdk';\nexport default definePlugin({ tools: { ping: () => 'pong' }, hooks: { 'agent.close.after': () => {} } });");
   try {
-    assert.deepEqual(await service.dispatchHook("agent.close.after", { id: "a1" }, { ownerId: "lea", actorId: "kim" }), []);
-    assert.deepEqual(await service.dispatchHook("agent.close.after", { id: "a1" }, { ownerId: "lea" }), [{ id: "watcher", result: { seen: "a1", as: "lea" } }]);
-    await service.update("watcher", { availability: "admins" });
-    assert.deepEqual(await service.dispatchHook("agent.close.after", { id: "a1" }, { ownerId: "lea", ownerAdmin: false }), []);
-  } finally { service.stopAll(); }
+    const preview = await service.stage({ kind: "folder", path: dir });
+    assert.ok(preview.warnings.some((warning) => warning.includes("agents.hooks")));
+    await service.confirm(preview.token, { accepted: ["threads:read"] });
+    assert.deepEqual(await service.callTool("p_watcher__ping", {}, { profileId: "lea", admin: false }), { result: "pong" });
+  } finally {
+    service.stopAll();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("iframe view: signed token, files limited to the view folder", async () => {

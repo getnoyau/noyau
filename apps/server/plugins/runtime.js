@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HOST_FILE = fileURLToPath(new URL("./host.mjs", import.meta.url));
-const TIMEOUTS = { route: 10_000, action: 10_000, view: 10_000, widget: 10_000, tool: 60_000, hook: 5_000, init: 10_000, schedule: 600_000 };
+const TIMEOUTS = { route: 10_000, action: 10_000, view: 10_000, widget: 10_000, tool: 60_000, init: 10_000, schedule: 600_000 };
 const IDLE_MS = 10 * 60_000;
 const MAX_CRASHES = 5;
 const MAX_LOG_LINE_CHARS = 64 * 1024;

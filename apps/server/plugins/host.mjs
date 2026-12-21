@@ -171,8 +171,8 @@ async function invoke(call, { kind, name, input = {} }) {
     const result = await found.handler({ method: input.method, path: input.path, params: found.params, query: input.query || {}, body: input.body }, ctx);
     return result && typeof result === "object" && "status" in result && "body" in result ? result : { status: 200, body: result ?? null };
   }
-  if (kind === "action" || kind === "view" || kind === "widget" || kind === "hook") {
-    const table = { action: definition.actions, view: definition.views, widget: definition.widgets, hook: definition.hooks }[kind];
+  if (kind === "action" || kind === "view" || kind === "widget") {
+    const table = { action: definition.actions, view: definition.views, widget: definition.widgets }[kind];
     const handler = table?.[name];
     if (typeof handler !== "function") throw new Error(`Unknown ${kind}: ${name}`);
     return handler(input.payload ?? {}, ctx);
@@ -218,7 +218,7 @@ async function handle(message) {
       definition = module.default || module;
       if (typeof definition.setup === "function") await definition.setup({ plugin: { id: params.pluginId, version: params.version } });
       const keys = (value) => Object.keys(value || {});
-      result = { tools: keys(definition.tools), routes: keys(definition.routes), actions: keys(definition.actions), views: keys(definition.views), widgets: keys(definition.widgets), hooks: keys(definition.hooks), offline: keys(definition.offline), schedules: keys(definition.schedules) };
+      result = { tools: keys(definition.tools), routes: keys(definition.routes), actions: keys(definition.actions), views: keys(definition.views), widgets: keys(definition.widgets), offline: keys(definition.offline), schedules: keys(definition.schedules) };
     } else if (method === "invoke") {
       if (!definition) throw new Error("Plugin not initialized.");
       result = await invoke(params.call, params);

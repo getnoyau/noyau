@@ -67,7 +67,6 @@ export default definePlugin({
       blocks.button("Vider", "vider"),
     ),
   },
-  hooks: { "agent.turn.after": async (event, ctx) => {} },
 });
 ```
 
@@ -78,8 +77,6 @@ Retour d'un site tiers (permission `returns`, `contributes.returns: ["/oauth/cal
 Service à relier avec une clé (`contributes.connections: [{ "id": "zernio", "title": "Zernio", "route": "PUT /connections/zernio", "field": "key" }]`, permission `secrets:account`) : un agent peut demander à relier ce service avec une valeur du coffre de son projet. Une fois la carte acceptée par la personne, Noyau appelle cette route (POST ou PUT, chemin fixe) avec `{ "key": "…" }`. Si l'agent désigne un projet, le corps contient aussi `"project": "<id du projet>"` : gardez alors la clé pour ce seul projet. Répondez 2xx seulement si la clé fonctionne. Votre réponse n'est montrée à personne.
 
 Clé créée par un agent (`"create": "zernio"` dans la connexion) : la page demande `noyau:connect` et Noyau ouvre sa propre fenêtre. Un agent crée la clé dans le Chrome de la personne et la range au coffre du projet sans la voir, puis Noyau la vérifie et appelle votre route avec la clé et le projet. Un refus 4xx avec `{ "error": "…" }` s'affiche tel quel. Détails dans `docs/plugins.md`.
-
-Un crochet se déclare aussi dans `contributes.agents.hooks` et demande sa permission (`agent.turn.after` → `threads:send`). Il ne reçoit que les agents du compte qui a activé le plugin.
 
 `ctx` donné à chaque appel :
 
@@ -107,7 +104,7 @@ Un crochet se déclare aussi dans `contributes.agents.hooks` et demande sa permi
 
 Tâches de fond (permission `schedules`) : `schedules: { prix: async (ctx) => {} }` et, dans le manifest, `contributes.schedules: [{ "id": "prix", "every": "6h" }]`. Pas de compte dans une tâche : `ctx.storage` refuse, `ctx.sharedStorage` sert. Avec `"scope": "account"`, la tâche tourne une fois par compte qui a des données dans le plugin, avec son `ctx.storage` et ses secrets (dans `testPlugin` : `schedule("prix", { as: "sam" })`). `ctx.schedules.run("prix")` la lance sans attendre (`{ started: false }` si elle tourne déjà) : utile pour traiter une file posée par une route. Dans `testPlugin`, `schedule("prix")`, `route(..., { device: true })` et les options `thumbnail`, `video`, `web`, `capture` et `ai` simulent ces cas.
 
-Le processus du plugin n'a ni disque en écriture, ni réseau direct, ni variables d'environnement, ni sous-processus. Délais : 10 s par route, 60 s par outil, 5 s par crochet.
+Le processus du plugin n'a ni disque en écriture, ni réseau direct, ni variables d'environnement, ni sous-processus. Délais : 10 s par route, 60 s par outil.
 
 Les outils apparaissent dans le serveur MCP de Noyau sous le nom `p_<id>__<outil>` (tirets changés en `_`), pour les jetons de portée « agents ».
 

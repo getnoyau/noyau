@@ -32,13 +32,10 @@ test("the noyau- prefix is reserved to built-ins", () => {
   assert.equal(validateManifest(manifest, { bundled: true }).ok, true);
 });
 
-test("unknown permissions, network hosts and hooks", () => {
+test("unknown permissions and network hosts", () => {
   assert.ok(validateManifest({ ...base(), permissions: ["disk:all"] }).errors.some((error) => error.includes("disk:all")));
   assert.ok(validateManifest({ ...base(), permissions: ["network:exa mple"] }).errors.some((error) => error.includes("network host")));
   assert.ok(validateManifest({ ...base(), permissions: ["network:api.example.org", "network:*.example.org"] }).ok);
-  const hooked = { ...base(), contributes: { agents: { hooks: ["agent.open.before"] } } };
-  assert.ok(validateManifest(hooked).errors.some((error) => error.includes("agents:configure")));
-  assert.ok(validateManifest({ ...hooked, permissions: ["agents:configure"] }).ok);
   assert.equal(permissionInfo("network:*").risk, "critical");
   assert.equal(permissionInfo("nope"), null);
 });
@@ -49,9 +46,16 @@ test("paths outside the plugin refused", () => {
   assert.equal(validateManifest({ ...base(), icon: "icon.exe" }).ok, false);
 });
 
-test("tools and hooks of a third-party plugin require an entry point", () => {
+test("tools of a third-party plugin require an entry point", () => {
   const { server: _server, ...rest } = base();
   assert.equal(validateManifest(rest).ok, false);
+});
+
+test("agent hooks are ignored with a warning, so a plugin that declared some still installs", () => {
+  const { ok, warnings, manifest } = validateManifest({ ...base(), contributes: { ...base().contributes, agents: { hooks: ["agent.close.after"], mcpServers: [{ name: "a" }] } } });
+  assert.ok(ok);
+  assert.ok(warnings.some((warning) => warning.includes("agents.hooks")));
+  assert.deepEqual(manifest.contributes.agents, { mcpServers: [{ name: "a" }], providers: [] });
 });
 
 test("duplicates and parameters", () => {

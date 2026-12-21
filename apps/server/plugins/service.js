@@ -6,7 +6,7 @@ import dns from "node:dns/promises";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOOKS, HOOK_PERMISSION, MANIFEST_FILE, compareVersions, connectionRoute, parseVersion, permissionInfo, satisfies, scheduleMs, validateManifest } from "../../../packages/shared/plugin-manifest.js";
+import { MANIFEST_FILE, compareVersions, connectionRoute, parseVersion, permissionInfo, satisfies, scheduleMs, validateManifest } from "../../../packages/shared/plugin-manifest.js";
 import { sanitizeBlocks } from "../../../packages/shared/plugin-blocks.js";
 import { pinnedHttpsRequest } from "../public-url-fetch.js";
 import { SessionStore } from "../session-store.js";
@@ -484,18 +484,6 @@ export class PluginService {
   async callTool(name, args, { profileId, admin }) {
     const tool = this.mcpTools({ admin }).find((item) => item.name === name);
     return tool ? { result: await this.invoke(tool.pluginId, "tool", tool.tool, { arguments: args || {} }, { profileId, admin }) } : null;
-  }
-
-  async dispatchHook(event, payload, { ownerId, ownerAdmin = false, actorId = ownerId }) {
-    if (!HOOKS.includes(event)) throw fail(`Unknown hook: ${event}.`);
-    if (this.outgoingHeld() || !ownerId || (actorId && actorId !== ownerId)) return [];
-    const results = [];
-    for (const [id, { manifest }] of this.thirdParty) {
-      if (!(manifest.contributes.agents?.hooks || []).includes(event) || !this.granted(id).includes(HOOK_PERMISSION[event]) || !this.availableTo(id, { admin: ownerAdmin })) continue;
-      try { results.push({ id, result: await this.invoke(id, "hook", event, { payload }, { profileId: ownerId, admin: ownerAdmin }) }); }
-      catch (error) { results.push({ id, error: error.message }); }
-    }
-    return results;
   }
 
   // --- Scheduled background tasks: one concurrent run per task, without account unless the task has scope "account" ---

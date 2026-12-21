@@ -10,7 +10,7 @@ Noyau provides this SDK to installed plugins, so it stays a development dependen
 
 | Export | Use |
 |---|---|
-| `definePlugin(definition)` | Default export of the plugin's `server` file: `tools`, `routes`, `actions`, `views`, `widgets`, `hooks`, `offline`. |
+| `definePlugin(definition)` | Default export of the plugin's `server` file: `tools`, `routes`, `actions`, `views`, `widgets`, `offline`. |
 | `blocks` | Declarative blocks for views and widgets (`view`, `text`, `stat`, `list`, `button`, `form`…). Noyau renders them; plugins never send HTML. |
 | `storedCollection(key)` | Offline collection with revisions and conflict detection. |
 | `testPlugin(definition, options)` | Runs a plugin without Noyau: storage per account, simulated network and Noyau API, permissions checked like on the server. |

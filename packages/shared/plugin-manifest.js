@@ -68,8 +68,6 @@ export const IMAGE_FILE_TYPES = ["image/png", "image/jpeg", "image/webp", "image
 export const DOWNLOAD_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 
 export const CONTRIBUTION_KINDS = ["tools", "views", "widgets", "panels", "commands", "slashCommands", "composer", "threadItems", "automations", "settings", "agents", "themes", "offline", "schedules", "devices", "returns", "connections", "voice"];
-export const HOOKS = ["agent.create.before", "agent.open.before", "agent.turn.after", "agent.permission.before", "agent.close.after", "thread.archive.after"];
-export const HOOK_PERMISSION = { "agent.create.before": "agents:configure", "agent.open.before": "agents:configure", "agent.turn.after": "threads:send", "agent.permission.before": "agents:approve", "agent.close.after": "threads:read", "thread.archive.after": "threads:read" };
 const SETTING_TYPES = ["text", "number", "boolean", "time", "select", "secret"];
 const NAV = ["sidebar", "more", "none"];
 const SIZES = ["small", "medium", "large"];
@@ -224,9 +222,8 @@ function validateContributes(input, errors, warnings) {
   });
   if (input.agents !== undefined) {
     const agents = input.agents && typeof input.agents === "object" ? input.agents : {};
-    const hooks = Array.isArray(agents.hooks) ? agents.hooks : [];
-    for (const hook of hooks) if (!HOOKS.includes(hook)) errors.push(`contributes.agents.hooks: unknown hook "${hook}".`);
-    out.agents = { hooks: hooks.filter((hook) => HOOKS.includes(hook)), mcpServers: Array.isArray(agents.mcpServers) ? agents.mcpServers.slice(0, 10) : [], providers: Array.isArray(agents.providers) ? agents.providers.slice(0, 10) : [] };
+    if (agents.hooks !== undefined) warnings.push("contributes.agents.hooks is ignored: Noyau does not run agent hooks.");
+    out.agents = { mcpServers: Array.isArray(agents.mcpServers) ? agents.mcpServers.slice(0, 10) : [], providers: Array.isArray(agents.providers) ? agents.providers.slice(0, 10) : [] };
   }
   if (input.offline !== undefined) out.offline = validateOffline(input.offline, out, errors);
   if (input.schedules !== undefined) out.schedules = validateSchedules(input.schedules, errors);
@@ -422,9 +419,8 @@ export function validateManifest(input, { bundled = false, official = false } = 
   const icon = input.icon === undefined ? null : text(input.icon, 200);
   if (input.icon !== undefined && (!icon || icon.startsWith("/") || icon.split(/[\\/]/).includes("..") || !/\.(svg|png)$/i.test(icon))) errors.push("icon must be a .svg or .png file relative to the plugin.");
   const contributes = validateContributes(input.contributes, errors, warnings);
-  for (const hook of contributes.agents?.hooks || []) if (!(permissions || []).includes(HOOK_PERMISSION[hook])) errors.push(`Hook ${hook} requires the ${HOOK_PERMISSION[hook]} permission.`);
   if ((contributes.agents?.providers || []).length && !(permissions || []).includes("providers")) errors.push("Declaring a provider requires the providers permission.");
-  if (!server && (contributes.tools?.length || contributes.agents?.hooks?.length || contributes.widgets?.length || contributes.views?.some((view) => view.kind === "blocks")) && !bundled) errors.push("Tools, hooks, widgets, and block views require a server entry point.");
+  if (!server && (contributes.tools?.length || contributes.widgets?.length || contributes.views?.some((view) => view.kind === "blocks")) && !bundled) errors.push("Tools, widgets, and block views require a server entry point.");
   if (!server && !bundled && (contributes.offline?.collections?.length || contributes.offline?.actions?.length || contributes.offline?.routes?.length)) errors.push("Offline actions and collections require a server entry point.");
   if (contributes.schedules?.length && !(permissions || []).includes("schedules")) errors.push("Declaring background tasks requires the schedules permission.");
   if (contributes.devices && !(permissions || []).includes("devices")) errors.push("Opening device routes requires the devices permission.");

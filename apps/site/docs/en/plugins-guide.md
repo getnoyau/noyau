@@ -67,11 +67,8 @@ export default definePlugin({
       blocks.button("Clear", "vider"),
     ),
   },
-  hooks: { "agent.turn.after": async (event, ctx) => {} },
 });
 ```
-
-A hook is also declared in `contributes.agents.hooks` and requires its permission (`agent.turn.after` → `threads:send`). It only receives the agents of the account that enabled the plugin.
 
 `ctx` passed to every call:
 
@@ -85,7 +82,7 @@ A hook is also declared in `contributes.agents.hooks` and requires its permissio
 | `ctx.noyau` | `notes.list/create`, `todos.list`, `projects.list`, `threads.list`, `notify`: Noyau's API on behalf of the account, according to the permissions. |
 | `ctx.log(...)` | Log visible in Administration > Plugins. |
 
-The plugin process has no writable disk, no direct network, no environment variables and no subprocesses. Timeouts: 10 s per route, 60 s per tool, 5 s per hook.
+The plugin process has no writable disk, no direct network, no environment variables and no subprocesses. Timeouts: 10 s per route, 60 s per tool.
 
 Tools appear in Noyau's MCP server under the name `p_<id>__<outil>` (hyphens changed to `_`), for tokens with the "agents" scope.
 

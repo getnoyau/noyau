@@ -65,7 +65,7 @@ if (command === "validate") {
   const bench = testPlugin(definition, { settings, permissions: manifest.permissions });
   const [kind, name] = String(flags.call || "").split(":");
   if (!kind) {
-    for (const table of ["tools", "routes", "actions", "views", "widgets", "hooks"]) console.log(`${table} : ${Object.keys(definition[table] || {}).join(", ") || "-"}`);
+    for (const table of ["tools", "routes", "actions", "views", "widgets"]) console.log(`${table} : ${Object.keys(definition[table] || {}).join(", ") || "-"}`);
     console.log("Essayer : noyau-plugin dev --call=tool:nom --args='{\"cle\":1}'");
   } else {
     const args = flags.args ? JSON.parse(flags.args) : {};
