@@ -165,7 +165,7 @@ function PriceEditor({ row, models, override, onSave, onClose }) {
     {mode === "price" ? <div className="nyu-fields">
       {FIELDS.map(([field, label]) => <label key={field}>{tr(label)}<span className="nyu-unit"><input inputMode="decimal" value={values[field]} onChange={(event) => setValues({ ...values, [field]: event.target.value })} required/><em>{tr("usage.m")}</em></span></label>)}
     </div> : <label className="nyu-map">{tr("usage.targetModel")}
-      <input list="nyu-targets" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="claude-opus-5-5" required/>
+      <input list="nyu-targets" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="claude-opus-5-6" required/>
       <datalist id="nyu-targets">{targets.map((model) => <option key={model} value={model}/>)}</datalist>
       <small>{tr("usage.tokensAddedTargetModelUse", row.model)}</small>
     </label>}

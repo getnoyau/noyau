@@ -5,7 +5,7 @@ import { localized } from "./demo-english.js";
 
 const HOUR = 3_600_000;
 const ENGINES = [
-  { id: "claude", available: true, known: true, remainingPercent: 64, models: [{ id: "opus", label: "Opus 5.5" }, { id: "sonnet", label: "Sonnet 5.5" }] },
+  { id: "claude", available: true, known: true, remainingPercent: 64, models: [{ id: "opus", label: "Opus 5.6" }, { id: "sonnet", label: "Sonnet 5.6" }] },
   { id: "codex", available: true, known: true, remainingPercent: 58, models: [{ id: "gpt-5.5", label: "GPT-5.5" }] },
   { id: "antigravity", available: true, known: true, remainingPercent: 90, models: [] },
 ];
