@@ -40,7 +40,7 @@ const UPLOAD_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", 
 // What the extension says about driving the tab from Noyau (chrome.debugger): the pane explains each one.
 const REMOTE_STATES = new Set(["off", "starting", "on", "hidden", "needs-permission", "canceled", "unavailable"]);
 
-const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, code });
+export const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, code });
 
 // What the extension may answer instead of a result; the wording the agent sees is the server's.
 const EXTENSION_ERRORS = {

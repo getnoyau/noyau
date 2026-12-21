@@ -96,7 +96,7 @@ export async function checkHandle(network, handle, { fetchImpl = fetch } = {}) {
 export function browserCliDriver({ script = path.join(root, "scripts/noyau-browser.mjs"), run = runNode, browser = "chrome" } = {}) {
   const call = (...args) => run(script, args);
   return {
-    open: (url) => call("open", url, ...(browser === "chromium" ? [] : ["--chrome"])),
+    open: (url) => call("open", url, browser === "chromium" ? "--isolated" : "--chrome"),
     async controls() { return parseControls(await call("read")); },
     type: (selector, value) => call("type", selector, value),
     click: (selector) => call("click", selector),
@@ -111,12 +111,13 @@ export function browserCliDriver({ script = path.join(root, "scripts/noyau-brows
   };
 }
 
-// "## Controls" lines of `noyau-browser read`: "3. [input:email] E-mail  #email".
+// "## Controls" lines of `noyau-browser read`: "3. [input:email] E-mail  #email". On the real screen a control is named by its
+// position (@x,y): usable when it has a label, which is how the sign-up finds it.
 export function parseControls(output) {
   const lines = String(output || "").split("\n");
   const start = lines.findIndex((line) => line.trim() === "## Controls");
   return lines.slice(start + 1).map((line) => line.match(/^\d+\. \[(\w+)(?::([\w-]+))?\] (.*?) {2}(\S.*)$/)).filter(Boolean)
-    .map(([, tag, type, label, selector]) => ({ tag, type: type || "", label: label === "(no label)" ? "" : label, selector: selector.startsWith("@") ? "" : selector }));
+    .map(([, tag, type, label, selector]) => ({ tag, type: type || "", label: label === "(no label)" ? "" : label, selector: selector.startsWith("@") && label === "(no label)" ? "" : selector }));
 }
 
 function runNode(script, args) {

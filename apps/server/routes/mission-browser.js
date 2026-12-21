@@ -24,9 +24,10 @@ const SECRET_FIELD = /^[A-Za-z][\w.:/-]{0,63}$/;
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
 // tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, notifyAsk = async () => {}, tellAgent = () => {} }) {
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, notifyAsk = async () => {}, tellAgent = () => {} }) {
   const router = createRouter();
-  const lentOf = (sessionId) => lentTabs?.get(sessionId) || null;
+  // The computer tab (the founder's Chrome through the screen) answers like a lent tab: one set of routes for both.
+  const lentOf = (sessionId) => computerBrowser?.get(sessionId) || lentTabs?.get(sessionId) || null;
   const notInLentTab = (sessionId) => {
     if (lentOf(sessionId)) throw httpError("Not available in a tab lent from Chrome: use read, click, type, press and scroll.", 409);
   };
@@ -170,6 +171,13 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
   }));
 
   router.post("/api/sessions/:id/browser/open", handle(async ({ request, actor, sessionId }) => {
+    // The one routing point: the founder's Chrome through computer control when it is on, else the paths below.
+    const routed = actor === "agent" ? await computerBrowser?.route({ sessionId, profileId: store.get(sessionId)?.profileId || primaryProfileId, body: request.body }) : null;
+    if (routed) {
+      await missionBrowsers.close(sessionId);
+      if (lentTabs?.get(sessionId)) lentTabs.stop(sessionId, "agent");
+      return routed;
+    }
     const lent = lentOf(sessionId);
     if (lent) {
       if (request.body?.url) await lent.act(actor, { type: "navigate", url: request.body.url }, { blockedPorts: lentTabs.blockedPorts });
@@ -209,6 +217,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
 
   router.delete("/api/sessions/:id/browser", handle(async ({ sessionId }) => {
     // Closing hands a lent tab back to the user; the tab itself stays open in their browser.
+    if (computerBrowser?.get(sessionId)) return { closed: computerBrowser.stop(sessionId), lent: true };
     if (lentOf(sessionId)) return { closed: lentTabs.stop(sessionId, "agent"), lent: true };
     const closed = await missionBrowsers.close(sessionId);
     lentTabs?.refreshHandoverAsk(sessionId);
@@ -250,7 +259,12 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, primary
 
   router.get("/api/sessions/:id/browser/read", handle(({ request, sessionId }) => (lentOf(sessionId) || openSession(request)).read()));
 
-  router.get("/api/sessions/:id/browser/screenshot", handle(async ({ request, response, sessionId }) => {
+  router.get("/api/sessions/:id/browser/screenshot", handle(async ({ request, response, actor, sessionId }) => {
+    const computer = computerBrowser?.get(sessionId);
+    if (computer) {
+      agentOnly(actor, "Watch the screen from its own panel.");
+      return response.set({ "Content-Type": "image/png", "Cache-Control": "no-store" }).send(await computer.screenshotPng());
+    }
     notInLentTab(sessionId);
     const image = await openSession(request).screenshot();
     response.set({ "Content-Type": "image/png", "Cache-Control": "no-store" }).send(image);

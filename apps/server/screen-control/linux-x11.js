@@ -15,6 +15,8 @@ const LOCK_CHECK_TIMEOUT_MS = 1500;
 const KEYMAP_SETTLE_MS = 60;
 const FOCUSED_FIELD = fileURLToPath(new URL("./focused-field.py", import.meta.url));
 const FOCUSED_FIELD_TIMEOUT_MS = 2000;
+const PAGE_READER = fileURLToPath(new URL("./page-reader.py", import.meta.url));
+const PAGE_READER_TIMEOUT_MS = 12_000;
 // Control and Alt in the pointer's modifier mask; with Escape, the stop shortcut.
 const STOP_MODIFIERS = (1 << 2) | (1 << 3);
 
@@ -92,6 +94,18 @@ export function linuxX11Driver({ env = process.env } = {}) {
     async isPasswordFocused() {
       const reply = await run("python3", ["-I", FOCUSED_FIELD], { env, timeout: FOCUSED_FIELD_TIMEOUT_MS }).catch(() => null);
       return reply?.stdout.trim() === "password";
+    },
+
+    // The page in the front window through the accessibility tree: text and controls with their screen centres.
+    async readPage() {
+      const reply = await run("python3", ["-I", PAGE_READER], { env, timeout: PAGE_READER_TIMEOUT_MS, maxBuffer: 4_000_000 }).catch(() => null);
+      try { return JSON.parse(reply?.stdout || ""); } catch { return { note: "The accessibility service did not answer: use screenshots." }; }
+    },
+
+    // What the element under a screen point shows (a key in a console), for saving it to the vault.
+    async readValueAt(point) {
+      const reply = await run("python3", ["-I", PAGE_READER, "value", String(Math.round(point.x)), String(Math.round(point.y))], { env, timeout: PAGE_READER_TIMEOUT_MS }).catch(() => null);
+      try { return String(JSON.parse(reply?.stdout || "{}").value || ""); } catch { return ""; }
     },
 
     async windows() {

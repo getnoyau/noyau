@@ -1,0 +1,143 @@
+"""With "value X Y": prints the text of the field or element under that screen point (a key a console shows).
+Otherwise prints JSON for the page in the front window: its title, text and the controls that can be clicked or typed in, each
+with the centre in screen pixels. Reads the desktop's accessibility tree (AT-SPI); nothing is changed.
+{"title": str, "url": str, "text": str, "controls": [{"tag", "type", "label", "x", "y", "width", "height", "checked"?, "hidden"?}], "note"?}"""
+import json
+import os
+import sys
+import time
+
+DEBUG = bool(os.environ.get("NOYAU_PAGE_DEBUG"))
+MAX_SECONDS = 6.0
+MAX_NODES = 12000
+MAX_TEXT_CHARS = 20000
+MAX_CONTROLS = 150
+ROLES = {
+    "PUSH_BUTTON": ("button", ""), "BUTTON": ("button", ""), "LINK": ("a", ""), "TEXT": ("input", "text"), "ENTRY": ("input", "text"),
+    "PASSWORD_TEXT": ("input", "password"), "CHECK_BOX": ("input", "checkbox"), "RADIO_BUTTON": ("input", "radio"),
+    "COMBO_BOX": ("select", ""), "TOGGLE_BUTTON": ("button", "toggle"), "MENU_ITEM": ("menuitem", ""),
+    "PAGE_TAB": ("tab", ""), "SPIN_BUTTON": ("input", "number"), "SLIDER": ("input", "range"),
+}
+
+
+def value_at(px, py):
+    """The text of the smallest element holding the point, empty when none shows any."""
+    try:
+        import gi
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi
+    except (ImportError, ValueError):
+        return ""
+    Atspi.init()
+    deadline = time.monotonic() + MAX_SECONDS
+    desktop = Atspi.get_desktop(0)
+    queue = []
+    for index in range(desktop.get_child_count()):
+        try:
+            app = desktop.get_child_at_index(index)
+            queue += [app.get_child_at_index(item) for item in range(app.get_child_count())]
+        except Exception:
+            continue
+    best = None
+    seen = 0
+    while queue and seen < MAX_NODES and time.monotonic() < deadline:
+        node = queue.pop(0)
+        seen += 1
+        if not node:
+            continue
+        try:
+            box = node.get_extents(Atspi.CoordType.SCREEN)
+            if box.width > 0 and box.height > 0 and box.x <= px <= box.x + box.width and box.y <= py <= box.y + box.height:
+                area = box.width * box.height
+                text = ""
+                try:
+                    text = Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node))
+                except Exception:
+                    text = ""
+                text = (text or node.get_name() or "").strip()
+                if text and (best is None or area < best[0]):
+                    best = (area, text)
+            queue += [child for child in (node.get_child_at_index(item) for item in range(node.get_child_count())) if child]
+        except Exception:
+            continue
+    return best[1] if best else ""
+
+
+def main():
+    try:
+        import gi
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi
+    except (ImportError, ValueError):
+        return {"note": "The accessibility service is not available on this computer: use screenshots."}
+    Atspi.init()
+    deadline = time.monotonic() + MAX_SECONDS
+    desktop = Atspi.get_desktop(0)
+
+    def has(node, state):
+        try:
+            return node.get_state_set().contains(state)
+        except Exception:
+            return False
+
+    windows = []
+    for index in range(desktop.get_child_count()):
+        try:
+            app = desktop.get_child_at_index(index)
+            windows += [(app, app.get_child_at_index(item)) for item in range(app.get_child_count())]
+        except Exception:
+            continue
+    active = [(app, window) for app, window in windows if window and has(window, Atspi.StateType.ACTIVE)]
+    if not active:
+        # No window manager marks one active (a bare X server): the first browser window.
+        active = [(app, window) for app, window in windows if window and any(word in (app.get_name() or "").lower() for word in ("chrom", "firefox"))]
+    if not active:
+        return {"note": "No window is in front."}
+    app, window = active[0]
+    title = window.get_name() or ""
+    controls = []
+    texts = []
+    seen = 0
+    url = ""
+    queue = [window]
+    while queue and seen < MAX_NODES and time.monotonic() < deadline:
+        node = queue.pop(0)
+        seen += 1
+        try:
+            role = node.get_role()
+            name = role.value_nick.upper().replace("-", "_") if hasattr(role, "value_nick") else ""
+            label = (node.get_name() or "").strip()
+            if DEBUG and label:
+                sys.stderr.write("%s|%s|showing=%s visible=%s\n" % (name, label[:30], has(node, Atspi.StateType.SHOWING), has(node, Atspi.StateType.VISIBLE)))
+            visible = has(node, Atspi.StateType.SHOWING) and has(node, Atspi.StateType.VISIBLE)
+            if name in ("HEADING", "PARAGRAPH", "STATIC", "LABEL", "LIST_ITEM", "TABLE_CELL", "SECTION") and visible and label:
+                texts.append(label)
+            if name in ROLES and visible and len(controls) < MAX_CONTROLS:
+                tag, kind = ROLES[name]
+                box = node.get_extents(Atspi.CoordType.SCREEN)
+                if box.width > 0 and box.height > 0:
+                    item = {"tag": tag, "type": kind, "label": label[:120], "x": box.x + box.width // 2, "y": box.y + box.height // 2, "width": box.width, "height": box.height}
+                    if name in ("CHECK_BOX", "RADIO_BUTTON", "TOGGLE_BUTTON"):
+                        item["checked"] = has(node, Atspi.StateType.CHECKED)
+                    controls.append(item)
+            elif name == "DOCUMENT_WEB" and not url:
+                try:
+                    url = node.get_attributes().get("DocURL", "")
+                except Exception:
+                    pass
+            queue += [child for child in (node.get_child_at_index(item) for item in range(node.get_child_count())) if child]
+        except Exception:
+            continue
+    controls.sort(key=lambda item: (item["y"] // 12, item["x"]))
+    result = {"title": title, "url": url, "text": "\n".join(dict.fromkeys(texts))[:MAX_TEXT_CHARS], "controls": controls}
+    if not controls and not texts:
+        result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
+    return result
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "value":
+        print(json.dumps({"value": value_at(int(sys.argv[2]), int(sys.argv[3]))}))
+    else:
+        print(json.dumps(main()))
+    sys.stdout.flush()

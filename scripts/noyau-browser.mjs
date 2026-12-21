@@ -9,6 +9,8 @@ import { BOT_CHECK_HINT } from "../apps/server/mission-browser/bot-check.js";
 
 const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   open [url] [--viewport desktop|tablet|mobile]   start the isolated mission browser (the user sees it in the conversation)
+  open <url> --isolated    the server's own Chromium, only when a run says so (without a flag or with --chrome, Noyau
+                           picks how the founder's Chrome is driven: computer control when it is on)
   open <url> --chrome      open the page in a new tab of the user's own Chrome (Noyau for Chrome) and drive it;
                            fails when no Chrome is connected: then tell the user, never fall back on your own
   go <url>                 navigate
@@ -111,12 +113,18 @@ async function main(argv) {
     case "open": {
       const viewport = flag("--viewport") || undefined;
       const inChrome = rest.includes("--chrome");
-      const [url] = rest.filter((value) => value !== "--chrome");
-      return print(await api("/open", { method: "POST", body: { url, viewport, ...(inChrome ? { browser: "chrome" } : {}) } }));
+      const isolated = rest.includes("--isolated");
+      const [url] = rest.filter((value) => value !== "--chrome" && value !== "--isolated");
+      return print(await api("/open", { method: "POST", body: { url, viewport, ...(isolated ? { browser: "isolated" } : inChrome ? { browser: "chrome" } : {}) } }));
     }
     case "go": return action({ type: "navigate", url: rest[0] });
     case "read": return print(formatPage(await api("/read")));
-    case "click": return rest.length >= 2 && rest.every((value) => /^\d+$/.test(value)) ? action({ type: "click", x: Number(rest[0]), y: Number(rest[1]) }) : action({ type: "click", selector: rest.join(" ") });
+    case "click": {
+      // @x,y: the position `read` prints for a control with no selector.
+      const at = /^@(\d+),(\d+)$/.exec(rest.join(" ").trim());
+      if (at) return action({ type: "click", x: Number(at[1]), y: Number(at[2]) });
+      return rest.length >= 2 && rest.every((value) => /^\d+$/.test(value)) ? action({ type: "click", x: Number(rest[0]), y: Number(rest[1]) }) : action({ type: "click", selector: rest.join(" ") });
+    }
     case "type": {
       const isSecret = rest.includes("--secret");
       const [selector, ...words] = rest.filter((value) => value !== "--secret");

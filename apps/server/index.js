@@ -213,6 +213,7 @@ import { MissionBrowsers } from "./mission-browser/manager.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
 import { ScreenControl } from "./screen-control/manager.js";
+import { ComputerBrowser } from "./computer-tab.js";
 import { screenPermission } from "./screen-control/permission.js";
 import { sessionMigrateRoutes } from "./routes/session-migrate.js";
 import { neverHibernate, startAgentMemoryGuard } from "./system/agent-memory-guard.js";
@@ -3433,7 +3434,7 @@ setInterval(async () => {
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
 app.use(missionBrowserRoutes({
-  missionBrowsers, lentTabs, primaryProfileId, profileUploadDir, sessionVisible, store, vault, tellAgent: tellBrowserHandedBack,
+  missionBrowsers, lentTabs, computerBrowser: { route: (options) => computerBrowser.route(options), get: (id) => computerBrowser.get(id), stop: (id) => computerBrowser.stop(id) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault, tellAgent: tellBrowserHandedBack,
   vaultProject: (projectId, profileId) => (ownerAccess.ownedBy(projects.get(projectId), profileId) ? vaultScope(projectId) : null),
   notifyAsk: (sessionId, ask) => {
     const entry = store.get(sessionId);
@@ -3459,6 +3460,11 @@ const screenControl = new ScreenControl({
     return url.origin;
   },
 });
+const notifyEnableCard = (sessionId) => {
+  const entry = store.get(sessionId);
+  return inboxNotify(primaryProfileId, { kind: "agent", title: "An agent wants to control this computer", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau to allow or refuse.`, group: `agent:${sessionId}:enable`, url: `/?session=${encodeURIComponent(sessionId)}` });
+};
+const computerBrowser = new ComputerBrowser({ screenControl, notifyEnable: notifyEnableCard });
 setInterval(async () => {
   if (!screenControl.sessions.size) return;
   const live = await tmux.list().catch(() => null);
@@ -3468,6 +3474,7 @@ for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, 
 app.use(screenControlRoutes({
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
   setProjectEnabled: (projectId, isEnabled) => projects.set(projectId, { ...projects.get(projectId), screenControl: isEnabled }),
+  onDeclined: (sessionId) => computerBrowser.noteDeclined(sessionId),
   setMaster: (isEnabled) => featureStore.set("computerControl", { enabled: isEnabled }),
   notifyConfirm: (sessionId, confirmation) => {
     const entry = store.get(sessionId);

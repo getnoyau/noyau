@@ -11,7 +11,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
+export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -90,6 +90,7 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
     try {
       if (!isOwner(request)) throw httpError("Screen control is reserved for the computer owner.", 403);
       screenControl.settleRequest(request.params.sessionId, "denied");
+      onDeclined(request.params.sessionId);
       response.set("Cache-Control", "no-store").json({ ok: true });
     } catch (error) {
       next(error);

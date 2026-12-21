@@ -269,6 +269,11 @@ export class ScreenSession {
       }
       return { action: "wait", fields: { waitMs } };
     }
+    if (actor === "agent" && type === "read") {
+      const page = await this.driver.readPage?.() || { note: "Reading pages is not available on this computer: use screenshots." };
+      const controls = (page.controls || []).map((control) => ({ ...control, ...toViewBox({ x: control.x - control.width / 2, y: control.y - control.height / 2, width: control.width, height: control.height }, view) }));
+      return { action: "read", fields: {}, result: { page: { ...page, controls } } };
+    }
     if (actor === "agent" && type === "windows") {
       const windows = (await this.driver.windows()).map((window) => ({ ...window, ...toViewBox(window, view) }));
       return { action: "windows", fields: {}, result: { windows } };
@@ -286,6 +291,47 @@ export class ScreenSession {
     // The remote view lost focus mid-shortcut: releaseAll runs after every action.
     if (type === "release") return { silent: true };
     throw httpError("Unknown screen action.");
+  }
+
+  // The text shown under a point (a key a console displays); only used to store it in the vault.
+  async readValueAt(point) {
+    this.assertCanAct("agent");
+    await this.assertNotDenied();
+    const screen = await this.driver.size();
+    return this.driver.readValueAt?.(point ? toScreenPoint(point, screen, scaledSize(screen)) : { x: 0, y: 0 }) || "";
+  }
+
+  // The agent's own `fill-secret`: the server types a vault value (or a generated password) into the field under `point`,
+  // even a password field. The value never enters the log, a step or a reply. Same guards as any other action.
+  fillSecretAt(point, value) {
+    const run = this.queue.then(async () => {
+      this.assertCanAct("agent");
+      await this.assertUnlocked();
+      await this.assertNotDenied();
+      this.assertCanAct("agent");
+      this.screen = await this.driver.size();
+      const turn = this.turn;
+      const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(TAKEN_OVER, 409); };
+      try {
+        check();
+        if (point) {
+          const view = scaledSize(this.screen);
+          await this.driver.move(toScreenPoint(point, this.screen, view));
+          await pause(CLICK_SETTLE_MS);
+          await this.driver.button("left", true);
+          await this.driver.button("left", false);
+          await pause(FOCUS_SETTLE_MS);
+        }
+        check();
+        await this.driver.type(String(value), async () => check());
+        this.logStep("agent", "fill-secret");
+      } finally {
+        await this.driver.releaseAll().catch(() => {});
+        this.lastActionAtMs = this.now();
+      }
+    });
+    this.queue = run.catch(() => {});
+    return run;
   }
 
   async assertNoPassword(check) {
