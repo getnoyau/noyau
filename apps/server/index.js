@@ -340,7 +340,7 @@ import { TeamBudgetService, combineMeasures } from "./team-budget.js";
 import { SwrCache } from "./swr-cache.js";
 import { HOST_GITHUB_REFUSAL, gitRoutes } from "./git-routes.js";
 import { RunnerService } from "./runner-service.js";
-import { RunnerHub } from "./runner-hub.js";
+import { CLOSE_REVOKED, RunnerHub } from "./runner-hub.js";
 import { RunnerMcp } from "./runner-mcp.js";
 import { certificatePin, runnerBundle, runnerPublicRoutes, runnerRoutes } from "./runner-routes.js";
 import { diffSource, git as projectGit, snapshotTurn } from "./git-review.js";
@@ -820,7 +820,7 @@ await webPush.load();
 const noyauHome = new NoyauHome({ dataDir, localPort: port, localHost: localApiHost, name: os.hostname() });
 const nativePush = new NativePushService({ file: path.join(dataDir, "native-push-devices.json"), relay: noyauHome });
 await nativePush.load();
-const backgroundAlerts = new BackgroundAlertService({ file: path.join(dataDir, "background-alerts.json") });
+const backgroundAlerts = new BackgroundAlertService({ file: path.join(dataDir, "background-alerts.json"), isActive: (profileId) => profileService.isActive(profileId) });
 await backgroundAlerts.load();
 // Presence tracks the attended device and which agent it is viewing.
 const presence = new DevicePresence();
@@ -3208,6 +3208,10 @@ async function forgetProfileAccess(id) {
   await subscriptionShares.forget(id).catch(swallow("subscription-shares.forget"));
   if (accessOverrides(authSettingsStore)[id]) await setMemberAccess(authSettingsStore, { mode: null, profileId: id });
   await apiTokens.revokeProfile(id);
+  await plugins.devices.removeProfile(id);
+  await backgroundAlerts.removeProfile(id);
+  await nativePush.removeProfile(id);
+  for (const runnerId of await runnerService.removeProfile(id)) runnerHub.drop(runnerId, CLOSE_REVOKED, "Runner revoked.");
   await gateway.keys.revokeProfile(id);
   await gateway.policy.forgetProfile(id);
   await oidcAuth.removeProfileLinks(id);

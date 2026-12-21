@@ -92,7 +92,7 @@ test("thumbnails: square WebP on white, size clamped, output bounded, junk refus
 });
 
 // Catalogue-like plugin opening two routes to devices and running one background task.
-async function pantryService({ granted = ["schedules", "devices", "storage:shared", "media:thumbnail", "network:img.pantry.test"], pinnedFetch } = {}) {
+async function pantryService({ granted = ["schedules", "devices", "storage:shared", "media:thumbnail", "network:img.pantry.test"], pinnedFetch , accounts = ["alex", "sam"] } = {}) {
   const src = await tempDir("noyau-plugin-pantry-src-");
   await fs.writeFile(path.join(src, "noyau-plugin.json"), JSON.stringify({ ...base, permissions: ["schedules", "devices", "storage:shared", "media:thumbnail", "network:img.pantry.test"], contributes: { schedules: [{ id: "tick", every: "15m" }], devices: { routes: ["GET /", "POST /sync"] } } }));
   await fs.writeFile(path.join(src, "server.js"), `import { definePlugin } from "@getnoyau/plugin-sdk";
@@ -116,7 +116,7 @@ export default definePlugin({
 `);
   let now = Date.now();
   const dataDir = await tempDir("noyau-plugin-pantry-");
-  const svc = new PluginService({ pluginsDir: repoPlugins, dataDir, version: "0.229.1", legacyModules: () => ({}), adminIds: () => ["alex"], clock: () => now, lookup: async () => [{ address: "93.184.216.34" }], ...(pinnedFetch ? { pinnedFetch } : {}) });
+  const svc = new PluginService({ pluginsDir: repoPlugins, dataDir, version: "0.229.1", legacyModules: () => ({}), adminIds: () => ["alex"], accounts: () => accounts.map((id) => ({ id, admin: id === "alex" })), clock: () => now, lookup: async () => [{ address: "93.184.216.34" }], ...(pinnedFetch ? { pinnedFetch } : {}) });
   await svc.load();
   const preview = await svc.stage({ kind: "folder", path: src });
   await svc.confirm(preview.token, { accepted: preview.permissions?.map?.((item) => item.id || item) || [] });
@@ -146,6 +146,24 @@ test("devices: paired token opens only declared routes, as its account, without 
     await svc.store.set("pantry", { ...svc.state("pantry"), granted: ["devices", "storage:shared"] });
     await svc.uninstall("pantry");
     assert.equal(svc.devices.authenticate("pantry", again.token), null);
+  } finally { svc.stopAll(); }
+});
+
+test("devices: a disabled account's phone is refused, and a deleted account keeps no pairing", async () => {
+  const accounts = ["alex", "sam"];
+  const { svc } = await pantryService({ accounts });
+  const open = (token) => svc.deviceRoute("pantry", token, { method: "GET", path: "/", query: {} });
+  try {
+    const sam = await svc.addDevice("pantry", { profileId: "sam", admin: false });
+    const alex = await svc.addDevice("pantry", { profileId: "alex", admin: true });
+    accounts.splice(1, 1);
+    await assert.rejects(open(sam.token), { statusCode: 401, code: "device-unknown" });
+    assert.equal((await open(alex.token)).body.profile, "alex");
+    accounts.push("sam");
+    assert.equal((await open(sam.token)).body.profile, "sam", "enabled again");
+    await svc.devices.removeProfile("sam");
+    await assert.rejects(open(sam.token), { statusCode: 401 });
+    assert.equal((await open(alex.token)).body.profile, "alex");
   } finally { svc.stopAll(); }
 });
 

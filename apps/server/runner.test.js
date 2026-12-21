@@ -116,6 +116,15 @@ test("pairing: single-use code, hashed token, limited attempts", async () => {
   assert.equal(service.authenticate(result.token), null);
   const audit = await service.history(result.id);
   assert.deepEqual(audit.map((entry) => entry.event), ["revoke", "pair"]);
+
+  now += 11 * 60_000;
+  const kept = await service.pair(service.createCode("sam").code, {}, "y");
+  const gone = await service.pair(service.createCode("alex").code, {}, "y");
+  const unused = service.createCode("alex");
+  assert.deepEqual(await service.removeProfile("alex"), [gone.id], "deleted account: its machines are unpaired");
+  assert.equal(service.authenticate(gone.token), null);
+  await assert.rejects(service.pair(unused.code, {}, "y"), { publicCode: "runner-pairing-code-invalid" });
+  assert.equal(service.authenticate(kept.token)?.id, kept.id);
 });
 
 async function startNoyau({ tls = null, pin: fixedPin = null, bundle: fixedBundle = null } = {}) {

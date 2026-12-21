@@ -38,6 +38,9 @@ export class NativePushService {
     let removed = 0; const write = this.queue.catch(() => {}).then(() => { const devices = this.devices(profileId); const kept = devices.filter((device) => device.deviceId !== deviceId); removed = devices.length - kept.length; return this.store.set(profileId, kept); }); this.queue = write; await write;
     log(`device ${deviceRef(deviceId)} unregistered for profile ${profileId} (${removed} removed)`);
   }
+  async removeProfile(profileId) {
+    const write = this.queue.catch(() => {}).then(() => this.store.remove(profileId)); this.queue = write; await write;
+  }
   async fcmToken() {
     if (this.access?.expiresAt > Date.now() + 60000) return this.access.token;
     const now = Math.floor(Date.now() / 1000); const unsigned = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({ iss: this.fcm.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;

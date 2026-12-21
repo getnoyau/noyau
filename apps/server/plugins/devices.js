@@ -49,6 +49,13 @@ export class PluginDevices {
     return found;
   }
 
+  // Account deleted: none of its phones stays paired with any plugin.
+  async removeProfile(profileId) {
+    for (const [pluginId, list] of Object.entries(this.store.all())) {
+      if (list.some((item) => item.profileId === profileId)) await this.change(pluginId, (current) => current.filter((item) => item.profileId !== profileId));
+    }
+  }
+
   async removePlugin(pluginId) { await this.store.remove(pluginId); }
 
   // Former module tokens (hash, profile, expiry) moved as they are, so paired phones keep working.

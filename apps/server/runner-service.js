@@ -189,6 +189,14 @@ export class RunnerService {
     await this.audit({ runnerId: id, ownerId: runner.ownerId, actor: profileId, event: "revoke" });
   }
 
+  // Account deleted: its machines are unpaired. Returns their ids, so the hub can close their connections.
+  async removeProfile(profileId) {
+    for (const [key, entry] of this.codes) if (entry.profileId === profileId) this.codes.delete(key);
+    const ids = Object.entries(this.store.all()).filter(([, runner]) => runner.ownerId === profileId).map(([id]) => id);
+    for (const id of ids) await this.revoke(id, profileId);
+    return ids;
+  }
+
   async audit(entry) {
     const line = `${JSON.stringify({ at: this.now(), ...entry })}\n`;
     const write = this.auditQueue.then(async () => {

@@ -25,6 +25,20 @@ test("poll returns only own profile alerts after the cursor, and rejects unknown
   assert.equal(alerts.poll("", 0), null);
 });
 
+test("a disabled account's phone gets nothing, and a deleted account leaves no phone or alert", async () => {
+  let active = true;
+  const alerts = service({ isActive: () => active });
+  const { token } = await alerts.register("owner", device);
+  await alerts.send({ title: "Fin" }, "owner");
+  active = false;
+  assert.equal(alerts.poll(token, 0), null);
+  active = true;
+  assert.equal(alerts.poll(token, 0).items.length, 1);
+  await alerts.removeProfile("owner");
+  assert.equal(alerts.poll(token, 0), null);
+  assert.deepEqual([alerts.devices("owner"), alerts.state.items], [[], []]);
+});
+
 test("a profile with no registered phone stores nothing", async () => {
   const alerts = service();
   assert.equal(await alerts.send({ title: "x" }, "owner"), 0);

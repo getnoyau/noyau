@@ -598,7 +598,8 @@ export class PluginService {
     const entry = this.thirdParty.get(id);
     if (!entry?.manifest.contributes.devices || !this.active(id) || !this.granted(id).includes("devices")) throw fail("Plugin unavailable.", 404, "plugin-disabled");
     const device = this.devices.authenticate(id, token);
-    if (!device) throw fail("Device not paired, expired, or revoked.", 401, "device-unknown");
+    // A pairing outlives neither its account nor a suspension: a disabled account gets it back only once enabled again.
+    if (!device || !this.accounts().some((account) => account.id === device.profileId)) throw fail("Device not paired, expired, or revoked.", 401, "device-unknown");
     const verb = String(method || "GET").toUpperCase();
     if (!entry.manifest.contributes.devices.routes.some((route) => deviceRouteMatches(route, verb, routePath))) throw fail("This route is not available to devices.", 404);
     const admin = this.adminIds().includes(device.profileId);

@@ -8,8 +8,8 @@ const DAY = 86_400_000;
 
 // iPhone without an APNs key: the server keeps the alerts, the app fetches them itself in the background.
 export class BackgroundAlertService {
-  constructor({ file = null, now = () => Date.now(), retentionMs = 7 * DAY, deviceTtlMs = 30 * DAY, maxItems = 200, randomToken = () => crypto.randomBytes(32).toString("base64url") } = {}) {
-    Object.assign(this, { file, now, retentionMs, deviceTtlMs, maxItems, randomToken });
+  constructor({ file = null, isActive = () => true, now = () => Date.now(), retentionMs = 7 * DAY, deviceTtlMs = 30 * DAY, maxItems = 200, randomToken = () => crypto.randomBytes(32).toString("base64url") } = {}) {
+    Object.assign(this, { file, isActive, now, retentionMs, deviceTtlMs, maxItems, randomToken });
     this.state = { seq: 0, devices: {}, items: [] };
     this.queue = Promise.resolve();
   }
@@ -58,6 +58,12 @@ export class BackgroundAlertService {
     await this.persist();
   }
 
+  async removeProfile(profileId) {
+    for (const [key, device] of Object.entries(this.state.devices)) if (device.profileId === profileId) delete this.state.devices[key];
+    this.state.items = this.state.items.filter((item) => item.profileId !== profileId);
+    await this.persist();
+  }
+
   async send(payload, profileId, deviceId = null) {
     if (!profileId) return 0;
     const targets = this.devices(profileId, deviceId);
@@ -80,7 +86,7 @@ export class BackgroundAlertService {
   // The device token only grants access to its own alerts: never to the Noyau session.
   poll(token, after) {
     const device = token ? this.state.devices[hash(token)] : null;
-    if (!device) return null;
+    if (!device || !this.isActive(device.profileId)) return null;
     device.lastSeenAt = this.now();
     const cursor = Number.isSafeInteger(Number(after)) && Number(after) >= 0 ? Number(after) : 0;
     const items = this.state.items
