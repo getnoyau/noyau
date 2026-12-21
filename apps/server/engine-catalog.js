@@ -178,14 +178,17 @@ export class EngineCatalog {
     return { models: [], defaults: {} };
   }
 
-  // Read once per installed version (~300 MB binary): grep extracts only the ids,
+  // Read once per installed binary (~300 MB): grep extracts only the ids,
   // followed by one character to rule out dates (claude-opus-4-20250514 is not an Opus 4.20).
   async claudeModels() {
     const binary = await this.run("sh", ["-c", "readlink -f \"$(command -v claude)\""], { timeout: 5000 }).then(({ stdout }) => stdout.trim(), () => "");
-    if (binary && this.claudeModelCache?.binary === binary) return this.claudeModelCache.models;
+    // npm updates Claude Code in place: the path alone does not tell versions apart.
+    const stat = binary ? await fs.stat(binary).catch(() => null) : null;
+    const key = stat ? `${binary}:${stat.mtimeMs}:${stat.size}` : "";
+    if (key && this.claudeModelCache?.key === key) return this.claudeModelCache.models;
     const text = binary ? await this.run("grep", ["-aoE", "claude-(fable|opus|sonnet|haiku)-[0-9]{1,2}-[0-9]{1,2}[^0-9-]", binary], { timeout: 30000, maxBuffer: 16 * 1024 * 1024 }).then(({ stdout }) => stdout, () => "") : "";
     const models = claudeModelsFrom(text);
-    if (binary && text) this.claudeModelCache = { binary, models };
+    if (key && text) this.claudeModelCache = { key, models };
     return models;
   }
 
@@ -193,7 +196,8 @@ export class EngineCatalog {
     // Registry engines manage their own cache, cleared by "Check".
     if (this.providers?.entry(engine)) return this.providers.options(engine);
     const cached = this.cache.get(engine);
-    if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+    // Claude has its own cache, keyed on the binary: a timed one would hide an update.
+    if (engine !== "claude" && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
     try {
       const value = await this.load(engine);
       this.cache.set(engine, { at: Date.now(), value });
