@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The plugin SDK 0.7.0 validates the voice:read permission and the contributes.voice block, so catalogue plugins can declare voice links and queries."
+  ]
+}
