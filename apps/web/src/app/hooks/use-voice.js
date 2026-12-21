@@ -22,6 +22,10 @@ async function runProposal(proposal) {
     await api("/api/todos", { method: "POST", body: JSON.stringify({ text, projectId: projectId || undefined, dueDate: dueDate || undefined, priority: "medium" }) });
     return tr("voice.taskCreated", text, projectName || tr("voice.noProject"));
   }
+  if (proposal.kind === "complete-task") {
+    await api(`/api/todos/${encodeURIComponent(proposal.values.todoId)}`, { method: "PATCH", body: JSON.stringify({ status: "done" }) });
+    return tr("voice.taskDone", proposal.values.text);
+  }
   throw new Error(tr("voice.cannotDo"));
 }
 
@@ -33,7 +37,7 @@ function keepInDraft(drafts, sessionId, text) {
 
 // Voice control and sound mute: the mic drives the app through a stream of events.
 // followId: the agent whose message field is on screen, null when there is none.
-export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, setView, refresh, registerAgentInteraction, openProject, openNewAgent }) {
+export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, setView, refresh, registerAgentInteraction, openProject, openProjectTasks, openNewAgent }) {
   // installed stays unknown until the server has answered: a failed first request must not read as "voice not installed".
   const [voice, setVoice] = useState({ enabled: false, listening: false, installed: null });
   const draftsRef = useRef(drafts);
@@ -57,7 +61,7 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       // No beep per dictated sentence: on iOS a second audio context during capture can stall the mic.
       if (action.action !== "dictate" && !action.isAside) sounds.voiceHeard();
       if (action.action === "open-agent") { setActiveId(action.id); setView("dashboard"); }
-      else if (action.action === "open-project") { if (openProject) openProject(action.id); else setView("projects"); }
+      else if (action.action === "open-project") { if (action.tasks && openProjectTasks) openProjectTasks(action.id); else if (openProject) openProject(action.id); else setView("projects"); }
       else if (action.action === "new-agent") openNewAgent?.(action.id);
       else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); }
       else if (action.action === "confirm-request") setVoicePending({ id: action.id, kind: "confirm", proposal: action.proposal, expiresAt: action.expiresAt });

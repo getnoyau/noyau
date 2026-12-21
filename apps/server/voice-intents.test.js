@@ -98,3 +98,24 @@ test("answers to a card: yes, no, a number or a name", () => {
   assert.deepEqual(parseAnswer("faker", choice), { answer: "choose", index: 1 });
   assert.equal(parseAnswer("oui", choice), null);
 });
+
+const todos = [
+  { id: "t1", name: "appeler Paul", projectId: "p-harbor" },
+  { id: "t2", name: "Call Paul about the invoice", projectId: "p-lantern" },
+  { id: "t3", name: "write the release notes", projectId: "p-harbor" },
+  { id: "t4", name: "write the release plan", projectId: "p-harbor" },
+];
+test("marking a task done finds the task, in its project when named, and asks on several", () => {
+  const done = (text) => {
+    const action = intent(text, { todos });
+    if (action?.action === "propose") return `${action.proposal.kind}:${action.proposal.values.todoId}`;
+    return brief(action);
+  };
+  assert.equal(done("marque la tâche appeler Paul comme faite"), "complete-task:t1");
+  assert.equal(done("mark call Paul as done"), "complete-task:t2");
+  assert.equal(done("mark the task call Paul in project Lantern as done"), "complete-task:t2");
+  assert.equal(done("coche la tâche release notes"), "complete-task:t3");
+  assert.equal(done("termine la tâche write the release"), "ask:write the release notes|write the release plan");
+  assert.equal(intent("mark the task xyz abc as done", { todos }).understood, "mark-done-no-match");
+  assert.equal(done("mark the project as ready"), null);
+});

@@ -214,6 +214,13 @@ export function TodosView({ projects = [], sessions = [], onOpenAgent, onView, o
     setTimeout(() => flash(HIGHLIGHT_TRIES), HIGHLIGHT_SCROLL_DELAY_MS);
   }, [todos, openFolder, collapsedColumns]);
 
+  // "Tasks of project X" said while the Tasks view is on screen.
+  useEffect(() => {
+    const onFolder = (event) => { if (event.detail) selectFolder(event.detail); };
+    window.addEventListener("noyau:todo-folder", onFolder);
+    return () => window.removeEventListener("noyau:todo-folder", onFolder);
+  }, []);
+
   const openTaskFolder = (todo) => {
     selectFolder(todo.folderId || ROOT_FOLDER);
     highlightTargetTodo(todo);

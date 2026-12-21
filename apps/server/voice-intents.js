@@ -193,6 +193,41 @@ function createTask(words, tokens, text, ctx) {
   return make(projectMatch?.[0] || null);
 }
 
+const DONE_VERBS = new Set(["marque", "marquer", "coche", "cocher", "termine", "terminer", "finis", "finir", "cloture", "clore", "mark", "complete", "finish", "check", "tick", "close", "valide"]);
+const DONE_WORDS = new Set(["faite", "fait", "terminee", "termine", "terminees", "finie", "finis", "done", "complete", "completed", "finished"]);
+
+// "marque la tâche appeler Paul comme faite", "mark call Paul as done": the task is found among the open ones, in the project if one is named.
+function markDone(words, tokens, text, ctx) {
+  if (!DONE_VERBS.has(words[0])) return null;
+  let from = 1;
+  while (from < words.length && DETERMINERS.has(words[from])) from += 1;
+  const hasNoun = TASK_NOUNS.has(words[from]);
+  if (hasNoun) from += 1;
+  let end = words.length;
+  // Trailing "comme faite" / "as done".
+  if (DONE_WORDS.has(words[end - 1])) { end -= 1; if (["comme", "as", "is"].includes(words[end - 1])) end -= 1; }
+  const hasStatus = end < words.length;
+  if (!hasNoun && !hasStatus) return null;
+  let body = words.slice(from, end);
+  let scope = ctx.todos;
+  const marker = body.findIndex((word, index) => PROJECT_NOUNS.has(word) && index > 0);
+  if (marker > 0) {
+    let back = marker;
+    while (back > 0 && (CONNECTORS.has(body[back - 1]) || DETERMINERS.has(body[back - 1]))) back -= 1;
+    const named = splitProject(body.slice(marker + 1), ctx.projects);
+    const found = named?.found || candidatesFor(body.slice(Math.max(back, 0) - 0, marker).filter((word) => !CONNECTORS.has(word) && !DETERMINERS.has(word)), ctx.projects, 0.7);
+    if (found?.length === 1) { scope = ctx.todos.filter((todo) => todo.projectId === found[0].id); body = body.slice(0, back); }
+  }
+  while (body.length && DETERMINERS.has(body[0])) body = body.slice(1);
+  if (!body.length) return null;
+  const hits = candidatesFor(body, scope, 0.7);
+  if (!hits.length) return { action: "unknown", heard: text.trim(), understood: "mark-done-no-match" };
+  const projectName = (todo) => ctx.projects.find((project) => project.id === todo.projectId)?.name || null;
+  const make = (todo) => ({ action: "propose", proposal: { kind: "complete-task", values: { todoId: todo.id, text: todo.name, projectId: todo.projectId || null, projectName: projectName(todo) } } });
+  if (hits.length > 1) return { action: "ask-which", heard: text.trim(), choices: hits.map((todo) => ({ label: todo.name, action: make(todo) })) };
+  return make(hits[0]);
+}
+
 function newAgent(words, ctx) {
   const rest = words.filter((word) => !DETERMINERS.has(word));
   if (!(rest[0] === "nouvelle" || rest[0] === "nouveau" || rest[0] === "new" || CREATE_VERBS.has(words[0]))) return null;
@@ -283,7 +318,7 @@ function navigate(words, ctx, { called, hadVerb }) {
 
 // text: what was said. Returns an action for the client, or null when nothing here understands it.
 // isDictating: the person is writing a message by voice, so only a called command or a clear "go to" counts.
-export function parseIntent(text, { agents = [], projects = [], now = new Date(), isDictating = false } = {}) {
+export function parseIntent(text, { agents = [], projects = [], todos = [], now = new Date(), isDictating = false } = {}) {
   const tokens = tokenize(text);
   let words = tokens.map((token) => token.norm);
   if (!words.length || words.length > 24) return null;
@@ -295,13 +330,15 @@ export function parseIntent(text, { agents = [], projects = [], now = new Date()
   // "Noyau, Noyau": the second is the name of the agent.
   if (called && !words.slice(from).length) return null;
   const rest = words.slice(from);
-  const ctx = { agents, projects, now, isDictating };
+  const ctx = { agents, projects, todos, now, isDictating };
   const restTokens = tokens.slice(from);
   if (isDictating && !called && rest.length > 8) return null;
   const hadVerb = VERBS.has(rest[0]);
   if (!isDictating || called) {
     const created = createTask(rest, restTokens, String(text).slice(0, 0) + text, ctx);
     if (created) return created;
+    const done = markDone(rest, restTokens, text, ctx);
+    if (done) return done;
     const agent = newAgent(rest, ctx);
     if (agent) return agent;
   }

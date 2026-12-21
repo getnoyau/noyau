@@ -145,13 +145,14 @@ export function VoiceConfirmCard() {
     );
   }
   const { text, projectName, dueDate } = pending.proposal.values;
+  const isDone = pending.proposal.kind === "complete-task";
   return (
     <aside className="voice-card" role="alertdialog" aria-labelledby="voice-card-title" data-testid="voice-card">
-      <strong id="voice-card-title">{tr("voice.createTask")}</strong>
+      <strong id="voice-card-title">{tr(isDone ? "voice.markDone" : "voice.createTask")}</strong>
       <dl className="voice-card-values">
         <dt>{tr("voice.task")}</dt><dd>{text}</dd>
         <dt>{tr("common.project")}</dt><dd>{projectName || tr("voice.noProject")}</dd>
-        <dt>{tr("voice.due")}</dt><dd>{dueDate || tr("voice.noDue")}</dd>
+        {!isDone && <><dt>{tr("voice.due")}</dt><dd>{dueDate || tr("voice.noDue")}</dd></>}
       </dl>
       <small className="voice-card-hint">{tr("voice.sayYesOrNo")}</small>
       <div className="voice-card-actions">

@@ -59,6 +59,24 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await expect.poll(async () => (await tasks()).length).toBe(before.length + 1);
     expect((await tasks()).filter((task) => task.text === "appeler Paul" && task.projectId === projectId)).not.toHaveLength(0);
 
+    // "Tasks of project X" opens the Tasks view on that project's folder.
+    await say("tâches du projet harbour");
+    const folderId = await page.evaluate(async (id) => (await (await fetch("/api/todos")).json()).folders.find((folder) => folder.projectId === id && !folder.parentId).id, projectId);
+    await expect.poll(() => page.evaluate(() => Object.entries(localStorage).find(([key]) => key.includes("todo-folder") && !key.includes("subfolder"))?.[1])).toBe(folderId);
+
+    // Marking a task done: found by its title, confirmed, then done.
+    const statusOf = () => page.evaluate(async () => (await (await fetch("/api/todos")).json()).todos.filter((todo) => todo.text === "appeler Paul").map((todo) => todo.status));
+    await say("marque la tâche appeler Paul comme faite");
+    await expect(card).toContainText("Mark this task as done?");
+    await expect(card).toContainText("appeler Paul");
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`voice-done-card-${label}.png`) });
+    expect(await auditUi(page, { scope: ".voice-card" })).toEqual([]);
+    expect(await statusOf()).not.toContain("done");
+    await say("oui");
+    await expect(card).toBeHidden();
+    await expect.poll(statusOf).toContain("done");
+
     // The buttons answer too, and cancelling creates nothing.
     await say("add a task call Anna in the Lantern project");
     await expect(card).toContainText("call Anna");

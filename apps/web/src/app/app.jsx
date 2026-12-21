@@ -53,6 +53,7 @@ import { sortAgents } from "./agent-list.jsx";
 import { UpdateAvailabilityWatch, Sidebar, Header, TouchSystemBar } from "./shell.jsx";
 import { ViewScrollReset, ViewBoundary } from "./view-boundary.jsx";
 import { VoiceConfirmCard, VoiceOverlay } from "./voice-overlay.jsx";
+import { showProjectTasks } from "./voice-project-tasks.js";
 import { createAgentActions } from "./agent-actions.js";
 import { createModuleActions } from "./module-actions.js";
 import { useAgentSort } from "./hooks/use-agent-sort.js";
@@ -151,6 +152,7 @@ export function App() {
   const { voice, setVoice, muted, toggleVoice, toggleMuted } = useVoice({
     auth, activeIdRef, setActiveId, setView, refresh, registerAgentInteraction, drafts: conversationDrafts,
     openProject: (id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); },
+    openProjectTasks: (id) => { setActiveId(null); showProjectTasks(api, id).finally(() => setView("todos")); },
     openNewAgent: (projectId) => { setNewAgentProject(projectId || null); setModal(true); },
     // A shell runs what is written to it: dictation only goes there when asked for.
     followId: sessions.some((session) => session.id === activeId && session.assistant !== "shell" && session.canEdit !== false) ? activeId : null,

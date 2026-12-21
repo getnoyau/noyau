@@ -35,6 +35,7 @@ export class VoiceService {
     onPartial = () => {},
     listAgents = () => [],
     listProjects = () => [],
+    listTodos = () => [],
     profileId = () => null,
     defaultProfileId = () => null,
     recordBinary = "arecord",
@@ -57,6 +58,7 @@ export class VoiceService {
     this.onPartial = onPartial;
     this.listAgents = listAgents;
     this.listProjects = listProjects;
+    this.listTodos = listTodos;
     this.profileId = profileId;
     this.defaultProfileId = defaultProfileId;
     this.recordBinary = recordBinary;
@@ -597,7 +599,9 @@ export class VoiceService {
       const answer = parseAnswer(spokenText, pending);
       if (answer) return this.answerPending(answer, spokenText);
     }
-    const intent = spokenText ? parseIntent(spokenText, { ...known, now: this.now(), isDictating: Boolean(this.dictation) }) : null;
+    // Tasks are only read when the sentence may be about one.
+    const todos = /\b(marque|coch|termin|fini|cl[oô]tur|clore|mark|complet|finish|check|tick|close|valid)/i.test(spokenText) ? await Promise.resolve(this.listTodos()).catch(() => []) : [];
+    const intent = spokenText ? parseIntent(spokenText, { ...known, todos, now: this.now(), isDictating: Boolean(this.dictation) }) : null;
     if (intent && intent.action !== "unknown") return this.emitIntent(intent, spokenText);
     if (intent?.understood) return this.reportUnknown(spokenText, intent.understood);
     // In dictation, the sentence is the message: only a called or clearly navigating sentence is a command, a final send word sends.
