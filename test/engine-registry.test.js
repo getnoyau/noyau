@@ -175,3 +175,9 @@ test("Freehand reads as signed in from its status output, not from the sign-in a
   assert.equal(connected.test("Signed in with ChatGPT as sam@example.com\nNo API keys (`freehand login openai`)."), true);
   assert.equal(engineEntry("freehand").models.requiresLogin, true);
 });
+
+test("static model lists offer no retired or superseded model", () => {
+  const ids = (id) => ENGINE_REGISTRY.find((engine) => engine.id === id).models.static;
+  assert.deepEqual(ids("copilot"), ["claude-opus-5.6", "claude-sonnet-5.6", "claude-haiku-5.5", "gpt-6.2-sol"]);
+  assert.deepEqual(ids("gemini"), ["auto", "pro", "flash", "flash-lite"]);
+});
