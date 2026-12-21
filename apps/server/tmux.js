@@ -821,6 +821,16 @@ export class TmuxController {
     return result;
   }
 
+  // A thread file gone from where Claude reads it ends the CLI at once ("No conversation found"): start afresh instead.
+  async claudeThreadResumable(id, threadId, entry) {
+    if (!threadId) return false;
+    // The stored path only says something about the stored thread.
+    if (!entry.transcriptPath || String(threadId) !== String(entry.agentSessionId)) return true;
+    const found = await fs.stat(entry.transcriptPath).then(() => true, () => false);
+    if (!found) console.warn(`[agents] ${id}: thread ${threadId} not found, restarted without it`);
+    return found;
+  }
+
   // Relaunches an agent missing from tmux on its conversation, autonomy level included.
   async restoreOne(id, entry = this.store.get(id)) {
     try {
@@ -863,10 +873,7 @@ export class TmuxController {
       } else if (["claude", "claude-design"].includes(entry.assistant)) {
         args.push(this.commands.claude, ...(model ? ["--model", String(model)] : []), ...level.args);
         args.push(...await this.claudeLaunchArgs(id, { assistant: entry.assistant, accountId: entry.claudeAccountId, mode: entry.yolo ? "full" : permissionModeOf(entry), agent: entry, memoryArgs: memory.args }));
-        // A thread file gone from where Claude reads it ends the CLI at once ("No conversation found"): start afresh instead.
-        const resumable = entry.agentSessionId && (!entry.transcriptPath || await fs.stat(entry.transcriptPath).then(() => true, () => false));
-        if (entry.agentSessionId && !resumable) console.warn(`[agents] ${id}: thread ${entry.agentSessionId} not found, restarted without it`);
-        if (resumable) args.push("--resume", String(entry.agentSessionId));
+        if (await this.claudeThreadResumable(id, entry.agentSessionId, entry)) args.push("--resume", String(entry.agentSessionId));
         else if (entry.assistant === "claude-design") args.push(CLAUDE_DESIGN_PROMPT);
         else if (!this.memory) args.push("--continue");
       } else if (entry.assistant === "antigravity") {
@@ -1464,7 +1471,7 @@ export class TmuxController {
       if (assistant === "claude") args.push(...level.args);
       args.push(...await this.claudeLaunchArgs(id, { assistant, accountId: metadata.claudeAccountId, mode, agent: metadata, memoryArgs: memory.args }));
       if (resume) {
-        if (threadId) args.push("--resume", String(threadId));
+        if (await this.claudeThreadResumable(id, threadId, metadata)) args.push("--resume", String(threadId));
         else if (assistant === "claude-design") args.push(CLAUDE_DESIGN_PROMPT);
         else if (!this.memory) args.push("--continue");
       } else if (assistant === "claude-design") {

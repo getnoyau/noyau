@@ -292,6 +292,27 @@ test("the tmux server leaves Noyau's cgroup: started in its own scope, or adopte
   await fs.rm(directory, { recursive: true, force: true });
 });
 
+test("restarting a Claude agent resumes its thread only while the transcript exists", async (t) => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-claude-thread-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const transcriptPath = path.join(directory, "thread-1.jsonl");
+  await fs.writeFile(transcriptPath, "{}\n");
+  const id = "noyau-claude-thread";
+  const entry = { assistant: "claude", cwd: os.tmpdir(), agentSessionId: "thread-1", transcriptPath };
+  const controller = new TmuxController({ store: { get: () => entry, set: async () => {} }, workspaceRoot: os.tmpdir() });
+  let command;
+  controller.run = async (args) => { if (args[0] === "respawn-pane") command = args; return { stdout: "" }; };
+  const restart = (threadId) => controller.restartAgent({ id, assistant: "claude", cwd: os.tmpdir(), threadId, yolo: false });
+  await restart("thread-1");
+  assert.equal(command[command.indexOf("--resume") + 1], "thread-1");
+  await fs.rm(transcriptPath);
+  await restart("thread-1");
+  assert.ok(command.includes("claude") && !command.includes("--resume"));
+  // Another thread than the stored one: its file is unknown, Claude decides.
+  await restart("thread-2");
+  assert.equal(command[command.indexOf("--resume") + 1], "thread-2");
+});
+
 test("a codex thread with no session file on disk never reaches the resume flag", async () => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-codex-sessions-"));
   await fs.writeFile(path.join(directory, "rollout-2026-09-07T10-00-00-11111111-2222-3333-4444-555555555555.jsonl"), "{}\n");
