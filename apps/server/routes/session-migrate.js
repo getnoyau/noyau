@@ -11,7 +11,7 @@ const SWITCH_MODES = ["auto", "agent", "transcript"];
 const MIGRATION_FALLBACK_MS = 90 * 1000;
 // At or below this remaining quota, asking the source agent for a recap would fail: switch from the transcript.
 const QUOTA_EXHAUSTED_PERCENT = 5;
-const HANDOVER_REQUEST = "Reply only with a concise, self-contained summary: goal, decisions, changed files, current state, tests, useful commands, blockers, and next steps. Take no other action.";
+const HANDOVER_REQUEST = "Reply only with a self-contained summary: goal, decisions, changed files, current state, tests, useful commands, blockers, and next steps. The next agent sees only this summary, so include everything it needs to continue. Take no other action.";
 
 export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritable, claudeAccounts, canUseSubscription = (profileId) => profileId === primaryProfileId, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, notify, sessionHandover, store, subscriptions, tmux }) {
   const router = createRouter();
