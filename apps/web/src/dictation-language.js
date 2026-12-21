@@ -14,12 +14,14 @@ export function chooseDictationLanguage(id) {
 
 // Languages the person may be speaking, best first: their choice, then the browser's, then the interface's.
 // The interface is often in English for people who speak another language, so it comes last.
-export function spokenLanguages({ chosen = "", preferred = [], ui = "en" } = {}) {
-  const tags = [chosen, ...preferred, ui].map((tag) => String(tag || "").toLowerCase().split("-")[0]);
+// The interface language counts first when the person set it themselves (explicitUi): it is the one they think in.
+export function spokenLanguages({ chosen = "", explicitUi = "", preferred = [], ui = "en" } = {}) {
+  const tags = [chosen, explicitUi, ...preferred, ui].map((tag) => String(tag || "").toLowerCase().split("-")[0]);
   return [...new Set(tags.filter((id) => IDS.includes(id)))];
 }
 
-const current = () => spokenLanguages({ chosen: chosenDictationLanguage(), preferred: navigator.languages?.length ? navigator.languages : [navigator.language], ui: LANGUAGE });
+const explicitInterface = () => { try { return localStorage.getItem("noyau:lang") || ""; } catch { return ""; } };
+const current = () => spokenLanguages({ chosen: chosenDictationLanguage(), explicitUi: explicitInterface(), preferred: navigator.languages?.length ? navigator.languages : [navigator.language], ui: LANGUAGE });
 
 // Spoken commands only exist in French (apps/server/voice-commands.js), whatever language the person dictates in.
 export const COMMAND_LANGUAGE = "fr";

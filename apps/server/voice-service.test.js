@@ -474,3 +474,53 @@ test("in dictation, a called navigation command runs instead of being written", 
   assert.equal(actions.length, 2);
   assert.equal(dictated.length, 1);
 });
+
+// Recorded event sequences of the recogniser (one JSON line per event) for the dictation that lost words.
+const events = (...list) => Buffer.from(list.map((event) => `${JSON.stringify(event)}\n`).join(""));
+const dictating = (extra = {}) => {
+  const dictated = [];
+  const service = new VoiceService({
+    root: "/tmp/noyau",
+    dataDir: "/tmp/noyau/.data",
+    onDictation: (entry) => dictated.push(entry),
+    spawnFn: () => fakeChild(),
+    ...extra,
+  });
+  service.dictation = "noyau-codex-1";
+  service.language = "fr";
+  return { service, dictated };
+};
+const settle = (service) => service.queue;
+
+test("dictation: sentences are written in the order they were said, even when one waits for the agent list", async () => {
+  let calls = 0;
+  const { service, dictated } = dictating({ listAgents: () => (++calls === 1 ? new Promise((resolve) => setTimeout(() => resolve([]), 40)) : []) });
+  service.consume(events({ type: "final", text: "premiere phrase assez courte" }, { type: "final", text: "deuxieme phrase assez courte" }));
+  await settle(service);
+  assert.deepEqual(dictated.map((entry) => entry.text), ["premiere phrase assez courte", "deuxieme phrase assez courte"]);
+});
+
+test("dictation: a sentence heard just before the stop still goes to the agent that was dictated to", async () => {
+  const { service, dictated } = dictating({ listAgents: () => new Promise((resolve) => setTimeout(() => resolve([]), 20)) });
+  service.consume(events({ type: "final", text: "derniere phrase avant le stop" }));
+  service.stop();
+  await settle(service);
+  assert.equal(dictated.length, 1);
+  assert.equal(dictated[0].sessionId, "noyau-codex-1");
+});
+
+test("dictation: words shown in the preview are written when the recogniser stops before closing the sentence", async () => {
+  const { service, dictated } = dictating();
+  service.consume(events({ type: "final", text: "une phrase fermee" }, { type: "partial", text: "et une phrase que je voyais encore en haut" }));
+  service.stop();
+  await settle(service);
+  assert.deepEqual(dictated.map((entry) => entry.text), ["une phrase fermee", "et une phrase que je voyais encore en haut"]);
+});
+
+test("dictation: a long sentence is written at once, without waiting for the agent list", async () => {
+  const { service, dictated } = dictating({ listAgents: () => new Promise(() => {}) });
+  const long = Array.from({ length: 30 }, (_, index) => `mot${index}`).join(" ");
+  service.consume(events({ type: "final", text: long }));
+  await Promise.race([settle(service), new Promise((resolve) => setTimeout(resolve, 200))]);
+  assert.equal(dictated[0]?.text, long);
+});

@@ -97,7 +97,11 @@ class Listener:
         return stream.result.text.strip()
 
     def close_sentence(self, end):
+        whole = end >= len(self.audio)
         text = self.read(self.audio[:end])
+        # The preview was read from this very audio: if the final reading comes out empty, the words the person saw are kept.
+        if not text and whole:
+            text = self.preview
         self.audio = self.audio[end:]
         self.seen = max(0, self.seen - end)
         if text:

@@ -9,3 +9,8 @@ test("dictation listens in the chosen language, then the browser's, then the int
   assert.deepEqual(spokenLanguages({ preferred: ["it-IT", undefined], ui: "es" }), ["es"]);
   assert.deepEqual(spokenLanguages(), ["en"]);
 });
+
+test("an interface language the person chose comes before the browser's, so French stays French", () => {
+  assert.deepEqual(spokenLanguages({ explicitUi: "fr", preferred: ["en-US", "fr"], ui: "fr" }), ["fr", "en"]);
+  assert.deepEqual(spokenLanguages({ chosen: "de", explicitUi: "fr", preferred: ["en-US"], ui: "fr" }), ["de", "fr", "en"]);
+});

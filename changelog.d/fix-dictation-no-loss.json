@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Dictation no longer loses words: sentences are written in the order they were said, words still shown while you speak are kept when the microphone stops, and browser dictation keeps listening through pauses. Dictation also listens in the interface language you chose instead of the browser's first language."
+  ]
+}

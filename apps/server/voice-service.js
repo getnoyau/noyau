@@ -23,6 +23,8 @@ const FINISH_SETTLE_MS = 150;
 const FINISH_TIMEOUT_MS = 3000;
 // Parakeet may still be loading when a short dictation ends.
 const PARAKEET_FINISH_TIMEOUT_MS = 15_000;
+// Above this many words a dictated sentence cannot be a spoken command.
+const MAX_COMMAND_WORDS = 24;
 
 // Noyau microphone mode: the microphone feeds a transcriber, heard sentences become actions. Everything stays local.
 // Dictation uses Parakeet when it is installed (all its languages at once, punctuated); Vosk does the rest and takes over without it.
@@ -84,6 +86,8 @@ export class VoiceService {
     // Dictation: speech goes as is to an agent, without call word or command.
     this.dictation = null;
     this.pending = null;
+    // Finals are handled one after the other: a slow one never lets a later sentence overtake it.
+    this.queue = Promise.resolve();
     this.dictationStartedMic = false;
     // Microphone kept from the last scan of available inputs.
     this.device = null;
@@ -213,6 +217,7 @@ export class VoiceService {
     // Parakeet hears every language: only the send words change.
     if (this.engine === "parakeet" && choice.engine === "parakeet") { this.language = choice.language; return; }
     const previous = this.transcriber;
+    this.rescuePartial();
     const next = this.spawnTranscriber(choice);
     if (this.recorder) {
       try { this.recorder.stdout.unpipe?.(previous.stdin); } catch { /* deja detache */ }
@@ -549,6 +554,7 @@ export class VoiceService {
   }
 
   stop() {
+    this.rescuePartial();
     clearTimeout(this.streamGrace);
     this.streamGrace = null;
     this.enabled = false;
@@ -580,19 +586,24 @@ export class VoiceService {
       }
       if (payload.type !== "final" || !payload.text) continue;
       this.partial = "";
-      void this.handle(payload.text);
+      // The target is the one of the moment it was said: a stop right after must not send the sentence nowhere.
+      const dictation = this.dictation;
+      this.queue = this.queue.then(() => this.handle(payload.text, { dictation })).catch(() => {});
       // A sentence without the call word triggers nothing: its preview must go too.
       this.onPartial({ text: "", at: this.now().toISOString() });
     }
   }
 
-  async handle(text) {
+  async handle(text, { dictation = this.dictation } = {}) {
     // What Piper says must not loop back into the mic.
     if (this.speaking) return null;
+    const spokenText = String(text || "").trim();
+    if (dictation && !spokenText) return null;
+    // A long sentence in dictation is text, never a command: it must not wait for the agent lists either.
+    if (dictation && spokenText.split(/\s+/).length > MAX_COMMAND_WORDS) return this.dictate(spokenText, dictation);
     // The list may need tmux: wait for it rather than aim at a dead input.
     const [agents, projects] = await Promise.all([this.listAgents(), this.listProjects()]);
     const known = { agents: this.withAliases(agents || []), projects: this.withAliases(projects || []) };
-    const spokenText = String(text || "").trim();
     // A card waits for yes / no, or a choice: the answer is never dictated or taken for a command.
     const pending = this.livePending();
     if (pending && spokenText) {
@@ -601,13 +612,12 @@ export class VoiceService {
     }
     // Tasks are only read when the sentence may be about one.
     const todos = /\b(marque|coch|termin|fini|cl[oô]tur|clore|mark|complet|finish|check|tick|close|valid)/i.test(spokenText) ? await Promise.resolve(this.listTodos()).catch(() => []) : [];
-    const intent = spokenText ? parseIntent(spokenText, { ...known, todos, now: this.now(), isDictating: Boolean(this.dictation) }) : null;
+    const intent = spokenText ? parseIntent(spokenText, { ...known, todos, now: this.now(), isDictating: Boolean(dictation) }) : null;
     if (intent && intent.action !== "unknown") return this.emitIntent(intent, spokenText);
     if (intent?.understood) return this.reportUnknown(spokenText, intent.understood);
     // In dictation, the sentence is the message: only a called or clearly navigating sentence is a command, a final send word sends.
-    if (this.dictation) {
+    if (dictation) {
       const spoken = spokenText;
-      if (!spoken) return null;
       // "Noyau, ouvre la conversation Noyau" while dictating opens it; the words already written stay in the composer.
       const navigation = parseDictationNavigation(spoken, known);
       if (navigation) {
@@ -616,12 +626,7 @@ export class VoiceService {
         await this.onAction(navigation);
         return navigation;
       }
-      const command = parseDictation(spoken, this.language, { isMultilingual: this.engine === "parakeet" });
-      this.lastHeard = { text: spoken, at: this.now().toISOString() };
-      const dictated = { action: "dictate", sessionId: this.dictation, text: command.text, ...(command.send ? { send: true } : {}), at: this.now().toISOString() };
-      this.lastAction = dictated;
-      await this.onDictation(dictated);
-      return dictated;
+      return this.dictate(spoken, dictation);
     }
     const command = parseCommand(text, known);
     // Without an answer, a person whose words were misheard believes that nothing listens. Single words are often just noise.
@@ -677,6 +682,25 @@ export class VoiceService {
     await this.onAction(result);
     if (answer === "choose" && pending.choices?.[index]) return this.emitIntent(pending.choices[index].action, heard);
     return result;
+  }
+
+  // The sentence as the message, with a final send word as the only command.
+  async dictate(spoken, sessionId) {
+    const command = parseDictation(spoken, this.language, { isMultilingual: this.engine === "parakeet" });
+    this.lastHeard = { text: spoken, at: this.now().toISOString() };
+    const dictated = { action: "dictate", sessionId, text: command.text, ...(command.send ? { send: true } : {}), at: this.now().toISOString() };
+    this.lastAction = dictated;
+    await this.onDictation(dictated);
+    return dictated;
+  }
+
+  // Words the person saw in the preview but that never closed as a sentence (the mic or the recogniser stopped): written all the same.
+  rescuePartial() {
+    const text = this.partial.trim();
+    const sessionId = this.dictation;
+    this.partial = "";
+    if (!text || !sessionId) return;
+    this.queue = this.queue.then(() => this.dictate(text, sessionId)).catch(() => {});
   }
 
   // isAside: shown only, never said aloud, since the sentence was perhaps meant for someone else in the room.
