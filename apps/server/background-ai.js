@@ -5,12 +5,24 @@ const HOUR_MS = 3600_000;
 const DEFAULT_HOURLY_LIMIT = 30;
 const RETRY_BASE_MS = 60_000;
 const RETRY_MAX_MS = 60 * 60_000;
+const HEALTH_TIMEOUT_MS = 2000;
 
 const paused = (message) => Object.assign(new Error(message), { code: TASK_PAUSED });
 
+// True when the proxy says its small Claude model cannot answer now: the call would fall to the local model, too slow
+// for these features' time limits. A proxy without Claude or without this report is used as is.
+export async function smallModelBusy(url, fetchImpl) {
+  try {
+    const response = await fetchImpl(new URL("/health", url).href, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS) });
+    const claude = (await response.json()).backends.find((backend) => backend.id === "claude");
+    return Boolean(claude) && (claude.available === false || (claude.hourlyLimit > 0 && claude.requestsLastHour >= claude.hourlyLimit));
+  } catch { return false; }
+}
+
 /**
  * Model calls nobody asked for (titles, suggestions, task checks). Each feature runs on the proxy's small model,
- * has its own hourly budget, and waits longer after each failure instead of asking again.
+ * has its own hourly budget, waits longer after each failure instead of asking again, and gives up when only the
+ * local model is left: the feature then keeps its answer without AI.
  */
 export class BackgroundAi {
   constructor({ backgroundTasks, fetchImpl = (...args) => fetch(...args), now = () => Date.now() }) {
@@ -33,6 +45,10 @@ export class BackgroundAi {
         feature.refusedAt = this.now();
         this.backgroundTasks.state(task).skipped += 1;
         throw paused(`${label}: hourly limit reached.`);
+      }
+      if (await smallModelBusy(url, this.fetchImpl)) {
+        this.backgroundTasks.state(task).skipped += 1;
+        throw paused(`${label}: the small model is busy.`);
       }
       feature.calls.push(this.now());
       try {

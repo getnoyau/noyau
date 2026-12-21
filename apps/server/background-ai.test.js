@@ -6,14 +6,18 @@ import { BackgroundTasks, TASK_PAUSED } from "./observability.js";
 import { finishedTodos } from "./todo-autoclose.js";
 import { summarizeRequestPrompt } from "./prompt-recap.js";
 
-function setup({ answer, hourlyLimit = 3 } = {}) {
+function setup({ answer, health, hourlyLimit = 3 } = {}) {
   let now = 1_000_000;
   const sent = [];
   const clock = () => now;
   const ai = new BackgroundAi({
     backgroundTasks: new BackgroundTasks({ now: clock, log: {} }),
     now: clock,
-    fetchImpl: async (url, options) => { sent.push(options); return answer?.() ?? { ok: true }; },
+    fetchImpl: async (url, options) => {
+      if (new URL(url).pathname === "/health") return { ok: true, json: async () => health?.() ?? {} };
+      sent.push(options);
+      return answer?.() ?? { ok: true };
+    },
   });
   return { ai, sent, ask: ai.fetchFor("titles", { label: "Request titles", hourlyLimit }), wait: (ms) => { now += ms; } };
 }
@@ -54,4 +58,26 @@ test("a feature held back keeps its answer without AI", async () => {
   assert.ok(recap.title);
   assert.deepEqual(await finishedTodos({ todos: [{ id: "a", text: "x" }], reply: "Done", fetchImpl: ask }).catch(() => []), []);
   assert.equal(sent.length, 0);
+});
+
+test("no call when only the slow local model would answer, and it resumes once Claude is back", async () => {
+  let claude = { id: "claude", available: true, requestsLastHour: 60, hourlyLimit: 60 };
+  const { ai, ask, sent } = setup({ health: () => ({ backends: [claude, { id: "local", available: true }] }) });
+  await assert.rejects(ask("http://proxy/v1/chat/completions"), { code: TASK_PAUSED });
+  claude = { id: "claude", available: false, requestsLastHour: 2, hourlyLimit: 60 };
+  await assert.rejects(ask("http://proxy/v1/chat/completions"), { code: TASK_PAUSED });
+  assert.equal(sent.length, 0);
+  assert.deepEqual(ai.overLimit(), [], "the feature's own budget is untouched");
+  claude = { id: "claude", available: true, requestsLastHour: 59, hourlyLimit: 60 };
+  await ask("http://proxy/v1/chat/completions");
+  assert.equal(sent.length, 1);
+});
+
+test("a proxy with only a local model, or without a health report, is still used", async () => {
+  const localOnly = setup({ health: () => ({ backends: [{ id: "local", available: true }] }) });
+  await localOnly.ask("http://proxy");
+  assert.equal(localOnly.sent.length, 1);
+  const silent = setup({ health: () => { throw new Error("404"); } });
+  await silent.ask("http://proxy");
+  assert.equal(silent.sent.length, 1);
 });
