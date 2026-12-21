@@ -89,6 +89,8 @@ export const AGENT_ROUTES = [
   rule("POST", `/api/sessions/${ID}/screen/(?:action|ask)`),
   rule("GET", `/api/sessions/${ID}/screen/(?:screenshot|ask/${ID}|enable-request/${ID})`),
   rule("POST", `/api/sessions/${ID}/screen/enable-request`),
+  rule("POST", `/api/sessions/${ID}/screen/confirm`),
+  rule("GET DELETE", `/api/sessions/${ID}/screen/confirm/${ID}`),
   rule("DELETE", `/api/sessions/${ID}/screen/enable-request/${ID}`),
   rule("DELETE", `/api/sessions/${ID}/screen/ask/${ID}`),
   // scripts/noyau-google.mjs: tools on the owner's Google account; linking and approving stay with the member.

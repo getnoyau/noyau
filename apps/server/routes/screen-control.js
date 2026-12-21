@@ -11,7 +11,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
+export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -176,6 +176,21 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
   router.get("/api/sessions/:id/screen/ask/:askId", handle("agent", ({ request, sessionId }) => openSession(sessionId).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
 
   router.delete("/api/sessions/:id/screen/ask/:askId", handle("agent", ({ request, sessionId }) => openSession(sessionId).cancelAsk(askId(request))));
+
+  // One-tap confirmation of an irreversible action (pay, delete, publish, sign-in): the agent asks and waits, the owner answers.
+  router.post("/api/sessions/:id/screen/confirm", handle("agent", async ({ request, sessionId }) => {
+    const session = await screenControl.acquire(sessionId);
+    const confirmation = session.requestConfirm(String(request.body?.kind || ""), request.body?.summary);
+    Promise.resolve(notifyConfirm(sessionId, confirmation)).catch(() => {});
+    return confirmation;
+  }));
+  router.get("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => openSession(sessionId).confirmations.wait(String(request.params.confirmId), Number(request.query.waitMs) || undefined)));
+  router.delete("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => { openSession(sessionId).confirmations.cancel(String(request.params.confirmId)); return { ok: true }; }));
+  router.post("/api/sessions/:id/screen/confirm/:confirmId/answer", handle("user", ({ request, sessionId }) => {
+    const confirmation = openSession(sessionId).answerConfirm(String(request.params.confirmId), request.body?.approved === true);
+    audit(confirmation.status === "approved" ? "screen-control.approve" : "screen-control.decline", { profileId: request.profile.id, sessionId, kind: confirmation.kind });
+    return { status: confirmation.status };
+  }));
 
   router.post("/api/sessions/:id/screen/control", handle("user", ({ request, sessionId }) => {
     const session = openSession(sessionId);

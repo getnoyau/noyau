@@ -2,6 +2,8 @@
 // One agent controlling this computer's screen: what it did, who drives now, and the live image the user watches.
 // The user takes it back from Noyau, or by simply touching the real mouse or keyboard.
 import crypto from "node:crypto";
+import { Confirmations, confirmNeeded } from "./confirm.js";
+import { DENIED_SITE, DENIED_WINDOW, deniedSite, deniedWindow } from "./deny.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { parseCombo } from "./keys.js";
@@ -38,6 +40,8 @@ const BUTTONS = new Set(["left", "middle", "right"]);
 const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const TAKEN_OVER = "The user has taken the screen back (taken over). Stop acting on it and do not retry: wait, without working on this step, for the message saying they gave it back; then take a new screenshot before acting.";
+// Actions that touch nothing: listing windows, switching to one, waiting.
+const UNGUARDED = new Set(["windows", "focus", "wait", "release", "open"]);
 const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock the screen\" and wait.";
 
 export const PASSWORD_FIELD = "This is a password field: nothing was typed. Never type a password or a code: run ask \"<what to fill in>\" and wait.";
@@ -54,6 +58,7 @@ export class ScreenSession {
     this.steps = [];
     this.subscribers = new Map();
     this.asks = new BrowserAsks({ now });
+    this.confirmations = new Confirmations({ now });
     this.screen = { widthPx: 0, heightPx: 0 };
     this.lastFrame = null;
     this.lastActiveAtMs = now();
@@ -90,6 +95,7 @@ export class ScreenSession {
       heightPx: this.screen.heightPx,
       steps: this.steps.slice(-10),
       ask: this.ask,
+      confirm: this.confirmations.view(),
       url: "",
     };
   }
@@ -149,6 +155,22 @@ export class ScreenSession {
     if (actor === "user" && this.controller === "agent") throw httpError("Take the screen back before acting on it.", 409);
   }
 
+  // Never act on, or look at, a protected front window. The refusal is logged; nothing is clicked or typed.
+  async assertNotDenied(action = null) {
+    const windows = await this.driver.windows?.().catch(() => []) || [];
+    const front = windows.find((window) => window.isActive);
+    const reason = deniedWindow(front);
+    if (reason) {
+      this.logStep("agent", "denied", { reason });
+      throw httpError(DENIED_WINDOW, 403);
+    }
+    const kind = action && this.confirmations.needed(action, front);
+    if (kind && !this.confirmations.consume(kind)) {
+      this.logStep("agent", "confirm-needed", { kind });
+      throw httpError(confirmNeeded(kind), 403);
+    }
+  }
+
   async assertUnlocked() {
     if (this.now() - this.lockCheck.atMs > LOCK_CACHE_MS) this.lockCheck = { atMs: this.now(), isLocked: await this.driver.isLocked() };
     if (this.lockCheck.isLocked) throw httpError(LOCKED, 409);
@@ -162,6 +184,7 @@ export class ScreenSession {
         await this.assertUnlocked();
         await pause(Math.max(0, this.graceUntilMs - this.now()));
         this.assertCanAct(actor);
+        if (!UNGUARDED.has(String(action?.type || ""))) await this.assertNotDenied(action);
       }
       this.screen = await this.driver.size();
       const turn = this.turn;
@@ -257,6 +280,7 @@ export class ScreenSession {
     }
     if (actor === "agent" && type === "open") {
       if (!this.openPage) throw httpError("Opening a page is not available here.", 503);
+      if (deniedSite(String(action.url || ""))) { this.logStep("agent", "denied", { reason: "site" }); throw httpError(DENIED_SITE, 403); }
       return { action: "open", fields: { site: await this.openPage(String(action.url || "")) } };
     }
     // The remote view lost focus mid-shortcut: releaseAll runs after every action.
@@ -292,6 +316,7 @@ export class ScreenSession {
     await this.queue;
     await pause(Math.max(0, this.lastActionAtMs + SCREENSHOT_SETTLE_MS - this.now()));
     await this.assertUnlocked();
+    await this.assertNotDenied();
     this.assertCanAct("agent");
     this.screen = await this.driver.size();
     const view = scaledSize(this.screen);
@@ -350,6 +375,20 @@ export class ScreenSession {
     this.setController("user", { takenBy: "ask" });
     this.logStep("agent", "ask", { note: ask.reason });
     return this.askView();
+  }
+
+  // The agent asks the founder to approve one irreversible action; the card shows it, the answer unlocks one action.
+  requestConfirm(kind, summary) {
+    const confirmation = this.confirmations.request(kind, summary);
+    this.logStep("agent", "confirm", { kind, note: confirmation.summary });
+    this.broadcast("state", this.state());
+    return confirmation;
+  }
+
+  answerConfirm(id, isApproved) {
+    const confirmation = this.confirmations.settle(id, isApproved);
+    this.logStep("user", isApproved ? "approve" : "decline", { kind: confirmation.kind });
+    return confirmation;
   }
 
   settleAsk(status, extra = {}) {

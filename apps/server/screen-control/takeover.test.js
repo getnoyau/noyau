@@ -363,3 +363,27 @@ test("without a graphical session the option is not offered and a request says w
   assert.deepEqual([overview.body.computer.available, overview.body.computer.reason], [false, "no-display"]);
   assert.equal((await call("PUT", "/api/screen-control/enabled", { body: { enabled: true } })).status, 409);
 });
+
+test("windows and sites off limits for agents are refused and logged", async () => {
+  const { deniedWindow, deniedSite } = await import("./deny.js");
+  assert.equal(deniedWindow({ app: "gnome-terminal-server", title: "bash" }), "terminal");
+  assert.equal(deniedWindow({ app: "Bitwarden", title: "Vault" }), "password manager");
+  assert.equal(deniedWindow({ app: "google-chrome", title: "Noyau - Agents" }), "Noyau");
+  assert.equal(deniedWindow({ app: "google-chrome", title: "Online banking - Barclays" }), "bank");
+  assert.equal(deniedWindow({ app: "google-chrome", title: "Etsy - create a shop" }), null);
+  assert.equal(deniedSite("https://www.paypal.com/signin"), "www.paypal.com");
+  assert.equal(deniedSite("https://mabanque.fr/"), "mabanque.fr");
+  assert.equal(deniedSite("https://developers.facebook.com/apps"), null);
+
+  const driver = fakeDriver();
+  driver.windows = async () => [{ id: 1, title: "1Password", app: "1password", isActive: true }];
+  const session = new ScreenSession({ sessionId: OWN, driver });
+  await session.start();
+  await assert.rejects(session.act("agent", { type: "click", x: 5, y: 5 }), { statusCode: 403 });
+  await assert.rejects(session.screenshot(), { statusCode: 403 });
+  assert.equal(session.steps.filter((step) => step.action === "denied").length, 2);
+  assert.ok(!inputs(driver).some(([name]) => name === "button"));
+  driver.windows = async () => [{ id: 2, title: "Etsy", app: "google-chrome", isActive: true }];
+  await session.act("agent", { type: "click", x: 5, y: 5 });
+  await session.close();
+});

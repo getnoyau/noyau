@@ -26,6 +26,10 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   ask "<what to do>" [--timeout <minutes>]   (one short sentence: the user reads it on a phone)
                            hand the screen to the user (password, code, permission) and wait until they give it
                            back; exit 0 done, 2 timed out, 3 cancelled or closed
+  confirm <pay|delete|publish|sign-in> "<what will happen>" [--timeout <minutes>]
+                           before a payment, a deletion, a public post or signing in to an existing account: the user
+                           approves on a card; exit 0 approved, 3 declined, 2 timed out. Then repeat the click or key
+                           with --intent <kind>: without the approval it is refused
   done                     you are finished with the screen (always run it at the end)
 An action refused with "taken over" means the user has the screen: stop and wait for their message.`;
 const DEFAULT_ASK_MINUTES = 30;
@@ -68,9 +72,10 @@ async function main([command, ...rest]) {
     const index = rest.indexOf(name);
     return index < 0 ? null : rest.splice(index, 2)[1] ?? "";
   };
+  const intent = option("--intent");
   const click = (values, extra) => {
     const [x, y] = numbers(values, ["x", "y"]);
-    return action({ type: "click", x, y, ...extra });
+    return action({ type: "click", x, y, ...extra, ...(intent ? { intent } : {}) });
   };
   switch (command) {
     case "status": return print(await screen.status());
@@ -94,7 +99,7 @@ async function main([command, ...rest]) {
       return action({ type: "drag", from: { x: fromX, y: fromY }, to: { x: toX, y: toY } });
     }
     case "type": return action({ type: "type", text: rest.join(" ") });
-    case "press": return action({ type: "press", key: rest[0] });
+    case "press": return action({ type: "press", key: rest[0], ...(intent ? { intent } : {}) });
     case "scroll": {
       const [deltaY, x, y] = numbers(rest, rest.length > 1 ? ["deltaY", "x", "y"] : ["deltaY"]);
       return action({ type: "scroll", deltaY, x, y });
@@ -106,6 +111,14 @@ async function main([command, ...rest]) {
     case "ask": {
       const minutes = Number(option("--timeout")) || DEFAULT_ASK_MINUTES;
       return ask(rest, minutes);
+    }
+    case "confirm": {
+      const minutes = Number(option("--timeout")) || DEFAULT_ASK_MINUTES;
+      const [kind, ...summary] = rest;
+      const outcome = await screen.confirm(kind, summary.join(" "), minutes * MS_PER_MINUTE, () => process.stderr.write("Waiting for the user to approve (notified)...\n"));
+      print(outcome);
+      process.exitCode = { approved: 0, timeout: 2 }[outcome.status] ?? 3;
+      return undefined;
     }
     case "done": return print(await screen.done());
     default: throw new Error(`Unknown command "${command}".\n${USAGE}`);

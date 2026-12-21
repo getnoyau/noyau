@@ -3428,6 +3428,10 @@ app.use(screenControlRoutes({
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
   setProjectEnabled: (projectId, isEnabled) => projects.set(projectId, { ...projects.get(projectId), screenControl: isEnabled }),
   setMaster: (isEnabled) => featureStore.set("computerControl", { enabled: isEnabled }),
+  notifyConfirm: (sessionId, confirmation) => {
+    const entry = store.get(sessionId);
+    return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
+  },
   notifyEnable: (sessionId) => {
     const entry = store.get(sessionId);
     return inboxNotify(primaryProfileId, { kind: "agent", title: "An agent wants to control this computer", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau to allow or refuse.`, group: `agent:${sessionId}:enable`, url: `/?session=${encodeURIComponent(sessionId)}` });

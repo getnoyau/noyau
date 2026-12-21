@@ -71,6 +71,20 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answer(true)} data-testid="computer-control-request-enable">{tr("screenControl.requestEnable")}</button>
     </aside>
   );
+  const confirm = active?.confirm;
+  const answerConfirm = (isApproved) => run((base) => api(`${base}/confirm/${encodeURIComponent(confirm.id)}/answer`, { method: "POST", body: JSON.stringify({ approved: isApproved }) }));
+  const confirmCard = confirm && (
+    <aside className="nyds-banner nyds-request" role="alertdialog" aria-label={tr("screenControl.confirmTitle")} data-testid="screen-control-confirm">
+      <span className="nyds-banner-text">
+        <strong>{tr(`screenControl.confirm.${confirm.kind}`, active.name || tr("common.agent"))}</strong>
+        <small>{confirm.summary}</small>
+        <small className={error ? "is-error" : ""}>{error || tr("screenControl.confirmHint")}</small>
+      </span>
+      <button type="button" className="ny-btn" disabled={isBusy} onClick={() => onOpen(active.sessionId)} data-testid="screen-control-confirm-watch"><AppIcon name="eye" size={14} /><span>{tr("screenControl.watch")}</span></button>
+      <button type="button" className="ny-btn" disabled={isBusy} onClick={() => answerConfirm(false)} data-testid="screen-control-confirm-decline">{tr("screenControl.confirmDecline")}</button>
+      <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answerConfirm(true)} data-testid="screen-control-confirm-approve">{tr("screenControl.confirmApprove")}</button>
+    </aside>
+  );
   if (!active) return card || null;
   const name = active.name || tr("common.agent");
   const isAgentDriving = active.controller === "agent";
@@ -78,6 +92,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   return (
     <>
     {card}
+    {confirmCard}
     <aside className={`nyds-banner${isAgentDriving ? " is-agent" : ""}`} role="status" data-testid="screen-control-banner" data-controller={active.controller}>
       <span className="nyds-banner-dot" aria-hidden="true" />
       <span className="nyds-banner-text">

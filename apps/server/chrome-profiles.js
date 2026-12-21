@@ -59,8 +59,9 @@ export class ChromeProfiles {
   launch(profile, target) {
     const env = { ...this.env, DISPLAY: this.env.DISPLAY || ":0" };
     return new Promise((resolve) => {
+      // Accessibility on: page text for screen control. It applies when Chrome starts here, not to one already running.
       try {
-        const child = this.spawn(this.binary, [`--profile-directory=${profile.directory}`, target], { env, detached: true, stdio: "ignore" });
+        const child = this.spawn(this.binary, ["--force-renderer-accessibility", `--profile-directory=${profile.directory}`, target], { env, detached: true, stdio: "ignore" });
         child.once?.("error", () => resolve(false));
         child.once?.("spawn", () => resolve(true));
         child.unref?.();

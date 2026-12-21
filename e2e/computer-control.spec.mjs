@@ -8,8 +8,8 @@ test.use({ serviceWorkers: "block", locale: "en-US" });
 const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
 
 // The server side of the option: off by default, one pending request, then enabled or denied.
-async function mockServer(page, { available = true } = {}) {
-  const server = { enabled: false, requests: [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [] };
+async function mockServer(page, { available = true, confirm = null } = {}) {
+  const server = { enabled: false, requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -21,7 +21,8 @@ async function mockServer(page, { available = true } = {}) {
       return json({ enabled: server.enabled });
     }
     if (pathname.endsWith("/deny")) { server.denies.push(pathname); server.requests = []; return json({ ok: true }); }
-    if (pathname === "/api/screen-control") return json({ active: null, computer: { available, reason: available ? null : "no-display", message: available ? "" : "This computer has no screen session Noyau can control.", enabled: server.enabled, requests: server.requests } });
+    if (pathname.endsWith("/answer")) { server.answers.push([pathname, request.postDataJSON()]); server.confirm = null; return json({ status: "approved" }); }
+    if (pathname === "/api/screen-control") return json({ active: server.confirm && { sessionId: "atlas-agent", name: "Atlas checkout", controller: "agent", ask: null, confirm: server.confirm }, computer: { available, reason: available ? null : "no-display", message: available ? "" : "This computer has no screen session Noyau can control.", enabled: server.enabled, requests: server.requests } });
     return json({});
   });
   return server;
@@ -66,5 +67,21 @@ for (const viewport of VIEWPORTS) {
     await page.goto("/e2e/computer-control.html");
     await page.waitForResponse("**/api/screen-control");
     await expect(page.getByTestId("computer-control-setting")).toHaveCount(0);
+  });
+}
+
+for (const viewport of VIEWPORTS) {
+  test(`computer control ${viewport.name}: a payment, deletion, post or sign-in waits for one tap`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const server = await mockServer(page, { confirm: { id: "confirm-1", kind: "publish", summary: "Post the launch photo on the shop's Instagram" } });
+    await page.goto("/e2e/computer-control.html");
+    const card = page.getByTestId("screen-control-confirm");
+    await expect(card).toContainText("Atlas checkout wants to publish publicly");
+    await expect(card).toContainText("Post the launch photo");
+    expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`computer-control-confirm-${viewport.name}.png`) });
+    await card.getByTestId("screen-control-confirm-approve").click();
+    await expect(card).toHaveCount(0);
+    expect(server.answers).toEqual([["/api/sessions/atlas-agent/screen/confirm/confirm-1/answer", { approved: true }]]);
   });
 }

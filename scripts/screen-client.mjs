@@ -62,6 +62,18 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
       await call(`/ask/${asked.id}`, { method: "DELETE" }).catch(() => {});
       return { id: asked.id, status: "timeout" };
     },
+    // The founder's one-tap approval of an irreversible action; the next action of that kind is then allowed.
+    async confirm(kind, summary, timeoutMs, onWaiting = () => {}) {
+      const asked = await call("/confirm", { method: "POST", body: { kind, summary } });
+      onWaiting();
+      const deadline = Date.now() + timeoutMs;
+      while (Date.now() < deadline) {
+        const outcome = await call(`/confirm/${asked.id}?waitMs=${Math.min(ASK_POLL_MS, Math.max(MS_PER_SECOND, deadline - Date.now()))}`);
+        if (outcome.status !== "pending") return outcome;
+      }
+      await call(`/confirm/${asked.id}`, { method: "DELETE" }).catch(() => {});
+      return { id: asked.id, status: "timeout" };
+    },
     done: () => call("", { method: "DELETE" }),
   };
 }

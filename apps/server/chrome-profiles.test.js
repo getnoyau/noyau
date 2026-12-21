@@ -14,9 +14,9 @@ test("loads the Chrome profile of the Claude account, on the extension reconnect
   const profiles = new ChromeProfiles({ localState, env: {}, now: () => clock, spawn: (binary, args, options) => { calls.push([binary, args, options.env.DISPLAY]); return { unref() {} }; } });
   const result = await profiles.ensure("a@example.com");
   assert.equal(result.ok, true);
-  assert.deepEqual(calls, [["google-chrome", ["--profile-directory=Profile 1", "--no-startup-window"], ":0"]]);
+  assert.deepEqual(calls, [["google-chrome", ["--force-renderer-accessibility", "--profile-directory=Profile 1", "--no-startup-window"], ":0"]]);
   await profiles.ensure("a@example.com", { force: true, reconnect: true });
-  assert.deepEqual(calls[1][1], ["--profile-directory=Profile 1", "https://clau.de/chrome/reconnect"]);
+  assert.deepEqual(calls[1][1], ["--force-renderer-accessibility", "--profile-directory=Profile 1", "https://clau.de/chrome/reconnect"]);
   assert.equal((await profiles.ensure("a@example.com")).launched, false);
   assert.equal((await profiles.ensure("a@example.com", { force: true })).launched, true);
   assert.match((await profiles.ensure("c@example.com")).reason, /No Chrome profile is signed in/);
@@ -62,7 +62,7 @@ test("openPage opens an address in the profile signed in to the account, and say
   const launches = [];
   const profiles = new ChromeProfiles({ localState, env: {}, spawn: (_binary, args) => { launches.push(args); return { unref() {} }; } });
   await profiles.openPage("a@example.com", "https://example.com/");
-  assert.deepEqual(launches, [["--profile-directory=Profile 1", "https://example.com/"]]);
+  assert.deepEqual(launches, [["--force-renderer-accessibility", "--profile-directory=Profile 1", "https://example.com/"]]);
   await assert.rejects(profiles.openPage("b@example.com", "https://example.com/"), { statusCode: 409 });
   await fs.rm(root, { recursive: true, force: true });
 });

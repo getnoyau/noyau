@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Windows and sites an agent never acts on, even when screen control is on: Noyau itself, terminals (they may run
+// agents), password managers and banks. A person does those; the agent asks (`ask`) instead.
+const TERMINALS = /gnome-terminal|xterm|konsole|alacritty|kitty|tilix|xfce4-terminal|terminator|wezterm|ghostty|^foot$|lxterminal|x-terminal-emulator|iterm|windowsterminal|^cmd$|powershell/i;
+const PASSWORD_MANAGERS = /1password|bitwarden|keepass|lastpass|dashlane|enpass|proton ?pass|seahorse|passwords and keys|gnome-keyring|keychain access/i;
+const BANKS = /\b(?:bank|banque|banking|paypal|revolut|n26|boursorama|chase|wells fargo|bnp paribas|cr[ée]dit agricole|soci[ée]t[ée] g[ée]n[ée]rale|hsbc|barclays|santander|capital one|credit mutuel|cr[ée]dit mutuel|la banque postale|stripe dashboard)\b/i;
+const NOYAU = /\bnoyau\b/i;
+const HOSTS = /(?:^|\.)(?:paypal\.com|revolut\.com|n26\.com|boursorama\.com|chase\.com|wellsfargo\.com|bnpparibas\.[a-z.]+|hsbc\.[a-z.]+|barclays\.[a-z.]+|santander\.[a-z.]+|capitalone\.com|creditmutuel\.fr|labanquepostale\.fr|1password\.com|bitwarden\.com|lastpass\.com|dashlane\.com|proton\.me|getnoyau\.com)$|bank|banque/i;
+
+export const DENIED_WINDOW = "This window is off limits for agents (Noyau itself, a terminal, a password manager or a bank). Nothing was done: run ask \"<what to do>\" and let the founder do it.";
+export const DENIED_SITE = "This site is off limits for agents (a bank, a password manager or Noyau itself). Run ask \"<what to do>\" and let the founder do it.";
+
+// window: { app, title }. -> a short reason or null.
+export function deniedWindow(window) {
+  if (!window) return null;
+  const app = String(window.app || "");
+  const title = String(window.title || "");
+  if (TERMINALS.test(app)) return "terminal";
+  if (PASSWORD_MANAGERS.test(app) || PASSWORD_MANAGERS.test(title)) return "password manager";
+  if (NOYAU.test(title)) return "Noyau";
+  if (BANKS.test(title)) return "bank";
+  return null;
+}
+
+export function deniedSite(address) {
+  let host = "";
+  try { host = new URL(address).hostname.toLowerCase(); } catch { return null; }
+  return HOSTS.test(host) ? host : null;
+}
