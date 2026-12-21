@@ -23,6 +23,20 @@ test("a finished subagent whose last line is a huge attachment is not running", 
   assert.equal(summary.lastText, "Fini.");
 });
 
+test("a subagent stopped by a refusal or a full output is not shown as running", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "subagents-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const directory = path.join(root, "parent", "subagents");
+  await fs.mkdir(directory, { recursive: true });
+  const reasons = ["max_tokens", "refusal", "schema_enforcement_failed", "tool_use"];
+  for (const stop_reason of reasons) {
+    await fs.writeFile(path.join(directory, `agent-${stop_reason.replaceAll("_", "")}.jsonl`), `${JSON.stringify({ type: "assistant", message: { stop_reason, content: [{ type: "text", text: "Partial" }] } })}\n`);
+  }
+  const list = await new SubagentReader().list(path.join(root, "parent.jsonl"));
+  assert.deepEqual(list.filter((item) => item.running).map((item) => item.id), ["tooluse"]);
+  assert.equal(list.length, reasons.length);
+});
+
 test("simultaneous readers share one directory read and the last list stays available", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "subagents-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import fs from "node:fs/promises";
 import path from "node:path";
+import { endsTurn } from "./transcript-events.js";
 
 const STALE_MS = 15 * 60_000;
 const KEEP_MS = 7 * 86_400_000;
@@ -53,7 +54,7 @@ export function summarizeSubagent({ head, tail, meta = {}, id, mtimeMs, now }) {
   const lastAssistant = assistants.at(-1);
   const stop = lastAssistant?.message?.stop_reason;
   const interrupted = last?.type === "user" && /^\[Request interrupted/.test(textOf(last.message?.content));
-  const finished = interrupted || (last?.type === "assistant" && (stop === "end_turn" || stop === "stop_sequence"));
+  const finished = interrupted || (last?.type === "assistant" && endsTurn(stop) === true);
   const lastTool = (lastAssistant?.message?.content || []).filter?.((block) => block?.type === "tool_use").at(-1)?.name || null;
   const lastText = [...assistants].reverse().map((entry) => textOf(entry.message?.content).trim()).find(Boolean) || "";
   return {

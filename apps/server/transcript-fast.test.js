@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { mayHoldMessage, parseTranscriptLine } from "./transcript-events.js";
+import { conversationEvents, mayHoldMessage, parseTranscriptLine } from "./transcript-events.js";
 import { readConversationTail, tailBudget } from "./conversation-tail.js";
 import { transcriptEntries, clearConversationCache } from "./agent-conversation.js";
 import { readToolLog, clearToolLogs } from "./tool-activity.js";
@@ -168,4 +168,13 @@ test("Codex send_message_to_user_async mid-turn messages appear immediately in c
   assert.equal(event.role, "assistant");
   assert.equal(event.text, "Please unlock the Mac keychain.");
   assert.equal(event.final, true);
+});
+
+test("a refused or cut-off turn still shows as the reply that ends the turn", () => {
+  const stopped = (stop_reason) => parseTranscriptLine(JSON.stringify({ type: "assistant", timestamp: at(2), message: { role: "assistant", content: [{ type: "text", text: "Partial" }], stop_reason } }), "claude");
+  for (const reason of ["end_turn", "stop_sequence", "refusal", "max_tokens", "model_context_window_exceeded", "schema_enforcement_failed"]) {
+    const events = conversationEvents([parseTranscriptLine(user(1), "claude"), stopped(reason)]);
+    assert.deepEqual(events.filter((event) => event.direction === "out").map((event) => [event.text, event.final]), [["Partial", true]], reason);
+  }
+  for (const reason of ["tool_use", "pause_turn"]) assert.equal(stopped(reason).final, false, reason);
 });

@@ -126,9 +126,13 @@ export function parseTranscriptLine(line, assistant) {
     ? entry.message.content.map((block) => (block?.type === "thinking" ? block.thinking : block?.type === "text" ? block.text : "") || "").filter((part) => part.trim()).join("\n\n")
     : blockText(entry.message?.content);
   if (!text.trim()) return null;
-  const stop = entry.message?.stop_reason;
-  return { role: entry.type, text, at, final: entry.type === "assistant" ? (stop ? stop === "end_turn" || stop === "stop_sequence" : null) : null };
+  return { role: entry.type, text, at, final: entry.type === "assistant" ? endsTurn(entry.message?.stop_reason) : null };
 }
+
+// Every other reason (end_turn, refusal, max_tokens, schema_enforcement_failed...) leaves nothing more to wait for.
+const CONTINUES = new Set(["tool_use", "pause_turn"]);
+// null: the reason is not written yet.
+export const endsTurn = (stopReason) => (stopReason ? !CONTINUES.has(stopReason) : null);
 
 // Keeps requests (founder, agents) and each turn's final reply, not the intermediate work.
 // notes: the founder also reads what the agent writes between two actions, as progress messages.

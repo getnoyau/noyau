@@ -1,0 +1,8 @@
+{
+  "kind": "patch",
+  "en": [
+    "A Claude reply that was refused or cut off now closes its turn in the conversation, and its subagent no longer looks busy for 15 minutes.",
+    "Claude Opus 5.6 and Sonnet 5.6 have their own prices in Usage, and the model lists for GitHub Copilot CLI and Gemini CLI are up to date.",
+    "Agent instructions are rewritten for the newest Claude models, and handover summaries keep everything the next agent needs."
+  ]
+}
