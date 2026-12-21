@@ -41,16 +41,23 @@ export class PluginStorage {
 
   dir(...parts) { return path.join(this.rootDir, ...parts); }
 
-  async secretKey() {
-    if (this.key) return this.key;
-    const file = this.dir("secret.key");
-    try {
-      this.key = Buffer.from((await fs.readFile(file, "utf8")).trim(), "base64");
-    } catch {
-      this.key = crypto.randomBytes(32);
-      await fs.writeFile(file, this.key.toString("base64"), { mode: 0o600 });
-    }
+  // One read or creation at a time; a failure is not kept, so the next call tries again.
+  secretKey() {
+    this.key ||= this.loadSecretKey().catch((error) => { this.key = null; throw error; });
     return this.key;
+  }
+
+  async loadSecretKey() {
+    const file = this.dir("secret.key");
+    const saved = await fs.readFile(file, "utf8").catch((error) => {
+      // Any other error is not a missing key: a new one would make every saved secret unreadable for good.
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (saved !== null) return Buffer.from(saved.trim(), "base64");
+    const key = crypto.randomBytes(32);
+    await writeFileAtomic(file, key.toString("base64"));
+    return key;
   }
 
   storageFile(pluginId, profileId) {

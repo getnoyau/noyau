@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { PluginService } from "../apps/server/plugins/service.js";
+import { PluginStorage } from "../apps/server/plugins/storage.js";
 import { redirectTarget } from "../apps/server/plugins/routes.js";
 import { permissionInfo } from "../packages/shared/plugin-manifest.js";
 import { testPlugin } from "../packages/plugin-sdk/index.js";
@@ -93,4 +94,20 @@ test("testPlugin: account secrets per account, permission checked", async () => 
   assert.equal((await plugin.route("POST", "/k", { body: { v: "s" } })).body, "s");
   assert.equal((await plugin.route("GET", "/k")).body, "s");
   await assert.rejects(testPlugin(definition).route("GET", "/k"), /secrets:account/);
+});
+
+test("a plugin key that cannot be read is not replaced, and a new one is created only once", async (t) => {
+  const rootDir = await tempDir("noyau-plugin-key-");
+  const file = path.join(rootDir, "secret.key");
+  const open = () => new PluginStorage({ rootDir, granted: () => [] });
+  const [first, second] = await Promise.all([open()].flatMap((storage) => [storage.secretKey(), storage.secretKey()]));
+  assert.deepEqual(first, second);
+  const saved = await fs.readFile(file, "utf8");
+  assert.equal(saved, first.toString("base64"));
+  const storage = open();
+  const reading = t.mock.method(fs, "readFile", async () => { throw Object.assign(new Error("too many open files"), { code: "EMFILE" }); });
+  await assert.rejects(storage.secretKey(), { code: "EMFILE" });
+  reading.mock.restore();
+  assert.equal(await fs.readFile(file, "utf8"), saved);
+  assert.deepEqual(await storage.secretKey(), first);
 });
