@@ -375,6 +375,8 @@ test("windows and sites off limits for agents are refused and logged", async () 
   assert.equal(deniedWindow({ app: "google-chrome", title: "getnoyau (@getnoyau) \u2022 Instagram photos and videos - Google Chrome" }), null);
   assert.equal(deniedWindow({ app: "google-chrome", title: "Online banking - Barclays" }), "bank");
   assert.equal(deniedWindow({ app: "google-chrome", title: "Etsy - create a shop" }), null);
+  assert.equal(deniedWindow({ app: "gnome-terminal-server", title: "bash" }, { ownTerminal: true }), null);
+  assert.equal(deniedWindow({ app: "1password", title: "Vault" }, { ownTerminal: true }), "password manager");
   assert.equal(deniedSite("https://www.paypal.com/signin"), "www.paypal.com");
   assert.equal(deniedSite("https://mabanque.fr/"), "mabanque.fr");
   assert.equal(deniedSite("https://developers.facebook.com/apps"), null);
@@ -409,6 +411,25 @@ test("the person's press-drag-release holds the button down between pointer acti
   await assert.rejects(session.act("user", { type: "pointer", phase: "dance", x: 1, y: 1 }), /Unknown pointer phase/);
   session.setController("agent");
   await assert.rejects(session.act("agent", { type: "pointer", phase: "down", x: 1, y: 1 }), { statusCode: 403 });
+  await session.close();
+});
+
+test("a terminal the agent opened itself is usable; one that was already open or that a person opened stays refused", async () => {
+  const driver = fakeDriver();
+  const browser = { id: 1, title: "Files", app: "nautilus", isActive: true };
+  const terminal = (id) => ({ id, title: "Terminal", app: "gnome-terminal-server", isActive: true });
+  driver.windows = async () => [terminal(5), browser];
+  const session = new ScreenSession({ sessionId: OWN, driver, mode: "autonomous" });
+  await session.start();
+  await assert.rejects(session.act("agent", { type: "click", x: 5, y: 5 }), { statusCode: 403 });
+  driver.windows = async () => [terminal(5), { ...browser, isActive: false }, { ...terminal(9), isActive: false }];
+  await assert.rejects(session.screenshot(), { statusCode: 403 });
+  driver.windows = async () => [{ ...terminal(5), isActive: false }, { ...browser, isActive: false }, terminal(9)];
+  await session.act("agent", { type: "click", x: 5, y: 5 });
+  driver.windows = async () => [{ ...terminal(5), isActive: false }, { ...browser, isActive: false }, { ...terminal(9), isActive: false }, { ...terminal(12), isActive: true }];
+  session.setController("user");
+  session.setController("agent");
+  await assert.rejects(session.act("agent", { type: "click", x: 5, y: 5 }), { statusCode: 403 });
   await session.close();
 });
 

@@ -173,7 +173,7 @@ export class ScreenSession {
   async assertNotDenied(action = null) {
     const windows = await this.driver.windows?.().catch(() => []) || [];
     const front = windows.find((window) => window.isActive);
-    const reason = deniedWindow(front);
+    const reason = deniedWindow(front, { ownTerminal: this.trackOpenedWindows(windows).has(front?.id) });
     if (reason) {
       this.logStep("agent", "denied", { reason });
       throw httpError(DENIED_WINDOW, 403);
@@ -183,6 +183,17 @@ export class ScreenSession {
       this.logStep("agent", "confirm-needed", { kind });
       throw httpError(confirmNeeded(kind), 403);
     }
+  }
+
+  // Windows that appeared between two guarded actions of the agent's own turn were opened by it: terminals it started may be
+  // used, terminals that were already open (they may run agents) or that a person opened stay refused.
+  trackOpenedWindows(windows) {
+    this.openedWindows ||= new Set();
+    const seen = this.seenWindows;
+    if (seen && this.seenTurn === this.turn) for (const window of windows) if (!seen.has(window.id)) this.openedWindows.add(window.id);
+    this.seenWindows = new Set(windows.map((window) => window.id));
+    this.seenTurn = this.turn;
+    return this.openedWindows;
   }
 
   async assertUnlocked() {

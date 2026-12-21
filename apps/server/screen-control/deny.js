@@ -12,12 +12,12 @@ const HOSTS = /(?:^|\.)(?:paypal\.com|revolut\.com|n26\.com|boursorama\.com|chas
 export const DENIED_WINDOW = "This window is off limits for agents (Noyau itself, a terminal, a password manager or a bank). Nothing was done: bring another window to the front (noyau-screen windows, then focus <id>), or run ask \"<what to do>\" and let the founder do it.";
 export const DENIED_SITE = "This site is off limits for agents (a bank, a password manager or Noyau itself). Run ask \"<what to do>\" and let the founder do it.";
 
-// window: { app, title }. -> a short reason or null.
-export function deniedWindow(window) {
+// window: { app, title }. ownTerminal: the agent itself opened this window in this session. -> a short reason or null.
+export function deniedWindow(window, { ownTerminal = false } = {}) {
   if (!window) return null;
   const app = String(window.app || "");
   const title = String(window.title || "");
-  if (TERMINALS.test(app)) return "terminal";
+  if (!ownTerminal && TERMINALS.test(app)) return "terminal";
   if (PASSWORD_MANAGERS.test(app) || PASSWORD_MANAGERS.test(title)) return "password manager";
   if (NOYAU_TITLE.test(title.replace(BROWSER_SUFFIX, "").trim())) return "Noyau";
   if (BANKS.test(title)) return "bank";

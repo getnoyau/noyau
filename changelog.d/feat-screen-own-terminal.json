@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Agents can use a terminal window they opened themselves during a screen session; terminals that were already open stay off limits."
+  ]
+}
