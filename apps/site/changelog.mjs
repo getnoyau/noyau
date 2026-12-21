@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.356.0", start: "2026-12-21", end: "2026-12-21",
+    from: "0.355.0", to: "0.357.0", start: "2026-12-21", end: "2026-12-21",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -14,6 +14,8 @@ export const CHANGELOG = [
       "Voice answers can be read aloud by your device's own speech voice: turn it on in Settings, off by default, and the microphone pauses while it reads.",
       "The voice assistant can now propose a task or mark one done from a free sentence, each on a card you confirm.",
       "Ask Noyau by voice to do something on your computer: it shows a card, and Confirm turns computer control on if needed and starts the task.",
+      "Agents can now see and drive a Windows desktop: screen capture, mouse and keyboard, windows, and page reading through UI Automation. The sign-in lock screen and administrator prompts are handed to a person.",
+      "New Claude models appear in the model menu as soon as Claude Code updates, without restarting Noyau.",
     ] },
   },
   {

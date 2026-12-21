@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Agents can now see and drive a Windows desktop: screen capture, mouse and keyboard, windows, and page reading through UI Automation. The sign-in lock screen and administrator prompts are handed to a person."
-  ]
-}

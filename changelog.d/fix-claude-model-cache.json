@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "New Claude models appear in the model menu as soon as Claude Code updates, without restarting Noyau."
-  ]
-}
