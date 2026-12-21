@@ -53,7 +53,8 @@ export async function readFileDeliveries(dataDir, agentId, { limit = 40, allowPr
   const raw = await fs.readFile(file(dataDir, agentId), "utf8").catch(() => "");
   const latest = new Map();
   const recorded = parse(raw);
-  const known = new Set(recorded.map((entry) => `${entry.projectId}/${entry.name}`));
+  // A deposit renamed because its name was taken: the command names the other file, not the agent's.
+  const known = new Set(recorded.flatMap((entry) => [entry.name, entry.wanted].filter(Boolean).map((name) => `${entry.projectId}/${name}`)));
   // The journal wins: an already journaled command does not add a time-shifted duplicate.
   const merged = [...extra.filter((entry) => !known.has(`${entry.projectId}/${entry.name}`)), ...recorded].sort((a, b) => (Date.parse(a.at) || a.at || 0) - (Date.parse(b.at) || b.at || 0));
   for (const entry of merged) {

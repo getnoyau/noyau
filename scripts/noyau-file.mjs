@@ -287,20 +287,17 @@ try {
       targetProject = await resolveProject(null, { projects, sessions, cwd });
     }
 
-    const dir = await ensureProjectDir(targetProject.id);
-    const filename = sanitizeFilename(destName || path.basename(resolvedSource));
-    const targetPath = path.join(dir, filename);
-
-    await fs.copyFile(resolvedSource, targetPath);
-    await fs.chmod(targetPath, 0o600).catch(() => {});
+    const service = new ProjectFilesService({ dataDir });
+    const wanted = sanitizeFilename(destName || path.basename(resolvedSource));
+    // Another file may already have this name: like an upload from the app, this one gets a suffix.
+    const { name: filename, path: targetPath } = await service.copyFile(targetProject.id, { originalname: wanted, source: resolvedSource });
     let folder = null;
     if (folderOption) {
-      const service = new ProjectFilesService({ dataDir });
       folder = await service.createFolder(targetProject.id, folderOption);
       await service.moveFile(targetProject.id, filename, folder);
     }
     const senderId = process.env.NOYAU_SESSION_ID;
-    if (senderId) await recordFileDelivery(dataDir, sessions[senderId]?.agentId || senderId, { projectId: targetProject.id, name: filename, size: stat.size, extension: path.extname(filename).toLowerCase(), at: new Date().toISOString() }).catch(() => {});
+    if (senderId) await recordFileDelivery(dataDir, sessions[senderId]?.agentId || senderId, { projectId: targetProject.id, name: filename, ...(filename !== wanted ? { wanted } : {}), size: stat.size, extension: path.extname(filename).toLowerCase(), at: new Date().toISOString() }).catch(() => {});
 
     print({
       success: true,
@@ -308,6 +305,7 @@ try {
       project: targetProject.name,
       projectId: targetProject.id,
       filename,
+      ...(filename !== wanted ? { note: `'${wanted}' already existed and was kept: this file is '${filename}'.` } : {}),
       ...(folder ? { folder } : {}),
       size: stat.size,
       sizeFormatted: formatBytes(stat.size),

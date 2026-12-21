@@ -141,29 +141,36 @@ export class ProjectFilesService {
     if (!buffer || !Buffer.isBuffer(buffer)) {
       throw new Error("Missing file content.");
     }
-    const dir = await this.ensureProjectDir(projectId);
-    let safeName = sanitizeFilename(originalname);
-    let target = path.join(dir, safeName);
+    // "wx": never write through a link that appeared in the meantime.
+    return this.placeFile(projectId, originalname, (target) => fs.writeFile(target, buffer, { mode: 0o600, flag: "wx" }));
+  }
 
-    // If the file already exists, generate a unique name by suffixing
-    let counter = 1;
-    const ext = path.extname(safeName);
-    const stem = path.basename(safeName, ext);
-    while (true) {
+  // Same rule for a file already on this machine (scripts/noyau-file.mjs), copied without loading it in memory.
+  copyFile(projectId, { originalname, source }) {
+    return this.placeFile(projectId, originalname, async (target) => {
+      await fs.copyFile(source, target, fs.constants.COPYFILE_EXCL);
+      await fs.chmod(target, 0o600).catch(swallow("project-files.chmod"));
+    });
+  }
+
+  // Never replaces a file: a name already taken, even by a broken link, gets a numbered suffix.
+  // `write` must fail with EEXIST when its target exists, so two simultaneous deposits cannot share a name.
+  async placeFile(projectId, originalname, write) {
+    const dir = await this.ensureProjectDir(projectId);
+    const wanted = sanitizeFilename(originalname);
+    const ext = path.extname(wanted);
+    const stem = path.basename(wanted, ext);
+    let safeName = wanted;
+    for (let counter = 1; ; counter += 1) {
       try {
-        await fs.lstat(target);
-        // Already exists (including a broken symlink)
-        safeName = `${stem}_${counter}${ext}`;
-        target = path.join(dir, safeName);
-        counter++;
-      } catch {
-        // Libre
+        await write(path.join(dir, safeName));
         break;
+      } catch (error) {
+        if (error.code !== "EEXIST") throw error;
+        safeName = `${stem}_${counter}${ext}`;
       }
     }
-
-    // "wx": never write through a link that appeared in the meantime.
-    await fs.writeFile(target, buffer, { mode: 0o600, flag: "wx" });
+    const target = path.join(dir, safeName);
     const stat = await fs.lstat(target);
     return {
       name: safeName,
