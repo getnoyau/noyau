@@ -28,6 +28,8 @@ export const serverConfigFile = (dataDir) => path.join(dataDir, "server.json");
 export const LAN_HOST = "0.0.0.0";
 // Before 0.288 the default was 0.0.0.0: these files prove an instance already ran with it, so its devices keep reaching it.
 const USED_INSTALL_MARKERS = ["instance-id", "profiles.json", "login-sessions.json", "tls"];
+// Written by the first start of a new install, which creates the files above: its next starts must not be taken for a former default.
+const freshInstallFile = (dataDir) => path.join(dataDir, "listen-host-fresh-install.json");
 const migrationFile = (dataDir) => path.join(dataDir, "listen-host-migration.json");
 
 const isLoopback = (host) => /^(127\.|localhost$|::1$)/i.test(String(host));
@@ -43,11 +45,16 @@ export const listensOnLan = (host) => !isLoopback(host);
  * @param {{ env?: NodeJS.ProcessEnv, hostname?: string, log?: (message: string) => void }} [options]
  */
 export async function migrateListenHost(dataDir, { env = process.env, hostname = os.hostname(), log = () => {} } = {}) {
+  const exists = (target) => fs.access(target).then(() => true, () => false);
+  if (await exists(freshInstallFile(dataDir))) return false;
+  const used = await Promise.all(USED_INSTALL_MARKERS.map((name) => exists(path.join(dataDir, name))));
+  if (!used.some(Boolean)) {
+    await writeJsonAtomic(freshInstallFile(dataDir), { host: SERVER_DEFAULTS.host, at: new Date().toISOString() });
+    return false;
+  }
   const file = await readServerConfig(dataDir);
   if (file.host !== undefined || file.behindProxy) return false;
   if (resolveServerConfig({ file, env, hostname }).source.host !== "default") return false;
-  const used = await Promise.all(USED_INSTALL_MARKERS.map((name) => fs.access(path.join(dataDir, name)).then(() => true, () => false)));
-  if (!used.some(Boolean)) return false;
   await writeServerConfig(dataDir, { host: LAN_HOST });
   await fs.writeFile(migrationFile(dataDir), `${JSON.stringify({ host: LAN_HOST, reason: "former default", at: new Date().toISOString() })}\n`, { mode: 0o600 });
   log(`Listen address: keeping ${LAN_HOST} for this existing installation (server.json). To listen only on this machine: noyau config set host 127.0.0.1`);

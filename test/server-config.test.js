@@ -194,3 +194,16 @@ test("noyau config get host migrates an existing install first (install.sh reads
   finally { console.error = original; }
   assert.deepEqual(lines, ["0.0.0.0"]);
 });
+
+test("listen address: the second start of a new install stays on 127.0.0.1", async (t) => {
+  for (const firstStart of [(dir) => migrateListenHost(dir, { env: {} }), (dir) => runConfig({ args: ["get", "host"], dataDir: dir, implementation: noService, env: {}, log: () => {} })]) {
+    const dir = await tmp();
+    t.after(() => fs.rm(dir, { recursive: true, force: true }));
+    await firstStart(dir);
+    // What the server writes during that first start.
+    await fs.writeFile(path.join(dir, "instance-id"), "x");
+    await fs.writeFile(path.join(dir, "profiles.json"), "{}");
+    assert.equal(await migrateListenHost(dir, { env: {} }), false);
+    assert.equal(resolveServerConfig({ file: await readServerConfig(dir), env: {} }).host, "127.0.0.1");
+  }
+});
