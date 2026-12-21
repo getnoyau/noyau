@@ -1563,7 +1563,6 @@ const playbooks = new PlaybookService({
   },
 });
 await playbooks.load();
-playbooks.startWatchdog();
 // "Run 3 times" on a playbook: rehearsals on the owner's engines with quota, through the headless reviewer runner (declared below).
 const playbookEvals = new PlaybookEvalService({
   file: path.join(dataDir, "playbook-evals.json"),
@@ -3659,6 +3658,8 @@ export const ready = new Promise((resolve, reject) => {
 
 // Browsers here load an unpacked Noyau for Chrome: give them this version (they reload themselves).
 if (process.env.NODE_ENV !== "test") void syncExtensionCopies({ log: (result) => logEvent(result.error ? "warn" : "info", "chrome_extension_synced", result) });
+// After every dependency of the playbooks (the vault, the threads) exists: the first pass tells agents where to resume.
+playbooks.startWatchdog();
 frontDoor.listen(port, host, () => {
   noyauHome.localPort = frontDoor.address()?.port ?? port;
   void noyauHome.load().catch((error) => console.warn(`Noyau Connect not started: ${error.message}`));

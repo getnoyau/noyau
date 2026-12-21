@@ -42,7 +42,8 @@ test("a killed agent and a restarted server resume at the first unchecked step, 
     const { run: started } = await noyau.api(context, "POST", base, { playbookId: "ck" });
     await noyau.api(context, "POST", `${base}/${started.id}/launch`, { founderLanguage: "en" });
     await expect.poll(async () => (await run()).steps.every((step) => step.state === "todo")).toBe(true);
-    await expect.poll(heard, { timeout: 20_000 }).toContain("Playbook ck");
+    // Nothing moves yet: the agent is told once where to start, and the check is what decides when a step is done.
+    await expect.poll(heard, { timeout: 20_000 }).toContain('Resume at step "Make A" (a)');
 
     // The founder makes A by hand: no agent reported it, the check notices, the agent is told to go on at B.
     await fs.writeFile(path.join(repo, "a.txt"), "made by hand");
@@ -72,9 +73,11 @@ test("a killed agent and a restarted server resume at the first unchecked step, 
     for (const [width, height] of [[1280, 860], [390, 844]]) {
       await page.setViewportSize({ width, height });
       await page.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${started.id}`);
-      await page.locator(".pb-runcard").first().click().catch(() => {});
+      await expect(page.locator(".pb-run, .pb-runcard").first()).toBeVisible({ timeout: 20_000 });
+      if (await page.locator(".pb-runcard").count()) await page.locator(".pb-runcard").first().click();
       await expect(page.getByTestId("playbook-stuck")).toContainText("Make B", { timeout: 20_000 });
-      await page.getByRole("tab", { name: "Steps" }).click().catch(() => {});
+      if (await page.getByRole("tab", { name: "Steps" }).count()) await page.getByRole("tab", { name: "Steps" }).click();
+      await expect(page.locator(".pb-step").first()).toBeVisible();
       expect(await auditUi(page, { scope: ".pb-view" }), `${width}px`).toEqual([]);
       await page.screenshot({ path: shotPath(`playbook-checkpoints-${width}.png`, process.env.NOYAU_SHOTS_DIR), fullPage: true });
     }

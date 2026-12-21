@@ -166,6 +166,7 @@ export const checkpointMethods = {
     const watch = run.watch ||= { signature, at: now };
     const progressed = watch.signature !== signature;
     if (progressed) Object.assign(watch, { signature, at: now, notified: false, nudged: false });
+    if (progressed) run.stuck = false;
     run.checkpoint = open ? { stepId: open.id, at: progressed || !run.checkpoint ? now : run.checkpoint.at } : null;
     if (shapedDone(steps, run)) run.status = "done";
     await this.save(run);
@@ -176,11 +177,15 @@ export const checkpointMethods = {
     if (reopened.length) lines.push(`${reopened.map(title).join(", ")} ${reopened.length > 1 ? "were" : "was"} reopened: ${reopened.length > 1 ? "their checks" : "its check"} failed twice.`);
     const openQuestions = list(run.questions).some((item) => !item.answer);
     const founderTurn = !open || this.owner(run, open) === "founder" || (run.steps[open.id].state === "waiting") || openQuestions;
-    if (open && !founderTurn && (lines.length || startup)) {
-      await this.tellAgents(run, `[Noyau] Run ${run.id}: ${lines.join(" ")} Resume at step ${title(open)}; the steps before it are verified done, never start again. Re-read noyau-playbook status ${run.id}.`.replace(/\s+/g, " "));
+    const resumeText = `[Noyau] Run ${run.id}: ${lines.join(" ")} Resume at step ${open ? title(open) : ""}; the steps before it are verified done, never start again. Re-read noyau-playbook status ${run.id}.`.replace(/\s+/g, " ");
+    if (startup) Object.assign(watch, { at: now, nudged: false, resumePending: true });
+    if (open && !founderTurn && (lines.length || watch.resumePending)) {
+      // The agent that is gone (crash, quota, restart) hears it as soon as it is back: the message is retried each tick until someone gets it.
+      const sent = await this.tellAgents(run, resumeText);
+      watch.resumePending = sent === 0;
     } else if (open && !founderTurn && now - watch.at >= timing.idleMs && !watch.nudged) {
-      // Nothing moved for a while: the agent is told once where to pick up (it may have crashed, hit its quota, or lost the thread).
-      const sent = await this.tellAgents(run, `[Noyau] Run ${run.id} has not moved for ${Math.round((now - watch.at) / MIN)} minutes. Resume at step ${title(open)}; the steps before it are verified done. Re-read noyau-playbook status ${run.id}.`);
+      // Nothing moved for a while: the agent is told once where to pick up (it may have lost the thread).
+      const sent = await this.tellAgents(run, `[Noyau] Run ${run.id} has not moved for ${Math.max(1, Math.round((now - watch.at) / MIN))} minutes. Resume at step ${title(open)}; the steps before it are verified done. Re-read noyau-playbook status ${run.id}.`);
       watch.nudged = true;
       watch.agentReached = sent > 0;
     }
@@ -197,7 +202,7 @@ export const checkpointMethods = {
   async checkpointAll(options = {}) {
     for (const run of Object.values(this.store.all())) {
       if (run.status !== "active" || !run.launchedAt) continue;
-      try { await this.serial(run.projectId, () => this.checkpoint(this.store.get(run.id) || run, options)); } catch { /* one broken run never stops the others */ }
+      try { await this.serial(run.projectId, () => this.checkpoint(this.store.get(run.id) || run, options)); } catch (error) { console.error(`playbook checkpoint ${run.id}: ${error.message}`); /* one broken run never stops the others */ }
     }
   },
 
