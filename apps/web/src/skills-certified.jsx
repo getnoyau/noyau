@@ -75,6 +75,7 @@ export function CertifiedCatalogue({ api, scopes, initialTarget, notify, narrow,
     && words.every((word) => `${skill.title} ${skill.id} ${skill.description}`.toLowerCase().includes(word)));
 
   async function act(id, method) {
+    const title = (catalogue?.skills || []).find((skill) => skill.id === id)?.title || id;
     setBusy(id);
     try {
       const reply = method === "POST"
@@ -82,7 +83,7 @@ export function CertifiedCatalogue({ api, scopes, initialTarget, notify, narrow,
         : await api(`/api/skills/certified/${enc(target)}/${enc(id)}`, { method: "DELETE" });
       const failed = (reply.results || []).find((item) => !item.ok);
       if (failed) notify(failed.error, true);
-      else notify(method === "POST" ? tr("skillsCatalogue.turnedOn", id, targetScope ? targetLabel(targetScope) : "") : tr("skillsCatalogue.turnedOff", id));
+      else notify(method === "POST" ? tr("skillsCatalogue.turnedOn", title, targetScope ? targetLabel(targetScope) : "") : tr("skillsCatalogue.turnedOff", title));
       setInstalled(reply.installed || {});
       onChanged();
     } catch (failure) { notify(failure.message, true); } finally { setBusy(""); }

@@ -68,7 +68,13 @@ for (const [w, h] of SIZES) test(`certified catalogue turns a skill on in the gl
   const card = view.getByTestId("certified-brief-writer");
   await card.getByRole("button", { name: "Turn on" }).click();
   await expect(card.getByRole("button", { name: "Turn off" })).toBeVisible();
-  await expect(page.getByText("brief-writer is on in Global skills.")).toBeVisible();
+  const toast = page.getByText("Brief writer is on in Global skills.");
+  await expect(toast).toBeVisible();
+  const dock = page.locator(".workspace-dock");
+  if (phone) {
+    const [toastBox, dockBox] = [await toast.boundingBox(), await dock.boundingBox()];
+    expect(toastBox.y + toastBox.height).toBeLessThanOrEqual(dockBox.y);
+  }
   await page.screenshot({ path: shotPath(`skills-catalogue-global-${w}.png`) });
   await view.evaluate((list) => { list.scrollTop = 0; });
   expect(await auditUi(page, { scope: ".skills-page", touchMin: phone ? 40 : 28 })).toEqual([]);

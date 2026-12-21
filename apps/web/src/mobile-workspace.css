@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 .mobile-dashboard,.todo-mobile-zones { display: none; }
 @media (max-width: 759px) {
+ /* Toasts clear the bottom dock. */
+ body:has(.workspace-dock) .skills-toast { bottom: calc(95px + var(--ny-safe-bottom, env(safe-area-inset-bottom))); }
  body:has(.workspace-dock) .sidebar,body:has(.workspace-dock) .menu-backdrop,body:has(.workspace-dock) .topbar,body:has(.workspace-dock) .touch-system-bar { display: none !important; }
  body:has(.workspace-dock) .content,body:has(.workspace-dock) .touch-shell .content { width: 100%; margin-left: 0; padding-top: 0; }
  body:has(.workspace-dock) .dashboard,body:has(.workspace-dock) .projects-page,body:has(.workspace-dock) .nyplug-page,body:has(.workspace-dock) .todos-page { padding: max(24px,calc(var(--ny-safe-top, env(safe-area-inset-top)) + 16px)) 16px calc(95px + env(safe-area-inset-bottom)); }
