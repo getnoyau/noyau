@@ -2373,6 +2373,7 @@ const {
 
 /** Another machine took over, or may have: every agent stops working here. */
 async function stopAgents() {
+  tmux.cancelRestoreRetry(); // a pending retry would start them again
   for (const [id, entry] of Object.entries(store.all())) if (!entry.hibernatedAt) await tmux.hibernate(id, { any: true }).catch(swallow("peer.standby"));
 }
 // Before any Claude agent starts: hooks still pointing at a moved install would fail on every prompt.
@@ -2384,17 +2385,16 @@ const restorePlan = await tmux.initializeRestorePlan();
 // While outgoing actions are paused every agent comes back asleep: it wakes when a person writes to it.
 tmux.restoreAsleep = (id, entry) => outgoing.held() || !neverHibernate(entry) && entry.agentState === "available" && Date.now() - Date.parse(entry.agentStateUpdatedAt || 0) > 30 * 60_000
   && !(entry.autonomy?.enabled && missionActive(entry.autonomy) && !entry.autonomy.paused);
-const restoreResult = await tmux.restorePersisted();
-// Agents that kept running in tmux while this machine was replaced stop here.
+const logRestoreRetry = ({ restored, failed }) => logEvent(failed.length ? "warn" : "info", "agents_restore_retried", { restored: restored.length, failed: failed.length, errors: failed.slice(0, 5).map(({ id, error }) => `${id || "?"}: ${error}`) });
+// Agents that kept running in tmux while this machine was replaced stop here, and nothing is retried on a standby.
 // The same after a takeover that did not finish: its data may be in place.
-if (await standbyState(dataDir) || taken?.status === "failed") await stopAgents();
+const standsBy = Boolean(await standbyState(dataDir)) || taken?.status === "failed";
+const restoreResult = await tmux.restoreAndRetry({ onRetry: logRestoreRetry, retry: !standsBy });
+if (standsBy) await stopAgents();
 // Sessions that outlived the server (tmux kept them) still carry the token issued by the previous run.
 void tmux.refreshSessionEnvs().then(({ refreshed, failed }) => { if (refreshed || failed) logEvent("info", "agent_environment_refreshed", { refreshed, failed }); });
 if (restorePlan.migrated || restoreResult.restored.length || restoreResult.failed.length) {
   logEvent("info", "agents_restored", { restored: restoreResult.restored.length, failed: restoreResult.failed.length, migrated: restorePlan.migrated });
-}
-if (restoreResult.failed.length) {
-  tmux.retryFailedRestores({ onResult: ({ restored, failed }) => logEvent(failed.length ? "warn" : "info", "agents_restore_retried", { restored: restored.length, failed: failed.length, errors: failed.slice(0, 5).map(({ id, error }) => `${id || "?"}: ${error}`) }) });
 }
 
 // Every member gets a personal "Noyau" agent scoped to their own account, on the subscription chosen for them.
@@ -2431,12 +2431,12 @@ const sessionReaper = new SessionReaper({
   onReap: (id) => logEvent("info", "agent_reaped", { sessionId: id }),
   onMassLoss: async (ids) => {
     logEvent("warn", "agents_lost", { count: ids.length, message: "Automatic restoration scheduled" });
-    const { restored, failed } = await tmux.restorePersisted();
+    const { restored, failed } = await tmux.restoreAndRetry({ onRetry: logRestoreRetry });
     logEvent("info", "tmux_agents_restored", { restored: restored.length, failed: failed.length });
   },
   onCoreLost: async (id) => {
     logEvent("warn", "core_agent_lost", { sessionId: id, message: "Relaunching the core agent" });
-    const { restored, failed } = await tmux.restorePersisted();
+    const { restored, failed } = await tmux.restoreAndRetry({ onRetry: logRestoreRetry });
     logEvent("info", "tmux_agents_restored", { restored: restored.length, failed: failed.length });
   },
 });

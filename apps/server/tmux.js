@@ -790,14 +790,32 @@ export class TmuxController {
   /** @param {{ delays?: number[], onResult?: (result: any) => void }} [options] */
   retryFailedRestores({ delays = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000], onResult = () => {} } = {}) {
     const [delay, ...later] = delays;
+    // One series at a time: every attempt covers all missing agents.
+    clearTimeout(this.restoreRetryTimer);
     if (delay === undefined) return null;
     const timer = setTimeout(async () => {
       const result = await this.restorePersisted().catch((error) => ({ restored: [], failed: [{ error: error.message }] }));
       onResult(result);
-      if (result.failed.length) this.retryFailedRestores({ delays: later, onResult });
+      // Cancelled while this attempt ran: nothing more is scheduled.
+      if (result.failed.length && this.restoreRetryTimer === timer) this.retryFailedRestores({ delays: later, onResult });
     }, delay);
     timer.unref?.();
+    this.restoreRetryTimer = timer;
     return timer;
+  }
+
+  cancelRestoreRetry() {
+    clearTimeout(this.restoreRetryTimer);
+    this.restoreRetryTimer = null;
+  }
+
+  // Boot, tmux server lost, core agent lost: same recovery, and whatever could not come back is tried again later.
+  // retry false: a standby machine must not start later what it is about to stop.
+  /** @param {{ onRetry?: (result: any) => void, retry?: boolean }} [options] */
+  async restoreAndRetry({ onRetry, retry = true } = {}) {
+    const result = await this.restorePersisted();
+    if (result.failed.length && retry) this.retryFailedRestores({ onResult: onRetry });
+    return result;
   }
 
   // Relaunches an agent missing from tmux on its conversation, autonomy level included.
