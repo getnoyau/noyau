@@ -531,7 +531,7 @@ for (const [width, height] of [[1280, 860], [390, 844]]) {
     await expect(now.locator(".now-text .text-link")).toHaveAttribute("href", "/features/computer-control/");
     await expect(now.locator(".now-card h3 a")).toHaveText(["Talk to Noyau.", "Work that checks itself.", "Plugins, like Social."]);
     expect(await now.locator(".now-card h3 a").evaluateAll((links) => links.map((link) => link.getAttribute("href")))).toEqual(["/features/voice-assistant/", "/features/agents/", "/plugins/"]);
-    // The playbooks card adds its looping clip once in sight, and stops it out of sight.
+    // The first card adds its looping clip once in sight, and stops it out of sight.
     const clip = now.locator(".now-card video").first();
     await expect.poll(() => clip.evaluate((video) => !video.paused)).toBe(true);
     await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
