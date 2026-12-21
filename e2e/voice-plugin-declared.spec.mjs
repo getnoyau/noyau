@@ -31,7 +31,7 @@ addEventListener("message", ({ source, data }) => {
 ask();
 </script></body></html>`;
 const SERVER = `import { definePlugin } from "@getnoyau/plugin-sdk";
-export default definePlugin({ routes: { "GET /voice/figures": async (request) => ({ body: { metric: request.query.metric, project: request.query.project, from: request.query.from, to: request.query.to, days: request.query.days, value: 1200, previous: 1100, delta: 100 } }) } });
+export default definePlugin({ routes: { "GET /voice/figures": async (request) => ({ metric: request.query.metric, project: request.query.project, from: request.query.from, to: request.query.to, days: request.query.days, value: 1200, previous: 1100, delta: 100 }) } });
 `;
 
 // One JSON tool call per reply, chosen from the conversation like a model would: open the page, read the figure, answer from it.
