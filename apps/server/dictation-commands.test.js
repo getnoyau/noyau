@@ -76,3 +76,23 @@ test("a recogniser that follows the spoken language accepts the send words of ev
   assert.equal(parseDictation("Corrige le test. Envoie.", "en").send, false);
   assert.equal(parseDictation("I will send", "fr", { isMultilingual: true }).send, false);
 });
+
+// What Parakeet writes when the send word is said alone after a pause (heard on the machine and reported by the founder).
+test("fr: misheard spellings of the send word send when they are a whole utterance", () => {
+  for (const heard of ["En voie.", "en voix", "Envoi", "envoyé", "Envoyé.", "envoyez", "En voie !"]) {
+    assert.deepEqual(sends(heard, "fr"), { text: "", send: true }, heard);
+  }
+  assert.deepEqual(sends("Sent.", "en"), { text: "", send: true });
+});
+
+test("fr: those spellings inside or at the end of a sentence stay text", () => {
+  for (const text of ["un pays en voie de développement", "le message est envoyé", "c'est un pays en voie", "le colis est en voie", "le mail est envoyé", "j'ai reçu l'envoi", "corrige le test en voie"]) {
+    assert.deepEqual(sends(text, "fr"), { text, send: false }, text);
+  }
+  assert.deepEqual(sends("it is sent", "en"), { text: "it is sent", send: false });
+});
+
+test("a real closing phrase is never a send word", () => {
+  assert.deepEqual(sends("Au revoir.", "fr"), { text: "Au revoir.", send: false });
+  assert.deepEqual(sends("merci et au revoir", "fr"), { text: "merci et au revoir", send: false });
+});

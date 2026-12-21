@@ -6,13 +6,17 @@
 // send:        phrases that send the current message instead of being written.
 // blockBefore: words that, right before the phrase, make it part of the sentence.
 // standalone:  the phrase must be the whole utterance (languages that put the verb last, like German).
+// alone:       misheard spellings of the send word that count only as a whole utterance, i.e. said after a pause:
+//              "en voie" is also a real phrase, so it is never taken at the end of a sentence.
 export const DICTATION_COMMANDS = {
   fr: {
     send: ["envoie", "envoyer", "envoie le message", "envoyer le message", "envoie le", "envoie ca", "envoie maintenant"],
+    alone: ["envoi", "envois", "en voie", "en voix", "en voies", "an voie", "envoyee", "envoye", "envoyez", "envoyes"],
     blockBefore: ["je", "j", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles", "me", "m", "te", "t", "se", "s", "le", "la", "les", "l", "lui", "leur", "en", "y", "ne", "n", "pas", "vais", "vas", "va", "allons", "allez", "vont", "dois", "doit", "devons", "devez", "doivent", "veux", "veut", "voulons", "voulez", "veulent", "peux", "peut", "pouvons", "pouvez", "peuvent", "faut", "pour", "de", "d", "a", "sans", "et", "ou", "qui", "que", "qu", "faire", "oublie", "oublier"],
   },
   en: {
     send: ["send", "send it", "send message", "send the message", "send now"],
+    alone: ["sent", "sand", "send them"],
     blockBefore: ["to", "will", "ll", "going", "gonna", "can", "could", "should", "must", "would", "might", "may", "not", "don", "dont", "t", "i", "we", "you", "they", "he", "she", "it", "and", "or", "who", "that", "never"],
   },
   es: {
@@ -46,12 +50,14 @@ export function parseDictation(text, language = "fr", { isMultilingual = false }
 
 function parseWith(table, raw) {
   const words = normalizeSpoken(raw).split(" ").filter(Boolean);
-  const phrases = [...table.send].map((phrase) => phrase.split(" ")).sort((a, b) => b.length - a.length);
+  const alone = new Set(table.alone || []);
+  const phrases = [...table.send, ...alone].map((phrase) => phrase.split(" ")).sort((a, b) => b.length - a.length);
   for (const phrase of phrases) {
     if (words.length < phrase.length) continue;
     const tail = words.slice(words.length - phrase.length);
     if (tail.join(" ") !== phrase.join(" ")) continue;
     const before = words.slice(0, words.length - phrase.length);
+    if (before.length && alone.has(phrase.join(" "))) continue;
     const rest = stripTrailingWords(raw, phrase.length);
     // A punctuated sentence ended just before: what precedes cannot be part of the command.
     if (/[.!?…]$/.test(rest)) return { text: rest, send: true };
