@@ -5,15 +5,13 @@ import { DELEGATE_ENGINES, DELEGATE_OUTPUTS, delegateAgentName, delegateBrief, d
 
 const ENGINE_LABELS = { claude: "Claude", codex: "Codex", antigravity: "Antigravity" };
 const outputLabel = (output) => tr(`voice.delegateOutput.${delegateOutput(output)}`);
-const projectLabel = ({ projectName }) => projectName || tr("voice.noProject");
 
 // "No view or data can answer this": an agent gathers it and delivers a report, a dashboard or a page. Nothing exists before Confirm.
 export const proposal = {
   kind: "delegate-agent",
   title: (values) => (values.blocked ? tr("voice.delegateLimit") : tr("voice.delegateTitle")),
-  rows: (values) => (values.blocked
-    ? [[tr("voice.delegateGoal"), values.goal], [tr("voice.delegateLimitReason"), values.blocked]]
-    : [[tr("voice.delegateGoal"), values.goal], [tr("common.project"), projectLabel(values)], [tr("voice.delegateEngine"), ENGINE_LABELS[delegateEngine(values.engine)]], [tr("voice.delegateOutputLabel"), outputLabel(values.output)]]),
+  // The goal is the text; project, engine and output are the card's choices (fields), so they are not repeated here.
+  rows: (values) => [[tr("voice.delegateGoal"), values.goal]],
   // What the person may change on the card (the card renders each as a choice).
   fields: (values) => (values.blocked ? [] : [
     { key: "projectId", label: tr("common.project"), options: [{ value: "", label: tr("voice.noProject") }, ...(values.projectOptions || [])] },

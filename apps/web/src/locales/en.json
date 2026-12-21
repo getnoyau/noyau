@@ -8897,7 +8897,6 @@
   "voice.toNoyauHint": "Your words go to Noyau: ask or command, no call word needed.",
   "voice.delegateTitle": "Start an agent for this?",
   "voice.delegateLimit": "Voice agent limit reached",
-  "voice.delegateLimitReason": "Limit",
   "voice.delegateGoal": "Goal",
   "voice.delegateEngine": "Engine",
   "voice.delegateOutputLabel": "Deliver as",

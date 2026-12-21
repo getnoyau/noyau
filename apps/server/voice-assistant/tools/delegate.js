@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { DEFAULT_DELEGATE_ENGINE, VOICE_AGENTS_PER_DAY, cleanGoal, delegateBrief, delegateOutput } from "../../../../packages/shared/voice-delegate-brief.js";
+import { DEFAULT_DELEGATE_ENGINE, VOICE_AGENTS_PER_DAY, cleanGoal, delegateBrief, delegateOutput, isVoiceStartedAgent } from "../../../../packages/shared/voice-delegate-brief.js";
 import { scoreCandidates } from "../../voice-commands.js";
 import { isoDate } from "../_helpers.js";
 
@@ -18,6 +18,14 @@ export function resolveProject(spoken, projects) {
   return { project: first && first.score >= SURE_SCORE ? first : null, options: ranked.slice(0, CLOSEST_COUNT), isSure: Boolean(isSure) };
 }
 
+// Agents the voice owner started by voice today (their description carries the mark): the daily limit counts them.
+export function startedToday(deps, now) {
+  const owner = deps?.owner?.();
+  if (!owner || !deps.store?.all) return 0;
+  const today = isoDate(now);
+  return Object.entries(deps.store.all()).filter(([id, session]) => isVoiceStartedAgent(session?.description) && session.createdAt && isoDate(new Date(session.createdAt)) === today && deps.sessionVisible(owner, id)).length;
+}
+
 export const tools = [{
   name: "delegate",
   description: "Last resort: the request needs data or a screen that no view, query, plugin or other tool can give (a forecast, a custom table, an analysis). Proposes a card that starts an agent to gather it and deliver a report, a dashboard or an HTML page. Never end such a request with 'not understood': call this. Nothing is created before the person confirms.",
@@ -25,8 +33,7 @@ export const tools = [{
   async run(args, ctx) {
     const goal = cleanGoal(args.goal);
     if (!goal) return { result: { error: "delegate needs a goal" } };
-    const today = isoDate(ctx.now);
-    const started = ((await ctx.data.voiceAgents?.()) || []).filter((agent) => agent.day === today).length;
+    const started = startedToday(ctx.deps, ctx.now);
     const output = delegateOutput(args.output);
     const { project, options, isSure } = resolveProject(args.project, ctx.known.projects);
     const projectOptions = [...(project && !options.some((option) => option.id === project.id) ? [project] : []), ...options].map((option) => ({ value: option.id, label: option.name }));
