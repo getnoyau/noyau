@@ -12,6 +12,7 @@ import { describeVoiceAction } from "../voice-overlay.jsx";
 import { clearVoiceAnswer, setVoiceAnswer } from "../voice-answer.js";
 import { clearVoicePending, setVoicePending } from "../voice-pending.js";
 import { proposalFor } from "../voice-proposals/index.js";
+import { openFrameItem } from "../../plugins/frame-item.js";
 import { openSettingsSection } from "../../shell/settings-sections.jsx";
 
 const MAX_VOICE_EVENTS = 5;
@@ -61,7 +62,7 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       if (action.action === "open-agent") { setActiveId(action.id); setView("dashboard"); }
       else if (action.action === "open-project") { if (action.tasks && openProjectTasks) openProjectTasks(action.id); else if (openProject) openProject(action.id); else setView("projects"); }
       else if (action.action === "new-agent") openNewAgent?.(action.id);
-      else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); }
+      else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); if (action.params) openFrameItem(action.view, null, action.params); }
       else if (action.action === "assistant-thinking") setVoiceAnswer({ id: action.id, state: "thinking", heard: action.heard });
       else if (action.action === "assistant-done") clearVoiceAnswer(action.id);
       else if (action.action === "answer") setVoiceAnswer({ id: action.id, state: "answer", heard: action.heard, text: action.text, sources: action.sources || [], failed: Boolean(action.failed), utteranceId: action.utteranceId || null });

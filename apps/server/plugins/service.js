@@ -400,6 +400,31 @@ export class PluginService {
     }
   }
 
+  // What the voice assistant may do with plugins: the deep links and read-only queries a plugin declares in contributes.voice,
+  // for plugins the account may use and that were granted voice:read (built-ins are trusted).
+  voiceDeclarations(role) {
+    const out = [];
+    for (const [id, { manifest }] of [...this.bundled, ...this.thirdParty]) {
+      const voice = manifest.contributes?.voice;
+      if (!voice || !this.availableTo(id, role)) continue;
+      if (!this.bundled.has(id) && !this.granted(id).includes("voice:read")) continue;
+      out.push({ id, name: manifest.name, links: voice.links || [], queries: (voice.queries || []).filter(() => Boolean(manifest.server)) });
+    }
+    return out;
+  }
+
+  // One declared query, called as GET with a query string the host already checked; the reply body is JSON for the model.
+  async voiceQuery(id, queryId, query, { profileId, admin }) {
+    const { manifest } = this.runnable(id, { admin });
+    if (!this.bundled.has(id)) this.need(id, "voice:read");
+    const declared = (manifest.contributes?.voice?.queries || []).find((item) => item.id === queryId);
+    if (!declared) throw fail("Unknown voice query.", 404);
+    const [, routePath] = declared.route.split(" ");
+    const reply = await this.invoke(id, "route", null, { method: "GET", path: routePath, query, body: null }, { profileId, admin });
+    if (Number.isInteger(reply?.status) && (reply.status < 200 || reply.status >= 300)) throw fail(`The plugin answered ${reply.status}.`, 502);
+    return reply?.body ?? null;
+  }
+
   // Hands one secret to the route a connection declares. Only says whether the plugin took it: its answer could quote the value.
   async connectService(id, connectionId, value, { profileId, admin, projectId = null }) {
     const { manifest, dir } = this.runnable(id, { admin });
