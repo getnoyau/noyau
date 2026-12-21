@@ -111,7 +111,9 @@ test("on a real server, the X account playbook ends linked in Social with one hu
       await page.setViewportSize({ width, height });
       await page.goto(`${noyau.url}/?view=playbooks`);
       await expect(page.locator(".pb-view")).toBeVisible({ timeout: 20_000 });
-      await page.locator(".pb-card, .pb-run-card").filter({ hasText: "X brand account" }).first().click();
+      await page.locator(".pb-runcard").filter({ hasText: "X brand account" }).first().click();
+      await expect(page.getByRole("region", { name: "Progress" })).toContainText(/Connect to Social\s*5\/5/);
+      await page.getByRole("tab", { name: "Steps" }).click();
       await expect(page.locator(".pb-who").first()).toBeVisible({ timeout: 20_000 });
       expect(await auditUi(page, { scope: ".pb-view" }), `${width}px`).toEqual([]);
       await page.screenshot({ path: shotPath(`playbook-social-connect-${width}.png`), fullPage: true });
