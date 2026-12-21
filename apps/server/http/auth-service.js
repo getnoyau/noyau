@@ -58,6 +58,7 @@ export function createHttpAuthService({
   apiTokens,
   biometricAuth,
   buildGrantSecret,
+  cancelPairings = () => {},
   getSocketServers,
   loginSessions,
   moduleOwned,
@@ -100,11 +101,12 @@ export function createHttpAuthService({
   }
 
   // For a connection already open: the login that opened it was not revoked and has not expired, and its account is active.
-  // Agent and API tokens open no socket; an agent's own stream ends with the agent.
+  // An API token is checked the same way; an agent's own stream ends with the agent.
   function connectionAllowed(request) {
     const profileId = request.profileId || request.profile?.id || request.sessionProfileId;
     if (profileId && !profileService.isActive(profileId)) return false;
-    if (request.masterAuthenticated || request.apiTokenId || !request.rawSessionToken) return true;
+    if (request.apiTokenId) return apiTokens.active(request.apiTokenId);
+    if (request.masterAuthenticated || !request.rawSessionToken) return true;
     return Boolean(loginTokenActive(verifyLoginToken(request.rawSessionToken, { touch: false })));
   }
 
@@ -124,7 +126,10 @@ export function createHttpAuthService({
   }
 
   // Forced sign-out: revokes registered sessions, previously issued tokens, and open real-time sockets.
+  // Long-lived API tokens and paired extensions go too: whoever made one with a stolen session loses it here.
   async function signOutEverywhere(profileId, { except = null } = {}) {
+    cancelPairings(profileId);
+    await apiTokens.revokeProfile(profileId);
     const count = await loginSessions.revokeProfile(profileId, { except });
     if (!except) {
       await profileService.revokeTokens(profileId);

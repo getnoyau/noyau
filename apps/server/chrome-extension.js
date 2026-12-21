@@ -131,6 +131,7 @@ export class ExtensionPairing {
 
   cancel(profileId) {
     for (const [hash, entry] of this.codes) if (entry.profileId === profileId) this.codes.delete(hash);
+    for (const [hash, entry] of this.requests) if (entry.profileId === profileId) this.requests.delete(hash);
   }
 
   async redeem(value, { name } = {}) {

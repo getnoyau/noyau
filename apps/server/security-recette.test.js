@@ -140,7 +140,7 @@ test("security campaign: members never reach the machine or another account", { 
     }
     assert.equal(await login(port, "sam") ? 1 : 0, 1, "sam's password is unchanged");
     // The widest API token does not touch credentials either.
-    const minted = await sam("POST", "/api/auth/api-tokens", { json: { name: "script", scope: "full" } });
+    const minted = await sam("POST", "/api/auth/api-tokens", { json: { name: "script", scope: "full", password: "motdepasse-test-1" } });
     assert.equal(minted.status, 201, JSON.stringify(minted.data));
     const script = anyone(minted.data.token);
     for (const [method, url, json] of attempts.slice(0, 4)) assert.equal((await script(method, url, { json })).status, 403, `${method} ${url} with an API token`);

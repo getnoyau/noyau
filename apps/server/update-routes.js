@@ -7,6 +7,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { installKind } from "./release-update.js";
 import { compareSemver } from "./update-check.js";
+import { createIdentityCheck } from "./http/confirm-identity.js";
 
 const fail = (statusCode, message, extra = {}) => Object.assign(new Error(message), { statusCode, ...extra });
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === "EPERM"; } };
@@ -52,7 +53,7 @@ export function updateRoutes({
     const [state, how, status, service] = await Promise.all([known.checkedAt || !known.settings.enabled ? known : checker.check().catch(() => checker.state()), install(), readUpdateStatus(dataDir), implementation.service.status().catch(() => null)]);
     return { ...state, install: { ...how, service: Boolean(service?.installed) }, status };
   };
-  const confirmMethods = (profileId) => ({ password: Boolean(profiles.getPublic(profileId)?.hasPassword), passkeys: passkeys?.list(profileId).length || 0 });
+  const { methods: confirmMethods, passkeyOptions, confirm: confirmIdentity } = createIdentityCheck({ name: "update", profiles, passkeys, secret, throttle, rp });
 
   router.get("/", handle(async (request) => ({ ...(await view()), confirm: confirmMethods(request.profile.id) })));
   router.post("/check", handle(async (request) => {
@@ -66,28 +67,7 @@ export function updateRoutes({
     await audit.record({ actorId: request.profile.id, action: "update.settings", details: { enabled: settings.enabled, channel: settings.channel } });
     return { ...(await view()), confirm: confirmMethods(request.profile.id) };
   }));
-  router.post("/confirm/options", handle(async (request) => {
-    if (!passkeys || !confirmMethods(request.profile.id).passkeys) throw fail(400, "No passkey on this account.");
-    return passkeys.authenticationOptions({ profileId: request.profile.id, rpID: rp(request).rpID });
-  }));
-
-  const confirmIdentity = async (request) => {
-    const remote = `update:${request.ip || request.socket.remoteAddress || "unknown"}`;
-    const retry = throttle.retryAfter(remote);
-    if (retry) throw fail(429, "Too many attempts. Try again later.", { retryAfter: retry });
-    const { password, passkey } = request.body || {};
-    let ok = false;
-    if (typeof password === "string" && password) ok = Boolean(profiles.authenticate(password, request.profile.id, secret));
-    else if (passkey && passkeys) {
-      const identity = await passkeys.authenticate(passkey, { origin: rp(request).origin }).catch(() => null);
-      ok = identity?.profileId === request.profile.id;
-    }
-    if (!ok) {
-      throttle.fail(remote);
-      throw fail(401, "Confirmation refused: incorrect password or passkey.", { confirmRequired: true });
-    }
-    throttle.clear(remote);
-  };
+  router.post("/confirm/options", handle(passkeyOptions));
 
   router.post("/apply", async (request, response, next) => {
     response.set("Cache-Control", "no-store");

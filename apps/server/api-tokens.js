@@ -25,10 +25,12 @@ const digest = (value) => crypto.createHash("sha256").update(value).digest();
 const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 export class ApiTokenService {
-  constructor({ file, profiles, now = () => Date.now() }) {
+  /** @param {{ file: string, profiles: any, now?: () => number, onRevoke?: (id: string) => void }} options */
+  constructor({ file, profiles, now = () => Date.now(), onRevoke = () => {} }) {
     this.store = new SessionStore(file);
     this.profiles = profiles;
     this.now = now;
+    this.onRevoke = onRevoke;
     this.queue = Promise.resolve();
   }
 
@@ -123,15 +125,21 @@ export class ApiTokenService {
     return this.enqueue(async () => {
       if (this.store.get(id)?.profileId !== profileId) return false;
       await this.store.remove(id);
+      this.onRevoke(id);
       return true;
     });
   }
 
-  // Profile deleted: its tokens go with it rather than lingering as dead hashes.
+  active(id) {
+    const entry = this.store.get(id);
+    return Boolean(entry && (!entry.expiresAt || entry.expiresAt > this.now()));
+  }
+
+  // Password changed, forced sign-out or profile deleted: every token of the account ends, paired extensions included.
   async revokeProfile(profileId) {
     return this.enqueue(async () => {
       const ids = Object.entries(this.store.all()).filter(([, token]) => token.profileId === profileId).map(([id]) => id);
-      for (const id of ids) await this.store.remove(id);
+      for (const id of ids) { await this.store.remove(id); this.onRevoke(id); }
       return ids.length;
     });
   }

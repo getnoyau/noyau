@@ -3,7 +3,7 @@ import { noApiToken } from "../http/no-api-token.js";
 import { createRouter } from "./router.js";
 
 // Signed-in devices that unlock with biometrics, and the account's API tokens.
-export function authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle, requestAddress }) {
+export function authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle, identityCheck, requestAddress }) {
   const router = createRouter();
   router.get("/api/auth/biometric/devices", (request, response) => {
     response.set("Cache-Control", "no-store").json({ devices: biometricAuth.list(request.profile.id) });
@@ -31,10 +31,20 @@ export function authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle, req
   });
 
   router.get("/api/auth/api-tokens", noApiToken, (request, response) => {
-    response.set("Cache-Control", "no-store").json({ tokens: apiTokens.list(request.profile.id) });
+    response.set("Cache-Control", "no-store").json({ tokens: apiTokens.list(request.profile.id), confirm: identityCheck.methods(request.profile.id) });
   });
+  router.post("/api/auth/api-tokens/confirm/options", noApiToken, async (request, response, next) => {
+    try {
+      response.set("Cache-Control", "no-store").json(await identityCheck.passkeyOptions(request));
+    } catch (error) {
+      next(error);
+    }
+  });
+  // A token outlives the session that makes it: a stolen cookie must not turn into lasting access.
+  // The machine key (scripts/noyau-api-token.mjs) already opens everything and has no password to give.
   router.post("/api/auth/api-tokens", noApiToken, async (request, response, next) => {
     try {
+      if (!request.masterAuthenticated) await identityCheck.confirm(request);
       const token = await apiTokens.create(request.profile.id, request.body);
       response.set("Cache-Control", "no-store").status(201).json(token);
     } catch (error) {

@@ -5,6 +5,7 @@ import { tr, LOCALE, trKey } from "./i18n.js";
 import { CopyButton } from "./ui/copy-button.jsx";
 import { Button } from "./ui/button.jsx";
 import { SectionActions } from "./shell/section-actions.jsx";
+import { cancelledByUser } from "./passkeys/passkey-client.js";
 
 const SCOPES = [
   { id: "read", label: trKey("share.read"), help: trKey("misc.readThreadsTodosProjectsUsage") },
@@ -43,6 +44,7 @@ function Snippets({ origin, token }) {
 
 export default function ApiAccessSettings({ api }) {
   const [tokens, setTokens] = useState([]);
+  const [confirm, setConfirm] = useState({ password: true, passkeys: 0 });
   const [form, setForm] = useState(null);
   const [created, setCreated] = useState(null);
   const [confirming, setConfirming] = useState(null);
@@ -51,17 +53,31 @@ export default function ApiAccessSettings({ api }) {
   const origin = typeof window === "undefined" ? "" : window.location.origin;
 
   const load = useCallback(async () => {
-    try { setTokens(((await api("/api/auth/api-tokens")).tokens || []).filter((token) => token.scope !== "extension")); setError(""); } catch (failure) { setError(failure.message); }
+    try {
+      const answer = await api("/api/auth/api-tokens");
+      setTokens((answer.tokens || []).filter((token) => token.scope !== "extension"));
+      if (answer.confirm) setConfirm(answer.confirm);
+      setError("");
+    } catch (failure) { setError(failure.message); }
   }, [api]);
   useEffect(() => { void load(); }, [load]);
 
-  async function submit(event) {
-    event.preventDefault();
+  async function create(proof) {
     setBusy(true); setError("");
     try {
-      const token = await api("/api/auth/api-tokens", { method: "POST", body: JSON.stringify({ name: form.name, scope: form.scope, days: Number(form.days) }) });
+      const token = await api("/api/auth/api-tokens", { method: "POST", body: JSON.stringify({ name: form.name, scope: form.scope, days: Number(form.days), ...proof }) });
       setCreated(token); setForm(null); await load();
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
+  }
+  async function createWithPasskey(event) {
+    if (!event.currentTarget.form.reportValidity()) return;
+    setBusy(true); setError("");
+    try {
+      const prepared = await api("/api/auth/api-tokens/confirm/options", { method: "POST", body: "{}" });
+      const { startAuthentication } = await import("@simplewebauthn/browser");
+      const response = await startAuthentication({ optionsJSON: prepared.options });
+      await create({ passkey: { challengeId: prepared.challengeId, response } });
+    } catch (failure) { if (!cancelledByUser(failure)) setError(failure.message); setBusy(false); }
   }
   async function revoke(id) {
     if (confirming !== id) { setConfirming(id); return; }
@@ -71,11 +87,11 @@ export default function ApiAccessSettings({ api }) {
 
   return (
     <section className="panel nya">
-      {!form && <SectionActions><Button variant="primary" onClick={() => { setForm({ name: "", scope: "agents", days: 90 }); setCreated(null); }}>{tr("api.newToken")}</Button></SectionActions>}
+      {!form && <SectionActions><Button variant="primary" onClick={() => { setForm({ name: "", scope: "agents", days: 90, password: "" }); setCreated(null); }}>{tr("api.newToken")}</Button></SectionActions>}
       {error && <p className="nya-error" role="alert">{error}</p>}
 
       {form && (
-        <form className="nya-form" onSubmit={submit}>
+        <form className="nya-form" onSubmit={(event) => { event.preventDefault(); if (form.password) void create({ password: form.password }); }}>
           <label className="nya-field">{tr("api.client")}<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder={tr("api.laptopClaudeCode")} maxLength={80} required autoFocus /></label>
           <fieldset className="nya-scopes">
             <legend>{tr("common.scope")}</legend>
@@ -91,7 +107,13 @@ export default function ApiAccessSettings({ api }) {
               {LIFETIMES.map(([days, label]) => <option key={days} value={days}>{tr(label)}</option>)}
             </select>
           </label>
-          <div className="nya-actions"><button type="button" className="nya-ghost" onClick={() => setForm(null)}>{tr("common.cancel")}</button><button className="nya-primary" disabled={busy}>{tr("api.createToken")}</button></div>
+          {confirm.password && <label className="nya-field nya-password">{tr("admin.confirmPassword")}<input type="password" autoComplete="current-password" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>}
+          <p className="nya-note">{confirm.password || confirm.passkeys > 0 ? tr("api.tokenOutlivesSession") : tr("admin.accountHasNeitherPasswordNor")}</p>
+          <div className="nya-actions">
+            <Button onClick={() => setForm(null)}>{tr("common.cancel")}</Button>
+            {confirm.passkeys > 0 && <Button variant={confirm.password ? "secondary" : "primary"} disabled={busy} onClick={createWithPasskey}>{tr("admin.confirmPasskey")}</Button>}
+            {confirm.password && <Button type="submit" variant="primary" disabled={busy || !form.password}>{tr("api.createToken")}</Button>}
+          </div>
         </form>
       )}
 

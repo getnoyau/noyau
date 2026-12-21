@@ -153,7 +153,7 @@ function MyAccountSettings({ profile, profileId, isAdmin, onChanged, onOpenAdmin
         <input id="account-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={profile.hasPassword ? tr("common.newPassword") : tr("settings.8CharactersMinimum")} autoComplete="new-password" />
         {profile.hasPassword && profile.primary && <button type="button" className="ghost danger" onClick={clearPassword} disabled={busy} title={tr("settings.keepOnlyMachinesRecoveryKey")}>{tr("common.clear")}</button>}
       </span></article>
-    {profile.hasPassword && (password.trim() || clearing) && <article className="setting-field-row my-account-field"><div><strong><label htmlFor="account-current-password">{tr("settings.currentPassword")}</label></strong><small>{tr("settings.requiredChangeRemovePassword")}</small></div>
+    {profile.hasPassword && (password.trim() || clearing) && <article className="setting-field-row my-account-field"><div><strong><label htmlFor="account-current-password">{tr("settings.currentPassword")}</label></strong><small>{tr("settings.requiredChangeRemovePassword")} {tr("settings.passwordChangeEndsAccess")}</small></div>
       <input id="account-current-password" type="password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} autoComplete="current-password" /></article>}
     <article className="setting-field-row my-account-field"><div><strong><label htmlFor="account-todo">{tr("settings.tasksFile")}</label></strong><small>{tr("settings.markdownFileObsidianExampleRead")}</small></div>
       <input id="account-todo" value={todoFile} onChange={(event) => setTodoFile(event.target.value)} placeholder="/chemin/taches.md" spellCheck={false} /></article>

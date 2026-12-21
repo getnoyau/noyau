@@ -309,6 +309,7 @@ import { createHistoryFolders } from "./agent-history-files.js";
 import { startEngineMaintenance } from "./system/engine-auto-updater.js";
 import { vaultRoutes, vaultScope, vaultToken } from "./routes/vault.js";
 import { authDeviceRoutes } from "./routes/auth-devices.js";
+import { createIdentityCheck } from "./http/confirm-identity.js";
 import { ExtensionPairing, registerChromeExtensionPublicRoutes, registerChromeExtensionRoutes } from "./chrome-extension.js";
 import { claudeAccountChrome, registerChromeAgentRoutes } from "./chrome-agents.js";
 import { AllowedSites } from "./allowed-sites.js";
@@ -708,7 +709,7 @@ const passkeyAuth = new PasskeyService({ file: path.join(dataDir, "passkeys.json
 await passkeyAuth.load();
 const oidcAuth = new OidcAuthService({ dir: path.join(dataDir, "oidc"), profiles: profileService, invitations, onCreated: (profile) => ensureProfileRuntime(profile.id) });
 await oidcAuth.load();
-const apiTokens = new ApiTokenService({ file: path.join(dataDir, "api-tokens.json"), profiles: profileService });
+const apiTokens = new ApiTokenService({ file: path.join(dataDir, "api-tokens.json"), profiles: profileService, onRevoke: (id) => { lentTabs.stopForToken(id); liveConnections.sweep(); } });
 await apiTokens.load();
 const runnerService = new RunnerService({ dataDir });
 await runnerService.load();
@@ -2461,7 +2462,7 @@ const serverStartedAt = Date.now();
 const healthMonitor = new HealthMonitor({ startedAt: serverStartedAt });
 const clientErrors = new ClientErrorLog();
 const httpAuth = createHttpAuthService({
-  accessToken, apiTokens, biometricAuth, buildGrantSecret,
+  accessToken, apiTokens, biometricAuth, buildGrantSecret, cancelPairings: (profileId) => extensionPairing.cancel(profileId),
   getSocketServers: () => [sockets, voiceSockets, sessionChangeSockets],
   loginSessions, moduleOwned, moduleService, passkeyAuth, getPluginApiTokens: () => pluginApiTokens, plugins,
   getTelegramApiTokens: () => telegramApiTokens, telegramAllowed: (profileId) => Boolean(telegram.store.token(profileId)),
@@ -2962,7 +2963,10 @@ outgoing.start("ai-workers", () => aiWorkers.start());
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => aiWorkers.stop());
 app.use(aiWorkerRoutes({ aiWorkers, sessions: store, projects, isAdmin: (profileId) => profileService.isAdmin(profileId), validSessionId, sessionOwned, svgSandbox: SVG_SANDBOX }));
 app.use("/api/auth/passkeys", noApiToken, passkeyManageRoutes({ service: passkeyAuth, profiles: profileService, secret: accessToken, signingSecret, throttle: createLoginThrottle() }));
-app.use(authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle: createLoginThrottle(), requestAddress }));
+app.use(authDeviceRoutes({
+  apiTokens, biometricAuth, enrollThrottle: createLoginThrottle(), requestAddress,
+  identityCheck: createIdentityCheck({ name: "api-token", profiles: profileService, passkeys: passkeyAuth, secret: accessToken, throttle: createLoginThrottle({ limit: 5 }), rp: relyingParty }),
+}));
 // Taken over without an ask, then handed back: the agent waited on this message and reads the page again before acting.
 const tellBrowserHandedBack = (sessionId, url) => {
   const entry = store.get(sessionId);
