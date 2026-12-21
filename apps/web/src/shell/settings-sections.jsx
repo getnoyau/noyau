@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { usePhone } from "../use-phone.js";
 import { tr, trKey } from "../i18n.js";
 import { PhoneSettings } from "../mobile/settings-phone.jsx";
 import { NyMark } from "../mobile/space-screen.jsx";
@@ -143,19 +144,6 @@ function writeSection(id) {
     if (id) url.searchParams.set("section", id); else url.searchParams.delete("section");
     history.replaceState(history.state, "", url);
   } catch { /* adresse optionnelle */ }
-}
-
-export function usePhone() {
-  const query = "(max-width: 759px)";
-  const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return undefined;
-    const list = matchMedia(query);
-    const update = () => setPhone(list.matches);
-    list.addEventListener?.("change", update);
-    return () => list.removeEventListener?.("change", update);
-  }, []);
-  return phone;
 }
 
 // Administration ("admin" scope) reuses the same page: title, labels and deep-link event change.

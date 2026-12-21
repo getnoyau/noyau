@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { usePhone } from "./use-phone.js";
 import { createPortal } from "react-dom";
 import { AppIcon } from "./app-icon.jsx";
 import { EngineLogo, hasEngineLogo } from "./engine-logo.jsx";
@@ -16,7 +17,6 @@ import { usePersona } from "./use-persona.js";
 import { quotaAccounts, tightestWindow, hasReading } from "./app/quotas.js";
 import "./usage-rings.css";
 
-const PHONE = "(max-width: 759px)";
 const DAY_MS = 86_400_000;
 const TREND_DAYS = 7;
 const TREND_TTL_MS = 5 * 60_000;
@@ -147,18 +147,6 @@ function AccountRow({ row, technical }) {
       </div>
     </li>
   );
-}
-
-function usePhone() {
-  const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE).matches ?? false);
-  useEffect(() => {
-    const media = window.matchMedia?.(PHONE);
-    if (!media) return undefined;
-    const sync = () => setPhone(media.matches);
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
-  return phone;
 }
 
 // Top bar: one ring per engine account (its tightest window); the popover lists every window, its reset and the week's trend.

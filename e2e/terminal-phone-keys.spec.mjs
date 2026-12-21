@@ -127,3 +127,13 @@ test.describe("desktop", () => {
     await expect(page.locator(".ny-pk")).toHaveCount(0);
   });
 });
+
+test("a narrow window without the sidebar keeps the phone header and its back button", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 844 });
+  await openTerminal(page, "noyau");
+  const back = page.locator(".terminal-back");
+  await expect(back).toBeVisible();
+  expect(await auditUi(page, { scope: ".terminal-toolbar" })).toEqual([]);
+  await back.click();
+  await expect(page.locator(".terminal-page")).toHaveCount(0);
+});

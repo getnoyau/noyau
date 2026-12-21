@@ -37,10 +37,10 @@
 .engine-effort-seg button { min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--ny-radius-pill); background: transparent; color: var(--ny-text-muted); font: 600 var(--ny-text-sm, 14px)/1 var(--ny-font-sans); white-space: nowrap; cursor: pointer; }
 .engine-effort-seg button.active { background: color-mix(in srgb, var(--ny-text) 12%, var(--ny-surface)); color: var(--ny-text); }
 
-@media (min-width: 641px) {
+@media (min-width: 760px) {
   .engine-sheet .engine-card { min-height: 100px; }
   .engine-sheet .engine-apply { min-width: 140px; min-height: 36px; border-radius: var(--ny-radius-pill); }
 }
-@media (max-width: 640px) {
+@media (max-width: 759px) {
   .engine-sheet .engine-apply { width: 100%; min-height: 52px; border-radius: var(--ny-radius-pill); font-size: var(--ny-text-md, 15px); }
 }

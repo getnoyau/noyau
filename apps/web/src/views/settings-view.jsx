@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import "./settings-view.css";
 import React, { useState, useEffect } from "react";
+import { usePhone } from "../use-phone.js";
 import { friendlyError } from "../admin/friendly-error.js";
 import { chooseDictationLanguage, chosenDictationLanguage } from "../dictation-language.js";
 import { tr, trCount, currentLanguage, setLanguage, LOCALE, trKey } from "../i18n.js";
@@ -28,7 +29,7 @@ import { useOnboarding, OnboardingChecklist, openHelp } from "../guide/help-cent
 import { startTour } from "../guide/tour.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
 import { primaryAssigneeId } from "../assignees.jsx";
-import { announceSettingsSaved, SettingsLayout, SettingsSection, openAdminSection, SettingsIcon, usePhone } from "../shell/settings-sections.jsx";
+import { announceSettingsSaved, SettingsLayout, SettingsSection, openAdminSection, SettingsIcon } from "../shell/settings-sections.jsx";
 import { PhoneConnectCard, PhoneProfileCard, PhoneSettingsFooter } from "../mobile/settings-phone-cards.jsx";
 import { APP_VERSION as RUNNING_VERSION } from "../app-version.js";
 import AppearanceSettings from "../appearance-settings.jsx";

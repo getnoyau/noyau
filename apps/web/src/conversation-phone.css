@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
-/* Phone conversation (<= 640px): message bubbles, tool cards, status line and composer from the mobile mockup. */
+/* Phone conversation (<= 759px): message bubbles, tool cards, status line and composer from the mobile mockup. */
 .agent-chat-stop-round { display: none; }
 .agent-chat-progress-terminal span { display: none; }
 
-@media (max-width: 640px) {
+@media (max-width: 759px) {
   .agent-chat-feed .agent-chat-message.user { max-width: 86%; }
   .agent-chat-feed .agent-chat-message.user > .agent-chat-bubble.agent-chat-bubble {
     padding: 12px 16px; border: 1px solid var(--ny-border-subtle); border-radius: 22px 22px 6px 22px;
@@ -38,4 +38,4 @@
   .agent-chat-actions .agent-chat-stop-round:active:not(:disabled) { transform: scale(.94); }
   .agent-chat-actions:has(> .agent-chat-stop-round) > .agent-chat-send { display: none !important; }
 }
-@media (max-width: 640px) and (prefers-reduced-motion: reduce) { .agent-chat-actions .agent-chat-stop-round:active:not(:disabled) { transform: none; } }
+@media (max-width: 759px) and (prefers-reduced-motion: reduce) { .agent-chat-actions .agent-chat-stop-round:active:not(:disabled) { transform: none; } }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { usePhone } from "../use-phone.js";
 import { AppIcon } from "../app-icon.jsx";
 import { tr, trKey } from "../i18n.js";
 import { openNotificationTarget } from "../notification-center.jsx";
@@ -12,7 +13,6 @@ import "./sync-status.css";
 let client = null;
 export function setSyncClient(value) { client = value; }
 
-const PHONE = "(max-width: 759px)";
 const EMPTY = { state: "synced", pending: 0, conflicts: 0, unconfirmed: 0, online: true, lastSyncAt: null, syncing: false };
 let cached = { version: -1, value: EMPTY };
 let version = 0;
@@ -72,18 +72,6 @@ function statusLabel(status) {
   return tr("offline.synced");
 }
 const ICON = { offline: "cloud-off", syncing: "refresh", pending: "refresh", conflict: "alert", synced: "cloud-check" };
-
-function usePhone() {
-  const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE).matches ?? false);
-  useEffect(() => {
-    const media = window.matchMedia?.(PHONE);
-    if (!media) return undefined;
-    const sync = () => setPhone(media.matches);
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
-  return phone;
-}
 
 function ConflictCard({ conflict, onDone }) {
   const [busy, setBusy] = useState("");

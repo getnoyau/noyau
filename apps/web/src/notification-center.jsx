@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { usePhone } from "./use-phone.js";
 import { createPortal } from "react-dom";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
@@ -9,23 +10,10 @@ import "./notification-center.css";
 import { runTarget } from "./playbook-links.js";
 import { AGENT_ASKS, dismissInboxItem, inboxSections, levelOf, readDismissed, supersededBy } from "./inbox-model.js";
 
-const PHONE = "(max-width: 759px)";
 const POLL = 30_000;
 
 // On phone the sheet is portaled out of the header: a parent with a filter or transform would trap position: fixed.
 const layer = (phone, node) => (phone ? createPortal(<div className="nyc-layer">{node}</div>, document.body) : node);
-
-function usePhone() {
-  const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE).matches ?? false);
-  useEffect(() => {
-    const media = window.matchMedia?.(PHONE);
-    if (!media) return undefined;
-    const sync = () => setPhone(media.matches);
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
-  }, []);
-  return phone;
-}
 
 // ----- This device's push state, published by the app (permission, enabled) -----
 

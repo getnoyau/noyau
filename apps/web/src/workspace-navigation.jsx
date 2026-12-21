@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePhone } from "./use-phone.js";
 import "./workspace-navigation.css";
 import "./mobile/mobile.css";
 import { AppIcon } from "./app-icon.jsx";
@@ -25,22 +26,6 @@ import { peakQuotaUsed, readLateTiles, readPins, togglePin, visiblePins, writeLa
 import { requestProjectSection } from "./mobile/project-section.js";
 import { openAdminSection, openSettingsSection } from "./shell/settings-sections.jsx";
 import "./threads/threads.css";
-
-// Phone: < 760 px. Above that, the desktop shell (sidebar) takes over.
-export const PHONE_QUERY = "(max-width: 759px)";
-
-function usePhone() {
-  const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia(PHONE_QUERY).matches);
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return undefined;
-    const query = matchMedia(PHONE_QUERY);
-    const update = () => setPhone(query.matches);
-    query.addEventListener?.("change", update);
-    update();
-    return () => query.removeEventListener?.("change", update);
-  }, []);
-  return phone;
-}
 
 function useKeyboardOpen() {
   const [open, setOpen] = useState(false);

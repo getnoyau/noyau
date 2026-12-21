@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { usePhone } from "./use-phone.js";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -25,7 +26,6 @@ const loadRichEditor = () => import("./note-rich-editor.jsx");
 const RichEditor = lazy(loadRichEditor);
 
 const SAVE_DELAY = 700;
-const PHONE = "(max-width: 759px)";
 const MODE_KEY = "noyau:notes-mode";
 const FORMAT_KEY = "noyau:notes-format";
 const ORIGINS = { markdown: "Markdown", obsidian: "Obsidian", notion: "Notion", enex: "Evernote", onenote: "OneNote" };
@@ -77,18 +77,6 @@ function useNarrow(root) {
     return () => observer.disconnect();
   }, [root]);
   return narrow;
-}
-
-function usePhone() {
-  const [phone, setPhone] = useState(() => typeof matchMedia === "function" && matchMedia(PHONE).matches);
-  useEffect(() => {
-    if (typeof matchMedia !== "function") return undefined;
-    const query = matchMedia(PHONE);
-    const update = () => setPhone(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return phone;
 }
 
 const typing = (target) => target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));

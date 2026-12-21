@@ -74,7 +74,7 @@
 .agent-chat-actions .agent-chat-next-prompt button { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; line-height: 1; border: 0; border-radius: 6px; background: none; color: inherit; font-size: 15px; cursor: pointer; }
 .agent-chat-actions .agent-chat-next-prompt button:hover { background: var(--ny-surface-raised); color: var(--ny-text); }
 @keyframes agent-chat-next-in { from { opacity: 0; } to { opacity: 1; } }
-@media (max-width: 640px) { .agent-chat-next-prompt { font-size: 0; gap: 2px; } .agent-chat-next-prompt kbd { font-size: 11px; } }
+@media (max-width: 759px) { .agent-chat-next-prompt { font-size: 0; gap: 2px; } .agent-chat-next-prompt kbd { font-size: 11px; } }
 /* Desktop: thread and composer share the same gutter, so their edges line up. */
 @media (min-width: 901px) {
   .agent-conversation .agent-chat-bottom { padding-inline: max(var(--ny-space-5, 20px), calc((100% - var(--ny-thread-width, 820px)) / 2)); transition: padding 200ms cubic-bezier(0.4, 0, 0.2, 1); }
