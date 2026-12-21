@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { linuxX11Driver } from "./linux-x11.js";
+import { linuxX11Driver } from "./drivers/linux-x11.js";
 import { ScreenSession } from "./session.js";
 
 const has = (binary) => { try { execFileSync("which", [binary], { stdio: "ignore" }); return true; } catch { return false; } };

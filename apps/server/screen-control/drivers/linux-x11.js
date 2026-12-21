@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Screen driver for Linux under X11. See drivers.js for the interface every driver follows.
+// Screen driver for Linux under X11. The contract every driver follows is in drivers/README.md.
+import fs from "node:fs";
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { KeyMap, keysymsOf } from "./keys.js";
+import { KeyMap, keysymsOf } from "../keys.js";
 import { X11Client, displayNumber } from "./x11-client.js";
 import { X11Windows } from "./x11-windows.js";
 
@@ -213,3 +214,21 @@ export function linuxX11Driver({ env = process.env } = {}) {
 
 // A server started without DISPLAY has no graphical session to control, even when an X socket exists on the machine.
 export const hasX11Display = (env = process.env) => Boolean(env.DISPLAY) && displayNumber(env.DISPLAY) !== null;
+
+// ---------- driver contract (drivers/README.md) ----------
+export const info = { id: "linux-x11", platforms: ["linux"], priority: 10, messages: {
+  wayland: "Screen control is not available yet under Wayland: sign in to an X11 session (\"Ubuntu on Xorg\").",
+  "no-display": "This computer has no screen session Noyau can control.",
+} };
+
+// X11 needs its socket on this computer: a headless server or a container has none.
+const socketExists = (env) => fs.existsSync(`/tmp/.X11-unix/X${displayNumber(env.DISPLAY || ":0")}`);
+
+export function detect({ env = process.env, hasSocket = socketExists } = {}) {
+  // Under Wayland an X11 socket also exists (Xwayland), but it neither shows nor controls the real screen.
+  if (env.XDG_SESSION_TYPE === "wayland" || env.WAYLAND_DISPLAY) return { available: false, reason: "wayland" };
+  if (!hasX11Display(env) || !hasSocket(env)) return { available: false, reason: "no-display" };
+  return { available: true };
+}
+
+export const create = ({ env = process.env } = {}) => linuxX11Driver({ env });

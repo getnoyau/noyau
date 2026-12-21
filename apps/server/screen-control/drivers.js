@@ -1,31 +1,42 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Picks the screen driver of this computer. A driver gives: open(onPhysicalInput), size(), isLocked(), capture(region),
-// pointer(), move(point), button(name, isDown), wheel(direction), press(combo), type(text, beforeEach), releaseAll(), close(),
-// windows(), focusWindow(id), isPasswordFocused().
-// onPhysicalInput("key" | "button" | "motion") reports the real mouse and keyboard, never the driver's own input;
-// onPhysicalInput("stop") is the stop shortcut (Ctrl+Alt+Escape).
+// Picks the screen driver of this computer. Drivers are files in drivers/ (one per way of controlling a screen) and are
+// found by themselves: add drivers/<name>.js, no shared file changes. The contract is in drivers/README.md.
 import fs from "node:fs";
-import { hasX11Display, linuxX11Driver } from "./linux-x11.js";
-import { displayNumber } from "./x11-client.js";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-// X11 needs its socket on this computer: a headless server or a container has none.
-const socketExists = (env) => fs.existsSync(`/tmp/.X11-unix/X${displayNumber(env.DISPLAY || ":0")}`);
+const DIRECTORY = fileURLToPath(new URL("./drivers/", import.meta.url));
 
-// -> { driver } or { reason }: "wayland", "macos", "windows", "no-display", "unsupported".
-export function pickDriver({ platform = process.platform, env = process.env, hasSocket = socketExists } = {}) {
-  if (platform === "darwin") return { driver: null, reason: "macos" };
-  if (platform === "win32") return { driver: null, reason: "windows" };
-  if (platform !== "linux") return { driver: null, reason: "unsupported" };
-  // Under Wayland an X11 socket also exists (Xwayland), but it neither shows nor controls the real screen.
-  if (env.XDG_SESSION_TYPE === "wayland" || env.WAYLAND_DISPLAY) return { driver: null, reason: "wayland" };
-  if (!hasX11Display(env) || !hasSocket(env)) return { driver: null, reason: "no-display" };
-  return { driver: linuxX11Driver({ env }), reason: null };
+async function loadDrivers() {
+  const loaded = [];
+  for (const file of fs.readdirSync(DIRECTORY).filter((name) => name.endsWith(".js") && !name.endsWith(".test.js")).sort()) {
+    const module = await import(pathToFileURL(`${DIRECTORY}${file}`).href);
+    if (module.info && typeof module.detect === "function" && typeof module.create === "function") loaded.push(module);
+  }
+  return loaded.sort((a, b) => (b.info.priority || 0) - (a.info.priority || 0));
 }
 
+export const DRIVERS = await loadDrivers();
+
+// Why a screen cannot be controlled, in one sentence: the base reasons here, the others from the drivers.
 export const UNAVAILABLE = {
-  wayland: "Screen control is not available yet under Wayland: sign in to an X11 session (\"Ubuntu on Xorg\").",
   macos: "Screen control is not available yet on macOS.",
   windows: "Screen control is not available yet on Windows.",
   "no-display": "This computer has no screen session Noyau can control.",
   unsupported: "Screen control is not available yet on this system.",
+  ...Object.assign({}, ...DRIVERS.map((module) => module.info.messages || {})),
 };
+
+const PLATFORM_REASON = { darwin: "macos", win32: "windows" };
+
+// -> { driver } or { reason }: the first driver of this platform (highest priority first) that can run here wins;
+// without one, the reason of the best candidate, else "macos", "windows" or "unsupported".
+export function pickDriver({ platform = process.platform, env = process.env, drivers = DRIVERS, ...detectOptions } = {}) {
+  const candidates = drivers.filter((module) => module.info.platforms.includes(platform));
+  let firstReason = null;
+  for (const module of candidates) {
+    const verdict = module.detect({ env, platform, ...detectOptions });
+    if (verdict.available) return { driver: module.create({ env }), reason: null };
+    firstReason ||= verdict.reason;
+  }
+  return { driver: null, reason: firstReason || PLATFORM_REASON[platform] || "unsupported" };
+}

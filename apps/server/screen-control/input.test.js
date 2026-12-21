@@ -6,7 +6,7 @@ import { pickDriver, UNAVAILABLE } from "./drivers.js";
 import { encodeScreen } from "./image.js";
 import { KeyMap, parseCombo } from "./keys.js";
 import { scaledSize, toScreenPoint, toScreenRegion } from "./scale.js";
-import { displayNumber, findCookie, parseDevices } from "./x11-client.js";
+import { displayNumber, findCookie, parseDevices } from "./drivers/x11-client.js";
 
 const SCREEN_4K = { widthPx: 3840, heightPx: 2160 };
 

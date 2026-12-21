@@ -7,7 +7,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ComputerBrowser } from "../../apps/server/computer-tab.js";
-import { linuxX11Driver } from "../../apps/server/screen-control/linux-x11.js";
+import { linuxX11Driver } from "../../apps/server/screen-control/drivers/linux-x11.js";
 import { ScreenControl } from "../../apps/server/screen-control/manager.js";
 import { startFakeSites } from "./fake-sites.mjs";
 

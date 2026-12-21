@@ -1,0 +1,72 @@
+# Screen drivers
+
+A driver is one file in this folder: `drivers/<name>.js`. `drivers.js` finds it by itself (every `*.js` here that exports
+`info`, `detect` and `create`); no shared file changes. Shared core (manager, session, policy, cards, CLI, router, bench)
+belongs to the computer-control owner: ask for any contract change, do not edit it.
+
+## Exports
+
+```js
+export const info = {
+  id: "linux-wayland",                 // unique
+  platforms: ["linux"],                // process.platform values it can run on: linux, darwin, win32
+  priority: 20,                        // higher is tried first on the same platform (linux-x11 is 10)
+  messages: { "wayland-consent": "One sentence the owner reads when this driver cannot run." },   // by reason, optional
+};
+export function detect({ env, platform, ...options }) // -> { available: true } | { available: false, reason }  (sync, cheap, no side effects)
+export function create({ env })                      // -> driver (below); nothing is opened or asked yet
+```
+
+`reason` is a short key; its sentence comes from `info.messages` (merged into `UNAVAILABLE`). Shared keys: `no-display`
+(headless server, container), `macos`, `windows`, `unsupported`, `wayland`. A headless machine must say `no-display`.
+
+## Driver methods (all async unless noted)
+
+Coordinates are screen pixels, origin top left, of the whole desktop (primary screen first); `size()` is what the agent sees.
+
+| Method | Input | Output / behaviour |
+|---|---|---|
+| `id` | property | same as `info.id` |
+| `open(onPhysicalInput)` | callback | connect (and ask for consent/permissions once). `onPhysicalInput("key"\|"button"\|"motion")` reports the REAL mouse and keyboard, never the driver's own injected input; `onPhysicalInput("stop")` is Ctrl+Alt+Escape (Ctrl+Option+Esc on macOS) |
+| `size()` | none | `{ widthPx, heightPx }` |
+| `isLocked()` | none | boolean: the session is locked (the agent must never type its password) |
+| `capture(region?)` | `{x,y,width,height}` or none | `{ widthPx, heightPx, data }`, `data` = raw BGRA bytes (blue first, alpha ignored) `widthPx*heightPx*4` of the region (the core encodes PNG/JPEG) |
+| `pointer()` | none | `{ x, y, mask }` current pointer; `mask` = modifier mask (X11 style: Control 4, Alt 8) or 0 |
+| `move({x,y})` | point | move the pointer there, as a real move |
+| `button(name, isDown)` | `left\|middle\|right`, boolean | press or release at the current pointer |
+| `wheel(direction)` | `up\|down` | one notch |
+| `press(combo)` | `"Control+a"`, `"Enter"`, `"Alt+Left"`... (grammar in `keys.js` `parseCombo`) | press and release the chord |
+| `type(text, beforeEach)` | string, optional async callback called before each character (the core uses it to stop typing into a password field) | type the text as keystrokes, any Unicode |
+| `releaseAll()` | none | release every key and button this driver holds (always safe, called after every action) |
+| `close()` | sync | disconnect and free everything |
+| `windows()` | none | `[{ id, title, app, x, y, width, height, isActive }]` top-level windows, front first; `app` = process or WM class (the deny list reads it) |
+| `focusWindow(id)` | window id | boolean: raised and focused |
+| `isPasswordFocused()` | none | boolean: the focused field is a password field (accessibility API) |
+
+Optional (accessibility); a driver without them answers `undefined` and the core says "use screenshots":
+
+| Method | Output |
+|---|---|
+| `readPage()` | the front window's accessibility tree: `{ url, title, text, controls: [{ tag, type, label, x, y, width, height, checked? }], note? }`; `x,y` are the CENTRE of the control in screen pixels |
+| `chromeWindows()` | `[{ title, url, ... }]` every browser window of every process with the page address |
+| `readPageOf(title)` | `readPage()` of the browser window with exactly this title, front or not |
+| `readValueAt({x,y})` | the text value of the control at that point |
+
+Any app, not only browsers: `readPage()` must work for the front window of any application that exposes accessibility.
+
+## Errors
+
+Throw `Error` with a message the agent can act on, one sentence. Never throw for "nothing there" (return `[]`, `null`, `false`).
+Permission or consent missing: throw at `open()` with what the owner must click (the core shows it as the card text).
+
+## What the bench expects (`scripts/computer-bench/`)
+
+- `scripts/computer-bench/run-bench-chunked.sh` runs on a throwaway desktop of the OS; a driver passes when every scenario
+  reaches its final check 9 times out of 10: two Chrome windows (target in the second), no Chrome running, native select
+  and custom dropdown, multi-step form, vault sign-in with the approval card, captcha hand-off (exactly one ask).
+- Real input only (the bench's fake founder uses `move`/`button` through the same driver); a driver that cannot tell its own
+  input from the user's makes the take-over tests fail.
+- `windows()` and `focusWindow()` must see windows of several processes (two Chrome processes), `readPage()` must expose
+  Chrome's page (Chrome is started with accessibility on).
+- Unit tests next to the driver (`drivers/<name>.test.js`, no display needed where possible); the shared contract checks are
+  `input.test.js` (pickDriver) and `xvfb.test.js` (a real session: use it as a template).
