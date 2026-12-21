@@ -25,6 +25,7 @@ const CAPTCHAS = [
   ["arkose", /\bfuncaptcha\b|\barkose\b|\bsolve the puzzle\b|\bpick the (?:image|picture)\b/i],
   ["image-check", /\bselect all (?:images|squares)\b|\bpress (?:&|and) hold\b|\bi am not a robot\b|\bprove you(?:'re| are) (?:a )?human\b/i],
 ];
+const NON_MUTATING = new Set(["wait-text", "read"]);
 const CAPTCHA_AFTER = new Set(["navigate", "click", "press", "wait-text", "select", "type"]);
 const CAPTCHA_POLL_MS = 1500;
 const CAPTCHA_CALL_MS = 240_000;
@@ -173,7 +174,13 @@ export class ComputerTab extends LentTab {
   }
 
   async act(actor, rawAction) {
-    const done = await this.perform(actor, rawAction);
+    const session = await this.session();
+    const type = String(rawAction?.type || "");
+    // One announced step for the founder (Supervised): its small actions follow without a second wait.
+    const label = `${type} ${rawAction?.selector || rawAction?.url || rawAction?.text || rawAction?.key || ""}`.trim();
+    const done = actor === "agent"
+      ? await session.batch(label, () => this.perform(actor, rawAction), { isMutating: !NON_MUTATING.has(type) })
+      : await this.perform(actor, rawAction);
     if (actor !== "agent" || !CAPTCHA_AFTER.has(rawAction?.type)) return done;
     const outcome = await this.holdForCaptcha();
     return outcome ? { ...done, captcha: outcome } : done;

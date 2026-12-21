@@ -25,7 +25,7 @@ test("on a virtual screen, the agent finds a native dialog, types in it and conf
   const [line] = await once(server.stdio[3], "data");
   const env = { ...process.env, DISPLAY: `:${String(line).trim()}`, XAUTHORITY: "/dev/null", GDK_BACKEND: "x11" };
   delete env.WAYLAND_DISPLAY;
-  const session = await new ScreenSession({ sessionId: "noyau-agent-own", driver: linuxX11Driver({ env }) }).start();
+  const session = await new ScreenSession({ sessionId: "noyau-agent-own", driver: linuxX11Driver({ env }), mode: "autonomous" }).start();
   let dialog = null;
   t.after(async () => {
     await session.close();

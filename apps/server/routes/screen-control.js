@@ -11,7 +11,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, tellAgent = () => {}, audit = () => {} }) {
+export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {} }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -53,7 +53,7 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
 
   const overview = async (sessionId) => {
     const session = screenControl.get(sessionId);
-    return { enabled: screenControl.isEnabled(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
+    return { enabled: screenControl.isEnabled(sessionId), mode: screenControl.modeOf(sessionId), ...screenControl.availability(), open: Boolean(session), state: session?.state() || null };
   };
 
   // The banner of every Noyau window: which agent is on the screen now.
@@ -187,6 +187,16 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
   }));
   router.get("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => openSession(sessionId).confirmations.wait(String(request.params.confirmId), Number(request.query.waitMs) || undefined)));
   router.delete("/api/sessions/:id/screen/confirm/:confirmId", handle("agent", ({ request, sessionId }) => { openSession(sessionId).confirmations.cancel(String(request.params.confirmId)); return { ok: true }; }));
+  // What the agent did and saw, for the task that asked for it (voice); the screen is released with `done`.
+  router.post("/api/sessions/:id/screen/result", handle("agent", ({ request, sessionId }) => ({ recorded: Boolean(onResult(sessionId, String(request.body?.summary || ""), { failed: request.body?.failed === true })) })));
+  // The conversation's mode, and the Stop of the action about to run (Supervised).
+  router.put("/api/sessions/:id/screen/mode", handle("user", ({ request, sessionId }) => {
+    const mode = screenControl.setMode(sessionId, String(request.body?.mode || ""));
+    audit("screen-control.mode", { profileId: request.profile.id, sessionId, mode });
+    return { mode };
+  }));
+  router.get("/api/sessions/:id/screen/mode", handle("user", ({ sessionId }) => ({ mode: screenControl.modeOf(sessionId) })));
+  router.post("/api/sessions/:id/screen/stop-action", handle("user", ({ sessionId }) => openSession(sessionId).stopPending()));
   router.post("/api/sessions/:id/screen/confirm/:confirmId/answer", handle("user", ({ request, sessionId }) => {
     const confirmation = openSession(sessionId).answerConfirm(String(request.params.confirmId), request.body?.approved === true);
     audit(confirmation.status === "approved" ? "screen-control.approve" : "screen-control.decline", { profileId: request.profile.id, sessionId, kind: confirmation.kind });

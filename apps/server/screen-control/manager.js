@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { AdminAudit } from "../admin-audit.js";
 import { pickDriver, UNAVAILABLE } from "./drivers.js";
-import { ScreenSession } from "./session.js";
+import { MODES, ScreenSession } from "./session.js";
 
 const IDLE_CLOSE_MS = 2 * 60_000;
 // A screen taken back and left alone no longer keeps other agents out; its agent still waits for "Give back".
@@ -25,14 +25,30 @@ export class ScreenControl {
   // mouse; openPage(sessionId, url): see ScreenSession.
   // isMasterOn(): the computer owner's global "Computer control" option (off by default); canRequest(sessionId): this
   // agent may ask for it (an agent the owner stopped may not).
-  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
-    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, now, presenceCheckMs });
+  constructor({ dataDir, isEnabled, isMasterOn = () => true, canRequest = () => true, turnOff = async () => {}, chromeHolder = () => null, openPage = null, pick = pickDriver, getMode = null, saveMode = () => {}, now = () => Date.now(), presenceCheckMs = PRESENCE_CHECK_MS }) {
+    Object.assign(this, { root: path.join(dataDir, "screen-control"), isEnabled, isMasterOn, canRequest, turnOff, chromeHolder, openPage, pick, saveMode, now, presenceCheckMs });
+    this.modes = new Map();
+    this.getMode = getMode || ((sessionId) => this.modes.get(sessionId) || "supervised");
     this.requests = new Map();
     this.sessions = new Map();
     this.opening = null;
     this.logs = new Map();
     this.sweeper = setInterval(() => this.sweep(), SWEEP_INTERVAL_MS);
     this.sweeper.unref?.();
+  }
+
+  // Supervised (default): a plan the founder approves, then every action shows with a 3 s Stop. Autonomous: no plan, no wait.
+  modeOf(sessionId) {
+    return this.getMode(sessionId) === "autonomous" ? "autonomous" : "supervised";
+  }
+
+  setMode(sessionId, mode) {
+    if (!MODES.includes(mode)) throw httpError(`Mode is one of: ${MODES.join(", ")}.`);
+    this.modes.set(sessionId, mode);
+    this.saveMode(sessionId, mode);
+    const session = this.sessions.get(sessionId);
+    if (session && !session.isClosed) session.setMode(mode);
+    return mode;
   }
 
   availability() {
@@ -86,7 +102,7 @@ export class ScreenControl {
     const open = [...this.sessions.values()].sort((a, b) => Number(b.controller === "agent") - Number(a.controller === "agent") || b.lastActiveAtMs - a.lastActiveAtMs);
     const session = open[0];
     if (!session) return null;
-    return { sessionId: session.sessionId, controller: session.controller, takenBy: session.takenBy, ask: session.askView(), confirm: session.confirmations.view(), step: session.steps.at(-1) || null };
+    return { sessionId: session.sessionId, controller: session.controller, takenBy: session.takenBy, ask: session.askView(), confirm: session.confirmations.view(), mode: session.mode, planApproved: session.planApproved, pendingStop: session.pendingStop && { label: session.pendingStop.label, untilMs: session.pendingStop.untilMs }, step: session.steps.at(-1) || null };
   }
 
   logOf(sessionId) {
@@ -126,7 +142,8 @@ export class ScreenControl {
     if (!driver) throw httpError(UNAVAILABLE[reason], 503);
     let isStarted = false;
     const session = new ScreenSession({
-      sessionId, driver, now: this.now,
+      sessionId, driver, now: this.now, mode: this.modeOf(sessionId),
+      onMode: (mode) => { this.modes.set(sessionId, mode); this.saveMode(sessionId, mode); },
       onStop: () => { void this.stop(sessionId); },
       openPage: this.openPage && ((url) => this.openPage(sessionId, url)),
       onStep: ({ atMs: _atMs, actor, action, ...details }) => { if (isStarted) void this.logOf(sessionId).record({ actorId: actor, action, details }); },

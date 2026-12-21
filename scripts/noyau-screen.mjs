@@ -27,10 +27,11 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
                            hand the screen to the user (password, code, permission) and wait until they give it
                            back; exit 0 done, 2 timed out, 3 cancelled or closed
   confirm <pay|delete|publish|sign-in> "<what will happen>" [--timeout <minutes>]
+  plan "<1. step>" "<2. step>" ... [--timeout <minutes>]   Supervised mode: the founder approves the steps once, then each action shows for 3 s
                            before a payment, a deletion, a public post or signing in to an existing account: the user
                            approves on a card; exit 0 approved, 3 declined, 2 timed out. Then repeat the click or key
                            with --intent <kind>: without the approval it is refused
-  done                     you are finished with the screen (always run it at the end)
+  done ["<what you did and saw>"] [--failed]   you are finished with the screen (always run it at the end; the summary is the task's result)
 An action refused with "taken over" means the user has the screen: stop and wait for their message.`;
 const DEFAULT_ASK_MINUTES = 30;
 
@@ -120,7 +121,14 @@ async function main([command, ...rest]) {
       process.exitCode = { approved: 0, timeout: 2 }[outcome.status] ?? 3;
       return undefined;
     }
-    case "done": return print(await screen.done());
+    case "plan": {
+      const minutes = Number(option("--timeout")) || DEFAULT_ASK_MINUTES;
+      const outcome = await screen.confirm("plan", rest.join("\n"), minutes * MS_PER_MINUTE, () => process.stderr.write("Waiting for the user to approve the plan (notified)...\n"));
+      print(outcome);
+      process.exitCode = { approved: 0, timeout: 2 }[outcome.status] ?? 3;
+      return undefined;
+    }
+    case "done": return print(await screen.done(rest.filter((word) => word !== "--failed").join(" "), rest.includes("--failed")));
     default: throw new Error(`Unknown command "${command}".\n${USAGE}`);
   }
 }

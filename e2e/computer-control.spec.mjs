@@ -8,8 +8,8 @@ test.use({ serviceWorkers: "block", locale: "en-US" });
 const VIEWPORTS = [{ name: "desktop", width: 1280, height: 800 }, { name: "phone", width: 390, height: 844 }];
 
 // The server side of the option: off by default, one pending request, then enabled or denied.
-async function mockServer(page, { available = true, confirm = null } = {}) {
-  const server = { enabled: false, requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
+async function mockServer(page, { available = true, confirm = null, active = null } = {}) {
+  const server = { active, modes: [], stopped: 0, enabled: false, requests: confirm ? [] : [{ id: "enable-1", sessionId: "atlas-agent", name: "Atlas checkout" }], puts: [], denies: [], answers: [], confirm };
   await page.route("**/api/**", (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
@@ -22,6 +22,9 @@ async function mockServer(page, { available = true, confirm = null } = {}) {
     }
     if (pathname.endsWith("/deny")) { server.denies.push(pathname); server.requests = []; return json({ ok: true }); }
     if (pathname.endsWith("/answer")) { server.answers.push([pathname, request.postDataJSON()]); server.confirm = null; return json({ status: "approved" }); }
+    if (pathname.endsWith("/screen/mode")) { const { mode } = request.postDataJSON(); server.modes.push(mode); server.active = { ...server.active, mode, pendingStop: null }; return json({ mode }); }
+    if (pathname.endsWith("/screen/stop-action")) { server.stopped += 1; server.active = { ...server.active, pendingStop: null }; return json({ ok: true }); }
+    if (server.active && pathname === "/api/screen-control") return json({ active: server.active, computer: { available, reason: null, message: "", enabled: true, requests: [] } });
     if (pathname === "/api/screen-control") return json({ active: server.confirm && { sessionId: "atlas-agent", name: "Atlas checkout", controller: "agent", ask: null, confirm: server.confirm }, computer: { available, reason: available ? null : "no-display", message: available ? "" : "This computer has no screen session Noyau can control.", enabled: server.enabled, requests: server.requests } });
     return json({});
   });
@@ -83,5 +86,31 @@ for (const viewport of VIEWPORTS) {
     await card.getByTestId("screen-control-confirm-approve").click();
     await expect(card).toHaveCount(0);
     expect(server.answers).toEqual([["/api/sessions/atlas-agent/screen/confirm/confirm-1/answer", { approved: true }]]);
+  });
+
+  test(`computer control ${viewport.name}: the banner shows the mode, the next action with its Stop, and a plan to approve`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const active = { sessionId: "atlas-agent", name: "Atlas checkout", controller: "agent", ask: null, confirm: null, mode: "supervised", planApproved: true, pendingStop: { label: "click Save", untilMs: Date.now() + 3000 } };
+    const server = await mockServer(page, { active });
+    await page.goto("/e2e/computer-control.html");
+    await expect(page.getByTestId("screen-control-next")).toContainText("Next: click Save");
+    await expect(page.getByTestId("screen-control-mode")).toHaveValue("supervised");
+    expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`computer-control-mode-${viewport.name}.png`) });
+    await page.getByTestId("screen-control-stop-action").click();
+    await expect.poll(() => server.stopped).toBe(1);
+    await page.getByTestId("screen-control-mode").selectOption("autonomous");
+    await expect.poll(() => server.modes).toEqual(["autonomous"]);
+  });
+
+  test(`computer control ${viewport.name}: the plan shows as a card with its numbered steps`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    await mockServer(page, { confirm: { id: "confirm-1", kind: "plan", summary: "1. Open the settings app\n2. Open Display\n3. Move the brightness slider", status: "pending" } });
+    await page.goto("/e2e/computer-control.html");
+    const card = page.getByTestId("screen-control-confirm");
+    await expect(card).toContainText("wants to follow this plan");
+    await expect(card).toContainText("2. Open Display");
+    expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`computer-control-plan-${viewport.name}.png`) });
   });
 }

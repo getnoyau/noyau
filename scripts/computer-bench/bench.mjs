@@ -177,7 +177,7 @@ async function runOnce(name, run) {
   const steps = [];
   const step = async (label, work) => { current = label; const startedAt = Date.now(); const result = await work(); steps.push([label, Date.now() - startedAt]); return result; };
   const screenControl = new ScreenControl({
-    dataDir: work, presenceCheckMs: 0, isEnabled: () => true, isMasterOn: () => true, canRequest: () => true,
+    dataDir: work, presenceCheckMs: 0, isEnabled: () => true, getMode: () => hooks.mode || "autonomous", isMasterOn: () => true, canRequest: () => true,
     openPage: async (_id, url) => { if (hooks.open) await hooks.open(url); else launchChrome("b", url); return new URL(url).origin; },
     pick: () => ({ driver: linuxX11Driver({ env: process.env }), reason: null }),
   });

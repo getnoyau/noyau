@@ -86,7 +86,7 @@ export const AGENT_ROUTES = [
   // scripts/noyau-screen.mjs: only once the owner turned screen control on (routes/screen-control.js checks it);
   // the setting, taking back, giving back and the live view stay with the user.
   rule("GET DELETE", `/api/sessions/${ID}/screen`),
-  rule("POST", `/api/sessions/${ID}/screen/(?:action|ask)`),
+  rule("POST", `/api/sessions/${ID}/screen/(?:action|ask|result)`),
   rule("GET", `/api/sessions/${ID}/screen/(?:screenshot|ask/${ID}|enable-request/${ID})`),
   rule("POST", `/api/sessions/${ID}/screen/enable-request`),
   rule("POST", `/api/sessions/${ID}/screen/confirm`),

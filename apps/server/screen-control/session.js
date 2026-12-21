@@ -36,6 +36,12 @@ const USER_FRAME_INTERVAL_MS = 350;
 const MIN_FRAME_WIDTH_PX = 240;
 const MAX_FRAME_WIDTH_PX = 2560;
 const BUTTONS = new Set(["left", "middle", "right"]);
+export const MODES = ["supervised", "autonomous"];
+// What changes something on screen: in Supervised mode each of these shows for a moment, and the founder can stop it.
+const MUTATING = new Set(["click", "type", "press", "scroll", "drag"]);
+const STOP_WINDOW_MS = 3000;
+const STOP_SLICE_MS = 100;
+export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
 const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
@@ -48,8 +54,12 @@ export const PASSWORD_FIELD = "This is a password field: nothing was typed. Neve
 
 // onStop: the user pressed the stop shortcut; openPage(url): opens a page in the founder's signed-in Chrome, gives its site.
 export class ScreenSession {
-  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null }) {
-    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage });
+  constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {} }) {
+    Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode });
+    this.mode = MODES.includes(mode) ? mode : "supervised";
+    this.planApproved = false;
+    this.pendingStop = null;
+    this.batching = false;
     // Fingerprint of the last image the agent saw: each action is logged with what it was based on.
     this.lastShot = null;
     this.controller = "agent";
@@ -96,6 +106,9 @@ export class ScreenSession {
       steps: this.steps.slice(-10),
       ask: this.ask,
       confirm: this.confirmations.view(),
+      mode: this.mode,
+      planApproved: this.planApproved,
+      pendingStop: this.pendingStop && { label: this.pendingStop.label, untilMs: this.pendingStop.untilMs },
       url: "",
     };
   }
@@ -185,6 +198,7 @@ export class ScreenSession {
         await pause(Math.max(0, this.graceUntilMs - this.now()));
         this.assertCanAct(actor);
         if (!UNGUARDED.has(String(action?.type || ""))) await this.assertNotDenied(action);
+        await this.supervise(`${action?.type || ""}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, { isMutating: MUTATING.has(String(action?.type || "")) });
       }
       this.screen = await this.driver.size();
       const turn = this.turn;
@@ -449,8 +463,55 @@ export class ScreenSession {
     return confirmation;
   }
 
+  setMode(mode) {
+    if (!MODES.includes(mode)) throw httpError(`Mode is one of: ${MODES.join(", ")}.`);
+    this.mode = mode;
+    this.planApproved = false;
+    this.onMode(mode);
+    this.logStep("user", "mode", { note: mode });
+    this.broadcast("state", this.state());
+    return mode;
+  }
+
+  // Supervised: nothing changes on screen before the plan is approved, then each action shows for 3 s with a Stop.
+  async supervise(label, { isMutating = true } = {}) {
+    if (this.mode !== "supervised" || !isMutating || this.batching) return;
+    if (!this.planApproved) throw httpError(PLAN_NEEDED, 409);
+    const until = this.now() + STOP_WINDOW_MS;
+    const pending = { label: String(label || "").slice(0, MAX_LOGGED_CHARS), untilMs: until, cancelled: false };
+    this.pendingStop = pending;
+    this.broadcast("state", this.state());
+    const turn = this.turn;
+    while (this.now() < until && !pending.cancelled && this.turn === turn && !this.isClosed) await pause(STOP_SLICE_MS);
+    this.pendingStop = null;
+    this.broadcast("state", this.state());
+    if (pending.cancelled) {
+      this.planApproved = false;
+      throw httpError("The founder stopped this action in its 3-second window. Do not repeat it: ask what they want, or show a new plan.", 409);
+    }
+  }
+
+  // One announced step made of several small actions (a dropdown: open, pick, check) shows once.
+  async batch(label, work, options) {
+    await this.supervise(label, options);
+    const was = this.batching;
+    this.batching = true;
+    try { return await work(); } finally { this.batching = was; }
+  }
+
+  stopPending() {
+    if (!this.pendingStop) throw httpError("No action is waiting.", 404);
+    this.pendingStop.cancelled = true;
+    this.logStep("user", "stop-action", { note: this.pendingStop.label });
+    return { ok: true };
+  }
+
   answerConfirm(id, isApproved) {
     const confirmation = this.confirmations.settle(id, isApproved);
+    if (confirmation.kind === "plan") {
+      this.planApproved = isApproved;
+      this.broadcast("state", this.state());
+    }
     this.logStep("user", isApproved ? "approve" : "decline", { kind: confirmation.kind });
     return confirmation;
   }

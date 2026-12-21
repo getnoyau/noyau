@@ -9,6 +9,7 @@ import path from "node:path";
 import express from "express";
 import { agentRouteAllowed } from "../agent-route-policy.js";
 import { screenControlRoutes } from "../routes/screen-control.js";
+import { Confirmations } from "./confirm.js";
 import { ScreenControl } from "./manager.js";
 import { screenPermission } from "./permission.js";
 import { ScreenSession } from "./session.js";
@@ -39,7 +40,7 @@ function fakeDriver() {
 
 async function openSession() {
   const driver = fakeDriver();
-  return { driver, session: await new ScreenSession({ sessionId: OWN, driver }).start() };
+  return { driver, session: await new ScreenSession({ sessionId: OWN, driver, mode: "autonomous" }).start() };
 }
 
 const inputs = (driver) => driver.calls.filter(([name]) => name !== "releaseAll");
@@ -160,7 +161,7 @@ async function serve(t) {
   const availability = { reason: null };
   const master = { on: true };
   const manager = new ScreenControl({
-    dataDir, presenceCheckMs: 0, isMasterOn: () => master.on, canRequest: (id) => entries[id]?.screenControl !== false, isEnabled: (id) => Boolean(screenPermission(entries[id], projects[entries[id]?.projectId], "owner")),
+    dataDir, presenceCheckMs: 0, getMode: () => "autonomous", isMasterOn: () => master.on, canRequest: (id) => entries[id]?.screenControl !== false, isEnabled: (id) => Boolean(screenPermission(entries[id], projects[entries[id]?.projectId], "owner")),
     turnOff: async (id) => { entries[id].screenControl = false; }, chromeHolder: () => chrome.holder,
     openPage: async (_id, url) => new URL(url).origin,
     pick: () => (availability.reason ? { driver: null, reason: availability.reason } : { driver: drivers[drivers.push(fakeDriver()) - 1], reason: null }),
@@ -377,7 +378,7 @@ test("windows and sites off limits for agents are refused and logged", async () 
 
   const driver = fakeDriver();
   driver.windows = async () => [{ id: 1, title: "1Password", app: "1password", isActive: true }];
-  const session = new ScreenSession({ sessionId: OWN, driver });
+  const session = new ScreenSession({ sessionId: OWN, driver, mode: "autonomous" });
   await session.start();
   await assert.rejects(session.act("agent", { type: "click", x: 5, y: 5 }), { statusCode: 403 });
   await assert.rejects(session.screenshot(), { statusCode: 403 });
@@ -386,4 +387,34 @@ test("windows and sites off limits for agents are refused and logged", async () 
   driver.windows = async () => [{ id: 2, title: "Etsy", app: "google-chrome", isActive: true }];
   await session.act("agent", { type: "click", x: 5, y: 5 });
   await session.close();
+});
+
+test("Supervised (the default): no action before the plan is approved, then each one waits 3 s with a Stop; Autonomous skips both", async () => {
+  const driver = fakeDriver();
+  const session = await new ScreenSession({ sessionId: OWN, driver }).start();
+  assert.equal(session.mode, "supervised");
+  await assert.rejects(session.act("agent", { type: "click", x: 5, y: 5 }), /Supervised mode: show your plan first/);
+  const plan = session.requestConfirm("plan", "1. Open File\n2. Click New");
+  session.answerConfirm(plan.id, true);
+  const stopped = session.act("agent", { type: "click", x: 5, y: 5 });
+  await new Promise((resolve) => { setTimeout(resolve, 150); });
+  assert.equal(session.state().pendingStop.label, "click");
+  session.stopPending();
+  await assert.rejects(stopped, /founder stopped this action/);
+  assert.equal(session.planApproved, false, "a stop asks for a new plan");
+  assert.equal(driver.calls.filter(([name]) => name === "button").length, 0, "the stopped click never reached the screen");
+  session.setMode("autonomous");
+  await session.act("agent", { type: "click", x: 5, y: 5 });
+  assert.ok(driver.calls.some(([name]) => name === "button"));
+  await session.close();
+});
+
+test("the settings app is open to agents; only a sensitive panel needs the one-tap card", () => {
+  const confirmations = new Confirmations();
+  const act = { type: "click" };
+  assert.equal(confirmations.needed(act, { app: "gnome-control-center", title: "Display" }), null);
+  assert.equal(confirmations.needed(act, { app: "gnome-control-center", title: "Power" }), null);
+  assert.equal(confirmations.needed(act, { app: "gnome-control-center", title: "Users" }), "system");
+  assert.equal(confirmations.needed(act, { app: "gnome-control-center", title: "Privacy & Security" }), "system");
+  assert.equal(confirmations.needed(act, { app: "google-chrome", title: "Security checklist - Google Chrome" }), null, "only the settings app");
 });

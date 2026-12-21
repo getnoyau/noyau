@@ -214,6 +214,8 @@ import { missionBrowserUrl } from "./mission-browser/session.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
 import { ScreenControl } from "./screen-control/manager.js";
 import { ComputerBrowser } from "./computer-tab.js";
+import { ComputerTasks } from "./computer-tasks.js";
+import { computerTaskRoutes } from "./routes/computer-tasks.js";
 import { screenPermission } from "./screen-control/permission.js";
 import { sessionMigrateRoutes } from "./routes/session-migrate.js";
 import { neverHibernate, startAgentMemoryGuard } from "./system/agent-memory-guard.js";
@@ -3451,6 +3453,8 @@ const screenControl = new ScreenControl({
   dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
   canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
   turnOff: (sessionId) => setScreenControl(sessionId, false),
+  getMode: (sessionId) => featureStore.get("computerControlModes")?.[sessionId],
+  saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
   chromeHolder: () => chromeLock.status(null).holder,
   openPage: async (sessionId, address) => {
     const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
@@ -3476,6 +3480,11 @@ function notifyScreenAsk(sessionId, ask) {
     : `/?session=${encodeURIComponent(sessionId)}&screen=1`;
   return inboxNotify(primaryProfileId, { kind: "agent", title: ask.captcha ? "Captcha to solve" : "Your turn on the screen", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
 }
+const computerTasks = new ComputerTasks({
+  screenControl,
+  createAgent: async ({ name, prompt, projectId, profileId }) => (await agentCommunication.create({ name, prompt, projectId, pickByQuota: true, callerName: "Computer task", profileId })).agent.sessionId,
+  enable: async (sessionId) => setScreenControl(sessionId, true),
+});
 const computerBrowser = new ComputerBrowser({ screenControl, notifyEnable: notifyEnableCard, notifyAsk: notifyScreenAsk });
 setInterval(async () => {
   if (!screenControl.sessions.size) return;
@@ -3483,6 +3492,7 @@ setInterval(async () => {
   if (live?.length) screenControl.forget(new Set(live.map((session) => session.id))).catch(() => {});
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => screenControl.closeAll());
+app.use(computerTaskRoutes({ tasks: computerTasks, primaryProfileId }));
 app.use(screenControlRoutes({
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
   setProjectEnabled: (projectId, isEnabled) => projects.set(projectId, { ...projects.get(projectId), screenControl: isEnabled }),
@@ -3499,6 +3509,7 @@ app.use(screenControlRoutes({
   audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.sessionId || details.projectId, details }); },
   tellAgent: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The founder gave the screen back to you. Take a new screenshot (noyau-screen screenshot) before acting: what it shows may have changed. Then resume your step.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.giveBack")),
   notifyAsk: notifyScreenAsk,
+  onResult: (sessionId, summary, options) => computerTasks.setResult(sessionId, summary, options),
 }));
 app.use(sessionPreviewRoutes({ assertSessionWritable, changesSession, httpsPort, port, previews, primaryProfileId, projectSetup, projectVisible, projects, relaunchAgent, root, sessionVisible, store }));
 app.use(sessionEngineRoutes({ engineCatalog, engineUpdates, inputGate, liveModelBlocker, primaryProfileId, relaunchAgent, relaunchBlocker, sessionVisible, sessionWritable, store, tmux }));
