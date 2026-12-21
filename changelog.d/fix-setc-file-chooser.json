@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The scratch desktop used to evaluate computer control now opens file dialogs, so saving a file and choosing a wallpaper can be tested."
+  ]
+}
