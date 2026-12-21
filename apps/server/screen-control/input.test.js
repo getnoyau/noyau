@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import sharp from "sharp";
-import { pickDriver, UNAVAILABLE } from "./drivers.js";
+import { DRIVERS, pickDriver, UNAVAILABLE } from "./drivers.js";
 import { encodeScreen } from "./image.js";
 import { KeyMap, parseCombo } from "./keys.js";
 import { scaledSize, toScreenPoint, toScreenRegion } from "./scale.js";
@@ -65,8 +65,11 @@ test("characters follow the keyboard layout in use, Caps Lock and AltGr included
   assert.deepEqual(new KeyMap(mapping, 1 << 1).strokeOf("é"), { keycode: 11, holds: [50] });
 });
 
-test("only a local X11 session has a driver; the others say why not", () => {
-  const pick = (options) => pickDriver({ platform: "linux", env: { DISPLAY: ":0" }, hasSocket: () => true, ...options });
+// Only the X11 driver is in play here: other drivers (Wayland, macOS, Windows) bring their own tests next to them.
+const X11_ONLY = DRIVERS.filter((module) => module.info.id === "linux-x11");
+
+test("only a local X11 session has an X11 driver; the others say why not", () => {
+  const pick = (options) => pickDriver({ platform: "linux", env: { DISPLAY: ":0" }, hasSocket: () => true, drivers: X11_ONLY, ...options });
   assert.equal(pick({}).reason, null);
   assert.equal(typeof pick({}).driver.capture, "function");
   const cases = {
@@ -79,6 +82,19 @@ test("only a local X11 session has a driver; the others say why not", () => {
     assert.deepEqual(pick(Object.fromEntries(Object.entries(options).filter(([key]) => key !== "reason"))), { driver: null, reason });
     assert.ok(UNAVAILABLE[reason]);
   }
+});
+
+test("every discovered driver answers detection with a known reason on every platform", () => {
+  for (const module of DRIVERS) {
+    assert.ok(module.info.id && module.info.platforms.length && typeof module.create === "function", module.info.id);
+    for (const platform of ["linux", "darwin", "win32"]) {
+      if (!module.info.platforms.includes(platform)) continue;
+      const verdict = module.detect({ platform, env: {}, hasSocket: () => false });
+      assert.ok(verdict.available === true || UNAVAILABLE[verdict.reason], `${module.info.id} on ${platform}: unknown reason ${verdict.reason}`);
+    }
+  }
+  // Without a driver for the platform, pickDriver names the platform, never a crash.
+  assert.deepEqual(pickDriver({ platform: "freebsd", drivers: [] }), { driver: null, reason: "unsupported" });
 });
 
 test("X11 records: display number, cookie and devices", () => {
