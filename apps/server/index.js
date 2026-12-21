@@ -4277,7 +4277,7 @@ const engineAccountRoutes = registerEngineAccountRoutes(app, {
 });
 
 // On quota exhaustion, prefer accounts on the same engine before switching engines if allowed.
-const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, canUseSubscription, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, memberSharesSubscription: (profileId) => memberAccess(authSettingsStore, profileId) === "subscription" && !profileService.get(profileId)?.disabled, migrations, primaryProfileId, projects, providerState, notify: inboxNotify, relaunchAgent, sessionHandover, store, subscriptions, tmux });
+const quotaSwitchService = createQuotaSwitchService({ adminDisabledEngines, canUseSubscription, claudeAccountQuotas, claudeAccountSwitching, claudeAccounts, codexAccountRoutes, codexAccounts, engineAccountRoutes, engineProviders, inputGate, installedAssistants, migrations, primaryProfileId, projects, providerState, notify: inboxNotify, relaunchAgent, sessionHandover, store, subscriptions, tmux });
 const { subscriptionItems } = quotaSwitchService;
 outgoing.start("quotaSwitchService", () => quotaSwitchService.start());
 

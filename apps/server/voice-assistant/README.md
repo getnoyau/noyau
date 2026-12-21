@@ -51,7 +51,7 @@ export const source = { name: "automations", create: (deps) => async (filters) =
 `deps` (built in `apps/server/index.js`, owner-scoped by you): `owner()`, `profile()`, `todosView(profile)`, `reminders.list(profileId)`, `store` (sessions), `projects`, `sessionVisible(profileId, id)`, `projectVisible(profileId, id)`, `plugins`, `automations()`, `playbooks()`, `profileService`. Read only the voice owner's own items; return `[]` when `owner()` is null. Return only the fields a tool needs (no secrets, no conversation content).
 
 ## Proposal kinds
-Server: a tool returns `propose: { kind, values }`; `shapes.PROPOSAL_KINDS` lists known kinds. Screen: `apps/web/src/app/voice-proposals/<kind>.js` exports
+Server: a tool returns `propose: { kind, values }`; Screen: `apps/web/src/app/voice-proposals/<kind>.js` exports
 ```js
 export const proposal = { kind, title: (values) => text, rows: (values) => [[label, value], ...], async run(values) { /* same calls as the screen that offers it */ return "done label"; } };
 ```

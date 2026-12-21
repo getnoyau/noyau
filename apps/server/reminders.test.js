@@ -120,7 +120,6 @@ test("changes are persisted and notify listeners", async () => {
   await again.load();
   assert.equal(again.list("p-alex").length, 1);
   assert.equal(again.feed("p-alex").total, 1);
-  await again.removeTarget("note", "n-1");
   await again.removeProfile("p-alex");
   assert.equal(again.list("p-alex").length, 0);
   assert.equal(again.feed("p-alex").total, 0);

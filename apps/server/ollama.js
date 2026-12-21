@@ -131,10 +131,6 @@ export async function detectGpu({ run = execFileAsync, platform = process.platfo
   return { kind: null, name: null, vramGb: null, unified: false };
 }
 
-export async function detectVram(run = execFileAsync, options = {}) {
-  return (await detectGpu({ run, ...options })).vramGb;
-}
-
 export class OllamaService {
   constructor({ file = null, env = process.env, fetchImpl = globalThis.fetch, run = execFileAsync, now = Date.now, platform = process.platform, gpuDetector = null, spawnImpl = heavySpawn("ollama"), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
     this.gpuDetector = gpuDetector;

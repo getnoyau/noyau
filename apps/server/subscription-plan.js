@@ -28,9 +28,6 @@ export function planBadge(id, label = null) {
   return { id: key, label: text && text.length <= 30 && !/[\x00-\x1f\x7f]/.test(text) ? text : titleCase(key) };
 }
 
-// Older clients and cached responses may still carry the label as a plain string.
-export const planText = (plan) => (typeof plan === "string" ? plan : plan?.label) || null;
-
 function maxPlan(tier) {
   const size = String(tier || "").toLowerCase().match(/max_(\d+x)/)?.[1];
   return size ? planBadge(`max_${size}`, `Max ${size}`) : planBadge("max", "Max");

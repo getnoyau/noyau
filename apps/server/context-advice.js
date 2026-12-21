@@ -57,18 +57,3 @@ export function contextAdvice(session) {
   if (!match) return { ...base, level: "ok", rank: 0, label: "Healthy context", message: "", action: null };
   return { ...base, level: match.level, rank: match.rank, label: match.label, message: match.message, action: match.action };
 }
-
-// One alert at a time: the agent closest to saturation speaks first.
-export function contextAlerts(sessions = []) {
-  return sessions
-    .map((session) => ({ session, advice: contextAdvice(session) }))
-    .filter(({ advice }) => advice && advice.rank > 0)
-    .sort((left, right) => right.advice.rank - left.advice.rank || left.advice.percent - right.advice.percent)
-    .map(({ session, advice }) => ({
-      id: `${session.id}:${advice.level}`,
-      sessionId: session.id,
-      name: session.name || session.id,
-      assistant: session.assistant,
-      ...advice,
-    }));
-}

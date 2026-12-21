@@ -30,11 +30,6 @@ export class ProjectLogoService {
     this.listCache = new Map();
   }
 
-  clearCache() {
-    this.cache.clear();
-    this.listCache.clear();
-  }
-
   async find(root) {
     const resolved = path.resolve(root);
     const cached = this.cache.get(resolved);

@@ -15,7 +15,6 @@ export function scaleFor(width) {
 
 let zoom = 1;
 let patched = false;
-export const rootZoom = () => zoom;
 
 function divideRect(rect) {
   if (zoom === 1 || !rect) return rect;

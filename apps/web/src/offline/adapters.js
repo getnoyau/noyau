@@ -519,6 +519,4 @@ export const pluginsAdapter = {
   },
 };
 
-export const rawAdapter = { replay: replayRaw, async resolve(conflict, _choice, ctx) { const op = conflict.local; const response = await ctx.request(op.path, { method: op.method, body: op.body, changeId: op.id }); if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`); } };
-
 export { dayOf };

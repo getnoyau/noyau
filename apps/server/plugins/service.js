@@ -18,7 +18,7 @@ import { NOYAU_CALLS, completeAi, fetchThumbnail, mediaVideo, relayAddress, rela
 import { capturePage, capturePatterns } from "./capture.js";
 import { PluginDevices } from "./devices.js";
 import { FRAME_DOCUMENT_CSP, buildFrameDocument, createFrameToken, resolveFrameTarget } from "./frames.js";
-import { confirmThirdPartyPlugin, contributionFeatures, discardStagedPlugin, providePluginSdk, readPluginIcon, stageThirdPartyPlugin, summarizeContributes, sweepStagedPreviews, uninstallPlugin } from "./installer.js";
+import { confirmThirdPartyPlugin, contributionFeatures, discardStagedPlugin, readPluginIcon, stageThirdPartyPlugin, summarizeContributes, sweepStagedPreviews, uninstallPlugin } from "./installer.js";
 import { LEGACY_MODULES, importLegacyModuleData, migrateLegacyModules, pendingLegacyReinstalls, reinstallPendingLegacy, resolveLegacyRoute, resolveToolAlias } from "./legacy.js";
 import { stagePackage } from "./package.js";
 import { REGISTRY_PUBLIC_KEY, fetchRegistryIndex, registryListing, verifyRegistryIndex } from "./registry.js";
@@ -69,7 +69,6 @@ export class PluginService {
     this.runtime = runtime || new PluginRuntime({ handle: (method, params, context) => this.hostCall(method, params, context), onDisable: (id) => this.crashDisable(id) });
   }
 
-  get storageCache() { return this.storageStore.cache; }
   dir(...parts) { return path.join(this.root, ...parts); }
   verified(id) { return this.bundled.has(id) || this.state(id)?.source?.kind === "registry"; }
 
@@ -304,7 +303,6 @@ export class PluginService {
   stage(source) { return stageThirdPartyPlugin(this, source); }
   confirm(token, options) { return confirmThirdPartyPlugin(this, token, options); }
   discard(token) { return discardStagedPlugin(this, token); }
-  provideSdk(codeDir) { return providePluginSdk(this.sdkDir, codeDir); }
   uninstall(id, options) { return uninstallPlugin(this, id, options); }
 
   async syncLegacy(id) { const module = LEGACY_MODULES[id]?.module; if (module) await this.onLegacyChange(module, this.active(id)); }

@@ -164,10 +164,3 @@ export class ThreadService {
     };
   }
 }
-
-// Exit codes of `noyau thread … --wait`: 0 done, 1 failure/stop/limit/timeout, 2 waiting for the user.
-export function exitCodeFor(status) {
-  if (status === "done" || status === "idle") return 0;
-  if (status === "waiting") return 2;
-  return 1;
-}

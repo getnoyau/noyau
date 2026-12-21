@@ -40,7 +40,6 @@ export const DESKTOP = {
 };
 const PINNED_FILES = { windows: ["setup-x64.exe", "setup-arm64.exe", "portable.exe"], linux: ["linux-x86_64.AppImage"], macos: ["mac-universal.dmg", "mac-universal.zip"], android: [] };
 const keepPinned = (os) => { DESKTOP.files[os] = DESKTOP.files[os].filter(([suffix]) => PINNED_FILES[os].includes(suffix)); };
-export const hasDesktopFile = (os, suffix) => DESKTOP.files[os].some(([name]) => name === suffix);
 export const desktopUrl = (os, suffix) => {
   const v = DESKTOP.versions[os];
   return `${REPO}/releases/download/v${v}/Noyau-${v}-${suffix}`;

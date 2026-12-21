@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { contextAdvice, contextAlerts, optimizeCommand, supportsOptimize } from "./context-advice.js";
+import { contextAdvice, optimizeCommand, supportsOptimize } from "./context-advice.js";
 import { ContextAutoFresh } from "./context-autofresh.js";
 import { parseFreshClaudeUsage } from "./usage.js";
 
@@ -21,18 +21,6 @@ test("an agent with no measure or no command advises nothing", () => {
   assert.equal(contextAdvice(session("a", "shell", 10)), null);
   assert.equal(contextAdvice(session("a", "claude", null)), null);
   assert.equal(contextAdvice(null), null);
-});
-
-test("alerts list the most saturated agents first", () => {
-  const alerts = contextAlerts([
-    session("sain", "claude", 90),
-    session("moyen", "codex", 40),
-    session("plein", "codex", 8),
-    session("terminal", "shell", 2),
-  ]);
-  assert.deepEqual(alerts.map((alert) => alert.sessionId), ["plein", "moyen"]);
-  assert.equal(alerts[0].id, "plein:critical");
-  assert.equal(alerts[0].assistant, "codex");
 });
 
 test("each agent has its own reset command", () => {

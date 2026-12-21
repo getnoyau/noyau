@@ -139,12 +139,6 @@ export class RemindersService {
     return { removed: true };
   }
 
-  async removeTarget(kind, id) {
-    const gone = Object.values(this.reminders.all()).filter((reminder) => reminder.target.kind === kind && reminder.target.id === id);
-    for (const reminder of gone) await this.reminders.remove(reminder.id);
-    return gone.length;
-  }
-
   async removeProfile(profileId) {
     for (const reminder of this.mine(profileId)) await this.reminders.remove(reminder.id);
     const feed = this.feedStore.get(profileId);

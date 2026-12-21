@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { OllamaService, DEFAULT_OLLAMA_URL, OLLAMA_SETUP, detectGpu, detectVram, normalizeBaseUrl, pullCommand, suggestModels, validModelName } from "../apps/server/ollama.js";
+import { OllamaService, DEFAULT_OLLAMA_URL, OLLAMA_SETUP, detectGpu, normalizeBaseUrl, pullCommand, suggestModels, validModelName } from "../apps/server/ollama.js";
 import { EngineEnablement } from "../apps/server/engine-enablement.js";
 import { startFakeOllama } from "../e2e/fake-ollama.mjs";
 
@@ -44,10 +44,10 @@ test("suggestions by VRAM: what fits first, from most capable to lightest", () =
 });
 
 test("VRAM read by nvidia-smi, null without a card", async () => {
-  assert.equal(await detectVram(async () => ({ stdout: "12288\n8192\n" })), 12);
+  assert.equal((await detectGpu({ run: async () => ({ stdout: "12288\n8192\n" }) })).vramGb, 12);
   // No sysfs either: a host with an AMD card would otherwise answer through /sys/class/drm.
   const none = async () => { throw new Error("ENOENT"); };
-  assert.equal(await detectVram(none, { platform: "linux", readFile: none, readdir: none }), null);
+  assert.equal((await detectGpu({ run: none, platform: "linux", readFile: none, readdir: none })).vramGb, null);
 });
 
 test("installed models: size, family, quantization, context; key sent", async (t) => {

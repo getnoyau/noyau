@@ -107,7 +107,8 @@ test("rename and removal preserve files and reject accounts still in use", async
 });
 
 test("subscription label shown next to each account", async () => {
-  const { claudePlanLabel } = await import("./claude-accounts.js");
+  const { claudePlan } = await import("./subscription-plan.js");
+  const claudePlanLabel = (status, profile = null) => claudePlan({ status, profile })?.label || null;
   assert.equal(claudePlanLabel({ planTier: "max_5x", subscriptionType: "max" }), "Max 5x");
   assert.equal(claudePlanLabel({ subscriptionType: "pro" }), "Pro");
   assert.equal(claudePlanLabel({ planTier: "<script>" }), null);

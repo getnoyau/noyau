@@ -8,7 +8,7 @@ import { parseAntigravityUsage } from "./antigravity-quota.js";
 import { ClaudeQuotaService } from "./claude-quota.js";
 import { CodexQuotaService, parseCodexRateLimitResponse } from "./codex-quota.js";
 import { registerCodexAccountRoutes } from "./codex-account-routes.js";
-import { claudePlan, codexPlanFromAuth, codexPlanFromRateLimits, planBadge, planText, readCodexHomePlan, registryPlan } from "./subscription-plan.js";
+import { claudePlan, codexPlanFromAuth, codexPlanFromRateLimits, planBadge, readCodexHomePlan, registryPlan } from "./subscription-plan.js";
 
 // Unsigned fake id token: only the payload matters, no real secret anywhere.
 const fakeIdToken = (claims) => ["e30", Buffer.from(JSON.stringify(claims)).toString("base64url"), "c2ln"].join(".");
@@ -25,9 +25,6 @@ test("planBadge normalizes ids, refuses unknown or unsafe values", () => {
   assert.deepEqual(planBadge("Google AI Pro"), { id: "google_ai_pro", label: "Google Ai Pro" });
   assert.deepEqual(planBadge("pro", "Pro+"), { id: "pro", label: "Pro+" });
   for (const value of [null, "", "unknown", "<script>", "a".repeat(41)]) assert.equal(planBadge(value), null);
-  assert.equal(planText("Max 5x"), "Max 5x");
-  assert.equal(planText({ id: "pro", label: "Pro" }), "Pro");
-  assert.equal(planText(null), null);
 });
 
 test("Claude: organization profile first, then auth status, then credentials", () => {

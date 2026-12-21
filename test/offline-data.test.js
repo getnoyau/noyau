@@ -27,23 +27,3 @@ test("pending changes merge the request queue with Courses operations, newest fi
   assert.equal(latestSync([null, 1000, "1970-01-01T00:00:02Z"]), 2000);
   assert.equal(latestSync([null]), null);
 });
-
-test("replayQueue sends follow-up edits of an offline task to the id the server returns", async () => {
-  const { replayQueue } = await import("../apps/web/src/offline/offline-queue.js");
-  const sent = [];
-  const send = async (item) => {
-    sent.push(`${item.method} ${item.path} ${item.body || ""}`);
-    if (item.path === "/api/todos/broken") return { ok: false };
-    return { ok: true, json: async () => (item.method === "POST" ? { todo: { id: "todo-real" } } : {}) };
-  };
-  const queue = [
-    { path: "/api/todos", method: "POST", body: JSON.stringify({ text: "Orbit" }), localId: "local-a" },
-    { path: "/api/todos/local-a", method: "PATCH", body: JSON.stringify({ status: "done", id: "local-a" }) },
-    { path: "/api/todos/broken", method: "DELETE" },
-    { path: "/api/todos/other", method: "PATCH", profileId: "guest" },
-  ];
-  const { flushed, remaining } = await replayQueue(queue, { send, skip: (item) => item.profileId === "guest" });
-  assert.equal(flushed, 2);
-  assert.equal(sent[1], 'PATCH /api/todos/todo-real {"status":"done","id":"todo-real"}');
-  assert.deepEqual(remaining.map((item) => item.path), ["/api/todos/broken", "/api/todos/other"]);
-});

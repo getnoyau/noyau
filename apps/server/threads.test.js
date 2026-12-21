@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { exitCodeFor, labelOutsideMessage, ThreadService } from "./threads.js";
+import { exitCodeFor } from "./bin/noyau-thread.mjs";
+import { labelOutsideMessage, ThreadService } from "./threads.js";
 
 function harness({ states = ["working", "available"], transcript = [[], [{ role: "assistant", text: "Fait." }]], yolo = false } = {}) {
   const store = new Map([["noyau-1", { yolo, model: "opus" }]]);

@@ -15,7 +15,6 @@ const exec = promisify(execFile);
 
 // Subscription type shown next to the account: { id: "max_5x", label: "Max 5x" } (see subscription-plan.js).
 const claudeAccountPlan = (status = {}, profile = null) => claudePlan({ status, profile });
-export const claudePlanLabel = (status = {}, profile = null) => claudeAccountPlan(status, profile)?.label || null;
 
 const identityOf = (email, organization) => crypto.createHash("sha256").update(`${email}\0${organization}`).digest("hex");
 

@@ -147,8 +147,6 @@ export class ProjectScriptsService {
     return this.view(run);
   }
 
-  stopScope(scope) { for (const run of [...this.runs.values()]) if (run.scope === scope) this.stop(scope, run.script.id); }
-
   // Forget vanished scopes (deleted agents): their processes are stopped.
   forget(keep) {
     const alive = typeof keep === "function" ? keep : (scope) => keep.has(scope);

@@ -2,7 +2,6 @@
 // Everything one can say to drive Noyau by voice, in French and English: one table, read by the server only.
 // The client just runs the actions it receives. Pure and synchronous, so a table test covers the phrasings.
 // Anything that creates or changes data becomes a proposal the person confirms; navigation runs at once.
-import { randomUUID } from "node:crypto";
 import { asksForPartOf, bestMatch, normalize, scoreCandidates } from "./voice-commands.js";
 
 const WAKE = new Set(["noyau", "noyaux", "noyo"]);
@@ -443,9 +442,3 @@ export function parseIntent(text, { agents = [], projects = [], pages = [], todo
   if (isDictating && !called && rest.length > 8) return null;
   return navigate(rest, ctx, { called, hadVerb });
 }
-
-export function makeProposal(proposal, now = new Date()) {
-  return { id: randomUUID(), expiresAt: now.getTime() + PENDING_TTL_MS, ...proposal };
-}
-
-export const EXAMPLES = ["go to the home page", "open the Atlas conversation", "go to the project Atlas", "tasks of project Atlas", "create a task for project Atlas call Paul tomorrow", "open settings notifications"];
