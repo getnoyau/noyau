@@ -2,6 +2,11 @@
 // @ts-check
 import { scrubPrivate } from "./observability.js";
 
+/** Error a route answers with this HTTP status. */
+export function httpError(message, statusCode = 400) {
+  return Object.assign(new Error(message), { statusCode });
+}
+
 // Only explicitly public error codes may cross the API boundary.
 export function publicError(publicCode, message, statusCode = 400) {
   return Object.assign(new Error(message), { publicCode, statusCode });

@@ -6,9 +6,9 @@ import { AdminAudit } from "../admin-audit.js";
 import { BOT_TOKEN, TelegramApi } from "./telegram-api.js";
 import { TelegramBot } from "./telegram-bot.js";
 import { TelegramStore } from "./telegram-store.js";
+import { httpError as fail } from "../http-error.js";
 
 const ACTIVITY_SHOWN = 12;
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 export class TelegramService {
   constructor({ dir, noyauFor, transcribe = null, agentFiles = null, profileAllowed = () => true, publicUrl = () => null, fetchFn = fetch, baseUrl = undefined, sleep = undefined, now = () => Date.now(), logger = console , held = () => false}) {

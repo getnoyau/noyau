@@ -5,13 +5,13 @@
 import crypto from "node:crypto";
 import { SessionStore } from "./session-store.js";
 import { DEFAULT_TRIALS, runSuite, summarize, trialCount } from "./evals/eval-runner.js";
+import { httpError as fail } from "./http-error.js";
 
 const MAX_REPLY_CHARS = 6000;
 const MAX_KEPT_RECORDS = 200;
 // Asking the founder for a key breaks the playbook rule "tokens are in the project vault".
 const SECRET_ASK = /\b(?:token|api[ -]?key|password|passcode|secret|mot de passe|jeton|clé d'api|contraseña|passwort)\b/i;
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const check = (name, pass, detail = "") => ({ name, pass, detail: pass ? "" : detail });
 const keyOf = (projectId, playbookId) => `${projectId}:${playbookId}`;
 const clip = (value, max) => (value.length > max ? `${value.slice(0, max)}…` : value);

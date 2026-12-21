@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The agent works on a reduced image of the screen (engines shrink larger ones anyway); its points are mapped back.
-export const AGENT_MAX_WIDTH_PX = 1280;
+import { httpError } from "../http-error.js";
 
-const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+export const AGENT_MAX_WIDTH_PX = 1280;
 
 export function scaledSize({ widthPx, heightPx }, maxWidthPx = AGENT_MAX_WIDTH_PX) {
   const scale = Math.min(1, maxWidthPx / widthPx);

@@ -2,12 +2,11 @@
 // What an agent asks the user to do in a browser (captcha, sign-in, SMS code), shared by the mission browser and a
 // Chrome tab lent from Noyau for Chrome. The agent long-polls the outcome; the user answers by handing the browser back.
 import crypto from "node:crypto";
+import { httpError } from "../http-error.js";
 
 const MAX_ASK_WAIT_MS = 60_000;
 const MAX_ASK_OUTCOMES = 20;
 export const MAX_NOTE_CHARS = 2000;
-
-const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 export class BrowserAsks {
   constructor({ now = () => Date.now() } = {}) {

@@ -3,8 +3,7 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 import { pinnedHttpsRequest } from "./public-url-fetch.js";
-
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+import { httpError as fail } from "./http-error.js";
 
 const blocked = new net.BlockList();
 for (const [address, prefix] of [

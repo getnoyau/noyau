@@ -6,13 +6,13 @@ import { isoBase64URL } from "@simplewebauthn/server/helpers";
 import { SessionStore } from "./session-store.js";
 import { createSessionToken, SESSION_MAX_AGE_MS, SESSION_MAX_AGE_SECONDS, verifySessionToken } from "./security.js";
 import { withoutWebToken } from "./session-exposure.js";
+import { httpError as fail } from "./http-error.js";
 
 // WebAuthn passkeys (Face ID, Touch ID, fingerprint, Windows Hello) for the web and the PWA.
 // The server only keeps the public key, the counter and metadata; the challenge is single-use, 5 minutes.
 export const PASSKEY_LIMIT = 10;
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const FRESH_LOGIN_MS = 15 * 60 * 1000;
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 export class PasskeyService {
   constructor({ file, profiles, secret, rpName = "Noyau", now = () => Date.now() }) {

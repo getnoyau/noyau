@@ -3,6 +3,7 @@
 // Chrome; the founder approves with the brand account; the callback exchanges the code with the client secret from the
 // project vault and stores the tokens there. Neither the agent nor the page ever sees a key.
 import crypto from "node:crypto";
+import { httpError as fail } from "./http-error.js";
 
 export const CALLBACK_PATH = "/api/oauth/playbook/callback";
 const STATE_TTL_MS = 20 * 60_000;
@@ -34,7 +35,6 @@ export const PROVIDERS = {
   },
 };
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const list = (value) => (Array.isArray(value) ? value : []);
 const fieldOf = (item, role) => list(item.fields).find((field) => (field.role || "token") === role)?.name || null;
 

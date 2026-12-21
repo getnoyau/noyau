@@ -6,6 +6,7 @@ import { SessionStore } from "./session-store.js";
 import { SecretBox, writePrivate } from "./secret-box.js";
 import { HOURLY, swallow } from "./observability.js";
 import { keepsStoredKey } from "../../packages/shared/stored-key.js";
+import { httpError as fail } from "./http-error.js";
 
 // Model gateway: users' ny_ keys, upstream providers (encrypted key), access rules and usage log.
 // Everything lives under <dataDir>/gateway, mode 0600. The upstream key never leaves this module in clear, except to upstream().
@@ -17,7 +18,6 @@ const TOUCH_INTERVAL_MS = 60_000;
 const GATEWAY_KEY_LIFETIMES = [7, 30, 90, 365, 0];
 
 const sha256 = (value) => crypto.createHash("sha256").update(value).digest();
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const cleanText = (value, max) => String(value ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 export class GatewayKeyService {

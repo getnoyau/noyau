@@ -3,8 +3,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ASSET_DIRS, ASSET_EXTENSIONS, ASSET_MAX_BYTES, assetPath, checkAssets, sniffImage } from "../../../packages/shared/plugin-manifest.js";
-
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+import { httpError as fail } from "../http-error.js";
 
 async function head(file) {
   const handle = await fs.open(file, "r");

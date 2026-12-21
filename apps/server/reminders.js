@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
 import { SessionStore } from "./session-store.js";
+import { httpError as fail } from "./http-error.js";
 
 const REPEATS = ["none", "daily", "weekdays", "weekly", "monthly"];
 const KINDS = ["note", "todo"];
@@ -13,7 +14,6 @@ const READ_HOURS = 24;
 export const LEVELS = ["action", "alert", "info"];
 const MAX_TEXT = 300;
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const text = (value, max = MAX_TEXT) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
 function parseWhen(value) {

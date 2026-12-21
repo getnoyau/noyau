@@ -2,6 +2,7 @@
 // @ts-check
 import crypto from "node:crypto";
 import { SessionStore } from "./session-store.js";
+import { httpError as fail } from "./http-error.js";
 
 // Long-lived, revocable bearer tokens for outside clients (MCP, scripts, webhooks tooling).
 // Format: nyk_<id>_<secret>. Only a SHA-256 of the 256-bit secret is stored, the token is shown once.
@@ -22,7 +23,6 @@ const DEFAULT_LIFETIME_DAYS = 90;
 const LEGACY_SCOPE = "agents";
 
 const digest = (value) => crypto.createHash("sha256").update(value).digest();
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 export class ApiTokenService {
   /** @param {{ file: string, profiles: any, now?: () => number, onRevoke?: (id: string) => void }} options */

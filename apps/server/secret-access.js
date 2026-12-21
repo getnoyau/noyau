@@ -3,12 +3,11 @@
 // once the owner approves, the agent restarts without the secret rules for a limited time.
 import express from "express";
 import { SECRET_ACCESS_COMMAND } from "./agent-guardrails.js";
+import { httpError as refuse } from "./http-error.js";
 
 export const SECRET_ACCESS_PURPOSE = "secret-access";
 export const SECRET_ACCESS_MS = 60 * 60_000;
 const MAX_REASON_CHARS = 1_000;
-
-const refuse = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 /** POST /api/agent/secret-access { reason }: a pending card in the project's queue and a notification to its owner. */
 export function secretAccessRoutes({ reviews, callerProject, secretsProtected, notify }) {

@@ -4,13 +4,12 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { withFrameImages } from "../../../packages/shared/plugin-manifest.js";
+import { httpError as fail } from "../http-error.js";
 
 const FRAME_TTL_MS = 60 * 60_000;
 const FRAME_DOCUMENT_MAX_BYTES = 8 * 1024 * 1024;
 // Strict CSP for srcdoc/cached offline documents: no network calls, scripts and styles inlined ahead of render.
 export const FRAME_DOCUMENT_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
-
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 export function createFrameToken({ id, view, profileId, admin, frameKey, clock }) {
   const body = Buffer.from(JSON.stringify({

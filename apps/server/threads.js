@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Threads driven from outside (CLI `noyau thread`, MCP, automations): one thread = one Noyau agent.
 // Everything goes through AgentCommunicationService, so through the same profile rules as the interface.
+import { httpError as fail } from "./http-error.js";
+
 const BUSY = new Set(["working"]);
 const DEFAULT_POLL_MS = 1_500;
 // An agent that has still neither worked nor replied after this delay did not take the message in.
@@ -8,7 +10,6 @@ const START_GRACE_MS = 90_000;
 const MAX_WAIT_MS = 300_000;
 const MAX_REPLY = 20_000;
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const lastOf = (messages, role) => messages.filter((message) => message.role === role).at(-1) || null;
 const countOf = (messages, role) => messages.filter((message) => message.role === role).length;
 

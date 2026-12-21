@@ -10,10 +10,10 @@ import path from "node:path";
 import { isPrivateAddress } from "../git-url-guard.js";
 import { MANIFEST_FILE, validateManifest } from "../../../packages/shared/plugin-manifest.js";
 import { checkPackageImages } from "./assets.js";
+import { httpError as fail } from "../http-error.js";
 
 const MAX_PACKAGE_BYTES = 20 * 1024 * 1024;
 const MAX_FILES = 2000;
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 function run(command, args, { cwd, timeoutMs = 60_000, env = {} } = {}) {
   return new Promise((resolve, reject) => {

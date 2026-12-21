@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Requests an agent makes and only its owner decides: one use, 30 minutes, kept in memory so a restart forgets them.
 import crypto from "node:crypto";
+import { httpError as fail } from "./http-error.js";
 
 const APPROVAL_TTL_MS = 30 * 60_000;
 const KEPT_PER_PROFILE = 50;
 const MAX_WAIT_MS = 55_000;
-
-const fail = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
 export class ApprovalQueue {
   constructor({ prefix, now = () => Date.now(), onApproval = null }) {

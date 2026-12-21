@@ -15,11 +15,11 @@ import { secretShape } from "../../../packages/shared/access-services.js";
 import { maskError, maskForAgent, plainAddress, setCreatesKey } from "../mission-browser/secret-mask.js";
 import { BAD_ENTRY_NAME, credentialEntry, validEntryName } from "../mission-browser/secrets.js";
 import { missionBrowserUrl } from "../mission-browser/session.js";
+import { httpError } from "../http-error.js";
 
 const STREAM_PING_MS = 25_000;
 const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
 const NO_PROJECT = "This agent is not attached to any project: each project has its own Vault.";
-const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const UPLOADABLE = /\.(png|jpe?g|webp|gif)$/i;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const SECRET_FIELD = /^[A-Za-z][\w.:/-]{0,63}$/;

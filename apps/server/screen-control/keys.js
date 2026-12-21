@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Key names (the same as noyau-browser press) and characters, turned into X11 keysyms and keycodes.
+import { httpError } from "../http-error.js";
 
 const NAMED = {
   Enter: 0xff0d, Tab: 0xff09, Escape: 0xff1b, Backspace: 0xff08, Delete: 0xffff, Space: 0x20, Insert: 0xff63,
@@ -18,8 +19,6 @@ const LEGACY = { "€": 0x20ac, "œ": 0x13bd, "Œ": 0x13bc, "Ÿ": 0x13be };
 const CONTROL_CHARS = { "\n": "Enter", "\t": "Tab" };
 const LOCK_MASK = 1 << 1;
 const GROUP_SHIFT = 13;
-
-const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 // "Control+Shift+s" -> { modifiers: ["Control", "Shift"], key: "s" }.
 export function parseCombo(combo) {

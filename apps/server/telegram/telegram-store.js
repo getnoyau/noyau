@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SecretBox, writePrivate } from "../secret-box.js";
+import { httpError as fail } from "../http-error.js";
 
 const LINK_CODE_TTL_MS = 10 * 60_000;
 const LINK_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
@@ -13,7 +14,6 @@ const MAX_CHATS = 10;
 const MAX_FOLLOWED = 20;
 
 const hash = (value) => crypto.createHash("sha256").update(String(value)).digest("hex");
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 export const normalizeLinkCode = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 
 export class TelegramStore {

@@ -12,6 +12,7 @@ import { accessService } from "../../packages/shared/access-services.js";
 import { accountPlan, NETWORKS, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { agentSetupPending, blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 import { BROWSER_CHOICES, browserUse, needsBrowser, NO_BROWSER, SCREEN_BROWSER_RULES } from "./playbook-browser.js";
+import { httpError as fail } from "./http-error.js";
 
 // Founder decision (2026-12-10): agents answer cookie banners and accept sign-up terms on their own.
 export const CONSENT_RULE = "Cookie banners and sign-up terms are yours: refuse the optional cookies when one click does it (\"Reject all\", \"Only necessary\"), otherwise accept, and tick the sign-up terms yourself, without asking. Only captchas, SMS or e-mail codes, phone, face or ID checks and sign-in passwords are the founder's: hand over with noyau-browser ask \"<what to do>\" and wait."
@@ -40,7 +41,6 @@ const ACCOUNT_EXISTS = {
   de: ["Gibt es dieses Konto schon, im Browser angemeldet, ohne neues Passwort?", "Ja, es besteht", "Nein, neu anlegen"],
   en: ["Does this account already exist, signed in in the browser, with no password to create?", "Yes, it exists", "No, create it"],
 };
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const clean = (value, max) => String(value ?? "").trim().slice(0, max);
 const list = (value) => (Array.isArray(value) ? value : []);
 

@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { describeCron, nextCronRun, parseCronExpression } from "./schedule-text.js";
 import { SessionStore } from "./session-store.js";
 import { open, seal } from "./vault.js";
+import { httpError as fail } from "./http-error.js";
 
 const TRIGGERS = ["cron", "every", "once", "webhook"];
 const DESTINATIONS = ["new", "continue", "fresh"];
@@ -22,7 +23,6 @@ const MAX_PROMPT = 8_000;
 const MAX_VALUE = 4_000;
 const HIDDEN_HEADERS = /^(authorization|cookie|proxy-authorization|x-hub-signature.*|x-signature.*|.*-signature(-256)?|x-api-key)$/i;
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const clean = (value, max) => String(value ?? "").trim().slice(0, max);
 const sha = (text) => crypto.createHash("sha256").update(String(text)).digest("hex");
 const randomId = (bytes) => crypto.randomBytes(bytes).toString("base64url");

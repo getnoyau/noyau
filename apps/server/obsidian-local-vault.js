@@ -3,14 +3,11 @@
 import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { httpError as fail } from "./http-error.js";
 import { isTracked, vaultPath } from "./obsidian-markdown.js";
 
 export const MAX_VAULT_FILES = 20_000;
 const TRASH_PREFIX = ".trash/";
-
-export function fail(message, statusCode = 400) {
-  return Object.assign(new Error(message), { statusCode });
-}
 
 // Also right for a parent ending in a separator (the disk root).
 export function inside(child, parent) {

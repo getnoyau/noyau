@@ -4,9 +4,9 @@
 // since the last import is never overwritten (counted as a conflict).
 import { MAX_IMPORT_FILES, enexItems, exportFiles, hash, markdownItems, readZip, writeZip } from "./note-formats.js";
 import { MAX_NOTE_FILE_BYTES, fileRefs, isAttachment } from "./note-files.js";
+import { httpError as fail } from "./http-error.js";
 
 export const FORMATS = ["markdown", "obsidian", "notion", "enex"];
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 const decode = (data) => Buffer.from(data).toString("utf8").replace(/^﻿/, "");
 

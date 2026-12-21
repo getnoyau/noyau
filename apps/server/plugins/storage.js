@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "../json-file.js";
 import { open as openBox, seal } from "../vault.js";
+import { httpError as fail } from "../http-error.js";
 
 export const SHARED_SEGMENT = ".instance";
 const STORAGE_MAX_BYTES = 1024 * 1024;
@@ -13,8 +14,6 @@ const STORAGE_CACHE_MAX_ENTRIES = 256;
 const ACCOUNT_SECRET_NAME = /^[a-z0-9][a-z0-9_.-]{0,39}$/;
 const ACCOUNT_SECRET_MAX_CHARS = 16_000;
 const ACCOUNT_SECRETS_MAX = 20;
-
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 // safeSegment never yields a leading dot, so no account id can collide with SHARED_SEGMENT (".instance").
 const safeSegment = (value) => (

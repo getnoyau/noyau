@@ -4,7 +4,8 @@
 import path from "node:path";
 import { MAX_NOTE_FILE_BYTES, fileId, fileName } from "./note-files.js";
 import { MAX_BODY, cleanFolder, cleanTags } from "./notes.js";
-import { MAX_VAULT_FILES, fail } from "./obsidian-local-vault.js";
+import { MAX_VAULT_FILES } from "./obsidian-local-vault.js";
+import { httpError as fail } from "./http-error.js";
 import {
   attachmentDir,
   attachmentTargets,

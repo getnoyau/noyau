@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { httpErrorStatus, logHttpError } from "./http-error.js";
+import { httpError, httpErrorStatus, logHttpError } from "./http-error.js";
 
 const capture = () => { const lines = { warn: [], error: [] }; return { lines, log: { warn: (v) => lines.warn.push(v), error: (v) => lines.error.push(v) } }; };
 
@@ -68,4 +68,11 @@ test("structured errors remove query strings and redact credentials and home pat
   assert.equal(entry.path, "/api/x");
   assert.ok(!lines.error[0].includes("abcdefghijklmnopqrstuvwxyz"));
   assert.ok(!lines.error[0].includes("/home/alice"));
+});
+
+test("httpError carries its HTTP status, 400 unless told otherwise", () => {
+  assert.equal(httpErrorStatus(httpError("Name missing.")), 400);
+  const refused = httpError("Not yours.", 403);
+  assert.ok(refused instanceof Error);
+  assert.deepEqual([refused.message, refused.statusCode], ["Not yours.", 403]);
 });

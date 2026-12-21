@@ -11,6 +11,7 @@ import { MAX_NOTE_FILE_BYTES, fileId, fileMarkdown, fileName, fileRefs, typeOf }
 import { importItems } from "./note-import.js";
 import { SessionStore } from "./session-store.js";
 import { open, seal } from "./vault.js";
+import { httpError as fail } from "./http-error.js";
 
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const SCOPES = "offline_access User.Read Notes.ReadWrite";
@@ -25,7 +26,6 @@ const BODY_ID = "noyau-body";
 const MAX_PUSH_PARTS = 5;
 const MAX_PUSH_BYTES = 3.5 * 1024 * 1024;
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TENANT = /^(common|organizations|consumers|[0-9a-f-]{36}|[a-z0-9.-]+\.[a-z]{2,})$/i;
 const base64url = (buffer) => Buffer.from(buffer).toString("base64url");

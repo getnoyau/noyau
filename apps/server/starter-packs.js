@@ -7,6 +7,7 @@ import { REVIEW_RULES_FILE } from "./pr-review.js";
 import { PROJECT_KINDS } from "./skills-certification.js";
 import { detectProjectStack, guardrailPack } from "./project-stack.js";
 import { createRouter } from "./routes/router.js";
+import { httpError as fail } from "./http-error.js";
 
 const MOBILE_DEPS = ["react-native", "expo", "@capacitor/core", "@ionic/react", "@ionic/angular"];
 const SITE_DEPS = ["astro", "@11ty/eleventy", "gatsby", "vitepress", "docusaurus", "@docusaurus/core", "hexo"];
@@ -15,7 +16,6 @@ const API_DEPS = ["express", "fastify", "koa", "@nestjs/core", "hono", "@hapi/ha
 const REVIEW_RULES_SKILL = "review-rules";
 const SITE_FILES = ["hugo.toml", "_config.yml", "mkdocs.yml", "index.html"];
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const exists = (dir, name) => fs.access(path.join(dir, name)).then(() => true, () => false);
 
 /** The kind a project most likely is, from what sits at its root; "non-code" when nothing says code. */

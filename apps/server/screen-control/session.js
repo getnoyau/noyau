@@ -17,6 +17,7 @@ import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } fr
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { StopWindow } from "./stop-window.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
+import { httpError } from "../http-error.js";
 
 const MAX_STEPS = 200;
 const MAX_TYPED_CHARS = 2000;
@@ -84,7 +85,6 @@ export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-scr
 
 // What a driver does not name is as on Linux and Windows.
 const SHORTCUTS = { selectAll: "Control+a", back: "Alt+Left", forward: "Alt+Right", reload: "F5", closeWindow: "Alt+F4" };
-const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const TAKEN_OVER = "The user has taken the screen back (taken over). Stop acting on it and do not retry: wait, without working on this step, for the message saying they gave it back; then take a new screenshot before acting.";
 // GNOME fades its dialogs in 100 ms and its menus in 150 ms.

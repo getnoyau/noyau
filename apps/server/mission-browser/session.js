@@ -9,6 +9,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
 import { BAD_ENTRY_NAME, NOT_A_PASSWORD_FIELD, generatePassword, vaultDraft } from "./secrets.js";
 import { maskPage, maskText, noteShown, onlySecret, checkedKey } from "./secret-mask.js";
+import { httpError } from "../http-error.js";
 
 export const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
@@ -38,8 +39,6 @@ const isLoopbackHost = (hostname) => {
   return /^(?:127\.\d+\.\d+\.\d+|0\.0\.0\.0)$/.test(host);
 };
 export const ALLOWED_KEYS = /^(?:(?:Control|Shift|Alt|Meta)\+)*(?:[A-Za-z0-9]|Enter|Tab|Escape|Backspace|Delete|Space|Arrow(?:Up|Down|Left|Right)|Home|End|PageUp|PageDown|F\d{1,2})$/;
-
-const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 
 // Any web page, but never Noyau itself: the mission page must not reach the server that hosts it.
 export function missionBrowserUrl(rawUrl, blockedPorts = []) {

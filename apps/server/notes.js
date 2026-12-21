@@ -5,6 +5,7 @@
 import crypto from "node:crypto";
 import { accessLevel, normalizeSharing, strongestAccess } from "./access-control.js";
 import { SessionStore } from "./session-store.js";
+import { httpError as fail } from "./http-error.js";
 
 const MAX_TITLE = 200;
 export const MAX_BODY = 200_000;
@@ -17,7 +18,6 @@ const TRASH_DAYS = 30;
 const COLORS = ["slate", "blue", "green", "amber", "red", "violet"];
 const RANK = { read: 1, write: 2, owner: 3 };
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const newId = (prefix) => `${prefix}-${crypto.randomBytes(9).toString("base64url").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12)}`;
 const atLeast = (level, need) => Boolean(level && RANK[level] >= RANK[need]);
 const cleanLine = (value, max) => String(value ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, max);

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { inflateRawSync } from "node:zlib";
 import { parseCombo } from "../keys.js";
 import { interopSockets, useDesktopSocket, windowsEnv, windowsSide } from "../wsl.js";
+import { httpError } from "../../http-error.js";
 
 const HOST_SCRIPT = fileURLToPath(new URL("./windows-host.ps1", import.meta.url));
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -39,7 +40,6 @@ const sessionOf = (command, env) => new Promise((resolve) => {
   execFile(command, SESSION_PROBE, { env, timeout: 15_000 }, (error, stdout) => resolve(error || !/^\d+\s*$/.test(String(stdout)) ? null : Number(stdout)));
 });
 
-const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 // The host reads ASCII only: anything else travels as a JSON escape.
 const asAscii = (text) => text.replace(/[\u007f-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 

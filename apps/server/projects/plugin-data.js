@@ -5,10 +5,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { PLUGIN_ID } from "../../../packages/shared/plugin-manifest.js";
 import { readPlainFile } from "./project-walk.js";
+import { httpError as fail } from "../http-error.js";
 
 const MAX_BYTES = 2 * 1024 * 1024;
-
-const fail = (/** @type {string} */ message, /** @type {number} */ statusCode) => Object.assign(new Error(message), { statusCode });
 
 /**
  * The first folder of the project that holds the file wins.

@@ -6,6 +6,7 @@ import { AdminAudit } from "../admin-audit.js";
 import { pickDriver, UNAVAILABLE, DRIVERS } from "./drivers.js";
 import { MODES, ScreenSession } from "./session.js";
 import { memoryPauses, OFF_MESSAGE, pausedMessage } from "./pause.js";
+import { httpError } from "../http-error.js";
 
 const IDLE_CLOSE_MS = 2 * 60_000;
 // A screen taken back and left alone no longer keeps other agents out; its agent still waits for "Give back".
@@ -21,7 +22,6 @@ const PROBE_TIMEOUT_MS = 60_000;
 const MAX_HISTORY = 100;
 
 export const NEEDS_ENABLE = "Screen control is off. The founder must turn it on: the Noyau client asks them for you and waits; do not work around it.";
-const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export class ScreenControl {

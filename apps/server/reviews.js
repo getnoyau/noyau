@@ -2,6 +2,7 @@
 // "À valider" queue: what agents prepare (posts, videos, texts) waits here for the founder's edit, comments and decision.
 import crypto from "node:crypto";
 import { SessionStore } from "./session-store.js";
+import { httpError as fail } from "./http-error.js";
 
 const REVIEW_KINDS = ["text", "image", "video", "file"];
 const LIMITS = { title: 200, text: 20_000, caption: 5_000, comment: 4_000, name: 120 };
@@ -10,7 +11,6 @@ const MAX_COMMENTS = 200;
 // Decided items beyond this many per project are dropped, oldest first.
 const MAX_DECIDED = 200;
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const clean = (value, max) => String(value ?? "").trim().slice(0, max);
 const list = (value) => (Array.isArray(value) ? value : []);
 

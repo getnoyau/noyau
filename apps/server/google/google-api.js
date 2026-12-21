@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Gmail, Calendar and Drive REST calls behind the agent tools. Each tool returns compact JSON for a model to read.
+import { httpError as fail } from "../http-error.js";
+
 const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
 const CALENDAR = "https://www.googleapis.com/calendar/v3";
 const DRIVE = "https://www.googleapis.com/drive/v3";
@@ -17,7 +19,6 @@ const EXPORTS = {
 };
 const TEXT_TYPES = /^(?:text\/|application\/(?:json|xml|csv|javascript|x-yaml|yaml|x-sh|sql))/;
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const clip = (text, limit) => {
   const value = String(text ?? "");
   return value.length > limit ? { text: value.slice(0, limit), truncated: true } : { text: value, truncated: false };

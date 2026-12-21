@@ -9,11 +9,11 @@ import { NO_PICTURES } from "./mission-browser.js";
 import { MODES } from "../screen-control/session.js";
 import { pausedMessage, screenOffAgents } from "../screen-control/pause.js";
 import { NEEDS_ENABLE } from "../screen-control/manager.js";
+import { httpError } from "../http-error.js";
 
 const STREAM_PING_MS = 25_000;
 const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
 const REGION_FIELDS = ["x", "y", "width", "height"];
-const httpError = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.

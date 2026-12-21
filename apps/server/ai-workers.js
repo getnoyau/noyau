@@ -7,6 +7,7 @@ import path from "node:path";
 import { spawn as nodeSpawn } from "node:child_process";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { keepsStoredKey } from "../../packages/shared/stored-key.js";
+import { httpError as fail } from "./http-error.js";
 
 // Registry of AI workers (local PC, network GPU PC, agy as fallback) and a job queue shared by all projects.
 const PRIORITY = { high: 0, normal: 1, low: 2 };
@@ -15,7 +16,6 @@ const MAX_INPUTS = 8;
 const AGY_CAPABILITIES = ["image.generate", "image.edit", "image.text-remove"];
 const IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const safeName = (name, fallback) => (path.basename(String(name || "")).replace(/[^\w.-]+/g, "_").replace(/^\.+/, "").slice(0, 80) || fallback);
 const workerAddress = (worker) => (worker?.ssh ? `ssh://${worker.ssh.host}:${worker.ssh.port}` : worker?.url);
 const clean = (value, max = 200) => String(value ?? "").trim().slice(0, max);
