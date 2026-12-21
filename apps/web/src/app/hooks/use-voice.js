@@ -9,7 +9,7 @@ import { voiceClient, voiceEventsOverSocket, voiceCapture } from "../voice-captu
 import { readVoice, startVoice, stopVoice, voiceRequest } from "../voice-control.js";
 import { updateVoiceFeed } from "../voice-feed.js";
 import { describeVoiceAction } from "../voice-overlay.jsx";
-import { setVoiceAnswer } from "../voice-answer.js";
+import { clearVoiceAnswer, setVoiceAnswer } from "../voice-answer.js";
 import { clearVoicePending, setVoicePending } from "../voice-pending.js";
 import { openSettingsSection } from "../../shell/settings-sections.jsx";
 
@@ -58,7 +58,8 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       const action = payload.action;
       // Only the last misheard sentence is worth showing: older ones would push the commands that worked out of sight.
       const isMissed = action.action === "unknown";
-      updateVoiceFeed((current) => ({ partial: "", events: [{ key: `${Date.now()}-${current.events.length}`, label: describeVoiceAction(action), sent: Boolean(action.send), isMissed, utteranceId: action.utteranceId || null }, ...current.events.filter((event) => !(isMissed && event.isMissed))].slice(0, MAX_VOICE_EVENTS) }));
+      const isAssistantCard = action.action === "assistant-thinking" || action.action === "assistant-done" || action.action === "answer";
+      if (!isAssistantCard) updateVoiceFeed((current) => ({ partial: "", events: [{ key: `${Date.now()}-${current.events.length}`, label: describeVoiceAction(action), sent: Boolean(action.send), isMissed, utteranceId: action.utteranceId || null }, ...current.events.filter((event) => !(isMissed && event.isMissed))].slice(0, MAX_VOICE_EVENTS) }));
       // No beep per dictated sentence: on iOS a second audio context during capture can stall the mic.
       if (action.action !== "dictate" && !action.isAside) sounds.voiceHeard();
       if (action.action === "open-agent") { setActiveId(action.id); setView("dashboard"); }
@@ -66,6 +67,7 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
       else if (action.action === "new-agent") openNewAgent?.(action.id);
       else if (action.action === "view") { setActiveId(null); if (action.section) openSettingsSection(action.section); setView(action.view); }
       else if (action.action === "assistant-thinking") setVoiceAnswer({ id: action.id, state: "thinking", heard: action.heard });
+      else if (action.action === "assistant-done") clearVoiceAnswer(action.id);
       else if (action.action === "answer") setVoiceAnswer({ id: action.id, state: "answer", heard: action.heard, text: action.text, failed: Boolean(action.failed), utteranceId: action.utteranceId || null });
       else if (action.action === "confirm-request") setVoicePending({ id: action.id, kind: "confirm", proposal: action.proposal, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });
       else if (action.action === "ask-which") setVoicePending({ id: action.id, kind: "choice", choices: action.choices, heard: action.heard, expiresAt: action.expiresAt, utteranceId: action.utteranceId || null });

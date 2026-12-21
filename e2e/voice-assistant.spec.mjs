@@ -84,18 +84,17 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     expect(JSON.stringify(seen[0].body)).not.toContain("Send the invoice");
 
     // A navigation happens before the answer, resolved on the server from a misheard name.
-    await say("emmène-moi vers Harbour et résume");
+    await say("résume-moi où en est Harbour");
     await expect(card).toContainText("Le projet Harbor est ouvert.");
     if (label === "desktop") await expect(page.getByRole("main").getByRole("heading", { name: "Harbor", level: 2 })).toBeVisible();
     await expect(page.locator(".view-skeleton")).toHaveCount(0, { timeout: 15_000 });
 
-    // A model that fails ends with an honest card, never a silent drop.
+    // A model that fails never leaves a stuck "Thinking…": the sentence is reported as not understood, as without a model.
     const failed = await say("fais quelque chose d'impossible");
-    expect(failed.failed).toBe(true);
-    await expect(card).toContainText("I could not do that.");
+    expect(failed.action).toBe("unknown");
+    await expect(card).toBeHidden();
 
     // The owner can keep every request local: nothing reaches the model, the sentence is reported as before.
-    await page.getByRole("button", { name: "Close" }).click();
     await page.evaluate(async () => { await fetch("/api/voice/assistant", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ enabled: false }) }); });
     const calls = seen.length;
     expect((await say("qu'est-ce que j'ai de prévu demain ?")).action).toBe("unknown");
@@ -110,7 +109,7 @@ test("the setting is shown to the owner and switches the model path off", async 
   await noyau.login(context);
   await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
   const page = await context.newPage();
-  await page.goto(`${noyau.url}/?view=settings`);
+  await page.goto(`${noyau.url}/?view=settings&section=machine`);
   const row = page.locator("article[data-setting='voice-assistant']");
   await expect(row).toContainText("Let Noyau use a model for other voice requests", { timeout: 20_000 });
   await row.scrollIntoViewIfNeeded();

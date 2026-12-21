@@ -765,7 +765,12 @@ export class VoiceService {
     } catch {
       result = { text: null, tools: [] };
     }
-    const answer = { action: "answer", id, heard, text: result.text || "", failed: !result.text, tools: result.tools || [] };
+    // No answer (model down, unusable replies): the thinking card goes and the sentence is reported as not understood, as without a model.
+    if (!result.text) {
+      await this.onAction({ action: "assistant-done", id });
+      return null;
+    }
+    const answer = { action: "answer", id, heard, text: result.text, failed: false, tools: result.tools || [] };
     this.lastAction = { ...answer, at: this.now().toISOString() };
     await this.onAction(answer);
     return answer;

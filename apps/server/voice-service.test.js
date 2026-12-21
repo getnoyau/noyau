@@ -650,15 +650,15 @@ test("a request the table does not understand goes to the assistant, in or out o
   }
 });
 
-test("an assistant that cannot answer says so instead of staying silent", async () => {
+test("an assistant that cannot answer clears its card and the sentence is reported as not understood", async () => {
   const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-voice-assistant-"));
   try {
     const actions = [];
     const service = new VoiceService({ root: "/tmp/noyau", dataDir, assistant: { run: async () => ({ text: null, tools: [] }) }, onAction: (action) => actions.push(action), spawnFn: () => fakeChild() });
     const result = await service.handle("fais-moi un truc impossible");
-    assert.equal(result.action, "answer");
-    assert.equal(result.failed, true);
-    assert.equal(result.text, "");
+    assert.equal(result.action, "unknown");
+    assert.deepEqual(actions.map((action) => action.action), ["assistant-thinking", "assistant-done", "unknown"]);
+    assert.equal(actions[0].id, actions[1].id);
     assert.deepEqual((await service.assistantSettings()), { available: true, enabled: true });
   } finally {
     await fs.rm(dataDir, { recursive: true, force: true });
