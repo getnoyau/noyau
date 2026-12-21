@@ -13,7 +13,7 @@ const MIGRATION_FALLBACK_MS = 90 * 1000;
 const QUOTA_EXHAUSTED_PERCENT = 5;
 const HANDOVER_REQUEST = "Reply only with a self-contained summary: goal, decisions, changed files, current state, tests, useful commands, blockers, and next steps. The next agent sees only this summary, so include everything it needs to continue. Take no other action.";
 
-export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritable, claudeAccounts, canUseSubscription = (profileId) => profileId === primaryProfileId, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, notify, sessionHandover, store, subscriptions, tmux }) {
+export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritable, claudeAccounts, canUseSubscription = (profileId) => profileId === primaryProfileId, claudeAccountsStore, fallbackMs = MIGRATION_FALLBACK_MS, installedAssistants, logoUrl, migrations, primaryProfileId, projects, notify, sessionHandover, store, subscriptions, tmux }) {
   const router = createRouter();
 
   async function switchFromTranscript({ session, metadata, target, claudeAccountId, model, effort }) {
@@ -22,6 +22,7 @@ export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritab
   }
 
   router.post("/api/sessions/:id/migrate", async (request, response, next) => {
+    let migration = null;
     try {
       assertSessionWritable(request.profile.id, request.params.id);
       const session = (await tmux.list()).find((item) => item.id === request.params.id);
@@ -70,9 +71,13 @@ export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritab
       if (session.assistant === "antigravity" || paneQuotaExhausted || (Number.isFinite(remaining) && remaining <= QUOTA_EXHAUSTED_PERCENT)) {
         return response.status(201).json(await switchFromTranscript({ session, metadata, target, claudeAccountId: targetAccount, model: targetModel, effort: targetEffort }));
       }
-      const fallbackTimer = setTimeout(async () => {
-        if (!migrations.has(session.id)) return;
+      const started = { target, claudeAccountId: targetAccount, startedAt: new Date().toISOString(), timer: null };
+      migration = started;
+      started.timer = setTimeout(async () => {
+        // Only its own switch: a later one for the same agent may have another target.
+        if (migrations.get(session.id) !== started) return;
         migrations.delete(session.id);
+        if (!store.get(session.id)) return;
         try {
           const { prompt, history, packet } = await sessionHandover.prompt({ session, metadata, target });
           const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId: targetAccount, model: targetModel, effort: targetEffort, carried: history ? "history" : "none", packet });
@@ -85,17 +90,21 @@ export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritab
             url: `/?session=${encodeURIComponent(created.id)}&profile=${encodeURIComponent(metadata.profileId || primaryProfileId)}`,
           });
         } catch (error) {
-          await store.set(session.id, { ...store.get(session.id), migrationState: "failed", migrationError: error.message });
+          const current = store.get(session.id);
+          if (current) await store.set(session.id, { ...current, migrationState: "failed", migrationError: error.message });
         }
-      }, MIGRATION_FALLBACK_MS);
-      fallbackTimer.unref?.();
-      migrations.set(session.id, { target, claudeAccountId: targetAccount, startedAt: new Date().toISOString(), timer: fallbackTimer });
+      }, fallbackMs);
+      started.timer.unref?.();
+      migrations.set(session.id, started);
       await store.set(session.id, { ...store.get(session.id), migrationState: "summarizing", migrationTarget: target, migratedTo: null, agentState: "working", agentStateUpdatedAt: new Date().toISOString() });
       // Not held over a menu or a question: the fallback above would replace the agent, then the request would reach the new one.
       await tmux.submit(session.id, `Prepare a handover to ${assistantLabel(target)}. ${HANDOVER_REQUEST}`, { force: !tmux.inputGate?.busy(session.id) });
       response.status(202).json({ ok: true, state: "summarizing", target });
     } catch (error) {
-      migrations.delete(request.params.id);
+      clearTimeout(migration?.timer);
+      if (migration && migrations.get(request.params.id) === migration) migrations.delete(request.params.id);
+      // A refused request leaves a switch already under way alone, timer and state included.
+      if (migrations.has(request.params.id)) return next(error);
       const current = store.get(request.params.id);
       if (current?.contextTransition) await store.set(request.params.id, { ...store.get(request.params.id), contextTransition: null });
       if (current?.migrationState === "summarizing") await store.set(request.params.id, { ...store.get(request.params.id), migrationState: "failed", migrationError: error.message });
