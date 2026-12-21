@@ -33,7 +33,7 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
     }
   });
 
-  // Suggested next prompt: a heuristic right away, the local model's version once it is ready.
+  // Suggested next prompt: the reply's own offer or next step when it has one, else the model's once it is ready.
   router.get("/api/sessions/:id/next-prompt", async (request, response, next) => {
     try {
       const id = request.params.id;
@@ -44,17 +44,18 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
       const answer = lastFinalAnswer(messages);
       if (!answer) return response.json({ suggestion: null });
       const heuristic = heuristicNextPrompt(answer.text);
-      const key = AiJobs.key("next-prompt", id, answer.at, answer.text);
       const base = { answerAt: answer.at ?? null };
+      if (heuristic) return response.json({ ...base, suggestion: heuristic, source: "heuristic" });
+      const key = AiJobs.key("next-prompt", id, answer.at, answer.text);
       const known = nextPrompts.cached(key);
-      if (known !== undefined) return response.json({ ...base, suggestion: known || heuristic, source: known ? "ai" : "heuristic" });
+      if (known !== undefined) return response.json({ ...base, suggestion: known, source: known ? "ai" : "heuristic" });
       const recent = messages.slice(-NEXT_PROMPT_CONTEXT_MESSAGES).map((message) => ({ direction: message.direction, text: redact(message.text) }));
       const result = await aiJobs.run(key, () => nextPrompts.generate(key, { name: current.name, messages: recent })).catch(() => {
         nextPrompts.remember(key, null);
         return null;
       });
-      if (result?.pending) return response.json({ ...base, suggestion: heuristic, source: "heuristic", pending: true });
-      response.json({ ...base, suggestion: result || heuristic, source: result ? "ai" : "heuristic" });
+      if (result?.pending) return response.json({ ...base, suggestion: null, source: "heuristic", pending: true });
+      response.json({ ...base, suggestion: result, source: result ? "ai" : "heuristic" });
     } catch (error) {
       next(error);
     }
