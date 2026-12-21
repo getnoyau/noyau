@@ -116,7 +116,7 @@ test("on a real server, the X account playbook ends linked in Social with one hu
       await page.getByRole("tab", { name: "Steps" }).click();
       await expect(page.locator(".pb-who").first()).toBeVisible({ timeout: 20_000 });
       expect(await auditUi(page, { scope: ".pb-view" }), `${width}px`).toEqual([]);
-      await page.screenshot({ path: shotPath(`playbook-social-connect-${width}.png`), fullPage: true });
+      await page.screenshot({ path: shotPath(`playbook-social-connect-${width}.png`, process.env.NOYAU_SHOTS_DIR), fullPage: true });
     }
   } finally {
     await context.close();
