@@ -66,8 +66,8 @@ export function sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfile
     try {
       assertSessionWritable(request.profile.id, request.params.id);
       const { status, body } = await sessionReset.rewind(request.params.id, request.body || {});
-      // Prune pins whose timestamp is after the rewind cutoff.
-      const cutoff = Date.parse(request.body?.at || "");
+      // Prune pins whose timestamp is after the rewind cutoff; a refused rewind removes nothing.
+      const cutoff = status === 200 ? Date.parse(request.body?.at || "") : NaN;
       const current = store.get(request.params.id);
       if (Number.isFinite(cutoff) && Array.isArray(current?.pinnedMessages) && current.pinnedMessages.length) {
         const kept = current.pinnedMessages.filter((pin) => {
