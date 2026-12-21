@@ -26,7 +26,7 @@ function fakeUpstream() {
   app.post("/v1/chat/completions", async (request, response) => {
     const { model, stream } = request.body;
     if (model === "broken") return response.status(500).json({ error: { message: `crash while using ${UPSTREAM_KEY}` } });
-    if (!stream) return response.json({ id: "c1", object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content: "Bonjour Atlas" }, finish_reason: "stop" }], usage: { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 } });
+    if (!stream) return response.json({ id: "c1", object: "chat.completion", model, choices: [{ index: 0, message: { role: "assistant", content: "Bonjour Atlas" }, finish_reason: request.body.stop?.[0] === "FILTER" ? "content_filter" : "stop" }], usage: { prompt_tokens: 11, completion_tokens: 3, total_tokens: 14 } });
     response.setHeader("Content-Type", "text/event-stream");
     response.flushHeaders();
     let closed = false;
@@ -218,6 +218,10 @@ test("completions, embeddings, body limit and Anthropic-style /v1/messages", asy
   assert.equal(message.content[0].text, "Bonjour Atlas");
   assert.deepEqual(message.usage, { input_tokens: 11, output_tokens: 3 });
   assert.equal(env.upstream.seen.bodies.at(-1).messages[0].content, "Sois bref.");
+
+  const filtered = await (await fetch(`${env.base}/v1/messages`, { method: "POST", headers: { "x-api-key": env.userKey, "content-type": "application/json" }, body: JSON.stringify({ model: "atlas-7b", max_tokens: 50, stop_sequences: ["FILTER"], messages: [{ role: "user", content: "Salut" }] }) })).json();
+  assert.equal(message.stop_reason, "end_turn");
+  assert.equal(filtered.stop_reason, "refusal", "a filtered answer is not reported as a normal end");
 
   const streamed = await (await fetch(`${env.base}/v1/messages`, { method: "POST", headers: { "x-api-key": env.userKey, "content-type": "application/json" }, body: JSON.stringify({ model: "atlas-7b", max_tokens: 50, stream: true, messages: [{ role: "user", content: [{ type: "text", text: "Salut" }] }] }) })).text();
   const types = [...streamed.matchAll(/^event: (\w+)/gm)].map((match) => match[1]);

@@ -121,7 +121,7 @@ export function anthropicToChat(body) {
   return chat;
 }
 
-const STOP_REASONS = { stop: "end_turn", length: "max_tokens", content_filter: "end_turn", tool_calls: "tool_use" };
+const STOP_REASONS = { stop: "end_turn", length: "max_tokens", content_filter: "refusal", tool_calls: "tool_use" };
 
 export function gatewayRouter({ keys, providers, policy, usage, limiter, now = () => Date.now(), log = console }) {
   const router = express.Router();
