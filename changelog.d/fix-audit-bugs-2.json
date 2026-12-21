@@ -3,8 +3,8 @@
   "en": [
     "Agents: recovery after a crash retries the agents that failed to come back, keeps closed agents closed, and restarts a Claude agent whose conversation file is missing.",
     "Agents: a failed engine switch no longer affects the next one, saving a long history no longer undoes a newer state, a refused rewind keeps your pins, and clearing a conversation tells you if the agent could not restart.",
-    "Settings: a damaged file no longer loses your MCP servers and sign-ins, linked environments, Linear accounts, team budgets or plugin secrets without a trace, and no longer blocks the update page.",
-    "Files: a file delivered by an agent gets a new name instead of replacing one with the same name, and several agents can file at the same time.",
+    "Settings: a damaged file no longer loses your MCP servers and sign-ins, linked environments, Linear accounts or team budgets: Noyau starts without it, keeps a copy and tells the administrators where it is. A damaged update status no longer blocks the update page, and plugin secrets stay readable after a read error.",
+    "Files: an agent that delivers a file under a name another agent already used no longer replaces that file, and several agents can file at the same time.",
     "Phone pairing over Wi-Fi: if the approval is lost on the network, the phone can ask for it again."
   ]
 }

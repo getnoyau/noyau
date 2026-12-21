@@ -145,8 +145,15 @@ export class ProjectFilesService {
     return this.placeFile(projectId, originalname, (target) => fs.writeFile(target, buffer, { mode: 0o600, flag: "wx" }));
   }
 
-  // Same rule for a file already on this machine (scripts/noyau-file.mjs), copied without loading it in memory.
-  copyFile(projectId, { originalname, source }) {
+  // For a file already on this machine (scripts/noyau-file.mjs), copied without loading it in memory.
+  // `mayReplace(name)` decides whether a file already there is updated; otherwise the suffix rule applies.
+  async copyFile(projectId, { originalname, source, mayReplace = async () => false }) {
+    const existing = await this.getFilePath(projectId, originalname).catch(() => null);
+    if (existing && await mayReplace(path.basename(existing))) {
+      await fs.copyFile(source, existing);
+      await fs.chmod(existing, 0o600).catch(swallow("project-files.chmod"));
+      return { name: path.basename(existing), path: existing };
+    }
     return this.placeFile(projectId, originalname, async (target) => {
       await fs.copyFile(source, target, fs.constants.COPYFILE_EXCL);
       await fs.chmod(target, 0o600).catch(swallow("project-files.chmod"));

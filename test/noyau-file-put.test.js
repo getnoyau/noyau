@@ -10,7 +10,7 @@ import { readFileDeliveries } from "../apps/server/file-deliveries.js";
 
 const script = path.resolve(import.meta.dirname, "..", "scripts", "noyau-file.mjs");
 
-test("two agents delivering the same file name both keep their file", async (t) => {
+test("an agent updates its own file, but does not replace the one another agent delivered", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-file-put-"));
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const dataDir = path.join(dir, "data");
@@ -18,13 +18,16 @@ test("two agents delivering the same file name both keep their file", async (t) 
   await fs.writeFile(path.join(dataDir, "projects.json"), JSON.stringify({ "p-atlas": { name: "Atlas" } }));
   await fs.writeFile(path.join(dataDir, "sessions.json"), JSON.stringify({ s1: { agentId: "agent-1", projectId: "p-atlas" }, s2: { agentId: "agent-2", projectId: "p-atlas" } }));
   const source = path.join(dir, "report.md");
-  const put = async (sessionId, text) => {
+  const put = async (sessionId, text, ...options) => {
     await fs.writeFile(source, text);
-    const env = { PATH: process.env.PATH, NOYAU_DATA_DIR: dataDir, NOYAU_SESSION_ID: sessionId };
-    const { stdout } = await promisify(execFile)(process.execPath, [script, "put", source, "--folder=Reports"], { env, cwd: dir });
+    const env = { PATH: process.env.PATH, NOYAU_DATA_DIR: dataDir, ...(sessionId ? { NOYAU_SESSION_ID: sessionId } : {}) };
+    const { stdout } = await promisify(execFile)(process.execPath, [script, "put", source, "--folder=Reports", ...options], { env, cwd: dir });
     return JSON.parse(stdout);
   };
-  assert.equal((await put("s1", "first")).filename, "report.md");
+  assert.equal((await put("s1", "draft")).filename, "report.md");
+  const updated = await put("s1", "first");
+  assert.equal(updated.filename, "report.md");
+  assert.equal(updated.note, undefined);
   const second = await put("s2", "second");
   assert.equal(second.filename, "report_1.md");
   assert.match(second.note, /report\.md/);
@@ -37,4 +40,17 @@ test("two agents delivering the same file name both keep their file", async (t) 
   // The put command names report.md: the second agent's reply must not show the first agent's file.
   const extra = [{ projectId: "p-atlas", name: "report.md", at: new Date().toISOString(), fromCommand: true }];
   assert.deepEqual((await readFileDeliveries(dataDir, "agent-2", { extra })).map((entry) => entry.name), ["report_1.md"]);
+  // The second agent updates its own renamed file instead of piling up copies.
+  assert.equal((await put("s2", "second, updated")).filename, "report_1.md");
+  assert.equal(await fs.readFile(path.join(files, "report_1.md"), "utf8"), "second, updated");
+  assert.equal(await fs.readFile(path.join(files, "report.md"), "utf8"), "first");
+  assert.deepEqual((await fs.readdir(files)).sort(), ["report.md", "report_1.md"]);
+  // Asked explicitly, it takes over the other agent's file.
+  assert.equal((await put("s2", "taken over", "--replace")).filename, "report.md");
+  assert.equal(await fs.readFile(path.join(files, "report.md"), "utf8"), "taken over");
+  // Run outside an agent, or on a file nobody recorded: replaced as before.
+  assert.equal((await put(null, "by hand")).filename, "report.md");
+  await fs.rm(path.join(dataDir, "file-deliveries"), { recursive: true });
+  assert.equal((await put("s1", "unrecorded")).filename, "report.md");
+  assert.deepEqual((await fs.readdir(files)).sort(), ["report.md", "report_1.md"]);
 });

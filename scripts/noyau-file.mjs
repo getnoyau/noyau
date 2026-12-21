@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import { accessSync, constants as fsConstants } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { recordFileDelivery } from "../apps/server/file-deliveries.js";
+import { lastDepositor, readFileDeliveries, recordFileDelivery } from "../apps/server/file-deliveries.js";
 import { ProjectFilesService } from "../apps/server/project-files-service.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -140,7 +140,7 @@ async function runRemote(command, { projects, sessions, cwd }) {
   }
   if (["put", "add", "upload", "push", "deposer"].includes(command)) {
     const source = args[1];
-    if (!source) throw new Error("Usage: node scripts/noyau-file.mjs put <source-path> [destination-name] [project] [--folder=<name>]");
+    if (!source) throw new Error("Usage: node scripts/noyau-file.mjs put <source-path> [destination-name] [project] [--folder=<name>] [--replace]");
     const resolvedSource = path.resolve(cwd, source);
     const stat = await fs.stat(resolvedSource).catch(() => { throw new Error(`Source file not found: ${resolvedSource}`); });
     if (!stat.isFile()) throw new Error(`Not a regular file: ${resolvedSource}`);
@@ -254,7 +254,7 @@ try {
   if (["put", "add", "upload", "push", "deposer"].includes(command)) {
     const sourceFilePath = args[1];
     if (!sourceFilePath) {
-      throw new Error("Usage: node scripts/noyau-file.mjs put <source-path> [destination-name] [project] [--folder=<name>]");
+      throw new Error("Usage: node scripts/noyau-file.mjs put <source-path> [destination-name] [project] [--folder=<name>] [--replace]");
     }
     const resolvedSource = path.resolve(cwd, sourceFilePath);
     const stat = await fs.stat(resolvedSource).catch(() => {
@@ -289,15 +289,24 @@ try {
 
     const service = new ProjectFilesService({ dataDir });
     const wanted = sanitizeFilename(destName || path.basename(resolvedSource));
-    // Another file may already have this name: like an upload from the app, this one gets a suffix.
-    const { name: filename, path: targetPath } = await service.copyFile(targetProject.id, { originalname: wanted, source: resolvedSource });
+    // Putting a file again updates it. Only a file another agent delivered is kept, unless --replace is given.
+    const senderId = process.env.NOYAU_SESSION_ID;
+    const depositor = sessions[senderId]?.agentId || senderId;
+    const replaceAny = process.argv.includes("--replace");
+    const mayReplace = async (name) => {
+      if (replaceAny || !depositor) return true;
+      const owner = await lastDepositor(dataDir, { projectId: targetProject.id, name });
+      return !owner || owner === depositor;
+    };
+    // This agent's file was already renamed for that reason: update that one instead of adding another.
+    const renamed = depositor && !replaceAny && !(await mayReplace(wanted)) && (await readFileDeliveries(dataDir, depositor, { limit: Infinity, allowProject: (id) => id === targetProject.id })).findLast((entry) => entry.wanted === wanted)?.name;
+    const { name: filename, path: targetPath } = await service.copyFile(targetProject.id, { originalname: renamed || wanted, source: resolvedSource, mayReplace });
     let folder = null;
     if (folderOption) {
       folder = await service.createFolder(targetProject.id, folderOption);
       await service.moveFile(targetProject.id, filename, folder);
     }
-    const senderId = process.env.NOYAU_SESSION_ID;
-    if (senderId) await recordFileDelivery(dataDir, sessions[senderId]?.agentId || senderId, { projectId: targetProject.id, name: filename, ...(filename !== wanted ? { wanted } : {}), size: stat.size, extension: path.extname(filename).toLowerCase(), at: new Date().toISOString() }).catch(() => {});
+    if (depositor) await recordFileDelivery(dataDir, depositor, { projectId: targetProject.id, name: filename, ...(filename !== wanted ? { wanted } : {}), size: stat.size, extension: path.extname(filename).toLowerCase(), at: new Date().toISOString() }).catch(() => {});
 
     print({
       success: true,
@@ -305,7 +314,7 @@ try {
       project: targetProject.name,
       projectId: targetProject.id,
       filename,
-      ...(filename !== wanted ? { note: `'${wanted}' already existed and was kept: this file is '${filename}'.` } : {}),
+      ...(filename !== wanted ? { note: `'${wanted}' was delivered by another agent and was kept: this file is '${filename}'. Use --replace to update theirs instead.` } : {}),
       ...(folder ? { folder } : {}),
       size: stat.size,
       sizeFormatted: formatBytes(stat.size),

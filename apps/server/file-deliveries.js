@@ -20,6 +20,17 @@ export async function recordFileDelivery(dataDir, agentId, delivery) {
   if (entries.length > KEPT * 2) await fs.writeFile(target, entries.slice(-KEPT).map((entry) => JSON.stringify(entry)).join("\n") + "\n", { mode: 0o600 });
 }
 
+// The agent whose recorded deposit of this file is the latest, or null when no agent recorded one.
+export async function lastDepositor(dataDir, { projectId, name }) {
+  const dir = path.join(dataDir, "file-deliveries");
+  const journals = (await fs.readdir(dir).catch(() => [])).filter((entry) => entry.endsWith(".jsonl"));
+  const latest = await Promise.all(journals.map(async (journal) => {
+    const entry = parse(await fs.readFile(path.join(dir, journal), "utf8").catch(() => "")).findLast((item) => item.projectId === projectId && item.name === name);
+    return entry && { agentId: journal.slice(0, -".jsonl".length), at: timeOf(entry.at) };
+  }));
+  return latest.filter(Boolean).sort((a, b) => b.at - a.at)[0]?.agentId || null;
+}
+
 const PUT = /noyau-file\.mjs["']?\s+(?:put|add|upload|push|deposer)\s+((?:"[^"]*"|'[^']*'|[^\s;&|]+)(?:\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+))*)/g;
 const unquote = (word) => word.replace(/^(["'])(.*)\1$/, "$2");
 const plainName = (name) => String(name || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
