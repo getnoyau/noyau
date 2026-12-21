@@ -479,6 +479,19 @@ test("daily backup ignores a truncated historical snapshot without discarding it
   assert.equal(await fs.readFile(damaged, "utf8"), '{"id":');
 });
 
+test("the hourly backup reads each agent's history once a day", async (t) => {
+  const { memory } = await fixture(t);
+  await memory.writeNotes(id, { text: "Notes" });
+  let reads = 0;
+  const history = memory.history.bind(memory);
+  memory.history = (...args) => { reads += 1; return history(...args); };
+  for (const hour of ["08", "09", "10"]) await memory.backupDailyAll(new Date(`2026-11-06T${hour}:00:00Z`));
+  assert.equal(reads, 1);
+  await memory.backupDailyAll(new Date("2026-11-07T08:00:00Z"));
+  assert.equal(reads, 2);
+  assert.deepEqual((await history(id)).filter((version) => version.reason === "daily").map((version) => version.day).sort(), ["2026-11-06", "2026-11-07"]);
+});
+
 test("launch rules stay short: procedures live in each CLI's help, the prompt keeps one-line pointers", async (t) => {
   const { memory, metadata } = await fixture(t);
   const { instructions } = await memory.prepare(id, metadata);

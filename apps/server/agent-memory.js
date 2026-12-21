@@ -39,6 +39,8 @@ export class AgentMemoryService {
     this.screenRequestable = screenRequestable;
     this.missionProgress = missionProgress;
     this.compacting = new Set();
+    // Last day each memory folder got its daily version: later passes of that day skip its whole history.
+    this.dailySaved = new Map();
     this.root = path.resolve(root);
     this.store = store;
     this.handover = handover;
@@ -267,6 +269,7 @@ export class AgentMemoryService {
       for (const scope of await fs.readdir(agentDir, { withFileTypes: true })) {
         if (!scope.isDirectory() || !/^[a-f0-9]{24}$/.test(scope.name)) continue;
         const directory = path.join(agentDir, scope.name);
+        if (this.dailySaved.get(directory) === day) continue;
         try {
         let state;
         try { state = JSON.parse(await fs.readFile(path.join(directory, "memory.json"), "utf8")); }
@@ -281,6 +284,7 @@ export class AgentMemoryService {
           }
           return null;
         });
+        this.dailySaved.set(directory, day);
         } catch { failures += 1; }
       }
     }
