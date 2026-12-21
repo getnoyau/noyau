@@ -1,17 +1,28 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Reliability bench of computer control: end-to-end scenarios on a real (virtual) desktop with real Chrome windows and
 // local fake sites. Each run counts only if its final check passes. `node bench.mjs [--runs 10] [--only name] [--probe]`.
-// Needs DISPLAY on an X server with a window manager, a session bus with AT-SPI, and google-chrome (see run-bench.sh).
-import { spawn, execFileSync } from "node:child_process";
+// OS-generic: the driver comes from pickDriver (the desktop it runs on), the browser from CHROME_BIN (default google-chrome),
+// and killing browsers / cleaning a profile from helpers (BENCH_HELPERS=<module>, default helpers-unix.mjs). Each OS brings its
+// own runner that prepares a desktop and starts this file: run-bench.sh is the Linux one (Xvfb, jwm, AT-SPI).
+import { spawn } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ComputerBrowser } from "../../apps/server/computer-tab.js";
-import { linuxX11Driver } from "../../apps/server/screen-control/drivers/linux-x11.js";
+import { pickDriver } from "../../apps/server/screen-control/drivers.js";
 import { ScreenControl } from "../../apps/server/screen-control/manager.js";
 import { startFakeSites } from "./fake-sites.mjs";
 
 const PORT = Number(process.env.BENCH_PORT) || 4701;
+const CHROME_BIN = process.env.CHROME_BIN || "google-chrome";
+const helpers = await import(process.env.BENCH_HELPERS ? pathToFileURL(path.resolve(process.env.BENCH_HELPERS)).href : "./helpers-unix.mjs");
+// The screen driver of the desktop this runs on.
+function newDriver() {
+  const { driver, reason } = pickDriver();
+  if (!driver) throw new Error(`No screen driver on this computer: ${reason}`);
+  return driver;
+}
 const args = process.argv.slice(2);
 const flag = (name, fallback) => { const index = args.indexOf(name); return index < 0 ? fallback : (args[index + 1] ?? true); };
 const RUNS = Number(flag("--runs", 10));
@@ -34,22 +45,16 @@ async function warmUp() {
   await pause(1500);
 }
 function launchChrome(name, url, { x = 0, y = 0 } = {}) {
-  const child = spawn("google-chrome", ["--force-renderer-accessibility", `--user-data-dir=${profile(name)}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--test-type", "--disable-sync", "--hide-crash-restore-bubble", "--disable-session-crashed-bubble", "--window-size=1000,700", `--window-position=${x},${y}`, url], { stdio: "ignore", detached: true });
+  const child = spawn(CHROME_BIN, ["--force-renderer-accessibility", `--user-data-dir=${profile(name)}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--test-type", "--disable-sync", "--hide-crash-restore-bubble", "--disable-session-crashed-bubble", "--window-size=1000,700", `--window-position=${x},${y}`, url], { stdio: "ignore", detached: true });
   child.unref();
   chromes.push(child);
 }
 function killChromes() {
-  // KILL and wait until nothing is left: a Chrome still shutting down on the same profile breaks the next launch.
-  try { execFileSync("pkill", ["-9", "-f", "bench-profile-"]); } catch { /* none running */ }
-  for (let waited = 0; waited < 50; waited += 1) { try { execFileSync("pgrep", ["-f", "bench-profile-"], { stdio: "ignore" }); execFileSync("sleep", ["0.1"]); } catch { break; } }
-  for (const name of ["a", "b", "probe"]) {
-    for (const file of ["SingletonLock", "SingletonSocket", "SingletonCookie"]) execFileSync("rm", ["-f", path.join(profile(name), file)]);
-    // A killed Chrome would offer to restore its old tabs on the next start.
-    execFileSync("rm", ["-rf", path.join(profile(name), "Default", "Sessions"), path.join(profile(name), "Default", "Session Storage")]);
-  }
+  helpers.killBrowsers("bench-profile-");
+  for (const name of ["a", "b", "probe"]) helpers.cleanProfile(profile(name));
 }
 async function waitWindows(count, timeoutMs = 45_000) {
-  const probe = linuxX11Driver({ env: process.env });
+  const probe = newDriver();
   const deadline = Date.now() + timeoutMs;
   let seen = [];
   while (Date.now() < deadline) {
@@ -62,7 +67,7 @@ async function waitWindows(count, timeoutMs = 45_000) {
   throw new Error(`Chrome did not show ${count} window(s) in ${timeoutMs} ms (a11y saw ${JSON.stringify(seen.map((window) => window.title))}; X11 has ${JSON.stringify(x11)})`);
 }
 async function raiseWindowShowing(host) {
-  const probe = linuxX11Driver({ env: process.env });
+  const probe = newDriver();
   const shown = (await probe.chromeWindows()).find((window) => window.url.includes(host));
   const match = shown && (await probe.windows()).find((window) => window.title === shown.title);
   if (match) await probe.focusWindow(match.id);
@@ -76,7 +81,7 @@ async function founderClicks(label, tab) {
   const page = await tab.screen.readPageQuiet();
   const control = page.controls.map((item) => ({ label: item.label || "", center: { x: item.x, y: item.y } })).find((item) => item.label.toLowerCase().includes(label.toLowerCase()));
   if (!control) throw new Error(`The founder cannot see "${label}"`);
-  const driver = linuxX11Driver({ env: process.env });
+  const driver = newDriver();
   await driver.open(() => {});
   await driver.move({ x: control.center.x, y: control.center.y });
   await driver.button("left", true);
@@ -218,7 +223,7 @@ async function runOnce(name, run) {
   const screenControl = new ScreenControl({
     dataDir: work, presenceCheckMs: 0, isEnabled: () => true, getMode: () => hooks.mode || "autonomous", isMasterOn: () => true, canRequest: () => true,
     openPage: async (_id, url) => { if (hooks.open) await hooks.open(url); else launchChrome("b", url); return new URL(url).origin; },
-    pick: () => ({ driver: linuxX11Driver({ env: process.env }), reason: null }),
+    pick: () => ({ driver: newDriver(), reason: null }),
   });
   const browser = new ComputerBrowser({ screenControl, notifyAsk: async () => { counts.asks += 1; } });
   const startedAt = Date.now();
@@ -245,7 +250,7 @@ try {
   if (PROBE) {
     launchChrome("a", `${TARGET}/dropdowns`);
     await waitWindows(1);
-    const driver = linuxX11Driver({ env: process.env });
+    const driver = newDriver();
     await driver.open(() => {});
     let page;
     for (let attempt = 0; attempt < 40; attempt += 1) { page = await driver.readPage(); if (page.text?.includes("Shop options")) break; await pause(500); }
