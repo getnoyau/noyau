@@ -73,10 +73,10 @@ test("priceUsage prices known models, estimates unknown ones and applies overrid
 });
 
 test("estimatePrice: a new version takes the closest known version of its family", () => {
-  assert.deepEqual(estimatePrice("claude-opus-5-6"), { rate: DEFAULT_PRICES["claude-opus-5-5"], basis: "claude-opus-5-5", method: "family" });
-  assert.equal(estimatePrice("claude-opus-6-20270101").basis, "claude-opus-5-5");
+  assert.deepEqual(estimatePrice("claude-opus-5-7"), { rate: DEFAULT_PRICES["claude-opus-5-6"], basis: "claude-opus-5-6", method: "family" });
+  assert.equal(estimatePrice("claude-opus-6-20270101").basis, "claude-opus-5-6");
   assert.equal(estimatePrice("gpt-6.3-astra").basis, "gpt-6.2-astra");
-  assert.equal(estimatePrice("anthropic/claude-sonnet-5-7-preview").basis, "claude-sonnet-5-5");
+  assert.equal(estimatePrice("anthropic/claude-sonnet-5-7-preview").basis, "claude-sonnet-5-6");
   // Between two known versions: the previous one, not the next.
   assert.equal(estimatePrice("claude-opus-4-9").basis, "claude-opus-4-8");
   // Older than anything known: the closest one above.
@@ -102,20 +102,20 @@ test("resolvePrice: custom price wins, then the public table, then an estimate",
   assert.equal(resolvePrice("claude-opus-5-5").source, "default");
   assert.equal(resolvePrice("claude-opus-5-5").estimate, null);
   const custom = { input: 1, output: 2, cacheWrite: 0, cacheRead: 0 };
-  assert.deepEqual(resolvePrice("Claude-Opus-5-6[1m]", { overrides: { "claude-opus-5-6": custom } }), { rate: custom, source: "custom", estimate: null });
-  const guessed = resolvePrice("claude-opus-5-6");
+  assert.deepEqual(resolvePrice("Claude-Opus-5-7[1m]", { overrides: { "claude-opus-5-7": custom } }), { rate: custom, source: "custom", estimate: null });
+  const guessed = resolvePrice("claude-opus-5-7");
   assert.equal(guessed.source, "estimate");
-  assert.equal(estimateLabel(guessed.estimate), "Estimation : tarif de claude-opus-5-5");
+  assert.equal(estimateLabel(guessed.estimate), "Estimation : tarif de claude-opus-5-6");
 });
 
 test("priceUsage flags days and totals that contain estimates", () => {
   const result = priceUsage({
-    models: [row("claude", "claude-opus-5-6", 1_000_000, 0, 0, 0, 1), row("claude", "claude-opus-5-5", 1_000_000, 0, 0, 0, 1)],
-    daily: { "2026-11-26": { "claude\tclaude-opus-5-5": [1_000_000, 0, 0, 0] }, "2026-11-27": { "claude\tclaude-opus-5-6": [1_000_000, 0, 0, 0] } },
+    models: [row("claude", "claude-opus-5-7", 1_000_000, 0, 0, 0, 1), row("claude", "claude-opus-5-5", 1_000_000, 0, 0, 0, 1)],
+    daily: { "2026-11-26": { "claude\tclaude-opus-5-5": [1_000_000, 0, 0, 0] }, "2026-11-27": { "claude\tclaude-opus-5-7": [1_000_000, 0, 0, 0] } },
   });
-  const next = result.models.find((item) => item.model === "claude-opus-5-6");
+  const next = result.models.find((item) => item.model === "claude-opus-5-7");
   close(next.cost, 4);
-  assert.equal(next.estimateLabel, "Estimation : tarif de claude-opus-5-5");
+  assert.equal(next.estimateLabel, "Estimation : tarif de claude-opus-5-6");
   assert.deepEqual(result.days.map((day) => day.estimated), [false, true]);
   close(result.days[1].cost, 4);
   assert.equal(result.totals.estimated, 1);
@@ -185,4 +185,11 @@ test("prices GPT 6.1 Sol and Terra using public API equivalents", () => {
   const result = priceUsage({ models: [row("codex", "gpt-6.1-terra", 1_000_000, 1_000_000, 0, 1_000_000), row("codex", "gpt-6.1-sol", 1_000_000, 1_000_000, 0, 1_000_000)] });
   close(result.models.find((item) => item.model === "gpt-6.1-terra").cost, 6.05);
   close(result.models.find((item) => item.model === "gpt-6.1-sol").cost, 12.1);
+});
+
+test("the models agents run on by default have their own price, not an estimate", () => {
+  for (const [model, input, output] of [["claude-opus-5-6", 4, 20], ["claude-sonnet-5-6", 2, 10]]) {
+    const { source, rate } = resolvePrice(model);
+    assert.deepEqual([source, rate.input, rate.output], ["default", input, output]);
+  }
 });
