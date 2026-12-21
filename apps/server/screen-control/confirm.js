@@ -5,6 +5,8 @@
 // "plan" is the supervised mode's one approval of the agent's numbered steps; the others are irreversible actions.
 export const KINDS = ["pay", "delete", "publish", "sign-in", "system", "plan"];
 const APPROVAL_TTL_MS = 5 * 60_000;
+// A card no agent waits for any more (its command was killed) expires, so it cannot hold the screen for ever.
+const ABANDONED_MS = 30 * 60_000;
 const POLL_MS = 250;
 const MAX_SUMMARY_CHARS = 300;
 const MAX_PLAN_CHARS = 1200;
@@ -36,6 +38,7 @@ export class Confirmations {
     if (this.current?.status === "pending") return this.current;
     this.counter += 1;
     this.current = { id: `confirm-${this.now().toString(36)}-${this.counter}`, kind, summary: String(summary || "").trim().slice(0, kind === "plan" ? MAX_PLAN_CHARS : MAX_SUMMARY_CHARS), status: "pending", atMs: this.now() };
+    this.waitedAtMs = this.now();
     return this.current;
   }
 
@@ -51,10 +54,15 @@ export class Confirmations {
     if (this.current?.id === id && this.current.status === "pending") this.current.status = "cancelled";
   }
 
+  expireAbandoned() {
+    if (this.current?.status === "pending" && this.now() - this.waitedAtMs > ABANDONED_MS) this.current.status = "expired";
+  }
+
   async wait(id, waitMs = 25_000) {
     const deadline = this.now() + waitMs;
     for (;;) {
       if (!this.current || this.current.id !== id) throw Object.assign(new Error("No such confirmation is waiting."), { statusCode: 404 });
+      this.waitedAtMs = this.now();
       if (this.current.status !== "pending" || this.now() >= deadline) return { id, kind: this.current.kind, status: this.current.status };
       await pause(Math.min(POLL_MS, Math.max(1, deadline - this.now())));
     }

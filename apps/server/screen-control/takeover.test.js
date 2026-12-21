@@ -464,3 +464,41 @@ test("the settings app is open to agents; only a sensitive panel needs the one-t
   assert.equal(confirmations.needed(act, { app: "gnome-control-center", title: "Privacy & Security" }), "system");
   assert.equal(confirmations.needed(act, { app: "google-chrome", title: "Security checklist - Google Chrome" }), null, "only the settings app");
 });
+
+test("an idle screen closes after two minutes, but not while a confirmation card waits for the founder", async (t) => {
+  const { manager } = await serve(t);
+  const clock = { ms: Date.now() };
+  manager.now = () => clock.ms;
+  const passMinutes = (minutes) => { clock.ms += minutes * 60_000; manager.sweep(); };
+
+  await manager.acquire(OWN);
+  passMinutes(1.9);
+  assert.ok(manager.get(OWN));
+  passMinutes(0.2);
+  assert.equal(manager.get(OWN), null, "nothing pending: closed after 2 minutes");
+
+  for (const settle of [(session, id) => session.answerConfirm(id, true), (session, id) => session.confirmations.cancel(id)]) {
+    const session = await manager.acquire(OWN);
+    const { id } = session.requestConfirm("plan", "1. Open the page");
+    passMinutes(10);
+    passMinutes(10);
+    assert.equal(manager.get(OWN), session, "the card is still there");
+    assert.equal(manager.active().confirm.id, id);
+    settle(session, id);
+    passMinutes(1.9);
+    assert.equal(manager.get(OWN), session, "the idle clock restarted when the card was settled");
+    passMinutes(0.2);
+    assert.equal(manager.get(OWN), null);
+  }
+
+  const session = await manager.acquire(OWN);
+  const { id } = session.requestConfirm("plan", "1. Open the page");
+  passMinutes(20);
+  await session.confirmations.wait(id, 0);
+  passMinutes(20);
+  assert.equal(manager.get(OWN), session, "an agent still waiting keeps its card past 30 minutes");
+  passMinutes(11);
+  assert.equal(session.confirmations.view(), null, "nobody waits for it any more: expired");
+  passMinutes(2.1);
+  assert.equal(manager.get(OWN), null);
+});

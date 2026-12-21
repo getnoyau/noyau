@@ -206,7 +206,11 @@ export class ScreenControl {
 
   sweep() {
     for (const session of [...this.sessions.values()]) {
-      if (session.controller === "agent" && this.now() - session.lastActiveAtMs > IDLE_CLOSE_MS) void this.close(session.sessionId);
+      if (session.controller !== "agent") continue;
+      session.confirmations.expireAbandoned();
+      // Waiting for the founder's answer is not idling: the clock restarts once the card is settled.
+      if (session.confirmations.view()) session.lastActiveAtMs = this.now();
+      else if (this.now() - session.lastActiveAtMs > IDLE_CLOSE_MS) void this.close(session.sessionId);
     }
   }
 
