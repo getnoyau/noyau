@@ -81,6 +81,7 @@ for (const [label, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_
     await row.getByRole("button", { name: "Clear log" }).click();
     await expect.poll(entries).toBe(0);
     await row.getByRole("switch", { name: "Keep a log of voice commands" }).click();
+    await expect(row.getByRole("switch", { name: "Keep a log of voice commands" })).toHaveAttribute("aria-checked", "false");
     await page.evaluate(async () => { await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "va sur l'accueil" }) }); });
     await page.waitForTimeout(500);
     expect(await entries()).toBe(0);
