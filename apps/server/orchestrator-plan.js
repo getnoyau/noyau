@@ -160,6 +160,6 @@ export function partPrompt(plan, part) {
     part.error ? `A previous attempt failed: ${part.error}. Take a different approach.` : null,
     `Your part: ${part.title}`,
     part.scope !== part.title ? part.scope : null,
-    "Do only this part. When it is finished and verified, move its board task to review (or done when nothing needs review).",
+    "Do only this part. When it is finished and verified, move its board task to review. Never set it to done: the founder or a merged pull request does.",
   ].filter(Boolean).join("\n\n");
 }

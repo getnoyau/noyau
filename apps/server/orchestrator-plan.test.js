@@ -67,4 +67,5 @@ test("partPrompt gives the job, the finished dependencies and the previous failu
   assert.match(prompt, /"Schema" \(branch feat\/schema\)/);
   assert.match(prompt, /previous attempt failed: tests failed/);
   assert.match(prompt, /Write the CSV route/);
+  assert.match(prompt, /move its board task to review\. Never set it to done/);
 });
