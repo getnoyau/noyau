@@ -3,7 +3,7 @@ import express from "express";
 import { voiceClientId } from "../voice-holder.js";
 
 // /api/voice : the machine's single voice recognition, held by one client of one account at a time (voice-holder.js), and its event stream.
-export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, assertSessionWritable, adminOnly = (_request, _response, next) => next() }) {
+export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, replayVoice = () => 0, assertSessionWritable, adminOnly = (_request, _response, next) => next() }) {
   const router = express.Router();
   const clientOf = (request) => voiceClientId(request.body?.client ?? request.query.client);
   const engines = async () => { const languages = await voiceService.installedLanguages(); return { installed: languages.length > 0, languages }; };
@@ -127,6 +127,8 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
     const clientId = clientOf(request);
     response.write(`data: ${JSON.stringify({ type: "hello", state: voiceHolder.view(request.profile.id, clientId) })}\n\n`);
     voiceClients.set(response, { profileId: request.profile.id, clientId });
+    // What was said while no page listened (just opened, reconnecting) is not lost.
+    replayVoice({ profileId: request.profile.id, clientId }, (text) => response.write(`data: ${text}\n\n`));
     const beat = setInterval(() => { try { response.write(": ping\n\n"); } catch { /* client parti */ } }, 25_000);
     request.on("close", () => { clearInterval(beat); voiceClients.delete(response); voiceHolder.clientGone(request.profile.id, clientId); });
   });

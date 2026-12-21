@@ -752,6 +752,7 @@ const todoSeenService = new TodoSeenService({ file: path.join(dataDir, "todo-see
 // Send voice responses over SSE to the listening account.
 const voiceClients = new Map();
 const voiceEvents = createVoiceBroadcast({ audience: () => voiceHolder.audience(), sseClients: voiceClients });
+const replayVoice = (listener, send) => voiceEvents.replay(listener, send);
 function broadcastVoice(payload, audience) {
   return voiceEvents.broadcast(payload, audience);
 }
@@ -2657,7 +2658,7 @@ app.use(weatherRoutes({ primaryProfileId, providerState }));
 
 app.use(quotaRoutes({ antigravityQuota, claudeAccountQuotas, claudeQuota, codexQuota, dataDir, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), primaryProfileId, projectVisible, projects, providerState, quotaNotifier, quotaStats, sessionVisible, store }));
 
-app.use(voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, assertSessionWritable, adminOnly: primaryProfileOnly }));
+app.use(voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceClients, replayVoice, assertSessionWritable, adminOnly: primaryProfileOnly }));
 
 
 // Task lifecycle (apps/server/task-lifecycle.js): git evidence of the session, PR state and reported commits drive task status.

@@ -1,6 +1,6 @@
 {
   "kind": "patch",
   "en": [
-    "Tests for voice commands wait until the page listens to voice events before saying a sentence."
+    "A voice command said while the page is still opening or reconnecting is no longer lost: Noyau keeps it for 15 seconds and hands it to the page when it listens."
   ]
 }

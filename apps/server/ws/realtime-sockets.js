@@ -165,6 +165,7 @@ export function createRealtimeSockets({
       voiceEvents.addSocket(websocket, request.profileId, clientId);
       try {
         websocket.send(JSON.stringify({ type: "hello", state: voiceService.state() }));
+        voiceEvents.replay({ profileId: request.profileId, clientId }, (text) => websocket.send(text));
       } catch {
         // closing
       }
