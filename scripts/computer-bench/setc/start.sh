@@ -13,8 +13,9 @@ Xvfb ":$display" -screen 0 1280x800x24 >/dev/null 2>&1 & echo $! > "$out/xvfb.pi
 sleep 1
 mkdir -p "$out/home/Pictures" "$out/home/Downloads" "$out/home/.config" "$out/home/.cache" "$out/home/.local/share"
 cp -f "$here/wallpaper.png" "$out/home/Pictures/" 2>/dev/null
+# GTK 4 ignores GTK_USE_PORTAL: no-portals makes its file dialogs open in the app, no portal runs on this bus.
 # Exported before the bus starts: apps the bus activates (the terminal server) get this environment, not the shell's.
-export DISPLAY="$SETC_DISPLAY" GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb HOME="$SETC_OUT/home" XDG_CONFIG_HOME="$SETC_OUT/home/.config" XDG_CACHE_HOME="$SETC_OUT/home/.cache" XDG_DATA_HOME="$SETC_OUT/home/.local/share" PULSE_SERVER=unix:/nonexistent XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome LANG=C.UTF-8 GTK_USE_PORTAL=0 GIO_USE_PORTAL=0
+export DISPLAY="$SETC_DISPLAY" GDK_BACKEND=x11 QT_QPA_PLATFORM=xcb HOME="$SETC_OUT/home" XDG_CONFIG_HOME="$SETC_OUT/home/.config" XDG_CACHE_HOME="$SETC_OUT/home/.cache" XDG_DATA_HOME="$SETC_OUT/home/.local/share" PULSE_SERVER=unix:/nonexistent XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome LANG=C.UTF-8 GTK_USE_PORTAL=0 GIO_USE_PORTAL=0 GDK_DEBUG=no-portals
 dbus-run-session -- bash -c '
   /usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 &
   sleep 1
