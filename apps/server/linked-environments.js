@@ -2,9 +2,8 @@
 // Linked Noyau environments (multi-machine): pin/rename favorite machines, health check, and thread handoff.
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
-import fs from "node:fs/promises";
 import net from "node:net";
-import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { cipherKey } from "./secret-box.js";
 import { seal, open } from "./vault.js";
 import { keepsStoredKey } from "../../packages/shared/stored-key.js";
@@ -41,20 +40,13 @@ export class LinkedEnvironmentsStore {
   }
 
   async load() {
-    try {
-      const raw = JSON.parse(await fs.readFile(this.file, "utf8"));
-      this.items = Array.isArray(raw?.environments) ? raw.environments : [];
-    } catch {
-      this.items = [];
-    }
+    const raw = await readJsonFile(this.file, null);
+    this.items = Array.isArray(raw?.environments) ? raw.environments : [];
     return this.items;
   }
 
   async save() {
-    await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify({ environments: this.items }, null, 2), { mode: 0o600 });
-    await fs.rename(tmp, this.file);
+    await writeJsonAtomic(this.file, { environments: this.items }, { dirMode: 0o700 });
   }
 
   publicView(item) {

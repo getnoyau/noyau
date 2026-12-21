@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Linear GraphQL API client for unified issue browsing, creation, transitions, and comments.
 // API keys are sealed per profile on disk and never exposed back to the browser.
-import fs from "node:fs/promises";
-import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { cipherKey } from "./secret-box.js";
 import { seal, open } from "./vault.js";
 
@@ -110,15 +109,12 @@ export class LinearAccountStore {
   }
 
   async load() {
-    try { this.records = JSON.parse(await fs.readFile(this.file, "utf8")) || {}; } catch { this.records = {}; }
+    this.records = await readJsonFile(this.file, {}) || {};
     return this.records;
   }
 
   async save() {
-    await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify(this.records, null, 2), { mode: 0o600 });
-    await fs.rename(tmp, this.file);
+    await writeJsonAtomic(this.file, this.records, { dirMode: 0o700 });
   }
 
   get(profileId) {

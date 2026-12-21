@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
-import { writeJsonAtomic } from "./json-file.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 
 const MAX_SOURCES = 200;
 const REMIND_MS = 2 * 60_000;
@@ -16,7 +15,7 @@ export class TeamBudgetService {
   }
 
   async load() {
-    this.teams = await fs.readFile(this.file, "utf8").then((text) => JSON.parse(text)?.teams || {}, () => ({}));
+    this.teams = (await readJsonFile(this.file, null, { log: this.log }))?.teams || {};
   }
 
   async save() {

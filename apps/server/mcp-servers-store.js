@@ -5,6 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { codexMcpServers } from "./tool-import/codex.js";
 import { parseToml } from "./tool-import/toml.js";
 
@@ -65,20 +66,13 @@ export class McpServersStore {
   }
 
   async load() {
-    try {
-      const raw = JSON.parse(await fs.readFile(this.file, "utf8"));
-      this.servers = Array.isArray(raw?.servers) ? raw.servers : [];
-    } catch {
-      this.servers = [];
-    }
+    const raw = await readJsonFile(this.file, null);
+    this.servers = Array.isArray(raw?.servers) ? raw.servers : [];
     return this.servers;
   }
 
   async save() {
-    await fs.mkdir(path.dirname(this.file), { recursive: true, mode: 0o700 });
-    const tmp = `${this.file}.${process.pid}.tmp`;
-    await fs.writeFile(tmp, JSON.stringify({ servers: this.servers }, null, 2), { mode: 0o600 });
-    await fs.rename(tmp, this.file);
+    await writeJsonAtomic(this.file, { servers: this.servers }, { dirMode: 0o700 });
   }
 
   list() { return this.servers; }

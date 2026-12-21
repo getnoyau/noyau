@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import crypto from "node:crypto";
-import fs from "node:fs/promises";
 import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 import { assertPublicHost, guardedFetch } from "./git-url-guard.js";
-import { writeJsonAtomic } from "./json-file.js";
+import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { open, seal } from "./vault.js";
 
 export const MCP_OAUTH_CALLBACK_PATH = "/api/mcp-servers/oauth/callback";
@@ -114,8 +113,7 @@ export class McpOAuthManager {
   }
 
   async load() {
-    let parsed = null;
-    try { parsed = JSON.parse(await fs.readFile(this.tokensFile, "utf8")); } catch { /* no tokens saved yet */ }
+    const parsed = await readJsonFile(this.tokensFile, {});
     let hasPlainEntry = false;
     for (const [id, entry] of Object.entries(parsed || {})) {
       if (!entry || typeof entry !== "object") continue;
