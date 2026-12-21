@@ -363,7 +363,7 @@ export class PlaybookService {
       // A step is done only when its check passes: the agent proves it, the founder's word is theirs to give.
       let proved = null;
       if (by === "agent" && state === "done") {
-        proved = await this.verifyProof(run, step, proof ?? (step.check === "text" ? note : undefined), await this.facts(run));
+        proved = await this.verifyProof(run, step, proof ?? note, await this.facts(run));
         if (!proved.ok) throw fail(`Not done: ${proved.reason}. Fix it, or report the step as failed.`, 409);
       }
       if (by === "agent") this.markActed(run);

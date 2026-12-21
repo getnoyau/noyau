@@ -90,8 +90,12 @@ export const checkpointMethods = {
       const inside = target && (target === path.resolve(root) || target.startsWith(path.resolve(root) + path.sep));
       return inside && await fs.stat(target).then(() => true, () => false) ? { ok: true, ...given } : { ok: false, reason: `file ${given.value} does not exist in the project` };
     }
-    if (step.check === "text") return given.value ? { ok: true, ...given } : { ok: false, reason: "say in a few words what proves this step is done" };
-    return { ok: false, reason: "this step needs a proof that can be checked: a URL, file:<path> or vault:<name>" };
+    // A step that waits for the founder's approval is checked by that approval: the agent only submits its work.
+    if (this.gateOf(run, step) === "approve") return { ok: true, kind: "approval" };
+    // Only a step that asks for a proof is refused without one. A step that declares nothing (a playbook written by someone else,
+    // before checks existed) keeps the agent's note, as the catalogue test keeps the shipped playbooks from relying on that.
+    if (step.check === "proof") return { ok: false, reason: "this step needs a proof that can be checked: a URL, file:<path> or vault:<name>" };
+    return given.value ? { ok: true, ...given } : { ok: false, reason: "say in a few words what proves this step is done" };
   },
 
   // A failure the agent reports. The first one asks it to try another way; the second opens one question for the founder.

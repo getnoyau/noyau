@@ -14,7 +14,7 @@ const BOOK = {
     { id: "a", kind: "auto", title: t("Make A"), detect: { files: ["a.txt"] } },
     { id: "b", kind: "auto", needs: ["a"], title: t("Make B"), detect: { files: ["b.txt"] } },
     { id: "c", kind: "auto", needs: ["b"], check: "text", optional: true, title: t("Write C") },
-    { id: "d", kind: "auto", needs: ["c"], title: t("Publish D") },
+    { id: "d", kind: "auto", check: "proof", needs: ["c"], title: t("Publish D") },
     { id: "e", kind: "founder", needs: ["d"], title: t("Founder E") },
   ],
 };
@@ -114,7 +114,7 @@ test("an agent closes a step only with a proof that holds", async () => {
     await f.write("a.txt"); await f.write("b.txt");
     await f.service.checkpoint(f.live, { startup: true });
     const close = (step, extra) => f.service.setStep("p1", f.live.id, step, { state: "done", by: "agent", ...extra });
-    // A step with a text check wants words; a step with no check wants something verifiable.
+    // A step with a text check wants words; a step that asks for a proof wants something verifiable.
     await assert.rejects(close("c"), /say in a few words/);
     assert.equal((await close("c", { note: "C written" })).steps.find((step) => step.id === "c").state, "done");
     await assert.rejects(close("d", { proof: "done, trust me" }), /needs a proof that can be checked/);
@@ -318,4 +318,17 @@ test("the most used playbooks close their key steps on a real check or a verifia
   const landing = await read("landing-site");
   for (const name of ["preview", "domain"]) assert.equal(step(landing, name).check, "proof", `landing-site/${name}`);
   for (const id of ["app-store", "google-play"]) assert.deepEqual(step(await read(id), "review-account").detect, { secrets: ["REVIEW_ACCOUNT_CODE"] }, id);
+});
+
+test("a step closed by the founder's approval needs no proof, and a step that declares no check keeps the agent's note", async () => {
+  const f = await fixture();
+  try {
+    const book = f.service.book("ck");
+    book.steps.push({ id: "g", kind: "auto", gate: "approve", title: t("Gated") }, { id: "u", kind: "auto", title: t("Undeclared") });
+    for (const id of ["g", "u"]) f.live.steps[id] = { state: "todo", by: null, at: null, note: "" };
+    const gated = await f.service.setStep("p1", f.live.id, "g", { state: "done", by: "agent" });
+    assert.equal(gated.steps.find((step) => step.id === "g").state, "waiting", "submitted for approval: the approval is the check");
+    await assert.rejects(f.service.setStep("p1", f.live.id, "u", { state: "done", by: "agent" }), /say in a few words/);
+    assert.equal((await f.service.setStep("p1", f.live.id, "u", { state: "done", by: "agent", note: "done as asked" })).steps.find((step) => step.id === "u").state, "done");
+  } finally { await f.end(); }
 });
