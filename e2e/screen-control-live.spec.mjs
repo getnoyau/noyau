@@ -79,6 +79,7 @@ test("an allowed agent opens a page, answers the native file picker, and Stop en
     const { enabled } = await noyau.api(context, "PUT", `/api/projects/${project.id}/screen/enabled`, { enabled: true });
     expect(enabled).toBe(true);
     const { session } = await noyau.api(context, "POST", "/api/sessions", { name: "Atlas", assistant: "claude", cwd: noyau.directory, projectId: project.id });
+    await noyau.api(context, "PUT", `/api/sessions/${session.id}/screen/mode`, { mode: "autonomous" });
     let launch = null;
     await expect.poll(async () => { launch = await fs.readFile(path.join(noyau.directory, "launch.json"), "utf8").then(JSON.parse, () => null); return Boolean(launch); }, { timeout: 15_000, message: await noyau.tmux("capture-pane", "-p", "-t", session.id).catch(String) }).toBe(true);
     expect(launch.args.join(" ")).toContain("Never type a password");
