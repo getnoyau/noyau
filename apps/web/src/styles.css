@@ -2820,6 +2820,8 @@ main#main-content:focus { outline: none; }
 .voice-card-choices { display: grid; gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
 .voice-card-choices .ny-btn { width: 100%; justify-content: flex-start; }
 .voice-card-flag { margin-right: auto; color: var(--ny-text-muted); }
+/* Every button of a card is a touch target: the large control height token (36 px at the smallest density). */
+.voice-card .ny-btn { min-height: var(--ny-control-lg); }
 .voice-overlay-events li { align-items: center; }
 .voice-overlay-flag { flex: none; min-height: 36px; padding: 0 var(--ny-space-2); border: 0; background: none; color: var(--ny-text-muted); font: var(--ny-weight-medium) var(--ny-text-xs) var(--ny-font-sans); text-decoration: underline; cursor: pointer; }
 .voice-overlay-flag:hover { color: var(--ny-text); }
