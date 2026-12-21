@@ -26,4 +26,27 @@ export const tools = [{
     }).sort((a, b) => String(a.dueDate || "9999").localeCompare(String(b.dueDate || "9999")));
     return { result: { count: rows.length, tasks: rows.slice(0, LIST_LIMIT).map((task) => ({ title: clip(task.text, 120), due: task.dueDate || null, status: task.status || (task.completed ? "done" : "todo"), project: ctx.known.projects.find((entry) => entry.id === task.projectId)?.name || null })) } };
   },
+}, {
+  name: "task_create",
+  description: "Propose a new task on a confirmation card. Nothing is created before the person confirms. Use for 'add a task...', 'note that I must...'.",
+  args: { text: "the task, in the person's words", project: "optional project name", date: "optional due date YYYY-MM-DD" },
+  async run(args, ctx) {
+    const text = clip(args.text, 200).trim();
+    if (!text) return { result: { error: "task_create needs the text of the task" } };
+    const project = args.project ? pick(args.project, ctx.known.projects) : null;
+    if (args.project && !project) return { result: { error: `no project named ${clip(args.project, 60)}` } };
+    const dueDate = dayOf(args.date);
+    return { result: { summary: `Create task: ${text}` }, propose: { kind: "create-task", values: { text, projectId: project?.id || null, projectName: project?.name || null, dueDate } } };
+  },
+}, {
+  name: "task_complete",
+  description: "Propose marking one open task as done on a confirmation card, found by its title.",
+  args: { task: "the task's title or part of it" },
+  async run(args, ctx) {
+    const open = (await ctx.data.tasks?.() || []).filter((task) => task.status !== "done" && !task.completed).map((task) => ({ id: task.id, name: task.text, projectId: task.projectId || null }));
+    const found = pick(args.task, open);
+    if (!found) return { result: { error: `no open task like ${clip(args.task, 80)}` } };
+    const projectName = ctx.known.projects.find((entry) => entry.id === found.projectId)?.name || null;
+    return { result: { summary: `Mark done: ${found.name}` }, propose: { kind: "complete-task", values: { todoId: found.id, text: found.name, projectId: found.projectId, projectName } } };
+  },
 }];
