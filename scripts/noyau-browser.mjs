@@ -18,6 +18,12 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   click <selector>         click an element (or: click <x> <y>)
   type <selector> <text>   fill a field (--secret hides the text in the step log)
   press <key>              Enter, Tab, Escape, ArrowDown, Control+a...
+  select "<dropdown>" "<option>"   open a dropdown (native or custom), pick the option by its visible text and check the value
+  wait-text "<text>" [--timeout <seconds>]   wait until the page shows that text
+  confirm <pay|delete|publish|sign-in> "<what will happen>" [--timeout <minutes>]
+                           when the page is the real screen (computer control): the founder approves on one card (exit 0
+                           approved, 3 declined, 2 timed out). Signing in, paying, deleting or posting publicly is refused
+                           without it. Use it, not ask, for these; use ask only for a captcha, a code or a face/ID check
   upload <selector> <image>  put an image from your working folder in a file field (or the button that opens the picker)
   scroll <deltaY>          scroll by pixels (negative = up)
   back | forward | reload
@@ -99,6 +105,25 @@ async function ask(rest, flag) {
   process.exitCode = 2;
 }
 
+// Long-polls the founder's one-tap approval; a timeout withdraws the card.
+async function confirm(rest, flag) {
+  const minutes = Number(flag("--timeout")) || DEFAULT_ASK_MINUTES;
+  const [kind, ...summary] = rest;
+  const asked = await api("/confirm", { method: "POST", body: { kind, summary: summary.join(" ") } });
+  process.stderr.write("Waiting for the founder to approve (notified)...\n");
+  const deadline = Date.now() + minutes * 60_000;
+  while (Date.now() < deadline) {
+    const outcome = await api(`/confirm/${asked.id}?waitMs=${Math.min(ASK_POLL_MS, Math.max(1000, deadline - Date.now()))}`);
+    if (outcome.status === "pending") continue;
+    print(outcome);
+    if (outcome.status !== "approved") process.exitCode = 3;
+    return;
+  }
+  await api(`/confirm/${asked.id}`, { method: "DELETE" }).catch(() => {});
+  print({ id: asked.id, status: "timeout" });
+  process.exitCode = 2;
+}
+
 async function main(argv) {
   const [command, ...rest] = argv;
   if (!command || command === "help" || command === "--help") return print(USAGE);
@@ -131,6 +156,12 @@ async function main(argv) {
       return action({ type: "type", selector, text: words.join(" "), secret: isSecret });
     }
     case "press": return action({ type: "press", key: rest[0] });
+    case "select": return action({ type: "select", selector: rest[0], option: rest.slice(1).join(" ") });
+    case "wait-text": {
+      const seconds = Number(flag("--timeout")) || 15;
+      return action({ type: "wait-text", text: rest.join(" "), timeoutMs: seconds * 1000 });
+    }
+    case "confirm": return confirm(rest, flag);
     case "upload": {
       if (rest.length < 2) throw new Error("upload <selector> <image file>");
       const { step, state } = await api("/upload", { method: "POST", body: { selector: rest.slice(0, -1).join(" "), file: path.resolve(rest.at(-1)) } });

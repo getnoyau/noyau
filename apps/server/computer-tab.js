@@ -9,6 +9,14 @@ const AT_POINT = /^@(\d{1,5}),(\d{1,5})$/;
 const NAVIGATE_SETTLE_MS = 400;
 const DECLINED_REOFFER_MS = 30 * 60_000;
 const MAX_SCROLL_PX = 5000;
+const SETTLE_MS = 350;
+const WAIT_POLL_MS = 500;
+const MAX_WAIT_MS = 60_000;
+const FIELD_TAGS = new Set(["input", "textarea", "select"]);
+const CHOICE_TAGS = new Set(["select", "button", "input", "combobox"]);
+const OPTION_TAGS = new Set(["option", "menuitem", "a", "button", "listitem"]);
+// A click that signs in to an existing account needs the founder's one-tap approval, whatever the agent says.
+const SIGN_IN = /^(?:sign[ -]?in|log[ -]?in|se connecter|connexion|anmelden|iniciar sesi[oó]n)\b/i;
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export const NOT_AT_POINT = "In the founder's Chrome a control is named by its position: use the @x,y that read shows (click @120,340), or click x y from a screenshot.";
@@ -71,6 +79,54 @@ export class ComputerTab extends LentTab {
     return { x: Number(match[1]), y: Number(match[2]) };
   }
 
+  // A control named by what the page shows: its visible text or label, best match first, from a fresh read.
+  async find(name, { tags = null, page = null } = {}) {
+    const wanted = String(name || "").trim().toLowerCase();
+    const read = page || await this.read();
+    const rank = (control) => {
+      const label = String(control.label || "").trim().toLowerCase();
+      if (!wanted || !label) return 0;
+      if (label === wanted) return 3;
+      if (label.startsWith(wanted)) return 2;
+      return label.includes(wanted) ? 1 : 0;
+    };
+    const candidates = read.controls.filter((control) => (!tags || tags.has(control.tag)) && rank(control) > 0)
+      .sort((a, b) => rank(b) - rank(a));
+    if (!candidates.length) {
+      const seen = read.controls.map((control) => control.label).filter(Boolean).slice(0, 12).join(" | ");
+      throw fail(`No control named "${name}" on this page. It shows: ${seen || "no labelled control (use screenshots)"}.`, 404);
+    }
+    return { control: candidates[0], page: read };
+  }
+
+  // `selector` is @x,y, or the visible text of the control.
+  async target(selector, tags) {
+    const point = AT_POINT.test(String(selector || "").trim()) ? this.pointOf(selector) : null;
+    if (point) return { point };
+    const { control, page } = await this.find(selector, { tags });
+    return { point: control.center, control, page };
+  }
+
+  // The page of the window the agent works in, brought to the front first: another window or another Chrome process is
+  // never a reason to fail. With no browser window at all, Chrome is launched on the page.
+  async ensureFront(session) {
+    const windows = await session.browserWindows();
+    if (!windows) return true;
+    if (!windows.length) {
+      if (this.url) await session.act("agent", { type: "open", url: this.url });
+      await pause(SETTLE_MS * 4);
+      return false;
+    }
+    if (windows.some((window) => window.active) && windows.length === 1) return true;
+    let host = "";
+    try { host = new URL(this.url).host; } catch { /* no page yet: any window will do */ }
+    const shows = (window) => { try { return host && new URL(window.url).host === host; } catch { return false; } };
+    const target = windows.find(shows) || null;
+    if (!target) return false;
+    if (target.active) return true;
+    return session.focusTitled(target.title);
+  }
+
   async act(actor, rawAction) {
     const action = rawAction || {};
     const session = await this.session();
@@ -85,15 +141,27 @@ export class ComputerTab extends LentTab {
         return done;
       }
       case "click": {
-        const point = action.selector ? this.pointOf(action.selector) : { x: action.x, y: action.y };
-        return step({ type: "click", ...point, ...(action.intent ? { intent: action.intent } : {}) });
+        if (!action.selector) return step({ type: "click", x: action.x, y: action.y, ...(action.intent ? { intent: action.intent } : {}) });
+        const { point, control, page } = await this.target(action.selector);
+        const signsIn = control && SIGN_IN.test(String(control.label || "").trim()) && page.controls.some((item) => item.type === "password");
+        const intent = action.intent || (signsIn ? "sign-in" : undefined);
+        return step({ type: "click", ...point, ...(intent ? { intent } : {}) });
       }
       case "type": {
-        const point = this.pointOf(action.selector);
+        const { point, control } = action.selector ? await this.target(action.selector, FIELD_TAGS) : { point: null };
         if (point) await step({ type: "click", ...point });
         // A secret never reaches here: fill-secret does its own typing and logging.
-        return step({ type: "type", text: String(action.text ?? "") });
+        const done = await step({ type: "type", text: String(action.text ?? "") });
+        const shown = point && control ? await session.readValueAt(point) : "";
+        // A field that shows another text than the one typed is retried once the other way (select all, then type).
+        if (point && shown && control.type !== "password" && !shown.includes(String(action.text ?? "").trim()) && String(action.text ?? "").length) {
+          await step({ type: "press", key: "Control+a" });
+          await step({ type: "type", text: String(action.text ?? "") });
+        }
+        return done;
       }
+      case "select": return this.selectOption(session, action);
+      case "wait-text": return this.waitText(session, action);
       case "press": return step({ type: "press", key: String(action.key || ""), ...(action.intent ? { intent: action.intent } : {}) });
       case "scroll": return step({ type: "scroll", deltaY: Math.max(-MAX_SCROLL_PX, Math.min(MAX_SCROLL_PX, Number(action.deltaY) || 0)) });
       case "back": return step({ type: "press", key: "Alt+Left" });
@@ -103,12 +171,55 @@ export class ComputerTab extends LentTab {
     }
   }
 
+  // Opens a dropdown (native or custom), picks the option by its visible text and checks the value: through the
+  // accessibility tree, then with the keyboard; an agent that still fails gets the exact state to continue by screenshot.
+  async selectOption(session, { selector, option }) {
+    const wanted = String(option || "").trim();
+    if (!selector || !wanted) throw fail('select needs the dropdown and the option: select "Country" "France".', 400);
+    const { point, control } = await this.target(selector, CHOICE_TAGS);
+    const shows = async () => String(await session.readValueAt(point) || "");
+    const done = (method, step) => ({ ...step, method, verified: true, value: wanted });
+    await session.act("agent", { type: "click", ...point });
+    await pause(SETTLE_MS);
+    try {
+      const { control: choice } = await this.find(wanted, { tags: OPTION_TAGS });
+      if (choice.center.x !== point.x || choice.center.y !== point.y) {
+        const step = await session.act("agent", { type: "click", ...choice.center });
+        await pause(SETTLE_MS);
+        if ((await shows()).toLowerCase().includes(wanted.toLowerCase())) return done("a11y", step);
+      }
+    } catch { /* the list is not in the tree: the keyboard does it */ }
+    await session.act("agent", { type: "press", key: "Escape" }).catch(() => {});
+    await session.act("agent", { type: "click", ...point });
+    await pause(SETTLE_MS);
+    await session.act("agent", { type: "type", text: wanted });
+    const step = await session.act("agent", { type: "press", key: "Enter" });
+    await pause(SETTLE_MS);
+    if ((await shows()).toLowerCase().includes(wanted.toLowerCase())) return done("keyboard", step);
+    throw fail(`Could not set "${control?.label || selector}" to "${wanted}" with the accessibility tree or the keyboard: take a screenshot and click the option by its position.`, 409);
+  }
+
+  async waitText(session, { text, timeoutMs }) {
+    const wanted = String(text || "").trim().toLowerCase();
+    if (!wanted) throw fail("Say which text to wait for.", 400);
+    const deadline = this.now() + Math.min(MAX_WAIT_MS, Math.max(1000, Number(timeoutMs) || 15_000));
+    for (;;) {
+      const page = await this.read();
+      const found = page.text.toLowerCase().includes(wanted) || page.controls.some((control) => String(control.label || "").toLowerCase().includes(wanted));
+      if (found) return { action: "wait-text", found: true };
+      if (this.now() >= deadline) throw fail(`"${text}" did not appear on the page in time.`, 408);
+      await pause(WAIT_POLL_MS);
+      session.assertCanAct("agent");
+    }
+  }
+
   async input() {
     throw fail("Take the screen to act yourself.", 409);
   }
 
   async read() {
     const session = await this.session();
+    await this.ensureFront(session);
     const { page } = await session.act("agent", { type: "read" });
     this.url = page.url || this.url;
     this.title = page.title || "";
@@ -119,6 +230,15 @@ export class ComputerTab extends LentTab {
     };
   }
 
+  // The founder's one-tap approval card (sign-in, payment, deletion, public post): the agent waits, the card is theirs.
+  async requestConfirm(kind, summary) {
+    const session = await this.session();
+    return session.requestConfirm(kind, summary);
+  }
+
+  waitForConfirm(id, waitMs) { return this.screen.confirmations.wait(id, waitMs); }
+  cancelConfirm(id) { this.screen?.confirmations.cancel(id); return { ok: true }; }
+
   async screenshotPng() {
     const session = await this.session();
     return (await session.screenshot()).data;
@@ -127,13 +247,13 @@ export class ComputerTab extends LentTab {
   // The value goes from the vault to the keyboard only.
   async typeSecret(actor, selector, value) {
     const session = await this.session();
-    await session.fillSecretAt(this.pointOf(selector), value);
+    await session.fillSecretAt(selector ? (await this.target(selector, FIELD_TAGS)).point : null, value);
   }
 
   async captureSecret(actor, { name, secret, selector }, store) {
     this.assertAgentCanAct(actor);
     const session = await this.session();
-    const point = this.pointOf(selector);
+    const { point } = await this.target(selector);
     const value = String(await session.readValueAt(point) || "").trim();
     if (!value) throw fail("That element shows no value (the page may not expose it: select it and ask the founder).", 404);
     const saved = await store(value);

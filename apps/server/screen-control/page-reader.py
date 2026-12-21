@@ -1,4 +1,6 @@
-"""With "value X Y": prints the text of the field or element under that screen point (a key a console shows).
+"""With "windows": prints the browser windows of every process: title, address of the page shown, place and whether in front.
+With "read TITLE": reads the browser window with that exact title instead of the front one.
+With "value X Y": prints the text of the field or element under that screen point (a key a console shows).
 Otherwise prints JSON for the page in the front window: its title, text and the controls that can be clicked or typed in, each
 with the centre in screen pixels. Reads the desktop's accessibility tree (AT-SPI); nothing is changed.
 {"title": str, "url": str, "text": str, "controls": [{"tag", "type", "label", "x", "y", "width", "height", "checked"?, "hidden"?}], "note"?}"""
@@ -16,7 +18,7 @@ ROLES = {
     "PUSH_BUTTON": ("button", ""), "BUTTON": ("button", ""), "LINK": ("a", ""), "TEXT": ("input", "text"), "ENTRY": ("input", "text"),
     "PASSWORD_TEXT": ("input", "password"), "CHECK_BOX": ("input", "checkbox"), "RADIO_BUTTON": ("input", "radio"),
     "COMBO_BOX": ("select", ""), "TOGGLE_BUTTON": ("button", "toggle"), "MENU_ITEM": ("menuitem", ""),
-    "PAGE_TAB": ("tab", ""), "SPIN_BUTTON": ("input", "number"), "SLIDER": ("input", "range"),
+    "PAGE_TAB": ("tab", ""), "OPTION": ("option", ""), "LIST_BOX": ("listbox", ""), "RADIO_MENU_ITEM": ("menuitem", ""), "CHECK_MENU_ITEM": ("menuitem", ""), "SPIN_BUTTON": ("input", "number"), "SLIDER": ("input", "range"),
 }
 
 
@@ -63,7 +65,50 @@ def value_at(px, py):
     return best[1] if best else ""
 
 
-def main():
+def browser_windows():
+    try:
+        import gi
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi
+    except (ImportError, ValueError):
+        return {"windows": []}
+    Atspi.init()
+    deadline = time.monotonic() + MAX_SECONDS
+    desktop = Atspi.get_desktop(0)
+    found = []
+    for index in range(desktop.get_child_count()):
+        try:
+            app = desktop.get_child_at_index(index)
+            if not any(word in (app.get_name() or "").lower() for word in ("chrom", "firefox")):
+                continue
+            for item in range(app.get_child_count()):
+                window = app.get_child_at_index(item)
+                if not window:
+                    continue
+                box = window.get_extents(Atspi.CoordType.SCREEN)
+                if box.width <= 0 or box.height <= 0:
+                    continue
+                active = window.get_state_set().contains(Atspi.StateType.ACTIVE)
+                url = ""
+                queue = [window]
+                seen = 0
+                while queue and seen < 2500 and not url and time.monotonic() < deadline:
+                    node = queue.pop(0)
+                    seen += 1
+                    try:
+                        if node.get_role_name() == "document web":
+                            url = node.get_attributes().get("DocURL", "")
+                            break
+                        queue += [child for child in (node.get_child_at_index(n) for n in range(node.get_child_count())) if child]
+                    except Exception:
+                        continue
+                found.append({"title": window.get_name() or "", "url": url, "x": box.x, "y": box.y, "width": box.width, "height": box.height, "active": active})
+        except Exception:
+            continue
+    return {"windows": found}
+
+
+def main(title=None):
     try:
         import gi
         gi.require_version("Atspi", "2.0")
@@ -88,6 +133,8 @@ def main():
         except Exception:
             continue
     active = [(app, window) for app, window in windows if window and has(window, Atspi.StateType.ACTIVE)]
+    if title is not None:
+        active = [(app, window) for app, window in windows if window and (window.get_name() or "") == title][:1]
     if not active:
         # No window manager marks one active (a bare X server): the first browser window.
         active = [(app, window) for app, window in windows if window and any(word in (app.get_name() or "").lower() for word in ("chrom", "firefox"))]
@@ -136,7 +183,11 @@ def main():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "value":
+    if len(sys.argv) == 2 and sys.argv[1] == "windows":
+        print(json.dumps(browser_windows()))
+    elif len(sys.argv) == 3 and sys.argv[1] == "read":
+        print(json.dumps(main(sys.argv[2])))
+    elif len(sys.argv) == 4 and sys.argv[1] == "value":
         print(json.dumps({"value": value_at(int(sys.argv[2]), int(sys.argv[3]))}))
     else:
         print(json.dumps(main()))

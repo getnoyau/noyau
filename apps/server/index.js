@@ -3434,7 +3434,7 @@ setInterval(async () => {
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
 app.use(missionBrowserRoutes({
-  missionBrowsers, lentTabs, computerBrowser: { route: (options) => computerBrowser.route(options), get: (id) => computerBrowser.get(id), stop: (id) => computerBrowser.stop(id) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault, tellAgent: tellBrowserHandedBack,
+  missionBrowsers, lentTabs, notifyConfirm: (sessionId, confirmation) => notifyScreenConfirm(sessionId, confirmation), computerBrowser: { route: (options) => computerBrowser.route(options), get: (id) => computerBrowser.get(id), stop: (id) => computerBrowser.stop(id) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault, tellAgent: tellBrowserHandedBack,
   vaultProject: (projectId, profileId) => (ownerAccess.ownedBy(projects.get(projectId), profileId) ? vaultScope(projectId) : null),
   notifyAsk: (sessionId, ask) => {
     const entry = store.get(sessionId);
@@ -3460,6 +3460,10 @@ const screenControl = new ScreenControl({
     return url.origin;
   },
 });
+const notifyScreenConfirm = (sessionId, confirmation) => {
+  const entry = store.get(sessionId);
+  return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
+};
 const notifyEnableCard = (sessionId) => {
   const entry = store.get(sessionId);
   return inboxNotify(primaryProfileId, { kind: "agent", title: "An agent wants to control this computer", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau to allow or refuse.`, group: `agent:${sessionId}:enable`, url: `/?session=${encodeURIComponent(sessionId)}` });

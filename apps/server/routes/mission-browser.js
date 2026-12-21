@@ -24,7 +24,7 @@ const SECRET_FIELD = /^[A-Za-z][\w.:/-]{0,63}$/;
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
 // tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, notifyAsk = async () => {}, tellAgent = () => {} }) {
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
   const router = createRouter();
   // The computer tab (the founder's Chrome through the screen) answers like a lent tab: one set of routes for both.
   const lentOf = (sessionId) => computerBrowser?.get(sessionId) || lentTabs?.get(sessionId) || null;
@@ -322,6 +322,21 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     Promise.resolve(notifyAsk(sessionId, ask)).catch(() => {});
     return ask;
   }));
+
+  // Approval cards exist on the real screen only (sign-in, payment, deletion, public post).
+  const computerOf = (sessionId) => {
+    const tab = computerBrowser?.get(sessionId);
+    if (!tab) throw httpError("Approval cards need Computer control, which is not driving this browser: use ask to let the founder do it.", 409);
+    return tab;
+  };
+  router.post("/api/sessions/:id/browser/confirm", handle(async ({ request, actor, sessionId }) => {
+    agentOnly(actor, "Only the agent asks for an approval.");
+    const confirmation = await computerOf(sessionId).requestConfirm(String(request.body?.kind || ""), request.body?.summary);
+    Promise.resolve(notifyConfirm(sessionId, confirmation)).catch(() => {});
+    return confirmation;
+  }));
+  router.get("/api/sessions/:id/browser/confirm/:confirmId", handle(({ request, actor, sessionId }) => { agentOnly(actor, "Only the agent waits for an approval."); return computerOf(sessionId).waitForConfirm(String(request.params.confirmId), Number(request.query.waitMs) || undefined); }));
+  router.delete("/api/sessions/:id/browser/confirm/:confirmId", handle(({ request, actor, sessionId }) => { agentOnly(actor, "Only the agent withdraws an approval."); return computerOf(sessionId).cancelConfirm(String(request.params.confirmId)); }));
 
   router.get("/api/sessions/:id/browser/ask/:askId", handle(({ request }) => browserOf(request).waitForAsk(askId(request), Number(request.query.waitMs) || undefined)));
 

@@ -293,6 +293,24 @@ export class ScreenSession {
     throw httpError("Unknown screen action.");
   }
 
+  // Browser windows of every process, and bringing the one with a given title to the front: a page is never "missing"
+  // because it sits in another window.
+  async browserWindows() {
+    this.assertCanAct("agent");
+    // null: this computer cannot tell (no accessibility service), the caller works on what is in front.
+    return this.driver.chromeWindows ? this.driver.chromeWindows() : null;
+  }
+
+  async focusTitled(title) {
+    this.assertCanAct("agent");
+    const windows = await this.driver.windows();
+    const match = windows.find((window) => window.title === title) || windows.find((window) => title && window.title.startsWith(title.slice(0, 40)));
+    if (!match || !await this.driver.focusWindow(match.id)) return false;
+    this.logStep("agent", "focus", { title: String(title).slice(0, MAX_LOGGED_CHARS) });
+    await pause(FOCUS_SETTLE_MS * 2);
+    return true;
+  }
+
   // The text shown under a point (a key a console displays); only used to store it in the vault.
   async readValueAt(point) {
     this.assertCanAct("agent");
