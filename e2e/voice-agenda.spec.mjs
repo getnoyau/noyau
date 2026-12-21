@@ -51,7 +51,9 @@ test.beforeAll(async ({ browser }) => {
   const project = (await noyau.api(context, "POST", "/api/projects", { name: "Harbor" })).project;
   await noyau.api(context, "POST", "/api/todos", { text: "Send the invoice", projectId: project.id, dueDate: TOMORROW, priority: "medium" });
   await noyau.api(context, "POST", "/api/todos", { text: "Far away task", projectId: project.id, dueDate: iso(new Date(Date.now() + 9 * 86_400_000)), priority: "medium" });
-  await noyau.api(context, "POST", "/api/reminders", { title: "Call the bank", at: tomorrow.getTime(), repeat: "none" });
+  // A reminder is attached to a task; its label is the task's text.
+  const { todo: bank } = await noyau.api(context, "POST", "/api/todos", { text: "Call the bank", priority: "medium" });
+  await noyau.api(context, "POST", "/api/reminders", { target: { kind: "todo", id: bank.id }, at: tomorrow.getTime(), repeat: "none" });
   await noyau.api(context, "POST", "/api/automations", { name: "Weekly digest", prompt: "Write the digest.", trigger: { type: "once", at: tomorrow.getTime() + 3_600_000 }, destination: { mode: "new", project: "Harbor" } });
   await context.close();
 });
