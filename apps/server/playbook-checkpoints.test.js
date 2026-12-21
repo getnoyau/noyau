@@ -328,7 +328,7 @@ test("a step closed by the founder's approval needs no proof, and a step that de
     for (const id of ["g", "u"]) f.live.steps[id] = { state: "todo", by: null, at: null, note: "" };
     const gated = await f.service.setStep("p1", f.live.id, "g", { state: "done", by: "agent" });
     assert.equal(gated.steps.find((step) => step.id === "g").state, "waiting", "submitted for approval: the approval is the check");
-    await assert.rejects(f.service.setStep("p1", f.live.id, "u", { state: "done", by: "agent" }), /say in a few words/);
+    assert.equal((await f.service.setStep("p1", f.live.id, "u", { state: "done", by: "agent" })).steps.find((step) => step.id === "u").state, "done", "no check declared: nothing to refuse");
     assert.equal((await f.service.setStep("p1", f.live.id, "u", { state: "done", by: "agent", note: "done as asked" })).steps.find((step) => step.id === "u").state, "done");
   } finally { await f.end(); }
 });

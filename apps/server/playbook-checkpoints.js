@@ -95,7 +95,8 @@ export const checkpointMethods = {
     // Only a step that asks for a proof is refused without one. A step that declares nothing (a playbook written by someone else,
     // before checks existed) keeps the agent's note, as the catalogue test keeps the shipped playbooks from relying on that.
     if (step.check === "proof") return { ok: false, reason: "this step needs a proof that can be checked: a URL, file:<path> or vault:<name>" };
-    return given.value ? { ok: true, ...given } : { ok: false, reason: "say in a few words what proves this step is done" };
+    if (given.value) return { ok: true, ...given };
+    return step.check === "text" ? { ok: false, reason: "say in a few words what proves this step is done" } : { ok: true, kind: "none" };
   },
 
   // A failure the agent reports. The first one asks it to try another way; the second opens one question for the founder.
