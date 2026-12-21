@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { autoCloseCandidates, finishedTodos } from "../todo-autoclose.js";
 import { taskStatuses } from "../board-service.js";
+import { logEvent } from "../observability.js";
 import { findDuplicate, isOpen as todoOpen, ticketType } from "../task-lifecycle.js";
 
 // The same request can arrive through the agent's prompt hook and through Noyau's composer.
@@ -10,6 +11,10 @@ export const MAX_TRIAGE_PROMPT_CHARS = 12_000;
 const DUPLICATE_COMMENT_CHARS = 220;
 const ORIGINAL_PROMPT_COMMENT_CHARS = 300;
 const DUPLICATE_SEARCH_CHARS = 300;
+// An agent often ends several turns in a row: its replies are checked together once it has been quiet this long.
+const TURN_CHECK_QUIET_MS = 5 * 60_000;
+// Same limit as the check itself, so no held reply is cut.
+const TURN_CHECK_MAX_CHARS = 8000;
 const DEFAULT_AUTHOR = "Utilisateur";
 
 const todoTitleKey = (value) => String(value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
@@ -17,8 +22,9 @@ const sameTodoTitle = (left, right) => { const a = todoTitleKey(left); const b =
 
 // Triage of a user request by the local model: it creates the task or comments the existing one, in the background.
 export class PromptTriage {
-  constructor({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId, aiFetch }) {
-    Object.assign(this, { store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId, aiFetch });
+  constructor({ store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId, aiFetch, turnCheckQuietMs = TURN_CHECK_QUIET_MS }) {
+    Object.assign(this, { store, projects, profileService, todoTriage, backgroundTasks, boardService, todosView, todoRuntime, taskLifecycle, projectTaskSettings, primaryProfileId, aiFetch, turnCheckQuietMs });
+    this.heldTurns = new Map();
     this.triagedPrompts = new Map();
   }
 
@@ -49,6 +55,29 @@ export class PromptTriage {
     if (metadata?.todoTracking === false || (metadata?.projectId && this.projects.get(metadata.projectId)?.todoTracking === false)) return;
     const moved = new Set((await this.taskLifecycle.onTurnEnd(sessionId, metadata)).map((item) => item.id));
     if (!metadata?.projectId || !reply) return;
+    this.holdTurnCheck(sessionId, metadata, String(reply), moved);
+  }
+
+  holdTurnCheck(sessionId, metadata, reply, moved) {
+    const held = this.heldTurns.get(sessionId);
+    if (held) clearTimeout(held.timer);
+    const fits = held && held.reply.length + reply.length + 2 <= TURN_CHECK_MAX_CHARS;
+    if (held && !fits) this.checkHeldTurns(sessionId);
+    const next = fits
+      ? { metadata, reply: `${held.reply}\n\n${reply}`, moved: new Set([...held.moved, ...moved]) }
+      : { metadata, reply, moved };
+    next.timer = setTimeout(() => this.checkHeldTurns(sessionId), this.turnCheckQuietMs);
+    next.timer.unref?.();
+    this.heldTurns.set(sessionId, next);
+  }
+
+  checkHeldTurns(sessionId) {
+    const held = this.heldTurns.get(sessionId);
+    this.heldTurns.delete(sessionId);
+    return this.proposeFinishedTodos(sessionId, held).catch((error) => logEvent("warn", "agent_turn_todos_failed", { sessionId, message: error.message }));
+  }
+
+  async proposeFinishedTodos(sessionId, { metadata, reply, moved }) {
     const profile = this.profileService.resolve(metadata.profileId || this.primaryProfileId);
     const view = await this.todosView(profile);
     const candidates = autoCloseCandidates(view.todos.filter((todo) => !moved.has(todo.id) && (!todo.sessionId || todo.sessionId === sessionId)), metadata.projectId);

@@ -13,7 +13,7 @@ const STOP_WORDS = new Set(("le la les un une des du de d l au aux et ou en dans
 export const isOpen = (todo) => Boolean(todo) && todo.status !== "done" && !todo.completed;
 
 // Accents, case and punctuation removed, stop words dropped, plural "s"/"x" trimmed: close wordings compare equal.
-export function titleTokens(text) {
+function titleTokens(text) {
   return String(text || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").split(" ")
     .filter((word) => word.length > 1 && !STOP_WORDS.has(word))
     .map((word) => (word.length > 4 ? word.replace(/(?:es|s|x)$/, "") : word));
