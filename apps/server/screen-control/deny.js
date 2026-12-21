@@ -4,7 +4,9 @@
 const TERMINALS = /gnome-terminal|xterm|konsole|alacritty|kitty|tilix|xfce4-terminal|terminator|wezterm|ghostty|^foot$|lxterminal|x-terminal-emulator|iterm|windowsterminal|^cmd$|powershell/i;
 const PASSWORD_MANAGERS = /1password|bitwarden|keepass|lastpass|dashlane|enpass|proton ?pass|seahorse|passwords and keys|gnome-keyring|keychain access/i;
 const BANKS = /\b(?:bank|banque|banking|paypal|revolut|n26|boursorama|chase|wells fargo|bnp paribas|cr[ée]dit agricole|soci[ée]t[ée] g[ée]n[ée]rale|hsbc|barclays|santander|capital one|credit mutuel|cr[ée]dit mutuel|la banque postale|stripe dashboard)\b/i;
-const NOYAU = /\bnoyau\b/i;
+// Noyau's own page title is "Noyau" or "Noyau - <view>"; a page that only mentions the name (a profile, a post) is not Noyau.
+const NOYAU_TITLE = /^noyau(?:\s+[-\u2013\u2014\u00b7]\s+.*)?$/i;
+const BROWSER_SUFFIX = /\s+[-\u2013\u2014]\s+(?:google chrome|chromium|mozilla firefox|firefox|microsoft edge|brave|opera|vivaldi|safari)\s*$/i;
 const HOSTS = /(?:^|\.)(?:paypal\.com|revolut\.com|n26\.com|boursorama\.com|chase\.com|wellsfargo\.com|bnpparibas\.[a-z.]+|hsbc\.[a-z.]+|barclays\.[a-z.]+|santander\.[a-z.]+|capitalone\.com|creditmutuel\.fr|labanquepostale\.fr|1password\.com|bitwarden\.com|lastpass\.com|dashlane\.com|proton\.me|getnoyau\.com)$|bank|banque/i;
 
 export const DENIED_WINDOW = "This window is off limits for agents (Noyau itself, a terminal, a password manager or a bank). Nothing was done: bring another window to the front (noyau-screen windows, then focus <id>), or run ask \"<what to do>\" and let the founder do it.";
@@ -17,7 +19,7 @@ export function deniedWindow(window) {
   const title = String(window.title || "");
   if (TERMINALS.test(app)) return "terminal";
   if (PASSWORD_MANAGERS.test(app) || PASSWORD_MANAGERS.test(title)) return "password manager";
-  if (NOYAU.test(title)) return "Noyau";
+  if (NOYAU_TITLE.test(title.replace(BROWSER_SUFFIX, "").trim())) return "Noyau";
   if (BANKS.test(title)) return "bank";
   return null;
 }

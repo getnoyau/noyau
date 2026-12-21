@@ -370,6 +370,9 @@ test("windows and sites off limits for agents are refused and logged", async () 
   assert.equal(deniedWindow({ app: "gnome-terminal-server", title: "bash" }), "terminal");
   assert.equal(deniedWindow({ app: "Bitwarden", title: "Vault" }), "password manager");
   assert.equal(deniedWindow({ app: "google-chrome", title: "Noyau - Agents" }), "Noyau");
+  assert.equal(deniedWindow({ app: "google-chrome", title: "Noyau - Google Chrome" }), "Noyau");
+  assert.equal(deniedWindow({ app: "google-chrome", title: "Noyau (@getnoyau) / X - Google Chrome" }), null);
+  assert.equal(deniedWindow({ app: "google-chrome", title: "getnoyau (@getnoyau) \u2022 Instagram photos and videos - Google Chrome" }), null);
   assert.equal(deniedWindow({ app: "google-chrome", title: "Online banking - Barclays" }), "bank");
   assert.equal(deniedWindow({ app: "google-chrome", title: "Etsy - create a shop" }), null);
   assert.equal(deniedSite("https://www.paypal.com/signin"), "www.paypal.com");
