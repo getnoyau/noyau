@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
 // The "Connect to Social" stage every brand account playbook ends with: one definition, copied into each file by
 // scripts/sync-social-connect.mjs and checked for drift by apps/server/playbooks.test.js.
 export const SOCIAL_CONNECT_BOOKS = { "instagram-account": "Instagram", "tiktok-account": "TikTok", "x-account": "X", "facebook-page": "Facebook", "linkedin-page": "LinkedIn", "youtube-channel": "YouTube" };
