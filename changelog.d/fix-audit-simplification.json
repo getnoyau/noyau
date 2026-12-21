@@ -1,0 +1,10 @@
+{
+  "kind": "patch",
+  "en": [
+    "Copy buttons now say when the browser refused the copy, for example over plain HTTP, instead of doing nothing.",
+    "In a window between 640 and 760 pixels wide, a conversation keeps its back button and its phone layout.",
+    "A sign-in you cancel no longer comes back when a late answer arrives.",
+    "Plugins that declare agent hooks get a clear warning: Noyau never ran them, so the option is gone from the SDK and the guide.",
+    "The worktrees.layout.remove script, which never ran, is no longer documented and no longer asks for approval."
+  ]
+}
