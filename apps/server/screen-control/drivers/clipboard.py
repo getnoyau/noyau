@@ -2,6 +2,7 @@
 line each: reads the text (JSON string) from the first stdin line, takes the clipboard and prints "ready"; on "restore"
 puts the person's previous text back and prints "restored", then keeps serving it until something else takes the clipboard."""
 import json
+import signal
 import sys
 import threading
 import time
@@ -16,6 +17,8 @@ MAX_IDLE_SECONDS = 600
 
 
 def main():
+    # Whatever blocks (no X server, no bus), this process ends by itself.
+    signal.alarm(MAX_IDLE_SECONDS + 30)
     text = json.loads(sys.stdin.readline())
     clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
     previous = clipboard.wait_for_text()

@@ -20,6 +20,7 @@ const CLIPBOARD_HELPER = fileURLToPath(new URL("./clipboard.py", import.meta.url
 const FIELD_VALUE = fileURLToPath(new URL("./field-value.py", import.meta.url));
 const PASTE_SETTLE_MS = 250;
 const HELPER_TIMEOUT_MS = 4000;
+const PASTE_TOTAL_MS = 9000;
 // A short pause between two keystrokes: an application that gets them too fast drops or doubles characters.
 const KEY_DELAY_MS = 6;
 const PAGE_READER = fileURLToPath(new URL("./page-reader.py", import.meta.url));
@@ -214,31 +215,49 @@ export function linuxX11Driver({ env = process.env } = {}) {
     // person's clipboard back afterwards.
     async paste(text) {
       const x11 = await connected();
-      const helper = spawn("python3", ["-I", CLIPBOARD_HELPER], { env, stdio: ["pipe", "pipe", "ignore"] });
+      // GTK must not look for a session bus, an accessibility bridge or settings storage: without them each lookup can wait for
+      // a D-Bus timeout. Whatever goes wrong, the caller gets an error inside PASTE_TOTAL_MS and falls back to typing.
+      const helperEnv = { ...env, NO_AT_BRIDGE: "1", GSETTINGS_BACKEND: "memory", GIO_USE_VFS: "local", GTK_USE_PORTAL: "0", GDK_BACKEND: "x11", DBUS_SESSION_BUS_ADDRESS: env.DBUS_SESSION_BUS_ADDRESS || "unix:path=/nonexistent" };
+      const helper = spawn("python3", ["-I", CLIPBOARD_HELPER], { env: helperEnv, stdio: ["pipe", "pipe", "ignore"] });
+      helper.on("error", () => {});
+      helper.stdin.on("error", () => {});
       helper.stdout.setEncoding("utf8");
       const lines = readLines(helper.stdout);
-      const kill = () => { helper.kill(); };
-      try {
+      const next = (what) => Promise.race([lines.next(), pause(HELPER_TIMEOUT_MS).then(() => { throw new Error(`${what} timed out`); })]);
+      let isPasted = false;
+      const work = (async () => {
         helper.stdin.write(`${JSON.stringify(text)}\n`);
-        const ready = await Promise.race([lines.next(), pause(HELPER_TIMEOUT_MS).then(() => ({ value: "timeout" }))]);
-        if (ready.value !== "ready") throw Object.assign(new Error("The clipboard is not available here: type shorter text."), { statusCode: 503 });
+        if ((await next("the clipboard")).value !== "ready") throw new Error("the clipboard helper did not start");
         await strike(x11, (await keyMap(x11)).comboOf("Control+v"));
+        isPasted = true;
         await pause(PASTE_SETTLE_MS);
         helper.stdin.write("restore\n");
-        await Promise.race([lines.next(), pause(HELPER_TIMEOUT_MS)]);
+        await next("giving the clipboard back").catch(() => {});
+      })();
+      let timer;
+      const limit = new Promise((_resolve, reject) => { timer = setTimeout(() => reject(new Error("pasting timed out")), PASTE_TOTAL_MS); });
+      try {
+        await Promise.race([work, limit]);
         // It keeps serving the person's clipboard until something else takes it: let it go on alone.
         helper.unref();
+      } catch (error) {
+        helper.kill("SIGKILL");
+        // Already pasted: only giving the clipboard back went wrong, and typing the text again would double it.
+        if (isPasted) return;
+        throw Object.assign(new Error(`The clipboard is not available here (${error.message}): type shorter text.`), { statusCode: 503 });
+      } finally {
+        clearTimeout(timer);
         helper.stdin.destroy();
         helper.stdout.destroy();
-      } catch (error) {
-        kill();
-        throw error;
+        work.catch(() => {});
       }
     },
 
     // The text of the focused editable field, or null when no application says (to check what was typed).
     async fieldValue() {
-      const reply = await run("python3", ["-I", "-W", "ignore", FIELD_VALUE], { env, timeout: HELPER_TIMEOUT_MS, maxBuffer: 4_000_000 }).catch(() => null);
+      // A hard limit besides execFile's own: a helper whose children keep its pipes open must never keep the agent waiting.
+      const read = run("python3", ["-I", "-W", "ignore", FIELD_VALUE], { env, timeout: HELPER_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: 4_000_000 }).catch(() => null);
+      const reply = await Promise.race([read, pause(HELPER_TIMEOUT_MS + 1000).then(() => null)]);
       try { return JSON.parse(reply?.stdout || "{}").value ?? null; } catch { return null; }
     },
 

@@ -70,3 +70,14 @@ test("a field that cannot be read back is reported as unchecked, and text in a n
   assert.ok(!filled.calls.some(([name]) => name === "press"), "a draft already in the field is not selected and replaced");
   await other.close();
 });
+
+test("a clipboard that does not answer falls back to the keys, once, with no doubled text", async () => {
+  const driver = composer();
+  driver.paste = async () => { throw new Error("The clipboard is not available here"); };
+  const session = await open(driver);
+  const result = await session.act("agent", { type: "type", text: "Zo\u00e9 2026" });
+  assert.equal(result.typed.check, "matched");
+  assert.equal(driver.text, "Zo\u00e9 2026");
+  assert.deepEqual(driver.calls.map(([name]) => name), ["type"]);
+  await session.close();
+});

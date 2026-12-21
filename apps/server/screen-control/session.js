@@ -349,8 +349,9 @@ export class ScreenSession {
     for (const part of text.match(/[\t\n]+|[^\t\n]+/g)) {
       const isSeparator = /[\t\n]/.test(part);
       if (actor === "agent" && !isSeparator) await this.assertNoPassword(check);
-      if (!isSeparator && this.driver.paste && (part.length > PASTE_FROM_CHARS || /[^\x20-\x7e]/.test(part))) await this.driver.paste(part);
-      else await this.driver.type(part, check);
+      // A clipboard that does not answer is no reason to fail: the keys type the same text.
+      const isPasted = !isSeparator && this.driver.paste && (part.length > PASTE_FROM_CHARS || /[^\x20-\x7e]/.test(part)) && await this.driver.paste(part).then(() => true, () => false);
+      if (!isPasted) await this.driver.type(part, check);
     }
   }
 
@@ -372,8 +373,7 @@ export class ScreenSession {
     if (!flat(before) && this.driver.paste) {
       check();
       await this.driver.press("Control+a");
-      await this.driver.paste(text);
-      if (await matches()) return { check: "retyped" };
+      if (await this.driver.paste(text).then(() => true, () => false) && await matches()) return { check: "retyped" };
     }
     const wanted = flat(text);
     let at = 0;
