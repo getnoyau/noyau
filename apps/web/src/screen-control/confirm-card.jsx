@@ -12,10 +12,12 @@ export function ConfirmCard({ confirm, name, error, isBusy, onAnswer, onWatch })
   const text = useRef(null);
   const [isExpanded, setIsExpanded] = useState(false);
   const [isClamped, setIsClamped] = useState(false);
-  const short = confirm.short || confirm.summary;
-  const steps = confirm.kind === "plan" ? planStepCount(confirm.summary) : 0;
-  // The agent's short line never stands in for the full text silently: it can always be opened.
-  const canExpand = isClamped || short !== confirm.summary;
+  const isPlan = confirm.kind === "plan";
+  // Only a plan may lead with the agent's own words, labelled; an irreversible action always shows its real text.
+  const agentSummary = isPlan && confirm.short ? confirm.short : "";
+  const preview = agentSummary || confirm.summary;
+  const steps = isPlan ? planStepCount(confirm.summary) : 0;
+  const canExpand = isClamped || Boolean(agentSummary);
 
   useLayoutEffect(() => {
     if (isExpanded) return undefined;
@@ -24,13 +26,14 @@ export function ConfirmCard({ confirm, name, error, isBusy, onAnswer, onWatch })
     const observer = new ResizeObserver(measure);
     observer.observe(text.current);
     return () => observer.disconnect();
-  }, [isExpanded, short]);
+  }, [isExpanded, preview]);
 
   return (
     <aside className="nyds-banner nyds-request nyds-confirm" role="alertdialog" aria-label={tr("screenControl.confirmTitle")} data-testid="screen-control-confirm">
       <strong className="nyds-confirm-title">{tr(`screenControl.confirm.${confirm.kind === "sign-in" ? "signIn" : confirm.kind}`, name)}</strong>
-      <p ref={text} id={textId} className={`nyds-confirm-text${isExpanded ? " is-expanded" : ""}`} tabIndex={isExpanded ? 0 : undefined} data-testid="screen-control-confirm-text">{isExpanded ? confirm.summary : short}</p>
-      {(isExpanded || !canExpand) && <small className="nyds-confirm-hint">{tr(confirm.kind === "plan" ? "screenControl.confirmPlanHint" : "screenControl.confirmHint")}</small>}
+      {agentSummary && !isExpanded && <small className="nyds-confirm-hint" data-testid="screen-control-confirm-agent-summary">{tr("screenControl.confirmAgentSummary")}</small>}
+      <p ref={text} id={textId} className={`nyds-confirm-text${isExpanded ? " is-expanded" : ""}`} tabIndex={isExpanded ? 0 : undefined} data-testid="screen-control-confirm-text">{isExpanded ? confirm.summary : preview}</p>
+      {(!isPlan || isExpanded || !canExpand) && <small className="nyds-confirm-hint" data-testid="screen-control-confirm-hint">{tr(isPlan ? "screenControl.confirmPlanHint" : "screenControl.confirmHint")}</small>}
       {error && <small className="nyds-confirm-hint is-error" role="alert">{error}</small>}
       <div className="nyds-confirm-foot">
         {(steps > 0 || canExpand) && (

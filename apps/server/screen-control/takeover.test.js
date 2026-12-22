@@ -471,7 +471,15 @@ test("the agent's short line travels beside the full summary, on one line, and i
   assert.equal(full.short, "Sort the files");
   assert.equal(full.summary, "1. Open Files\n2. Sort by date");
   confirmations.cancel(full.id);
-  assert.equal("short" in confirmations.request("pay", "Pay 10 EUR"), false);
+  assert.equal("short" in confirmations.request("plan", "1. Open Files"), false);
+});
+
+test("an irreversible action never carries the agent's short line: only its real text is kept", () => {
+  for (const kind of ["pay", "delete", "publish", "sign-in", "system"]) {
+    const confirmation = new Confirmations().request(kind, "Pay 900 EUR to Acme", "Nothing important");
+    assert.equal("short" in confirmation, false, kind);
+    assert.equal(confirmation.summary, "Pay 900 EUR to Acme", kind);
+  }
 });
 
 test("the short line an agent sends reaches the founder's card", async (t) => {

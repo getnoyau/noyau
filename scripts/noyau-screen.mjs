@@ -26,14 +26,14 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   ask "<what to do>" [--timeout <minutes>]   (one short sentence: the user reads it on a phone)
                            hand the screen to the user (password, code, permission) and wait until they give it
                            back; exit 0 done, 2 timed out, 3 cancelled or closed
-  confirm <pay|delete|publish|sign-in|system> "<what will happen>" [--summary "<one line>"] [--timeout <minutes>]
+  confirm <pay|delete|publish|sign-in|system> "<what will happen>" [--timeout <minutes>]
                            before a payment, a deletion, a public post or signing in to an existing account: the user
                            approves on a card; exit 0 approved, 3 declined, 2 timed out. Then repeat the click or key
                            with --intent <kind>: without the approval it is refused
   plan "<1. step>" "<2. step>" ... [--summary "<one line>"] [--timeout <minutes>]
                            Supervised mode: the founder approves the steps once, then each action shows for 3 s.
-                           --summary (confirm, plan): the goal in one short line, shown first on the card; the full
-                           text opens with Show more
+                           --summary: the goal in one short line, shown first on the card as your summary; the full
+                           plan opens with Show more
   done ["<what you did and saw>"] [--failed]   you are finished with the screen (always run it at the end; the summary is the task's result)
 An action refused with "taken over" means the user has the screen: stop and wait for their message.`;
 const DEFAULT_ASK_MINUTES = 30;
@@ -118,9 +118,8 @@ async function main([command, ...rest]) {
     }
     case "confirm": {
       const minutes = Number(option("--timeout")) || DEFAULT_ASK_MINUTES;
-      const short = option("--summary");
       const [kind, ...summary] = rest;
-      const outcome = await screen.confirm(kind, summary.join(" "), minutes * MS_PER_MINUTE, () => process.stderr.write("Waiting for the user to approve (notified)...\n"), short);
+      const outcome = await screen.confirm(kind, summary.join(" "), minutes * MS_PER_MINUTE, () => process.stderr.write("Waiting for the user to approve (notified)...\n"));
       print(outcome);
       process.exitCode = { approved: 0, timeout: 2 }[outcome.status] ?? 3;
       return undefined;

@@ -149,19 +149,26 @@ for (const viewport of VIEWPORTS) {
       // The agent's own short line comes first; the full text is always one tap away.
       server.confirm = { id: "confirm-2", kind: "plan", short: "Follow the shop's 60 suppliers", summary: steps.join("\n") };
       await expect(text).toHaveText("Follow the shop's 60 suppliers");
+      const label = card.getByTestId("screen-control-confirm-agent-summary");
+      await expect(label).toHaveText("Agent's summary");
       await expect(card.getByTestId("screen-control-confirm-steps")).toHaveText("60 steps");
       expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
       await shoot("summary");
       await more.click();
       await expect(text).toContainText("60. Open the profile page");
+      await expect(label).toHaveCount(0);
       await card.getByTestId("screen-control-confirm-decline").click();
       await expect(card).toHaveCount(0);
       expect(server.answers).toEqual([["/api/sessions/atlas-agent/screen/confirm/confirm-2/answer", { approved: false }]]);
 
-      // A long text that is not a plan: no step count, same Show more.
-      server.confirm = { id: "confirm-3", kind: "pay", summary: "Pay 24.90 EUR for the yearly plan of the shop with the card ending in 4242, billed today and renewed every year. ".repeat(3) };
+      // An irreversible action: its real text even if a summary slips through, and the hint stays while collapsed.
+      server.confirm = { id: "confirm-3", kind: "pay", short: "Nothing important", summary: "Pay 24.90 EUR for the yearly plan of the shop with the card ending in 4242, billed today and renewed every year. ".repeat(3) };
       await expect(more).toHaveText("Show more");
       await expect(card.getByTestId("screen-control-confirm-steps")).toHaveCount(0);
+      await expect(text).toContainText("Pay 24.90 EUR");
+      await expect(card).not.toContainText("Nothing important");
+      await expect(label).toHaveCount(0);
+      await expect(card.getByTestId("screen-control-confirm-hint")).toContainText("One approval allows one action");
       expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
       await shoot("pay");
     });

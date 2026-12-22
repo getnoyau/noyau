@@ -20,7 +20,7 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   press <key>              Enter, Tab, Escape, ArrowDown, Control+a...
   select "<dropdown>" "<option>"   open a dropdown (native or custom), pick the option by its visible text and check the value
   wait-text "<text>" [--timeout <seconds>]   wait until the page shows that text
-  confirm <pay|delete|publish|sign-in|plan> "<what will happen>" [--summary "<one line>"] [--timeout <minutes>]   (plan: Supervised mode, numbered steps, approved once)
+  confirm <pay|delete|publish|sign-in|plan> "<what will happen>" [--timeout <minutes>]   (plan: Supervised mode, numbered steps, approved once; --summary "<one line>" shows your short version first)
                            when the page is the real screen (computer control): the founder approves on one card (exit 0
                            approved, 3 declined, 2 timed out). Signing in, paying, deleting or posting publicly is refused
                            without it. Use it, not ask, for these; use ask only for a captcha, a code or a face/ID check

@@ -34,14 +34,15 @@ export class Confirmations {
     this.counter = 0;
   }
 
-  // short: the agent's own one-line version, shown on the card until the founder opens the full summary.
+  // short: the agent's own one-line version of a plan, labelled as such on the card. Never kept for an irreversible
+  // action: the founder approves what will really happen, not a rewording of it.
   request(kind, summary, short = "") {
     if (!KINDS.includes(kind)) throw Object.assign(new Error(`Say what it is: ${KINDS.join(", ")}.`), { statusCode: 400 });
     if (this.current?.status === "pending") return this.current;
     this.counter += 1;
     this.current = { id: `confirm-${this.now().toString(36)}-${this.counter}`, kind, summary: String(summary || "").trim().slice(0, kind === "plan" ? MAX_PLAN_CHARS : MAX_SUMMARY_CHARS), status: "pending", atMs: this.now() };
     const line = String(short || "").replace(/\s+/g, " ").trim().slice(0, MAX_SHORT_CHARS);
-    if (line) this.current.short = line;
+    if (line && kind === "plan") this.current.short = line;
     this.waitedAtMs = this.now();
     return this.current;
   }

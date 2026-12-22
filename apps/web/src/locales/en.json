@@ -4630,6 +4630,7 @@
   "screenControl.confirm.signIn": "{0} wants to sign in to an existing account",
   "screenControl.confirm.system": "{0} wants to change a sensitive system setting",
   "screenControl.confirm.plan": "{0} wants to follow this plan",
+  "screenControl.confirmAgentSummary": "Agent's summary",
   "screenControl.confirmApprove": "Approve",
   "screenControl.confirmDecline": "Decline",
   "screenControl.confirmHint": "Nothing happens until you approve. One approval allows one action.",
