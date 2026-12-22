@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Windows and sites an agent never acts on, even when screen control is on: Noyau itself, terminals (they may run
 // agents), password managers and banks. A person does those; the agent asks (`ask`) instead.
-const TERMINALS = /gnome-terminal|xterm|konsole|alacritty|kitty|tilix|xfce4-terminal|terminator|wezterm|ghostty|^foot$|lxterminal|x-terminal-emulator|iterm|windowsterminal|^cmd$|powershell/i;
+const TERMINALS = /(?:^|[._-])terminal(?:-server)?$|xterm|rxvt|konsole|alacritty|kitty|tilix|xfce4-terminal|terminator|terminology|wezterm|ghostty|ptyxis|^kgx$|org\.gnome\.console|blackbox|guake|yakuake|^tilda$|^foot(?:client)?$|^st(?:-256color)?$|cool-retro-term|lxterminal|x-terminal-emulator|iterm|windowsterminal|^(?:dev\.)?warp(?:$|[._-]|terminal)|^cmd$|powershell|^pwsh$/i;
 const PASSWORD_MANAGERS = /1password|bitwarden|keepass|lastpass|dashlane|enpass|proton ?pass|seahorse|passwords and keys|gnome-keyring|keychain access/i;
 const BANKS = /\b(?:bank|banque|banking|paypal|revolut|n26|boursorama|chase|wells fargo|bnp paribas|cr[ée]dit agricole|soci[ée]t[ée] g[ée]n[ée]rale|hsbc|barclays|santander|capital one|credit mutuel|cr[ée]dit mutuel|la banque postale|stripe dashboard)\b/i;
 // Noyau never sets document.title: its window is exactly "Noyau" (plus the browser's suffix); any other page that names it is not Noyau.
@@ -12,13 +12,13 @@ const HOSTS = /(?:^|\.)(?:paypal\.com|revolut\.com|n26\.com|boursorama\.com|chas
 export const DENIED_WINDOW = "This window is off limits for agents (Noyau itself, a terminal, a password manager or a bank). Nothing was done: bring another window to the front (noyau-screen windows, then focus <id>), or run ask \"<what to do>\" and let the founder do it.";
 export const DENIED_SITE = "This site is off limits for agents (a bank, a password manager or Noyau itself). Run ask \"<what to do>\" and let the founder do it.";
 
-// window: { app, title }. ownTerminal: the agent itself opened this window in this session. -> a short reason or null.
+// window: { app, appId?, title }. ownTerminal: the agent itself opened this window in this session. -> a short reason or null.
 export function deniedWindow(window, { ownTerminal = false } = {}) {
   if (!window) return null;
-  const app = String(window.app || "");
+  const apps = [window.app, window.appId].map((name) => String(name || ""));
   const title = String(window.title || "");
-  if (!ownTerminal && TERMINALS.test(app)) return "terminal";
-  if (PASSWORD_MANAGERS.test(app) || PASSWORD_MANAGERS.test(title)) return "password manager";
+  if (!ownTerminal && apps.some((name) => TERMINALS.test(name))) return "terminal";
+  if ([...apps, title].some((name) => PASSWORD_MANAGERS.test(name))) return "password manager";
   if (NOYAU_TITLE.test(title.replace(BROWSER_SUFFIX, "").trim())) return "Noyau";
   if (BANKS.test(title)) return "bank";
   return null;

@@ -40,6 +40,9 @@ test("shortcuts use the browser tool's key names, and their usual other names", 
   assert.deepEqual(parseCombo("Ctrl+Return"), { modifiers: ["Control"], key: "Enter" });
   assert.deepEqual(parseCombo("Control++"), { modifiers: ["Control"], key: "+" });
   assert.deepEqual(parseCombo("+"), { modifiers: [], key: "+" });
+  assert.deepEqual(parseCombo("Alt+PrintScreen"), { modifiers: ["Alt"], key: "PrintScreen" });
+  assert.deepEqual(parseCombo("Print"), { modifiers: [], key: "PrintScreen" });
+  assert.deepEqual(new KeyMap([{ keycode: 107, keysyms: [0xff61] }]).comboOf("PrintScreen"), { keycode: 107, holds: [] });
   for (const combo of ["", "Hyper+a", "F13", "Control+", "abc"]) assert.throws(() => parseCombo(combo), /Unknown key/);
 });
 

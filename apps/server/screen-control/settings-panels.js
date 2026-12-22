@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Which panels of the system settings app need the founder's one tap: those that change who can get in, what is protected or
+// whether the machine can be recovered. The panel's own id decides, because it is the same in every display language; names are
+// only for systems that give no id.
+const SETTINGS_APPS = /control-center|org\.gnome\.settings|system[ -]?settings|system[ -]?preferences|^settings$|ms-settings/i;
+// macOS names the owner of a window in the display language; its bundle id (appId) is better when the driver gives it.
+const TRANSLATED_APPS = /^(?:réglages système|préférences système|systemeinstellungen|(?:ajustes|configuración|preferencias) del sistema|impostazioni di sistema|preferenze di sistema|(?:ajustes|definições|configurações) do sistema|systeeminstellingen)$/i;
+// GNOME keeps users and remote access under "system", and VPNs under "network".
+const SENSITIVE_IDS = /^(?:system|network)$|account|user|passw|sign-?in|privacy|security|firewall|permission|update|recovery|reset|disk|partition|vpn|sharing/i;
+
+const NAMES = {
+  en: "users?|accounts?|passwords?|security|firewall|privacy|permissions?|disks?|partitions?|storage devices|updates?|software update|reset|recovery|vpn|power off|shut ?down|reboot|restart",
+  fr: "utilisateurs?|comptes?|mots? de passe|sécurité|pare-feu|confidentialité|autorisations?|disques?|partitions?|périphériques de stockage|mises? à jour|réinitialis\\p{L}*|récupération|éteindre|arrêter|redémarr\\p{L}*",
+  de: "benutzer|konto|konten|passw(?:ort|örter)|kennw(?:ort|örter)|\\p{L}*sicherheit|datenschutz|berechtigung(?:en)?|datenträger|laufwerke?|partition(?:en)?|\\p{L}*updates?|aktualisierung(?:en)?|zurücksetzen|wiederherstell\\p{L}*|herunterfahren|neu ?start\\p{L}*",
+  es: "usuarios?|cuentas?|contraseñas?|seguridad|cortafuegos|privacidad|permisos?|discos?|partición|particiones|actualización|actualizaciones|restablec\\p{L}*|recuperación|apagar|reiniciar",
+  it: "utent[ei]|sicurezza|autorizzazion[ei]|permessi|disc(?:o|hi)|partizion[ei]|aggiornament[oi]|ripristin\\p{L}*|recupero|spegni|riavvia",
+  pt: "usuários?|utilizador(?:es)?|contas?|senhas?|palavras?-passe|segurança|privacidade|permiss(?:ão|ões)|partiç(?:ão|ões)|atualizaç(?:ão|ões)|redefinir|repor|recuperação|desligar",
+  nl: "gebruikers?|wachtwoord(?:en)?|beveiliging|machtigingen|schij(?:f|ven)|partities|herstel(?:len)?|afsluiten|uitschakelen",
+};
+// \b only knows ASCII letters: "sécurité" would never end on one.
+const SENSITIVE_NAMES = new RegExp(`(?<!\\p{L})(?:${Object.values(NAMES).join("|")})(?!\\p{L})`, "iu");
+const OTHER_SCRIPT = /[^\p{Script=Latin}\P{L}]/u;
+
+export const isSettingsApp = (window) => SETTINGS_APPS.test(String(window?.app || "")) || SETTINGS_APPS.test(String(window?.appId || "")) || TRANSLATED_APPS.test(String(window?.app || "").normalize("NFC"));
+
+// window.panel: the id, null when the panel shown could not be read (the card is asked, never skipped), undefined when this
+// system has no such id: then the title is searched for a known name, and one in another alphabet cannot be judged.
+export function isSensitivePanel(window) {
+  if (!isSettingsApp(window)) return false;
+  if (window.panel === null) return true;
+  const title = String(window.title || "").normalize("NFC");
+  if (window.panel !== undefined && SENSITIVE_IDS.test(window.panel)) return true;
+  return SENSITIVE_NAMES.test(title) || (window.panel === undefined && OTHER_SCRIPT.test(title));
+}

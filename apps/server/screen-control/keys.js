@@ -4,10 +4,10 @@
 const NAMED = {
   Enter: 0xff0d, Tab: 0xff09, Escape: 0xff1b, Backspace: 0xff08, Delete: 0xffff, Space: 0x20, Insert: 0xff63,
   ArrowLeft: 0xff51, ArrowUp: 0xff52, ArrowRight: 0xff53, ArrowDown: 0xff54, Home: 0xff50, End: 0xff57, PageUp: 0xff55, PageDown: 0xff56,
-  Control: 0xffe3, Shift: 0xffe1, Alt: 0xffe9, Meta: 0xffeb, Menu: 0xff67,
+  Control: 0xffe3, Shift: 0xffe1, Alt: 0xffe9, Meta: 0xffeb, Menu: 0xff67, PrintScreen: 0xff61,
 };
 // Other names agents commonly give the same keys.
-const ALIASES = { Return: "Enter", Esc: "Escape", Del: "Delete", Ctrl: "Control", Super: "Meta", Left: "ArrowLeft", Up: "ArrowUp", Right: "ArrowRight", Down: "ArrowDown" };
+const ALIASES = { Return: "Enter", Esc: "Escape", Del: "Delete", Print: "PrintScreen", PrtSc: "PrintScreen", Ctrl: "Control", Super: "Meta", Left: "ArrowLeft", Up: "ArrowUp", Right: "ArrowRight", Down: "ArrowDown" };
 const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta"]);
 const ALT_GR = 0xfe03;
 const FUNCTION_KEY = /^F([1-9]|1[0-2])$/;

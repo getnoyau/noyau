@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The approval card for sensitive system settings (accounts, privacy, security, updates...) now appears whatever language the computer uses. More terminal apps are off limits for agents, including Ptyxis and GNOME Console. Agents can also press Print Screen, and are told when a window is open but could not be brought to the front."
+  ]
+}

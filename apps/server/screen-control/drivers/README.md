@@ -39,8 +39,9 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `type(text, beforeEach)` | string, optional async callback called before each character (the core uses it to stop typing into a password field) | type the text as keystrokes, any Unicode |
 | `releaseAll()` | none | release every key and button this driver holds (always safe, called after every action) |
 | `close()` | sync | disconnect and free everything |
-| `windows()` | none | `[{ id, title, app, x, y, width, height, isActive }]` top-level windows, front first; `app` = process or WM class (the deny list reads it) |
-| `focusWindow(id)` | window id | boolean: raised and focused |
+| `windows()` | none | `[{ id, title, app, x, y, width, height, isActive }]` top-level windows, front first; `app` = process or WM class (the deny list reads it); add `appId` when `app` is a translated name (macOS: the bundle id) |
+| `focusWindow(id)` | window id | boolean: raised and focused; `false` when the system refused or the window is gone (the core tells which) |
+| `settingsPanel(window)` (optional) | the front window, a system settings app | the id of the panel shown, the same in every display language (GNOME: `privacy`), `null` when it cannot be read (the core then asks for the card), `undefined` when this app has no such id (the core falls back on panel names). `settings-panels.js` says which ids are sensitive |
 | `paste(text)` (optional) | string | put the text on the clipboard, press the paste shortcut, give the person's clipboard back; the core uses it for long or non-ASCII text (typing it key by key loses or doubles characters) |
 | `fieldValue()` (optional) | none | the text of the focused editable field, or `null` when nothing can say; the core reads it back after typing and retypes once through `paste` on a mismatch |
 | `isPasswordFocused()` | none | boolean: the focused field is a password field (accessibility API) |

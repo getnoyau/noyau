@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { isSensitivePanel } from "./settings-panels.js";
+
 // One-tap confirmations for what cannot be undone: a payment, a deletion, a public post, signing in to an existing
 // account. The agent asks (confirm), the founder answers on a card, and the answer unlocks exactly one action of that
 // kind. The server refuses the action without it, whatever the agent believes it is clicking.
@@ -16,11 +18,6 @@ const TITLE_KINDS = [
   ["pay", /\b(?:checkout|payment|paiement|pay now|billing|payer)\b/i],
   ["delete", /\b(?:delete (?:your |my )?account|close (?:your )?account|supprimer (?:le |mon )?compte)\b/i],
 ];
-
-// The system settings app is open to agents (sound, display, Wi-Fi choice...); these panels change who can get in, what is
-// protected or whether the machine can be recovered, so each change needs the founder's one tap.
-const SETTINGS_APPS = /control-center|systemsettings|system-settings|systempreferences|^settings$|ms-settings|^systemsettings5?$/i;
-const SENSITIVE_PANELS = /\b(?:users?|accounts?|passwords?|security|firewall|privacy|permissions?|disks?|partitions?|storage devices|updates?|software update|reset|recovery|vpn|power off|shut ?down|reboot|restart)\b/i;
 
 export const confirmNeeded = (kind) => `This needs the founder's one-tap confirmation first (${kind}): run noyau-screen confirm ${kind} "<what will happen>", wait for the approval, then repeat the action with --intent ${kind}.`;
 
@@ -84,9 +81,10 @@ export class Confirmations {
   needed(action, window) {
     const type = String(action?.type || "");
     if (!["click", "press", "type"].includes(type)) return null;
-    if (action.intent !== undefined) return KINDS.includes(action.intent) ? action.intent : null;
+    // An unknown intent, or the plan's, declares nothing: it must not switch off what the window itself says.
+    if (KINDS.includes(action.intent) && action.intent !== "plan") return action.intent;
     const title = String(window?.title || "");
-    if (SETTINGS_APPS.test(String(window?.app || "")) && SENSITIVE_PANELS.test(title)) return "system";
+    if (isSensitivePanel(window)) return "system";
     return TITLE_KINDS.find(([, pattern]) => pattern.test(title))?.[0] || null;
   }
 

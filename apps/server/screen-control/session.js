@@ -3,6 +3,7 @@
 // The user takes it back from Noyau, or by simply touching the real mouse or keyboard.
 import crypto from "node:crypto";
 import { Confirmations, confirmNeeded } from "./confirm.js";
+import { isSettingsApp } from "./settings-panels.js";
 import { DENIED_SITE, DENIED_WINDOW, deniedSite, deniedWindow } from "./deny.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
@@ -184,11 +185,17 @@ export class ScreenSession {
       this.logStep("agent", "denied", { reason });
       throw httpError(DENIED_WINDOW, 403);
     }
-    const kind = action && this.confirmations.needed(action, front);
+    const kind = action && this.confirmations.needed(action, await this.withPanel(front));
     if (kind && !this.confirmations.consume(kind)) {
       this.logStep("agent", "confirm-needed", { kind });
       throw httpError(confirmNeeded(kind), 403);
     }
+  }
+
+  // The settings app, with the id of the panel it shows when this system gives one (see settings-panels.js).
+  async withPanel(window) {
+    if (!isSettingsApp(window) || !this.driver.settingsPanel) return window;
+    return { ...window, panel: await this.driver.settingsPanel(window).catch(() => null) };
   }
 
   // Windows that appeared between two guarded actions of the agent's own turn were opened by it: terminals it started may be
@@ -330,7 +337,12 @@ export class ScreenSession {
     }
     if (actor === "agent" && type === "focus") {
       const window = (await this.driver.windows()).find((item) => item.id === Number(action.id));
-      if (!window || !await this.driver.focusWindow(window.id)) throw httpError("This window is not open any more: list the windows again.", 404);
+      const gone = () => httpError("This window is not open any more: list the windows again.", 404);
+      if (!window) throw gone();
+      if (!await this.driver.focusWindow(window.id)) {
+        if (!(await this.driver.windows()).some((item) => item.id === window.id)) throw gone();
+        throw httpError("This window is still open, but the system refused to bring it to the front. Take a screenshot and click on it, or on its button in the taskbar.", 409);
+      }
       return { action: "focus", fields: { title: window.title.slice(0, MAX_LOGGED_CHARS) } };
     }
     if (actor === "agent" && type === "open") {

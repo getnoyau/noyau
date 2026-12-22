@@ -12,6 +12,7 @@ const run = promisify(execFile);
 const BUTTONS = { left: 1, middle: 2, right: 3 };
 const WHEEL = { up: 4, down: 5 };
 const LOCK_CHECK_TIMEOUT_MS = 1500;
+const SETTINGS_PANEL_TIMEOUT_MS = 1500;
 // An application needs a moment to learn a key that was just given a new character.
 const KEYMAP_SETTLE_MS = 60;
 const FOCUSED_FIELD = fileURLToPath(new URL("./focused-field.py", import.meta.url));
@@ -140,6 +141,13 @@ export function linuxX11Driver({ env = process.env } = {}) {
     async windows() {
       await connected();
       return windows.list();
+    },
+
+    // GNOME Settings always has the same title: the setting where it keeps the panel shown is its id in every language.
+    async settingsPanel(window) {
+      if (!/control-center/i.test(window.app)) return undefined;
+      const reply = await run("gsettings", ["get", "org.gnome.Settings", "last-panel"], { env, timeout: SETTINGS_PANEL_TIMEOUT_MS }).catch(() => null);
+      return reply?.stdout.trim().replace(/^'|'$/g, "") || null;
     },
 
     async focusWindow(id) {

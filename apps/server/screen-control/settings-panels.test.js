@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Confirmations } from "./confirm.js";
+import { ScreenSession } from "./session.js";
+import { isSensitivePanel } from "./settings-panels.js";
+
+const shows = (title, panel, app = "SystemSettings") => isSensitivePanel({ app, title, ...(panel === undefined ? {} : { panel }) });
+
+test("the panel's id decides, whatever the title says", () => {
+  for (const id of ["privacy", "system", "online-accounts", "sharing", "network"]) assert.equal(shows("Settings", id, "Gnome-control-center"), true, id);
+  for (const id of ["display", "sound", "background", "wifi", "bluetooth", "power", "keyboard"]) assert.equal(shows("Settings", id, "Gnome-control-center"), false, id);
+  assert.equal(shows("Settings", "privacy", "org.gnome.Settings"), true, "the name Wayland gives");
+  assert.equal(isSensitivePanel({ app: "Réglages", appId: "org.gnome.Settings", title: "Réglages", panel: "privacy" }), true);
+  assert.equal(shows("Settings", null), true, "a panel that cannot be read asks for the card");
+});
+
+test("without an id, sensitive panels are known by name in French, German and Spanish too", () => {
+  const sensitive = {
+    fr: ["Comptes", "Confidentialité et sécurité", "Sécurité", "Mise à jour Windows", "Récupération", "Utilisateurs et groupes", "Réinitialiser", "Mots de passe"],
+    de: ["Konten", "Datenschutz und Sicherheit", "Windows-Sicherheit", "Windows Update", "Wiederherstellung", "Benutzer", "Passwörter", "Zurücksetzen", "Datenträger"],
+    es: ["Cuentas", "Privacidad y seguridad", "Actualización de Windows", "Recuperación", "Usuarios", "Contraseñas", "Discos"],
+    other: ["Accounts", "Sicurezza", "Segurança", "Beveiliging", "Учётные записи", "アカウント"],
+  };
+  for (const title of Object.values(sensitive).flat()) assert.equal(shows(title), true, title);
+  assert.equal(shows("Se\u0301curite\u0301"), true, "accents written as separate marks, as macOS does");
+  for (const title of ["Display", "Affichage", "Son", "Bluetooth et appareils", "Anzeige", "Töne", "Personalisierung", "Pantalla", "Sonido", "Personalización", "Paramètres", "Settings"]) assert.equal(shows(title), false, title);
+  assert.equal(shows("Comptes", undefined, "google-chrome"), false, "only the settings app");
+});
+
+test("the settings app of macOS is known by its translated names and by its bundle id", () => {
+  for (const app of ["System Settings", "Réglages Système", "Systemeinstellungen", "Ajustes del Sistema"]) assert.equal(shows("Users & Groups", undefined, app), true, app);
+  assert.equal(isSensitivePanel({ app: "システム設定", appId: "com.apple.systempreferences", title: "x", panel: "com.apple.Users-Groups-Settings.extension" }), true);
+  assert.equal(isSensitivePanel({ app: "System Settings", title: "Apparence", panel: "com.apple.Appearance-Settings.extension" }), false);
+});
+
+test("an unknown intent, or the plan's, does not switch the card off", () => {
+  const confirmations = new Confirmations();
+  const accounts = { app: "SystemSettings", title: "Comptes" };
+  for (const intent of ["none", "safe", "plan", ""]) assert.equal(confirmations.needed({ type: "click", intent }, accounts), "system", intent);
+  assert.equal(confirmations.needed({ type: "click", intent: "delete" }, accounts), "delete");
+});
+
+function fakeDriver(window, extra) {
+  const pressed = [];
+  return {
+    pressed, open: async () => {}, close: () => {}, size: async () => ({ widthPx: 1280, heightPx: 800 }), isLocked: async () => false,
+    pointer: async () => ({ x: 1, y: 1 }), move: async () => {}, button: async () => { pressed.push("button"); }, press: async (key) => { pressed.push(key); }, releaseAll: async () => {},
+    isPasswordFocused: async () => false, windows: async () => [window], focusWindow: async () => true, ...extra,
+  };
+}
+
+test("a click in GNOME Settings is judged by the panel shown, and refused when it cannot be read", async (t) => {
+  const window = { id: 3, title: "Settings", app: "Gnome-control-center", x: 0, y: 0, width: 900, height: 600, isActive: true };
+  let panel = "display";
+  const driver = fakeDriver(window, { settingsPanel: async () => { if (panel instanceof Error) throw panel; return panel; } });
+  const session = await new ScreenSession({ sessionId: "noyau-agent-own", driver, mode: "autonomous" }).start();
+  t.after(() => session.close());
+  await session.act("agent", { type: "press", key: "Enter" });
+  assert.deepEqual(driver.pressed, ["Enter"]);
+  for (panel of ["privacy", null, new Error("no answer")]) await assert.rejects(session.act("agent", { type: "press", key: "Enter" }), /one-tap confirmation first \(system\)/);
+  assert.deepEqual(driver.pressed, ["Enter"], "nothing else was pressed");
+});
+
+test("a refused focus is told apart from a closed window", async (t) => {
+  const window = { id: 3, title: "Notes", app: "notes", x: 0, y: 0, width: 900, height: 600, isActive: false };
+  let isOpen = true;
+  let closesMeanwhile = false;
+  const driver = fakeDriver(window, { windows: async () => (isOpen ? [window] : []), focusWindow: async () => { if (closesMeanwhile) isOpen = false; return false; } });
+  const session = await new ScreenSession({ sessionId: "noyau-agent-own", driver, mode: "autonomous" }).start();
+  t.after(() => session.close());
+  await assert.rejects(session.act("agent", { type: "focus", id: 3 }), (error) => error.statusCode === 409 && /still open, but the system refused/.test(error.message));
+  await assert.rejects(session.act("agent", { type: "focus", id: 9 }), { statusCode: 404 });
+  closesMeanwhile = true;
+  await assert.rejects(session.act("agent", { type: "focus", id: 3 }), /not open any more/);
+});

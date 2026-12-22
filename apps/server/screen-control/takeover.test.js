@@ -368,6 +368,12 @@ test("without a graphical session the option is not offered and a request says w
 test("windows and sites off limits for agents are refused and logged", async () => {
   const { deniedWindow, deniedSite } = await import("./deny.js");
   assert.equal(deniedWindow({ app: "gnome-terminal-server", title: "bash" }), "terminal");
+  assert.equal(deniedWindow({ app: "Terminal", title: "zsh" }), "terminal", "Apple's own terminal");
+  for (const app of ["org.gnome.Terminal", "org.gnome.Ptyxis", "ptyxis", "org.gnome.Console", "kgx", "xfce4-terminal", "foot", "org.wezfurlong.wezterm", "dev.warp.Warp-Stable", "WindowsTerminal"]) assert.equal(deniedWindow({ app, title: "~" }), "terminal", app);
+  for (const app of ["org.gnome.TextEditor", "warpinator", "footnote", "terminal-velocity-game", "steam", "google-chrome"]) assert.equal(deniedWindow({ app, title: "~" }), null, app);
+  assert.equal(deniedWindow({ app: "ターミナル", appId: "com.apple.Terminal", title: "zsh" }), "terminal", "a translated name does not hide the app's id");
+  assert.equal(deniedWindow({ app: "Trousseaux d'accès", appId: "com.bitwarden.desktop", title: "x" }), "password manager");
+  assert.equal(deniedWindow({ app: "ptyxis", title: "~" }, { ownTerminal: true }), null);
   assert.equal(deniedWindow({ app: "Bitwarden", title: "Vault" }), "password manager");
   assert.equal(deniedWindow({ app: "google-chrome", title: "Noyau" }), "Noyau");
   assert.equal(deniedWindow({ app: "google-chrome", title: "Noyau - Agents" }), null);
