@@ -239,9 +239,15 @@ export class ScreenSession {
       throw httpError(DENIED_WINDOW, 403);
     }
     // A drag can touch two windows that need different approvals: it takes both.
-    const kinds = new Set();
-    for (const window of action ? (targets.length ? targets : [undefined]) : []) kinds.add(this.confirmations.needed(action, await this.withPanel(window)));
+    const judged = action ? await Promise.all(targets.map((window) => this.withPanel(window))) : [];
+    const kinds = new Set(judged.map((window) => this.confirmations.needed(action, window)));
     kinds.delete(null);
+    const shown = front ? judged[0] : null;
+    // Once for a window: if the page is still there afterwards, the same key again asks.
+    const chord = this.confirmations.leavingChord(action, shown);
+    const exit = chord && `${front.id} ${chord}`;
+    const isLeaving = Boolean(exit) && exit !== this.lastExit;
+    if (isLeaving) kinds.delete("system");
     const isJudged = action && this.confirmations.canPress(action) && !isCancel(action);
     const isOffered = isJudged && await this.isPowerOffered(windows, action.type === "press" ? { press: String(action.key) } : {});
     if (isOffered || (isJudged && isPowerChord(action))) kinds.add("system");
@@ -258,12 +264,15 @@ export class ScreenSession {
     const missing = [...kinds].find((kind) => !this.confirmations.isApproved(kind));
     if (missing) {
       this.logStep("agent", "confirm-needed", { kind: missing });
-      throw httpError(`${confirmNeeded(missing)}${isOffered ? CANCEL_POWER : ""}`, 403);
+      const leave = missing === "system" && !isOffered ? this.confirmations.exitOf(shown) : null;
+      throw httpError(`${confirmNeeded(missing, { leave })}${isOffered ? CANCEL_POWER : ""}`, 403);
     }
     if (isRehearsal || !action) return { isForEnter };
     if (isForEnter) kinds.clear();
     for (const kind of kinds) this.confirmations.consume(kind);
     this.isSystemApproved = kinds.has("system");
+    if (isLeaving) this.logStep("agent", "leave", { key: chord });
+    if (this.confirmations.canPress(action)) this.lastExit = isLeaving ? exit : null;
     return { isForEnter };
   }
 

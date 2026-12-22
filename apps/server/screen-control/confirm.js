@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { isSensitivePanel } from "./settings-panels.js";
+import { parseCombo } from "./keys.js";
 import { isCancel, isPowerDialog } from "./power-choices.js";
 import { kindOfTitle } from "./title-kinds.js";
 
@@ -18,7 +19,13 @@ const MAX_SUMMARY_CHARS = 300;
 const MAX_SHORT_CHARS = 160;
 const MAX_PLAN_CHARS = 1200;
 
-export const confirmNeeded = (kind) => `This needs the founder's one-tap confirmation first (${kind}): run noyau-screen confirm ${kind} "<what will happen>", wait for the approval, then repeat the action with --intent ${kind}.`;
+export const confirmNeeded = (kind, { leave = null } = {}) => `This needs the founder's one-tap confirmation first (${kind}): run noyau-screen confirm ${kind} "<what will happen>", wait for the approval, then repeat the action with --intent ${kind}.${leave ? howToLeave(leave.byKey) : ""}`;
+
+const howToLeave = (byKey) => ` To leave this settings page instead, no confirmation is needed: focus another window (noyau-screen windows, then focus <id>)${byKey ? ", or press Alt+F4" : ""}.`;
+
+// What closes the front window and presses nothing in the page. Not the launcher's key: GNOME still gives the page as the active
+// window under its overview, so everything after it would be refused.
+const LEAVING = new Set(["Alt+F4"]);
 
 export const wrongIntent = (declared, kind) => `You declared ${declared}, but this window needs another approval. ${confirmNeeded(kind)}`;
 
@@ -89,6 +96,19 @@ export class Confirmations {
     if (!this.canPress(action)) return null;
     if (isPowerDialog(window)) return isCancel(action) ? null : "system";
     return isSensitivePanel(window) ? "system" : kindOfTitle(window?.title);
+  }
+
+  // Whether the front window is a settings page the agent may leave; not by a key when the page could not be identified.
+  exitOf(front) {
+    return front && isSensitivePanel(front) && !kindOfTitle(front.title) ? { byKey: front.panel !== null } : null;
+  }
+
+  // The chord that leaves it, exactly; an action that declares what it does is judged like any other.
+  leavingChord(action, front) {
+    if (action?.type !== "press" || action.intent || !this.exitOf(front)?.byKey) return null;
+    const { modifiers, key } = parseCombo(action.key);
+    const chord = [...modifiers, key].join("+");
+    return LEAVING.has(chord) ? chord : null;
   }
 
   // An unknown intent, or the plan's, declares nothing.
