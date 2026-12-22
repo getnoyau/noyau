@@ -19,7 +19,7 @@
     "network-proxy": "Proxy_AutomaticConfigDescription Proxy_AutomaticDetection",
     "network-status": "DataUsage_TotalBar",
     "network-ethernet": "Connections_Ethernet Connections_StaticIp Connections_StaticDns Connections_AdapterPropertyLinkSpeed Connections_AdapterPropertyLinkLocalIPv6Address Connections_AdapterPropertyIPv4Address Connections_AdapterPropertyDefaultIPv4Gateway Connections_AdapterPropertyIPv4DNSAddress Connections_AdapterPropertyManufacture Connections_AdapterPropertyDescription Connections_AdapterPropertyDriverVersion Connections_AdapterPropertyPhysicalAddress",
-    "appsfeatures": "StorageSense_AppSizesListFilter StorageSense_AppLayoutOption StorageSense_TotalAppsVisible InstalledApps_SystemComponentsSettingLink StorageSense_WorkloadComponentsPageLink",
+    "appsfeatures": "StorageSense_AppSizesListFilter StorageSense_AppLayoutOption StorageSense_TotalAppsVisible InstalledApps_SystemComponentsSettingLink StorageSense_WorkloadComponentsPageLink StorageSense_AppSizesListUpdate",
     "storagesense": "StorageSense_Breakdown StorageSense_SystemDrive StorageSense_SmartPoliciesAdvanced StorageSense_Recommendations",
     "about": "PCSystem_RenamePC PCSystem_GetPCName PCSystem_ProcessorStatus PCSystem_InstalledRamStatus PCSystem_SQMID PCSystem_ProductIdStatus PCSystem_SystemTypeStatus PCSystem_PenAndTouchStatus XLinks_CPL PCSystem_WindowsVersionStatus PCSystem_VersionString PCSystem_LastUpdateDate PCSystem_OSBuildString PCSystem_WindowsExperience PCSystem_MicrosoftServicesAgreement PCSystem_WindowsLicenseTextLink PCSystem_OemName PCSystem_OemSupportHours PCSystem_SupportWebsite PCSystem_WindowsActivationLink System_Link CPL_Bitlocker",
     "home": "PCSystem_RenamePC Home_NetworkStatus Home_RecommendedSettings Personalize_Theme Personalize_Color Homepage_Personalization",
@@ -52,6 +52,9 @@
     "easeofaccess-mousepointer": "Accessibility_MouseCursorColor Accessibility_MouseCursorSize Accessibility_MouseSonar Accessibility_MouseTrails Accessibility_MousePointerShadow Input_Touch Accessibility_MousePointer Accessibility_MousePage",
     "easeofaccess-narrator": "Accessibility_Narrator",
     "dateandtime": "DateTime_NoLocationInfo DateTime_IsTimeZoneSetAutomaticallyEnabled DateTime_TimezoneInfo DateTime_IsAutomaticDSTAdjustEnabled DateTime_IsTimeSetAutomaticallyEnabled DesktopTaskbar_HideSystemTrayDateTime DateTime_DateTimeFormats DesktopTaskbar_ClockInNotificationCenter DateTime_ForceSync DateTime_LunarCalendarLanguage Region_Additional",
-    "regionlanguage": "Language_Display Language_Add Language_Installed Region_CountryRegion Region_RegionalFormat2 Region_DeviceSetupRegion Region_User Region_Current DateTime_Additional Keyboard_Additional Language_WindowsBackup"
+    "regionlanguage": "Language_Display Language_Add Language_Installed Region_CountryRegion Region_RegionalFormat2 Region_DeviceSetupRegion Region_User Region_Current DateTime_Additional Keyboard_Additional Language_WindowsBackup",
+    "activation": "Activation_BuyKey Activation_ChangePK Activation_GetHelpActivate",
+    "optionalfeatures": "Optional_Features",
+    "workplace": "WorkAccess_AddWorkOrSchoolAccount WorkAccess_EnrollMdm WorkAccess_ExportMdm WorkAccess_ProvisionPackage WorkAccess_SecureAssessment"
   }
 }

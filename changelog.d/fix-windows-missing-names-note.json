@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "On Windows, screen control tells the agent to take a screenshot when it could not read the names of a page's icon buttons."
+  ]
+}

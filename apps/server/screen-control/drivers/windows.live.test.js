@@ -281,9 +281,20 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     after(() => program.kill());
     const rows = await until(async () => (await driver.windows()).find((window) => window.title === "NoyauRows"), 15_000);
     assert.equal(await driver.focusWindow(rows.id), true);
-    const buttons = (await driver.readPage()).controls.filter((item) => item.tag === "button" && item.y > rows.y + 40 && item.width === 40).sort((a, b) => a.y - b.y || a.x - b.x);
+    const page = await driver.readPage();
+    assert.equal(page.note, undefined, "every name was read");
+    const buttons = page.controls.filter((item) => item.tag === "button" && item.y > rows.y + 40 && item.width === 40).sort((a, b) => a.y - b.y || a.x - b.x);
     assert.deepEqual(buttons.map((item) => (isIcon(item.label) ? "icon" : item.label)), ["First row", "Second row", "icon", "icon", "icon", "icon", "icon"]);
     program.kill();
+    // Too many icons for the time given to their names: the page says so instead of leaving the agent with bare icons.
+    const many = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.Form; $f.Text = 'NoyauIcons'; $f.Width = 900; $f.Height = 600; $p = New-Object System.Windows.Forms.FlowLayoutPanel; $p.Dock = 'Fill'; $f.Controls.Add($p); 1..60 | % { $b = New-Object System.Windows.Forms.Button; $b.Text = [string][char](0xE700 + $_); $p.Controls.Add($b) }; [System.Windows.Forms.Application]::Run($f)"], { stdio: "ignore" });
+    after(() => many.kill());
+    const icons = await until(async () => (await driver.windows()).find((window) => window.title === "NoyauIcons"), 15_000);
+    assert.equal(await driver.focusWindow(icons.id), true);
+    const crowded = await driver.readPage();
+    assert.ok(crowded.controls.filter((item) => isIcon(item.label)).length >= 60);
+    assert.match(crowded.note, /use a screenshot/);
+    many.kill();
   });
 
   await t.test("a row of Settings > Accounts opens only after the card, once, and its page asks again", async () => {

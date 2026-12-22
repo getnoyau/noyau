@@ -780,8 +780,9 @@ public static class N
     // In some pages of the Windows Settings the button of a row is named by the character of its icon font, and the row, a
     // group around it, has the name. A group with several such buttons (a toolbar) names none of them: they keep the icon.
     // Keyed by position: comparing two elements asks the application.
-    static Dictionary<int, string> NamesAround(AutomationElementCollection controls)
+    static Dictionary<int, string> NamesAround(AutomationElementCollection controls, out bool isIncomplete)
     {
+        isIncomplete = false;
         Dictionary<string, int> only = new Dictionary<string, int>();
         Dictionary<int, string> names = new Dictionary<int, string>();
         CacheRequest cache = new CacheRequest(); cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.ControlTypeProperty);
@@ -791,7 +792,7 @@ public static class N
             AutomationElement e = controls[n];
             if (e.Cached.IsPassword || !IsIcon(e.Cached.Name ?? "")) continue;
             // Cut short, a toolbar could pass for a row: no name at all then.
-            if (spent.ElapsedMilliseconds > 800) return new Dictionary<int, string>();
+            if (spent.ElapsedMilliseconds > 800) { isIncomplete = true; return new Dictionary<int, string>(); }
             try
             {
                 AutomationElement group = TreeWalker.ControlViewWalker.GetParent(e, cache);
@@ -803,7 +804,7 @@ public static class N
                 if (name.Length == 0 || IsIcon(name)) continue;
                 if (group.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.IsPasswordProperty, true)) == null) names[n] = name;
             }
-            catch (Exception) { }
+            catch (Exception) { isIncomplete = true; }
         }
         return names;
     }
@@ -846,7 +847,7 @@ public static class N
                 texts = scope.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
             }
             List<string> shown = new List<string>(), hidden = new List<string>();
-            Dictionary<int, string> around = NamesAround(controls);
+            bool isIncomplete; Dictionary<int, string> around = NamesAround(controls, out isIncomplete);
             for (int n = 0; n < controls.Count; n++)
             {
                 AutomationElement e = controls[n];
@@ -891,7 +892,8 @@ public static class N
                 if (text2.Length + name.Length > 8000) break;
                 text2.Append(name).Append('\n');
             }
-            return "{\"title\":" + Str(Title(h)) + ",\"url\":" + Str(IsBrowser(App(h)) ? UrlOf(h) : "") + ",\"text\":" + Str(text2.ToString().TrimEnd()) + ",\"controls\":[" + string.Join(",", all.ToArray()) + "]}";
+            return "{\"title\":" + Str(Title(h)) + ",\"url\":" + Str(IsBrowser(App(h)) ? UrlOf(h) : "") + ",\"text\":" + Str(text2.ToString().TrimEnd()) + ",\"controls\":[" + string.Join(",", all.ToArray()) + "]"
+                + (isIncomplete ? ",\"note\":" + Str("Some buttons are named by an icon only, because their row names could not be read in time: use a screenshot to tell them apart.") : "") + "}";
         }
         catch (Exception e)
         {
