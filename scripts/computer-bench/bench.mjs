@@ -53,25 +53,27 @@ function killChromes() {
   helpers.killBrowsers("bench-profile-");
   for (const name of ["a", "b", "probe"]) helpers.cleanProfile(profile(name));
 }
+// Only looks at the windows. One for the whole bench, from before the agent: on Wayland a driver that starts moves the pointer,
+// and the agent's driver rightly takes that for a person.
+let observer = null;
+const observe = () => { observer ??= newDriver(); return observer; };
 async function waitWindows(count, timeoutMs = 45_000) {
-  const probe = newDriver();
+  const probe = observe();
   const deadline = Date.now() + timeoutMs;
   let seen = [];
   while (Date.now() < deadline) {
     seen = await probe.chromeWindows();
-    if (seen.length >= count) { probe.close(); return seen; }
+    if (seen.length >= count) return seen;
     await pause(400);
   }
   const x11 = (await probe.windows().catch(() => [])).map((window) => `${window.app}:${window.title}`);
-  probe.close();
   throw new Error(`Chrome did not show ${count} window(s) in ${timeoutMs} ms (a11y saw ${JSON.stringify(seen.map((window) => window.title))}; X11 has ${JSON.stringify(x11)})`);
 }
 async function raiseWindowShowing(host) {
-  const probe = newDriver();
+  const probe = observe();
   const shown = (await probe.chromeWindows()).find((window) => window.url.includes(host));
   const match = shown && (await probe.windows()).find((window) => window.title === shown.title);
   if (match) await probe.focusWindow(match.id);
-  probe.close();
   await pause(500);
 }
 
@@ -295,6 +297,7 @@ try {
     process.exitCode = allGood ? 0 : 1;
   }
 } finally {
+  observer?.close();
   killChromes();
   await sites.close();
   await fs.rm(work, { recursive: true, force: true }).catch(() => {});

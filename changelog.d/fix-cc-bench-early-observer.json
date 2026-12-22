@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The computer control bench no longer takes its own window helper for a person on Wayland."
+  ]
+}
