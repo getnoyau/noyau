@@ -126,7 +126,7 @@ const out = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, op, events } = JSON.parse(line);
   if (op === "close") { if (!isCut) out({ event: "input", kind: "stop" }); setTimeout(() => process.exit(0), 250); return; }
-  if (op === "open" && process.env.FAKE === "no-extension") { out({ id, ok: false, error: "no-extension" }); return; }
+  if (op === "open" && process.env.FAKE.endsWith("-extension")) { out({ id, ok: false, error: process.env.FAKE }); return; }
   if (["windows", "locked", "password"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
   if (op === "pointer") { setTimeout(() => out({ id, ok: true, x: 1, y: 2, mask: 0 }), 500); return; }
   if (op === "capture") { isCut = true; process.stdout.write(JSON.stringify({ id, ok: true, widthPx: 1, heightPx: 1, bytes: 4 }) + "\\nab"); setTimeout(() => process.stdout.write("cd"), 600); return; }
@@ -154,6 +154,11 @@ test("helper: without the extension, open() refuses and says how to install it",
   await assert.rejects(driver.open(() => {}), (error) => error.statusCode === 503 && error.message === info.messages["wayland-extension"]);
   const installer = /bash "([^"]+)"/.exec(info.messages["wayland-extension"])[1];
   assert.ok(fs.existsSync(installer));
+});
+
+test("helper: an extension that is there but does not answer is said so, not to be installed", async (t) => {
+  const { driver } = fakeDriver(t, "silent-extension");
+  await assert.rejects(driver.open(() => {}), (error) => error.statusCode === 503 && error.message === info.messages["wayland-extension-silent"] && !/install/.test(error.message));
 });
 
 test("helper: named keys are keys, and the person's stop shortcut is never pressed", async (t) => {
@@ -463,7 +468,7 @@ class GLibError(Exception): pass
 gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
 gi.repository = types.ModuleType("gi.repository")
 gi.repository.GLib = types.SimpleNamespace(Error=GLibError, Variant=lambda *_: None)
-gi.repository.Gio = types.SimpleNamespace(DBusError=types.SimpleNamespace(get_remote_error=lambda _: "org.freedesktop.DBus.Error.UnknownObject"), DBusCallFlags=types.SimpleNamespace(NONE=0))
+gi.repository.Gio = types.SimpleNamespace(DBusError=types.SimpleNamespace(get_remote_error=str), DBusCallFlags=types.SimpleNamespace(NONE=0))
 gi.repository.Gst = types.SimpleNamespace(MessageType=types.SimpleNamespace(ERROR=1, EOS=2))
 sys.modules.update({"gi": gi, "gi.repository": gi.repository})
 spec = importlib.util.spec_from_file_location("helper", sys.argv[1])
@@ -484,7 +489,7 @@ def ask(state, op, **request):
     def shell(method, args=None):
         asked.append(method)
         if state == "extension gone":
-            raise GLibError(method)
+            raise GLibError("org.freedesktop.DBus.Error.UnknownObject")
         return (state == "locked",)
     helper._shell_send = shell
     try:
@@ -493,17 +498,31 @@ def ask(state, op, **request):
     except Exception as error:
         return ["refused", sent]
 
-def accepts(version):
+# version None: the extension reacts to no ticket; reacts_to: the first ticket it notices.
+def accepts(version, reacts_to=1):
+    secrets_seen, tickets = [], []
+    module.SHELL_OPEN_S, module.TICKET_TRY_S = 0 if version is None else 60, 0  # nothing here depends on the clock
+    module.GLib.Variant = lambda _, value: value
+    def shell(method, args):
+        if args[0] not in secrets_seen:
+            secrets_seen.append(args[0])
+            tickets.append([open(os.path.join(folder, name)).read() for name in os.listdir(folder)] == [args[0]])
+        if version == "refuses":
+            raise GLibError("org.noyau.ScreenControl.Error.AccessDenied")
+        if version is None or len(secrets_seen) < reacts_to:
+            raise GLibError("org.freedesktop.DBus.Error.UnknownObject")
+        return (version,)
     with tempfile.TemporaryDirectory() as runtime:
-        os.mkdir(os.path.join(runtime, "noyau-screen-bus"), 0o700)
+        folder = os.path.join(runtime, "noyau-screen-bus")
+        os.mkdir(folder, 0o700)
         module.GLib.get_user_runtime_dir = lambda: runtime
         helper = module.Helper.__new__(module.Helper)
         helper.shell_lock = threading.Lock()
         helper.bus = types.SimpleNamespace(call_sync=lambda *_: types.SimpleNamespace(unpack=lambda: ("bus",)))
-        helper._shell_send = lambda *_: (version,)
-        return helper._open_shell()
+        helper._shell_send = shell
+        return {"open": helper._open_shell(), "tickets": len(secrets_seen), "alone": all(tickets), "left": len(os.listdir(folder))}
 
-print(json.dumps({"accepts": [accepts(version) for version in (3, 4, 5)], **{state: {
+print(json.dumps({"current": accepts(5), "older": accepts(3), "refuses": accepts("refuses"), "late": accepts(5, 3), "never": accepts(None)["open"], **{state: {
     "capture": ask(state, "capture"), "keys": ask(state, "keys", events=[[97, 1], [97, 0]]), "press": ask(state, "button", name="left", down=True),
     "wheel": ask(state, "wheel", direction="up"), "release": ask(state, "button", name="left", down=False),
 } for state in ("unlocked", "locked", "extension gone")}}))
@@ -511,7 +530,12 @@ print(json.dumps({"accepts": [accepts(version) for version in (3, 4, 5)], **{sta
 
 test("helper: a picture received before the lock is refused after it, and so is every input but a release", { skip: !has("python3") && "needs python3" }, () => {
   const answers = JSON.parse(execFileSync("python3", ["-I", "-B", "-c", LOCKED_RULE, HELPER], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
-  assert.deepEqual(answers.accepts, [false, true, true], "an extension that says the lock too late is refused");
+  const once = { tickets: 1, alone: true, left: 0 };
+  assert.deepEqual(answers.current, { open: true, ...once });
+  assert.deepEqual(answers.older, { open: false, ...once }, "an extension that says the lock too late is refused at once");
+  assert.deepEqual(answers.refuses, { open: false, ...once }, "a refusal is not tried again");
+  assert.deepEqual(answers.late, { open: true, tickets: 3, alone: true, left: 0 }, "two missed tickets, each gone before the next");
+  assert.equal(answers.never, null, "there, but never answers");
   const release = ["done", ["NotifyPointerButton"]];
   assert.deepEqual(answers.unlocked, {
     capture: ["picture", []], keys: ["done", ["NotifyKeyboardKeysym", "NotifyKeyboardKeysym"]], press: release, wheel: ["done", ["NotifyPointerAxisDiscrete"]], release,

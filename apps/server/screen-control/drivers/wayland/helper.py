@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SHELL_BUS = "org.gnome.Shell"
 SHELL = "org.noyau.ScreenControl"
 SHELL_PATH = "/org/noyau/ScreenControl"
-SHELL_OPEN_S = 2.0
+SHELL_OPEN_S, TICKET_TRY_S = 8.0, 2.0  # all the tickets together, then each of them
 EXTENSION_MIN = 4  # older ones say too late that the screen is locked
 NOT_ADMITTED = ("org.noyau.ScreenControl.Error.AccessDenied", "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject")
 OWN_EVENT_WINDOW = 0.15   # the shell reports our input (and what it adds, like Shift) within a few ms; later ones are somebody else's
@@ -82,10 +82,11 @@ class Helper:
     # ---------- start ----------
     def open(self, timeout=120):
         # Before the sharing request: without the extension nobody could say which window is in front, nor hear the person.
-        if not self._open_shell():
+        is_open = self._open_shell()
+        if not is_open:
             if self.locked():
                 raise RuntimeError("The screen is locked: ask the person to unlock it, then try again.")
-            raise RuntimeError("no-extension")
+            raise RuntimeError("silent-extension" if is_open is None else "no-extension")
         self.portal = PortalSession(self.token_file, self._on_sharing_ended)
         res = self.portal.start(timeout)
         streams = res.get("streams") or []
@@ -142,11 +143,17 @@ class Helper:
         return Gst.FlowReturn.OK
 
     def _open_shell(self):
+        """True, False when the extension is missing or refuses, None when it is there but does not answer."""
         with self.shell_lock:  # an accessibility read may need it at the same time as an action
-            return self._redeem_ticket()
+            deadline = time.monotonic() + SHELL_OPEN_S
+            while True:
+                is_open = self._redeem_ticket()
+                if is_open is not None or time.monotonic() >= deadline:
+                    return is_open
 
     def _redeem_ticket(self):
-        """Hands the extension a one-use secret in a private file named after this process (README.md, "Security")."""
+        """Hands the extension a one-use secret in a private file named after this process (README.md, "Security").
+        None: the extension is on but did not react, a busy shell or a file it was not told about; a new ticket may do."""
         ticket = None
         try:
             bus_id = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", None, None, Gio.DBusCallFlags.NONE, 1500, None).unpack()[0]
@@ -160,7 +167,7 @@ class Helper:
             ticket = path
             with os.fdopen(fd, "w") as file:
                 file.write(secret)
-            deadline = time.monotonic() + SHELL_OPEN_S
+            deadline = time.monotonic() + TICKET_TRY_S
             while True:
                 try:
                     version = self._shell_send("Open", GLib.Variant("(s)", (secret,)))[0]
@@ -169,8 +176,11 @@ class Helper:
                     return version >= EXTENSION_MIN
                 except GLib.Error as error:
                     # The extension exports its object when it sees the ticket, a moment after it is written.
-                    if Gio.DBusError.get_remote_error(error) not in NOT_ADMITTED[1:] or time.monotonic() >= deadline:
+                    if Gio.DBusError.get_remote_error(error) not in NOT_ADMITTED[1:]:
                         raise
+                    if time.monotonic() >= deadline:
+                        print(f"shell extension did not react to its ticket: {error}", file=sys.stderr, flush=True)
+                        return None
                     time.sleep(0.03)
         except FileNotFoundError:
             return False

@@ -28,6 +28,7 @@ export const info = { id: "linux-wayland", platforms: ["linux"], priority: 20, m
   "wayland-consent": "Accept the screen sharing request that GNOME shows, once: Noyau then controls this screen.",
   "wayland-gnome-only": "Screen control under Wayland works with GNOME only: sign in to an X11 session.",
   "wayland-extension": `Screen control under Wayland needs Noyau's GNOME Shell extension, which is missing, turned off or too old: run bash "${INSTALLER}", then log out and back in.`,
+  "wayland-extension-silent": "Noyau's GNOME Shell extension is there but does not answer; GNOME may still be starting. Try again in a moment. If it lasts, log out and back in.",
 } };
 
 let dependencies = null;
@@ -142,6 +143,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       helper.kill();
       if (child === helper) child = null;
       if (error.message === "no-extension") throw fail(info.messages["wayland-extension"], 503);
+      if (error.message === "silent-extension") throw fail(info.messages["wayland-extension-silent"], 503);
       const detail = helper.stderrTail.trim().split("\n").at(-1);
       throw fail(/accept|allowed|refused|share|locked/i.test(error.message) || !detail ? error.message : `${error.message} (${detail})`, 503);
     }
