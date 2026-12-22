@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.359.5", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.6", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -65,6 +65,8 @@ export const CHANGELOG = [
       "Internal nightly test runs continue where they stopped, and run once a night.",
       "Every action of an agent that can press something on a payment page, an account deletion page or a sensitive system setting now waits for your approval card.",
       "Your approval of one kind of action (a post, for example) can no longer be used on a payment page, an account deletion page or a sensitive system setting.",
+      "On Windows, screen control never reports that a window came to the front while no window has the keyboard.",
+      "On Windows, screen control reads the names of the rows in the Accounts page of Settings, which it saw as icons.",
     ] },
   },
   {
