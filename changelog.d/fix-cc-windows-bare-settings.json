@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On Windows, the approval card now also appears when the page shown in Settings cannot be read, instead of letting the action through."
-  ]
-}

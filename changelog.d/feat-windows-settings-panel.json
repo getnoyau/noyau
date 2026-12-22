@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On Windows, screen control recovers at once after an application stops answering: the next action no longer fails too."
-  ]
-}
