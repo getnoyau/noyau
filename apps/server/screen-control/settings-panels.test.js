@@ -141,3 +141,18 @@ test("the agent reads what the driver wrote for it, never a technical error", as
     }
   }
 });
+
+test("a click in the Accounts pages of the Windows Settings waits for the card, named rows or not", async (t) => {
+  const pages = ["", " - Accounts", " - Accounts - Passkeys", " - Accounts - Sign-in options", " - Accounts - Your info"];
+  for (const page of pages) {
+    for (const panel of page ? [undefined, null] : [undefined]) {
+      const window = { id: 3, title: `Settings${page}`, app: "SystemSettings", x: 0, y: 0, width: 900, height: 600, isActive: true };
+      const pressed = [];
+      const driver = fakeDriver(window, { button: async (_name, isDown) => { if (isDown) pressed.push("button"); }, settingsPanel: async () => panel });
+      const session = await new ScreenSession({ sessionId: "noyau-agent-own", driver, mode: "autonomous" }).start();
+      t.after(() => session.close());
+      await assert.rejects(session.act("agent", { type: "click", x: 5, y: 5 }), /confirmation first \(system\)/, window.title);
+      assert.deepEqual(pressed, [], window.title);
+    }
+  }
+});
