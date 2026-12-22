@@ -19,15 +19,17 @@ rl.on("line", (line) => {
   else if (q.cmd === "capture") reply({ widthPx: q.width, heightPx: q.height, data: zlib.deflateRawSync(Buffer.alloc(q.width * q.height * 4, 7)).toString("base64") });
   else if (q.cmd === "scan") reply(q.text === "A" ? { vk: 0x41, state: 1 } : q.text === "a" ? { vk: 0x41, state: 0 } : q.text === "€" ? null : { vk: 0xbe, state: 0 });
   else if (q.cmd === "field") { globalThis.reads = (globalThis.reads || 0) + 1; reply("abcdef".slice(0, 2 * globalThis.reads)); }
+  else if (q.cmd === "page" && process.env.HANGS) process.on("SIGTERM", () => setTimeout(() => process.exit(0), 150));
+  else if (q.cmd === "windows" && process.env.HANGS) setTimeout(() => reply(["late"]), 400);
   else if (q.cmd === "page") reply(null);
   else if (q.cmd === "fail") out({ id: q.id, error: "nope" });
   else reply(null);
 });
 `;
 
-async function withHost(run, env = {}) {
+async function withHost(run, env = {}, options = {}) {
   const { spawn } = await import("node:child_process");
-  const driver = windowsDriver({ command: process.execPath, args: ["-e", HOST], spawnHost: (cmd, args, options) => spawn(cmd, args, { ...options, env: { ...process.env, ...env } }) });
+  const driver = windowsDriver({ ...options, command: process.execPath, args: ["-e", HOST], spawnHost: (cmd, args, options) => spawn(cmd, args, { ...options, env: { ...process.env, ...env } }) });
   try { return await run(driver); } finally { driver.close(); }
 }
 
@@ -119,4 +121,11 @@ test("non-ASCII text crosses the line protocol as escapes", async (t) => {
   const raw = readFileSync(`${dir}/seen`, "utf8");
   assert.match(raw, /"text":"é"/);
   assert.match(raw, /"text":"😀"/);
+});
+
+test("a stuck host that ends late does not fail the calls of the one that replaced it", async () => {
+  await withHost(async (driver) => {
+    assert.match((await driver.readPage()).note, /did not answer/);
+    assert.deepEqual(await driver.windows(), ["late"]);
+  }, { HANGS: "1" }, { pageTimeoutMs: 200 });
 });

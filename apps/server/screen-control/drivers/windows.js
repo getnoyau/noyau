@@ -30,7 +30,7 @@ const httpError = (message, statusCode = 400) => Object.assign(new Error(message
 // The host reads ASCII only: anything else travels as a JSON escape.
 const asAscii = (text) => text.replace(/[\u007f-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
-export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST_SCRIPT], spawnHost = spawn } = {}) {
+export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST_SCRIPT], spawnHost = spawn, pageTimeoutMs = PAGE_TIMEOUT_MS } = {}) {
   let host = null;
   let starting = null;
   let nextId = 1;
@@ -38,9 +38,14 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
   let stderr = "";
   const pending = new Map();
 
-  function failAll(error) {
-    for (const { reject, timer } of pending.values()) { clearTimeout(timer); reject(error); }
-    pending.clear();
+  // Only the calls of that host: one that was replaced can end after its successor got calls of its own.
+  function failAll(error, child) {
+    for (const [id, entry] of pending) {
+      if (entry.child !== child) continue;
+      clearTimeout(entry.timer);
+      pending.delete(id);
+      entry.reject(error);
+    }
   }
 
   function onLine(line) {
@@ -67,10 +72,10 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (chunk) => { stderr = (stderr + chunk).slice(-2000); });
     child.stdin.on("error", () => {});
-    child.on("error", (error) => { if (host === child) host = null; failAll(Object.assign(new Error(`Windows PowerShell could not start: ${error.message}`), { statusCode: 500 })); });
+    child.on("error", (error) => { if (host === child) host = null; failAll(Object.assign(new Error(`Windows PowerShell could not start: ${error.message}`), { statusCode: 500 }), child); });
     child.on("exit", () => {
       if (host === child) host = null;
-      failAll(Object.assign(new Error(`The Windows screen host stopped. ${stderr.trim().split("\n")[0] || ""}`.trim()), { statusCode: 500 }));
+      failAll(Object.assign(new Error(`The Windows screen host stopped. ${stderr.trim().split("\n")[0] || ""}`.trim()), { statusCode: 500 }), child);
     });
     return child;
   }
@@ -86,7 +91,7 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
         // A host stuck in one call (an application that does not answer accessibility) is replaced by the next call.
         if (host === child) { host = null; child.kill(); }
       }, timeoutMs);
-      pending.set(id, { resolve, reject, timer });
+      pending.set(id, { resolve, reject, timer, child });
       if (TRACE) { const began = Date.now(); const done = pending.get(id); const { resolve: ok, reject: no } = done; done.resolve = (value) => { console.error(`[windows] ${cmd} ${Date.now() - began} ms`); ok(value); }; done.reject = (error) => { console.error(`[windows] ${cmd} failed after ${Date.now() - began} ms: ${error.message}`); no(error); }; }
       child.stdin.write(`${asAscii(JSON.stringify({ id, cmd, ...params }))}\n`);
     });
@@ -169,7 +174,7 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
     // No paste(): Unicode keystrokes arrive whole here, so the person's clipboard is never touched.
     // An application goes on handling keystrokes after they were sent: the text counts once two reads agree.
     async fieldValue() {
-      const read = () => call("field", {}, PAGE_TIMEOUT_MS).catch(() => null);
+      const read = () => call("field", {}, pageTimeoutMs).catch(() => null);
       const deadline = Date.now() + FIELD_STEADY_MS;
       let value = await read();
       while (value !== null && Date.now() < deadline) {
@@ -180,16 +185,16 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
       }
       return value;
     },
-    async readPage() { return asPage(await call("page", {}, PAGE_TIMEOUT_MS).catch(() => null)); },
-    async readPageOf(title) { return asPage(await call("pageOf", { title: String(title) }, PAGE_TIMEOUT_MS).catch(() => null)); },
-    async chromeWindows() { return (await call("chrome", {}, PAGE_TIMEOUT_MS).catch(() => null))?.windows || []; },
-    async readValueAt(point) { return String(await call("value", { x: Math.round(point.x), y: Math.round(point.y) }, PAGE_TIMEOUT_MS).catch(() => "") || ""); },
+    async readPage() { return asPage(await call("page", {}, pageTimeoutMs).catch(() => null)); },
+    async readPageOf(title) { return asPage(await call("pageOf", { title: String(title) }, pageTimeoutMs).catch(() => null)); },
+    async chromeWindows() { return (await call("chrome", {}, pageTimeoutMs).catch(() => null))?.windows || []; },
+    async readValueAt(point) { return String(await call("value", { x: Math.round(point.x), y: Math.round(point.y) }, pageTimeoutMs).catch(() => "") || ""); },
 
     close() {
       onPhysicalInput = null;
       const child = host;
       host = null;
-      failAll(httpError("The screen driver was closed.", 499));
+      failAll(httpError("The screen driver was closed.", 499), child);
       if (child) { child.stdin.end(); setTimeout(() => child.kill(), 500).unref(); }
     },
   };
