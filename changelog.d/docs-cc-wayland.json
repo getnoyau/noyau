@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The documentation now explains computer control in GNOME under Wayland: how to install Noyau's extension, how to take the screen back, and what is not supported yet."
-  ]
-}

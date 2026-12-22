@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.359.14", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.15", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -80,6 +80,9 @@ export const CHANGELOG = [
       "On Linux under Wayland, locking the screen no longer takes the computer control permission away from the agent. It waits for the unlock, then works again; GNOME's stop sharing button still stops it.",
       "On Linux under Wayland, using the mouse or the keyboard inside a window now takes the screen back from the agent. Before, only the top bar, the stop sharing button and Ctrl+Alt+Escape did. Install the GNOME extension again and log in once more to get this: screen control asks for it.",
       "On Linux, screen control says that it needs an X11 session even when Noyau was started without the information that the session runs under Wayland.",
+      "The documentation now explains computer control in GNOME under Wayland: how to install Noyau's extension, how to take the screen back, and what is not supported yet.",
+      "The computer control bench no longer takes its own window helper for a person on Wayland.",
+      "When Computer control was left on but no longer works on this computer, its setting now says why.",
     ] },
   },
   {
