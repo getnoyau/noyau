@@ -826,7 +826,8 @@
 }
 
 * { box-sizing: border-box; }
-html { margin: 0; min-height: 100%; max-width: 100%; overflow-x: hidden; background: var(--bg); }
+/* text-size-adjust: iOS otherwise enlarges the text of wide blocks, beyond the size the design gives them. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; margin: 0; min-height: 100%; max-width: 100%; overflow-x: hidden; background: var(--bg); }
 /* clip, not hidden: hidden would make body/#root a scroll container and break the sticky header. */
 body { margin: 0; min-height: calc(100vh / var(--ny-zoom, 1)); min-height: calc(100dvh / var(--ny-zoom, 1)); max-width: 100%; overflow-x: hidden; overflow-x: clip; position: relative; background: var(--bg); }
 #root { margin: 0; min-height: 100%; max-width: 100%; overflow-x: hidden; overflow-x: clip; background: transparent; position: relative; z-index: 1; }

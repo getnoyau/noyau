@@ -8,7 +8,8 @@
 .missions-filters button[aria-selected="true"] { background: var(--ny-surface-active); border-color: var(--ny-border); color: var(--ny-text); }
 .missions-filters b { min-width: 20px; height: 18px; display: inline-grid; place-items: center; padding: 0 6px; border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-text) 8%, transparent); font-size: var(--ny-text-2xs); font-variant-numeric: tabular-nums; }
 
-.missions-list { display: grid; gap: 10px; }
+/* minmax(0, …): an automatic column would grow to its longest one-line text and push the cards off the screen. */
+.missions-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 .mission-card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-lg); background: var(--ny-surface-raised, var(--ny-surface)); }
 [data-theme="light"] .mission-card { background: var(--ny-canvas); }
 .mission-card[data-status="running"] { border-color: color-mix(in srgb, var(--ny-state-working) 40%, var(--ny-border-subtle)); }
@@ -99,16 +100,18 @@
 @media (max-width: 759px) { .mission-agent { --agent-hit: var(--ny-control-touch); } }
 
 /* Features of a mission still to do: who each one waits for, and the answer card of a blocked one. */
-.mission-features { display: grid; gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
+.mission-features { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
 .mission-feature { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1) var(--ny-space-2); min-width: 0; font-size: var(--ny-text-xs); }
 .mission-feature-title { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; color: var(--ny-text); }
 .mission-feature-state { flex: none; padding: var(--ny-space-1) var(--ny-space-2); border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-text) 8%, transparent); color: var(--ny-text-muted); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
 .mission-feature[data-state="waiting"] .mission-feature-state { background: color-mix(in srgb, var(--ny-state-waiting) 18%, transparent); color: var(--ny-state-waiting); }
 .mission-feature[data-state="stalled"] .mission-feature-state { background: color-mix(in srgb, var(--ny-state-error) 16%, transparent); color: var(--ny-state-error); }
 .mission-feature[data-state="working"] .mission-feature-state { background: color-mix(in srgb, var(--ny-state-working) 16%, transparent); color: var(--ny-state-working); }
-.mission-answer { flex: 1 1 100%; display: grid; gap: var(--ny-space-2); padding: var(--ny-space-3); border: 1px solid color-mix(in srgb, var(--ny-state-waiting) 45%, var(--ny-border-subtle)); border-radius: var(--ny-radius-md); background: color-mix(in srgb, var(--ny-state-waiting) 6%, transparent); }
-.mission-answer-question { margin: 0; color: var(--ny-text); font-size: var(--ny-text-sm); overflow-wrap: anywhere; }
+.mission-answer { flex: 1 1 100%; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-2); padding: var(--ny-space-3); border: 1px solid color-mix(in srgb, var(--ny-state-waiting) 45%, var(--ny-border-subtle)); border-radius: var(--ny-radius-md); background: color-mix(in srgb, var(--ny-state-waiting) 6%, transparent); }
+.mission-answer-question { margin: 0; color: var(--ny-text); font-size: var(--ny-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .mission-answer-choices { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
+/* A choice is read in full before it is picked: it wraps instead of being cut. */
+.mission-answer-choices > .nyp-button { max-width: 100%; padding-block: var(--ny-space-1); white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .mission-answer-form { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
 .mission-answer-form input { flex: 1 1 12rem; min-width: 0; min-height: var(--ny-control-md); padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-canvas); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); }
 .mission-answer-error { color: var(--ny-state-error); }
