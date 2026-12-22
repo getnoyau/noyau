@@ -234,33 +234,66 @@ for (const theme of ["dark", "light"]) for (const width of [1280, 390]) {
   });
 }
 
+// The panel slides or fades in: a picture or an audit taken before the end shows neither its place nor its colours.
+async function openPanel(page) {
+  await pill(page).click();
+  const panel = page.locator(".nys-panel");
+  await expect(panel).toBeVisible();
+  await expect.poll(() => panel.evaluate((node) => [node, ...document.querySelectorAll(".nyc-scrim")].flatMap((item) => item.getAnimations({ subtree: true })).filter((animation) => animation.playState !== "finished" && animation.effect.getTiming().iterations !== Infinity).length)).toBe(0);
+  await expect(panel).toHaveCSS("opacity", "1");
+  return panel;
+}
+
 for (const width of [1280, 390]) {
-  test(`plugin action answered by a sign-in page at ${width} px: set aside, kept after a reload, sent once on retry`, async ({ page }, info) => {
-    const server = fakeServer();
-    let runs = 0;
-    let isAnswerReplaced = true;
-    await open(page, server, { width, height: width > 500 ? 800 : 844 });
-    await page.route("**/api/plugins/contributions", (route) => route.fulfill({ json: { plugins: [{ id: "agenda", offline: { actions: ["add_subscription"] } }] } }));
-    await page.route("**/api/plugins/agenda/actions/**", (route) => { runs += 1; return isAnswerReplaced ? route.fulfill({ contentType: "text/html", body: "<title>Sign in</title>" }) : route.fulfill({ json: { result: null } }); });
+  const size = { width, height: width > 500 ? 800 : 844 };
+  const touchMin = width > 500 ? 28 : 36;
+  async function openWithAgenda(page, server, agenda) {
+    await open(page, server, size);
+    await page.route("**/api/plugins/contributions", (route) => route.fulfill({ json: { plugins: [{ id: "agenda", name: "Agenda", offline: { actions: ["add_subscription"] } }] } }));
+    await page.route("**/api/plugins/agenda/actions/**", (route) => { agenda.runs += 1; return agenda.isAnswerReplaced ? route.fulfill({ contentType: "text/html", body: "<title>Sign in</title>" }) : route.fulfill({ json: { result: null } }); });
     await page.evaluate(() => window.api("/api/plugins/contributions"));
     await cut(page, server, true);
     await page.evaluate(() => window.api("/api/plugins/agenda/actions/add_subscription", { method: "POST", body: JSON.stringify({ payload: { name: "Perso" } }) }));
+  }
+
+  test(`plugin action answered by a sign-in page at ${width} px: set aside, kept after a reload, sent once on retry`, async ({ page }, info) => {
+    const server = fakeServer();
+    const agenda = { runs: 0, isAnswerReplaced: true };
+    await openWithAgenda(page, server, agenda);
     await cut(page, server, false);
     await expect(pill(page)).toHaveClass(/nys-conflict/);
     await page.reload();
     await page.waitForFunction(() => window.ready);
     await page.evaluate(() => window.ready);
-    await expect(pill(page)).toHaveClass(/nys-conflict/);
+    await expect(pill(page)).toHaveAttribute("aria-label", /1 change to check/);
     await page.evaluate(() => window.offline.sync());
-    expect(runs).toBe(1);
-    await pill(page).click();
-    const card = page.locator(".nys-card");
+    expect(agenda.runs).toBe(1);
+    const panel = await openPanel(page);
+    const card = panel.locator(".nys-card");
+    await expect(card.locator("strong")).toHaveText("Agenda: Add subscription");
     await expect(card.getByRole("button")).toHaveCount(2);
-    expect(await auditUi(page, { scope: ".nys-panel", touchMin: width > 500 ? 28 : 36 })).toEqual([]);
+    await expect(panel.getByRole("heading")).toHaveText(["To check"]);
+    await expect(panel).not.toContainText("Rien n'est perdu");
+    expect(await auditUi(page, { scope: ".nys-panel", touchMin })).toEqual([]);
     await page.screenshot({ path: info.outputPath(`unconfirmed-${width}.png`) });
-    isAnswerReplaced = false;
+    agenda.isAnswerReplaced = false;
     await card.getByRole("button").first().click();
     await expect(card).toHaveCount(0);
-    expect(runs).toBe(2);
+    expect(agenda.runs).toBe(2);
+  });
+
+  test(`a conflict and an unconfirmed action at ${width} px: each under its own heading`, async ({ page }, info) => {
+    const server = fakeServer();
+    await openWithAgenda(page, server, { runs: 0, isAnswerReplaced: true });
+    await page.evaluate(() => window.api("/api/todos/t1", { method: "PATCH", body: JSON.stringify({ dueDate: "2026-12-03" }) }));
+    Object.assign(server.state.todos[0], { dueDate: "2026-12-02" });
+    await cut(page, server, false);
+    await expect(pill(page)).toHaveAttribute("aria-label", /1 conflit à régler · 1 change to check/);
+    const panel = await openPanel(page);
+    await expect(panel.getByRole("heading")).toHaveText(["À régler", "To check"]);
+    await expect(panel.locator("section").first().locator("strong")).toHaveText("Préparer la bêta");
+    await expect(panel.locator("section").last().locator("strong")).toHaveText("Agenda: Add subscription");
+    expect(await auditUi(page, { scope: ".nys-panel", touchMin })).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`mixed-${width}.png`) });
   });
 }

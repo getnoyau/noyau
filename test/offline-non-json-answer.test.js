@@ -290,3 +290,18 @@ test("a task sent online and answered by the page is sent once more, then the us
   assert.deepEqual([creations(), queued(), unconfirmed()], [2, [], ["unconfirmed"]]);
   showAnswers();
 });
+
+test("what waits for the user bears a name they know, and is counted apart from conflicts", async () => {
+  client.setPlugins([{ id: "wishes", name: "Calendar", offline: { actions: ["add_subscription", "syncNow"] }, commands: [{ id: "sync-now", title: "Refresh all calendars" }] }]);
+  server.answer = html;
+  await assert.rejects(change("/api/plugins/wishes/actions/add_subscription", "POST", {}));
+  server.answer = null;
+  await api("/api/todos");
+  server.answer = html;
+  await assert.rejects(change("/api/plugins/wishes/actions/syncNow", "POST", {}));
+  assert.deepEqual(client.engine.conflicts().map((conflict) => conflict.title), ["Calendar: Add subscription", "Refresh all calendars"]);
+  await whileOffline(() => change("/api/todos/folders", "POST", { name: "Trips" }));
+  await whileOffline(() => change("/api/notes", "POST", { title: "", body: "# Shopping\nMilk" }));
+  assert.deepEqual(client.engine.pending().map((op) => op.title), ["Trips", "Shopping"]);
+  assert.deepEqual([client.status().conflicts, client.status().unconfirmed], [2, 2]);
+});

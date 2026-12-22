@@ -71,7 +71,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
   function status() {
     const online = typeof navigator === "undefined" ? reachable : reachable && navigator.onLine !== false;
     const unresolved = conflicts.filter((conflict) => !conflict.resolvedAt);
-    return { scope, online, pending: ops.length, conflicts: unresolved.length, syncing: Boolean(syncing), lastSyncAt: meta.lastSyncAt, lastError: meta.lastError || "", state: unresolved.length ? "conflict" : !online ? "offline" : syncing ? "syncing" : ops.length ? "pending" : "synced" };
+    return { scope, online, pending: ops.length, conflicts: unresolved.length, unconfirmed: unresolved.filter((conflict) => conflict.kind === "unconfirmed").length, syncing: Boolean(syncing), lastSyncAt: meta.lastSyncAt, lastError: meta.lastError || "", state: unresolved.length ? "conflict" : !online ? "offline" : syncing ? "syncing" : ops.length ? "pending" : "synced" };
   }
 
   function realId(id) {

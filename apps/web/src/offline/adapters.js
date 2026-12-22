@@ -286,7 +286,7 @@ export function overlayNoteList(engine, body, query = "") {
 
 export function noteOperation(path, method, body, engine) {
   const data = json(body);
-  if (path === "/api/notes" && method === "POST") return { collection: "notes", type: "create", target: newLocalId(), data: noteChanges(data), title: data.title || "" };
+  if (path === "/api/notes" && method === "POST") return { collection: "notes", type: "create", target: newLocalId(), data: noteChanges(data), title: titleOf(data.title, data.body) };
   const match = /^\/api\/notes\/([^/?]+)$/.exec(path);
   if (!match || ["notebooks", "offline"].includes(match[1])) return undefined;
   const id = decodeURIComponent(match[1]);

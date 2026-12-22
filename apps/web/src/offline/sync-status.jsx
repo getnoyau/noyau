@@ -13,7 +13,7 @@ let client = null;
 export function setSyncClient(value) { client = value; }
 
 const PHONE = "(max-width: 759px)";
-const EMPTY = { state: "synced", pending: 0, conflicts: 0, online: true, lastSyncAt: null, syncing: false };
+const EMPTY = { state: "synced", pending: 0, conflicts: 0, unconfirmed: 0, online: true, lastSyncAt: null, syncing: false };
 let cached = { version: -1, value: EMPTY };
 let version = 0;
 function subscribe(listener) {
@@ -56,8 +56,16 @@ function choiceLabel(conflict, choice) {
 const short = (value) => { const text = typeof value === "string" ? value : value === null || value === undefined ? "—" : JSON.stringify(value); return text.length > 80 ? `${text.slice(0, 79)}…` : text || "—"; };
 const FIELD = { text: "Text", title: "Title", body: "Content", status: "Status", priority: "Priority", startDate: "todos.startDate", dueDate: "misc.dueDateDeadline", dueTime: "todos.dueTime", tags: "Tags", folder: "Folder", name: "Name", color: "Color", enabled: "Shown" };
 
+function conflictLabel({ conflicts, unconfirmed }) {
+  const disputed = conflicts - unconfirmed;
+  return [
+    disputed > 0 && tr(disputed > 1 ? "{0} conflicts to resolve" : "{0} conflict to resolve", disputed),
+    unconfirmed > 0 && tr(unconfirmed > 1 ? "offline.changesToCheck" : "offline.changeToCheck", unconfirmed),
+  ].filter(Boolean).join(" · ");
+}
+
 function statusLabel(status) {
-  if (status.state === "conflict") return tr(status.conflicts > 1 ? "{0} conflicts to resolve" : "{0} conflict to resolve", status.conflicts);
+  if (status.state === "conflict") return conflictLabel(status);
   if (status.state === "offline") return status.pending ? tr(status.pending > 1 ? "Offline · {0} changes pending" : "Offline · {0} change pending", status.pending) : tr("common.offline");
   if (status.state === "syncing") return tr("common.syncing");
   if (status.state === "pending") return tr(status.pending > 1 ? "{0} changes pending" : "{0} change pending", status.pending);
@@ -122,12 +130,16 @@ export function SyncStatus({ compact = false }) {
   const count = status.state === "conflict" ? status.conflicts : status.pending;
   const pending = open ? pendingChanges(client.engine.pending()) : [];
   const conflicts = open ? client.engine.conflicts() : [];
+  const groups = [
+    { title: "offline.resolve", hint: "offline.nothingLostChooseVersionKeep", items: conflicts.filter((conflict) => conflict.kind !== "unconfirmed") },
+    { title: "offline.toCheck", hint: "offline.unconfirmedCheckRetryDiscard", items: conflicts.filter((conflict) => conflict.kind === "unconfirmed") },
+  ].filter((group) => group.items.length);
   const syncNow = async () => { setBusy(true); try { await client.sync(); } catch { /* the displayed state is enough */ } finally { setBusy(false); } };
   const showText = !compact && !phone && (status.state === "offline" || status.state === "conflict");
   return <div className="nyc-anchor nys-anchor">
     <button ref={button} type="button" className={`ghost nys-button nys-${status.state}${showText ? " nys-with-text" : ""}`} aria-label={tr("offline.sync", label)} title={label} aria-expanded={open} aria-controls={open ? panelId : undefined} onClick={() => setOpen((value) => !value)}>
       <span className={status.state === "syncing" ? "nys-spin" : undefined}><AppIcon name={status.state === "syncing" ? "spinner" : ICON[status.state] || "cloud"} size={16}/></span>
-      {showText && <span className="nys-text">{status.state === "offline" ? tr("common.offline") : tr("common.conflict")}</span>}
+      {showText && <span className="nys-text">{status.state === "offline" ? tr("common.offline") : status.conflicts === status.unconfirmed ? tr("offline.toCheck") : tr("common.conflict")}</span>}
       {count > 0 && <b aria-hidden="true">{count > 99 ? "99+" : count}</b>}
     </button>
     {open && <>
@@ -140,7 +152,7 @@ export function SyncStatus({ compact = false }) {
           <button type="button" className="nyc-btn" disabled={busy || status.syncing || !status.online || !status.pending} onClick={syncNow}>{busy || status.syncing ? tr("common.sending") : tr("common.syncVerb")}</button>
         </header>
         <div className="nys-body">
-          {conflicts.length > 0 && <section><h3>{tr("offline.resolve")}</h3><p className="nys-hint">{tr("offline.nothingLostChooseVersionKeep")}</p><ul className="nys-list">{conflicts.map((conflict) => <ConflictCard key={conflict.id} conflict={conflict}/>)}</ul></section>}
+          {groups.map(({ title, hint, items }) => <section key={title}><h3>{tr(title)}</h3><p className="nys-hint">{tr(hint)}</p><ul className="nys-list">{items.map((conflict) => <ConflictCard key={conflict.id} conflict={conflict}/>)}</ul></section>)}
           {pending.length > 0 && <section><h3>{tr("offline.waitingSent")}</h3><ul className="nys-pending">{pending.slice(0, 8).map((item) => <li key={item.id}><span>{pendingLabel(item)}</span>{item.at && <time>{syncTime(item.at)}</time>}</li>)}{pending.length > 8 && <li className="nys-more">{tr("offline.more", pending.length - 8)}</li>}</ul></section>}
           {!conflicts.length && !pending.length && <p className="nys-empty"><AppIcon name="cloud-check" size={18}/>{tr("offline.everythingUpDateDevice")}</p>}
         </div>

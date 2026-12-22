@@ -53,6 +53,20 @@ const pathOf = (path) => String(path || "").split("?")[0];
 const queryOf = (path) => String(path || "").split("?")[1] || "";
 export const isNetworkError = (error) => Boolean(error) && (error.network || error.name === "TypeError" || error.name === "NetworkError" || /failed to fetch|network|load failed|networkerror/i.test(String(error.message || "")) || (!error.status && error.name !== "AbortError"));
 
+// The user's words for what waits: "add_subscription" of Calendar reads "Calendar: Add subscription", unless a command of the plugin names it.
+export function pluginActionTitle(plugin, action) {
+  const words = String(action).replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().toLowerCase();
+  const command = (plugin?.commands || []).find((item) => item.id === action || item.id === words.replaceAll(" ", "-"));
+  if (command?.title) return command.title;
+  const label = words.charAt(0).toUpperCase() + words.slice(1);
+  return plugin?.name ? `${plugin.name}: ${label}` : label;
+}
+
+// A folder, a column or a comment: its own text.
+function rawTitle(body) {
+  try { const data = JSON.parse(body || "{}"); return String(data.name || data.text || "").slice(0, 120); } catch { return ""; }
+}
+
 function offlineError(message, status = 409) { return Object.assign(new Error(message), { status, offline: true }); }
 
 export function createOfflineClient({ transport, scope, tr = trEnglish, storage = indexedDbStorage(), forcedOffline = () => false, legacyQueue = null, legacyTodos = null, now = () => Date.now() } = {}) {
@@ -153,7 +167,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
   function localWrite(kind, path, method, body, sent) {
     if (kind === "todos-write") {
       const op = todoOperation(pathOf(path), method, body, { view: todosView(), serverView: engine.snapshot("todos") });
-      const queued = engine.enqueue({ ...(op || { collection: "todos", type: "raw", path, method, body, title: "" }), ...sent });
+      const queued = engine.enqueue({ ...(op || { collection: "todos", type: "raw", path, method, body, title: rawTitle(body) }), ...sent });
       const view = todosView();
       return { ...view, ...(queued.type !== "raw" ? { todo: view.todos.find((todo) => todo.id === queued.target) || null } : {}), offlineQueued: true, success: true };
     }
@@ -248,7 +262,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     }
     const collection = kind === "plugin-action" ? "plugins" : kind.split("-")[0];
     const queueFirst = offlineNow() || !engine.reachable || engine.hasPending(collection);
-    const pluginAction = () => ({ collection: "plugins", type: "action", pluginId: info.pluginId, action: info.action, payload: JSON.parse(resolvedOptions.body || "{}").payload ?? null, title: info.action });
+    const pluginAction = () => ({ collection: "plugins", type: "action", pluginId: info.pluginId, action: info.action, payload: JSON.parse(resolvedOptions.body || "{}").payload ?? null, title: pluginActionTitle(plugins.get(info.pluginId), info.action) });
     const queue = (sent = {}) => {
       if (kind === "plugin-action") { engine.enqueue(pluginAction()); return { result: null, offlineQueued: true }; }
       const result = localWrite(kind, resolvedPath, method, resolvedOptions.body, sent);
@@ -268,7 +282,8 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
       // As when replayed from the queue: it may have run, so it is the user who sends it again.
       const isAnswerReplaced = Boolean(error.cause?.isAnswerReplaced);
       if (kind === "plugin-action" && isAnswerReplaced) {
-        engine.addConflict({ collection: "plugins", kind: "unconfirmed", title: info.action, local: pluginAction() });
+        const local = pluginAction();
+        engine.addConflict({ collection: "plugins", kind: "unconfirmed", title: local.title, local });
         throw offlineError(tr("offline.changeNotConfirmed"));
       }
       return queue(isAnswerReplaced ? { replacedAnswers: 1 } : {});
