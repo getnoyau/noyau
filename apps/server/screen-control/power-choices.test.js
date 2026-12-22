@@ -11,7 +11,7 @@ async function sessionOn(t, { windows = [], ...driver } = {}) {
   const session = await new ScreenSession({ sessionId: "noyau-agent-power", mode: "autonomous", driver: {
     open: async () => {}, close: () => {}, size: async () => ({ widthPx: 1280, heightPx: 800 }), isLocked: async () => false, isPasswordFocused: async () => false,
     pointer: async () => ({ x: 10, y: 10 }), move: async () => {}, button: async (_name, isDown) => { if (isDown) sent.push("button"); }, wheel: async () => { sent.push("wheel"); },
-    press: async (key) => { sent.push(key); }, type: async (text) => { sent.push(text); }, releaseAll: async () => {}, windows: async () => windows, focusWindow: async () => true, ...driver,
+    press: async (key) => { sent.push(key); }, type: async (text) => { sent.push(text); }, releaseAll: async () => {}, windows: typeof windows === "function" ? windows : async () => windows, focusWindow: async () => true, ...driver,
   } }).start();
   t.after(() => session.close());
   return { session, sent };
@@ -58,7 +58,7 @@ test("the search offers it only once the words are typed: Enter in the same text
   const searching = () => { const sent = []; return { sent, type: async (text) => { sent.push(text); }, powerChoice: async () => sent.includes("power off") }; };
   const refused = searching();
   const first = await sessionOn(t, refused);
-  await assert.rejects(first.session.act("agent", { type: "type", text: "power off\n" }), (error) => CARD.test(error.message) && /Enter was not pressed/.test(error.message) && error.statusCode === 403);
+  await assert.rejects(first.session.act("agent", { type: "type", text: "power off\n" }), (error) => CARD.test(error.message) && /^Everything before Enter was typed; that Enter was not pressed/.test(error.message) && error.statusCode === 403);
   assert.deepEqual(refused.sent, ["power off"]);
   for (const intent of ["system", undefined]) {
     const allowed = searching();
@@ -68,6 +68,37 @@ test("the search offers it only once the words are typed: Enter in the same text
     assert.deepEqual(allowed.sent, ["power off", "\n"], String(intent));
     assert.equal(session.confirmations.isApproved("system"), false, "used once");
   }
+});
+
+test("each Enter of a typed text is judged when its turn comes: what the one before opened is seen, once it shows", async (t) => {
+  // Opened by the first Enter, 150 ms later: by the system, or as a window of the desktop.
+  for (const [name, text, expected, number] of [["system", "x\n\n\n", ["x", "\n"], 2], ["window", "x\n\t\n", ["x", "\n", "\t"], 2]]) {
+    const sent = [];
+    let isOpen = false;
+    const { session } = await sessionOn(t, {
+      type: async (part) => { sent.push(part); if (part === "\n") setTimeout(() => { isOpen = true; }, 150); },
+      windows: async () => (isOpen && name === "window" ? [shop, { ...shop, id: 2, app: "Xfce4-session", isActive: false }] : [shop]),
+      ...(name === "system" ? { powerChoice: async () => isOpen } : {}),
+    });
+    await assert.rejects(session.act("agent", { type: "type", text }), (error) => CARD.test(error.message) && error.message.startsWith(`Everything before Enter number ${number} was typed; that Enter was not pressed.`), name);
+    assert.deepEqual(sent, expected, name);
+  }
+});
+
+test("an approval declared with a text is for its first Enter only", async (t) => {
+  const { session, sent } = await sessionOn(t, { powerChoice: async () => true });
+  approve(session);
+  await assert.rejects(session.act("agent", { type: "type", text: "a\n\n", intent: "system" }), /number 2 was typed/);
+  assert.deepEqual(sent, ["a", "\n"]);
+});
+
+test("a log out dialog counts even when another window is said to be the active one", async (t) => {
+  const { session, sent } = await sessionOn(t, { windows: [{ ...shop, id: 2, app: "Xfce4-session", isActive: false }, shop] });
+  await assert.rejects(session.act("agent", { type: "press", key: "Enter" }), CARD);
+  assert.deepEqual(sent, []);
+  const reduced = await sessionOn(t, { windows: [shop, { ...shop, id: 2, app: "lxqt-leave", isActive: false, isMinimized: true }] });
+  await reduced.session.act("agent", { type: "press", key: "Enter" });
+  assert.deepEqual(reduced.sent, ["Enter"]);
 });
 
 test("a desktop that asks in a window of its session manager gets the same card", async (t) => {

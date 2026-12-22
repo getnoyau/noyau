@@ -10,7 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
-import { isCancel, isPowerChord } from "./power-choices.js";
+import { isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox } from "./scale.js";
 
 const MAX_STEPS = 200;
@@ -46,6 +46,8 @@ const STOP_WINDOW_MS = 3000;
 // Text longer than this goes through the clipboard; so does any non-ASCII text.
 const PASTE_FROM_CHARS = 40;
 const VERIFY_SETTLE_MS = 250;
+// What an Enter opens needs a moment to show.
+const ENTER_SETTLE_MS = 300;
 const STOP_SLICE_MS = 100;
 export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
@@ -223,7 +225,7 @@ export class ScreenSession {
     const kinds = new Set();
     for (const window of action ? (targets.length ? targets : [undefined]) : []) kinds.add(this.confirmations.needed(action, await this.withPanel(window)));
     kinds.delete(null);
-    if (action && this.confirmations.canPress(action) && !isCancel(action) && (isPowerChord(action) || await this.isPowerOffered(action.type === "press" ? { press: String(action.key) } : {}))) kinds.add("system");
+    if (action && this.confirmations.canPress(action) && !isCancel(action) && (isPowerChord(action) || await this.isPowerOffered(windows, action.type === "press" ? { press: String(action.key) } : {}))) kinds.add("system");
     // The window's own kind decides: the founder must have approved what this page does, not only what the agent says it does.
     const declared = action ? this.confirmations.declaredKind(action) : null;
     if (declared && kinds.size && !kinds.has(declared)) {
@@ -240,18 +242,21 @@ export class ScreenSession {
     if (!isRehearsal) for (const kind of kinds) this.confirmations.consume(kind);
   }
 
-  // The system's own menus and dialogs are not windows: only the driver can see that they offer to shut down or log out.
-  async isPowerOffered(input = {}) {
+  // The system's own menus and dialogs are not windows: only the driver can see that they offer to shut down or log out. A
+  // desktop's own dialog counts wherever it is: XFCE's takes the keyboard without being the active window.
+  async isPowerOffered(windows, input = {}) {
+    if (windows.some((window) => !window.isMinimized && isPowerDialog(window))) return true;
     return this.driver.powerChoice ? this.driver.powerChoice(input).then((isOffered) => isOffered !== false, () => true) : false;
   }
 
-  // "power off<Enter>" typed in the system's search offers it only once the words are there.
-  async assertNoPowerOffered(check) {
-    const isOffered = await this.isPowerOffered();
+  // Before each Enter of a typed text: the words, or the Enter before, can have opened such a choice.
+  async assertNoPowerOffered(check, enterNumber) {
+    if (enterNumber > 1) await pause(ENTER_SETTLE_MS);
+    const isOffered = await this.isPowerOffered(await this.driver.windows?.().catch(unreadable) || []);
     check();
     if (!isOffered || this.confirmations.consume("system")) return;
     this.logStep("agent", "confirm-needed", { kind: "system" });
-    throw httpError(`The text before Enter was typed, Enter was not pressed. ${confirmNeeded("system")}`, 403);
+    throw httpError(`Everything before Enter${enterNumber > 1 ? ` number ${enterNumber}` : ""} was typed; that Enter was not pressed. ${confirmNeeded("system")}`, 403);
   }
 
   // The settings app, with the id of the panel it shows when this system gives one (see settings-panels.js).
@@ -419,11 +424,16 @@ export class ScreenSession {
 
   // "name<Tab>secret" reaches the next field on the way: each part is checked where it lands. Long or non-ASCII text goes through
   // the clipboard (typed key by key it loses or doubles characters); the keys are for short text and for Tab and Enter.
+  // An approval declared with the text is for its first Enter.
   async typeParts(actor, text, check, { isSystemApproved = false } = {}) {
-    for (const part of text.match(/[\t\n]+|[^\t\n]+/g)) {
+    let enterCount = 0;
+    for (const part of text.match(/\t+|\n|[^\t\n]+/g)) {
       const isSeparator = /[\t\n]/.test(part);
       if (actor === "agent" && !isSeparator) await this.assertNoPassword(check);
-      if (actor === "agent" && part.includes("\n") && !isSystemApproved) await this.assertNoPowerOffered(check);
+      if (part === "\n") {
+        enterCount += 1;
+        if (actor === "agent" && !(isSystemApproved && enterCount === 1)) await this.assertNoPowerOffered(check, enterCount);
+      }
       // A clipboard that does not answer is no reason to fail: the keys type the same text.
       const isPasted = !isSeparator && this.driver.paste && (part.length > PASTE_FROM_CHARS || /[^\x20-\x7e]/.test(part)) && await this.driver.paste(part).then(() => true, () => false);
       if (!isPasted) await this.driver.type(part, check);
