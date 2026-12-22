@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { abortStaleReads, boundedRequest, createServerProbe, restartReads } from "./server-link.js";
+import { abortStaleReads, askVersion, boundedRequest, createServerProbe, restartReads } from "./server-link.js";
 import { isNetworkFailure } from "./network-error.js";
 
 const hang = (signal) => new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
@@ -57,4 +57,11 @@ test("checks asked at the same time share one request", async () => {
   const probe = createServerProbe({ ask: async () => { asked += 1; }, onAnswer: () => {}, setTimer: () => 1, clearTimer: () => {}, isHidden: () => false });
   await Promise.all([probe.check(), probe.check(), probe.check()]);
   assert.equal(asked, 1);
+});
+
+test("a portal's page in place of the version is not an answer; an error or JSON is", async () => {
+  const answer = (body, type, status = 200) => async () => new Response(body, { status, headers: { "Content-Type": type } });
+  await assert.rejects(askVersion(answer("<title>Sign in</title>", "text/html")), /Failed to fetch/);
+  assert.equal((await askVersion(answer("{}", "application/json; charset=utf-8"))).status, 200);
+  assert.equal((await askVersion(answer("Bad gateway", "text/html", 502))).status, 502);
 });

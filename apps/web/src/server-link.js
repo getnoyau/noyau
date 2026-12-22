@@ -47,6 +47,13 @@ export async function boundedRequest(run, { signal, timeoutMs = REQUEST_TIMEOUT_
   } finally { clearTimeout(timer); reads.delete(request); signal?.removeEventListener("abort", forward); }
 }
 
+// A captive portal answers 200 with its own page: that is not the server.
+export async function askVersion(fetcher = fetch) {
+  const response = await fetcher("/version.json", { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+  if (response.ok && !/json/i.test(response.headers.get("content-type") || "")) throw new TypeError("Failed to fetch");
+  return response;
+}
+
 // Asks the server for its version until it answers, faster while it does not. One question at a time, each with a deadline.
 export function createServerProbe({ ask, onLost, onBack, onAnswer, abortReads = abortStaleReads, now = Date.now, setTimer = setTimeout, clearTimer = clearTimeout, isHidden = () => document.hidden, pollMs = 10_000, retryMs = 3_000, lostAfterMs = 12_000, lostAfterFailures = 3 }) {
   let failures = 0; let failingSince = 0; let running = null; let timer = null; let isStopped = false;

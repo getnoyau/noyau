@@ -12,7 +12,7 @@ import { sessionToken } from "../../session-token.js";
 import { groceriesStorageKey, pendingChanges } from "../../offline/offline-data.js";
 import { offline } from "../api.js";
 import { activeProfileId } from "../profile.js";
-import { createServerProbe, PROBE_TIMEOUT_MS, reconnectNow, restartReads } from "../../server-link.js";
+import { askVersion, createServerProbe, PROBE_TIMEOUT_MS, reconnectNow, restartReads } from "../../server-link.js";
 import { VERSION_KEY, RECONNECT_RELOAD_WINDOW_MS, appPath } from "../client-reload.js";
 
 const VERSION_POLL_MS = 10_000;
@@ -77,7 +77,7 @@ export function useClientUpdates({ offlineMode }) {
     // A hidden page does not poll: the visibilitychange listener checks on return.
     const probe = createServerProbe({
       // Without credentials the browser gives it its own connections: reads stuck on the six others cannot hold it back.
-      ask: () => fetch("/version.json", { cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) }),
+      ask: () => askVersion(),
       onLost: () => { if (navigator.onLine !== false) setServerLost(true); },
       onBack: () => { reconnectedRef.current = Date.now(); setServerLost(false); restartReads(); reconnectNow(); },
       onAnswer: applyAnswer,

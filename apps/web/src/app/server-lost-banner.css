@@ -12,6 +12,8 @@
 }
 @media (max-width: 759px) {
   .nyp-banner.nysl { left: var(--ny-space-4); flex-wrap: wrap; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); }
+  /* The message box of Home (56px) floats above this banner. */
+  body:has(.ny-home-composer) .nyp-banner.nysl { bottom: calc(var(--ny-home-dock) + 56px + var(--ny-space-3)); }
   .nysl .nyp-actions { flex: 1 0 100%; flex-wrap: nowrap; }
   .nysl .nyp-button { flex: 1; }
 }

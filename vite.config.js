@@ -114,6 +114,8 @@ function e2ePages() {
     },
     configureServer(server) {
       server.middlewares.use(async (request, response, next) => {
+        // Vite's page in place of the version would read as a server that is gone.
+        if (request.url?.split("?")[0] === "/version.json") { response.setHeader("Content-Type", "application/json"); response.end("{}"); return; }
         if (!request.url?.startsWith("/e2e/")) return next();
         const pathname = request.url.split("?")[0];
         if (pathname.endsWith(".html")) {
