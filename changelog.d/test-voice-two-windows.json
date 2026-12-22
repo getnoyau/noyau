@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A new automatic check opens two windows and makes sure a voice request confirmed once is carried out once."
+  ]
+}
