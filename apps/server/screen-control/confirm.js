@@ -10,6 +10,8 @@ export const KINDS = ["pay", "delete", "publish", "sign-in", "system", "plan"];
 const APPROVAL_TTL_MS = 5 * 60_000;
 // A card no agent waits for any more (its command was killed) expires, so it cannot hold the screen for ever.
 const ABANDONED_MS = 30 * 60_000;
+// What presses nothing. Any other action is judged, a new one included.
+const PRESSES_NOTHING = new Set(["move", "scroll", "read", "wait", "windows", "focus", "open", "release"]);
 const POLL_MS = 250;
 const MAX_SUMMARY_CHARS = 300;
 const MAX_SHORT_CHARS = 160;
@@ -66,6 +68,10 @@ export class Confirmations {
     }
   }
 
+  isApproved(kind) {
+    return this.now() <= (this.approved.get(kind) ?? -Infinity);
+  }
+
   // Uses up the approval of this kind, once.
   consume(kind) {
     const expiresAt = this.approved.get(kind);
@@ -75,8 +81,7 @@ export class Confirmations {
 
   // What an action needs: its declared intent, or what the front window's title says. null = nothing.
   needed(action, window) {
-    const type = String(action?.type || "");
-    if (!["click", "press", "type"].includes(type)) return null;
+    if (PRESSES_NOTHING.has(String(action?.type || ""))) return null;
     // An unknown intent, or the plan's, declares nothing: it must not switch off what the window itself says.
     if (KINDS.includes(action.intent) && action.intent !== "plan") return action.intent;
     return isSensitivePanel(window) ? "system" : kindOfTitle(window?.title);

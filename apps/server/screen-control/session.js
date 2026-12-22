@@ -215,12 +215,16 @@ export class ScreenSession {
       this.logStep("agent", "denied", { reason });
       throw httpError(DENIED_WINDOW, 403);
     }
-    let kind = null;
-    for (const window of action ? (targets.length ? targets : [undefined]) : []) kind ||= this.confirmations.needed(action, await this.withPanel(window));
-    if (kind && !this.confirmations.consume(kind)) {
-      this.logStep("agent", "confirm-needed", { kind });
-      throw httpError(confirmNeeded(kind), 403);
+    // A drag can touch two windows that need different approvals: it takes both.
+    const kinds = new Set();
+    for (const window of action ? (targets.length ? targets : [undefined]) : []) kinds.add(this.confirmations.needed(action, await this.withPanel(window)));
+    kinds.delete(null);
+    const missing = [...kinds].find((kind) => !this.confirmations.isApproved(kind));
+    if (missing) {
+      this.logStep("agent", "confirm-needed", { kind: missing });
+      throw httpError(confirmNeeded(missing), 403);
     }
+    for (const kind of kinds) this.confirmations.consume(kind);
   }
 
   // The settings app, with the id of the panel it shows when this system gives one (see settings-panels.js).
@@ -472,7 +476,8 @@ export class ScreenSession {
       this.assertCanAct("agent");
       await this.assertUnlocked();
       this.screen = await this.driver.size();
-      await this.assertNotDenied(null, point ? [toScreenPoint(point, this.screen, scaledSize(this.screen))] : []);
+      await this.assertNotDenied({ type: "fill-secret" }, point ? [toScreenPoint(point, this.screen, scaledSize(this.screen))] : []);
+      await this.supervise("fill-secret");
       this.assertCanAct("agent");
       const turn = this.turn;
       const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(TAKEN_OVER, 409); };

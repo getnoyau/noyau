@@ -7,10 +7,10 @@ import { ScreenSession } from "./session.js";
 const shop = { id: 1, title: "Shop - Google Chrome", app: "google-chrome", x: 0, y: 0, width: 640, height: 800, isActive: true };
 const terminal = { id: 2, title: "~", app: "ptyxis", x: 640, y: 0, width: 640, height: 800, isActive: false };
 
-async function sessionOn(t, windows, extra = {}) {
+async function sessionOn(t, windows, extra = {}, options = {}) {
   const seen = [];
   const pointer = { x: 10, y: 10 };
-  const session = await new ScreenSession({ sessionId: "noyau-agent-own", mode: "autonomous", driver: {
+  const session = await new ScreenSession({ sessionId: "noyau-agent-own", mode: "autonomous", ...options, driver: {
     open: async () => {}, close: () => {}, size: async () => ({ widthPx: 1280, heightPx: 800 }), isLocked: async () => false, isPasswordFocused: async () => false,
     pointer: async () => pointer, move: async () => {}, button: async (_name, isDown) => { if (isDown) seen.push("button"); }, wheel: async () => { seen.push("wheel"); },
     press: async () => { seen.push("press"); }, type: async () => { seen.push("type"); }, releaseAll: async () => {}, windows: async () => windows, focusWindow: async () => true, ...extra,
@@ -79,6 +79,77 @@ test("with no window in front, the agent can still list the windows and focus on
   const { session } = await sessionOn(t, [{ ...shop, isActive: false }]);
   assert.ok(JSON.stringify(await session.act("agent", { type: "windows" })).includes("Shop"));
   await session.act("agent", { type: "focus", id: 1 });
+});
+
+const drag = (toX, fromX = 300) => ({ type: "drag", from: { x: fromX, y: 300 }, to: { x: toX, y: 300 } });
+const PRESSES = {
+  click: click(300), "double click": { ...click(300), count: 2 }, "right click": { ...click(300), button: "right" }, "drag to the same point": drag(300), "drag of 1 px": drag(301), "long drag": drag(500),
+  press: { type: "press", key: "Enter" }, type: { type: "type", text: "a" },
+};
+const approve = (session, kind) => session.answerConfirm(session.requestConfirm(kind, "what will happen").id, true);
+// A clock that jumps: the 3 s in which the founder can stop a supervised action pass at once.
+async function sessionIn(t, mode, windows, driver) {
+  let nowMs = 1_000_000;
+  const made = await sessionOn(t, windows, driver, { mode, now: () => (nowMs += 3500) });
+  if (mode === "supervised") approve(made.session, "plan");
+  return made;
+}
+const DRIVERS = {
+  "X11 and older drivers": () => ({}),
+  "a driver that names the window under a click": (window) => ({ windowAt: async () => ({ id: window.id, title: window.title, app: window.app }) }),
+  "a driver that reads the panel": () => ({ settingsPanel: async () => "UserAccounts_Settings" }),
+  "a driver that cannot read the panel, with both": (window) => ({ windowAt: async () => ({ id: window.id, title: window.title, app: window.app }), settingsPanel: async () => null }),
+};
+
+for (const mode of ["autonomous", "supervised"]) {
+  for (const [page, kind] of [[{ app: "google-chrome", title: "Checkout - Payment - Google Chrome" }, "pay"], [{ app: "google-chrome", title: "Delete your account - Google Chrome" }, "delete"], [{ app: "SystemSettings", title: "Settings - Accounts" }, "system"]]) {
+    test(`${mode}, "${page.title}": whatever presses waits for the card, and one approval lets one action through`, async (t) => {
+      const window = { ...shop, ...page };
+      await Promise.all(Object.entries(DRIVERS).map(async ([name, driver]) => {
+        const { session, seen } = await sessionIn(t, mode, [window], driver(window));
+        const refused = new RegExp(`confirmation first \\(${kind}\\)`);
+        const runs = Object.entries(PRESSES).map(([label, action]) => [label, () => session.act("agent", action)]);
+        for (const [label, run] of [...runs, ["fill-secret", () => session.fillSecretAt({ x: 300, y: 300 }, "vault-value")]]) {
+          const what = `${label}, ${name}`;
+          await assert.rejects(run(), refused, what);
+          assert.deepEqual(seen, [], `${what}: reached the screen`);
+          approve(session, kind);
+          await run();
+          assert.ok(seen.splice(0).length > 0, `${what}: with the approval`);
+          await assert.rejects(run(), refused, `${what}: again`);
+        }
+        await assert.rejects(session.act("agent", { type: "something-new" }), refused, "an action nobody listed");
+        for (const phase of ["down", "move", "up"]) await assert.rejects(session.act("agent", { type: "pointer", phase, x: 300, y: 300 }), { statusCode: 403 }, phase);
+        approve(session, kind);
+        await assert.rejects(session.act("agent", { type: "pointer", phase: "down", x: 300, y: 300 }), /Only the person/, "not even with an approval");
+        assert.deepEqual(seen, []);
+        for (const action of [{ type: "move", x: 300, y: 300 }, { type: "scroll", deltaY: 100 }, { type: "wait", ms: 1 }]) await session.act("agent", action);
+        assert.ok(!seen.includes("button"), "a wheel turn presses nothing");
+      }));
+    });
+  }
+
+  test(`${mode}: a drag is judged at both ends, and takes every approval its windows need`, async (t) => {
+    const payment = { ...terminal, app: "google-chrome", title: "Checkout - Google Chrome" };
+    const settings = { ...shop, app: "SystemSettings", title: "Settings - Accounts" };
+    const { session, seen } = await sessionIn(t, mode, [shop, payment]);
+    for (const action of [drag(900), drag(300, 900)]) await assert.rejects(session.act("agent", action), /confirmation first \(pay\)/);
+    await session.act("agent", drag(500));
+    assert.deepEqual(seen.splice(0), ["button"], "an ordinary drag stays free");
+    const both = await sessionIn(t, mode, [settings, payment]);
+    approve(both.session, "system");
+    await assert.rejects(both.session.act("agent", drag(900)), /confirmation first \(pay\)/);
+    approve(both.session, "pay");
+    await both.session.act("agent", drag(900));
+    assert.deepEqual(both.seen, ["button"]);
+    await assert.rejects(both.session.act("agent", drag(900)), /confirmation first/);
+  });
+}
+
+test("supervised: nothing is pressed before the plan is approved, a vault value included", async (t) => {
+  const { session, seen } = await sessionOn(t, [shop], {}, { mode: "supervised" });
+  for (const run of [() => session.act("agent", drag(300)), () => session.fillSecretAt({ x: 300, y: 300 }, "vault-value")]) await assert.rejects(run(), { statusCode: 409 });
+  assert.deepEqual(seen, []);
 });
 
 test("X11 always tells the active window, listed or not, and fails when it cannot be read", async () => {

@@ -28,8 +28,8 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
                            back; exit 0 done, 2 timed out, 3 cancelled or closed
   confirm <pay|delete|publish|sign-in|system> "<what will happen>" [--timeout <minutes>]
                            before a payment, a deletion, a public post or signing in to an existing account: the user
-                           approves on a card; exit 0 approved, 3 declined, 2 timed out. Then repeat the click or key
-                           with --intent <kind>: without the approval it is refused
+                           approves on a card; exit 0 approved, 3 declined, 2 timed out. Then repeat the action (click, drag,
+                           key) with --intent <kind>: without the approval it is refused
   plan "<1. step>" "<2. step>" ... [--summary "<one line>"] [--timeout <minutes>]
                            Supervised mode: the founder approves the steps once, then each action shows for 3 s.
                            --summary: the goal in one short line, shown first on the card as your summary; the full
@@ -100,7 +100,7 @@ async function main([command, ...rest]) {
     }
     case "drag": {
       const [fromX, fromY, toX, toY] = numbers(rest, ["x1", "y1", "x2", "y2"]);
-      return action({ type: "drag", from: { x: fromX, y: fromY }, to: { x: toX, y: toY } });
+      return action({ type: "drag", from: { x: fromX, y: fromY }, to: { x: toX, y: toY }, ...(intent ? { intent } : {}) });
     }
     case "type": return action({ type: "type", text: rest.join(" ") });
     case "press": return action({ type: "press", key: rest[0], ...(intent ? { intent } : {}) });
