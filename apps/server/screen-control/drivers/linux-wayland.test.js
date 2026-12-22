@@ -464,11 +464,12 @@ test("password(): the field is found inside what the application names, and a pa
 // The helper without GNOME: a picture received while unlocked, then asked for once the shell says locked, or no longer answers.
 const LOCKED_RULE = `
 import importlib.util, json, os, sys, tempfile, threading, types
-class GLibError(Exception): pass
+class GLibError(Exception):
+    def matches(self, _, code): return str(self) == code
 gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
 gi.repository = types.ModuleType("gi.repository")
 gi.repository.GLib = types.SimpleNamespace(Error=GLibError, Variant=lambda *_: None)
-gi.repository.Gio = types.SimpleNamespace(DBusError=types.SimpleNamespace(get_remote_error=str), DBusCallFlags=types.SimpleNamespace(NONE=0))
+gi.repository.Gio = types.SimpleNamespace(DBusError=types.SimpleNamespace(get_remote_error=str), io_error_quark=lambda: 0, IOErrorEnum=types.SimpleNamespace(TIMED_OUT="timeout"), DBusCallFlags=types.SimpleNamespace(NONE=0))
 gi.repository.Gst = types.SimpleNamespace(MessageType=types.SimpleNamespace(ERROR=1, EOS=2))
 sys.modules.update({"gi": gi, "gi.repository": gi.repository})
 spec = importlib.util.spec_from_file_location("helper", sys.argv[1])
@@ -498,17 +499,23 @@ def ask(state, op, **request):
     except Exception as error:
         return ["refused", sent]
 
-# version None: the extension reacts to no ticket; reacts_to: the first ticket it notices.
-def accepts(version, reacts_to=1):
+# version None: the extension reacts to no ticket; reacts_to: the first ticket it notices; use: what the driver does with it.
+def accepts(version, reacts_to=1, use=lambda helper: helper._open_shell(module.SHELL_OPEN_S)):
     secrets_seen, tickets = [], []
-    module.SHELL_OPEN_S, module.TICKET_TRY_S = 0 if version is None else 60, 0  # nothing here depends on the clock
+    module.SHELL_OPEN_S, module.TICKET_TRY_S = 0 if version in (None, "timeout", "org.freedesktop.DBus.Error.NoReply") else 60, 0  # nothing here depends on the clock
     module.GLib.Variant = lambda _, value: value
-    def shell(method, args):
+    def shell(method, args=None, *_):
+        if len(secrets_seen) > 5:
+            raise RuntimeError("too many tickets")
+        if method != "Open":
+            raise GLibError(version if version == "timeout" else "org.freedesktop.DBus.Error.UnknownObject")
         if args[0] not in secrets_seen:
             secrets_seen.append(args[0])
             tickets.append([open(os.path.join(folder, name)).read() for name in os.listdir(folder)] == [args[0]])
         if version == "refuses":
             raise GLibError("org.noyau.ScreenControl.Error.AccessDenied")
+        if isinstance(version, str):
+            raise GLibError(version)
         if version is None or len(secrets_seen) < reacts_to:
             raise GLibError("org.freedesktop.DBus.Error.UnknownObject")
         return (version,)
@@ -518,11 +525,21 @@ def accepts(version, reacts_to=1):
         module.GLib.get_user_runtime_dir = lambda: runtime
         helper = module.Helper.__new__(module.Helper)
         helper.shell_lock = threading.Lock()
-        helper.bus = types.SimpleNamespace(call_sync=lambda *_: types.SimpleNamespace(unpack=lambda: ("bus",)))
+        def bus_call(name, *_):
+            if name == "org.gnome.ScreenSaver":
+                raise GLibError("timeout")
+            return types.SimpleNamespace(unpack=lambda: ("bus",))
+        helper.bus = types.SimpleNamespace(call_sync=bus_call)
         helper._shell_send = shell
-        return {"open": helper._open_shell(), "tickets": len(secrets_seen), "alone": all(tickets), "left": len(os.listdir(folder))}
+        try:
+            result = use(helper)
+        except Exception as error:
+            result = str(error)
+        return {"open": result, "tickets": len(secrets_seen), "alone": all(tickets), "left": len(os.listdir(folder))}
 
-print(json.dumps({"current": accepts(5), "older": accepts(3), "refuses": accepts("refuses"), "late": accepts(5, 3), "never": accepts(None)["open"], **{state: {
+print(json.dumps({"current": accepts(5), "older": accepts(3), "refuses": accepts("refuses"), "late": accepts(5, 3), "never": accepts(None)["open"],
+    "busy": [accepts(reply) for reply in ("timeout", "org.freedesktop.DBus.Error.NoReply")], "busyOpen": accepts("timeout", use=lambda helper: helper.open())["open"],
+    "call": accepts(5, 99, lambda helper: helper.shell_call("Windows")), **{state: {
     "capture": ask(state, "capture"), "keys": ask(state, "keys", events=[[97, 1], [97, 0]]), "press": ask(state, "button", name="left", down=True),
     "wheel": ask(state, "wheel", direction="up"), "release": ask(state, "button", name="left", down=False),
 } for state in ("unlocked", "locked", "extension gone")}}))
@@ -536,6 +553,9 @@ test("helper: a picture received before the lock is refused after it, and so is 
   assert.deepEqual(answers.refuses, { open: false, ...once }, "a refusal is not tried again");
   assert.deepEqual(answers.late, { open: true, tickets: 3, alone: true, left: 0 }, "two missed tickets, each gone before the next");
   assert.equal(answers.never, null, "there, but never answers");
+  assert.deepEqual(answers.busy, [{ open: null, ...once }, { open: null, ...once }], "a shell too busy to reply is not a missing extension");
+  assert.equal(answers.busyOpen, "silent-extension");
+  assert.equal(answers.call.tickets, 1, "a call in the middle of an action has no patience");
   const release = ["done", ["NotifyPointerButton"]];
   assert.deepEqual(answers.unlocked, {
     capture: ["picture", []], keys: ["done", ["NotifyKeyboardKeysym", "NotifyKeyboardKeysym"]], press: release, wheel: ["done", ["NotifyPointerAxisDiscrete"]], release,

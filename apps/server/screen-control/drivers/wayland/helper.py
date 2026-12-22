@@ -15,7 +15,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SHELL_BUS = "org.gnome.Shell"
 SHELL = "org.noyau.ScreenControl"
 SHELL_PATH = "/org/noyau/ScreenControl"
-SHELL_OPEN_S, TICKET_TRY_S = 8.0, 2.0  # all the tickets together, then each of them
+SHELL_OPEN_S, TICKET_TRY_S = 8.0, 2.0  # patience of open(), then of one ticket
+NO_REPLY = ("org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.Timeout", "org.freedesktop.DBus.Error.TimedOut")
 EXTENSION_MIN = 4  # older ones say too late that the screen is locked
 NOT_ADMITTED = ("org.noyau.ScreenControl.Error.AccessDenied", "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject")
 OWN_EVENT_WINDOW = 0.15   # the shell reports our input (and what it adds, like Shift) within a few ms; later ones are somebody else's
@@ -82,9 +83,13 @@ class Helper:
     # ---------- start ----------
     def open(self, timeout=120):
         # Before the sharing request: without the extension nobody could say which window is in front, nor hear the person.
-        is_open = self._open_shell()
+        is_open = self._open_shell(SHELL_OPEN_S)
         if not is_open:
-            if self.locked():
+            try:
+                is_locked = self.locked()
+            except GLib.Error:  # refused in any case: this only chooses the sentence
+                is_locked = False
+            if is_locked:
                 raise RuntimeError("The screen is locked: ask the person to unlock it, then try again.")
             raise RuntimeError("silent-extension" if is_open is None else "no-extension")
         self.portal = PortalSession(self.token_file, self._on_sharing_ended)
@@ -142,18 +147,20 @@ class Helper:
             self.frame_event.set()
         return Gst.FlowReturn.OK
 
-    def _open_shell(self):
-        """True, False when the extension is missing or refuses, None when it is there but does not answer."""
+    def _open_shell(self, patience_s=0):
+        """True, False when the extension is missing or refuses, None when it is there but does not answer.
+        Without patience, one ticket: a call in the middle of an action must not keep a button pressed for long."""
         with self.shell_lock:  # an accessibility read may need it at the same time as an action
-            deadline = time.monotonic() + SHELL_OPEN_S
+            deadline = time.monotonic() + patience_s
             while True:
-                is_open = self._redeem_ticket()
+                is_open = self._redeem_ticket(max(TICKET_TRY_S, deadline - time.monotonic()))
                 if is_open is not None or time.monotonic() >= deadline:
                     return is_open
 
-    def _redeem_ticket(self):
+    def _redeem_ticket(self, reply_s):
         """Hands the extension a one-use secret in a private file named after this process (README.md, "Security").
-        None: the extension is on but did not react, a busy shell or a file it was not told about; a new ticket may do."""
+        None: the extension is on but did not react, a file it was not told about or a busy shell. A shell that
+        gives no reply at all has the call still waiting: it gets the whole patience, as a late one would use up the next ticket."""
         ticket = None
         try:
             bus_id = self.bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", None, None, Gio.DBusCallFlags.NONE, 1500, None).unpack()[0]
@@ -170,11 +177,14 @@ class Helper:
             deadline = time.monotonic() + TICKET_TRY_S
             while True:
                 try:
-                    version = self._shell_send("Open", GLib.Variant("(s)", (secret,)))[0]
+                    version = self._shell_send("Open", GLib.Variant("(s)", (secret,)), int(reply_s * 1000))[0]
                     if version < EXTENSION_MIN:
                         print(f"shell extension too old: {version}", file=sys.stderr, flush=True)
                     return version >= EXTENSION_MIN
                 except GLib.Error as error:
+                    if error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.TIMED_OUT) or Gio.DBusError.get_remote_error(error) in NO_REPLY:
+                        print(f"the shell gave no reply: {error}", file=sys.stderr, flush=True)
+                        return None
                     # The extension exports its object when it sees the ticket, a moment after it is written.
                     if Gio.DBusError.get_remote_error(error) not in NOT_ADMITTED[1:]:
                         raise
@@ -215,8 +225,8 @@ class Helper:
         send({"event": "input", "kind": kind})
 
     # ---------- shell ----------
-    def _shell_send(self, method, args=None):
-        return self.bus.call_sync(SHELL_BUS, SHELL_PATH, SHELL, method, args, None, Gio.DBusCallFlags.NONE, 3000, None).unpack()
+    def _shell_send(self, method, args=None, timeout_ms=3000):
+        return self.bus.call_sync(SHELL_BUS, SHELL_PATH, SHELL, method, args, None, Gio.DBusCallFlags.NONE, timeout_ms, None).unpack()
 
     def shell_call(self, method, args=None):
         try:
