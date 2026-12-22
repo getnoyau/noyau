@@ -27,7 +27,8 @@
 .nya-scopes b, .nya-scopes small { display: block; }
 .nya-scopes b { font-weight: var(--ny-weight-medium); }
 .nya-scopes small { color: var(--ny-text-muted); margin-top: var(--ny-space-1); line-height: 1.45; }
-.nya-actions { display: flex; gap: var(--ny-space-2); justify-content: flex-end; }
+/* Three labelled buttons (cancel, passkey, create) do not fit side by side on a phone. */
+.nya-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); justify-content: flex-end; }
 .nya-reveal p { margin: 0; line-height: 1.5; }
 .nya-reveal p b { font-weight: var(--ny-weight-medium); }
 .nya-code { position: relative; display: flex; gap: var(--ny-space-2); align-items: flex-start; padding: var(--ny-space-3); border: 1px solid var(--ny-border-subtle); border-radius: var(--ny-radius-md); background: var(--ny-canvas); }
@@ -56,7 +57,8 @@
   .nya { padding: var(--ny-space-4); }
   .nya-head { flex-direction: column; align-items: stretch; }
   .nya-scopes { grid-template-columns: 1fr; }
-  .nya-narrow { max-width: none; }
+  .nya-narrow, .nya-password { max-width: none; }
+  .nya-form .nya-actions > * { flex: 1 1 auto; }
   .nya-token { flex-direction: column; align-items: stretch; }
   .nya-primary, .nya-ghost, .nya-danger { min-height: 40px; }
 }
