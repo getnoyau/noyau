@@ -4651,6 +4651,8 @@
   "screenControl.stepMove": "move to {0}",
   "screenControl.stepOpen": "open {0}",
   "screenControl.stepPasswordRefused": "password field: typing refused",
+  "screenControl.stepPowerClosed": "closed a log out dialog opened without your approval",
+  "screenControl.stepPowerNotClosed": "could not close a log out dialog opened without your approval",
   "screenControl.stepPress": "press {0}",
   "screenControl.stepPressHidden": "pressed a key",
   "screenControl.stepRightClick": "right click at {0}",

@@ -28,6 +28,8 @@ export function screenStepLabel(step) {
     case "focus": return tr("screenControl.stepFocus", step.title || "");
     case "open": return tr("screenControl.stepOpen", step.site || "");
     case "password-refused": return tr("screenControl.stepPasswordRefused");
+    case "power-closed": return tr("screenControl.stepPowerClosed");
+    case "power-not-closed": return tr("screenControl.stepPowerNotClosed");
     case "stop": return tr("screenControl.stepStop");
     case "take-back": return tr(step.by === "input" ? "screenControl.stepTakeBackInput" : "screenControl.stepTakeBack");
     case "give-back": return tr("screenControl.stepGiveBack");

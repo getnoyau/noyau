@@ -11,6 +11,7 @@ import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
 import { CANCEL_POWER, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
+import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox } from "./scale.js";
 
 const MAX_STEPS = 200;
@@ -88,6 +89,11 @@ export class ScreenSession {
     this.subscribers = new Map();
     this.asks = new BrowserAsks({ now });
     this.confirmations = new Confirmations({ now });
+    this.powerGuard = new PowerGuard({
+      driver, now, isAgentTurn: () => this.controller === "agent",
+      run: (work) => { const run = this.queue.then(work); this.queue = run.catch(() => {}); return run; },
+      onClosed: (isClosed) => this.logStep("agent", isClosed ? "power-closed" : "power-not-closed"),
+    });
     this.screen = { widthPx: 0, heightPx: 0 };
     this.lastFrame = null;
     this.isScreenLocked = false;
@@ -161,6 +167,7 @@ export class ScreenSession {
     if (isChange) {
       this.turn += 1;
       this.heldPointer = null;
+      this.powerGuard.stop();
       this.driver.releaseAll().catch(() => {});
     }
     if (controller === "agent") {
@@ -217,6 +224,7 @@ export class ScreenSession {
     const pressed = await Promise.all((points || await this.pressedPoints(action)).map((point) => this.windowsUnder(windows, point)));
     const targets = [...new Set([front, ...pressed.flat()])].filter(Boolean);
     const opened = this.trackOpenedWindows(windows);
+    this.powerGuard.seen(windows);
     const reason = targets.map((window) => deniedWindow(window, { ownTerminal: opened.has(window.id) })).find(Boolean);
     if (reason) {
       this.logStep("agent", "denied", { reason });
@@ -242,7 +250,9 @@ export class ScreenSession {
       this.logStep("agent", "confirm-needed", { kind: missing });
       throw httpError(`${confirmNeeded(missing)}${isOffered ? CANCEL_POWER : ""}`, 403);
     }
-    if (!isRehearsal) for (const kind of kinds) this.confirmations.consume(kind);
+    if (isRehearsal) return;
+    for (const kind of kinds) this.confirmations.consume(kind);
+    if (action) this.isSystemApproved = kinds.has("system");
   }
 
   // The system's own menus and dialogs are not windows: only the driver can see that they offer to shut down or log out. A
@@ -257,7 +267,11 @@ export class ScreenSession {
   async assertNoPowerOffered(check, { typed, rest }) {
     const isOffered = await this.isPowerOffered(await this.driver.windows?.().catch(unreadable) || []);
     check();
-    if (!isOffered || (rest.startsWith("\n") && this.confirmations.consume("system"))) return;
+    if (!isOffered) return;
+    if (rest.startsWith("\n") && this.confirmations.consume("system")) {
+      this.isSystemApproved = true;
+      return;
+    }
     this.logStep("agent", "confirm-needed", { kind: "system" });
     throw httpError(`Typing stopped: ${JSON.stringify(typed.slice(-MAX_QUOTED_CHARS))} was typed, ${JSON.stringify(rest.slice(0, MAX_QUOTED_CHARS))} and what follows was not. ${confirmNeeded("system")}${CANCEL_POWER}`, 403);
   }
@@ -294,6 +308,9 @@ export class ScreenSession {
       const turn = this.turn;
       if (actor === "agent") {
         const type = String(action?.type || "");
+        const notice = this.confirmations.canPress(action) ? this.powerGuard.takeNotice() : "";
+        // The way to close it is not refused.
+        if (notice && !(notice === POWER_STILL_OPEN && isCancel(action))) throw httpError(notice, 409);
         await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, UNGUARDED.has(type) ? null : (options) => this.assertNotDenied(action, null, options), { isMutating: MUTATING.has(type) });
       }
       this.screen = await this.driver.size();
@@ -308,6 +325,7 @@ export class ScreenSession {
       } finally {
         // A person's drag in progress keeps its button down between the pointer actions.
         if (!(action?.type === "pointer" && action.phase !== "up" && this.heldPointer)) await this.driver.releaseAll().catch(() => {});
+        if (actor === "agent" && this.confirmations.canPress(action)) this.powerGuard.pressed({ isApproved: this.isSystemApproved });
         this.lastActionAtMs = this.now();
       }
     });
@@ -537,6 +555,7 @@ export class ScreenSession {
         this.logStep("agent", "fill-secret");
       } finally {
         await this.driver.releaseAll().catch(() => {});
+        this.powerGuard.pressed({ isApproved: this.isSystemApproved });
         this.lastActionAtMs = this.now();
       }
     });
@@ -784,6 +803,7 @@ export class ScreenSession {
     const hadAsk = Boolean(this.ask);
     this.settleAsk("closed");
     await this.driver.releaseAll().catch(() => {});
+    await this.powerGuard.finish();
     this.broadcast("closed", { hadAsk });
     this.subscribers.clear();
     this.driver.close();

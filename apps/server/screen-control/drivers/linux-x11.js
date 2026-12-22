@@ -193,6 +193,9 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
       return reply?.stdout.trim().replace(/^'|'$/g, "") || null;
     },
 
+    // MATE and Cinnamon ask in a window that confirms by itself after a minute (see power-guard.js).
+    asksPowerInWindows: true,
+
     // GNOME draws these choices itself; the other desktops ask in a window, which the core knows by its program.
     async powerChoice({ press } = {}) {
       await connected();
