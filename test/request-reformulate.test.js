@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { reformulateRequest } from "../apps/web/src/request-reformulate.js";
+import { cleanRequestTitle, reformulateRequest } from "../apps/web/src/request-reformulate.js";
 
 test("reformulateRequest uses linked todo text when available", () => {
   const result = reformulateRequest("n'importe quoi", { text: "Ergonomie chat : envoi sur Entrée" });
@@ -67,4 +67,10 @@ test("findMatchingTodo rejects todos from another project", () => {
   ];
   const res = findMatchingTodo("gestion des étiquettes et filtres", allTodos, "project-noyau");
   assert.equal(res, null);
+});
+
+test("cleanRequestTitle keeps a short request written like a title and leaves the others to the model", () => {
+  assert.equal(cleanRequestTitle("Fix the login page."), "Fix the login page");
+  assert.equal(cleanRequestTitle("Ajoute un bouton « Exporter » aux factures"), "Ajoute un bouton « Exporter » aux factures");
+  for (const text of ["corige le titr stp", "Corrige le titre stp", "Go", "Fix it", "fix the login page", "Fix the menu; then the footer", "Fix the menu\nand the footer", "Ajoute un bouton pur les factures", `Fix ${"the page ".repeat(10)}`, ""]) assert.equal(cleanRequestTitle(text), null, text);
 });

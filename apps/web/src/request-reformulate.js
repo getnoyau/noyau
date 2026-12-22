@@ -187,3 +187,16 @@ export function reformulateRequest(text, todo = null) {
   s = s.charAt(0).toUpperCase() + s.slice(1);
   return s.length > 50 ? `${s.slice(0, 48)}…` : s;
 }
+
+const CLEAN_TITLE_MAX = 70;
+// Shorter ones say too little: the model may word them better.
+const CLEAN_TITLE_MIN_WORDS = 3;
+const CHAT_WORDS = /(?:^|\s)(?:stp|svp|stpl|plz|pls|jsp|genre|bref|bonjour|salut|hello|merci|hey|hi)(?=[\s,.!]|$)/i;
+
+// A short request already written like a title ("Fix the login page.") is its own title; null when a model should word it.
+export function cleanRequestTitle(text) {
+  const line = String(text || "").trim();
+  if (!line || line.length > CLEAN_TITLE_MAX || /[\n;@]|\s{2}/.test(line) || CHAT_WORDS.test(line)) return null;
+  if (!/^\p{Lu}\p{Ll}/u.test(line) || line.split(" ").length < CLEAN_TITLE_MIN_WORDS || cleanTypoWords(line) !== line) return null;
+  return line.replace(/\s*\.$/, "");
+}

@@ -555,6 +555,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     receivedExchanges,
     timelineOpen,
     sidePane,
+    hasPanel: !cell,
     onOpenTodoRef,
     showOlder: feed.showOlder,
   });

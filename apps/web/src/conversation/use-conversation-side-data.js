@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { buildConversationTimeline, conversationQuestions, normalizeQuestion, obviouslyAnsweredIds, splitQuote } from "../../../../packages/shared/conversation-timeline.js";
 import { tr } from "../i18n.js";
-import { fallbackRecap, findMatchingTodo, reformulateRequest } from "../request-reformulate.js";
+import { cleanRequestTitle, fallbackRecap, findMatchingTodo, reformulateRequest } from "../request-reformulate.js";
 import { todoRef } from "../todo-refs.js";
 import {
   FEED_PAGE,
@@ -37,9 +37,11 @@ export function useConversationSideData({
   receivedExchanges,
   timelineOpen,
   sidePane,
+  hasPanel = true,
   onOpenTodoRef,
   showOlder,
 }) {
+  const panelShown = hasPanel && timelineOpen;
   const [projectFiles, setProjectFiles] = useState([]);
   const [todos, setTodos] = useState([]);
   const [recaps, setRecaps] = useState({});
@@ -126,7 +128,9 @@ export function useConversationSideData({
   const deliveryKey = fileDeliveries.map((file) => `${file.projectId}/${file.name}`).join("|");
   useEffect(() => { if (deliveryKey) loadProjectFiles(); }, [deliveryKey, loadProjectFiles]);
 
+  // Read once so the panel knows whether it has an agents tab; followed only while the panel is on screen.
   useEffect(() => {
+    if (!hasPanel) return undefined;
     let active = true;
     const loadExchanges = async () => {
       if (document.hidden) return;
@@ -134,9 +138,9 @@ export function useConversationSideData({
       if (active && Array.isArray(result?.exchanges)) setSentExchanges(result.exchanges.filter((item) => item.fromId === session.id));
     };
     void loadExchanges();
-    const timer = setInterval(loadExchanges, EXCHANGES_POLL_MS);
+    const timer = panelShown ? setInterval(loadExchanges, EXCHANGES_POLL_MS) : null;
     return () => { active = false; clearInterval(timer); };
-  }, [api, session.id]);
+  }, [api, session.id, hasPanel, panelShown]);
 
   const threadItems = useMemo(() => [
     ...receivedExchanges.map((item) => ({ id: item.id, incoming: true, peer: item.message.from || tr("common.agent"), at: item.message.at, text: item.message.text, replies: item.replies })),
@@ -210,13 +214,17 @@ export function useConversationSideData({
   }, [api, recaps]);
 
   const titleRequests = useMemo(() => JSON.stringify(timelineItems.filter((item) => item.role === "user").slice(-TITLED_REQUESTS).map(({ id, text }) => ({ id, text: text.slice(0, 12000) }))), [timelineItems]);
+  // Titles show in the panel only: none is written while it is closed.
   useEffect(() => {
+    if (!panelShown) return undefined;
     let active = true;
     const queue = [];
     const known = {};
     for (const item of JSON.parse(titleRequests)) {
       const cached = recalledRecap(item.text);
+      const clean = cached ? null : cleanRequestTitle(item.text);
       if (cached) known[item.id] = { ...cached, ai: true, loading: false };
+      else if (clean) known[item.id] = { title: clean, bullets: [clean], ai: true, loading: false };
       else queue.push(item);
     }
     if (Object.keys(known).length) setRecaps((prev) => ({ ...prev, ...known }));
@@ -233,7 +241,7 @@ export function useConversationSideData({
     };
     const timer = setTimeout(() => { void work(); void work(); void work(); }, RECAP_BATCH_DELAY_MS);
     return () => { active = false; clearTimeout(timer); };
-  }, [titleRequests, api, session.id]);
+  }, [titleRequests, api, session.id, panelShown]);
 
   return {
     projectFiles,
