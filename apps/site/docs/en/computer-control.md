@@ -20,7 +20,7 @@ An agent can use this computer's screen, mouse and keyboard when a browser is no
 - **Watch it live**: the agent's *Screen* panel shows the screen and the next action, on your computer or your phone.
 - **Take the screen back**: move the mouse, or use *Take back*. The agent waits until you *Give back*.
 - **Stop everything**: *Stop* in Noyau, or `Ctrl+Alt+Esc` on the computer. The agent cannot use the screen again until you turn it back on.
-- **Always your call**: payments, deletions, public posts, sign-ins to an existing account and sensitive system settings wait for your approval. One approval allows one action. The agent never types into a password field.
+- **Always your call**: payments, deletions, public posts, sign-ins to an existing account, sensitive system settings, and shutting down, restarting or logging out wait for your approval. One approval allows one action. The agent never types into a password field.
 - **History**: every click, key and window switch is listed in the agent's screen actions.
 
 ## Captchas, codes and sign-ins
@@ -35,6 +35,12 @@ When a step needs a person, a card shows the live window in Noyau, with a zoom o
 | Linux, GNOME under Wayland | Works with Noyau's GNOME extension, version 6 or later |
 | Linux, other Wayland desktops | Not supported: sign in to an X11 session |
 | macOS, Windows | Coming |
+
+### Shutting down, restarting and logging out on X11
+
+An agent needs your approval to confirm these choices in GNOME, XFCE, LXQt, MATE and Cinnamon. KDE is not tested.
+
+On MATE and Cinnamon, the dialog confirms by itself when its countdown ends (60 seconds on MATE), and Noyau does not see the menu entry that opens it. An agent that opened it by mistake can close it with `Escape` without your approval, and Noyau tells it to do so when it tries anything else. If you see this dialog and did not ask for it, press `Escape` yourself.
 
 ### GNOME under Wayland
 
