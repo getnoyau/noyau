@@ -61,6 +61,11 @@ export function nextJob(queue) {
   return [...candidates].sort((a, b) => String(a.pushedAt).localeCompare(String(b.pushedAt)))[0];
 }
 
+// The runner's state file as read back: fields it does not list here, such as lastNightlyDay, are kept.
+export function restoreState(saved) {
+  return { ...saved, queue: saved?.queue || [], running: saved?.running || null };
+}
+
 export function takeNextJob(state) {
   const job = nextJob(state.queue);
   if (!job) return { state, job: null };
@@ -216,6 +221,37 @@ export function parsePlaywrightReport(report) {
     flaky: dedupeById(flaky),
     errors,
   };
+}
+
+// Lines of scripts/suites-reporter.mjs, from the runs of a step stopped halfway → what is over and what is left to run.
+// remaining is null when nothing is known yet: the step then runs whole.
+export function parseFinishedSpecs(text) {
+  const entries = String(text || "").split("\n").filter(Boolean).flatMap((line) => {
+    try { return [JSON.parse(line)]; } catch { return []; } // cut short by the kill
+  });
+  const finished = new Map(entries.filter((entry) => entry.file).map((entry) => [entry.file, entry]));
+  // The first run plans every file, the next ones only what was left.
+  const planned = entries.find((entry) => entry.planned)?.planned || null;
+  const suites = [...finished.values()];
+  const count = (status) => suites.flatMap((suite) => suite.specs).filter((spec) => spec.tests[0].status === status).length;
+  const stats = { expected: count("expected"), unexpected: count("unexpected"), flaky: count("flaky"), skipped: count("skipped") };
+  return {
+    parsed: parsePlaywrightReport({ suites, stats }),
+    finishedCount: finished.size,
+    remaining: planned && finished.size ? planned.filter((file) => !finished.has(file)) : null,
+    elapsedMs: entries.reduce((total, entry) => total + (entry.elapsedMs || 0), 0),
+  };
+}
+
+// Playwright's file arguments are patterns: this one matches that spec file only.
+export function specPattern(file) {
+  return `/e2e/${file.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`;
+}
+
+export function mergeParsedReports(first, second) {
+  const counts = Object.fromEntries(Object.keys(first.counts).map((name) => [name, first.counts[name] + second.counts[name]]));
+  const join = (name) => [...first[name], ...second[name]];
+  return { counts, failures: dedupeById(join("failures")), flaky: dedupeById(join("flaky")), errors: join("errors") };
 }
 
 // node --test TAP output → counts and the innermost failing tests (a failing file is reported only through its tests).

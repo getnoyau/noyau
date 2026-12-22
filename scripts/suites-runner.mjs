@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Automatic suites, CI machine side: one job at a time from a queue fed by scripts/suites.mjs over ssh.
-// Installed in ~/noyau-suites/bin with suites-queue.mjs and suites-tmp.mjs; run by the noyau-suites user unit (docs/auto-suites.md).
+// Installed in ~/noyau-suites/bin with the other scripts/suites-*.mjs it needs (suites.mjs install); run by the noyau-suites user unit (docs/auto-suites.md).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, parseListeners, pickPorts, PORT_IN_USE, RUNNER_PORT_RANGE, takenPortsMessage, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, parseListeners, pickPorts, PORT_IN_USE, RUNNER_PORT_RANGE, takenPortsMessage, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, mergeParsedReports, parseFinishedSpecs, parsePlaywrightReport, parseTap, restoreState, runStatus, specPattern, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, removeDeadRunTmpDirs, removeRunTmpDir, SUITES_TMP_PREFIX } from "./suites-tmp.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
@@ -88,7 +88,7 @@ async function serve() {
   let state = readState();
   if (state.running) {
     // A restart interrupted this job: run it again.
-    state = { queue: [state.running, ...state.queue], running: null };
+    state = { ...state, queue: [state.running, ...state.queue], running: null };
     writeState(state);
   }
   sweepTmpDirs();
@@ -187,10 +187,9 @@ function readInbox() {
 
 function readState() {
   try {
-    const state = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
-    return { queue: state.queue || [], running: state.running || null };
+    return restoreState(JSON.parse(fs.readFileSync(STATE_FILE, "utf8")));
   } catch {
-    return { queue: [], running: null };
+    return restoreState(null);
   }
 }
 
@@ -371,12 +370,15 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
   const browsers = scope.isFull && !scope.isChromiumOnly ? BROWSERS : [GATING_E2E_BROWSER];
   // Branches older than the config quarantine ignore PW_BROWSER: they get the --browser flag instead.
   const browserFlag = (browser) => (readText(path.join(workDir, "playwright.config.mjs")).includes("PW_BROWSER") ? [] : [`--browser=${browser}`]);
+  // specs: what to run, all of them when empty. A resumed step passes only the spec files it has not finished.
+  const playwright = (browser) => (specs) => ["npx", "playwright", "test", ...specs, ...browserFlag(browser), `--workers=${E2E_WORKERS}`, `--reporter=line,json,${path.join(import.meta.dirname, "suites-reporter.mjs")}`];
   const e2e = browsers.map((browser) => ({
     name: `e2e ${browser}`,
     browser,
     kind: "e2e",
     isGating: browser === GATING_E2E_BROWSER,
-    argv: ["npx", "playwright", "test", ...(scope.isFull ? [] : scope.appSpecs), ...browserFlag(browser), `--workers=${E2E_WORKERS}`, "--reporter=line,json"],
+    specs: scope.isFull ? [] : scope.appSpecs,
+    argvFor: playwright(browser),
     env: { PW_BROWSER: browser, PW_PORT: String(ports.app), PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `e2e-${browser}.json`) },
   }));
   const siteEnv = { PW_PORT: String(ports.app), SITE_URL: `http://127.0.0.1:${ports.site}`, DEMO_URL: `http://127.0.0.1:${ports.demo}` };
@@ -385,7 +387,8 @@ function jobSteps(workDir, runDir, scope = { isFull: true }) {
     browser,
     kind: "e2e",
     needsSiteServers: true,
-    argv: ["npx", "playwright", "test", ...(scope.isFull ? SITE_SPECS : scope.siteSpecs), ...browserFlag(browser), `--workers=${E2E_WORKERS}`, "--reporter=line,json"],
+    specs: scope.isFull ? SITE_SPECS : scope.siteSpecs,
+    argvFor: playwright(browser),
     env: { ...siteEnv, PW_BROWSER: browser, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(runDir, `site-${browser}.json`) },
   }));
   const common = [
@@ -454,21 +457,45 @@ async function runStep(step, workDir, runDir, quarantine) {
   const started = Date.now();
   const takenBefore = await waitForFreePorts(stepPorts(step));
   if (takenBefore) return environmentError(step, logPath, started, takenBefore);
+  const timeoutMs = STEP_TIMEOUT_MS[step.kind] || STEP_TIMEOUT_MS.other;
+  if (step.kind === "e2e") return runE2eStep(step, { workDir, runDir, logPath, timeoutMs, started, quarantine });
+  const exitCode = await runLogged(step.argv, { cwd: workDir, env: step.env, logPath, timeoutMs });
+  const outcome = stepOutcome(step, logPath, started, exitCode);
+  return step.kind === "unit" ? withFailures(outcome, parseTap(fs.readFileSync(logPath, "utf8")), [], null) : outcome;
+}
+
+function stepOutcome(step, logPath, started, exitCode) {
+  return { name: step.name, ok: exitCode === 0, exitCode, durationMs: Date.now() - started, log: logPath, isGating: step.isGating !== false };
+}
+
+// A step stopped halfway by a yield keeps the results of its finished spec files and runs only the others.
+async function runE2eStep(step, { workDir, runDir, logPath, timeoutMs, started, quarantine }) {
+  const finishedPath = path.join(runDir, `${step.name.replace(/\s+/g, "-")}-finished.jsonl`);
+  const reportPath = step.env.PLAYWRIGHT_JSON_OUTPUT_NAME;
+  const before = parseFinishedSpecs(readText(finishedPath));
+  if (before.remaining) log(`${step.name}: ${before.finishedCount} spec files already finished, ${before.remaining.length} left`);
+  const startedInAll = started - before.elapsedMs;
+  const passed = (parsed) => withFailures({ ...stepOutcome(step, logPath, startedInAll, 0), ok: !parsed.failures.length }, parsed, quarantine, step.browser);
+  if (before.remaining?.length === 0) return passed(before.parsed);
+  fs.rmSync(reportPath, { force: true });
   const servers = step.needsSiteServers ? await startSiteServers(workDir, runDir) : [];
-  const exitCode = await runLogged(step.argv, { cwd: workDir, env: step.env, logPath, timeoutMs: STEP_TIMEOUT_MS[step.kind] || STEP_TIMEOUT_MS.other });
+  const argv = step.argvFor(before.remaining ? before.remaining.map(specPattern) : step.specs);
+  const exitCode = await runLogged(argv, { cwd: workDir, env: { ...step.env, NOYAU_SUITES_FINISHED: finishedPath }, logPath, timeoutMs });
   for (const server of servers) killGroup(server);
-  const outcome = { name: step.name, ok: exitCode === 0, exitCode, durationMs: Date.now() - started, log: logPath, isGating: step.isGating !== false };
+  // The leading line break closes a line the kill may have cut short.
+  if (current.isYielded) fs.appendFileSync(finishedPath, `\n${JSON.stringify({ elapsedMs: Date.now() - started })}\n`);
   // Taken between the check and Playwright's start: still the machine, not the branch.
   if (exitCode !== 0 && PORT_IN_USE.test(readText(logPath))) {
-    return environmentError(step, logPath, started, takenPortsMessage(stepPorts(step), listeners(), describeProcess) || "a port of this step was in use when Playwright started");
+    return environmentError(step, logPath, startedInAll, takenPortsMessage(stepPorts(step), listeners(), describeProcess) || "a port of this step was in use when Playwright started");
   }
-  if (step.kind === "unit") return withFailures(outcome, parseTap(fs.readFileSync(logPath, "utf8")), [], null);
-  if (step.kind === "e2e") {
-    const report = readJson(step.env.PLAYWRIGHT_JSON_OUTPUT_NAME);
-    if (!report) return outcome;
-    return withFailures(outcome, parsePlaywrightReport(report), quarantine, step.browser);
-  }
-  return outcome;
+  const report = readJson(reportPath);
+  if (!report) return stepOutcome(step, logPath, startedInAll, exitCode);
+  const parsed = parsePlaywrightReport(report);
+  const merged = mergeParsedReports(before.parsed, parsed);
+  if (exitCode === 0) return passed(merged);
+  // Red without a failing test of its own: a crash, which the quarantined failures of an earlier part must not excuse.
+  if (!parsed.failures.length && !merged.errors.length) merged.errors.push(`Playwright exited with ${exitCode}`);
+  return withFailures(stepOutcome(step, logPath, startedInAll, exitCode), merged, quarantine, step.browser);
 }
 
 function environmentError(step, logPath, started, message) {

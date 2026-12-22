@@ -95,7 +95,7 @@ async function watch(...watchArgs) {
 }
 
 function install(flag) {
-  const files = ["suites-runner.mjs", "suites-queue.mjs", "suites-tmp.mjs"];
+  const files = ["suites-runner.mjs", "suites-queue.mjs", "suites-tmp.mjs", "suites-reporter.mjs"];
   ssh(`mkdir -p ${REMOTE_ROOT}/bin ${REMOTE_ROOT}/inbox ${REMOTE_ROOT}/runs ${REMOTE_ROOT}/work .config/systemd/user && (test -d ${REMOTE_ROOT}/repo.git || git init -q --bare ${REMOTE_ROOT}/repo.git)`);
   for (const file of files) ssh(`cat > ${REMOTE_ROOT}/bin/${file}`, fs.readFileSync(path.join(import.meta.dirname, file)));
   ssh(`cat > .config/systemd/user/${UNIT_NAME}`, runnerUnit());

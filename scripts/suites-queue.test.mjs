@@ -2,8 +2,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { agentsForBranch, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE } from "./suites-queue.mjs";
+import { agentsForBranch, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE, mergeParsedReports, parseFinishedSpecs, restoreState, specPattern } from "./suites-queue.mjs";
+import FinishedSpecsReporter from "./suites-reporter.mjs";
 
 const SHA_A = "a".repeat(40);
 const SHA_B = "b".repeat(40);
@@ -336,4 +338,84 @@ test("a job takes free ports in its range and blames the machine, not the branch
   assert.match(summary, /: ERROR in /);
   assert.match(summary, /- e2e chromium: CI machine error, not the branch: port 4391 taken by pid 42 \(vite\)/);
   assert.match(summary, /node scripts\/suites\.mjs enqueue feat\/x/);
+});
+
+test("the nightly runs once a day: its day survives the state file and every change of the queue", () => {
+  const night = new Date(2026, 11, 22, 3, 0).getTime();
+  const day = nightlyDue(night, undefined);
+  assert.equal(day, "2026-12-22");
+  const nightly = { ...job("main", SHA_A, "2026-12-22T02:00:00Z"), isNightly: true };
+  const reload = (state) => restoreState(JSON.parse(JSON.stringify(state)));
+  let state = reload({ queue: [], running: null, lastNightlyDay: day });
+  state = reload(enqueueJob(state, nightly).state);
+  state = reload(takeNextJob(state).state);
+  state = reload({ ...state, queue: [nightly], running: null }); // yielded
+  state = reload(cancelJobs(dropStaleJobs(state, () => null).state, "feat/x").state);
+  assert.equal(nightlyDue(night + 60 * 60_000, state.lastNightlyDay), null, "not queued again the same night");
+  assert.equal(nightlyDue(night + 24 * 60 * 60_000, state.lastNightlyDay), "2026-12-23");
+  assert.deepEqual(restoreState(null), { queue: [], running: null });
+});
+
+// What Playwright gives its reporters, in small: files hold tests, tests know their outcome.
+function fakePlaywright(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nyrep-"));
+  const output = path.join(dir, "finished.jsonl");
+  const previous = process.env.NOYAU_SUITES_FINISHED;
+  process.env.NOYAU_SUITES_FINISHED = output;
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    if (previous === undefined) delete process.env.NOYAU_SUITES_FINISHED;
+    else process.env.NOYAU_SUITES_FINISHED = previous;
+  });
+  const makeTest = (file, line, { retries = 0, from = file } = {}) => ({
+    id: `${file}:${line}`, title: `t${line}`, retries, expectedStatus: "passed", location: { file: `/w/e2e/${from}`, line },
+    parent: { type: "describe", parent: { type: "file", location: { file: `/w/e2e/${file}` } } }, state: "skipped", outcome() { return this.state; },
+  });
+  const start = (tests) => {
+    const reporter = new FinishedSpecsReporter();
+    reporter.onBegin({ rootDir: "/w/e2e" }, { allTests: () => tests });
+    return (each, status, retry = 0, outcome = status === "passed" ? "expected" : status === "skipped" ? "skipped" : "unexpected") => { each.state = outcome; reporter.onTestEnd(each, { status, retry }); };
+  };
+  return { makeTest, start, read: () => parseFinishedSpecs(fs.readFileSync(output, "utf8")), append: (text) => fs.appendFileSync(output, text) };
+}
+
+test("a Playwright step stopped halfway keeps its finished spec files and runs only the others", (t) => {
+  const { makeTest, start, read, append } = fakePlaywright(t);
+  const [a1, a2, b1, c1] = [makeTest("a.spec.mjs", 1), makeTest("a.spec.mjs", 2, { from: "helpers/shared.mjs" }), makeTest("b.spec.mjs", 1), makeTest("c.spec.mjs", 1)];
+  let end = start([a1, a2, b1, c1]);
+  assert.equal(read().remaining, null, "nothing finished yet: the step runs whole");
+  end(a1, "passed");
+  assert.equal(read().remaining, null, "half a file is not finished");
+  end(a2, "failed");
+  end(b1, "interrupted");
+  append('{"file":"c.spec.m'); // cut short by the kill
+  append('\n{"elapsedMs":1000}\n');
+  assert.deepEqual([read().remaining, read().finishedCount, read().elapsedMs], [["b.spec.mjs", "c.spec.mjs"], 1, 1000]);
+  end = start([b1, c1]);
+  end(b1, "passed");
+  assert.deepEqual(read().remaining, ["c.spec.mjs"], "a second stop keeps both parts");
+  const { parsed } = read();
+  assert.deepEqual(parsed.counts, { passed: 2, failed: 1, flaky: 0, skipped: 0 });
+  assert.deepEqual(parsed.failures, [{ id: "e2e/helpers/shared.mjs:2", title: "t2" }]);
+  const rest = { counts: { passed: 1, failed: 1, flaky: 0, skipped: 2 }, failures: [{ id: "e2e/c.spec.mjs:1", title: "t1" }], flaky: [], errors: [] };
+  const merged = mergeParsedReports(parsed, rest);
+  assert.deepEqual([merged.counts, merged.failures.length], [{ passed: 3, failed: 2, flaky: 0, skipped: 2 }, 2]);
+});
+
+test("a spec file waits for the retries of its tests, and of those skipped after a failure", (t) => {
+  const { makeTest, start, read } = fakePlaywright(t);
+  const [first, second] = [makeTest("a.spec.mjs", 1, { retries: 1 }), makeTest("a.spec.mjs", 2, { retries: 1 })];
+  const end = start([first, second]);
+  end(first, "failed", 0);
+  end(second, "skipped", 0);
+  assert.equal(read().finishedCount, 0);
+  end(first, "passed", 1, "flaky");
+  assert.equal(read().finishedCount, 0);
+  end(second, "passed", 1);
+  assert.deepEqual([read().finishedCount, read().parsed.counts], [1, { passed: 1, failed: 0, flaky: 1, skipped: 0 }]);
+});
+
+test("a spec file's pattern matches that file only", () => {
+  const pattern = new RegExp(specPattern("home.spec.mjs"), "gi");
+  assert.deepEqual(["/w/e2e/home.spec.mjs", "/w/e2e/my-home.spec.mjs", "/w/e2e/home.spec.mjs.bak", "/w/e2e/homeXspec.mjs"].map((file) => file.search(pattern) >= 0), [true, false, false, false]);
 });
