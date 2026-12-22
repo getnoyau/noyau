@@ -21,12 +21,17 @@ export function createImageProcess({ processes = 2, sizeMs = 2000, drawMs = 8000
   const waiting = [];
   let running = 0;
 
+  function forget(/** @type {Child} */ child) {
+    const at = free.indexOf(child);
+    if (at >= 0) free.splice(at, 1);
+  }
+
   function start() {
     // HOME finds the fonts of an SVG; nothing else of the environment is passed.
     const env = { NOYAU_IMAGE_MEMORY_MB: String(memoryMb), ...(process.env.HOME ? { HOME: process.env.HOME } : {}), ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) };
     /** @type {Child} */
     const child = fork(CHILD_FILE, [], { env, execArgv: [`--max-old-space-size=${HEAP_MB}`, "--no-warnings"], serialization: "advanced", stdio: "ignore" });
-    child.on("exit", () => { clearTimeout(child.idle); const at = free.indexOf(child); if (at >= 0) free.splice(at, 1); });
+    child.on("exit", () => { clearTimeout(child.idle); forget(child); });
     child.on("error", () => {});
     // Only a job under way keeps Noyau open, by its timer.
     child.unref();
@@ -42,7 +47,7 @@ export function createImageProcess({ processes = 2, sizeMs = 2000, drawMs = 8000
       const answered = (/** @type {any} */ answer) => {
         settle();
         free.push(child);
-        child.idle = setTimeout(() => child.kill("SIGKILL"), idleMs).unref();
+        child.idle = setTimeout(() => { forget(child); child.kill("SIGKILL"); }, idleMs).unref();
         resolve(answer);
       };
       const timer = setTimeout(stopped, timeMs);

@@ -102,7 +102,7 @@ function imagesOfLine(line) {
         const after = afterTitle(line, close + 1);
         // No title ends further on: the next images do not look for one again.
         if (after < 0) titlesEnd = false;
-        else close = after;
+        else { close = after; next = after; }
       }
       if (end > start && line[close] === ")") { found.push(line.slice(start, end)); next = close + 1; }
     }

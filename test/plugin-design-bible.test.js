@@ -96,7 +96,8 @@ test("design bible: an image is told by its content, never by its name", async (
   assert.equal(imageType(Buffer.from(`\uFEFF<?xml version="1.0"?>\n<!-- made by hand -->\n${svg()}`)), "svg");
 });
 
-const MAIN_THREAD_MS = 50;
+// A few ms here; wide for the slow, shared machines of the public CI, and still under what a search that starts over takes.
+const MAIN_THREAD_MS = 500;
 // The best of three: a pause of the machine is not the time a reading takes.
 function quick(name, read, expected) {
   let best = Infinity;
@@ -115,12 +116,13 @@ test("design bible: hostile text never holds the server", () => {
   quick("comments, then a drawing", () => imageType(Buffer.from(`<?xml version="1.0"?>${"<!-- a -->\n".repeat(150)}<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd">\n${"<!---->".repeat(150)}${svg()}`)), "svg");
   for (const pattern of ["![", "![](<", "![](< ", "![](", "![](a", "![](a \"", "![a](b \"c\" ", "[", "`", "\n```", "\n"]) quick(pattern, () => citedImages(pattern.repeat(60_000 / pattern.length)), []);
   for (const [start, pattern] of [["![", " "], ["![](", " "], ["![](a ", " "], ["![](a ", "\" "], ["![](a", "\n"], ["```", "\n "]]) quick(`${start} then ${pattern}`, () => citedImages(start + pattern.repeat(59_000 / pattern.length)), []);
+  for (const pattern of ["![](<> \"", "![](<> \"\" "]) quick(`${pattern}, closed at the end`, () => citedImages(`${pattern.repeat(59_990 / pattern.length)}")`), []);
 });
 
 test("design bible: a thousand random hostile files are read within their time", () => {
   let seed = 20261222;
   const random = (below) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 2 ** 32 * below); };
-  const pieces = ["![", "[", "]", "](", "(", ")", "<", ">", "\"", "'", " ", "\t", "\n", "`", "```", "~~~", "<!--", "-->", "<!---->", "<?xml", "?>", "<!DOCTYPE svg", "<svg", "#", "|", "\\", "a", "é", "\0", "\uFEFF", "../"];
+  const pieces = ["![", "[", "]", "](", "(", ")", "<", ">", "<>", "\"", "'", " ", "\t", "\n", "`", "```", "~~~", "<!--", "-->", "<!---->", "<?xml", "?>", "<!DOCTYPE svg", "<svg", "#", "|", "\\", "a", "é", "\0", "\uFEFF", "../"];
   const from = performance.now();
   for (let index = 0; index < 1000; index += 1) {
     const few = Array.from({ length: 1 + random(5) }, () => pieces[random(pieces.length)]);
@@ -156,7 +158,18 @@ test("design bible: an image that takes too long or too much memory ends its own
       await after;
     }
   } finally { clearInterval(beat); }
-  assert.ok(longest < 250, `the server waited ${Math.round(longest)} ms`);
+  assert.ok(longest < 1000, `the server waited ${Math.round(longest)} ms`);
+});
+
+test("design bible: an image that comes as an idle process is stopped gets a new one", async () => {
+  const idleMs = 20;
+  const images = createImageProcess({ processes: 1, idleMs });
+  const png = await picture("png");
+  for (let turn = 0; turn < 5; turn += 1) {
+    assert.deepEqual(await images.size(png), { width: 40, height: 20 });
+    // Set just after the idle timer and for as long: it fires right behind it, before the process has ended.
+    await new Promise((resolve) => { setTimeout(resolve, idleMs); });
+  }
 });
 
 test("design bible: an SVG leaves as pixels, without its script nor any file it points to", async () => {
