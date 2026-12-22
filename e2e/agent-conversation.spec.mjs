@@ -643,7 +643,8 @@ for (const [width, height] of [[1280, 860], [390, 844]]) test(`the browser ask s
  await page.screenshot({ path: shotPath(`browser-ask-in-feed-${width}.png`) });
  expect(await auditUi(page, { scope: '[data-testid=browser-ask-card]' })).toEqual([]);
  await page.evaluate(() => window.addLaterMessages());
- await expect(page.getByText('Demande 6000')).toBeVisible({ timeout: 15_000 });
+ // In the feed: the side panel lists the same request.
+ await expect(page.locator('.agent-chat-feed').getByText('Demande 6000')).toBeVisible({ timeout: 15_000 });
  await expect(card).toHaveCount(1);
  const isBetween = await page.evaluate(() => {
   const feed = document.querySelector('.agent-chat-feed').textContent;
