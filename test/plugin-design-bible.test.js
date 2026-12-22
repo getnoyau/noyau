@@ -119,6 +119,62 @@ test("design bible: hostile text never holds the server", () => {
   for (const pattern of ["![](<> \"", "![](<> \"\" "]) quick(`${pattern}, closed at the end`, () => citedImages(`${pattern.repeat(59_990 / pattern.length)}")`), []);
 });
 
+const FAST_MS = 20;
+const NOISE_MS = 3;
+const GROWTH_MAX = 3;
+// The best of four, or of fewer when they are long enough to be sure.
+function best(read) {
+  let [least, spent] = [Infinity, 0];
+  for (let turn = 0; turn < 4 && spent < 200; turn += 1) {
+    const from = performance.now();
+    read();
+    const took = performance.now() - from;
+    [least, spent] = [Math.min(least, took), spent + took];
+  }
+  return least;
+}
+// Twice the text takes about twice the time. A text read in no time passes: the growth of such times is noise. One over the limit is measured again.
+function linear(name, scan, text) {
+  const longest = text(80_000);
+  const from = performance.now();
+  scan(longest);
+  if (performance.now() - from < FAST_MS) return;
+  const grown = () => {
+    const times = [10_000, 20_000, 40_000, 80_000].map((size) => { const whole = text(size); return best(() => scan(whole)); });
+    return times.some((time, index) => index > 0 && times[index - 1] >= NOISE_MS && time >= times[index - 1] * GROWTH_MAX) ? times.map((time) => time.toFixed(1)).join(", ") : "";
+  };
+  const times = grown() && grown();
+  assert.equal(times, "", `${name}: ${times} ms for 10k, 20k, 40k and 80k characters`);
+}
+function everyMix(name, scan, { tokens, starts, middles, ends }) {
+  const mixes = [...tokens, ...tokens.flatMap((one) => tokens.map((two) => one + two)), ...starts.flatMap((start) => middles.flatMap((one) => tokens.map((two) => start + one + two)))];
+  for (const mix of new Set(mixes)) for (const end of ends) {
+    linear(`${name} ${JSON.stringify(mix)} then ${JSON.stringify(end)}`, scan, (size) => mix.repeat(Math.floor((size - end.length) / mix.length)) + end);
+  }
+}
+
+test("design bible: the time to find the cited images grows with the text, whatever its marks", () => {
+  everyMix("cited", citedImages, {
+    tokens: ["![", "![a]", "![](", "![](<>", "![](<a>", "![](a", "[", "]", "(", ")", "<", ">", "<>", "\"", "'", " \"", " '", "\"b\"", "'b'", "`", "```", "~~~", " ", "\n", "a"],
+    starts: ["![](<>", "![](<a>", "![](a"],
+    middles: [" ", " \"", " '", "\"b\"", "`"],
+    ends: ["", "\")", "')", ")", ">)", "](a)", "`", "\n```"],
+  });
+});
+
+test("design bible: the time to recognise an SVG grows with what comes before it", () => {
+  // imageType reads the first 4096 bytes only, which would hide any growth: these bytes answer with the whole text.
+  const uncut = (text) => imageType(Object.assign(Buffer.from(text), { toString: (encoding, from, to) => (encoding === "utf8" ? text : text.slice(from, to)) }));
+  assert.equal(uncut(`${"<!-- a -->".repeat(8000)}<svg>`), "svg", "read past the cut");
+  everyMix("svg", uncut, {
+    tokens: ["<!--", "-->", "<!---->", "<!-- a -->", "<?xml", "?>", "<?xml?>", "<!DOCTYPE svg", "<!DOCTYPE svg>", "[", ">", "<svg", " ", "\n", "-", "a"],
+    starts: ["<!---->", "<!--", "<?xml"],
+    middles: ["-->", "?>", "<!DOCTYPE svg", " "],
+    ends: ["", "-->", "?>", ">", "<svg>"],
+  });
+  for (const [start, mix] of [["<?xml?>", "<!---->"], ["<?xml", " "], ["<?xml?><!DOCTYPE svg>", "<!---->"], ["<!DOCTYPE svg", " "], ["<!--", "-"]]) for (const end of ["", "-->", "?>", ">", "<svg>"]) linear(`svg ${start}, ${mix} then ${end}`, uncut, (size) => start + mix.repeat(Math.floor(size / mix.length)) + end);
+});
+
 test("design bible: a thousand random hostile files are read within their time", () => {
   let seed = 20261222;
   const random = (below) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 2 ** 32 * below); };
