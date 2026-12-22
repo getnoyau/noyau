@@ -291,7 +291,7 @@ export default class NoyauScreen extends Extension {
 
   // ---------- what a client may ask ----------
   // Every window a click can land on, topmost first, dialogs that no taskbar lists included; and always the one that has the
-  // keyboard, whatever its kind. None has it while the overview or a dialog of the shell is open: the keys go to the shell.
+  // keyboard, whatever its kind. GNOME keeps naming that window while its overview is open, although the keys go to the search.
   _stack() {
     const front = global.display.focus_window;
     const windows = global.get_window_actors().map((actor) => actor.meta_window).filter((win) => win && (win === front || TYPES.has(win.get_window_type()))).reverse();
