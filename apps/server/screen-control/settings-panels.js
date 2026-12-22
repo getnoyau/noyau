@@ -13,6 +13,9 @@ const WINDOWS_APP = /^systemsettings$/i;
 // The groups of controls seen on harmless Windows pages. Anything else asks for the card: a page nobody measured, or names that
 // would turn out to be translated.
 const FREE_WINDOWS_GROUPS = /^(?:accessibility|audio|datausage|datetime|desktoptaskbar|devices?|display|easeofaccess|focusassist|home|homepage|input|keyboard|multilingual|multitasking|notifications|pcsystem|personalize|powerandbattery|powerandsleep|region|storagesense|taskbar|typing|usb|xlinks)_/i;
+// Of these, the ones also seen on a page that asks: such a page can show them alone while it loads, so they free no page by themselves.
+const SHARED_WINDOWS_NAMES = /^(?:pcsystem|region|xlinks)_|_additional$|^personalize_(?:accountpicture|lockscreen|logonscreen|screen)|^storagesense_(?:app|totalapps|workload)|^taskbar_endtask$|^device_(?:printerlist|dsm)/i;
+const isFreeWindowsPage = (names) => names.every((name) => FREE_WINDOWS_GROUPS.test(name)) && names.some((name) => !SHARED_WINDOWS_NAMES.test(name));
 
 const NAMES = {
   en: "users?|accounts?|passwords?|security|firewall|privacy|permissions?|disks?|partitions?|storage devices|updates?|software update|reset|recovery|vpn|power off|shut ?down|reboot|restart",
@@ -37,6 +40,6 @@ export function isSensitivePanel(window) {
   const title = String(window.title || "").normalize("NFC");
   if (window.panel !== undefined && SENSITIVE_IDS.test(window.panel)) return true;
   if (window.panel === undefined && WINDOWS_APP.test(window.app) && !title.includes(" - ")) return true;
-  if (window.panel !== undefined && WINDOWS_APP.test(window.app) && !window.panel.split(" ").every((name) => FREE_WINDOWS_GROUPS.test(name))) return true;
+  if (window.panel !== undefined && WINDOWS_APP.test(window.app) && !isFreeWindowsPage(window.panel.split(" "))) return true;
   return SENSITIVE_NAMES.test(title) || (window.panel === undefined && OTHER_SCRIPT.test(title));
 }

@@ -52,6 +52,18 @@ test("Windows Settings is judged by the names of the page's controls, as measure
   for (const [page, names] of Object.entries(pages)) assert.equal(windows("Settings", names || null), !free.includes(page), page);
 });
 
+test("a measured Windows page that asks for the card also asks while only part of its controls are there", async () => {
+  const { pages } = JSON.parse(await fs.readFile(new URL("./windows-settings-pairs.fixture.json", import.meta.url), "utf8"));
+  const harmless = Object.values(pages).filter((names) => names && !windows("Settings", names)).flatMap((names) => names.split(" "));
+  for (const [page, names] of Object.entries(pages).filter(([, names]) => names && windows("Settings", names))) {
+    const pairs = names.split(" ");
+    for (const pair of pairs) assert.equal(windows("Settings", pair), true, `${page}: ${pair} alone`);
+    // Every control that a harmless page has too: the most harmless this page can look.
+    const common = pairs.filter((pair) => harmless.includes(pair));
+    if (common.length) assert.equal(windows("Settings", common.join(" ")), true, `${page}: ${common.join(" ")}`);
+  }
+});
+
 test("a Windows page whose names are unknown or translated asks for the card", () => {
   for (const names of ["Nieznane_Ustawienie", "Użytkownicy_Dodaj", "ユーザー_追加", "Display_Resolution Nieznane_Ustawienie", "Display", ""]) assert.equal(windows("Ustawienia", names), true, names);
   assert.equal(windows("Ustawienia", "Display_Resolution Display_Scaling"), false);
