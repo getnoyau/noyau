@@ -223,6 +223,12 @@ export default class NoyauScreen extends Extension {
         // A click that opens a menu of the shell: the stage sees its press, not its release. Kept as pressed, the button would pass
         // for the person's at the next motion. Only a release is noted: a press would hide the person's.
         this._pointer[2] &= mask;
+        // Elsewhere than the stage's event: a motion of its own, over a window. Said now, with its place, so that the helper can tell
+        // whose it is; kept for later, it would be given in place of the next key.
+        if (x !== this._pointer[0] || y !== this._pointer[1]) {
+          [this._pointer[0], this._pointer[1]] = [x, y];
+          this._emit("motion", `${IN_WINDOW}${x},${y}`);
+        }
         return;
       }
       const [lastX, lastY, lastMask] = this._pointer;
