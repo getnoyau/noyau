@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { KeyMap, keysymsOf } from "../keys.js";
 import { X11Client, displayNumber } from "./x11-client.js";
+import { windowAt } from "../scale.js";
 import { X11Windows } from "./x11-windows.js";
 import { SHORTCUTS_SCHEMA, isPowerShortcut } from "./wayland/power-shortcuts.js";
 
@@ -16,10 +17,7 @@ const LOCK_CHECK_TIMEOUT_MS = 1500;
 const SETTINGS_PANEL_TIMEOUT_MS = 1500;
 // An application needs a moment to learn a key that was just given a new character.
 const KEYMAP_SETTLE_MS = 60;
-const FOCUSED_FIELD = fileURLToPath(new URL("./focused-field.py", import.meta.url));
-const FOCUSED_FIELD_TIMEOUT_MS = 2000;
 const CLIPBOARD_HELPER = fileURLToPath(new URL("./clipboard.py", import.meta.url));
-const FIELD_VALUE = fileURLToPath(new URL("./field-value.py", import.meta.url));
 const PASTE_SETTLE_MS = 250;
 const HELPER_TIMEOUT_MS = 4000;
 const PASTE_TOTAL_MS = 9000;
@@ -29,6 +27,10 @@ const GNOME_POWER = fileURLToPath(new URL("./gnome-power.py", import.meta.url));
 const GNOME_POWER_TIMEOUT_MS = 4000;
 const PAGE_READER = fileURLToPath(new URL("./page-reader.py", import.meta.url));
 const PAGE_READER_TIMEOUT_MS = 12_000;
+const PASSWORD_TIMEOUT_MS = 10_000;
+// A desktop without the service, unlike one whose service is slow, will never say more: the library ends the reader with this.
+const NO_ACCESSIBILITY = /Couldn't connect to accessibility bus/;
+const SILENT_PAGE = "The accessibility service did not answer: use screenshots.";
 // Control and Alt in the pointer's modifier mask; with Escape, the stop shortcut.
 const STOP_MODIFIERS = (1 << 2) | (1 << 3);
 
@@ -135,6 +137,21 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
     }
   }
 
+  async function read(args, timeoutMs = PAGE_READER_TIMEOUT_MS) {
+    const { stdout } = await run("python3", ["-I", "-W", "ignore", PAGE_READER, ...args], { env, timeout: timeoutMs, killSignal: "SIGKILL", maxBuffer: 4_000_000 });
+    return JSON.parse(stdout);
+  }
+
+  const named = async (window) => JSON.stringify({ pid: await windows.processOf(window.id), title: window.title });
+
+  // The window in front as X says: the accessibility tree alone would name another one when the front one is frozen.
+  async function front() {
+    await connected();
+    const active = (await windows.list()).find((window) => window.isActive);
+    if (active) return named(active);
+    return await windows.managerName() ? "{}" : "null";
+  }
+
   const keyMap = async (x11) => new KeyMap(await x11.keyboardMapping(), (await x11.pointer()).mask);
 
   return {
@@ -151,34 +168,37 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
 
     isLocked: () => isSessionLocked(env),
 
-    // Only what the desktop's accessibility service tells: native dialogs answer, Chrome's pages usually do not.
+    // Only what the desktop's accessibility service tells: a window that exposes nothing counts as "no password". Fails when the
+    // window in front did not answer: the core then refuses to type.
     async isPasswordFocused() {
-      const reply = await run("python3", ["-I", FOCUSED_FIELD], { env, timeout: FOCUSED_FIELD_TIMEOUT_MS }).catch(() => null);
-      return reply?.stdout.trim() === "password";
+      const { focus } = await read(["password", await front()], PASSWORD_TIMEOUT_MS).catch((error) => {
+        if (NO_ACCESSIBILITY.test(error.stderr) || error.code === "ENOENT") return {};
+        throw error;
+      });
+      return focus === "password";
     },
 
     // The page in the front window through the accessibility tree: text and controls with their screen centres.
     async readPage() {
-      const reply = await run("python3", ["-I", "-W", "ignore", PAGE_READER], { env, timeout: PAGE_READER_TIMEOUT_MS, maxBuffer: 4_000_000 }).catch(() => null);
-      try { return JSON.parse(reply?.stdout || ""); } catch { return { note: "The accessibility service did not answer: use screenshots." }; }
+      try { return await read(["front", await front()]); } catch { return { note: SILENT_PAGE }; }
     },
 
     // Every browser window of every process, with the address of the page it shows.
     async chromeWindows() {
-      const reply = await run("python3", ["-I", "-W", "ignore", PAGE_READER, "windows"], { env, timeout: PAGE_READER_TIMEOUT_MS }).catch(() => null);
-      try { return JSON.parse(reply?.stdout || "{}").windows || []; } catch { return []; }
+      return (await read(["windows"]).catch(() => null))?.windows || [];
     },
 
     // The page of the browser window with exactly this title, front or not.
-    async readPageOf(title) {
-      const reply = await run("python3", ["-I", "-W", "ignore", PAGE_READER, "read", String(title)], { env, timeout: PAGE_READER_TIMEOUT_MS, maxBuffer: 4_000_000 }).catch(() => null);
-      try { return JSON.parse(reply?.stdout || ""); } catch { return { note: "The accessibility service did not answer: use screenshots." }; }
-    },
+    readPageOf: (title) => read(["read", String(title)]).catch(() => ({ note: SILENT_PAGE })),
 
-    // What the element under a screen point shows (a key in a console), for saving it to the vault.
+    // What the element under a screen point shows (a key in a console), for saving it to the vault: only in the window on top there.
     async readValueAt(point) {
-      const reply = await run("python3", ["-I", "-W", "ignore", PAGE_READER, "value", String(Math.round(point.x)), String(Math.round(point.y))], { env, timeout: PAGE_READER_TIMEOUT_MS }).catch(() => null);
-      try { return String(JSON.parse(reply?.stdout || "{}").value || ""); } catch { return ""; }
+      try {
+        await connected();
+        const window = windowAt(await windows.list(), point);
+        if (!window) return "";
+        return String((await read(["value", String(Math.round(point.x)), String(Math.round(point.y)), await named(window)])).value || "");
+      } catch { return ""; }
     },
 
     async windows() {
@@ -322,9 +342,8 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
     // The text of the focused editable field, or null when no application says (to check what was typed).
     async fieldValue() {
       // A hard limit besides execFile's own: a helper whose children keep its pipes open must never keep the agent waiting.
-      const read = run("python3", ["-I", "-W", "ignore", FIELD_VALUE], { env, timeout: HELPER_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: 4_000_000 }).catch(() => null);
-      const reply = await Promise.race([read, pause(HELPER_TIMEOUT_MS + 1000).then(() => null)]);
-      try { return JSON.parse(reply?.stdout || "{}").value ?? null; } catch { return null; }
+      const reading = front().then((window) => read(["field", window], HELPER_TIMEOUT_MS)).catch(() => null);
+      return (await Promise.race([reading, pause(HELPER_TIMEOUT_MS + 1000).then(() => null)]))?.value ?? null;
     },
 
     // Nothing stays pressed once the agent stops, whatever it was doing.

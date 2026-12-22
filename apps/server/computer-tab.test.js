@@ -81,6 +81,22 @@ test("a browser that the accessibility service does not list is used as it is: i
   }
 });
 
+test("a browser window without an address is used only when it is the only one open", async (t) => {
+  const own = { id: 1, title: "Create account - Google Chrome", app: "Google-chrome", x: 0, y: 0, width: 1280, height: 800, isActive: false };
+  const editor = { ...own, id: 2, title: "Notes", app: "gedit", isActive: true };
+  const other = { ...own, id: 3, title: "News - Chromium", app: "Chromium" };
+  const listed = [{ title: other.title, url: "", active: false }];
+  for (const [windows, expected] of [[[editor, other], [3]], [[editor, other, own], []], [[editor, other, { ...own, isMinimized: true }], []]]) {
+    const { browser, driver, state } = await setup(t);
+    const focused = [];
+    Object.assign(driver, { chromeWindows: async () => listed, windows: async () => windows, focusWindow: async (id) => { focused.push(id); return true; } });
+    await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+    state.opened.length = 0;
+    await browser.get(AGENT).read();
+    assert.deepEqual([focused, state.opened], [expected, []]);
+  }
+});
+
 test("read shows the page's text and controls, click and type use their positions, a secret is never logged", async (t) => {
   const { browser, driver } = await setup(t);
   await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });

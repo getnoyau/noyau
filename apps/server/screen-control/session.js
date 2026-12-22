@@ -12,7 +12,7 @@ import { CHANGED_FRACTION, STALE_TARGET, changedFraction, targetBox } from "./st
 import { parseCombo } from "./keys.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
-import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox } from "./scale.js";
+import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
 
 const MAX_STEPS = 200;
 const MAX_TYPED_CHARS = 2000;
@@ -71,9 +71,6 @@ const UNREADABLE = "The system did not say what is on the screen (window in fron
 const unreadable = (error) => { throw httpError(error?.isForAgent ? error.message : UNREADABLE, 503); };
 
 // onStop: the user pressed the stop shortcut; openPage(url): opens a page in the founder's signed-in Chrome, gives its site.
-// The window a press at this point reaches: windows() lists the topmost first.
-const windowAt = (windows, { x, y }) => windows.find((window) => !window.isMinimized && x >= window.x && x < window.x + window.width && y >= window.y && y < window.y + window.height);
-
 export class ScreenSession {
   constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {} }) {
     Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode });
@@ -558,10 +555,13 @@ export class ScreenSession {
     // null: this computer cannot tell (no accessibility service), the caller works on what is in front.
     if (!this.driver.chromeWindows) return null;
     const listed = await this.driver.chromeWindows().catch(() => null);
-    if (listed?.length) return listed;
-    // None can also mean that the accessibility service did not answer in time: opening the page again would lose what was typed.
+    if (listed?.length > 1 || listed?.[0]?.url) return listed;
+    // None, or one without its address: the accessibility service may not have answered in time. Opening the page again would lose
+    // what was typed, and the one it lists may not be the agent's: the window system tells how many there are.
     const windows = await this.driver.windows().catch(() => null);
-    return windows && windows.filter((window) => !window.isMinimized && BROWSERS.test(`${window.app} ${window.appId || ""}`)).map((window) => ({ title: window.title, url: "", active: window.isActive }));
+    if (!windows) return null;
+    const open = windows.filter((window) => BROWSERS.test(`${window.app} ${window.appId || ""}`));
+    return open.length <= 1 && listed?.length ? listed : open.map((window) => ({ title: window.title, url: "", active: window.isActive }));
   }
 
   async focusTitled(title) {

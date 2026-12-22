@@ -4,6 +4,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { linuxX11Driver } from "./drivers/linux-x11.js";
 import { ScreenSession } from "./session.js";
@@ -67,7 +70,7 @@ test("a GTK 4 window lists its controls without the wrong places it reports", { 
   const script = `/usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 & sleep 1
 zenity --entry --title=Places --text=Name >/dev/null 2>&1 & dialog=$!
 for _ in $(seq 1 30); do page=$(python3 -I -W ignore "$READER" read Places); case "$page" in *'"title": "Places"'*OK*) break;; esac; sleep 0.5; done
-echo "PAGE $page"; echo "VALUE $(python3 -I -W ignore "$READER" value 17 17)"; kill $dialog`;
+echo "PAGE $page"; echo "VALUE $(python3 -I -W ignore "$READER" value 17 17 "{\\"pid\\":$dialog,\\"title\\":\\"Places\\"}")"; kill $dialog`;
   const { stdout } = await new Promise((resolve, reject) => {
     const child = spawn("dbus-run-session", ["--", "bash", "-c", script], { env, stdio: ["ignore", "pipe", "ignore"] });
     let output = "";
@@ -81,4 +84,20 @@ echo "PAGE $page"; echo "VALUE $(python3 -I -W ignore "$READER" value 17 17)"; k
   assert.match(page.note, /screenshot/);
   assert.match(page.text, /\[button\] OK/);
   assert.equal(JSON.parse(stdout.match(/^VALUE (.*)$/m)[1]).value, "", "no value is read at a place GTK 4 made up");
+});
+
+test("typing is refused when the reader fails, not on a desktop without the accessibility service", { skip: isMissing && "needs Xvfb", timeout: 60_000 }, async (t) => {
+  const server = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1024x768x24", "-nolisten", "tcp"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
+  const [line] = await once(server.stdio[3], "data");
+  const bin = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-reader-"));
+  const env = { ...process.env, DISPLAY: `:${String(line).trim()}`, XAUTHORITY: "/dev/null", PATH: `${bin}:${process.env.PATH}`, DBUS_SESSION_BUS_ADDRESS: "unix:path=/nonexistent" };
+  delete env.WAYLAND_DISPLAY;
+  delete env.AT_SPI_BUS_ADDRESS;
+  const driver = linuxX11Driver({ env });
+  t.after(async () => { driver.close(); server.kill(); await once(server, "exit"); await fs.rm(bin, { recursive: true, force: true }); });
+  assert.equal(await driver.isPasswordFocused(), false);
+  await fs.writeFile(path.join(bin, "python3"), "#!/bin/sh\necho 'TimeoutError: no answer' >&2\nexit 1\n", { mode: 0o755 });
+  await assert.rejects(driver.isPasswordFocused(), /no answer/);
+  assert.equal(await driver.fieldValue(), null);
+  assert.equal((await driver.readPage()).note, "The accessibility service did not answer: use screenshots.");
 });

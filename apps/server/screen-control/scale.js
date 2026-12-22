@@ -34,3 +34,6 @@ export function toScreenRegion(region, screen, view = scaledSize(screen)) {
   if (!(width >= 8) || !(height >= 8)) throw httpError("Region too small.");
   return { ...from, width, height };
 }
+
+// The window a press at this point reaches: windows() lists the topmost first.
+export const windowAt = (windows, { x, y }) => windows.find((window) => !window.isMinimized && x >= window.x && x < window.x + window.width && y >= window.y && y < window.y + window.height);

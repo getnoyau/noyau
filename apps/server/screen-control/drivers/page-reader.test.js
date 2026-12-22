@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The accessibility tree is a stand-in: Chrome's window holds an element that never answers.
+// The accessibility tree is a stand-in that answers as the real library does: a call to a frozen program raises nothing, it gives
+// -1, "" or None once its time is over. The clock is a stand-in too, and past 12 s the caller has given up.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -7,37 +8,120 @@ import { fileURLToPath } from "node:url";
 
 const READER = fileURLToPath(new URL("./page-reader.py", import.meta.url));
 const HARNESS = `
-import runpy, sys, types
-limit = {"ms": 15000}
-class Hanging:
-    def get_role_name(self): return "panel"
-    def get_name(self): return ""
-    def get_child_count(self):
-        if limit["ms"] > 2000: sys.exit("the caller gave up")
-        raise RuntimeError("timeout from dbind")
-class Window:
-    def get_name(self): return "Checkout - Google Chrome"
-    def get_role_name(self): return "frame"
-    def get_child_count(self): return 1
-    def get_child_at_index(self, _): return Hanging()
-    def get_extents(self, _): return types.SimpleNamespace(x=0, y=0, width=1000, height=700)
-    def get_state_set(self): return types.SimpleNamespace(contains=lambda _: True)
-class Tree:
-    def __init__(self, name, child): self.name, self.child = name, child
-    def get_name(self): return self.name
-    def get_child_count(self): return 1
-    def get_child_at_index(self, _): return self.child
-def set_timeout(ms, startup_ms): limit["ms"] = ms if startup_ms == -1 else 15000
-Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: Tree("main", Tree("Google Chrome", Window())),
-    CoordType=types.SimpleNamespace(SCREEN=0), StateType=types.SimpleNamespace(ACTIVE=1))
+import json, runpy, sys, time, types
+clock = {"s": 0.0, "limit": 15.0}
+time.monotonic = lambda: clock["s"]
+def hang(empty):
+    clock["s"] += clock["limit"]
+    if clock["s"] > 12: sys.exit("the caller gave up")
+    return empty
+class States:
+    def __init__(self, names): self.names = names
+    def contains(self, name): return name in self.names
+class Node:
+    def __init__(self, spec): self.spec, self.is_frozen = spec, spec.get("isFrozen", False)
+    def tell(self, value, empty): return hang(empty) if self.is_frozen else value
+    def get_name(self): return self.tell(self.spec.get("name", ""), "")
+    def get_role(self): return self.tell(types.SimpleNamespace(value_nick=self.spec.get("role", "frame")) if self.spec.get("role") != "password-text" else "PASSWORD", None)
+    def get_role_name(self): return self.tell(self.spec.get("role", "frame"), "")
+    def get_state_set(self): return self.tell(States(["SHOWING", "VISIBLE"] + self.spec.get("states", [])), States([]))
+    def get_child_count(self): return self.tell(len(self.spec.get("children", [])), -1)
+    def get_child_at_index(self, index):
+        child = Node(self.spec["children"][index])
+        child.is_frozen = child.is_frozen or self.is_frozen
+        return self.tell(child, None)
+    def get_extents(self, _):
+        x, y, width, height = self.tell(self.spec.get("box", [0, 0, 1000, 700]), [0, 0, 0, 0])
+        return types.SimpleNamespace(x=x, y=y, width=width, height=height)
+    def get_process_id(self): return self.spec.get("pid", 0)
+    def get_toolkit_name(self): return "fake"
+    def get_attributes(self): return {"DocURL": self.spec.get("url", "")}
+def set_timeout(ms, startup_ms): clock["limit"] = ms / 1000 if startup_ms == -1 else 15.0
+def text_of(node, *_): return node.tell(node.spec.get("text", ""), "")
+desktop = Node({"children": json.loads(sys.argv[2])})
+Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: desktop,
+    Text=types.SimpleNamespace(get_text=text_of, get_character_count=lambda node: node.tell(len(node.spec.get("text", "")), -1)),
+    CoordType=types.SimpleNamespace(SCREEN=0), Role=types.SimpleNamespace(PASSWORD_TEXT="PASSWORD"),
+    StateType=types.SimpleNamespace(**{name: name for name in ("ACTIVE", "FOCUSED", "EDITABLE", "SHOWING", "VISIBLE", "CHECKED")}))
 gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
 repository = types.ModuleType("gi.repository"); repository.Atspi = Atspi
 sys.modules.update({"gi": gi, "gi.repository": repository})
-sys.argv = [sys.argv[1], "windows"]
+sys.argv = [sys.argv[1]] + sys.argv[3:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 `;
 
+const read = (tree, ...args) => JSON.parse(execFileSync("python3", ["-I", "-c", HARNESS, READER, JSON.stringify(tree), ...args.map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg)))], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+
+const field = (role, states = [], text = "") => ({ role, name: "Field", states, text, box: [10, 10, 100, 20] });
+const program = (pid, name, title, { states = [], children = [], ...rest } = {}) => ({ pid, name, children: [{ name: title, states, children }], ...rest });
+const NEWS = "News - Google Chrome";
+const news = (states = []) => program(20, "Google Chrome", NEWS, { states, children: [{ role: "push-button", name: "Read more", text: "sk-from-another-window", box: [10, 10, 100, 20] }] });
+const bank = (rest = {}) => program(10, "bank", "Bank", { states: ["ACTIVE"], children: [field("password-text", ["FOCUSED"], "")], ...rest });
+const BANK = { pid: 10, title: "Bank" };
+const isFrozen = true;
+
 test("an element that never answers does not hide the browser window that holds it", () => {
-  const { windows } = JSON.parse(execFileSync("python3", ["-I", "-c", HARNESS, READER], { encoding: "utf8" }));
-  assert.deepEqual(windows, [{ title: "Checkout - Google Chrome", url: "", x: 0, y: 0, width: 1000, height: 700, active: true }]);
+  const { windows } = read([program(20, "Google Chrome", NEWS, { states: ["ACTIVE"], children: [{ isFrozen }] })], "windows");
+  assert.deepEqual(windows, [{ title: NEWS, url: "", x: 0, y: 0, width: 1000, height: 700, active: true }]);
+});
+
+test("a frozen window in front is never replaced by another one", () => {
+  for (const states of [["ACTIVE"], []]) {
+    for (const wanted of [[], ["front", "null"], ["front", BANK]]) {
+      const page = read([bank({ isFrozen }), news(states)], ...wanted);
+      assert.deepEqual(page, { note: "The window in front did not answer: use screenshots." }, JSON.stringify([states, wanted]));
+    }
+  }
+});
+
+test("a program that freezes behind the front window changes nothing", () => {
+  const frozen = program(30, "editor", "Notes", { isFrozen });
+  const page = read([frozen, news(["ACTIVE"])], "front", { pid: 20, title: NEWS });
+  assert.deepEqual([page.title, page.controls.map((control) => control.label)], [NEWS, ["Read more"]]);
+  assert.equal(read([frozen, bank()], "password", BANK).focus, "password");
+});
+
+test("a window in front that exposes nothing is not replaced by the browser behind it", () => {
+  for (const states of [["ACTIVE"], []]) assert.equal(read([news(states)], "front", { pid: 40, title: "Terminal" }).controls, undefined);
+  assert.deepEqual(read([news()], "front", {}), { note: "No window is in front." });
+  assert.equal(read([news()], "front", "null").title, NEWS, "a bare X server names none: the browser");
+});
+
+test("the window in front is found when its title changed, among others of its process, or in a sandbox", () => {
+  const two = { pid: 20, name: "Google Chrome", children: [{ name: "Old", children: [] }, { name: `${NEWS} - Memory usage`, states: ["ACTIVE"], children: [] }] };
+  assert.equal(read([two], "front", { pid: 20, title: NEWS }).title, `${NEWS} - Memory usage`);
+  assert.equal(read([news(["ACTIVE"])], "front", { pid: 2, title: NEWS }).title, NEWS);
+  assert.equal(read([news()], "front", { pid: 2, title: NEWS }).title, undefined, "the same title is not enough");
+});
+
+test("a page read by its title is that one or none, and a silent part is told", () => {
+  assert.deepEqual(read([news(["ACTIVE"])], "read", "Shop"), { note: "No window has this title." });
+  const holed = program(20, "Google Chrome", NEWS, { children: [{ isFrozen }, { role: "push-button", name: "Buy", box: [0, 0, 9, 9] }] });
+  const page = read([holed], "read", NEWS);
+  assert.deepEqual([page.controls.length, page.note], [1, "A part of this window did not answer: what is missing here may still be on a screenshot."]);
+});
+
+test("a value comes from the window under the point only", () => {
+  const key = program(10, "console", "Keys", { states: ["ACTIVE"], children: [{ role: "label", text: "sk-right", box: [5, 5, 300, 60] }] });
+  const wanted = { pid: 10, title: "Keys" };
+  assert.equal(read([key, news()], "value", "20", "20", wanted).value, "sk-right", "a smaller element of the window behind loses");
+  assert.equal(read([{ ...key, isFrozen }, news(["ACTIVE"])], "value", "20", "20", wanted).value, "");
+  const holed = program(10, "console", "Keys", { children: [{ role: "label", text: "around the key", box: [5, 5, 300, 60] }, { isFrozen }] });
+  assert.equal(read([holed], "value", "20", "20", wanted).value, "", "the silent part may be the one under the point");
+});
+
+test("the focused field: a password, another one, and a failure when it could not be found out", () => {
+  const typing = (states) => program(20, "Google Chrome", NEWS, { states, children: [field("entry", ["FOCUSED", "EDITABLE"], "hello")] });
+  const front = { pid: 20, title: NEWS };
+  assert.equal(read([bank(), typing([])], "password", BANK).focus, "password");
+  assert.equal(read([typing(["ACTIVE"])], "password", front).focus, "other");
+  assert.equal(read([news()], "password", front).focus, "none");
+  const prompt = program(5, "gnome-shell", "Main stage", { states: ["ACTIVE"], children: [field("password-text", ["FOCUSED"])] });
+  assert.equal(read([prompt, typing(["ACTIVE"])], "password", front).focus, "password", "asked by the desktop shell over the front window");
+  assert.equal(read([program(6, "editor", "Notes", { states: ["ACTIVE"], children: [field("entry", ["FOCUSED"])] }), prompt, typing(["ACTIVE"])], "password", front).focus, "password", "whatever else calls itself active");
+  const holed = program(20, "Google Chrome", NEWS, { children: [{ isFrozen }] });
+  for (const [tree, wanted] of [[[bank({ isFrozen }), typing(["ACTIVE"])], BANK], [[bank({ isFrozen }), typing(["ACTIVE"])], "null"], [[holed], front]]) assert.throws(() => read(tree, "password", wanted));
+  assert.equal(read([typing([])], "field", front).value, "hello");
+  assert.equal(read([bank({ isFrozen }), typing(["ACTIVE"])], "field", BANK).value, null);
+  assert.equal(read([bank({ isFrozen }), typing(["ACTIVE"])], "field").value, null);
 });

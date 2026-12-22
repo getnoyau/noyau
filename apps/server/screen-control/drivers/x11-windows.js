@@ -58,6 +58,9 @@ export class X11Windows {
     return check ? (await this.property(check, "_NET_WM_NAME")).toString("utf8") : "";
   }
 
+  // The process that opened a window, 0 when it does not say.
+  async processOf(id) { return (await this.ids(id, "_NET_WM_PID"))[0] || 0; }
+
   // -> { parent, children }, children from the bottom to the top.
   async tree(id) {
     const reply = await this.client.request(REQUEST.queryTree, 0, words(id));

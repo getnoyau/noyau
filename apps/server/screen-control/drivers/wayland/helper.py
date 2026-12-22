@@ -464,7 +464,7 @@ class Helper:
         return out.stdout
 
     def field_value(self):
-        out = subprocess.run([sys.executable, "-I", "-W", "ignore", os.path.join(HERE, "..", "field-value.py")], capture_output=True, timeout=4, text=True)
+        out = subprocess.run([sys.executable, "-I", "-W", "ignore", os.path.join(HERE, "..", "page-reader.py"), "field"], capture_output=True, timeout=4, text=True)
         return out.stdout
 
     def close(self):
