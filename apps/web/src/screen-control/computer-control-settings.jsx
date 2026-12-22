@@ -29,7 +29,7 @@ export function ComputerControlSettings({ api }) {
       <span className="setting-symbol"><AppIcon name="eye" /></span>
       <div>
         <strong>{tr("screenControl.settingTitle")}</strong>
-        <small>{tr("screenControl.warning")}</small>
+        <small>{computer.available ? tr("screenControl.warning") : computer.message}</small>
         {error && <small className="error-text" role="alert">{error}</small>}
       </div>
       <SettingSwitch checked={Boolean(computer.enabled)} onChange={save} label={tr("screenControl.settingTitle")} />

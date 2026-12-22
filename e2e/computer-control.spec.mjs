@@ -71,6 +71,19 @@ for (const viewport of VIEWPORTS) {
     await page.waitForResponse("**/api/screen-control");
     await expect(page.getByTestId("computer-control-setting")).toHaveCount(0);
   });
+
+  test(`computer control ${viewport.name}: left on where it no longer works, the setting says why`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const message = "Screen control is not available yet under Wayland: sign in to an X11 session (\"Ubuntu on Xorg\").";
+    await mockServer(page);
+    await page.route("**/api/screen-control", (route) => route.fulfill({ json: { active: null, computer: { available: false, reason: "wayland", message, enabled: true, requests: [] } } }));
+    await page.goto("/e2e/computer-control.html");
+    const row = page.getByTestId("computer-control-setting");
+    await expect(row).toContainText(message);
+    await expect(row).not.toContainText("Agents will see");
+    expect(await auditUi(page, { scope: ".settings-list" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`computer-control-unavailable-${viewport.name}.png`) });
+  });
 }
 
 for (const viewport of VIEWPORTS) {
