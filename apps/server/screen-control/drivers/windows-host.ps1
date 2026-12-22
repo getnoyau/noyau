@@ -43,6 +43,8 @@ public static class N
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr p);
     [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr h, EnumProc proc, IntPtr p);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr h, StringBuilder name, int max);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string className, string title);
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr dialog, int id);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
@@ -241,6 +243,14 @@ public static class N
 
     static int lastPress = Environment.TickCount - 10000;
 
+    // How long a menu of the system can take to appear after the last press: 0 when the press went to an application.
+    static int openingMs;
+    static void NoteOpening(int limitMs, bool isRelease)
+    {
+        int since = Environment.TickCount - lastPress;
+        openingMs = isRelease && since >= 0 && since < openingMs ? Math.Max(limitMs, openingMs) : limitMs;
+    }
+
     // An accessibility read in the first 30 ms after a click froze a page change of the Windows Settings (5 clicks of 7, none of 10
     // with this wait): no read before the application had time to act on a click or a key.
     static void LetPressAct()
@@ -253,6 +263,8 @@ public static class N
     {
         uint flag = name == "right" ? (isDown ? MOUSE_RIGHTDOWN : MOUSE_RIGHTUP) : name == "middle" ? (isDown ? MOUSE_MIDDLEDOWN : MOUSE_MIDDLEUP) : (isDown ? MOUSE_LEFTDOWN : MOUSE_LEFTUP);
         List<INPUT> l = new List<INPUT>(); l.Add(Mouse(flag, 0, 0, 0));
+        POINT at; bool isOnShell = !GetCursorPos(out at) || IsShellWindow(GetAncestor(WindowFromPoint(at), 2));
+        NoteOpening(isOnShell ? 1000 : 0, !isDown);
         Send(l);
         if (isDown) heldButtons.Add(name); else heldButtons.Remove(name);
         lastPress = Environment.TickCount;
@@ -287,6 +299,9 @@ public static class N
             l.Add(Key((ushort)vks[n], (ushort)MapVirtualKeyW((uint)vks[n], 0), flags));
             if (downs[n]) heldKeys.Add((ushort)vks[n]); else heldKeys.Remove((ushort)vks[n]);
         }
+        bool isEscape = Array.TrueForAll(vks, delegate(int vk) { return vk == 0x1B; });
+        bool isWindowsKey = Array.IndexOf(vks, 0x5B) >= 0;
+        NoteOpening(isWindowsKey ? (Array.IndexOf(vks, 0x58) >= 0 ? 1500 : 1000) : !isEscape && IsShellInFront() ? 1000 : 0, Array.IndexOf(downs, true) < 0);
         Send(l);
         lastPress = Environment.TickCount;
         return "null";
@@ -327,6 +342,7 @@ public static class N
                 else { l.Add(Key(0, c, KEYEVENTF_UNICODE)); l.Add(Key(0, c, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP)); }
             }
         }
+        if (text.IndexOf('\n') >= 0) NoteOpening(IsShellInFront() ? 1000 : 0, false);
         Send(l);
         // Not for the other characters: the password check before each one would then take 250 ms.
         if (text.IndexOf('\n') >= 0) lastPress = Environment.TickCount;
@@ -703,6 +719,73 @@ public static class N
         return "false";
     }
 
+    // ---------- shutting down, restarting, logging out ----------
+    // Windows gives its menu entries no id, only translated names: the window that shows them and what it is made of decide.
+    // Seen on Windows 11 build 26200 in English only; a menu of these windows with other contents asks for the card.
+    static string ClassOf(IntPtr h) { StringBuilder name = new StringBuilder(64); GetClassNameW(h, name, name.Capacity); return name.ToString(); }
+
+    static List<IntPtr> Shown(string className)
+    {
+        List<IntPtr> found = new List<IntPtr>(); IntPtr h = IntPtr.Zero;
+        for (int n = 0; n < 1000 && (h = FindWindowExW(IntPtr.Zero, h, className, null)) != IntPtr.Zero; n++)
+        {
+            int cloaked; if (!IsWindowVisible(h) || (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0)) continue;
+            found.Add(h);
+        }
+        return found;
+    }
+
+    static bool IsPowerOffered()
+    {
+        // "Shut Down Windows" (Alt+F4 on the desktop): its list and the sentence that explains the choice. Under another window
+        // it can still have the keyboard.
+        foreach (IntPtr h in Shown("#32770"))
+            if (GetDlgItem(h, 2002) != IntPtr.Zero && ClassOf(GetDlgItem(h, 2001)) == "ComboBox" && App(h).Equals("explorer", StringComparison.OrdinalIgnoreCase)) return true;
+        foreach (IntPtr shown in Shown("Xaml_WindowedPopupClass"))
+        {
+            IntPtr h = shown; string app = App(h).ToLowerInvariant();
+            if (app.Length == 0) throw new Exception("Windows does not say which program shows this menu. Try again.");
+            // Start's power list and account menu look like its other small menus: any of them counts.
+            if (app == "startmenuexperiencehost") return true;
+            if (app != "explorer" || ClassOf(GetAncestor(GetForegroundWindow(), 2)) == "CabinetWClass") continue;
+            // Win+X, or another menu of the taskbar: what it is made of can change with the version, so only a tooltip is nothing
+            // to choose. One typed text can open the submenu of Win+X and use it ("uu"): it counts while closed too.
+            // Step by step from the window: right after the menu opens, FindAll fails with E_UNEXPECTED where this works.
+            string kind = Bounded(delegate()
+            {
+                AutomationElement popup = TreeWalker.RawViewWalker.GetFirstChild(AutomationElement.FromHandle(h));
+                AutomationElement content = popup == null ? null : TreeWalker.RawViewWalker.GetFirstChild(popup);
+                return content == null ? "" : content.Current.ControlType == ControlType.ToolTip ? "tooltip" : "choice";
+            }, 1500, "");
+            if (kind.Length == 0) throw new Exception("Windows does not say what this system menu offers. Try again.");
+            if (kind == "choice") return true;
+        }
+        // The same menus as older versions draw them.
+        string front = ClassOf(GetAncestor(GetForegroundWindow(), 2));
+        if (front == "Shell_TrayWnd" || front == "Shell_SecondaryTrayWnd")
+            foreach (IntPtr h in Shown("#32768")) if (App(h).Equals("explorer", StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
+    }
+
+    static bool IsShellWindow(IntPtr h) { return h == IntPtr.Zero || Array.IndexOf(DESKTOP_PARTS, ClassOf(h)) >= 0 || IsShellPanel(h); }
+
+    static bool IsShellInFront() { return IsShellWindow(GetAncestor(GetForegroundWindow(), 2)); }
+
+    // A menu or dialog takes a moment to appear after the click or the keys that open it: no "false" before that.
+    // After a press in an application there is nothing to wait for.
+    public static string PowerChoice()
+    {
+        for (;;)
+        {
+            int sincePress = Environment.TickCount - lastPress;
+            bool isOpening = sincePress >= 0 && sincePress < openingMs;
+            // A menu is on the screen a little before what it is made of can be read.
+            try { if (IsPowerOffered()) return "true"; } catch (Exception) { if (!isOpening) throw; }
+            if (!isOpening) return "false";
+            Thread.Sleep(40);
+        }
+    }
+
     // ---------- accessibility ----------
     static readonly string[] BROWSERS = { "chrome", "msedge", "brave", "firefox", "vivaldi", "opera", "chromium" };
 
@@ -972,6 +1055,7 @@ while ($true) {
       'release' { [N]::ReleaseAll() }
       'windows' { [N]::Windows() }
       'panel' { [N]::Panel([long]$q.window) }
+      'power' { [N]::PowerChoice() }
       'windowAt' { [N]::WindowAt([int]$q.x, [int]$q.y) }
       'focus' { [N]::Focus([long]$q.window) }
       'password' { [N]::IsPasswordFocused() }

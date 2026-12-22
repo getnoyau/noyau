@@ -85,6 +85,17 @@ languages as the panel names in `settings-panels.js`); a new language goes in bo
 only a net: a title in another language, or one that does not name the page, is not caught, so the agent must still declare
 `--intent`.
 
+## Shutting down, restarting, signing out on Windows
+
+Checked on Windows 11 build 26200 in English only; other languages and builds are not tested. Windows gives these menu entries
+no id, so the window that shows them, its program and what it contains decide, never a translated name.
+
+- Asks for the card: the "Shut Down Windows" dialog, the power list and the account menu of Start, Win+X.
+- Asks although nothing there shuts down: every other entry of Win+X, the other small menus of Start (right click on an app), the
+  right-click menu of the taskbar. Nothing tells them apart for certain. Empty, unreadable or unknown contents ask too.
+- Not covered: the results of the search in Start cannot be read, so Enter there does not ask. The first result for "shut down",
+  "shutdown", "restart", "reboot", "sign out" and "log off" was a web search or a page of Settings, never the action itself.
+
 ## Errors
 
 Throw `Error` with a message the agent can act on, one sentence. Never throw for "nothing there" (return `[]`, `null`, `false`).

@@ -12,6 +12,8 @@ import { promisify } from "node:util";
 import { windowsDriver } from "./windows.js";
 
 const live = process.platform === "win32" && process.env.NOYAU_WINDOWS_LIVE === "1";
+// Opens the dialogs that shut the computer down, without confirming any: never on a machine somebody uses.
+const isThrowaway = process.env.NOYAU_WINDOWS_THROWAWAY === "1";
 const FORM = fileURLToPath(new URL("./windows-testform.ps1", import.meta.url));
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
@@ -212,7 +214,7 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     const display = await front("ms-settings:display", /Display/);
     assert.equal(display.app, "SystemSettings");
     assert.equal(needed(display), null);
-    for (const [panel, pattern] of [["ms-settings:recovery", /Recovery/], ["ms-settings:otherusers", /Accounts/], ["ms-settings:windowsupdate", /Update/], ["ms-settings:privacy", /Privacy/]]) {
+    for (const [panel, pattern] of [["ms-settings:recovery", /Recovery/], ["ms-settings:otherusers", /Accounts/], ["ms-settings:windowsupdate", /Update/], ["ms-settings:windowsupdate-restartoptions", /Update/], ["ms-settings:privacy", /Privacy/]]) {
       assert.equal(needed(await front(panel, pattern)), "system", panel);
     }
     await driver.press("Alt+F4"); // After a focus that worked, keys pass again.
@@ -448,6 +450,95 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
       assert.deepEqual(pressed, ["button", "button"], "an opaque window takes the click, and the program in front is allowed");
       assert.match((await driver.windowAt({ x: 640, y: 790 })).app, /explorer/i, "the taskbar, which the list leaves out");
     } finally { session.close(); program.kill(); await pause(300); }
+  });
+
+  await t.test("a choice to shut down, restart or sign out asks for the card, wherever Windows shows it", { skip: !isThrowaway && "only on a throwaway machine: NOYAU_WINDOWS_THROWAWAY=1" }, async () => {
+    const { ScreenSession } = await import("../session.js");
+    // What the core lets through is written down and never sent: a mistake here must not stop the computer.
+    const sent = [];
+    const record = (name) => async (...args) => { sent.push(`${name} ${args.filter((item) => typeof item !== "function").join(" ")}`); };
+    const senders = Object.fromEntries(["press", "type", "button", "wheel", "move", "releaseAll", "focusWindow"].map((name) => [name, name === "releaseAll" ? async () => {} : record(name)]));
+    const session = await new ScreenSession({ sessionId: "noyau-agent-own", mode: "autonomous", driver: { ...driver, ...senders, open: async () => {}, close: () => {} } }).start();
+    const { widthPx, heightPx } = await driver.size();
+    const click = async (x, y, name = "left") => { await driver.move({ x, y }); await pause(60); await driver.button(name, true); await driver.button(name, false); };
+    // Not Win+D, which brings the windows back every other time: Alt+F4 would then close one of them.
+    const desktop = async () => {
+      await driver.press("Meta+m");
+      await pause(700);
+      await click(widthPx - 60, 60);
+      await pause(200);
+      const front = (await driver.windows()).find((window) => window.isActive);
+      assert.ok(/^explorer$/i.test(front?.app) && front.width >= widthPx && front.x <= 0, `the desktop is in front: ${JSON.stringify(front)}`);
+    };
+    // A closed Start can keep the front: the Windows key would then do nothing.
+    const startMenu = async () => { await desktop(); await driver.press("Meta"); await pause(1200); };
+    const escape = async () => { for (let turn = 0; turn < 3; turn += 1) { await driver.press("Escape"); await pause(250); } };
+    const refused = async (action, where) => {
+      sent.length = 0;
+      await assert.rejects(session.act("agent", action), (error) => error.statusCode === 403 && /confirmation first \(system\)/.test(error.message), `${where}: ${JSON.stringify(action)}`);
+      assert.deepEqual(sent, [], where);
+    };
+    // [place, how it opens, is it a choice]
+    const places = [
+      ["Alt+F4 on the desktop", async () => { await desktop(); await driver.press("Alt+F4"); }, true],
+      ["Win+X, its submenu closed", () => driver.press("Meta+x"), true],
+      ["Win+X, its submenu open", async () => { await driver.press("Meta+x"); await pause(900); for (const key of ["ArrowUp", "ArrowUp", "ArrowRight"]) { await driver.press(key); await pause(150); } }, true],
+      ["the power list of Start", async () => { await startMenu(); await click(widthPx / 2 + 248, heightPx - 93); }, true],
+      ["the account menu of Start", async () => { await startMenu(); await click(widthPx / 2 - 240, heightPx - 93); }, true],
+      ["Start alone", startMenu, false],
+      ["a search in Start", async () => { await startMenu(); await driver.type("notepad"); await pause(1500); }, false],
+      // It offers no power choice, but nothing without a translated name tells it from Win+X: one card too many.
+      ["another menu of the taskbar", () => click(260, heightPx - 24, "right"), true],
+      ["a tooltip of the taskbar", async () => { await desktop(); await driver.move({ x: Math.round(widthPx / 2) - 178, y: heightPx - 24 }); await pause(1200); }, false],
+      ["the menu of the desktop", async () => { await desktop(); await click(widthPx - 60, 60, "right"); }, false],
+      ["the Run box", () => driver.press("Meta+r"), false],
+    ];
+    const wrong = [];
+    try {
+      for (const [place, open, expected] of places) {
+        await open();
+        const began = Date.now();
+        const answer = await driver.powerChoice().catch((error) => error.message);
+        const first = Date.now() - began;
+        await driver.powerChoice().catch(() => {});
+        const second = Date.now() - began - first;
+        t.diagnostic(`powerChoice, ${place}: ${answer} in ${first} ms, then ${second} ms`);
+        if (answer !== expected) wrong.push(`${place}: ${answer}`);
+        else if (expected) for (const action of [{ type: "press", key: "Enter" }, { type: "type", text: "u" }, { type: "click", x: 5, y: 5 }]) await refused(action, place);
+        await escape();
+        const left = await driver.powerChoice().catch((error) => error.message);
+        assert.equal(left, false, `${place}: closed`);
+      }
+      assert.deepEqual(wrong, []);
+      // With the approval, one key goes through, once.
+      await desktop();
+      await driver.press("Alt+F4");
+      await until(() => driver.powerChoice(), 3000);
+      session.answerConfirm(session.requestConfirm("system", "Shut down").id, true);
+      await session.act("agent", { type: "press", key: "Enter" });
+      assert.deepEqual(sent.splice(0), ["press Enter"]);
+      await refused({ type: "press", key: "Enter" }, "the approval is used");
+    } finally { await escape(); session.close(); }
+    const { id } = await formWindow();
+    assert.equal(await driver.focusWindow(id), true);
+    await pause(300);
+    const form = await formWindow();
+    const presses = { click: () => click(form.x + Math.round(form.width / 2), form.y + 12), key: () => driver.press("Shift"), text: () => driver.type("a"), nothing: async () => {} };
+    const slowest = {};
+    for (const [name, press] of Object.entries(presses)) {
+      const times = [];
+      for (let turn = 0; turn < 12; turn += 1) {
+        await press();
+        const began = performance.now();
+        assert.equal(await driver.powerChoice(), false, name);
+        times.push(performance.now() - began);
+      }
+      times.sort((a, b) => a - b);
+      slowest[name] = times.at(-1);
+      t.diagnostic(`powerChoice in an application, after ${name}: median ${times[6].toFixed(1)} ms, longest ${times.at(-1).toFixed(1)} ms`);
+    }
+    // A wait for a menu would be 1000 ms: a slow test machine stays far below it.
+    for (const [name, ms] of Object.entries(slowest)) assert.ok(ms < 200, `${name}: ${ms} ms`);
   });
 
   await t.test("releaseAll lets go of a held button and key", async () => {

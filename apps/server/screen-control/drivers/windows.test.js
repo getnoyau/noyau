@@ -26,6 +26,7 @@ rl.on("line", (line) => {
   else if (q.cmd === "page" && process.env.HANGS) process.on("SIGTERM", () => setTimeout(() => process.exit(0), 150));
   else if (q.cmd === "windows" && process.env.HANGS) setTimeout(() => reply(["late"]), 400);
   else if (q.cmd === "page") reply(null);
+  else if (q.cmd === "power") { if (process.env.POWER === "error") out({ id: q.id, error: "Windows does not say what this system menu offers. Try again." }); else reply(process.env.POWER === "true"); }
   else if (q.cmd === "windowAt") { if (q.x === 1) out({ id: q.id, error: "Windows does not say which program is under this point." }); else reply({ id: 9, title: q.x + "," + q.y, app: "vault" }); }
   else if (q.cmd === "fail") out({ id: q.id, error: "nope" });
   else reply(null);
@@ -200,6 +201,11 @@ test("a stuck host that ends late does not fail the calls of the one that replac
     assert.match((await driver.readPage()).note, /did not answer/);
     assert.deepEqual(await driver.windows(), ["late"]);
   }, { HANGS: "1" }, { pageTimeoutMs: 200 });
+});
+
+test("powerChoice gives the host's answer, and a menu it cannot read is an error, never false", async () => {
+  for (const POWER of ["true", "false"]) await withHost(async (driver) => { assert.equal(await driver.powerChoice({ press: "Enter" }), POWER === "true"); }, { POWER });
+  await withHost(async (driver) => { await assert.rejects(driver.powerChoice(), /what this system menu offers/); }, { POWER: "error" });
 });
 
 test("windowAt asks for whole pixels, and an unreadable program is an error, never null", async () => {
