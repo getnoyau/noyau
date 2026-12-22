@@ -81,3 +81,15 @@ test("a desktop that asks in a window of its session manager gets the same card"
   await session.act("agent", { type: "press", key: "Enter" });
   assert.deepEqual(sent, ["Enter"]);
 });
+
+test("a shortcut that logs out asks before it is pressed: the usual ones always, the person's own through the driver", async (t) => {
+  const asked = [];
+  const { session, sent } = await sessionOn(t, { windows: [shop], powerChoice: async (input) => { asked.push(input); return input.press === "Meta+F12"; } });
+  for (const key of ["Control+Alt+Delete", "Alt+Ctrl+Del", "Control+Alt+Shift+Delete", "Control+Alt+Backspace", "Meta+F12"]) await assert.rejects(session.act("agent", { type: "press", key }), CARD, key);
+  assert.deepEqual(asked, [{ press: "Meta+F12" }]);
+  for (const action of [{ type: "press", key: "Control+Delete" }, { type: "press", key: "Delete" }, { type: "click", x: 5, y: 5 }]) await session.act("agent", action);
+  assert.deepEqual(asked.slice(1), [{ press: "Control+Delete" }, { press: "Delete" }, {}]);
+  assert.deepEqual(sent, ["Control+Delete", "Delete", "button"]);
+  const bare = await sessionOn(t, { windows: [shop] });
+  await assert.rejects(bare.session.act("agent", { type: "press", key: "Control+Alt+Delete" }), CARD, "without the driver's check too");
+});

@@ -10,7 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
-import { isCancel } from "./power-choices.js";
+import { isCancel, isPowerChord } from "./power-choices.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox } from "./scale.js";
 
 const MAX_STEPS = 200;
@@ -223,7 +223,7 @@ export class ScreenSession {
     const kinds = new Set();
     for (const window of action ? (targets.length ? targets : [undefined]) : []) kinds.add(this.confirmations.needed(action, await this.withPanel(window)));
     kinds.delete(null);
-    if (action && this.confirmations.canPress(action) && !isCancel(action) && await this.isPowerOffered()) kinds.add("system");
+    if (action && this.confirmations.canPress(action) && !isCancel(action) && (isPowerChord(action) || await this.isPowerOffered(action.type === "press" ? { press: String(action.key) } : {}))) kinds.add("system");
     // The window's own kind decides: the founder must have approved what this page does, not only what the agent says it does.
     const declared = action ? this.confirmations.declaredKind(action) : null;
     if (declared && kinds.size && !kinds.has(declared)) {
@@ -241,8 +241,8 @@ export class ScreenSession {
   }
 
   // The system's own menus and dialogs are not windows: only the driver can see that they offer to shut down or log out.
-  async isPowerOffered() {
-    return this.driver.powerChoice ? this.driver.powerChoice().then((isOffered) => isOffered !== false, () => true) : false;
+  async isPowerOffered(input = {}) {
+    return this.driver.powerChoice ? this.driver.powerChoice(input).then((isOffered) => isOffered !== false, () => true) : false;
   }
 
   // "power off<Enter>" typed in the system's search offers it only once the words are there.

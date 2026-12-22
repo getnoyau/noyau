@@ -8,11 +8,18 @@ const SESSION_MANAGERS = /^(?:(?:xfce4|mate|cinnamon|gnome|lxqt)-session|lxsessi
 
 export const isPowerDialog = (window) => [window?.app, window?.appId].some((name) => SESSION_MANAGERS.test(String(name || "")));
 
+function chordOf(action) {
+  try { return action?.type === "press" ? parseCombo(action.key) : null; } catch { return null; }
+}
+
 // Escape stays free: it closes these choices, and some confirm by themselves when their countdown ends.
 export function isCancel(action) {
-  if (action?.type !== "press") return false;
-  try {
-    const { modifiers, key } = parseCombo(action.key);
-    return key === "Escape" && !modifiers.length;
-  } catch { return false; }
+  const chord = chordOf(action);
+  return chord?.key === "Escape" && !chord.modifiers.length;
+}
+
+// On Linux desktops these log out, or end the session at once: no choice is on the screen before them.
+export function isPowerChord(action) {
+  const chord = chordOf(action);
+  return Boolean(chord) && ["Delete", "Backspace"].includes(chord.key) && ["Control", "Alt"].every((name) => chord.modifiers.includes(name));
 }
