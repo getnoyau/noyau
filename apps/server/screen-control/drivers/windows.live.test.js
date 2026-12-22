@@ -401,14 +401,19 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
 
   await t.test("Start, open over other windows, comes first and takes the clicks there", async (t) => {
     const isStart = (window) => /^(?:StartMenuExperienceHost|SearchHost)$/i.test(window?.app);
-    assert.equal(await driver.focusWindow((await formWindow()).id), true);
+    await pause(1000); // The test before this one has just brought the windows back with Windows+D.
+    const form = await formWindow();
+    assert.equal(form.isMinimized, false);
     await driver.press("Meta");
     try {
       const list = await until(async () => { const all = await driver.windows(); return isStart(all.find((window) => window.isActive)) && all; });
       t.diagnostic(list.map(({ app, title, x, y, width, height, isActive }) => `${isActive ? "* " : ""}${app} "${title}" ${x},${y} ${width}x${height}`).join(" > "));
       assert.ok(list[0].isActive, "Start is above every window, the form that is always on top included");
-      const middle = { x: list[0].x + Math.round(list[0].width / 2), y: list[0].y + Math.round(list[0].height / 2) };
-      assert.ok(isStart(await driver.windowAt(middle)), "the click goes to Start");
+      const middle = (start, size) => Math.round((Math.max(list[0][start], form[start]) + Math.min(list[0][start] + list[0][size], form[start] + form[size])) / 2);
+      const both = { x: middle("x", "width"), y: middle("y", "height") };
+      const under = list.filter((window) => !window.isMinimized && both.x >= window.x && both.x < window.x + window.width && both.y >= window.y && both.y < window.y + window.height);
+      assert.ok(under[0].isActive && under.some((window) => window.id === form.id), "Start covers a part of the form");
+      assert.ok(isStart(await driver.windowAt(both)), "a click there goes to Start");
     } finally { await driver.press("Escape"); }
     // A closed Start can keep the front: it must not seem to cover the windows.
     await pause(700);
