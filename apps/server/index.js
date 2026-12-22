@@ -998,6 +998,23 @@ const screenControlEnabled = (sessionId, launching = null) => {
   const entry = store.get(sessionId) || launching;
   return Boolean(screenPermission(entry, projects.get(entry?.projectId), primaryProfileId));
 };
+// Created before the agents are restored: their launch and their instructions ask it. What it calls is defined further down.
+const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled });
+const screenControl = new ScreenControl({
+  dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
+  canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
+  turnOff: (sessionId) => setScreenControl(sessionId, false),
+  getMode: (sessionId) => featureStore.get("computerControlModes")?.[sessionId],
+  saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
+  chromeHolder: () => chromeLock.status(null).holder,
+  openPage: async (sessionId, address) => {
+    const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
+    if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
+    const accountId = store.get(sessionId)?.claudeAccountId;
+    await chromeProfiles.openPage(await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null), url.toString());
+    return url.origin;
+  },
+});
 const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: screenControlEnabled, screenRequestable: (sessionId, launching) => { const entry = store.get(sessionId) || launching; return Boolean(entry) && (entry.profileId || primaryProfileId) === primaryProfileId && entry.assistant !== "shell" && entry.screenControl !== false && screenControl.availability().available; }, missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
 setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
@@ -3482,22 +3499,6 @@ app.use(missionBrowserRoutes({
     return inboxNotify(entry?.profileId, { kind: "agent", title: "Your turn in the browser", body: `${entry?.name ? `${entry.name}: ` : ""}${ask.reason}`, group: `agent:${sessionId}`, url });
   },
 }));
-const setScreenControl = (sessionId, isEnabled) => store.set(sessionId, { ...store.get(sessionId), screenControl: isEnabled });
-const screenControl = new ScreenControl({
-  dataDir, isEnabled: screenControlEnabled, isMasterOn: () => featureStore.get("computerControl")?.enabled === true,
-  canRequest: (sessionId) => store.get(sessionId)?.screenControl !== false && store.get(sessionId)?.assistant !== "shell",
-  turnOff: (sessionId) => setScreenControl(sessionId, false),
-  getMode: (sessionId) => featureStore.get("computerControlModes")?.[sessionId],
-  saveMode: (sessionId, mode) => featureStore.set("computerControlModes", { ...(featureStore.get("computerControlModes") || {}), [sessionId]: mode }),
-  chromeHolder: () => chromeLock.status(null).holder,
-  openPage: async (sessionId, address) => {
-    const url = missionBrowserUrl(address, [port, httpsPort].filter(Boolean));
-    if (!url) throw Object.assign(new Error("Only http(s) addresses are allowed, and never Noyau itself."), { statusCode: 400 });
-    const accountId = store.get(sessionId)?.claudeAccountId;
-    await chromeProfiles.openPage(await claudeAccountEmail(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null), url.toString());
-    return url.origin;
-  },
-});
 const notifyScreenConfirm = (sessionId, confirmation) => {
   const entry = store.get(sessionId);
   return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
