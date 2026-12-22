@@ -166,7 +166,7 @@ function BranchTools({ api, sessionId, state, onDone, onSend }) {
         {!preview?.running && <button type="button" className="git-button" onClick={() => void act("preview", () => api(`${url}/preview`, { method: "POST", body: "{}" }).then((value) => { setPreview(value); return value; }), () => tr("git.previewStarted"))}>{preview?.state === "exited" ? tr("common.restart") : tr("git.startPreview")}</button>}
         {preview?.state === "starting" && <span className="git-note">{tr("git.startingPort", preview.script, preview.port)}</span>}
         {preview?.state === "ready" && <a className="git-button" href={href} target="_blank" rel="noreferrer">{tr("git.openPreview")} ↗</a>}
-        {preview?.running && <button type="button" className="git-link" onClick={() => void api(`${url}/preview`, { method: "DELETE" }).then(setPreview)}>{tr("common.stopVerb")}</button>}
+        {preview?.running && <button type="button" className="git-link" onClick={() => void api(`${url}/preview`, { method: "DELETE" }).then(setPreview, (failure) => setResult({ error: failure.message }))}>{tr("common.stopVerb")}</button>}
       </div>
       <p className="git-menu-title">{tr("common.branch")}</p>
       {state.dirty > 0 && <button type="button" className="git-menu-item" disabled={Boolean(busy)} onClick={() => void act("discard", () => post("changes/discard"), () => tr("git.uncommittedChangesSetAsideRecoverable"), tr("git.discardAgentsUncommittedChangesThey", state.dirty))}>{tr("git.discardUncommittedChanges")}</button>}

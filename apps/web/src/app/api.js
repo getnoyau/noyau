@@ -71,7 +71,7 @@ export function api(path, options = {}) {
   const multipart = typeof FormData !== "undefined" && options.body instanceof FormData;
   if (multipart) return apiOnline(path, options);
   // The offline layer gives its own path and options for the routes it covers, and only for them.
-  return offline.call(path, options, (coveredPath, coveredOptions) => (coveredPath ? apiOnline(coveredPath, { ...coveredOptions, isCoveredOffline: true }) : apiOnline(path, options)));
+  return offline.call(path, options, (coveredPath, coveredOptions) => (coveredPath ? apiOnline(coveredPath, coveredOptions) : apiOnline(path, options)));
 }
 
 // Server-sent events over fetch: EventSource cannot carry the bearer token and profile headers the native app needs.
@@ -109,7 +109,7 @@ export function apiOnline(path, options = {}) {
     .catch((error) => { throw isNetworkFailure(error) && !error.network ? friendlyNetworkError(error, tr) : error; });
 }
 
-// The only answers of a covered route that are not JSON: a plugin route may send a text file, never a page.
+// The only successes that are neither JSON nor a 204: a plugin route may send a text file, never a page.
 const isPluginTextFile = (path, response) => /^\/api\/plugins\/[^/]+\/routes\//.test(path) && /^text\/(?:plain|calendar|csv|markdown)\b/.test(response.headers.get("content-type") || "");
 
 async function requestJson(path, options) {
@@ -138,8 +138,8 @@ async function requestJson(path, options) {
     }
     if (response.status === 204) return null;
     const body = await response.json().catch((error) => {
-      // A page in place of the server's answer: the offline layer keeps the change, or shows its saved copy.
-      if (options.isCoveredOffline && response.ok && !options.signal?.aborted && !isPluginTextFile(path, response)) throw answerReplaced();
+      // A page in place of the server's answer: nothing was saved or read as far as we know, so nothing may say so.
+      if (response.ok && !options.signal?.aborted && !isPluginTextFile(path, response)) throw answerReplaced();
       return cutOrEmpty(options.signal)(error);
     });
     if (!response.ok) {

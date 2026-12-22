@@ -248,12 +248,46 @@ test("a text file sent by a plugin route is an answer of the server", async () =
   assert.equal(client.engine.reachable, true);
 });
 
-test("a route outside the offline layer handles an HTML page as before", async () => {
+const NOT_RESPONDING = { network: true, status: 0, message: /isn.t responding|ne répond pas/ };
+async function announcedSaves(work) {
+  let saves = 0;
+  globalThis.window = { dispatchEvent: (event) => { if (event.type === "noyau:settings-saved") saves += 1; } };
+  await work();
+  return saves;
+}
+
+for (const [name, url, method, body] of [
+  ["an account deletion", "/api/auth/account", "DELETE", { password: "test" }],
+  ["a vault entry", "/api/vault/entries", "POST", { name: "Mail" }],
+  ["a message to an agent", "/api/sessions/s1/message", "POST", { text: "Go on" }],
+  ["the order of the projects", "/api/projects/order", "PATCH", { ids: ["b", "a"] }],
+]) {
+  test(`${name} answered by an HTML page fails, and is neither queued nor announced as saved`, async () => {
+    for (const answer of [html, () => new Response("", { status: 200 })]) {
+      server.answer = answer;
+      const saves = await announcedSaves(() => assert.rejects(change(url, method, body), NOT_RESPONDING));
+      assert.deepEqual([saves, queued(), unconfirmed()], [0, [], []]);
+    }
+    server.answer = () => json({ ok: true });
+    assert.equal(await announcedSaves(() => change(url, method, body)), 1);
+  });
+}
+
+test("a read outside the offline layer answered by an HTML page fails instead of reading as empty", async () => {
   server.answer = html;
-  assert.deepEqual(await api("/api/projects"), {});
-  assert.deepEqual(await change("/api/thread-settings", "PUT", { sort: "name" }), {});
-  assert.deepEqual(queued(), []);
-  assert.equal(client.engine.reachable, true);
+  await assert.rejects(api("/api/projects"), NOT_RESPONDING);
+});
+
+test("a 204 and a text file of any plugin route are answers of the server", async () => {
+  server.answer = () => new Response(null, { status: 204 });
+  assert.equal(await change("/api/auth/account", "DELETE"), null);
+  for (const type of ["text/plain", "text/calendar", "text/csv; charset=utf-8", "text/markdown"]) {
+    server.answer = () => new Response("Sun", { headers: { "Content-Type": type } });
+    await api("/api/plugins/other/routes/export");
+    await assert.rejects(api("/api/projects"), NOT_RESPONDING, type);
+  }
+  server.answer = html;
+  await assert.rejects(api("/api/plugins/other/routes/export"), NOT_RESPONDING);
 });
 
 test("a change or a delete the proxy had passed on is replayed without a conflict", async () => {

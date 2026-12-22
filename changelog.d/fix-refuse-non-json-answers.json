@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "When a sign-in page or a proxy answers in place of Noyau, every action and every page now says that the server is not responding. Before, a setting, a message or a deletion could look saved when it was not."
+  ]
+}

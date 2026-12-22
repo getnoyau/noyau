@@ -2,6 +2,7 @@
 import {test,expect} from '@playwright/test';
 test.use({viewport:{width:393,height:852}});
 test('mobile navigation: thread list, projects and more sheets, bar hidden in a thread', async ({page}) => {
+ await page.route('**/api/agents/archives', (route) => route.fulfill({json:{archives:[]}}));
  await page.goto('/e2e/workspace-navigation.html');
  const dock=page.getByRole('navigation',{name:'Navigation principale'});
  await expect(dock).toHaveClass(/in-thread/); // thread a1 open: the bottom bar hides
