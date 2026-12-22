@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.359.18", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.19", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -94,6 +94,11 @@ export const CHANGELOG = [
       "Internal browser tests all wait for animations the same reliable way.",
       "Internal browser tests no longer hang on an animation that has already ended.",
       "Noyau no longer crashes when a proxy answers in place of the server; it keeps what is on screen.",
+      "Offline changes: when a sign-in page or a proxy answers in place of Noyau, a change made offline now stays in the queue and is sent once Noyau answers again. Before, it was counted as saved and lost.",
+      "Tasks, notes and plugins: when a sign-in page or a proxy answers in place of Noyau, a change made online now waits in the queue and is sent later, and the list stays on screen. Before, the change was lost and the list became empty.",
+      "On the website's homepage, the German text under the cards no longer spills onto a third line in Safari.",
+      "On the website, clips play as moving pictures on a phone: no player buttons, no full screen, only a small pause button.",
+      "Computer control on Windows: with the Start menu open over a protected Settings page, a click in Start no longer asks for a confirmation.",
     ] },
   },
   {

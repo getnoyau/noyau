@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Tasks, notes and plugins: when a sign-in page or a proxy answers in place of Noyau, a change made online now waits in the queue and is sent later, and the list stays on screen. Before, the change was lost and the list became empty."
-  ]
-}

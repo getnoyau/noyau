@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Offline changes: when a sign-in page or a proxy answers in place of Noyau, a change made offline now stays in the queue and is sent once Noyau answers again. Before, it was counted as saved and lost."
-  ]
-}
