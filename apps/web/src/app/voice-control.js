@@ -20,7 +20,9 @@ export async function startDictation(sessionId, { hostFallback = false } = {}) {
   voiceCapture.dictateTo(sessionId);
   try {
     if (!wasActive) await voiceCapture.start().catch((error) => { if (!hostFallback) throw error; micError = error; });
-    const state = await voiceRequest("dictation", { sessionId, enabled: true, language: dictationLanguages() });
+    const state = await voiceRequest("dictation", { sessionId, enabled: true, language: dictationLanguages(), microphone: micError ? "host" : "browser" });
+    // Another window took the voice while this one was starting: it is simply off here.
+    if (state.moved || (!micError && !voiceCapture.on)) { voiceCapture.stop(); return { state: { ...state, enabled: false, listening: false, dictation: null }, micError: null }; }
     if (!state.listening) throw new Error(state.error || micError?.message || tr("common.microphoneUnavailable"));
     return { state, micError };
   } catch (error) {

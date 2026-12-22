@@ -30,7 +30,7 @@ export const voiceCapture = (() => {
   const statusListeners = new Set();
   const eventListeners = new Set();
   const emitLevel = (value) => { for (const listener of levelListeners) listener(value); };
-  // "live" | "reconnecting" | "lost": the overlay tells the person when their mic link wavers.
+  // "live" | "reconnecting" | "lost" | "moved" (to another window): the overlay tells the person when their mic link wavers.
   const emitStatus = (value) => { for (const listener of statusListeners) listener(value); };
 
   function releaseMicrophone() {
@@ -73,7 +73,7 @@ export const voiceCapture = (() => {
     // A dropped link (network switch, app in the background) is reopened: the mic itself stays on.
     next.addEventListener("close", (event) => {
       if (socket !== next || !wanted) return;
-      if (event.code === VOICE_MOVED_CLOSE_CODE) { dictation = null; release(); }
+      if (event.code === VOICE_MOVED_CLOSE_CODE) { dictation = null; release(); emitStatus("moved"); }
       else reconnect(0);
     });
     socket = next;

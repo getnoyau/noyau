@@ -44,11 +44,17 @@ export function voiceRoutes({ voiceService, voiceHolder, broadcastVoice, voiceCl
       const sessionId = String(request.body?.sessionId || "");
       const enabled = request.body?.enabled !== false;
       if (enabled) assertSessionWritable(request.profile.id, sessionId);
-      voiceHolder.claim(request.profile.id, clientOf(request));
+      const client = clientOf(request);
+      const isMine = () => voiceHolder.isHolder(request.profile.id, client);
+      // Sent with a browser microphone the server has since given to another window: nothing to start, and never the host's microphone.
+      if (request.body?.microphone === "browser" && voiceHolder.hasLost(request.profile.id, client)) return response.json({ ...voiceHolder.view(request.profile.id, client), ...(await engines()), moved: true });
+      voiceHolder.claim(request.profile.id, client);
       const language = typeof request.body?.language === "string" ? request.body.language : undefined;
       const state = enabled ? await voiceService.startDictation(sessionId, { language }) : voiceService.stopDictation();
-      broadcastVoice({ type: "state", state });
-      response.json({ ...state, ...(await engines()) });
+      if (isMine()) broadcastVoice({ type: "state", state });
+      const installed = await engines();
+      // Another window may have taken the voice meanwhile: this one must not show that dictation as its own.
+      response.json({ ...(isMine() ? state : { ...voiceHolder.view(request.profile.id, client), moved: true }), ...installed });
     } catch (error) {
       next(error);
     }

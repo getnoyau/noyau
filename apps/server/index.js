@@ -802,6 +802,7 @@ const voiceAssistant = await createVoiceAssistant({
   },
 });
 const voiceService = new VoiceService({
+  keepAudience: () => voiceHolder.keepAudience(),
   logUtterances: true,
   assistant: voiceAssistant,
   root,

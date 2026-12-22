@@ -38,6 +38,8 @@ export class VoiceService {
     root,
     dataDir,
     onAction = () => {},
+    // Returns a runner that keeps sending to the window that holds the voice now (voice-holder.js).
+    keepAudience = () => (run) => run(),
     onDictation = () => {},
     onPartial = () => {},
     listAgents = () => [],
@@ -79,6 +81,7 @@ export class VoiceService {
     this.listAgents = listAgents;
     this.listProjects = listProjects;
     this.listTodos = listTodos;
+    this.keepAudience = keepAudience;
     this.profileId = profileId;
     this.defaultProfileId = defaultProfileId;
     this.recordBinary = recordBinary;
@@ -610,7 +613,8 @@ export class VoiceService {
       this.partial = "";
       // The target is the one of the moment it was said: a stop right after must not send the sentence nowhere.
       const dictation = this.dictation;
-      this.queue = this.queue.then(() => this.handle(payload.text, { dictation })).catch(() => {});
+      const inWindow = this.keepAudience();
+      this.queue = this.queue.then(() => inWindow(() => this.handle(payload.text, { dictation }))).catch(() => {});
       // A sentence without the call word triggers nothing: its preview must go too.
       this.onPartial({ text: "", at: this.now().toISOString() });
     }
@@ -832,10 +836,10 @@ export class VoiceService {
       const id = randomUUID();
       const expiresAt = this.now().getTime() + PENDING_TTL_MS;
       if (intent.action === "propose") {
-        this.pending = { id, kind: "confirm", proposal: intent.proposal, expiresAt };
+        this.pending = { id, kind: "confirm", proposal: intent.proposal, expiresAt, inWindow: this.keepAudience() };
         action = { action: "confirm-request", id, proposal: intent.proposal, expiresAt };
       } else {
-        this.pending = { id, kind: "choice", choices: intent.choices, expiresAt };
+        this.pending = { id, kind: "choice", choices: intent.choices, expiresAt, inWindow: this.keepAudience() };
         action = { action: "ask-which", id, heard: intent.heard, choices: intent.choices.map((choice) => ({ label: choice.label })), expiresAt };
       }
     } else if (intent.action !== "view" && intent.action !== "open-project" && intent.action !== "open-agent" && intent.action !== "new-agent") {
@@ -860,9 +864,12 @@ export class VoiceService {
       : pending.proposal;
     const result = { action: "confirm-answer", id: pending.id, answer: answer === "choose" ? "choose" : answer === "confirm" ? "confirm" : "cancel", ...(answer === "confirm" ? { proposal: edited } : {}) };
     this.lastAction = { ...result, at: this.now().toISOString() };
-    await this.onAction(result);
-    if (answer === "choose" && pending.choices?.[index]) return this.emitIntent(pending.choices[index].action, heard);
-    return result;
+    // Tapped after the microphone stopped, the answer still goes only where the card is: each window that hears it runs it.
+    return pending.inWindow(async () => {
+      await this.onAction(result);
+      if (answer === "choose" && pending.choices?.[index]) return this.emitIntent(pending.choices[index].action, heard);
+      return result;
+    });
   }
 
   // The sentence as the message, with a final send word as the only command.
@@ -881,7 +888,8 @@ export class VoiceService {
     const sessionId = this.dictation;
     this.partial = "";
     if (!text || !sessionId) return;
-    this.queue = this.queue.then(() => this.dictate(text, sessionId)).catch(() => {});
+    const inWindow = this.keepAudience();
+    this.queue = this.queue.then(() => inWindow(() => this.dictate(text, sessionId))).catch(() => {});
   }
 
   // isAside: shown only, never said aloud, since the sentence was perhaps meant for someone else in the room.

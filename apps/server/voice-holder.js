@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { AsyncLocalStorage } from "node:async_hooks";
+
 // The machine recognises one voice at a time. The holder is the account AND the client (one tab, window or app,
 // identified by an id it draws at load) that started it: a dictation belongs to that client alone, so starting it on
 // the desktop never turns it on, shows it or writes text on the same person's other devices.
@@ -10,6 +12,9 @@ export const voiceClientId = (value) => (typeof value === "string" ? value.slice
 export function createVoiceHolder({ state, stop, broadcast, dropSockets = () => {}, hasListener = () => true, goneGraceMs = CLIENT_GONE_GRACE_MS }) {
   let profileId = null;
   let clientId = null;
+  // The client whose voice was taken by another one, until it takes it back.
+  let movedFrom = null;
+  const addressed = new AsyncLocalStorage();
 
   const isBusy = () => { const now = state(); return Boolean(now.listening || now.dictation); };
   // Hands-free commands on the host's own microphone concern the whole account; everything else stays in its client.
@@ -21,7 +26,17 @@ export function createVoiceHolder({ state, stop, broadcast, dropSockets = () => 
     isBusy,
     isHolder,
     // Who hears voice events: { profileId, clientId }, clientId null for every client of the account.
-    audience: () => ({ profileId, clientId: isScoped() ? clientId : null }),
+    audience: () => addressed.getStore() || { profileId, clientId: isScoped() ? clientId : null },
+
+    // Keeps who hears the voice now: what takes time (the last sentence, a card to confirm) still reaches that window alone
+    // after the microphone stopped or moved.
+    keepAudience() {
+      const target = this.audience();
+      return (run) => addressed.run(target, run);
+    },
+
+    // A request this client sent before it learned that the voice moved must not take it back.
+    hasLost: (profile, client) => movedFrom !== null && movedFrom.profileId === profile && movedFrom.clientId === client,
 
     // Takes the voice for this account. Passing a client also moves it from the account's previous client, which is told it is off.
     claim(profile, client = null) {
@@ -31,10 +46,12 @@ export function createVoiceHolder({ state, stop, broadcast, dropSockets = () => 
         const audience = { profileId: profile, clientId: isScoped() ? previous : null };
         broadcast({ type: "state", state: stop() }, audience);
         dropSockets(profile, previous);
+        movedFrom = { profileId: profile, clientId: previous };
       }
       if (profileId !== profile) clientId = null;
       profileId = profile;
       if (client !== null) clientId = client;
+      if (client !== null && this.hasLost(profile, client)) movedFrom = null;
     },
 
     // What a client may see: the real state for the holder, "off" for everyone else.

@@ -125,7 +125,7 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
     if (!followId || !voice.listening || !voice.dictation || voice.dictation === followId || !voiceCapture.dictation) return;
     const previous = voiceCapture.dictation;
     voiceCapture.dictateTo(followId);
-    voiceRequest("dictation", { sessionId: followId, enabled: true, language: dictationLanguages() })
+    voiceRequest("dictation", { sessionId: followId, enabled: true, language: dictationLanguages(), microphone: voiceCapture.on ? "browser" : "host" })
       .then((state) => setVoice((current) => ({ ...current, ...state })))
       // Read-only agent: the dictation stays where it was.
       .catch(() => voiceCapture.dictateTo(previous));
@@ -133,6 +133,8 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
 
   // The mic link could not come back: say so plainly rather than leave a panel that no longer hears anything.
   useEffect(() => voiceCapture.onStatus((status) => {
+    // The answer to an earlier request may come after the news that the voice moved: the closed link has the last word.
+    if (status === "moved") setVoice((current) => ({ ...current, enabled: false, listening: false, dictation: null }));
     if (status !== "lost") return;
     stopVoice().then((state) => setVoice((current) => ({ ...current, ...state }))).catch(() => setVoice((current) => ({ ...current, listening: false, dictation: null })));
     noyauAlert(tr("app.micLostDictationStoppedStart"));

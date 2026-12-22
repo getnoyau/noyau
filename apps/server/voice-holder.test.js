@@ -2,7 +2,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createVoiceBroadcast } from "./voice-broadcast.js";
+import express from "express";
 import { createVoiceHolder } from "./voice-holder.js";
+import { VoiceService } from "./voice-service.js";
+import { voiceRoutes } from "./routes/voice.js";
 
 const OFF = { enabled: false, listening: false, dictation: null, source: null };
 
@@ -75,4 +78,87 @@ test("the host microphone stops dictating when its window is gone, not when it o
   holder.clientGone("alex", "desktop");
   await wait();
   assert.equal(holder.view("alex", "desktop").listening, false);
+});
+
+// The real service behind the holder: its agent list answers late, as on a busy machine.
+function serviceFor({ holder, events, set }) {
+  const send = async (action) => { events.broadcast({ type: "action", action }); };
+  const service = new VoiceService({
+    root: "/tmp", dataDir: "/tmp", keepAudience: () => holder.keepAudience(), onAction: send, onDictation: send,
+    listAgents: () => new Promise((resolve) => { setTimeout(() => resolve([]), 20); }),
+  });
+  service.dictation = "agent-a";
+  set(DICTATING);
+  return service;
+}
+const actionsOf = (frames) => frames.filter((event) => event.type === "action").map((event) => event.action);
+const said = (text) => `${JSON.stringify({ type: "final", text })}\n`;
+
+test("a sentence still being handled when the microphone stops is written in its own window only", async () => {
+  const parts = setup();
+  parts.holder.claim("alex", "desktop");
+  const service = serviceFor(parts);
+  service.consume(said("derniere phrase avant le stop"));
+  parts.set({});
+  await service.queue;
+  assert.deepEqual(actionsOf(parts.heard.desktop).map((action) => action.text), ["derniere phrase avant le stop"]);
+  assert.deepEqual(actionsOf(parts.heard.laptop), []);
+});
+
+test("a sentence still being handled when another window takes the voice stays in the first window", async () => {
+  const parts = setup();
+  parts.holder.claim("alex", "desktop");
+  const service = serviceFor(parts);
+  service.consume(said("phrase de la premiere fenetre"));
+  parts.holder.claim("alex", "laptop");
+  await service.queue;
+  assert.equal(actionsOf(parts.heard.desktop).length, 1);
+  assert.deepEqual(actionsOf(parts.heard.laptop), []);
+});
+
+test("a card confirmed after the microphone stopped is run by its own window only", async () => {
+  const parts = setup();
+  parts.holder.claim("alex", "desktop");
+  const service = serviceFor(parts);
+  await service.emitIntent({ action: "propose", proposal: { kind: "create-task", values: { text: "Appeler Paul" } } }, "cree une tache");
+  parts.set({});
+  await service.answerPending({ answer: "confirm", index: -1 });
+  assert.deepEqual(actionsOf(parts.heard.desktop).map((action) => action.action), ["confirm-request", "confirm-answer"]);
+  assert.deepEqual(actionsOf(parts.heard.laptop), []);
+});
+
+test("a dictation request that arrives late never takes the voice back, nor shows another window's dictation", async (context) => {
+  const { holder, events, set } = setup();
+  let whileStarting = () => {};
+  const started = [];
+  const voiceService = {
+    installedLanguages: async () => ["fr"],
+    startDictation: async (sessionId) => { started.push(sessionId); await whileStarting(); set({ ...DICTATING, dictation: sessionId }); return { ...DICTATING, dictation: sessionId }; },
+  };
+  const app = express();
+  app.use(express.json(), (request, _response, next) => { request.profile = { id: "alex" }; next(); });
+  app.use(voiceRoutes({ voiceService, voiceHolder: holder, broadcastVoice: events.broadcast, voiceClients: new Map(), assertSessionWritable() {} }));
+  const server = app.listen(0, "127.0.0.1");
+  context.after(() => server.close());
+  await new Promise((resolve) => { server.once("listening", resolve); });
+  const dictate = async (client, microphone) => (await fetch(`http://127.0.0.1:${server.address().port}/api/voice/dictation`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ sessionId: "agent-a", client, microphone }) })).json();
+
+  // Taken over while it was starting: the first window is told it is off.
+  holder.claim("alex", "desktop");
+  set(DICTATING);
+  whileStarting = () => { holder.claim("alex", "laptop"); };
+  const answer = await dictate("desktop", "browser");
+  assert.deepEqual([answer.moved, answer.listening, answer.dictation], [true, false, null]);
+
+  // Received after the takeover: refused, the second window keeps the voice.
+  whileStarting = () => {};
+  started.length = 0;
+  assert.equal((await dictate("desktop", "browser")).moved, true);
+  assert.deepEqual(started, []);
+  assert.equal(holder.isHolder("alex", "laptop"), true);
+
+  // A new click opens a new link first, which claims the voice again.
+  holder.claim("alex", "desktop");
+  const again = await dictate("desktop", "browser");
+  assert.deepEqual([again.moved, again.listening], [undefined, true]);
 });
