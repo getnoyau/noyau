@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Computer control no longer acts when the system cannot say which window is in front, whether the screen is locked or whether a password field is selected. It used to skip its safety checks in that case."
-  ]
-}
