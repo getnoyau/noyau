@@ -44,8 +44,24 @@ async function openCase(page, c, phone) {
   await page.waitForTimeout(OVERLAY_SETTLE_MS);
   // A phone sheet can still be sliding in after that pause in WebKit: measure where it lands.
   await waitForAnimations(page);
-  return findOverlay(page, c.selector);
+  // A window loaded on demand can mount after that pause on a busy machine.
+  let info = null;
+  await expect.poll(async () => (info = await findOverlay(page, c.selector)), { message: `${c.name} opens` }).not.toBeNull();
+  return info;
 }
+
+test("the popup is found even when the page behind it is still loading", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.addInitScript(() => { localStorage.setItem("noyau:demo", "1"); localStorage.setItem("noyau:guide", JSON.stringify({ tourDone: true, tourSeen: true })); });
+  await page.goto("/?demo=1");
+  await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 60_000 });
+  await expect(page.locator(".ny-new-button:visible")).toBeVisible();
+  await watchOverlays(page);
+  await page.locator(".ny-new-button:visible").click();
+  await expect(page.locator(".sidebar-new-menu")).toBeVisible();
+  await page.evaluate(() => document.querySelector(".ny-sidebar").append(Object.assign(document.createElement("p"), { textContent: "late" })));
+  expect((await findOverlay(page))?.cls).toContain("sidebar-new-menu");
+});
 
 for (const run of RUNS) {
   const phone = run.width < 760;
@@ -62,8 +78,7 @@ for (const run of RUNS) {
       test(`${c.name}`, async ({ page }) => {
         const errors = [];
         onPageError(page, (error) => errors.push(error.message));
-        const info = await openCase(page, c, phone);
-        expect(info, `${c.name} opens`).not.toBeNull();
+        await openCase(page, c, phone);
         expect(await overlayIssues(page, { phone, menu: c.menu, keyboardOnly: c.keyboardOnly })).toEqual([]);
         expect(await auditOverlay(page, { phone, ignore: IGNORE })).toEqual([]);
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${c.name}-${run.tag}-${run.theme}-${run.lang}.png` });
@@ -77,7 +92,6 @@ for (const run of RUNS) {
         // Focus comes back to the page (the control that opened it), never lost on <body>.
         if (!c.menu && !phone && !c.noOpener) await expect.poll(() => page.evaluate(() => Boolean(document.activeElement && document.activeElement !== document.body)), { message: "focus returns" }).toBe(true);
         const again = await openCase(page, c, phone);
-        expect(again, `${c.name} opens again`).not.toBeNull();
         // A full-screen phone sheet has no outside to click: Escape and its close button cover it.
         const fullScreen = again.rect.width >= again.vw - 2 && again.rect.height >= again.vh - 2;
         if (await clickOutside(page)) await expect.poll(() => isOverlayOpen(page), { message: "a click outside closes" }).toBe(false);

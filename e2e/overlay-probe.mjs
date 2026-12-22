@@ -6,6 +6,8 @@ import { auditUi } from "./ui-audit.mjs";
 export async function watchOverlays(page) {
   await page.evaluate(() => {
     window.__added = [];
+    // Floating parts of the page already on screen (the sidebar): late data landing inside one does not make it a popup.
+    window.__floatingBefore = new Set([...document.querySelectorAll("body *")].filter((el) => /fixed|absolute/.test(getComputedStyle(el).position) && el.checkVisibility({ visibilityProperty: true }) && el.getBoundingClientRect().width > 1));
     window.__overlayObserver?.disconnect();
     window.__overlayObserver = new MutationObserver((records) => { for (const r of records) for (const n of r.addedNodes) if (n.nodeType === 1) window.__added.push(n); });
     window.__overlayObserver.observe(document.body, { childList: true, subtree: true });
@@ -23,7 +25,7 @@ export async function findOverlay(page, selector = null) {
     else {
       const floating = (el) => { for (let n = el; n && n !== document.body; n = n.parentElement) if (/fixed|absolute/.test(getComputedStyle(n).position)) return n; return null; };
       const roots = new Set();
-      for (const n of window.__added || []) { if (!n.isConnected || !visible(n)) continue; const f = floating(n); if (f) roots.add(f); else if (n.matches("[role=dialog],[role=alertdialog],[role=menu],[role=listbox]")) roots.add(n); }
+      for (const n of window.__added || []) { if (!n.isConnected || !visible(n)) continue; const f = floating(n); if (window.__floatingBefore?.has(f)) continue; if (f) roots.add(f); else if (n.matches("[role=dialog],[role=alertdialog],[role=menu],[role=listbox]")) roots.add(n); }
       const outer = [...roots].filter((r) => ![...roots].some((o) => o !== r && o.contains(r)));
       const pick = (root) => {
         const r = root.getBoundingClientRect();
