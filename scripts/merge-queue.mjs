@@ -211,7 +211,7 @@ async function gateOn(sha, request) {
 function remoteGate(sha, request, incoming) {
   const rsyncSsh = ["ssh", ...SSH_OPTIONS].join(" ");
   execFileSync("rsync", ["-a", "--delete", "-e", rsyncSsh, `${EXPORT_DIR}/`, `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/export/`], { stdio: ["ignore", "ignore", "pipe"] });
-  execFileSync("rsync", ["-a", "-e", rsyncSsh, ...["merge-gate.mjs", "suites-queue.mjs"].map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
+  execFileSync("rsync", ["-a", "-e", rsyncSsh, ...["merge-gate.mjs", "suites-queue.mjs", "suites-tmp.mjs"].map((file) => path.join(import.meta.dirname, file)), `${CONFIG.host}:${REMOTE_ROOT}/${incoming}/bin/`], { stdio: ["ignore", "ignore", "pipe"] });
   const script = `cd ~/${REMOTE_ROOT} && rm -rf export bin && mv ${incoming}/export ${incoming}/bin . && rmdir ${incoming} && PATH="${REMOTE_PATH}" exec node bin/merge-gate.mjs "$1"`;
   return new Promise((resolve, reject) => {
     // stdin stays open while the gate runs: the remote side stops when it closes.

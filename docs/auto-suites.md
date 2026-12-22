@@ -70,6 +70,8 @@ On a branch: browsers is Chromium only, site build and the site step run only fo
 - `PW_BROWSER` keeps the config quarantine on (quarantined tests run with retries); branches whose config predates it get `--browser=`.
 - `e2e/quarantine.json` of the tested commit is honoured: a quarantined failure is listed but never fails the run. Entries are an array or `{ "tests": [...] }`; each names a test by `id` (`agent-toasts.spec:88`, `e2e/site.spec.mjs` for a whole file) or `title` (substring), with an optional `browser`. Other fields (date, owner, reason, issue) are free.
 - Each step kills only the process group it started. After the job, any process still working inside the job's folder (tests leave detached tmux servers) is killed, found by `/proc/<pid>/cwd`, never by name.
+- Temp files: each job has its own `TMPDIR`, `/tmp/noyau-suites-<id>` (`scripts/suites-tmp.mjs`), given to every step and server. When the job ends, is cancelled or yields, the processes that use it are killed and it is deleted before the lock is released. A folder left by a crash is deleted when the runner starts or takes a job, only if its owner is dead and nothing uses it; nothing else in `/tmp` is ever deleted.
+- Space: under 5 GB left in `/tmp`, counting this account's quota (which `df` does not show), the job does not start and the run is `ERROR` with the space left, not `FAIL`. If the space or the quota cannot be read, the runner logs it and goes on.
 
 ## Resource limits (CI machine unit)
 
@@ -96,7 +98,7 @@ On a branch: browsers is Chromium only, site build and the site step run only fo
 | `node scripts/suites.mjs install` | Copy the runner and its unit to the CI machine and restart it (after changing `scripts/suites-*.mjs`). |
 | `node scripts/suites.mjs install --local` | Same, plus the poll unit on this server, run from the current checkout (use the main checkout). |
 
-Environment overrides: `NOYAU_SUITES_CONFIG`, `NOYAU_SUITES_STATE` (state dir, e.g. for a test), and on the CI machine `NOYAU_SUITES_ROOT`, `NOYAU_SUITES_WORKERS`.
+Environment overrides: `NOYAU_SUITES_CONFIG`, `NOYAU_SUITES_STATE` (state dir, e.g. for a test), and on the CI machine `NOYAU_SUITES_ROOT`, `NOYAU_SUITES_LOCK`, `NOYAU_SUITES_WORKERS`, `NOYAU_MIN_TMP_GB` (space needed in `/tmp`, 5 by default, 0 to turn the check off).
 
 ## Troubleshooting
 

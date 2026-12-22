@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue, CI machine side (docs/merge-queue.md): checks one commit, then prints its verdict as the last line.
-// scripts/merge-queue.mjs copies it with suites-queue.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
+// scripts/merge-queue.mjs copies it with suites-queue.mjs and suites-tmp.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
 // machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs" }'. It stops when its stdin closes (ssh gone).
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadQuarantine, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
+import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 
 export const VERDICT_PREFIX = "VERDICT ";
 export const SMOKE_SPECS = ["e2e/a11y-smoke.spec.mjs", "e2e/stable-loading.spec.mjs", "e2e/stable-nav.spec.mjs"];
@@ -25,6 +26,7 @@ const RUNS = path.join(ROOT, "runs");
 const KEPT_RUNS = 40;
 const WORKERS = Number(process.env.NOYAU_SUITES_WORKERS) || 16;
 const MAX_RERUN_TESTS = 20;
+const NOT_STARTED_EXIT_CODE = 4;
 const STEP_TIMEOUT_MS = 25 * 60_000;
 const SERVER_WAIT_MS = 90_000;
 const CHECKS = ["node scripts/i18n-check.mjs", "node scripts/perf/bundle-budget.mjs", ...["check:colors", "lint", "typecheck", "check:architecture", "lint:css", "lint:text"].map((name) => `npm run -s --if-present ${name}`)];
@@ -51,6 +53,7 @@ export function failedTestFiles(tap, root) {
 }
 
 const children = new Set();
+let tmpDir = null; // this gate's own TMPDIR, given to everything it starts
 
 function killGroup(child) {
   try { process.kill(-child.pid, "SIGKILL"); } catch { /* already gone */ }
@@ -68,7 +71,7 @@ function killLeftovers() {
 
 function start(argv, { cwd, env = {}, log }) {
   const out = fs.openSync(log, "a");
-  const child = spawn(argv[0], argv.slice(1), { cwd, env: { ...process.env, ...env }, stdio: ["ignore", out, out], detached: true });
+  const child = spawn(argv[0], argv.slice(1), { cwd, env: { ...process.env, TMPDIR: tmpDir, ...env }, stdio: ["ignore", out, out], detached: true });
   fs.closeSync(out);
   children.add(child);
   return child;
@@ -232,11 +235,36 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   return { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir };
 }
 
+/** Opens this gate's temp folder. Returns null, or why the gate must not start. */
+function openTmpDir() {
+  for (const dir of removeDeadRunTmpDirs()) console.error(`deleted ${dir}, left by a run that died`);
+  const { refusal, warning } = checkTmpSpace();
+  if (warning) console.error(warning);
+  if (refusal) return refusal;
+  try {
+    tmpDir = createRunTmpDir(GATE_TMP_PREFIX);
+    return null;
+  } catch (error) {
+    return `not started: no temp folder for this gate: ${error.message}`;
+  }
+}
+
+function closeTmpDir() {
+  const problem = removeRunTmpDir(tmpDir);
+  if (problem) console.error(problem);
+}
+
 async function main() {
   const request = JSON.parse(process.argv[2]);
-  const stop = () => { for (const child of children) killGroup(child); killLeftovers(); process.exit(3); };
+  const stop = () => { for (const child of children) killGroup(child); killLeftovers(); closeTmpDir(); process.exit(3); };
   process.stdin.resume().on("end", stop);
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, stop);
+  // No verdict: the queue then stops with this message and keeps its branches, as when the machine is unreachable.
+  const refusal = openTmpDir();
+  if (refusal) {
+    console.error(refusal);
+    process.exit(NOT_STARTED_EXIT_CODE);
+  }
   const runDir = path.join(RUNS, `${new Date().toISOString().replace(/[-:]|\.\d+/g, "")}-${request.sha.slice(0, 8)}`);
   fs.mkdirSync(runDir, { recursive: true });
   for (const old of fs.readdirSync(RUNS).sort().slice(0, -KEPT_RUNS)) fs.rmSync(path.join(RUNS, old), { recursive: true, force: true });
@@ -244,11 +272,12 @@ async function main() {
   const started = Date.now();
   const verdict = await gate(request, runDir);
   killLeftovers();
+  closeTmpDir();
   const line = JSON.stringify({ ...verdict, durationMs: Date.now() - started });
   fs.writeFileSync(path.join(runDir, "verdict.json"), line);
   process.stdout.write(`${VERDICT_PREFIX}${line}\n`, () => process.exit(0));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((error) => { console.error(error.stack || error); process.exit(1); });
+  main().catch((error) => { for (const child of children) killGroup(child); closeTmpDir(); console.error(error.stack || error); process.exit(1); });
 }

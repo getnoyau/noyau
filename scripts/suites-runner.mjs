@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Automatic suites, CI machine side: one job at a time from a queue fed by scripts/suites.mjs over ssh.
-// Installed in ~/noyau-suites/bin with suites-queue.mjs; run by the noyau-suites user unit (docs/auto-suites.md).
+// Installed in ~/noyau-suites/bin with suites-queue.mjs and suites-tmp.mjs; run by the noyau-suites user unit (docs/auto-suites.md).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, parseListeners, pickPorts, PORT_IN_USE, RUNNER_PORT_RANGE, takenPortsMessage, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, parsePlaywrightReport, parseTap, runStatus, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { checkTmpSpace, createRunTmpDir, removeDeadRunTmpDirs, removeRunTmpDir, SUITES_TMP_PREFIX } from "./suites-tmp.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
 const REPO = path.join(ROOT, "repo.git");
@@ -31,7 +32,7 @@ const MINUTE_MS = 60_000;
 const STEP_TIMEOUT_MS = { install: 20 * MINUTE_MS, e2e: 120 * MINUTE_MS, other: 30 * MINUTE_MS };
 const KILL_GRACE_MS = 5_000;
 
-let current = null; // { job, child, isCancelled } while a job runs
+let current = null; // { job, child, isCancelled, tmpDir } while a job runs
 let ports = null; // { app, site, demo }: picked free in RUNNER_PORT_RANGE when a job takes the lock
 
 const commands = { serve, enqueue, cancel, "sync-refs": syncRefs, status, results, static: serveStatic };
@@ -90,6 +91,7 @@ async function serve() {
     state = { queue: [state.running, ...state.queue], running: null };
     writeState(state);
   }
+  sweepTmpDirs();
   log("waiting for jobs");
   for (;;) {
     queueNightlyRun();
@@ -262,6 +264,7 @@ async function runJob(job) {
   const releaseLock = await acquireMachineLock();
   try {
     if (!releaseLock) throw new Error("cancelled while waiting for the machine lock");
+    openJobTmpDir(runDir);
     if (!resume) {
       git(["worktree", "prune"], { isChecked: false });
       git(["worktree", "add", "--detach", "--force", workDir, job.sha]);
@@ -291,6 +294,8 @@ async function runJob(job) {
   } finally {
     if (current.isYielded) killLeftovers(workDir);
     else removeWorkDir(workDir);
+    const keptTmp = removeRunTmpDir(current.tmpDir);
+    if (keptTmp) log(keptTmp);
     releaseLock?.();
   }
   if (current.isYielded) {
@@ -313,6 +318,30 @@ async function runJob(job) {
   log(`end ${job.branch}@${job.sha.slice(0, 8)}: ${result.status}`);
   current = null;
   return null;
+}
+
+// Everything a job starts writes its temp files (browser profiles, test folders) in the job's own folder.
+function openJobTmpDir(runDir) {
+  sweepTmpDirs();
+  const { refusal, warning } = checkTmpSpace();
+  if (warning) {
+    log(warning);
+    fs.appendFileSync(path.join(runDir, "runner.txt"), `${warning}\n`);
+  }
+  const machineError = (message) => Object.assign(new Error(message), { step: "temp space", isEnvironmentError: true });
+  if (refusal) {
+    log(refusal);
+    throw machineError(refusal);
+  }
+  try {
+    current.tmpDir = createRunTmpDir(SUITES_TMP_PREFIX);
+  } catch (error) {
+    throw machineError(`no temp folder for this run: ${error.message}`);
+  }
+}
+
+function sweepTmpDirs() {
+  for (const dir of removeDeadRunTmpDirs()) log(`deleted ${dir}, left by a run that died`);
 }
 
 // A branch is tested merged with the latest main: old branch code alone may run outdated, unsafe test servers.
@@ -465,7 +494,7 @@ async function startSiteServers(workDir, runDir) {
 
 function spawnLogged(argv, { cwd, env = {}, logPath }) {
   const out = fs.openSync(logPath, "a");
-  const child = spawn(argv[0], argv.slice(1), { cwd, env: { ...process.env, ...env }, stdio: ["ignore", out, out], detached: true });
+  const child = spawn(argv[0], argv.slice(1), { cwd, env: { ...process.env, TMPDIR: current.tmpDir, ...env }, stdio: ["ignore", out, out], detached: true });
   fs.closeSync(out);
   return child;
 }
