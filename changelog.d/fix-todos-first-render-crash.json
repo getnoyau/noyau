@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Noyau no longer crashes when a proxy answers in place of the server; it keeps what is on screen."
+  ]
+}

@@ -32,6 +32,11 @@ function readLastAgentId(profileId) {
   try { return sessionStorage.getItem(`noyau:last-agent:${profileId}`) || ""; } catch { return ""; }
 }
 
+// A proxy or a sign-in page can answer 200 without our data: what is on screen stays, since every view reads these lists.
+function requireLists(...lists) {
+  if (!lists.every(Array.isArray)) throw new Error("Unexpected answer: a list is missing.");
+}
+
 // Holds sessions, projects, modules, quotas and profiles, and keeps them in sync with the server.
 export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId, activeId, setSelectedProjectId }) {
   const [sessions, setSessions] = useState(() => cachedView("sessions") || []);
@@ -89,6 +94,7 @@ export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId
         api("/api/projects"),
         api("/api/modules"),
       ]);
+      requireLists(nextSessions, nextProjects);
       // Request started before the profile was known: it belongs to the open session, keep it.
       if (expectedProfile && expectedProfile !== activeProfileId()) return;
       // Waiting and done each have their own sound; one chime per poll, no repeat when a state flickers.
@@ -154,9 +160,10 @@ export function useAppData({ auth, setAuth, offlineMode, profileId, setProfileId
   // The active profile drives the theme and data isolation: align it as soon as the session opens.
   const refreshProfiles = useCallback(async () => {
     const { profiles: list, activeProfileId: current } = await api("/api/profiles");
+    requireLists(list);
     setAssigneeProfiles(list);
     setProfiles(list);
-    if (Array.isArray(list)) storeView("profiles", list);
+    storeView("profiles", list);
     setProfileId(current);
     try { localStorage.setItem(PROFILE_KEY, current); } catch { /* optional storage */ }
     const activeProfile = list.find((item) => item.id === current);
