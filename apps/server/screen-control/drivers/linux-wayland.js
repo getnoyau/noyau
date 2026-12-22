@@ -199,17 +199,13 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     return opening;
   }
 
-  // What the person did between the unlock and the new session was not heard: the first input waits for a quiet moment.
+  // What the person did between the unlock and the new session was not heard: inputs are refused until a quiet moment has passed.
+  // Refused, never delayed: the core has just checked the windows and who holds the screen, and must do it again.
   async function readyToAct() {
     await ready();
     if (quietFromMs === null) return;
-    const fromMs = quietFromMs;
-    await new Promise((resolve) => { setTimeout(resolve, fromMs + quietMs - Date.now()); });
-    if (heardAtMs >= fromMs) {
-      quietFromMs = Date.now();
-      throw fail("The person has just unlocked the screen and is using it: nothing was done. Try again in a moment.", 409, true);
-    }
-    if (quietFromMs === fromMs) quietFromMs = null;
+    if (Date.now() < Math.max(quietFromMs, heardAtMs) + quietMs) throw fail("The person has just unlocked the screen: nothing was done. Try again in two seconds.", 409, true);
+    quietFromMs = null;
   }
 
   async function readOf(op, args, fallback) {

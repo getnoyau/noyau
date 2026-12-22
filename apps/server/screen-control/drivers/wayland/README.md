@@ -40,8 +40,8 @@ GNOME also ends the sharing when the screen locks. That is no stop, but only wit
 and no request to stop before it, then GNOME says that the screen is locked. Then `isLocked()` says so, the other calls fail,
 and the first call after the unlock opens a new session, without a new request while the restore token is valid. While locked, the driver tries again every 2 s at most and answers the
 calls in between by itself. If GNOME asks the person again and they refuse, that is their stop: they are not asked twice.
-The person has just typed their password then, and what they did before the new session was not heard: the first input waits
-for 1.5 s without mouse or keyboard, and fails if they use them, which the core hears too.
+The person has just typed their password then, and what they did before the new session was not heard: inputs are
+refused, never delayed, until 1.5 s have passed without mouse or keyboard, so that the core makes all its checks again.
 Closing the session meanwhile ends the helper, and GNOME takes its request away.
 Anything else is the person's stop: the button then the lock at once, a sharing that ends while the session is unlocked, an
 extension that was turned off, reloaded or is of an older version. The end of the sharing alone does not tell: GNOME closes it at

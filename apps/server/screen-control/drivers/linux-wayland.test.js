@@ -137,9 +137,11 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       if (now === "locked") { out({ id, ok: false, error: "The screen is locked: wait.", isForAgent: true }); return; }
       if (now === "refused") { out({ id, ok: false, error: "The person did not accept the sharing request." }); return; }
       if (now === "asking") { const timer = setInterval(() => { if (life() === "open") { clearInterval(timer); files.appendFileSync(process.env.KEYS_FILE, "[\\"accepted\\"]\\n"); out({ id, ok: true }); } }, 20); return; }
-      if (now === "person") setTimeout(() => out({ event: "input", kind: "key" }), 100);
+      if (now === "person") setTimeout(() => out({ event: "input", kind: "key" }), 1000);
       out({ id, ok: true }); return;
     }
+    if (op === "focus") { out({ id, ok: true }); return; }
+    if (op === "lacking") { out({ id, ok: true, chars: [] }); return; }
     if (op === "capture" && life() === "locked") { out({ event: "locked", message: "The screen is locked: wait." }); out({ id, ok: false, error: "The screen is locked: wait.", isForAgent: true }); return; }
     if (op === "capture") { out({ id, ok: true, widthPx: 1, heightPx: 1, bytes: 0 }); return; }
   }
@@ -235,24 +237,34 @@ test("after a lock: nobody waits long for a request, and closing meanwhile leave
   assert.equal(keys().length, 2, "no new helper, and nothing accepted");
 });
 
-test("after a lock: the first input waits until the person leaves the keyboard alone", async (t) => {
-  const calm = await lockedDriver(t, { quietMs: 400 });
-  calm.live("open");
-  await calm.driver.capture();
-  const fromMs = Date.now();
-  await calm.driver.press("a");
-  assert.ok(Date.now() - fromMs >= 300, "waited");
-  const againMs = Date.now();
-  await calm.driver.press("a");
-  assert.ok(Date.now() - againMs < 300, "once only");
+test("after a lock: inputs are refused at once, never delayed, until the person leaves the keyboard alone", async (t) => {
+  const quietMs = 2000; // wide, for a busy machine
+  const inputs = (driver) => ({ press: () => driver.press("a"), type: () => driver.type("a"), paste: () => driver.paste("a"), move: () => driver.move({ x: 1, y: 1 }), button: () => driver.button("left", true), wheel: () => driver.wheel("up"), focus: () => driver.focusWindow(1) });
+  const { driver, live, keys } = await lockedDriver(t, { quietMs });
+  live("open");
+  // The input that opens the new session itself is refused too: the core checked before the lock was over.
+  await assert.rejects(driver.press("a"), (error) => /has just unlocked/.test(error.message) && error.statusCode === 409 && error.isForAgent === true);
+  const sent = keys().length;
+  for (const [name, input] of Object.entries(inputs(driver))) {
+    const fromMs = Date.now();
+    await assert.rejects(input(), /has just unlocked/, name);
+    assert.ok(Date.now() - fromMs < quietMs / 2, `${name} did not wait`);
+  }
+  await driver.button("left", false); // a release always passes
+  assert.equal((await driver.capture()).widthPx, 1, "pictures are given");
+  assert.equal(keys().length, sent, "nothing was pressed");
+  await pause(quietMs);
+  for (const input of Object.values(inputs(driver))) await input();
+  assert.ok(keys().length > sent);
 
-  const busy = await lockedDriver(t, { quietMs: 400 });
-  busy.live("person");
+  const busy = await lockedDriver(t, { quietMs });
+  busy.live("person"); // a key 1 s after the new session
   await busy.driver.capture();
-  const before = busy.keys().length;
-  await assert.rejects(busy.driver.press("a"), (error) => /has just unlocked/.test(error.message) && error.isForAgent === true);
-  assert.equal(busy.keys().length, before, "nothing was pressed");
-  assert.ok(busy.heard.includes("key"), "the core is told, and gives the screen back to the person");
+  const openedMs = Date.now();
+  await until(() => busy.heard.includes("key"), "the person's key, which the core hears", 2000);
+  await pause(openedMs + quietMs + 100 - Date.now());
+  await assert.rejects(busy.driver.press("a"), /has just unlocked/, "quiet is counted from the person's last input");
+  await pause(1100);
   await busy.driver.press("a");
 });
 
