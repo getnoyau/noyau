@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.359.15", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.16", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -83,6 +83,8 @@ export const CHANGELOG = [
       "The documentation now explains computer control in GNOME under Wayland: how to install Noyau's extension, how to take the screen back, and what is not supported yet.",
       "The computer control bench no longer takes its own window helper for a person on Wayland.",
       "When Computer control was left on but no longer works on this computer, its setting now says why.",
+      "With Computer control, shutting down, restarting or logging out asks for your approval wherever an agent chooses it, not only in the settings app.",
+      "Computer control in GNOME under Wayland needs version 6 of Noyau's extension, which also sees GNOME's own menus to shut down, restart or log out: run its install command again, then log out and back in.",
     ] },
   },
   {
