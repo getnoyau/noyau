@@ -91,3 +91,10 @@ test("a link without params still names itself: the page knows where to go", asy
   const [tool] = await dynamic({ ...ctx, deps: { ...deps, plugins: { ...deps.plugins, voiceDeclarations: () => [{ ...declaration, links, queries: [] }] } } });
   assert.deepEqual((await tool.run({})).action, { action: "view", view: "plugin:social/main", link: "calendar", title: "Calendar", in: "Social", params: {} });
 });
+
+test("a query says which page shows its data: the link with the same id, with the filters it takes", async () => {
+  const link = { id: "figures", view: "main", title: "Figures", params: { project: { type: "project", required: false }, range: { type: "range", required: false } } };
+  const run = async (links) => (await dynamic({ ...ctx, deps: { ...deps, plugins: { ...deps.plugins, voiceDeclarations: () => [{ ...declaration, links }] } } })).find((tool) => tool.name === "social_figures").run({ project: "Harbor", metric: "followers", range: { days: 7 } });
+  assert.deepEqual((await run([link])).page, { action: "view", view: "plugin:social/main", link: "figures", title: "Figures", in: "Social", params: { project: "p1", from: "2026-12-14", to: "2026-12-21", days: "7" } });
+  assert.equal((await run(declaration.links)).page, undefined);
+});

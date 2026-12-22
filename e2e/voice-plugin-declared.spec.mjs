@@ -57,6 +57,8 @@ function scriptedModel() {
           if (data.value !== undefined) return reply({ tool: "answer", args: { text: `Harbor: ${data.value} followers, ${data.delta >= 0 ? "+" : ""}${data.delta} over ${data.days} days.`, sources: ["Charts"] } });
           return reply({ tool: "answer", args: { text: "The page is open." } });
         }
+        // A model that only reads the figure and never opens the page.
+        if (asked.includes("abonnés")) return reply({ tool: "charts_figures", args: { project: "Harbor", metric: "followers", range: { days: 7 } } });
         for (const link of ["agenda", "silent", "wrong"]) if (asked.includes(link)) return reply({ tool: `open_charts_${link}`, args: {} });
         if (asked.includes("calendrier")) return reply({ tool: "open_charts_calendar", args: { tab: "calendar" } });
         return reply({ tool: "open_charts_overview", args: { project: "Harbour", metric: "followers", range: { days: 7 } } });
@@ -80,6 +82,7 @@ test.beforeAll(async ({ browser }) => {
         links: [
           { id: "overview", view: "main", title: "Overview", params: { project: "project", metric: ["followers", "impressions"], range: "range?" } },
           { id: "calendar", view: "main", title: "Calendar", aliases: ["agenda"], params: { tab: ["overview", "calendar"] } },
+          { id: "figures", view: "main", title: "Figures", params: { project: "project?", metric: ["followers", "impressions"], range: "range?" } },
           { id: "agenda", view: "main", title: "Agenda", params: { project: "project?" } },
           { id: "silent", view: "main", title: "Silent", params: {} },
           { id: "wrong", view: "main", title: "Trends", params: {} },
@@ -158,6 +161,14 @@ test("a link without params opens its page, and the answer claims it only when t
   const say = (text) => page.evaluate(async (spoken) => (await (await fetch("/api/voice/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: spoken }) })).json()).command, text);
   const link = page.frameLocator("iframe.nyplug-frame").locator("#link");
   const answer = page.getByTestId("voice-answer");
+
+  // A plain question is answered where the person is; "show me" also opens the page of the figure, though this model does not.
+  expect((await say("combien d'abonnés pour Harbor ?")).text).toContain("1200");
+  await expect(page.getByRole("heading", { name: "Tasks" }).first()).toBeVisible();
+  await expect(page.locator("iframe.nyplug-frame")).toHaveCount(0);
+  expect((await say("affiche-moi les abonnés de Harbor")).text).toContain("1200");
+  await expect(link).toHaveText("figures");
+  await expect(page.frameLocator("iframe.nyplug-frame").locator("#params")).toContainText(`"project":"${harborId}"`);
 
   expect((await say("montre la page agenda de Charts")).text).toBe("The page is open.");
   expect(seen.at(-1).messages.at(-1).content).toContain('"confirmed":true,"showing":"Shown agenda"');

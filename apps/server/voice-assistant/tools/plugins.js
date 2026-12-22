@@ -7,6 +7,15 @@ import { describeParams, resolveParams } from "../_plugin-params.js";
 export const tools = [];
 
 const snake = (value) => String(value).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+const linkAction = (plugin, link, query) => ({ action: "view", view: `plugin:${plugin.id}/${link.view}`, link: link.id, title: link.title, in: plugin.name, params: { ...query } });
+
+// A query and a link with the same id are the same data, told and shown: the page takes the filters of the query.
+function pageOf(plugin, query, args, ctx) {
+  const link = plugin.links.find((entry) => entry.id === query.id);
+  const resolved = link && resolveParams(link.params, args, ctx);
+  return resolved && !resolved.error ? { page: linkAction(plugin, link, resolved.query) } : {};
+}
+
 const toolName = (...parts) => snake(parts.join("_")).slice(0, 48);
 
 export async function dynamic(ctx) {
@@ -24,7 +33,7 @@ export async function dynamic(ctx) {
         async run(args) {
           const resolved = resolveParams(link.params, args, ctx);
           if (resolved.error) return { result: { error: resolved.error } };
-          return { action: { action: "view", view: `plugin:${plugin.id}/${link.view}`, link: link.id, title: link.title, in: plugin.name, params: { ...resolved.query } }, result: { asked: `${plugin.name}: ${link.title}`, params: resolved.query } };
+          return { action: linkAction(plugin, link, resolved.query), result: { asked: `${plugin.name}: ${link.title}`, params: resolved.query } };
         },
       });
     }
@@ -37,7 +46,7 @@ export async function dynamic(ctx) {
           const resolved = resolveParams(query.params, args, ctx);
           if (resolved.error) return { result: { error: resolved.error } };
           try {
-            return { result: await deps.plugins.voiceQuery(plugin.id, query.id, resolved.query, { profileId: owner, admin }) };
+            return { result: await deps.plugins.voiceQuery(plugin.id, query.id, resolved.query, { profileId: owner, admin }), ...pageOf(plugin, query, args, ctx) };
           } catch (error) {
             return { result: { error: clip(error?.message || "the plugin could not answer", 160) } };
           }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { VoiceAssistant, parseToolCall, systemPrompt } from "./loop.js";
+import { VoiceAssistant, asksToShow, parseToolCall, systemPrompt } from "./loop.js";
 import { AssistantBusyError, assertCapacity, busyFrom } from "./model-capacity.js";
 import { loadGroups } from "./registry.js";
 
@@ -221,4 +221,32 @@ test("the proxy's health tells when Claude is full; a proxy without Claude or wi
   assert.deepEqual(asked, ["http://127.0.0.1:3001/health"]);
   await assertCapacity({ url, fetchImpl: async () => { throw new Error("no proxy"); } });
   await assertCapacity({ url, fetchImpl: async () => new Response("no", { status: 404 }) });
+});
+
+test("showing is told from asking, in French and English", () => {
+  for (const text of ["affiche-moi les ventes", "Montre-moi la marge", "ouvre les chiffres de Harbor", "je voudrais voir mes tâches", "fais-moi voir ça", "show me the views", "Let me see Harbor's numbers", "pull up the figures"]) assert.equal(asksToShow(text), true, text);
+  for (const text of ["combien de followers a Harbor ?", "how many followers does Harbor have?", "quel est le total des ventes ?", "what changed since Monday?", "qu'est-ce qui est couvert par l'offre ?", "is the showroom busy?"]) assert.equal(asksToShow(text), false, text);
+});
+
+test("asked to be shown and answered in words only, the page of the data opens too; a plain question moves nothing", async () => {
+  const page = { action: "view", view: "plugin:a/main", link: "figures", title: "Figures", in: "Charts", params: { project: "p1" } };
+  const group = { file: "figures.js", tools: [
+    { name: "figures", description: "Figures.", args: {}, run: async () => ({ result: { value: 12 }, page }) },
+    { name: "open_figures", description: "Open them.", args: {}, run: async () => ({ action: page, result: { asked: "Charts: Figures" } }) },
+  ] };
+  const run = async (text, calls, seen = { confirmed: true, showing: "Figures" }) => {
+    const actions = [];
+    const { complete } = scripted([...calls, { tool: "answer", args: { text: "12 followers." } }]);
+    const result = await new VoiceAssistant({ complete, groups: [group], now: () => NOW }).run(text, { known, onAction: async (action) => { actions.push(action); return seen; } });
+    return { result, actions };
+  };
+  const read = { tool: "figures", args: {} };
+  const shown = await run("show me the followers of Harbor", [read]);
+  assert.deepEqual(shown.actions, [page]);
+  assert.equal(shown.result.text, "12 followers.");
+  assert.deepEqual((await run("how many followers does Harbor have?", [read])).actions, []);
+  assert.equal((await run("show me the followers", [{ tool: "open_figures", args: {} }, read])).actions.length, 1, "opened once, by the model");
+  const refused = await run("show me the followers", [read], { confirmed: false, showing: null });
+  assert.equal(refused.result.text, "12 followers.");
+  assert.equal(refused.result.opened.confirmed, false);
 });

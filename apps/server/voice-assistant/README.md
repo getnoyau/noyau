@@ -94,3 +94,6 @@ The web client reads an `answer` with the browser speech synthesis when this dev
 
 ## model without room
 `model-capacity.js` reads the proxy's `/health` before each call. When Claude is over its limit the turn ends at once with `busy: { minutes }` (minutes null when the proxy does not say when a slot frees); a turn that runs out of time ends the same way. Neither is reported as "not understood".
+
+## shown as well as told
+When the person asks to see something ("affiche", "show me") and the model only reads the data, the loop opens its page before answering. A tool names that page with `page` in its outcome; for a plugin it is the link with the same id as the query, given the same filters. A plain question never moves the screen.
