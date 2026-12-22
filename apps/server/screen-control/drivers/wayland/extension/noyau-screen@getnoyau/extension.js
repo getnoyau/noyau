@@ -42,15 +42,15 @@ export default class NoyauScreen extends Extension {
     this._tickets = Gio.File.new_for_path(GLib.build_filenamev([GLib.get_user_runtime_dir(), `noyau-screen-${busId}`]));
     GLib.mkdir_with_parents(this._tickets.get_path(), 0o700);
     this._clearTickets();
-    this._monitor = this._tickets.monitor_directory(Gio.FileMonitorFlags.NONE, null);
-    this._monitor.connect("changed", (_monitor, _file, _other, event) => { if (event === Gio.FileMonitorEvent.CREATED) this._expose(); });
+    // The driver says that it left a ticket. Not a file monitor: the system gives each user a limited number of them, and with
+    // none left the extension could not start.
+    this._knock = this._bus.signal_subscribe(null, NAME, "Knock", OBJECT_PATH, null, Gio.DBusSignalFlags.NONE, () => { if (this._hasTicket()) this._expose(); });
   }
 
   disable() {
     // The lock screen turns extensions off, maybe before the listener below hears of it. Turned off for another reason: "gone".
     if (this._capture && !this._sayLocking()) this._emit("gone", "");
-    this._monitor?.cancel();
-    this._monitor = null;
+    this._bus.signal_unsubscribe(this._knock);
     for (const id of this._clients.values()) Gio.bus_unwatch_name(id);
     this._clients.clear();
     this._withdraw();
@@ -82,6 +82,10 @@ export default class NoyauScreen extends Extension {
     this._ticketTimer = 0;
     this._dbus?.unexport();
     this._dbus = null;
+  }
+
+  _hasTicket() {
+    try { return this._tickets.enumerate_children("standard::name", Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null).next_file(null) !== null; } catch { return false; }
   }
 
   _clearTickets() {

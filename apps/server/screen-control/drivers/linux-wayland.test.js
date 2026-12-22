@@ -622,7 +622,7 @@ def ask(state, op, **request):
 
 # version None: the extension reacts to no ticket; reacts_to: the first ticket it notices; use: what the driver does with it.
 def accepts(version, reacts_to=1, use=lambda helper: helper._open_shell(module.SHELL_OPEN_S)):
-    secrets_seen, tickets = [], []
+    secrets_seen, tickets, knocks = [], [], []
     module.SHELL_OPEN_S, module.TICKET_TRY_S = 0 if version in (None, "timeout", "org.freedesktop.DBus.Error.NoReply") else 60, 0  # nothing here depends on the clock
     module.GLib.Variant = lambda _, value: value
     def shell(method, args=None, *_):
@@ -650,7 +650,7 @@ def accepts(version, reacts_to=1, use=lambda helper: helper._open_shell(module.S
             if name == "org.gnome.ScreenSaver":
                 raise GLibError("timeout")
             return types.SimpleNamespace(unpack=lambda: ("bus",))
-        helper.bus = types.SimpleNamespace(call_sync=bus_call)
+        helper.bus = types.SimpleNamespace(call_sync=bus_call, emit_signal=lambda *said: knocks.append(len(os.listdir(folder)) if said[3] == "Knock" else 0))
         helper._shell_send = shell
         helper._on_sharing_ended = lambda: None
         helper.refuse_after_end = lambda: None
@@ -658,7 +658,7 @@ def accepts(version, reacts_to=1, use=lambda helper: helper._open_shell(module.S
             result = use(helper)
         except Exception as error:
             result = str(error)
-        return {"open": result, "tickets": len(secrets_seen), "alone": all(tickets), "left": len(os.listdir(folder))}
+        return {"open": result, "tickets": len(secrets_seen), "alone": all(tickets), "isTold": knocks == [1] * len(secrets_seen), "left": len(os.listdir(folder))}
 
 print(json.dumps({"current": accepts(5), "older": accepts(3), "refuses": accepts("refuses"), "late": accepts(5, 3), "never": accepts(None)["open"],
     "busy": [accepts(reply) for reply in ("timeout", "org.freedesktop.DBus.Error.NoReply")], "busyOpen": accepts("timeout", use=lambda helper: helper.open())["open"],
@@ -670,11 +670,11 @@ print(json.dumps({"current": accepts(5), "older": accepts(3), "refuses": accepts
 
 test("helper: a picture received before the lock is refused after it, and so is every input but a release", { skip: !has("python3") && "needs python3" }, () => {
   const answers = JSON.parse(execFileSync("python3", ["-I", "-B", "-c", LOCKED_RULE, HELPER], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
-  const once = { tickets: 1, alone: true, left: 0 };
+  const once = { tickets: 1, alone: true, isTold: true, left: 0 };
   assert.deepEqual(answers.current, { open: true, ...once });
   assert.deepEqual(answers.older, { open: false, ...once }, "an extension that says the lock too late is refused at once");
   assert.deepEqual(answers.refuses, { open: false, ...once }, "a refusal is not tried again");
-  assert.deepEqual(answers.late, { open: true, tickets: 3, alone: true, left: 0 }, "two missed tickets, each gone before the next");
+  assert.deepEqual(answers.late, { open: true, tickets: 3, alone: true, isTold: true, left: 0 }, "two missed tickets, each gone before the next");
   assert.equal(answers.never, null, "there, but never answers");
   assert.deepEqual(answers.busy, [{ open: null, ...once }, { open: null, ...once }], "a shell too busy to reply is not a missing extension");
   assert.equal(answers.busyOpen, "silent-extension");
@@ -1087,7 +1087,8 @@ if written:
     os.umask(0)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     os.write(fd, written.encode()); os.close(fd)
-    time.sleep(0.5)
+bus.emit_signal("org.gnome.Shell", "/org/noyau/ScreenControl", "org.noyau.ScreenControl", "Knock", None)
+time.sleep(0.5)
 for method, args in (("Open", GLib.Variant("(s)", (said,))), ("Windows", None)):
     try:
         bus.call_sync("org.gnome.Shell", "/org/noyau/ScreenControl", "org.noyau.ScreenControl", method, args, None, 0, 3000, None)

@@ -56,7 +56,7 @@ used the mouse or the keyboard (the kind of event, never which key), that a shar
 
 | Rule | How |
 |---|---|
-| Nothing exists while screen control is off | The D-Bus object is exported when a ticket appears and withdrawn when the last client leaves (or after 10 s without one). The input listener and the stop shortcut follow the clients. |
+| Nothing exists while screen control is off | The D-Bus object is exported when a ticket is there and a `Knock` signal says so (without a ticket the signal does nothing), and withdrawn when the last client leaves (or after 10 s without one). The input listener and the stop shortcut follow the clients. |
 | Denied by default | Every method but `Open` is refused with `AccessDenied` unless the caller's unique bus name was admitted. |
 | One-use secret | The helper writes 256 random bits to `$XDG_RUNTIME_DIR/noyau-screen-<bus id>/<its pid>` (mode 0600, folder 0700) and passes them to `Open`. The ticket is deleted at the first attempt, right or wrong. |
 | Bound to the process | The bus daemon gives the caller's process id; only the ticket of that id counts, so a secret read by another process is useless to it. |

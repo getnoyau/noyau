@@ -210,7 +210,7 @@ class Helper:
 
     def _redeem_ticket(self, reply_s):
         """Hands the extension a one-use secret in a private file named after this process (README.md, "Security").
-        None: the extension is on but did not react, a file it was not told about or a busy shell. A shell that
+        None: the extension is on but did not react, turned on a moment ago or a busy shell. A shell that
         gives no reply at all has the call still waiting: it gets the whole patience, as a late one would use up the next ticket."""
         ticket = None
         try:
@@ -225,6 +225,7 @@ class Helper:
             ticket = path
             with os.fdopen(fd, "w") as file:
                 file.write(secret)
+            self.bus.emit_signal(SHELL_BUS, SHELL_PATH, SHELL, "Knock", None)
             deadline = time.monotonic() + TICKET_TRY_S
             while True:
                 try:
@@ -236,7 +237,7 @@ class Helper:
                     if error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.TIMED_OUT) or Gio.DBusError.get_remote_error(error) in NO_REPLY:
                         print(f"the shell gave no reply: {error}", file=sys.stderr, flush=True)
                         return None
-                    # The extension exports its object when it sees the ticket, a moment after it is written.
+                    # The extension exports its object when it hears of the ticket, a moment after it is written.
                     if Gio.DBusError.get_remote_error(error) not in NOT_ADMITTED[1:]:
                         raise
                     if time.monotonic() >= deadline:
