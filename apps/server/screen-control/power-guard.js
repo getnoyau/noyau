@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Some desktops (MATE, Cinnamon) log out by themselves a minute after their dialog opens, and the menu entry that opens it is
-// not seen beforehand. So a dialog that shows after the agent's own press, without the founder's approval, is closed at once.
+// Some desktops log out by themselves a while after their dialog opens (MATE after 60 s, Cinnamon when set so), and the menu
+// entry that opens it is not seen beforehand. So a dialog that shows after the agent's own press, without the founder's approval, is closed at once.
 import { isPowerDialog } from "./power-choices.js";
 
 // Long enough for a slow computer to show the dialog, far less than its countdown.
@@ -11,8 +11,8 @@ const LAST_LOOK_MS = 2_000;
 const CLOSE_SETTLE_MS = 400;
 const MAX_TRIES = 3;
 
-export const POWER_CLOSED = "Your last action opened a dialog that shuts down, restarts or logs out, and confirms by itself after a minute: Noyau closed it. This action was not done: take a screenshot first. If ending the session is really what is wanted, run noyau-screen confirm system \"<what will happen>\", wait for the approval, then open the dialog again with --intent system.";
-export const POWER_STILL_OPEN = "Your last action opened a dialog that shuts down, restarts or logs out, and Noyau could not close it. It confirms by itself after a minute: press Escape now, which needs no confirmation, then take a screenshot.";
+export const POWER_CLOSED = "Your last action opened a dialog that shuts down, restarts or logs out, and can confirm by itself: Noyau closed it. This action was not done: take a screenshot first. If ending the session is really what is wanted, run noyau-screen confirm system \"<what will happen>\", wait for the approval, then open the dialog again with --intent system.";
+export const POWER_STILL_OPEN = "Your last action opened a dialog that shuts down, restarts or logs out, and Noyau could not close it. It can confirm by itself after a minute: press Escape now, which needs no confirmation, then take a screenshot.";
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 

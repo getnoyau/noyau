@@ -40,7 +40,7 @@ When a step needs a person, a card shows the live window in Noyau, with a zoom o
 
 An agent needs your approval to confirm these choices in GNOME, XFCE, LXQt, MATE and Cinnamon. KDE is not tested.
 
-On MATE, the dialog confirms by itself after 60 seconds; Cinnamon does the same when its automatic countdown is turned on, which it is not by default. Noyau does not see the menu entry that opens it. An agent that opened it by mistake can close it with `Escape` without your approval, and Noyau tells it to do so when it tries anything else. If you see this dialog and did not ask for it, press `Escape` yourself.
+On MATE, the dialog confirms by itself after 60 seconds; Cinnamon does the same when its automatic countdown is turned on, which it is not by default. Noyau does not see the menu entry that opens it. When an agent opens it without your approval, Noyau closes it at once and tells the agent to ask you first. If you see this dialog and did not ask for it, press `Escape`.
 
 ### GNOME under Wayland
 
