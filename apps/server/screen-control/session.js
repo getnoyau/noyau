@@ -190,14 +190,23 @@ export class ScreenSession {
     return given.map((point) => toScreenPoint(point || {}, screen, scaledSize(screen)));
   }
 
+  // The window the list puts on top there, and the one the system would give the click to: a see-through overlay is listed
+  // first and lets the click pass.
+  async windowsUnder(windows, point) {
+    const listed = windowAt(windows, point);
+    if (!this.driver.windowAt) return [listed];
+    const hit = await this.driver.windowAt(point).catch(() => { throw httpError(UNREADABLE, 503); });
+    return [listed, hit && (windows.find((window) => window.id === hit.id) || hit)];
+  }
+
   // Never act on, or look at, a protected front window. The refusal is logged; nothing is clicked or typed.
   // Keys go to the front window, a click to the one under it: a window beside or above the front one is judged too.
   async assertNotDenied(action = null, points = null) {
     // An error is not "no window": without knowing the front window, none of the rules below can be applied.
     const windows = await this.driver.windows?.().catch(() => { throw httpError(UNREADABLE, 503); }) || [];
     const front = windows.find((window) => window.isActive);
-    const pressed = (points || await this.pressedPoints(action)).map((point) => windowAt(windows, point));
-    const targets = [...new Set([front, ...pressed])].filter(Boolean);
+    const pressed = await Promise.all((points || await this.pressedPoints(action)).map((point) => this.windowsUnder(windows, point)));
+    const targets = [...new Set([front, ...pressed.flat()])].filter(Boolean);
     const opened = this.trackOpenedWindows(windows);
     const reason = targets.map((window) => deniedWindow(window, { ownTerminal: opened.has(window.id) })).find(Boolean);
     if (reason) {

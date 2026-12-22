@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "When a see-through overlay lies on top of a window, screen control can now check the window that really receives the click."
+  ]
+}

@@ -41,6 +41,7 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `close()` | sync | disconnect and free everything |
 | `windows()` | none | `[{ id, title, app, x, y, width, height, isActive, isMinimized? }]` top-level windows in stacking order, the topmost first (the core looks for the one under a click; the active window is not always on top); `isMinimized: true` for one that is not on the screen (reduced, other workspace); `app` = process or WM class (the deny list reads it); add `appId` when `app` is a translated name (macOS: the bundle id) |
 | `focusWindow(id)` | window id | boolean: raised and focused; `false` when the system refused or the window is gone (the core tells which) |
+| `windowAt({x,y})` (optional) | screen pixels | `{ id, title, app, appId? }` of the top-level window that the system itself would give a click there, listed by `windows()` or not; `null` when there is none; throws when unknown. For systems where a window on top can let clicks through (Windows: a see-through overlay). The core judges it as well as the first listed one |
 | `settingsPanel(window)` (optional) | the front window, a system settings app | the id of the panel shown, the same in every display language (GNOME: `privacy`), `null` when it cannot be read (the core then asks for the card), `undefined` when this app has no such id (the core falls back on panel names). `settings-panels.js` says which ids are sensitive |
 | `paste(text)` (optional) | string | put the text on the clipboard, press the paste shortcut, give the person's clipboard back; the core uses it for long or non-ASCII text (typing it key by key loses or doubles characters) |
 | `fieldValue()` (optional) | none | the text of the focused editable field, or `null` when nothing can say; the core reads it back after typing and retypes once through `paste` on a mismatch |
@@ -62,7 +63,9 @@ Any app, not only browsers: `readPage()` must work for the front window of any a
 `windows()` must tell which window has the keyboard, exactly one with `isActive: true`, whatever it is: a dialog, a tool window, a
 panel, a window without a title or a taskbar entry. When the system names one that the list would leave out (the desktop, the
 taskbar), add it; when it names one that cannot be read, throw. No active window at all means that the system says nobody has the
-keyboard: the core then has nothing to judge and lets keys through. Leave out only what no click can reach.
+keyboard: return the list without one, so that the agent can still pick a window to focus, and never change the focus from
+`windows()`. The core then has no front window to judge: where keys would be lost or land in whatever opens next (Windows),
+`press`, `type` and `paste` must throw and ask for a window to be focused first. Leave out only what no click can reach.
 
 ## Window titles
 

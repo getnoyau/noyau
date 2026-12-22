@@ -7,13 +7,13 @@ import { ScreenSession } from "./session.js";
 const shop = { id: 1, title: "Shop - Google Chrome", app: "google-chrome", x: 0, y: 0, width: 640, height: 800, isActive: true };
 const terminal = { id: 2, title: "~", app: "ptyxis", x: 640, y: 0, width: 640, height: 800, isActive: false };
 
-async function sessionOn(t, windows) {
+async function sessionOn(t, windows, extra = {}) {
   const seen = [];
   const pointer = { x: 10, y: 10 };
   const session = await new ScreenSession({ sessionId: "noyau-agent-own", mode: "autonomous", driver: {
     open: async () => {}, close: () => {}, size: async () => ({ widthPx: 1280, heightPx: 800 }), isLocked: async () => false, isPasswordFocused: async () => false,
     pointer: async () => pointer, move: async () => {}, button: async (_name, isDown) => { if (isDown) seen.push("button"); }, wheel: async () => { seen.push("wheel"); },
-    press: async () => { seen.push("press"); }, type: async () => { seen.push("type"); }, releaseAll: async () => {}, windows: async () => windows, focusWindow: async () => true,
+    press: async () => { seen.push("press"); }, type: async () => { seen.push("type"); }, releaseAll: async () => {}, windows: async () => windows, focusWindow: async () => true, ...extra,
   } }).start();
   t.after(() => session.close());
   return { session, seen, pointer };
@@ -53,6 +53,32 @@ test("a payment page or a sensitive setting beside the front window asks for the
     await session.act("agent", click(100));
     assert.deepEqual(seen, ["button"]);
   }
+});
+
+test("a click that passes through an overlay is judged by the window the system gives it to", async (t) => {
+  const overlay = { id: 3, title: "", app: "overlay", x: 0, y: 0, width: 1280, height: 800, isActive: false };
+  const asked = [];
+  const on = (windowAt) => sessionOn(t, [overlay, shop, terminal], { windowAt: async (point) => { asked.push(point); return windowAt(point); } });
+  const real = await on(({ x }) => ({ id: x < 640 ? 1 : 2, title: "", app: "" }));
+  await real.session.act("agent", click(100));
+  await assert.rejects(real.session.act("agent", click(900)), { statusCode: 403 }, "the listed window tells its program");
+  await assert.rejects(real.session.fillSecretAt({ x: 900, y: 100 }, "vault-value"), { statusCode: 403 });
+  assert.deepEqual(real.seen, ["button"]);
+  assert.deepEqual(asked[0], { x: 100, y: 400 });
+  const unlisted = await on(() => ({ id: 9, title: "Vault", app: "keepassxc" }));
+  await assert.rejects(unlisted.session.act("agent", click(100)), { statusCode: 403 }, "a window the list lacks");
+  const nothing = await on(() => null);
+  await nothing.session.act("agent", click(100));
+  assert.deepEqual(nothing.seen, ["button"]);
+  const broken = await on(() => { throw new Error("no answer"); });
+  await assert.rejects(broken.session.act("agent", click(100)), { statusCode: 503 });
+  assert.deepEqual([...unlisted.seen, ...broken.seen], []);
+});
+
+test("with no window in front, the agent can still list the windows and focus one", async (t) => {
+  const { session } = await sessionOn(t, [{ ...shop, isActive: false }]);
+  assert.ok(JSON.stringify(await session.act("agent", { type: "windows" })).includes("Shop"));
+  await session.act("agent", { type: "focus", id: 1 });
 });
 
 test("X11 always tells the active window, listed or not, and fails when it cannot be read", async () => {
