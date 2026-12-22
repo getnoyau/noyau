@@ -272,6 +272,21 @@ test("after a lock: inputs are refused at once, never delayed, until the person 
   await busy.driver.press("a");
 });
 
+test("helper: typing pauses at least every 20 characters, over all the texts in a row, and stops if the person was heard", async (t) => {
+  const { driver, live, keys } = fakeDriver(t, "", { life: "open" });
+  await driver.open(() => {});
+  const timed = async (run) => { const fromMs = Date.now(); await run(); return Date.now() - fromMs; };
+  assert.ok(await timed(() => driver.type("a".repeat(41))) >= 500, "two pauses");
+  await pause(300);
+  assert.ok(await timed(async () => { for (let part = 0; part < 21; part += 1) await driver.type("a"); }) >= 250, "one pause over 21 texts");
+  driver.close();
+  live("person"); // a key 1 s after open()
+  await driver.open(() => {});
+  const sent = keys().length;
+  await assert.rejects(driver.type("a".repeat(400)), (error) => /has just used/.test(error.message) && error.statusCode === 409 && error.isForAgent === true);
+  assert.ok(keys().length - sent < 400, "the rest was not typed");
+});
+
 test("helper: named keys are keys, and the person's stop shortcut is never pressed", async (t) => {
   const { driver, keys } = fakeDriver(t);
   await driver.open(() => {});
@@ -1023,9 +1038,9 @@ const TAKEN = /taken the screen back/;
 test("inside a window, full screen or over the shell, the person's input takes the screen back and the agent's own does not", { skip: skipReason(), timeout: 90_000 }, async (t) => {
   const { env, tokenFile, cleanups } = await startDesktop(t);
   const heard = [];
-  const sessionOf = async (mode) => {
+  const sessionOf = async (mode, changes = {}) => {
     const driver = linuxWaylandDriver({ env, tokenFile });
-    const session = await new ScreenSession({ sessionId: `noyau-agent-${mode}`, driver: { ...driver, open: (listen) => driver.open((kind) => { heard.push(kind); listen(kind); }) }, mode }).start();
+    const session = await new ScreenSession({ sessionId: `noyau-agent-${mode}`, driver: { ...driver, ...changes, open: (listen) => driver.open((kind) => { heard.push(kind); listen(kind); }) }, mode }).start();
     session.planApproved = true;
     cleanups.push(() => session.close());
     return { driver, session };
@@ -1091,6 +1106,25 @@ test("inside a window, full screen or over the shell, the person's input takes t
   while (session.controller === "agent" && heard.length < 40) await wiggle(window);
   await dragging;
   assert.equal((await driver.pointer()).mask & 0x100, 0, "the button is up");
+
+  // Typed key by key (a long text is normally pasted), the agent's keys hide the person's: it must pause to hear them.
+  const typist = (await sessionOf("autonomous", { paste: null })).session;
+  typist.graceUntilMs = 0;
+  await pause(300);
+  heard.length = 0;
+  await typist.act("agent", { type: "type", text: "agent types ".repeat(10) });
+  assert.deepEqual(heard, [], "its own long typing never stops it");
+  const stopped = typist.act("agent", { type: "type", text: "agent types ".repeat(40) }).then(() => "typed it all", (error) => error.message);
+  await pause(1500);
+  const heldMs = Date.now();
+  let isDone = false;
+  stopped.then(() => { isDone = true; });
+  while (!isDone && Date.now() - heldMs < 5000) { await person.press("a"); await pause(30); } // a key that repeats
+  assert.match(await stopped, /taken the screen back|has just used/);
+  const tookMs = Date.now() - heldMs;
+  assert.ok(tookMs < 1500, `stopped after ${tookMs} ms`);
+  t.diagnostic(`a repeated key stopped the typing after ${tookMs} ms`);
+  await typist.close();
 
   // The announcement of 3 s in Supervised mode: a key during it cancels the action.
   const supervised = (await sessionOf("supervised")).session;

@@ -51,8 +51,11 @@ picture or text is taken, before it is given, and before each input; without a y
 What the person does in a window, X11 and full screen ones included, goes straight to that window, not through the shell's stage.
 GNOME's idle time tells the extension that something was used, and the pointer whether it was a motion or a button; anything else
 (key, wheel, touch) counts as a key. It says no more than that. A motion is the person's when the pointer is not where the agent has
-just put it, even while the agent types or drags. A key within 150 ms of an input of the agent is taken for the agent's: while it
-types without a pause, the mouse, the button of the top bar and Ctrl+Alt+Escape stop it, another key does once it pauses.
+just put it, even while the agent types or drags. A key within 150 ms of an input of the agent is taken for the agent's. So
+its typing pauses 250 ms every 20 characters or every second, whichever comes first, and stops if the person was heard; GNOME's
+"last device changed" also tells a key of a real keyboard between two of the agent's. That signal is not certain when both fall in
+the same instant: a single short tap can be missed, a held or repeated key is heard at the next pause. The sure ways to stop the
+agent are the mouse, the button of the top bar and Ctrl+Alt+Escape.
 Locking with the keyboard is an input too: the person then has the screen. If the extension cannot listen, `open()` refuses.
 Extensions older than version 5 do not hear this: `open()` refuses them like a missing one, and says how to update.
 A driver from before the `Knock` signal gets no answer from version 5 and says so.

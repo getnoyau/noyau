@@ -26,6 +26,10 @@ const SETTINGS_PANEL_TIMEOUT_MS = 1500;
 const CHAR_KEYS = { "\n": keysymOfName("Enter"), "\t": keysymOfName("Tab") };
 // Gaps keep an application from merging two quick strokes of the same key.
 const KEY_GAP_S = 0.004;
+// A key right after one of the agent's is taken for the agent's: its typing pauses this often (whichever comes
+// first, over all the texts typed in a row), longer than OWN_EVENT_WINDOW
+// (helper.py) and the shell's delay, so that the person's keys are heard.
+const [LISTEN_EVERY_STROKES, LISTEN_EVERY_MS, LISTEN_MS] = [20, 1000, 250];
 
 export const info = { id: "linux-wayland", platforms: ["linux"], priority: 20, messages: {
   "wayland-deps": "Screen control under Wayland needs python3-gi, gir1.2-atspi-2.0, gir1.2-gst-plugins-base-1.0 and gstreamer1.0-pipewire: install them with apt.",
@@ -75,6 +79,8 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
   let hold = null; // { error, untilMs }: what every call answers after a lock, without a new helper
   let quietFromMs = null; // set by a reopening, until the person was seen to leave the mouse and the keyboard alone
   let heardAtMs = -Infinity;
+  let usedAtMs = -Infinity; // the same without the motions: a small one takes nothing back
+  const row = { strokes: 0, sinceMs: 0, lastMs: 0 }; // what is typed without a break
   const pending = new Map(); // id -> { id, child, resolve, reject, timer }
 
   function settle(id, message) {
@@ -98,7 +104,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       let message;
       try { message = JSON.parse(line); } catch { return; }
       // The lock screen ended the sharing: this helper is over, the next call opens another one, which fails until the unlock.
-      if (message.event === "locked") { if (helper === child) { child = null; isReopening = true; hold = { error: fail(message.message, 503, true), untilMs: Date.now() + lockRetryMs }; } helper.stdin.end(); } else if (message.event === "input") { if (helper === child) { heardAtMs = Date.now(); if (message.kind === "stop") quietFromMs = null; onPhysicalInput?.(message.kind); } } else if (message.bytes) picture = { message, left: message.bytes, parts: [] };
+      if (message.event === "locked") { if (helper === child) { child = null; isReopening = true; hold = { error: fail(message.message, 503, true), untilMs: Date.now() + lockRetryMs }; } helper.stdin.end(); } else if (message.event === "input") { if (helper === child) { heardAtMs = Date.now(); if (message.kind !== "motion") usedAtMs = heardAtMs; if (message.kind === "stop") quietFromMs = null; onPhysicalInput?.(message.kind); } } else if (message.bytes) picture = { message, left: message.bytes, parts: [] };
       else settle(message.id, message);
     }
 
@@ -215,6 +221,17 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     try { return JSON.parse(reply?.text || ""); } catch { return fallback.note && failure ? { note: `${fallback.note} (${failure})` } : fallback; }
   }
 
+  async function letPersonIn() {
+    const nowMs = Date.now();
+    if (nowMs - row.lastMs >= LISTEN_MS) [row.strokes, row.sinceMs] = [0, nowMs];
+    else if (row.strokes >= LISTEN_EVERY_STROKES || nowMs - row.sinceMs >= LISTEN_EVERY_MS) {
+      await new Promise((resolve) => { setTimeout(resolve, LISTEN_MS); });
+      if (usedAtMs >= nowMs) throw fail("The person has just used the mouse or the keyboard: the rest was not typed.", 409, true);
+      [row.strokes, row.sinceMs] = [0, Date.now()];
+    }
+    row.strokes += 1;
+  }
+
   async function strike(events) { await call("keys", { events, gap: KEY_GAP_S }); }
 
   const driver = {
@@ -266,16 +283,22 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       await readyToAct();
       const lacking = new Set((await call("lacking", { chars: [...new Set(text)].filter((char) => !CHAR_KEYS[char] && keysymsOf(char)[0] > 0x7e) })).chars);
       for (const char of text) {
+        await letPersonIn();
         await beforeEach?.();
         if (lacking.has(char)) await call("paste", { text: char });
         else {
           const keysym = CHAR_KEYS[char] || keysymsOf(char)[0];
           await strike([[keysym, 1], [keysym, 0]]);
         }
+        row.lastMs = Date.now();
       }
     },
 
-    async paste(text) { await readyToAct(); await call("paste", { text }); },
+    async paste(text) {
+      await readyToAct();
+      await letPersonIn();
+      try { await call("paste", { text }); } finally { row.lastMs = Date.now(); }
+    },
 
     async fieldValue() { return (await readOf("field", {}, {})).value ?? null; },
 

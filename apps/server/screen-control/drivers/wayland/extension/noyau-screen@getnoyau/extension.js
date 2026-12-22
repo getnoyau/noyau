@@ -195,6 +195,7 @@ export default class NoyauScreen extends Extension {
       return Clutter.EVENT_PROPAGATE;
     });
     this._watchActivity();
+    this._watchDevice();
     this._watchSharing();
     Meta.keybindings_set_custom_handler(STOP_BINDING, () => this._emit("stop", ""));
     Main.wm.allowKeybinding(STOP_BINDING, Shell.ActionMode.ALL);
@@ -207,7 +208,11 @@ export default class NoyauScreen extends Extension {
     this._activity = monitor.add_user_active_watch(() => {
       this._activity = 0; // it serves once
       if (!this._capture) return;
-      try { this._watchActivity(); } catch { this._emit("gone", ""); }
+      try { this._watchActivity(); } catch { // the next client must not find it half on
+        this._emit("gone", "");
+        this._stopListening();
+        return;
+      }
       if (GLib.get_monotonic_time() - this._seenAtUs <= SEEN_US) return;
       const [x, y, mask] = global.get_pointer();
       const [lastX, lastY, lastMask] = this._pointer;
@@ -215,6 +220,15 @@ export default class NoyauScreen extends Extension {
       this._emit(((mask ^ lastMask) & BUTTONS) ? "button" : x !== lastX || y !== lastY ? "motion" : "key", `${IN_WINDOW}${x},${y}`);
     });
     if (!this._activity) throw new Error("GNOME gives no idle time");
+  }
+
+  // While the agent types, its keys hide the person's. GNOME also says when the input goes from one device to another.
+  _watchDevice() {
+    const id = global.backend.connect("last-device-changed", (_backend, device) => {
+      const name = device?.get_device_name() ?? "";
+      if (device?.get_device_type() === Clutter.InputDeviceType.KEYBOARD_DEVICE && !name.startsWith("Virtual")) this._emit("key", name);
+    });
+    this._sharing.push([global.backend, id]);
   }
 
   // GNOME ends every sharing when the lock screen comes, and the person ends it with the button of the top bar. Only this process

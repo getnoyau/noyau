@@ -4616,7 +4616,7 @@
   "screenControl.nextClick": "What the next tap does",
   "screenControl.openScreen": "Show the screen",
   "screenControl.projectHint": "For every agent of this project: file pickers, system dialogs, other apps. Off by default. You watch it live and can stop it at any time (Ctrl+Alt+Esc on this computer). An agent's own setting wins.",
-  "screenControl.optionHint": "For what a browser cannot see: file pickers, system dialogs, other apps. You watch it live and take the screen back at any time, also by moving the mouse. Applies at once; a running agent learns about it at its next start.",
+  "screenControl.optionHint": "For what a browser cannot see: file pickers, system dialogs, other apps. You watch it live and take the screen back at any time by moving the mouse; Ctrl+Alt+Esc on this computer stops the agent. Applies at once; a running agent learns about it at its next start.",
   "screenControl.requestBody": "{0} needs this computer's screen, mouse and keyboard.",
   "screenControl.requestDeny": "Not now",
   "screenControl.requestEnable": "Enable",
