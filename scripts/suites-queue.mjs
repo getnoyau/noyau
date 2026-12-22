@@ -254,6 +254,23 @@ export function mergeParsedReports(first, second) {
   return { counts, failures: dedupeById(join("failures")), flaky: dedupeById(join("flaky")), errors: join("errors") };
 }
 
+// Result of a Playwright step: before holds the finished spec files of its earlier parts, report the JSON report of the
+// last one (null when missing or unreadable). A crash is an error, which no quarantined failure excuses.
+export function judgePlaywrightStep({ exitCode, before, report }) {
+  const last = parsePlaywrightReport(report);
+  const crash = !report ? `Playwright exited with ${exitCode} and left no readable report`
+    : exitCode !== 0 && !last.failures.length && !last.errors.length ? `Playwright exited with ${exitCode} without a failing test` : null;
+  const parsed = mergeParsedReports(before, crash ? { ...last, errors: [...last.errors, crash] } : last);
+  return { ok: exitCode === 0 && !crash && !parsed.failures.length, parsed, crash };
+}
+
+// The step passes when its only failures are quarantined; a crash with no failing test stays red.
+export function withFailures(outcome, parsed, quarantine, browser) {
+  const { blocking, quarantined } = splitQuarantined(parsed.failures, quarantine, browser);
+  const hasOnlyQuarantined = !outcome.ok && parsed.failures.length > 0 && blocking.length === 0 && !parsed.errors?.length;
+  return { ...outcome, ok: outcome.ok || hasOnlyQuarantined, counts: { ...parsed.counts, flaky: parsed.flaky?.length || 0 }, failures: blocking, quarantined };
+}
+
 // node --test TAP output → counts and the innermost failing tests (a failing file is reported only through its tests).
 export function parseTap(text) {
   const failures = [];

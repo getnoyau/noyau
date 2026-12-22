@@ -7,7 +7,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, parseListeners, pickPorts, PORT_IN_USE, RUNNER_PORT_RANGE, takenPortsMessage, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, loadQuarantine, mergeParsedReports, parseFinishedSpecs, parsePlaywrightReport, parseTap, restoreState, runStatus, specPattern, splitQuarantined, takeNextJob } from "./suites-queue.mjs";
+import { cancelJobs, checksScript, countLockWaiters, dropStaleJobs, enqueueJob, findStackingBranch, isFullSuiteJob, isStackedBySubjects, jobId, parseListeners, pickPorts, PORT_IN_USE, RUNNER_PORT_RANGE, takenPortsMessage, nightlyDue, parseAffectedSpecs, SITE_SPECS, MAIN_BRANCH, staleReason, judgePlaywrightStep, loadQuarantine, parseFinishedSpecs, parseTap, restoreState, runStatus, specPattern, withFailures, takeNextJob } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, removeDeadRunTmpDirs, removeRunTmpDir, SUITES_TMP_PREFIX } from "./suites-tmp.mjs";
 
 const ROOT = process.env.NOYAU_SUITES_ROOT || path.join(os.homedir(), "noyau-suites");
@@ -475,8 +475,8 @@ async function runE2eStep(step, { workDir, runDir, logPath, timeoutMs, started, 
   const before = parseFinishedSpecs(readText(finishedPath));
   if (before.remaining) log(`${step.name}: ${before.finishedCount} spec files already finished, ${before.remaining.length} left`);
   const startedInAll = started - before.elapsedMs;
-  const passed = (parsed) => withFailures({ ...stepOutcome(step, logPath, startedInAll, 0), ok: !parsed.failures.length }, parsed, quarantine, step.browser);
-  if (before.remaining?.length === 0) return passed(before.parsed);
+  // Stopped after its last spec file: nothing left to run.
+  if (before.remaining?.length === 0) return withFailures({ ...stepOutcome(step, logPath, startedInAll, 0), ok: !before.parsed.failures.length }, before.parsed, quarantine, step.browser);
   fs.rmSync(reportPath, { force: true });
   const servers = step.needsSiteServers ? await startSiteServers(workDir, runDir) : [];
   const argv = step.argvFor(before.remaining ? before.remaining.map(specPattern) : step.specs);
@@ -488,26 +488,14 @@ async function runE2eStep(step, { workDir, runDir, logPath, timeoutMs, started, 
   if (exitCode !== 0 && PORT_IN_USE.test(readText(logPath))) {
     return environmentError(step, logPath, startedInAll, takenPortsMessage(stepPorts(step), listeners(), describeProcess) || "a port of this step was in use when Playwright started");
   }
-  const report = readJson(reportPath);
-  if (!report) return stepOutcome(step, logPath, startedInAll, exitCode);
-  const parsed = parsePlaywrightReport(report);
-  const merged = mergeParsedReports(before.parsed, parsed);
-  if (exitCode === 0) return passed(merged);
-  // Red without a failing test of its own: a crash, which the quarantined failures of an earlier part must not excuse.
-  if (!parsed.failures.length && !merged.errors.length) merged.errors.push(`Playwright exited with ${exitCode}`);
-  return withFailures(stepOutcome(step, logPath, startedInAll, exitCode), merged, quarantine, step.browser);
+  const { ok, parsed, crash } = judgePlaywrightStep({ exitCode, before: before.parsed, report: readJson(reportPath) });
+  if (crash && !current.isCancelled) fs.appendFileSync(logPath, `\n[suites] ${crash}\n`);
+  return withFailures({ ...stepOutcome(step, logPath, startedInAll, exitCode), ok }, parsed, quarantine, step.browser);
 }
 
 function environmentError(step, logPath, started, message) {
   fs.appendFileSync(logPath, `\n[suites] ${message}\n`);
   return { name: step.name, ok: false, isEnvironmentError: true, error: message, durationMs: Date.now() - started, log: logPath, isGating: step.isGating !== false };
-}
-
-// The step passes when its only failures are quarantined; a crash with no failing test stays red.
-function withFailures(outcome, parsed, quarantine, browser) {
-  const { blocking, quarantined } = splitQuarantined(parsed.failures, quarantine, browser);
-  const hasOnlyQuarantined = !outcome.ok && parsed.failures.length > 0 && blocking.length === 0 && !parsed.errors?.length;
-  return { ...outcome, ok: outcome.ok || hasOnlyQuarantined, counts: { ...parsed.counts, flaky: parsed.flaky?.length || 0 }, failures: blocking, quarantined };
 }
 
 async function startSiteServers(workDir, runDir) {

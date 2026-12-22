@@ -4,7 +4,7 @@ import test from "node:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { agentsForBranch, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE, mergeParsedReports, parseFinishedSpecs, restoreState, specPattern } from "./suites-queue.mjs";
+import { agentsForBranch, enqueueJob, failureKeys, formatStatusLine, formatSummary, isQuarantined, jobId, loadQuarantine, nextJob, parseLsRemote, parsePlaywrightReport, parseTap, parseWorktreeList, runStatus, splitQuarantined, takeNextJob, staleReason, dropStaleJobs, cancelJobs, findStackingBranch, countLockWaiters, isFullSuiteJob, parseAffectedSpecs, nightlyDue, isStackedBySubjects, CHECKS, checksScript, parseListeners, pickPorts, takenPortsMessage, RUNNER_PORT_RANGE, AGENT_PORT_RANGE, PORT_IN_USE, judgePlaywrightStep, mergeParsedReports, parseFinishedSpecs, restoreState, specPattern, withFailures } from "./suites-queue.mjs";
 import FinishedSpecsReporter from "./suites-reporter.mjs";
 
 const SHA_A = "a".repeat(40);
@@ -418,4 +418,29 @@ test("a spec file waits for the retries of its tests, and of those skipped after
 test("a spec file's pattern matches that file only", () => {
   const pattern = new RegExp(specPattern("home.spec.mjs"), "gi");
   assert.deepEqual(["/w/e2e/home.spec.mjs", "/w/e2e/my-home.spec.mjs", "/w/e2e/home.spec.mjs.bak", "/w/e2e/homeXspec.mjs"].map((file) => file.search(pattern) >= 0), [true, false, false, false]);
+});
+
+test("a Playwright step without a readable report is red whatever its exit code, and keeps earlier failures", () => {
+  const spec = (file, status) => ({ title: "t", file, line: 1, tests: [{ status }] });
+  const report = (...specs) => ({ suites: [{ specs }], stats: { expected: specs.length } });
+  const none = parseFinishedSpecs("").parsed;
+  const failedBefore = parseFinishedSpecs(JSON.stringify({ file: "a.spec.mjs", specs: [spec("a.spec.mjs", "unexpected")] })).parsed;
+  const quarantine = [{ id: "e2e/a.spec.mjs:1" }];
+  const judge = (exitCode, before, last, entries = []) => {
+    const { ok, parsed } = judgePlaywrightStep({ exitCode, before, report: last });
+    return withFailures({ ok }, parsed, entries, "firefox");
+  };
+  for (const exitCode of [0, 1]) {
+    assert.equal(judge(exitCode, none, null).ok, false, `not resumed, exit ${exitCode}`);
+    const resumed = judge(exitCode, failedBefore, null);
+    assert.deepEqual([resumed.ok, resumed.failures.map((failure) => failure.id)], [false, ["e2e/a.spec.mjs:1"]]);
+    const excused = judge(exitCode, failedBefore, null, quarantine);
+    assert.deepEqual([excused.ok, excused.quarantined.length], [false, 1], "a quarantined failure does not excuse the crash");
+  }
+  const green = report(spec("b.spec.mjs", "expected"));
+  assert.equal(judge(0, none, green).ok, true);
+  assert.equal(judge(0, failedBefore, green).ok, false);
+  assert.equal(judge(0, failedBefore, green, quarantine).ok, true);
+  assert.equal(judge(1, failedBefore, green, quarantine).ok, false, "red without a failure of its own");
+  assert.equal(judge(1, none, report(spec("a.spec.mjs", "unexpected")), quarantine).ok, true);
 });
