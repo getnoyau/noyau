@@ -44,6 +44,8 @@ exec setsid dbus-run-session -- bash -c '
   /usr/libexec/xdg-desktop-portal-gnome > "$HEADLESS_DIR/portal-gnome.log" 2>&1 &
   /usr/libexec/xdg-desktop-portal > "$HEADLESS_DIR/portal.log" 2>&1 &
   sleep 2
+  # The extension makes its folder when GNOME turns it on.
+  for _ in $(seq 40); do compgen -G "$XDG_RUNTIME_DIR/noyau-screen-*" >/dev/null && break; sleep 0.25; done
   gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell --method org.freedesktop.DBus.Properties.Set org.gnome.Shell OverviewActive "<false>" >/dev/null 2>&1
   {
     echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"; echo "WAYLAND_DISPLAY=$WAYLAND_DISPLAY"

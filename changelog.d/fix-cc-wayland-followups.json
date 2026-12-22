@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "On Linux under Wayland, locking the screen no longer takes the computer control permission away from the agent. It waits for the unlock, then works again; GNOME's stop sharing button still stops it."
+  ]
+}

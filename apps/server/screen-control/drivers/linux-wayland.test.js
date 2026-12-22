@@ -69,8 +69,9 @@ GLib.MainLoop().run()
 `;
 
 // A headless GNOME of its own, its sharing request accepted; stopped and removed with the test.
-async function startDesktop(t) {
+async function startDesktop(t, { prepare = () => {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-wayland-"));
+  prepare(dir);
   const shell = spawn(SESSION_SCRIPT, ["start", dir], { stdio: "ignore", detached: true });
   const cleanups = [];
   t.after(async () => {
@@ -83,9 +84,11 @@ async function startDesktop(t) {
   await until(() => fs.existsSync(path.join(dir, "env")), "the headless desktop", 40_000);
   const env = { ...process.env, ...Object.fromEntries(fs.readFileSync(path.join(dir, "env"), "utf8").trim().split("\n").map((line) => line.split(/=(.*)/s).slice(0, 2))) };
   const tokenFile = path.join(dir, "token.json");
-  const approver = spawn("python3", ["-W", "ignore", APPROVE, "60"], { env, stdio: "ignore" });
+  const approver = spawn("python3", ["-W", "ignore", APPROVE, "60"], { env, stdio: ["ignore", "pipe", "ignore"] });
+  const requests = { accepted: 0 };
+  approver.stdout.on("data", (chunk) => { requests.accepted += String(chunk).split("approved").length - 1; });
   cleanups.push(() => approver.kill());
-  return { env, tokenFile, cleanups };
+  return { env, tokenFile, cleanups, requests, approver };
 }
 
 test("detect: Wayland with accessibility and portal dependencies is available, everything else says why not", () => {
@@ -125,6 +128,21 @@ let isCut = false;
 const out = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, op, events } = JSON.parse(line);
+  if (process.env.LIFE_FILE) {
+    const files = require("node:fs");
+    const life = () => files.readFileSync(process.env.LIFE_FILE, "utf8").trim();
+    if (op === "open") {
+      files.appendFileSync(process.env.KEYS_FILE, "[" + process.pid + "]\\n");
+      const now = life();
+      if (now === "locked") { out({ id, ok: false, error: "The screen is locked: wait.", isForAgent: true }); return; }
+      if (now === "refused") { out({ id, ok: false, error: "The person did not accept the sharing request." }); return; }
+      if (now === "asking") { const timer = setInterval(() => { if (life() === "open") { clearInterval(timer); files.appendFileSync(process.env.KEYS_FILE, "[\\"accepted\\"]\\n"); out({ id, ok: true }); } }, 20); return; }
+      if (now === "person") setTimeout(() => out({ event: "input", kind: "key" }), 100);
+      out({ id, ok: true }); return;
+    }
+    if (op === "capture" && life() === "locked") { out({ event: "locked", message: "The screen is locked: wait." }); out({ id, ok: false, error: "The screen is locked: wait.", isForAgent: true }); return; }
+    if (op === "capture") { out({ id, ok: true, widthPx: 1, heightPx: 1, bytes: 0 }); return; }
+  }
   if (op === "close") { if (!isCut) out({ event: "input", kind: "stop" }); setTimeout(() => process.exit(0), 250); return; }
   if (op === "open" && process.env.FAKE.endsWith("-extension")) { out({ id, ok: false, error: process.env.FAKE }); return; }
   if (["windows", "locked", "password"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
@@ -134,13 +152,15 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   out({ id, ok: true, widthPx: 10, heightPx: 10 });
 });`;
 
-function fakeDriver(t, fake = "") {
+function fakeDriver(t, fake = "", options = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-wayland-fake-"));
   const keysFile = path.join(dir, "keys");
   fs.writeFileSync(keysFile, "");
-  const driver = linuxWaylandDriver({ env: { ...process.env, FAKE: fake, KEYS_FILE: keysFile }, command: process.execPath, args: ["-e", FAKE_HELPER] });
+  const driver = linuxWaylandDriver({ env: { ...process.env, FAKE: fake, KEYS_FILE: keysFile, ...(options.life ? { LIFE_FILE: path.join(dir, "life") } : {}) }, command: process.execPath, args: ["-e", FAKE_HELPER], ...options });
+  const live = (life) => fs.writeFileSync(path.join(dir, "life"), life);
+  if (options.life) live(options.life);
   t.after(() => { driver.close(); fs.rmSync(dir, { recursive: true, force: true }); });
-  return { driver, keys: () => fs.readFileSync(keysFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) };
+  return { driver, live, keys: () => fs.readFileSync(keysFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) };
 }
 
 test("helper: a check that found nothing out is an error, never a reassuring answer", async (t) => {
@@ -159,6 +179,81 @@ test("helper: without the extension, open() refuses and says how to install it",
 test("helper: an extension that is there but does not answer is said so, not to be installed", async (t) => {
   const { driver } = fakeDriver(t, "silent-extension");
   await assert.rejects(driver.open(() => {}), (error) => error.statusCode === 503 && error.message === info.messages["wayland-extension-silent"] && !/install/.test(error.message));
+});
+
+const isAlive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+// A driver whose session a lock has just ended.
+async function lockedDriver(t, options = {}) {
+  const fake = fakeDriver(t, "", { life: "open", lockRetryMs: 0, quietMs: 0, ...options });
+  const heard = [];
+  await fake.driver.open((kind) => heard.push(kind));
+  fake.live("locked");
+  await assert.rejects(fake.driver.capture(), /screen is locked/);
+  return { ...fake, heard };
+}
+
+test("after a lock: twenty pictures asked for start one helper at most", async (t) => {
+  const { driver, live, keys } = await lockedDriver(t, { lockRetryMs: 60_000 });
+  for (let count = 0; count < 20; count += 1) await assert.rejects(driver.capture(), (error) => /screen is locked/.test(error.message) && error.isForAgent === true);
+  assert.equal(await driver.isLocked(), true);
+  assert.equal(keys().length, 1, "none since the first session");
+  live("open");
+  await assert.rejects(driver.capture(), /screen is locked/, "until the next try");
+
+  const other = await lockedDriver(t);
+  const answers = await Promise.allSettled(Array.from({ length: 20 }, () => other.driver.capture()));
+  assert.ok(answers.every(({ reason }) => /screen is locked/.test(reason?.message)));
+  assert.equal(other.keys().length, 2, "one try for all of them");
+  other.live("open");
+  assert.equal((await other.driver.capture()).widthPx, 1);
+});
+
+test("after a lock: a sharing request turned down is a stop, never asked again", async (t) => {
+  const { driver, live, keys, heard } = await lockedDriver(t);
+  live("refused");
+  await assert.rejects(driver.capture(), /did not accept/);
+  live("open");
+  for (let count = 0; count < 5; count += 1) await assert.rejects(driver.capture(), /did not accept/);
+  assert.equal(keys().length, 2);
+  assert.deepEqual(heard, ["stop"]);
+});
+
+test("after a lock: nobody waits long for a request, and closing meanwhile leaves nothing to accept", async (t) => {
+  const { driver, live, keys } = await lockedDriver(t, { reopenPatienceMs: 300 });
+  live("asking");
+  await assert.rejects(driver.capture(), (error) => /asks the person again/.test(error.message) && error.isForAgent === true);
+  const [pid] = keys().at(-1);
+  assert.ok(isAlive(pid));
+  const waiting = assert.rejects(driver.capture());
+  driver.close();
+  await until(() => !isAlive(pid), "the end of the helper", 1000);
+  await waiting;
+  live("open"); // the person accepts after the close
+  await pause(200);
+  await assert.rejects(driver.capture(), /not open/);
+  await assert.rejects(driver.press("a"), /not open/);
+  assert.equal(keys().length, 2, "no new helper, and nothing accepted");
+});
+
+test("after a lock: the first input waits until the person leaves the keyboard alone", async (t) => {
+  const calm = await lockedDriver(t, { quietMs: 400 });
+  calm.live("open");
+  await calm.driver.capture();
+  const fromMs = Date.now();
+  await calm.driver.press("a");
+  assert.ok(Date.now() - fromMs >= 300, "waited");
+  const againMs = Date.now();
+  await calm.driver.press("a");
+  assert.ok(Date.now() - againMs < 300, "once only");
+
+  const busy = await lockedDriver(t, { quietMs: 400 });
+  busy.live("person");
+  await busy.driver.capture();
+  const before = busy.keys().length;
+  await assert.rejects(busy.driver.press("a"), (error) => /has just unlocked/.test(error.message) && error.isForAgent === true);
+  assert.equal(busy.keys().length, before, "nothing was pressed");
+  assert.ok(busy.heard.includes("key"), "the core is told, and gives the screen back to the person");
+  await busy.driver.press("a");
 });
 
 test("helper: named keys are keys, and the person's stop shortcut is never pressed", async (t) => {
@@ -380,7 +475,7 @@ test("windows come topmost first, and those not on the screen say so", { skip: s
   assert.equal((await driver.windows()).find((item) => item.id === first).isMinimized, false);
 });
 
-test("a password field is recognised, and without the extension nothing is answered", { skip: skipReason(), timeout: 90_000 }, async (t) => {
+test("a password field is recognised, and an extension turned off stops the agent for good", { skip: skipReason(), timeout: 90_000 }, async (t) => {
   const { env, tokenFile, cleanups } = await startDesktop(t);
   const driver = linuxWaylandDriver({ env, tokenFile });
   await driver.open(() => {});
@@ -393,8 +488,8 @@ test("a password field is recognised, and without the extension nothing is answe
   // The person turns the extensions off while the agent works.
   execFileSync("gsettings", ["set", "org.gnome.shell", "disable-user-extensions", "true"], { env });
   await until(() => driver.windows().then(() => false, () => true), "windows() to fail", 5000);
-  await assert.rejects(driver.isPasswordFocused());
-  assert.equal(await driver.isLocked(), false, "GNOME's own lock service answers");
+  await refuseAll(driver, /sharing was stopped/);
+  await assert.rejects(driver.isLocked(), /sharing was stopped/);
   const second = linuxWaylandDriver({ env, tokenFile: `${tokenFile}.none` });
   cleanups.push(() => second.close());
   const beganMs = Date.now();
@@ -402,7 +497,11 @@ test("a password field is recognised, and without the extension nothing is answe
   assert.ok(Date.now() - beganMs < 5000, "refused before the sharing request");
   assert.equal(fs.existsSync(`${tokenFile}.none`), false);
   execFileSync("gsettings", ["set", "org.gnome.shell", "disable-user-extensions", "false"], { env });
-  await until(() => driver.windows().then((list) => list.length > 0, () => false), "the driver to work again", 5000);
+  const next = linuxWaylandDriver({ env, tokenFile });
+  cleanups.push(() => next.close());
+  await until(() => next.open(() => {}).then(() => true, () => false), "a new session with the extension on again", 10_000);
+  assert.ok((await next.windows()).length > 0);
+  await refuseAll(driver, /sharing was stopped/);
 });
 
 // password() of reader.py on stand-in trees, with a stand-in for the accessibility library: no desktop and no python3-gi needed.
@@ -474,7 +573,8 @@ gi.repository.Gst = types.SimpleNamespace(MessageType=types.SimpleNamespace(ERRO
 sys.modules.update({"gi": gi, "gi.repository": gi.repository})
 spec = importlib.util.spec_from_file_location("helper", sys.argv[1])
 module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
-module.send = lambda *_: None
+said = []
+module.send = lambda reply, *_: said.append(reply)
 
 def ask(state, op, **request):
     sent, asked = [], []
@@ -493,6 +593,15 @@ def ask(state, op, **request):
             raise GLibError("org.freedesktop.DBus.Error.UnknownObject")
         return (state == "locked",)
     helper._shell_send = shell
+    # Read while unlocked: the lock comes before the answer is given.
+    helper.windows = lambda: ["a title"]
+    helper.field_value = lambda: "a text"
+    helper.reader = lambda *_: "a text"
+    if op == "read":
+        said.clear()
+        for name in ("windows", "field", "password", "page", "browsers", "readpage", "value"):
+            module.answer(helper, {"id": 1, "op": name, "x": 1, "y": 1})
+        return [bool(reply["ok"]) for reply in said if "id" in reply]
     try:
         done = helper.capture(None)[2] if op == "capture" else module.handle(helper, {"op": op, **request})
         return ["picture" if op == "capture" else "done", sent]
@@ -531,6 +640,8 @@ def accepts(version, reacts_to=1, use=lambda helper: helper._open_shell(module.S
             return types.SimpleNamespace(unpack=lambda: ("bus",))
         helper.bus = types.SimpleNamespace(call_sync=bus_call)
         helper._shell_send = shell
+        helper._on_sharing_ended = lambda: None
+        helper.refuse_after_end = lambda: None
         try:
             result = use(helper)
         except Exception as error:
@@ -541,7 +652,7 @@ print(json.dumps({"current": accepts(5), "older": accepts(3), "refuses": accepts
     "busy": [accepts(reply) for reply in ("timeout", "org.freedesktop.DBus.Error.NoReply")], "busyOpen": accepts("timeout", use=lambda helper: helper.open())["open"],
     "call": accepts(5, 99, lambda helper: helper.shell_call("Windows")), **{state: {
     "capture": ask(state, "capture"), "keys": ask(state, "keys", events=[[97, 1], [97, 0]]), "press": ask(state, "button", name="left", down=True),
-    "wheel": ask(state, "wheel", direction="up"), "release": ask(state, "button", name="left", down=False),
+    "read": ask(state, "read"), "wheel": ask(state, "wheel", direction="up"), "release": ask(state, "button", name="left", down=False),
 } for state in ("unlocked", "locked", "extension gone")}}))
 `;
 
@@ -555,8 +666,14 @@ test("helper: a picture received before the lock is refused after it, and so is 
   assert.equal(answers.never, null, "there, but never answers");
   assert.deepEqual(answers.busy, [{ open: null, ...once }, { open: null, ...once }], "a shell too busy to reply is not a missing extension");
   assert.equal(answers.busyOpen, "silent-extension");
-  assert.equal(answers.call.tickets, 1, "a call in the middle of an action has no patience");
+  assert.equal(answers.call.tickets, 0, "a call in the middle of an action never asks for a new admission");
   const release = ["done", ["NotifyPointerButton"]];
+  const reads = Object.fromEntries(["unlocked", "locked", "extension gone"].map((state) => [state, new Set(answers[state].read)]));
+  assert.deepEqual(reads, { unlocked: new Set([true]), locked: new Set([false]), "extension gone": new Set([false]) }, "a text read before the lock");
+  for (const state of Object.keys(reads)) {
+    assert.equal(answers[state].read.length, 7, "every read answers");
+    delete answers[state].read;
+  }
   assert.deepEqual(answers.unlocked, {
     capture: ["picture", []], keys: ["done", ["NotifyKeyboardKeysym", "NotifyKeyboardKeysym"]], press: release, wheel: ["done", ["NotifyPointerAxisDiscrete"]], release,
   });
@@ -627,6 +744,304 @@ test("GNOME's own stop sharing button stops the agent, and the last picture is n
   await pause(1500);
   await assert.rejects(driver.capture(), /sharing was stopped/);
   await driver.releaseAll();
+});
+
+// GNOME cuts remote access when the lock screen comes (ui/main.js, _sessionUpdated), except on a headless desktop: this extension
+// does the same at the same moment, and gives the tests the orders a person's hands can produce.
+const CUTTER = "cut-remote-access@test";
+const CUTTER_CODE = `
+import Gio from "gi://Gio";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
+const IFACE = '<node><interface name="test.Cutter"><method name="Stop"/><method name="StopThenLock"/><method name="Cut"/><method name="LockModeOnly"/></interface></node>';
+export default class {
+  enable() {
+    if (this.object) return;
+    const remote = global.backend.get_remote_access_controller();
+    const handles = new Set();
+    remote.connect("new-handle", (_remote, handle) => { handles.add(handle); handle.connect("stopped", () => handles.delete(handle)); });
+    let isCut = false;
+    Main.sessionMode.connect("updated", () => {
+      if (isCut === !Main.sessionMode.allowScreencast) return;
+      isCut = !isCut;
+      if (isCut) remote.inhibit_remote_access(); else remote.uninhibit_remote_access();
+    });
+    const stop = () => { for (const handle of [...handles]) handle.stop(); }; // what the button of the top bar does
+    this.object = Gio.DBusExportedObject.wrapJSObject(IFACE, {
+      Stop: stop, StopThenLock: () => { stop(); Main.screenShield.activate(true); },
+      Cut: () => remote.inhibit_remote_access(), LockModeOnly: () => Main.sessionMode.pushMode("unlock-dialog"),
+    });
+    this.object.export(Gio.DBus.session, "/test/Cutter");
+  }
+  disable() {}
+}`;
+
+function installCutter(dir) {
+  const folder = path.join(dir, "data/gnome-shell/extensions", CUTTER);
+  fs.mkdirSync(folder, { recursive: true });
+  fs.writeFileSync(path.join(folder, "extension.js"), CUTTER_CODE);
+  fs.writeFileSync(path.join(folder, "metadata.json"), JSON.stringify({ uuid: CUTTER, name: "Test", description: "Test", "shell-version": ["45", "46", "47", "48", "49", "50"], "session-modes": ["user", "unlock-dialog"] }));
+  const settings = path.join(dir, "config/glib-2.0/settings");
+  fs.mkdirSync(settings, { recursive: true });
+  fs.writeFileSync(path.join(settings, "keyfile"), `[org/gnome/shell]\nenabled-extensions=['${CUTTER}']\n`);
+}
+
+const gdbus = (env, dest, objectPath, method, ...args) => execFileSync("gdbus", ["call", "--session", "--dest", dest, "--object-path", objectPath, "--method", method, ...args], { env, encoding: "utf8" });
+const cutter = (env, method) => gdbus(env, "org.gnome.Shell", "/test/Cutter", `test.Cutter.${method}`);
+const showLock = (env, isShown) => gdbus(env, "org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver.SetActive", String(isShown));
+
+const refuseAll = async (driver, reason) => {
+  const calls = { capture: () => driver.capture(), windows: () => driver.windows(), isPasswordFocused: () => driver.isPasswordFocused(), move: () => driver.move({ x: 5, y: 5 }), button: () => driver.button("left", true), press: () => driver.press("a"), type: () => driver.type("a"), paste: () => driver.paste("a") };
+  for (const [name, call] of Object.entries(calls)) {
+    const error = await call().then(() => ({ message: "no error" }), (failure) => failure);
+    assert.match(error.message, reason, name);
+    assert.equal(error.isForAgent, true, `${name}: ${error.message}`);
+  }
+};
+
+test("locking the screen is no stop: nothing works while it lasts, everything after it, without a new request", { skip: skipReason(), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile, cleanups, requests } = await startDesktop(t, { prepare: installCutter });
+  const heard = [];
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  await driver.open((kind) => heard.push(kind));
+  cleanups.push(() => driver.close());
+  assert.equal(await driver.isLocked(), false);
+
+  showLock(env, true);
+  for (const wait of [0, 1500]) {
+    await pause(wait);
+    await refuseAll(driver, /screen is locked/);
+    assert.equal(await driver.isLocked(), true);
+  }
+
+  showLock(env, false);
+  await pause(1500);
+  // A window that opened since: the picture, the list and the person's input all come from the new session.
+  const app = spawn("python3", ["-I", "-W", "ignore", "-c", COLOUR_WINDOW, "New", "rgb(120,60,200)"], { env, stdio: "ignore" });
+  cleanups.push(() => app.kill());
+  await until(() => driver.isLocked().then((isLocked) => !isLocked, () => false), "the unlock");
+  await until(async () => (await driver.windows()).some((item) => item.title === "New"), "the new window");
+  await until(() => placeOf(driver, PURPLE), "the new window on the picture", 5000);
+  // The first call after a lock may be an input as well as a picture.
+  for (const first of [() => driver.press("a"), () => driver.move({ x: 200, y: 200 })]) {
+    showLock(env, true);
+    await assert.rejects(first(), /screen is locked/);
+    showLock(env, false);
+    await until(() => driver.capture().then(() => true, () => false), "the picture after one more unlock");
+  }
+  assert.equal(heard.includes("stop"), false);
+  assert.equal(requests.accepted, 1, "one sharing request for all the sessions");
+  heard.length = 0;
+  const person = linuxWaylandDriver({ env, tokenFile });
+  await person.open(() => {});
+  cleanups.push(() => person.close());
+  await person.move({ x: 300, y: 300 });
+  await until(() => heard.includes("motion"), "the person's motion");
+});
+
+// Whatever is not proven to be a lock is the person's stop, and stays one after the unlock.
+const STOPS = {
+  "the button, then the lock screen in the same instant": (env) => cutter(env, "StopThenLock"),
+  "the button, then the lock screen half a second later": async (env) => { cutter(env, "Stop"); await pause(400); showLock(env, true); },
+  "a sharing that ends while the screen is unlocked": async (env, driver) => {
+    cutter(env, "Cut");
+    // Still unlocked, and GNOME's word goes through the portal: a picture of the same desktop may come out meanwhile.
+    await until(() => driver.capture().then(() => false, () => true), "the end of the sharing", 1000);
+  },
+  "a lock with an extension that was reloaded meanwhile": async (env) => {
+    for (const method of ["DisableExtension", "EnableExtension"]) gdbus(env, "org.gnome.Shell", "/org/gnome/Shell", `org.gnome.Shell.Extensions.${method}`, "noyau-screen@getnoyau");
+    await pause(500);
+    showLock(env, true);
+  },
+  "the extension turned off, even without a lock": (env) => gdbus(env, "org.gnome.Shell", "/org/gnome/Shell", "org.gnome.Shell.Extensions.DisableExtension", "noyau-screen@getnoyau"),
+};
+for (const [name, act] of Object.entries(STOPS)) {
+  test(`a stop: ${name}`, { skip: skipReason(), timeout: 60_000 }, async (t) => {
+    const { env, tokenFile, cleanups } = await startDesktop(t, { prepare: installCutter });
+    const heard = [];
+    const driver = linuxWaylandDriver({ env, tokenFile });
+    await driver.open((kind) => heard.push(kind));
+    cleanups.push(() => driver.close());
+    await act(env, driver);
+    await refuseAll(driver, /sharing was stopped/);
+    await until(() => heard.includes("stop"), "the stop", 5000);
+    showLock(env, false);
+    await pause(1500);
+    await refuseAll(driver, /sharing was stopped/);
+  });
+}
+
+test("a lock, then the button: the agent goes on after the unlock, and the button stops it for good", { skip: skipReason(), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile, cleanups } = await startDesktop(t, { prepare: installCutter });
+  const heard = [];
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  await driver.open((kind) => heard.push(kind));
+  cleanups.push(() => driver.close());
+  showLock(env, true);
+  await until(() => driver.isLocked().catch(() => false), "the lock");
+  cutter(env, "Stop"); // nothing is shared any more: GNOME's button has nothing to stop
+  showLock(env, false);
+  await until(() => driver.capture().then(({ data }) => data.length > 0, () => false), "the picture after the unlock");
+  assert.equal(heard.includes("stop"), false);
+  cutter(env, "Stop");
+  await until(() => heard.includes("stop"), "the stop", 5000);
+  await refuseAll(driver, /sharing was stopped/);
+  showLock(env, true);
+  await pause(1500);
+  showLock(env, false);
+  await pause(1500);
+  await refuseAll(driver, /sharing was stopped/);
+});
+
+test("after a lock, a sharing request that GNOME shows again is told at once, and works once accepted", { skip: skipReason(), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile, cleanups, approver } = await startDesktop(t, { prepare: installCutter });
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  await driver.open(() => {});
+  cleanups.push(() => driver.close());
+  approver.kill();
+  showLock(env, true);
+  await until(() => driver.isLocked().catch(() => false), "the lock");
+  await assert.rejects(driver.capture(), /screen is locked/);
+  fs.rmSync(tokenFile);
+  showLock(env, false);
+  await pause(3000); // the driver tries again every 2 s
+  const beganMs = Date.now();
+  await assert.rejects(driver.capture(), (error) => /asks the person again/.test(error.message) && error.isForAgent === true);
+  assert.ok(Date.now() - beganMs < 15_000);
+  const person = spawn("python3", ["-W", "ignore", APPROVE, "30"], { env, stdio: "ignore" });
+  cleanups.push(() => person.kill());
+  await until(() => driver.capture().then(({ data }) => data.length > 0, () => false), "the picture once the person accepted", 30_000);
+});
+
+test("after a lock, closing while GNOME asks again takes the request away: nothing is left to accept", { skip: skipReason(), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile, cleanups, approver } = await startDesktop(t, { prepare: installCutter });
+  const driver = linuxWaylandDriver({ env, tokenFile, reopenPatienceMs: 4000 });
+  await driver.open(() => {});
+  cleanups.push(() => driver.close());
+  approver.kill();
+  showLock(env, true);
+  await until(() => driver.isLocked().catch(() => false), "the lock");
+  fs.rmSync(tokenFile);
+  showLock(env, false);
+  await until(() => driver.capture().then(() => false, (error) => /asks the person again/.test(error.message)), "the request", 20_000);
+  driver.close();
+  const person = spawn("python3", ["-W", "ignore", APPROVE, "8"], { env, stdio: ["ignore", "pipe", "ignore"] });
+  let said = "";
+  person.stdout.on("data", (chunk) => { said += chunk; });
+  await once(person, "exit");
+  assert.equal(said, "", "there was no request to accept");
+  assert.equal(fs.existsSync(tokenFile), false, "no permission was recorded");
+  await assert.rejects(driver.capture(), /not open/);
+});
+
+// The centre of the area of one colour, below the top bar; null when it is not on the screen.
+async function placeOf(driver, [red, green, blue]) {
+  const { widthPx, heightPx, data } = await driver.capture();
+  const found = { count: 0, x: 0, y: 0 };
+  for (let y = 40; y < heightPx; y += 2) {
+    for (let x = 0; x < widthPx; x += 2) {
+      const index = (y * widthPx + x) * 4;
+      if (Math.abs(data[index] - blue) > 12 || Math.abs(data[index + 1] - green) > 12 || Math.abs(data[index + 2] - red) > 12) continue;
+      found.count += 1; found.x += x; found.y += y;
+    }
+  }
+  return found.count > 400 ? { x: Math.round(found.x / found.count), y: Math.round(found.y / found.count) } : null;
+}
+
+const PURPLE = [120, 60, 200];
+const CYAN = [10, 200, 250];
+const PINK = [200, 10, 200];
+const DRAG_PAGE = `<!doctype html><title>Drag</title><style>div{position:absolute;width:140px;height:90px}
+#box{left:60px;top:80px;background:rgb(${PURPLE})}#zone{left:600px;top:320px;width:260px;height:180px;background:rgb(${CYAN})}#slider{left:60px;top:250px;width:60px;height:40px;background:rgb(${PINK})}</style>
+<div id=box draggable=true></div><div id=zone></div><div id=slider></div><script>
+const say = (text) => { document.title += " " + text; };
+box.ondragstart = (event) => event.dataTransfer.setData("text", "box");
+zone.ondragover = (event) => event.preventDefault();
+zone.ondrop = (event) => { event.preventDefault(); say("dropped " + event.dataTransfer.getData("text") + " " + event.isTrusted); };
+let from = null;
+slider.onpointerdown = (event) => { from = event.clientX; slider.setPointerCapture(event.pointerId); };
+slider.onpointermove = (event) => { if (from !== null) slider.style.left = 60 + event.clientX - from + "px"; };
+slider.onpointerup = (event) => { say("slid " + Math.round((event.clientX - from) / 10) * 10); from = null; };
+</script>`;
+
+test("drags through the core: a slider, a drop zone and a window's title bar", { skip: skipReason("google-chrome"), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile, cleanups } = await startDesktop(t);
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  const session = await new ScreenSession({ sessionId: "noyau-agent-drag", driver, mode: "autonomous" }).start();
+  cleanups.push(() => session.close());
+  const drag = (from, x, y) => session.act("agent", { type: "drag", from, to: { x: from.x + x, y: from.y + y } });
+  const front = async (title) => (await driver.windows()).find((item) => item.title.startsWith(title) && item.isActive);
+
+  const page = path.join(path.dirname(tokenFile), "drag.html");
+  fs.writeFileSync(page, DRAG_PAGE);
+  const chrome = spawn("google-chrome", ["--ozone-platform=wayland", "--password-store=basic", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${path.dirname(tokenFile)}/chrome-drag`, `file://${page}`], { env, stdio: "ignore", detached: true });
+  cleanups.push(() => { try { process.kill(-chrome.pid); } catch { /* already gone */ } });
+  await until(() => front("Drag"), "the page");
+  const box = await until(() => placeOf(driver, PURPLE), "the box");
+  const zone = await placeOf(driver, CYAN);
+  await drag(await placeOf(driver, PINK), 300, 0);
+  await until(() => front("Drag slid 300"), "the slider 300 px further", 3000);
+  await drag(box, zone.x - box.x, zone.y - box.y);
+  await until(() => front("Drag slid 300 dropped box true"), "the drop", 3000).catch(async (error) => { throw new Error(`${error.message}, title ${JSON.stringify((await driver.windows()).map((item) => item.title))}`); });
+
+  const app = spawn("python3", ["-I", "-W", "ignore", "-c", COLOUR_WINDOW, "Movable", "white"], { env, stdio: "ignore" });
+  cleanups.push(() => app.kill());
+  await until(() => front("Movable"), "the window");
+  await pause(700); // its opening animation
+  const before = await front("Movable");
+  await drag({ x: before.x + 80, y: before.y + 20 }, -200, 60);
+  await until(async () => { const { x, y } = await front("Movable"); return x === before.x - 200 && y === before.y + 60; }, "the window to follow", 3000);
+});
+
+// argv: title, application name, width, height, "menu" for a button whose menu is taller than the window.
+const MENU_WINDOW = `
+import sys, gi
+gi.require_version("Gtk", "4.0")
+from gi.repository import Gdk, GLib, Gtk
+title, app, width, height, kind = sys.argv[1], sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5]
+GLib.set_prgname(app); Gtk.init()
+css = Gtk.CssProvider(); css.load_from_data(b".opener { background: rgb(${PURPLE}); } .item { background: rgb(${CYAN}); min-width: 200px; min-height: 60px; } .gap { min-height: 180px; }")
+Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 900)
+window = Gtk.Window(title=title, default_width=width, default_height=height)
+def button(name, action):
+    made = Gtk.Button(has_frame=False); made.add_css_class(name); made.connect("clicked", lambda *_: action()); return made
+if kind == "menu":
+    menu = Gtk.Popover(); box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL); gap = Gtk.Box(); gap.add_css_class("gap"); box.append(gap)
+    box.append(button("item", lambda: window.set_title(title + " chosen"))); menu.set_child(box)
+    opener = button("opener", menu.popup); menu.set_parent(opener); window.set_child(opener)
+window.present(); GLib.MainLoop().run()
+`;
+
+test("a menu that extends over another window: usable over an ordinary one, refused when a terminal is involved", { skip: skipReason(), timeout: 120_000 }, async (t) => {
+  const { env, tokenFile, cleanups } = await startDesktop(t);
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  await driver.open(() => {});
+  cleanups.push(() => driver.close());
+  const open = async (title, app, width, height, kind) => {
+    const child = spawn("python3", ["-I", "-W", "ignore", "-c", MENU_WINDOW, title, app, width, height, kind], { env, stdio: "ignore" });
+    cleanups.push(() => child.kill());
+    await until(async () => (await driver.windows()).find((item) => item.title === title && item.isActive), title);
+    return child;
+  };
+  // [application below, application of the menu, is the click on the menu accepted]. The person opens the windows and the menu.
+  for (const [below, owner, isAccepted] of [["plain-below", "plain-menu", true], ["kgx", "plain-menu", false], ["plain-below", "kgx", false]]) {
+    const name = `${owner} over ${below}`;
+    const children = [await open("Below", below, 1000, 700, "plain"), await open("Owner", owner, 220, 120, "menu")];
+    await pause(700);
+    await driver.move(await until(() => placeOf(driver, PURPLE), "the button"));
+    await driver.button("left", true);
+    await driver.button("left", false);
+    const item = await until(() => placeOf(driver, CYAN), `the menu of ${name}`);
+    const window = (await driver.windows()).find((each) => each.title === "Owner");
+    assert.ok(item.y > window.y + window.height, "the item is outside its own window");
+    // A session of its own: windows that appear during one count as opened by its agent, who may use them.
+    const session = new ScreenSession({ sessionId: "noyau-agent-menu", driver, mode: "autonomous" });
+    const click = session.act("agent", { type: "click", ...item });
+    if (isAccepted) await click; else await assert.rejects(click, { statusCode: 403 }, name);
+    await pause(400);
+    assert.equal((await driver.windows()).some((each) => each.title === "Owner chosen"), isAccepted, name);
+    for (const child of children) child.kill();
+    await until(async () => (await driver.windows()).length === 0, "the windows to close");
+  }
 });
 
 test("GNOME Settings is known by its program name and says which panel it shows", { skip: skipReason("gnome-control-center"), timeout: 90_000 }, async (t) => {

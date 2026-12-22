@@ -16,7 +16,11 @@ const run = promisify(execFile);
 const HELPER = fileURLToPath(new URL("./wayland/helper.py", import.meta.url));
 const INSTALLER = fileURLToPath(new URL("./wayland/install-extension.sh", import.meta.url));
 const OPEN_TIMEOUT_MS = 125_000;
+const REOPEN_PATIENCE_MS = 10_000;
+const LOCK_RETRY_MS = 2000; // while locked, a viewer asks for pictures all the time: one new helper at most each time
+const QUIET_MS = 1500; // after a lock, the person has just typed their password
 const CALL_TIMEOUT_MS = 30_000;
+const LOCKED = /^The screen is locked:/; // helper.py, SCREEN_LOCKED
 const STDERR_KEEP = 2000;
 const SETTINGS_PANEL_TIMEOUT_MS = 1500;
 const CHAR_KEYS = { "\n": keysymOfName("Enter"), "\t": keysymOfName("Tab") };
@@ -59,13 +63,18 @@ export function detect({ env = process.env, platform = process.platform, hasDeps
   return { available: true };
 }
 
-const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+const fail = (message, statusCode = 400, isForAgent = false) => Object.assign(new Error(message), { statusCode, ...(isForAgent ? { isForAgent } : {}) });
 
-export function linuxWaylandDriver({ env = process.env, tokenFile = null, command = "python3", args = ["-I", "-W", "ignore", HELPER] } = {}) {
+export function linuxWaylandDriver({ env = process.env, tokenFile = null, command = "python3", args = ["-I", "-W", "ignore", HELPER], lockRetryMs = LOCK_RETRY_MS, reopenPatienceMs = REOPEN_PATIENCE_MS, quietMs = QUIET_MS } = {}) {
   let child = null;
   let nextId = 1;
   let onPhysicalInput = null;
   let opening = null;
+  let isClosed = false;
+  let isReopening = false; // the lock screen ended the session
+  let hold = null; // { error, untilMs }: what every call answers after a lock, without a new helper
+  let quietFromMs = null; // set by a reopening, until the person was seen to leave the mouse and the keyboard alone
+  let heardAtMs = -Infinity;
   const pending = new Map(); // id -> { id, child, resolve, reject, timer }
 
   function settle(id, message) {
@@ -74,7 +83,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     pending.delete(id);
     clearTimeout(entry.timer);
     if (message.ok) entry.resolve(message);
-    else entry.reject(fail(message.error || "The screen helper failed.", message.statusCode));
+    else entry.reject(fail(message.error || "The screen helper failed.", message.statusCode, message.isForAgent));
   }
 
   // Everything a helper says is read with its own state: one that was replaced can still talk, or end, after its successor started.
@@ -88,7 +97,8 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     function onLine(line) {
       let message;
       try { message = JSON.parse(line); } catch { return; }
-      if (message.event === "input") { if (helper === child) onPhysicalInput?.(message.kind); } else if (message.bytes) picture = { message, left: message.bytes, parts: [] };
+      // The lock screen ended the sharing: this helper is over, the next call opens another one, which fails until the unlock.
+      if (message.event === "locked") { if (helper === child) { child = null; isReopening = true; hold = { error: fail(message.message, 503, true), untilMs: Date.now() + lockRetryMs }; } helper.stdin.end(); } else if (message.event === "input") { if (helper === child) { heardAtMs = Date.now(); onPhysicalInput?.(message.kind); } } else if (message.bytes) picture = { message, left: message.bytes, parts: [] };
       else settle(message.id, message);
     }
 
@@ -140,16 +150,67 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     const helper = spawnHelper();
     child = helper;
     try { await call("open", { timeout: 120 }, OPEN_TIMEOUT_MS); } catch (error) {
+      const refusal = refusalOf(error, helper);
       helper.kill();
-      if (child === helper) child = null;
-      if (error.message === "no-extension") throw fail(info.messages["wayland-extension"], 503);
-      if (error.message === "silent-extension") throw fail(info.messages["wayland-extension-silent"], 503);
-      const detail = helper.stderrTail.trim().split("\n").at(-1);
-      throw fail(/accept|allowed|refused|share|locked/i.test(error.message) || !detail ? error.message : `${error.message} (${detail})`, 503);
+      if (child === helper) {
+        child = null;
+        if (isReopening) afterFailedReopening(refusal, error.message);
+      }
+      throw refusal;
     }
+    if (child !== helper) throw fail("The screen is not open.", 404);
+    if (isReopening) quietFromMs = Date.now();
+    isReopening = false;
   }
 
-  const ready = async () => { if (!child || opening) await driver.open(onPhysicalInput); };
+  function refusalOf(error, helper) {
+    if (error.message === "no-extension") return fail(info.messages["wayland-extension"], 503);
+    if (error.message === "silent-extension") return fail(info.messages["wayland-extension-silent"], 503);
+    const detail = helper.stderrTail.trim().split("\n").at(-1);
+    return fail(/accept|allowed|refused|share|locked/i.test(error.message) || !detail ? error.message : `${error.message} (${detail})`, 503, error.isForAgent);
+  }
+
+  // Still locked, or a shell that is busy: later. Anything else, a sharing request turned down above all, is the person's stop:
+  // the next call must not ask them again.
+  function afterFailedReopening(refusal, reason) {
+    if (LOCKED.test(reason) || reason === "silent-extension") { hold = { error: refusal, untilMs: Date.now() + lockRetryMs }; return; }
+    hold = { error: refusal, untilMs: Infinity };
+    onPhysicalInput?.("stop");
+  }
+
+  // After a lock the session opens again by itself. GNOME may then ask the person again: the agent is told, and the request stays.
+  async function ready() {
+    if (isClosed) throw fail("The screen is not open.", 404);
+    if (child && !opening) return;
+    if (!opening && isReopening && Date.now() < hold.untilMs) throw hold.error;
+    const open = openOnce();
+    if (!isReopening) { await open; return; }
+    open.catch(() => {});
+    let timer;
+    const pending = new Promise((_, reject) => { timer = setTimeout(() => reject(fail("GNOME asks the person again to share the screen, after the lock: run ask \"Accept the screen sharing request\" and wait, then try again.", 503, true)), reopenPatienceMs); });
+    try { await Promise.race([open, pending]); } finally { clearTimeout(timer); }
+  }
+
+  function openOnce() {
+    if (!opening) {
+      const attempt = start().finally(() => { if (opening === attempt) opening = null; });
+      opening = attempt;
+    }
+    return opening;
+  }
+
+  // What the person did between the unlock and the new session was not heard: the first input waits for a quiet moment.
+  async function readyToAct() {
+    await ready();
+    if (quietFromMs === null) return;
+    const fromMs = quietFromMs;
+    await new Promise((resolve) => { setTimeout(resolve, fromMs + quietMs - Date.now()); });
+    if (heardAtMs >= fromMs) {
+      quietFromMs = Date.now();
+      throw fail("The person has just unlocked the screen and is using it: nothing was done. Try again in a moment.", 409, true);
+    }
+    if (quietFromMs === fromMs) quietFromMs = null;
+  }
 
   async function readOf(op, args, fallback) {
     await ready();
@@ -165,17 +226,17 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
 
     async open(listener) {
       onPhysicalInput = listener;
+      isClosed = false;
+      isReopening = false;
       if (child && !opening) return;
-      if (!opening) {
-        const attempt = start().finally(() => { if (opening === attempt) opening = null; });
-        opening = attempt;
-      }
-      await opening;
+      await openOnce();
     },
 
     async size() { await ready(); const { widthPx, heightPx } = await call("size"); return { widthPx, heightPx }; },
 
-    async isLocked() { await ready(); return (await call("locked")).locked; },
+    async isLocked() {
+      try { await ready(); return (await call("locked")).locked; } catch (error) { if (LOCKED.test(error.message)) return true; throw error; }
+    },
 
     async capture(region) {
       await ready();
@@ -185,14 +246,14 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
 
     async pointer() { await ready(); const { x, y, mask } = await call("pointer"); return { x, y, mask }; },
 
-    async move({ x, y }) { await ready(); await call("move", { x: Math.round(x), y: Math.round(y) }); },
+    async move({ x, y }) { await readyToAct(); await call("move", { x: Math.round(x), y: Math.round(y) }); },
 
-    async button(name, isDown) { await ready(); await call("button", { name, down: Boolean(isDown) }); },
+    async button(name, isDown) { await (isDown ? readyToAct() : ready()); await call("button", { name, down: Boolean(isDown) }); },
 
-    async wheel(direction) { await ready(); await call("wheel", { direction }); },
+    async wheel(direction) { await readyToAct(); await call("wheel", { direction }); },
 
     async press(combo) {
-      await ready();
+      await readyToAct();
       const { modifiers, key } = parseCombo(combo);
       // Control+a is the a key, so the key of a chord is lowercased.
       const keysym = keysymOfName(key) || keysymsOf(modifiers.length ? key.toLowerCase() : key)[0];
@@ -206,7 +267,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     // beforeEach throws to stop between two characters (the person took the screen back). A character the keyboard layout lacks
     // (an em dash on a US layout) is pasted through the session's clipboard: GNOME drops a key it cannot find in the layout.
     async type(text, beforeEach) {
-      await ready();
+      await readyToAct();
       const lacking = new Set((await call("lacking", { chars: [...new Set(text)].filter((char) => !CHAR_KEYS[char] && keysymsOf(char)[0] > 0x7e) })).chars);
       for (const char of text) {
         await beforeEach?.();
@@ -218,7 +279,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       }
     },
 
-    async paste(text) { await ready(); await call("paste", { text }); },
+    async paste(text) { await readyToAct(); await call("paste", { text }); },
 
     async fieldValue() { return (await readOf("field", {}, {})).value ?? null; },
 
@@ -226,8 +287,13 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
 
     close() {
       onPhysicalInput = null;
+      isClosed = true;
+      isReopening = false;
+      quietFromMs = null;
       if (!child) return;
       const helper = child;
+      // Still opening, it waits for the person's answer and reads nothing: once it is gone, GNOME takes its request away.
+      if (opening) helper.kill("SIGKILL");
       try { helper.stdin.write(`${JSON.stringify({ id: nextId++, op: "close" })}\n`); } catch { /* already gone */ }
       setTimeout(() => helper.kill(), 1500).unref();
       child = null;
@@ -247,7 +313,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       return reply?.stdout.trim().replace(/^'|'$/g, "") || null;
     },
 
-    async focusWindow(id) { await ready(); return (await call("focus", { window: String(id) })).ok; },
+    async focusWindow(id) { await readyToAct(); return (await call("focus", { window: String(id) })).ok; },
 
     // Fails when the reader could not find out: the core then refuses to type.
     async isPasswordFocused() {

@@ -23,7 +23,7 @@ const IFACE = `<node><interface name="${NAME}">
 </interface></node>`;
 // Method name -> type of its reply. Each one goes through _guard.
 const GUARDED = { Windows: "(s)", Focus: "(b)", Pointer: "(iiu)", Warp: "(b)", IsLocked: "(b)" };
-const VERSION = 4;
+const VERSION = 5;
 const TICKET_LIFE_S = 10;
 const TICKET_MAX_BYTES = 128;
 const SECRET_MIN_CHARS = 64;
@@ -47,6 +47,8 @@ export default class NoyauScreen extends Extension {
   }
 
   disable() {
+    // The lock screen turns extensions off, maybe before the listener below hears of it. Turned off for another reason: "gone".
+    if (this._capture && !this._sayLocking()) this._emit("gone", "");
     this._monitor?.cancel();
     this._monitor = null;
     for (const id of this._clients.values()) Gio.bus_unwatch_name(id);
@@ -149,14 +151,46 @@ export default class NoyauScreen extends Extension {
       if (kind === "key" && event.get_key_symbol() === Clutter.KEY_Escape && (event.get_state() & CTRL_ALT) === CTRL_ALT) this._emit("stop", "");
       return Clutter.EVENT_PROPAGATE;
     });
+    this._watchSharing();
     Meta.keybindings_set_custom_handler(STOP_BINDING, () => this._emit("stop", ""));
     Main.wm.allowKeybinding(STOP_BINDING, Shell.ActionMode.ALL);
+  }
+
+  // GNOME ends every sharing when the lock screen comes, and the person ends it with the button of the top bar. Only this process
+  // knows which came first: "ended" is said when the button asks for it or while the session is unlocked, "locking" when the lock
+  // screen comes. The button's request itself is heard, because GNOME closes the sharing later: a lock at once would hide it.
+  _watchSharing() {
+    const remote = global.backend.get_remote_access_controller();
+    const watch = (object, signal, callback) => this._sharing.push([object, object.connect(signal, callback)]);
+    this._sharing = [];
+    this._heardHandles = new Set();
+    this._isDeaf = false; // a sharing whose stop request could not be hooked
+    watch(Main.sessionMode, "updated", () => this._sayLocking());
+    if (!remote) return;
+    watch(remote, "new-handle", (_remote, handle) => {
+      watch(handle, "stopped", () => { if (Main.sessionMode.allowScreencast) this._emit("ended", ""); });
+      const { stop } = handle;
+      const hooked = () => { this._emit("ended", ""); stop.call(handle); };
+      try { handle.stop = hooked; } catch { /* told apart below */ }
+      if (handle.stop === hooked) this._heardHandles.add(handle); else this._isDeaf = true;
+    });
+  }
+
+  // Not said when no request to stop could have been heard: the driver then takes the end for the person's stop.
+  _sayLocking() {
+    const isProven = !Main.sessionMode.allowScreencast && this._heardHandles.size > 0 && !this._isDeaf;
+    if (isProven) this._emit("locking", "");
+    return isProven;
   }
 
   _stopListening() {
     if (!this._capture) return;
     global.stage.disconnect(this._capture);
     this._capture = null;
+    for (const [object, id] of this._sharing) object.disconnect(id);
+    this._sharing = [];
+    for (const handle of this._heardHandles) delete handle.stop;
+    this._heardHandles.clear();
     Meta.keybindings_set_custom_handler(STOP_BINDING, null);
     Main.wm.allowKeybinding(STOP_BINDING, Shell.ActionMode.NORMAL);
   }

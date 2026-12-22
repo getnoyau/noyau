@@ -29,10 +29,18 @@ BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}  # linux input codes
 INTERPRETERS = ("python", "gjs", "node", "java", "perl", "ruby", "bwrap")  # their name says nothing of the application
 # They wait for an application, up to 14 s, and touch nothing: a button released meanwhile must not wait behind them.
 SLOW_READS = ("password", "page", "browsers", "readpage", "value", "field", "lacking")
-SCREEN_LOCKED = "The screen is locked, or GNOME's screen extension is off: nothing was done. Ask the person to unlock it, then try again."
+# What they read of the screen is checked like a picture: after the read, before it is given.
+READS = ("windows", "field", "password", "page", "browsers", "readpage", "value")
 SHARING_ENDED = "The screen sharing was stopped in GNOME, by the person or because the screen went away: nothing was done. Do not start it again by yourself, run ask."
+SCREEN_LOCKED = "The screen is locked: nothing was done. Ask the person to unlock it, then try again."
+LOCK_KNOWN_S, LOCK_COMING_S = 1.0, 3.0   # to hear that the lock screen comes, then that the screen is locked
+LOCK_RECENT_S = 5.0
 STDOUT = sys.stdout.buffer
 OUT_LOCK = threading.Lock()
+
+
+class ForAgent(RuntimeError):
+    """An error whose sentence tells the agent what to do: the core passes it on as it is."""
 
 
 def send(obj, blob=None):
@@ -75,7 +83,11 @@ class Helper:
         self.pipeline = None
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.shell_lock = threading.Lock()
+        self.end_lock = threading.Lock()
         self.has_ended = False
+        self.why_ended = threading.Event()  # set once it is known: the lock screen, or a stop
+        self.ended_by_lock = False
+        self.locking_at = self.share_ended_at = float("-inf")
         self.last_own = {"motion": 0.0, "key": 0.0, "button": 0.0}
         self.warped_at = 0.0
         self.held_keys, self.held_buttons = set(), set()
@@ -90,7 +102,7 @@ class Helper:
             except GLib.Error:  # refused in any case: this only chooses the sentence
                 is_locked = False
             if is_locked:
-                raise RuntimeError("The screen is locked: ask the person to unlock it, then try again.")
+                raise ForAgent(SCREEN_LOCKED)
             raise RuntimeError("silent-extension" if is_open is None else "no-extension")
         self.portal = PortalSession(self.token_file, self._on_sharing_ended)
         res = self.portal.start(timeout)
@@ -130,9 +142,48 @@ class Helper:
         threading.Thread(target=self.loop.run, daemon=True).start()
 
     def _on_sharing_ended(self):
-        """GNOME's own "stop sharing" button is a stop like the shortcut; the last picture must not pass for the screen."""
-        self.has_ended = True
-        send({"event": "input", "kind": "stop"})
+        """GNOME ends the sharing for its own "stop sharing" button, a stop like the shortcut, and at each lock of the screen,
+        which is none: the driver then opens a new session after the unlock. The last picture must not pass for the screen."""
+        with self.end_lock:
+            if self.has_ended:
+                return
+            self.has_ended = True
+        threading.Thread(target=self._find_why_ended, daemon=True).start()
+
+    def _find_why_ended(self):
+        self.ended_by_lock = self._is_lock()
+        self.why_ended.set()
+        send({"event": "locked", "message": SCREEN_LOCKED} if self.ended_by_lock else {"event": "input", "kind": "stop"})
+        self.portal.close()  # the end may have been found here before GNOME ended the sharing
+
+    def assert_unlocked(self):
+        """Right after a picture is taken and right before each input: GNOME's word that the sharing ended comes a moment after a
+        lock. No answer from the extension is the end too: nobody could say any more that the screen is locked, or was stopped."""
+        if not self.has_ended and not self.shell_call("IsLocked")[0]:
+            return
+        self._on_sharing_ended()
+        self.refuse_after_end()
+
+    def _is_lock(self):
+        """Only with proof: the extension saw the lock screen come, and no sharing end just before it; then GNOME says that the
+        screen is locked. Anything else is the person's stop."""
+        began = time.monotonic()
+        while self.locking_at < began - LOCK_RECENT_S and self.share_ended_at < began - LOCK_RECENT_S and time.monotonic() - began < LOCK_KNOWN_S:
+            time.sleep(0.02)
+        if self.locking_at < began - LOCK_RECENT_S or self.share_ended_at >= began - LOCK_RECENT_S:
+            return False
+        while time.monotonic() - began < LOCK_COMING_S:
+            try:
+                if self._screen_saver_active():
+                    return self.share_ended_at < began - LOCK_RECENT_S
+            except GLib.Error:
+                return False
+            time.sleep(0.05)
+        return False
+
+    def refuse_after_end(self):
+        self.why_ended.wait(2 * LOCK_COMING_S)
+        raise ForAgent(SCREEN_LOCKED if self.ended_by_lock else SHARING_ENDED)
 
     def _on_sample(self, sink):
         sample = sink.emit("pull-sample")
@@ -218,6 +269,14 @@ class Helper:
             # the shortcut while the agent types, or when the person is on a remote desktop (a virtual keyboard too).
             send({"event": "input", "kind": "stop"})
             return
+        if kind in ("locking", "ended", "gone"):
+            if kind == "locking":
+                self.locking_at = time.monotonic()
+            else:
+                self.share_ended_at = time.monotonic()
+            if kind != "ended":  # another application's sharing may have ended: GNOME says it when it is this one
+                self._on_sharing_ended()
+            return
         if device.startswith("Virtual") and self._is_own(kind):
             return
         if kind == "motion" and time.monotonic() - self.warped_at < OWN_EVENT_WINDOW:
@@ -232,10 +291,11 @@ class Helper:
         try:
             return self._shell_send(method, args)
         except GLib.Error as error:
-            # GNOME turns extensions off on the lock screen and on again after it: the extension then knows nobody.
-            if Gio.DBusError.get_remote_error(error) not in NOT_ADMITTED or not self._open_shell():
+            # The lock screen turned the extension off, or somebody did; turned on again, it knows nobody.
+            if Gio.DBusError.get_remote_error(error) not in NOT_ADMITTED:
                 raise
-            return self._shell_send(method, args)
+            self._on_sharing_ended()
+            self.refuse_after_end()
 
     def windows(self):
         """Fails when the shell does not answer: an empty list would tell the core that no window needs its rules."""
@@ -253,18 +313,11 @@ class Helper:
         try:
             return bool(self._shell_send("IsLocked")[0])
         except GLib.Error:
-            out = self.bus.call_sync("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver", "GetActive", None, None, Gio.DBusCallFlags.NONE, 1500, None)
-            return bool(out.unpack()[0])
+            return self._screen_saver_active()
 
-    def assert_unlocked(self):
-        """Right after a picture is taken and right before each input: GNOME's word that the sharing ended comes a moment after a
-        lock. No answer is a refusal too: GNOME turns the extension off on the lock screen."""
-        try:
-            is_locked = self.shell_call("IsLocked")[0]
-        except GLib.Error:
-            is_locked = True
-        if is_locked:
-            raise RuntimeError(SCREEN_LOCKED)
+    def _screen_saver_active(self):
+        out = self.bus.call_sync("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver", "GetActive", None, None, Gio.DBusCallFlags.NONE, 1500, None)
+        return bool(out.unpack()[0])
 
     # ---------- input ----------
     def move(self, x, y):
@@ -367,8 +420,8 @@ class Helper:
     # ---------- capture ----------
     def capture(self, region):
         if self.pipeline.get_bus().pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS):
-            self.has_ended = True
-            raise RuntimeError(SHARING_ENDED)
+            self._on_sharing_ended()
+            self.refuse_after_end()
         with self.frame_lock:
             data, width, height = self.frame
         self.assert_unlocked()
@@ -413,7 +466,8 @@ def handle(helper, req):
     if op == "size":
         return {"widthPx": helper.size[0], "heightPx": helper.size[1]}
     if op == "locked":
-        return {"locked": helper.locked()}
+        helper.assert_unlocked()
+        return {"locked": False}
     if op == "pointer":
         return helper.pointer()
     if op == "move":
@@ -424,6 +478,8 @@ def handle(helper, req):
         helper.wheel(req["direction"]); return {}
     if op == "keys":  # [[keysym, down], ...] in order
         for keysym, down, *pause in req["events"]:
+            if helper.has_ended:
+                helper.refuse_after_end()
             helper.keysym(keysym, down)
             time.sleep(pause[0] if pause else req.get("gap", 0))
         return {}
@@ -449,14 +505,17 @@ def handle(helper, req):
 def answer(helper, req):
     try:
         if helper.has_ended and req["op"] != "release":
-            raise RuntimeError(SHARING_ENDED)
+            helper.refuse_after_end()
         if req["op"] == "capture":
             width, height, data = helper.capture(req.get("region"))
             send({"id": req["id"], "ok": True, "widthPx": width, "heightPx": height, "bytes": len(data)}, data)
         else:
-            send({"id": req["id"], "ok": True, **handle(helper, req)})
+            reply = handle(helper, req)
+            if req["op"] in READS:
+                helper.assert_unlocked()
+            send({"id": req["id"], "ok": True, **reply})
     except Exception as error:  # the message is what the agent reads
-        send({"id": req["id"], "ok": False, "error": str(error)})
+        send({"id": req["id"], "ok": False, "error": str(error), **({"isForAgent": True} if isinstance(error, ForAgent) else {})})
 
 
 def main():

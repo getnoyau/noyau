@@ -36,13 +36,23 @@ update. Noyau never runs it by itself: `open()` gives the person this command. T
 
 `windows()`, `isLocked()` and `isPasswordFocused()` fail when they could not find out; they never answer "nothing" instead.
 GNOME's own "stop sharing" button (top bar) counts as that stop too: every call then fails, the last picture included.
-GNOME's word that the screen is locked reaches the driver a moment late. So the extension is asked after each picture is taken,
-before it is given, and before each input; without a yes, the picture is dropped and nothing is pressed.
+GNOME also ends the sharing when the screen locks. That is no stop, but only with proof: the extension saw the lock screen come
+and no request to stop before it, then GNOME says that the screen is locked. Then `isLocked()` says so, the other calls fail,
+and the first call after the unlock opens a new session, without a new request while the restore token is valid. While locked, the driver tries again every 2 s at most and answers the
+calls in between by itself. If GNOME asks the person again and they refuse, that is their stop: they are not asked twice.
+The person has just typed their password then, and what they did before the new session was not heard: the first input waits
+for 1.5 s without mouse or keyboard, and fails if they use them, which the core hears too.
+Closing the session meanwhile ends the helper, and GNOME takes its request away.
+Anything else is the person's stop: the button then the lock at once, a sharing that ends while the session is unlocked, an
+extension that was turned off, reloaded or is of an older version. The end of the sharing alone does not tell: GNOME closes it at
+once for a lock and a moment later for its button, so the extension reports the button's request itself (`handle.stop()`).
+GNOME's word reaches the driver a moment after the lock. So the extension is asked whether the session is unlocked after each
+picture or text is taken, before it is given, and before each input; without a yes, the picture is dropped and nothing is pressed.
 An extension older than version 4 answers too late: `open()` refuses it like a missing one, and says how to update it.
 Ctrl+Alt+Escape always counts as the person's, even while the agent types: the driver refuses to press it itself.
 
 What the extension can do: read window titles and places, focus a window, read and move the pointer, say that the person
-used the mouse or the keyboard (the kind of event, never which key), and take Ctrl+Alt+Escape as the stop shortcut.
+used the mouse or the keyboard (the kind of event, never which key), that a sharing ended, that the lock screen comes or that it is being turned off itself, and take Ctrl+Alt+Escape as the stop shortcut.
 
 | Rule | How |
 |---|---|
