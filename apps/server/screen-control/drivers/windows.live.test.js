@@ -2,7 +2,7 @@
 // Real Windows session: NOYAU_WINDOWS_LIVE=1 node --test windows.live.test.js, run in a signed-in desktop session
 // (a scheduled task with /IT works, an ssh session does not: it has no screen). Drives a throwaway form.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,12 +14,21 @@ const live = process.platform === "win32" && process.env.NOYAU_WINDOWS_LIVE === 
 const FORM = fileURLToPath(new URL("./windows-testform.ps1", import.meta.url));
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
+// Windows' own answer, asked by another program: which window takes a click at this point.
+function windowAt(point) {
+  const script = `$ProgressPreference = 'SilentlyContinue'; Add-Type 'using System; using System.Runtime.InteropServices; public struct P { public int x; public int y; } public class U { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(P p); [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h, uint f); }'; [void][U]::SetProcessDPIAware(); $p = New-Object P; $p.x = ${point.x}; $p.y = ${point.y}; [U]::GetAncestor([U]::WindowFromPoint($p), 2).ToInt64()`;
+  return Number(execFileSync("powershell.exe", ["-NoProfile", "-EncodedCommand", Buffer.from(script, "utf16le").toString("base64")], { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }));
+}
+
+const noFront = [];
+let withoutFront = 0;
 async function until(read, ms = 8000, describe = () => "") {
   const end = Date.now() + ms;
   for (;;) {
-    const value = await read();
+    // No list while the front window changes is the right answer, not a failure: it is counted and shown at the end.
+    const value = await Promise.resolve().then(read).catch((error) => { if (!/which window is in front/.test(error.message)) throw error; noFront.push(error.message); });
     if (value) return value;
-    if (Date.now() > end) throw new Error(`timed out ${describe()}`);
+    if (Date.now() > end) throw new Error(`timed out ${describe()} ${noFront.at(-1) || ""}`);
     await pause(150);
   }
 }
@@ -160,7 +169,13 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
       spawn("cmd", ["/c", "start", "", panel], { stdio: "ignore" });
       // Windows may open it behind the form: bring it to the front, as the agent does.
       return until(async () => {
-        const settings = (await driver.windows()).find((window) => window.app === "SystemSettings");
+        const list = await driver.windows();
+        if (!list.some((window) => window.isActive)) {
+          withoutFront += 1;
+          await assert.rejects(driver.press("Shift"), /No window has the keyboard/);
+          await assert.rejects(driver.type("a"), /No window has the keyboard/);
+        }
+        const settings = list.find((window) => window.app === "SystemSettings");
         if (settings && !settings.isActive) await driver.focusWindow(settings.id);
         return settings?.isActive && pattern.test(settings.title) ? settings : null;
       }, 15_000, () => panel);
@@ -175,6 +190,43 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await driver.press("Alt+F4");
   });
 
+  await t.test("windows lists what the rules must judge: the topmost first, dialogs, tool windows, untitled and reduced ones", async () => {
+    const { deniedWindow } = await import("../deny.js");
+    // A main window, its dialog, an untitled tool window and a reduced one, all of this PowerShell: a program the rules refuse.
+    const script = "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; function New-Form($text, $x) { $f = New-Object System.Windows.Forms.Form; $f.Text = $text; $f.StartPosition = 'Manual'; $f.Location = New-Object System.Drawing.Point $x, 500; $f.Size = '240,160'; $f }"
+      + "; $main = New-Form 'NoyauOwner' 720; $tool = New-Form '' 980; $tool.FormBorderStyle = 'FixedToolWindow'; $tool.ShowInTaskbar = $false; $small = New-Form 'NoyauReduced' 720; $small.WindowState = 'Minimized'"
+      + "; $dialog = New-Form 'NoyauDialog' 600; $dialog.Top = 420; $main.Add_Shown({ $small.Show(); $tool.Show($main); $dialog.Show($main); $dialog.Activate() }); [System.Windows.Forms.Application]::Run($main)";
+    const program = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", script], { stdio: "ignore", windowsHide: false });
+    try {
+      const named = (list, title) => list.find((window) => window.title === title);
+      const list = await until(async () => { const all = await driver.windows(); return ["NoyauOwner", "NoyauDialog", "NoyauReduced"].every((title) => named(all, title)) && all; }, 15_000);
+      const dialog = named(list, "NoyauDialog");
+      assert.ok(list.some((window) => window.title === "" && /powershell/i.test(window.app) && window.x >= 970 && window.y >= 490), JSON.stringify(list));
+      assert.equal(named(list, "NoyauReduced").isMinimized, true);
+      assert.equal(await driver.focusWindow(dialog.id), true);
+      const front = (await driver.windows()).find((window) => window.isActive);
+      assert.equal(front?.title, "NoyauDialog", "a dialog in front is the active window");
+      assert.equal(deniedWindow(front), "terminal");
+      // The form is always on top: it comes first even with another window in front.
+      const order = (await driver.windows()).map((window) => window.title);
+      assert.ok(order.indexOf("NoyauTestForm") < order.indexOf("NoyauDialog"), order.join(" > "));
+      assert.ok(order.indexOf("NoyauDialog") < order.indexOf("NoyauOwner"), order.join(" > "));
+      // Where the form covers the dialog, the form is the one that takes the click.
+      const point = { x: 660, y: 450 };
+      const under = (await driver.windows()).filter((window) => !window.isMinimized && point.x >= window.x && point.x < window.x + window.width && point.y >= window.y && point.y < window.y + window.height);
+      assert.equal(under[0]?.title, "NoyauTestForm");
+      assert.equal(windowAt(point), Number(under[0].id));
+      assert.ok(under.some((window) => window.title === "NoyauDialog"));
+      await driver.press("Meta+t");
+      const taskbar = await until(async () => (await driver.windows()).find((window) => window.isActive && window.app.toLowerCase() === "explorer"));
+      assert.equal(deniedWindow(taskbar), null);
+      await driver.press("Escape");
+      await driver.press("Meta+d");
+      await until(async () => (await driver.windows()).find((window) => window.isActive && window.app.toLowerCase() === "explorer"));
+      await driver.press("Meta+d");
+    } finally { program.kill(); }
+  });
+
   await t.test("releaseAll lets go of a held button and key", async () => {
     await driver.button("left", true);
     await driver.releaseAll();
@@ -184,4 +236,5 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await driver.button("left", true);
     await driver.button("left", false);
   });
+  t.diagnostic(`lists refused: ${noFront.length} ${[...new Set(noFront)].join(" ")}; lists without a front window, keys refused: ${withoutFront}`);
 });

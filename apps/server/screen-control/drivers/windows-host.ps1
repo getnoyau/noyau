@@ -239,12 +239,24 @@ public static class N
         return "null";
     }
 
+    static int lastPress = Environment.TickCount - 10000;
+
+    // An accessibility read in the first 30 ms after a click freezes the Windows Settings for good (4 clicks of 6, none of 8
+    // from 100 ms on): no read before the application had time to act on a click or a key.
+    static void LetPressAct()
+    {
+        int left = 250 - (Environment.TickCount - lastPress);
+        if (left > 0 && left <= 250) Thread.Sleep(left);
+    }
+
     public static string Button(string name, bool isDown)
     {
         uint flag = name == "right" ? (isDown ? MOUSE_RIGHTDOWN : MOUSE_RIGHTUP) : name == "middle" ? (isDown ? MOUSE_MIDDLEDOWN : MOUSE_MIDDLEUP) : (isDown ? MOUSE_LEFTDOWN : MOUSE_LEFTUP);
         List<INPUT> l = new List<INPUT>(); l.Add(Mouse(flag, 0, 0, 0));
         Send(l);
         if (isDown) heldButtons.Add(name); else heldButtons.Remove(name);
+        lastPress = Environment.TickCount;
+        isKeyboardUnnamed = false;
         return "null";
     }
 
@@ -255,9 +267,19 @@ public static class N
         return "null";
     }
 
+    // The last list named no active window, so the rules judged none: a window that takes the front since then gets no key
+    // before a new list, a click or a focus.
+    static bool isKeyboardUnnamed;
+
+    static void AssertKeyboard()
+    {
+        if (Front() == IntPtr.Zero || isKeyboardUnnamed) throw new Exception("No window has the keyboard: list the windows and focus one first.");
+    }
+
     // events: pairs (vk, isDown) of one chord, sent in one call so nothing interleaves with it.
     public static string Keys(int[] vks, bool[] downs)
     {
+        if (Array.IndexOf(downs, true) >= 0) AssertKeyboard();
         List<INPUT> l = new List<INPUT>();
         for (int n = 0; n < vks.Length; n++)
         {
@@ -266,6 +288,7 @@ public static class N
             if (downs[n]) heldKeys.Add((ushort)vks[n]); else heldKeys.Remove((ushort)vks[n]);
         }
         Send(l);
+        lastPress = Environment.TickCount;
         return "null";
     }
 
@@ -279,6 +302,7 @@ public static class N
 
     public static string Text(string text)
     {
+        AssertKeyboard();
         List<INPUT> l = new List<INPUT>();
         foreach (char c in text)
         {
@@ -304,6 +328,8 @@ public static class N
             }
         }
         Send(l);
+        // Not for the other characters: the password check before each one would then take 250 ms.
+        if (text.IndexOf('\n') >= 0) lastPress = Environment.TickCount;
         return "null";
     }
 
@@ -409,23 +435,33 @@ public static class N
         finally { CloseHandle(p); }
     }
 
-    static List<IntPtr> Listed()
+    static readonly string[] DESKTOP_PARTS = { "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd" };
+
+    // Topmost first. Dialogs, tool windows and windows without a title count too: the rules must see whatever is in front or
+    // under the pointer, and a password manager's dialog is one of them.
+    // front is kept whatever it is, at its own place: put first, the desktop would seem to cover every window.
+    static List<IntPtr> Listed(IntPtr front)
     {
         List<IntPtr> found = new List<IntPtr>();
         EnumWindows(delegate(IntPtr h, IntPtr p)
         {
-            if (!IsWindowVisible(h)) return true;
-            int ex = GetWindowLongW(h, -20);
-            bool isApp = (ex & 0x40000) != 0;
-            if ((ex & 0x80) != 0 && !isApp) return true;
-            if (GetWindow(h, 4) != IntPtr.Zero && !isApp) return true;
-            int cloaked; if (DwmGetWindowAttribute(h, 13, out cloaked, 4) == 0 && cloaked != 0) return true;
-            string title = Title(h);
-            if (title.Length == 0 || title == "Program Manager") return true;
-            found.Add(h);
+            if (h == front || (found.Count < 200 && CanTakeClicks(h))) found.Add(h);
             return true;
         }, IntPtr.Zero);
+        if (front != IntPtr.Zero && !found.Contains(front)) found.Add(front);
         return found;
+    }
+
+    static bool CanTakeClicks(IntPtr h)
+    {
+        if (!IsWindowVisible(h)) return false;
+        const int CLICKS_PASS = 0x80000 | 0x20; // Layered and transparent; transparent alone still takes the click.
+        if ((GetWindowLongW(h, -20) & CLICKS_PASS) == CLICKS_PASS) return false;
+        int cloaked; if (DwmGetWindowAttribute(h, 13, out cloaked, 4) == 0 && cloaked != 0) return false;
+        StringBuilder name = new StringBuilder(64); GetClassNameW(h, name, name.Capacity);
+        if (Array.IndexOf(DESKTOP_PARTS, name.ToString()) >= 0) return false;
+        RECT r; Box(h, out r);
+        return r.right - r.left >= 2 && r.bottom - r.top >= 2;
     }
 
     static string Box(IntPtr h, out RECT r)
@@ -445,6 +481,7 @@ public static class N
     {
         StringBuilder name = new StringBuilder(64); GetClassNameW(h, name, name.Capacity);
         if (name.ToString() != "ApplicationFrameWindow") return "";
+        LetPressAct();
         try
         {
             StringBuilder path = new StringBuilder();
@@ -458,20 +495,51 @@ public static class N
         catch (Exception) { return ""; }
     }
 
-    static string Describe(IntPtr h, IntPtr active)
+    static string Describe(IntPtr h, IntPtr active, string app)
     {
         RECT r; string min = Box(h, out r);
-        return "{\"id\":" + h.ToInt64() + ",\"title\":" + Str(Title(h) + (h == active ? Breadcrumb(h) : "")) + ",\"app\":" + Str(App(h)) + ",\"x\":" + (r.left - originX) + ",\"y\":" + (r.top - originY)
+        return "{\"id\":" + h.ToInt64() + ",\"title\":" + Str(Title(h) + (h == active ? Breadcrumb(h) : "")) + ",\"app\":" + Str(app) + ",\"x\":" + (r.left - originX) + ",\"y\":" + (r.top - originY)
             + ",\"width\":" + (r.right - r.left) + ",\"height\":" + (r.bottom - r.top) + ",\"isActive\":" + Bool(h == active) + ",\"isMinimized\":" + Bool(min == "min") + "}";
+    }
+
+    // While a window opens or closes, Windows has none in front, for a moment or until somebody picks one.
+    static IntPtr Front()
+    {
+        for (int waited = 0; ; waited += 20)
+        {
+            IntPtr h = GetAncestor(GetForegroundWindow(), 2);
+            if (h != IntPtr.Zero || waited >= 500) return h;
+            Thread.Sleep(20);
+        }
     }
 
     public static string Windows()
     {
         Size();
-        IntPtr active = GetAncestor(GetForegroundWindow(), 2);
-        List<string> items = new List<string>();
-        foreach (IntPtr h in Listed()) { if (items.Count >= 60) break; items.Add(Describe(h, active)); }
-        return "[" + string.Join(",", items.ToArray()) + "]";
+        // The window that has the keyboard is always named: without it the rules would judge nothing. It can close or change
+        // while the list is built: one more try, then no list. With none in front no window is active: the agent picks one,
+        // and AssertKeyboard refuses its keys until then.
+        string reason = "";
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            if (attempt > 0) Thread.Sleep(50);
+            IntPtr active = Front();
+            string front = "";
+            List<string> items = new List<string>();
+            foreach (IntPtr h in Listed(active))
+            {
+                string app = App(h);
+                if (h == active) front = app;
+                items.Add(Describe(h, active, app));
+            }
+            if ((active == IntPtr.Zero || front.Length > 0) && GetAncestor(GetForegroundWindow(), 2) == active)
+            {
+                isKeyboardUnnamed = active == IntPtr.Zero;
+                return "[" + string.Join(",", items.ToArray()) + "]";
+            }
+            reason = active != IntPtr.Zero && front.Length == 0 ? "its program is unknown" : "it keeps changing";
+        }
+        throw new Exception("Windows does not say which window is in front (" + reason + ").");
     }
 
     static readonly string[] SHELL_PANELS = { "startmenuexperiencehost", "searchhost", "searchapp", "searchui", "shellexperiencehost", "shellhost" };
@@ -515,6 +583,7 @@ public static class N
     {
         IntPtr h = new IntPtr(id);
         if (!IsWindow(h)) return "false";
+        isKeyboardUnnamed = false;
         if (IsIconic(h)) ShowWindow(h, 9);
         if (GetAncestor(GetForegroundWindow(), 2) == GetAncestor(h, 2)) return "true";
         for (int attempt = 0; attempt < 3; attempt++)
@@ -580,10 +649,11 @@ public static class N
 
     public static string ChromeWindows()
     {
+        LetPressAct();
         Size();
         IntPtr active = GetAncestor(GetForegroundWindow(), 2);
         List<string> items = new List<string>();
-        foreach (IntPtr h in Listed())
+        foreach (IntPtr h in Listed(IntPtr.Zero))
         {
             if (!IsBrowser(App(h))) continue;
             RECT r; Box(h, out r);
@@ -612,10 +682,11 @@ public static class N
 
     public static string ReadPage(string wanted)
     {
+        LetPressAct();
         Size();
         IntPtr h = IntPtr.Zero;
         if (string.IsNullOrEmpty(wanted)) h = GetAncestor(GetForegroundWindow(), 2);
-        else foreach (IntPtr w in Listed()) if (IsBrowser(App(w)) && Title(w) == wanted) { h = w; break; }
+        else foreach (IntPtr w in Listed(IntPtr.Zero)) if (IsBrowser(App(w)) && Title(w) == wanted) { h = w; break; }
         if (h == IntPtr.Zero) return "{\"note\":" + Str(string.IsNullOrEmpty(wanted) ? "No window is in front." : "No browser window has this title.") + "}";
         try
         {
@@ -698,12 +769,20 @@ public static class N
 
     public static string IsPasswordFocused()
     {
-        try { return Bool(AutomationElement.FocusedElement.Current.IsPassword); } catch (Exception) { return "false"; }
+        LetPressAct();
+        // The focused element can vanish while it is read: one more try, then an error, never "no".
+        for (int attempt = 0; ; attempt++)
+        {
+            try { AutomationElement e = AutomationElement.FocusedElement; return Bool(e != null && e.Current.IsPassword); }
+            catch (Exception) { if (attempt == 1) throw new Exception("Windows does not say whether a password field has the focus."); }
+            Thread.Sleep(50);
+        }
     }
 
     // The text of the focused editable field, null when it is not one, is a password or cannot say.
     public static string FieldValue()
     {
+        LetPressAct();
         try
         {
             AutomationElement e = AutomationElement.FocusedElement;
@@ -723,6 +802,7 @@ public static class N
 
     public static string ValueAt(int x, int y)
     {
+        LetPressAct();
         try
         {
             AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x + originX, y + originY));

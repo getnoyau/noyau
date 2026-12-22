@@ -1,0 +1,8 @@
+{
+  "kind": "patch",
+  "en": [
+    "On Windows, screen control also recognizes dialogs and small windows of password managers, terminals and Noyau itself, and leaves them alone like their main windows.",
+    "On Windows, the agent no longer types while no window has the keyboard, or when the system cannot tell whether a password field has the focus.",
+    "Screen control no longer freezes the Windows Settings when it looks at the screen right after a click."
+  ]
+}
