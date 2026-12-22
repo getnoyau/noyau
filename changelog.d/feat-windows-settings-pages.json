@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On Windows, the confirmation for sensitive Settings pages no longer relies only on the page title: Noyau recognizes the page by its controls, and asks for your confirmation when it cannot."
-  ]
-}
