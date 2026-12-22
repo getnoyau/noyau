@@ -141,6 +141,33 @@ test("dictating from another window moves the dictation there", async ({ browser
   await Promise.all([first.context.close(), second.context.close()]);
 });
 
+test("the late answer to a dictation request does not turn the first window on again after the voice moved", async ({ browser }) => {
+  const [first, second] = await Promise.all([openDevice(browser), openDevice(browser)]);
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  // The server answered while the first window still had the voice; a slow network delivers it after the second took over.
+  await first.page.route("**/api/voice/dictation", async (route) => {
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  });
+  const requested = first.page.waitForRequest("**/api/voice/dictation");
+  await first.mic.click();
+  await requested;
+  await expect(first.overlay).toBeVisible();
+  await second.mic.click();
+  await expect(second.overlay).toBeVisible();
+  await expect(first.overlay).toBeHidden();
+  const answered = first.page.waitForResponse("**/api/voice/dictation");
+  release();
+  await (await answered).finished();
+  await first.page.evaluate(() => new Promise((resolve) => { setTimeout(resolve, 300); }));
+  await expect(first.overlay).toBeHidden();
+  await expect(first.mic).toHaveAttribute("aria-pressed", "false");
+  await expect(second.overlay).toBeVisible();
+  await Promise.all([first.context.close(), second.context.close()]);
+});
+
 test("the dictation follows the agent on screen, and waits in the draft when no message field is", async ({ browser }) => {
   const { context, page, mic, overlay, field } = await openDevice(browser);
   await mic.click();
