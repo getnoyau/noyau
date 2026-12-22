@@ -2,6 +2,8 @@
 import { test, expect } from "@playwright/test";
 import { allowClipboard } from "./helpers/clipboard.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { readShiftLog, startShiftLog } from "./layout-shift.mjs";
+import { waitForQuietDom } from "./helpers/settle.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 
@@ -128,4 +130,17 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   await page.evaluate(() => Promise.all(document.getAnimations().filter((item) => item.effect?.getTiming().iterations !== Infinity).map((item) => item.finished.catch(() => {}))));
   await page.screenshot({ path: shotPath(`automations-projects-${w}-${theme}.png`), fullPage: true });
   expect(await auditUi(page, { scope: ".nyt", touchMin: w < 760 ? 40 : 36 })).toEqual([]);
+});
+
+for (const held of ["/api/projects", "/api/automations", "/api/automations/detected"]) test(`nothing jumps when ${held} answers last`, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/e2e/automations.html?held=${encodeURIComponent(held)}`);
+  await expect.poll(() => page.evaluate(() => window.apiCalls?.length)).toBeGreaterThanOrEqual(3);
+  await waitForQuietDom(page);
+  await startShiftLog(page);
+  await page.evaluate(() => window.releaseHeld());
+  await expect(page.getByText("Revue des PR du matin")).toBeVisible();
+  await expect(page.locator(".nyt-detected")).toBeVisible();
+  await waitForQuietDom(page);
+  expect((await readShiftLog(page)).shifts).toEqual([]);
 });

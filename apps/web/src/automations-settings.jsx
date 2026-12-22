@@ -422,7 +422,7 @@ function DetectedAutomations({ items, projects, projectId }) {
 
 export default function AutomationsSettings({ api }) {
   const [tasks, setTasks] = useState(null);
-  const [projects, setProjects] = useState([]);
+  const [loadedProjects, setLoadedProjects] = useState(null);
   const [detected, setDetected] = useState([]);
   const [projectId, setProjectId] = useState("");
   const [editing, setEditing] = useState(null);
@@ -436,13 +436,16 @@ export default function AutomationsSettings({ api }) {
   }, [api]);
   useEffect(() => {
     void load();
-    api("/api/projects").then((data) => setProjects(data.projects || [])).catch(() => {});
+    api("/api/projects").then((data) => setLoadedProjects(data.projects || [])).catch(() => setLoadedProjects([]));
     api("/api/automations/detected").then((data) => setDetected(data.automations || [])).catch(() => {});
     const timer = setInterval(load, 30_000);
     return () => clearInterval(timer);
   }, [api, load]);
   useEffect(() => listenCreate("automation", () => { setEditing(blank()); setCreated(null); }), []);
 
+  const projects = loadedProjects || [];
+  // The project filter sits above the list and the detected jobs below it: shown earlier, each would jump when the other arrives.
+  const isReady = Boolean(loadedProjects && (tasks || error));
   const shownTasks = tasks?.filter((task) => !projectId || task.destination.project === projectId);
   const shownDetected = projectId ? detected.filter((item) => item.projectId === projectId) : detected;
 
@@ -458,7 +461,7 @@ export default function AutomationsSettings({ api }) {
       {editing && <Editor api={api} projects={projects} initial={editing} onCancel={() => setEditing(null)} onSaved={(result) => { setEditing(null); if (result.secret || (!editing.id && result.task.webhook)) setCreated(result); void load(); }} />}
       {created && <Reveal origin={origin} created={created} onClose={() => setCreated(null)} />}
       {projects.length > 1 && <Select className="nyt-project-filter" label={tr("common.project")} value={projectId} onChange={setProjectId} options={[{ value: "", label: tr("common.allProjects") }, ...projects.map((project) => ({ value: project.id, label: project.name }))]} />}
-      <div className="nyt-list">
+      {isReady && <div className="nyt-list">
         {tasks?.length === 0 && !editing && <p className="nyt-empty">{tr("automations.noAutomationsYetExampleEvery")}</p>}
         {tasks?.length > 0 && shownTasks.length === 0 && !editing && <p className="nyt-empty">{tr(shownDetected.length ? "automations.noneFromNoyau" : "automations.noneInProject")}</p>}
         {shownTasks?.map((task) => (
@@ -473,8 +476,8 @@ export default function AutomationsSettings({ api }) {
             {deliveries === task.id && <Deliveries api={api} task={task} onClose={() => setDeliveries(null)} />}
           </React.Fragment>
         ))}
-      </div>
-      <DetectedAutomations items={shownDetected} projects={projects} projectId={projectId} />
+      </div>}
+      {isReady && <DetectedAutomations items={shownDetected} projects={projects} projectId={projectId} />}
     </section>
   );
 }

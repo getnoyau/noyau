@@ -29,9 +29,13 @@ const detected = [
   { id: "cron:noyau", projectId: "p1", kind: "cron", name: "changelog.mjs", what: null, scheduleText: "on Sunday at 19:00", nextRun: null, lastRun: null, status: "stop", host: null },
 ];
 window.apiCalls = [];
+// ?held=<path>: that response waits for window.releaseHeld().
+const heldPath = new URLSearchParams(location.search).get("held");
+const held = new Promise((resolve) => { window.releaseHeld = resolve; });
 async function api(url, options = {}) {
   const body = options.body ? JSON.parse(options.body) : null;
   window.apiCalls.push({ url, method: options.method || "GET", body });
+  if (url === heldPath) await held;
   if (url === "/api/automations/detected") return { automations: detected };
   if (url === "/api/projects") return { projects: [{ id: "p1", name: "Noyau" }, { id: "p2", name: "Orbit" }, { id: "p3", name: "Atlas" }] };
   if (url === "/api/automations/preview") {
