@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Agents can now see and control the screen on Linux under Wayland (GNOME): you install Noyau's small GNOME extension, accept one screen sharing request, and Noyau then works from screenshots, mouse and keyboard."
-  ]
-}

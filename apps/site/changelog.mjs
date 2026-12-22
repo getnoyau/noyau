@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.358.12", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.0", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -52,6 +52,10 @@ export const CHANGELOG = [
       "Computer control no longer acts when the system cannot say which window is in front, whether the screen is locked or whether a password field is selected. It used to skip its safety checks in that case.",
       "Playbooks: a link to a run opens the run at once, without showing the catalogue for a moment while the projects load.",
       "Computer control now checks the window under the pointer as well as the one in front, so an agent can no longer click in a terminal, a password manager, a bank page or a sensitive setting that sits beside or above the window it works in.",
+      "Agents can now see and control the screen on Linux under Wayland (GNOME): you install Noyau's small GNOME extension, accept one screen sharing request, and Noyau then works from screenshots, mouse and keyboard.",
+      "When a see-through overlay lies on top of a window, screen control can now check the window that really receives the click.",
+      "On Windows, screen control also recognizes dialogs and small windows of password managers, terminals and Noyau itself, and leaves them alone like their main windows.",
+      "On Windows, the agent no longer types while no window has the keyboard, or when the system cannot tell whether a password field has the focus.",
     ] },
   },
   {
