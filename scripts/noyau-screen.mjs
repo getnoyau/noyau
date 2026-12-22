@@ -24,6 +24,7 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   focus <id>               bring a window to the front and give it the keyboard
   open <url>               open a page in the user's Chrome, in the profile already signed in to their accounts
   ask "<what to do>" [--timeout <minutes>]   (one short sentence: the user reads it on a phone)
+                           look at the result of your last action first, and say exactly what to do
                            hand the screen to the user (password, code, permission) and wait until they give it
                            back; exit 0 done, 2 timed out, 3 cancelled or closed
   confirm <pay|delete|publish|sign-in|system> "<what will happen>" [--timeout <minutes>]

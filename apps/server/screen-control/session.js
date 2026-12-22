@@ -8,7 +8,7 @@ import { isSettingsApp } from "./settings-panels.js";
 import { DENIED_SITE, DENIED_WINDOW, deniedSite, deniedWindow } from "./deny.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
-import { CHANGED_FRACTION, STALE_TARGET, changedFraction, targetBox } from "./steady.js";
+import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
@@ -47,6 +47,20 @@ const STOP_WINDOW_MS = 3000;
 // Text longer than this goes through the clipboard; so does any non-ASCII text.
 const PASTE_FROM_CHARS = 40;
 const VERIFY_SETTLE_MS = 250;
+// How long an action may take to show something, and how often the screen is looked at meanwhile.
+const EFFECT_WAIT_MS = 1000;
+const EFFECT_POLL_MS = 150;
+const MIN_ASK_WORDS = 3;
+// Scripts written without spaces: characters are counted there.
+const MIN_ASK_UNSPACED_CHARS = 6;
+const UNSPACED = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/gu;
+// Never repeated for the agent: a second click could pay or post twice.
+const NO_EFFECT = {
+  click: "Nothing visible changed. Do not click again at once: it may have worked without showing it. Look at the screen, then try another way (the exact control, the keyboard, bringing its window to the front).",
+  press: "Nothing visible changed. The key may have gone to another window, or have nothing to do here. Look at the screen before pressing it again.",
+  scroll: "Nothing moved: this is the end, or the pointer is not over the part that scrolls. Give the place to scroll with x and y.",
+  drag: "Nothing visible changed. Look at the screen: the start of the drag may not be on the thing to move.",
+};
 // What an Enter opens needs a moment to show.
 const ENTER_SETTLE_MS = 300;
 const MAX_QUOTED_CHARS = 40;
@@ -65,6 +79,8 @@ const UNGUARDED = new Set(["windows", "focus", "wait", "release", "open"]);
 const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock the screen\" and wait.";
 
 export const PASSWORD_FIELD = "This is a password field: nothing was typed. Never type a password or a code: run ask \"<what to fill in>\" and wait.";
+const LOOK_FIRST = "You acted and have not looked at the result yet. Take a screenshot or read the page, try another way if it did not work, and ask only for what you cannot do yourself.";
+const VAGUE_ASK = "Say exactly what the person has to do, in one short sentence: \"Type the code sent to your phone, then give the screen back\".";
 const LEFT_ALREADY = "The settings page is not in front any more, so the key was not pressed. Take a screenshot before acting.";
 const UNREADABLE = "The system did not say what is on the screen (window in front, lock or password field), so nothing was done. Wait two seconds and try again; if it goes on, run ask \"<what to do>\" and wait.";
 // Only a sentence the driver wrote for the agent passes; its technical errors do not.
@@ -173,6 +189,7 @@ export class ScreenSession {
     this.motion = { count: 0, sinceMs: 0 };
     if (isChange) {
       this.turn += 1;
+      this.isUnseen = false;
       this.heldPointer = null;
       this.powerGuard.stop();
       this.driver.releaseAll().catch(() => {});
@@ -351,20 +368,28 @@ export class ScreenSession {
       let verdict;
       if (actor === "agent") {
         const type = String(action?.type || "");
+        // Trying to look is enough, even when it is then refused or fails: the agent must still be able to ask for help.
+        if (type === "read" || type === "windows") this.isUnseen = false;
         const notice = this.confirmations.canPress(action) ? this.powerGuard.takeNotice() : "";
         // The way to close it is not refused.
         if (notice && !(notice === POWER_STILL_OPEN && isCancel(action))) throw httpError(notice, 409);
-        await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, UNGUARDED.has(type) ? null : async (options) => { verdict = await this.assertNotDenied(action, null, options); }, { isMutating: MUTATING.has(type) });
+        await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, UNGUARDED.has(type) ? null : async (options) => {
+          // Before the last check, so that nothing comes between it and the key.
+          if (type === "press" && !options?.isRehearsal) await this.rememberScreen(actor, action);
+          verdict = await this.assertNotDenied(action, null, options);
+        }, { isMutating: MUTATING.has(type) });
       }
       this.screen = await this.driver.size();
       const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(actor === "agent" ? TAKEN_OVER : "The agent has the screen again.", 409); };
       try {
         check();
+        if (actor === "agent" && MUTATING.has(action?.type)) this.isUnseen = true;
         const detail = await this.perform(actor, action || {}, check, verdict);
+        const effect = actor === "agent" && NO_EFFECT[action?.type] && !action.skipsEffect ? await this.effectOf(action.type, check) : null;
         check();
         if (detail.silent) return { done: true };
         const step = this.logStep(actor, detail.action, detail.fields);
-        return detail.result ? { ...step, ...detail.result } : step;
+        return { ...step, ...detail.result, ...effect };
       } finally {
         // A person's drag in progress keeps its button down between the pointer actions.
         if (!(action?.type === "pointer" && action.phase !== "up" && this.heldPointer)) await this.driver.releaseAll().catch(() => {});
@@ -373,7 +398,31 @@ export class ScreenSession {
       }
     });
     this.queue = run.catch(() => {});
-    return run;
+    // A refusal says what is on the screen, and some of them send the agent to ask at once (a password field, a locked screen).
+    return run.catch((error) => { if (actor === "agent") this.isUnseen = false; throw error; });
+  }
+
+  // The picture an action is compared with, taken once the pointer has arrived: what lights up under it is not an effect.
+  async rememberScreen(actor, action) {
+    this.beforeAction = actor === "agent" && !action.skipsEffect ? await this.captured() : null;
+  }
+
+  async captured() {
+    try { return await this.driver.capture(); } catch { return null; }
+  }
+
+  // {} when something changed, or when the screen could not be compared.
+  async effectOf(type, check) {
+    const before = this.beforeAction;
+    this.beforeAction = null;
+    if (!before) return {};
+    for (const deadline = this.now() + EFFECT_WAIT_MS; ;) {
+      await pause(EFFECT_POLL_MS);
+      check();
+      const after = await this.captured();
+      if (!after || hasChanged(before, after)) return {};
+      if (this.now() >= deadline) return { effect: "none", hint: NO_EFFECT[type] };
+    }
   }
 
   async perform(actor, action, check, { isForEnter = false } = {}) {
@@ -387,6 +436,8 @@ export class ScreenSession {
       const count = Math.min(MAX_CLICKS, Math.max(1, Math.round(Number(action.count)) || 1));
       await this.driver.move(at(action));
       await pause(CLICK_SETTLE_MS);
+      await this.rememberScreen(actor, action);
+      check();
       for (let index = 0; index < count; index += 1) {
         check();
         await this.driver.button(button, true);
@@ -418,6 +469,10 @@ export class ScreenSession {
       return { action: "drag", fields: from ? { ...from, toX: rounded(action).x, toY: rounded(action).y } : rounded(action) };
     }
     if (type === "drag") {
+      await this.driver.move(at(action.from || {}));
+      await pause(CLICK_SETTLE_MS);
+      await this.rememberScreen(actor, action);
+      check();
       await this.drag(at(action.from || {}), at(action.to || {}), check);
       return { action: "drag", fields: { ...rounded(action.from), toX: rounded(action.to).x, toY: rounded(action.to).y } };
     }
@@ -441,6 +496,7 @@ export class ScreenSession {
       const deltaY = Math.round(Number(action.deltaY)) || 0;
       if (!deltaY) throw httpError("Give the distance to scroll in pixels (negative = up).");
       if (action.x !== undefined && action.y !== undefined) await this.driver.move(at(action));
+      await this.rememberScreen(actor, action);
       const notches = Math.min(MAX_NOTCHES, Math.max(1, Math.round(Math.abs(deltaY) / NOTCH_PX)));
       for (let index = 0; index < notches; index += 1) {
         check();
@@ -639,6 +695,7 @@ export class ScreenSession {
   // The agent's eyes: refused while the user drives (they may be typing a password) and on the lock screen.
   async screenshot({ region } = {}) {
     this.assertCanAct("agent");
+    this.isUnseen = false;
     await this.queue;
     await pause(Math.max(0, this.lastActionAtMs + SCREENSHOT_SETTLE_MS - this.now()));
     await this.assertUnlocked();
@@ -705,6 +762,21 @@ export class ScreenSession {
   }
 
   // ---------- what the agent asks ----------
+
+  // What an ask of the agent must meet; the captcha card, which Noyau raises itself, does not come through here.
+  async assertAskable(reason) {
+    const text = String(reason || "");
+    const words = text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+    if (words.length < MIN_ASK_WORDS && (text.match(UNSPACED) || []).length < MIN_ASK_UNSPACED_CHARS) throw httpError(VAGUE_ASK);
+    if (this.isUnseen && !await this.isUpToPerson()) throw httpError(LOOK_FIRST, 409);
+  }
+
+  // Locked, or asking to shut down: looking first would tell the agent nothing more. What cannot be read counts too.
+  async isUpToPerson() {
+    try {
+      return await this.driver.isLocked() || await this.isPowerOffered(await this.driver.windows?.() || []);
+    } catch { return true; }
+  }
 
   requestUser(reason) {
     if (this.controller === "user" && !this.ask) throw httpError(TAKEN_OVER, 409);

@@ -169,6 +169,7 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
 
   router.post("/api/sessions/:id/screen/ask", handle("agent", async ({ request, sessionId }) => {
     const session = await screenControl.acquire(sessionId);
+    await session.assertAskable(request.body?.reason);
     const ask = session.requestUser(request.body?.reason);
     Promise.resolve(notifyAsk(sessionId, ask)).catch(() => {});
     return ask;

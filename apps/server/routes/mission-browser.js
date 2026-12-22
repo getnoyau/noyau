@@ -317,6 +317,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     agentOnly(actor, "Only the agent asks the user to act.");
     const session = browserOf(request);
     await session.refreshBotCheck?.();
+    await session.assertAskable?.(request.body?.reason);
     const ask = session.requestUser(request.body?.reason);
     lentTabs?.refreshHandoverAsk(sessionId);
     Promise.resolve(notifyAsk(sessionId, ask)).catch(() => {});

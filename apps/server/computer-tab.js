@@ -90,6 +90,8 @@ export class ComputerTab extends LentTab {
     return this.screenControl.acquire(this.sessionId);
   }
 
+  assertAskable(reason) { return this.screen?.assertAskable(reason); }
+
   requestUser(reason) {
     const session = this.screen;
     if (!session) throw fail("The screen is not open.", 404);
@@ -134,7 +136,7 @@ export class ComputerTab extends LentTab {
       const again = (list) => list.some((control) => rank(control) > 0 && (!tags || tags.has(control.tag)));
       for (const attempt of [0, 1, 2]) {
         const session = await this.session();
-        if (attempt === 2) await session.act("agent", { type: "press", key: "F5" });
+        if (attempt === 2) await session.act("agent", { type: "press", key: "F5", skipsEffect: true });
         await pause(attempt === 2 ? 2000 : 800);
         read = await this.read();
         if (again(read.controls)) return this.find(name, { tags, page: read });
@@ -255,13 +257,13 @@ export class ComputerTab extends LentTab {
       }
       case "type": {
         const { point, control } = action.selector ? await this.target(action.selector, FIELD_TAGS) : { point: null };
-        if (point) await step({ type: "click", ...point });
+        if (point) await step({ type: "click", ...point, skipsEffect: true });
         // A secret never reaches here: fill-secret does its own typing and logging.
         const done = await step({ type: "type", text: String(action.text ?? "") });
         const shown = point && control ? await session.readValueAt(point) : "";
         // A field that shows another text than the one typed is retried once the other way (select all, then type).
         if (point && shown && control.type !== "password" && !shown.includes(String(action.text ?? "").trim()) && String(action.text ?? "").length) {
-          await step({ type: "press", key: "Control+a" });
+          await step({ type: "press", key: "Control+a", skipsEffect: true });
           await step({ type: "type", text: String(action.text ?? "") });
         }
         return done;
@@ -272,7 +274,7 @@ export class ComputerTab extends LentTab {
       case "scroll": return step({ type: "scroll", deltaY: Math.max(-MAX_SCROLL_PX, Math.min(MAX_SCROLL_PX, Number(action.deltaY) || 0)) });
       case "back": return step({ type: "press", key: "Alt+Left" });
       case "forward": return step({ type: "press", key: "Alt+Right" });
-      case "reload": return step({ type: "press", key: "F5" });
+      case "reload": return step({ type: "press", key: "F5", skipsEffect: true });
       default: throw fail("Unknown browser action.", 400);
     }
   }
@@ -293,21 +295,21 @@ export class ComputerTab extends LentTab {
       return near ? near.label : own;
     };
     const done = (method, step) => ({ ...step, method, verified: true, value: wanted });
-    await session.act("agent", { type: "click", ...point });
+    await session.act("agent", { type: "click", ...point, skipsEffect: true });
     await pause(SETTLE_MS);
     try {
       const { control: choice } = await this.find(wanted, { tags: OPTION_TAGS });
       if (choice.center.x !== point.x || choice.center.y !== point.y) {
-        const step = await session.act("agent", { type: "click", ...choice.center });
+        const step = await session.act("agent", { type: "click", ...choice.center, skipsEffect: true });
         await pause(SETTLE_MS);
         if ((await shows()).toLowerCase().includes(wanted.toLowerCase())) return done("a11y", step);
       }
     } catch { /* the list is not in the tree: the keyboard does it */ }
-    await session.act("agent", { type: "press", key: "Escape" }).catch(() => {});
-    await session.act("agent", { type: "click", ...point });
+    await session.act("agent", { type: "press", key: "Escape", skipsEffect: true }).catch(() => {});
+    await session.act("agent", { type: "click", ...point, skipsEffect: true });
     await pause(SETTLE_MS);
     await session.act("agent", { type: "type", text: wanted });
-    const step = await session.act("agent", { type: "press", key: "Enter" });
+    const step = await session.act("agent", { type: "press", key: "Enter", skipsEffect: true });
     await pause(SETTLE_MS);
     if ((await shows()).toLowerCase().includes(wanted.toLowerCase())) return done("keyboard", step);
     throw fail(`Could not set "${control?.label || selector}" to "${wanted}" with the accessibility tree or the keyboard: take a screenshot and click the option by its position.`, 409);
@@ -335,6 +337,7 @@ export class ComputerTab extends LentTab {
     const session = await this.session();
     // The person is solving a bot check: reading waits for them instead of failing or asking again.
     if (session.ask?.captcha && await this.holdForCaptcha() === "waiting") throw fail("Still waiting for the person to solve the captcha: call again to keep waiting.", 409, "captcha-waiting");
+    session.isUnseen = false;
     await this.ensureFront(session);
     const { page } = await session.act("agent", { type: "read" });
     this.url = page.url || this.url;

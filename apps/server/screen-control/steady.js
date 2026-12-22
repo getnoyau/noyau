@@ -33,3 +33,13 @@ export function changedFraction(reference, fresh, box) {
   }
   return changed / (box.width * box.height);
 }
+
+// Whether two pictures of the whole screen differ anywhere. A blinking caret or a clock counts: only "nothing at all" is sure.
+export function hasChanged(before, after) {
+  if (before.widthPx !== after.widthPx || before.heightPx !== after.heightPx) return true;
+  if (before.data.equals(after.data)) return false;
+  for (let at = 0; at < before.data.length; at += 4) {
+    if (Math.abs(before.data[at] - after.data[at]) > PIXEL_DELTA || Math.abs(before.data[at + 1] - after.data[at + 1]) > PIXEL_DELTA || Math.abs(before.data[at + 2] - after.data[at + 2]) > PIXEL_DELTA) return true;
+  }
+  return false;
+}
