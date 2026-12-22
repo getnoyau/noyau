@@ -25,7 +25,6 @@ const CLICK_SETTLE_MS = 40;
 const WAIT_SLICE_MS = 100;
 // A screenshot asked right after an action shows its effect, not the app still handling it.
 const SCREENSHOT_SETTLE_MS = 350;
-const LOCK_CACHE_MS = 1500;
 // A shaken desk moves an optical mouse by a few events: only a real movement takes the screen back.
 const MOTION_EVENTS_TO_TAKE = 6;
 const MOTION_WINDOW_MS = 400;
@@ -92,7 +91,6 @@ export class ScreenSession {
     this.turn = 0;
     this.queue = Promise.resolve();
     this.frameTimer = null;
-    this.lockCheck = { atMs: 0, isLocked: false };
     this.isClosed = false;
   }
 
@@ -203,7 +201,7 @@ export class ScreenSession {
 
   // Never act on, or look at, a protected front window. The refusal is logged; nothing is clicked or typed.
   // Keys go to the front window, a click to the one under it: a window beside or above the front one is judged too.
-  async assertNotDenied(action = null, points = null) {
+  async assertNotDenied(action = null, points = null, { isRehearsal = false } = {}) {
     // An error is not "no window": without knowing the front window, none of the rules below can be applied.
     const windows = await this.driver.windows?.().catch(unreadable) || [];
     const front = windows.find((window) => window.isActive);
@@ -232,7 +230,7 @@ export class ScreenSession {
       this.logStep("agent", "confirm-needed", { kind: missing });
       throw httpError(confirmNeeded(missing), 403);
     }
-    for (const kind of kinds) this.confirmations.consume(kind);
+    if (!isRehearsal) for (const kind of kinds) this.confirmations.consume(kind);
   }
 
   // The settings app, with the id of the panel it shows when this system gives one (see settings-panels.js).
@@ -252,24 +250,24 @@ export class ScreenSession {
     return this.openedWindows;
   }
 
+  // Asked every time: an answer kept even for a second lets a picture or a key through right after a lock.
   async assertUnlocked() {
-    if (this.now() - this.lockCheck.atMs > LOCK_CACHE_MS) this.lockCheck = { atMs: this.now(), isLocked: await this.driver.isLocked().catch(unreadable) };
-    if (this.lockCheck.isLocked) throw httpError(LOCKED, 409);
+    if (await this.driver.isLocked().catch(unreadable)) throw httpError(LOCKED, 409);
   }
 
   // One action at a time, in order; "turn" makes a running one stop as soon as the screen changes hands.
   act(actor, action) {
     const run = this.queue.then(async () => {
       this.assertCanAct(actor);
+      if (actor === "agent") await pause(Math.max(0, this.graceUntilMs - this.now()));
+      this.assertCanAct(actor);
+      // From before the checks and the 3 s announcement: a change of hands at any moment since then cancels the action.
+      const turn = this.turn;
       if (actor === "agent") {
-        await this.assertUnlocked();
-        await pause(Math.max(0, this.graceUntilMs - this.now()));
-        this.assertCanAct(actor);
-        if (!UNGUARDED.has(String(action?.type || ""))) await this.assertNotDenied(action);
-        await this.supervise(`${action?.type || ""}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, { isMutating: MUTATING.has(String(action?.type || "")) });
+        const type = String(action?.type || "");
+        await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, UNGUARDED.has(type) ? null : (options) => this.assertNotDenied(action, null, options), { isMutating: MUTATING.has(type) });
       }
       this.screen = await this.driver.size();
-      const turn = this.turn;
       const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(actor === "agent" ? TAKEN_OVER : "The agent has the screen again.", 409); };
       try {
         check();
@@ -482,12 +480,9 @@ export class ScreenSession {
   fillSecretAt(point, value) {
     const run = this.queue.then(async () => {
       this.assertCanAct("agent");
-      await this.assertUnlocked();
-      this.screen = await this.driver.size();
-      await this.assertNotDenied({ type: "fill-secret" }, point ? [toScreenPoint(point, this.screen, scaledSize(this.screen))] : []);
-      await this.supervise("fill-secret");
-      this.assertCanAct("agent");
       const turn = this.turn;
+      this.screen = await this.driver.size();
+      await this.superviseThenGuard("fill-secret", (options) => this.assertNotDenied({ type: "fill-secret" }, point ? [toScreenPoint(point, this.screen, scaledSize(this.screen))] : [], options));
       const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(TAKEN_OVER, 409); };
       try {
         check();
@@ -545,6 +540,8 @@ export class ScreenSession {
     const view = scaledSize(this.screen);
     const area = region ? toScreenRegion(region, this.screen, view) : null;
     const [capture, pointer] = await Promise.all([this.driver.capture(area), this.driver.pointer()]);
+    // The screen may have been locked meanwhile: the picture can then show what was there just before.
+    await this.assertUnlocked();
     this.assertCanAct("agent");
     const image = await encodeScreen(capture, { maxWidthPx: AGENT_MAX_WIDTH_PX, pointer: { x: pointer.x - (area?.x || 0), y: pointer.y - (area?.y || 0) }, format: "png" });
     this.assertCanAct("agent");
@@ -619,6 +616,20 @@ export class ScreenSession {
     return mode;
   }
 
+  // The checks hold for the moment of the action: during the 3 s the screen can lock, or another window can come. The first
+  // round spares the founder the announcement of an action that would be refused; it uses up no approval.
+  async superviseThenGuard(label, guard, options) {
+    if (this.batching && this.turn !== this.batchTurn) throw httpError(TAKEN_OVER, 409);
+    await this.assertUnlocked();
+    if (this.mode === "supervised" && !this.batching && options?.isMutating !== false) {
+      await guard?.({ isRehearsal: true });
+      await this.supervise(label, options);
+      await this.assertUnlocked();
+    }
+    await guard?.();
+    this.assertCanAct("agent");
+  }
+
   // Supervised: nothing changes on screen before the plan is approved, then each action shows for 3 s with a Stop.
   async supervise(label, { isMutating = true } = {}) {
     if (this.mode !== "supervised" || !isMutating || this.batching) return;
@@ -631,6 +642,8 @@ export class ScreenSession {
     while (this.now() < until && !pending.cancelled && this.turn === turn && !this.isClosed) await pause(STOP_SLICE_MS);
     this.pendingStop = null;
     this.broadcast("state", this.state());
+    this.assertCanAct("agent");
+    if (this.turn !== turn) throw httpError(TAKEN_OVER, 409);
     if (pending.cancelled) {
       this.planApproved = false;
       throw httpError("The founder stopped this action in its 3-second window. Do not repeat it: ask what they want, or show a new plan.", 409);
@@ -642,6 +655,7 @@ export class ScreenSession {
     await this.supervise(label, options);
     const was = this.batching;
     this.batching = true;
+    this.batchTurn = this.turn;
     try { return await work(); } finally { this.batching = was; }
   }
 

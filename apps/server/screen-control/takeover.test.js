@@ -106,6 +106,22 @@ test("nothing is typed or captured on the lock screen", async () => {
   await session.close();
 });
 
+test("the lock is asked for every action, and a picture taken while the screen locks is not given", async () => {
+  const { driver, session } = await openSession();
+  await session.screenshot();
+  driver.isScreenLocked = true;
+  await assert.rejects(session.screenshot(), /locked/, "right after a picture");
+  driver.isScreenLocked = false;
+  await session.act("agent", { type: "press", key: "Enter" });
+  driver.isScreenLocked = true;
+  await assert.rejects(session.act("agent", { type: "press", key: "Enter" }), /locked/, "right after an action");
+  driver.isScreenLocked = false;
+  const { capture } = driver;
+  driver.capture = async (...args) => { driver.isScreenLocked = true; return capture(...args); };
+  await assert.rejects(session.screenshot(), /locked/, "locked during the capture");
+  await session.close();
+});
+
 test("an ask hands the screen over and ends when the user gives it back", async () => {
   const { session } = await openSession();
   const ask = session.requestUser("Type the code you received");

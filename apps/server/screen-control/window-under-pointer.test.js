@@ -208,3 +208,66 @@ test("X11 orders the windows as the X server does, even when the window manager 
     assert.deepEqual(await windows.stack(), [21, 11, 12]);
   }
 });
+
+// Runs `change` once the action is announced to the founder.
+const duringPause = (session, change) => { const timer = setInterval(() => { if (session.pendingStop) { clearInterval(timer); change(); } }, 20); };
+
+test("supervised: what happens during the 3 seconds before an action counts, and nothing is sent", { concurrency: 40 }, async (t) => {
+  const back = { ...terminal, x: 0 };
+  const changes = {
+    "the person takes the screen": [({ session }) => session.setController("user", { takenBy: "input" }), /taken over/],
+    "the person takes it and gives it back": [({ session }) => { session.setController("user", { takenBy: "input" }); session.setController("agent"); }, /taken over/],
+    "the session is closed": [({ session }) => session.close(), /not being controlled/],
+    "the founder presses Stop": [({ session }) => session.stopPending(), /stopped this action/],
+    "the screen locks": [({ world }) => { world.isLocked = true; }, /locked/],
+    "a payment page comes": [({ world }) => { world.windows = [{ ...shop, title: "Checkout - Google Chrome" }, back]; }, /confirmation first \(pay\)/],
+    "a terminal comes to the front": [({ world }) => { world.windows = [{ ...back, isActive: true }, { ...shop, isActive: false }]; }, /off limits/],
+    "a password manager opens": [({ world }) => { world.windows = [{ id: 7, title: "Unlock", app: "keepassxc", x: 0, y: 0, width: 900, height: 700, isActive: true }, { ...shop, isActive: false }]; }, /off limits/],
+  };
+  const actions = {
+    click: (session) => session.act("agent", click(300)), press: (session) => session.act("agent", { type: "press", key: "Enter" }), drag: (session) => session.act("agent", drag(500)),
+    "fill-secret": (session) => session.fillSecretAt({ x: 300, y: 300 }, "vault-value"),
+    batch: (session) => session.batch("select France", async () => { await session.act("agent", click(300)); await session.act("agent", { type: "press", key: "Enter" }); }),
+  };
+  await Promise.all(Object.entries(changes).flatMap(([name, [change, refusal]]) => Object.entries(actions).map(([label, run]) => t.test(`${label}: ${name}`, async (t) => {
+    const world = { isLocked: false, windows: [shop, back] };
+    const made = await sessionOn(t, [], { isLocked: async () => world.isLocked, windows: async () => world.windows }, { mode: "supervised" });
+    approve(made.session, "plan");
+    duringPause(made.session, () => change({ ...made, world }));
+    await assert.rejects(run(made.session), refusal);
+    assert.deepEqual(made.seen, []);
+    if (name === "the person takes the screen") assert.equal(made.session.controller, "user");
+  }))));
+});
+
+test("supervised: one approval lets one announced action through, and Stop does not use it up", async (t) => {
+  const { session, seen } = await sessionOn(t, [{ ...shop, title: "Checkout - Google Chrome" }], {}, { mode: "supervised" });
+  approve(session, "plan");
+  approve(session, "pay");
+  duringPause(session, () => session.stopPending());
+  await assert.rejects(session.act("agent", click(300)), /stopped this action/);
+  assert.deepEqual([seen, session.confirmations.isApproved("pay")], [[], true]);
+  approve(session, "plan");
+  await session.act("agent", click(300));
+  assert.deepEqual(seen, ["button"]);
+  await assert.rejects(session.act("agent", click(300)), /confirmation first \(pay\)/);
+});
+
+test("a change of hands just before the press, or between two steps of a batch, stops the action", async (t) => {
+  for (const mode of ["autonomous", "supervised"]) {
+    let onSize = () => {};
+    const { session, seen } = await sessionIn(t, mode, [shop], { size: async () => { onSize(); return { widthPx: 1280, heightPx: 800 }; } });
+    const swap = () => { session.setController("user", { takenBy: "input" }); session.setController("agent"); session.graceUntilMs = 0; };
+    let calls = 0;
+    onSize = () => { calls += 1; };
+    await session.act("agent", { type: "press", key: "Enter" });
+    const last = calls;
+    calls = 0;
+    onSize = () => { calls += 1; if (calls === last) swap(); };
+    await assert.rejects(session.act("agent", { type: "press", key: "Enter" }), /taken over/, mode);
+    onSize = () => {};
+    assert.deepEqual(seen, ["press"], mode);
+    await assert.rejects(session.batch("two steps", async () => { await session.act("agent", { type: "press", key: "Tab" }); swap(); await session.act("agent", { type: "press", key: "Enter" }); }), /taken over/, mode);
+    assert.deepEqual(seen, ["press", "press"], mode);
+  }
+});
