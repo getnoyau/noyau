@@ -12,6 +12,8 @@ const NOYAU_PERMISSIONS = {
   "projects.links": "projects:links",
   "projects.brand": "projects:brand",
   "projects.brandFile": "projects:brand",
+  "projects.designBible": "projects:brand",
+  "projects.designBibleImage": "projects:brand",
   "projects.data": "projects:data",
   "threads.list": "threads:read",
   notify: "notifications",
@@ -187,7 +189,7 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
       noyau: {
         notes: { list: callNoyau("notes.list"), create: callNoyau("notes.create") },
         todos: { list: callNoyau("todos.list") },
-        projects: { list: callNoyau("projects.list"), links: callNoyau("projects.links"), brand: callNoyau("projects.brand"), brandFile: callNoyau("projects.brandFile"), data: callNoyau("projects.data") },
+        projects: { list: callNoyau("projects.list"), links: callNoyau("projects.links"), brand: callNoyau("projects.brand"), brandFile: callNoyau("projects.brandFile"), designBible: callNoyau("projects.designBible"), designBibleImage: callNoyau("projects.designBibleImage"), data: callNoyau("projects.data") },
         threads: { list: callNoyau("threads.list") },
         notify: callNoyau("notify"),
       },

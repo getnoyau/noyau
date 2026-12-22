@@ -68,6 +68,23 @@ export const NOYAU_CALLS = {
       return ["GET", `/api/projects/${args.projectId}/brand-file?${new URLSearchParams({ file })}`];
     },
   },
+  "projects.designBible": {
+    permission: "projects:brand",
+    request: (args) => {
+      if (!PROJECT_PATTERN.test(String(args.projectId || ""))) throw fail("Unknown project.", 404);
+      return ["GET", `/api/projects/${args.projectId}/design-bible`];
+    },
+  },
+  "projects.designBibleImage": {
+    permission: "projects:brand",
+    // Only an image the document cites, by its `source`.
+    request: (args) => {
+      if (!PROJECT_PATTERN.test(String(args.projectId || ""))) throw fail("Unknown project.", 404);
+      const source = String(args.source || "");
+      if (!source || source.length > 1000) throw fail("source expected.", 400);
+      return ["GET", `/api/projects/${args.projectId}/design-bible-image?${new URLSearchParams({ source, width: String(Number(args.width) || 480) })}`];
+    },
+  },
   "projects.data": {
     permission: "projects:data",
     // Its own file only: the plugin never names it.

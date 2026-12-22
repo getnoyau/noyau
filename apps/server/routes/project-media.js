@@ -6,6 +6,7 @@ import { SVG_SANDBOX } from "../http/headers.js";
 import { IMAGE_EXTENSIONS } from "../project-logo.js";
 import { sendConfined } from "../safe-file.js";
 import { PROJECT_PATTERN } from "../projects/project-id.js";
+import { readDesignBible, readDesignBibleImage } from "../projects/design-bible.js";
 import { readBrandFile, readProjectBrand } from "../projects/project-brand.js";
 import { readPluginData } from "../projects/plugin-data.js";
 import { findProjectLinks, linkHosts } from "../projects/project-links.js";
@@ -86,6 +87,19 @@ export function projectMediaRoutes({ projectImages, projectLogos, projectVisible
       next(error);
     }
   });
+
+  // docs/design-bible.md and the images it cites, for plugins granted projects:brand.
+  const bible = (read) => async (request, response, next) => {
+    try {
+      const { id } = request.params;
+      if (!PROJECT_PATTERN.test(id) || !projects.get(id) || !projectVisible(request.profile.id, id)) throw Object.assign(new Error("Project not found."), { statusCode: 404 });
+      response.json(await read(projectImages.roots(id), request.query));
+    } catch (error) {
+      next(error);
+    }
+  };
+  router.get("/api/projects/:id/design-bible", bible((roots) => readDesignBible(roots)));
+  router.get("/api/projects/:id/design-bible-image", bible((roots, { source, width }) => readDesignBibleImage(roots, { source: String(source || ""), width: Number(width) || undefined })));
 
   // The data file the project's agents write for a plugin granted projects:data.
   router.get("/api/projects/:id/plugin-data/:plugin", async (request, response, next) => {

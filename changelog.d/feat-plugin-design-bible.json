@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Plugins that read a project's brand can also show its design bible: docs/design-bible.md and the images it cites."
+  ]
+}

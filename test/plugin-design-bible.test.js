@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import express from "express";
+import sharp from "sharp";
+import { testPlugin } from "../packages/plugin-sdk/index.js";
+import { runNoyauCall } from "../apps/server/plugins/capabilities.js";
+import { citedImages, imageType, readDesignBible, readDesignBibleImage } from "../apps/server/projects/design-bible.js";
+import { ProjectImages } from "../apps/server/projects/project-images.js";
+import { projectMediaRoutes } from "../apps/server/routes/project-media.js";
+
+const temps = [];
+const tempDir = async () => { const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-bible-"))); temps.push(dir); return dir; };
+test.after(() => Promise.all(temps.map((dir) => fs.rm(dir, { recursive: true, force: true }))));
+
+const picture = (format, width = 40, height = 20) => sharp({ create: { width, height, channels: 3, background: "#7c3aed" } })[format]().toBuffer();
+const svg = (inside = "") => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="60" height="30"><rect width="60" height="30" fill="#ff0000"/>${inside}</svg>`;
+async function project(files, cited = []) {
+  const root = await tempDir();
+  for (const [name, content] of Object.entries({ "docs/design-bible.md": `# Atlas\n\n${cited.map((source) => `![Image](${source})`).join("\n")}\n`, ...files })) {
+    await fs.mkdir(path.dirname(path.join(root, name)), { recursive: true });
+    await fs.writeFile(path.join(root, name), content);
+  }
+  return root;
+}
+const problems = async (root) => Object.fromEntries((await readDesignBible([root])).images.map(({ source, type, problem }) => [source, problem || type]));
+const refused = (root, source) => assert.rejects(readDesignBibleImage([root], { source }), (error) => [404, 413, 422].includes(error.statusCode), source);
+
+test("design bible: the document with the size of each image it cites, and an image drawn as WebP", async () => {
+  const png = await picture("png", 1200, 600);
+  const root = await project({ "design/a b.png": png, "docs/design-bible/logo.svg": svg() }, ["../design/a%20b.png", "design-bible/logo.svg"]);
+  const bible = await readDesignBible([await tempDir(), root]);
+  assert.deepEqual([bible.file, bible.text.startsWith("# Atlas"), bible.truncated], ["docs/design-bible.md", true, false]);
+  assert.deepEqual(bible.images, [{ source: "../design/a%20b.png", type: "png", width: 1200, height: 600 }, { source: "design-bible/logo.svg", type: "svg", width: 60, height: 30 }]);
+  const small = await readDesignBibleImage([root], { source: "../design/a%20b.png", width: 300 });
+  assert.deepEqual([small.width, small.height, small.data.startsWith("data:image/webp;base64,")], [300, 150, true]);
+  assert.equal((await readDesignBibleImage([root], { source: "design-bible/logo.svg", width: 600 })).width, 600, "a vector is drawn at the size asked for");
+  assert.deepEqual(await readDesignBible([await tempDir()]), { file: "docs/design-bible.md", text: null, truncated: false, updatedAt: null, images: [] });
+});
+
+test("design bible: no path leaves the project, by dots, an absolute path or an address", async () => {
+  const outside = await tempDir();
+  await fs.writeFile(path.join(outside, "secret.png"), await picture("png"));
+  const up = `../../${path.basename(outside)}/secret.png`;
+  const sources = [up, up.replaceAll("..", "%2e%2e"), path.join(outside, "secret.png"), `file://${outside}/secret.png`, "https://example.com/a.png", "data:image/png;base64,AAAA"];
+  const root = await project({}, sources);
+  assert.deepEqual(await problems(root), Object.fromEntries(sources.map((source) => [source, "refused"])));
+  for (const source of sources) await refused(root, source);
+});
+
+test("design bible: a link never leads out of the project, for an image, a folder or the document", async () => {
+  const outside = await tempDir();
+  await fs.writeFile(path.join(outside, "secret.png"), await picture("png"));
+  await fs.writeFile(path.join(outside, "design-bible.md"), "# Someone else");
+  const root = await project({}, ["link.png", "folder/secret.png"]);
+  await fs.symlink(path.join(outside, "secret.png"), path.join(root, "docs/link.png"));
+  await fs.symlink(outside, path.join(root, "docs/folder"));
+  assert.deepEqual(await problems(root), { "link.png": "refused", "folder/secret.png": "refused" });
+  await refused(root, "link.png");
+  await refused(root, "folder/secret.png");
+  const [byFile, byFolder] = [await tempDir(), await tempDir()];
+  await fs.mkdir(path.join(byFile, "docs"));
+  await fs.symlink(path.join(outside, "design-bible.md"), path.join(byFile, "docs/design-bible.md"));
+  await fs.symlink(outside, path.join(byFolder, "docs"));
+  assert.equal((await readDesignBible([byFile, byFolder])).text, null);
+});
+
+test("design bible: hidden files and folders stay hidden, also behind a link of the project", async () => {
+  const png = await picture("png");
+  const sources = ["../.git/a.png", "../.data/a.png", "../.env", "../design/.private/a.png", "inside.png"];
+  const root = await project({ ".git/a.png": png, ".data/a.png": png, ".env": png, "design/.private/a.png": png }, sources);
+  await fs.symlink(path.join(root, ".data/a.png"), path.join(root, "docs/inside.png"));
+  assert.deepEqual(await problems(root), Object.fromEntries(sources.map((source) => [source, "refused"])));
+  for (const source of sources) await refused(root, source);
+});
+
+test("design bible: only an image the document cites, exactly as it cites it", async () => {
+  const png = await picture("png");
+  const root = await project({ "design/shown.png": png, "design/other.png": png, "docs/design-bible.md": "![Shown](../design/shown.png)\n\n```\n![In code](../design/other.png)\n```\n`![Also](../design/other.png)` [a link](../design/other.png)" });
+  assert.deepEqual(await problems(root), { "../design/shown.png": "png" });
+  for (const source of ["../design/other.png", "design/shown.png", "", "../docs/design-bible.md"]) await refused(root, source);
+  assert.deepEqual(citedImages("![a](<x y.png>) ![b](b.png \"Title\") ![](c.png) ![a](b.png)"), ["x y.png", "b.png", "c.png"]);
+});
+
+test("design bible: an image is told by its content, never by its name", async () => {
+  const files = { "docs/key.png": "PRIVATE KEY", "docs/page.svg": "<html><svg></svg></html>", "docs/report.png": "%PDF-1.7", "docs/scan.png": await picture("tiff"), "docs/real.txt": await picture("png"), "docs/a.webp": await picture("webp"), "docs/a.gif": await picture("gif"), "docs/a.jpg": await picture("jpeg"), "docs/a.avif": await picture("avif") };
+  const root = await project(files, Object.keys(files).map((name) => name.slice(5)));
+  assert.deepEqual(await problems(root), { "key.png": "not-an-image", "page.svg": "not-an-image", "report.png": "not-an-image", "scan.png": "not-an-image", "real.txt": "png", "a.webp": "webp", "a.gif": "gif", "a.jpg": "jpeg", "a.avif": "avif" });
+  await refused(root, "key.png");
+  await refused(root, "scan.png");
+  assert.equal(imageType(Buffer.from(`\uFEFF<?xml version="1.0"?>\n<!-- made by hand -->\n${svg()}`)), "svg");
+});
+
+test("design bible: an SVG leaves as pixels, without its script nor any file it points to", async () => {
+  const root = await project({ "docs/blue.png": await sharp({ create: { width: 60, height: 30, channels: 3, background: "#0000ff" } }).png().toBuffer() }, ["evil.svg"]);
+  const link = `file://${root}/docs/blue.png`;
+  await fs.writeFile(path.join(root, "docs/evil.svg"), svg(`<script>alert(1)</script><image width="60" height="30" href="${link}" xlink:href="${link}"/>`));
+  const { data } = await readDesignBibleImage([root], { source: "evil.svg", width: 64 });
+  const bytes = Buffer.from(data.split(",")[1], "base64");
+  assert.equal(imageType(bytes), "webp");
+  assert.ok(!bytes.includes("script"));
+  const [red, , blue] = await sharp(bytes).raw().toBuffer();
+  assert.ok(red > 200 && blue < 60, "the other file was not drawn");
+});
+
+test("design bible: the document, each image, all of them and their number are capped", async () => {
+  const heavy = async (root, name, bytes) => { await fs.writeFile(path.join(root, name), await picture("png")); await fs.truncate(path.join(root, name), bytes); };
+  const mb = 1024 * 1024;
+  const names = Array.from({ length: 14 }, (_, index) => `h${index}.png`);
+  const root = await project({}, ["big.png", ...names]);
+  await heavy(root, "docs/big.png", 8 * mb + 1);
+  for (const name of names) await heavy(root, `docs/${name}`, 8 * mb);
+  const found = await problems(root);
+  assert.equal(found["big.png"], "too-large");
+  assert.deepEqual(names.map((name) => found[name]), names.map((_, index) => (index < 12 ? "png" : "too-large")), "96 MB in all");
+  await refused(root, "big.png");
+
+  const many = Array.from({ length: 61 }, (_, index) => `m${index}.png`);
+  const png = await picture("png");
+  const crowded = await project(Object.fromEntries(many.map((name) => [`docs/${name}`, png])), many);
+  assert.deepEqual([(await problems(crowded))["m59.png"], (await problems(crowded))["m60.png"]], ["png", "too-many"]);
+  await refused(crowded, "m60.png");
+
+  const long = await readDesignBible([await project({ "docs/design-bible.md": "a".repeat(60_001) })]);
+  assert.deepEqual([long.text.length, long.truncated], [60_000, true]);
+  await assert.rejects(readDesignBible([await project({ "docs/design-bible.md": "a".repeat(256 * 1024 + 1) })]), { statusCode: 413 });
+  const noise = await sharp(Buffer.from(Array.from({ length: 2200 * 2200 * 3 }, (_, index) => (index * 7919 + (index >> 3) * 104729) & 255)), { raw: { width: 2200, height: 2200, channels: 3 } }).jpeg({ quality: 40 }).toBuffer();
+  const drawn = await readDesignBibleImage([await project({ "docs/noise.jpg": noise }, ["noise.jpg"])], { source: "noise.jpg", width: 9000 }).catch((error) => error);
+  assert.ok(drawn.statusCode === 413 || (drawn.width <= 2000 && drawn.data.length < 2 * mb));
+});
+
+test("design bible route: only for an account that sees the project", async () => {
+  const root = await project({ "docs/a.png": await picture("png") }, ["a.png"]);
+  const projects = new Map([["project-abc-0a1b2c", { name: "Atlas", rootPath: root, profileId: "sam" }]]);
+  const projectImages = new ProjectImages({ projects, store: { all: () => ({}) }, profileService: { isAdmin: () => false }, projectLogos: {}, dataDir: "/nowhere", workspaceRoot: "/nowhere" });
+  const app = express();
+  app.use((request, _response, next) => { request.profile = { id: request.get("x-profile") }; next(); });
+  app.use(projectMediaRoutes({ projectImages, projectLogos: {}, projectVisible: (profile) => profile === "sam", projects }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => { server.once("listening", resolve); });
+  try {
+    const ask = (profile, route) => fetch(`http://127.0.0.1:${server.address().port}/api/projects/project-abc-0a1b2c/${route}`, { headers: { "x-profile": profile } });
+    const reply = await (await ask("sam", "design-bible")).json();
+    assert.equal(reply.images[0].width, 40);
+    assert.ok(!JSON.stringify(reply).includes(root), "where the project is stays on the server");
+    assert.equal((await (await ask("sam", "design-bible-image?source=a.png&width=64")).json()).width, 40);
+    assert.deepEqual([(await ask("lea", "design-bible")).status, (await ask("lea", "design-bible-image?source=a.png")).status, (await ask("sam", "design-bible-image?source=b.png")).status], [404, 404, 404]);
+  } finally { server.close(); }
+});
+
+test("ctx.noyau.projects.designBible: needs projects:brand and a real project id", async () => {
+  const asked = [];
+  const base = { pluginId: "p", pluginName: "P", profileId: "sam", notify: async () => {}, noyauApi: () => async (...args) => { asked.push(args); return {}; } };
+  const args = { projectId: "project-abc-0a1b2c", source: "a b.png", width: 900 };
+  for (const name of ["projects.designBible", "projects.designBibleImage"]) {
+    await assert.rejects(runNoyauCall({ ...base, granted: ["projects:read"] }, { name, args }), { statusCode: 403 });
+    await assert.rejects(runNoyauCall({ ...base, granted: ["projects:brand"] }, { name, args: { ...args, projectId: "../admin" } }), { statusCode: 404 });
+    await runNoyauCall({ ...base, granted: ["projects:brand"] }, { name, args });
+  }
+  assert.deepEqual(asked.map(([method, url]) => `${method} ${url}`), ["GET /api/projects/project-abc-0a1b2c/design-bible", "GET /api/projects/project-abc-0a1b2c/design-bible-image?source=a+b.png&width=900"]);
+  const bench = testPlugin({ actions: { go: (_payload, ctx) => ctx.noyau.projects.designBible({ projectId: "p" }) } }, { permissions: ["projects:brand"], noyau: { projects: { designBible: ({ projectId }) => ({ text: projectId }) } } });
+  assert.equal((await bench.action("go")).text, "p");
+});
