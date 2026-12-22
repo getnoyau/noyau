@@ -5,7 +5,7 @@ import { Confirmations } from "./confirm.js";
 import { ScreenSession } from "./session.js";
 import { isSensitivePanel } from "./settings-panels.js";
 
-const shows = (title, panel, app = "SystemSettings") => isSensitivePanel({ app, title, ...(panel === undefined ? {} : { panel }) });
+const shows = (title, panel, app = "System Settings") => isSensitivePanel({ app, title, ...(panel === undefined ? {} : { panel }) });
 
 test("the panel's id decides, whatever the title says", () => {
   for (const id of ["privacy", "system", "online-accounts", "sharing", "network"]) assert.equal(shows("Settings", id, "Gnome-control-center"), true, id);
@@ -34,6 +34,13 @@ test("the settings app of macOS is known by its translated names and by its bund
   const mac = (panel) => isSensitivePanel({ app: "System Settings", appId: "com.apple.systempreferences", title: "x", panel });
   for (const id of ["settings.PrivacySecurity", "Passwords-Settings", "Touch-ID-Settings", "Network-Settings", "Sharing-Settings", "Software-Update-Settings", "Transfer-Reset-Settings", "systempreferences.AppleIDSettings", "NetworkExtensionSettingsUI.NESettingsUI", "Lock-Screen-Settings", "LoginItems-Settings"]) assert.equal(mac(`com.apple.${id}.extension`), true, id);
   for (const id of ["Appearance-Settings", "Sound-Settings", "Displays-Settings"]) assert.equal(mac(`com.apple.${id}.extension`), false, id);
+});
+
+test("Windows Settings without its heading asks for the card: any page may be shown", () => {
+  const windows = (title) => shows(title, undefined, "SystemSettings");
+  for (const title of ["Settings", "Paramètres", ""]) assert.equal(windows(title), true, title);
+  assert.equal(windows("Settings - Accounts - Sign-in options"), true);
+  assert.equal(windows("Paramètres - Système - Écran"), false);
 });
 
 test("an unknown intent, or the plan's, does not switch the card off", () => {

@@ -7,6 +7,8 @@ const SETTINGS_APPS = /control-center|org\.gnome\.settings|system[ -]?settings|s
 const TRANSLATED_APPS = /^(?:réglages système|préférences système|systemeinstellungen|(?:ajustes|configuración|preferencias) del sistema|impostazioni di sistema|preferenze di sistema|(?:ajustes|definições|configurações) do sistema|systeeminstellingen)$/i;
 // GNOME keeps users and remote access under "system", and VPNs under "network"; macOS keeps its firewall under Network.
 const SENSITIVE_IDS = /^(?:system|network)$|network-?settings|nesettings|touch-?id|apple-?id|lock-?screen|login|account|user|passw|sign-?in|privacy|security|firewall|permission|update|recovery|reset|disk|partition|vpn|sharing/i;
+// Windows Settings is titled "Settings - Accounts - Your info"; without the heading, which can fail to be read, any page may be shown.
+const WINDOWS_APP = /^systemsettings$/i;
 
 const NAMES = {
   en: "users?|accounts?|passwords?|security|firewall|privacy|permissions?|disks?|partitions?|storage devices|updates?|software update|reset|recovery|vpn|power off|shut ?down|reboot|restart",
@@ -30,5 +32,6 @@ export function isSensitivePanel(window) {
   if (window.panel === null) return true;
   const title = String(window.title || "").normalize("NFC");
   if (window.panel !== undefined && SENSITIVE_IDS.test(window.panel)) return true;
+  if (window.panel === undefined && WINDOWS_APP.test(window.app) && !title.includes(" - ")) return true;
   return SENSITIVE_NAMES.test(title) || (window.panel === undefined && OTHER_SCRIPT.test(title));
 }
