@@ -3,6 +3,8 @@
 // Browser-independent (storage and transport injected) so it can be tested under Node.
 // Rule: an operation only leaves the queue once confirmed by the server or turned into a kept conflict.
 
+// A creation sent twice may exist twice; never more.
+export const MAX_CREATION_SENDS = 2;
 const SNAP = "snap", OPS = "ops", CONFLICTS = "conflicts", META = "meta";
 
 export function memoryStorage(initial = {}) {
@@ -24,7 +26,9 @@ export class NetworkError extends Error {
   constructor(message = "network") { super(message); this.name = "NetworkError"; this.network = true; }
 }
 
-// adapters : { [collection]: { replay(op, ctx), coalesce?(previous, next), passes?(previous, next), resolve?(conflict, choice, ctx) } }
+// adapters : { [collection]: { replay(op, ctx), coalesce?(previous, next), passes?(previous, next), resolve?(conflict, choice, ctx), isAnswering?(op, ctx), maxSends?(op) } }
+// A page in place of the answer (error.isAnswerReplaced) may hide a change that was made. Before it is sent again,
+// isAnswering() must read the server; after maxSends() such answers, the user decides.
 // request(path, { method, body }) → { ok, status, body }; throws NetworkError if the server is unreachable.
 export function createSyncEngine({ storage = memoryStorage(), adapters = {}, request, now = () => Date.now(), uuid = randomId } = {}) {
   let scope = "";
@@ -155,12 +159,25 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
       if (!adapter) { addConflict({ collection: op.collection, kind: "rejected", title: op.title || "", local: op, message: "unknown-collection" }); ops.shift(); saveOps(); continue; }
       op.inFlight = true;
       let outcome;
-      try { outcome = await adapter.replay(op, ctx); }
+      let isSending = false;
+      try {
+        if (op.replacedAnswers && adapter.isAnswering && !(await adapter.isAnswering(op, ctx))) { op.inFlight = false; break; }
+        isSending = true;
+        outcome = await adapter.replay(op, ctx);
+      }
       catch (error) {
         op.inFlight = false;
-        if (error?.network) { setReachable(false); break; }
-        if (error?.retry) { meta.lastError = String(error.message || ""); break; }
-        outcome = { conflict: { kind: "rejected", message: String(error?.message || error) } };
+        if (error?.isAnswerReplaced && isSending) {
+          op.replacedAnswers = (op.replacedAnswers || 0) + 1;
+          saveOps();
+          const maxSends = error.isCreation ? MAX_CREATION_SENDS : adapter.maxSends?.(op) ?? Infinity;
+          if (op.replacedAnswers >= maxSends) outcome = { conflict: { kind: "unconfirmed" } };
+        }
+        if (!outcome) {
+          if (error?.network) { setReachable(false); break; }
+          if (error?.retry) { meta.lastError = String(error.message || ""); break; }
+          outcome = { conflict: { kind: "rejected", message: String(error?.message || error) } };
+        }
       }
       op.inFlight = false;
       if (outcome === "retry") break;

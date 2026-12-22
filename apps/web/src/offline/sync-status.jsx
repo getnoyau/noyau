@@ -42,7 +42,7 @@ const CHOICE = { mine: trKey("notes.keepMine"), theirs: trKey("misc.keepServersV
 function reason(conflict) {
   if (conflict.kind === "deleted-remote") return conflict.collection === "notes" ? tr("offline.deletedNoLongerSharedElsewhere") : tr("offline.deletedElsewhereWhileWereEditing");
   if (conflict.kind === "note-copy" && conflict.passages) return tr("offline.samePassageWasEditedElsewhere");
-  if (conflict.kind === "unconfirmed") return tr("offline.actionNotConfirmed");
+  if (conflict.kind === "unconfirmed") return tr("offline.changeNotConfirmed");
   if (conflict.kind === "rejected") return conflict.message && !/^[a-z-]+$/.test(conflict.message) ? tr("offline.rejectedServer2", conflict.message) : tr("offline.rejectedServer");
   return tr(REASON[conflict.kind] || trKey("misc.editedElsewhereWhileWereOffline"));
 }

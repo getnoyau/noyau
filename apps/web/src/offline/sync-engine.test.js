@@ -227,6 +227,32 @@ test("plugins: an unconfirmed action is still set aside after a reload, and is n
   assert.equal(sent, 1);
 });
 
+test("notes: a creation the page answered twice, across a reload, is set aside; retry creates it under its real id", async () => {
+  const storage = memoryStorage();
+  const server = fakeServer();
+  let isAnswerReplaced = true;
+  const request = async (path, options = {}) => {
+    if (path === "/api/notes" && options.method === "GET") return { ok: true, status: 200, body: { notes: [] } };
+    const response = await server.request(path, options);
+    if (isAnswerReplaced) throw Object.assign(new NetworkError(), { isAnswerReplaced: true });
+    return response;
+  };
+  const open = async () => { const engine = createSyncEngine({ storage, request, adapters: { notes: notesAdapter() } }); await engine.ready("p"); return engine; };
+  const first = await open();
+  const { target } = first.enqueue(noteOperation("/api/notes", "POST", JSON.stringify({ title: "List", body: "Milk" }), first));
+  await first.sync();
+  assert.equal(first.pending().length, 1);
+  await first.flush();
+  const second = await open();
+  await second.sync();
+  await second.sync();
+  assert.deepEqual([second.pending().length, second.conflicts().map((conflict) => conflict.kind)], [0, ["unconfirmed"]]);
+  assert.equal(server.state.calls.length, 2);
+  isAnswerReplaced = false;
+  await second.resolve(second.conflicts()[0].id, "mine");
+  assert.equal(server.state.notes[second.realId(target)].title, "List");
+});
+
 test("persisted queue: an app reload resumes pending operations", async () => {
   const server = fakeServer();
   const storage = memoryStorage();

@@ -2,12 +2,15 @@
 // Offline engine adapters: how a request becomes an operation, how local state
 // absorbs it, how it is replayed and what becomes a conflict. Never lossy: when in doubt,
 // the local version is kept (note copy, conflict to resolve) and the server is not overwritten.
-import { equalValue, isLocalId, newLocalId, threeWay } from "./sync-engine.js";
+import { MAX_CREATION_SENDS, equalValue, isLocalId, newLocalId, threeWay } from "./sync-engine.js";
 import { mergeSet, mergeText } from "./text-merge.js";
 
 const json = (body) => (typeof body === "string" ? (() => { try { return JSON.parse(body); } catch { return {}; } })() : body || {});
 const retryable = (status) => status === 401 || status === 408 || status === 425 || status === 429 || status >= 500;
 const dayOf = (value) => String(value || "").slice(0, 10);
+
+// The list a change concerns is read before the change is sent again: a sign-in page still there answers the read, not the change.
+const isListAnswering = async (path, ctx) => !retryable((await ctx.request(path, { method: "GET" })).status);
 
 // ---------- Raw requests (folders, columns, comments, subscriptions) ----------
 
@@ -101,6 +104,9 @@ async function todoList(ctx) {
 }
 
 export const todosAdapter = {
+  isAnswering: (_op, ctx) => isListAnswering("/api/todos", ctx),
+  // Raw writes: a comment, folder or column is a creation; marking as read is not.
+  maxSends: (op) => (op.type === "create" || (op.type === "raw" && op.method === "POST" && op.path !== "/api/todos/seen") ? MAX_CREATION_SENDS : Infinity),
   coalesce(previous, next) {
     if (previous.target !== next.target) return null;
     if (previous.type === "update" && next.type === "update") {
@@ -175,6 +181,8 @@ export const todosAdapter = {
     else if (conflict.kind === "remote-edit") response = await ctx.request(`/api/todos/${encodeURIComponent(id)}`, { method: "DELETE" });
     else response = await ctx.request("/api/todos", { method: "POST", body: JSON.stringify({ text: op.title || op.data?.text || "", ...(op.base || {}), ...(op.data || {}) }) });
     if (!response.ok && response.status !== 404) throw new Error(response.body?.error || `HTTP ${response.status}`);
+    // Changes made to the task since then find it under its real id.
+    if (conflict.kind === "unconfirmed" && response.body?.todo?.id) ctx.mapId(op.target, response.body.todo.id);
   },
   // Both: the server task stays as is, my version becomes a separate task.
   async keepBoth(conflict, _choice, ctx) {
@@ -194,7 +202,7 @@ export const todosAdapter = {
 // Choices shown for a conflict: never a choice that deletes without being asked.
 export function conflictChoices(conflict) {
   const kind = conflict?.kind;
-  if (kind === "rejected") return ["mine", "theirs"];
+  if (kind === "rejected" || kind === "unconfirmed") return ["mine", "theirs"];
   if (conflict?.collection === "todos") return kind === "edit" ? ["mine", "theirs", "both"] : ["mine", "theirs"];
   if (conflict?.collection === "notes") return kind === "note-copy" ? ["mine", "theirs", "both"] : conflict.copyId ? ["both", "theirs"] : ["theirs"];
   return ["mine", "theirs"];
@@ -345,15 +353,23 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Untitled"} (o
   async function keepCopy(op, current, ctx) {
     const note = { ...(current || {}), ...(op.data || {}) };
     const body = { title: copyTitle(note.title || op.title), body: note.body || "", tags: note.tags || [], folder: note.folder || "", ...(current?.notebookId ? { notebookId: current.notebookId } : {}) };
-    let response = await ctx.request("/api/notes", { method: "POST", body: JSON.stringify(body) });
+    const create = () => ctx.request("/api/notes", { method: "POST", body: JSON.stringify(body) }).catch((error) => { throw Object.assign(error, { isCreation: true }); });
+    let response = await create();
     // Notebook no longer accessible: the copy goes to the personal notebook rather than being lost.
-    if (!response.ok && !retryable(response.status) && body.notebookId) { delete body.notebookId; response = await ctx.request("/api/notes", { method: "POST", body: JSON.stringify(body) }); }
+    if (!response.ok && !retryable(response.status) && body.notebookId) { delete body.notebookId; response = await create(); }
     if (!response.ok) return retryable(response.status) ? null : false;
     storeNote(ctx, response.body?.note);
     return response.body?.note?.id || true;
   }
+  async function createNote(op, ctx) {
+    const response = await ctx.request("/api/notes", { method: "POST", body: JSON.stringify(op.data || {}) });
+    if (response.ok) { if (response.body?.note?.id) ctx.mapId(op.target, response.body.note.id); storeNote(engineLike(ctx), response.body?.note); }
+    return response;
+  }
   const engineLike = (ctx) => ({ setSnapshot: ctx.setSnapshot, snapshot: ctx.snapshot });
   return {
+    isAnswering: (_op, ctx) => isListAnswering("/api/notes", ctx),
+    maxSends: (op) => (op.type === "create" ? MAX_CREATION_SENDS : Infinity),
     coalesce(previous, next) {
       if (previous.target !== next.target) return null;
       if (previous.type === "update" && next.type === "update") return { ...previous, data: { ...previous.data, ...next.data }, base: previous.base ? { ...Object.fromEntries(Object.keys(next.data).map((field) => [field, next.base?.[field]])), ...previous.base } : next.base, title: next.title || previous.title };
@@ -363,8 +379,8 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Untitled"} (o
     async replay(op, ctx) {
       const store = engineLike(ctx);
       if (op.type === "create") {
-        const response = await ctx.request("/api/notes", { method: "POST", body: JSON.stringify(op.data || {}) });
-        if (response.ok) { ctx.mapId(op.target, response.body?.note?.id); storeNote(store, response.body?.note); return "done"; }
+        const response = await createNote(op, ctx);
+        if (response.ok) return "done";
         if (retryable(response.status)) return "retry";
         const copy = op.data?.notebookId ? await keepCopy({ ...op, data: { ...op.data, notebookId: undefined } }, null, ctx) : false;
         return { conflict: { kind: copy ? "deleted-remote" : "rejected", copyId: typeof copy === "string" ? copy : null, status: response.status, message: response.body?.error || "" } };
@@ -428,7 +444,12 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Untitled"} (o
         if (conflict.copyId) await ctx.request(`/api/notes/${encodeURIComponent(conflict.copyId)}`, { method: "DELETE" });
         return;
       }
-      if (conflict.kind === "rejected") {
+      if (conflict.kind === "unconfirmed" && op.type === "create") {
+        const response = await createNote(op, ctx);
+        if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`);
+        return;
+      }
+      if (conflict.kind === "rejected" || conflict.kind === "unconfirmed") {
         const copy = await keepCopy(op, null, ctx);
         if (!copy) throw new Error("rejected");
       }
@@ -459,6 +480,9 @@ export function applyPluginRecordOps(snapshot, ops, pluginId, collection) {
 }
 
 export const pluginsAdapter = {
+  isAnswering: (op, ctx) => (op.type === "record" ? isListAnswering(`/api/plugins/${encodeURIComponent(op.pluginId)}/offline/${encodeURIComponent(op.name)}`, ctx) : true),
+  // An action may do anything: once is enough. A record is compared by its revision.
+  maxSends: (op) => (op.type === "action" ? 1 : Infinity),
   coalesce(previous, next) {
     if (previous.type !== "record" || next.type !== "record" || previous.pluginId !== next.pluginId || previous.name !== next.name || previous.target !== next.target) return null;
     if (next.change === "delete") return { ...next, base: previous.base };
@@ -466,13 +490,7 @@ export const pluginsAdapter = {
   },
   async replay(op, ctx) {
     if (op.type === "action") {
-      let response;
-      try { response = await ctx.request(`/api/plugins/${encodeURIComponent(op.pluginId)}/actions/${encodeURIComponent(op.action)}`, { method: "POST", body: JSON.stringify({ payload: op.payload ?? null, offline: { id: op.id, at: op.at } }) }); }
-      catch (error) {
-        // It may have run, and running it twice can do harm: the user decides, and the changes behind it go on.
-        if (error?.isAnswerReplaced) return { conflict: { kind: "unconfirmed" } };
-        throw error;
-      }
+      const response = await ctx.request(`/api/plugins/${encodeURIComponent(op.pluginId)}/actions/${encodeURIComponent(op.action)}`, { method: "POST", body: JSON.stringify({ payload: op.payload ?? null, offline: { id: op.id, at: op.at } }) });
       if (response.ok) return "done";
       if (retryable(response.status)) return "retry";
       return { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };

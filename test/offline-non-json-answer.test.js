@@ -2,7 +2,7 @@
 // The real api.js (loaded through Vite) in front of a fake server that a proxy can hide behind an HTML page.
 import assert from "node:assert/strict";
 import path from "node:path";
-import test, { after, before, beforeEach } from "node:test";
+import test, { after, afterEach, before, beforeEach, mock } from "node:test";
 import { createServer } from "vite";
 
 const SIGN_IN_PAGE = "<!doctype html><title>Sign in</title><p>Sign in to continue.</p>";
@@ -23,13 +23,14 @@ function fakeServer() {
     const data = body ? JSON.parse(body) : {};
     if (method !== "GET") state.writes.push(`${method} ${url}`);
     if (url === "/api/todos" && method === "POST") {
-      const todo = { id: "t2", status: "todo", completed: false, ...data };
+      const todo = { id: `t${state.todos.length + 1}`, status: "todo", completed: false, ...data };
       state.todos.push(todo);
       return json({ todo, todos: state.todos }, 201);
     }
     if (url === "/api/todos") return json({ todos: state.todos });
     if (url === "/api/plugins/wishes/actions/greet") { state.actions += 1; return json({ result: null }); }
     if (url === "/api/plugins/wishes/offline/wishes") return json({ records: state.records });
+    if (url === "/api/todos/t1/comments") return json({ todos: state.todos }, 201);
     const todo = state.todos.find((item) => url === `/api/todos/${item.id}`);
     if (!todo) return json({ error: "Task not found." }, 404);
     if (method === "DELETE") { state.todos = state.todos.filter((item) => item !== todo); return new Response(null, { status: 204 }); }
@@ -53,8 +54,14 @@ beforeEach(async () => {
   globalThis.fetch = (url, options) => server.fetch(url, options);
   vite.environments.ssr.moduleGraph.invalidateAll();
   ({ api, offline: client } = await vite.ssrLoadModule("/apps/web/src/app/api.js"));
+  // Set once the module is loaded: api() announces what it saved, but the page's own listeners stay out.
+  globalThis.window = { dispatchEvent() {} };
+  // The tests replay by hand: no retry on its own, and none left behind to hold the process.
+  mock.timers.enable({ apis: ["setTimeout"] });
   await api("/api/todos");
 });
+
+afterEach(() => { mock.timers.reset(); delete globalThis.window; });
 
 const change = (url, method, body) => api(url, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
 const queued = () => client.engine.pending().map((op) => op.type);
@@ -152,4 +159,48 @@ test("an unconfirmed action runs once more when retried, and never when dropped"
   await client.resolve(client.engine.conflicts()[0].id, "theirs");
   await client.sync();
   assert.deepEqual([unconfirmed(), server.actions], [[], 3]);
+});
+
+const creations = () => server.writes.filter((write) => write.startsWith("POST")).length;
+// Reads work, but every write is carried out and answered by the page.
+function hideWriteAnswers() {
+  const real = server.fetch;
+  server.fetch = async (url, options) => { const response = await real(url, options); return (options?.method || "GET") === "GET" ? response : html(); };
+  return () => { server.fetch = real; };
+}
+
+test("ten syncs behind a sign-in page send a created task once; it is sent when the page is gone", async () => {
+  await whileOffline(() => change("/api/todos", "POST", { text: "Call Lea" }));
+  const sent = [];
+  server.answer = html;
+  const real = server.fetch;
+  server.fetch = (url, options) => { sent.push(options.method); return real(url, options); };
+  for (let count = 0; count < 10; count += 1) await client.sync();
+  assert.deepEqual([sent.filter((method) => method === "POST").length, queued(), unconfirmed()], [1, ["create"], []]);
+  await replayOnServer();
+  assert.deepEqual([queued(), unconfirmed(), creations()], [[], [], 1]);
+});
+
+test("creations still answered by the page while reads work: two sends, then the user decides", async () => {
+  for (const [url, body] of [["/api/todos", { text: "Call Lea" }], ["/api/todos/t1/comments", { text: "Two loaves" }]]) {
+    server.writes = [];
+    await whileOffline(() => change(url, "POST", body));
+    const showAnswers = hideWriteAnswers();
+    for (let count = 0; count < 10; count += 1) await client.sync();
+    assert.deepEqual([creations(), queued(), unconfirmed()], [2, [], ["unconfirmed"]], url);
+    showAnswers();
+    const [{ id, local }] = client.engine.conflicts();
+    await client.resolve(id, "mine");
+    assert.deepEqual([creations(), unconfirmed()], [3, []], url);
+    if (local.type === "create") assert.equal(client.engine.realId(local.target), "t4");
+  }
+});
+
+test("an edit is replayed for as long as the page answers it, and settles", async () => {
+  await whileOffline(() => change("/api/todos/t1", "PATCH", { status: "done" }));
+  server.answer = html;
+  for (let count = 0; count < 5; count += 1) await client.sync();
+  assert.deepEqual([queued(), unconfirmed()], [["update"], []]);
+  await replayOnServer();
+  assert.deepEqual([queued(), unconfirmed(), server.todos[0].status], [[], [], "done"]);
 });
