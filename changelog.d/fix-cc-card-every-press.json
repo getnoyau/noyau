@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Every action of an agent that can press something on a payment page, an account deletion page or a sensitive system setting now waits for your approval card."
-  ]
-}
