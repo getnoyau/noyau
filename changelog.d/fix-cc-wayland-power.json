@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Computer control in GNOME under Wayland needs version 6 of Noyau's extension, which also sees GNOME's own menus to shut down, restart or log out: run its install command again, then log out and back in."
+  ]
+}
