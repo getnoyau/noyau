@@ -12,10 +12,16 @@ export async function waitForAnimations(page) {
       if (!timing || timing.endTime === Infinity) return false;
       return timing.endTime - (timing.localTime ?? 0) <= maxWaitMs;
     };
+    const running = () => document.getAnimations().filter((animation) => animation.playState === "running" && endsSoon(animation));
     for (let round = 0; round < 5; round++) {
-      const running = document.getAnimations().filter((animation) => animation.playState === "running" && endsSoon(animation));
-      if (!running.length) break;
-      await Promise.all(running.map((animation) => animation.finished.catch(() => {})));
+      // Watched frame by frame: Chromium can leave `finished` pending for good when it is read as the animation ends.
+      let watched = running();
+      if (!watched.length) break;
+      while (watched.length) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const current = new Set(running());
+        watched = watched.filter((animation) => current.has(animation));
+      }
     }
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   }, MAX_ANIMATION_WAIT_MS);

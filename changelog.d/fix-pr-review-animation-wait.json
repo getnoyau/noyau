@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Internal browser tests no longer hang on an animation that has already ended."
+  ]
+}
