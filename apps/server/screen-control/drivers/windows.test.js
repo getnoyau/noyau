@@ -2,6 +2,7 @@
 // Unit tests that run anywhere: the driver talks to a scripted stand-in for windows-host.ps1.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isSensitivePanel } from "../settings-panels.js";
 import { create, detect, info, windowsDriver } from "./windows.js";
 
 // A host in Node: answers the same line protocol and records what it was asked.
@@ -20,6 +21,8 @@ rl.on("line", (line) => {
   else if (q.cmd === "scan") reply(q.text === "A" ? { vk: 0x41, state: 1 } : q.text === "a" ? { vk: 0x41, state: 0 } : q.text === "€" ? null : { vk: 0xbe, state: 0 });
   else if (q.cmd === "field") { globalThis.reads = (globalThis.reads || 0) + 1; reply("abcdef".slice(0, 2 * globalThis.reads)); }
   else if (process.env.DEAF && ["windows", "locked", "password"].includes(q.cmd)) out({ id: q.id, error: "no answer" });
+  else if (q.cmd === "panel") { const answers = process.env.PANELS.split(";")[globalThis.step || 0].split("|"); globalThis.panels = (globalThis.panels || 0) + 1; const answer = answers[Math.min(globalThis.panels, answers.length) - 1]; if (answer === "error") out({ id: q.id, error: "nope" }); else { const [pairs, picture = "same"] = answer.split("@"); reply({ pairs, picture }); } }
+  else if (q.cmd === "move") { globalThis.step = q.x; globalThis.panels = 0; reply(null); }
   else if (q.cmd === "page" && process.env.HANGS) process.on("SIGTERM", () => setTimeout(() => process.exit(0), 150));
   else if (q.cmd === "windows" && process.env.HANGS) setTimeout(() => reply(["late"]), 400);
   else if (q.cmd === "page") reply(null);
@@ -31,7 +34,7 @@ rl.on("line", (line) => {
 
 async function withHost(run, env = {}, options = {}) {
   const { spawn } = await import("node:child_process");
-  const driver = windowsDriver({ ...options, command: process.execPath, args: ["-e", HOST], spawnHost: (cmd, args, options) => spawn(cmd, args, { ...options, env: { ...process.env, ...env } }) });
+  const driver = windowsDriver({ panelSteadyMs: 5, ...options, command: process.execPath, args: ["-e", HOST], spawnHost: (cmd, args, options) => spawn(cmd, args, { ...options, env: { ...process.env, ...env } }) });
   try { return await run(driver); } finally { driver.close(); }
 }
 
@@ -127,6 +130,69 @@ test("non-ASCII text crosses the line protocol as escapes", async (t) => {
   const raw = readFileSync(`${dir}/seen`, "utf8");
   assert.match(raw, /"text":"é"/);
   assert.match(raw, /"text":"😀"/);
+});
+
+test("settingsPanel names the page only when two reads agree, and only for the Settings app", async () => {
+  const settings = { id: 7, app: "SystemSettings", title: "Settings" };
+  const cases = [
+    ["Vpn_Add Vpn_Costed", "Vpn_Add Vpn_Costed"],
+    ["Display_Scaling|Users_AddOtherUser", null],
+    ["WindowsDefender_DefenderSubheader|Handler_WindowsSecurity WindowsDefender_DefenderSubheader", null],
+    ["Display_Scaling@old|Display_Scaling@new", null],
+    ["Display_Scaling@|Display_Scaling@", null],
+    ["", null],
+    ["error", null],
+    ["Display_Scaling|error", null],
+  ];
+  await Promise.all(cases.map(([PANELS, expected]) => withHost(async (driver) => { assert.equal(await driver.settingsPanel(settings), expected, PANELS); }, { PANELS })));
+  await withHost(async (driver) => { assert.equal(await driver.settingsPanel({ id: 7, app: "notepad" }), undefined); }, { PANELS: "Display_Scaling" });
+});
+
+test("a sensitive heading in the Settings title asks for the card even when the ids look harmless", async () => {
+  await withHost(async (driver) => {
+    const settings = (title) => ({ id: 7, app: "SystemSettings", title });
+    const judged = async (title) => isSensitivePanel({ ...settings(title), panel: await driver.settingsPanel(settings(title)) });
+    assert.equal(await judged("Paramètres - Comptes - Options de connexion"), true);
+    assert.equal(await judged("Paramètres - Confidentialité et sécurité"), true);
+    assert.equal(await judged("Paramètres - Système - Écran"), false);
+  }, { PANELS: "Display_Scaling" });
+});
+
+test("a heading and a panel that could not be read in time still ask for the card", async () => {
+  await withHost(async (driver) => {
+    // What the host sends past its time limit: the bare title, no names, no picture.
+    const settings = { id: 7, app: "SystemSettings", title: "Settings" };
+    assert.equal(await driver.settingsPanel(settings), null);
+    assert.equal(isSensitivePanel({ ...settings, panel: null }), true);
+  }, { PANELS: "@" });
+});
+
+test("settingsPanel waits on a page seen for the first time and answers at once on a known one", async () => {
+  const settings = { id: 7, app: "SystemSettings", title: "Settings" };
+  const timed = async (driver, window = settings) => { const began = Date.now(); const panel = await driver.settingsPanel(window); return { panel, isWaited: Date.now() - began >= 300 }; };
+  await withHost(async (driver) => {
+    assert.deepEqual(await timed(driver), { panel: "Display_Scaling", isWaited: true });
+    assert.deepEqual(await timed(driver), { panel: "Display_Scaling", isWaited: false });
+    assert.deepEqual(await timed(driver, { ...settings, id: 8 }), { panel: "Display_Scaling", isWaited: true }, "another Settings window starts from nothing");
+  }, { PANELS: "Display_Scaling@display" }, { panelSteadyMs: 300 });
+});
+
+test("the old picture under the names of the new page is never taken for the new page", async () => {
+  const settings = { id: 7, app: "SystemSettings", title: "Settings" };
+  // The test moves the page on, not the number of reads: a timer that fires early adds one.
+  const goTo = (driver, step) => driver.move({ x: step, y: 0 });
+  await withHost(async (driver) => {
+    assert.equal(await driver.settingsPanel(settings), "Users_AddOtherUser");
+    await goTo(driver, 1);
+    assert.equal(await driver.settingsPanel(settings), null, "a picture under two sets of names");
+    await goTo(driver, 2);
+    assert.equal(await driver.settingsPanel(settings), "Display_Scaling", "both were forgotten: the page is judged again");
+  }, { PANELS: "Users_AddOtherUser@old;Display_Scaling@old;Display_Scaling@new" });
+  await withHost(async (driver) => {
+    assert.equal(await driver.settingsPanel(settings), "Users_AddOtherUser");
+    await goTo(driver, 1);
+    assert.equal(await driver.settingsPanel(settings), null, "the picture changes during the check");
+  }, { PANELS: "Users_AddOtherUser@old;Display_Scaling@old|Display_Scaling@new" });
 });
 
 test("a stuck host that ends late does not fail the calls of the one that replaced it", async () => {

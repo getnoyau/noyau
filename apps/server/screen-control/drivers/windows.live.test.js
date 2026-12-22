@@ -2,7 +2,7 @@
 // Real Windows session: NOYAU_WINDOWS_LIVE=1 node --test windows.live.test.js, run in a signed-in desktop session
 // (a scheduled task with /IT works, an ssh session does not: it has no screen). Drives a throwaway form.
 import assert from "node:assert/strict";
-import { execFile, execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -221,6 +221,57 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     t.diagnostic(`keys after a failed focus: ${isExercised ? "refused, as expected" : "NOT EXERCISED"} (front window missing ${withoutFront} times; focus on no window, disabled, message-only: ${failedFocus.join(", ") || "not tried"})`);
   });
 
+  await t.test("a window that stops answering costs one limited read, and the next calls answer normally", async () => {
+    const frozen = { id: (await formWindow()).id, app: "SystemSettings" }; // Judged as Settings: any window can be read.
+    const setFrozen = (isFrozen) => {
+      const name = isFrozen ? "NtSuspendProcess" : "NtResumeProcess";
+      const done = spawnSync("powershell.exe", ["-NoProfile", "-Command", `Add-Type -Name P -Namespace W -MemberDefinition '[DllImport("ntdll.dll")] public static extern int ${name}(IntPtr h);'; [W.P]::${name}((Get-Process -Id ${form.pid}).Handle)`], { encoding: "utf8", windowsHide: true });
+      assert.equal(done.stdout.trim(), "0", done.stderr);
+    };
+    const timed = async (run) => { const began = Date.now(); const value = await run(); return { value, ms: Date.now() - began }; };
+    setFrozen(true);
+    try {
+      const first = await timed(() => driver.settingsPanel(frozen));
+      const second = await timed(() => driver.settingsPanel(frozen));
+      const list = await timed(() => driver.windows());
+      const input = await timed(async () => {
+        const { x, y, width } = list.value.find((window) => window.id === frozen.id);
+        await driver.move({ x: x + Math.round(width / 2), y: y + 12 }); // Its title bar: the click changes nothing.
+        await pause(40);
+        await driver.button("left", true);
+        await driver.button("left", false);
+      });
+      t.diagnostic(`frozen window: first read ${first.ms} ms, second ${second.ms} ms, windows ${list.ms} ms, click ${input.ms} ms`);
+      assert.equal(first.value, null);
+      assert.ok(first.ms >= 1400 && first.ms < 3000, `the first read is cut at its limit: ${first.ms} ms`);
+      assert.equal(second.value, null);
+      assert.ok(second.ms < 500, `no second read starts while the first one runs: ${second.ms} ms`);
+      assert.ok(list.value.length > 0 && list.ms < 2000 && input.ms < 1000);
+    } finally { setFrozen(false); }
+    spawn("cmd", ["/c", "start", "", "ms-settings:display"], { stdio: "ignore" });
+    // The heading in the title is read under the same limit. The form, always on top, covers it on the screen: no page then.
+    const back = await until(async () => {
+      const settings = (await driver.windows()).find((window) => window.app === "SystemSettings");
+      if (settings && !settings.isActive) await driver.focusWindow(settings.id);
+      return / - .*Display/.test(settings?.title) && settings;
+    }, 30_000, () => "the reads never came back");
+    const over = await formWindow();
+    const moveForm = (y) => {
+      const done = spawnSync("powershell.exe", ["-NoProfile", "-Command", `Add-Type -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int z, uint f);'; [W.U]::SetWindowPos([IntPtr]${over.id}, [IntPtr]::Zero, ${over.x}, ${y}, 0, 0, 0x15)`], { encoding: "utf8", windowsHide: true });
+      assert.equal(done.stdout.trim(), "True", done.stderr);
+    };
+    const covered = await timed(() => driver.settingsPanel(back));
+    moveForm(back.y + Math.round(back.height * 0.6));
+    const shown = await until(async () => { const read = await timed(() => driver.settingsPanel(back)); return read.value && read; }, 8000, () => "the page with its heading uncovered");
+    moveForm(over.y);
+    t.diagnostic(`after the freeze: "${back.title}" at ${back.x},${back.y}; the form over its heading (${over.x},${over.y}): ${covered.value} in ${covered.ms} ms; the form moved away: ${shown.value} in ${shown.ms} ms`);
+    assert.equal(covered.value, null);
+    assert.ok(covered.ms < 1400, "null because the heading is covered, not because the read was cut");
+    assert.match(shown.value, /Display_/);
+    await driver.focusWindow(back.id);
+    await driver.press("Alt+F4");
+  });
+
   await t.test("a button named by an icon takes the name of its row, never the one of a toolbar or of a password field's group", async () => {
     const isIcon = (label) => /^[\uE000-\uF8FF]+$/.test(label);
     const script = "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object System.Windows.Forms.Form; $f.Text = 'NoyauRows'; $f.StartPosition = 'Manual'; $f.Location = New-Object System.Drawing.Point 740, 60; $f.Size = '500,560'"
@@ -397,5 +448,102 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await driver.button("left", true);
     await driver.button("left", false);
   });
+  await t.test("settingsPanel follows the page, by address and by clicks inside Settings, and never names the page before it", async () => {
+    const { isSensitivePanel } = await import("../settings-panels.js");
+    // The form stays on top of everything: it would take the clicks meant for the Settings window behind it.
+    form.kill();
+    await until(async () => !(await driver.windows()).some((window) => window.title === "NoyauTestForm"));
+    const settings = async () => (await driver.windows()).find((window) => window.app === "SystemSettings");
+    const open = (panel) => spawn("cmd", ["/c", "start", "", `ms-settings:${panel}`], { stdio: "ignore" });
+    // Reads without any other pause until the panel is the expected one: once the heading is the new one, no read may name the old page.
+    const follow = async (heading, expected, old) => {
+      const started = Date.now();
+      let last = "";
+      return until(async () => {
+        const window = await settings();
+        if (!window) return false;
+        if (!window.isActive) await driver.focusWindow(window.id);
+        const panel = await driver.settingsPanel(window);
+        last = `${window.title} | ${panel}`;
+        if (!heading.test(window.title)) return false;
+        assert.ok(!old || !old.test(String(panel)), `${heading}: ${panel} ${Date.now() - started} ms after the change`);
+        return expected === null ? panel === null : expected.test(String(panel)) && { ...window, panel };
+      }, 12_000, () => `${heading}, last seen: ${last}`);
+    };
+    // Cards load above the rows and push them down: click once the row has stopped moving.
+    const clickOn = async (label) => {
+      const find = async () => (await driver.readPage()).controls?.find((control) => control.label === label && !control.hidden);
+      const item = await until(async () => {
+        const before = await find();
+        if (!before) {
+          const window = await settings();
+          await driver.move({ x: window.x + Math.round(window.width * 0.7), y: window.y + Math.round(window.height * 0.75) });
+          await driver.wheel("down");
+          await pause(300);
+          return null;
+        }
+        await pause(500);
+        const now = await find();
+        return before && now && before.x === now.x && before.y === now.y && now;
+      }, 15_000, () => label);
+      await driver.move({ x: item.x, y: item.y });
+      await pause(40); // The core lets the pointer settle before it clicks.
+      await driver.button("left", true);
+      await driver.button("left", false);
+    };
+    open("display");
+    assert.equal(isSensitivePanel(await follow(/Display/, /Display_Scaling/)), false);
+    for (const [panel, heading, expected] of [["signinoptions", /Sign-in options/, /Users_/], ["windowsdefender", /Windows Security/, /WindowsDefender_/], ["network-ethernet", /Ethernet/, /Connections_/]]) {
+      open(panel);
+      const shown = await follow(heading, expected, /Display_/);
+      if (panel !== "network-ethernet") assert.equal(isSensitivePanel(shown), true, panel);
+      open("display");
+      await follow(/Display/, /Display_Scaling/, expected);
+    }
+    // The harmless pages stay free: no card, and the core lets a click on their heading through.
+    const { ScreenSession } = await import("../session.js");
+    const session = await new ScreenSession({ sessionId: "noyau-agent-own", mode: "autonomous", driver: { ...driver, open: async () => {}, close: () => {} } }).start();
+    try {
+      for (const [panel, heading, expected] of [["sound", /Sound/, /Audio_/], ["bluetooth", /Bluetooth/, /Devices_/], ["personalization", /Personalization/, /Personalize_Theme/], ["display", /Display/, /Display_Scaling/]]) {
+        open(panel);
+        const shown = await follow(heading, expected);
+        assert.equal(isSensitivePanel(shown), false, `${panel}: ${shown.panel}`);
+        await session.act("agent", { type: "click", x: shown.x + Math.round(shown.width * 0.6), y: shown.y + 12 });
+        t.diagnostic(`harmless page, clicked without a card: "${shown.title}"`);
+      }
+    } finally { session.close(); }
+    // Behind another window, Settings is read by its own id: the page when its heading shows, nothing when it is covered.
+    const page = await settings();
+    for (const [where, isCovered] of [["over the heading", true], ["under the heading", false]]) {
+      const y = isCovered ? page.y : page.y + Math.round(page.height * 0.7);
+      const script = `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object System.Windows.Forms.Form; $f.Text = 'NoyauCover'; $f.StartPosition = 'Manual'; $f.Location = New-Object System.Drawing.Point ${page.x}, ${y}; $f.Size = New-Object System.Drawing.Size ${page.width}, ${Math.round(page.height * (isCovered ? 0.6 : 0.3))}; $f.Add_Shown({ $f.Activate() }); [System.Windows.Forms.Application]::Run($f)`;
+      const cover = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", script], { stdio: "ignore", windowsHide: false });
+      try {
+        const id = await until(async () => (await driver.windows()).find((window) => window.title === "NoyauCover")?.id, 15_000, () => "the covering window");
+        await until(async () => { await driver.focusWindow(id); return (await driver.windows()).find((window) => window.isActive)?.id === id; }, 5000, () => "the covering window in front");
+        await pause(500);
+        const behind = await settings();
+        assert.equal(behind.isActive, false);
+        const panel = await driver.settingsPanel(behind);
+        t.diagnostic(`Settings not in front, a window ${where}: "${behind.title}" | ${panel}`);
+        if (isCovered) assert.equal(panel, null);
+        else assert.match(String(panel), /Display_Scaling/);
+      } finally { cover.kill(); }
+      await until(async () => !(await driver.windows()).some((window) => window.title === "NoyauCover"));
+    }
+    await driver.focusWindow(page.id);
+    await clickOn("Accounts");
+    await follow(/Accounts/, null, /Display_/);
+    await clickOn("Sign-in options");
+    assert.equal(isSensitivePanel(await follow(/Sign-in options/, /Users_/, /Display_/)), true);
+    const times = [];
+    for (let i = 0; i < 5; i += 1) { const window = await settings(); const began = Date.now(); assert.match(String(await driver.settingsPanel(window)), /Users_/); times.push(Date.now() - began); }
+    t.diagnostic(`settingsPanel on a known page: ${times.join(", ")} ms`);
+    assert.ok(Math.max(...times) < 900, "a known page must not wait");
+    assert.equal(await driver.settingsPanel({ ...(await settings()), app: "notepad" }), undefined);
+    await driver.focusWindow((await settings()).id);
+    await driver.press("Alt+F4");
+  });
+
   t.diagnostic(`lists refused: ${noFront.length} ${[...new Set(noFront)].join(" ")}; lists without a front window, keys refused: ${withoutFront}`);
 });

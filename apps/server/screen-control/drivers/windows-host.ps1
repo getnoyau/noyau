@@ -479,6 +479,24 @@ public static class N
         return "";
     }
 
+    delegate string Reader();
+    static Thread slowRead;
+
+    // An application changing page can leave an accessibility call unanswered for 20 seconds: give up on it, and ask nothing
+    // more until it has come back.
+    static string Bounded(Reader read, int limitMs, string otherwise)
+    {
+        if (slowRead != null && slowRead.IsAlive) return otherwise;
+        string result = otherwise;
+        Thread worker = new Thread(delegate() { try { result = read(); } catch (Exception) { } });
+        worker.IsBackground = true;
+        worker.SetApartmentState(ApartmentState.MTA);
+        worker.Start();
+        if (worker.Join(limitMs)) return result;
+        slowRead = worker;
+        return otherwise;
+    }
+
     // A Store application keeps one title whatever it shows ("Settings"): its breadcrumb names the panel, which the shared
     // rules read in the title to ask for a confirmation on the sensitive ones.
     static string Breadcrumb(IntPtr h)
@@ -486,6 +504,11 @@ public static class N
         StringBuilder name = new StringBuilder(64); GetClassNameW(h, name, name.Capacity);
         if (name.ToString() != "ApplicationFrameWindow") return "";
         LetPressAct();
+        return Bounded(delegate() { return ReadBreadcrumb(h); }, 1500, "");
+    }
+
+    static string ReadBreadcrumb(IntPtr h)
+    {
         try
         {
             StringBuilder path = new StringBuilder();
@@ -497,6 +520,51 @@ public static class N
             return path.ToString();
         }
         catch (Exception) { return ""; }
+    }
+
+    // The Settings app gives its pages no id, but names its controls SystemSettings_<Category>_<Setting>_<Control>, also those
+    // scrolled out of view: the distinct Category_Setting pairs tell the page. picture is the heading as drawn on the screen.
+    public static string Panel(long id)
+    {
+        LetPressAct();
+        return Bounded(delegate() { return ReadPanel(id); }, 1500, "{\"pairs\":\"\",\"picture\":\"\"}");
+    }
+
+    static bool IsUncovered(IntPtr h, System.Windows.Rect heading, int right)
+    {
+        for (int x = (int)heading.X + 1; x < right - 8; x += 40)
+            for (int part = 1; part < 4; part++)
+            {
+                POINT p = new POINT(); p.x = x; p.y = (int)(heading.Y + heading.Height * part / 4);
+                if (GetAncestor(WindowFromPoint(p), 2) != h) return false;
+            }
+        return true;
+    }
+
+    static string ReadPanel(long id)
+    {
+        List<string> pairs = new List<string>();
+        CacheRequest cache = new CacheRequest(); cache.Add(AutomationElement.AutomationIdProperty); cache.Add(AutomationElement.BoundingRectangleProperty); cache.TreeScope = TreeScope.Element;
+        AutomationElementCollection found; System.Windows.Rect heading = System.Windows.Rect.Empty;
+        using (cache.Activate())
+            found = AutomationElement.FromHandle(new IntPtr(id)).FindAll(TreeScope.Descendants, new NotCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, "")));
+        foreach (AutomationElement e in found)
+        {
+            if (e.Cached.AutomationId == "PermanentNavigationViewBreadcrumbBar") heading = e.Cached.BoundingRectangle;
+            string[] parts = e.Cached.AutomationId.Split('_');
+            if (parts[0] != "SystemSettings" || parts.Length < 2) continue;
+            string pair = parts.Length > 2 ? parts[1] + "_" + parts[2] : parts[1];
+            if (!pairs.Contains(pair)) pairs.Add(pair);
+        }
+        pairs.Sort(StringComparer.Ordinal);
+        string picture = "";
+        RECT box; Box(new IntPtr(id), out box);
+        // Up to the edge of the window, so that a page is cut out of the screen the same way whatever the next heading's width.
+        // Under another window the screen shows that window: no picture, so the page cannot be told.
+        if (!heading.IsEmpty && heading.Height >= 1 && box.right - heading.X >= 1 && IsUncovered(new IntPtr(id), heading, box.right))
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                picture = Convert.ToBase64String(sha.ComputeHash(Encoding.ASCII.GetBytes(Capture((int)heading.X - originX, (int)heading.Y - originY, box.right - (int)heading.X, (int)heading.Height))));
+        return "{\"pairs\":" + Str(string.Join(" ", pairs.ToArray())) + ",\"picture\":" + Str(picture) + "}";
     }
 
     static string Describe(IntPtr h, IntPtr active, string app)
@@ -717,13 +785,13 @@ public static class N
         Dictionary<string, int> only = new Dictionary<string, int>();
         Dictionary<int, string> names = new Dictionary<int, string>();
         CacheRequest cache = new CacheRequest(); cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.ControlTypeProperty);
-        Stopwatch spent = Stopwatch.StartNew(); // Each group is one more question to the application: 300 ms for the whole page.
+        Stopwatch spent = Stopwatch.StartNew(); // Each group is one more question to the application: 800 ms for the whole page (7 took up to 262).
         for (int n = 0; n < controls.Count; n++)
         {
             AutomationElement e = controls[n];
             if (e.Cached.IsPassword || !IsIcon(e.Cached.Name ?? "")) continue;
             // Cut short, a toolbar could pass for a row: no name at all then.
-            if (spent.ElapsedMilliseconds > 300) return new Dictionary<int, string>();
+            if (spent.ElapsedMilliseconds > 800) return new Dictionary<int, string>();
             try
             {
                 AutomationElement group = TreeWalker.ControlViewWalker.GetParent(e, cache);
@@ -901,6 +969,7 @@ while ($true) {
       'text' { [N]::Text([string]$q.text) }
       'release' { [N]::ReleaseAll() }
       'windows' { [N]::Windows() }
+      'panel' { [N]::Panel([long]$q.window) }
       'windowAt' { [N]::WindowAt([int]$q.x, [int]$q.y) }
       'focus' { [N]::Focus([long]$q.window) }
       'password' { [N]::IsPasswordFocused() }

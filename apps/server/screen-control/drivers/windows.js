@@ -14,6 +14,11 @@ const PAGE_TIMEOUT_MS = 12_000;
 const START_TIMEOUT_MS = 45_000;
 const FIELD_STEADY_MS = 4000;
 const FIELD_POLL_MS = 200;
+// The old picture stayed up to 430 ms after the names of the new page on one computer: a slower one needs a margin.
+const PANEL_STEADY_MS = 1000;
+const PANEL_POLL_MS = 200;
+const MAX_STEADY_PANELS = 200;
+const SETTINGS_PROCESS = /^SystemSettings$/i;
 // NOYAU_WINDOWS_TRACE=1 prints how long each host call takes.
 const TRACE = process.env.NOYAU_WINDOWS_TRACE === "1";
 
@@ -30,13 +35,15 @@ const httpError = (message, statusCode = 400) => Object.assign(new Error(message
 // The host reads ASCII only: anything else travels as a JSON escape.
 const asAscii = (text) => text.replace(/[\u007f-\uffff]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`);
 
-export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST_SCRIPT], spawnHost = spawn, pageTimeoutMs = PAGE_TIMEOUT_MS } = {}) {
+export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", HOST_SCRIPT], spawnHost = spawn, pageTimeoutMs = PAGE_TIMEOUT_MS, panelSteadyMs = PANEL_STEADY_MS } = {}) {
   let host = null;
   let starting = null;
   let nextId = 1;
   let onPhysicalInput = null;
   let stderr = "";
   const pending = new Map();
+  // The heading pictures seen steady in the current Settings window, each with the names of its page.
+  let steadyPanels = { windowId: null, namesOf: new Map() };
 
   // Only the calls of that host: one that was replaced can end after its successor got calls of its own.
   function failAll(error, child) {
@@ -186,6 +193,28 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
         value = next;
       }
       return value;
+    },
+    // null (the core asks for the card) without any name, or while the page changes: the names change before the picture does,
+    // and until then a click can still land on the page before. A picture already seen steady with these names is theirs.
+    async settingsPanel(window) {
+      if (!SETTINGS_PROCESS.test(String(window?.app || ""))) return undefined;
+      const read = () => call("panel", { window: Number(window.id) }, pageTimeoutMs).catch(() => null);
+      if (steadyPanels.windowId !== window.id) steadyPanels = { windowId: window.id, namesOf: new Map() };
+      const { namesOf } = steadyPanels;
+      const first = await read();
+      if (!first?.pairs || !first.picture) return null;
+      if (namesOf.get(first.picture) === first.pairs) return first.pairs;
+      // A longer pause of this computer between two reads only makes the check longer.
+      for (const end = Date.now() + panelSteadyMs; Date.now() < end;) {
+        await new Promise((resolve) => { setTimeout(resolve, Math.min(PANEL_POLL_MS, panelSteadyMs)); });
+        const next = await read();
+        if (next?.pairs !== first.pairs || next.picture !== first.picture) return null;
+      }
+      // One picture with two sets of names: one of them was read during a change, and nothing tells which.
+      if (namesOf.has(first.picture)) { namesOf.delete(first.picture); return null; }
+      if (namesOf.size >= MAX_STEADY_PANELS) namesOf.clear();
+      namesOf.set(first.picture, first.pairs);
+      return first.pairs;
     },
     async readPage() { return asPage(await call("page", {}, pageTimeoutMs).catch(() => null)); },
     async readPageOf(title) { return asPage(await call("pageOf", { title: String(title) }, pageTimeoutMs).catch(() => null)); },
