@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Computer control now checks the window under the pointer as well as the one in front, so an agent can no longer click in a terminal, a password manager, a bank page or a sensitive setting that sits beside or above the window it works in."
-  ]
-}

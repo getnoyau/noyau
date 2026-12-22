@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.358.11", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.358.12", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -51,6 +51,7 @@ export const CHANGELOG = [
       "On Windows, the approval card now also appears when the page shown in Settings cannot be read, instead of letting the action through.",
       "Computer control no longer acts when the system cannot say which window is in front, whether the screen is locked or whether a password field is selected. It used to skip its safety checks in that case.",
       "Playbooks: a link to a run opens the run at once, without showing the catalogue for a moment while the projects load.",
+      "Computer control now checks the window under the pointer as well as the one in front, so an agent can no longer click in a terminal, a password manager, a bank page or a sensitive setting that sits beside or above the window it works in.",
     ] },
   },
   {
