@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // One agent controlling this computer's screen: what it did, who drives now, and the live image the user watches.
 // The user takes it back from Noyau, or by simply touching the real mouse or keyboard.
+import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import { Confirmations, confirmNeeded, wrongIntent } from "./confirm.js";
 import { isSettingsApp } from "./settings-panels.js";
@@ -69,7 +70,9 @@ export class ScreenSession {
     this.mode = MODES.includes(mode) ? mode : "supervised";
     this.planApproved = false;
     this.pendingStop = null;
-    this.batching = false;
+    // Follows the calls made by a batch, so an action sent by someone else meanwhile is not taken for one of its steps.
+    this.batchScope = new AsyncLocalStorage();
+    this.announcements = Promise.resolve();
     // Fingerprint of the last image the agent saw: each action is logged with what it was based on.
     this.lastShot = null;
     this.looked = null;
@@ -619,9 +622,10 @@ export class ScreenSession {
   // The checks hold for the moment of the action: during the 3 s the screen can lock, or another window can come. The first
   // round spares the founder the announcement of an action that would be refused; it uses up no approval.
   async superviseThenGuard(label, guard, options) {
-    if (this.batching && this.turn !== this.batchTurn) throw httpError(TAKEN_OVER, 409);
+    const batch = this.currentBatch();
+    if (batch && this.turn !== batch.turn) throw httpError(TAKEN_OVER, 409);
     await this.assertUnlocked();
-    if (this.mode === "supervised" && !this.batching && options?.isMutating !== false) {
+    if (this.mode === "supervised" && !batch && options?.isMutating !== false) {
       await guard?.({ isRehearsal: true });
       await this.supervise(label, options);
       await this.assertUnlocked();
@@ -632,13 +636,22 @@ export class ScreenSession {
 
   // Supervised: nothing changes on screen before the plan is approved, then each action shows for 3 s with a Stop.
   async supervise(label, { isMutating = true } = {}) {
-    if (this.mode !== "supervised" || !isMutating || this.batching) return;
+    if (this.mode !== "supervised" || !isMutating || this.currentBatch()) return;
+    const turn = this.turn;
+    // One announcement at a time: the founder sees each one, and Stop is for the one shown.
+    const run = this.announcements.then(() => this.announce(label, turn));
+    this.announcements = run.catch(() => {});
+    await run;
+  }
+
+  async announce(label, turn) {
+    this.assertCanAct("agent");
+    if (this.turn !== turn) throw httpError(TAKEN_OVER, 409);
     if (!this.planApproved) throw httpError(PLAN_NEEDED, 409);
     const until = this.now() + STOP_WINDOW_MS;
     const pending = { label: String(label || "").slice(0, MAX_LOGGED_CHARS), untilMs: until, cancelled: false };
     this.pendingStop = pending;
     this.broadcast("state", this.state());
-    const turn = this.turn;
     while (this.now() < until && !pending.cancelled && this.turn === turn && !this.isClosed) await pause(STOP_SLICE_MS);
     this.pendingStop = null;
     this.broadcast("state", this.state());
@@ -650,13 +663,17 @@ export class ScreenSession {
     }
   }
 
+  // The batch this call belongs to, while it runs.
+  currentBatch() {
+    const batch = this.batchScope.getStore();
+    return batch?.isOpen ? batch : null;
+  }
+
   // One announced step made of several small actions (a dropdown: open, pick, check) shows once.
   async batch(label, work, options) {
     await this.supervise(label, options);
-    const was = this.batching;
-    this.batching = true;
-    this.batchTurn = this.turn;
-    try { return await work(); } finally { this.batching = was; }
+    const batch = { turn: this.turn, isOpen: true };
+    try { return await this.batchScope.run(batch, work); } finally { batch.isOpen = false; }
   }
 
   stopPending() {

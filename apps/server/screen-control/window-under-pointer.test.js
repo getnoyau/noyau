@@ -210,7 +210,7 @@ test("X11 orders the windows as the X server does, even when the window manager 
 });
 
 // Runs `change` once the action is announced to the founder.
-const duringPause = (session, change) => { const timer = setInterval(() => { if (session.pendingStop) { clearInterval(timer); change(); } }, 20); };
+const duringPause = (session, change) => { const timer = setInterval(() => { if (session.pendingStop) { clearInterval(timer); change(); } }, 20); timer.unref(); };
 
 test("supervised: what happens during the 3 seconds before an action counts, and nothing is sent", { concurrency: 40 }, async (t) => {
   const back = { ...terminal, x: 0 };
@@ -270,4 +270,38 @@ test("a change of hands just before the press, or between two steps of a batch, 
     await assert.rejects(session.batch("two steps", async () => { await session.act("agent", { type: "press", key: "Tab" }); swap(); await session.act("agent", { type: "press", key: "Enter" }); }), /taken over/, mode);
     assert.deepEqual(seen, ["press", "press"], mode);
   }
+});
+
+test("supervised: an action sent while a batch runs has its own announcement, and Stop works on it", async (t) => {
+  const { session, seen } = await sessionOn(t, [shop], {}, { mode: "supervised" });
+  approve(session, "plan");
+  const labels = [];
+  session.subscribe((type, state) => { if (type === "state" && state.pendingStop && labels.at(-1) !== state.pendingStop.label) labels.push(state.pendingStop.label); });
+  let outside;
+  let start;
+  const started = new Promise((resolve) => { start = resolve; });
+  const sent = started.then(() => { outside = session.act("agent", click(300)); outside.catch(() => {}); });
+  await session.batch("two keys", async () => {
+    await session.act("agent", { type: "press", key: "Tab" });
+    start();
+    await sent;
+    duringPause(session, () => session.stopPending());
+    await session.act("agent", { type: "press", key: "Enter" }).catch(() => {});
+  });
+  await assert.rejects(outside, /stopped this action/);
+  assert.deepEqual(seen, ["press", "press"], "the batch went on; the click was stopped");
+  assert.deepEqual(labels, ["two keys", "click"]);
+});
+
+test("supervised: two announcements at once are shown one after the other, and stopping the first withdraws the plan", async (t) => {
+  const { session, seen } = await sessionOn(t, [shop], {}, { mode: "supervised" });
+  approve(session, "plan");
+  const press = (key) => () => session.act("agent", { type: "press", key });
+  const [first, second] = [session.batch("first", press("Tab")), session.batch("second", press("Enter"))];
+  duringPause(session, () => session.stopPending());
+  await Promise.all([assert.rejects(first, /stopped this action/), assert.rejects(second, { statusCode: 409 })]);
+  assert.deepEqual(seen, []);
+  approve(session, "plan");
+  await Promise.all([session.batch("first", press("Tab")), session.batch("second", press("Enter"))]);
+  assert.deepEqual(seen, ["press", "press"]);
 });
