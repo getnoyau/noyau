@@ -155,10 +155,26 @@ def focused(root):
         return None
 
 
+def shell_asks(all_frames):
+    """Whether GNOME itself asks for a password (keyring, administrator rights): the keys go there, over the window that it
+    still names as the one in front."""
+    for app, frame, _ in all_frames:
+        if ask(app.get_name) != "gnome-shell":
+            continue
+        known = focused(frame)
+        nodes = bfs(frame, PASSWORD_NODES, time.monotonic() + PASSWORD_SECONDS) if known is None else known
+        if any(node.get_role() == Atspi.Role.PASSWORD_TEXT and has(node, Atspi.StateType.FOCUSED) for node in nodes):
+            return True
+    return False
+
+
 def password():
     """"password", "other" (the focus is elsewhere) or "none" (nothing focused, or the application exposes nothing).
     Fails when it could not find out: too long, or an application that did not answer."""
-    item = front(frames())
+    all_frames = frames()
+    if shell_asks(all_frames):
+        return "password"
+    item = front(all_frames)
     if not item:
         active = next((w for w in SHELL if w.get("isActive")), None)
         desktop = Atspi.get_desktop(0)

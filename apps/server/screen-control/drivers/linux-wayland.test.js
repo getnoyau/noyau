@@ -682,9 +682,9 @@ class Node:
     def get_state_set(self): return types.SimpleNamespace(contains=lambda state, states=self.ask(self.states, ()): state in states)
     def get_extents(self, _): return types.SimpleNamespace(x=0, y=0, width=1000, height=700)
 def app(pid, name, title, field, frozen): return Node("application", name, Node("frame", title, *[Node("LABEL", "row") for _ in range(1000 if frozen == "long" else 0)], Node(field, "field", states=("FOCUSED", "SHOWING", "VISIBLE"), frozen=frozen == "field"), states=("ACTIVE",), slow=0.002 if frozen == "long" else 0), pid=pid, frozen=frozen is True)
-def answer(args, front, frozen):
+def answer(args, front, frozen, shell=()):
     clock["s"], limit["ms"] = 0.0, 15000
-    desktop = Node("desktop", "main", app(1, "Chromium", "Shop", "ENTRY", frozen == 1), app(2, "Bank", "Bank", "PASSWORD_TEXT", frozen if frozen in ("field", "long") else frozen == 2), app(3, "Notes", "Notes", "ENTRY", frozen == 3))
+    desktop = Node("desktop", "main", app(1, "Chromium", "Shop", "ENTRY", frozen == 1), app(2, "Bank", "Bank", "PASSWORD_TEXT", frozen if frozen in ("field", "long") else frozen == 2), app(3, "Notes", "Notes", "ENTRY", frozen == 3), *shell)
     Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: desktop, Role=Names("Role", (), {}), StateType=Names("StateType", (), {}), CoordType=Names("CoordType", (), {}))
     gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
     gi.repository = types.ModuleType("gi.repository"); gi.repository.Atspi = Atspi
@@ -703,6 +703,8 @@ print(json.dumps({
     "a long list that answers, 2 ms per row": answer(["password"], 2, "long"),
     "password field alone frozen": answer(["password"], 2, "field"),
     "page of a frozen window": answer([], 2, 2),
+    "GNOME asks for a password over a text field": answer(["password"], 1, 0, [app(4, "gnome-shell", "Main stage", "PASSWORD_TEXT", False)]),
+    "GNOME has the focus elsewhere": answer(["password"], 1, 0, [app(4, "gnome-shell", "Main stage", "ENTRY", False)]),
     "browsers with another one frozen": answer(["windows"], 1, 3),
 }))
 `;
@@ -717,6 +719,8 @@ test("reader: a frozen application hides neither the others nor that it may be i
     "password window frozen in front": "failed: the window in front did not say what has the focus",
     "a long list that answers, 2 ms per row": "password",
     "password field alone frozen": "failed: part of the window in front did not say what has the focus",
+    "GNOME asks for a password over a text field": "password",
+    "GNOME has the focus elsewhere": "other",
     "page of a frozen window": JSON.stringify({ note: "The window in front did not answer: use screenshots." }).replace('":"', '": "'),
   });
 });
@@ -862,6 +866,45 @@ item = reader.front(reader.frames())
 print([[node.get_role_name(), node.get_child_count()] for node in reader.focused(item[1]) or []] if item else "no window")
 `;
 // Chrome says in one call what has the focus: a huge page must neither hide a password field nor stop the typing.
+// What the keyring and GNOME's other password requests show: a dialog of the shell itself, over the window in front.
+const SHELL_PROMPT = `
+import gi
+gi.require_version("Gcr", "4")
+from gi.repository import Gcr
+prompt = Gcr.SystemPrompt.open(20, None)
+prompt.set_property("message", "Unlock the keyring")
+prompt.password(None)
+`;
+const SHELL_FOCUS = `
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("reader", sys.argv[1])
+reader = importlib.util.module_from_spec(spec); spec.loader.exec_module(reader)
+print([(app.get_name(), frame.get_role_name(), frame.get_name(), reader.has(frame, reader.Atspi.StateType.ACTIVE), None if (known := reader.focused(frame)) is None else [node.get_role_name() for node in known]) for app, frame, _ in reader.frames()])
+`;
+test("a password that GNOME itself asks for, over a text field, is recognised", { skip: skipReason(), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile, cleanups } = await startDesktop(t);
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  await driver.open(() => {});
+  cleanups.push(() => driver.close());
+  const field = spawn("zenity", ["--entry", "--title=Your name"], { env, stdio: "ignore" });
+  cleanups.push(() => field.kill());
+  await until(async () => (await driver.windows()).some((item) => item.title === "Your name" && item.isActive), "the text field");
+  assert.equal(await driver.isPasswordFocused(), false);
+  const prompt = spawn("python3", ["-I", "-c", SHELL_PROMPT], { env, stdio: ["ignore", "ignore", "pipe"] });
+  let complaint = "";
+  prompt.stderr.on("data", (chunk) => { complaint += chunk; });
+  cleanups.push(() => prompt.kill());
+  await pause(2500);
+  t.diagnostic(`prompt ${prompt.exitCode === null ? "waiting" : `ended ${prompt.exitCode}`} ${complaint.trim().slice(-300)}`);
+  t.diagnostic(`windows ${JSON.stringify((await driver.windows()).map((item) => [item.title, item.app, item.isActive]))}`);
+  t.diagnostic(`focus ${execFileSync("python3", ["-I", "-B", "-W", "ignore", "-c", SHELL_FOCUS, READER], { env, encoding: "utf8" }).trim()}`);
+  if (process.env.NOYAU_PROMPT_PICTURE) fs.writeFileSync(process.env.NOYAU_PROMPT_PICTURE, (await encodeScreen(await driver.capture(), { maxWidthPx: 1280, format: "png" })).data);
+  assert.equal(prompt.exitCode, null, "the request is on the screen");
+  assert.equal(await driver.isPasswordFocused(), true);
+  prompt.kill();
+  await until(async () => !(await driver.isPasswordFocused()), "the request to go away", 5000);
+});
+
 test("Chrome: a password field is told from a text field on a huge page", { skip: skipReason("google-chrome"), timeout: 90_000 }, async (t) => {
   const { env, tokenFile, cleanups } = await startDesktop(t);
   const driver = linuxWaylandDriver({ env, tokenFile });
