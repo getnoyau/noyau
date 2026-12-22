@@ -23,6 +23,7 @@ export function createVoiceHolder({ state, stop, broadcast, dropSockets = () => 
 
   return {
     profileId: () => profileId,
+    clientId: () => clientId,
     isBusy,
     isHolder,
     // Who hears voice events: { profileId, clientId }, clientId null for every client of the account.

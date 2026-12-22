@@ -747,7 +747,7 @@ const trackingService = new TrackingService({ dir: path.join(dataDir, "tracking"
 const todoSeenService = new TodoSeenService({ file: path.join(dataDir, "todo-seen.json") });
 // Send voice responses over SSE to the listening account.
 const voiceClients = new Map();
-const voiceEvents = createVoiceBroadcast({ audience: () => voiceHolder.audience(), sseClients: voiceClients });
+const voiceEvents = createVoiceBroadcast({ audience: () => voiceHolder.audience(), speaker: () => voiceHolder.clientId(), sseClients: voiceClients });
 const replayVoice = (listener, send) => voiceEvents.replay(listener, send);
 function broadcastVoice(payload, audience) {
   return voiceEvents.broadcast(payload, audience);

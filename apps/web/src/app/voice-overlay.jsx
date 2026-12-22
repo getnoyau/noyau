@@ -4,7 +4,7 @@ import { AppIcon } from "../app-icon.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
 import { LANGUAGE, tr } from "../i18n.js";
 import { api } from "./api.js";
-import { voiceCapture } from "./voice-capture.js";
+import { voiceCapture, voiceClient } from "./voice-capture.js";
 import { commandExamples } from "./voice-examples.js";
 import { updateVoiceFeed, useVoiceFeed } from "./voice-feed.js";
 import { useOverlayPosition } from "./voice-overlay-position.js";
@@ -199,7 +199,7 @@ function ProposalCard({ pending, answer }) {
 export function VoiceConfirmCard() {
   const pending = useVoicePending();
   if (!pending) return null;
-  const answer = (body) => api("/api/voice/pending", { method: "POST", body: JSON.stringify({ id: pending.id, ...body }) }).catch((error) => noyauAlert(error.message));
+  const answer = (body) => api("/api/voice/pending", { method: "POST", body: JSON.stringify({ id: pending.id, client: voiceClient, ...body }) }).catch((error) => noyauAlert(error.message));
   if (pending.kind === "choice") {
     return (
       <aside className="voice-card" role="alertdialog" aria-labelledby="voice-card-title" data-testid="voice-card">

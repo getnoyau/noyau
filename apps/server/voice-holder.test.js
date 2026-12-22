@@ -14,7 +14,7 @@ function setup({ goneGraceMs } = {}) {
   let state = { ...OFF };
   const dropped = [];
   const heard = { desktop: [], laptop: [], other: [] };
-  const events = createVoiceBroadcast({ audience: () => holder.audience(), log: { log() {}, warn() {} } });
+  const events = createVoiceBroadcast({ audience: () => holder.audience(), speaker: () => holder.clientId(), log: { log() {}, warn() {} } });
   const holder = createVoiceHolder({
     state: () => state, stop: () => (state = { ...OFF }), broadcast: events.broadcast,
     dropSockets: (...client) => dropped.push(client), hasListener: events.hasListener, goneGraceMs,
@@ -161,4 +161,22 @@ test("a dictation request that arrives late never takes the voice back, nor show
   holder.claim("alex", "desktop");
   const again = await dictate("desktop", "browser");
   assert.deepEqual([again.moved, again.listening], [undefined, true]);
+});
+
+test("a proposal confirmed hands-free is run by one window only, the one that answered or the one that speaks", () => {
+  const { holder, events, heard, streams, set } = setup();
+  const confirm = (client) => {
+    for (const frames of Object.values(heard)) frames.length = 0;
+    events.broadcast({ type: "action", action: { action: "confirm-answer", answer: "confirm", proposal: { kind: "create-task", values: {} }, ...(client ? { client } : {}) } });
+    return Object.fromEntries(Object.entries(heard).map(([name, frames]) => [name, actionsOf(frames).map((action) => Boolean(action.proposal))]));
+  };
+  holder.claim("alex", "laptop");
+  set({ enabled: true, listening: true, source: "local" });
+  assert.deepEqual(confirm("desktop"), { desktop: [true], laptop: [false], other: [] }, "tapped on the desktop");
+  assert.deepEqual(confirm(), { desktop: [false], laptop: [true], other: [] }, "said: the window that started the voice");
+  events.sseClients.delete(streams.laptop);
+  assert.deepEqual(confirm(), { desktop: [true], laptop: [], other: [] }, "that window is closed: another one runs it");
+  streams.desktop.write = () => { throw new Error("gone"); };
+  events.sseClients.set(streams.laptop, { profileId: "alex", clientId: "laptop" });
+  assert.deepEqual(confirm("desktop"), { desktop: [], laptop: [true], other: [] }, "a broken stream does not lose the proposal");
 });

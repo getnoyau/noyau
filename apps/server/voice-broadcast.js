@@ -8,7 +8,7 @@
 export const REPLAY_MS = 15_000;
 const REPLAY_MAX = 50;
 
-export function createVoiceBroadcast({ audience, sseClients = new Map(), log = console, now = () => Date.now() } = {}) {
+export function createVoiceBroadcast({ audience, speaker = () => null, sseClients = new Map(), log = console, now = () => Date.now() } = {}) {
   const sockets = new Map();
   const unheard = [];
 
@@ -16,16 +16,21 @@ export function createVoiceBroadcast({ audience, sseClients = new Map(), log = c
 
   function broadcast(payload, target = audience()) {
     const text = JSON.stringify(payload);
-    const frame = `data: ${text}\n\n`;
     let sse = 0;
     let ws = 0;
-    for (const [client, listener] of sseClients) {
-      if (!isHeardBy(target, listener)) continue;
-      try { client.write(frame); sse += 1; } catch { sseClients.delete(client); }
+    const listeners = [
+      ...[...sseClients].map(([client, listener]) => ({ listener, send: (said) => { client.write(`data: ${said}\n\n`); sse += 1; }, drop: () => sseClients.delete(client) })),
+      ...[...sockets].filter(([socket]) => socket.readyState === 1).map(([socket, listener]) => ({ listener, send: (said) => { socket.send(said); ws += 1; }, drop: () => sockets.delete(socket) })),
+    ].filter(({ listener }) => isHeardBy(target, listener));
+    // A confirmed proposal is run by the window that gets it: one window alone, the one that answered, else the one that speaks.
+    const isRun = payload?.type === "action" && payload.action?.action === "confirm-answer" && Boolean(payload.action.proposal);
+    if (isRun) {
+      const runner = payload.action.client || speaker();
+      listeners.sort((left, right) => Number(right.listener.clientId === runner) - Number(left.listener.clientId === runner));
     }
-    for (const [socket, listener] of sockets) {
-      if (!isHeardBy(target, listener) || socket.readyState !== 1) continue;
-      try { socket.send(text); ws += 1; } catch { sockets.delete(socket); }
+    const shown = isRun ? JSON.stringify({ ...payload, action: { ...payload.action, proposal: undefined } }) : text;
+    for (const { send, drop } of listeners) {
+      try { send(sse + ws ? shown : text); } catch { drop(); }
     }
     if (payload?.type === "action" && sse + ws === 0) {
       unheard.push({ at: now(), target, text });
