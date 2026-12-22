@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
 import { Confirmations } from "./confirm.js";
 import { ScreenSession } from "./session.js";
 import { isSensitivePanel } from "./settings-panels.js";
@@ -36,11 +37,26 @@ test("the settings app of macOS is known by its translated names and by its bund
   for (const id of ["Appearance-Settings", "Sound-Settings", "Displays-Settings"]) assert.equal(mac(`com.apple.${id}.extension`), false, id);
 });
 
+const windows = (title, panel) => shows(title, panel, "SystemSettings");
+
 test("Windows Settings without its heading asks for the card: any page may be shown", () => {
-  const windows = (title) => shows(title, undefined, "SystemSettings");
   for (const title of ["Settings", "Paramètres", ""]) assert.equal(windows(title), true, title);
   assert.equal(windows("Settings - Accounts - Sign-in options"), true);
   assert.equal(windows("Paramètres - Système - Écran"), false);
+});
+
+test("Windows Settings is judged by the names of the page's controls, as measured on a real one", async () => {
+  const { pages } = JSON.parse(await fs.readFile(new URL("./windows-settings-pairs.fixture.json", import.meta.url), "utf8"));
+  // About, Start and the hub pages (no names) ask for the card without need: accepted, a narrower rule could miss a sensitive page.
+  const free = ["powersleep", "display", "sound", "bluetooth", "personalization", "network-status", "storagesense", "home", "easeofaccess-display", "mousetouchpad", "usb", "fonts", "taskbar", "themes", "colors", "personalization-background", "notifications", "quiethours", "multitasking", "nightlight", "typing", "easeofaccess-mousepointer", "easeofaccess-narrator", "dateandtime"];
+  for (const [page, names] of Object.entries(pages)) assert.equal(windows("Settings", names || null), !free.includes(page), page);
+});
+
+test("a Windows page whose names are unknown or translated asks for the card", () => {
+  for (const names of ["Nieznane_Ustawienie", "Użytkownicy_Dodaj", "ユーザー_追加", "Display_Resolution Nieznane_Ustawienie", "Display", ""]) assert.equal(windows("Ustawienia", names), true, names);
+  assert.equal(windows("Ustawienia", "Display_Resolution Display_Scaling"), false);
+  assert.equal(windows("Paramètres Comptes", "Display_Resolution"), true, "the heading still counts");
+  assert.equal(shows("Settings", "wifi", "Gnome-control-center"), false, "only Windows: GNOME's ids are the same in every language");
 });
 
 test("an unknown intent, or the plan's, does not switch the card off", () => {

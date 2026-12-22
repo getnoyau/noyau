@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "On Windows, the approval card for sensitive settings also covers camera and microphone permissions, Windows Security, Find my device, remote desktop, proxy and Ethernet addresses, installed apps and the developer settings."
+  ]
+}

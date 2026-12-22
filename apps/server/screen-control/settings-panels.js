@@ -6,9 +6,13 @@ const SETTINGS_APPS = /control-center|org\.gnome\.settings|system[ -]?settings|s
 // macOS names the owner of a window in the display language; its bundle id (appId) is better when the driver gives it.
 const TRANSLATED_APPS = /^(?:réglages système|préférences système|systemeinstellungen|(?:ajustes|configuración|preferencias) del sistema|impostazioni di sistema|preferenze di sistema|(?:ajustes|definições|configurações) do sistema|systeeminstellingen)$/i;
 // GNOME keeps users and remote access under "system", and VPNs under "network"; macOS keeps its firewall under Network.
-const SENSITIVE_IDS = /^(?:system|network)$|network-?settings|nesettings|touch-?id|apple-?id|lock-?screen|login|account|user|passw|sign-?in|privacy|security|firewall|permission|update|recovery|reset|disk|partition|vpn|sharing/i;
+// Windows has no page id: its driver gives the names of the page's controls (CapabilityAccess = camera, microphone...).
+const SENSITIVE_IDS = /^(?:system|network)$|network-?settings|nesettings|touch-?id|apple-?id|lock-?screen|login|capabilityaccess|assignedaccess|defender|find-?my|developer|proxy|remote-?desktop|connections_|installedapps|bitlocker|account|user|passw|sign-?in|privacy|security|firewall|permission|update|recovery|reset|disk|partition|vpn|sharing/i;
 // Windows Settings is titled "Settings - Accounts - Your info"; without the heading, which can fail to be read, any page may be shown.
 const WINDOWS_APP = /^systemsettings$/i;
+// The groups of controls seen on harmless Windows pages. Anything else asks for the card: a page nobody measured, or names that
+// would turn out to be translated.
+const FREE_WINDOWS_GROUPS = /^(?:accessibility|audio|datausage|datetime|desktoptaskbar|devices?|display|easeofaccess|focusassist|home|homepage|input|keyboard|multilingual|multitasking|notifications|pcsystem|personalize|powerandbattery|powerandsleep|region|storagesense|taskbar|typing|usb|xlinks)_/i;
 
 const NAMES = {
   en: "users?|accounts?|passwords?|security|firewall|privacy|permissions?|disks?|partitions?|storage devices|updates?|software update|reset|recovery|vpn|power off|shut ?down|reboot|restart",
@@ -33,5 +37,6 @@ export function isSensitivePanel(window) {
   const title = String(window.title || "").normalize("NFC");
   if (window.panel !== undefined && SENSITIVE_IDS.test(window.panel)) return true;
   if (window.panel === undefined && WINDOWS_APP.test(window.app) && !title.includes(" - ")) return true;
+  if (window.panel !== undefined && WINDOWS_APP.test(window.app) && !window.panel.split(" ").every((name) => FREE_WINDOWS_GROUPS.test(name))) return true;
   return SENSITIVE_NAMES.test(title) || (window.panel === undefined && OTHER_SCRIPT.test(title));
 }
