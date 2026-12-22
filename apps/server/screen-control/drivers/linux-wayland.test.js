@@ -125,7 +125,7 @@ test("the script that accepts the sharing request refuses a person's session", {
 
 // A stand-in for helper.py: it answers each line, and does what the text of the request asks for the odd cases.
 const FAKE_HELPER = `
-let isCut = false;
+let isCut = false, strokes = 0;
 const out = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, op, events } = JSON.parse(line);
@@ -151,7 +151,12 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (["windows", "locked", "password"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
   if (op === "pointer") { setTimeout(() => out({ id, ok: true, x: 1, y: 2, mask: 0 }), 500); return; }
   if (op === "capture") { isCut = true; process.stdout.write(JSON.stringify({ id, ok: true, widthPx: 1, heightPx: 1, bytes: 4 }) + "\\nab"); setTimeout(() => process.stdout.write("cd"), 600); return; }
-  if (op === "keys") require("node:fs").appendFileSync(process.env.KEYS_FILE, JSON.stringify(events) + "\\n");
+  if (op === "keys" || op === "paste") {
+    require("node:fs").appendFileSync(process.env.KEYS_FILE, JSON.stringify(events ?? "paste") + "\\n");
+    strokes += 1;
+    // The person moves the mouse during the pause that follows the 20th.
+    if (strokes === 20 && process.env.FAKE === "moving") for (let count = 0; count < 8; count += 1) setTimeout(() => out({ event: "input", kind: "motion" }), 150 + count * 10); // the core waits 120 ms before a text
+  }
   out({ id, ok: true, widthPx: 10, heightPx: 10 });
 });`;
 
@@ -272,19 +277,50 @@ test("after a lock: inputs are refused at once, never delayed, until the person 
   await busy.driver.press("a");
 });
 
-test("helper: typing pauses at least every 20 characters, over all the texts in a row, and stops if the person was heard", async (t) => {
-  const { driver, live, keys } = fakeDriver(t, "", { life: "open" });
+test("helper: typing pauses at least every 20 characters, over all the texts in a row", async (t) => {
+  const { driver } = fakeDriver(t, "", { life: "open" });
   await driver.open(() => {});
   const timed = async (run) => { const fromMs = Date.now(); await run(); return Date.now() - fromMs; };
   assert.ok(await timed(() => driver.type("a".repeat(41))) >= 500, "two pauses");
   await pause(300);
   assert.ok(await timed(async () => { for (let part = 0; part < 21; part += 1) await driver.type("a"); }) >= 250, "one pause over 21 texts");
-  driver.close();
-  live("person"); // a key 1 s after open()
+});
+
+test("helper: the pause comes after a stroke or a paste, never between the core's checks and them", async (t) => {
+  const { driver, keys } = fakeDriver(t, "", { life: "open" });
   await driver.open(() => {});
-  const sent = keys().length;
-  await assert.rejects(driver.type("a".repeat(400)), (error) => /has just used/.test(error.message) && error.statusCode === 409 && error.isForAgent === true);
-  assert.ok(keys().length - sent < 400, "the rest was not typed");
+  const last = (letter) => [[letter.charCodeAt(0), 1], [letter.charCodeAt(0), 0]];
+  // When it reaches the helper, and when the driver is done, in ms.
+  const timesOf = async (run, expected) => {
+    const fromMs = Date.now();
+    const running = run().then(() => Date.now() - fromMs);
+    while (JSON.stringify(keys().at(-1)) !== JSON.stringify(expected) && Date.now() - fromMs < 2000) await pause(5);
+    return { sentMs: Date.now() - fromMs, doneMs: await running };
+  };
+  for (const [name, run, expected] of [["paste", () => driver.paste("text"), "paste"], ["type", () => driver.type("b"), last("b")]]) {
+    await pause(300);
+    await driver.type("a".repeat(19));
+    const twentieth = await timesOf(run, expected);
+    assert.ok(twentieth.sentMs < 200 && twentieth.doneMs >= 250, `${name}, the 20th: ${JSON.stringify(twentieth)}`);
+    await driver.type("c");
+    const next = await timesOf(run, expected);
+    assert.ok(next.sentMs < 200 && next.doneMs < 200, `${name}, after the pause: ${JSON.stringify(next)}`);
+  }
+});
+
+test("helper: a mouse moved during the pause stops the core before the next character or paste", async (t) => {
+  for (const [name, text, changes] of [["typed", "a".repeat(60), { paste: null }], ["before a paste", `${"a".repeat(19)}\n${"b".repeat(50)}`, {}], ["pasted", `${"a".repeat(18)}\n${"b".repeat(50)}\n${"c".repeat(50)}`, {}]]) {
+    const { driver, keys } = fakeDriver(t, "moving", { life: "open" });
+    const calm = { windows: async () => [], windowAt: undefined, isLocked: async () => false, isPasswordFocused: async () => false, fieldValue: async () => null };
+    const session = await new ScreenSession({ sessionId: "noyau-agent-pause", driver: { ...driver, ...calm, ...changes }, mode: "autonomous" }).start();
+    await assert.rejects(session.act("agent", { type: "type", text }), /taken the screen back/, name);
+    assert.equal(session.controller, "user");
+    await pause(300);
+    const sent = keys().filter((entry) => typeof entry[0] !== "number");
+    assert.equal(sent.length, 20, `${name}: nothing after the 20th`);
+    if (name === "pasted") assert.equal(sent.at(-1), "paste");
+    await session.close();
+  }
 });
 
 test("helper: named keys are keys, and the person's stop shortcut is never pressed", async (t) => {
@@ -1037,15 +1073,15 @@ slider.onpointerup = (event) => { say("slid " + Math.round((event.clientX - from
 const TAKEN = /taken the screen back/;
 test("inside a window, full screen or over the shell, the person's input takes the screen back and the agent's own does not", { skip: skipReason(), timeout: 90_000 }, async (t) => {
   const { env, tokenFile, cleanups } = await startDesktop(t);
-  const heard = [];
   const sessionOf = async (mode, changes = {}) => {
     const driver = linuxWaylandDriver({ env, tokenFile });
-    const session = await new ScreenSession({ sessionId: `noyau-agent-${mode}`, driver: { ...driver, ...changes, open: (listen) => driver.open((kind) => { heard.push(kind); listen(kind); }) }, mode }).start();
+    const own = []; // each session hears the input of the others
+    const session = await new ScreenSession({ sessionId: `noyau-agent-${mode}`, driver: { ...driver, ...changes, open: (listen) => driver.open((kind) => { own.push(kind); listen(kind); }) }, mode }).start();
     session.planApproved = true;
     cleanups.push(() => session.close());
-    return { driver, session };
+    return { driver, session, heard: own };
   };
-  const { driver, session } = await sessionOf("autonomous");
+  const { driver, session, heard } = await sessionOf("autonomous");
   const person = linuxWaylandDriver({ env, tokenFile });
   await person.open(() => {});
   cleanups.push(() => person.close());
@@ -1108,19 +1144,19 @@ test("inside a window, full screen or over the shell, the person's input takes t
   assert.equal((await driver.pointer()).mask & 0x100, 0, "the button is up");
 
   // Typed key by key (a long text is normally pasted), the agent's keys hide the person's: it must pause to hear them.
-  const typist = (await sessionOf("autonomous", { paste: null })).session;
+  const { session: typist, heard: typistHeard } = await sessionOf("autonomous", { paste: null });
   typist.graceUntilMs = 0;
   await pause(300);
-  heard.length = 0;
+  typistHeard.length = 0;
   await typist.act("agent", { type: "type", text: "agent types ".repeat(10) });
-  assert.deepEqual(heard, [], "its own long typing never stops it");
+  assert.deepEqual(typistHeard, [], "its own long typing never stops it");
   const stopped = typist.act("agent", { type: "type", text: "agent types ".repeat(40) }).then(() => "typed it all", (error) => error.message);
   await pause(1500);
   const heldMs = Date.now();
   let isDone = false;
   stopped.then(() => { isDone = true; });
   while (!isDone && Date.now() - heldMs < 5000) { await person.press("a"); await pause(30); } // a key that repeats
-  assert.match(await stopped, /taken the screen back|has just used/);
+  assert.match(await stopped, /taken the screen back/);
   const tookMs = Date.now() - heldMs;
   assert.ok(tookMs < 1500, `stopped after ${tookMs} ms`);
   t.diagnostic(`a repeated key stopped the typing after ${tookMs} ms`);

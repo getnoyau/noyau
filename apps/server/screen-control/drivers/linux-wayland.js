@@ -79,7 +79,6 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
   let hold = null; // { error, untilMs }: what every call answers after a lock, without a new helper
   let quietFromMs = null; // set by a reopening, until the person was seen to leave the mouse and the keyboard alone
   let heardAtMs = -Infinity;
-  let usedAtMs = -Infinity; // the same without the motions: a small one takes nothing back
   const row = { strokes: 0, sinceMs: 0, lastMs: 0 }; // what is typed without a break
   const pending = new Map(); // id -> { id, child, resolve, reject, timer }
 
@@ -104,7 +103,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       let message;
       try { message = JSON.parse(line); } catch { return; }
       // The lock screen ended the sharing: this helper is over, the next call opens another one, which fails until the unlock.
-      if (message.event === "locked") { if (helper === child) { child = null; isReopening = true; hold = { error: fail(message.message, 503, true), untilMs: Date.now() + lockRetryMs }; } helper.stdin.end(); } else if (message.event === "input") { if (helper === child) { heardAtMs = Date.now(); if (message.kind !== "motion") usedAtMs = heardAtMs; if (message.kind === "stop") quietFromMs = null; onPhysicalInput?.(message.kind); } } else if (message.bytes) picture = { message, left: message.bytes, parts: [] };
+      if (message.event === "locked") { if (helper === child) { child = null; isReopening = true; hold = { error: fail(message.message, 503, true), untilMs: Date.now() + lockRetryMs }; } helper.stdin.end(); } else if (message.event === "input") { if (helper === child) { heardAtMs = Date.now(); if (message.kind === "stop") quietFromMs = null; onPhysicalInput?.(message.kind); } } else if (message.bytes) picture = { message, left: message.bytes, parts: [] };
       else settle(message.id, message);
     }
 
@@ -221,15 +220,17 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     try { return JSON.parse(reply?.text || ""); } catch { return fallback.note && failure ? { note: `${fallback.note} (${failure})` } : fallback; }
   }
 
-  async function letPersonIn() {
+  // Around each stroke or paste. The pause comes after it, never before: what the core has just checked must not grow old.
+  // It never fails either: the core checks who has the screen before the next one, and types a text again when its paste fails.
+  function beginStroke() { if (Date.now() - row.lastMs >= LISTEN_MS) [row.strokes, row.sinceMs] = [0, Date.now()]; }
+
+  async function endStroke() {
     const nowMs = Date.now();
-    if (nowMs - row.lastMs >= LISTEN_MS) [row.strokes, row.sinceMs] = [0, nowMs];
-    else if (row.strokes >= LISTEN_EVERY_STROKES || nowMs - row.sinceMs >= LISTEN_EVERY_MS) {
-      await new Promise((resolve) => { setTimeout(resolve, LISTEN_MS); });
-      if (usedAtMs >= nowMs) throw fail("The person has just used the mouse or the keyboard: the rest was not typed.", 409, true);
-      [row.strokes, row.sinceMs] = [0, Date.now()];
-    }
     row.strokes += 1;
+    row.lastMs = nowMs;
+    if (row.strokes < LISTEN_EVERY_STROKES && nowMs - row.sinceMs < LISTEN_EVERY_MS) return;
+    await new Promise((resolve) => { setTimeout(resolve, LISTEN_MS); });
+    [row.strokes, row.sinceMs] = [0, Date.now()];
   }
 
   async function strike(events) { await call("keys", { events, gap: KEY_GAP_S }); }
@@ -283,21 +284,21 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       await readyToAct();
       const lacking = new Set((await call("lacking", { chars: [...new Set(text)].filter((char) => !CHAR_KEYS[char] && keysymsOf(char)[0] > 0x7e) })).chars);
       for (const char of text) {
-        await letPersonIn();
         await beforeEach?.();
+        beginStroke();
         if (lacking.has(char)) await call("paste", { text: char });
         else {
           const keysym = CHAR_KEYS[char] || keysymsOf(char)[0];
           await strike([[keysym, 1], [keysym, 0]]);
         }
-        row.lastMs = Date.now();
+        await endStroke();
       }
     },
 
     async paste(text) {
       await readyToAct();
-      await letPersonIn();
-      try { await call("paste", { text }); } finally { row.lastMs = Date.now(); }
+      beginStroke();
+      try { await call("paste", { text }); } finally { await endStroke(); }
     },
 
     async fieldValue() { return (await readOf("field", {}, {})).value ?? null; },

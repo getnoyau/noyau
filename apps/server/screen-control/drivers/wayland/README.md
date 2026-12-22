@@ -52,7 +52,7 @@ What the person does in a window, X11 and full screen ones included, goes straig
 GNOME's idle time tells the extension that something was used, and the pointer whether it was a motion or a button; anything else
 (key, wheel, touch) counts as a key. It says no more than that. A motion is the person's when the pointer is not where the agent has
 just put it, even while the agent types or drags. A key within 150 ms of an input of the agent is taken for the agent's. So
-its typing pauses 250 ms every 20 characters or every second, whichever comes first, and stops if the person was heard; GNOME's
+its typing pauses 250 ms every 20 characters or every second, whichever comes first, and the core checks who has the screen before the next one; GNOME's
 "last device changed" also tells a key of a real keyboard between two of the agent's. That signal is not certain when both fall in
 the same instant: a single short tap can be missed, a held or repeated key is heard at the next pause. The sure ways to stop the
 agent are the mouse, the button of the top bar and Ctrl+Alt+Escape.
