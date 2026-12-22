@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.360.1", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.360.2", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -103,6 +103,13 @@ export const CHANGELOG = [
       "When a sign-in page or a proxy answers in place of Noyau, every action and every page now says that the server is not responding. Before, a setting, a message or a deletion could look saved when it was not.",
       "A frozen or memory-hungry browser can no longer slow down or stop Noyau: on Linux, the browsers, local models and video tools Noyau starts now run apart from it, each with its own memory limit.",
       "When the agents' browser stops answering, Noyau closes it and starts a new one at the next request instead of waiting for ever.",
+      "Web pages that plugins capture now open in a browser with its own memory limit, and a capture whose browser freezes ends with an error instead of waiting for ever.",
+      "With Computer control, an agent no longer opens a page a second time, losing what it had typed, when the computer is slow to say which browser windows are open.",
+      "With Computer control on Linux, an agent no longer types or reads a page when the window in front does not answer.",
+      "Linux with Wayland: an application that stops answering no longer keeps the agent from reading the other windows, and typing is still refused when the frozen window is the one in front.",
+      "Linux with Wayland: the agent no longer types while GNOME itself asks for a password, for example to unlock the keyring.",
+      "Linux with Wayland: a key saved from the screen comes only from the window in front, and nothing is saved when that window could not be read to the end.",
+      "A task, a note, a comment or a plugin action whose answer got lost is no longer made twice when Noyau sends it again. A task you deleted in the meantime no longer comes back.",
     ] },
   },
   {

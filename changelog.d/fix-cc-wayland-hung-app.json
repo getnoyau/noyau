@@ -1,8 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Linux with Wayland: an application that stops answering no longer keeps the agent from reading the other windows, and typing is still refused when the frozen window is the one in front.",
-    "Linux with Wayland: the agent no longer types while GNOME itself asks for a password, for example to unlock the keyring.",
-    "Linux with Wayland: a key saved from the screen comes only from the window in front, and nothing is saved when that window could not be read to the end."
-  ]
-}
