@@ -57,6 +57,13 @@ Optional (accessibility); a driver without them answers `undefined` and the core
 
 Any app, not only browsers: `readPage()` must work for the front window of any application that exposes accessibility.
 
+## The active window
+
+`windows()` must tell which window has the keyboard, exactly one with `isActive: true`, whatever it is: a dialog, a tool window, a
+panel, a window without a title or a taskbar entry. When the system names one that the list would leave out (the desktop, the
+taskbar), add it; when it names one that cannot be read, throw. No active window at all means that the system says nobody has the
+keyboard: the core then has nothing to judge and lets keys through. Leave out only what no click can reach.
+
 ## Window titles
 
 `windows()` must give each title in full and as the system shows it, in the display language: no translation, no shortening.

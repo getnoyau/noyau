@@ -87,9 +87,13 @@ export class X11Windows {
   async list() {
     const { root } = this.client.setup;
     const [stack, [activeId], [currentDesktop]] = await Promise.all([this.stack(), this.ids(root, "_NET_ACTIVE_WINDOW"), this.ids(root, "_NET_CURRENT_DESKTOP")]);
+    const ids = stack.slice(0, MAX_WINDOWS);
+    // The active one is always told, or the call fails: the core would take its absence for "nothing in front".
+    if (activeId && !ids.includes(activeId)) ids.push(activeId);
     // A window may close while it is being described.
-    const found = await Promise.all(stack.slice(0, MAX_WINDOWS).map((id) => this.describe(id, activeId, currentDesktop).catch(() => null)));
-    return found.filter((window) => window && (window.title || window.app));
+    const found = (await Promise.all(ids.map((id) => this.describe(id, activeId, currentDesktop).catch(() => null)))).filter((window) => window && (window.title || window.app || window.isActive));
+    if (activeId && !found.some((window) => window.isActive)) throw new Error("The active window closed while the windows were being read.");
+    return found;
   }
 
   // false: the window is gone.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
+import { X11Windows } from "./drivers/x11-windows.js";
 import { ScreenSession } from "./session.js";
 
 const shop = { id: 1, title: "Shop - Google Chrome", app: "google-chrome", x: 0, y: 0, width: 640, height: 800, isActive: true };
@@ -52,4 +53,19 @@ test("a payment page or a sensitive setting beside the front window asks for the
     await session.act("agent", click(100));
     assert.deepEqual(seen, ["button"]);
   }
+});
+
+test("X11 always tells the active window, listed or not, and fails when it cannot be read", async () => {
+  const listed = async ({ stack, active, broken = [] }) => {
+    const windows = new X11Windows({ setup: { root: 1 } });
+    windows.stack = async () => stack;
+    windows.ids = async (_id, name) => (name === "_NET_ACTIVE_WINDOW" && active ? [active] : []);
+    windows.describe = async (id, activeId) => { if (broken.includes(id)) throw new Error("BadWindow"); return { id, title: id === 9 ? "" : `w${id}`, app: "", isActive: id === activeId }; };
+    return (await windows.list()).map(({ id, isActive }) => (isActive ? `${id}*` : `${id}`));
+  };
+  assert.deepEqual(await listed({ stack: [3, 2], active: 2 }), ["3", "2*"]);
+  assert.deepEqual(await listed({ stack: [3, 2], active: 9 }), ["3", "2", "9*"], "one that is not listed and has no title");
+  assert.deepEqual(await listed({ stack: [3, 2], active: 2, broken: [3] }), ["2*"], "another window may close meanwhile");
+  await assert.rejects(listed({ stack: [3, 2], active: 2, broken: [2] }), /active window closed/);
+  assert.deepEqual(await listed({ stack: [3], active: 0 }), ["3"], "no window manager, no active window");
 });
