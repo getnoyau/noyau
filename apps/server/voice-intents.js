@@ -3,7 +3,7 @@
 // The client just runs the actions it receives. Pure and synchronous, so a table test covers the phrasings.
 // Anything that creates or changes data becomes a proposal the person confirms; navigation runs at once.
 import { randomUUID } from "node:crypto";
-import { bestMatch, normalize, scoreCandidates } from "./voice-commands.js";
+import { asksForPartOf, bestMatch, normalize, scoreCandidates } from "./voice-commands.js";
 
 const WAKE = new Set(["noyau", "noyaux", "noyo"]);
 export const PENDING_TTL_MS = 60_000;
@@ -373,6 +373,8 @@ function navigate(words, ctx, { called, hadVerb }) {
   if (PROJECT_NOUNS.has(target[0]) || AGENT_NOUNS.has(target[0]) || PROJECT_NOUNS.has(target.at(-1)) || AGENT_NOUNS.has(target.at(-1))) {
     const isProject = PROJECT_NOUNS.has(target[0]) || PROJECT_NOUNS.has(target.at(-1));
     const isLeading = PROJECT_NOUNS.has(target[0]) || AGENT_NOUNS.has(target[0]);
+    // "the followers of the Harbor project" is for the assistant.
+    if (!isLeading && candidatesFor(target.slice(0, -1), isProject ? ctx.projects : ctx.agents).some((hit) => asksForPartOf(nameOf(target.slice(0, -1)), hit))) return null;
     const name = strip(isLeading ? target.slice(1) : target.slice(0, -1)).filter((word) => !["avec", "with", "of", "called", "named", "nomme", "nommee"].includes(word));
     // "go to the project": the list of projects.
     if (!name.length && isProject) return { action: "view", view: "projects" };
@@ -398,8 +400,9 @@ function rankTargets(phrase, ctx, { isAsked, pageHint }) {
   const covers = (page) => { const named = new Set(normalize(page.matched || page.name).split(" ")); return phrase.every((word) => named.has(word) || CONNECTORS.has(word) || FILLERS.has(word) || DETERMINERS.has(word)); };
   for (const page of candidatesFor(phrase, ctx.pages || [], isAsked ? 0.7 : 0.95)) if (covers(page)) entries.push({ kind: "plugin", score: page.score, label: page.name, action: { action: "view", view: page.id } });
   if (isAsked && !(pageHint && entries.length)) {
-    for (const project of candidatesFor(phrase, ctx.projects)) entries.push({ kind: "project", score: project.score, label: project.name, action: { action: "open-project", id: project.id, name: project.name, score: project.score } });
-    for (const agent of candidatesFor(phrase, ctx.agents)) entries.push({ kind: "agent", score: agent.score, label: agent.name, action: { action: "open-agent", id: agent.id, name: agent.name, score: agent.score } });
+    const wholes = (list) => candidatesFor(phrase, list).filter((hit) => !asksForPartOf(nameOf(phrase), hit));
+    for (const project of wholes(ctx.projects)) entries.push({ kind: "project", score: project.score, label: project.name, action: { action: "open-project", id: project.id, name: project.name, score: project.score } });
+    for (const agent of wholes(ctx.agents)) entries.push({ kind: "agent", score: agent.score, label: agent.name, action: { action: "open-agent", id: agent.id, name: agent.name, score: agent.score } });
   }
   if (!entries.length) return null;
   entries.sort((a, b) => b.score - a.score || KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind));

@@ -132,6 +132,24 @@ export function bestMatch(heard, candidates, threshold = OPEN_SCORE) {
   return first && first.score >= threshold ? first : null;
 }
 
+// "the followers of Harbor", "Harbor's followers": something that belongs to what is named is asked for, not the thing itself.
+const RELATION_WORDS = new Set(["de", "du", "des", "d", "of", "from", "dans", "in", "within", "sur", "on", "pour", "for", "chez", "avec", "with"]);
+const EMPTY_WORDS = new Set([
+  ...ARTICLES.flatMap((word) => word.split(" ")), ...SCREEN_WORDS, ...AGENT_WORDS, ...PROJECT_WORDS, ...RELATION_WORDS, "agents", "projets", "euh", "moi",
+  "the", "an", "my", "me", "to", "view", "screen", "tab", "window", "thread", "project", "projects", "this", "that", "ce", "cette", "un", "une", "s", "noyau", "please",
+]);
+export function asksForPartOf(spoken, hit) {
+  const words = normalize(spoken).split(" ");
+  const names = (list) => bestMatch(list.join(" "), [hit], hit.score) !== null;
+  const hasContent = (list) => list.some((word) => !EMPTY_WORDS.has(word));
+  return words.some((word, index) => {
+    const [before, after] = [words.slice(0, index), words.slice(index + 1)];
+    if (word === "s" && hasContent(after) && names(before) && !names(after)) return true;
+    // A name may hold such a word itself ("Plan de Paris"): then the part after it names it less well than the whole.
+    return RELATION_WORDS.has(word) && hasContent(before) && names(after) && !names(before);
+  });
+}
+
 // Each place where Noyau is called, first to last: people often say something before ("sur l'onglet, Noyau, va sur ...").
 function afterWake(spoken) {
   const words = spoken.split(" ");
@@ -269,8 +287,10 @@ function openTarget(rest, { agents, projects, isAwake }) {
     if (words.some((word) => steps.includes(normalize(word)))) return { action: "view", view };
   }
   const threshold = isAwake ? (order ? OPEN_SCORE : SURE_SCORE) : UNCALLED_SCORE;
-  const agent = findNamed(steps, agents, threshold);
-  const project = findNamed(steps, projects, threshold);
+  const spoken = order ? order.target : rest;
+  const wholeOf = (hit) => (hit && !asksForPartOf(spoken, hit) ? hit : null);
+  const agent = wholeOf(findNamed(steps, agents, threshold));
+  const project = wholeOf(findNamed(steps, projects, threshold));
   // "open agent X" goes to the agent even when a project has the same name, and conversely.
   const isProject = project && (!agent || (wants === "project") || (wants !== "agent" && project.score > agent.score));
   if (isProject) return { action: "open-project", id: project.id, name: project.name, score: project.score };

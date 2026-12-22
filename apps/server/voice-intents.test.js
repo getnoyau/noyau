@@ -74,6 +74,12 @@ const PHRASES = [
   ["vah sur Quivote", "open-project:p-quivote"],
   ["ouvert le projet Quivote", "open-project:p-quivote"],
   ["va sur social", "view:plugin:social/main"],
+  // Something that belongs to a project is for the assistant, not a way to open the project.
+  ["affiche-moi les ventes de Quivote", null],
+  ["montre-moi les ventes de Quivote sur les 30 derniers jours", null],
+  ["show me Lantern's sales", null],
+  ["show the sales of the Lantern project", null],
+  ["ouvre l'onglet de Quivote", "open-project:p-quivote"],
   // Nothing here: the older command parser or the dictation takes over.
   ["bonjour tout le monde", null],
   ["je pense que le projet avance bien", null],

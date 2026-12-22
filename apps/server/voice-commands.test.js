@@ -165,3 +165,13 @@ test("while dictating, everything else stays dictation", () => {
     "I will open the project plan tomorrow with the whole team", "la conversation était longue", "je pense que Noyau est bien", "va sur la plage",
   ]) assert.equal(nav(phrase), null, phrase);
 });
+
+test("what belongs to a project or an agent is not the project or the agent itself", () => {
+  const projects = [{ id: "p1", name: "Harbor" }, { id: "p2", name: "Plan de Paris" }];
+  assert.equal(parseCommand("affiche-moi les ventes de Harbor", { projects }), null);
+  assert.equal(parseCommand("Noyau, affiche les ventes du projet Harbor", { projects }).action, "unknown");
+  assert.equal(parseCommand("affiche la page du projet Harbor", { projects }).id, "p1");
+  // The linking word is in the name, misheard or not.
+  assert.equal(parseCommand("ouvre plan de Paris", { projects }).id, "p2");
+  assert.equal(parseCommand("ouvre plane de Paris", { projects }).id, "p2");
+});
