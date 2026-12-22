@@ -47,7 +47,7 @@ test("an unknown intent, or the plan's, does not switch the card off", () => {
   const confirmations = new Confirmations();
   const accounts = { app: "SystemSettings", title: "Comptes" };
   for (const intent of ["none", "safe", "plan", ""]) assert.equal(confirmations.needed({ type: "click", intent }, accounts), "system", intent);
-  assert.equal(confirmations.needed({ type: "click", intent: "delete" }, accounts), "delete");
+  assert.equal(confirmations.needed({ type: "click", intent: "delete" }, accounts), "system", "a declared intent does not replace what the window needs");
 });
 
 function fakeDriver(window, extra) {

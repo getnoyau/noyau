@@ -146,6 +146,30 @@ for (const mode of ["autonomous", "supervised"]) {
   });
 }
 
+for (const mode of ["autonomous", "supervised"]) {
+  test(`${mode}: an approval counts only for what the window itself needs, whatever the agent declares`, async (t) => {
+    const pages = [["pay", { app: "google-chrome", title: "Checkout - Google Chrome" }], ["delete", { app: "google-chrome", title: "Delete your account - Google Chrome" }], ["system", { app: "SystemSettings", title: "Settings - Accounts" }]];
+    for (const [kind, page] of pages) {
+      const { session, seen } = await sessionIn(t, mode, [{ ...shop, ...page }]);
+      for (const declared of ["pay", "delete", "publish", "sign-in", "system"].filter((item) => item !== kind)) {
+        approve(session, declared);
+        for (const action of [click(300), drag(300), { type: "press", key: "Enter" }]) await assert.rejects(session.act("agent", { ...action, intent: declared }), new RegExp(`declared ${declared}.*confirmation first \\(${kind}\\)`), `${declared} on ${page.title}`);
+        await assert.rejects(session.act("agent", click(300)), new RegExp(`confirmation first \\(${kind}\\)`), "nor without declaring it");
+        approve(session, kind);
+        await assert.rejects(session.act("agent", { ...click(300), intent: declared }), /declared/, "both approved: the declared one is still wrong");
+        assert.deepEqual(seen, []);
+        await session.act("agent", { ...click(300), intent: kind });
+        assert.deepEqual(seen.splice(0), ["button"]);
+      }
+    }
+    const { session, seen } = await sessionIn(t, mode, [shop]);
+    await assert.rejects(session.act("agent", { ...click(300), intent: "publish" }), /confirmation first \(publish\)/, "a page that says nothing: the declared kind");
+    approve(session, "publish");
+    await session.act("agent", { ...click(300), intent: "publish" });
+    assert.deepEqual(seen, ["button"]);
+  });
+}
+
 test("supervised: nothing is pressed before the plan is approved, a vault value included", async (t) => {
   const { session, seen } = await sessionOn(t, [shop], {}, { mode: "supervised" });
   for (const run of [() => session.act("agent", drag(300)), () => session.fillSecretAt({ x: 300, y: 300 }, "vault-value")]) await assert.rejects(run(), { statusCode: 409 });

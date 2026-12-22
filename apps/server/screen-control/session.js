@@ -2,7 +2,7 @@
 // One agent controlling this computer's screen: what it did, who drives now, and the live image the user watches.
 // The user takes it back from Noyau, or by simply touching the real mouse or keyboard.
 import crypto from "node:crypto";
-import { Confirmations, confirmNeeded } from "./confirm.js";
+import { Confirmations, confirmNeeded, wrongIntent } from "./confirm.js";
 import { isSettingsApp } from "./settings-panels.js";
 import { DENIED_SITE, DENIED_WINDOW, deniedSite, deniedWindow } from "./deny.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
@@ -219,6 +219,14 @@ export class ScreenSession {
     const kinds = new Set();
     for (const window of action ? (targets.length ? targets : [undefined]) : []) kinds.add(this.confirmations.needed(action, await this.withPanel(window)));
     kinds.delete(null);
+    // The window's own kind decides: the founder must have approved what this page does, not only what the agent says it does.
+    const declared = action ? this.confirmations.declaredKind(action) : null;
+    if (declared && kinds.size && !kinds.has(declared)) {
+      const [kind] = kinds;
+      this.logStep("agent", "confirm-needed", { kind });
+      throw httpError(wrongIntent(declared, kind), 403);
+    }
+    if (declared) kinds.add(declared);
     const missing = [...kinds].find((kind) => !this.confirmations.isApproved(kind));
     if (missing) {
       this.logStep("agent", "confirm-needed", { kind: missing });

@@ -19,6 +19,8 @@ const MAX_PLAN_CHARS = 1200;
 
 export const confirmNeeded = (kind) => `This needs the founder's one-tap confirmation first (${kind}): run noyau-screen confirm ${kind} "<what will happen>", wait for the approval, then repeat the action with --intent ${kind}.`;
 
+export const wrongIntent = (declared, kind) => `You declared ${declared}, but this window needs another approval. ${confirmNeeded(kind)}`;
+
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export class Confirmations {
@@ -79,12 +81,15 @@ export class Confirmations {
     return Boolean(expiresAt) && this.now() <= expiresAt;
   }
 
-  // What an action needs: its declared intent, or what the front window's title says. null = nothing.
+  // What the window itself says the action needs, null = nothing. The declared intent is judged apart (declaredKind).
   needed(action, window) {
     if (PRESSES_NOTHING.has(String(action?.type || ""))) return null;
-    // An unknown intent, or the plan's, declares nothing: it must not switch off what the window itself says.
-    if (KINDS.includes(action.intent) && action.intent !== "plan") return action.intent;
     return isSensitivePanel(window) ? "system" : kindOfTitle(window?.title);
+  }
+
+  // An unknown intent, or the plan's, declares nothing.
+  declaredKind(action) {
+    return !PRESSES_NOTHING.has(String(action?.type || "")) && KINDS.includes(action.intent) && action.intent !== "plan" ? action.intent : null;
   }
 
   view() {
