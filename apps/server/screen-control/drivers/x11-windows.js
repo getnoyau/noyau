@@ -49,6 +49,12 @@ export class X11Windows {
     return Array.from({ length: value.length >> 2 }, (_, index) => value.readUInt32LE(index * 4));
   }
 
+  // The name the window manager gives itself (EWMH), "" when there is none.
+  async managerName() {
+    const [check] = await this.ids(this.client.setup.root, "_NET_SUPPORTING_WM_CHECK");
+    return check ? (await this.property(check, "_NET_WM_NAME")).toString("utf8") : "";
+  }
+
   // -> { parent, children }, children from the bottom to the top.
   async tree(id) {
     const reply = await this.client.request(REQUEST.queryTree, 0, words(id));

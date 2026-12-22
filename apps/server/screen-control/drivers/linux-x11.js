@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { KeyMap, keysymsOf } from "../keys.js";
 import { X11Client, displayNumber } from "./x11-client.js";
 import { X11Windows } from "./x11-windows.js";
+import { SHORTCUTS_SCHEMA, isPowerShortcut } from "./wayland/power-shortcuts.js";
 
 const run = promisify(execFile);
 const BUTTONS = { left: 1, middle: 2, right: 3 };
@@ -24,6 +25,8 @@ const HELPER_TIMEOUT_MS = 4000;
 const PASTE_TOTAL_MS = 9000;
 // A short pause between two keystrokes: an application that gets them too fast drops or doubles characters.
 const KEY_DELAY_MS = 6;
+const GNOME_POWER = fileURLToPath(new URL("./gnome-power.py", import.meta.url));
+const GNOME_POWER_TIMEOUT_MS = 4000;
 const PAGE_READER = fileURLToPath(new URL("./page-reader.py", import.meta.url));
 const PAGE_READER_TIMEOUT_MS = 12_000;
 // Control and Alt in the pointer's modifier mask; with Escape, the stop shortcut.
@@ -123,6 +126,15 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
     await x11.sync();
   }
 
+  async function gnomeShortcuts() {
+    try {
+      return (await run("gsettings", ["list-recursively", SHORTCUTS_SCHEMA], { env: { ...env, LC_ALL: "C" }, timeout: SETTINGS_PANEL_TIMEOUT_MS })).stdout;
+    } catch (error) {
+      if (/No such schema/.test(error.stderr)) return "";
+      throw error;
+    }
+  }
+
   const keyMap = async (x11) => new KeyMap(await x11.keyboardMapping(), (await x11.pointer()).mask);
 
   return {
@@ -179,6 +191,15 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
       if (!/control-center/i.test(window.app)) return undefined;
       const reply = await run("gsettings", ["get", "org.gnome.Settings", "last-panel"], { env, timeout: SETTINGS_PANEL_TIMEOUT_MS }).catch(() => null);
       return reply?.stdout.trim().replace(/^'|'$/g, "") || null;
+    },
+
+    // GNOME draws these choices itself; the other desktops ask in a window, which the core knows by its program.
+    async powerChoice({ press } = {}) {
+      await connected();
+      if (await windows.managerName() !== "GNOME Shell") return false;
+      if (press && isPowerShortcut(press, await gnomeShortcuts())) return true;
+      const { stdout } = await run("python3", ["-I", "-W", "ignore", GNOME_POWER], { env, timeout: GNOME_POWER_TIMEOUT_MS });
+      return stdout.trim() !== "no";
     },
 
     async focusWindow(id) {
