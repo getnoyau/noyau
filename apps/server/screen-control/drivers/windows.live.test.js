@@ -2,12 +2,13 @@
 // Real Windows session: NOYAU_WINDOWS_LIVE=1 node --test windows.live.test.js, run in a signed-in desktop session
 // (a scheduled task with /IT works, an ssh session does not: it has no screen). Drives a throwaway form.
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { windowsDriver } from "./windows.js";
 
 const live = process.platform === "win32" && process.env.NOYAU_WINDOWS_LIVE === "1";
@@ -64,6 +65,14 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     assert.equal(part.data.length, 50 * 40 * 4);
     const point = await driver.pointer();
     assert.ok(point.x >= 0 && point.y >= 0);
+  });
+
+  await t.test("a desktop Windows does not name is an error, never an unlocked screen", async () => {
+    // The host's own code, given a desktop that does not exist: Windows then refuses to name it.
+    const host = fileURLToPath(new URL("./windows-host.ps1", import.meta.url));
+    const script = `$code = [IO.File]::ReadAllText('${host}') -split "(?m)^'@" -split "TypeDefinition @'"; Add-Type -ReferencedAssemblies System.Drawing, UIAutomationClient, UIAutomationTypes, WindowsBase -TypeDefinition $code[1]; [N]::IsLocked(); try { [N]::DesktopName([IntPtr]1) } catch { $_.Exception.InnerException.Message }`;
+    const { stdout, stderr } = await promisify(execFile)("powershell.exe", ["-NoProfile", "-Command", script], { encoding: "utf8", windowsHide: true });
+    assert.deepEqual(stdout.trim().split(/\r?\n/), ["false", "Windows does not say whether the screen is locked. Try again."], stderr);
   });
 
   await t.test("windows lists the form with its process and focusWindow brings it front", async () => {

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "On Windows, screen control refuses to act when Windows does not say whether the screen is locked."
+  ]
+}

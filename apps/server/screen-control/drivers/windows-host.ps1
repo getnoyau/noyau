@@ -355,13 +355,17 @@ public static class N
     {
         IntPtr desktop = OpenInputDesktop(0, false, 0x1);
         if (desktop == IntPtr.Zero) return "true";
-        try
-        {
-            StringBuilder name = new StringBuilder(256); int needed;
-            if (!GetUserObjectInformationW(desktop, 2, name, name.Capacity * 2, out needed)) return "false";
-            return Bool(!name.ToString().Equals("Default", StringComparison.OrdinalIgnoreCase));
-        }
+        try { return Bool(!DesktopName(desktop).Equals("Default", StringComparison.OrdinalIgnoreCase)); }
         finally { CloseDesktop(desktop); }
+    }
+
+    // Without a name nothing tells whether the screen is locked: an error, never "unlocked".
+    public static string DesktopName(IntPtr desktop)
+    {
+        StringBuilder name = new StringBuilder(256); int needed;
+        if (!GetUserObjectInformationW(desktop, 2, name, name.Capacity * 2, out needed) || name.Length == 0)
+            throw new Exception("Windows does not say whether the screen is locked. Try again.");
+        return name.ToString();
     }
 
     // ---------- capture ----------
