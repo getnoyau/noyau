@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Web pages that plugins capture now open in a browser with its own memory limit, and a capture whose browser freezes ends with an error instead of waiting for ever."
+  ]
+}

@@ -3,10 +3,15 @@
 // Every request the page makes goes through `check` (plugin network hosts, public address after DNS) and is fetched by
 // Noyau on the pinned address; the browser itself reaches nothing. The plugin sends no script, only the URL and patterns.
 import zlib from "node:zlib";
+import { withDeadline } from "../deadline.js";
+import { killChromium, launchChromium } from "../heavy-chromium.js";
 import { MAX_REDIRECTS, nextRedirectHop } from "./capabilities.js";
 
 const CAPTURE_MAX_BYTES = 5 * 1024 * 1024;
 const CAPTURE_TIMEOUT_MS = 45_000;
+// Past the page's own limit: only a browser that no longer answers gets there.
+const FROZEN_GRACE_MS = 5000;
+const CLOSE_LIMIT_MS = 3000;
 const TRAFFIC_MAX_BYTES = 30 * 1024 * 1024;
 const SKIPPED_TYPES = new Set(["image", "media", "font", "websocket", "eventsource", "manifest", "texttrack"]);
 const DROPPED_REQUEST_HEADERS = /^(cookie|host|connection|content-length|transfer-encoding|accept-encoding|proxy-.*)$/i;
@@ -34,12 +39,11 @@ function decode(buffer, encoding) {
 }
 
 async function defaultLaunch() {
-  let chromium;
-  try { ({ chromium } = await import("playwright")); } catch {
+  try { await import("playwright"); } catch {
     throw Object.assign(new Error("Capture unavailable: Chromium (playwright) is not installed on this server."), { statusCode: 503, code: "capture-unavailable" });
   }
   // No user data dir: a fresh profile per launch. The dead proxy catches anything that would bypass interception.
-  return chromium.launch({ headless: true, proxy: { server: "http://127.0.0.1:9", bypass: "<-loopback>" }, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-background-networking", "--disable-sync", "--no-first-run", "--disable-features=DnsOverHttps"] });
+  return launchChromium({ proxy: { server: "http://127.0.0.1:9", bypass: "<-loopback>" }, args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--disable-background-networking", "--disable-sync", "--no-first-run", "--disable-features=DnsOverHttps"] });
 }
 
 /**
@@ -50,7 +54,7 @@ async function defaultLaunch() {
  * @param {(target: URL) => Promise<string>} options.check validates one request, returns the pinned address
  * @param {(target: URL, init: object) => Promise<Response>} options.fetchPinned
  */
-export async function capturePage({ url, patterns = [], html = false, check, fetchPinned, launch = defaultLaunch, timeoutMs = CAPTURE_TIMEOUT_MS, maxBytes = CAPTURE_MAX_BYTES }) {
+export async function capturePage({ url, patterns = [], html = false, check, fetchPinned, launch = defaultLaunch, kill = killChromium, timeoutMs = CAPTURE_TIMEOUT_MS, graceMs = FROZEN_GRACE_MS, maxBytes = CAPTURE_MAX_BYTES }) {
   let start;
   try { start = new URL(String(url)); } catch { throw Object.assign(new Error("Invalid URL."), { statusCode: 400 }); }
   await check(start);
@@ -59,7 +63,7 @@ export async function capturePage({ url, patterns = [], html = false, check, fet
   const state = { kept: 0, traffic: 0, blocked: 0, truncated: false, status: null };
   const browser = await launch();
   let page;
-  try {
+  const capture = async () => {
     const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false, ignoreHTTPSErrors: false, locale: "fr-FR" });
     await context.routeWebSocket?.(/.*/, (socket) => socket.close());
     await context.route("**/*", async (route) => {
@@ -114,7 +118,10 @@ export async function capturePage({ url, patterns = [], html = false, check, fet
       if (Buffer.byteLength(document) > maxBytes - state.kept) { document = ""; state.truncated = true; }
     }
     return { url: page.url(), status: state.status, responses, ...(html ? { html: document } : {}), blocked: state.blocked, truncated: state.truncated };
+  };
+  try {
+    return await withDeadline(capture(), timeoutMs + graceMs, "The capture browser does not answer.");
   } finally {
-    await browser.close().catch(() => {});
+    await withDeadline(browser.close(), CLOSE_LIMIT_MS).catch(() => kill(browser));
   }
 }

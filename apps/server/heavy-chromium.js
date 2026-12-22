@@ -10,22 +10,22 @@ const HEADLESS_NAMES = ["chrome-headless-shell", "headless_shell"];
 const launched = new WeakMap();
 const quote = (value) => `'${String(value).replace(/'/g, "'\\''")}'`;
 
-/** Launches headless Chromium. Rejects like Playwright when the browser is not installed. */
-export async function launchChromium({ args = [] } = {}) {
+/** Launches headless Chromium with Playwright's launch options. Rejects like Playwright when the browser is not installed. */
+export async function launchChromium(options = {}) {
   const { chromium } = await import("playwright");
   const binary = hasScopes() ? await headlessBinary(chromium.executablePath()) : null;
-  if (!binary) return chromium.launch({ headless: true, args });
+  if (!binary) return chromium.launch({ ...options, headless: true });
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-chromium-"));
   const pidFile = path.join(dir, "pid");
   try {
     const launcher = path.join(dir, "launch.sh");
     await fs.writeFile(launcher, launcherScript(binary, pidFile), { mode: 0o700 });
-    const browser = await chromium.launch({ headless: true, args, executablePath: launcher });
+    const browser = await chromium.launch({ ...options, headless: true, executablePath: launcher });
     launched.set(browser, Number(await fs.readFile(pidFile, "utf8")));
     return browser;
   } catch {
     // A temporary folder that forbids running files, for one: the browser matters more than its scope.
-    return chromium.launch({ headless: true, args });
+    return chromium.launch({ ...options, headless: true });
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
