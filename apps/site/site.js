@@ -155,7 +155,7 @@
     var button = $(".play", box), video = null, canvas = null, pen = null, pixels = null, inSight = false, wanted = !still;
     var sync = function () { var playing = Boolean(video && !video.paused); button.setAttribute("aria-pressed", String(playing)); button.setAttribute("aria-label", playing ? button.dataset.pause : button.dataset.play); };
     // One frame of the video on the canvas, its pixels copied where the browser can: drawn straight from the video,
-    // frames pile up in Chromium's caches (300 MB more).
+    // frames pile up in Chromium's caches (300 MB more). Cost: 45 % of a core on the homepage, where plain videos took 30 %.
     var show = function (source) {
       var frame = null, place = function () {
         if (canvas) return;
