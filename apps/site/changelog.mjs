@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.359.10", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.11", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -71,6 +71,7 @@ export const CHANGELOG = [
       "Computer control: in Supervised mode, Noyau now checks the screen again at the moment of the action, after the 3-second announcement. Taking the mouse back, locking the screen or a page that needs your approval cancels the action, and you keep control.",
       "Computer control: in Supervised mode, every action an agent sends is announced for 3 seconds on its own, one after the other, and Stop always applies to the one you see.",
       "On Windows, screen control refuses to act when Windows does not say whether the screen is locked.",
+      "Computer control on Linux (X11): when the desktop's lock service is running but does not answer, the agent waits instead of acting on a screen that may be locked.",
     ] },
   },
   {

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Computer control on Linux (X11): when the desktop's lock service is running but does not answer, the agent waits instead of acting on a screen that may be locked."
-  ]
-}
