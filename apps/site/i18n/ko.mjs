@@ -444,7 +444,7 @@ export default {
           },
           {
             title: "지금은 Linux",
-            text: "컴퓨터 제어는 Linux의 X11 세션에서 작동합니다. macOS와 Windows는 곧 지원됩니다."
+            text: "컴퓨터 제어는 Linux의 X11 세션이나 Noyau 확장 기능을 설치한 Wayland의 GNOME에서 작동합니다. macOS와 Windows는 곧 지원됩니다."
           }
         ],
         docs: [

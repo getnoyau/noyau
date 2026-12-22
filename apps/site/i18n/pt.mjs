@@ -435,7 +435,7 @@ export default {
           },
           {
             title: "Linux por enquanto",
-            text: "O controle do computador roda no Linux, em uma sessão X11. macOS e Windows estão a caminho.",
+            text: "O controle do computador roda no Linux, em uma sessão X11 ou no GNOME sob Wayland com a extensão do Noyau. macOS e Windows estão a caminho.",
           },
         ],
         docs: ["computer-control"],

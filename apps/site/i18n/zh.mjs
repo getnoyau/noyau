@@ -444,7 +444,7 @@ export default {
           },
           {
             title: "目前支持 Linux",
-            text: "电脑操控目前在 Linux 的 X11 会话中运行，macOS 和 Windows 即将支持。"
+            text: "电脑操控目前在 Linux 的 X11 会话或装有 Noyau 扩展的 Wayland GNOME 中运行，macOS 和 Windows 即将支持。"
           }
         ],
         docs: [

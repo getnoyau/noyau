@@ -444,7 +444,7 @@ export default {
           },
           {
             title: "Dziś Linux",
-            text: "Sterowanie komputerem działa na Linuksie, w sesji X11. macOS i Windows wkrótce."
+            text: "Sterowanie komputerem działa na Linuksie, w sesji X11 lub w GNOME pod Wayland z rozszerzeniem Noyau. macOS i Windows wkrótce."
           }
         ],
         docs: [

@@ -444,7 +444,7 @@ export default {
           },
           {
             title: "Vandaag op Linux",
-            text: "Computerbediening draait op Linux, in een X11-sessie. macOS en Windows volgen."
+            text: "Computerbediening draait op Linux, in een X11-sessie of in GNOME onder Wayland met de extensie van Noyau. macOS en Windows volgen."
           }
         ],
         docs: [

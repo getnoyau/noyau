@@ -148,7 +148,7 @@ export default {
           { title: "Beaufsichtigt oder autonom", text: "Beaufsichtigt zeigt der Agent seinen Plan und wartet auf deine Freigabe, danach wird jede Aktion drei Sekunden lang angezeigt, bevor sie passiert. Autonom führt er den ganzen Plan aus und hält nur an, wenn er dich braucht.", points: ["Pro Agent oder pro Projekt einschaltbar, standardmäßig aus", "Jede Aktion steht im Bildschirmverlauf des Agenten"] },
           { title: "Maus berührt, Bildschirm gehört dir", text: "Bewege die Maus oder drücke eine Taste, und der Agent hält an und wartet; gib ihm den Bildschirm zurück, wenn du fertig bist. Stopp, oder Strg+Alt+Esc am Rechner, beendet es sofort.", points: ["Der Agent tippt nie in ein Passwortfeld", "Zahlungen, Löschungen, öffentliche Beiträge, Anmeldungen und sensible Einstellungen warten auf deine Freigabe"] },
           { title: "Captchas kommen zu dir", text: "Braucht ein Captcha, ein Code oder eine Anmeldung einen Menschen, erscheint in Noyau eine Karte mit dem Live-Fenster, auf deinem Rechner oder deinem Handy. Löse es gleich dort: Deine Taps und Eingaben gehen ans echte Fenster, und der Agent macht weiter.", img: "captcha", alt: "Eine Captcha-Karte mit dem Live-Fenster, aus Noyau gelöst" },
-          { title: "Heute Linux", text: "Die Computersteuerung läuft unter Linux, in einer X11-Sitzung. macOS und Windows folgen." },
+          { title: "Heute Linux", text: "Die Computersteuerung läuft unter Linux, in einer X11-Sitzung oder in GNOME unter Wayland mit Noyaus Erweiterung. macOS und Windows folgen." },
         ],
         docs: ["computer-control"],
       },

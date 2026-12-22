@@ -148,7 +148,7 @@ export default {
           { title: "Supervisé ou autonome", text: "En mode supervisé, l'agent présente son plan et attend votre approbation, puis chaque action s'affiche trois secondes avant d'être exécutée. En mode autonome, il déroule tout le plan et ne s'arrête que pour ce qui demande votre intervention.", points: ["Activé par agent ou par projet, désactivé par défaut", "Chaque action figure dans l'historique d'écran de l'agent"] },
           { title: "Touchez la souris, l'écran est à vous", text: "Bougez la souris ou appuyez sur une touche : l'agent s'arrête et attend ; rendez-lui l'écran quand vous avez fini. Arrêter, ou Ctrl+Alt+Esc sur l'ordinateur, y met fin aussitôt.", points: ["L'agent ne tape jamais dans un champ de mot de passe", "Paiements, suppressions, publications publiques, connexions et réglages sensibles attendent votre approbation"] },
           { title: "Les captchas viennent à vous", text: "Quand un captcha, un code ou une connexion demande une personne, une carte avec la fenêtre en direct apparaît dans Noyau, sur votre ordinateur ou votre téléphone. Résolvez-le sur place : vos touchers et votre saisie vont à la vraie fenêtre, et l'agent continue.", img: "captcha", alt: "Une carte captcha avec la fenêtre en direct, résolue depuis Noyau" },
-          { title: "Linux aujourd'hui", text: "Le contrôle de l'ordinateur fonctionne sous Linux, dans une session X11. macOS et Windows arrivent." },
+          { title: "Linux aujourd'hui", text: "Le contrôle de l'ordinateur fonctionne sous Linux, dans une session X11 ou dans GNOME sous Wayland avec l'extension de Noyau. macOS et Windows arrivent." },
         ],
         docs: ["computer-control"],
       },

@@ -435,7 +435,7 @@ export default {
           },
           {
             title: "Linux, per ora",
-            text: "Il controllo del computer funziona su Linux, in una sessione X11. macOS e Windows arriveranno.",
+            text: "Il controllo del computer funziona su Linux, in una sessione X11 o in GNOME su Wayland con l'estensione di Noyau. macOS e Windows arriveranno.",
           },
         ],
         docs: ["computer-control"],

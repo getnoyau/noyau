@@ -148,7 +148,7 @@ export default {
           { title: "Supervisado o autónomo", text: "En modo supervisado, el agente muestra su plan y espera tu aprobación; después, cada acción se muestra durante tres segundos antes de ejecutarse. En modo autónomo, ejecuta todo el plan y solo se detiene ante lo que te necesita.", points: ["Se activa por agente o por proyecto, desactivado por defecto", "Cada acción queda en el historial de pantalla del agente"] },
           { title: "Toca el ratón y la pantalla es tuya", text: "Mueve el ratón o pulsa una tecla y el agente se detiene y espera; devuélvele la pantalla cuando termines. Detener, o Ctrl+Alt+Esc en el ordenador, lo corta al instante.", points: ["El agente nunca escribe en un campo de contraseña", "Pagos, borrados, publicaciones públicas, inicios de sesión y ajustes sensibles esperan tu aprobación"] },
           { title: "Los captchas te llegan a ti", text: "Cuando un captcha, un código o un inicio de sesión necesita a una persona, aparece en Noyau una tarjeta con la ventana en directo, en tu ordenador o en tu teléfono. Resuélvelo ahí mismo: tus toques y tu escritura van a la ventana real, y el agente sigue.", img: "captcha", alt: "Una tarjeta de captcha con la ventana en directo, resuelta desde Noyau" },
-          { title: "Linux, por ahora", text: "El control del ordenador funciona en Linux, en una sesión X11. macOS y Windows llegarán pronto." },
+          { title: "Linux, por ahora", text: "El control del ordenador funciona en Linux, en una sesión X11 o en GNOME con Wayland gracias a la extensión de Noyau. macOS y Windows llegarán pronto." },
         ],
         docs: ["computer-control"],
       },

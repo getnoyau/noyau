@@ -20,7 +20,7 @@ Un agent peut utiliser l'écran, la souris et le clavier de cet ordinateur quand
 - **Suivre en direct** : le panneau *Écran* de l'agent montre l'écran et la prochaine action, sur l'ordinateur comme sur le téléphone.
 - **Reprendre l'écran** : bougez la souris ou appuyez sur une touche, ou utilisez *Reprendre*. L'agent attend que vous *rendiez la main*.
 - **Tout arrêter** : *Arrêter* dans Noyau, ou `Ctrl+Alt+Échap` sur l'ordinateur. L'agent ne peut plus utiliser l'écran tant que vous ne le réactivez pas.
-- **Toujours votre décision** : les paiements, les suppressions, les publications publiques, les connexions à un compte existant et les réglages système sensibles attendent votre accord. Un accord vaut pour une action. L'agent ne tape jamais dans un champ de mot de passe.
+- **Toujours votre décision** : les paiements, les suppressions, les publications publiques, les connexions à un compte existant, les réglages système sensibles, ainsi que l'arrêt, le redémarrage ou la déconnexion attendent votre accord. Un accord vaut pour une action. L'agent ne tape jamais dans un champ de mot de passe.
 - **Historique** : chaque clic, touche et changement de fenêtre est listé dans les actions d'écran de l'agent.
 
 ## Captchas, codes et connexions
@@ -29,4 +29,33 @@ Quand une étape demande une personne, une carte montre la fenêtre en direct da
 
 ## Plateformes
 
-Linux, dans une session X11. Sous Wayland, ouvrez d'abord une session X11 (« Ubuntu sur Xorg »). macOS et Windows arrivent.
+| Système | Contrôle de l'ordinateur |
+|---|---|
+| Linux, session X11 | Fonctionne |
+| Linux, GNOME sous Wayland | Fonctionne avec l'extension GNOME de Noyau, version 6 ou ultérieure |
+| Linux, autres bureaux Wayland | Non pris en charge : ouvrez une session X11 |
+| macOS, Windows | Bientôt disponible |
+
+### Arrêt, redémarrage et déconnexion sous X11
+
+Un agent a besoin de votre accord pour confirmer ces choix dans GNOME, XFCE, LXQt, MATE et Cinnamon. KDE n'est pas testé.
+
+Sous MATE, la boîte de dialogue se confirme toute seule après 60 secondes ; Cinnamon fait de même quand son compte à rebours automatique est activé, ce qui n'est pas le cas par défaut. Noyau ne voit pas l'entrée de menu qui l'ouvre. Quand un agent l'ouvre sans votre accord, Noyau la ferme aussitôt et demande à l'agent de vous interroger d'abord. Si vous voyez cette boîte de dialogue sans l'avoir demandée, appuyez sur `Échap`.
+
+### GNOME sous Wayland
+
+Il faut les paquets `python3-gi`, `gir1.2-atspi-2.0`, `gir1.2-gst-plugins-base-1.0` et `gstreamer1.0-pipewire` (noms sur Ubuntu et Debian).
+
+1. Sur l'ordinateur dont les agents utiliseront l'écran, lancez cette commande en tant qu'utilisateur du bureau, sans `sudo` :
+
+   ```bash
+   bash ~/.noyau/app/apps/server/screen-control/drivers/wayland/install-extension.sh
+   ```
+
+   Si Noyau est installé dans un autre dossier, remplacez `~/.noyau/app` par celui-ci.
+2. Déconnectez-vous puis reconnectez-vous : GNOME ne charge une nouvelle extension qu'à la connexion.
+3. La première fois qu'un agent ouvre l'écran, GNOME vous demande de le partager : acceptez.
+
+Relancez la commande, puis déconnectez-vous et reconnectez-vous, quand Noyau indique que l'extension est trop ancienne. Le bouton d'arrêt de GNOME dans la barre du haut arrête aussi le contrôle de l'ordinateur.
+
+L'utilisation de plusieurs écrans sous Wayland n'est pas encore éprouvée : l'agent ne voit et n'utilise qu'un seul écran, celui du haut à gauche parmi ceux que vous partagez. Les applications installées en snap n'ont pas encore été testées sous Wayland.

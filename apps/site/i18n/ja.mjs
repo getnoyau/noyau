@@ -444,7 +444,7 @@ export default {
           },
           {
             title: "今は Linux で",
-            text: "コンピューター操作は Linux の X11 セッションで動きます。macOS と Windows は近日対応予定です。"
+            text: "コンピューター操作は Linux で動きます。X11 セッション、または Noyau の拡張機能を入れた Wayland 上の GNOME で使えます。macOS と Windows は近日対応予定です。"
           }
         ],
         docs: [
