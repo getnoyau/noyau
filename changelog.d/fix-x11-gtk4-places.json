@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "In GNOME apps, an agent that controls the computer no longer relies on the wrong button positions those apps report; it uses the screenshot instead."
-  ]
-}
