@@ -73,8 +73,8 @@ keyboard: return the list without one, so that the agent can still pick a window
 GNOME draws these choices itself: `gnome-power.py` reads them from the shell's accessibility tree, with the names of its own
 translations (checked on GNOME 46 in English and French); any dialog of the shell counts. The other desktops ask in a window,
 known by its program in `power-choices.js`: seen on XFCE, LXQt, MATE and Cinnamon; KDE's name (`ksmserver`) is not tested.
-Limit: the menu entry that opens such a window is not seen, and on MATE and Cinnamon the dialog confirms by itself when its
-countdown ends. Every input but Escape is refused there, and the refusal tells the agent to press it.
+Limit: the menu entry that opens such a window is not seen, and the dialog can confirm by itself: after 60 s on MATE
+(`logout-timeout`), on Cinnamon only when its `quit-delay-toggle` is on (off by default). Every input but Escape is refused there, and the refusal tells the agent to press it.
 
 ## Window titles
 
