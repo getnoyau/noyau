@@ -233,3 +233,34 @@ for (const theme of ["dark", "light"]) for (const width of [1280, 390]) {
     await page.screenshot({ path: info.outputPath(`panel-${theme}-${width}.png`) });
   });
 }
+
+for (const width of [1280, 390]) {
+  test(`plugin action answered by a sign-in page at ${width} px: set aside, kept after a reload, sent once on retry`, async ({ page }, info) => {
+    const server = fakeServer();
+    let runs = 0;
+    let isAnswerReplaced = true;
+    await open(page, server, { width, height: width > 500 ? 800 : 844 });
+    await page.route("**/api/plugins/contributions", (route) => route.fulfill({ json: { plugins: [{ id: "agenda", offline: { actions: ["add_subscription"] } }] } }));
+    await page.route("**/api/plugins/agenda/actions/**", (route) => { runs += 1; return isAnswerReplaced ? route.fulfill({ contentType: "text/html", body: "<title>Sign in</title>" }) : route.fulfill({ json: { result: null } }); });
+    await page.evaluate(() => window.api("/api/plugins/contributions"));
+    await cut(page, server, true);
+    await page.evaluate(() => window.api("/api/plugins/agenda/actions/add_subscription", { method: "POST", body: JSON.stringify({ payload: { name: "Perso" } }) }));
+    await cut(page, server, false);
+    await expect(pill(page)).toHaveClass(/nys-conflict/);
+    await page.reload();
+    await page.waitForFunction(() => window.ready);
+    await page.evaluate(() => window.ready);
+    await expect(pill(page)).toHaveClass(/nys-conflict/);
+    await page.evaluate(() => window.offline.sync());
+    expect(runs).toBe(1);
+    await pill(page).click();
+    const card = page.locator(".nys-card");
+    await expect(card.getByRole("button")).toHaveCount(2);
+    expect(await auditUi(page, { scope: ".nys-panel", touchMin: width > 500 ? 28 : 36 })).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`unconfirmed-${width}.png`) });
+    isAnswerReplaced = false;
+    await card.getByRole("button").first().click();
+    await expect(card).toHaveCount(0);
+    expect(runs).toBe(2);
+  });
+}

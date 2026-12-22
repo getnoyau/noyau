@@ -5342,6 +5342,7 @@
   "obsidian.syncInterruptedTooManyRound": "Sync interrupted: too many round trips.",
   "obsidian.vaultChangingDuringSyncTry": "The vault is changing during the sync: try again in a moment.",
   "obsidian.vaultTooLarge": "Vault too large.",
+  "offline.actionNotConfirmed": "The server did not confirm this action. It may already have run: check before you retry.",
   "offline.addressTried": "Address tried",
   "offline.attempts": "Attempts",
   "offline.automaticRetry": "Automatic retry",

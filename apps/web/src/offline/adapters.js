@@ -466,7 +466,13 @@ export const pluginsAdapter = {
   },
   async replay(op, ctx) {
     if (op.type === "action") {
-      const response = await ctx.request(`/api/plugins/${encodeURIComponent(op.pluginId)}/actions/${encodeURIComponent(op.action)}`, { method: "POST", body: JSON.stringify({ payload: op.payload ?? null, offline: { id: op.id, at: op.at } }) });
+      let response;
+      try { response = await ctx.request(`/api/plugins/${encodeURIComponent(op.pluginId)}/actions/${encodeURIComponent(op.action)}`, { method: "POST", body: JSON.stringify({ payload: op.payload ?? null, offline: { id: op.id, at: op.at } }) }); }
+      catch (error) {
+        // It may have run, and running it twice can do harm: the user decides, and the changes behind it go on.
+        if (error?.isAnswerReplaced) return { conflict: { kind: "unconfirmed" } };
+        throw error;
+      }
       if (response.ok) return "done";
       if (retryable(response.status)) return "retry";
       return { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };

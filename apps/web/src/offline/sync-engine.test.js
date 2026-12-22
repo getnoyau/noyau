@@ -211,6 +211,22 @@ test("plugins: save kept as a conflict then forced", async () => {
   assert.equal(server.state.plugin.r1.label, "local");
 });
 
+test("plugins: an unconfirmed action is still set aside after a reload, and is not sent again", async () => {
+  const storage = memoryStorage();
+  let sent = 0;
+  const request = async () => { sent += 1; throw Object.assign(new NetworkError(), { isAnswerReplaced: true }); };
+  const open = async () => { const engine = createSyncEngine({ storage, request, adapters: { plugins: pluginsAdapter } }); await engine.ready("p"); return engine; };
+  const first = await open();
+  first.enqueue({ collection: "plugins", type: "action", pluginId: "wishes", action: "greet", payload: null, title: "greet" });
+  await first.sync();
+  await first.flush();
+  const second = await open();
+  await second.sync();
+  assert.deepEqual(second.conflicts().map((conflict) => conflict.kind), ["unconfirmed"]);
+  assert.equal(second.pending().length, 0);
+  assert.equal(sent, 1);
+});
+
 test("persisted queue: an app reload resumes pending operations", async () => {
   const server = fakeServer();
   const storage = memoryStorage();

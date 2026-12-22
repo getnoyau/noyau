@@ -60,7 +60,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     storage, now,
     request: async (path, options = {}) => {
       let response;
-      try { response = await transport(path, options); } catch (error) { throw new NetworkError(error?.message); }
+      try { response = await transport(path, options); } catch (error) { throw Object.assign(new NetworkError(error?.message), { isAnswerReplaced: Boolean(error?.isAnswerReplaced) }); }
       if (response.ok && pathOf(path).startsWith("/api/todos")) keepTodos(response.body);
       return response;
     },

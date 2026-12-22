@@ -28,14 +28,21 @@ const legacyOfflineQueue = {
 // A body that is not JSON reads as empty; a body cut by an abort must not pass for an empty answer.
 const cutOrEmpty = (signal) => (error) => { if (signal?.aborted) throw error; return {}; };
 
+// A page came in place of the server's answer: a network failure, except that the request may have been carried out.
+const answerReplaced = () => Object.assign(new TypeError("Failed to fetch"), { isAnswerReplaced: true });
+
 // Raw response for the offline engine: { ok, status, body }; an exception = server unreachable.
+// A success that is not JSON comes from a proxy or a sign-in page: counting it would drop the change from the queue.
 async function offlineTransport(path, { method = "GET", body } = {}) {
   const profileId = activeProfileId();
   const token = sessionToken(localStorage, isNative);
   // A replayed change that never answers would hold back the whole sync, and the return online with it.
   return boundedRequest(async (signal) => {
     const response = await fetch(path, { method, signal, headers: { "Content-Type": "application/json", ...(profileId ? { "X-Noyau-Profile": profileId } : {}), ...(token ? { "Authorization": `Bearer ${token}` } : {}) }, ...(body !== undefined ? { body } : {}) });
-    const data = response.status === 204 ? null : await response.json().catch(cutOrEmpty(signal));
+    const data = response.status === 204 ? null : await response.json().catch((error) => {
+      if (response.ok && !signal.aborted) throw answerReplaced();
+      return cutOrEmpty(signal)(error);
+    });
     return { ok: response.ok, status: response.status, body: data };
   }, { isRead: method === "GET" });
 }

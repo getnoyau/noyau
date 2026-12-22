@@ -23,7 +23,8 @@ document.body.style.margin = "0";
 
 async function transport(path, { method = "GET", body } = {}) {
   const response = await fetch(path, { method, headers: { "Content-Type": "application/json" }, ...(body !== undefined ? { body } : {}) });
-  return { ok: response.ok, status: response.status, body: await response.json().catch(() => ({})) };
+  // As offlineTransport() in app/api.js: a page in place of the answer.
+  return { ok: response.ok, status: response.status, body: await response.json().catch(() => { if (response.ok) throw Object.assign(new TypeError("Failed to fetch"), { isAnswerReplaced: true }); return {}; }) };
 }
 async function online(path, options = {}) {
   const response = await transport(path, options);
