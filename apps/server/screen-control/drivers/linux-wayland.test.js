@@ -19,6 +19,7 @@ const APPROVE = fileURLToPath(new URL("../../../../scripts/computer-bench/linux-
 const READER = fileURLToPath(new URL("./wayland/reader.py", import.meta.url));
 const has = (binary) => { try { execFileSync("which", [binary], { stdio: "ignore" }); return true; } catch { return false; } };
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const TYPING_PAUSE_MS = 240; // the driver's 250, less what a timer that fires early can take off
 // Why the real-GNOME tests are skipped, or false when they run.
 function skipReason(...programs) {
   if (process.env.NOYAU_REAL_GNOME !== "1") return "runs on request: NOYAU_REAL_GNOME=1";
@@ -292,10 +293,10 @@ test("after a lock: inputs are refused at once, never delayed, until the person 
 test("helper: typing pauses at least every 20 characters, over all the texts in a row", async (t) => {
   const { driver } = fakeDriver(t, "", { life: "open" });
   await driver.open(() => {});
-  const timed = async (run) => { const fromMs = Date.now(); await run(); return Date.now() - fromMs; };
-  assert.ok(await timed(() => driver.type("a".repeat(41))) >= 500, "two pauses");
+  const timed = async (run) => { const fromMs = performance.now(); await run(); return performance.now() - fromMs; };
+  assert.ok(await timed(() => driver.type("a".repeat(41))) >= 2 * TYPING_PAUSE_MS, "two pauses");
   await pause(300);
-  assert.ok(await timed(async () => { for (let part = 0; part < 21; part += 1) await driver.type("a"); }) >= 250, "one pause over 21 texts");
+  assert.ok(await timed(async () => { for (let part = 0; part < 21; part += 1) await driver.type("a"); }) >= TYPING_PAUSE_MS, "one pause over 21 texts");
 });
 
 test("helper: the pause comes after a stroke or a paste, never between the core's checks and them", async (t) => {
@@ -304,16 +305,16 @@ test("helper: the pause comes after a stroke or a paste, never between the core'
   const last = (letter) => [[letter.charCodeAt(0), 1], [letter.charCodeAt(0), 0]];
   // When it reaches the helper, and when the driver is done, in ms.
   const timesOf = async (run, expected) => {
-    const fromMs = Date.now();
-    const running = run().then(() => Date.now() - fromMs);
-    while (JSON.stringify(keys().at(-1)) !== JSON.stringify(expected) && Date.now() - fromMs < 2000) await pause(5);
-    return { sentMs: Date.now() - fromMs, doneMs: await running };
+    const fromMs = performance.now();
+    const running = run().then(() => performance.now() - fromMs);
+    while (JSON.stringify(keys().at(-1)) !== JSON.stringify(expected) && performance.now() - fromMs < 2000) await pause(5);
+    return { sentMs: performance.now() - fromMs, doneMs: await running };
   };
   for (const [name, run, expected] of [["paste", () => driver.paste("text"), "paste"], ["type", () => driver.type("b"), last("b")]]) {
     await pause(300);
     await driver.type("a".repeat(19));
     const twentieth = await timesOf(run, expected);
-    assert.ok(twentieth.sentMs < 200 && twentieth.doneMs >= 250, `${name}, the 20th: ${JSON.stringify(twentieth)}`);
+    assert.ok(twentieth.sentMs < 200 && twentieth.doneMs >= TYPING_PAUSE_MS, `${name}, the 20th: ${JSON.stringify(twentieth)}`);
     await driver.type("c");
     const next = await timesOf(run, expected);
     assert.ok(next.sentMs < 200 && next.doneMs < 200, `${name}, after the pause: ${JSON.stringify(next)}`);
