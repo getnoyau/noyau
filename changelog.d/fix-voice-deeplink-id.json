@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Asking by voice for a page of a plugin now opens that page, and the answer says it is open only once the page confirms it. Asking to be shown figures opens their page as well as saying them. Asking for something that belongs to a project, such as its followers, is answered instead of only opening the project. When the AI has reached its limit, a voice request says so at once, with the wait when it is known, instead of ending as not understood."
-  ]
-}

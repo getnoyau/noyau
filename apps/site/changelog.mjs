@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.358.3", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.358.4", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -41,6 +41,8 @@ export const CHANGELOG = [
       "On Windows, agents now need your confirmation on the sensitive panels of the Settings app (accounts, privacy, updates, recovery), and what they type is read back to check that every character arrived. Keys pressed by the agent are no longer mistaken for yours, which made it stop before it had started. An agent can also bring a window to the front after using the Start menu or its search.",
       "Payment pages and account deletion pages now ask for the founder's approval when their title is in German, Spanish, Italian, Portuguese or Dutch, as they already did in English and French.",
       "The approval card for sensitive system settings (accounts, privacy, security, updates...) now appears whatever language the computer uses. More terminal apps are off limits for agents, including Ptyxis and GNOME Console. Agents can also press Print Screen, and are told when a window is open but could not be brought to the front.",
+      "Idle computer control sessions close again after the option was turned off and back on, and the action log is always complete when they close.",
+      "Asking by voice for a page of a plugin now opens that page, and the answer says it is open only once the page confirms it. Asking to be shown figures opens their page as well as saying them. Asking for something that belongs to a project, such as its followers, is answered instead of only opening the project. When the AI has reached its limit, a voice request says so at once, with the wait when it is known, instead of ending as not understood.",
     ] },
   },
   {
