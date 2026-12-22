@@ -6,6 +6,7 @@ import { DRIVERS, pickDriver, UNAVAILABLE } from "./drivers.js";
 import { encodeScreen } from "./image.js";
 import { KeyMap, parseCombo } from "./keys.js";
 import { scaledSize, toScreenPoint, toScreenRegion } from "./scale.js";
+import { linuxX11Driver } from "./drivers/linux-x11.js";
 import { displayNumber, findCookie, parseDevices } from "./drivers/x11-client.js";
 
 const SCREEN_4K = { widthPx: 3840, heightPx: 2160 };
@@ -120,4 +121,15 @@ test("X11 records: display number, cookie and devices", () => {
   reply.writeUInt16LE(5, 64);
   reply.write("Mouse", 68);
   assert.deepEqual(parseDevices(reply), [{ id: 4, name: "XTEST" }, { id: 9, name: "Mouse" }]);
+});
+
+test("the X11 driver refuses Xwayland, whatever the environment says", async () => {
+  const sent = [];
+  let isClosed = false;
+  const client = (isXwayland) => ({ isXwayland, isClosed: false, keyboardMapping: async () => [{ keycode: 9, keysyms: [0xff1b] }], watchPhysicalInput: async () => {}, close: () => { isClosed = true; }, fakeInput: (...input) => { sent.push(input); }, sync: async () => {}, geometry: async () => ({ widthPx: 800, heightPx: 600 }) });
+  const driver = linuxX11Driver({ env: { DISPLAY: ":0" }, connect: async () => client(true) });
+  await assert.rejects(driver.open(() => {}), { statusCode: 503, message: UNAVAILABLE.wayland });
+  await assert.rejects(driver.move({ x: 1, y: 1 }), { statusCode: 503 });
+  assert.deepEqual([isClosed, sent], [true, []]);
+  await linuxX11Driver({ env: { DISPLAY: ":0" }, connect: async () => client(false) }).open(() => {});
 });

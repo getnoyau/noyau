@@ -75,7 +75,7 @@ async function isSessionLocked(env) {
   return /true/.test(stdout);
 }
 
-export function linuxX11Driver({ env = process.env } = {}) {
+export function linuxX11Driver({ env = process.env, connect = (options) => X11Client.connect(options) } = {}) {
   const display = env.DISPLAY || ":0";
   let client = null;
   let windows = null;
@@ -86,7 +86,7 @@ export function linuxX11Driver({ env = process.env } = {}) {
 
   async function connected() {
     if (client && !client.isClosed) return client;
-    connecting ||= X11Client.connect({ display, env }).then(async (next) => {
+    connecting ||= connect({ display, env }).then(async (next) => {
       const { keycode: escapeKeycode } = new KeyMap(await next.keyboardMapping()).comboOf("Escape");
       await next.watchPhysicalInput((kind, keycode) => {
         if (kind === "key" && keycode === escapeKeycode) {
@@ -94,6 +94,11 @@ export function linuxX11Driver({ env = process.env } = {}) {
         }
         onPhysicalInput?.(kind);
       });
+      // The environment does not always tell: Xwayland shows only some windows of a Wayland session, and does not hear the person.
+      if (next.isXwayland) {
+        next.close();
+        throw Object.assign(new Error(info.messages.wayland), { statusCode: 503 });
+      }
       client = next;
       windows = new X11Windows(next);
       return next;

@@ -204,7 +204,7 @@ export class X11Client {
   }
 
   async loadExtensions() {
-    for (const name of ["XTEST", "XInputExtension"]) {
+    for (const name of ["XTEST", "XInputExtension", "XWAYLAND"]) {
       const text = Buffer.from(name);
       const body = Buffer.alloc(4 + text.length + pad4(text.length));
       body.writeUInt16LE(text.length, 0);
@@ -225,7 +225,10 @@ export class X11Client {
     await this.request(opcode, 47, version);
     const query = Buffer.alloc(4);
     query.writeUInt16LE(XI_ALL_DEVICES, 0);
-    const simulated = new Set(parseDevices(await this.request(opcode, 48, query)).filter((device) => /XTEST/i.test(device.name)).map((device) => device.id));
+    const devices = parseDevices(await this.request(opcode, 48, query));
+    // Xwayland before 23.1 has no extension of its own; its devices give it away.
+    this.isXwayland = Boolean(this.extensions.XWAYLAND) || devices.some((device) => /^xwayland-/i.test(device.name));
+    const simulated = new Set(devices.filter((device) => /XTEST/i.test(device.name)).map((device) => device.id));
     this.onRawInput = ({ kind, sourceId, detail }) => { if (!simulated.has(sourceId)) listener(kind, detail); };
     const select = Buffer.alloc(16);
     select.writeUInt32LE(this.setup.root, 0);

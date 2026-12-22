@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "On Linux, screen control says that it needs an X11 session even when Noyau was started without the information that the session runs under Wayland."
+  ]
+}
