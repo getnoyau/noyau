@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { isSensitivePanel } from "./settings-panels.js";
+import { isCancel, isPowerDialog } from "./power-choices.js";
 import { kindOfTitle } from "./title-kinds.js";
 
 // One-tap confirmations for what cannot be undone: a payment, a deletion, a public post, signing in to an existing
@@ -81,15 +82,18 @@ export class Confirmations {
     return Boolean(expiresAt) && this.now() <= expiresAt;
   }
 
+  canPress(action) { return !PRESSES_NOTHING.has(String(action?.type || "")); }
+
   // What the window itself says the action needs, null = nothing. The declared intent is judged apart (declaredKind).
   needed(action, window) {
-    if (PRESSES_NOTHING.has(String(action?.type || ""))) return null;
+    if (!this.canPress(action)) return null;
+    if (isPowerDialog(window)) return isCancel(action) ? null : "system";
     return isSensitivePanel(window) ? "system" : kindOfTitle(window?.title);
   }
 
   // An unknown intent, or the plan's, declares nothing.
   declaredKind(action) {
-    return !PRESSES_NOTHING.has(String(action?.type || "")) && KINDS.includes(action.intent) && action.intent !== "plan" ? action.intent : null;
+    return this.canPress(action) && KINDS.includes(action.intent) && action.intent !== "plan" ? action.intent : null;
   }
 
   view() {

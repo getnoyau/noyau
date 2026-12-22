@@ -10,6 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
+import { isCancel } from "./power-choices.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox } from "./scale.js";
 
 const MAX_STEPS = 200;
@@ -222,6 +223,7 @@ export class ScreenSession {
     const kinds = new Set();
     for (const window of action ? (targets.length ? targets : [undefined]) : []) kinds.add(this.confirmations.needed(action, await this.withPanel(window)));
     kinds.delete(null);
+    if (action && this.confirmations.canPress(action) && !isCancel(action) && await this.isPowerOffered()) kinds.add("system");
     // The window's own kind decides: the founder must have approved what this page does, not only what the agent says it does.
     const declared = action ? this.confirmations.declaredKind(action) : null;
     if (declared && kinds.size && !kinds.has(declared)) {
@@ -236,6 +238,20 @@ export class ScreenSession {
       throw httpError(confirmNeeded(missing), 403);
     }
     if (!isRehearsal) for (const kind of kinds) this.confirmations.consume(kind);
+  }
+
+  // The system's own menus and dialogs are not windows: only the driver can see that they offer to shut down or log out.
+  async isPowerOffered() {
+    return this.driver.powerChoice ? this.driver.powerChoice().then((isOffered) => isOffered !== false, () => true) : false;
+  }
+
+  // "power off<Enter>" typed in the system's search offers it only once the words are there.
+  async assertNoPowerOffered(check) {
+    const isOffered = await this.isPowerOffered();
+    check();
+    if (!isOffered || this.confirmations.consume("system")) return;
+    this.logStep("agent", "confirm-needed", { kind: "system" });
+    throw httpError(`The text before Enter was typed, Enter was not pressed. ${confirmNeeded("system")}`, 403);
   }
 
   // The settings app, with the id of the panel it shows when this system gives one (see settings-panels.js).
@@ -340,7 +356,7 @@ export class ScreenSession {
       const text = String(action.text ?? "").slice(0, MAX_TYPED_CHARS);
       if (!text) throw httpError("Nothing to type.");
       const before = actor === "agent" ? await this.driver.fieldValue?.() ?? null : null;
-      await this.typeParts(actor, text, check);
+      await this.typeParts(actor, text, check, { isSystemApproved: action.intent === "system" });
       // What the user types themselves (a code, a password) is never kept.
       const result = actor === "agent" ? { typed: await this.verifyTyped(text, before, check) } : undefined;
       return { action: "type", fields: actor === "agent" ? { text: text.slice(0, MAX_LOGGED_CHARS), ...(result.typed.check === "retyped" ? { retyped: true } : {}) } : {}, ...(result ? { result } : {}) };
@@ -403,10 +419,11 @@ export class ScreenSession {
 
   // "name<Tab>secret" reaches the next field on the way: each part is checked where it lands. Long or non-ASCII text goes through
   // the clipboard (typed key by key it loses or doubles characters); the keys are for short text and for Tab and Enter.
-  async typeParts(actor, text, check) {
+  async typeParts(actor, text, check, { isSystemApproved = false } = {}) {
     for (const part of text.match(/[\t\n]+|[^\t\n]+/g)) {
       const isSeparator = /[\t\n]/.test(part);
       if (actor === "agent" && !isSeparator) await this.assertNoPassword(check);
+      if (actor === "agent" && part.includes("\n") && !isSystemApproved) await this.assertNoPowerOffered(check);
       // A clipboard that does not answer is no reason to fail: the keys type the same text.
       const isPasted = !isSeparator && this.driver.paste && (part.length > PASTE_FROM_CHARS || /[^\x20-\x7e]/.test(part)) && await this.driver.paste(part).then(() => true, () => false);
       if (!isPasted) await this.driver.type(part, check);

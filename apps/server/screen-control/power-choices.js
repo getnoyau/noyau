@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Shutting down, restarting or logging out ends the work of everyone on this computer: it needs the founder's one tap wherever
+// it is chosen. The system's own surfaces are read by the driver (powerChoice); some desktops ask in an ordinary window instead.
+import { parseCombo } from "./keys.js";
+
+// The only windows of a desktop's session manager are its "log out?" dialogs.
+const SESSION_MANAGERS = /^(?:(?:xfce4|mate|cinnamon|gnome|lxqt)-session|lxsession|lxqt-leave|ksmserver)(?:$|-)/i;
+
+export const isPowerDialog = (window) => [window?.app, window?.appId].some((name) => SESSION_MANAGERS.test(String(name || "")));
+
+// Escape stays free: it closes these choices, and some confirm by themselves when their countdown ends.
+export function isCancel(action) {
+  if (action?.type !== "press") return false;
+  try {
+    const { modifiers, key } = parseCombo(action.key);
+    return key === "Escape" && !modifiers.length;
+  } catch { return false; }
+}
