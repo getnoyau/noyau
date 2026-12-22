@@ -57,9 +57,9 @@ export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-scr
 const httpError = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const TAKEN_OVER = "The user has taken the screen back (taken over). Stop acting on it and do not retry: wait, without working on this step, for the message saying they gave it back; then take a new screenshot before acting.";
-// Actions that touch nothing: listing windows, switching to one, waiting.
 // GNOME fades its dialogs in 100 ms and its menus in 150 ms.
 const POWER_FADE_MS = 300;
+// Actions that touch nothing: listing windows, switching to one, waiting.
 const UNGUARDED = new Set(["windows", "focus", "wait", "release", "open"]);
 const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock the screen\" and wait.";
 

@@ -209,6 +209,36 @@ test("X11 orders the windows as the X server does, even when the window manager 
   }
 });
 
+test("X11 lists the log out dialog that bypasses the window manager, says when it has the keyboard, and can focus it", async () => {
+  // Children of the root from the bottom: 10 and 60 hold the managed 11 and 61, the others bypass the window manager (30 is not on
+  // the screen, 70 closes while it is read).
+  const programs = { 11: "XTerm", 61: "Shop", 20: "Xfce4-session", 30: "Xfce4-session", 40: "Xfwm4", 50: "lxqt-leave" };
+  const world = { focus: 21, sent: [], isBroken: false };
+  const parents = { 11: 10, 61: 60, 21: 20, 51: 50 };
+  const windows = new X11Windows({ setup: { root: 1 }, sync: async () => {}, send: (code, _detail, body) => { world.sent.push([code, body.readUInt32LE(0)]); }, request: async (code, _detail, body) => {
+    const id = body?.readUInt32LE(0);
+    const children = id === 1 ? [10, 20, 30, 40, 50, 60, 70] : [];
+    const reply = Buffer.alloc(32 + children.length * 4);
+    if ((code === 43 && world.isBroken) || (code !== 15 && id === 70)) throw new Error("BadWindow");
+    if (code === 43) reply.writeUInt32LE(world.focus, 8);
+    if (code === 3) { reply[26] = id === 30 ? 0 : 2; reply[27] = [10, 11, 60, 61].includes(id) ? 0 : 1; }
+    if (code === 15) { reply.writeUInt32LE(id === 1 ? 0 : parents[id] || 1, 12); reply.writeUInt16LE(children.length, 16); children.forEach((child, index) => reply.writeUInt32LE(child, 32 + index * 4)); }
+    return reply;
+  } });
+  windows.property = async (id, name) => Buffer.from(name === "WM_CLASS" && programs[id] ? `x\0${programs[id]}\0` : "");
+  windows.ids = async (_id, name) => ({ _NET_CLIENT_LIST_STACKING: [11, 61], _NET_ACTIVE_WINDOW: [11] })[name] || [];
+  windows.atom = async () => 9;
+  const seen = async () => (await windows.list()).map(({ id, app, isActive, takesKeyboard }) => `${id} ${app}${isActive ? " active" : ""}${takesKeyboard ? " keyboard" : ""}`);
+  assert.deepEqual(await seen(), ["61 Shop", "50 lxqt-leave", "20 Xfce4-session keyboard", "11 XTerm active"], "in the order of the screen");
+  for (const change of [{ isBroken: true }, { isBroken: false, focus: 11 }, { focus: 1 }]) {
+    Object.assign(world, change);
+    assert.deepEqual(await seen(), ["61 Shop", "50 lxqt-leave", "20 Xfce4-session", "11 XTerm active"], JSON.stringify(change));
+  }
+  assert.equal(await windows.focus(50), true);
+  assert.deepEqual(world.sent, [[12, 50], [42, 50]], "raised, then given the keyboard, without the window manager");
+  assert.equal(await windows.focus(40), false);
+});
+
 // Runs `change` once the action is announced to the founder.
 const duringPause = (session, change) => { const timer = setInterval(() => { if (session.pendingStop) { clearInterval(timer); change(); } }, 20); timer.unref(); };
 

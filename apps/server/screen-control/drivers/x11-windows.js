@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The open windows of an X11 screen, through the window manager's lists (EWMH), or the window tree when there is none.
+import { isPowerDialog } from "../power-choices.js";
 import { pad4 } from "./x11-client.js";
 
-const REQUEST = { getAttributes: 3, configure: 12, getGeometry: 14, queryTree: 15, internAtom: 16, getProperty: 20, sendEvent: 25, translate: 40, setFocus: 42 };
+const REQUEST = { getAttributes: 3, configure: 12, getGeometry: 14, queryTree: 15, internAtom: 16, getProperty: 20, sendEvent: 25, translate: 40, setFocus: 42, getFocus: 43 };
 const CLIENT_MESSAGE = 33;
 const MANAGER_EVENTS = 0x180000;
 const FROM_A_TOOL = 2;
@@ -20,6 +21,8 @@ const words = (...values) => {
   values.forEach((value, index) => body.writeUInt32LE(value >>> 0, index * 4));
   return body;
 };
+
+const programOf = (className) => className.toString("latin1").split("\0")[1] || "";
 
 export class X11Windows {
   constructor(client) {
@@ -73,6 +76,16 @@ export class X11Windows {
     return 0;
   }
 
+  // The log out dialogs of some desktops (XFCE, LXQt) bypass the window manager, which does not list them. Menus and tooltips do too: left out.
+  async unmanagedPowerDialogs(children) {
+    const found = await Promise.all(children.map(async (id) => {
+      const attributes = await this.client.request(REQUEST.getAttributes, 0, words(id));
+      return attributes[26] === VIEWABLE && attributes[27] === 1 && isPowerDialog({ app: programOf(await this.property(id, "WM_CLASS")) });
+    // It may close meanwhile.
+    }).map((promise) => promise.catch(() => false)));
+    return children.filter((_, index) => found[index]);
+  }
+
   // Front window first, in the order of the X server: some window managers (jwm) publish their stacking list upside down.
   async stack() {
     const { root } = this.client.setup;
@@ -82,12 +95,22 @@ export class X11Windows {
     const { children } = await this.tree(root);
     if (listed.length) {
       const place = new Map(listed.map((id, index) => [id, children.indexOf(frames[index])]));
-      return listed.sort((a, b) => place.get(b) - place.get(a));
+      for (const id of await this.unmanagedPowerDialogs(children)) place.set(id, children.indexOf(id));
+      return [...place.keys()].sort((a, b) => place.get(b) - place.get(a));
     }
     children.reverse();
     const isShown = await Promise.all(children.map((id) => this.client.request(REQUEST.getAttributes, 0, words(id)).then((reply) => reply[26] === VIEWABLE, () => false)));
     return children.filter((_, index) => isShown[index]);
   }
+
+  // The child of the root that holds the window with the keyboard, 0 when there is none or it cannot be read.
+  async focusedFrame() {
+    const focus = await this.client.request(REQUEST.getFocus, 0).then((reply) => reply.readUInt32LE(8), () => 0);
+    return focus > FOCUS_POINTER_ROOT ? this.frameOf(focus) : 0;
+  }
+
+  // One that bypasses the window manager.
+  async isUnmanaged(id) { return (await this.client.request(REQUEST.getAttributes, 0, words(id)))[27] === 1; }
 
   async describe(id, activeId, currentDesktop) {
     const [geometry, place, name, oldName, className, attributes, states, [desktop], hidden] = await Promise.all([
@@ -104,7 +127,7 @@ export class X11Windows {
     return {
       id,
       title: (name.toString("utf8") || oldName.toString("latin1")).slice(0, MAX_TITLE_CHARS),
-      app: className.toString("latin1").split("\0")[1] || "",
+      app: programOf(className),
       x: place.readInt16LE(12), y: place.readInt16LE(14),
       width: geometry.readUInt16LE(16), height: geometry.readUInt16LE(18),
       isActive: id === activeId,
@@ -122,14 +145,16 @@ export class X11Windows {
     // A window may close while it is being described.
     const found = (await Promise.all(ids.map((id) => this.describe(id, activeId, currentDesktop).catch(() => null)))).filter((window) => window && (window.title || window.app || window.isActive));
     if (activeId && !found.some((window) => window.isActive)) throw new Error("The active window closed while the windows were being read.");
-    return found;
+    if (!found.some((window) => isPowerDialog(window) && !window.isActive)) return found;
+    const focused = await this.focusedFrame();
+    return found.map((window) => (window.id === focused && isPowerDialog(window) ? { ...window, takesKeyboard: true } : window));
   }
 
   // false: the window is gone.
   async focus(id) {
     const { root } = this.client.setup;
     if (!(await this.stack()).includes(id)) return false;
-    if ((await this.ids(root, "_NET_SUPPORTED")).includes(await this.atom("_NET_ACTIVE_WINDOW"))) {
+    if (!await this.isUnmanaged(id).catch(() => false) && (await this.ids(root, "_NET_SUPPORTED")).includes(await this.atom("_NET_ACTIVE_WINDOW"))) {
       const event = Buffer.alloc(32);
       event[0] = CLIENT_MESSAGE;
       event[1] = 32;
