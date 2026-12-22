@@ -62,6 +62,7 @@ const UNGUARDED = new Set(["windows", "focus", "wait", "release", "open"]);
 const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock the screen\" and wait.";
 
 export const PASSWORD_FIELD = "This is a password field: nothing was typed. Never type a password or a code: run ask \"<what to fill in>\" and wait.";
+const LEFT_ALREADY = "The settings page is not in front any more, so the key was not pressed. Take a screenshot before acting.";
 const UNREADABLE = "The system did not say what is on the screen (window in front, lock or password field), so nothing was done. Wait two seconds and try again; if it goes on, run ask \"<what to do>\" and wait.";
 // Only a sentence the driver wrote for the agent passes; its technical errors do not.
 const unreadable = (error) => { throw httpError(error?.isForAgent ? error.message : UNREADABLE, 503); };
@@ -244,7 +245,7 @@ export class ScreenSession {
     kinds.delete(null);
     const shown = front ? judged[0] : null;
     // Once for a window: if the page is still there afterwards, the same key again asks.
-    const chord = this.confirmations.leavingChord(action, shown);
+    const chord = this.confirmations.leavingChord(action, shown, { isLauncherInFront: this.driver.isLauncherInFront });
     const exit = chord && `${front.id} ${chord}`;
     const isLeaving = Boolean(exit) && exit !== this.lastExit;
     if (isLeaving) kinds.delete("system");
@@ -268,6 +269,8 @@ export class ScreenSession {
       throw httpError(`${confirmNeeded(missing, { leave })}${isOffered ? CANCEL_POWER : ""}`, 403);
     }
     if (isRehearsal || !action) return { isForEnter };
+    // The checks above can take a second on a page that loads: the key must not reach what came in front meanwhile.
+    if (isLeaving && (await this.driver.windows().catch(unreadable)).find((window) => window.isActive)?.id !== front.id) throw httpError(LEFT_ALREADY, 409);
     if (isForEnter) kinds.clear();
     for (const kind of kinds) this.confirmations.consume(kind);
     this.isSystemApproved = kinds.has("system");

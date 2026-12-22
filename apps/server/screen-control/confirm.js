@@ -23,9 +23,10 @@ export const confirmNeeded = (kind, { leave = null } = {}) => `This needs the fo
 
 const howToLeave = (byKey) => ` To leave this settings page instead, no confirmation is needed: focus another window (noyau-screen windows, then focus <id>)${byKey ? ", or press Alt+F4" : ""}.`;
 
-// What closes the front window and presses nothing in the page. Not the launcher's key: GNOME still gives the page as the active
-// window under its overview, so everything after it would be refused.
-const LEAVING = new Set(["Alt+F4"]);
+// What closes the front window, or opens the system's launcher, and presses nothing in the page. The launcher's key only where the
+// launcher becomes the front window: GNOME still gives the page under its overview, so everything after it would be refused.
+const CLOSES_WINDOW = "Alt+F4";
+const OPENS_LAUNCHER = "Meta";
 
 export const wrongIntent = (declared, kind) => `You declared ${declared}, but this window needs another approval. ${confirmNeeded(kind)}`;
 
@@ -104,11 +105,11 @@ export class Confirmations {
   }
 
   // The chord that leaves it, exactly; an action that declares what it does is judged like any other.
-  leavingChord(action, front) {
+  leavingChord(action, front, { isLauncherInFront = false } = {}) {
     if (action?.type !== "press" || action.intent || !this.exitOf(front)?.byKey) return null;
     const { modifiers, key } = parseCombo(action.key);
     const chord = [...modifiers, key].join("+");
-    return LEAVING.has(chord) ? chord : null;
+    return chord === CLOSES_WINDOW || (isLauncherInFront && chord === OPENS_LAUNCHER) ? chord : null;
   }
 
   // An unknown intent, or the plan's, declares nothing.

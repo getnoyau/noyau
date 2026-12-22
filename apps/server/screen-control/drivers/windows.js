@@ -178,6 +178,9 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
 
     windows: () => call("windows"),
     windowAt: ({ x, y }) => call("windowAt", { x: Math.round(x), y: Math.round(y) }),
+    // With Start open, windows() gives it as the front window: the agent can go on from there.
+    isLauncherInFront: true,
+
     // The core asks for the card on anything but false, an error included.
     powerChoice: () => call("power"),
     async focusWindow(id) { return Boolean(await call("focus", { window: Number(id) })); },

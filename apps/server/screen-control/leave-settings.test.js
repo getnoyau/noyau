@@ -28,6 +28,23 @@ test("Alt+F4 leaves a page that asks for the card, and is logged", async (t) => 
   assert.deepEqual(leaves(), ["Alt+F4"]);
 });
 
+test("Super alone leaves it too where the launcher becomes the front window, and only there", async (t) => {
+  const { session, sent, leaves } = await sessionOn(t, { isLauncherInFront: true });
+  for (const key of ["Control+Meta", "Meta+l", "Meta+Meta"]) await assert.rejects(session.act("agent", press(key)), CARD, key);
+  await session.act("agent", press("Super"));
+  assert.deepEqual([sent, leaves()], [["Super"], ["Meta"]]);
+  const gnome = await sessionOn(t);
+  await assert.rejects(gnome.session.act("agent", press("Super")), CARD);
+});
+
+test("the key is not pressed when another window came in front during the checks", async (t) => {
+  for (const [name, after] of [["another window", [{ ...shop, isActive: true }]], ["none", [{ ...settings, isActive: false }]]]) {
+    const { session, sent, state, leaves } = await sessionOn(t, { powerChoice: async () => { state.windows = after; return false; } });
+    await assert.rejects(session.act("agent", press("Alt+F4")), (error) => error.statusCode === 409 && /not in front any more/.test(error.message), name);
+    assert.deepEqual([sent, leaves()], [[], []], name);
+  }
+});
+
 test("nothing else passes: other chords, Enter, Space, Escape, typing, clicks beside the page, a declared intent", async (t) => {
   const { session, sent, leaves } = await sessionOn(t);
   const refused = [...["Enter", "Space", "Tab", "Escape", "ArrowDown", "a", "F4", "Alt+Tab", "Alt+F5", "Alt+Shift+F4", "Control+Alt+F4", "Super", "Control+Meta", "Meta+Meta", "Meta+l"].map((key) => press(key)),
