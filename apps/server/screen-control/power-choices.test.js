@@ -33,6 +33,40 @@ test("Escape cancels without a card, and looking or scrolling asks nothing", asy
   assert.deepEqual(sent, ["Escape", "Esc", "wheel"]);
 });
 
+test("Escape cancels it whatever page is below, a declared intent or not, and uses up no approval", async (t) => {
+  const pages = [["settings", { ...shop, title: "Settings", app: "gnome-control-center" }], ["pay", { ...shop, title: "Checkout" }], ["delete", { ...shop, title: "Delete your account" }]];
+  const logOut = { ...shop, id: 2, app: "Mate-session", isActive: false };
+  const unreadable = async () => { throw new Error("no answer"); };
+  for (const [name, page] of pages) {
+    const settingsPanel = async () => "privacy";
+    for (const [surface, driver] of [["shell", { windows: [page], powerChoice: async () => true }], ["unreadable", { windows: [page], powerChoice: unreadable }], ["window", { windows: [logOut, page] }]]) {
+      const { session, sent } = await sessionOn(t, { settingsPanel, ...driver });
+      for (const key of ["Shift+Escape", "Enter", "Alt+F4"]) await assert.rejects(session.act("agent", { type: "press", key }), /confirmation first/, `${name}, ${surface}: ${key}`);
+      approve(session);
+      for (const intent of [undefined, "system", "pay"]) await session.act("agent", { type: "press", key: "Escape", intent });
+      assert.deepEqual(sent, ["Escape", "Escape", "Escape"], `${name}, ${surface}`);
+      assert.equal(session.confirmations.isApproved("system"), true, "the approval is still there");
+    }
+    for (const powerChoice of [async () => false, undefined]) {
+      const { session, sent } = await sessionOn(t, { windows: [page], settingsPanel, powerChoice });
+      await assert.rejects(session.act("agent", { type: "press", key: "Escape" }), /confirmation first/, `${name}: nothing to cancel`);
+      assert.deepEqual(sent, []);
+    }
+  }
+});
+
+test("over a window that is off limits, Escape passes only when the choice is surely there, and nothing else does", async (t) => {
+  const terminal = { ...shop, title: "Terminal", app: "gnome-terminal-server" };
+  const unreadable = async () => { throw new Error("no answer"); };
+  for (const [powerChoice, expected] of [[async () => true, ["Escape"]], [async () => false, []], [unreadable, []], [undefined, []]]) {
+    const { session, sent } = await sessionOn(t, { windows: [terminal], powerChoice });
+    const escape = session.act("agent", { type: "press", key: "Escape" });
+    await (expected.length ? escape : assert.rejects(escape, { statusCode: 403 }));
+    for (const action of [{ type: "press", key: "Enter" }, { type: "press", key: "Shift+Escape" }, { type: "click", x: 5, y: 5 }]) await assert.rejects(session.act("agent", action), { statusCode: 403 });
+    assert.deepEqual(sent, expected);
+  }
+});
+
 test("one approval lets one press through", async (t) => {
   const { session, sent } = await sessionOn(t, { powerChoice: async () => true });
   approve(session);

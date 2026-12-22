@@ -1,6 +1,7 @@
 {
   "kind": "patch",
   "en": [
-    "With Computer control, an agent can now leave a protected page of the system settings without your approval: only by closing the window or, on Windows, by opening Start, never by acting in the page."
+    "With Computer control, an agent can now leave a protected page of the system settings without your approval: only by closing the window or, on Windows, by opening Start, never by acting in the page.",
+    "With Computer control, an agent can always cancel a shut down or log out dialog with Escape, even over a protected window."
   ]
 }

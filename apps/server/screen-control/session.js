@@ -235,7 +235,8 @@ export class ScreenSession {
     const opened = this.trackOpenedWindows(windows);
     this.powerGuard.seen(windows);
     const reason = targets.map((window) => deniedWindow(window, { ownTerminal: opened.has(window.id) })).find(Boolean);
-    if (reason) {
+    // Escape to a log out choice drawn over it does not reach that window. Only when it is surely there: it would stop an agent.
+    if (reason && !(isCancel(action) && await this.isPowerShown(windows))) {
       this.logStep("agent", "denied", { reason });
       throw httpError(DENIED_WINDOW, 403);
     }
@@ -249,11 +250,15 @@ export class ScreenSession {
     const exit = chord && `${front.id} ${chord}`;
     const isLeaving = Boolean(exit) && exit !== this.lastExit;
     if (isLeaving) kinds.delete("system");
+    // Escape goes to such a choice, whatever the window below and whatever is declared. Some confirm by themselves: it never waits
+    // for a card. One that cannot be read counts too, since Escape only cancels.
+    const isCancelling = isCancel(action) && (kinds.size > 0 || this.confirmations.declaredKind(action) !== null) && await this.isPowerOffered(windows);
+    if (isCancelling) kinds.clear();
     const isJudged = action && this.confirmations.canPress(action) && !isCancel(action);
     const isOffered = isJudged && await this.isPowerOffered(windows, action.type === "press" ? { press: String(action.key) } : {});
     if (isOffered || (isJudged && isPowerChord(action))) kinds.add("system");
     // The window's own kind decides: the founder must have approved what this page does, not only what the agent says it does.
-    const declared = action ? this.confirmations.declaredKind(action) : null;
+    const declared = action && !isCancelling ? this.confirmations.declaredKind(action) : null;
     if (declared && kinds.size && !kinds.has(declared)) {
       const [kind] = kinds;
       this.logStep("agent", "confirm-needed", { kind });
@@ -284,6 +289,12 @@ export class ScreenSession {
   async isPowerOffered(windows, input = {}) {
     if (windows.some((window) => !window.isMinimized && isPowerDialog(window))) return true;
     return this.driver.powerChoice ? this.driver.powerChoice(input).then((isOffered) => isOffered !== false, () => true) : false;
+  }
+
+  // Unlike isPowerOffered(), one that cannot be read is not shown.
+  async isPowerShown(windows) {
+    if (windows.some((window) => !window.isMinimized && isPowerDialog(window))) return true;
+    return this.driver.powerChoice ? this.driver.powerChoice({}).then((isOffered) => isOffered === true, () => false) : false;
   }
 
   // Before each Enter of a typed text, and before anything after an Enter: the words, or that Enter, can have opened such a
