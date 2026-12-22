@@ -265,14 +265,14 @@ for (const width of [1280, 390]) {
     await page.reload();
     await page.waitForFunction(() => window.ready);
     await page.evaluate(() => window.ready);
-    await expect(pill(page)).toHaveAttribute("aria-label", /1 change to check/);
+    await expect(pill(page)).toHaveAttribute("aria-label", /1 modification à vérifier/);
     await page.evaluate(() => window.offline.sync());
     expect(agenda.runs).toBe(1);
     const panel = await openPanel(page);
     const card = panel.locator(".nys-card");
     await expect(card.locator("strong")).toHaveText("Agenda: Add subscription");
     await expect(card.getByRole("button")).toHaveCount(2);
-    await expect(panel.getByRole("heading")).toHaveText(["To check"]);
+    await expect(panel.getByRole("heading")).toHaveText(["À vérifier"]);
     await expect(panel).not.toContainText("Rien n'est perdu");
     expect(await auditUi(page, { scope: ".nys-panel", touchMin })).toEqual([]);
     await page.screenshot({ path: info.outputPath(`unconfirmed-${width}.png`) });
@@ -288,9 +288,9 @@ for (const width of [1280, 390]) {
     await page.evaluate(() => window.api("/api/todos/t1", { method: "PATCH", body: JSON.stringify({ dueDate: "2026-12-03" }) }));
     Object.assign(server.state.todos[0], { dueDate: "2026-12-02" });
     await cut(page, server, false);
-    await expect(pill(page)).toHaveAttribute("aria-label", /1 conflit à régler · 1 change to check/);
+    await expect(pill(page)).toHaveAttribute("aria-label", /1 conflit à régler · 1 modification à vérifier/);
     const panel = await openPanel(page);
-    await expect(panel.getByRole("heading")).toHaveText(["À régler", "To check"]);
+    await expect(panel.getByRole("heading")).toHaveText(["À régler", "À vérifier"]);
     await expect(panel.locator("section").first().locator("strong")).toHaveText("Préparer la bêta");
     await expect(panel.locator("section").last().locator("strong")).toHaveText("Agenda: Add subscription");
     expect(await auditUi(page, { scope: ".nys-panel", touchMin })).toEqual([]);
