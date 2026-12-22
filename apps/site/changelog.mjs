@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.357.5", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.358.0", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -24,6 +24,19 @@ export const CHANGELOG = [
       "A Claude reply that was refused or cut off now closes its turn in the conversation, and its subagent no longer looks busy for 15 minutes.",
       "Claude Opus 5.6 and Sonnet 5.6 have their own prices in Usage, and the model lists for GitHub Copilot CLI and Gemini CLI are up to date.",
       "Agent instructions are rewritten for the newest Claude models, and handover summaries keep everything the next agent needs.",
+      "The computer-control approval card is compact: it shows a short summary and the number of steps, and Show more opens the full plan while Approve and Decline stay in view.",
+      "An agent keeps its chosen model when its permission changes or when it restarts.",
+      "Closing an agent never loses it any more: if its archive cannot be written, the agent stays in the list. Each account now keeps its own last 100 archives, and a restored agent gets back its command, isolation, guardrails, accounts and pins.",
+      "An agent running alone comes back by itself after a tmux crash.",
+      "Updating a plugin keeps its saved keys, and its AI stays off if an administrator turned it off.",
+      "Boards, archives, shared folders and plugin data are never replaced by an empty copy when their file cannot be read.",
+      "Updates no longer stop when a data file disappears during the backup, and they name the large files left out.",
+      "Noyau now exits with an error when its port is already in use, instead of running unreachable.",
+      "Browser notifications can be turned on again after a failed save, and the Noyau Connect pairing code on screen stays valid when a new one is refused.",
+      "Noyau starts faster: the texts and styles of screens you have not opened yet no longer delay the first display, and agent messages are read with far less work.",
+      "Background AI uses fewer calls: finished tasks are checked once an agent has been quiet for five minutes, titles are written only when the side panel is open, and a suggested message no longer needs a model when the reply already offers one.",
+      "When the small Claude model is busy, background jobs keep their simple result instead of waiting on a slow local model.",
+      "The agent map never shows a private agent's messages to another profile that has the same projects.",
     ] },
   },
   {
