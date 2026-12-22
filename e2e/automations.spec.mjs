@@ -6,6 +6,7 @@ import { readShiftLog, startShiftLog } from "./layout-shift.mjs";
 import { waitForQuietDom } from "./helpers/settle.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 test.beforeEach(async ({ page }) => {
   await seedStorage(page);
@@ -127,7 +128,7 @@ for (const [w, h] of [[1280, 860], [390, 844]]) for (const theme of ["dark", "li
   await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
   await page.locator(".nyt-detected summary", { hasText: "Orbit" }).click();
   // The colours of the theme change are animated: read them once settled.
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((item) => item.effect?.getTiming().iterations !== Infinity).map((item) => item.finished.catch(() => {}))));
+  await waitForAnimations(page);
   await page.screenshot({ path: shotPath(`automations-projects-${w}-${theme}.png`), fullPage: true });
   expect(await auditUi(page, { scope: ".nyt", touchMin: w < 760 ? 40 : 36 })).toEqual([]);
 });

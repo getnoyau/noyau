@@ -3,6 +3,7 @@
 // Bench: e2e/offline.jsx (real client and real badge); Noyau server mocked here, notes version check included.
 import { test, expect as baseExpect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 test.use({ serviceWorkers: "block" });
@@ -191,7 +192,7 @@ for (const theme of ["dark", "light"]) {
     await pill(page).click();
     const panel = page.getByRole("dialog", { name: "Synchronisation" });
     await expect(panel.locator(".nys-card")).toHaveCount(1);
-    await panel.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    await waitForAnimations(panel, { subtree: false });
     await page.screenshot({ path: info.outputPath(`home-conflict-${theme}.png`) });
     // Every line and button of the conflict is what a finger would hit, none sits under the field.
     const covered = await panel.locator(".nys-card-head strong, .nys-card p, .nys-card dd, .nys-card button").evaluateAll((items) => items.filter((item) => {

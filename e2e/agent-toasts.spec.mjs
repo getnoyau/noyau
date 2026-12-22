@@ -3,9 +3,10 @@ import { test, expect } from "@playwright/test";
 import { DESKTOP_VIEWPORT, PHONE_VIEWPORT } from "./helpers/devices.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 const SHOTS = ".data/e2e-results/agent-toasts";
-const settled = (locator) => locator.evaluateAll((nodes) => Promise.all(nodes.flatMap((node) => node.getAnimations().filter((animation) => animation.effect?.target === node).map((animation) => animation.finished))));
+const settled = async (locator) => { for (const node of await locator.all()) await waitForAnimations(node, { subtree: false }); };
 const card = (page, event) => page.locator(`.nyx-card[data-event="${event}"]`);
 // One feed read at a time: each event waits for its toast before the next one.
 const fire = async (page, ...names) => { for (const name of names) { const before = await page.locator(".nyx-card").count(); await page.evaluate((fn) => window[fn](), name); await expect.poll(() => page.locator(".nyx-card, .nyx-earlier li").count()).toBeGreaterThan(before); } };

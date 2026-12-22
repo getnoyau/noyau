@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { CDP_ONLY } from "./helpers/touch.mjs";
 import sharp from "sharp";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Profile photo in Settings > My account (demo mode, neutral demo photo): shown, cropped, uploaded, removed.
 test.use({ serviceWorkers: "block" });
@@ -50,7 +51,7 @@ for (const item of CASES) {
     const slider = dialog.getByRole("slider");
     await slider.fill("2");
     // The phone sheet slides up: measure once it has settled.
-    await dialog.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+    await waitForAnimations(dialog);
     const box = await dialog.locator(".ny-avatar-crop-frame").boundingBox();
     const before = await frame.evaluate((node) => node.style.transform);
     const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];

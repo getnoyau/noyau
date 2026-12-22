@@ -4,15 +4,19 @@
 /** Animations ending later than this are decorative loops (skeletons, spinners), not a transition to wait for. */
 const MAX_ANIMATION_WAIT_MS = 3000;
 
-/** Resolves once every short CSS animation and transition has ended and two frames were painted. */
-export async function waitForAnimations(page) {
-  await page.evaluate(async (maxWaitMs) => {
+/**
+ * Resolves once every short CSS animation and transition has ended and two frames were painted. target: the page, or a
+ * locator for the animations of one element; subtree: false leaves out its descendants.
+ */
+export async function waitForAnimations(target, { subtree = true } = {}) {
+  const root = "goto" in target ? await target.evaluateHandle(() => document) : target;
+  await root.evaluate(async (node, { maxWaitMs, subtree }) => {
     const endsSoon = (animation) => {
       const timing = animation.effect?.getComputedTiming?.();
       if (!timing || timing.endTime === Infinity) return false;
       return timing.endTime - (timing.localTime ?? 0) <= maxWaitMs;
     };
-    const running = () => document.getAnimations().filter((animation) => animation.playState === "running" && endsSoon(animation));
+    const running = () => node.getAnimations({ subtree }).filter((animation) => animation.playState === "running" && endsSoon(animation));
     for (let round = 0; round < 5; round++) {
       // Watched frame by frame: Chromium can leave `finished` pending for good when it is read as the animation ends.
       let watched = running();
@@ -24,7 +28,7 @@ export async function waitForAnimations(page) {
       }
     }
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  }, MAX_ANIMATION_WAIT_MS);
+  }, { maxWaitMs: MAX_ANIMATION_WAIT_MS, subtree });
 }
 
 /** Waits until the element's bounding box stops moving for two consecutive frames. */

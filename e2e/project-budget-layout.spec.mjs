@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { shotPath } from "./helpers/shots.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Budget tab and project tab bar: one line per fact, aligned amounts, no blank or cut tab, with long names and amounts.
 test.use({ serviceWorkers: "block", locale: "en-US" });
@@ -99,7 +100,7 @@ for (const width of [1280, 390]) for (const theme of ["noyau", "light"]) {
       await card.getByRole("button", { name: "Actions for Claude Pro x2" }).click();
       const menu = page.locator(".ny-tmenu");
       await expect(menu.getByRole("button", { name: "Delete this expense" })).toBeVisible();
-      await menu.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((item) => item.finished)));
+      await waitForAnimations(menu);
       await page.screenshot({ path: shotPath(`project-budget-menu-${width}-${theme}.png`) });
       expect(await auditUi(page, { scope: ".ny-tmenu", touchMin })).toEqual([]);
       await menu.getByRole("button", { name: "Edit expense" }).click();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
 import { seedStorage } from "./helpers/storage.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // "•••" menu of a thread (apps/web/src/threads/thread-menu.jsx): bottom sheet on phone, anchored window on desktop.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
@@ -18,7 +19,7 @@ for (const width of [375, 390]) test(`thread menu as a readable sheet at ${width
   await page.getByRole("button", { name: "Actions du fil", exact: true }).click();
   const sheet = page.getByRole("dialog", { name: "Actions du fil" });
   await expect(sheet).toBeVisible();
-  await sheet.evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+  await waitForAnimations(sheet, { subtree: false });
   const box = await sheet.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(width + 1);

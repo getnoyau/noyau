@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Administration (demo): separate page, section navigation, search, « Mon compte » without management of other accounts.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
@@ -97,7 +98,7 @@ for (const [width, theme] of [[375, "light"], [390, "moving-castle"], [390, "noy
     await admin.getByRole("button", { name: /Vue d'ensemble/ }).first().click();
     await expect(admin.locator(".nyadm-tile").first()).toBeVisible();
     // The sub-page slides in from the right: measure once finite animations are over.
-    const overflow = () => page.evaluate(async () => { await Promise.all(document.getAnimations().filter((item) => item.effect?.getComputedTiming().iterations !== Infinity).map((item) => item.finished.catch(() => {}))); return [...document.querySelectorAll(".ny-admin *")].filter((node) => node.getClientRects().length && node.getBoundingClientRect().right > window.innerWidth + 0.5 && !node.closest("pre, .xp-copy, .ny-settings-toc")).map((node) => node.className).slice(0, 5); });
+    const overflow = async () => { await waitForAnimations(page); return page.evaluate(() => [...document.querySelectorAll(".ny-admin *")].filter((node) => node.getClientRects().length && node.getBoundingClientRect().right > window.innerWidth + 0.5 && !node.closest("pre, .xp-copy, .ny-settings-toc")).map((node) => node.className).slice(0, 5)); };
     expect(await overflow()).toEqual([]);
     await page.getByRole("button", { name: "Retour à l'administration" }).click();
     await admin.getByRole("button", { name: /Sécurité/ }).first().click();

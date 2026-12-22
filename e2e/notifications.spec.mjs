@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { PHONE_VIEWPORT, WIDE_VIEWPORT } from "./helpers/devices.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 const calls = (page) => page.evaluate(() => window.apiCalls);
 const item = (page, title) => page.locator(".nyn-item", { has: page.locator(".nyn-item-top b", { hasText: title }) });
@@ -93,7 +94,7 @@ test("push invite enables notifications; a fired reminder shows a toast only wit
   await expect(toast).toContainText("Plan de lancement Atlas");
   await expect(toast).toHaveAttribute("data-event", "reminder");
   // Entry animation only: the timer bar runs for seconds and would stall the wait.
-  await page.locator(".nyx-stack").evaluate((node) => Promise.all(node.getAnimations().filter((animation) => animation.effect?.target === node).map((animation) => animation.finished)));
+  await waitForAnimations(page.locator(".nyx-stack"), { subtree: false });
   expect(await auditUi(page, { scope: ".nyx-region" })).toEqual([]);
   await toast.getByRole("button", { name: "Ouvrir" }).click();
   await expect(toast).toHaveCount(0);
@@ -114,7 +115,7 @@ test("phone: bell opens a bottom sheet and the reminder picker is a sheet", asyn
   await page.getByRole("button", { name: /Boîte de réception : 3/ }).click();
   const sheet = page.locator(".nyc-panel.nyc-sheet");
   await expect(sheet).toBeVisible();
-  await sheet.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+  await waitForAnimations(sheet, { subtree: false });
   const box = await sheet.boundingBox();
   expect(Math.round(box.width)).toBe(390);
   expect(Math.round(box.y + box.height)).toBe(844);

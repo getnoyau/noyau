@@ -2,6 +2,7 @@
 import { test, expect } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Project screen on phone: one compact header row with a "•••" menu, active tab clear of the edge fades,
 // team members laid out like other agents, tight decision cards, aligned chat composer.
@@ -56,7 +57,7 @@ for (const [device, viewport] of sizes) {
       const menu = page.locator(".ny-tmenu");
       await expect(menu.getByRole("button", { name: "Supprimer le projet" })).toBeVisible();
       if (device === "phone") for (const label of ["Carte", "Partager", "Éditer"]) await expect(menu.getByRole("button", { name: label })).toBeVisible();
-      await menu.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((item) => item.finished)));
+      await waitForAnimations(menu);
       const menuBox = await menu.boundingBox();
       expect(menuBox.x).toBeGreaterThanOrEqual(0);
       expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(viewport.width);

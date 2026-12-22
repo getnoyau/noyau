@@ -6,6 +6,7 @@ import { shiftClock } from "./helpers/clock.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { seedStorage } from "./helpers/storage.mjs";
 import { CDP_ONLY } from "./helpers/touch.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Tasks > Calendar, week view: what is dragged, typed or deleted on the grid is what the server stores.
 // Parallel: every worker starts its own server, so a test never sees the tasks of another.
@@ -105,7 +106,7 @@ for (const { viewport, theme } of [{ viewport: DESKTOP, theme: "noyau" }, { view
     await expect(page.getByRole("dialog", { name: "Lunch with Sofia" })).toBeVisible();
     expect(await auditUi(page, { scope: ".nywk-popover", touchMin })).toEqual([]);
     if (viewport.width < 760) expect(await page.locator(".todo-command-more > summary").evaluate((element) => Math.ceil(element.getBoundingClientRect().right))).toBeLessThanOrEqual(viewport.width);
-    await page.locator(".nywk-popover").evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+    await waitForAnimations(page.locator(".nywk-popover"), { subtree: false });
     await page.screenshot({ path: shotPath(`tasks-calendar-details-${name}.png`) });
     await page.keyboard.press("Escape");
     await page.getByRole("radio", { name: "Month" }).click();
@@ -312,7 +313,7 @@ for (const viewport of [DESKTOP, PHONE]) {
     await switcher.getByRole("button", { name: "Calendar", exact: true }).click();
     await page.locator(".nywk-grid").waitFor();
     await expect(switcher.locator("button.active")).toHaveAccessibleName("Calendar");
-    await switcher.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+    await waitForAnimations(switcher);
     await page.screenshot({ path: shotPath(`tasks-calendar-folder-${viewport.width}.png`) });
     const [bar, panel] = [await page.locator(".todo-add").boundingBox(), await page.locator(".nycal").boundingBox()];
     expect(panel.y - bar.y - bar.height).toBeCloseTo(ADD_BAR_GAP_PX, 1);

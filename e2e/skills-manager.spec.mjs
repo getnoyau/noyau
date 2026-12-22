@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi, slowApi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // Skills manager on a real isolated server: temporary HOME, so the engine folders are disposable.
 const SHOTS = process.env.NOYAU_SHOTS_DIR;
@@ -290,7 +291,7 @@ const skillExists = (...parts) => fs.access(path.join(noyau.directory, ...parts,
 
 // The window fades in: audited and photographed once still.
 async function auditTransferWindow(page) {
-  await page.evaluate(() => Promise.allSettled(document.getAnimations().filter((motion) => motion.effect.getComputedTiming().iterations !== Infinity).map((motion) => motion.finished)));
+  await waitForAnimations(page);
   expect(await auditUi(page, { scope: ".skills-transfer" })).toEqual([]);
 }
 async function createSkill(context, scope, name) {

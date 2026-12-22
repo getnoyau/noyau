@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { test, expect } from "@playwright/test";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 // First install (?demo=empty): home explains the missing engine, no switched-off module offered, help without double outline, readable tour on a phone.
 test.use({ serviceWorkers: "block", locale: "fr-FR" });
@@ -48,7 +49,7 @@ for (const width of [375, 390]) {
     await expect(bubble).toBeVisible();
     await expect(page.locator(".ny-tour-spot")).toBeVisible();
     // Measure the settled layout: the bubble slides in and its fractional offset would skew the boxes.
-    await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.target?.closest?.(".ny-tour-bubble, .ny-tour-spot")).map((a) => a.finished)));
+    await waitForAnimations(page);
     const [b, s, k] = await Promise.all([bubble, page.locator(".ny-tour-spot"), page.locator(".ny-tour-skip")].map((item) => item.boundingBox()));
     const overlap = !(b.x >= s.x + s.width || s.x >= b.x + b.width || b.y >= s.y + s.height || s.y >= b.y + b.height);
     expect(overlap).toBe(false);

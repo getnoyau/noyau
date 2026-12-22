@@ -3,6 +3,7 @@ import { test, expect } from "@playwright/test";
 import { DESKTOP_VIEWPORT, PHONE_VIEWPORT } from "./helpers/devices.mjs";
 import { seedDemo } from "./helpers/storage.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
 
 const SHOTS = ".data/e2e-results/usage-rings";
 // Desktop: top bar. Phone: home header, next to the new button.
@@ -27,7 +28,7 @@ for (const [width, theme] of [[1280, "noyau"], [1280, "light"], [390, "noyau"], 
     const panel = page.locator(".nyq-panel");
     await expect(panel).toBeVisible();
     await expect(panel.locator(".nyq-trend svg")).toBeVisible();
-    await panel.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    await waitForAnimations(panel, { subtree: false });
     expect(await auditUi(page, { scope: ".nyq-panel" })).toEqual([]);
     await page.screenshot({ path: `${SHOTS}-${width}-${theme}.png` });
     await page.keyboard.press("Escape");
