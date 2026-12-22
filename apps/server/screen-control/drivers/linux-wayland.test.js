@@ -1406,9 +1406,15 @@ test("drags through the core: a slider, a drop zone and a window's title bar", {
   const chrome = spawn("google-chrome", ["--ozone-platform=wayland", "--password-store=basic", "--no-first-run", "--no-default-browser-check", `--user-data-dir=${path.dirname(tokenFile)}/chrome-drag`, `file://${page}`], { env, stdio: "ignore", detached: true });
   cleanups.push(() => { try { process.kill(-chrome.pid); } catch { /* already gone */ } });
   await until(() => front("Drag"), "the page");
-  const box = await until(() => placeOf(driver, PURPLE), "the box");
-  const zone = await placeOf(driver, CYAN);
-  await drag(await placeOf(driver, PINK), 300, 0);
+  // While the window opens it grows on the screen: the small slider is not found yet, and the places still move.
+  let earlier = "";
+  const [box, zone, slider] = await until(async () => {
+    const places = [await placeOf(driver, PURPLE), await placeOf(driver, CYAN), await placeOf(driver, PINK)];
+    const isStill = places.every(Boolean) && JSON.stringify(places) === earlier;
+    earlier = JSON.stringify(places);
+    return isStill && places;
+  }, "the box, the zone and the slider");
+  await drag(slider, 300, 0);
   await until(() => front("Drag slid 300"), "the slider 300 px further", 3000);
   await drag(box, zone.x - box.x, zone.y - box.y);
   await until(() => front("Drag slid 300 dropped box true"), "the drop", 3000).catch(async (error) => { throw new Error(`${error.message}, title ${JSON.stringify((await driver.windows()).map((item) => item.title))}`); });
