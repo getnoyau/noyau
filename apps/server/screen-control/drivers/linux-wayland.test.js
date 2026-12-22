@@ -456,6 +456,70 @@ test("password(): the field is found inside what the application names, and a pa
   });
 });
 
+// The helper without GNOME: a picture received while unlocked, then asked for once the shell says locked, or no longer answers.
+const LOCKED_RULE = `
+import importlib.util, json, os, sys, tempfile, threading, types
+class GLibError(Exception): pass
+gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
+gi.repository = types.ModuleType("gi.repository")
+gi.repository.GLib = types.SimpleNamespace(Error=GLibError, Variant=lambda *_: None)
+gi.repository.Gio = types.SimpleNamespace(DBusError=types.SimpleNamespace(get_remote_error=lambda _: "org.freedesktop.DBus.Error.UnknownObject"), DBusCallFlags=types.SimpleNamespace(NONE=0))
+gi.repository.Gst = types.SimpleNamespace(MessageType=types.SimpleNamespace(ERROR=1, EOS=2))
+sys.modules.update({"gi": gi, "gi.repository": gi.repository})
+spec = importlib.util.spec_from_file_location("helper", sys.argv[1])
+module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+module.send = lambda *_: None
+
+def ask(state, op, **request):
+    sent, asked = [], []
+    helper = module.Helper.__new__(module.Helper)
+    helper.has_ended, helper.ended_by_lock = False, False
+    helper.end_lock, helper.why_ended, helper.frame_lock = threading.Lock(), threading.Event(), threading.Lock()
+    helper.last_own, helper.held_keys, helper.held_buttons = {}, set(), set()
+    helper.frame = (b"\\0" * 16, 2, 2)  # received before the lock
+    helper.pipeline = types.SimpleNamespace(get_bus=lambda: types.SimpleNamespace(pop_filtered=lambda _: None))
+    helper.portal = types.SimpleNamespace(notify=lambda method, *_: sent.append(method), close=lambda: None, clipboard=False)
+    helper._is_lock = lambda: state == "locked"
+    helper._open_shell = lambda: False
+    def shell(method, args=None):
+        asked.append(method)
+        if state == "extension gone":
+            raise GLibError(method)
+        return (state == "locked",)
+    helper._shell_send = shell
+    try:
+        done = helper.capture(None)[2] if op == "capture" else module.handle(helper, {"op": op, **request})
+        return ["picture" if op == "capture" else "done", sent]
+    except Exception as error:
+        return ["refused", sent]
+
+def accepts(version):
+    with tempfile.TemporaryDirectory() as runtime:
+        os.mkdir(os.path.join(runtime, "noyau-screen-bus"), 0o700)
+        module.GLib.get_user_runtime_dir = lambda: runtime
+        helper = module.Helper.__new__(module.Helper)
+        helper.shell_lock = threading.Lock()
+        helper.bus = types.SimpleNamespace(call_sync=lambda *_: types.SimpleNamespace(unpack=lambda: ("bus",)))
+        helper._shell_send = lambda *_: (version,)
+        return helper._open_shell()
+
+print(json.dumps({"accepts": [accepts(version) for version in (3, 4, 5)], **{state: {
+    "capture": ask(state, "capture"), "keys": ask(state, "keys", events=[[97, 1], [97, 0]]), "press": ask(state, "button", name="left", down=True),
+    "wheel": ask(state, "wheel", direction="up"), "release": ask(state, "button", name="left", down=False),
+} for state in ("unlocked", "locked", "extension gone")}}))
+`;
+
+test("helper: a picture received before the lock is refused after it, and so is every input but a release", { skip: !has("python3") && "needs python3" }, () => {
+  const answers = JSON.parse(execFileSync("python3", ["-I", "-B", "-c", LOCKED_RULE, HELPER], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
+  assert.deepEqual(answers.accepts, [false, true, true], "an extension that says the lock too late is refused");
+  const release = ["done", ["NotifyPointerButton"]];
+  assert.deepEqual(answers.unlocked, {
+    capture: ["picture", []], keys: ["done", ["NotifyKeyboardKeysym", "NotifyKeyboardKeysym"]], press: release, wheel: ["done", ["NotifyPointerAxisDiscrete"]], release,
+  });
+  const nothing = ["refused", []];
+  for (const state of ["locked", "extension gone"]) assert.deepEqual(answers[state], { capture: nothing, keys: nothing, press: nothing, wheel: nothing, release }, state);
+});
+
 // What the application itself names as focused, for the report: [[role, number of children], ...].
 const NAMED_FOCUS = `
 import sys, importlib.util

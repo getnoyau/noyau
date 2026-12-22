@@ -27,7 +27,7 @@ export const info = { id: "linux-wayland", platforms: ["linux"], priority: 20, m
   "wayland-deps": "Screen control under Wayland needs python3-gi, gir1.2-atspi-2.0, gir1.2-gst-plugins-base-1.0 and gstreamer1.0-pipewire: install them with apt.",
   "wayland-consent": "Accept the screen sharing request that GNOME shows, once: Noyau then controls this screen.",
   "wayland-gnome-only": "Screen control under Wayland works with GNOME only: sign in to an X11 session.",
-  "wayland-extension": `Screen control under Wayland needs Noyau's GNOME Shell extension, which is missing or turned off: run bash "${INSTALLER}", then log out and back in.`,
+  "wayland-extension": `Screen control under Wayland needs Noyau's GNOME Shell extension, which is missing, turned off or too old: run bash "${INSTALLER}", then log out and back in.`,
 } };
 
 let dependencies = null;

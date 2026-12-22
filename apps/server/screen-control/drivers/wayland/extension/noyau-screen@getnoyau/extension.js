@@ -23,7 +23,7 @@ const IFACE = `<node><interface name="${NAME}">
 </interface></node>`;
 // Method name -> type of its reply. Each one goes through _guard.
 const GUARDED = { Windows: "(s)", Focus: "(b)", Pointer: "(iiu)", Warp: "(b)", IsLocked: "(b)" };
-const VERSION = 3;
+const VERSION = 4;
 const TICKET_LIFE_S = 10;
 const TICKET_MAX_BYTES = 128;
 const SECRET_MIN_CHARS = 64;
@@ -220,5 +220,6 @@ export default class NoyauScreen extends Extension {
     return true;
   }
 
-  IsLocked() { return Main.screenShield?.locked ?? false; }
+  // The mode changes first, before the lock screen shows; `locked` comes later.
+  IsLocked() { return !Main.sessionMode.allowScreencast || (Main.screenShield?.locked ?? false); }
 }

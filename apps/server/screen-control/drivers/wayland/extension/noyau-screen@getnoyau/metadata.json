@@ -3,5 +3,5 @@
   "name": "Noyau screen helper",
   "description": "Lets the Noyau screen driver list windows, focus one, and tell the person's own mouse and keyboard from its own input. Answers only Noyau's screen control, and only while it is on.",
   "shell-version": ["45", "46", "47", "48", "49", "50"],
-  "version": 3
+  "version": 4
 }

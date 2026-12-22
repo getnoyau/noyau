@@ -16,6 +16,7 @@ SHELL_BUS = "org.gnome.Shell"
 SHELL = "org.noyau.ScreenControl"
 SHELL_PATH = "/org/noyau/ScreenControl"
 SHELL_OPEN_S = 2.0
+EXTENSION_MIN = 4  # older ones say too late that the screen is locked
 NOT_ADMITTED = ("org.noyau.ScreenControl.Error.AccessDenied", "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject")
 OWN_EVENT_WINDOW = 0.15   # the shell reports our input (and what it adds, like Shift) within a few ms; later ones are somebody else's
 CONTROL, SHIFT, LETTER_V = 0xffe3, 0xffe1, 0x76
@@ -27,6 +28,7 @@ BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}  # linux input codes
 INTERPRETERS = ("python", "gjs", "node", "java", "perl", "ruby", "bwrap")  # their name says nothing of the application
 # They wait for an application, up to 14 s, and touch nothing: a button released meanwhile must not wait behind them.
 SLOW_READS = ("password", "page", "browsers", "readpage", "value", "field", "lacking")
+SCREEN_LOCKED = "The screen is locked, or GNOME's screen extension is off: nothing was done. Ask the person to unlock it, then try again."
 SHARING_ENDED = "The screen sharing was stopped in GNOME, by the person or because the screen went away: nothing was done. Do not start it again by yourself, run ask."
 STDOUT = sys.stdout.buffer
 OUT_LOCK = threading.Lock()
@@ -161,8 +163,10 @@ class Helper:
             deadline = time.monotonic() + SHELL_OPEN_S
             while True:
                 try:
-                    self._shell_send("Open", GLib.Variant("(s)", (secret,)))
-                    return True
+                    version = self._shell_send("Open", GLib.Variant("(s)", (secret,)))[0]
+                    if version < EXTENSION_MIN:
+                        print(f"shell extension too old: {version}", file=sys.stderr, flush=True)
+                    return version >= EXTENSION_MIN
                 except GLib.Error as error:
                     # The extension exports its object when it sees the ticket, a moment after it is written.
                     if Gio.DBusError.get_remote_error(error) not in NOT_ADMITTED[1:] or time.monotonic() >= deadline:
@@ -231,6 +235,16 @@ class Helper:
         except GLib.Error:
             out = self.bus.call_sync("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver", "GetActive", None, None, Gio.DBusCallFlags.NONE, 1500, None)
             return bool(out.unpack()[0])
+
+    def assert_unlocked(self):
+        """Right after a picture is taken and right before each input: GNOME's word that the sharing ended comes a moment after a
+        lock. No answer is a refusal too: GNOME turns the extension off on the lock screen."""
+        try:
+            is_locked = self.shell_call("IsLocked")[0]
+        except GLib.Error:
+            is_locked = True
+        if is_locked:
+            raise RuntimeError(SCREEN_LOCKED)
 
     # ---------- input ----------
     def move(self, x, y):
@@ -337,6 +351,7 @@ class Helper:
             raise RuntimeError(SHARING_ENDED)
         with self.frame_lock:
             data, width, height = self.frame
+        self.assert_unlocked()
         stride = len(data) // height
         if not region:
             return width, height, data if stride == width * 4 else b"".join(data[row * stride:row * stride + width * 4] for row in range(height))
@@ -371,6 +386,8 @@ class Helper:
 
 def handle(helper, req):
     op = req["op"]
+    if op in ("move", "button", "wheel", "keys", "paste") and req.get("down") is not False:  # a release always goes through
+        helper.assert_unlocked()
     if op == "open":
         return helper.open(req.get("timeout", 120))
     if op == "size":
