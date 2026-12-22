@@ -18,7 +18,7 @@ An agent can use this computer's screen, mouse and keyboard when a browser is no
 ## You stay in control
 
 - **Watch it live**: the agent's *Screen* panel shows the screen and the next action, on your computer or your phone.
-- **Take the screen back**: move the mouse or press a key, or use *Take back*. The agent waits until you *Give back*.
+- **Take the screen back**: move the mouse, or use *Take back*. The agent waits until you *Give back*.
 - **Stop everything**: *Stop* in Noyau, or `Ctrl+Alt+Esc` on the computer. The agent cannot use the screen again until you turn it back on.
 - **Always your call**: payments, deletions, public posts, sign-ins to an existing account and sensitive system settings wait for your approval. One approval allows one action. The agent never types into a password field.
 - **History**: every click, key and window switch is listed in the agent's screen actions.
@@ -29,4 +29,27 @@ When a step needs a person, a card shows the live window in Noyau, with a zoom o
 
 ## Platforms
 
-Linux, in an X11 session. Under Wayland, sign in to an X11 session ("Ubuntu on Xorg") first. macOS and Windows are coming.
+| System | Computer control |
+|---|---|
+| Linux, X11 session | Works |
+| Linux, GNOME under Wayland | Works with Noyau's GNOME extension, version 5 or later |
+| Linux, other Wayland desktops | Not supported: sign in to an X11 session |
+| macOS, Windows | Coming |
+
+### GNOME under Wayland
+
+It needs the packages `python3-gi`, `gir1.2-atspi-2.0`, `gir1.2-gst-plugins-base-1.0` and `gstreamer1.0-pipewire` (names on Ubuntu and Debian).
+
+1. On the computer whose screen the agents will use, run this command as the user of the desktop, without `sudo`:
+
+   ```bash
+   bash ~/.noyau/app/apps/server/screen-control/drivers/wayland/install-extension.sh
+   ```
+
+   If Noyau is installed in another folder, replace `~/.noyau/app` with it.
+2. Log out and back in: GNOME loads a new extension at login only.
+3. The first time an agent opens the screen, GNOME asks you to share it: accept.
+
+Run the command again, then log out and back in, when Noyau says that the extension is too old. GNOME's own stop button in the top bar also ends computer control.
+
+Using several monitors under Wayland is not proven yet: only the first one (top left) is shared.
