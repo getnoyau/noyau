@@ -7,10 +7,14 @@ import gi
 gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi
 
+CALL_TIMEOUT_MS = 1500
 spec = importlib.util.spec_from_file_location("page_reader", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "page-reader.py"))
 base = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(base)
 Atspi.init()
+# By default a call may take 15 s in a program that has just connected, as this one always has: one frozen application, even
+# behind the others, then used up the whole time of the helper and nothing was read.
+Atspi.set_timeout(CALL_TIMEOUT_MS, -1)
 
 SHELL = []
 try:
@@ -19,6 +23,7 @@ except ValueError:
     pass
 SLACK = 4
 PASSWORD_SECONDS, PASSWORD_NODES = 3.0, 20_000
+SILENT = []  # applications that let a call run out of time: the window in front may be one of theirs
 
 
 def has(node, state):
@@ -26,6 +31,19 @@ def has(node, state):
         return node.get_state_set().contains(state)
     except Exception:
         return False
+
+
+def ran_out(began):
+    """Whether a call since then ran out of time: it raises nothing, it answers -1, "" or None like an empty element."""
+    return time.monotonic() - began > 0.9 * CALL_TIMEOUT_MS / 1000
+
+
+def ask(call, *args):
+    began = time.monotonic()
+    answer = call(*args)
+    if ran_out(began):
+        raise TimeoutError
+    return answer
 
 
 def pid_of(app):
@@ -40,6 +58,7 @@ def frames():
     found = []
     desktop = Atspi.get_desktop(0)
     for index in range(desktop.get_child_count()):
+        began = time.monotonic()
         try:
             app = desktop.get_child_at_index(index)
             for item in range(app.get_child_count()):
@@ -48,7 +67,9 @@ def frames():
                     continue
                 found.append((app, frame, offset_of(app, frame)))
         except Exception:
-            continue
+            pass
+        if ran_out(began):
+            SILENT.append(index)
     return found
 
 
@@ -105,6 +126,8 @@ def front(all_frames):
         hit = [item for item in all_frames if shell_match(item[0], item[1]) is active]
         if hit:
             return hit[0]
+        if SILENT:
+            return None  # another window that calls itself active would be taken for the one in front
     hit = [item for item in all_frames if has(item[1], Atspi.StateType.ACTIVE)]
     return hit[0] if hit else None
 
@@ -140,7 +163,7 @@ def password():
         active = next((w for w in SHELL if w.get("isActive")), None)
         desktop = Atspi.get_desktop(0)
         apps = [desktop.get_child_at_index(n) for n in range(desktop.get_child_count())]
-        if active and any(app and pid_of(app) == active.get("pid") for app in apps):
+        if active and (SILENT or any(app and pid_of(app) == active.get("pid") for app in apps)):
             raise RuntimeError("the window in front did not say what has the focus")
         return "none"
     known = focused(item[1]) or []
@@ -157,13 +180,13 @@ def password():
         node = queue.pop(0)
         seen += 1
         try:
-            count = node.get_child_count()
-            if node.get_state_set().contains(Atspi.StateType.FOCUSED):
-                if node.get_role() == Atspi.Role.PASSWORD_TEXT:
+            count = ask(node.get_child_count)
+            if ask(node.get_state_set).contains(Atspi.StateType.FOCUSED):
+                if ask(node.get_role) == Atspi.Role.PASSWORD_TEXT:
                     return "password"
                 if count == 0:
                     return "other"
-            queue += [child for child in (node.get_child_at_index(n) for n in range(count)) if child]
+            queue += [child for child in (ask(node.get_child_at_index, n) for n in range(count)) if child]
         except Exception:
             is_partial = True
     if is_partial:
@@ -203,7 +226,10 @@ def read_page(title=None):
     if title is not None:
         item = next((f for f in all_frames if title in (f[1].get_name() or "", (shell_match(f[0], f[1]) or {}).get("title"))), None)
     else:
-        item = front(all_frames) or next((f for f in all_frames if any(w in (f[0].get_name() or "").lower() for w in ("chrom", "firefox"))), None)
+        item = front(all_frames)
+        if not item and SILENT:
+            return {"note": "The window in front did not answer: use screenshots."}
+        item = item or next((f for f in all_frames if any(w in (f[0].get_name() or "").lower() for w in ("chrom", "firefox"))), None)
     if not item:
         return {"note": "No window is in front."}
     app, window, offset = item

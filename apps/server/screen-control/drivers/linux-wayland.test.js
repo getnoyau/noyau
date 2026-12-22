@@ -609,7 +609,7 @@ const PASSWORD_RULE = `
 import importlib.util, json, sys, types
 class Names(type):
     def __getattr__(cls, name): return name
-Atspi = types.SimpleNamespace(init=lambda: None, Role=Names("Role", (), {}), StateType=Names("StateType", (), {}))
+Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=lambda *_: None, Role=Names("Role", (), {}), StateType=Names("StateType", (), {}))
 gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
 gi.repository = types.ModuleType("gi.repository"); gi.repository.Atspi = Atspi
 sys.modules.update({"gi": gi, "gi.repository": gi.repository})
@@ -657,6 +657,67 @@ test("password(): the field is found inside what the application names, and a pa
     "document with nothing focused inside": "none",
     "too large to read": "failed: the window in front has too much to read to find the focus",
     "part that does not answer": "failed: part of the window in front did not say what has the focus",
+  });
+});
+
+// Applications that no longer answer: a call to one takes the time limit that reader.py set, on a clock the test moves.
+const FROZEN_RULE = `
+import importlib.util, json, os, sys, time, types
+class Names(type):
+    def __getattr__(cls, name): return name
+clock, limit = {"s": 0.0}, {"ms": 15000}
+time.monotonic = lambda: clock["s"]
+def set_timeout(ms, startup_ms): limit["ms"] = ms if startup_ms == -1 else 15000
+class Node:
+    def __init__(self, role, name, *children, pid=0, states=(), frozen=False, slow=0): self.role, self.name, self.children, self.pid, self.states, self.frozen, self.slow = role, name, children, pid, states, frozen, slow
+    def ask(self, value, nothing): # measured on a stopped program: no error, an empty answer once the time is over
+        clock["s"] += limit["ms"] / 1000 if self.frozen else self.slow
+        return nothing if self.frozen else value
+    def get_name(self): return self.ask(self.name, "")
+    def get_role(self): return self.ask(self.role, "INVALID")
+    def get_role_name(self): return self.ask(self.role, "")
+    def get_process_id(self): return self.pid # the bus answers this one
+    def get_child_count(self): return self.ask(len(self.children), -1)
+    def get_child_at_index(self, index): return self.ask(self.children[index], None)
+    def get_state_set(self): return types.SimpleNamespace(contains=lambda state, states=self.ask(self.states, ()): state in states)
+    def get_extents(self, _): return types.SimpleNamespace(x=0, y=0, width=1000, height=700)
+def app(pid, name, title, field, frozen): return Node("application", name, Node("frame", title, *[Node("LABEL", "row") for _ in range(1000 if frozen == "long" else 0)], Node(field, "field", states=("FOCUSED", "SHOWING", "VISIBLE"), frozen=frozen == "field"), states=("ACTIVE",), slow=0.002 if frozen == "long" else 0), pid=pid, frozen=frozen is True)
+def answer(args, front, frozen):
+    clock["s"], limit["ms"] = 0.0, 15000
+    desktop = Node("desktop", "main", app(1, "Chromium", "Shop", "ENTRY", frozen == 1), app(2, "Bank", "Bank", "PASSWORD_TEXT", frozen if frozen in ("field", "long") else frozen == 2), app(3, "Notes", "Notes", "ENTRY", frozen == 3))
+    Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: desktop, Role=Names("Role", (), {}), StateType=Names("StateType", (), {}), CoordType=Names("CoordType", (), {}))
+    gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
+    gi.repository = types.ModuleType("gi.repository"); gi.repository.Atspi = Atspi
+    sys.modules.update({"gi": gi, "gi.repository": gi.repository})
+    os.environ["NOYAU_SHELL_WINDOWS"] = json.dumps([{"title": title, "pid": pid, "x": 0, "y": 0, "width": 1000, "height": 700, "isActive": pid == front} for pid, title in ((1, "Shop"), (2, "Bank"), (3, "Notes"))])
+    spec = importlib.util.spec_from_file_location("reader", sys.argv[1])
+    reader = importlib.util.module_from_spec(spec); spec.loader.exec_module(reader)
+    try: said = reader.main(args)
+    except RuntimeError as error: said = "failed: " + str(error)
+    return "cut by the helper" if clock["s"] >= 14 else said
+print(json.dumps({
+    "nothing frozen": answer(["password"], 2, 0),
+    "another one frozen, browser in front": answer(["password"], 1, 3),
+    "another one frozen, password in front": answer(["password"], 2, 3),
+    "password window frozen in front": answer(["password"], 2, 2),
+    "a long list that answers, 2 ms per row": answer(["password"], 2, "long"),
+    "password field alone frozen": answer(["password"], 2, "field"),
+    "page of a frozen window": answer([], 2, 2),
+    "browsers with another one frozen": answer(["windows"], 1, 3),
+}))
+`;
+
+test("reader: a frozen application hides neither the others nor that it may be in front", { skip: !has("python3") && "needs python3" }, () => {
+  const { "browsers with another one frozen": browsers, ...answers } = JSON.parse(execFileSync("python3", ["-I", "-B", "-c", FROZEN_RULE, READER], { encoding: "utf8" }));
+  assert.match(browsers, /"title": "Shop"/);
+  assert.deepEqual(answers, {
+    "nothing frozen": "password",
+    "another one frozen, browser in front": "other",
+    "another one frozen, password in front": "password",
+    "password window frozen in front": "failed: the window in front did not say what has the focus",
+    "a long list that answers, 2 ms per row": "password",
+    "password field alone frozen": "failed: part of the window in front did not say what has the focus",
+    "page of a frozen window": JSON.stringify({ note: "The window in front did not answer: use screenshots." }).replace('":"', '": "'),
   });
 });
 

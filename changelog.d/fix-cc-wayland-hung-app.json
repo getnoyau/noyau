@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Linux with Wayland: an application that stops answering no longer keeps the agent from reading the other windows, and typing is still refused when the frozen window is the one in front."
+  ]
+}
