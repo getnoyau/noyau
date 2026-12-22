@@ -8,7 +8,9 @@ import express from "express";
 import sharp from "sharp";
 import { testPlugin } from "../packages/plugin-sdk/index.js";
 import { runNoyauCall } from "../apps/server/plugins/capabilities.js";
-import { citedImages, imageType, readDesignBible, readDesignBibleImage } from "../apps/server/projects/design-bible.js";
+import { readDesignBible, readDesignBibleImage } from "../apps/server/projects/design-bible.js";
+import { citedImages, imageType } from "../apps/server/projects/design-bible-text.js";
+import { createImageProcess } from "../apps/server/projects/image-process.js";
 import { ProjectImages } from "../apps/server/projects/project-images.js";
 import { projectMediaRoutes } from "../apps/server/routes/project-media.js";
 
@@ -92,6 +94,69 @@ test("design bible: an image is told by its content, never by its name", async (
   await refused(root, "key.png");
   await refused(root, "scan.png");
   assert.equal(imageType(Buffer.from(`\uFEFF<?xml version="1.0"?>\n<!-- made by hand -->\n${svg()}`)), "svg");
+});
+
+const MAIN_THREAD_MS = 50;
+// The best of three: a pause of the machine is not the time a reading takes.
+function quick(name, read, expected) {
+  let best = Infinity;
+  for (let turn = 0; turn < 3 && best >= MAIN_THREAD_MS; turn += 1) {
+    const from = performance.now();
+    const found = read();
+    best = Math.min(best, performance.now() - from);
+    if (expected !== undefined) assert.deepEqual(found, expected, name);
+  }
+  assert.ok(best < MAIN_THREAD_MS, `${name}: ${Math.round(best)} ms`);
+}
+
+test("design bible: hostile text never holds the server", () => {
+  // 24 and 26 comments: 168 and 182 characters.
+  for (const count of [22, 24, 26, 585]) quick(`${count} comments`, () => imageType(Buffer.from("<!---->".repeat(count))), null);
+  quick("comments, then a drawing", () => imageType(Buffer.from(`<?xml version="1.0"?>${"<!-- a -->\n".repeat(150)}<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd">\n${"<!---->".repeat(150)}${svg()}`)), "svg");
+  for (const pattern of ["![", "![](<", "![](< ", "![](", "![](a", "![](a \"", "![a](b \"c\" ", "[", "`", "\n```", "\n"]) quick(pattern, () => citedImages(pattern.repeat(60_000 / pattern.length)), []);
+  for (const [start, pattern] of [["![", " "], ["![](", " "], ["![](a ", " "], ["![](a ", "\" "], ["![](a", "\n"], ["```", "\n "]]) quick(`${start} then ${pattern}`, () => citedImages(start + pattern.repeat(59_000 / pattern.length)), []);
+});
+
+test("design bible: a thousand random hostile files are read within their time", () => {
+  let seed = 20261222;
+  const random = (below) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return Math.floor(seed / 2 ** 32 * below); };
+  const pieces = ["![", "[", "]", "](", "(", ")", "<", ">", "\"", "'", " ", "\t", "\n", "`", "```", "~~~", "<!--", "-->", "<!---->", "<?xml", "?>", "<!DOCTYPE svg", "<svg", "#", "|", "\\", "a", "é", "\0", "\uFEFF", "../"];
+  const from = performance.now();
+  for (let index = 0; index < 1000; index += 1) {
+    const few = Array.from({ length: 1 + random(5) }, () => pieces[random(pieces.length)]);
+    const size = index % 2 ? 60_000 : 6000;
+    let text = "";
+    // Half repeat one short pattern, half mix a few: the two ways a search is made to start over.
+    if (index % 4 < 2) text = few.join("").repeat(size);
+    else while (text.length < size) text += few[random(few.length)];
+    text = text.slice(0, size);
+    quick(`cited, file ${index}: ${JSON.stringify(few)}`, () => citedImages(text));
+    quick(`type, file ${index}: ${JSON.stringify(few)}`, () => imageType(Buffer.from(text.slice(0, 8000))));
+  }
+  const took = performance.now() - from;
+  assert.ok(took < 20_000, `${Math.round(took)} ms in all`);
+});
+
+test("design bible: an image that takes too long or too much memory ends its own process, not Noyau's", async () => {
+  const noise = Array.from({ length: 60 }, (_, index) => `<filter id="f${index}" x="0" y="0" width="1" height="1"><feTurbulence baseFrequency="0.${index + 1}" numOctaves="10"/><feGaussianBlur stdDeviation="40"/></filter><rect width="2000" height="2000" filter="url(#f${index})"/>`).join("");
+  const slow = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000">${noise}</svg>`);
+  const options = { side: 2000, vector: true, maxBytes: 1_400_000 };
+  let last = performance.now();
+  let longest = 0;
+  const beat = setInterval(() => { const now = performance.now(); longest = Math.max(longest, now - last); last = now; }, 5);
+  try {
+    for (const [limit, images] of [["time", createImageProcess({ processes: 1, drawMs: 700 })], ["memory", createImageProcess({ processes: 1, drawMs: 60_000, memoryMb: 100 })]]) {
+      const from = performance.now();
+      const refusedOne = assert.rejects(images.draw(slow, options), { code: "image-limit" }, limit);
+      // It waits for the same place, then gets a new process.
+      const after = images.size(await picture("png")).catch((error) => error);
+      await refusedOne;
+      assert.ok(performance.now() - from < 10_000, limit);
+      if (limit === "time") assert.deepEqual(await after, { width: 40, height: 20 });
+      await after;
+    }
+  } finally { clearInterval(beat); }
+  assert.ok(longest < 250, `the server waited ${Math.round(longest)} ms`);
 });
 
 test("design bible: an SVG leaves as pixels, without its script nor any file it points to", async () => {

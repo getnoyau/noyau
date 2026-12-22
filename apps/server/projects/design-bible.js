@@ -4,45 +4,27 @@
 // Nothing else can be read this way, and an image only leaves as a WebP drawn here, never as its own bytes.
 import fs from "node:fs/promises";
 import path from "node:path";
-import sharp from "sharp";
 import { openConfined } from "../safe-file.js";
+import { citedImages, imageType } from "./design-bible-text.js";
+import { createImageProcess } from "./image-process.js";
 
 export const DESIGN_BIBLE = "docs/design-bible.md";
 const TEXT_MAX_BYTES = 256 * 1024;
 const TEXT_MAX_CHARS = 60_000;
-const SOURCE_MAX_CHARS = 1000;
 const IMAGES_MAX = 60;
 const IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 const PAGE_MAX_BYTES = 96 * 1024 * 1024;
-const PIXELS_MAX = 64_000_000;
+// A plugin waits 10 s for the page: the images left after this time are not measured.
+const PAGE_MEASURE_MS = 7000;
 const WIDTH_MIN = 64;
 const WIDTH_MAX = 2000;
 // A plugin's reply holds 2 MB: a drawing that weighs more is drawn again, lighter.
 const DRAWN_MAX_BYTES = 1_400_000;
-const QUALITIES = [84, 70, 50];
 
 /** @typedef {"missing" | "refused" | "too-large" | "not-an-image" | "too-many"} Problem */
 
+const imageProcess = createImageProcess();
 const fail = (/** @type {string} */ message, /** @type {number} */ statusCode) => Object.assign(new Error(message), { statusCode });
-
-/** What a file is, from its first bytes: its name proves nothing. @param {Buffer} bytes */
-export function imageType(bytes) {
-  const ascii = (/** @type {number} */ from, /** @type {number} */ to) => bytes.toString("latin1", from, to);
-  if (bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "png";
-  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "jpeg";
-  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
-  if (/^GIF8[79]a/.test(ascii(0, 6))) return "gif";
-  if (ascii(4, 8) === "ftyp" && /avi[fs]/.test(ascii(8, 40))) return "avif";
-  const head = bytes.toString("utf8", 0, 4096).replace(/^\uFEFF/, "").trimStart();
-  return /^(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*(?:<!DOCTYPE svg[^>[]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(head) ? "svg" : null;
-}
-
-/** The images a Markdown text cites, as written, once each. Code blocks cite nothing. @param {string} text */
-export function citedImages(text) {
-  const prose = text.replace(/^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1.*$|$(?![\s\S]))/gm, "").replace(/`[^`\n]*`/g, "");
-  const found = [...prose.matchAll(/!\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|([^\s)]+))(?:\s+["'][^\n]*?["'])?\s*\)/g)].map(([, angled, plain]) => angled ?? plain);
-  return [...new Set(found)].filter((source) => source.length <= SOURCE_MAX_CHARS);
-}
 
 const decoded = (/** @type {string} */ text) => { try { return decodeURIComponent(text); } catch { return text; } };
 // .git, .env, .data and any other hidden file or folder.
@@ -110,15 +92,17 @@ export async function readDesignBible(roots) {
   const { root, ...shown } = document;
   const images = [];
   let total = 0;
+  const until = Date.now() + PAGE_MEASURE_MS;
   for (const [index, source] of citedImages(document.text).entries()) {
     if (index >= IMAGES_MAX) { images.push({ source, problem: /** @type {Problem} */ ("too-many") }); continue; }
     const read = await readCited(root, source);
     if ("problem" in read) { images.push({ source, problem: read.problem }); continue; }
     total += read.bytes.length;
     if (total > PAGE_MAX_BYTES) { total -= read.bytes.length; images.push({ source, problem: /** @type {Problem} */ ("too-large") }); continue; }
-    const size = await sharp(read.bytes, { limitInputPixels: PIXELS_MAX }).metadata().catch(() => null);
-    const turned = (size?.orientation || 1) >= 5;
-    images.push(size?.width && size.height ? { source, type: read.type, width: turned ? size.height : size.width, height: turned ? size.width : size.height } : { source, problem: /** @type {Problem} */ ("not-an-image") });
+    const left = until - Date.now();
+    const size = left > 0 ? await imageProcess.size(read.bytes, left).catch(() => "over") : "over";
+    if (size === "over") images.push({ source, problem: /** @type {Problem} */ ("too-large") });
+    else images.push(size && typeof size === "object" ? { source, type: read.type, ...size } : { source, problem: /** @type {Problem} */ ("not-an-image") });
   }
   return { file: DESIGN_BIBLE, ...shown, images };
 }
@@ -134,17 +118,8 @@ export async function readDesignBibleImage(roots, { source, width = 480 }) {
   const read = await readCited(document.root, source);
   if ("problem" in read) throw fail("This image of the design bible cannot be read.", read.problem === "too-large" ? 413 : 404);
   const side = Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Math.round(width) || WIDTH_MIN));
-  try {
-    const size = await sharp(read.bytes, { limitInputPixels: PIXELS_MAX }).metadata();
-    // A vector is drawn at the size asked for, not enlarged from its own.
-    const density = read.type === "svg" && size.width && size.height ? Math.min(2400, Math.max(72, 72 * side / Math.max(size.width, size.height))) : undefined;
-    const image = sharp(read.bytes, { limitInputPixels: PIXELS_MAX, ...(density ? { density } : {}) }).rotate().resize(side, side, { fit: "inside", withoutEnlargement: read.type !== "svg" });
-    for (const quality of QUALITIES) {
-      const { data, info } = await image.clone().webp({ quality }).toBuffer({ resolveWithObject: true });
-      if (data.length <= DRAWN_MAX_BYTES) return { source, width: info.width, height: info.height, data: `data:image/webp;base64,${data.toString("base64")}` };
-    }
-  } catch {
-    throw fail("This image of the design bible cannot be read.", 422);
-  }
-  throw fail("This image is too detailed to be shown.", 413);
+  const drawn = await imageProcess.draw(read.bytes, { side, vector: read.type === "svg", maxBytes: DRAWN_MAX_BYTES }).catch(() => ({ data: null }));
+  if (!drawn) throw fail("This image of the design bible cannot be read.", 422);
+  if (!drawn.data) throw fail("This image is too detailed to be shown.", 413);
+  return { source, ...drawn };
 }
