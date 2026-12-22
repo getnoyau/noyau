@@ -19,6 +19,7 @@ rl.on("line", (line) => {
   else if (q.cmd === "capture") reply({ widthPx: q.width, heightPx: q.height, data: zlib.deflateRawSync(Buffer.alloc(q.width * q.height * 4, 7)).toString("base64") });
   else if (q.cmd === "scan") reply(q.text === "A" ? { vk: 0x41, state: 1 } : q.text === "a" ? { vk: 0x41, state: 0 } : q.text === "€" ? null : { vk: 0xbe, state: 0 });
   else if (q.cmd === "field") { globalThis.reads = (globalThis.reads || 0) + 1; reply("abcdef".slice(0, 2 * globalThis.reads)); }
+  else if (process.env.DEAF && ["windows", "locked", "password"].includes(q.cmd)) out({ id: q.id, error: "no answer" });
   else if (q.cmd === "page" && process.env.HANGS) process.on("SIGTERM", () => setTimeout(() => process.exit(0), 150));
   else if (q.cmd === "windows" && process.env.HANGS) setTimeout(() => reply(["late"]), 400);
   else if (q.cmd === "page") reply(null);
@@ -111,6 +112,10 @@ test("host errors reach the caller and a silent host does not hang the driver", 
     assert.deepEqual(await driver.chromeWindows(), []);
   });
 });
+
+test("a failed check of the front window, the lock or the password field is an error, never a reassuring answer", () => withHost(async (driver) => {
+  for (const check of ["windows", "isLocked", "isPasswordFocused"]) await assert.rejects(driver[check](), /no answer/, check);
+}, { DEAF: "1" }));
 
 test("non-ASCII text crosses the line protocol as escapes", async (t) => {
   const { mkdtempSync, readFileSync, rmSync } = await import("node:fs");

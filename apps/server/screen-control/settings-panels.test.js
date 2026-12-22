@@ -83,3 +83,25 @@ test("a refused focus is told apart from a closed window", async (t) => {
   closesMeanwhile = true;
   await assert.rejects(session.act("agent", { type: "focus", id: 3 }), /not open any more/);
 });
+
+test("nothing is clicked, typed or shown when the system cannot say which window is in front", async (t) => {
+  const window = { id: 3, title: "Notes", app: "notes", x: 0, y: 0, width: 900, height: 600, isActive: true };
+  let isReadable = true;
+  let field = async () => false;
+  const driver = fakeDriver(window, {
+    windows: async () => { if (!isReadable) throw new Error("The host did not answer."); return [window]; },
+    isPasswordFocused: () => field(), type: async (text) => { driver.pressed.push(text); },
+  });
+  const session = await new ScreenSession({ sessionId: "noyau-agent-own", driver, mode: "autonomous" }).start();
+  t.after(() => session.close());
+  isReadable = false;
+  for (const action of [{ type: "press", key: "Enter" }, { type: "click", x: 5, y: 5 }]) await assert.rejects(session.act("agent", action), { statusCode: 503 });
+  await assert.rejects(session.screenshot(), { statusCode: 503 });
+  isReadable = true;
+  field = async () => { throw new Error("The host did not answer."); };
+  await assert.rejects(session.act("agent", { type: "type", text: "secret" }), { statusCode: 503 });
+  assert.deepEqual(driver.pressed, [], "nothing reached the screen");
+  field = async () => false;
+  await session.act("agent", { type: "press", key: "Enter" });
+  assert.deepEqual(driver.pressed, ["Enter"], "it goes on once the system answers");
+});

@@ -139,8 +139,9 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
     },
 
     size: () => call("size"),
-    async isLocked() { return call("locked").catch(() => false); },
-    isPasswordFocused: () => call("password").catch(() => false),
+    // Both fail when the host does not answer: the core then refuses to act rather than guess.
+    isLocked: () => call("locked"),
+    isPasswordFocused: () => call("password"),
 
     async capture(region) {
       const area = region || { ...(await this.size()), x: 0, y: 0 };

@@ -69,6 +69,8 @@ only a net: a title in another language, or one that does not name the page, is 
 ## Errors
 
 Throw `Error` with a message the agent can act on, one sentence. Never throw for "nothing there" (return `[]`, `null`, `false`).
+`windows()`, `isLocked()` and `isPasswordFocused()` guard the person: when one of them could not find out (timeout, helper gone),
+it must throw, never answer `[]` or `false`. The core then refuses the action; a wrong "nothing there" would skip its rules.
 Permission or consent missing: throw at `open()` with what the owner must click (the core shows it as the card text).
 
 ## What the bench expects (`scripts/computer-bench/`)
