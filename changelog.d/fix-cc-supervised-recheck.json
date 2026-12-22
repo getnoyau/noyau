@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Computer control: in Supervised mode, Noyau now checks the screen again at the moment of the action, after the 3-second announcement. Taking the mouse back, locking the screen or a page that needs your approval cancels the action, and you keep control."
-  ]
-}
