@@ -10,7 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
-import { CANCEL_POWER, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
+import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox } from "./scale.js";
 
@@ -58,6 +58,8 @@ const httpError = (message, statusCode = 400) => Object.assign(new Error(message
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const TAKEN_OVER = "The user has taken the screen back (taken over). Stop acting on it and do not retry: wait, without working on this step, for the message saying they gave it back; then take a new screenshot before acting.";
 // Actions that touch nothing: listing windows, switching to one, waiting.
+// GNOME fades its dialogs in 100 ms and its menus in 150 ms.
+const POWER_FADE_MS = 300;
 const UNGUARDED = new Set(["windows", "focus", "wait", "release", "open"]);
 const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock the screen\" and wait.";
 
@@ -235,10 +237,11 @@ export class ScreenSession {
     const opened = this.trackOpenedWindows(windows);
     this.powerGuard.seen(windows);
     const reason = targets.map((window) => deniedWindow(window, { ownTerminal: opened.has(window.id) })).find(Boolean);
-    // Escape to a log out choice drawn over it does not reach that window. Only when it is surely there: it would stop an agent.
-    if (reason && !(isCancel(action) && await this.isPowerShown(windows))) {
+    // Escape is for a log out choice only when that choice surely has the keyboard: in a terminal it would stop an agent.
+    if (reason && !(isCancel(action) && await this.hasPowerKeyboard(windows))) {
       this.logStep("agent", "denied", { reason });
-      throw httpError(DENIED_WINDOW, 403);
+      const dialog = windows.find(isPowerDialog);
+      throw httpError(`${DENIED_WINDOW}${dialog ? focusToCancel(dialog) : ""}`, 403);
     }
     // A drag can touch two windows that need different approvals: it takes both.
     const judged = action ? await Promise.all(targets.map((window) => this.withPanel(window))) : [];
@@ -291,10 +294,15 @@ export class ScreenSession {
     return this.driver.powerChoice ? this.driver.powerChoice(input).then((isOffered) => isOffered !== false, () => true) : false;
   }
 
-  // Unlike isPowerOffered(), one that cannot be read is not shown.
-  async isPowerShown(windows) {
-    if (windows.some((window) => !window.isMinimized && isPowerDialog(window))) return true;
-    return this.driver.powerChoice ? this.driver.powerChoice({}).then((isOffered) => isOffered === true, () => false) : false;
+  // Unlike isPowerOffered(): being on the screen is not enough, and one that cannot be read does not count.
+  async hasPowerKeyboard(windows) {
+    if (windows.some((window) => !window.isMinimized && window.takesKeyboard && isPowerDialog(window))) return true;
+    if (!this.driver.powerChoice || !this.driver.powerTakesKeyboard) return false;
+    const isOffered = () => this.driver.powerChoice({}).then((answer) => answer === true, () => false);
+    if (!await isOffered()) return false;
+    // One that fades out is still shown, but the window below has the keyboard again.
+    await pause(POWER_FADE_MS);
+    return isOffered();
   }
 
   // Before each Enter of a typed text, and before anything after an Enter: the words, or that Enter, can have opened such a

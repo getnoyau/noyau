@@ -55,14 +55,48 @@ test("Escape cancels it whatever page is below, a declared intent or not, and us
   }
 });
 
-test("over a window that is off limits, Escape passes only when the choice is surely there, and nothing else does", async (t) => {
-  const terminal = { ...shop, title: "Terminal", app: "gnome-terminal-server" };
+const terminal = { ...shop, title: "Terminal", app: "gnome-terminal-server" };
+const OFF_LIMITS = /^Error: The window in front, or the one under this point, is off limits for agents/;
+
+test("over a window that is off limits, Escape passes only when the choice surely has the keyboard, and nothing else does", async (t) => {
   const unreadable = async () => { throw new Error("no answer"); };
-  for (const [powerChoice, expected] of [[async () => true, ["Escape"]], [async () => false, []], [unreadable, []], [undefined, []]]) {
-    const { session, sent } = await sessionOn(t, { windows: [terminal], powerChoice });
+  let looks = 0;
+  const cases = [
+    [{ powerTakesKeyboard: true, powerChoice: async () => true }, ["Escape"]],
+    // On Windows a dialog can stay on the screen behind the terminal.
+    [{ powerChoice: async () => true }, []],
+    // The dialog that the previous Escape closed is still fading out.
+    [{ powerTakesKeyboard: true, powerChoice: async () => (looks += 1) === 1 }, []],
+    [{ powerTakesKeyboard: true, powerChoice: async () => false }, []], [{ powerTakesKeyboard: true, powerChoice: unreadable }, []], [{ powerTakesKeyboard: true }, []],
+  ];
+  for (const [driver, expected] of cases) {
+    const { session, sent } = await sessionOn(t, { windows: [terminal], ...driver });
     const escape = session.act("agent", { type: "press", key: "Escape" });
-    await (expected.length ? escape : assert.rejects(escape, { statusCode: 403 }));
-    for (const action of [{ type: "press", key: "Enter" }, { type: "press", key: "Shift+Escape" }, { type: "click", x: 5, y: 5 }]) await assert.rejects(session.act("agent", action), { statusCode: 403 });
+    await (expected.length ? escape : assert.rejects(escape, OFF_LIMITS));
+    for (const action of [{ type: "press", key: "Enter" }, { type: "press", key: "Shift+Escape" }, { type: "click", x: 5, y: 5 }]) await assert.rejects(session.act("agent", action), OFF_LIMITS);
+    assert.deepEqual(sent, expected);
+  }
+});
+
+test("with a terminal in front, Escape does not go there for a log out dialog beside it: the refusal says how to close it", async (t) => {
+  for (const app of ["Mate-session", "Cinnamon-session-quit.py", "lxqt-leave"]) {
+    let frontId = terminal.id;
+    const { session, sent } = await sessionOn(t, {
+      windows: async () => [{ ...terminal, isActive: frontId === terminal.id }, { ...terminal, id: 2, title: "Log out", app, isActive: frontId === 2 }],
+      focusWindow: async (id) => { frontId = id; return true; }, powerTakesKeyboard: true, powerChoice: async () => false,
+    });
+    await assert.rejects(session.act("agent", { type: "press", key: "Escape" }), (error) => OFF_LIMITS.test(String(error)) && /run focus 2, then press Escape: neither needs a confirmation\.$/.test(error.message), app);
+    assert.deepEqual(sent, [], app);
+    await session.act("agent", { type: "focus", id: 2 });
+    await session.act("agent", { type: "press", key: "Escape" });
+    assert.deepEqual(sent, ["Escape"], app);
+  }
+  // Not the active window, but the driver saw that it holds the keyboard.
+  const grabbing = { ...terminal, id: 2, title: "Log out", app: "Xfce4-session", isActive: false, takesKeyboard: true };
+  for (const [change, expected] of [[{}, ["Escape"]], [{ takesKeyboard: undefined }, []], [{ isMinimized: true }, []], [{ app: "Shop" }, []]]) {
+    const { session, sent } = await sessionOn(t, { windows: [terminal, { ...grabbing, ...change }] });
+    const escape = session.act("agent", { type: "press", key: "Escape" });
+    await (expected.length ? escape : assert.rejects(escape, OFF_LIMITS));
     assert.deepEqual(sent, expected);
   }
 });

@@ -347,6 +347,9 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
 
     async focusWindow(id) { await readyToAct(); return (await call("focus", { window: String(id) })).ok; },
 
+    // The shell grabs the keyboard for its own dialogs, menus and search.
+    powerTakesKeyboard: true,
+
     // Fails when GNOME shows something that could not be read: the core then asks for the card.
     async powerChoice({ press } = {}) {
       await ready();

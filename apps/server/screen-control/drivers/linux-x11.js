@@ -196,6 +196,9 @@ export function linuxX11Driver({ env = process.env, connect = (options) => X11Cl
     // MATE and Cinnamon ask in a window that confirms by itself after a minute (see power-guard.js).
     asksPowerInWindows: true,
 
+    // The shell grabs the keyboard for its own dialogs, menus and search.
+    powerTakesKeyboard: true,
+
     // GNOME draws these choices itself; the other desktops ask in a window, which the core knows by its program.
     async powerChoice({ press } = {}) {
       await connected();
