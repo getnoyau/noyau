@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.359.12", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.13", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -74,6 +74,8 @@ export const CHANGELOG = [
       "Computer control on Linux (X11): when the desktop's lock service is running but does not answer, the agent waits instead of acting on a screen that may be locked.",
       "On Windows, the confirmation for sensitive Settings pages no longer relies only on the page title: Noyau recognizes the page by its controls, and asks for your confirmation when it cannot.",
       "On Windows, the approval card for sensitive settings also covers camera and microphone permissions, Windows Security, Find my device, remote desktop, proxy and Ethernet addresses, installed apps and the developer settings.",
+      "On Linux under Wayland, screen control no longer asks you to install the GNOME extension when it is already there but slow to answer, for instance right after you log in. It waits a little longer, then says what to do.",
+      "On Windows, screen control tells the agent to take a screenshot when it could not read the names of a page's icon buttons.",
     ] },
   },
   {

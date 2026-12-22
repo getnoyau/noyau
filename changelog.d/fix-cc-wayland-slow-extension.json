@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On Linux under Wayland, screen control no longer asks you to install the GNOME extension when it is already there but slow to answer, for instance right after you log in. It waits a little longer, then says what to do."
-  ]
-}
