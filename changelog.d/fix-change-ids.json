@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A task, a note, a comment or a plugin action whose answer got lost is no longer made twice when Noyau sends it again. A task you deleted in the meantime no longer comes back."
+  ]
+}

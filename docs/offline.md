@@ -24,6 +24,8 @@ Stockage : IndexedDB `noyau-offline`, clés `<portée>|snap|<nom>`, `<portée>|o
 
 Saisie continue : deux modifications successives de la même cible fusionnent en une opération tant qu'elle n'est pas partie.
 
+Ce qui ajoute quelque chose à chaque envoi (tâche, dossier, colonne, commentaire, note, action de plugin) porte un id stable dans l'en-tête `X-Noyau-Change` (`packages/shared/change-id.js`), le même du premier envoi en ligne jusqu'à « Réessayer ». Le serveur (`apps/server/http/handled-changes.js`) retient 30 jours les ids traités, par compte (5000 au plus chacun, les plus anciens sortent) et par route : un second envoi reçoit l'id créé la première fois et ne refait rien, même si l'élément a été supprimé entre-temps. Une réponse d'erreur n'est pas retenue. Si l'expéditeur coupe pendant le traitement, l'id reste pris jusqu'à la fin (10 min au plus) et le second envoi attend. Une création déjà partie n'absorbe plus de modification, même après une erreur 5xx, qui peut venir d'une passerelle : le serveur l'ignorerait avec elle.
+
 ## Règles de conflit
 
 Jamais de « dernière écriture gagne » silencieuse. Chaque opération garde la version de base (dernière version synchronisée commune, conservée sur l'appareil) des champs qu'elle modifie. Au retour en ligne : fusion à trois voies (base, version actuelle du serveur, ma version).
@@ -132,4 +134,5 @@ Seules les collections déclarées par le plugin sont accessibles. La page elle-
 
 - `node --test apps/web/src/offline/sync-engine.test.js` : moteur, adaptateurs, conflits, rechargement de la file.
 - `node --test apps/web/src/offline/sync-merge.test.js` : fusion du texte, note partagée modifiée en direct par un autre compte, fichier modifié dans Obsidian pendant la coupure (vrai `NotesService` et vraie synchro du coffre, sans boucle), tâches et abonnements du calendrier.
+- `node --test test/change-id.test.js` : `api.js` réel devant le vrai middleware du serveur, réponses cachées par un proxy, second envoi, suppression entre les deux, redémarrage.
 - `e2e/offline.spec.mjs` : coupure réseau simulée dans le navigateur (`context.setOffline`), modification puis synchro.

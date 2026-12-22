@@ -3,6 +3,8 @@
 // Browser-independent (storage and transport injected) so it can be tested under Node.
 // Rule: an operation only leaves the queue once confirmed by the server or turned into a kept conflict.
 
+import { newChangeId } from "../../../../packages/shared/change-id.js";
+
 // A creation sent twice may exist twice; never more.
 export const MAX_CREATION_SENDS = 2;
 const SNAP = "snap", OPS = "ops", CONFLICTS = "conflicts", META = "meta";
@@ -18,7 +20,6 @@ export function memoryStorage(initial = {}) {
   };
 }
 
-const randomId = () => (globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 export const isLocalId = (value) => typeof value === "string" && value.startsWith("local-");
 export const newLocalId = () => `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -30,7 +31,7 @@ export class NetworkError extends Error {
 // A page in place of the answer (error.isAnswerReplaced) may hide a change that was made. Before it is sent again,
 // isAnswering() must read the server; after maxSends() such answers, the user decides.
 // request(path, { method, body }) → { ok, status, body }; throws NetworkError if the server is unreachable.
-export function createSyncEngine({ storage = memoryStorage(), adapters = {}, request, now = () => Date.now(), uuid = randomId } = {}) {
+export function createSyncEngine({ storage = memoryStorage(), adapters = {}, request, now = () => Date.now(), uuid = newChangeId } = {}) {
   let scope = "";
   let snapshots = new Map();
   let ops = [];
@@ -110,6 +111,8 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
     for (let index = ops.length - 1; index >= 0 && adapter?.coalesce; index -= 1) {
       const earlier = ops[index];
       if (syncing && earlier.inFlight) break;
+      // The server may hold this creation already, and would ignore it with what is merged into it here.
+      if (earlier.isSent && earlier.target === op.target) break;
       const merged = earlier.collection === op.collection ? adapter.coalesce(earlier, op) : null;
       if (merged) { queued = ops[index] = { ...merged, id: earlier.id, at: earlier.at }; break; }
       if (!adapter.passes?.(earlier, op)) break;
@@ -164,6 +167,8 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
       try {
         if (op.replacedAnswers && adapter.isAnswering && !(await adapter.isAnswering(op, ctx))) { op.inFlight = false; break; }
         isSending = true;
+        // On disk before it leaves: the page may close before the answer.
+        if (adapter.isCreation?.(op) && !op.isSent) { op.isSent = true; saveOps(); }
         outcome = await adapter.replay(op, ctx);
       }
       catch (error) {
@@ -181,6 +186,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
         }
       }
       op.inFlight = false;
+      // isSent stays: a gateway's 502 or 504 does not prove that the server refused.
       if (outcome === "retry") break;
       if (outcome?.conflict) addConflict({ collection: op.collection, target: op.target, title: op.title || "", local: op, ...outcome.conflict });
       // The operation may have been merged while sending: only remove the one that was sent.

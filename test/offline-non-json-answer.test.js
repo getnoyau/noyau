@@ -297,8 +297,8 @@ test("a change or a delete the proxy had passed on is replayed without a conflic
   assert.deepEqual([queued(), client.engine.conflicts(), server.todos], [[], [], []]);
 });
 
-// The server cannot tell a second sending from a second task: twice on the list rather than not at all.
-test("a task the proxy had passed on is created a second time", async () => {
+// This fake server ignores change ids, as an older Noyau does (test/change-id.test.js has the current one): twice on the list rather than not at all.
+test("a task the proxy had passed on is created a second time by a server that ignores change ids", async () => {
   await hideAnswers(() => change("/api/todos", "POST", { text: "Call Lea" }));
   assert.deepEqual(queued(), []);
   assert.deepEqual(server.todos.map((todo) => todo.text), ["Buy bread", "Call Lea", "Call Lea"]);

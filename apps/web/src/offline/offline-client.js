@@ -3,6 +3,7 @@
 // Notes, todos and plugins declared offline go through here; everything else goes straight to the network.
 import { NetworkError, createSyncEngine, memoryStorage } from "./sync-engine.js";
 import { trEnglish } from "../i18n.js";
+import { CHANGE_ID_HEADER, newChangeId, runsOnce } from "../../../../packages/shared/change-id.js";
 import {
   applyPluginRecordOps, applyTodoOps, localNoteList, localNotes, noteOperation, notesAdapter, overlayNoteList,
   pluginCollectionName, pluginsAdapter, settledTodoFields, storeNote, storeNoteBundle, storeNoteList, todoOperation, todosAdapter,
@@ -241,6 +242,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     await ready();
     const kind = info.kind;
     const resolvedPath = engine.rewrite(path);
+    const changeId = runsOnce(method, resolvedPath) ? newChangeId() : null;
     let resolvedOptions = options.body && typeof options.body === "string" ? { ...options, body: engine.rewrite(options.body) } : options;
     if (kind === "notes-write" && method === "PATCH") resolvedOptions = freshBase(resolvedPath, resolvedOptions);
     const read = method === "GET";
@@ -264,11 +266,12 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     const queueFirst = offlineNow() || !engine.reachable || engine.hasPending(collection);
     const pluginAction = () => ({ collection: "plugins", type: "action", pluginId: info.pluginId, action: info.action, payload: JSON.parse(resolvedOptions.body || "{}").payload ?? null, title: pluginActionTitle(plugins.get(info.pluginId), info.action) });
     const queue = (sent = {}) => {
-      if (kind === "plugin-action") { engine.enqueue(pluginAction()); return { result: null, offlineQueued: true }; }
+      if (kind === "plugin-action") { engine.enqueue({ ...pluginAction(), ...sent }); return { result: null, offlineQueued: true }; }
       const result = localWrite(kind, resolvedPath, method, resolvedOptions.body, sent);
       if (!offlineNow()) schedule(engine.reachable ? 300 : 15_000);
       return result;
     };
+    if (changeId) resolvedOptions = { ...resolvedOptions, headers: { ...resolvedOptions.headers, [CHANGE_ID_HEADER]: changeId } };
     if (queueFirst && !(kind === "notes-write" && NOTE_ONLINE_ONLY.test(pathOf(path)) && !offlineNow())) return queue();
     try {
       const body = await online(resolvedPath, resolvedOptions);
@@ -282,11 +285,12 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
       // As when replayed from the queue: it may have run, so it is the user who sends it again.
       const isAnswerReplaced = Boolean(error.cause?.isAnswerReplaced);
       if (kind === "plugin-action" && isAnswerReplaced) {
-        const local = pluginAction();
+        const local = { id: changeId, ...pluginAction() };
         engine.addConflict({ collection: "plugins", kind: "unconfirmed", title: local.title, local });
         throw offlineError(tr("offline.changeNotConfirmed"));
       }
-      return queue(isAnswerReplaced ? { replacedAnswers: 1 } : {});
+      // The same id as the sending that failed: the server may have handled it.
+      return queue({ ...(changeId ? { id: changeId, isSent: true } : {}), ...(isAnswerReplaced ? { replacedAnswers: 1 } : {}) });
     }
   }
 

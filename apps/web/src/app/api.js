@@ -14,6 +14,7 @@ import { configurePluginViews } from "../plugins/views.jsx";
 import { cachedView, storeView } from "./view-cache.js";
 import { activeProfileId } from "./profile.js";
 import { boundedRequest } from "../server-link.js";
+import { CHANGE_ID_HEADER } from "../../../../packages/shared/change-id.js";
 
 const offlineQueueKey = () => `${isNative ? `${nativeServer()}:` : ""}noyau-offline-queue`;
 export let nativeOffline = false;
@@ -33,12 +34,12 @@ const answerReplaced = () => Object.assign(new TypeError("Failed to fetch"), { i
 
 // Raw response for the offline engine: { ok, status, body }; an exception = server unreachable.
 // A success that is not JSON comes from a proxy or a sign-in page: counting it would drop the change from the queue.
-async function offlineTransport(path, { method = "GET", body } = {}) {
+async function offlineTransport(path, { method = "GET", body, changeId } = {}) {
   const profileId = activeProfileId();
   const token = sessionToken(localStorage, isNative);
   // A replayed change that never answers would hold back the whole sync, and the return online with it.
   return boundedRequest(async (signal) => {
-    const response = await fetch(path, { method, signal, headers: { "Content-Type": "application/json", ...(profileId ? { "X-Noyau-Profile": profileId } : {}), ...(token ? { "Authorization": `Bearer ${token}` } : {}) }, ...(body !== undefined ? { body } : {}) });
+    const response = await fetch(path, { method, signal, headers: { "Content-Type": "application/json", ...(changeId ? { [CHANGE_ID_HEADER]: changeId } : {}), ...(profileId ? { "X-Noyau-Profile": profileId } : {}), ...(token ? { "Authorization": `Bearer ${token}` } : {}) }, ...(body !== undefined ? { body } : {}) });
     const data = response.status === 204 ? null : await response.json().catch((error) => {
       if (response.ok && !signal.aborted) throw answerReplaced();
       return cutOrEmpty(signal)(error);

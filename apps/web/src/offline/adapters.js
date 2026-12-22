@@ -15,7 +15,7 @@ const isListAnswering = async (path, ctx) => !retryable((await ctx.request(path,
 // ---------- Raw requests (folders, columns, comments, subscriptions) ----------
 
 async function replayRaw(op, ctx) {
-  const response = await ctx.request(op.path, { method: op.method, body: op.body });
+  const response = await ctx.request(op.path, { method: op.method, body: op.body, changeId: op.id });
   if (response.ok) { ctx.invalidate?.(op.collection); return "done"; }
   if (retryable(response.status)) return "retry";
   return { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };
@@ -105,6 +105,7 @@ async function todoList(ctx) {
 
 export const todosAdapter = {
   isAnswering: (_op, ctx) => isListAnswering("/api/todos", ctx),
+  isCreation: (op) => op.type === "create",
   // Raw writes: a comment, folder or column is a creation; marking as read is not.
   maxSends: (op) => (op.type === "create" || (op.type === "raw" && op.method === "POST" && op.path !== "/api/todos/seen") ? MAX_CREATION_SENDS : Infinity),
   coalesce(previous, next) {
@@ -129,7 +130,7 @@ export const todosAdapter = {
     if (op.type === "create") {
       const data = { ...op.data };
       for (const key of ["folderId", "projectId"]) if (data[key]) data[key] = ctx.realId(data[key]);
-      const response = await ctx.request("/api/todos", { method: "POST", body: JSON.stringify(data) });
+      const response = await ctx.request("/api/todos", { method: "POST", body: JSON.stringify(data), changeId: op.id });
       if (response.ok) { ctx.mapId(op.target, response.body?.todo?.id); ctx.invalidate("todos"); return "done"; }
       if (retryable(response.status)) return "retry";
       return { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };
@@ -174,12 +175,12 @@ export const todosAdapter = {
   },
   async resolve(conflict, _choice, ctx) {
     const op = conflict.local;
-    if (op.type === "raw") { const response = await ctx.request(op.path, { method: op.method, body: op.body }); if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`); return; }
+    if (op.type === "raw") { const response = await ctx.request(op.path, { method: op.method, body: op.body, changeId: op.id }); if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`); return; }
     const id = ctx.realId(op.target);
     let response;
     if (conflict.kind === "edit") response = await ctx.request(`/api/todos/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(Object.fromEntries(Object.entries(conflict.fields || {}).map(([field, value]) => [field, value.mine]))) });
     else if (conflict.kind === "remote-edit") response = await ctx.request(`/api/todos/${encodeURIComponent(id)}`, { method: "DELETE" });
-    else response = await ctx.request("/api/todos", { method: "POST", body: JSON.stringify({ text: op.title || op.data?.text || "", ...(op.base || {}), ...(op.data || {}) }) });
+    else response = await ctx.request("/api/todos", { method: "POST", body: JSON.stringify({ text: op.title || op.data?.text || "", ...(op.base || {}), ...(op.data || {}) }), changeId: op.id });
     if (!response.ok && response.status !== 404) throw new Error(response.body?.error || `HTTP ${response.status}`);
     // Changes made to the task since then find it under its real id.
     if (conflict.kind === "unconfirmed" && response.body?.todo?.id) ctx.mapId(op.target, response.body.todo.id);
@@ -191,7 +192,7 @@ export const todosAdapter = {
     const mine = Object.fromEntries(Object.entries(conflict.fields || {}).map(([field, value]) => [field, value.mine]));
     const server = conflict.server || {};
     const text = mine.text ?? server.text ?? op.title ?? "";
-    const response = await ctx.request("/api/todos", { method: "POST", body: JSON.stringify({ text, folderId: server.folderId ?? null, projectId: server.projectId ?? null, priority: mine.priority ?? server.priority ?? "medium" }) });
+    const response = await ctx.request("/api/todos", { method: "POST", body: JSON.stringify({ text, folderId: server.folderId ?? null, projectId: server.projectId ?? null, priority: mine.priority ?? server.priority ?? "medium" }), changeId: conflict.id });
     if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`);
     const created = response.body?.todo?.id;
     const rest = Object.fromEntries(Object.entries(mine).filter(([field]) => !["text", "priority"].includes(field)));
@@ -303,7 +304,8 @@ export function noteOperation(path, method, body, engine) {
 }
 
 export function storeNote(engine, note) {
-  if (!note?.id || isLocalId(note.id)) return;
+  // Without its dates it is only the id of a note already made: the next list brings the rest.
+  if (!note?.id || isLocalId(note.id) || !note.updatedAt) return;
   engine.setSnapshot(`note:${note.id}`, { ...note, partial: false });
 }
 
@@ -353,7 +355,7 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Untitled"} (o
   async function keepCopy(op, current, ctx) {
     const note = { ...(current || {}), ...(op.data || {}) };
     const body = { title: copyTitle(note.title || op.title), body: note.body || "", tags: note.tags || [], folder: note.folder || "", ...(current?.notebookId ? { notebookId: current.notebookId } : {}) };
-    const create = () => ctx.request("/api/notes", { method: "POST", body: JSON.stringify(body) }).catch((error) => { throw Object.assign(error, { isCreation: true }); });
+    const create = () => ctx.request("/api/notes", { method: "POST", body: JSON.stringify(body), changeId: op.id }).catch((error) => { throw Object.assign(error, { isCreation: true }); });
     let response = await create();
     // Notebook no longer accessible: the copy goes to the personal notebook rather than being lost.
     if (!response.ok && !retryable(response.status) && body.notebookId) { delete body.notebookId; response = await create(); }
@@ -362,13 +364,14 @@ export function notesAdapter({ copyTitle = (title) => `${title || "Untitled"} (o
     return response.body?.note?.id || true;
   }
   async function createNote(op, ctx) {
-    const response = await ctx.request("/api/notes", { method: "POST", body: JSON.stringify(op.data || {}) });
+    const response = await ctx.request("/api/notes", { method: "POST", body: JSON.stringify(op.data || {}), changeId: op.id });
     if (response.ok) { if (response.body?.note?.id) ctx.mapId(op.target, response.body.note.id); storeNote(engineLike(ctx), response.body?.note); }
     return response;
   }
   const engineLike = (ctx) => ({ setSnapshot: ctx.setSnapshot, snapshot: ctx.snapshot });
   return {
     isAnswering: (_op, ctx) => isListAnswering("/api/notes", ctx),
+    isCreation: (op) => op.type === "create",
     maxSends: (op) => (op.type === "create" ? MAX_CREATION_SENDS : Infinity),
     coalesce(previous, next) {
       if (previous.target !== next.target) return null;
@@ -490,7 +493,7 @@ export const pluginsAdapter = {
   },
   async replay(op, ctx) {
     if (op.type === "action") {
-      const response = await ctx.request(`/api/plugins/${encodeURIComponent(op.pluginId)}/actions/${encodeURIComponent(op.action)}`, { method: "POST", body: JSON.stringify({ payload: op.payload ?? null, offline: { id: op.id, at: op.at } }) });
+      const response = await ctx.request(`/api/plugins/${encodeURIComponent(op.pluginId)}/actions/${encodeURIComponent(op.action)}`, { method: "POST", body: JSON.stringify({ payload: op.payload ?? null, offline: { id: op.id, at: op.at } }), changeId: op.id });
       if (response.ok) return "done";
       if (retryable(response.status)) return "retry";
       return { conflict: { kind: "rejected", status: response.status, message: response.body?.error || "" } };
@@ -510,12 +513,12 @@ export const pluginsAdapter = {
   },
   async resolve(conflict, _choice, ctx) {
     const op = conflict.local;
-    if (op.type === "action") { const response = await ctx.request(`/api/plugins/${encodeURIComponent(op.pluginId)}/actions/${encodeURIComponent(op.action)}`, { method: "POST", body: JSON.stringify({ payload: op.payload ?? null }) }); if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`); return; }
+    if (op.type === "action") { const response = await ctx.request(`/api/plugins/${encodeURIComponent(op.pluginId)}/actions/${encodeURIComponent(op.action)}`, { method: "POST", body: JSON.stringify({ payload: op.payload ?? null }), changeId: op.id }); if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`); return; }
     const response = await ctx.request(`/api/plugins/${encodeURIComponent(op.pluginId)}/offline/${encodeURIComponent(op.name)}`, { method: "POST", body: JSON.stringify({ ops: [{ id: op.id, type: op.change, recordId: op.target, data: op.data ?? null, baseRev: conflict.server?.rev ?? null, force: true, at: op.at }] }) });
     if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`);
   },
 };
 
-export const rawAdapter = { replay: replayRaw, async resolve(conflict, _choice, ctx) { const op = conflict.local; const response = await ctx.request(op.path, { method: op.method, body: op.body }); if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`); } };
+export const rawAdapter = { replay: replayRaw, async resolve(conflict, _choice, ctx) { const op = conflict.local; const response = await ctx.request(op.path, { method: op.method, body: op.body, changeId: op.id }); if (!response.ok) throw new Error(response.body?.error || `HTTP ${response.status}`); } };
 
 export { dayOf };

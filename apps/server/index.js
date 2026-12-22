@@ -251,6 +251,7 @@ import { registerChromeAgentRoutes } from "./chrome-agents.js";
 import { AllowedSites } from "./allowed-sites.js";
 import { BrowserInstaller, extensionZip } from "./chrome-browsers.js";
 import { LentTabs, registerLentTabRoutes } from "./lent-tabs.js";
+import { handledChanges } from "./http/handled-changes.js";
 import { noApiToken } from "./http/no-api-token.js";
 import { mobileRoutes } from "./routes/mobile.js";
 import { configRoutes } from "./routes/config.js";
@@ -2206,6 +2207,8 @@ app.use("/api", (request, response, next) => {
   if (!request.agentSessionId || agentRouteAllowed(request.method, request.originalUrl.split("?")[0])) return next();
   response.status(403).json({ error: "This action requires a signed-in person and is not available to agents.", code: "person-only" });
 });
+
+app.use("/api", handledChanges({ file: path.join(dataDir, "handled-changes.json") }));
 
 const serveProjectFile = projectFileDownload({ dataDir, fileAccess, primaryProfileId, projectFilesService, projectVisible });
 // A file grant is honoured by the download handler alone: GET /files/sort and any later route of the same shape never see it.
