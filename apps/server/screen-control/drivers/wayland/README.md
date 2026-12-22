@@ -48,7 +48,8 @@ extension that was turned off, reloaded or is of an older version. The end of th
 once for a lock and a moment later for its button, so the extension reports the button's request itself (`handle.stop()`).
 GNOME's word reaches the driver a moment after the lock. So the extension is asked whether the session is unlocked after each
 picture or text is taken, before it is given, and before each input; without a yes, the picture is dropped and nothing is pressed.
-An extension older than version 4 answers too late: `open()` refuses it like a missing one, and says how to update it.
+Version 4 of the extension still serves, but it does not report the lock screen: each lock is then a stop. A driver from before
+the `Knock` signal gets no answer from version 5 and says so. An extension older than version 4 answers too late: `open()` refuses it like a missing one, and says how to update it.
 Ctrl+Alt+Escape always counts as the person's, even while the agent types: the driver refuses to press it itself.
 
 What the extension can do: read window titles and places, focus a window, read and move the pointer, say that the person

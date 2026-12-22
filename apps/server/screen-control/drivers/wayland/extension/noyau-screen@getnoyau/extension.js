@@ -25,6 +25,7 @@ const IFACE = `<node><interface name="${NAME}">
 const GUARDED = { Windows: "(s)", Focus: "(b)", Pointer: "(iiu)", Warp: "(b)", IsLocked: "(b)" };
 const VERSION = 5;
 const TICKET_LIFE_S = 10;
+const LOOK_EVERY_MS = 100;
 const TICKET_MAX_BYTES = 128;
 const SECRET_MIN_CHARS = 64;
 const STOP_BINDING = "cycle-panels";
@@ -36,24 +37,34 @@ export default class NoyauScreen extends Extension {
     this._bus = Gio.DBus.session;
     this._clients = new Map(); // unique bus name -> watch id
     this._dbus = null;
-    this._ticketTimer = 0;
+    this._ticketTimer = this._lookTimer = this._knock = 0;
+    this._tickets = null;
+    try { this._start(); } catch (error) { this.disable(); throw error; }
+  }
+
+  // The folder comes last: the driver takes it for an extension that is on.
+  _start() {
     const [busId] = this._bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", null, null, Gio.DBusCallFlags.NONE, 1000, null).deepUnpack();
-    // One folder per session bus: a second desktop of the same user must not take this one's tickets.
-    this._tickets = Gio.File.new_for_path(GLib.build_filenamev([GLib.get_user_runtime_dir(), `noyau-screen-${busId}`]));
-    GLib.mkdir_with_parents(this._tickets.get_path(), 0o700);
-    this._clearTickets();
     // The driver says that it left a ticket. Not a file monitor: the system gives each user a limited number of them, and with
     // none left the extension could not start.
-    this._knock = this._bus.signal_subscribe(null, NAME, "Knock", OBJECT_PATH, null, Gio.DBusSignalFlags.NONE, () => { if (this._hasTicket()) this._expose(); });
+    this._knock = this._bus.signal_subscribe(null, NAME, "Knock", OBJECT_PATH, null, Gio.DBusSignalFlags.NONE, () => this._onKnock());
+    // One folder per session bus: a second desktop of the same user must not take this one's tickets.
+    const folder = GLib.build_filenamev([GLib.get_user_runtime_dir(), `noyau-screen-${busId}`]);
+    if (GLib.mkdir_with_parents(folder, 0o700) !== 0) throw new Error(`Cannot make ${folder}`);
+    this._tickets = Gio.File.new_for_path(folder);
+    this._clearTickets();
   }
 
   disable() {
     // The lock screen turns extensions off, maybe before the listener below hears of it. Turned off for another reason: "gone".
     if (this._capture && !this._sayLocking()) this._emit("gone", "");
-    this._bus.signal_unsubscribe(this._knock);
+    if (this._knock) this._bus.signal_unsubscribe(this._knock);
+    if (this._lookTimer) GLib.source_remove(this._lookTimer);
+    this._knock = this._lookTimer = 0;
     for (const id of this._clients.values()) Gio.bus_unwatch_name(id);
     this._clients.clear();
     this._withdraw();
+    if (!this._tickets) return;
     this._clearTickets();
     try { this._tickets.delete(null); } catch { /* already gone */ }
     this._tickets = null;
@@ -82,6 +93,22 @@ export default class NoyauScreen extends Extension {
     this._ticketTimer = 0;
     this._dbus?.unexport();
     this._dbus = null;
+  }
+
+  // Any program may knock, as often as it likes: one look at the folder per LOOK_EVERY_MS, and only a ticket opens anything.
+  _onKnock() {
+    this._isKnockedAgain = Boolean(this._lookTimer);
+    if (!this._lookTimer) this._look();
+  }
+
+  _look() {
+    if (this._hasTicket()) this._expose();
+    this._isKnockedAgain = false;
+    this._lookTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, LOOK_EVERY_MS, () => {
+      this._lookTimer = 0;
+      if (this._isKnockedAgain) this._look();
+      return GLib.SOURCE_REMOVE;
+    });
   }
 
   _hasTicket() {

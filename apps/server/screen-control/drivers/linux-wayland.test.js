@@ -620,6 +620,14 @@ def ask(state, op, **request):
     except Exception as error:
         return ["refused", sent]
 
+# Version 4 does not report the lock screen: the end of the sharing at a lock is then the person's stop.
+def unheard_lock():
+    helper = module.Helper.__new__(module.Helper)
+    helper.locking_at = helper.share_ended_at = float("-inf")
+    helper._screen_saver_active = lambda: True
+    module.LOCK_KNOWN_S = 0
+    return helper._is_lock()
+
 # version None: the extension reacts to no ticket; reacts_to: the first ticket it notices; use: what the driver does with it.
 def accepts(version, reacts_to=1, use=lambda helper: helper._open_shell(module.SHELL_OPEN_S)):
     secrets_seen, tickets, knocks = [], [], []
@@ -660,7 +668,7 @@ def accepts(version, reacts_to=1, use=lambda helper: helper._open_shell(module.S
             result = str(error)
         return {"open": result, "tickets": len(secrets_seen), "alone": all(tickets), "isTold": knocks == [1] * len(secrets_seen), "left": len(os.listdir(folder))}
 
-print(json.dumps({"current": accepts(5), "older": accepts(3), "refuses": accepts("refuses"), "late": accepts(5, 3), "never": accepts(None)["open"],
+print(json.dumps({"current": accepts(5), "version4": accepts(4), "unheardLock": unheard_lock(), "older": accepts(3), "refuses": accepts("refuses"), "late": accepts(5, 3), "never": accepts(None)["open"],
     "busy": [accepts(reply) for reply in ("timeout", "org.freedesktop.DBus.Error.NoReply")], "busyOpen": accepts("timeout", use=lambda helper: helper.open())["open"],
     "call": accepts(5, 99, lambda helper: helper.shell_call("Windows")), **{state: {
     "capture": ask(state, "capture"), "keys": ask(state, "keys", events=[[97, 1], [97, 0]]), "press": ask(state, "button", name="left", down=True),
@@ -672,6 +680,8 @@ test("helper: a picture received before the lock is refused after it, and so is 
   const answers = JSON.parse(execFileSync("python3", ["-I", "-B", "-c", LOCKED_RULE, HELPER], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
   const once = { tickets: 1, alone: true, isTold: true, left: 0 };
   assert.deepEqual(answers.current, { open: true, ...once });
+  assert.deepEqual(answers.version4, { open: true, ...once }, "version 4 still serves");
+  assert.equal(answers.unheardLock, false, "and with it each lock is a stop");
   assert.deepEqual(answers.older, { open: false, ...once }, "an extension that says the lock too late is refused at once");
   assert.deepEqual(answers.refuses, { open: false, ...once }, "a refusal is not tried again");
   assert.deepEqual(answers.late, { open: true, tickets: 3, alone: true, isTold: true, left: 0 }, "two missed tickets, each gone before the next");
@@ -1079,7 +1089,7 @@ const INTRUDER = `
 import os, sys, time
 import gi
 from gi.repository import Gio, GLib
-name, mode, written, said = sys.argv[1] or str(os.getpid()), int(sys.argv[2], 8), sys.argv[3], sys.argv[4]
+name, mode, written, said, knocks = sys.argv[1] or str(os.getpid()), int(sys.argv[2], 8), sys.argv[3], sys.argv[4], int(sys.argv[5])
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 bus_id = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", None, None, 0, 1500, None).unpack()[0]
 path = os.path.join(os.environ["XDG_RUNTIME_DIR"], "noyau-screen-" + bus_id, name)
@@ -1087,7 +1097,8 @@ if written:
     os.umask(0)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
     os.write(fd, written.encode()); os.close(fd)
-bus.emit_signal("org.gnome.Shell", "/org/noyau/ScreenControl", "org.noyau.ScreenControl", "Knock", None)
+for _ in range(knocks):
+    bus.emit_signal("org.gnome.Shell", "/org/noyau/ScreenControl", "org.noyau.ScreenControl", "Knock", None)
 time.sleep(0.5)
 for method, args in (("Open", GLib.Variant("(s)", (said,))), ("Windows", None)):
     try:
@@ -1104,11 +1115,15 @@ test("the shell extension answers Noyau's screen control only, and only while it
       return execFileSync("gdbus", ["call", "--session", "--dest", "org.gnome.Shell", "--object-path", "/org/noyau/ScreenControl", "--method", `org.noyau.ScreenControl.${method}`, ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     } catch (error) { return error.stderr; }
   };
-  const intrude = ({ name = "", mode = "600", written = "", said = "" } = {}) => execFileSync("python3", ["-I", "-W", "ignore", "-c", INTRUDER, name, mode, written, said], { env, encoding: "utf8" }).trim().split("\n");
+  const intrude = ({ name = "", mode = "600", written = "", said = "", knocks = 1 } = {}) => execFileSync("python3", ["-I", "-W", "ignore", "-c", INTRUDER, name, mode, written, said, String(knocks)], { env, encoding: "utf8" }).trim().split("\n");
   const METHODS = [["Windows"], ["Focus", "1"], ["Pointer"], ["Warp", "10", "10"], ["IsLocked"], ["Open", "guess"]];
   const secret = "a".repeat(64);
 
   for (const [method, ...args] of METHODS) assert.match(call(method, ...args), /UnknownMethod|UnknownObject/, `${method} does not exist while screen control is off`);
+  const nothing = ["Open UnknownMethod", "Windows UnknownMethod"];
+  assert.deepEqual(intrude({ said: secret, knocks: 3000 }), nothing, "a knock without a ticket, even a flood of them");
+  // What a driver from before the knock does: this extension does not answer it.
+  assert.deepEqual(intrude({ written: secret, said: secret, knocks: 0 }), nothing, "a ticket without a knock");
 
   const driver = linuxWaylandDriver({ env, tokenFile });
   await driver.open(() => {});
@@ -1146,4 +1161,15 @@ test("the shell extension answers Noyau's screen control only, and only while it
   listener.close();
   person.close();
   await until(() => /UnknownMethod|UnknownObject/.test(call("Windows")), "the extension to withdraw once screen control is off");
+
+  // An extension that cannot start leaves nothing behind that the driver would take for one that is on.
+  const extensions = (method) => gdbus(env, "org.gnome.Shell", "/org/gnome/Shell", `org.gnome.Shell.Extensions.${method}`, "noyau-screen@getnoyau");
+  const runtime = env.XDG_RUNTIME_DIR;
+  const folder = path.join(runtime, fs.readdirSync(runtime).find((name) => name.startsWith("noyau-screen-")));
+  extensions("DisableExtension");
+  await until(() => !fs.existsSync(folder), "the folder to go");
+  fs.writeFileSync(folder, "in the way");
+  extensions("EnableExtension");
+  await until(() => /'state': <3/.test(extensions("GetExtensionInfo")), "the extension's failure");
+  await assert.rejects(linuxWaylandDriver({ env, tokenFile }).open(() => {}), /missing, turned off or too old/);
 });
