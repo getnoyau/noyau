@@ -10,6 +10,7 @@ const VIEWABLE = 2;
 const STACK_MODE = 0x40;
 const FOCUS_POINTER_ROOT = 1;
 const MAX_PROPERTY_WORDS = 1024;
+const ALL_DESKTOPS = 0xffffffff;
 const MAX_WINDOWS = 60;
 const MAX_TITLE_CHARS = 200;
 
@@ -59,13 +60,17 @@ export class X11Windows {
     return children.filter((_, index) => isShown[index]);
   }
 
-  async describe(id, activeId) {
-    const [geometry, place, name, oldName, className] = await Promise.all([
+  async describe(id, activeId, currentDesktop) {
+    const [geometry, place, name, oldName, className, attributes, states, [desktop], hidden] = await Promise.all([
       this.client.request(REQUEST.getGeometry, 0, words(id)),
       this.client.request(REQUEST.translate, 0, words(id, this.client.setup.root, 0)),
       this.property(id, "_NET_WM_NAME"),
       this.property(id, "WM_NAME"),
       this.property(id, "WM_CLASS"),
+      this.client.request(REQUEST.getAttributes, 0, words(id)),
+      this.ids(id, "_NET_WM_STATE"),
+      this.ids(id, "_NET_WM_DESKTOP"),
+      this.atom("_NET_WM_STATE_HIDDEN"),
     ]);
     return {
       id,
@@ -74,13 +79,16 @@ export class X11Windows {
       x: place.readInt16LE(12), y: place.readInt16LE(14),
       width: geometry.readUInt16LE(16), height: geometry.readUInt16LE(18),
       isActive: id === activeId,
+      // Listed but not on the screen: reduced, or on another workspace.
+      isMinimized: attributes[26] !== VIEWABLE || states.includes(hidden) || (desktop !== undefined && currentDesktop !== undefined && desktop !== ALL_DESKTOPS && desktop !== currentDesktop),
     };
   }
 
   async list() {
-    const [stack, [activeId]] = await Promise.all([this.stack(), this.ids(this.client.setup.root, "_NET_ACTIVE_WINDOW")]);
+    const { root } = this.client.setup;
+    const [stack, [activeId], [currentDesktop]] = await Promise.all([this.stack(), this.ids(root, "_NET_ACTIVE_WINDOW"), this.ids(root, "_NET_CURRENT_DESKTOP")]);
     // A window may close while it is being described.
-    const found = await Promise.all(stack.slice(0, MAX_WINDOWS).map((id) => this.describe(id, activeId).catch(() => null)));
+    const found = await Promise.all(stack.slice(0, MAX_WINDOWS).map((id) => this.describe(id, activeId, currentDesktop).catch(() => null)));
     return found.filter((window) => window && (window.title || window.app));
   }
 

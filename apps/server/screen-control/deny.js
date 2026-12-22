@@ -9,7 +9,7 @@ const NOYAU_TITLE = /^noyau$/i;
 const BROWSER_SUFFIX = /\s+[-\u2013\u2014]\s+(?:google chrome|chromium|mozilla firefox|firefox|microsoft edge|brave|opera|vivaldi|safari)\s*$/i;
 const HOSTS = /(?:^|\.)(?:paypal\.com|revolut\.com|n26\.com|boursorama\.com|chase\.com|wellsfargo\.com|bnpparibas\.[a-z.]+|hsbc\.[a-z.]+|barclays\.[a-z.]+|santander\.[a-z.]+|capitalone\.com|creditmutuel\.fr|labanquepostale\.fr|1password\.com|bitwarden\.com|lastpass\.com|dashlane\.com|proton\.me|getnoyau\.com)$|bank|banque/i;
 
-export const DENIED_WINDOW = "This window is off limits for agents (Noyau itself, a terminal, a password manager or a bank). Nothing was done: bring another window to the front (noyau-screen windows, then focus <id>), or run ask \"<what to do>\" and let the founder do it.";
+export const DENIED_WINDOW = "The window in front, or the one under this point, is off limits for agents (Noyau itself, a terminal, a password manager or a bank). Nothing was done: bring another window to the front (noyau-screen windows, then focus <id>), or run ask \"<what to do>\" and let the founder do it.";
 export const DENIED_SITE = "This site is off limits for agents (a bank, a password manager or Noyau itself). Run ask \"<what to do>\" and let the founder do it.";
 
 // window: { app, appId?, title }. ownTerminal: the agent itself opened this window in this session. -> a short reason or null.

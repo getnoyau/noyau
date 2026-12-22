@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ScreenSession } from "./session.js";
+
+const shop = { id: 1, title: "Shop - Google Chrome", app: "google-chrome", x: 0, y: 0, width: 640, height: 800, isActive: true };
+const terminal = { id: 2, title: "~", app: "ptyxis", x: 640, y: 0, width: 640, height: 800, isActive: false };
+
+async function sessionOn(t, windows) {
+  const seen = [];
+  const pointer = { x: 10, y: 10 };
+  const session = await new ScreenSession({ sessionId: "noyau-agent-own", mode: "autonomous", driver: {
+    open: async () => {}, close: () => {}, size: async () => ({ widthPx: 1280, heightPx: 800 }), isLocked: async () => false, isPasswordFocused: async () => false,
+    pointer: async () => pointer, move: async () => {}, button: async (_name, isDown) => { if (isDown) seen.push("button"); }, wheel: async () => { seen.push("wheel"); },
+    press: async () => { seen.push("press"); }, type: async () => { seen.push("type"); }, releaseAll: async () => {}, windows: async () => windows, focusWindow: async () => true,
+  } }).start();
+  t.after(() => session.close());
+  return { session, seen, pointer };
+}
+const click = (x, y = 400) => ({ type: "click", x, y });
+
+test("a click beside the front window is judged by the window it lands on", async (t) => {
+  const { session, seen, pointer } = await sessionOn(t, [shop, terminal]);
+  await session.act("agent", click(100));
+  assert.deepEqual(seen, ["button"]);
+  for (const action of [click(900), { type: "drag", from: { x: 100, y: 100 }, to: { x: 900, y: 100 } }, { type: "drag", from: { x: 900, y: 100 }, to: { x: 100, y: 100 } }, { type: "scroll", deltaY: 200, x: 900, y: 100 }]) {
+    await assert.rejects(session.act("agent", action), { statusCode: 403 }, JSON.stringify(action));
+  }
+  await assert.rejects(session.fillSecretAt({ x: 900, y: 100 }, "vault-value"), { statusCode: 403 });
+  pointer.x = 900;
+  await assert.rejects(session.act("agent", { type: "scroll", deltaY: 200 }), { statusCode: 403 }, "a wheel turn goes where the pointer is");
+  assert.deepEqual(seen, ["button"], "nothing else reached the screen");
+  await session.act("agent", { type: "press", key: "Enter" });
+  assert.deepEqual(seen, ["button", "press"], "keys go to the front window only");
+});
+
+test("a window kept above the front one takes the click; one behind it or reduced does not", async (t) => {
+  const over = { ...terminal, x: 0 };
+  const above = await sessionOn(t, [over, shop]);
+  await assert.rejects(above.session.act("agent", click(100)), { statusCode: 403 });
+  for (const windows of [[shop, over], [{ ...over, isMinimized: true }, shop]]) {
+    const { session, seen } = await sessionOn(t, windows);
+    await session.act("agent", click(100));
+    assert.deepEqual(seen, ["button"]);
+  }
+});
+
+test("a payment page or a sensitive setting beside the front window asks for the card", async (t) => {
+  for (const [other, kind] of [[{ app: "firefox", title: "Checkout" }, "pay"], [{ app: "SystemSettings", title: "Settings" }, "system"]]) {
+    const { session, seen } = await sessionOn(t, [shop, { ...terminal, ...other }]);
+    await assert.rejects(session.act("agent", click(900)), new RegExp(`confirmation first \\(${kind}\\)`));
+    await session.act("agent", click(100));
+    assert.deepEqual(seen, ["button"]);
+  }
+});

@@ -59,6 +59,9 @@ export const PASSWORD_FIELD = "This is a password field: nothing was typed. Neve
 const UNREADABLE = "The system did not say what is on the screen (window in front, lock or password field), so nothing was done. Wait two seconds and try again; if it goes on, run ask \"<what to do>\" and wait.";
 
 // onStop: the user pressed the stop shortcut; openPage(url): opens a page in the founder's signed-in Chrome, gives its site.
+// The window a press at this point reaches: windows() lists the topmost first.
+const windowAt = (windows, { x, y }) => windows.find((window) => !window.isMinimized && x >= window.x && x < window.x + window.width && y >= window.y && y < window.y + window.height);
+
 export class ScreenSession {
   constructor({ sessionId, driver, now = () => Date.now(), onStep = () => {}, onStop = () => {}, openPage = null, mode = "supervised", onMode = () => {} }) {
     Object.assign(this, { sessionId, driver, now, onStep, onStop, openPage, onMode });
@@ -177,17 +180,32 @@ export class ScreenSession {
     if (actor === "user" && this.controller === "agent") throw httpError("Take the screen back before acting on it.", 409);
   }
 
+  // Where an action presses, in screen pixels: a wheel turn without a place goes where the pointer already is.
+  async pressedPoints(action) {
+    const type = String(action?.type || "");
+    const given = { click: [action], drag: [action?.from, action?.to], scroll: [action] }[type];
+    if (!given) return [];
+    if (type === "scroll" && (action.x === undefined || action.y === undefined)) return [await this.driver.pointer().catch(() => { throw httpError(UNREADABLE, 503); })];
+    const screen = await this.driver.size();
+    return given.map((point) => toScreenPoint(point || {}, screen, scaledSize(screen)));
+  }
+
   // Never act on, or look at, a protected front window. The refusal is logged; nothing is clicked or typed.
-  async assertNotDenied(action = null) {
+  // Keys go to the front window, a click to the one under it: a window beside or above the front one is judged too.
+  async assertNotDenied(action = null, points = null) {
     // An error is not "no window": without knowing the front window, none of the rules below can be applied.
     const windows = await this.driver.windows?.().catch(() => { throw httpError(UNREADABLE, 503); }) || [];
     const front = windows.find((window) => window.isActive);
-    const reason = deniedWindow(front, { ownTerminal: this.trackOpenedWindows(windows).has(front?.id) });
+    const pressed = (points || await this.pressedPoints(action)).map((point) => windowAt(windows, point));
+    const targets = [...new Set([front, ...pressed])].filter(Boolean);
+    const opened = this.trackOpenedWindows(windows);
+    const reason = targets.map((window) => deniedWindow(window, { ownTerminal: opened.has(window.id) })).find(Boolean);
     if (reason) {
       this.logStep("agent", "denied", { reason });
       throw httpError(DENIED_WINDOW, 403);
     }
-    const kind = action && this.confirmations.needed(action, await this.withPanel(front));
+    let kind = null;
+    for (const window of action ? (targets.length ? targets : [undefined]) : []) kind ||= this.confirmations.needed(action, await this.withPanel(window));
     if (kind && !this.confirmations.consume(kind)) {
       this.logStep("agent", "confirm-needed", { kind });
       throw httpError(confirmNeeded(kind), 403);
@@ -442,9 +460,9 @@ export class ScreenSession {
     const run = this.queue.then(async () => {
       this.assertCanAct("agent");
       await this.assertUnlocked();
-      await this.assertNotDenied();
-      this.assertCanAct("agent");
       this.screen = await this.driver.size();
+      await this.assertNotDenied(null, point ? [toScreenPoint(point, this.screen, scaledSize(this.screen))] : []);
+      this.assertCanAct("agent");
       const turn = this.turn;
       const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(TAKEN_OVER, 409); };
       try {
