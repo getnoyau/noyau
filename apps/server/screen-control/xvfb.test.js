@@ -26,7 +26,8 @@ test("on a virtual screen, the agent finds a native dialog, types in it and conf
   const [line] = await once(server.stdio[3], "data");
   const env = { ...process.env, DISPLAY: `:${String(line).trim()}`, XAUTHORITY: "/dev/null", GDK_BACKEND: "x11" };
   delete env.WAYLAND_DISPLAY;
-  const session = await new ScreenSession({ sessionId: "noyau-agent-own", driver: linuxX11Driver({ env }), mode: "autonomous" }).start();
+  const driver = linuxX11Driver({ env });
+  const session = await new ScreenSession({ sessionId: "noyau-agent-own", driver, mode: "autonomous" }).start();
   let dialog = null;
   t.after(async () => {
     await session.close();
@@ -45,6 +46,7 @@ test("on a virtual screen, the agent finds a native dialog, types in it and conf
   const window = await until(async () => (await session.act("agent", { type: "windows" })).windows.find((item) => item.title === "Your name"), "dialog");
   await session.act("agent", { type: "focus", id: window.id });
   assert.ok((await session.screenshot()).data.length > 1000);
+  assert.equal(await driver.powerChoice(), false, "no GNOME here to offer a shutdown");
   await session.act("agent", { type: "wait", ms: 500 });
   await session.act("agent", { type: "type", text: "Zoé 2026\n" });
   await until(() => isClosed, "the dialog closes once the text is confirmed");
