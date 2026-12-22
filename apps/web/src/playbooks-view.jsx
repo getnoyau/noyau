@@ -770,6 +770,7 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   const [skills, setSkills] = useState(cache.skills);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [isProjectRefused, setIsProjectRefused] = useState(false);
   const project = projects.find((item) => item.id === projectId) || null;
   useEffect(() => { if (initialProjectId) setProjectId(initialProjectId); }, [initialProjectId]);
   useEffect(() => {
@@ -809,7 +810,7 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
     cache.runs.set(projectId, active); cache.todo.set(projectId, list(todoReply.items)); cache.marks.set(projectId, marksReply.marks || {});
     setRuns(active); setTodo(list(todoReply.items)); setMarks(marksReply.marks || {});
   }, [api, projectId]);
-  useEffect(() => { setRuns(cache.runs.get(projectId) || null); setTodo(cache.todo.get(projectId) || []); setMarks(cache.marks.get(projectId) || {}); refresh().catch(() => {}); }, [projectId, refresh]);
+  useEffect(() => { setRuns(cache.runs.get(projectId) || null); setTodo(cache.todo.get(projectId) || []); setMarks(cache.marks.get(projectId) || {}); setIsProjectRefused(false); refresh().catch(() => setIsProjectRefused(true)); }, [projectId, refresh]);
   const mark = async (card, value) => {
     const previous = marks;
     const next = { ...marks };
@@ -850,6 +851,8 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
     return <div className="pb-view"><RunScreen key={screen.runId} api={api} project={project} runId={screen.runId} initial={screen.initial} focus={screen.focus} focusBrowser={Boolean(screen.focusBrowser)} card={cardOf(screen.initial?.playbookId || list(runs).find((run) => run.id === screen.runId)?.playbookId)} notice={screen.notice || null} onChanged={() => refresh().catch(() => {})} onBack={() => setScreen({ name: "catalog" })}
       reviewOf={reviewOf} onReview={(id) => setScreen({ name: "reviews", focus: id, back: { name: "run", runId: screen.runId, initial: list(runs).find((run) => run.id === screen.runId) } })} /></div>;
   }
+  // A link to a run, before the project list arrives: the catalogue would show for a moment and take the clicks meant for the run.
+  if (screen.name === "run" && !projects.length && !isProjectRefused) return <div className="pb-view"><div className="pb-run"><div className="pb-panel pb-skeleton" aria-busy="true" /></div></div>;
   return <div className="pb-view">
     {projects.length > 0 && <PageActions><div className="pb-head-actions">
       {project && <Button className="pb-rv-open" icon={<AppIcon name="eye" size={14} />} iconEnd={reviewsWaiting.length > 0 ? <span className="pb-count">{reviewsWaiting.length}</span> : null} onClick={() => setScreen({ name: "reviews" })}>{tr("common.review")}</Button>}

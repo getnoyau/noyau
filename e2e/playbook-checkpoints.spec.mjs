@@ -59,6 +59,8 @@ test("a killed agent and a restarted server resume at the first unchecked step, 
     await fs.rm(path.join(noyau.directory, "agent-input.log"), { force: true });
     await noyau.start();
     await noyau.login(context);
+    // Signing in sets the language to French again; the last script added wins.
+    await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
     const after = await run();
     expect(after.steps.find((step) => step.id === "a").state).toBe("done");
     expect(after.checkpoint.stepId).toBe("b");
@@ -78,13 +80,23 @@ test("a killed agent and a restarted server resume at the first unchecked step, 
     // It stalls: after the stuck delay the founder is told once, on the run too.
     await expect.poll(async () => (await run()).stuck, { timeout: 30_000 }).toBe(true);
     const page = await context.newPage();
+    // The link opens the run itself, even when the runs answer before the project list: never the catalogue in between.
+    let releaseProjects;
+    const isReleased = new Promise((resolve) => { releaseProjects = resolve; });
+    await page.route("**/api/projects", async (route) => { await isReleased; await route.continue(); });
+    const runsRead = page.waitForResponse((response) => response.url().endsWith(`${base}/marks`));
+    await page.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${started.id}`);
+    await runsRead;
+    await expect(page.locator(".pb-run")).toBeVisible();
+    await expect(page.locator(".pb-runcard")).toHaveCount(0);
+    releaseProjects();
+    await expect(page.getByTestId("playbook-stuck")).toContainText("Make B", { timeout: 20_000 });
+    await page.unroute("**/api/projects");
     for (const [width, height] of [[1280, 860], [390, 844]]) {
       await page.setViewportSize({ width, height });
       await page.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${started.id}`);
-      await expect(page.locator(".pb-run, .pb-runcard").first()).toBeVisible({ timeout: 20_000 });
-      if (await page.locator(".pb-runcard").count()) await page.locator(".pb-runcard").first().click();
       await expect(page.getByTestId("playbook-stuck")).toContainText("Make B", { timeout: 20_000 });
-      if (await page.getByRole("tab", { name: "Steps" }).count()) await page.getByRole("tab", { name: "Steps" }).click();
+      await page.getByRole("tab", { name: "Steps" }).click();
       await expect(page.locator(".pb-step").first()).toBeVisible();
       // One place for "Resume agent" and "Conversation": the agent's card, never the banner too.
       await expect(page.getByTestId("playbook-banner-nudge")).toHaveCount(0);

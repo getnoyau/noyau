@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Playbooks: a link to a run opens the run at once, without showing the catalogue for a moment while the projects load."
+  ]
+}
