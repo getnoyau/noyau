@@ -55,8 +55,14 @@ async function setup(t) {
   const calls = [];
   const network = { online: true };
   const reply = (status, body) => ({ ok: status < 400, status, body });
-  const as = (profile) => async (url, { method = "GET", body } = {}) => {
+  const as = (profile) => async (url, options) => {
     if (!network.online) throw new NetworkError();
+    const response = await handle(profile, url, options);
+    // The server did the work, its answer never came back.
+    if (network.isAnswerLost) throw new NetworkError();
+    return response;
+  };
+  const handle = async (profile, url, { method = "GET", body } = {}) => {
     const data = body ? JSON.parse(body) : {};
     calls.push(`${method} ${url}`);
     const match = /^\/api\/notes(?:\/([^/?]+))?$/.exec(url);
@@ -124,6 +130,22 @@ test("shared note: same passage changed on both sides → nothing overwritten, c
   await phone.resolve(conflict.id, "mine");
   assert.equal(notes.get("alex", note.id).body, "# Plan\n\nIntro de Léa, v2.\n\nBêta mercredi.\n\nAnnonce vendredi.\n", "ma version du passage, la nouvelle intro de Léa gardée");
   assert.equal(live(notes).length, 1, "la copie part à la corbeille");
+});
+
+test("notes: an answer lost after the server did the work → edit and trash settle, a created note comes twice", async (t) => {
+  const { notes, network, device, edit } = await setup(t);
+  const note = await notes.create("alex", { title: "Plan", body: PLAN });
+  const phone = await device("alex");
+  const sendTwice = async () => { network.isAnswerLost = true; await phone.sync(); assert.equal(phone.pending().length, 1); network.isAnswerLost = false; await phone.sync(); assert.equal(phone.pending().length, 0); };
+  edit(phone, note.id, { body: PLAN.replace("Intro.", "Intro 2.") });
+  await sendTwice();
+  assert.equal(notes.get("alex", note.id).body, PLAN.replace("Intro.", "Intro 2."));
+  phone.enqueue(noteOperation(`/api/notes/${note.id}`, "DELETE", undefined, phone));
+  await sendTwice();
+  assert.deepEqual([phone.conflicts(), live(notes)], [[], []]);
+  phone.enqueue(noteOperation("/api/notes", "POST", JSON.stringify({ title: "List", body: "Milk" }), phone));
+  await sendTwice();
+  assert.deepEqual(live(notes).map((item) => item.title), ["List", "List"]);
 });
 
 test("Obsidian: file changed in the vault while I edit offline → merge, a single rewrite, no loop", async (t) => {

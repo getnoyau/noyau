@@ -133,6 +133,7 @@ export function createSyncEngine({ storage = memoryStorage(), adapters = {}, req
     const conflict = { id: uuid(), at: new Date(now()).toISOString(), ...input };
     conflicts.push(conflict);
     saveConflicts();
+    emit({ conflicted: input.collection });
     return conflict;
   }
 

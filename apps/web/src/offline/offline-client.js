@@ -150,10 +150,10 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
   }
 
   // Local response for a queued write, in the shape the calling screen expects.
-  function localWrite(kind, path, method, body) {
+  function localWrite(kind, path, method, body, sent) {
     if (kind === "todos-write") {
       const op = todoOperation(pathOf(path), method, body, { view: todosView(), serverView: engine.snapshot("todos") });
-      const queued = engine.enqueue(op || { collection: "todos", type: "raw", path, method, body, title: "" });
+      const queued = engine.enqueue({ ...(op || { collection: "todos", type: "raw", path, method, body, title: "" }), ...sent });
       const view = todosView();
       return { ...view, ...(queued.type !== "raw" ? { todo: view.todos.find((todo) => todo.id === queued.target) || null } : {}), offlineQueued: true, success: true };
     }
@@ -161,7 +161,7 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
       if (NOTE_ONLINE_ONLY.test(pathOf(path)) || path.includes("purge=")) throw offlineError(tr("offline.availableOnceReconnectedNoyau"));
       const op = noteOperation(pathOf(path), method, body, engine);
       if (!op) throw offlineError(tr("offline.noteIsntSavedDeviceSo"));
-      const queued = engine.enqueue(op);
+      const queued = engine.enqueue({ ...op, ...sent });
       if (queued.type === "trash") return { trashed: true, offlineQueued: true };
       const note = localNotes(engine).get(queued.target);
       return { note: note ? { ...note } : null, offlineQueued: true };
@@ -248,9 +248,10 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     }
     const collection = kind === "plugin-action" ? "plugins" : kind.split("-")[0];
     const queueFirst = offlineNow() || !engine.reachable || engine.hasPending(collection);
-    const queue = () => {
-      if (kind === "plugin-action") { engine.enqueue({ collection: "plugins", type: "action", pluginId: info.pluginId, action: info.action, payload: JSON.parse(resolvedOptions.body || "{}").payload ?? null, title: info.action }); return { result: null, offlineQueued: true }; }
-      const result = localWrite(kind, resolvedPath, method, resolvedOptions.body);
+    const pluginAction = () => ({ collection: "plugins", type: "action", pluginId: info.pluginId, action: info.action, payload: JSON.parse(resolvedOptions.body || "{}").payload ?? null, title: info.action });
+    const queue = (sent = {}) => {
+      if (kind === "plugin-action") { engine.enqueue(pluginAction()); return { result: null, offlineQueued: true }; }
+      const result = localWrite(kind, resolvedPath, method, resolvedOptions.body, sent);
       if (!offlineNow()) schedule(engine.reachable ? 300 : 15_000);
       return result;
     };
@@ -264,7 +265,13 @@ export function createOfflineClient({ transport, scope, tr = trEnglish, storage 
     } catch (error) {
       if (!isNetworkError(error) && !(error.status >= 500)) throw error;
       engine.setReachable(false);
-      return queue();
+      // As when replayed from the queue: it may have run, so it is the user who sends it again.
+      const isAnswerReplaced = Boolean(error.cause?.isAnswerReplaced);
+      if (kind === "plugin-action" && isAnswerReplaced) {
+        engine.addConflict({ collection: "plugins", kind: "unconfirmed", title: info.action, local: pluginAction() });
+        throw offlineError(tr("offline.changeNotConfirmed"));
+      }
+      return queue(isAnswerReplaced ? { replacedAnswers: 1 } : {});
     }
   }
 
