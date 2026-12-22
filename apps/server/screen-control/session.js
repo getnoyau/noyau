@@ -50,6 +50,7 @@ const VERIFY_SETTLE_MS = 250;
 // What an Enter opens needs a moment to show.
 const ENTER_SETTLE_MS = 300;
 const MAX_QUOTED_CHARS = 40;
+const LAST_ACTION_MS = 2000;
 const STOP_SLICE_MS = 100;
 export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
@@ -146,6 +147,11 @@ export class ScreenSession {
   }
 
   physicalInput(kind) {
+    // Let go already: a person at the keyboard only ends the last look for a log out dialog.
+    if (this.isClosed) {
+      if (kind !== "motion") this.powerGuard.stop();
+      return;
+    }
     if (kind === "stop") return this.onStop();
     if (this.controller === "user" || this.now() < this.graceUntilMs) return;
     if (kind === "motion") {
@@ -802,10 +808,12 @@ export class ScreenSession {
     clearTimeout(this.frameTimer);
     const hadAsk = Boolean(this.ask);
     this.settleAsk("closed");
-    await this.driver.releaseAll().catch(() => {});
-    await this.powerGuard.finish();
     this.broadcast("closed", { hadAsk });
     this.subscribers.clear();
+    await this.driver.releaseAll().catch(() => {});
+    // The running action stops at its next step: what it pressed until then counts too.
+    await Promise.race([this.queue, pause(LAST_ACTION_MS)]);
+    await this.powerGuard.finish();
     this.driver.close();
   }
 }

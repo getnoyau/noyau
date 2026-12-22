@@ -25,6 +25,8 @@ export class PowerGuard {
     this.isApproved = false;
     this.notice = "";
     this.timer = null;
+    // Final: the screen was let go, whatever still ends afterwards.
+    this.isEnded = false;
   }
 
   get isWatching() { return this.now() - this.pressedAtMs <= WATCH_MS; }
@@ -36,7 +38,7 @@ export class PowerGuard {
 
   // After an action that pressed something, approved or not.
   pressed({ isApproved }) {
-    if (!this.driver.asksPowerInWindows) return;
+    if (this.isEnded || !this.driver.asksPowerInWindows) return;
     this.pressedAtMs = this.now();
     this.isApproved = isApproved;
     this.schedule();
@@ -44,6 +46,7 @@ export class PowerGuard {
 
   schedule() {
     clearTimeout(this.timer);
+    if (this.isEnded) return;
     this.timer = setTimeout(async () => {
       await this.run(() => this.closeOpened()).catch(() => {});
       if (this.isWatching && this.isAgentTurn()) this.schedule();
@@ -93,13 +96,13 @@ export class PowerGuard {
 
   // The agent lets the screen go: nobody would be left to close what its last press opened.
   async finish() {
-    if (!this.isWatching) return this.stop();
+    this.isEnded = true;
     clearTimeout(this.timer);
-    do {
+    while (this.isWatching && this.isAgentTurn()) {
       await this.closeOpened().catch(() => {});
       if (this.now() - this.pressedAtMs >= LAST_LOOK_MS) break;
       await pause(POLL_MS);
-    } while (this.isAgentTurn());
+    }
     this.stop();
   }
 }

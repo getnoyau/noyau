@@ -77,6 +77,9 @@ known by its program in `power-choices.js`: seen on XFCE, LXQt, MATE and Cinnamo
 Limit: the menu entry that opens such a window is not seen, and the dialog can confirm by itself: after 60 s on MATE
 (`logout-timeout`), on Cinnamon only when its `quit-delay-toggle` is on (off by default). Every input but Escape is refused there,
 and a dialog that the agent's own press opened without approval is closed by the core (`power-guard.js`).
+Limits: "opened by the agent" means new within 20 s of its last press, without a person at the mouse or the keyboard, not a proof
+of cause; and when the window manager refuses to bring the dialog to the front, Escape goes to the window that has the keyboard
+(XFCE needs it: its dialog can have the keyboard without being the active window).
 
 ## Window titles
 
