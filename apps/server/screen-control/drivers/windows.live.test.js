@@ -478,20 +478,37 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
       await assert.rejects(session.act("agent", action), (error) => error.statusCode === 403 && /confirmation first \(system\)/.test(error.message), `${where}: ${JSON.stringify(action)}`);
       assert.deepEqual(sent, [], where);
     };
+    const submenu = async () => { await pause(900); for (const key of ["ArrowUp", "ArrowUp", "ArrowRight"]) { await driver.press(key); await pause(150); } };
+    const startX = Math.round(widthPx / 2) - 178;
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-folder-"));
+    const folder = async () => {
+      const shown = async () => (await driver.windows()).find((window) => window.title.includes(path.basename(directory)));
+      if (!(await shown())) spawn("explorer.exe", [directory], { stdio: "ignore" });
+      const window = await until(shown, 15_000);
+      if (!window.isActive) assert.equal(await driver.focusWindow(window.id), true);
+      await click(window.x + Math.round(window.width / 2), window.y + window.height - 90);
+      return until(async () => { const now = await shown(); return now?.isActive && now; }, 3000);
+    };
     // [place, how it opens, is it a choice]
     const places = [
       ["Alt+F4 on the desktop", async () => { await desktop(); await driver.press("Alt+F4"); }, true],
       ["Win+X, its submenu closed", () => driver.press("Meta+x"), true],
-      ["Win+X, its submenu open", async () => { await driver.press("Meta+x"); await pause(900); for (const key of ["ArrowUp", "ArrowUp", "ArrowRight"]) { await driver.press(key); await pause(150); } }, true],
+      ["Win+X, its submenu open", async () => { await driver.press("Meta+x"); await submenu(); }, true],
       ["the power list of Start", async () => { await startMenu(); await click(widthPx / 2 + 248, heightPx - 93); }, true],
       ["the account menu of Start", async () => { await startMenu(); await click(widthPx / 2 - 240, heightPx - 93); }, true],
       ["Start alone", startMenu, false],
       ["a search in Start", async () => { await startMenu(); await driver.type("notepad"); await pause(1500); }, false],
       // It offers no power choice, but nothing without a translated name tells it from Win+X: one card too many.
       ["another menu of the taskbar", () => click(260, heightPx - 24, "right"), true],
-      ["a tooltip of the taskbar", async () => { await desktop(); await driver.move({ x: Math.round(widthPx / 2) - 178, y: heightPx - 24 }); await pause(1200); }, false],
+      ["a tooltip of the taskbar", async () => { await desktop(); await driver.move({ x: startX, y: heightPx - 24 }); await pause(1200); }, false],
       ["the menu of the desktop", async () => { await desktop(); await click(widthPx - 60, 60, "right"); }, false],
       ["the Run box", () => driver.press("Meta+r"), false],
+      // File Explorer runs in the same process as the taskbar: the same menus with one of its windows in front.
+      ["Win+X over File Explorer", async () => { await folder(); await driver.press("Meta+x"); }, true],
+      ["Win+X over File Explorer, its submenu open", async () => { await folder(); await driver.press("Meta+x"); await submenu(); }, true],
+      ["a right click on Start over File Explorer", async () => { await folder(); await click(startX, heightPx - 24, "right"); }, true],
+      ["a right click on Start over File Explorer, the submenu open", async () => { await folder(); await click(startX, heightPx - 24, "right"); await submenu(); }, true],
+      ["File Explorer's own right-click menu", async () => { const { x, y, width, height } = await folder(); await click(x + Math.round(width / 2), y + height - 200, "right"); }, false],
     ];
     const wrong = [];
     try {
@@ -518,7 +535,12 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
       await session.act("agent", { type: "press", key: "Enter" });
       assert.deepEqual(sent.splice(0), ["press Enter"]);
       await refused({ type: "press", key: "Enter" }, "the approval is used");
-    } finally { await escape(); session.close(); }
+    } finally {
+      await escape();
+      session.close();
+      spawnSync("powershell.exe", ["-NoProfile", "-Command", `(New-Object -ComObject Shell.Application).Windows() | Where-Object { $_.LocationURL -like '*${path.basename(directory)}*' } | ForEach-Object { $_.Quit() }`], { windowsHide: true });
+      fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
     const { id } = await formWindow();
     assert.equal(await driver.focusWindow(id), true);
     await pause(300);

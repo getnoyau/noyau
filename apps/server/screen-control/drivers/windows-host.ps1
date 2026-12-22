@@ -747,7 +747,7 @@ public static class N
             if (app.Length == 0) throw new Exception("Windows does not say which program shows this menu. Try again.");
             // Start's power list and account menu look like its other small menus: any of them counts.
             if (app == "startmenuexperiencehost") return true;
-            if (app != "explorer" || ClassOf(GetAncestor(GetForegroundWindow(), 2)) == "CabinetWClass") continue;
+            if (app != "explorer") continue;
             // Win+X, or another menu of the taskbar: what it is made of can change with the version, so only a tooltip is nothing
             // to choose. One typed text can open the submenu of Win+X and use it ("uu"): it counts while closed too.
             // Step by step from the window: right after the menu opens, FindAll fails with E_UNEXPECTED where this works.

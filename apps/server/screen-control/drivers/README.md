@@ -93,6 +93,8 @@ no id, so the window that shows them, its program and what it contains decide, n
 - Asks for the card: the "Shut Down Windows" dialog, the power list and the account menu of Start, Win+X.
 - Asks although nothing there shuts down: every other entry of Win+X, the other small menus of Start (right click on an app), the
   right-click menu of the taskbar. Nothing tells them apart for certain. Empty, unreadable or unknown contents ask too.
+- Does not ask: File Explorer's own menus (right click, New, Sort, View, See more, tabs, address bar), drawn in another kind of
+  window, and tooltips.
 - Not covered: the results of the search in Start cannot be read, so Enter there does not ask. The first result for "shut down",
   "shutdown", "restart", "reboot", "sign out" and "log off" was a web search or a page of Settings, never the action itself.
 
