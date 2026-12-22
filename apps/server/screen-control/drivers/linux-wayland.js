@@ -11,6 +11,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { keysymOfName, keysymsOf, parseCombo } from "../keys.js";
+import { SHORTCUTS_SCHEMA, isPowerShortcut } from "./wayland/power-shortcuts.js";
 
 const run = promisify(execFile);
 const HELPER = fileURLToPath(new URL("./wayland/helper.py", import.meta.url));
@@ -233,6 +234,16 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     [row.strokes, row.sinceMs] = [0, Date.now()];
   }
 
+  // A desktop without these settings has no such shortcut; any other failure is one of powerChoice().
+  async function listShortcuts() {
+    try {
+      return (await run("gsettings", ["list-recursively", SHORTCUTS_SCHEMA], { env: { ...sessionEnv(env), LC_ALL: "C" }, timeout: SETTINGS_PANEL_TIMEOUT_MS })).stdout;
+    } catch (error) {
+      if (/No such schema/.test(error.stderr)) return "";
+      throw error;
+    }
+  }
+
   async function strike(events) { await call("keys", { events, gap: KEY_GAP_S }); }
 
   const driver = {
@@ -335,6 +346,13 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
     },
 
     async focusWindow(id) { await readyToAct(); return (await call("focus", { window: String(id) })).ok; },
+
+    // Fails when GNOME shows something that could not be read: the core then asks for the card.
+    async powerChoice({ press } = {}) {
+      await ready();
+      if (press && isPowerShortcut(press, await listShortcuts())) return true;
+      return (await call("power")).power;
+    },
 
     // Fails when the reader could not find out: the core then refuses to type.
     async isPasswordFocused() {

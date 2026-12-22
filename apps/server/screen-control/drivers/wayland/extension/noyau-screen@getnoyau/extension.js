@@ -9,6 +9,7 @@ import Meta from "gi://Meta";
 import Shell from "gi://Shell";
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
 import * as Main from "resource:///org/gnome/shell/ui/main.js";
+import { powerChoice } from "./power.js";
 
 const NAME = "org.noyau.ScreenControl";
 const OBJECT_PATH = "/org/noyau/ScreenControl";
@@ -19,13 +20,15 @@ const IFACE = `<node><interface name="${NAME}">
   <method name="Pointer"><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="u" direction="out"/></method>
   <method name="Warp"><arg type="i" direction="in" name="x"/><arg type="i" direction="in" name="y"/><arg type="b" direction="out"/></method>
   <method name="IsLocked"><arg type="b" direction="out"/></method>
+  <method name="PowerChoice"><arg type="b" direction="out"/></method>
   <signal name="Input"><arg type="s"/><arg type="s"/></signal>
 </interface></node>`;
 // Method name -> type of its reply. Each one goes through _guard.
-const GUARDED = { Windows: "(s)", Focus: "(b)", Pointer: "(iiu)", Warp: "(b)", IsLocked: "(b)" };
-const VERSION = 5;
+const GUARDED = { Windows: "(s)", Focus: "(b)", Pointer: "(iiu)", Warp: "(b)", IsLocked: "(b)", PowerChoice: "(b)" };
+const VERSION = 6;
 const TICKET_LIFE_S = 10;
 const LOOK_EVERY_MS = 100;
+const [SEARCH_EVERY_MS, SEARCH_WAIT_MS] = [25, 1000];
 const IN_WINDOW = "window:"; // as in helper.py
 const BUTTONS = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK | Clutter.ModifierType.BUTTON3_MASK;
 const SEEN_US = 50_000; // activity this soon after an event of the stage is that same event
@@ -129,10 +132,12 @@ export default class NoyauScreen extends Extension {
 
   _guard(name, reply, args, invocation) {
     if (!this._clients.has(invocation.get_sender())) { this._refuse(invocation); return; }
+    const answer = (value) => invocation.return_value(new GLib.Variant(reply, Array.isArray(value) ? value : [value]));
+    const fail = (error) => invocation.return_dbus_error(`${NAME}.Error.Failed`, String(error.message || error));
     try {
       const value = this[name](...args);
-      invocation.return_value(new GLib.Variant(reply, Array.isArray(value) ? value : [value]));
-    } catch (error) { invocation.return_dbus_error(`${NAME}.Error.Failed`, String(error.message || error)); }
+      if (value instanceof Promise) value.then(answer).catch(fail); else answer(value);
+    } catch (error) { fail(error); }
   }
 
   // The bus, not the caller, says which process is calling; its ticket carries that process id as its name.
@@ -328,6 +333,23 @@ export default class NoyauScreen extends Extension {
     backend.get_default_seat().warp_pointer(x, y);
     if (this._pointer) this._pointer = [x, y, this._pointer[2]];
     return true;
+  }
+
+  // A search that is still running after the wait may show such a choice: true.
+  PowerChoice() {
+    const now = powerChoice(Main);
+    if (now !== null) return now;
+    return new Promise((resolve, reject) => {
+      const untilUs = GLib.get_monotonic_time() + SEARCH_WAIT_MS * 1000;
+      GLib.timeout_add(GLib.PRIORITY_DEFAULT, SEARCH_EVERY_MS, () => {
+        try {
+          const choice = powerChoice(Main);
+          if (choice === null && GLib.get_monotonic_time() < untilUs) return GLib.SOURCE_CONTINUE;
+          resolve(choice ?? true);
+        } catch (error) { reject(error); }
+        return GLib.SOURCE_REMOVE;
+      });
+    });
   }
 
   // The mode changes first, before the lock screen shows; `locked` comes later.

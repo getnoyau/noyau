@@ -148,7 +148,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   }
   if (op === "close") { if (!isCut) out({ event: "input", kind: "stop" }); setTimeout(() => process.exit(0), 250); return; }
   if (op === "open" && process.env.FAKE.endsWith("-extension")) { out({ id, ok: false, error: process.env.FAKE }); return; }
-  if (["windows", "locked", "password"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
+  if (op === "power" && (process.env.FAKE.startsWith("power:") || process.env.FAKE === "moving")) { out({ id, ok: true, power: process.env.FAKE === "power:true" }); return; }
+  if (["windows", "locked", "password", "power"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
   if (op === "pointer") { setTimeout(() => out({ id, ok: true, x: 1, y: 2, mask: 0 }), 500); return; }
   if (op === "capture") { isCut = true; process.stdout.write(JSON.stringify({ id, ok: true, widthPx: 1, heightPx: 1, bytes: 4 }) + "\\nab"); setTimeout(() => process.stdout.write("cd"), 600); return; }
   if (op === "keys" || op === "paste") {
@@ -170,6 +171,17 @@ function fakeDriver(t, fake = "", options = {}) {
   t.after(() => { driver.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   return { driver, live, keys: () => fs.readFileSync(keysFile, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line)) };
 }
+
+test("powerChoice: the helper's yes or no, and an error when it could not find out", async (t) => {
+  for (const isOffered of [true, false]) {
+    const { driver } = fakeDriver(t, `power:${isOffered}`);
+    await driver.open(() => {});
+    assert.equal(await driver.powerChoice(), isOffered);
+  }
+  const { driver } = fakeDriver(t);
+  await driver.open(() => {});
+  await assert.rejects(driver.powerChoice(), /no answer/);
+});
 
 test("helper: a check that found nothing out is an error, never a reassuring answer", async (t) => {
   const { driver } = fakeDriver(t);
@@ -668,7 +680,7 @@ def ask(state, op, **request):
     helper = module.Helper.__new__(module.Helper)
     helper.has_ended, helper.ended_by_lock = False, False
     helper.end_lock, helper.why_ended, helper.frame_lock = threading.Lock(), threading.Event(), threading.Lock()
-    helper.last_own, helper.held_keys, helper.held_buttons = {}, set(), set()
+    helper.last_own, helper.held_keys, helper.held_buttons = {"key": 0.0, "button": 0.0}, set(), set()
     helper.frame = (b"\\0" * 16, 2, 2)  # received before the lock
     helper.pipeline = types.SimpleNamespace(get_bus=lambda: types.SimpleNamespace(pop_filtered=lambda _: None))
     helper.portal = types.SimpleNamespace(notify=lambda method, *_: sent.append(method), close=lambda: None, clipboard=False)
@@ -686,7 +698,7 @@ def ask(state, op, **request):
     helper.reader = lambda *_: "a text"
     if op == "read":
         said.clear()
-        for name in ("windows", "field", "password", "page", "browsers", "readpage", "value"):
+        for name in ("windows", "field", "password", "page", "browsers", "readpage", "value", "power"):
             module.answer(helper, {"id": 1, "op": name, "x": 1, "y": 1})
         return [bool(reply["ok"]) for reply in said if "id" in reply]
     try:
@@ -743,9 +755,9 @@ def accepts(version, reacts_to=1, use=lambda helper: helper._open_shell(module.S
             result = str(error)
         return {"open": result, "tickets": len(secrets_seen), "alone": all(tickets), "isTold": knocks == [1] * len(secrets_seen), "left": len(os.listdir(folder))}
 
-print(json.dumps({"current": accepts(5), "version4": accepts(4), "unheardLock": unheard_lock(), "older": accepts(3), "refuses": accepts("refuses"), "late": accepts(5, 3), "never": accepts(None)["open"],
+print(json.dumps({"current": accepts(6), "version5": accepts(5), "version4": accepts(4), "unheardLock": unheard_lock(), "older": accepts(3), "refuses": accepts("refuses"), "late": accepts(6, 3), "never": accepts(None)["open"],
     "busy": [accepts(reply) for reply in ("timeout", "org.freedesktop.DBus.Error.NoReply")], "busyOpen": accepts("timeout", use=lambda helper: helper.open())["open"],
-    "call": accepts(5, 99, lambda helper: helper.shell_call("Windows")), **{state: {
+    "call": accepts(6, 99, lambda helper: helper.shell_call("Windows")), **{state: {
     "capture": ask(state, "capture"), "keys": ask(state, "keys", events=[[97, 1], [97, 0]]), "press": ask(state, "button", name="left", down=True),
     "read": ask(state, "read"), "wheel": ask(state, "wheel", direction="up"), "release": ask(state, "button", name="left", down=False),
 } for state in ("unlocked", "locked", "extension gone")}}))
@@ -756,6 +768,7 @@ test("helper: a picture received before the lock is refused after it, and so is 
   const once = { tickets: 1, alone: true, isTold: true, left: 0 };
   assert.deepEqual(answers.current, { open: true, ...once });
   assert.deepEqual(answers.version4, { open: false, ...once }, "version 4 does not hear what the person does in a window");
+  assert.deepEqual(answers.version5, { open: false, ...once }, "version 5 does not see a choice to shut down");
   assert.equal(answers.unheardLock, false, "a lock that was not announced is a stop");
   assert.deepEqual(answers.older, { open: false, ...once }, "an extension that says the lock too late is refused at once");
   assert.deepEqual(answers.refuses, { open: false, ...once }, "a refusal is not tried again");
@@ -768,7 +781,7 @@ test("helper: a picture received before the lock is refused after it, and so is 
   const reads = Object.fromEntries(["unlocked", "locked", "extension gone"].map((state) => [state, new Set(answers[state].read)]));
   assert.deepEqual(reads, { unlocked: new Set([true]), locked: new Set([false]), "extension gone": new Set([false]) }, "a text read before the lock");
   for (const state of Object.keys(reads)) {
-    assert.equal(answers[state].read.length, 7, "every read answers");
+    assert.equal(answers[state].read.length, 8, "every read answers");
     delete answers[state].read;
   }
   assert.deepEqual(answers.unlocked, {

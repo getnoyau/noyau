@@ -17,9 +17,10 @@ SHELL = "org.noyau.ScreenControl"
 SHELL_PATH = "/org/noyau/ScreenControl"
 SHELL_OPEN_S, TICKET_TRY_S = 8.0, 2.0  # patience of open(), then of one ticket
 NO_REPLY = ("org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.Timeout", "org.freedesktop.DBus.Error.TimedOut")
-EXTENSION_MIN = 5  # 3 and older say too late that the screen is locked, 4 does not hear the keys typed in a window
+EXTENSION_MIN = 6  # 3 and older say too late that the screen is locked, 4 does not hear the keys typed in a window, 5 does not see a choice to shut down
 NOT_ADMITTED = ("org.noyau.ScreenControl.Error.AccessDenied", "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject")
 OWN_EVENT_WINDOW = 0.15   # the shell reports our input (and what it adds, like Shift) within a few ms; later ones are somebody else's
+OWN_INPUT_SEEN_S = 0.06   # the shell has then handled this helper's last key or click
 CONTROL, SHIFT, LETTER_V = 0xffe3, 0xffe1, 0x76
 DEVICES_READY_S = 0.2
 EDGE_PX, EDGE_STEP_PX = 1, 60
@@ -29,9 +30,9 @@ IN_WINDOW = "window:"  # as in extension.js: used in a window, the device is not
 BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}  # linux input codes
 INTERPRETERS = ("python", "gjs", "node", "java", "perl", "ruby", "bwrap")  # their name says nothing of the application
 # They wait for an application, up to 14 s, and touch nothing: a button released meanwhile must not wait behind them.
-SLOW_READS = ("password", "page", "browsers", "readpage", "value", "field", "lacking")
+SLOW_READS = ("password", "page", "browsers", "readpage", "value", "field", "lacking", "power")
 # What they read of the screen is checked like a picture: after the read, before it is given.
-READS = ("windows", "field", "password", "page", "browsers", "readpage", "value")
+READS = ("windows", "field", "password", "page", "browsers", "readpage", "value", "power")
 SHARING_ENDED = "The screen sharing was stopped in GNOME, by the person or because the screen went away: nothing was done. Do not start it again by yourself, run ask."
 SCREEN_LOCKED = "The screen is locked: nothing was done. Ask the person to unlock it, then try again."
 LOCK_KNOWN_S, LOCK_COMING_S = 1.0, 3.0   # to hear that the lock screen comes, then that the screen is locked
@@ -317,6 +318,11 @@ class Helper:
     def focus(self, wid):
         return bool(self.shell_call("Focus", GLib.Variant("(s)", (str(wid),)))[0])
 
+    def power_choice(self):
+        """Whether GNOME itself shows a choice to shut down, restart or log out, once it has seen what was just pressed."""
+        time.sleep(max(0.0, max(self.last_own["key"], self.last_own["button"]) + OWN_INPUT_SEEN_S - time.monotonic()))
+        return bool(self.shell_call("PowerChoice")[0])
+
     def pointer(self):
         x, y, mask = self.shell_call("Pointer")
         return {"x": x, "y": y, "mask": mask}
@@ -506,6 +512,8 @@ def handle(helper, req):
         helper.release_all(); return {}
     if op == "windows":
         return {"windows": helper.windows()}
+    if op == "power":
+        return {"power": helper.power_choice()}
     if op == "focus":
         return {"ok": helper.focus(req["window"])}
     if op == "field":

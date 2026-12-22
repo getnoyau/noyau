@@ -58,8 +58,14 @@ its typing pauses 250 ms every 20 characters or every second, whichever comes fi
 the same instant: a single short tap can be missed, a held or repeated key is heard at the next pause. The sure ways to stop the
 agent are the mouse, the button of the top bar and Ctrl+Alt+Escape.
 Locking with the keyboard is an input too: the person then has the screen. If the extension cannot listen, `open()` refuses.
-Extensions older than version 5 do not hear this: `open()` refuses them like a missing one, and says how to update.
-A driver from before the `Knock` signal gets no answer from version 5 and says so.
+Extensions older than version 5 do not hear this, and version 5 does not see a choice to shut down (below): `open()` refuses them
+like a missing one, and says how to update. A driver from before the `Knock` signal gets no answer from version 5 and says so.
+
+`powerChoice()` says that GNOME itself shows a choice to shut down, restart or log out: the end of session dialog, the power menu
+of the quick settings, or such a result in the search of the overview; and before a chord is pressed, that the person's settings
+give it to one of these (`power-shortcuts.js`). A command typed in a terminal or in the Alt+F2 dialog is no choice on the screen. The extension reads the
+shell's own objects and ids (`power.js`), never a translated name. A search still running after 1 s counts as yes, and a surface
+that cannot be read makes the call fail. It does not see a menu that another extension adds to the top bar.
 Ctrl+Alt+Escape always counts as the person's, even while the agent types: the driver refuses to press it itself.
 
 What the extension can do: read window titles and places, focus a window, read and move the pointer, say that the person
