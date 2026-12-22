@@ -66,6 +66,16 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     assert.equal(await driver.focusWindow(1), false);
   });
 
+  await t.test("focusWindow also works while the Start menu or the taskbar has the focus", async () => {
+    for (const keys of [["Meta"], ["Meta", "Escape"], ["Meta+t"], ["Meta"], ["Meta+t"]]) {
+      for (const key of keys) { await driver.press(key); await pause(700); }
+      const { id } = await formWindow();
+      assert.equal(await driver.focusWindow(id), true, keys.join(" then "));
+      assert.equal((await formWindow()).isActive, true, keys.join(" then "));
+    }
+    assert.deepEqual(physical, []);
+  });
+
   await t.test("readPage exposes the controls with their centres and clicking one works", async () => {
     const page = await driver.readPage();
     const labels = page.controls.map((item) => item.label);

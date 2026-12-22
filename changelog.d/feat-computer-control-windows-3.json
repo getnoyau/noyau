@@ -1,6 +1,6 @@
 {
   "kind": "patch",
   "en": [
-    "On Windows, agents now need your confirmation on the sensitive panels of the Settings app (accounts, privacy, updates, recovery), and what they type is read back to check that every character arrived. Keys pressed by the agent are no longer mistaken for yours, which made it stop before it had started."
+    "On Windows, agents now need your confirmation on the sensitive panels of the Settings app (accounts, privacy, updates, recovery), and what they type is read back to check that every character arrived. Keys pressed by the agent are no longer mistaken for yours, which made it stop before it had started. An agent can also bring a window to the front after using the Start menu or its search."
   ]
 }

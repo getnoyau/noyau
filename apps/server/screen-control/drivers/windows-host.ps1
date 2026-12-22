@@ -56,6 +56,9 @@ public static class N
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint ms, out IntPtr result);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
     [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
@@ -471,27 +474,71 @@ public static class N
         return "[" + string.Join(",", items.ToArray()) + "]";
     }
 
+    static readonly string[] SHELL_PANELS = { "startmenuexperiencehost", "searchhost", "searchapp", "searchui", "shellexperiencehost", "shellhost" };
+
+    static void Tap(ushort vk, uint flags)
+    {
+        List<INPUT> l = new List<INPUT>(); l.Add(Key(vk, (ushort)MapVirtualKeyW(vk, 0), flags));
+        try { Send(l); } catch (Exception) { }
+    }
+
+    static bool IsShellPanel(IntPtr h)
+    {
+        uint pid; GetWindowThreadProcessId(h, out pid);
+        try { return Array.IndexOf(SHELL_PANELS, Process.GetProcessById((int)pid).ProcessName.ToLowerInvariant()) >= 0; } catch (Exception) { return false; }
+    }
+
+    // Raises the window without activating it, then clicks an empty part of its title bar and puts the pointer back.
+    static bool ClickCaption(IntPtr h)
+    {
+        if ((GetWindowLongW(h, -20) & 8) == 0) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x13); SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x13); }
+        Thread.Sleep(120);
+        RECT r; if (!GetWindowRect(h, out r)) return false;
+        for (int y = r.top + 6; y < Math.Min(r.bottom, r.top + 60); y += 6)
+        {
+            for (int x = (r.left + r.right) / 2; x < r.right - 4; x += 12)
+            {
+                POINT p = new POINT(); p.x = x; p.y = y; IntPtr hit;
+                if (GetAncestor(WindowFromPoint(p), 2) != h) continue;
+                if (SendMessageTimeoutW(h, 0x84, IntPtr.Zero, new IntPtr((y << 16) | (x & 0xffff)), 2, 200, out hit) == IntPtr.Zero) return false;
+                if (hit.ToInt64() != 2) continue;
+                POINT back; GetCursorPos(out back);
+                Move(x - originX, y - originY); Button("left", true); Button("left", false); Thread.Sleep(60);
+                Move(back.x - originX, back.y - originY);
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static string Focus(long id)
     {
         IntPtr h = new IntPtr(id);
         if (!IsWindow(h)) return "false";
         if (IsIconic(h)) ShowWindow(h, 9);
         if (GetAncestor(GetForegroundWindow(), 2) == GetAncestor(h, 2)) return "true";
-        for (int attempt = 0; attempt < 2; attempt++)
+        for (int attempt = 0; attempt < 3; attempt++)
         {
             IntPtr front = GetForegroundWindow(); uint pid;
-            uint frontThread = GetWindowThreadProcessId(front, out pid), own = GetCurrentThreadId();
+            // While Start, Search or a taskbar panel is open Windows refuses the front to every other window: Escape closes it.
             if (attempt == 1)
             {
-                // A tap on Alt lets this process take the foreground when Windows would only flash the taskbar.
-                List<INPUT> tap = new List<INPUT>(); tap.Add(Key(0x12, 0, 0)); tap.Add(Key(0x12, 0, KEYEVENTF_KEYUP));
-                try { Send(tap); } catch (Exception) { }
+                if (!IsShellPanel(front)) continue;
+                Tap(0x1B, 0); Tap(0x1B, KEYEVENTF_KEYUP); Thread.Sleep(400); front = GetForegroundWindow();
             }
+            // After a search Windows can refuse every program until the person picks a window: do it the way they would.
+            if (attempt == 2 && !ClickCaption(h)) return "false";
+            uint frontThread = GetWindowThreadProcessId(front, out pid), own = GetCurrentThreadId();
+            if (attempt == 2) frontThread = 0;
             bool attached = frontThread != 0 && frontThread != own && AttachThreadInput(own, frontThread, true);
-            BringWindowToTop(h); SetForegroundWindow(h);
+            if (attempt < 2) { BringWindowToTop(h); SetForegroundWindow(h); }
             if (attached) AttachThreadInput(own, frontThread, false);
-            Thread.Sleep(80);
-            if (GetAncestor(GetForegroundWindow(), 2) == GetAncestor(h, 2)) return "true";
+            for (int wait = 0; wait < 10; wait++)
+            {
+                Thread.Sleep(20);
+                if (GetAncestor(GetForegroundWindow(), 2) == GetAncestor(h, 2)) return "true";
+                if (!IsWindow(h)) return "false";
+            }
         }
         return "false";
     }
