@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import platform from "./platform/index.js";
 import net from "node:net";
-import { spawn as spawnProcess } from "node:child_process";
+import { heavySpawn } from "./heavy-process.js";
 
 const THROTTLE_MS = 2 * 60 * 1000;
 // Official address of the Claude extension: it restarts its connection then closes the tab, with no click on the icon.
@@ -29,7 +29,7 @@ export async function bridgeSockets(directory = BRIDGE_DIR) {
 // Claude in Chrome only sees browsers whose extension is connected to the same claude.ai account:
 // so each Noyau Claude account uses the Chrome profile connected to the same address.
 export class ChromeProfiles {
-  constructor({ localState = path.join(os.homedir(), ".config", "google-chrome", "Local State"), binary = "google-chrome", spawn = spawnProcess, env = process.env, now = Date.now, sockets = bridgeSockets, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), graceMs = BRIDGE_GRACE_MS } = {}) {
+  constructor({ localState = path.join(os.homedir(), ".config", "google-chrome", "Local State"), binary = "google-chrome", spawn = heavySpawn("user-browser"), env = process.env, now = Date.now, sockets = bridgeSockets, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), graceMs = BRIDGE_GRACE_MS } = {}) {
     Object.assign(this, { localState, binary, spawn, env, now, sockets, sleep, graceMs });
     this.opened = new Map();
   }

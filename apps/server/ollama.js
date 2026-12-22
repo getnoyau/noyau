@@ -2,8 +2,9 @@
 // Instance Ollama: detection (local or configured URL, key if orchestrator), installed models, tracked download, deletion.
 // The key stays server-side: config() only returns hasKey. request() returns the raw Response (unread stream) for the /v1 gateway.
 import fs from "node:fs/promises";
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { heavySpawn } from "./heavy-process.js";
 import { writeJsonAtomic } from "./json-file.js";
 import { keepsStoredKey } from "../../packages/shared/stored-key.js";
 
@@ -135,7 +136,7 @@ export async function detectVram(run = execFileAsync, options = {}) {
 }
 
 export class OllamaService {
-  constructor({ file = null, env = process.env, fetchImpl = globalThis.fetch, run = execFileAsync, now = Date.now, platform = process.platform, gpuDetector = null, spawnImpl = spawn, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
+  constructor({ file = null, env = process.env, fetchImpl = globalThis.fetch, run = execFileAsync, now = Date.now, platform = process.platform, gpuDetector = null, spawnImpl = heavySpawn("ollama"), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = {}) {
     this.gpuDetector = gpuDetector;
     this.spawn = spawnImpl;
     this.wait = wait;

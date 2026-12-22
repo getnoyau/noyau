@@ -132,8 +132,8 @@ test("a Parakeet that dies while loading hands the dictation over with the words
   await voice.startDictation("agent-a");
   voice.pushAudio(Buffer.from("déjà dit"));
   const written = [];
-  const spawnFn = voice.spawnFn;
-  voice.spawnFn = (...args) => { const child = spawnFn(...args); child.stdin.write = (data) => written.push(data.toString()); return child; };
+  const spawnFn = voice.heavySpawnFn;
+  voice.heavySpawnFn = (...args) => { const child = spawnFn(...args); child.stdin.write = (data) => written.push(data.toString()); return child; };
   spawned[0].emit("exit", 1);
   await settle();
   const state = voice.state();

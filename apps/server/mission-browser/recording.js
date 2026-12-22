@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // A mission browser recording: the step list plus the screencast frames, encoded to a WebM video when it stops.
-import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import { existsSync, readdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { heavySpawn } from "../heavy-process.js";
 
 export const RECORDING_FRAME_INTERVAL_MS = 250;
 export const MAX_RECORDING_FRAMES = 2400;
@@ -14,6 +14,7 @@ const VIDEO_FPS = 1000 / RECORDING_FRAME_INTERVAL_MS;
 const MAX_FRAME_HOLD_MS = 3000;
 const MAX_RECORDINGS_PER_SESSION = 20;
 const VIDEO_TIMEOUT_MS = 120_000;
+const spawnVideo = heavySpawn("video");
 const RECORDING_ID_PATTERN = /^rec-[a-z0-9]+-[a-f0-9]{6}$/;
 
 export const validRecordingId = (id) => RECORDING_ID_PATTERN.test(String(id || ""));
@@ -100,10 +101,10 @@ export function frameRepeats(frames, endOffsetMs) {
   });
 }
 
-async function encodeVideo({ dir, frames, endOffsetMs, ffmpegPath }) {
+export async function encodeVideo({ dir, frames, endOffsetMs, ffmpegPath }) {
   const repeats = frameRepeats(frames, endOffsetMs);
   const args = ["-loglevel", "error", "-f", "image2pipe", "-framerate", String(VIDEO_FPS), "-c:v", "mjpeg", "-i", "pipe:0", "-y", "-an", "-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-deadline", "realtime", "-speed", "8", "-b:v", "1M", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2", path.join(dir, "video.webm")];
-  const child = spawn(ffmpegPath, args, { stdio: ["pipe", "ignore", "ignore"] });
+  const child = spawnVideo(ffmpegPath, args, { stdio: ["pipe", "ignore", "ignore"] });
   const done = new Promise((resolve) => {
     const timer = setTimeout(() => child.kill("SIGKILL"), VIDEO_TIMEOUT_MS);
     child.on("error", () => { clearTimeout(timer); resolve(false); });
@@ -114,7 +115,9 @@ async function encodeVideo({ dir, frames, endOffsetMs, ffmpegPath }) {
     const buffer = await fs.readFile(path.join(dir, "frames", frame.name)).catch(() => null);
     if (!buffer) continue;
     for (let count = 0; count < repeats[index]; count += 1) {
-      if (!child.stdin.write(buffer)) await new Promise((resolve) => child.stdin.once("drain", resolve));
+      // An encoder that died never drains.
+      if (child.stdin.destroyed) return done;
+      if (!child.stdin.write(buffer)) await Promise.race([done, new Promise((resolve) => child.stdin.once("drain", resolve))]);
     }
   }
   child.stdin.end();

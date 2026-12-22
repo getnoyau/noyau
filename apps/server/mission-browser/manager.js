@@ -2,22 +2,26 @@
 // Mission browsers: one shared headless Chromium, one isolated context per agent, closed when nobody uses it.
 import path from "node:path";
 import fs from "node:fs/promises";
+import { withDeadline } from "../deadline.js";
+import { killChromium, launchChromium } from "../heavy-chromium.js";
+import { logEvent } from "../observability.js";
 import { MissionBrowserSession } from "./session.js";
 import { findFfmpeg, listRecordings, readRecording, recordingFramePath, recordingVideoPath } from "./recording.js";
 
 const IDLE_CLOSE_MS = 15 * 60_000;
 const SWEEP_INTERVAL_MS = 60_000;
 const MAX_OPEN_BROWSERS = 6;
+const PING_LIMIT_MS = 10_000;
+const CLOSE_LIMIT_MS = 3000;
 
 async function defaultLaunch() {
-  let chromium;
   try {
-    ({ chromium } = await import("playwright"));
+    await import("playwright");
   } catch {
     throw Object.assign(new Error("The mission browser needs Chromium (playwright), which is not installed on this server."), { statusCode: 503 });
   }
   try {
-    return await chromium.launch({ headless: true, args: ["--disable-background-networking", "--disable-sync", "--no-first-run", "--disable-features=DnsOverHttps"] });
+    return await launchChromium({ args: ["--disable-background-networking", "--disable-sync", "--no-first-run", "--disable-features=DnsOverHttps"] });
   } catch (error) {
     if (!/Executable doesn't exist/.test(error?.message || "")) throw error;
     throw Object.assign(new Error("The mission browser needs Chromium: run `npx playwright install chromium` on this server."), { statusCode: 503 });
@@ -25,10 +29,14 @@ async function defaultLaunch() {
 }
 
 export class MissionBrowsers {
-  constructor({ dataDir, blockedPorts = [], launch = defaultLaunch, now = () => Date.now() }) {
+  constructor({ dataDir, blockedPorts = [], launch = defaultLaunch, kill = killChromium, now = () => Date.now(), callLimitMs, pingLimitMs = PING_LIMIT_MS }) {
     this.root = path.join(dataDir, "mission-browser");
     this.blockedPorts = blockedPorts;
     this.launch = launch;
+    this.kill = kill;
+    this.callLimitMs = callLimitMs;
+    this.pingLimitMs = pingLimitMs;
+    this.checking = null;
     this.now = now;
     this.sessions = new Map();
     this.opening = new Map();
@@ -62,16 +70,43 @@ export class MissionBrowsers {
   async create(sessionId, { viewport }) {
     if (this.sessions.size >= MAX_OPEN_BROWSERS) await this.closeLeastRecent();
     if (!this.browser?.isConnected?.()) {
-      this.browser = await this.launch();
-      this.browser.on?.("disconnected", () => {
-        this.browser = null;
-        for (const id of this.sessions.keys()) this.sessions.get(id)?.broadcast("closed", {});
-        this.sessions.clear();
-      });
+      const browser = await this.launch();
+      this.browser = browser;
+      browser.on?.("disconnected", () => this.drop(browser));
     }
-    const session = await new MissionBrowserSession({ sessionId, browser: this.browser, dir: this.dirOf(sessionId), blockedPorts: this.blockedPorts, viewport, now: this.now }).start();
+    const browser = this.browser;
+    const session = new MissionBrowserSession({ sessionId, browser, dir: this.dirOf(sessionId), blockedPorts: this.blockedPorts, viewport, now: this.now, callLimitMs: this.callLimitMs, onTimeout: () => this.checkBrowser(browser) });
+    try { await session.start(); } catch (error) { await session.close(); throw error; }
     this.sessions.set(sessionId, session);
     return session;
+  }
+
+  // The browser is gone, or as good as gone: its sessions end and the next open starts a new one.
+  drop(browser) {
+    if (this.browser === browser) this.browser = null;
+    for (const [id, session] of [...this.sessions]) {
+      if (session.browser !== browser) continue;
+      this.sessions.delete(id);
+      session.broadcast("closed", {});
+    }
+  }
+
+  // A call ran out of time: one stuck page, or the whole browser? Only a browser that does not answer either is ended.
+  checkBrowser(browser) {
+    this.checking ??= this.ping(browser).catch(() => {
+      logEvent("warn", "agent_browser_frozen", { killed: this.kill(browser), sessions: this.sessions.size });
+      this.drop(browser);
+    }).finally(() => { this.checking = null; });
+    return this.checking;
+  }
+
+  async ping(browser) {
+    const answer = async () => {
+      const cdp = await browser.newBrowserCDPSession();
+      await cdp.send("Browser.getVersion");
+      await cdp.detach();
+    };
+    await withDeadline(answer(), this.pingLimitMs);
   }
 
   ffmpeg() {
@@ -123,7 +158,7 @@ export class MissionBrowsers {
   async shutdownBrowser() {
     const browser = this.browser;
     this.browser = null;
-    await browser?.close?.().catch(() => {});
+    if (browser?.close) await withDeadline(browser.close(), CLOSE_LIMIT_MS).catch(() => this.kill(browser));
   }
 
   async closeAll() {

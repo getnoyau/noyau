@@ -38,6 +38,9 @@ export function render({ nodePath = process.execPath, appDir, port, host, dataDi
     // tmux agents survive a server restart.
     "KillMode=process",
     "UMask=0077",
+    // A child killed for its memory must not stop Noyau, and systemd-oomd picks another victim when it can.
+    "OOMPolicy=continue",
+    "ManagedOOMPreference=avoid",
     "",
     "[Install]",
     "WantedBy=default.target",

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Writable } from "node:stream";
+import { heavySpawn } from "./heavy-process.js";
 
 // Same name in scripts/voice-install.sh.
 const PARAKEET_MODEL = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8";
@@ -31,7 +31,7 @@ function frame(kind, turn, payload = Buffer.alloc(0)) {
 
 // Parakeet recogniser (scripts/voice-parakeet.py): loaded by the first dictation, kept a moment for the next one, then unloaded.
 export class ParakeetEngine {
-  constructor({ root, voiceDir, pythonBinary = "python3", spawnFn = spawn, idleMs = IDLE_MS, freeMemory = os.freemem, now = Date.now }) {
+  constructor({ root, voiceDir, pythonBinary = "python3", spawnFn = heavySpawn("voice"), idleMs = IDLE_MS, freeMemory = os.freemem, now = Date.now }) {
     this.script = path.join(root, "scripts", "voice-parakeet.py");
     this.voiceDir = voiceDir;
     this.pythonBinary = pythonBinary;

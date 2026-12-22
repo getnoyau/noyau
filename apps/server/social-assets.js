@@ -5,6 +5,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { killChromium, launchChromium } from "./heavy-chromium.js";
+import { bounded } from "./mission-browser/bounded.js";
 import { composeAvatar, composeBanner, taglineFrom } from "../../packages/shared/social-banner.js";
 import { isFinishedAsset } from "../../packages/shared/social-account.js";
 
@@ -109,22 +111,21 @@ export async function brandKit(plan, projectRoot, overrides = {}) {
 export async function rasterizer() {
   let browser = null;
   try {
-    const { chromium } = await import("playwright");
-    browser = await chromium.launch({ headless: true, args: ["--disable-background-networking", "--no-first-run"] });
+    browser = await launchChromium({ args: ["--disable-background-networking", "--no-first-run"] });
   } catch { browser = null; }
   const font = await fs.readFile(INTER).then((bytes) => `@font-face{font-family:Inter;src:url(data:font/woff2;base64,${bytes.toString("base64")}) format("woff2");font-weight:100 900}`, () => "");
   return {
     chromium: Boolean(browser),
     async render(svg, { width, height }, outFile) {
       if (!browser) return sharp(Buffer.from(svg)).resize(width, height).png().toFile(outFile);
-      const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+      const page = bounded(await bounded(browser).newPage({ viewport: { width, height }, deviceScaleFactor: 1 }));
       try {
         await page.setContent(`<!doctype html><html><head><style>${font}html,body{margin:0;background:transparent}svg{display:block}</style></head><body>${svg}</body></html>`);
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: outFile, type: "png", clip: { x: 0, y: 0, width, height } });
       } finally { await page.close(); }
     },
-    async close() { await browser?.close().catch(() => {}); },
+    async close() { if (browser) await bounded(browser).close().catch(() => killChromium(browser)); },
   };
 }
 

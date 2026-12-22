@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Mobile device & simulator control (Android ADB/AVD + iOS simctl on macOS).
-import { execFile, spawn } from "node:child_process";
+import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { heavySpawn } from "./heavy-process.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -61,7 +62,9 @@ export async function bootSimulator({ kind, id }) {
     return { ok: true };
   }
   if (kind === "android") {
-    const child = spawn("emulator", ["-avd", cleanId], { detached: true, stdio: "ignore" });
+    const child = heavySpawn("emulator")("emulator", ["-avd", cleanId], { detached: true, stdio: "ignore" });
+    // Without a listener, a missing emulator would end the server.
+    await new Promise((resolve, reject) => { child.once("spawn", resolve); child.once("error", reject); });
     child.unref();
     return { ok: true };
   }

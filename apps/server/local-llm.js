@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { heavySpawn } from "./heavy-process.js";
 import { TASK_PAUSED } from "./observability.js";
 import { terminatePid } from "./process-reaper.js";
 
@@ -26,7 +26,7 @@ export class LocalLlm {
     // The 3B takes over a minute to load on CPU: give it time.
     startTimeoutMs = 240_000,
     requestTimeoutMs = 60_000,
-    spawnFn = spawn,
+    spawnFn = heavySpawn("local-model"),
     // The kernel stops the model if Noyau dies without running its shutdown (crash, OOM kill).
     setpriv = process.platform === "linux" && existsSync("/usr/bin/setpriv") ? "/usr/bin/setpriv" : null,
     fetchFn = fetch,

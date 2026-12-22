@@ -3,6 +3,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { detectBotCheck } from "./bot-check.js";
+import { bounded } from "./bounded.js";
 import { describeElementAt, probeBotCheck, readPageContent } from "./page-scripts.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
@@ -60,8 +61,9 @@ export function isBlockedTarget(parsed, blockedPorts = []) {
 }
 
 export class MissionBrowserSession {
-  constructor({ sessionId, browser, dir, blockedPorts = [], viewport = "desktop", now = () => Date.now() }) {
+  constructor({ sessionId, browser, dir, blockedPorts = [], viewport = "desktop", now = () => Date.now(), callLimitMs, onTimeout }) {
     this.sessionId = sessionId;
+    this.bound = (target) => bounded(target, { limitMs: callLimitMs, onTimeout });
     this.browser = browser;
     this.dir = dir;
     this.blockedPorts = blockedPorts;
@@ -97,24 +99,25 @@ export class MissionBrowserSession {
   async start() {
     await fs.mkdir(this.dir, { recursive: true, mode: 0o700 });
     const storageState = await fs.readFile(this.storagePath, "utf8").then(JSON.parse).catch(() => undefined);
-    this.context = await this.browser.newContext({ viewport: VIEWPORTS[this.viewportName], storageState, acceptDownloads: false, serviceWorkers: "block" });
+    this.context = this.bound(await this.bound(this.browser).newContext({ viewport: VIEWPORTS[this.viewportName], storageState, acceptDownloads: false, serviceWorkers: "block" }));
     await this.context.route((url) => isBlockedTarget(url, this.blockedPorts), (route) => route.abort("blockedbyclient"));
-    this.page = await this.context.newPage();
+    const page = await this.context.newPage();
+    this.page = this.bound(page);
     this.page.setDefaultTimeout(ACTION_TIMEOUT_MS);
     this.page.setDefaultNavigationTimeout(NAVIGATION_TIMEOUT_MS);
     // A popup would open where nobody watches: keep the mission on one tab.
     this.context.on("page", (popup) => {
-      if (popup === this.page) return;
+      if (popup === page) return;
       const target = popup.url();
       popup.close().catch(() => {});
       if (/^https?:/i.test(target)) this.page.goto(target).catch(() => {});
     });
     this.page.on("framenavigated", (frame) => {
-      if (frame === this.page.mainFrame()) this.updateHistory().finally(() => this.broadcast("state", this.state()));
+      if (frame === page.mainFrame()) this.updateHistory().finally(() => this.broadcast("state", this.state()));
       this.scheduleBotCheck();
     });
     this.page.on("load", () => this.scheduleBotCheck());
-    this.cdp = await this.context.newCDPSession(this.page);
+    this.cdp = this.bound(await this.context.newCDPSession(page));
     this.cdp.on("Page.screencastFrame", (frame) => this.handleFrame(frame));
     await this.startScreencast();
     return this;

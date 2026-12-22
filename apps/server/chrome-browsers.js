@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Noyau for Chrome in one click, on the computer running Noyau: find the Chromium browsers and their profiles,
 // copy the extension next to Noyau, pair it ahead (no code to type), make the browser always load it, restart it.
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import { zipSync } from "fflate";
+import { HEAVY_SLICE, hasScopes, heavyProperties } from "./heavy-process.js";
 import { COPIES_ROOT, EXTENSION_SOURCE, syncExtensionCopy } from "./chrome-extension-copies.js";
 
 export const PRESET_FILE = "noyau-preset.json";
@@ -13,6 +15,11 @@ export const DISABLE_FEATURE = "DisableLoadExtensionCommandLineSwitch";
 const INSTALLS_FILE = "installs.json";
 const DESKTOP_MARK = "X-Noyau-Extension";
 const EXIT_WAIT_MS = 15_000;
+const PROBE_TIMEOUT_MS = 5000;
+
+// Never the synchronous calls: a browser slow to quit would freeze the server for as long.
+const execFileAsync = promisify(execFile);
+const succeeds = (file, args, timeout) => execFileAsync(file, args, { timeout, killSignal: "SIGKILL" }).then(() => true, () => false);
 
 // Per platform: where the browser lives, where its profiles are, and (Linux) the menu entries that start it.
 export const BROWSERS = [
@@ -225,11 +232,12 @@ async function waitExit(pid, timeoutMs = EXIT_WAIT_MS) {
   return false;
 }
 
-// Started outside Noyau's own service, so restarting Noyau never closes the browser.
-function startDetached(exe, args, env) {
-  const systemdRun = process.platform === "linux" && spawnSync("systemd-run", ["--version"], { stdio: "ignore" }).status === 0;
-  const [command, commandArgs] = systemdRun
-    ? ["systemd-run", ["--user", "--collect", "--quiet", ...Object.entries(env).map(([key, value]) => `--setenv=${key}=${value}`), exe, ...args]]
+// Started outside Noyau's own service, with a memory cap: neither can take the other down.
+async function startDetached(exe, args, env) {
+  const unit = ["--user", "--collect", "--quiet", `--slice=${HEAVY_SLICE}`, ...heavyProperties("user-browser").flatMap((property) => ["-p", property])];
+  const hasSystemd = hasScopes() && await succeeds("systemd-run", [...unit, "--wait", "true"], PROBE_TIMEOUT_MS);
+  const [command, commandArgs] = hasSystemd
+    ? ["systemd-run", [...unit, "-p", "OOMPolicy=continue", ...Object.entries(env).map(([key, value]) => `--setenv=${key}=${value}`), exe, ...args]]
     : [exe, args];
   const child = spawn(command, commandArgs, { detached: true, stdio: "ignore", env: { ...process.env, ...env } });
   child.on("error", () => {});
@@ -247,19 +255,19 @@ export async function relaunch(browser, found, { profile, extensionDir, platform
       if (!(await waitExit(running.pid))) throw Object.assign(new Error(`${browser.name} did not close. Close it and open it again from its menu entry.`), { statusCode: 409 });
     }
     const args = extensionDir ? withExtensionFlags(keep, extensionDir) : withoutExtensionFlags(keep);
-    startDetached(found.exe, [...args, ...(profile ? [`--profile-directory=${profile}`] : []), "--restore-last-session"], sessionEnv);
+    await startDetached(found.exe, [...args, ...(profile ? [`--profile-directory=${profile}`] : []), "--restore-last-session"], sessionEnv);
     return { restarted: true };
   }
   if (platform === "darwin") {
-    spawnSync("osascript", ["-e", `quit app "${browser.darwin.app}"`], { stdio: "ignore", timeout: EXIT_WAIT_MS });
+    await succeeds("osascript", ["-e", `quit app "${browser.darwin.app}"`], EXIT_WAIT_MS);
     await new Promise((resolve) => setTimeout(resolve, 1500));
     const args = extensionDir ? withExtensionFlags([], extensionDir) : [];
-    startDetached("open", ["-na", found.app, "--args", ...args, ...(profile ? [`--profile-directory=${profile}`] : []), "--restore-last-session"], {});
+    await startDetached("open", ["-na", found.app, "--args", ...args, ...(profile ? [`--profile-directory=${profile}`] : []), "--restore-last-session"], {});
     return { restarted: true };
   }
-  spawnSync("taskkill", ["/IM", path.win32.basename(found.exe)], { stdio: "ignore", timeout: EXIT_WAIT_MS });
+  await succeeds("taskkill", ["/IM", path.win32.basename(found.exe)], EXIT_WAIT_MS);
   await new Promise((resolve) => setTimeout(resolve, 3000));
-  startDetached(found.exe, [...(extensionDir ? withExtensionFlags([], extensionDir) : []), ...(profile ? [`--profile-directory=${profile}`] : []), "--restore-last-session"], {});
+  await startDetached(found.exe, [...(extensionDir ? withExtensionFlags([], extensionDir) : []), ...(profile ? [`--profile-directory=${profile}`] : []), "--restore-last-session"], {});
   return { restarted: true };
 }
 
@@ -278,9 +286,9 @@ export class BrowserInstaller {
     };
   }
 
-  powershell(script) {
-    const run = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { stdio: "ignore", timeout: 30_000 });
-    return run.status === 0 ? [] : Promise.reject(new Error("The browser's shortcuts could not be updated."));
+  async powershell(script) {
+    if (!await succeeds("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], 30_000)) throw new Error("The browser's shortcuts could not be updated.");
+    return [];
   }
 
   dirOf(id) { return path.join(this.root, id); }

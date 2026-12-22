@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { readJsonFile, writeJsonAtomic } from "./json-file.js";
 import { ASSISTANT_TIMEOUT_MS } from "./voice-assistant/loop.js";
 import { parseDictation } from "./dictation-commands.js";
+import { heavySpawn } from "./heavy-process.js";
 import { ParakeetEngine } from "./parakeet-engine.js";
 
 // Vosk model per recognition language (scripts/voice-install.sh, NOYAU_VOICE_LANGS). French is the base install.
@@ -56,6 +57,8 @@ export class VoiceService {
     playBinary = "aplay",
     mixerBinary = "amixer",
     spawnFn = spawn,
+    // Recognisers and decoders, not the microphone and speaker commands.
+    heavySpawnFn = spawnFn === spawn ? heavySpawn("voice") : spawnFn,
     now = () => new Date(),
     streamGraceMs = STREAM_GRACE_MS,
     finishSettleMs = FINISH_SETTLE_MS,
@@ -66,7 +69,7 @@ export class VoiceService {
   }) {
     this.root = path.resolve(root);
     this.voiceDir = path.join(path.resolve(dataDir), "voice");
-    this.parakeet = parakeet || new ParakeetEngine({ root: this.root, voiceDir: this.voiceDir, pythonBinary, spawnFn });
+    this.parakeet = parakeet || new ParakeetEngine({ root: this.root, voiceDir: this.voiceDir, pythonBinary, spawnFn: heavySpawnFn });
     this.listPages = listPages;
     // Every action carries the id of the utterance that caused it, so a screen can say "not what I meant" about it.
     this.onAction = (action) => onAction({ ...action, ...(this.utteranceId ? { utteranceId: this.utteranceId } : {}) });
@@ -90,6 +93,7 @@ export class VoiceService {
     this.playBinary = playBinary;
     this.mixerBinary = mixerBinary;
     this.spawnFn = spawnFn;
+    this.heavySpawnFn = heavySpawnFn;
     this.now = now;
     this.recorder = null;
     this.transcriber = null;
@@ -220,7 +224,7 @@ export class VoiceService {
   }
 
   spawnVosk(language) {
-    return this.spawnFn(this.pythonBinary, [path.join(this.root, "scripts", "voice-listener.py")], {
+    return this.heavySpawnFn(this.pythonBinary, [path.join(this.root, "scripts", "voice-listener.py")], {
       stdio: ["pipe", "pipe", "pipe"],
       env: this.voskEnv(this.modelFor(language)),
     });
@@ -487,8 +491,8 @@ export class VoiceService {
     }
     if (!model) return null;
     return new Promise((resolve) => {
-      const decoder = this.spawnFn(ffmpegBinary, ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"], { stdio: ["pipe", "pipe", "ignore"] });
-      const listener = this.spawnFn(this.pythonBinary, [path.join(this.root, "scripts", "voice-listener.py")], { stdio: ["pipe", "pipe", "ignore"], env: this.voskEnv(model) });
+      const decoder = this.heavySpawnFn(ffmpegBinary, ["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"], { stdio: ["pipe", "pipe", "ignore"] });
+      const listener = this.heavySpawnFn(this.pythonBinary, [path.join(this.root, "scripts", "voice-listener.py")], { stdio: ["pipe", "pipe", "ignore"], env: this.voskEnv(model) });
       const heard = [];
       let output = "";
       let settled = false;
