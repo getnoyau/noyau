@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The checks of screen control under Wayland also pass on macOS."
+  ]
+}

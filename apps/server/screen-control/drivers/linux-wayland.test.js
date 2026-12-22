@@ -90,12 +90,12 @@ async function startDesktop(t) {
 
 test("detect: Wayland with accessibility and portal dependencies is available, everything else says why not", () => {
   const wayland = { XDG_SESSION_TYPE: "wayland", DBUS_SESSION_BUS_ADDRESS: "unix:path=/x" };
-  assert.deepEqual(detect({ env: wayland, hasDeps: () => true }), { available: true });
-  assert.deepEqual(detect({ env: wayland, hasDeps: () => false }), { available: false, reason: "wayland-deps" });
-  assert.equal(detect({ env: { DISPLAY: ":0" }, hasDeps: () => true }).reason, "no-display");
-  assert.equal(detect({ env: {}, hasDeps: () => true }).reason, "no-display");
+  assert.deepEqual(detect({ env: wayland, platform: "linux", hasDeps: () => true }), { available: true });
+  assert.deepEqual(detect({ env: wayland, platform: "linux", hasDeps: () => false }), { available: false, reason: "wayland-deps" });
+  assert.equal(detect({ env: { DISPLAY: ":0" }, platform: "linux", hasDeps: () => true }).reason, "no-display");
+  assert.equal(detect({ env: {}, platform: "linux", hasDeps: () => true }).reason, "no-display");
   assert.equal(detect({ env: wayland, platform: "darwin" }).available, false);
-  assert.equal(detect({ env: { WAYLAND_DISPLAY: "wayland-0" }, hasDeps: () => true, hasBus: () => false }).reason, "no-display");
+  assert.equal(detect({ env: { WAYLAND_DISPLAY: "wayland-0" }, platform: "linux", hasDeps: () => true, hasBus: () => false }).reason, "no-display");
   for (const reason of ["wayland-deps", "wayland-consent"]) assert.ok(info.messages[reason]);
 });
 
