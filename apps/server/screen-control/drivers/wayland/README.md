@@ -26,7 +26,8 @@ update. Noyau never runs it by itself: `open()` gives the person this command. T
 
 - GTK 4 applications (most of GNOME) report wrong places for their controls: `readPage()` lists those controls in `text`,
   without a place, and its `note` sends the agent to the screenshot. Chrome reports right ones.
-- Only the first (top left) monitor is shared.
+- Using several monitors under Wayland is not proven yet: the agent sees and uses only one, the top left one of those you share.
+- Applications installed as snaps have not been tested under Wayland yet.
 - Menus and tooltips are not in `windows()`: a click on an open menu is judged by the window below it, normally its own
   application.
 - `isPasswordFocused()` fails when the front window answers partly or too slowly, and says `false` for an application that

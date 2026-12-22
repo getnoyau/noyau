@@ -52,4 +52,4 @@ It needs the packages `python3-gi`, `gir1.2-atspi-2.0`, `gir1.2-gst-plugins-base
 
 Run the command again, then log out and back in, when Noyau says that the extension is too old. GNOME's own stop button in the top bar also ends computer control.
 
-Using several monitors under Wayland is not proven yet: only the first one (top left) is shared.
+Using several monitors under Wayland is not proven yet: the agent sees and uses only one, the top left one of those you share. Applications installed as snaps have not been tested under Wayland yet.
