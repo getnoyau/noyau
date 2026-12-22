@@ -159,7 +159,8 @@ test("a link without params opens its page, and the answer claims it only when t
   const link = page.frameLocator("iframe.nyplug-frame").locator("#link");
   const answer = page.getByTestId("voice-answer");
 
-  expect((await say("montre la page agenda de Charts")).opened).toMatchObject({ confirmed: true, showing: "Shown agenda" });
+  expect((await say("montre la page agenda de Charts")).text).toBe("The page is open.");
+  expect(seen.at(-1).messages.at(-1).content).toContain('"confirmed":true,"showing":"Shown agenda"');
   await expect(link).toHaveText("agenda");
   await expect(answer).toContainText("The page is open.");
 

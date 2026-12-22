@@ -22,6 +22,8 @@ function scriptedModel() {
   seen = [];
   return new Promise((resolve) => {
     const server = http.createServer((request, response) => {
+      // No /health here: the room of the model is unknown and the call is tried.
+      if (request.method === "GET") { response.writeHead(404).end(); return; }
       const chunks = [];
       request.on("data", (chunk) => chunks.push(chunk));
       request.on("end", () => {
