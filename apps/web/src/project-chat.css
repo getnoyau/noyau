@@ -94,8 +94,6 @@
   .team-card { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "name engines remove" "task task task"; }
   .team-card-grip { display: none; }
 }
-/* Agent or team choice from the sidebar +. */
-.sidebar-new { position: relative; }
 .team-card { gap: 0 6px; }
 .team-card input.team-card-task { color: var(--muted); font-size: var(--ny-text-xs, 12px); }
 .team-advanced .checkbox-option { border: 0 !important; background: none !important; padding: 0 !important; min-height: 0 !important; font-weight: 400 !important; }

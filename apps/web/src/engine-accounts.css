@@ -23,3 +23,7 @@
   .nyacc :is(.engine-row-actions, .setup-login-row, .setup-login-actions) :is(button, a), .nyacc .nyacc-login .setup-login-row input { min-height: 40px; }
   .nyacc .nyacc-login .setup-login-row input { font-size: 16px; }
 }
+/* Plan picked by hand (engine does not tell it): shared by the subscriptions list and the engine accounts. */
+.nyacc-plan { justify-self: start; min-width: 0; max-width: 100%; height: var(--ny-control-md); margin-top: var(--ny-space-1); padding: 0 var(--ny-space-2); border: 1px solid var(--ny-input-border); border-radius: var(--ny-radius-lg); background: var(--ny-canvas); color: var(--ny-text); font-size: var(--ny-text-sm); }
+.quota-plan-badge .quota-plan-manual { margin-left: calc(var(--ny-space-1) / 4); opacity: .75; }
+@media (max-width: 700px) { .nyacc-plan { height: var(--ny-control-touch); font-size: 16px; } }

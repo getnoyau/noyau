@@ -17,7 +17,6 @@ import { DialogHost, noyauAlert } from "../dialog-host.jsx";
 import { isNative, nativeServer, forgetNativeSession, nativeNetworkStatus, openWireGuard, nativeWireGuardConfigured, wireGuardOpensStore } from "../native-mobile.js";
 import { networkLabel } from "../native-connection.js";
 import { clearNativeNavigation } from "../native-navigation-state.js";
-import { NativeDownloads, NativeServerSetup } from "../mobile-setup.jsx";
 import { NativeAppPrompts } from "../native-app-prompts.jsx";
 import { OPEN_NOYAU_HOME_EVENT } from "../noyau-home-offer.js";
 import { STORE_APP } from "../native-app-store.js";
@@ -36,7 +35,7 @@ import { ScreenControlBanner } from "../screen-control/screen-control-banner.jsx
 import { openScreenPane } from "../screen-control/screen-steps.js";
 import { isPluginView, offlinePluginViews, PluginGlyph, ReinstallBanner, PluginViews, pluginViewTitle, purgePluginCaches, refreshPluginContributions, usePluginContributions } from "../plugins/views.jsx";
 import { SettingsView } from "../views/settings-view-lazy.js";
-import { TeamLaunchDialog, WorkflowsModal, NotesView, MultichatView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, PlansView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
+import { NativeDownloads, NativeServerSetup, TeamLaunchDialog, WorkflowsModal, NotesView, MultichatView, AdminPanel, AgentMapView, SharedView, SkillsManagerView, PlaybooksView, PlansView, SetupGuide, MissionsView, TodosView, ProjectsView, ProjectModal, NewSessionModal, EditSessionModal, TerminalView } from "./lazy-views.jsx";
 import { TOUCH_MODE } from "./preferences.js";
 import { cachedView, cachedAt, notesCache } from "./view-cache.js";
 import { PROFILE_KEY, activeProfileId, SIGNED_IN_KEY, profileCacheKey, deviceId, isAdminProfile } from "./profile.js";

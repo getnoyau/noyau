@@ -35,12 +35,8 @@ import "./quota-stats.css";
 import "./usage.css";
 import "./mobile-workspace.css";
 import "./engine-mark.jsx";
-import "./setup-guide.css";
 import "./engine-accounts.css";
-import "./subscriptions-settings.css";
-import "./engine-sheet.css";
-import "./project-chat.css";
-import "./mobile-setup.jsx";
+import "./mobile-setup.css";
 import "./native-app-prompts.jsx";
 import "./native-biometric.jsx";
 import "./share-host.jsx";
@@ -60,7 +56,7 @@ import { App } from "./app/app.jsx";
 import { BootCurtain } from "./app/boot-screens.jsx";
 import { RootBoundary } from "./app/root-boundary.jsx";
 import { startBootSessions } from "./app/boot-sessions.js";
-import { preloadAgentViewWhenIdle } from "./app/lazy-views.jsx";
+import { preloadAgentViewWhenIdle, preloadNativeSetup } from "./app/lazy-views.jsx";
 
 // Some native WebViews are edge to edge without exposing system insets.
 if (["android", "ios"].includes(window.Capacitor?.getPlatform?.())) {
@@ -81,6 +77,8 @@ installOverlayLayers();
 // The demo intercepts /api before the first render; without ?demo the promise is already settled.
 const renderApp = () => demoReady.finally(() => createRoot(document.getElementById("root")).render(<><RootBoundary><BiometricBoundary><App /></BiometricBoundary></RootBoundary><BootCurtain /></>));
 if (isNative) {
+  // Changing server is how the phone app recovers from one that no longer answers: its code is fetched before it is needed.
+  preloadNativeSetup();
   const identity = { storage: localStorage, preferences: Preferences };
   const save = () => { saveIdentity(identity); };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") save(); });

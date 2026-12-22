@@ -1,4 +1,4 @@
 {
   "initialGzipBytes": 400000,
-  "tolerance": 0.05
+  "tolerance": 0.02
 }

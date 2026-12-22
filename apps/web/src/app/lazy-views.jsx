@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useState } from "react";
 import { tr } from "../i18n.js";
+import { isNative } from "../native-mobile.js";
 import { lazyView, reloadForStaleChunk, ViewLoadError } from "../view-skeleton.jsx";
 import { SettingsView } from "../views/settings-view-lazy.js";
 import { LazyViewLoading } from "./boot-screens.jsx";
@@ -41,6 +42,21 @@ export const PlaybooksView = React.lazy(() => import("../playbooks-view.jsx"));
 export const PlansView = React.lazy(() => import("../plans-view.jsx"));
 export const SetupGuide = React.lazy(() => import("../setup-guide.jsx"));
 export const MissionsView = React.lazy(() => import("../missions/missions-view.jsx"));
+
+// Setup screens of the phone app, and its download links in a browser.
+const loadMobileSetup = () => import("../mobile-setup.jsx");
+export const preloadNativeSetup = () => { loadMobileSetup().catch(() => {}); };
+export const NativeServerSetup = lazyView(loadMobileSetup, "NativeServerSetup", null);
+const NativeDownloadsDialog = lazyView(loadMobileSetup, "NativeDownloadsDialog", null);
+export function NativeDownloads({ api }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener("noyau:open-install", show);
+    return () => window.removeEventListener("noyau:open-install", show);
+  }, []);
+  return open && !isNative ? <NativeDownloadsDialog api={api} onClose={() => setOpen(false)} /> : null;
+}
 
 // Views that also work offline: fetched at idle so the service worker has them before the network drops.
 const loadTodosView = () => import("../views/todos-view.jsx");

@@ -154,11 +154,10 @@ export function NativeServerSetup({ onOffline, onOnline = () => {}, onClose, run
   </section></main>;
 }
 
-export function NativeDownloads({ api }) {
-  const [open, setOpen] = useState(false); const [releases, setReleases] = useState(null);
-  useEffect(() => { const show = () => { setOpen(true); api("/api/mobile/releases").then(setReleases).catch(() => setReleases({})); }; window.addEventListener("noyau:open-install", show); return () => window.removeEventListener("noyau:open-install", show); }, [api]);
-  if (!open || isNative) return null;
-  return <Modal onClose={() => setOpen(false)} size="sm" className="native-downloads-modal" title={tr("mobile.noyauApps")} description={tr("mobile.androidApkIphoneIpaNo")} actions={[{ key: "close", label: tr("common.close"), onClick: () => setOpen(false) }]}>
+export function NativeDownloadsDialog({ api, onClose }) {
+  const [releases, setReleases] = useState(null);
+  useEffect(() => { api("/api/mobile/releases").then(setReleases).catch(() => setReleases({})); }, [api]);
+  return <Modal onClose={onClose} size="sm" className="native-downloads-modal" title={tr("mobile.noyauApps")} description={tr("mobile.androidApkIphoneIpaNo")} actions={[{ key: "close", label: tr("common.close"), onClick: onClose }]}>
     {releases?.android
       ? <div className="native-downloads-row"><a className="ny-btn ny-btn--primary" href={releases.android.url}>{tr("mobile.downloadApk")}{" "}{releases.android.version}</a><small className="muted">{releases.android.kind === "debug" ? tr("mobile.debugSignedTestBuild") : tr("mobile.signedBuild")}</small></div>
       : <p>{tr("mobile.apkBeingPrepared")}</p>}
