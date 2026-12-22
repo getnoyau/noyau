@@ -32,7 +32,7 @@ When a step needs a person, a card shows the live window in Noyau, with a zoom o
 | System | Computer control |
 |---|---|
 | Linux, X11 session | Works |
-| Linux, GNOME under Wayland | Works with Noyau's GNOME extension, version 5 or later |
+| Linux, GNOME under Wayland | Works with Noyau's GNOME extension, version 6 or later |
 | Linux, other Wayland desktops | Not supported: sign in to an X11 session |
 | macOS, Windows | Coming |
 
