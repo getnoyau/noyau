@@ -20,7 +20,9 @@ class States:
     def contains(self, name): return name in self.names
 class Node:
     def __init__(self, spec): self.spec, self.is_frozen = spec, spec.get("isFrozen", False)
-    def tell(self, value, empty): return hang(empty) if self.is_frozen else value
+    def tell(self, value, empty):
+        clock["s"] += self.spec.get("slowS", 0)
+        return hang(empty) if self.is_frozen else value
     def get_name(self): return self.tell(self.spec.get("name", ""), "")
     def get_role(self): return self.tell(types.SimpleNamespace(value_nick=self.spec.get("role", "frame")) if self.spec.get("role") != "password-text" else "PASSWORD", None)
     def get_role_name(self): return self.tell(self.spec.get("role", "frame"), "")
@@ -59,6 +61,7 @@ const news = (states = []) => program(20, "Google Chrome", NEWS, { states, child
 const bank = (rest = {}) => program(10, "bank", "Bank", { states: ["ACTIVE"], children: [field("password-text", ["FOCUSED"], "")], ...rest });
 const BANK = { pid: 10, title: "Bank" };
 const isFrozen = true;
+const PARTLY_READ = "This window was only partly read: what is missing here may still be on a screenshot.";
 
 test("an element that never answers does not hide the browser window that holds it", () => {
   const { windows } = read([program(20, "Google Chrome", NEWS, { states: ["ACTIVE"], children: [{ isFrozen }] })], "windows");
@@ -98,7 +101,7 @@ test("a page read by its title is that one or none, and a silent part is told", 
   assert.deepEqual(read([news(["ACTIVE"])], "read", "Shop"), { note: "No window has this title." });
   const holed = program(20, "Google Chrome", NEWS, { children: [{ isFrozen }, { role: "push-button", name: "Buy", box: [0, 0, 9, 9] }] });
   const page = read([holed], "read", NEWS);
-  assert.deepEqual([page.controls.length, page.note], [1, "A part of this window did not answer: what is missing here may still be on a screenshot."]);
+  assert.deepEqual([page.controls.length, page.note], [1, PARTLY_READ]);
 });
 
 test("a value comes from the window under the point only", () => {
@@ -108,6 +111,17 @@ test("a value comes from the window under the point only", () => {
   assert.equal(read([{ ...key, isFrozen }, news(["ACTIVE"])], "value", "20", "20", wanted).value, "");
   const holed = program(10, "console", "Keys", { children: [{ role: "label", text: "around the key", box: [5, 5, 300, 60] }, { isFrozen }] });
   assert.equal(read([holed], "value", "20", "20", wanted).value, "", "the silent part may be the one under the point");
+});
+
+test("a slow program that is never silent: no guess for the vault, and a page said to be partly read", () => {
+  const slowS = 0.4;
+  const key = { role: "label", name: "Your key", text: "sk-right", box: [5, 5, 300, 60], slowS };
+  const keys = (depth) => program(10, "console", "Keys", { states: ["ACTIVE"], children: [Array.from({ length: depth }).reduce((inner) => ({ role: "panel", children: [inner], slowS }), key)] });
+  const wanted = { pid: 10, title: "Keys" };
+  assert.equal(read([keys(1)], "value", "20", "20", wanted).value, "sk-right");
+  assert.equal(read([keys(6)], "value", "20", "20", wanted).value, "");
+  assert.equal(read([keys(1)], "front", wanted).note, undefined);
+  assert.equal(read([keys(6)], "front", wanted).note, PARTLY_READ);
 });
 
 test("the focused field: a password, another one, and a failure when it could not be found out", () => {

@@ -161,7 +161,8 @@ def has_wrong_places(app):
 
 
 def value_at(px, py, wanted):
-    """The text of the smallest element of that window holding the point, empty when none shows any or one did not answer."""
+    """The text of the smallest element of that window holding the point, empty when none shows any, or when
+    not everything was read: what is missing may be the element itself, and the value may go to the vault."""
     pair = proven(wanted)
     if not pair or has_wrong_places(pair[0]):
         return ""
@@ -189,7 +190,7 @@ def value_at(px, py, wanted):
             pass
         if len(SILENT) > known:
             return ""
-    return best[1] if best else ""
+    return best[1] if best and not queue else ""
 
 
 def focused(window):
@@ -408,10 +409,10 @@ def read_page(title=None, wanted=None):
     if is_placeless:
         result["note"] = NO_PLACES
         result["withoutPlaces"] = True
+    elif queue or len(SILENT) > known:
+        result["note"] = "This window was only partly read: what is missing here may still be on a screenshot."
     elif not controls and not texts:
         result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
-    elif len(SILENT) > known:
-        result["note"] = "A part of this window did not answer: what is missing here may still be on a screenshot."
     return result
 
 
