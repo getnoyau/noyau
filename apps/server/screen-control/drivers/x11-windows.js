@@ -11,7 +11,8 @@ const STACK_MODE = 0x40;
 const FOCUS_POINTER_ROOT = 1;
 const MAX_PROPERTY_WORDS = 1024;
 const ALL_DESKTOPS = 0xffffffff;
-const MAX_WINDOWS = 60;
+const MAX_WINDOWS = 200;
+const MAX_FRAME_DEPTH = 8;
 const MAX_TITLE_CHARS = 200;
 
 const words = (...values) => {
@@ -48,14 +49,36 @@ export class X11Windows {
     return Array.from({ length: value.length >> 2 }, (_, index) => value.readUInt32LE(index * 4));
   }
 
-  // Front window first.
+  // -> { parent, children }, children from the bottom to the top.
+  async tree(id) {
+    const reply = await this.client.request(REQUEST.queryTree, 0, words(id));
+    return { parent: reply.readUInt32LE(12), children: Array.from({ length: reply.readUInt16LE(16) }, (_, index) => reply.readUInt32LE(32 + index * 4)) };
+  }
+
+  // The child of the root that holds this window (its frame), 0 when the window is gone.
+  async frameOf(id) {
+    const { root } = this.client.setup;
+    for (let frame = id, depth = 0; depth < MAX_FRAME_DEPTH; depth++) {
+      const parent = await this.tree(frame).then((node) => node.parent, () => 0);
+      if (parent === root) return frame;
+      if (!parent) return 0;
+      frame = parent;
+    }
+    return 0;
+  }
+
+  // Front window first, in the order of the X server: some window managers (jwm) publish their stacking list upside down.
   async stack() {
     const { root } = this.client.setup;
     const managed = await this.ids(root, "_NET_CLIENT_LIST_STACKING");
     const listed = managed.length ? managed : await this.ids(root, "_NET_CLIENT_LIST");
-    if (listed.length) return listed.reverse();
-    const tree = await this.client.request(REQUEST.queryTree, 0, words(root));
-    const children = Array.from({ length: tree.readUInt16LE(16) }, (_, index) => tree.readUInt32LE(32 + index * 4)).reverse();
+    const frames = await Promise.all(listed.map((id) => this.frameOf(id)));
+    const { children } = await this.tree(root);
+    if (listed.length) {
+      const place = new Map(listed.map((id, index) => [id, children.indexOf(frames[index])]));
+      return listed.sort((a, b) => place.get(b) - place.get(a));
+    }
+    children.reverse();
     const isShown = await Promise.all(children.map((id) => this.client.request(REQUEST.getAttributes, 0, words(id)).then((reply) => reply[26] === VIEWABLE, () => false)));
     return children.filter((_, index) => isShown[index]);
   }

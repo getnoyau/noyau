@@ -69,3 +69,21 @@ test("X11 always tells the active window, listed or not, and fails when it canno
   await assert.rejects(listed({ stack: [3, 2], active: 2, broken: [2] }), /active window closed/);
   assert.deepEqual(await listed({ stack: [3], active: 0 }), ["3"], "no window manager, no active window");
 });
+
+test("X11 orders the windows as the X server does, even when the window manager publishes its list upside down", async () => {
+  // Root 1 holds the frames 30, 10 and 20 from the bottom to the top; 10 and 20 hold the windows 11 and 21, 12 has gone.
+  const nodes = { 1: [0, [30, 10, 20]], 30: [1, []], 10: [1, [11]], 20: [1, [21]], 11: [10, []], 21: [20, []] };
+  const windows = new X11Windows({ setup: { root: 1 }, request: async (_code, _detail, body) => {
+    const node = nodes[body.readUInt32LE(0)];
+    if (!node) throw new Error("BadWindow");
+    const reply = Buffer.alloc(32 + node[1].length * 4);
+    reply.writeUInt32LE(node[0], 12);
+    reply.writeUInt16LE(node[1].length, 16);
+    node[1].forEach((id, index) => reply.writeUInt32LE(id, 32 + index * 4));
+    return reply;
+  } });
+  for (const published of [[12, 11, 21], [21, 11, 12]]) {
+    windows.ids = async () => [...published];
+    assert.deepEqual(await windows.stack(), [21, 11, 12]);
+  }
+});
