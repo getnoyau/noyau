@@ -4,6 +4,7 @@ import react from "@vitejs/plugin-react";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { uiManifestPlugin } from "./scripts/ui-manifest.mjs";
+import { firstTexts, waitForTexts } from "./scripts/first-texts.mjs";
 import { CODE_TEXTS, englishKeys } from "./packages/shared/message-keys.js";
 
 const repo = import.meta.dirname;
@@ -22,7 +23,7 @@ function languageTablePreload() {
         if (!ctx.bundle) return html;
         const tables = {};
         for (const chunk of Object.values(ctx.bundle)) {
-          const lang = chunk.type === "chunk" && /[\\/]src[\\/]locales[\\/](\w+)\.json$/.exec(chunk.facadeModuleId || "")?.[1];
+          const lang = chunk.type === "chunk" && /[\\/]src[\\/]locales[\\/](\w+)\.first\.js$/.exec(chunk.facadeModuleId || "")?.[1];
           if (lang) tables[lang] = base + chunk.fileName;
         }
         return [{ tag: "meta", attrs: { name: "noyau-language-tables", content: JSON.stringify(tables) }, injectTo: "head-prepend" }];
@@ -51,18 +52,53 @@ function codeTextKeys(english) {
 }
 
 // Keys not translated yet take their English text here: the app then starts with a single language table.
+// The build cuts each table in two: "?first" holds the texts of the first bundle, "?rest" the others.
+// In dev "?first" is the whole table, because a test page can start from any module.
 const LOCALES = path.join(repo, "apps/web/src/locales");
+const TABLE_PART = /^\.\/locales\/(\w+)\.json\?(first|rest)$/;
 export function completeLanguageTables() {
+  let isBuild = false;
+  let first = null;
   return {
     name: "noyau-complete-language-tables",
     enforce: "pre",
+    configResolved(config) { isBuild = config.command === "build"; },
+    resolveId(specifier) {
+      const [, language, part] = TABLE_PART.exec(specifier) || [];
+      // The query keeps the dev dependency scan from opening a file that only exists here.
+      return language ? path.join(LOCALES, `${language}.${part}.js${isBuild ? "" : "?table"}`) : null;
+    },
+    load(moduleId) {
+      const id = moduleId.split("?")[0];
+      const [language, part, extension] = path.basename(id).split(".");
+      if (path.dirname(id) !== LOCALES || extension !== "js") return null;
+      const read = (name) => { const file = path.join(LOCALES, `${name}.json`); this.addWatchFile(file); return JSON.parse(readFileSync(file, "utf8")); };
+      const english = read("en");
+      const isEnglish = language === "en";
+      const table = isEnglish ? english : { ...english, ...read(language) };
+      const texts = isEnglish ? {} : codeTextKeys(english);
+      const asModule = (value) => ({ code: `export default JSON.parse(${JSON.stringify(JSON.stringify(value))});`, map: null });
+      if (!isBuild) return asModule(part === "rest" ? {} : { ...table, [CODE_TEXTS]: texts });
+      first ||= firstTexts(path.join(repo, "apps/web/src/main.jsx"), english, new Map(englishKeys(english)));
+      const isWanted = part === "first" ? (known) => known : (known) => !known;
+      const kept = Object.fromEntries(Object.entries(table).filter(([key]) => isWanted(first.keys.has(key))));
+      return asModule({ ...kept, [CODE_TEXTS]: Object.fromEntries(Object.entries(texts).filter(([text]) => isWanted(Object.hasOwn(first.texts, text)))) });
+    },
+  };
+}
+
+// Views loaded on demand wait for the second language table (built app only: dev loads whole tables).
+const I18N = path.join(repo, "apps/web/src/i18n.js");
+function lazyViewsWaitForTexts() {
+  return {
+    name: "noyau-lazy-views-wait-for-texts",
+    apply: "build",
+    enforce: "pre",
     transform(code, id) {
       const file = id.split("?")[0];
-      if (path.dirname(file) !== LOCALES || path.basename(file) === "en.json" || !file.endsWith(".json")) return null;
-      const source = path.join(LOCALES, "en.json");
-      this.addWatchFile(source);
-      const english = JSON.parse(readFileSync(source, "utf8"));
-      return { code: JSON.stringify({ ...english, ...JSON.parse(code), [CODE_TEXTS]: codeTextKeys(english) }), map: null };
+      if (!file.startsWith(path.join(repo, "apps/web/src/")) || !/\.jsx?$/.test(file) || file === I18N) return null;
+      const gated = waitForTexts(code, I18N);
+      return gated && { code: gated, map: null };
     },
   };
 }
@@ -110,7 +146,7 @@ const BROWSERS = ["chrome107", "edge107", "firefox104", "safari16"];
 
 export default defineConfig({
   root: path.join(repo, "apps/web"),
-  plugins: [react(), languageTablePreload(), completeLanguageTables(), uiManifestPlugin({ version }), e2ePages()],
+  plugins: [react(), languageTablePreload(), completeLanguageTables(), lazyViewsWaitForTexts(), uiManifestPlugin({ version }), e2ePages()],
   // NOYAU_BASE=/noyau/ for the GitHub Pages demo (npm run build:demo); "/" everywhere else.
   base: process.env.NOYAU_BASE || "/",
   define: { __NOYAU_VERSION__: JSON.stringify(version) },

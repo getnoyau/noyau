@@ -55,7 +55,7 @@ Checked by `scripts/check-architecture.mjs` (in `npm test` and CI). Tests may im
 | `npm run typecheck` | JSDoc types of files starting with `// @ts-check` | `npm test`, CI |
 | `npm run lint` | ESLint, real-error rules only; `node scripts/lint.mjs --changed` for touched files | CI |
 | `node scripts/check-architecture.mjs` | The import rules above | `npm test`, CI |
-| `node scripts/perf/bundle-budget.mjs` | Gzip size of the first paint (JS + CSS) | CI |
+| `node scripts/perf/bundle-budget.mjs` | Gzip size of the first paint (JS + CSS), and of the language table it waits for | CI |
 | `node scripts/perf/budgets.mjs` | Gzip size each lazy view adds (+5 %), server start time, demo page heap; `--only site --site dist-site` for the site homepage heap | CI (site: by hand) |
 
 Budgets live in `scripts/perf/budgets.json`; after a deliberate growth, run `node scripts/perf/budgets.mjs --update` and commit the file. GPU memory is not measurable headless, so the site has a heap budget only. A budget with `"enforce": false` only warns in CI; new budgets start that way and are enforced once public runners confirm their values. The server start budget is set by hand from runner numbers (`--update` leaves it alone).

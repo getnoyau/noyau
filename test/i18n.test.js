@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { LANGUAGES, detectLanguage, isSingular, tr } from "../apps/web/src/i18n.js";
 
@@ -38,20 +37,54 @@ test("tr: French table under Node, English text from the server, then the key it
   assert.equal(tr("Hello {name}, {0}", { name: "Ada" }), "Hello Ada, {0}");
 });
 
-test("the build writes the English text of missing keys into each table, and leaves English alone", async () => {
+// A part of a language table as Vite serves it.
+async function tablePart(command, language, part) {
   const { completeLanguageTables } = await import("../vite.config.js");
   const plugin = completeLanguageTables();
-  const locale = (name) => fileURLToPath(new URL(`../apps/web/src/locales/${name}.json`, import.meta.url));
-  const transform = (name, code) => plugin.transform.call({ addWatchFile() {} }, code, locale(name));
-  const en = await table("en");
-  const complete = JSON.parse(transform("fr", JSON.stringify({ "app.startingBoot": "Démarrage" })).code);
-  assert.equal(complete["app.startingBoot"], "Démarrage");
-  assert.equal(complete["api.agentNotFound"], en["api.agentNotFound"]);
+  plugin.configResolved({ command });
+  const id = plugin.resolveId(`./locales/${language}.json?${part}`);
+  const { code } = plugin.load.call({ addWatchFile() {} }, id);
+  return JSON.parse(JSON.parse(code.slice("export default JSON.parse(".length, -2)));
+}
+
+test("each table holds the English text of its missing keys, and the keys of the English texts written in the code", async () => {
+  const [en, de] = [await table("en"), await table("de")];
+  const complete = await tablePart("serve", "de", "first");
+  for (const key of Object.keys(en)) assert.equal(complete[key], de[key] ?? en[key], key);
   // English texts written in the code are translated before the English table arrives.
   const written = Object.entries(complete["@english"]);
   assert.ok(written.length > 0);
   for (const [text, key] of written.slice(0, 50)) assert.equal(en[key], text);
-  assert.equal(transform("en", "{}"), null);
+  assert.deepEqual(await tablePart("serve", "de", "rest"), {}, "dev loads whole tables: a test page can start from any module");
+});
+
+test("in dev, a language table that is not a file is not opened by the dependency scan", async () => {
+  const { completeLanguageTables } = await import("../vite.config.js");
+  const plugin = completeLanguageTables();
+  plugin.configResolved({ command: "serve" });
+  // Vite opens every module whose id ends like a script.
+  assert.doesNotMatch(plugin.resolveId("./locales/fr.json?first"), /\.(?:j|t)sx?$|\.mjs$/);
+});
+
+test("the build starts with the texts of the first bundle and leaves the others to a second table", async () => {
+  const keys = (object) => Object.keys(object).filter((key) => key !== "@english");
+  for (const language of ["fr", "en"]) {
+    const [first, rest] = [await tablePart("build", language, "first"), await tablePart("build", language, "rest")];
+    assert.deepEqual([...keys(first), ...keys(rest)].sort(), Object.keys(await table("en")).sort(), "every text is in one of the two");
+    assert.ok(keys(first).length < keys(rest).length / 3);
+    // Sign-in, start-up, and a key built from a prefix.
+    for (const key of ["app.startingBoot", "app.newVersionReady", "screenControl.confirm.signIn"]) assert.ok(key in first, key);
+    assert.ok(!("api.agentNotFound" in first));
+  }
+});
+
+test("a view loaded on demand waits for the second language table", async () => {
+  const { waitForTexts } = await import("../scripts/first-texts.mjs");
+  const code = waitForTexts('const load = () => import("./view.jsx");\nimport("some-package");', "/src/i18n.js");
+  assert.match(code, /__allTexts\(\)\.then\(\(\) => import\("\.\/view\.jsx"\)\)/);
+  assert.match(code, /\nimport\("some-package"\)/);
+  assert.match(code, /import \{ allTexts as __allTexts \} from "\/src\/i18n\.js"/);
+  assert.equal(waitForTexts('import x from "./x.js";', "/src/i18n.js"), null);
 });
 
 test("four languages under their native names", () => {

@@ -42,7 +42,9 @@ export function measureBundles(dir) {
     }
   }
   const chunks = [...all].filter(file => /\.(js|css)$/.test(file)).map(file => ({ file, initial: initial.has(file), ...sizes([file]) })).sort((a, b) => b.bytes - a.bytes);
-  return { entries: entries.map(([key]) => key), initial: sizes([...initial].filter(file => /\.(js|css)$/.test(file))), all: sizes(all), chunks };
+  // The language table of the first bundle is a dynamic import awaited before the first paint: the heaviest language counts.
+  const languageTables = Object.entries(manifest).filter(([key]) => /locales\/\w+\.first\.js$/.test(key)).map(([key, chunk]) => ({ key, ...sizes([chunk.file]) })).sort((a, b) => b.gzip - a.gzip);
+  return { languageTable: languageTables[0] || null, entries: entries.map(([key]) => key), initial: sizes([...initial].filter(file => /\.(js|css)$/.test(file))), all: sizes(all), chunks };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

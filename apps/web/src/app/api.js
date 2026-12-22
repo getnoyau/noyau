@@ -9,7 +9,7 @@ import { canQueueOffline } from "../offline-policy.js";
 import { createOfflineClient } from "../offline/offline-client.js";
 import { setSyncClient } from "../offline/sync-status.jsx";
 import { notesSnapshot } from "../offline/offline-data.js";
-import { tr } from "../i18n.js";
+import { allTexts, tr } from "../i18n.js";
 import { configurePluginViews } from "../plugins/views.jsx";
 import { cachedView, storeView } from "./view-cache.js";
 import { activeProfileId } from "./profile.js";
@@ -129,6 +129,8 @@ async function requestJson(path, options) {
     const body = await response.json().catch(cutOrEmpty(options.signal));
     if (!response.ok) {
       if (isNative && response.status === 401 && !path.startsWith("/api/auth") && path !== "/api/logout") window.dispatchEvent(new Event("noyau:biometric-reauth"));
+      // Server messages are not among the texts of the first bundle.
+      if (body.error) await allTexts().catch(() => {});
       // 404 without a message: the server does not know this route (client newer than it).
       const error = new Error(body.error ? (body.messageKey ? tr(body.messageKey, body.params || {}) : tr(body.error)) : response.status === 404 ? tr("app.featureDoesNotExistServer") : tr("common.error2", response.status));
       error.status = response.status;

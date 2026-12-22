@@ -31,7 +31,7 @@ export function importsOf(file, root = ROOT) {
   const found = [];
   for (const match of source.matchAll(IMPORT)) {
     const specifier = match[1] || match[2] || match[3];
-    if (specifier.startsWith(".")) found.push({ specifier, target: path.normalize(path.join(path.dirname(file), specifier)) });
+    if (specifier.startsWith(".")) found.push({ specifier, target: path.normalize(path.join(path.dirname(file), specifier.split("?")[0])) });
   }
   return found;
 }

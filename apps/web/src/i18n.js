@@ -2,7 +2,8 @@
 // Texts live under stable keys ("ns.camelKey"): apps/web/src/locales/en.json holds the English source, fr/es/de the same keys translated.
 // A key missing from the current table falls back to English, then to the key itself. Vite writes these fallbacks into
 // fr/es/de as it serves them, with the keys of the English texts written in the code (CODE_TEXTS): the app starts with
-// one table; English follows for the rest (messages with values, older data).
+// the texts of its first bundle ("?first"), then loads the others ("?rest") before any view loaded on demand; English
+// follows last (messages with values, older data).
 import { CODE_TEXTS, createMessageKey, englishKeys } from "../../../packages/shared/message-keys.js";
 const STORAGE_KEY = "noyau:lang";
 // Native name of each language, like the getnoyau.com picker.
@@ -13,18 +14,20 @@ export const LANGUAGES = [
   { id: "de", label: "Deutsch", locale: "de-DE" },
 ];
 const IDS = LANGUAGES.map((language) => language.id);
-// One chunk per language, preloaded from the HTML by public/theme-boot.js.
+// Two chunks per language, cut by the build (vite.config.js). public/theme-boot.js preloads the first one from the HTML.
 const TABLES = {
-  en: () => import("./locales/en.json"),
-  fr: () => import("./locales/fr.json"),
-  es: () => import("./locales/es.json"),
-  de: () => import("./locales/de.json"),
+  en: { first: () => import("./locales/en.json?first"), rest: () => import("./locales/en.json?rest") },
+  fr: { first: () => import("./locales/fr.json?first"), rest: () => import("./locales/fr.json?rest") },
+  es: { first: () => import("./locales/es.json?first"), rest: () => import("./locales/es.json?rest") },
+  de: { first: () => import("./locales/de.json?first"), rest: () => import("./locales/de.json?rest") },
 };
 // Node (unit tests) needs import attributes for JSON; the Vite dev server would pass them on to the browser, which then refuses its JS module.
 const inNode = Boolean(globalThis.process?.versions?.node);
-const loadTable = (language) => (inNode
-  ? import(/* @vite-ignore */ `./locales/${language}.json`, { with: { type: "json" } })
-  : TABLES[language]()).then((module) => module.default, () => ({}));
+const loadPart = (language, part) => (inNode
+  ? part === "first" ? import(/* @vite-ignore */ `./locales/${language}.json`, { with: { type: "json" } }) : Promise.resolve({ default: {} })
+  : TABLES[language][part]()).then((module) => module.default);
+const loadFirst = (language) => loadPart(language, "first").catch(() => ({}));
+const joined = (first, rest) => ({ ...first, ...rest, [CODE_TEXTS]: { ...first[CODE_TEXTS], ...rest[CODE_TEXTS] } });
 
 // Language from the address (?lang=, site link), else picked on this device, else the browser's first known
 // language, else English. The public demo (data-default-lang) ignores the browser.
@@ -72,11 +75,27 @@ if (typeof document !== "undefined") document.documentElement.lang = LANGUAGE;
 let EN = {};
 let byEnglish = null;
 let keyOfMessage = null;
-// Modules call tr() as they load: the table of the current language is awaited here.
-const table = LANGUAGE === "en" ? null : await loadTable(LANGUAGE);
+const setEnglish = ({ [CODE_TEXTS]: _index, ...loaded }) => { EN = loaded; byEnglish = null; keyOfMessage = null; };
+// Modules of the first bundle call tr() as they load: their texts are awaited here.
+let table = LANGUAGE === "en" ? null : await loadFirst(LANGUAGE);
+if (LANGUAGE === "en") setEnglish(await loadFirst("en"));
+let restLoading = null;
+// Every text of the current language, awaited by each view loaded on demand. Rejects when the download fails, like the
+// view's own code, and the next call tries again.
+export function allTexts() {
+  restLoading ||= loadPart(LANGUAGE, "rest").then((rest) => {
+    if (table) table = joined(table, rest);
+    else setEnglish({ ...EN, ...rest });
+    byEnglish = null;
+  }, (error) => { restLoading = null; throw error; });
+  return restLoading;
+}
+const textsSettled = allTexts().catch(() => {});
 // Settles once English is there too, for the views that already show a server message.
-export const englishReady = loadTable("en").then((loaded) => { EN = loaded; byEnglish = null; keyOfMessage = null; });
-if (inNode || !table || !Object.keys(table).length) await englishReady;
+export const englishReady = LANGUAGE === "en" ? textsSettled : (inNode || !Object.keys(table).length ? Promise.resolve() : textsSettled)
+  .then(() => Promise.all([loadFirst("en"), loadPart("en", "rest").catch(() => ({}))]))
+  .then(([first, rest]) => setEnglish({ ...first, ...rest }));
+if (inNode || (table && !Object.keys(table).length)) await englishReady;
 // English text the server still sends or stores (dynamic messages, older data) resolves to its key.
 const englishKey = (text) => {
   byEnglish ||= new Map([...Object.entries(table?.[CODE_TEXTS] || {}), ...englishKeys(EN)]);

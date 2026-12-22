@@ -26,7 +26,7 @@ import { disableBiometric } from "../native-biometric.js";
 import { loginNavigation } from "../login-navigation.js";
 import { OfflineHome, OfflineBar } from "../offline/offline-home.jsx";
 import { groceriesStorageKey, latestSync, pendingChanges, todosSummary } from "../offline/offline-data.js";
-import { englishReady, tr } from "../i18n.js";
+import { allTexts, englishReady, tr } from "../i18n.js";
 import { ServerLostBanner } from "./server-lost-banner.jsx";
 import { useModules, setModules as setFeatureModules, setAllowedWidgets, useAllowedWidgets } from "../app-modules.js";
 import { effectiveHomeWidgets } from "../../../../packages/shared/home-widgets.js";
@@ -85,8 +85,8 @@ function readInitialSetupCompleted() {
 export function App() {
   const [vpnError, setVpnError] = useState("");
   // Server messages in English find their translation once the English table is there.
-  const [, setEnglishLoaded] = useState(false);
-  useEffect(() => { void englishReady.then(() => setEnglishLoaded(true)); }, []);
+  const [, setTextsLoaded] = useState(0);
+  useEffect(() => { for (const ready of [allTexts(), englishReady]) ready.then(() => setTextsLoaded((count) => count + 1), () => {}); }, []);
   const [auth, setAuth] = useState(readInitialAuth);
   const [profileId, setProfileId] = useState(() => activeProfileId());
   const [offlineMode, setOfflineMode] = useState(false);
