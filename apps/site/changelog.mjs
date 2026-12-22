@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.359.17", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.18", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -86,6 +86,14 @@ export const CHANGELOG = [
       "With Computer control, shutting down, restarting or logging out asks for your approval wherever an agent chooses it, not only in the settings app.",
       "Computer control in GNOME under Wayland needs version 6 of Noyau's extension, which also sees GNOME's own menus to shut down, restart or log out: run its install command again, then log out and back in.",
       "On Linux desktops such as MATE and Cinnamon, a shut down or log out dialog that an agent opens without your approval is now closed at once by Noyau, before its countdown can end your session.",
+      "The automations page no longer jumps while it loads.",
+      "With Computer control, an approval you give for typing a command and pressing Enter is no longer used up when that Enter was not sent, and the Enter now waits for the system's search to finish.",
+      "With Computer control, an agent can now leave a protected page of the system settings without your approval: only by closing the window or, on Windows, by opening Start, never by acting in the page.",
+      "With Computer control, an agent can always cancel a shut down or log out dialog with Escape, even over a page that needs your approval.",
+      "On XFCE and LXQt, shutting down or logging out with Computer control now always needs your approval.",
+      "Internal browser tests all wait for animations the same reliable way.",
+      "Internal browser tests no longer hang on an animation that has already ended.",
+      "Noyau no longer crashes when a proxy answers in place of the server; it keeps what is on screen.",
     ] },
   },
   {

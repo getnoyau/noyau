@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "With Computer control, an approval you give for typing a command and pressing Enter is no longer used up when that Enter was not sent, and the Enter now waits for the system's search to finish."
-  ]
-}

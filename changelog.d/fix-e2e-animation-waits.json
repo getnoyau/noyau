@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Internal browser tests all wait for animations the same reliable way."
-  ]
-}
