@@ -423,6 +423,13 @@ test.describe("clips on an iPhone", () => {
     test(`moving pictures, ${scheme}: play, pause, and never the browser's player`, async ({ page }) => {
       // A phone browser that puts its player's buttons on every video, as on the founder's screenshot.
       await page.addInitScript(() => addEventListener("play", (event) => { event.target.controls = true; }, true));
+      await page.addInitScript(() => {
+        window.__draws = new Map();
+        for (const name of ["drawImage", "putImageData"]) {
+          const paint = CanvasRenderingContext2D.prototype[name];
+          CanvasRenderingContext2D.prototype[name] = function (...args) { window.__draws.set(this.canvas, (window.__draws.get(this.canvas) || 0) + 1); return paint.apply(this, args); };
+        }
+      });
       await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
       await page.emulateMedia({ colorScheme: scheme });
       for (const [name, route, scope] of places) {
@@ -440,7 +447,23 @@ test.describe("clips on an iPhone", () => {
         await button.tap();
         await expect(button).toHaveAttribute("aria-pressed", "false");
         expect(new Set(await topLayer(box))).toEqual(new Set(["CANVAS"]));
+        // Paused, nothing is drawn any more.
+        const drawn = () => box.locator("canvas").evaluate((canvas) => window.__draws.get(canvas) || 0);
+        const before = await drawn();
+        expect(before).toBeGreaterThan(1);
+        await page.waitForTimeout(500);
+        expect(await drawn()).toBe(before);
         await page.screenshot({ path: shotPath(`site-clip-${name}-paused-${scheme}.png`) });
+        // It moves again after a pause, and after a trip off screen.
+        const moves = async () => { const seen = await picture(box); await expect.poll(async () => { const now = await picture(box); return now !== "" && now !== seen; }).toBe(true); };
+        await button.tap();
+        await expect(button).toHaveAttribute("aria-pressed", "true");
+        await moves();
+        await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+        await expect(box.locator("canvas")).toHaveCount(0);
+        await center(box);
+        await expect(box.locator("canvas")).toHaveCount(1);
+        await moves();
       }
     });
   }
@@ -645,7 +668,8 @@ for (const [width, height] of [[1280, 860], [390, 844]]) {
     const clip = now.locator(".now-card video").first();
     await expect.poll(() => clip.evaluate((video) => !video.paused)).toBe(true);
     await page.evaluate(() => scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
-    await expect.poll(() => clip.evaluate((video) => video.paused)).toBe(true);
+    // Off screen, no clip keeps its video or its canvas.
+    await expect(now.locator("video, canvas")).toHaveCount(0);
     await now.scrollIntoViewIfNeeded();
     expect(await audit(page, "#now")).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

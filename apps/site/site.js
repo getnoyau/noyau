@@ -150,32 +150,52 @@
   // The video itself is never seen or touched: some phone browsers add their player's buttons to every video, and refused
   // autoplay (iOS Low Power Mode) would show a large play button. Refused, or under reduced motion, the still simply stays.
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var canCopy = "VideoFrame" in window;
   $$("[data-clip]").forEach(function (box) {
-    var button = $(".play", box), video = null, canvas = null, pen = null, inSight = false, wanted = !still;
-    var sync = function () { button.setAttribute("aria-pressed", String(!video.paused)); button.setAttribute("aria-label", video.paused ? button.dataset.play : button.dataset.pause); };
-    var draw = function () {
-      if (!canvas) {
+    var button = $(".play", box), video = null, canvas = null, pen = null, pixels = null, inSight = false, wanted = !still;
+    var sync = function () { var playing = Boolean(video && !video.paused); button.setAttribute("aria-pressed", String(playing)); button.setAttribute("aria-label", playing ? button.dataset.pause : button.dataset.play); };
+    // One frame of the video on the canvas, its pixels copied where the browser can: drawn straight from the video,
+    // frames pile up in Chromium's caches (300 MB more).
+    var show = function (source) {
+      var frame = null, place = function () {
+        if (canvas) return;
         canvas = document.createElement("canvas"); canvas.setAttribute("aria-hidden", "true");
-        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-        pen = canvas.getContext("2d", { alpha: false });
+        canvas.width = source.videoWidth; canvas.height = source.videoHeight;
+        pen = canvas.getContext("2d", { alpha: false, willReadFrequently: canCopy });
         box.insertBefore(canvas, button);
-      }
-      pen.drawImage(video, 0, 0, canvas.width, canvas.height);
-    };
-    var nextFrame = function (callback) { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(callback); else requestAnimationFrame(callback); };
-    var drawing = false;
-    var loop = function () {
-      if (video.readyState > 1) draw();
-      if (video.paused) drawing = false; else nextFrame(loop);
+      };
+      var drawn = function () { place(); pen.drawImage(source, 0, 0, canvas.width, canvas.height); };
+      if (!canCopy) { drawn(); return Promise.resolve(); }
+      return Promise.resolve().then(function () {
+        frame = new VideoFrame(source);
+        if (!pixels) pixels = new ImageData(source.videoWidth, source.videoHeight);
+        if (frame.allocationSize({ format: "RGBA" }) !== pixels.data.length) throw new Error("frame size");
+        return frame.copyTo(pixels.data, { format: "RGBA" });
+      }).then(function () { if (video === source && pixels) { place(); pen.putImageData(pixels, 0, 0); } }, function () { if (video === source) { canCopy = false; drawn(); } })
+        .finally(function () { if (frame) frame.close(); });
     };
     var create = function () {
-      video = document.createElement("video");
-      ["muted", "loop", "playsinline", "disablepictureinpicture", "disableremoteplayback"].forEach(function (name) { video.setAttribute(name, ""); });
-      video.muted = true; video.tabIndex = -1; video.setAttribute("aria-hidden", "true");
-      video.addEventListener("play", sync); video.addEventListener("pause", sync);
-      video.addEventListener("playing", function () { if (!drawing) { drawing = true; nextFrame(loop); } });
-      video.src = box.dataset.clip;
-      box.prepend(video);
+      // Each start draws in its own run, once per frame of the clip (30 a second). Not requestVideoFrameCallback: in WebKit it stalls after a pause.
+      var source = video = document.createElement("video"), run = 0, shown = -1;
+      var next = function (mine) {
+        requestAnimationFrame(function () {
+          if (mine !== run || video !== source || source.paused) return;
+          if (source.readyState < 2 || Math.abs(source.currentTime - shown) < 0.03) { next(mine); return; }
+          shown = source.currentTime;
+          show(source).then(function () { next(mine); });
+        });
+      };
+      ["muted", "loop", "playsinline", "disablepictureinpicture", "disableremoteplayback"].forEach(function (name) { source.setAttribute(name, ""); });
+      source.muted = true; source.tabIndex = -1; source.setAttribute("aria-hidden", "true");
+      source.addEventListener("play", sync); source.addEventListener("pause", function () { run++; sync(); });
+      source.addEventListener("playing", function () { next(++run); });
+      source.src = box.dataset.clip;
+      box.prepend(source);
+    };
+    // Off screen, the still is back and everything else goes, decoder and pixels freed at once: a phone keeps only the clips it shows.
+    var release = function () {
+      if (canvas) { canvas.remove(); canvas.width = canvas.height = 0; canvas = pen = pixels = null; }
+      if (video) { var old = video; video = null; old.pause(); old.removeAttribute("src"); old.load(); old.remove(); sync(); }
     };
     var update = function () {
       if (wanted && inSight && !document.hidden) { if (!video) create(); video.play().catch(function () {}); }
@@ -184,7 +204,11 @@
     button.hidden = false;
     button.addEventListener("click", function () { wanted = !video || video.paused; inSight = true; update(); });
     document.addEventListener("visibilitychange", update);
-    if ("IntersectionObserver" in window) new IntersectionObserver(function (entries) { inSight = entries[entries.length - 1].isIntersecting; update(); }, { threshold: 0.15 }).observe(box);
+    if ("IntersectionObserver" in window) new IntersectionObserver(function (entries) {
+      var entry = entries[entries.length - 1], visible = entry.isIntersecting;
+      inSight = visible && entry.intersectionRatio >= 0.15;
+      if (visible) update(); else release();
+    }, { threshold: [0, 0.15] }).observe(box);
   });
 
   // Homepage 3D logo: its loop, an animated image that starts on the still, covers it once the page has loaded, while the logo is in sight.
