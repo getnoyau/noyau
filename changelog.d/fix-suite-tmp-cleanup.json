@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Internal test runs delete their temporary files when they stop, and refuse to start when the disk is nearly full."
-  ]
-}

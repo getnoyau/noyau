@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.359.0", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.1", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -56,6 +56,10 @@ export const CHANGELOG = [
       "When a see-through overlay lies on top of a window, screen control can now check the window that really receives the click.",
       "On Windows, screen control also recognizes dialogs and small windows of password managers, terminals and Noyau itself, and leaves them alone like their main windows.",
       "On Windows, the agent no longer types while no window has the keyboard, or when the system cannot tell whether a password field has the focus.",
+      "On Windows, a click that would pass through a see-through window is judged by the window that really receives it.",
+      "On Windows, screen control waits a moment after a click before it reads the Settings window, which makes it freeze less often.",
+      "Internal test runs delete their temporary files when they stop, and refuse to start when the disk is nearly full.",
+      "Stopping or disconnecting the Telegram bot now waits for the message being handled, so its last change is saved.",
     ] },
   },
   {

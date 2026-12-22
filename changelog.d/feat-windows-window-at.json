@@ -1,7 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On Windows, a click that would pass through a see-through window is judged by the window that really receives it.",
-    "On Windows, screen control waits a moment after a click before it reads the Settings window, which makes it freeze less often."
-  ]
-}
