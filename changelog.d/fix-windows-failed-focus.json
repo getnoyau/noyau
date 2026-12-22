@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "On Windows, screen control never reports that a window came to the front while no window has the keyboard.",
+    "On Windows, screen control reads the names of the rows in the Accounts page of Settings, which it saw as icons."
+  ]
+}

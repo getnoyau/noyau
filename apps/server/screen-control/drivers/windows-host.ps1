@@ -242,7 +242,7 @@ public static class N
     static int lastPress = Environment.TickCount - 10000;
 
     // An accessibility read in the first 30 ms after a click froze a page change of the Windows Settings (5 clicks of 7, none of 10
-    // with this wait): no read before the application had time to act on a click or a key. Some pages still freeze.
+    // with this wait): no read before the application had time to act on a click or a key.
     static void LetPressAct()
     {
         int left = 250 - (Environment.TickCount - lastPress);
@@ -593,7 +593,8 @@ public static class N
     // Only a window seen in front gives the keyboard back: after a refused focus the rules still have not judged the one there.
     static bool IsInFront(IntPtr h)
     {
-        if (GetAncestor(GetForegroundWindow(), 2) != GetAncestor(h, 2)) return false;
+        IntPtr front = GetAncestor(GetForegroundWindow(), 2);
+        if (front == IntPtr.Zero || front != GetAncestor(h, 2)) return false;
         isKeyboardUnnamed = false;
         return true;
     }
@@ -698,6 +699,43 @@ public static class N
         return "";
     }
 
+    static bool IsIcon(string label)
+    {
+        foreach (char c in label) if (c < '\uE000' || c > '\uF8FF') return false;
+        return label.Length > 0;
+    }
+
+    // In some pages of the Windows Settings the button of a row is named by the character of its icon font, and the row, a
+    // group around it, has the name. A group with several such buttons (a toolbar) names none of them: they keep the icon.
+    // Keyed by position: comparing two elements asks the application.
+    static Dictionary<int, string> NamesAround(AutomationElementCollection controls)
+    {
+        Dictionary<string, int> only = new Dictionary<string, int>();
+        Dictionary<int, string> names = new Dictionary<int, string>();
+        CacheRequest cache = new CacheRequest(); cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.ControlTypeProperty);
+        Stopwatch spent = Stopwatch.StartNew(); // Each group is one more question to the application: 300 ms for the whole page.
+        for (int n = 0; n < controls.Count; n++)
+        {
+            AutomationElement e = controls[n];
+            if (e.Cached.IsPassword || !IsIcon(e.Cached.Name ?? "")) continue;
+            // Cut short, a toolbar could pass for a row: no name at all then.
+            if (spent.ElapsedMilliseconds > 300) return new Dictionary<int, string>();
+            try
+            {
+                AutomationElement group = TreeWalker.ControlViewWalker.GetParent(e, cache);
+                if (group == null || group.Cached.ControlType != ControlType.Group) continue;
+                string name = group.Cached.Name ?? "", id = string.Join(".", group.GetRuntimeId());
+                int other;
+                if (only.TryGetValue(id, out other)) { names.Remove(other); continue; }
+                only[id] = n;
+                if (name.Length == 0 || IsIcon(name)) continue;
+                if (group.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.IsPasswordProperty, true)) == null) names[n] = name;
+            }
+            catch (Exception) { }
+        }
+        return names;
+    }
+
     public static string ReadPage(string wanted)
     {
         LetPressAct();
@@ -736,8 +774,10 @@ public static class N
                 texts = scope.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
             }
             List<string> shown = new List<string>(), hidden = new List<string>();
-            foreach (AutomationElement e in controls)
+            Dictionary<int, string> around = NamesAround(controls);
+            for (int n = 0; n < controls.Count; n++)
             {
+                AutomationElement e = controls[n];
                 string tag = Tag(e.Cached.ControlType);
                 // In a browser the documents are the page and its frames, not fields.
                 if (isBrowser && e.Cached.ControlType == ControlType.Document) continue;
@@ -747,6 +787,8 @@ public static class N
                 string label = e.Cached.Name;
                 if (string.IsNullOrEmpty(label)) label = e.Cached.HelpText;
                 if (label == null) label = "";
+                string row;
+                if (around.TryGetValue(n, out row)) label = row;
                 if (label.Length > 120) label = label.Substring(0, 120);
                 StringBuilder j = new StringBuilder("{\"tag\":" + Str(tag) + ",\"type\":" + Str(tag == "input" ? (password ? "password" : "text") : tag) + ",\"label\":" + Str(label));
                 j.Append(",\"x\":" + (int)Math.Round(box.X + box.Width / 2 - originX) + ",\"y\":" + (int)Math.Round(box.Y + box.Height / 2 - originY));

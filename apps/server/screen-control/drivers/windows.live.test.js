@@ -165,9 +165,9 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
 
   await t.test("a Store application shows its real process, and Settings names its panel so the sensitive ones need a card", async () => {
     const { Confirmations } = await import("../confirm.js");
-    // Windows of this program that cannot come to the front: one never shown, one disabled. Ready before Settings opens, since
-    // its first start is what leaves Windows without a front window for a while.
-    const stuck = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $hidden = New-Object System.Windows.Forms.Form; [Console]::WriteLine($hidden.Handle.ToInt64()); $off = New-Object System.Windows.Forms.Form; $off.Text = 'NoyauDisabled'; $off.StartPosition = 'Manual'; $off.Left = 900; $off.Top = 560; $off.Enabled = $false; $off.Add_Shown({ [Console]::WriteLine($off.Handle.ToInt64()) }); [System.Windows.Forms.Application]::Run($off)"], { stdio: ["ignore", "pipe", "ignore"] });
+    // Two windows that exist and cannot come to the front: a message-only one, never on a screen, and a disabled one. Ready
+    // before Settings opens, since its first start is what leaves Windows without a front window for a while.
+    const stuck = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $params = New-Object System.Windows.Forms.CreateParams; $params.Parent = [IntPtr](-3); $message = New-Object System.Windows.Forms.NativeWindow; $message.CreateHandle($params); [Console]::WriteLine($message.Handle.ToInt64()); $off = New-Object System.Windows.Forms.Form; $off.Text = 'NoyauDisabled'; $off.StartPosition = 'Manual'; $off.Left = 900; $off.Top = 560; $off.Enabled = $false; $off.Add_Shown({ [Console]::WriteLine($off.Handle.ToInt64()) }); [System.Windows.Forms.Application]::Run($off)"], { stdio: ["ignore", "pipe", "ignore"] });
     after(() => stuck.kill());
     let handles = "";
     stuck.stdout.on("data", (data) => { handles += data; });
@@ -175,7 +175,7 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await driver.focusWindow((await formWindow()).id);
     const failedFocus = [];
     const refuseAfterFailedFocus = async () => {
-      for (const id of [1, ...handles.trim().split(/\s+/).map(Number)]) {
+      for (const id of [1, ...handles.trim().split(/\s+/).map(Number).reverse()]) {
         const isFocused = await driver.focusWindow(id);
         failedFocus.push(isFocused);
         if (isFocused) return; // It has the keyboard then: nothing more to refuse.
@@ -209,7 +209,84 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await driver.press("Alt+F4"); // After a focus that worked, keys pass again.
 // The first id is not a window at all: only a refused real window checks that the keys stay refused after Focus().
     const isExercised = failedFocus.slice(1).includes(false);
-    t.diagnostic(`keys after a failed focus: ${isExercised ? "refused, as expected" : "NOT EXERCISED"} (front window missing ${withoutFront} times; focus on no window, hidden, disabled: ${failedFocus.join(", ") || "not tried"})`);
+    t.diagnostic(`keys after a failed focus: ${isExercised ? "refused, as expected" : "NOT EXERCISED"} (front window missing ${withoutFront} times; focus on no window, disabled, message-only: ${failedFocus.join(", ") || "not tried"})`);
+  });
+
+  await t.test("a button named by an icon takes the name of its row, never the one of a toolbar or of a password field's group", async () => {
+    const isIcon = (label) => /^[\uE000-\uF8FF]+$/.test(label);
+    const script = "Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $f = New-Object System.Windows.Forms.Form; $f.Text = 'NoyauRows'; $f.StartPosition = 'Manual'; $f.Location = New-Object System.Drawing.Point 740, 60; $f.Size = '500,560'"
+      + "; function Row($name, $y, $icons) { $g = New-Object System.Windows.Forms.GroupBox; $g.Text = $name; $g.SetBounds(10, $y, 460, 90); $x = 200; foreach ($i in $icons) { $b = New-Object System.Windows.Forms.Button; $b.Text = [string][char]$i; $b.SetBounds($x, 30, 40, 30); $g.Controls.Add($b); $x += 50 }; $f.Controls.Add($g); $g }"
+      + "; [void](Row 'First row' 10 @(0xE013)); [void](Row 'Second row' 110 @(0xE013)); [void](Row 'Toolbar' 210 @(0xE700, 0xE701, 0xE702)); $secret = Row 'Secret' 310 @(0xE013); $p = New-Object System.Windows.Forms.TextBox; $p.UseSystemPasswordChar = $true; $p.SetBounds(20, 30, 120, 24); $secret.Controls.Add($p); [void](Row '' 410 @(0xE013)); [System.Windows.Forms.Application]::Run($f)";
+    const program = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", script], { stdio: "ignore" });
+    after(() => program.kill());
+    const rows = await until(async () => (await driver.windows()).find((window) => window.title === "NoyauRows"), 15_000);
+    assert.equal(await driver.focusWindow(rows.id), true);
+    const buttons = (await driver.readPage()).controls.filter((item) => item.tag === "button" && item.y > rows.y + 40 && item.width === 40).sort((a, b) => a.y - b.y || a.x - b.x);
+    assert.deepEqual(buttons.map((item) => (isIcon(item.label) ? "icon" : item.label)), ["First row", "Second row", "icon", "icon", "icon", "icon", "icon"]);
+    program.kill();
+  });
+
+  await t.test("a row of Settings > Accounts opens only after the card, once, and its page asks again", async () => {
+    const { ScreenSession } = await import("../session.js");
+    // The core with its rules and its card, on the real driver: every click below is a real one.
+    const session = await new ScreenSession({ sessionId: "noyau-agent-own", mode: "autonomous", driver: { ...driver, open: async () => {}, close: () => {} } }).start();
+    const settings = async () => {
+      const window = (await driver.windows()).find((item) => item.app === "SystemSettings");
+      if (window && !window.isActive) await driver.focusWindow(window.id);
+      return window;
+    };
+    const labels = async () => (await driver.readPage()).controls?.filter((item) => !item.hidden) || [];
+    const seen = new Set();
+    const findRow = async (name) => {
+      for (let turn = 0; turn < 24; turn += 1) {
+        const window = await settings();
+        const shown = await labels();
+        for (const item of shown) seen.add(item.label);
+        const row = shown.find((item) => item.label === name && item.y > window.y + 120 && item.y < window.y + window.height - 30);
+        if (row) {
+          await pause(500); // Cards load above the rows and push them down.
+          const again = (await labels()).find((item) => item.label === name);
+          if (again?.y === row.y) return row;
+          continue;
+        }
+        await driver.move({ x: window.x + Math.round(window.width * 0.7), y: window.y + Math.round(window.height * 0.75) });
+        await driver.wheel("down");
+        await pause(300);
+      }
+      throw new Error(`${name} in ${[...seen].join(" | ")}`);
+    };
+    const refused = async (click, about) => {
+      const { title } = await settings();
+      await assert.rejects(click(), (error) => error.statusCode === 403 && /confirmation first \(system\)/.test(error.message), about);
+      await pause(800);
+      assert.equal((await settings()).title, title, `${about}: the page does not change`);
+    };
+    try {
+      for (const name of ["Passkeys", "Sign-in options"]) {
+        spawn("cmd", ["/c", "start", "", "ms-settings:accounts"], { stdio: "ignore" });
+        await until(async () => / - Accounts$/.test((await settings())?.title) && (await labels()).some((item) => item.label === "Microsoft account"), 15_000, () => "the first row of Accounts");
+        const row = await findRow(name);
+        const click = () => session.act("agent", { type: "click", x: row.x, y: row.y });
+        // A press and a release on the same point is a click, whatever the action is called.
+        const drag = () => session.act("agent", { type: "drag", from: { x: row.x, y: row.y }, to: { x: row.x, y: row.y } });
+        await refused(click, `the row ${name} without approval`);
+        await refused(drag, `a drag on the row ${name} without approval`);
+        session.answerConfirm(session.requestConfirm("publish", `Publish ${name}`).id, true);
+        await refused(() => session.act("agent", { type: "click", x: row.x, y: row.y, intent: "publish" }), `an approved publish on the row ${name}`);
+        await refused(click, `the row ${name}, with only a publish approved`);
+        session.answerConfirm(session.requestConfirm("system", `Open ${name}`).id, true);
+        await click();
+        let shown = "";
+        await until(async () => { shown = (await settings())?.title; return shown?.endsWith(` - ${name}`); }, 8000, () => `the page ${name}, last seen: ${shown}`);
+        t.diagnostic(`the page opened by the row ${name} is titled "${shown}"`);
+        await refused(click, `the page ${name}, with the approval used`);
+        await refused(drag, `a drag on the page ${name}, with the approval used`);
+      }
+    } finally { session.close(); }
+    assert.ok(seen.has("Access work or school"), [...seen].join(" | "));
+    assert.deepEqual([...seen].filter((label) => /^[\uE000-\uF8FF]+$/.test(label)), []);
+    await settings();
+    await driver.press("Alt+F4");
   });
 
   await t.test("windows lists what the rules must judge: the topmost first, dialogs, tool windows, untitled and reduced ones", async () => {
