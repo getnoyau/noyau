@@ -26,6 +26,9 @@ const GUARDED = { Windows: "(s)", Focus: "(b)", Pointer: "(iiu)", Warp: "(b)", I
 const VERSION = 5;
 const TICKET_LIFE_S = 10;
 const LOOK_EVERY_MS = 100;
+const IN_WINDOW = "window:"; // as in helper.py
+const BUTTONS = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK | Clutter.ModifierType.BUTTON3_MASK;
+const SEEN_US = 50_000; // activity this soon after an event of the stage is that same event
 const TICKET_MAX_BYTES = 128;
 const SECRET_MIN_CHARS = 64;
 const STOP_BINDING = "cycle-panels";
@@ -140,7 +143,12 @@ export default class NoyauScreen extends Extension {
         let isAllowed = false;
         try { isAllowed = Boolean(this._dbus) && this._redeem(bus.call_finish(result).deepUnpack()[0], secret); } catch { /* unknown caller: refused */ }
         if (!isAllowed) { this._refuse(invocation); return; }
-        this._admit(sender);
+        // Never admitted deaf: a client that would not hear the person gets an error, and the driver refuses to start.
+        try { this._admit(sender); } catch (error) {
+          this._dropClient(sender);
+          invocation.return_dbus_error(`${NAME}.Error.Failed`, `Cannot listen to the person's input: ${error.message || error}`);
+          return;
+        }
         invocation.return_value(new GLib.Variant("(u)", [VERSION]));
       });
   }
@@ -164,27 +172,49 @@ export default class NoyauScreen extends Extension {
   // The person's input is reported, and the stop shortcut taken, only while a client is connected; both end with it.
   _admit(sender) {
     if (!this._clients.has(sender)) {
-      this._clients.set(sender, Gio.bus_watch_name_on_connection(this._bus, sender, Gio.BusNameWatcherFlags.NONE, null, () => {
-        Gio.bus_unwatch_name(this._clients.get(sender));
-        this._clients.delete(sender);
-        if (!this._clients.size) this._withdraw();
-      }));
+      this._clients.set(sender, Gio.bus_watch_name_on_connection(this._bus, sender, Gio.BusNameWatcherFlags.NONE, null, () => this._dropClient(sender)));
     }
     this._listen();
   }
 
+  _dropClient(sender) {
+    if (this._clients.has(sender)) Gio.bus_unwatch_name(this._clients.get(sender));
+    this._clients.delete(sender);
+    if (!this._clients.size) this._withdraw();
+  }
+
   _listen() {
     if (this._capture) return;
+    [this._seenAtUs, this._pointer, this._activity, this._sharing, this._heardHandles] = [0, global.get_pointer(), 0, [], new Set()];
     this._capture = global.stage.connect("captured-event", (_stage, event) => {
       const kind = this._kindOf(event);
+      if (kind) [this._seenAtUs, this._pointer] = [GLib.get_monotonic_time(), global.get_pointer()];
       if (kind) this._emit(kind, event.get_source_device()?.get_device_name() ?? "");
       // GNOME gives Ctrl+Alt+Escape to its panel switcher, which swallows the press: its release still arrives here.
       if (kind === "key" && event.get_key_symbol() === Clutter.KEY_Escape && (event.get_state() & CTRL_ALT) === CTRL_ALT) this._emit("stop", "");
       return Clutter.EVENT_PROPAGATE;
     });
+    this._watchActivity();
     this._watchSharing();
     Meta.keybindings_set_custom_handler(STOP_BINDING, () => this._emit("stop", ""));
     Main.wm.allowKeybinding(STOP_BINDING, Shell.ActionMode.ALL);
+  }
+
+  // What is done in a Wayland window goes straight to it: the stage never sees it. GNOME's idle time does, without saying what it
+  // was: the pointer tells a motion or a button, and anything else (a key, the wheel) is given as a key.
+  _watchActivity() {
+    const monitor = global.backend.get_core_idle_monitor();
+    this._activity = monitor.add_user_active_watch(() => {
+      this._activity = 0; // it serves once
+      if (!this._capture) return;
+      try { this._watchActivity(); } catch { this._emit("gone", ""); }
+      if (GLib.get_monotonic_time() - this._seenAtUs <= SEEN_US) return;
+      const [x, y, mask] = global.get_pointer();
+      const [lastX, lastY, lastMask] = this._pointer;
+      this._pointer = [x, y, mask];
+      this._emit(((mask ^ lastMask) & BUTTONS) ? "button" : x !== lastX || y !== lastY ? "motion" : "key", `${IN_WINDOW}${x},${y}`);
+    });
+    if (!this._activity) throw new Error("GNOME gives no idle time");
   }
 
   // GNOME ends every sharing when the lock screen comes, and the person ends it with the button of the top bar. Only this process
@@ -193,8 +223,6 @@ export default class NoyauScreen extends Extension {
   _watchSharing() {
     const remote = global.backend.get_remote_access_controller();
     const watch = (object, signal, callback) => this._sharing.push([object, object.connect(signal, callback)]);
-    this._sharing = [];
-    this._heardHandles = new Set();
     this._isDeaf = false; // a sharing whose stop request could not be hooked
     watch(Main.sessionMode, "updated", () => this._sayLocking());
     if (!remote) return;
@@ -218,6 +246,8 @@ export default class NoyauScreen extends Extension {
     if (!this._capture) return;
     global.stage.disconnect(this._capture);
     this._capture = null;
+    if (this._activity) global.backend.get_core_idle_monitor().remove_watch(this._activity);
+    this._activity = 0;
     for (const [object, id] of this._sharing) object.disconnect(id);
     this._sharing = [];
     for (const handle of this._heardHandles) delete handle.stop;
@@ -282,6 +312,7 @@ export default class NoyauScreen extends Extension {
   Warp(x, y) {
     const backend = global.stage.context?.get_backend?.() ?? Clutter.get_default_backend();
     backend.get_default_seat().warp_pointer(x, y);
+    if (this._pointer) this._pointer = [x, y, this._pointer[2]];
     return true;
   }
 

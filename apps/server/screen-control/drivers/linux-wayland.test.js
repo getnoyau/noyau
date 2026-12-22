@@ -65,6 +65,7 @@ Gtk.init()
 css = Gtk.CssProvider(); css.load_from_data(("window, box { background: %s; }" % sys.argv[2]).encode())
 Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 900)
 window = Gtk.Window(title=sys.argv[1], default_width=600, default_height=400); window.set_child(Gtk.Box()); window.present()
+if "full" in sys.argv: window.fullscreen()
 GLib.MainLoop().run()
 `;
 
@@ -227,6 +228,9 @@ test("after a lock: nobody waits long for a request, and closing meanwhile leave
   const [pid] = keys().at(-1);
   assert.ok(isAlive(pid));
   const waiting = assert.rejects(driver.capture());
+  const fromMs = Date.now();
+  await driver.releaseAll(); // the core does this first
+  assert.ok(Date.now() - fromMs < 1000, "a helper that waits for the person is asked nothing");
   driver.close();
   await until(() => !isAlive(pid), "the end of the helper", 1000);
   await waiting;
@@ -377,12 +381,32 @@ test("the real driver on a headless GNOME: windows, typing, the person's input t
   const long = spawn("zenity", ["--entry", "--title=Long"], { env, stdio: "ignore" });
   cleanups.push(() => long.kill());
   await until(async () => (await driver.windows()).find((item) => item.title === "Long" && item.isActive), "the long text's dialog");
+  // GNOME sends what is done in a window straight to that window: the extension must hear it all the same.
+  const long1 = (await driver.windows()).find((item) => item.title === "Long");
+  const inside = { x: long1.x + Math.round(long1.width / 2), y: long1.y + 30 };
+  await pause(300);
+  heard.length = 0;
+  await person.move(inside);
+  await person.move({ x: inside.x + 20, y: inside.y });
+  await until(() => heard.includes("motion"), "the person's motion over a window");
+  assert.deepEqual([...new Set(heard)], ["motion"], "a motion is no key: the core lets a small one pass");
+  await person.button("left", true);
+  await person.button("left", false);
+  await until(() => heard.includes("button"), "the person's click in a window");
+  await pause(300);
+  heard.length = 0;
+  await person.press("a");
+  await until(() => heard.includes("key"), "the person's key in a window");
+  await pause(300);
   heard.length = 0;
   let typed = 0;
   let stoppedAt = 0;
   const typing = driver.type("n".repeat(3000), async () => { typed += 1; if (heard.includes("stop")) { stoppedAt = typed; throw new Error("stopped"); } });
   const outcome = typing.then(() => "typed it all", (error) => error.message);
   await until(() => typed > 40, "the agent to type");
+  assert.deepEqual(heard, [], "what the agent types is not the person's");
+  await person.move(inside);
+  await until(() => heard.includes("motion"), "the person's mouse over the window the agent types in");
   const again = await pressStop({ env, tokenFile });
   cleanups.push(() => again.close());
   await again.press();
@@ -620,7 +644,7 @@ def ask(state, op, **request):
     except Exception as error:
         return ["refused", sent]
 
-# Version 4 does not report the lock screen: the end of the sharing at a lock is then the person's stop.
+# No word that the lock screen comes: the end of the sharing at a lock is then the person's stop.
 def unheard_lock():
     helper = module.Helper.__new__(module.Helper)
     helper.locking_at = helper.share_ended_at = float("-inf")
@@ -680,8 +704,8 @@ test("helper: a picture received before the lock is refused after it, and so is 
   const answers = JSON.parse(execFileSync("python3", ["-I", "-B", "-c", LOCKED_RULE, HELPER], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
   const once = { tickets: 1, alone: true, isTold: true, left: 0 };
   assert.deepEqual(answers.current, { open: true, ...once });
-  assert.deepEqual(answers.version4, { open: true, ...once }, "version 4 still serves");
-  assert.equal(answers.unheardLock, false, "and with it each lock is a stop");
+  assert.deepEqual(answers.version4, { open: false, ...once }, "version 4 does not hear what the person does in a window");
+  assert.equal(answers.unheardLock, false, "a lock that was not announced is a stop");
   assert.deepEqual(answers.older, { open: false, ...once }, "an extension that says the lock too late is refused at once");
   assert.deepEqual(answers.refuses, { open: false, ...once }, "a refusal is not tried again");
   assert.deepEqual(answers.late, { open: true, tickets: 3, alone: true, isTold: true, left: 0 }, "two missed tickets, each gone before the next");
@@ -797,15 +821,23 @@ export default class {
   disable() {}
 }`;
 
-function installCutter(dir) {
-  const folder = path.join(dir, "data/gnome-shell/extensions", CUTTER);
+function installCutter(dir, uuid = CUTTER, code = CUTTER_CODE) {
+  const folder = path.join(dir, "data/gnome-shell/extensions", uuid);
   fs.mkdirSync(folder, { recursive: true });
-  fs.writeFileSync(path.join(folder, "extension.js"), CUTTER_CODE);
-  fs.writeFileSync(path.join(folder, "metadata.json"), JSON.stringify({ uuid: CUTTER, name: "Test", description: "Test", "shell-version": ["45", "46", "47", "48", "49", "50"], "session-modes": ["user", "unlock-dialog"] }));
+  fs.writeFileSync(path.join(folder, "extension.js"), code);
+  fs.writeFileSync(path.join(folder, "metadata.json"), JSON.stringify({ uuid, name: "Test", description: "Test", "shell-version": ["45", "46", "47", "48", "49", "50"], "session-modes": ["user", "unlock-dialog"] }));
   const settings = path.join(dir, "config/glib-2.0/settings");
   fs.mkdirSync(settings, { recursive: true });
-  fs.writeFileSync(path.join(settings, "keyfile"), `[org/gnome/shell]\nenabled-extensions=['${CUTTER}']\n`);
+  fs.writeFileSync(path.join(settings, "keyfile"), `[org/gnome/shell]\nenabled-extensions=['${uuid}']\n`);
 }
+
+// A GNOME that no longer says when somebody is active.
+const installDeafener = (dir) => installCutter(dir, "deafener@test", `
+import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
+export default class extends Extension {
+  enable() { global.backend.get_core_idle_monitor = () => { throw new Error("none"); }; }
+  disable() { delete global.backend.get_core_idle_monitor; }
+}`);
 
 const gdbus = (env, dest, objectPath, method, ...args) => execFileSync("gdbus", ["call", "--session", "--dest", dest, "--object-path", objectPath, "--method", method, ...args], { env, encoding: "utf8" });
 const cutter = (env, method) => gdbus(env, "org.gnome.Shell", "/test/Cutter", `test.Cutter.${method}`);
@@ -986,6 +1018,98 @@ slider.onpointerdown = (event) => { from = event.clientX; slider.setPointerCaptu
 slider.onpointermove = (event) => { if (from !== null) slider.style.left = 60 + event.clientX - from + "px"; };
 slider.onpointerup = (event) => { say("slid " + Math.round((event.clientX - from) / 10) * 10); from = null; };
 </script>`;
+
+const TAKEN = /taken the screen back/;
+test("inside a window, full screen or over the shell, the person's input takes the screen back and the agent's own does not", { skip: skipReason(), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile, cleanups } = await startDesktop(t);
+  const heard = [];
+  const sessionOf = async (mode) => {
+    const driver = linuxWaylandDriver({ env, tokenFile });
+    const session = await new ScreenSession({ sessionId: `noyau-agent-${mode}`, driver: { ...driver, open: (listen) => driver.open((kind) => { heard.push(kind); listen(kind); }) }, mode }).start();
+    session.planApproved = true;
+    cleanups.push(() => session.close());
+    return { driver, session };
+  };
+  const { driver, session } = await sessionOf("autonomous");
+  const person = linuxWaylandDriver({ env, tokenFile });
+  await person.open(() => {});
+  cleanups.push(() => person.close());
+  const giveBack = async () => { await pause(300); session.setController("agent"); session.graceUntilMs = 0; heard.length = 0; };
+  const show = async (title, ...more) => {
+    const app = spawn("python3", ["-I", "-W", "ignore", "-c", COLOUR_WINDOW, title, "white", ...more], { env, stdio: "ignore" });
+    cleanups.push(() => app.kill());
+    const window = await until(async () => (await driver.windows()).find((item) => item.title === title && item.isActive && item.width > 400), title);
+    await pause(700); // its opening animation
+    return { app, x: window.x + 300, y: window.y + 200 };
+  };
+  // Over some 300 ms, like a hand: the core wants six motions in 400 ms, and the shell groups those of one frame.
+  const wiggle = async (at) => { for (let count = 0; count < 12; count += 1) { await person.move({ x: at.x + (count % 2) * 30, y: at.y + 60 }); await pause(18); } };
+  const inputs = (at) => ({
+    motion: () => wiggle(at),
+    button: async () => { await person.button("left", true); await person.button("left", false); },
+    wheel: () => person.wheel("down"),
+    key: () => person.press("a"),
+  });
+
+  const takes = async (where, at) => {
+    await person.move(at);
+    for (const [name, input] of Object.entries(inputs(at))) {
+      await giveBack();
+      await input();
+      await until(() => session.controller === "user", `${name} ${where}`, 3000).catch((error) => { throw new Error(`${error.message}, heard ${heard}`); });
+      if (name === "motion") assert.deepEqual([...new Set(heard)], ["motion"], `${where}: a motion is no key, the core lets a small one pass`);
+      await assert.rejects(session.act("agent", { type: "press", key: "a" }), TAKEN, `${name} ${where}: the next key`);
+      await assert.rejects(session.act("agent", { type: "click", ...at }), TAKEN, `${name} ${where}: the next click`);
+      assert.equal(session.controller, "user");
+    }
+  };
+
+  const full = await show("Full", "full");
+  await takes("full screen", full);
+  full.app.kill();
+  const window = await show("Plain");
+  await takes("in a window", window);
+
+  await giveBack();
+  await session.act("agent", { type: "click", x: window.x, y: window.y });
+  await session.act("agent", { type: "press", key: "Control+a" });
+  await session.act("agent", { type: "type", text: "Agent 2026" });
+  await session.act("agent", { type: "scroll", x: window.x, y: window.y, deltaY: 200 });
+  await session.act("agent", { type: "drag", from: { x: window.x, y: window.y }, to: { x: window.x + 80, y: window.y + 80 } });
+  await pause(500);
+  assert.deepEqual(heard, [], "nothing the agent does is the person's");
+  assert.equal(session.controller, "agent");
+
+  // Both at the same moment: while the agent types, then in the middle of its drag.
+  const typing = assert.rejects(session.act("agent", { type: "type", text: "n".repeat(400) }), TAKEN);
+  await pause(300);
+  await wiggle(window);
+  await typing;
+  await giveBack();
+  const dragging = assert.rejects(session.act("agent", { type: "drag", from: { x: window.x, y: window.y }, to: { x: window.x + 200, y: window.y } }), TAKEN);
+  await until(async () => (await driver.pointer()).mask & 0x100, "the agent's button down", 2000);
+  while (session.controller === "agent" && heard.length < 40) await wiggle(window);
+  await dragging;
+  assert.equal((await driver.pointer()).mask & 0x100, 0, "the button is up");
+
+  // The announcement of 3 s in Supervised mode: a key during it cancels the action.
+  const supervised = (await sessionOf("supervised")).session;
+  await pause(300);
+  const announced = assert.rejects(supervised.act("agent", { type: "press", key: "b" }), TAKEN);
+  await until(() => supervised.pendingStop, "the announcement", 3000);
+  await person.press("a");
+  await announced;
+  assert.equal(supervised.controller, "user");
+  await supervised.close();
+
+  await takes("over the shell", { x: 400, y: 15 });
+});
+
+test("an extension that cannot listen to the person's input: open() refuses", { skip: skipReason(), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile } = await startDesktop(t, { prepare: installDeafener });
+  await assert.rejects(linuxWaylandDriver({ env, tokenFile }).open(() => {}), (error) => error.statusCode === 503 && error.message === info.messages["wayland-extension"]);
+  assert.equal(fs.existsSync(tokenFile), false, "before any sharing request");
+});
 
 test("drags through the core: a slider, a drop zone and a window's title bar", { skip: skipReason("google-chrome"), timeout: 90_000 }, async (t) => {
   const { env, tokenFile, cleanups } = await startDesktop(t);

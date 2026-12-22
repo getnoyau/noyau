@@ -1,6 +1,7 @@
 {
   "kind": "patch",
   "en": [
-    "On Linux under Wayland, locking the screen no longer takes the computer control permission away from the agent. It waits for the unlock, then works again; GNOME's stop sharing button still stops it."
+    "On Linux under Wayland, locking the screen no longer takes the computer control permission away from the agent. It waits for the unlock, then works again; GNOME's stop sharing button still stops it.",
+    "On Linux under Wayland, using the mouse or the keyboard inside a window now takes the screen back from the agent. Before, only the top bar, the stop sharing button and Ctrl+Alt+Escape did. Install the GNOME extension again and log in once more to get this: screen control asks for it."
   ]
 }

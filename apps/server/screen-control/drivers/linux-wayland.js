@@ -279,7 +279,8 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
 
     async fieldValue() { return (await readOf("field", {}, {})).value ?? null; },
 
-    async releaseAll() { if (child) await call("release").catch(() => {}); },
+    // A helper that is still opening holds nothing down and reads nothing: asking it would block close() until the time limit.
+    async releaseAll() { if (child && !opening) await call("release").catch(() => {}); },
 
     close() {
       onPhysicalInput = null;

@@ -1,7 +1,7 @@
 """Wayland screen helper of the Noyau screen driver. One process per driver: it holds the portal session (one consent,
 restore token on disk), the PipeWire capture and the shell extension connection, and answers JSON lines on stdin.
 Replies: one JSON line; a capture reply says "bytes": N and N raw bytes follow the line. Events: {"event": "input", "kind": ...}."""
-import json, os, secrets, stat, subprocess, sys, threading, time
+import collections, json, os, secrets, stat, subprocess, sys, threading, time
 import gi
 gi.require_version("Gio", "2.0")
 gi.require_version("Gst", "1.0")
@@ -17,7 +17,7 @@ SHELL = "org.noyau.ScreenControl"
 SHELL_PATH = "/org/noyau/ScreenControl"
 SHELL_OPEN_S, TICKET_TRY_S = 8.0, 2.0  # patience of open(), then of one ticket
 NO_REPLY = ("org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.Timeout", "org.freedesktop.DBus.Error.TimedOut")
-EXTENSION_MIN = 4  # older ones say too late that the screen is locked
+EXTENSION_MIN = 5  # 3 and older say too late that the screen is locked, 4 does not hear the keys typed in a window
 NOT_ADMITTED = ("org.noyau.ScreenControl.Error.AccessDenied", "org.freedesktop.DBus.Error.UnknownMethod", "org.freedesktop.DBus.Error.UnknownObject")
 OWN_EVENT_WINDOW = 0.15   # the shell reports our input (and what it adds, like Shift) within a few ms; later ones are somebody else's
 CONTROL, SHIFT, LETTER_V = 0xffe3, 0xffe1, 0x76
@@ -25,6 +25,7 @@ DEVICES_READY_S = 0.2
 EDGE_PX, EDGE_STEP_PX = 1, 60
 MOVE_ATTEMPTS = 3
 ARRIVAL_WAIT_S = 0.06
+IN_WINDOW = "window:"  # as in extension.js: used in a window, the device is not known but the pointer's place is
 BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}  # linux input codes
 INTERPRETERS = ("python", "gjs", "node", "java", "perl", "ruby", "bwrap")  # their name says nothing of the application
 # They wait for an application, up to 14 s, and touch nothing: a button released meanwhile must not wait behind them.
@@ -90,6 +91,7 @@ class Helper:
         self.locking_at = self.share_ended_at = float("-inf")
         self.last_own = {"motion": 0.0, "key": 0.0, "button": 0.0}
         self.warped_at = 0.0
+        self.own_places = collections.deque(maxlen=64)  # (when, x, y) of this helper's motions
         self.held_keys, self.held_buttons = set(), set()
 
     # ---------- start ----------
@@ -263,6 +265,14 @@ class Helper:
     def _is_own(self, kind):
         return time.monotonic() - self.last_own[kind] < OWN_EVENT_WINDOW
 
+    def _is_own_in_window(self, kind, x, y):
+        """No device name there. A motion is the person's when the pointer is not where this helper has just put it, even while
+        it types or drags. The wheel comes as a key too: right after any input of this helper, a key is that input."""
+        if kind == "motion":
+            since = time.monotonic() - OWN_EVENT_WINDOW
+            return any(at >= since and abs(x - own_x) <= 2 and abs(y - own_y) <= 2 for at, own_x, own_y in self.own_places)
+        return any(self._is_own(own) for own in (self.last_own if kind == "key" else (kind,)))
+
     def _on_input(self, _c, _s, _p, _i, _sig, params):
         kind, device = params.unpack()
         if kind == "stop":
@@ -277,6 +287,8 @@ class Helper:
                 self.share_ended_at = time.monotonic()
             if kind != "ended":  # another application's sharing may have ended: GNOME says it when it is this one
                 self._on_sharing_ended()
+            return
+        if device.startswith(IN_WINDOW) and self._is_own_in_window(kind, *map(int, device[len(IN_WINDOW):].split(","))):
             return
         if device.startswith("Virtual") and self._is_own(kind):
             return
@@ -326,6 +338,7 @@ class Helper:
         # A barrier (the edge between two screens) can stop one axis of a jump: check the arrival and send it again.
         for _ in range(MOVE_ATTEMPTS):
             self.expect("motion")
+            self.own_places.append((time.monotonic(), x, y))
             self.portal.notify("NotifyPointerMotionAbsolute", self.node, float(x - self.origin[0]), float(y - self.origin[1]))
             if self._arrived(x, y):
                 break
@@ -333,6 +346,7 @@ class Helper:
     def wake_pointer(self):
         at = self.pointer()
         self.expect("motion")
+        self.own_places.append((time.monotonic(), at["x"], at["y"]))
         self.portal.notify("NotifyPointerMotionAbsolute", self.node, float(at["x"] - self.origin[0]), float(at["y"] - self.origin[1]))
 
     def _leave_edge(self, x, y):
