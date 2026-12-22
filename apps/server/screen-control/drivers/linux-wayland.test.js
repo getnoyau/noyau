@@ -321,7 +321,7 @@ test("helper: the pause comes after a stroke or a paste, never between the core'
 });
 
 test("helper: a mouse moved during the pause stops the core before the next character or paste", async (t) => {
-  for (const [name, text, changes] of [["typed", "a".repeat(60), { paste: null }], ["before a paste", `${"a".repeat(19)}\n${"b".repeat(50)}`, {}], ["pasted", `${"a".repeat(18)}\n${"b".repeat(50)}\n${"c".repeat(50)}`, {}]]) {
+  for (const [name, text, changes] of [["typed", "a".repeat(60), { paste: null }], ["before a paste", `${"a".repeat(19)}\n${"b".repeat(50)}`, {}], ["pasted", `${"a".repeat(18)}\t${"b".repeat(50)}\t${"c".repeat(50)}`, {}]]) { // no Enter: the core's own pause after it starts a new row of strokes
     const { driver, keys } = fakeDriver(t, "moving", { life: "open" });
     const calm = { windows: async () => [], windowAt: undefined, isLocked: async () => false, isPasswordFocused: async () => false, fieldValue: async () => null };
     const session = await new ScreenSession({ sessionId: "noyau-agent-pause", driver: { ...driver, ...calm, ...changes }, mode: "autonomous" }).start();
