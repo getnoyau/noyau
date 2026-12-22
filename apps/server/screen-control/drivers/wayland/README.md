@@ -63,8 +63,8 @@ like a missing one, and says how to update. A driver from before the `Knock` sig
 
 `powerChoice()` says that GNOME itself shows a choice to shut down, restart or log out: the end of session dialog, the power menu
 of the quick settings, or such a result in the search of the overview; and before a chord is pressed, that the person's settings
-give it to one of these (`power-shortcuts.js`). A command typed in a terminal or in the Alt+F2 dialog is no choice on the screen. The extension reads the
-shell's own objects and ids (`power.js`), never a translated name. A search still running after 1 s counts as yes, and a surface
+give it to one of these (`power-shortcuts.js`). A command typed in a terminal or in the Alt+F2 dialog is no choice on the screen.
+A custom shortcut that runs a command (`custom-keybindings`) is not seen either. The extension reads the shell's own objects and ids (`power.js`), never a translated name. A search still running after 1 s counts as yes, and a surface
 that cannot be read makes the call fail. It does not see a menu that another extension adds to the top bar.
 Ctrl+Alt+Escape always counts as the person's, even while the agent types: the driver refuses to press it itself.
 

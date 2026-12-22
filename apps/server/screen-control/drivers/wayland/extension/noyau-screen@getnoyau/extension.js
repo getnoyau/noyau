@@ -218,8 +218,13 @@ export default class NoyauScreen extends Extension {
         this._stopListening();
         return;
       }
-      if (GLib.get_monotonic_time() - this._seenAtUs <= SEEN_US) return;
       const [x, y, mask] = global.get_pointer();
+      if (GLib.get_monotonic_time() - this._seenAtUs <= SEEN_US) {
+        // A click that opens a menu of the shell: the stage sees its press, not its release. Kept as pressed, the button would pass
+        // for the person's at the next motion. Only a release is noted: a press would hide the person's.
+        this._pointer[2] &= mask;
+        return;
+      }
       const [lastX, lastY, lastMask] = this._pointer;
       this._pointer = [x, y, mask];
       this._emit(((mask ^ lastMask) & BUTTONS) ? "button" : x !== lastX || y !== lastY ? "motion" : "key", `${IN_WINDOW}${x},${y}`);
