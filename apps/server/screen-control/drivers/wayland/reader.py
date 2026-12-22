@@ -22,33 +22,38 @@ try:
 except ValueError:
     pass
 SLACK = 4
+BROWSERS = ("chrom", "firefox")
 PASSWORD_SECONDS, PASSWORD_NODES = 3.0, 20_000
-SILENT = []  # applications that let a call run out of time: the window in front may be one of theirs
+SILENT = []  # calls that ran out of time: what they would have told is unknown
+
+
+def ask(call, *args):
+    """A call that runs out of time raises nothing: it answers -1, "" or None like an empty element. Only the time tells."""
+    began = time.monotonic()
+    try:
+        return call(*args)
+    finally:
+        if time.monotonic() - began > 0.9 * CALL_TIMEOUT_MS / 1000:
+            SILENT.append(call)
+            raise TimeoutError("an application did not answer in time")
 
 
 def has(node, state):
     try:
-        return node.get_state_set().contains(state)
+        return ask(node.get_state_set).contains(state)
+    except TimeoutError:
+        raise
     except Exception:
         return False
 
 
-def ran_out(began):
-    """Whether a call since then ran out of time: it raises nothing, it answers -1, "" or None like an empty element."""
-    return time.monotonic() - began > 0.9 * CALL_TIMEOUT_MS / 1000
-
-
-def ask(call, *args):
-    began = time.monotonic()
-    answer = call(*args)
-    if ran_out(began):
-        raise TimeoutError
-    return answer
+def children(node):
+    return [child for child in (ask(node.get_child_at_index, n) for n in range(ask(node.get_child_count))) if child]
 
 
 def pid_of(app):
     try:
-        return app.get_process_id()
+        return app.get_process_id()  # answered by the bus, even for a program that hangs
     except Exception:
         return 0
 
@@ -58,18 +63,11 @@ def frames():
     found = []
     desktop = Atspi.get_desktop(0)
     for index in range(desktop.get_child_count()):
-        began = time.monotonic()
         try:
             app = desktop.get_child_at_index(index)
-            for item in range(app.get_child_count()):
-                frame = app.get_child_at_index(item)
-                if not frame:
-                    continue
-                found.append((app, frame, offset_of(app, frame)))
+            found += [(app, frame, offset_of(app, frame)) for frame in children(app)]
         except Exception:
-            pass
-        if ran_out(began):
-            SILENT.append(index)
+            continue
     return found
 
 
@@ -80,7 +78,7 @@ def near(box, place):
 def shell_match(app, frame):
     """The shell's window of an accessible frame. Chrome adds words to its accessible title ("Network error", "Memory
     usage"), so without an equal title the window of the same process with the same size and the closest title is it."""
-    title, pid = frame.get_name() or "", pid_of(app)
+    title, pid = ask(frame.get_name) or "", pid_of(app)
     mine = [w for w in SHELL if not pid or not w.get("pid") or w["pid"] == pid]
     same = [w for w in mine if w["title"] == title]
     if same:
@@ -88,7 +86,9 @@ def shell_match(app, frame):
     if not pid:
         return None
     try:
-        box = frame.get_extents(Atspi.CoordType.WINDOW)
+        box = ask(frame.get_extents, Atspi.CoordType.WINDOW)
+    except TimeoutError:
+        raise
     except Exception:
         return None
     sized = [w for w in mine if w.get("pid") == pid and (near(box, w) or near(box, w.get("surface") or w))]
@@ -101,7 +101,9 @@ def offset_of(app, frame):
     if not match:
         return (False, 0, 0)
     try:
-        box = frame.get_extents(Atspi.CoordType.SCREEN)
+        box = ask(frame.get_extents, Atspi.CoordType.SCREEN)
+    except TimeoutError:
+        raise
     except Exception:
         return (False, 0, 0)
     # An X11 client under Xwayland reports its real screen place; a Wayland client reports 0,0 and only knows its own window.
@@ -116,20 +118,23 @@ def offset_of(app, frame):
 
 def extents(node, offset):
     relative, dx, dy = offset
-    box = node.get_extents(Atspi.CoordType.WINDOW if relative else Atspi.CoordType.SCREEN)
+    box = ask(node.get_extents, Atspi.CoordType.WINDOW if relative else Atspi.CoordType.SCREEN)
     return box.x + dx, box.y + dy, box.width, box.height
 
 
 def front(all_frames):
-    active = next((w for w in SHELL if w.get("isActive")), None)
-    if active:
-        hit = [item for item in all_frames if shell_match(item[0], item[1]) is active]
-        if hit:
-            return hit[0]
-        if SILENT:
-            return None  # another window that calls itself active would be taken for the one in front
-    hit = [item for item in all_frames if has(item[1], Atspi.StateType.ACTIVE)]
-    return hit[0] if hit else None
+    """The window in front, or None. Once a call ran out of time, a window that calls itself active proves nothing: the one in
+    front may be the silent one."""
+    try:
+        active = next((w for w in SHELL if w.get("isActive")), None)
+        if active:
+            hit = [item for item in all_frames if shell_match(item[0], item[1]) is active]
+            if hit:
+                return hit[0]
+        hit = [item for item in all_frames if has(item[1], Atspi.StateType.ACTIVE)]
+    except TimeoutError:
+        return None
+    return hit[0] if hit and not SILENT else None
 
 
 def bfs(root, limit, deadline):
@@ -139,7 +144,7 @@ def bfs(root, limit, deadline):
         seen += 1
         yield node
         try:
-            queue += [child for child in (node.get_child_at_index(n) for n in range(node.get_child_count())) if child]
+            queue += children(node)
         except Exception:
             continue
 
@@ -150,7 +155,7 @@ def focused(root):
         states = Atspi.StateSet.new([Atspi.StateType.FOCUSED])
         rule = Atspi.MatchRule.new(states, Atspi.CollectionMatchType.ALL, {}, Atspi.CollectionMatchType.NONE,
                                    [], Atspi.CollectionMatchType.NONE, [], Atspi.CollectionMatchType.NONE, False)
-        return root.get_collection_iface().get_matches(rule, Atspi.CollectionSortOrder.CANONICAL, 0, True)
+        return ask(root.get_collection_iface().get_matches, rule, Atspi.CollectionSortOrder.CANONICAL, 0, True)
     except Exception:
         return None
 
@@ -158,19 +163,25 @@ def focused(root):
 def shell_asks(all_frames):
     """Whether GNOME itself asks for a password (keyring, administrator rights): the keys go there, over the window that it
     still names as the one in front."""
+    is_known = False
     for app, frame, _ in all_frames:
         if ask(app.get_name) != "gnome-shell":
             continue
+        is_known, before = True, len(SILENT)
         known = focused(frame)
         nodes = bfs(frame, PASSWORD_NODES, time.monotonic() + PASSWORD_SECONDS) if known is None else known
-        if any(node.get_role() == Atspi.Role.PASSWORD_TEXT and has(node, Atspi.StateType.FOCUSED) for node in nodes):
+        if any(ask(node.get_role) == Atspi.Role.PASSWORD_TEXT and has(node, Atspi.StateType.FOCUSED) for node in nodes):
             return True
+        if len(SILENT) > before:
+            raise RuntimeError("GNOME did not say whether it asks for a password")
+    if SILENT and not is_known:
+        raise RuntimeError("an application did not answer: it may be GNOME asking for a password")
     return False
 
 
 def password():
     """"password", "other" (the focus is elsewhere) or "none" (nothing focused, or the application exposes nothing).
-    Fails when it could not find out: too long, or an application that did not answer."""
+    Fails when it could not find out: too long, or an application that did not answer. Never "other" for want of an answer."""
     all_frames = frames()
     if shell_asks(all_frames):
         return "password"
@@ -179,13 +190,13 @@ def password():
         active = next((w for w in SHELL if w.get("isActive")), None)
         desktop = Atspi.get_desktop(0)
         apps = [desktop.get_child_at_index(n) for n in range(desktop.get_child_count())]
-        if active and (SILENT or any(app and pid_of(app) == active.get("pid") for app in apps)):
+        if SILENT or (active and any(app and pid_of(app) == active.get("pid") for app in apps)):
             raise RuntimeError("the window in front did not say what has the focus")
         return "none"
     known = focused(item[1]) or []
-    if any(node.get_role() == Atspi.Role.PASSWORD_TEXT for node in known):
+    if any(ask(node.get_role) == Atspi.Role.PASSWORD_TEXT for node in known):
         return "password"
-    if any(node.get_child_count() == 0 for node in known):
+    if any(ask(node.get_child_count) == 0 for node in known):
         return "other"
     # Named with children only: that may be the frame or the document around the field, so the field is looked for in there.
     queue, seen, is_partial = known or [item[1]], 0, False
@@ -196,13 +207,13 @@ def password():
         node = queue.pop(0)
         seen += 1
         try:
-            count = ask(node.get_child_count)
-            if ask(node.get_state_set).contains(Atspi.StateType.FOCUSED):
+            inside = children(node)
+            if has(node, Atspi.StateType.FOCUSED):
                 if ask(node.get_role) == Atspi.Role.PASSWORD_TEXT:
                     return "password"
-                if count == 0:
+                if not inside and ask(node.get_child_count) == 0:
                     return "other"
-            queue += [child for child in (ask(node.get_child_at_index, n) for n in range(count)) if child]
+            queue += inside
         except Exception:
             is_partial = True
     if is_partial:
@@ -212,50 +223,64 @@ def password():
 
 def browser_windows():
     deadline = time.monotonic() + base.MAX_SECONDS
-    found = []
+    found, listed = [], []
     for app, window, offset in frames():
-        if not any(word in (app.get_name() or "").lower() for word in ("chrom", "firefox")):
-            continue
         try:
+            if not any(word in (ask(app.get_name) or "").lower() for word in BROWSERS):
+                continue
             x, y, w, h = extents(window, offset)
             if w <= 0 or h <= 0:
                 continue
             url = ""
             for node in bfs(window, 2500, deadline):
-                if node.get_role_name() == "document web":
+                if ask(node.get_role_name) == "document web":
                     url = base.doc_url(node, Atspi) or url
-                elif not url and (node.get_name() or "").lower().startswith("address and search"):
+                elif not url and (ask(node.get_name) or "").lower().startswith("address and search"):
                     url = base.omnibox_url(node, Atspi)
                     if url:
                         break
             # The shell's title: the core looks for it in windows() to bring that window to the front.
             match = shell_match(app, window)
             active = match["isActive"] if match else has(window, Atspi.StateType.ACTIVE)
-            found.append({"title": match["title"] if match else window.get_name() or "", "url": url, "x": x, "y": y, "width": w, "height": h, "active": active})
+            found.append({"title": match["title"] if match else ask(window.get_name) or "", "url": url, "x": x, "y": y, "width": w, "height": h, "active": active})
+            listed.append(match)
         except Exception:
             continue
+    if SILENT:
+        # A browser that did not answer is told without its address: missing from the list, its page would be opened again.
+        found += [{"title": w["title"], "url": "", "x": w["x"], "y": w["y"], "width": w["width"], "height": w["height"], "active": bool(w.get("isActive"))}
+                  for w in SHELL if w not in listed and any(word in str(w.get("app", "")).lower() for word in BROWSERS)]
     return {"windows": found}
+
+
+def titled(all_frames, title):
+    for app, frame, offset in all_frames:
+        try:
+            if title in (ask(frame.get_name) or "", (shell_match(app, frame) or {}).get("title")):
+                return app, frame, offset
+        except TimeoutError:
+            continue
+    return None
 
 
 def read_page(title=None):
     all_frames = frames()
     if title is not None:
-        item = next((f for f in all_frames if title in (f[1].get_name() or "", (shell_match(f[0], f[1]) or {}).get("title"))), None)
+        item = titled(all_frames, title)
     else:
         item = front(all_frames)
-        if not item and SILENT:
-            return {"note": "The window in front did not answer: use screenshots."}
-        item = item or next((f for f in all_frames if any(w in (f[0].get_name() or "").lower() for w in ("chrom", "firefox"))), None)
+        if not item and not SILENT:
+            item = next((f for f in all_frames if any(w in (ask(f[0].get_name) or "").lower() for w in BROWSERS)), None)
     if not item:
-        return {"note": "No window is in front."}
+        return {"note": "The window did not answer: use screenshots." if SILENT else "No window is in front."}
     app, window, offset = item
     deadline = time.monotonic() + base.MAX_SECONDS
-    controls, texts, url = [], [], ""
-    is_placeless = base.has_wrong_places(app)
+    controls, texts, url, before = [], [], "", len(SILENT)
+    is_placeless = ask(base.has_wrong_places, app)
     for node in bfs(window, base.MAX_NODES, deadline):
         try:
-            name = node.get_role().value_nick.upper().replace("-", "_")
-            label = (node.get_name() or "").strip()
+            name = ask(node.get_role).value_nick.upper().replace("-", "_")
+            label = (ask(node.get_name) or "").strip()
             visible = has(node, Atspi.StateType.SHOWING) and has(node, Atspi.StateType.VISIBLE)
             if name in ("HEADING", "PARAGRAPH", "STATIC", "LABEL", "LIST_ITEM", "TABLE_CELL", "SECTION") and visible and label:
                 texts.append(label)
@@ -285,6 +310,8 @@ def read_page(title=None):
         result["withoutPlaces"] = True  # the core then goes to the screenshot instead of reading again
     elif not controls and not texts:
         result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
+    elif len(SILENT) > before:
+        result["note"] = "A part of this window did not answer: what is missing here may still be on a screenshot."
     return result
 
 
@@ -292,22 +319,22 @@ def value_at(px, py):
     deadline = time.monotonic() + base.MAX_SECONDS
     best = None
     for app, window, offset in frames():
-        if base.has_wrong_places(app):
+        if ask(base.has_wrong_places, app):
             continue
         for node in bfs(window, base.MAX_NODES, deadline):
             try:
                 x, y, w, h = extents(node, offset)
                 if w > 0 and h > 0 and x <= px <= x + w and y <= py <= y + h:
                     try:
-                        text = Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node))
+                        text = ask(Atspi.Text.get_text, node, 0, ask(Atspi.Text.get_character_count, node))
                     except Exception:
                         text = ""
-                    text = (text or "").replace("\ufffc", "").strip() or (node.get_name() or "").strip()
+                    text = (text or "").replace("\ufffc", "").strip() or (ask(node.get_name) or "").strip()
                     if text and (best is None or w * h < best[0]):
                         best = (w * h, text)
             except Exception:
                 continue
-    return best[1] if best else ""
+    return best[1] if best and not SILENT else ""  # what did not answer may be on top of what did
 
 
 def main(argv):
