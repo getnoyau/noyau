@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.359.13", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.359.14", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -76,6 +76,10 @@ export const CHANGELOG = [
       "On Windows, the approval card for sensitive settings also covers camera and microphone permissions, Windows Security, Find my device, remote desktop, proxy and Ethernet addresses, installed apps and the developer settings.",
       "On Linux under Wayland, screen control no longer asks you to install the GNOME extension when it is already there but slow to answer, for instance right after you log in. It waits a little longer, then says what to do.",
       "On Windows, screen control tells the agent to take a screenshot when it could not read the names of a page's icon buttons.",
+      "The live view of the computer says when the screen is locked, instead of keeping the last picture from before the lock.",
+      "On Linux under Wayland, locking the screen no longer takes the computer control permission away from the agent. It waits for the unlock, then works again; GNOME's stop sharing button still stops it.",
+      "On Linux under Wayland, using the mouse or the keyboard inside a window now takes the screen back from the agent. Before, only the top bar, the stop sharing button and Ctrl+Alt+Escape did. Install the GNOME extension again and log in once more to get this: screen control asks for it.",
+      "On Linux, screen control says that it needs an X11 session even when Noyau was started without the information that the session runs under Wayland.",
     ] },
   },
   {
