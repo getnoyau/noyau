@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { test, expect } from "@playwright/test";
+import { test, expect, devices } from "@playwright/test";
 import { auditUi } from "./ui-audit.mjs";
 import { PLAY_STORE } from "../apps/site/constants.mjs";
 import { shotPath } from "./helpers/shots.mjs";
@@ -342,16 +342,24 @@ test("privacy policy, without the internal instruction", async ({ page }) => {
 test("cards: loops started once visible, nothing under reduced motion", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${site}/fr/fonctions/cartes/`);
-  const clips = page.locator(".video.clip video");
+  const clips = page.locator(".video.clip");
+  const playing = (clip) => clip.evaluate((box) => { const video = box.querySelector("video"); return Boolean(video && !video.paused && video.currentSrc.endsWith(".mp4")); });
   await expect(clips).toHaveCount(2);
-  await expect.poll(() => clips.nth(0).evaluate((video) => !video.paused && video.currentSrc.endsWith(".mp4"))).toBe(true);
+  await clips.nth(0).scrollIntoViewIfNeeded();
+  await expect.poll(() => playing(clips.nth(0))).toBe(true);
   // The second loop loads nothing until it is on screen.
-  expect(await clips.nth(1).evaluate((video) => video.getAttribute("src"))).toBeNull();
+  await expect(clips.nth(1).locator("video")).toHaveCount(0);
   await clips.nth(1).scrollIntoViewIfNeeded();
-  await expect.poll(() => clips.nth(1).evaluate((video) => !video.paused)).toBe(true);
-  await expect.poll(() => clips.nth(0).evaluate((video) => video.paused)).toBe(true);
-  await page.locator(".video.clip .play:not(.full)").nth(1).click();
-  await expect(page.locator(".video.clip .play:not(.full)").nth(1)).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => playing(clips.nth(1))).toBe(true);
+  await expect.poll(() => playing(clips.nth(0))).toBe(false);
+  await clips.nth(1).locator(".play").click();
+  await expect(clips.nth(1).locator(".play")).toHaveAttribute("aria-pressed", "false");
+  // Paused by the visitor, it stays paused when it comes back in sight.
+  await clips.nth(0).scrollIntoViewIfNeeded();
+  await expect.poll(() => playing(clips.nth(0))).toBe(true);
+  await clips.nth(1).scrollIntoViewIfNeeded();
+  await expect.poll(() => playing(clips.nth(0))).toBe(false);
+  expect(await playing(clips.nth(1))).toBe(false);
   await expect(page.locator('a.doc-link[href="/fr/docs/agent-map/"]')).toBeVisible();
   await page.goto(`${site}/features/`);
   await expect(page.locator('a[href="/features/maps/"]').first()).toBeVisible();
@@ -359,7 +367,109 @@ test("cards: loops started once visible, nothing under reduced motion", async ({
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${site}/features/maps/`);
   await page.waitForLoadState("load");
-  expect(await page.locator(".video.clip video").evaluateAll((videos) => videos.every((video) => !video.getAttribute("src") && video.paused))).toBe(true);
+  await page.locator(".video.clip").first().scrollIntoViewIfNeeded();
+  await expect(page.locator(".video.clip img").first()).toBeVisible();
+  await expect(page.locator("main video")).toHaveCount(0);
+});
+
+const VIDEO_FLAGS = ["muted", "loop", "playsinline"];
+
+test("clips: no video of any page has the controls attribute, each is muted, looping and inline", async ({ page, request }) => {
+  const sitemap = await (await request.get(`${site}/sitemap.xml`)).text();
+  const routes = [...sitemap.matchAll(/<loc>https:\/\/getnoyau\.com([^<]*)<\/loc>/g)].map((match) => match[1]);
+  expect(routes.length).toBeGreaterThan(50);
+  const withClips = [];
+  for (const route of routes) {
+    const html = await (await request.get(site + route)).text();
+    for (const [tag] of html.matchAll(/<video\b[^>]*>/g)) {
+      expect(tag, route).not.toMatch(/\s(controls|autoplay)\b/);
+      for (const flag of VIDEO_FLAGS) expect(tag, route).toMatch(new RegExp(`\\s${flag}\\b`));
+    }
+    if (html.includes("data-clip=")) withClips.push(route);
+  }
+  // Every page with a clip, in English and French, once its script has added the videos.
+  const opened = withClips.filter((route) => !/^\/(es|de|it|pt|nl|pl|ja|ko|zh)\//.test(route));
+  expect(opened).toContain("/");
+  expect(opened).toContain("/features/maps/");
+  for (const route of opened) {
+    await page.goto(site + route);
+    for (const box of await page.locator("[data-clip]").all()) {
+      await box.scrollIntoViewIfNeeded();
+      await expect(box.locator("video"), route).toHaveCount(1);
+      const video = await box.locator("video").evaluate((el) => ({ names: el.getAttributeNames(), controls: el.controls, muted: el.muted, loop: el.loop }));
+      expect(video.names, route).toEqual(expect.arrayContaining(VIDEO_FLAGS));
+      expect(video.names, route).not.toContain("autoplay");
+      expect({ controls: video.controls, muted: video.muted, loop: video.loop }, route).toEqual({ controls: false, muted: true, loop: true });
+    }
+  }
+});
+
+test.describe("clips on an iPhone", () => {
+  test.skip(({ browserName }) => browserName === "firefox", "Firefox has no phone emulation");
+  const { defaultBrowserType: _browser, ...iphone } = devices["iPhone 15"];
+  test.use({ ...iphone, viewport: { width: 390, height: 844 } });
+  const places = [["home", "/", "#now .now-card"], ["feature", "/features/maps/", ".feature-media"]];
+  // The canvas as an image: it changes while the clip plays.
+  const picture = (box) => box.evaluate((el) => { const canvas = el.querySelector("canvas"); return canvas ? canvas.toDataURL("image/jpeg", 0.4) : ""; });
+  // The top picture layer at points where a player puts its buttons (a homepage card's link lies above them all).
+  const topLayer = (box) => box.evaluate((el) => { const { left, top, width, height } = el.getBoundingClientRect(); return [[0.5, 0.5], [0.08, 0.05], [0.92, 0.05], [0.3, 0.93]].map(([x, y]) => document.elementsFromPoint(left + width * x, top + height * y).find((node) => node.matches("img, canvas, video")).tagName); });
+  // In the middle of the screen, once the page's entrance animations are over.
+  const center = async (box) => {
+    await box.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await expect.poll(() => box.evaluate((el) => document.getAnimations().filter((move) => move.playState === "running" && move.effect.target.contains(el) && move.effect.getComputedTiming().endTime !== Infinity).length)).toBe(0);
+  };
+
+  for (const scheme of ["dark", "light"]) {
+    test(`moving pictures, ${scheme}: play, pause, and never the browser's player`, async ({ page }) => {
+      // A phone browser that puts its player's buttons on every video, as on the founder's screenshot.
+      await page.addInitScript(() => addEventListener("play", (event) => { event.target.controls = true; }, true));
+      await page.addInitScript((theme) => localStorage.setItem("theme", theme), scheme);
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const [name, route, scope] of places) {
+        await page.goto(site + route);
+        await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, scheme);
+        const box = page.locator(`${scope} [data-clip]`).first(), button = box.locator(".play");
+        await center(box);
+        await expect(button).toHaveAttribute("aria-pressed", "true");
+        await expect(box.locator("canvas")).toHaveCount(1);
+        const first = await picture(box);
+        await expect.poll(async () => (await picture(box)) !== first).toBe(true);
+        expect(new Set(await topLayer(box))).toEqual(new Set(["CANVAS"]));
+        await page.screenshot({ path: shotPath(`site-clip-${name}-playing-${scheme}.png`) });
+        expect(await audit(page, scope)).toEqual([]);
+        await button.tap();
+        await expect(button).toHaveAttribute("aria-pressed", "false");
+        expect(new Set(await topLayer(box))).toEqual(new Set(["CANVAS"]));
+        await page.screenshot({ path: shotPath(`site-clip-${name}-paused-${scheme}.png`) });
+      }
+    });
+  }
+
+  test("autoplay refused (iOS Low Power Mode): the still stays, without a player", async ({ page }) => {
+    await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => Promise.reject(new DOMException("refused", "NotAllowedError")); });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    for (const [name, route, scope] of places) {
+      await page.goto(site + route);
+      const box = page.locator(`${scope} [data-clip]`).first();
+      await center(box);
+      await expect(box.locator("video")).toHaveCount(1);
+      await expect.poll(() => box.locator("img").evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+      await expect(box.locator("canvas")).toHaveCount(0);
+      await expect(box.locator(".play")).toHaveAttribute("aria-pressed", "false");
+      expect(new Set(await topLayer(box))).toEqual(new Set(["IMG"]));
+      await page.screenshot({ path: shotPath(`site-clip-${name}-refused.png`) });
+    }
+    expect(errors).toEqual([]);
+  });
+});
+
+test("feature page clips: layout at 1280px", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto(`${site}/features/maps/`);
+  await expect(page.locator(".feature-media canvas")).toHaveCount(1);
+  expect(await audit(page, "main")).toEqual([]);
+  await page.screenshot({ path: shotPath("site-clip-feature-1280.png") });
 });
 
 test("page introuvable", async ({ page }) => {
@@ -546,7 +656,7 @@ for (const [width, height] of [[1280, 860], [390, 844]]) {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(`${site}/`);
     await page.locator("#now .now-cards").scrollIntoViewIfNeeded();
-    await expect(page.locator("#now .now-clip img").first()).toBeVisible();
+    await expect(page.locator("#now [data-clip] img").first()).toBeVisible();
     await expect(page.locator("main video")).toHaveCount(0);
     expect(errors).toEqual([]);
   });

@@ -251,13 +251,14 @@ const cta = (block, actions, extra = "") => `<section class="cta${extra ? " cta-
 const poster = (c) => media[`demo-${c.lang}.webp`] || media["demo-en.webp"];
 const ICON_APPLE = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11z"/></svg>';
 const ICON_ANDROID = '<svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85a.637.637 0 0 0-.83.22l-1.88 3.24a11.463 11.463 0 0 0-8.94 0L5.65 5.67a.643.643 0 0 0-.87-.2c-.28.18-.37.54-.22.83L6.4 9.48A10.78 10.78 0 0 0 1 18h22a10.78 10.78 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z"/></svg>';
-const player = (h, { src, cover, width, height, label, clip = false }) => clip
-  ? `<div class="video clip${Number(height) > Number(width) ? " tall" : ""}"><video muted loop playsinline preload="metadata" poster="${cover}" data-src="${src}" width="${width}" height="${height}" aria-label="${esc(label)}"></video><button type="button" class="play" aria-pressed="false" aria-label="${esc(h.play)}" data-play="${esc(h.play)}" data-pause="${esc(h.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button><button type="button" class="play full" aria-label="${esc(h.fullscreen)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button></div>`
-  : `<div class="video player"><video src="${src}" poster="${cover}" width="${width}" height="${height}" controls muted loop playsinline preload="metadata" aria-label="${esc(label)}"></video></div>`;
-const video = (c, h, label) => player(h, { src: media[`demo-${c.lang}.mp4`] || media["demo-en.mp4"], cover: poster(c), width: 1280, height: 800, label });
-// Short loop of a feature page: clip-<key>-<lang>.mp4, poster = its shot-<key>-<lang>.webp screenshot.
+// A clip is a still in the page: site.js draws its video on a canvas above it, once in sight. The video itself is never shown,
+// because some phone browsers put their player's buttons on every video, even one without the controls attribute.
+const clipButton = (h) => `<button type="button" class="play" hidden aria-pressed="false" aria-label="${esc(h.play)}" data-play="${esc(h.play)}" data-pause="${esc(h.pause)}"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path class="i-play" fill="currentColor" d="M8 5v14l11-7z"/><path class="i-pause" fill="currentColor" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>`;
+const EAGER = ' fetchpriority="high"';
+const video = (c, label) => `<div class="video" data-clip="${media[`demo-${c.lang}.mp4`] || media["demo-en.mp4"]}"><img src="${poster(c)}" width="1280" height="800" alt="${esc(label)}" decoding="async"${EAGER}>${clipButton(c.home.hero)}</div>`;
+// Short loop of a feature page: clip-<key>-<lang>.mp4, still = its shot-<key>-<lang>.webp screenshot.
 const clipName = (key, lang) => (media[`clip-${key}-${lang}.mp4`] ? `clip-${key}-${lang}.mp4` : `clip-${key}-en.mp4`);
-const clipVideo = (c, key, label) => { const cover = shotName(key, c.lang); const [, width, height] = /width="(\d+)" height="(\d+)"/.exec(size[cover]); return player(c.home.hero, { src: media[clipName(key, c.lang)], cover: media[cover], width, height, label, clip: true }); };
+const clipVideo = (c, key, label, extra) => { const still = shotName(key, c.lang); const [, width, height] = /width="(\d+)" height="(\d+)"/.exec(size[still]); return `<div class="video clip${Number(height) > Number(width) ? " tall" : ""}" data-clip="${media[clipName(key, c.lang)]}">${shot(still, label, extra)}${clipButton(c.home.hero)}</div>`; };
 const preloadImage = (href) => `\n<link rel="preload" href="${href}" as="image" fetchpriority="high">`;
 // ---------- Documentation ----------
 const slugify = (text) => text.toLowerCase().replace(/<[^>]+>/g, "").replace(/&[a-z#0-9]+;/g, "").replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
@@ -385,8 +386,8 @@ const hasShot = (key, lang) => Boolean(media[shotName(key, lang)]);
 const pickClip = (name, lang) => [`${name}-${lang}.mp4`, `${name}-en.mp4`].find((file) => media[file]) || null;
 function nowMedia(c, key, label) {
   const clip = pickClip(`now-${key}`, c.lang), still = pickMedia(`now-${key}`, c.lang);
-  // The clip is only a still in the page: site.js adds its muted video once in sight, never under reduced motion.
-  if (clip && still) return `<div class="now-still now-clip" data-src="${media[clip]}">${shot(still, label)}</div>`;
+  // The clip is only a still in the page: site.js plays it once in sight, never by itself under reduced motion.
+  if (clip && still) return `<div class="now-still" data-clip="${media[clip]}">${shot(still, label)}${clipButton(c.home.hero)}</div>`;
   if (still) return `<div class="now-still">${shot(still, label)}</div>`;
   return soonBox(c);
 }
@@ -466,7 +467,7 @@ function featurePage(c, key) {
   const index = keys.indexOf(key);
   const prev = keys[index - 1];
   const next = keys[index + 1];
-  const visual = p.video ? video(c, c.home.hero, p.title) : p.clip ? clipVideo(c, p.clip, p.heroAlt) : !hasShot(p.hero, c.lang) ? `<div class="soon-hero">${soonBox(c)}</div>` : `<div class="shot${p.heroPhone ? " phone" : ""}">${shot(shotName(p.hero, c.lang), p.heroAlt, ' fetchpriority="high"')}</div>`;
+  const visual = p.video ? video(c, p.title) : p.clip ? clipVideo(c, p.clip, p.heroAlt, EAGER) : !hasShot(p.hero, c.lang) ? `<div class="soon-hero">${soonBox(c)}</div>` : `<div class="shot${p.heroPhone ? " phone" : ""}">${shot(shotName(p.hero, c.lang), p.heroAlt, EAGER)}</div>`;
   const sections = p.sections.map((s, i) => {
     const side = s.clip ? clipVideo(c, s.clip, s.alt) : s.img && hasShot(s.img, c.lang) ? `<div class="shot">${shot(shotName(s.img, c.lang), s.alt)}</div>` : s.code ? `<div class="code-card"><pre tabindex="0"><code id="code-${key}-${i}">${esc(s.code)}</code></pre><button type="button" class="btn copy small" data-copy-target="code-${key}-${i}" data-copied="${esc(c.install.copied)}">${esc(c.install.copy)}</button></div>` : "";
     return `<article class="feature${side ? "" : " text-only"}${i % 2 ? " flip" : ""}">

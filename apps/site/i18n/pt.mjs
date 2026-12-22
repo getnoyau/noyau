@@ -65,7 +65,6 @@ export default {
       proof: ["Multiusuário e SSO OIDC", "GitLab · GitHub · Jira", "Suas assinaturas", "Zero telemetria"],
       play: "Reproduzir o vídeo",
       pause: "Pausar o vídeo",
-      fullscreen: "Ver em tela cheia",
     },
     mobileSec: {
       eyebrow: "iOS & Android",

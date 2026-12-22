@@ -65,7 +65,6 @@ export default {
       proof: ["マルチユーザーと OIDC SSO", "GitLab · GitHub · Jira", "手持ちのサブスクリプション", "テレメトリゼロ"],
       play: "動画を再生",
       pause: "動画を一時停止",
-      fullscreen: "全画面で見る",
     },
     mobileSec: {
       eyebrow: "iOS & Android",

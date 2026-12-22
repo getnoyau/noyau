@@ -65,7 +65,6 @@ export default {
       proof: ["Multi-user & OIDC-SSO", "GitLab · GitHub · Jira", "Je eigen abonnementen", "Nul telemetrie"],
       play: "Video afspelen",
       pause: "Video pauzeren",
-      fullscreen: "Volledig scherm bekijken",
     },
     mobileSec: {
       eyebrow: "iOS & Android",

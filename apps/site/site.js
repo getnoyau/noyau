@@ -146,52 +146,45 @@
     if (input && event.key === "/" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { event.preventDefault(); input.focus(); }
   });
 
-  // Videos (feature page loops): loaded after the page, never played if the visitor reduces motion.
+  // Clips: the still stays in the page; its muted loop plays under it and is drawn on a canvas above it, only while in sight.
+  // The video itself is never seen or touched: some phone browsers add their player's buttons to every video, and refused
+  // autoplay (iOS Low Power Mode) would show a large play button. Refused, or under reduced motion, the still simply stays.
   var still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  $$(".video").forEach(function (box) {
-    var nativePlayer = $("video:not([data-src])", box);
-    if (nativePlayer) {
-      if (!still) addEventListener("load", function () { nativePlayer.play().catch(function () {}); });
-      return;
-    }
-    var video = $("video[data-src]", box), button = $(".play:not(.full)", box), fullButton = $(".full", box);
-    if (!video || !button) return;
+  $$("[data-clip]").forEach(function (box) {
+    var button = $(".play", box), video = null, canvas = null, pen = null, inSight = false, wanted = !still;
     var sync = function () { button.setAttribute("aria-pressed", String(!video.paused)); button.setAttribute("aria-label", video.paused ? button.dataset.play : button.dataset.pause); };
-    var load = function () { if (!video.src) video.src = video.dataset.src; };
-    var play = function () { load(); video.play().catch(function () {}); };
-    video.addEventListener("play", sync); video.addEventListener("pause", sync);
-    button.addEventListener("click", function () { if (video.paused) play(); else video.pause(); });
-    if (!still && box.classList.contains("clip") && "IntersectionObserver" in window) {
-      new IntersectionObserver(function (entries) { entries.forEach(function (entry) { if (entry.isIntersecting) play(); else if (!video.paused) video.pause(); }); }, { threshold: 0.15 }).observe(box);
-    } else if (!still) addEventListener("load", play);
-    // Full screen: standard API, otherwise iOS's native player (webkitEnterFullscreen); double-click too.
-    var full = function () {
-      load();
-      if (video.requestFullscreen) video.requestFullscreen().catch(function () {});
-      else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
-      video.play().catch(function () {});
+    var draw = function () {
+      if (!canvas) {
+        canvas = document.createElement("canvas"); canvas.setAttribute("aria-hidden", "true");
+        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        pen = canvas.getContext("2d", { alpha: false });
+        box.insertBefore(canvas, button);
+      }
+      pen.drawImage(video, 0, 0, canvas.width, canvas.height);
     };
-    if (fullButton) fullButton.addEventListener("click", full);
-    video.addEventListener("dblclick", full);
-  });
-
-  // Homepage "now" clips: a still in the page, its muted loop added and played only while in sight.
-  if (!still && "IntersectionObserver" in window) $$(".now-clip").forEach(function (box) {
-    var video = null;
-    new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          if (!video) {
-            video = document.createElement("video");
-            video.muted = true; video.loop = true; video.playsInline = true;
-            video.setAttribute("playsinline", ""); video.setAttribute("aria-hidden", "true");
-            video.poster = $("img", box).currentSrc || $("img", box).src; video.src = box.dataset.src;
-            box.append(video);
-          }
-          video.play().catch(function () {});
-        } else if (video && !video.paused) video.pause();
-      });
-    }, { threshold: 0.15 }).observe(box);
+    var nextFrame = function (callback) { if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(callback); else requestAnimationFrame(callback); };
+    var drawing = false;
+    var loop = function () {
+      if (video.readyState > 1) draw();
+      if (video.paused) drawing = false; else nextFrame(loop);
+    };
+    var create = function () {
+      video = document.createElement("video");
+      ["muted", "loop", "playsinline", "disablepictureinpicture", "disableremoteplayback"].forEach(function (name) { video.setAttribute(name, ""); });
+      video.muted = true; video.tabIndex = -1; video.setAttribute("aria-hidden", "true");
+      video.addEventListener("play", sync); video.addEventListener("pause", sync);
+      video.addEventListener("playing", function () { if (!drawing) { drawing = true; nextFrame(loop); } });
+      video.src = box.dataset.clip;
+      box.prepend(video);
+    };
+    var update = function () {
+      if (wanted && inSight && !document.hidden) { if (!video) create(); video.play().catch(function () {}); }
+      else if (video && !video.paused) video.pause();
+    };
+    button.hidden = false;
+    button.addEventListener("click", function () { wanted = !video || video.paused; inSight = true; update(); });
+    document.addEventListener("visibilitychange", update);
+    if ("IntersectionObserver" in window) new IntersectionObserver(function (entries) { inSight = entries[entries.length - 1].isIntersecting; update(); }, { threshold: 0.15 }).observe(box);
   });
 
   // Homepage 3D logo: its loop, an animated image that starts on the still, covers it once the page has loaded, while the logo is in sight.

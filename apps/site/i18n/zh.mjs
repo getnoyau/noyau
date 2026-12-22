@@ -65,7 +65,6 @@ export default {
       proof: ["多用户与 OIDC SSO", "GitLab · GitHub · Jira", "用你自己的订阅", "零遥测"],
       play: "播放视频",
       pause: "暂停视频",
-      fullscreen: "全屏观看",
     },
     mobileSec: {
       eyebrow: "iOS 与 Android",
