@@ -111,6 +111,19 @@ test("an approval declared with a text is used up by its Enter, once the search 
   assert.equal(failing.session.confirmations.isApproved("system"), true, "the Enter never went out");
 });
 
+test("a screenshot taken while the text is typed leaves its approval for one Enter, used once", async (t) => {
+  let isTyped = false;
+  const { session, sent } = await sessionOn(t, {
+    powerChoice: async () => isTyped,
+    type: async (text) => { sent.push(text); if (text !== "\n") { await session.assertNotDenied(); await session.assertNotDenied({ type: "press", key: "F5" }, null, { isRehearsal: true }); } isTyped = true; },
+  });
+  approve(session);
+  await session.act("agent", { type: "type", text: "power off\n", intent: "system" });
+  assert.deepEqual(sent, ["power off", "\n"]);
+  assert.equal(session.confirmations.isApproved("system"), false, "used once");
+  assert.equal(session.isSystemApproved, true, "the dialog it opens is an approved one");
+});
+
 test("a log out dialog counts even when another window is said to be the active one", async (t) => {
   const { session, sent } = await sessionOn(t, { windows: [{ ...shop, id: 2, app: "Xfce4-session", isActive: false }, shop] });
   await assert.rejects(session.act("agent", { type: "press", key: "Enter" }), CARD);

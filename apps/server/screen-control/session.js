@@ -221,6 +221,8 @@ export class ScreenSession {
     return [listed, hit && (windows.find((window) => window.id === hit.id) || hit)];
   }
 
+  // -> { isForEnter }: the approval is still to be used, by the first Enter of this text. Never kept on the session: a screenshot
+  // makes the same check while a text is being typed.
   // Never act on, or look at, a protected front window. The refusal is logged; nothing is clicked or typed.
   // Keys go to the front window, a click to the one under it: a window beside or above the front one is judged too.
   async assertNotDenied(action = null, points = null, { isRehearsal = false } = {}) {
@@ -251,17 +253,18 @@ export class ScreenSession {
       throw httpError(wrongIntent(declared, kind), 403);
     }
     // Nothing on the screen needs it yet, so it is for the Enter of this text: used up when that Enter goes out, not before.
-    this.isApprovalForEnter = declared === "system" && !kinds.size && action.type === "type" && String(action.text ?? "").includes("\n");
+    const isForEnter = declared === "system" && !kinds.size && action.type === "type" && String(action.text ?? "").includes("\n");
     if (declared) kinds.add(declared);
     const missing = [...kinds].find((kind) => !this.confirmations.isApproved(kind));
     if (missing) {
       this.logStep("agent", "confirm-needed", { kind: missing });
       throw httpError(`${confirmNeeded(missing)}${isOffered ? CANCEL_POWER : ""}`, 403);
     }
-    if (isRehearsal) return;
-    if (this.isApprovalForEnter) kinds.clear();
+    if (isRehearsal || !action) return { isForEnter };
+    if (isForEnter) kinds.clear();
     for (const kind of kinds) this.confirmations.consume(kind);
-    if (action) this.isSystemApproved = kinds.has("system");
+    this.isSystemApproved = kinds.has("system");
+    return { isForEnter };
   }
 
   // The system's own menus and dialogs are not windows: only the driver can see that they offer to shut down or log out. A
@@ -273,11 +276,11 @@ export class ScreenSession {
 
   // Before each Enter of a typed text, and before anything after an Enter: the words, or that Enter, can have opened such a
   // choice, where a space or a letter chooses too. An approval is for one press: only an Enter can use it.
-  async assertNoPowerOffered(check, { typed, rest, isApprovedEnter = false }) {
+  async assertNoPowerOffered(check, { typed, rest, isApprovedEnter = false, isForEnter = false }) {
     // Asked for an approved Enter too: the answer comes once a search has finished, and an Enter before that does nothing.
     const isOffered = await this.isPowerOffered(await this.driver.windows?.().catch(unreadable) || []);
     check();
-    if (isApprovedEnter ? !this.isApprovalForEnter : !isOffered) return;
+    if (isApprovedEnter ? !isForEnter : !isOffered) return;
     if (rest.startsWith("\n") && this.confirmations.consume("system")) {
       this.isSystemApproved = true;
       return;
@@ -316,18 +319,19 @@ export class ScreenSession {
       this.assertCanAct(actor);
       // From before the checks and the 3 s announcement: a change of hands at any moment since then cancels the action.
       const turn = this.turn;
+      let verdict;
       if (actor === "agent") {
         const type = String(action?.type || "");
         const notice = this.confirmations.canPress(action) ? this.powerGuard.takeNotice() : "";
         // The way to close it is not refused.
         if (notice && !(notice === POWER_STILL_OPEN && isCancel(action))) throw httpError(notice, 409);
-        await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, UNGUARDED.has(type) ? null : (options) => this.assertNotDenied(action, null, options), { isMutating: MUTATING.has(type) });
+        await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, UNGUARDED.has(type) ? null : async (options) => { verdict = await this.assertNotDenied(action, null, options); }, { isMutating: MUTATING.has(type) });
       }
       this.screen = await this.driver.size();
       const check = () => { if (this.turn !== turn || this.isClosed) throw httpError(actor === "agent" ? TAKEN_OVER : "The agent has the screen again.", 409); };
       try {
         check();
-        const detail = await this.perform(actor, action || {}, check);
+        const detail = await this.perform(actor, action || {}, check, verdict);
         check();
         if (detail.silent) return { done: true };
         const step = this.logStep(actor, detail.action, detail.fields);
@@ -343,7 +347,7 @@ export class ScreenSession {
     return run;
   }
 
-  async perform(actor, action, check) {
+  async perform(actor, action, check, { isForEnter = false } = {}) {
     const view = actor === "agent" ? scaledSize(this.screen) : { ...this.screen, scale: 1 };
     const at = (point) => toScreenPoint(point, this.screen, view);
     const rounded = (point) => ({ x: Math.round(Number(point.x)), y: Math.round(Number(point.y)) });
@@ -392,7 +396,7 @@ export class ScreenSession {
       const text = String(action.text ?? "").slice(0, MAX_TYPED_CHARS);
       if (!text) throw httpError("Nothing to type.");
       const before = actor === "agent" ? await this.driver.fieldValue?.() ?? null : null;
-      await this.typeParts(actor, text, check, { isSystemApproved: action.intent === "system" });
+      await this.typeParts(actor, text, check, { isSystemApproved: action.intent === "system", isForEnter });
       // What the user types themselves (a code, a password) is never kept.
       const result = actor === "agent" ? { typed: await this.verifyTyped(text, before, check) } : undefined;
       return { action: "type", fields: actor === "agent" ? { text: text.slice(0, MAX_LOGGED_CHARS), ...(result.typed.check === "retyped" ? { retyped: true } : {}) } : {}, ...(result ? { result } : {}) };
@@ -456,7 +460,7 @@ export class ScreenSession {
   // "name<Tab>secret" reaches the next field on the way: each part is checked where it lands. Long or non-ASCII text goes through
   // the clipboard (typed key by key it loses or doubles characters); the keys are for short text and for Tab and Enter.
   // An approval declared with the text is for its first Enter.
-  async typeParts(actor, text, check, { isSystemApproved = false } = {}) {
+  async typeParts(actor, text, check, { isSystemApproved = false, isForEnter = false } = {}) {
     let enterAtMs = 0;
     let typed = "";
     for (const part of text.match(/\t+|\n|[^\t\n]+/g)) {
@@ -464,7 +468,7 @@ export class ScreenSession {
       if (actor === "agent" && !isSeparator) await this.assertNoPassword(check);
       if (actor === "agent" && (enterAtMs || part === "\n")) {
         if (enterAtMs) await pause(Math.max(0, enterAtMs + ENTER_SETTLE_MS - Date.now()));
-        await this.assertNoPowerOffered(check, { typed, rest: text.slice(typed.length), isApprovedEnter: isSystemApproved && !enterAtMs });
+        await this.assertNoPowerOffered(check, { typed, rest: text.slice(typed.length), isApprovedEnter: isSystemApproved && !enterAtMs, isForEnter });
       }
       // A clipboard that does not answer is no reason to fail: the keys type the same text.
       const isPasted = !isSeparator && this.driver.paste && (part.length > PASTE_FROM_CHARS || /[^\x20-\x7e]/.test(part)) && await this.driver.paste(part).then(() => true, () => false);
