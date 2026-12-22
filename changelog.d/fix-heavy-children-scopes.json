@@ -1,7 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A frozen or memory-hungry browser can no longer slow down or stop Noyau: on Linux, the browsers, local models and video tools Noyau starts now run apart from it, each with its own memory limit.",
-    "When the agents' browser stops answering, Noyau closes it and starts a new one at the next request instead of waiting for ever."
-  ]
-}

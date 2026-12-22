@@ -5,7 +5,7 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.355.0", to: "0.360.0", start: "2026-12-21", end: "2026-12-22",
+    from: "0.355.0", to: "0.360.1", start: "2026-12-21", end: "2026-12-22",
     en: { title: "Latest improvements", items: [
       "Plugins can let Noyau's AI search the web and read public pages while it answers, with the new ai:web permission shown in the install consent.",
       "Saying 'open the calendar in <plugin>' no longer opens Tasks: a view name followed by the name of something else goes to the voice assistant, and plugins can declare deep links and read-only queries for it.",
@@ -101,6 +101,8 @@ export const CHANGELOG = [
       "Computer control on Windows: with the Start menu open over a protected Settings page, a click in Start no longer asks for a confirmation.",
       "Plugins that read a project's brand can also show its design bible: docs/design-bible.md and the images it cites.",
       "When a sign-in page or a proxy answers in place of Noyau, every action and every page now says that the server is not responding. Before, a setting, a message or a deletion could look saved when it was not.",
+      "A frozen or memory-hungry browser can no longer slow down or stop Noyau: on Linux, the browsers, local models and video tools Noyau starts now run apart from it, each with its own memory limit.",
+      "When the agents' browser stops answering, Noyau closes it and starts a new one at the next request instead of waiting for ever.",
     ] },
   },
   {
