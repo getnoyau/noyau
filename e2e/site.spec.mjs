@@ -505,7 +505,7 @@ test("page introuvable", async ({ page }) => {
 test("homepage: seven blocks, few words, comparison and questions on their own pages", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const route of ["/", "/fr/", "/es/", "/de/", "/it/", "/pt/", "/nl/", "/pl/"]) {
+  for (const route of ["/", "/fr/", "/es/", "/de/", "/it/", "/pt/", "/nl/", "/pl/", "/ja/", "/ko/", "/zh/"]) {
     await page.goto(site + route);
     await expect(page.locator("main > section")).toHaveCount(7);
     // What the drawn terminals print is part of the picture, not copy to read.
@@ -520,6 +520,7 @@ test("homepage: seven blocks, few words, comparison and questions on their own p
     expect(text).not.toMatch(/Open WebUI|LibreChat|T3 Code|Timon|Paseo|Orca/i);
     const tall = await page.locator("main p").evaluateAll((items) => items.filter((p) => p.checkVisibility({ visibilityProperty: true }) && p.getBoundingClientRect().height > 2.2 * parseFloat(getComputedStyle(p).lineHeight)).map((p) => p.textContent));
     expect(tall, route).toEqual([]);
+    if (route === "/de/") await page.locator("#now .now-cards").screenshot({ path: shotPath("home-cards-de-1440.png") });
   }
   await page.goto(`${site}/`);
   await page.locator('#trust a[href="/compare/"]').click();
