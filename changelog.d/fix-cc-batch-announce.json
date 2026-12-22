@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Computer control: in Supervised mode, every action an agent sends is announced for 3 seconds on its own, one after the other, and Stop always applies to the one you see."
-  ]
-}
