@@ -399,6 +399,23 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     } finally { program.kill(); }
   });
 
+  await t.test("Start, open over other windows, comes first and takes the clicks there", async (t) => {
+    const isStart = (window) => /^(?:StartMenuExperienceHost|SearchHost)$/i.test(window?.app);
+    assert.equal(await driver.focusWindow((await formWindow()).id), true);
+    await driver.press("Meta");
+    try {
+      const list = await until(async () => { const all = await driver.windows(); return isStart(all.find((window) => window.isActive)) && all; });
+      t.diagnostic(list.map(({ app, title, x, y, width, height, isActive }) => `${isActive ? "* " : ""}${app} "${title}" ${x},${y} ${width}x${height}`).join(" > "));
+      assert.ok(list[0].isActive, "Start is above every window, the form that is always on top included");
+      const middle = { x: list[0].x + Math.round(list[0].width / 2), y: list[0].y + Math.round(list[0].height / 2) };
+      assert.ok(isStart(await driver.windowAt(middle)), "the click goes to Start");
+    } finally { await driver.press("Escape"); }
+    // A closed Start can keep the front: it must not seem to cover the windows.
+    await pause(700);
+    const [first] = await driver.windows();
+    assert.ok(!isStart(first), `${first.app} "${first.title}" is first with Start closed`);
+  });
+
   await t.test("a click that passes through a window on top is refused by the core when a protected one receives it", async () => {
     const { ScreenSession } = await import("../session.js");
     // Its own program, one the rules allow: only the title of the dialog is refused.

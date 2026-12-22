@@ -468,7 +468,8 @@ public static class N
             if (h == front || (found.Count < 200 && CanTakeClicks(h))) found.Add(h);
             return true;
         }, IntPtr.Zero);
-        if (front != IntPtr.Zero && !found.Contains(front)) found.Add(front);
+        // EnumWindows leaves out Start and the search, which Windows draws above every window. A closed one can keep the front.
+        if (front != IntPtr.Zero && !found.Contains(front)) found.Insert(CanTakeClicks(front) ? 0 : found.Count, front);
         return found;
     }
 
