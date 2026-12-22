@@ -50,13 +50,16 @@ export class SessionReaper {
       this.seen.add(id);
       this.missingSince.delete(id);
     }
-    const vanished = [...this.seen].filter((id) => !liveIds.has(id) && !this.missingSince.has(id));
+    const missing = [...this.seen].filter((id) => !liveIds.has(id));
+    const vanished = missing.filter((id) => !this.missingSince.has(id));
     if (liveIds.size && !this.isServerKept) this.isServerKept = await Promise.resolve(this.tmux.keepServer?.()).then(Boolean, () => false);
-    const isLoneLoss = vanished.length === 1 && liveIds.size === 0 && await this.hasLostServer();
+    // Asked again on each tick of the grace period: a server that is going down can still answer the first time.
+    const isLoneLoss = missing.length > 0 && liveIds.size === 0 && await this.hasLostServer();
     if (vanished.length >= this.massLossThreshold || (vanished.length > 1 && liveIds.size === 0) || isLoneLoss) {
       this.isServerKept = false;
-      for (const id of vanished) this.forget(id);
-      await Promise.resolve(this.onMassLoss(vanished)).catch(() => {});
+      const lost = isLoneLoss ? missing : vanished;
+      for (const id of lost) this.forget(id);
+      await Promise.resolve(this.onMassLoss(lost)).catch(() => {});
       return [];
     }
     const reaped = [];

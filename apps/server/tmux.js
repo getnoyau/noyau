@@ -76,6 +76,9 @@ export function launchPrompt(memoryInitial, prompt) {
 }
 
 // execFile's raw error repeats the whole command line (agent token, injected memory, instruction): it would reach the interface as is.
+// A server that is going down first cuts its clients off ("server exited unexpectedly", "lost server"), then stops answering.
+const SERVER_GONE = /no server running|failed to connect|error connecting|server exited|lost server/i;
+
 export function tmuxFailure(command, error) {
   const detail = String(error?.stderr || "").trim() || String(error?.message || "").split("\n")[0].replace(/^Command failed:.*$/, "").trim();
   const failure = new Error(`tmux ${command} failed${detail ? `: ${detail}` : ""}`);
@@ -475,7 +478,7 @@ export class TmuxController {
   }
 
   async isServerGone() {
-    return this.run(["show-options", "-s", "exit-empty"]).then(() => false, (error) => /no server running|error connecting/i.test(`${error.stderr || ""}${error.message || ""}`));
+    return this.run(["show-options", "-s", "exit-empty"]).then(() => false, (error) => SERVER_GONE.test(`${error.stderr || ""}${error.message || ""}`));
   }
 
   async run(args) {
@@ -629,7 +632,7 @@ export class TmuxController {
     try {
       ({ stdout } = await this.cachedRead("list", () => this.run(["list-sessions", "-F", FORMATS])));
     } catch (error) {
-      if (/no server running|failed to connect|error connecting/i.test(error.stderr || error.message)) return [];
+      if (SERVER_GONE.test(error.stderr || error.message)) return [];
       // tmux missing from the service PATH: no agents rather than a crash loop; « noyau doctor » names the fix.
       if (error.code === "ENOENT") {
         if (!this.warnedMissing) console.warn(`[tmux] ${this.binary} not found: agents are unavailable until tmux is installed.`);

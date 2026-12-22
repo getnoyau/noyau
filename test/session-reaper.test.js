@@ -126,6 +126,36 @@ test("an agent whose archive cannot be written stays listed until the archive su
   assert.deepEqual(await reaper.tick(), ["noyau-claude-1"]);
 });
 
+test("a server still answering while it goes down is recognized as crashed on a later tick", async () => {
+  let live = ["noyau-claude-1"], isGone = false;
+  const lost = [];
+  const { reaper, state, advance } = harness({ entries: { "noyau-claude-1": { autoRestore: true } }, live: () => live });
+  Object.assign(reaper.tmux, { keepServer: async () => true, isServerGone: async () => isGone });
+  reaper.onMassLoss = (ids) => lost.push(...ids);
+  await reaper.tick();
+  live = [];
+  assert.deepEqual(await reaper.tick(), []);
+  assert.deepEqual(lost, []);
+  isGone = true;
+  advance(21_000);
+  assert.deepEqual(await reaper.tick(), []);
+  assert.deepEqual(lost, ["noyau-claude-1"]);
+  assert.equal(state.has("noyau-claude-1"), true);
+});
+
+test("every way tmux reports a lost server counts as a crash, other errors do not", async () => {
+  const controller = (stderr) => Object.assign(new TmuxController({ store: { get: () => null, all: () => ({}) }, workspaceRoot: os.tmpdir() }), {
+    run: async () => { throw Object.assign(new Error("tmux failed"), { stderr }); },
+    cachedRead: (_key, read) => read(),
+  });
+  for (const stderr of ["no server running on /tmp/s", "error connecting to /tmp/s (No such file or directory)", "server exited unexpectedly", "lost server"]) {
+    assert.equal(await controller(stderr).isServerGone(), true, stderr);
+    assert.deepEqual(await controller(stderr).list(), [], stderr);
+  }
+  assert.equal(await controller("unknown option: exit-empty").isServerGone(), false);
+  await assert.rejects(controller("unknown option").list());
+});
+
 test("a lone agent is restored after a tmux crash, and removed when it quits by itself", { skip: !hasTmux }, async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-reaper-"));
   const socket = path.join(dir, "tmux.sock"), id = "noyau-claude-1", { TMUX: _outer, ...env } = process.env;
@@ -143,7 +173,11 @@ test("a lone agent is restored after a tmux crash, and removed when it quits by 
 
   await launch();
   await run(["kill-server"]);
-  assert.deepEqual(await reaper.tick(), []);
+  // The server may need a moment to go down: the clock stands still, so only a recognized crash can end this wait.
+  for (let attempt = 0; attempt < 50 && !lost.length; attempt += 1) {
+    assert.deepEqual(await reaper.tick(), []);
+    if (!lost.length) await new Promise((resolve) => { setTimeout(resolve, 100); });
+  }
   assert.deepEqual(lost, [id], "crash: a restore is asked for");
   assert.equal(state.has(id), true);
 
