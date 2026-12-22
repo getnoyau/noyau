@@ -48,6 +48,7 @@ const PASTE_FROM_CHARS = 40;
 const VERIFY_SETTLE_MS = 250;
 // What an Enter opens needs a moment to show.
 const ENTER_SETTLE_MS = 300;
+const MAX_QUOTED_CHARS = 40;
 const STOP_SLICE_MS = 100;
 export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
@@ -251,14 +252,14 @@ export class ScreenSession {
     return this.driver.powerChoice ? this.driver.powerChoice(input).then((isOffered) => isOffered !== false, () => true) : false;
   }
 
-  // Before each Enter of a typed text: the words, or the Enter before, can have opened such a choice.
-  async assertNoPowerOffered(check, enterNumber) {
-    if (enterNumber > 1) await pause(ENTER_SETTLE_MS);
+  // Before each Enter of a typed text, and before anything after an Enter: the words, or that Enter, can have opened such a
+  // choice, where a space or a letter chooses too. An approval is for one press: only an Enter can use it.
+  async assertNoPowerOffered(check, { typed, rest }) {
     const isOffered = await this.isPowerOffered(await this.driver.windows?.().catch(unreadable) || []);
     check();
-    if (!isOffered || this.confirmations.consume("system")) return;
+    if (!isOffered || (rest.startsWith("\n") && this.confirmations.consume("system"))) return;
     this.logStep("agent", "confirm-needed", { kind: "system" });
-    throw httpError(`Everything before Enter${enterNumber > 1 ? ` number ${enterNumber}` : ""} was typed; that Enter was not pressed. ${confirmNeeded("system")}${CANCEL_POWER}`, 403);
+    throw httpError(`Typing stopped: ${JSON.stringify(typed.slice(-MAX_QUOTED_CHARS))} was typed, ${JSON.stringify(rest.slice(0, MAX_QUOTED_CHARS))} and what follows was not. ${confirmNeeded("system")}${CANCEL_POWER}`, 403);
   }
 
   // The settings app, with the id of the panel it shows when this system gives one (see settings-panels.js).
@@ -428,17 +429,20 @@ export class ScreenSession {
   // the clipboard (typed key by key it loses or doubles characters); the keys are for short text and for Tab and Enter.
   // An approval declared with the text is for its first Enter.
   async typeParts(actor, text, check, { isSystemApproved = false } = {}) {
-    let enterCount = 0;
+    let enterAtMs = 0;
+    let typed = "";
     for (const part of text.match(/\t+|\n|[^\t\n]+/g)) {
       const isSeparator = /[\t\n]/.test(part);
       if (actor === "agent" && !isSeparator) await this.assertNoPassword(check);
-      if (part === "\n") {
-        enterCount += 1;
-        if (actor === "agent" && !(isSystemApproved && enterCount === 1)) await this.assertNoPowerOffered(check, enterCount);
+      if (actor === "agent" && (enterAtMs || (part === "\n" && !isSystemApproved))) {
+        if (enterAtMs) await pause(Math.max(0, enterAtMs + ENTER_SETTLE_MS - Date.now()));
+        await this.assertNoPowerOffered(check, { typed, rest: text.slice(typed.length) });
       }
       // A clipboard that does not answer is no reason to fail: the keys type the same text.
       const isPasted = !isSeparator && this.driver.paste && (part.length > PASTE_FROM_CHARS || /[^\x20-\x7e]/.test(part)) && await this.driver.paste(part).then(() => true, () => false);
       if (!isPasted) await this.driver.type(part, check);
+      if (part === "\n") enterAtMs = Date.now();
+      typed += part;
     }
   }
 

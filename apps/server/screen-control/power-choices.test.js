@@ -58,7 +58,7 @@ test("the search offers it only once the words are typed: Enter in the same text
   const searching = () => { const sent = []; return { sent, type: async (text) => { sent.push(text); }, powerChoice: async () => sent.includes("power off") }; };
   const refused = searching();
   const first = await sessionOn(t, refused);
-  await assert.rejects(first.session.act("agent", { type: "type", text: "power off\n" }), (error) => CARD.test(error.message) && /^Everything before Enter was typed; that Enter was not pressed/.test(error.message) && error.statusCode === 403);
+  await assert.rejects(first.session.act("agent", { type: "type", text: "power off\n" }), (error) => CARD.test(error.message) && error.message.startsWith(String.raw`Typing stopped: "power off" was typed, "\n" and what follows was not.`) && error.statusCode === 403);
   assert.deepEqual(refused.sent, ["power off"]);
   for (const intent of ["system", undefined]) {
     const allowed = searching();
@@ -70,26 +70,30 @@ test("the search offers it only once the words are typed: Enter in the same text
   }
 });
 
-test("each Enter of a typed text is judged when its turn comes: what the one before opened is seen, once it shows", async (t) => {
+test("everything after an Enter of a typed text is judged when its turn comes: what that Enter opened is seen, once it shows", async (t) => {
   // Opened by the first Enter, 150 ms later: by the system, or as a window of the desktop.
-  for (const [name, text, expected, number] of [["system", "x\n\n\n", ["x", "\n"], 2], ["window", "x\n\t\n", ["x", "\n", "\t"], 2]]) {
+  const cases = ["x\n\n\n", "x\n ", "x\nu", "x\n\t ", "x\n\t\n", `x\n${"long words ".repeat(5)}`].flatMap((text) => [["system", text], ["window", text]]);
+  for (const [name, text] of cases) {
     const sent = [];
     let isOpen = false;
     const { session } = await sessionOn(t, {
-      type: async (part) => { sent.push(part); if (part === "\n") setTimeout(() => { isOpen = true; }, 150); },
+      paste: async (part) => { sent.push(part); }, type: async (part) => { sent.push(part); if (part === "\n") setTimeout(() => { isOpen = true; }, 150); },
       windows: async () => (isOpen && name === "window" ? [shop, { ...shop, id: 2, app: "Xfce4-session", isActive: false }] : [shop]),
       ...(name === "system" ? { powerChoice: async () => isOpen } : {}),
     });
-    await assert.rejects(session.act("agent", { type: "type", text }), (error) => CARD.test(error.message) && error.message.startsWith(`Everything before Enter number ${number} was typed; that Enter was not pressed.`), name);
-    assert.deepEqual(sent, expected, name);
+    await assert.rejects(session.act("agent", { type: "type", text }), (error) => CARD.test(error.message) && error.message.startsWith(`Typing stopped: ${JSON.stringify("x\n")} was typed, ${JSON.stringify(text.slice(2, 42))} and what follows was not.`), `${name} ${JSON.stringify(text)}`);
+    assert.deepEqual(sent, ["x", "\n"], `${name} ${JSON.stringify(text)}`);
   }
 });
 
 test("an approval declared with a text is for its first Enter only", async (t) => {
   const { session, sent } = await sessionOn(t, { powerChoice: async () => true });
   approve(session);
-  await assert.rejects(session.act("agent", { type: "type", text: "a\n\n", intent: "system" }), /number 2 was typed/);
+  await assert.rejects(session.act("agent", { type: "type", text: "a\n\n", intent: "system" }), /Typing stopped/);
   assert.deepEqual(sent, ["a", "\n"]);
+  approve(session);
+  await assert.rejects(session.act("agent", { type: "type", text: "\nuu", intent: "system" }), /Typing stopped/, "letters are several presses");
+  assert.deepEqual(sent, ["a", "\n", "\n"]);
 });
 
 test("a log out dialog counts even when another window is said to be the active one", async (t) => {
