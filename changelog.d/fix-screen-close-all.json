@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Idle computer control sessions close again after the option was turned off and back on, and the action log is always complete when they close."
+  ]
+}

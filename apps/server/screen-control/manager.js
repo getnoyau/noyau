@@ -219,8 +219,9 @@ export class ScreenControl {
     for (const id of [...this.sessions.keys()]) if (!liveSessionIds.has(id)) await this.close(id);
   }
 
+  // Also how the option is turned off: the sweeper goes on, for the screens opened once it is on again.
   async closeAll() {
-    clearInterval(this.sweeper);
     await Promise.all([...this.sessions.keys()].map((id) => this.close(id)));
+    await Promise.all([...this.logs.values()].map((log) => log.queue));
   }
 }

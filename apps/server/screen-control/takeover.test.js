@@ -183,7 +183,6 @@ async function serve(t) {
   await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
   t.after(async () => {
     await manager.closeAll();
-    await Promise.all([...manager.logs.values()].map((log) => log.queue));
     server.closeAllConnections();
     await new Promise((resolve) => { server.close(resolve); });
     await fs.rm(dataDir, { recursive: true, force: true });
@@ -495,6 +494,26 @@ test("the short line an agent sends reaches the founder's card", async (t) => {
   const { body } = await call("GET", "/api/screen-control");
   assert.equal(body.active.confirm.short, "Sort the files");
   assert.match(body.active.confirm.summary, /2\. Sort by date/);
+});
+
+test("closing every screen waits for the action log", async (t) => {
+  const { manager, dataDir } = await serve(t);
+  const session = await manager.acquire(OWN);
+  manager.logOf(OWN).queue = new Promise((resolve) => { setTimeout(resolve, 100); });
+  session.logStep("agent", "last-step");
+  await manager.closeAll();
+  assert.match(await fs.readFile(path.join(dataDir, "screen-control", `${OWN}.jsonl`), "utf8"), /last-step/);
+});
+
+test("idle screens still close after the option was turned off and on again", async (t) => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const { call, manager } = await serve(t);
+  for (const enabled of [false, true]) assert.equal((await call("PUT", "/api/screen-control/enabled", { body: { enabled } })).status, 200);
+  await manager.acquire(OWN);
+  const later = Date.now() + 3 * 60_000;
+  manager.now = () => later;
+  t.mock.timers.tick(10_000);
+  assert.equal(manager.get(OWN), null);
 });
 
 test("an idle screen closes after two minutes, but not while a confirmation card waits for the founder", async (t) => {
