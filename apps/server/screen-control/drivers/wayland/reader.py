@@ -24,7 +24,7 @@ except ValueError:
 SLACK = 4
 BROWSERS = ("chrom", "firefox")
 PASSWORD_SECONDS, PASSWORD_NODES = 3.0, 20_000
-SILENT = []  # calls that ran out of time: what they would have told is unknown
+SILENT = []  # what was asked and not learned: a call out of time, a tree not read to its end
 
 
 def ask(call, *args):
@@ -95,9 +95,9 @@ def shell_match(app, frame):
     return max(sized, key=lambda w: len(os.path.commonprefix([w["title"], title])), default=None)
 
 
-def offset_of(app, frame):
+def offset_of(app, frame, match=None):
     """(window_relative, dx, dy): how to turn this window's extents into screen pixels."""
-    match = shell_match(app, frame)
+    match = match or shell_match(app, frame)
     if not match:
         return (False, 0, 0)
     try:
@@ -122,31 +122,59 @@ def extents(node, offset):
     return box.x + dx, box.y + dy, box.width, box.height
 
 
-def front(all_frames):
-    """The window in front, or None. Once a call ran out of time, a window that calls itself active proves nothing: the one in
-    front may be the silent one."""
+def in_front():
+    """The shell's window that has the keyboard."""
+    return next((w for w in SHELL if w.get("isActive")), None)
+
+
+def proven(all_frames):
+    """The one window that is surely the one in front, or None. Its own word that it is active is not enough: the one in front
+    may be silent, and a window hidden behind would be read in its place."""
+    wanted = in_front()
+    if not wanted:
+        return None
     try:
-        active = next((w for w in SHELL if w.get("isActive")), None)
-        if active:
-            hit = [item for item in all_frames if shell_match(item[0], item[1]) is active]
-            if hit:
-                return hit[0]
-        hit = [item for item in all_frames if has(item[1], Atspi.StateType.ACTIVE)]
+        titled = [item for item in all_frames if (ask(item[1].get_name) or "") == wanted["title"]]
+        hit = [item for item in titled if not pid_of(item[0]) or pid_of(item[0]) == wanted.get("pid")]
+        twins = [w for w in SHELL if w["title"] == wanted["title"] and w.get("pid") == wanted.get("pid")]
+        if len(hit) != 1 or len(twins) > 1:
+            # Several of that name, a title that changes or has words added (Chrome), another process number (a sandbox).
+            pool = hit or [item for item in all_frames if shell_match(item[0], item[1]) is wanted] or ([] if SILENT else titled)
+            hit = [item for item in pool if has(item[1], Atspi.StateType.ACTIVE)]
+        if len(hit) != 1:
+            return None
+        app, frame, _ = hit[0]
+        return app, frame, offset_of(app, frame, wanted)
     except TimeoutError:
         return None
-    return hit[0] if hit and not SILENT else None
+
+
+def front(all_frames):
+    """The same for the password check, where a window that only calls itself active is better than none, unless one is silent."""
+    item = proven(all_frames)
+    if item or SILENT:
+        return item
+    try:
+        return next((item for item in all_frames if has(item[1], Atspi.StateType.ACTIVE)), None)
+    except TimeoutError:
+        return None
 
 
 def bfs(root, limit, deadline):
     queue, seen = [root], 0
-    while queue and seen < limit and time.monotonic() < deadline:
+    while queue:
+        if seen >= limit or time.monotonic() >= deadline:
+            SILENT.append(root)
+            return
         node = queue.pop(0)
         seen += 1
         yield node
         try:
             queue += children(node)
-        except Exception:
+        except TimeoutError:
             continue
+        except Exception:
+            SILENT.append(node)
 
 
 def focused(root):
@@ -187,7 +215,7 @@ def password():
         return "password"
     item = front(all_frames)
     if not item:
-        active = next((w for w in SHELL if w.get("isActive")), None)
+        active = in_front()
         desktop = Atspi.get_desktop(0)
         apps = [desktop.get_child_at_index(n) for n in range(desktop.get_child_count())]
         if SILENT or (active and any(app and pid_of(app) == active.get("pid") for app in apps)):
@@ -268,9 +296,11 @@ def read_page(title=None):
     if title is not None:
         item = titled(all_frames, title)
     else:
-        item = front(all_frames)
+        item = proven(all_frames)
+        if not item and in_front() and not SILENT:
+            return {"note": "The window in front does not say what it shows: use screenshots."}
         if not item and not SILENT:
-            item = next((f for f in all_frames if any(w in (ask(f[0].get_name) or "").lower() for w in BROWSERS)), None)
+            item = front(all_frames) or next((f for f in all_frames if any(w in (ask(f[0].get_name) or "").lower() for w in BROWSERS)), None)
     if not item:
         return {"note": "The window did not answer: use screenshots." if SILENT else "No window is in front."}
     app, window, offset = item
@@ -308,33 +338,40 @@ def read_page(title=None):
     if is_placeless:
         result["note"] = base.NO_PLACES
         result["withoutPlaces"] = True  # the core then goes to the screenshot instead of reading again
+    elif len(SILENT) > before:
+        result["note"] = "This window was only partly read: what is missing here may still be on a screenshot."
     elif not controls and not texts:
         result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
-    elif len(SILENT) > before:
-        result["note"] = "A part of this window did not answer: what is missing here may still be on a screenshot."
     return result
 
 
 def value_at(px, py):
-    deadline = time.monotonic() + base.MAX_SECONDS
-    best = None
-    for app, window, offset in frames():
-        if ask(base.has_wrong_places, app):
+    """The text of the smallest element of the window in front holding the point. Empty when none shows any, or when not
+    everything was read: what is missing may be the element itself, and the value may go to the vault."""
+    item = proven(frames())
+    try:
+        if not item or ask(base.has_wrong_places, item[0]):
+            return ""
+    except TimeoutError:
+        return ""
+    _, window, offset = item
+    best, before = None, len(SILENT)
+    for node in bfs(window, base.MAX_NODES, time.monotonic() + base.MAX_SECONDS):
+        try:
+            x, y, w, h = extents(node, offset)
+            if w > 0 and h > 0 and x <= px <= x + w and y <= py <= y + h:
+                try:
+                    text = ask(Atspi.Text.get_text, node, 0, ask(Atspi.Text.get_character_count, node))
+                except Exception:
+                    text = ""
+                text = (text or "").replace("\ufffc", "").strip() or (ask(node.get_name) or "").strip()
+                if text and (best is None or w * h < best[0]):
+                    best = (w * h, text)
+        except Exception:
             continue
-        for node in bfs(window, base.MAX_NODES, deadline):
-            try:
-                x, y, w, h = extents(node, offset)
-                if w > 0 and h > 0 and x <= px <= x + w and y <= py <= y + h:
-                    try:
-                        text = ask(Atspi.Text.get_text, node, 0, ask(Atspi.Text.get_character_count, node))
-                    except Exception:
-                        text = ""
-                    text = (text or "").replace("\ufffc", "").strip() or (ask(node.get_name) or "").strip()
-                    if text and (best is None or w * h < best[0]):
-                        best = (w * h, text)
-            except Exception:
-                continue
-    return best[1] if best and not SILENT else ""  # what did not answer may be on top of what did
+        if len(SILENT) > before:
+            break
+    return best[1] if best and len(SILENT) == before else ""
 
 
 def main(argv):

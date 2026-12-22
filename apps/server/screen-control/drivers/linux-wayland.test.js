@@ -666,15 +666,15 @@ const FROZEN_RULE = `
 import importlib.util, json, os, sys, time, types
 class Names(type):
     def __getattr__(cls, name): return name
-clock, limit, calls = {"s": 0.0}, {"ms": 15000}, {"count": 0, "busy": 0}
+clock, limit, calls = {"s": 0.0}, {"ms": 15000}, {"count": 0, "busy": 0, "pace": 0}
 time.monotonic = lambda: clock["s"]
 def set_timeout(ms, startup_ms): limit["ms"] = ms if startup_ms == -1 else 15000
 class Node:
-    def __init__(self, role, name, *children, pid=0, states=(), frozen=False, slow=0): self.role, self.name, self.children, self.pid, self.states, self.frozen, self.slow = role, name, children, pid, states, frozen, slow
+    def __init__(self, role, name, *children, pid=0, states=(), frozen=False, slow=0, text="", box=(0, 0, 1000, 700)): self.role, self.name, self.children, self.pid, self.states, self.frozen, self.slow, self.text, self.box = role, name, children, pid, states, frozen, slow, text, box
     def ask(self, value, nothing):
         calls["count"] += 1
         is_silent = self.frozen or calls["count"] == calls["busy"]
-        clock["s"] += limit["ms"] / 1000 if is_silent else self.slow
+        clock["s"] += limit["ms"] / 1000 if is_silent else self.slow or calls["pace"]
         return nothing if is_silent else value
     def get_name(self): return self.ask(self.name, "")
     def get_role(self): return self.ask(self.role, "INVALID")
@@ -683,26 +683,31 @@ class Node:
     def get_child_count(self): return self.ask(len(self.children), -1)
     def get_child_at_index(self, index): return self.ask(self.children[index], None)
     def get_state_set(self): return types.SimpleNamespace(contains=lambda state, states=self.ask(self.states, ()): state in states)
-    def get_extents(self, _): return types.SimpleNamespace(x=0, y=0, width=self.ask(1000, 0), height=700)
+    def get_extents(self, _):
+        x, y, width, height = self.ask(self.box, (0, 0, 0, 0))
+        return types.SimpleNamespace(x=x, y=y, width=width, height=height)
+    def get_toolkit_name(self): return self.ask("fake", "")
     def get_collection_iface(self): return types.SimpleNamespace(get_matches=lambda *_: self.ask([node for node in self.all() if "FOCUSED" in node.states], [])) if has_collection else None
     def all(self): return [self] + [node for child in self.children for node in child.all()]
 def app(pid, name, title, field, frozen=False): return Node("application", name, Node("frame", title, *[Node("LABEL", "row") for _ in range(1000 if frozen == "long" else 0)], Node(field, "field", states=("FOCUSED", "SHOWING", "VISIBLE"), frozen=frozen == "field"), states=("ACTIVE",), slow=0.002 if frozen == "long" else 0), pid=pid, frozen=frozen is True)
-def answer(args, front, frozen=0, shell="ENTRY", busy=0, how=True, collection=False):
+def console(pid, title, text, box, states=()): # the element shown is read last, inside others that carry a name
+    return Node("application", "Console", Node("frame", title, *[Node("PANEL", "", box=(500, 500, 5, 5)) for _ in range(8)], Node("PANEL", "Keys", Node("LABEL", "", text=text, box=box), box=(0, 0, 400, 100)), states=states), pid=pid)
+def answer(args, front, frozen=0, shell="ENTRY", busy=0, how=True, collection=False, pace=0, consoles=None, listed=0):
     global has_collection
     has_collection = collection
     clock["s"], limit["ms"] = 0.0, 15000
     names = ((1, "Chromium", "Shop", "ENTRY"), (2, "Bank", "Bank", "PASSWORD_TEXT"), (3, "Notes", "Notes", "ENTRY"), (4, "gnome-shell", "Main stage", shell))
-    apps = Node("desktop", "main", *[app(*item, frozen=how if item[0] == frozen else False) for item in names])
+    apps = Node("desktop", "main", *(consoles or [])[listed:], *[app(*item, frozen=how if item[0] == frozen else False) for item in names])
     desktop = types.SimpleNamespace(get_child_count=lambda: len(apps.children), get_child_at_index=lambda index: apps.children[index]) # the registry's list, not an application's
-    Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: desktop, Role=Names("Role", (), {}), StateType=Names("StateType", (), {}), CoordType=Names("CoordType", (), {}),
+    Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: desktop, Role=Names("Role", (), {}), StateType=Names("StateType", (), {}), CoordType=Names("CoordType", (), {}), Text=types.SimpleNamespace(get_text=lambda node, *_: node.ask(node.text, ""), get_character_count=lambda node: node.ask(len(node.text), -1)),
         CollectionMatchType=Names("Match", (), {}), CollectionSortOrder=Names("Sort", (), {}), StateSet=types.SimpleNamespace(new=lambda *_: None), MatchRule=types.SimpleNamespace(new=lambda *_: None))
     gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
     gi.repository = types.ModuleType("gi.repository"); gi.repository.Atspi = Atspi
     sys.modules.update({"gi": gi, "gi.repository": gi.repository})
-    os.environ["NOYAU_SHELL_WINDOWS"] = json.dumps([{"title": title, "app": name.lower(), "pid": pid, "x": 0, "y": 0, "width": 1000, "height": 700, "isActive": pid == front} for pid, name, title, _ in names[:3]])
+    os.environ["NOYAU_SHELL_WINDOWS"] = json.dumps([{"title": title, "app": name.lower(), "pid": pid, "x": 0, "y": 0, "width": 1000, "height": 700, "isActive": pid == front} for pid, name, title, _ in names[:3]] + [{"title": item.children[0].name, "app": "console", "pid": item.pid, "x": 0, "y": 0, "width": 1000, "height": 700, "isActive": index == 0 and item.pid == front} for index, item in enumerate(consoles or [])])
     spec = importlib.util.spec_from_file_location("reader", sys.argv[1])
     reader = importlib.util.module_from_spec(spec); spec.loader.exec_module(reader)
-    calls["count"], calls["busy"] = 0, busy
+    calls["count"], calls["busy"], calls["pace"] = 0, busy, pace
     try: said = reader.main(args)
     except Exception as error: said = "failed: " + str(error)
     return "cut by the helper" if clock["s"] >= 14 else said
@@ -714,7 +719,26 @@ def one_call_busy(front, shell, collection):
         what = answer(["password"], front, shell=shell, busy=busy, collection=collection).split(":")[0]
         said[what] = said.get(what, 0) + 1
     return sorted(said), total
+KEY, SMALLER = (5, 5, 300, 60), (10, 10, 50, 15)
+def value(front=5, others=(), states=(), **more):
+    said = answer(["value", "20", "20"], front, consoles=[console(5, "Keys", "sk-right", KEY, states), *others], **more)
+    return json.loads(said)["value"] if said.startswith("{") else said
+def values_busy():
+    value()
+    return sorted({value(busy=busy) for busy in range(1, calls["count"] + 1)})
+PACES = [step / 100 for step in range(0, 60, 2)]
 print(json.dumps({
+    "values": {
+        "each call busy in turn": values_busy(),
+        "slower and slower": sorted({value(pace=pace) for pace in PACES}),
+        "a hidden window has a smaller element there": value(others=[console(6, "Hidden", "sk-hidden", SMALLER)]),
+        "a hidden window of the same program and title": value(others=[console(5, "Keys", "sk-hidden", SMALLER)], states=("ACTIVE",)),
+        "the same, and neither says it is active": value(others=[console(5, "Keys", "sk-hidden", SMALLER)]),
+        "the same, and only the hidden one is exposed": value(others=[console(5, "Keys", "sk-hidden", SMALLER)], listed=1),
+        "no window in front": value(front=0),
+        "another application frozen": value(frozen=3),
+    },
+    "slow": {name: sorted({answer(["password"], front, shell=shell, pace=pace).split(":")[0].replace("cut by the helper", "failed") for pace in PACES}) for name, front, shell in (("password in front", 2, "ENTRY"), ("GNOME asks over a text field", 1, "PASSWORD_TEXT"))},
     "answers": {
         "nothing frozen": answer(["password"], 2),
         "another one frozen, browser in front": answer(["password"], 1, 3),
@@ -734,8 +758,8 @@ print(json.dumps({
 }))
 `;
 
-test("reader: an application that does not answer, for good or for one call, never makes a password look like something else", { skip: !has("python3") && "needs python3" }, () => {
-  const { answers, browsers, busy } = JSON.parse(execFileSync("python3", ["-I", "-B", "-c", FROZEN_RULE, READER], { encoding: "utf8" }));
+test("reader: an application that does not answer, for good or for one call, never makes a password or a value look like something else", { skip: !has("python3") && "needs python3" }, () => {
+  const { values, slow, answers, browsers, busy } = JSON.parse(execFileSync("python3", ["-I", "-B", "-c", FROZEN_RULE, READER], { encoding: "utf8" }));
   const silent = "failed: the window in front did not say what has the focus";
   assert.deepEqual(answers, {
     "nothing frozen": "password",
@@ -750,6 +774,17 @@ test("reader: an application that does not answer, for good or for one call, nev
     "page of a frozen window": '{"note": "The window did not answer: use screenshots."}',
     "frozen window by its title": '{"note": "The window did not answer: use screenshots."}',
   });
+  assert.deepEqual(values, {
+    "each call busy in turn": ["", "sk-right"],
+    "slower and slower": ["", "cut by the helper", "sk-right"], // cut: the driver then gives no value
+    "a hidden window has a smaller element there": "sk-right",
+    "a hidden window of the same program and title": "sk-right",
+    "the same, and neither says it is active": "",
+    "the same, and only the hidden one is exposed": "",
+    "no window in front": "",
+    "another application frozen": "sk-right",
+  });
+  for (const [name, said] of Object.entries(slow)) assert.deepEqual(said, ["failed", "password"], name);
   for (const [name, { windows }] of Object.entries(browsers)) assert.deepEqual(windows.map((item) => [item.title, item.active]), [["Shop", true]], name);
   for (const [name, [said, total]] of Object.entries(busy)) {
     assert.ok(total > 10, `${name}: ${total} calls`);
