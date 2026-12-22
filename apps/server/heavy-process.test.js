@@ -44,6 +44,11 @@ test("a heavy child runs in a scope of its own, with a cap, under the pid that s
   assert.equal(Number(max), heavyLimits("video").maxMb * 2 ** 20);
 });
 
+test("a scoped child receives its arguments untouched, dollars and spaces included", needsSystemd, async () => {
+  const [file, args] = heavyCommand("video", "printf", ["%s|", "https://a.test/?q=$HOME&p=$$", "${PATH}", "two words"]);
+  assert.equal((await run(file, args)).output, "https://a.test/?q=$HOME&p=$$|${PATH}|two words|");
+});
+
 test("past its cap only the child is killed", needsSystemd, async () => {
   const hog = "const kept = []; for (;;) kept.push(Buffer.alloc(8 * 2 ** 20, 1));";
   const result = await run("/bin/sh", ["-c", SCOPE_SCRIPT, "noyau-heavy", `noyau-heavy-test-${process.pid}.scope`, "700", "MemoryMax=128M", "MemorySwapMax=0", "--", process.execPath, "-e", hog]);
@@ -60,7 +65,7 @@ test("without a systemd session the child starts all the same, with its argument
   }
 });
 
-test("a systemd too old for OOMPolicy on scopes still gives the scope", { skip: !isLinux }, async (t) => {
+test("a systemd too old for the newer options still gives the scope", { skip: !isLinux }, async (t) => {
   const dir = await fakeBin(t, { "systemd-run": 'case "$*" in *OOMPolicy*) exit 1;; esac\necho "scope $*"' });
   const [file, args] = heavyCommand("video", "true");
   const { output } = await run(file, args, { env: { PATH: `${dir}:${process.env.PATH}` } });

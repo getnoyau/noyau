@@ -33,14 +33,15 @@ export function heavyLimits(kind, totalMb = TOTAL_MB) {
 
 // "$@" = unit, oomScore, then the systemd properties up to "--", then the command. Each step replaces the shell (exec), so the
 // pid, the pipes and the signals stay those of the command. The scope is tried on `true` first: when it is refused, the command
-// still starts. OOMPolicy (systemd 253+) keeps the other tabs of a browser when one of them is killed.
+// still starts. OOMPolicy keeps the other tabs of a browser when one of them is killed; without --expand-environment=no,
+// systemd 254+ may rewrite a "$" in the arguments (a web address). Older versions know neither and get the plain scope.
 export const SCOPE_SCRIPT = `unit=$1; score=$2; shift 2
 { echo "$score" > /proc/self/oom_score_adj; } 2>/dev/null
 props=
 while [ "$1" != "--" ]; do props="$props -p $1"; shift; done
 shift
 if command -v systemd-run >/dev/null 2>&1; then
-  for extra in "-p OOMPolicy=continue" ""; do
+  for extra in "-p OOMPolicy=continue --expand-environment=no" ""; do
     if timeout 5 systemd-run --user --scope --quiet --collect --slice=${HEAVY_SLICE} $props $extra -- true </dev/null >/dev/null 2>&1; then
       exec systemd-run --user --scope --quiet --collect --slice=${HEAVY_SLICE} --unit="$unit" $props $extra -- "$@"
     fi
