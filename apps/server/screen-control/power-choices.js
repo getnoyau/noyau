@@ -6,6 +6,9 @@ import { parseCombo } from "./keys.js";
 // The only windows of a desktop's session manager are its "log out?" dialogs.
 const SESSION_MANAGERS = /^(?:(?:xfce4|mate|cinnamon|gnome|lxqt)-session|lxsession|lxqt-leave|ksmserver)(?:$|-)/i;
 
+// Added to the refusal while such a choice is open.
+export const CANCEL_POWER = " If you did not mean to shut down, restart or log out, press Escape now, which needs no confirmation: such a dialog can confirm by itself after a minute.";
+
 export const isPowerDialog = (window) => [window?.app, window?.appId].some((name) => SESSION_MANAGERS.test(String(name || "")));
 
 function chordOf(action) {

@@ -102,9 +102,9 @@ test("a log out dialog counts even when another window is said to be the active 
 });
 
 test("a desktop that asks in a window of its session manager gets the same card", async (t) => {
-  for (const app of ["Xfce4-session", "xfce4-session-logout", "Mate-session", "mate-session-save", "Cinnamon-session-quit", "ksmserver-logout-greeter", "lxqt-leave", "lxsession-logout"]) {
+  for (const app of ["Xfce4-session", "xfce4-session-logout", "Xfce4-session-logout", "Mate-session", "Cinnamon-session-quit.py", "ksmserver-logout-greeter", "lxqt-leave", "lxsession-logout"]) {
     const { session, sent } = await sessionOn(t, { windows: [{ ...shop, title: "Abmelden", app }] });
-    await assert.rejects(session.act("agent", { type: "press", key: "Enter" }), CARD, app);
+    await assert.rejects(session.act("agent", { type: "press", key: "Enter" }), (error) => CARD.test(error.message) && /press Escape now/.test(error.message), app);
     await session.act("agent", { type: "press", key: "Escape" });
     assert.deepEqual(sent, ["Escape"], app);
   }
@@ -117,9 +117,11 @@ test("a shortcut that logs out asks before it is pressed: the usual ones always,
   const asked = [];
   const { session, sent } = await sessionOn(t, { windows: [shop], powerChoice: async (input) => { asked.push(input); return input.press === "Meta+F12"; } });
   for (const key of ["Control+Alt+Delete", "Alt+Ctrl+Del", "Control+Alt+Shift+Delete", "Control+Alt+Backspace", "Meta+F12"]) await assert.rejects(session.act("agent", { type: "press", key }), CARD, key);
-  assert.deepEqual(asked, [{ press: "Meta+F12" }]);
+  assert.deepEqual([...new Set(asked.map(({ press }) => press))], ["Control+Alt+Delete", "Alt+Ctrl+Del", "Control+Alt+Shift+Delete", "Control+Alt+Backspace", "Meta+F12"]);
+  await assert.rejects(session.act("agent", { type: "press", key: "Control+Alt+Delete" }), (error) => !/press Escape now/.test(error.message), "nothing is open yet");
+  asked.length = 0;
   for (const action of [{ type: "press", key: "Control+Delete" }, { type: "press", key: "Delete" }, { type: "click", x: 5, y: 5 }]) await session.act("agent", action);
-  assert.deepEqual(asked.slice(1), [{ press: "Control+Delete" }, { press: "Delete" }, {}]);
+  assert.deepEqual(asked, [{ press: "Control+Delete" }, { press: "Delete" }, {}]);
   assert.deepEqual(sent, ["Control+Delete", "Delete", "button"]);
   const bare = await sessionOn(t, { windows: [shop] });
   await assert.rejects(bare.session.act("agent", { type: "press", key: "Control+Alt+Delete" }), CARD, "without the driver's check too");

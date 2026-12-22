@@ -68,6 +68,14 @@ keyboard: return the list without one, so that the agent can still pick a window
 `windows()`. The core then has no front window to judge: where keys would be lost or land in whatever opens next (Windows),
 `press`, `type` and `paste` must throw and ask for a window to be focused first. Leave out only what no click can reach.
 
+## Shutting down, restarting, logging out on X11
+
+GNOME draws these choices itself: `gnome-power.py` reads them from the shell's accessibility tree, with the names of its own
+translations (checked on GNOME 46 in English and French); any dialog of the shell counts. The other desktops ask in a window,
+known by its program in `power-choices.js`: seen on XFCE, LXQt, MATE and Cinnamon; KDE's name (`ksmserver`) is not tested.
+Limit: the menu entry that opens such a window is not seen, and on MATE and Cinnamon the dialog confirms by itself when its
+countdown ends. Every input but Escape is refused there, and the refusal tells the agent to press it.
+
 ## Window titles
 
 `windows()` must give each title in full and as the system shows it, in the display language: no translation, no shortening.

@@ -10,7 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
-import { isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
+import { CANCEL_POWER, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox } from "./scale.js";
 
 const MAX_STEPS = 200;
@@ -225,7 +225,9 @@ export class ScreenSession {
     const kinds = new Set();
     for (const window of action ? (targets.length ? targets : [undefined]) : []) kinds.add(this.confirmations.needed(action, await this.withPanel(window)));
     kinds.delete(null);
-    if (action && this.confirmations.canPress(action) && !isCancel(action) && (isPowerChord(action) || await this.isPowerOffered(windows, action.type === "press" ? { press: String(action.key) } : {}))) kinds.add("system");
+    const isJudged = action && this.confirmations.canPress(action) && !isCancel(action);
+    const isOffered = isJudged && await this.isPowerOffered(windows, action.type === "press" ? { press: String(action.key) } : {});
+    if (isOffered || (isJudged && isPowerChord(action))) kinds.add("system");
     // The window's own kind decides: the founder must have approved what this page does, not only what the agent says it does.
     const declared = action ? this.confirmations.declaredKind(action) : null;
     if (declared && kinds.size && !kinds.has(declared)) {
@@ -237,7 +239,7 @@ export class ScreenSession {
     const missing = [...kinds].find((kind) => !this.confirmations.isApproved(kind));
     if (missing) {
       this.logStep("agent", "confirm-needed", { kind: missing });
-      throw httpError(confirmNeeded(missing), 403);
+      throw httpError(`${confirmNeeded(missing)}${isOffered ? CANCEL_POWER : ""}`, 403);
     }
     if (!isRehearsal) for (const kind of kinds) this.confirmations.consume(kind);
   }
@@ -256,7 +258,7 @@ export class ScreenSession {
     check();
     if (!isOffered || this.confirmations.consume("system")) return;
     this.logStep("agent", "confirm-needed", { kind: "system" });
-    throw httpError(`Everything before Enter${enterNumber > 1 ? ` number ${enterNumber}` : ""} was typed; that Enter was not pressed. ${confirmNeeded("system")}`, 403);
+    throw httpError(`Everything before Enter${enterNumber > 1 ? ` number ${enterNumber}` : ""} was typed; that Enter was not pressed. ${confirmNeeded("system")}${CANCEL_POWER}`, 403);
   }
 
   // The settings app, with the id of the panel it shows when this system gives one (see settings-panels.js).
