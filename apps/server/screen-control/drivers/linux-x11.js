@@ -40,13 +40,39 @@ async function* readLines(stream) {
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
-// GNOME and KDE both answer on the session bus; unknown means unlocked, the user still sees every action.
-async function isSessionLocked(env) {
-  for (const [name, objectPath] of [["org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"], ["org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver"]]) {
-    const reply = await run("gdbus", ["call", "--session", "--dest", name, "--object-path", objectPath, "--method", `${name}.GetActive`], { env, timeout: LOCK_CHECK_TIMEOUT_MS }).catch(() => null);
-    if (reply) return /true/.test(reply.stdout);
+// The shell's own name comes first: org.gnome.ScreenSaver may be a helper that is not running while the screen is locked.
+const GNOME_LOCK_NAMES = ["org.gnome.Shell.ScreenShield", "org.gnome.ScreenSaver"];
+
+// No stdout: nobody there to answer, or a refusal. A service that is there and stays silent may hide a lock, so that is an error.
+async function askBus(env, bus, name, objectPath, method, ...args) {
+  try {
+    return await run("gdbus", ["call", bus, "--dest", name, "--object-path", objectPath, "--method", method, ...args], { env: { ...env, LC_ALL: "C" }, timeout: LOCK_CHECK_TIMEOUT_MS });
+  } catch (error) {
+    const stderr = String(error.stderr);
+    if (error.killed || /Did not receive a reply|Timeout was reached/i.test(stderr)) throw new Error("The lock service did not answer.");
+    return { stdout: "", stderr };
   }
-  return false;
+}
+
+// GNOME makes its lock screen only when GDM runs: this is the question it asks itself at startup.
+async function isGnomeWithoutLock(env) {
+  const { stderr } = await askBus(env, "--system", "org.gnome.DisplayManager", "/org/gnome/DisplayManager/Manager", "org.freedesktop.DBus.Properties.Get", "org.gnome.DisplayManager.Manager", "Version");
+  return /ServiceUnknown|NameHasNoOwner/.test(stderr);
+}
+
+// A desktop without a lock service counts as unlocked.
+async function isSessionLocked(env) {
+  // Only services already running are asked: GNOME's helper is also installed without GNOME, where a call would start it for nothing.
+  const { stdout: names } = await askBus(env, "--session", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus.ListNames");
+  const isRunning = (name) => names.includes(`'${name}'`);
+  for (const name of GNOME_LOCK_NAMES.filter(isRunning)) {
+    const { stdout } = await askBus(env, "--session", name, "/org/gnome/ScreenSaver", "org.gnome.ScreenSaver.GetActive");
+    if (stdout) return /true/.test(stdout);
+  }
+  if (isRunning("org.gnome.Shell") && !await isGnomeWithoutLock(env)) throw new Error("GNOME does not say whether the screen is locked.");
+  if (!isRunning("org.freedesktop.ScreenSaver")) return false;
+  const { stdout } = await askBus(env, "--session", "org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver", "org.freedesktop.ScreenSaver.GetActive");
+  return /true/.test(stdout);
 }
 
 export function linuxX11Driver({ env = process.env } = {}) {

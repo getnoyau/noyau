@@ -30,13 +30,16 @@ test("on a virtual screen, the agent finds a native dialog, types in it and conf
   let dialog = null;
   t.after(async () => {
     await session.close();
-    dialog?.kill();
+    // The whole group: a dialog or bus left behind keeps the output open, and the test run never ends.
+    try { process.kill(-dialog.pid, "SIGKILL"); } catch { /* not started, or already gone */ }
+    dialog?.stdout.destroy();
     server.kill();
     await once(server, "exit");
   });
-  dialog = spawn("dbus-run-session", ["--", "zenity", "--entry", "--title=Your name"], { env, stdio: ["ignore", "pipe", "ignore"] });
+  dialog = spawn("dbus-run-session", ["--", "zenity", "--entry", "--title=Your name"], { env, detached: true, stdio: ["ignore", "pipe", "ignore"] });
   // Listening from the start: the dialog can close while the typing call is still returning.
-  const closed = once(dialog, "close");
+  let isClosed = false;
+  dialog.on("close", () => { isClosed = true; });
   let answer = "";
   dialog.stdout.on("data", (chunk) => { answer += chunk; });
   const window = await until(async () => (await session.act("agent", { type: "windows" })).windows.find((item) => item.title === "Your name"), "dialog");
@@ -44,7 +47,7 @@ test("on a virtual screen, the agent finds a native dialog, types in it and conf
   assert.ok((await session.screenshot()).data.length > 1000);
   await session.act("agent", { type: "wait", ms: 500 });
   await session.act("agent", { type: "type", text: "Zoé 2026\n" });
-  await closed;
+  await until(() => isClosed, "the dialog closes once the text is confirmed");
   // The accessibility daemon started on the same bus may print a line of its own first.
   assert.equal(answer.trim().split("\n").at(-1), "Zoé 2026");
   assert.ok(session.steps.find((step) => step.action === "type").shot);
