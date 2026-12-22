@@ -272,11 +272,11 @@ export function App() {
 
   const active = sessions.find((session) => session.id === activeId);
   // Public identities and historical links resolve to the current terminal, never a name match.
-  useEffect(() => {
-    if (!activeId || active) return;
-    const replacements = sessions.filter((session) => session.agentId === activeId || session.agentAliases?.includes(activeId) || session.migratedFrom === activeId);
-    if (replacements.length === 1) setActiveId(replacements[0].id);
-  }, [activeId, active, sessions]);
+  const replacements = !activeId || active ? [] : sessions.filter((session) => session.agentId === activeId || session.agentAliases?.includes(activeId) || session.migratedFrom === activeId);
+  const replacementId = replacements.length === 1 ? replacements[0].id : null;
+  useEffect(() => { if (replacementId) setActiveId(replacementId); }, [replacementId]);
+  // An agent gone from the list leaves the page on screen: the navigation must not believe a thread is still open.
+  const openThreadId = active || replacementId ? activeId : null;
 
   const editingSession = sessions.find((session) => session.id === editingId);
   const editingProject = projects.find((project) => project.id === projectModalId);
@@ -560,7 +560,7 @@ export function App() {
       </main>
       {modal && <NewSessionModal initialProjectId={newAgentProject} scratch={modal === "scratch"} projects={projects} sessions={orderedSessions} assistants={assistants} quotas={quotas} onClose={() => { setModal(false); setNewAgentProject(null); }} onCreated={(session, meta) => { if (meta?.background) { refresh(); return; } setModal(false); setNewAgentProject(null); registerAgentInteraction(session.id); openAgentSession(session.id); refresh(); }} />}
       {editingSession && <EditSessionModal session={editingSession} projects={projects} onClose={() => setEditingId(null)} onSaved={(next, meta) => { setEditingId(null); if (meta?.switched && next?.id) { if (activeId === editingSession.id) openAgentSession(next.id); } refresh(); }} />}
-      {!offlineMode && <WorkspaceNavigation playbookLeft={playbookLeft} api={api} onWarmSettings={SettingsView.preload} quotas={quotas} todoUnread={todoUnread} shareCount={shareCount} profileCount={profiles.length} profileId={profileId} onUsage={requestUsage} isAdmin={isAdmin} interactions={lastInteractedMap} projects={projects} sessions={orderedSessions} activeId={activeId} lastAgentId={lastAgentId} view={view} projectId={selectedProjectId} onCloseProject={() => setSelectedProjectId(null)} onCloseThread={() => setActiveId(null)} onNewAgent={() => setModal(true)} onLogout={logout} onProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); setMenu(false); }} projectIcon={renderProjectIcon} agentIcon={renderAgentIcon} onAgent={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} />}
+      {!offlineMode && <WorkspaceNavigation playbookLeft={playbookLeft} api={api} onWarmSettings={SettingsView.preload} quotas={quotas} todoUnread={todoUnread} shareCount={shareCount} profileCount={profiles.length} profileId={profileId} onUsage={requestUsage} isAdmin={isAdmin} interactions={lastInteractedMap} projects={projects} sessions={orderedSessions} activeId={openThreadId} lastAgentId={lastAgentId} view={view} projectId={selectedProjectId} onCloseProject={() => setSelectedProjectId(null)} onCloseThread={() => setActiveId(null)} onNewAgent={() => setModal(true)} onLogout={logout} onProject={(id) => { setActiveId(null); setSelectedProjectId(id); setView("projects"); setMenu(false); }} projectIcon={renderProjectIcon} agentIcon={renderAgentIcon} onAgent={openAgentSession} onView={(next) => { setActiveId(null); if (next === "projects") setSelectedProjectId(null); setView(next); setMenu(false); }} />}
       <CloseAgentHost />
       <HoverTipHost />
       {!offlineMode && <GuideHost api={api} setupCompleted={setupCompleted} view={view} projects={projects} sessions={orderedSessions} prepare={guidePrepare} onAction={guideAction} />}

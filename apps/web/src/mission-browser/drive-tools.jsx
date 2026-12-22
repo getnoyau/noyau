@@ -16,7 +16,8 @@ export const isPhone = () => typeof window !== "undefined" && Boolean(window.mat
 export function useDriveView({ ask, isUserDriving, setController }) {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
-  useEffect(() => installViewportVars(), []);
+  // Shared with the phone's bottom bar: never uninstalled here, or the keyboard state would freeze for the whole app.
+  useEffect(() => { installViewportVars(); }, []);
   // An ask on a phone opens straight into full-screen driving.
   useEffect(() => { if (ask && isUserDriving && isPhone()) setIsFullscreen(true); }, [ask?.id, isUserDriving]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!isUserDriving) setIsTyping(false); }, [isUserDriving]);
