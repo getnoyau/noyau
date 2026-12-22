@@ -7,6 +7,8 @@ import { TelegramError } from "./telegram-api.js";
 
 const POLL_TIMEOUT_S = 30;
 const POLL_ERROR_BACKOFF_MS = [2_000, 5_000, 15_000, 60_000];
+// Longest wait for the updates being handled: a transcription can last minutes, and stopping must not.
+const STOP_DRAIN_MS = 3_000;
 const ACTION_TTL_MS = 24 * 3_600_000;
 const MAX_ACTIONS = 500;
 const MAX_LISTED = 20;
@@ -54,8 +56,8 @@ export function matchByName(items, query) {
 }
 
 export class TelegramBot {
-  constructor({ profileId, api, store, noyau, audit = null, transcribe = null, agentFiles = null, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = () => Date.now(), logger = console }) {
-    Object.assign(this, { profileId, api, store, noyau, audit, transcribe, agentFiles, sleep, now, logger });
+  constructor({ profileId, api, store, noyau, audit = null, transcribe = null, agentFiles = null, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), now = () => Date.now(), logger = console, stopDrainMs = STOP_DRAIN_MS }) {
+    Object.assign(this, { profileId, api, store, noyau, audit, transcribe, agentFiles, sleep, now, logger, stopDrainMs });
     this.actions = new Map();
     this.askedAt = new Map();
     this.chains = new Map();
@@ -86,7 +88,16 @@ export class TelegramBot {
   async stop() {
     this.controller?.abort();
     await this.loop?.catch(() => {});
+    await this.drain();
     this.running = false;
+  }
+
+  // Updates already received still write to the store and the audit log after the polling has ended.
+  async drain() {
+    let timer;
+    const limit = new Promise((resolve) => { timer = setTimeout(resolve, this.stopDrainMs); });
+    await Promise.race([Promise.all(this.chains.values()), limit]);
+    clearTimeout(timer);
   }
 
   async poll(signal) {

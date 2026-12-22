@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Stopping or disconnecting the Telegram bot now waits for the message being handled, so its last change is saved."
+  ]
+}

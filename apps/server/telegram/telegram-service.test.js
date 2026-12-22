@@ -214,3 +214,27 @@ test("a refused token and a conflicting reader show up in the status", async (t)
   await service.connect("owner", fake.token);
   await until(async () => (await service.status("owner")).error?.includes("Another program"));
 });
+
+test("stopping waits for the update being handled, but not for one that never ends", async (t) => {
+  const { fake, noyau, service } = await linked(t);
+  const bot = service.bots.get("owner");
+  const useAgent = service.store.useAgent.bind(service.store);
+  let writing = false;
+  let written = false;
+  service.store.useAgent = async (...args) => {
+    writing = true;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    await useAgent(...args);
+    written = true;
+  };
+  fake.push({ message: { message_id: 2, chat: OWNER_CHAT, from: FROM, text: "/new shop: add a dark mode toggle" } });
+  await until(() => writing);
+  await bot.stop();
+  assert.equal(written, true, "the store write ended before stop() returned");
+
+  noyau.projects = () => new Promise(() => {});
+  bot.stopDrainMs = 50;
+  void bot.dispatch({ message: { message_id: 3, chat: OWNER_CHAT, from: FROM, text: "/projects" } });
+  const outcome = await Promise.race([bot.stop().then(() => "stopped"), new Promise((resolve) => setTimeout(resolve, 2_000, "blocked"))]);
+  assert.equal(outcome, "stopped");
+});
