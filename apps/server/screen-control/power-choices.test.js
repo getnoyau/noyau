@@ -96,6 +96,21 @@ test("an approval declared with a text is for its first Enter only", async (t) =
   assert.deepEqual(sent, ["a", "\n", "\n"]);
 });
 
+test("an approval declared with a text is used up by its Enter, once the search has finished, and not by a text that stops before", async (t) => {
+  const order = [];
+  const { session } = await sessionOn(t, { type: async (text) => { order.push(text); }, powerChoice: async () => { if (!order.length) return false; await new Promise((resolve) => { setTimeout(resolve, 200); }); order.push("search finished"); return true; } });
+  approve(session);
+  await session.act("agent", { type: "type", text: "power off\n", intent: "system" });
+  assert.deepEqual(order, ["power off", "search finished", "\n"]);
+  assert.equal(session.confirmations.isApproved("system"), false, "used once");
+
+  const failing = await sessionOn(t, { type: async (text) => { failing.sent.push(text); throw new Error("the keyboard is gone"); }, powerChoice: async () => false });
+  approve(failing.session);
+  await assert.rejects(failing.session.act("agent", { type: "type", text: "power off\n", intent: "system" }), /keyboard is gone/);
+  assert.deepEqual(failing.sent, ["power off"]);
+  assert.equal(failing.session.confirmations.isApproved("system"), true, "the Enter never went out");
+});
+
 test("a log out dialog counts even when another window is said to be the active one", async (t) => {
   const { session, sent } = await sessionOn(t, { windows: [{ ...shop, id: 2, app: "Xfce4-session", isActive: false }, shop] });
   await assert.rejects(session.act("agent", { type: "press", key: "Enter" }), CARD);

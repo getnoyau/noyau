@@ -250,6 +250,8 @@ export class ScreenSession {
       this.logStep("agent", "confirm-needed", { kind });
       throw httpError(wrongIntent(declared, kind), 403);
     }
+    // Nothing on the screen needs it yet, so it is for the Enter of this text: used up when that Enter goes out, not before.
+    this.isApprovalForEnter = declared === "system" && !kinds.size && action.type === "type" && String(action.text ?? "").includes("\n");
     if (declared) kinds.add(declared);
     const missing = [...kinds].find((kind) => !this.confirmations.isApproved(kind));
     if (missing) {
@@ -257,6 +259,7 @@ export class ScreenSession {
       throw httpError(`${confirmNeeded(missing)}${isOffered ? CANCEL_POWER : ""}`, 403);
     }
     if (isRehearsal) return;
+    if (this.isApprovalForEnter) kinds.clear();
     for (const kind of kinds) this.confirmations.consume(kind);
     if (action) this.isSystemApproved = kinds.has("system");
   }
@@ -270,10 +273,11 @@ export class ScreenSession {
 
   // Before each Enter of a typed text, and before anything after an Enter: the words, or that Enter, can have opened such a
   // choice, where a space or a letter chooses too. An approval is for one press: only an Enter can use it.
-  async assertNoPowerOffered(check, { typed, rest }) {
+  async assertNoPowerOffered(check, { typed, rest, isApprovedEnter = false }) {
+    // Asked for an approved Enter too: the answer comes once a search has finished, and an Enter before that does nothing.
     const isOffered = await this.isPowerOffered(await this.driver.windows?.().catch(unreadable) || []);
     check();
-    if (!isOffered) return;
+    if (isApprovedEnter ? !this.isApprovalForEnter : !isOffered) return;
     if (rest.startsWith("\n") && this.confirmations.consume("system")) {
       this.isSystemApproved = true;
       return;
@@ -458,9 +462,9 @@ export class ScreenSession {
     for (const part of text.match(/\t+|\n|[^\t\n]+/g)) {
       const isSeparator = /[\t\n]/.test(part);
       if (actor === "agent" && !isSeparator) await this.assertNoPassword(check);
-      if (actor === "agent" && (enterAtMs || (part === "\n" && !isSystemApproved))) {
+      if (actor === "agent" && (enterAtMs || part === "\n")) {
         if (enterAtMs) await pause(Math.max(0, enterAtMs + ENTER_SETTLE_MS - Date.now()));
-        await this.assertNoPowerOffered(check, { typed, rest: text.slice(typed.length) });
+        await this.assertNoPowerOffered(check, { typed, rest: text.slice(typed.length), isApprovedEnter: isSystemApproved && !enterAtMs });
       }
       // A clipboard that does not answer is no reason to fail: the keys type the same text.
       const isPasted = !isSeparator && this.driver.paste && (part.length > PASTE_FROM_CHARS || /[^\x20-\x7e]/.test(part)) && await this.driver.paste(part).then(() => true, () => false);
