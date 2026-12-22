@@ -145,7 +145,7 @@ def in_front(wanted):
     active = active_of(pairs)
     if not active:
         # Nothing marks one active (a bare X server): the first browser window.
-        active = [pair for pair in pairs if any(word in (pair[0].get_name() or "").lower() for word in BROWSERS)]
+        active = [pair for pair in pairs if any(word in title_of(pair[0]).lower() for word in BROWSERS)]
     if SILENT:
         return None, UNANSWERED
     return (active[0], None) if active else (None, "No window is in front.")
@@ -153,9 +153,11 @@ def in_front(wanted):
 
 def has_wrong_places(app):
     """GTK 4 reports each control from its own container, not from the screen (seen in 4.22 under X11: every header button at
-    17,17), and answers "what is at this point" the same way: nothing there can correct it."""
+    17,17), and answers "what is at this point" the same way: nothing there can correct it. No answer counts as wrong places."""
     try:
-        return app.get_toolkit_name() == "GTK" and (app.get_toolkit_version() or "").startswith("4")
+        return ask(app.get_toolkit_name) == "GTK" and (ask(app.get_toolkit_version) or "").startswith("4")
+    except TimeoutError:
+        return True
     except Exception:
         return False
 
@@ -305,7 +307,7 @@ def field_value(wanted):
 def doc_url(node, Atspi):
     """The address of a web document node, when the browser serves it."""
     try:
-        return node.get_attributes().get("DocURL", "")
+        return ask(node.get_attributes).get("DocURL", "")
     except Exception:
         return ""
 
@@ -313,7 +315,7 @@ def doc_url(node, Atspi):
 def omnibox_url(node, Atspi):
     """The text of the address bar (Chrome shows the address of the page in front, often without the scheme)."""
     try:
-        text = Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node)).strip()
+        text = text_in(node).strip()
     except Exception:
         return ""
     if not text or " " in text:
@@ -367,6 +369,8 @@ def read_page(title=None, wanted=None):
     known = len(SILENT)
     deadline = time.monotonic() + MAX_SECONDS
     is_placeless = has_wrong_places(app)
+    if len(SILENT) > known:
+        return {"note": UNANSWERED}
     title = title_of(window)
     controls = []
     texts = []

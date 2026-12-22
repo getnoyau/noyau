@@ -36,7 +36,8 @@ class Node:
         x, y, width, height = self.tell(self.spec.get("box", [0, 0, 1000, 700]), [0, 0, 0, 0])
         return types.SimpleNamespace(x=x, y=y, width=width, height=height)
     def get_process_id(self): return self.spec.get("pid", 0)
-    def get_toolkit_name(self): return "fake"
+    def get_toolkit_name(self): return hang("") if self.spec.get("isToolkitSilent") else self.spec.get("toolkit", "fake")
+    def get_toolkit_version(self): return "4.22"
     def get_attributes(self): return {"DocURL": self.spec.get("url", "")}
 def set_timeout(ms, startup_ms): clock["limit"] = ms / 1000 if startup_ms == -1 else 15.0
 def text_of(node, *_): return node.tell(node.spec.get("text", ""), "")
@@ -122,6 +123,14 @@ test("a slow program that is never silent: no guess for the vault, and a page sa
   assert.equal(read([keys(6)], "value", "20", "20", wanted).value, "");
   assert.equal(read([keys(1)], "front", wanted).note, undefined);
   assert.equal(read([keys(6)], "front", wanted).note, PARTLY_READ);
+});
+
+test("an application that does not say its toolkit may be one that gives wrong places: none is used", () => {
+  const console_ = program(10, "console", "Keys", { children: [{ role: "push-button", name: "Copy", text: "sk-elsewhere", box: [5, 5, 300, 60] }], toolkit: "GTK" });
+  const wanted = { pid: 10, title: "Keys" };
+  assert.equal(read([console_], "front", wanted).withoutPlaces, true);
+  assert.deepEqual(read([{ ...console_, isToolkitSilent: true }], "front", wanted), { note: "The window in front did not answer: use screenshots." });
+  for (const isToolkitSilent of [false, true]) assert.equal(read([{ ...console_, isToolkitSilent }], "value", "20", "20", wanted).value, "");
 });
 
 test("the focused field: a password, another one, and a failure when it could not be found out", () => {
