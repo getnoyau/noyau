@@ -9,6 +9,7 @@ const APPROVAL_TTL_MS = 5 * 60_000;
 const ABANDONED_MS = 30 * 60_000;
 const POLL_MS = 250;
 const MAX_SUMMARY_CHARS = 300;
+const MAX_SHORT_CHARS = 160;
 const MAX_PLAN_CHARS = 1200;
 // Windows whose title says what the page does: a net under the agent's own declaration.
 const TITLE_KINDS = [
@@ -33,11 +34,14 @@ export class Confirmations {
     this.counter = 0;
   }
 
-  request(kind, summary) {
+  // short: the agent's own one-line version, shown on the card until the founder opens the full summary.
+  request(kind, summary, short = "") {
     if (!KINDS.includes(kind)) throw Object.assign(new Error(`Say what it is: ${KINDS.join(", ")}.`), { statusCode: 400 });
     if (this.current?.status === "pending") return this.current;
     this.counter += 1;
     this.current = { id: `confirm-${this.now().toString(36)}-${this.counter}`, kind, summary: String(summary || "").trim().slice(0, kind === "plan" ? MAX_PLAN_CHARS : MAX_SUMMARY_CHARS), status: "pending", atMs: this.now() };
+    const line = String(short || "").replace(/\s+/g, " ").trim().slice(0, MAX_SHORT_CHARS);
+    if (line) this.current.short = line;
     this.waitedAtMs = this.now();
     return this.current;
   }

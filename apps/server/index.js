@@ -3491,7 +3491,7 @@ const screenControl = new ScreenControl({
 });
 const notifyScreenConfirm = (sessionId, confirmation) => {
   const entry = store.get(sessionId);
-  return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
+  return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.short || confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
 };
 const notifyEnableCard = (sessionId) => {
   const entry = store.get(sessionId);
@@ -3525,7 +3525,7 @@ app.use(screenControlRoutes({
   setMaster: (isEnabled) => featureStore.set("computerControl", { enabled: isEnabled }),
   notifyConfirm: (sessionId, confirmation) => {
     const entry = store.get(sessionId);
-    return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
+    return inboxNotify(primaryProfileId, { kind: "agent", title: "Approve with one tap", body: `${entry?.name ? `${entry.name}: ` : ""}${confirmation.short || confirmation.summary || confirmation.kind}`, group: `agent:${sessionId}:confirm`, url: `/?session=${encodeURIComponent(sessionId)}&screen=1` });
   },
   notifyEnable: (sessionId) => {
     const entry = store.get(sessionId);

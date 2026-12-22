@@ -20,7 +20,7 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
   press <key>              Enter, Tab, Escape, ArrowDown, Control+a...
   select "<dropdown>" "<option>"   open a dropdown (native or custom), pick the option by its visible text and check the value
   wait-text "<text>" [--timeout <seconds>]   wait until the page shows that text
-  confirm <pay|delete|publish|sign-in|plan> "<what will happen>" [--timeout <minutes>]   (plan: Supervised mode, numbered steps, approved once)
+  confirm <pay|delete|publish|sign-in|plan> "<what will happen>" [--summary "<one line>"] [--timeout <minutes>]   (plan: Supervised mode, numbered steps, approved once)
                            when the page is the real screen (computer control): the founder approves on one card (exit 0
                            approved, 3 declined, 2 timed out). Signing in, paying, deleting or posting publicly is refused
                            without it. Use it, not ask, for these; use ask only for a captcha, a code or a face/ID check
@@ -108,8 +108,9 @@ async function ask(rest, flag) {
 // Long-polls the founder's one-tap approval; a timeout withdraws the card.
 async function confirm(rest, flag) {
   const minutes = Number(flag("--timeout")) || DEFAULT_ASK_MINUTES;
+  const short = flag("--summary");
   const [kind, ...summary] = rest;
-  const asked = await api("/confirm", { method: "POST", body: { kind, summary: summary.join(" ") } });
+  const asked = await api("/confirm", { method: "POST", body: { kind, summary: summary.join(" "), ...(short ? { short } : {}) } });
   process.stderr.write("Waiting for the founder to approve (notified)...\n");
   const deadline = Date.now() + minutes * 60_000;
   while (Date.now() < deadline) {

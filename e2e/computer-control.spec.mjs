@@ -81,6 +81,7 @@ for (const viewport of VIEWPORTS) {
     const card = page.getByTestId("screen-control-confirm");
     await expect(card).toContainText("Atlas checkout wants to publish publicly");
     await expect(card).toContainText("Post the launch photo");
+    await expect(card.getByTestId("screen-control-confirm-more")).toHaveCount(0);
     expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
     await page.screenshot({ path: shotPath(`computer-control-confirm-${viewport.name}.png`) });
     await card.getByTestId("screen-control-confirm-approve").click();
@@ -110,7 +111,59 @@ for (const viewport of VIEWPORTS) {
     const card = page.getByTestId("screen-control-confirm");
     await expect(card).toContainText("wants to follow this plan");
     await expect(card).toContainText("2. Open Display");
+    await expect(card.getByTestId("screen-control-confirm-steps")).toHaveText("3 steps");
     expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
     await page.screenshot({ path: shotPath(`computer-control-plan-${viewport.name}.png`) });
   });
+
+  for (const theme of ["noyau", "light"]) {
+    test(`computer control ${viewport.name} ${theme}: a long plan stays compact, opens in place and never hides Approve`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const steps = Array.from({ length: 60 }, (_, index) => `${index + 1}. Open the profile page of the shop's account number ${index + 1} and`);
+      const server = await mockServer(page, { confirm: { id: "confirm-1", kind: "plan", summary: steps.join("\n") } });
+      await page.goto(`/e2e/computer-control.html?theme=${theme}`);
+      const card = page.getByTestId("screen-control-confirm");
+      const text = card.getByTestId("screen-control-confirm-text");
+      const more = card.getByTestId("screen-control-confirm-more");
+      const shoot = (state) => page.screenshot({ path: shotPath(`screen-confirm-${state}-${viewport.name}-${theme}.png`) });
+      await expect(card.getByTestId("screen-control-confirm-steps")).toHaveText("60 steps");
+      await expect(more).toHaveText("Show more");
+      expect((await card.boundingBox()).height).toBeLessThan(viewport.name === "phone" ? 220 : 150);
+      expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
+      await shoot("collapsed");
+
+      await more.click();
+      await expect(more).toHaveText("Show less");
+      await expect(more).toHaveAttribute("aria-expanded", "true");
+      await expect(text).toContainText("60. Open the profile page");
+      for (const id of ["approve", "decline"]) await expect(card.getByTestId(`screen-control-confirm-${id}`)).toBeInViewport({ ratio: 1 });
+      expect(await text.evaluate((node) => { node.scrollTop = node.scrollHeight; return node.scrollTop; }), "the plan scrolls inside the card").toBeGreaterThan(0);
+      await text.evaluate((node) => { node.scrollTop = 0; });
+      expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
+      await shoot("expanded");
+
+      await more.click();
+      await expect(more).toHaveText("Show more");
+      expect((await card.boundingBox()).height).toBeLessThan(viewport.name === "phone" ? 220 : 150);
+
+      // The agent's own short line comes first; the full text is always one tap away.
+      server.confirm = { id: "confirm-2", kind: "plan", short: "Follow the shop's 60 suppliers", summary: steps.join("\n") };
+      await expect(text).toHaveText("Follow the shop's 60 suppliers");
+      await expect(card.getByTestId("screen-control-confirm-steps")).toHaveText("60 steps");
+      expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
+      await shoot("summary");
+      await more.click();
+      await expect(text).toContainText("60. Open the profile page");
+      await card.getByTestId("screen-control-confirm-decline").click();
+      await expect(card).toHaveCount(0);
+      expect(server.answers).toEqual([["/api/sessions/atlas-agent/screen/confirm/confirm-2/answer", { approved: false }]]);
+
+      // A long text that is not a plan: no step count, same Show more.
+      server.confirm = { id: "confirm-3", kind: "pay", summary: "Pay 24.90 EUR for the yearly plan of the shop with the card ending in 4242, billed today and renewed every year. ".repeat(3) };
+      await expect(more).toHaveText("Show more");
+      await expect(card.getByTestId("screen-control-confirm-steps")).toHaveCount(0);
+      expect(await auditUi(page, { scope: ".nyds-request" })).toEqual([]);
+      await shoot("pay");
+    });
+  }
 }

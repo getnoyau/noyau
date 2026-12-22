@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
+import { ConfirmCard } from "./confirm-card.jsx";
 import "./screen-control.css";
 
 const POLL_MS = 3000;
@@ -79,18 +80,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   );
   const confirm = active?.confirm;
   const answerConfirm = (isApproved) => run((base) => api(`${base}/confirm/${encodeURIComponent(confirm.id)}/answer`, { method: "POST", body: JSON.stringify({ approved: isApproved }) }));
-  const confirmCard = confirm && (
-    <aside className="nyds-banner nyds-request" role="alertdialog" aria-label={tr("screenControl.confirmTitle")} data-testid="screen-control-confirm">
-      <span className="nyds-banner-text">
-        <strong>{tr(`screenControl.confirm.${confirm.kind === "sign-in" ? "signIn" : confirm.kind}`, active.name || tr("common.agent"))}</strong>
-        <small>{confirm.summary}</small>
-        <small className={error ? "is-error" : ""}>{error || tr(confirm.kind === "plan" ? "screenControl.confirmPlanHint" : "screenControl.confirmHint")}</small>
-      </span>
-      <button type="button" className="ny-btn" disabled={isBusy} onClick={() => onOpen(active.sessionId)} data-testid="screen-control-confirm-watch"><AppIcon name="eye" size={14} /><span>{tr("screenControl.watch")}</span></button>
-      <button type="button" className="ny-btn" disabled={isBusy} onClick={() => answerConfirm(false)} data-testid="screen-control-confirm-decline">{tr("screenControl.confirmDecline")}</button>
-      <button type="button" className="ny-btn ny-btn--primary" disabled={isBusy} aria-busy={isBusy} onClick={() => answerConfirm(true)} data-testid="screen-control-confirm-approve">{tr("screenControl.confirmApprove")}</button>
-    </aside>
-  );
+  const confirmCard = confirm && <ConfirmCard key={confirm.id} confirm={confirm} name={active.name || tr("common.agent")} error={error} isBusy={isBusy} onAnswer={answerConfirm} onWatch={() => onOpen(active.sessionId)} />;
   // A pending approval replaces the banner: it carries Watch, and nothing stacks over the conversation.
   if (confirmCard) return <>{card}{confirmCard}</>;
   if (!active) return card || null;

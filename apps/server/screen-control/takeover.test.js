@@ -465,6 +465,24 @@ test("the settings app is open to agents; only a sensitive panel needs the one-t
   assert.equal(confirmations.needed(act, { app: "google-chrome", title: "Security checklist - Google Chrome" }), null, "only the settings app");
 });
 
+test("the agent's short line travels beside the full summary, on one line, and is absent when not given", () => {
+  const confirmations = new Confirmations();
+  const full = confirmations.request("plan", "1. Open Files\n2. Sort by date", "  Sort\n the files ");
+  assert.equal(full.short, "Sort the files");
+  assert.equal(full.summary, "1. Open Files\n2. Sort by date");
+  confirmations.cancel(full.id);
+  assert.equal("short" in confirmations.request("pay", "Pay 10 EUR"), false);
+});
+
+test("the short line an agent sends reaches the founder's card", async (t) => {
+  const { call } = await serve(t);
+  const asked = await call("POST", screenOf(OWN, "/confirm"), { agent: OWN, body: { kind: "plan", summary: "1. Open Files\n2. Sort by date", short: "Sort the files" } });
+  assert.equal(asked.status, 200);
+  const { body } = await call("GET", "/api/screen-control");
+  assert.equal(body.active.confirm.short, "Sort the files");
+  assert.match(body.active.confirm.summary, /2\. Sort by date/);
+});
+
 test("an idle screen closes after two minutes, but not while a confirmation card waits for the founder", async (t) => {
   const { manager } = await serve(t);
   const clock = { ms: Date.now() };

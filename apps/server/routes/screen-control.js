@@ -181,7 +181,7 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
   // One-tap confirmation of an irreversible action (pay, delete, publish, sign-in): the agent asks and waits, the owner answers.
   router.post("/api/sessions/:id/screen/confirm", handle("agent", async ({ request, sessionId }) => {
     const session = await screenControl.acquire(sessionId);
-    const confirmation = session.requestConfirm(String(request.body?.kind || ""), request.body?.summary);
+    const confirmation = session.requestConfirm(String(request.body?.kind || ""), request.body?.summary, request.body?.short);
     Promise.resolve(notifyConfirm(sessionId, confirmation)).catch(() => {});
     return confirmation;
   }));

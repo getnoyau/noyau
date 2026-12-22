@@ -546,8 +546,8 @@ export class ScreenSession {
   }
 
   // The agent asks the founder to approve one irreversible action; the card shows it, the answer unlocks one action.
-  requestConfirm(kind, summary) {
-    const confirmation = this.confirmations.request(kind, summary);
+  requestConfirm(kind, summary, short) {
+    const confirmation = this.confirmations.request(kind, summary, short);
     this.logStep("agent", "confirm", { kind, note: confirmation.summary });
     this.broadcast("state", this.state());
     return confirmation;

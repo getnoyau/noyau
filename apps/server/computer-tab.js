@@ -359,9 +359,9 @@ export class ComputerTab extends LentTab {
   }
 
   // The founder's one-tap approval card (sign-in, payment, deletion, public post): the agent waits, the card is theirs.
-  async requestConfirm(kind, summary) {
+  async requestConfirm(kind, summary, short) {
     const session = await this.session();
-    return session.requestConfirm(kind, summary);
+    return session.requestConfirm(kind, summary, short);
   }
 
   waitForConfirm(id, waitMs) { return this.screen.confirmations.wait(id, waitMs); }

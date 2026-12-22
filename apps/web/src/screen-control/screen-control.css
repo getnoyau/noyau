@@ -26,6 +26,20 @@
 @media (min-width: 641px) { .nyds-request { top: calc(var(--ny-safe-top, 0px) + 124px); } }
 .nyds-request .nyds-banner-text small { display: block; -webkit-line-clamp: unset; }
 .nyds-request .nyds-banner-text strong { white-space: normal; }
+/* The approval card: text over the full width, one row of actions that stays in view while a long plan scrolls. */
+.nyds-banner.nyds-confirm { flex-flow: column nowrap; align-items: stretch; width: min(620px, calc(100vw - 24px)); max-height: 70dvh; padding: var(--ny-space-3) var(--ny-space-4); }
+.nyds-confirm > * { flex: none; min-width: 0; margin: 0; }
+.nyds-confirm-title { overflow-wrap: anywhere; font-weight: var(--ny-weight-strong); }
+.nyds-confirm-text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ny-text-muted); overflow-wrap: anywhere; white-space: pre-line; }
+.nyds-confirm > .nyds-confirm-text.is-expanded { display: block; flex: 0 1 auto; min-height: 0; overflow-y: auto; color: var(--ny-text); }
+.nyds-confirm-hint, .nyds-confirm-more small { color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.nyds-confirm-hint.is-error { color: var(--ny-state-error); }
+.nyds-confirm-foot, .nyds-confirm-more, .nyds-confirm-actions { display: flex; align-items: center; gap: var(--ny-space-2); }
+/* A text link on the card's text edges, not a boxed button inset from them. */
+.nyds-confirm-more { gap: var(--ny-space-3); }
+.nyds-confirm-more .nyp-button { padding-inline: 0; }
+.nyds-confirm-more .nyp-button:not(:disabled):hover { background: transparent; text-decoration: underline; }
+.nyds-confirm-actions { margin-left: auto; }
 @keyframes nyds-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .nyds-banner-dot { animation: none !important; } }
 @media (max-width: 640px) {
@@ -36,6 +50,11 @@
   .nyds-banner-text { flex: 1 1 calc(100% - 24px); margin-right: 0; }
   .nyds-banner-text strong { white-space: normal; }
   .nyds-banner .ny-btn { flex: 1 1 0; height: 40px; justify-content: center; }
+  .nyds-banner.nyds-confirm { width: auto; padding: var(--ny-space-3); }
+  .nyds-confirm-foot { flex-direction: column; align-items: stretch; }
+  .nyds-confirm-more { justify-content: space-between; }
+  .nyds-confirm-actions { margin-left: 0; }
+  .nyds-confirm-actions > * { flex: 1 1 0; }
 }
 
 /* The captcha card: a stage tall enough to read the check. */

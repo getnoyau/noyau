@@ -331,7 +331,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   };
   router.post("/api/sessions/:id/browser/confirm", handle(async ({ request, actor, sessionId }) => {
     agentOnly(actor, "Only the agent asks for an approval.");
-    const confirmation = await computerOf(sessionId).requestConfirm(String(request.body?.kind || ""), request.body?.summary);
+    const confirmation = await computerOf(sessionId).requestConfirm(String(request.body?.kind || ""), request.body?.summary, request.body?.short);
     Promise.resolve(notifyConfirm(sessionId, confirmation)).catch(() => {});
     return confirmation;
   }));
