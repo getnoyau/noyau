@@ -305,3 +305,25 @@ test("supervised: two announcements at once are shown one after the other, and s
   await Promise.all([session.batch("first", press("Tab")), session.batch("second", press("Enter"))]);
   assert.deepEqual(seen, ["press", "press"]);
 });
+
+test("the live view forgets the desktop once the screen locks, says so, and shows it again after", async (t) => {
+  const world = { isLocked: false, isSilent: false };
+  const { session } = await sessionOn(t, [shop], {
+    isLocked: async () => { if (world.isSilent) throw new Error("no answer"); return world.isLocked; },
+    capture: async () => { if (world.isLocked) throw new Error("The screen is locked."); return { widthPx: 8, heightPx: 8, data: Buffer.alloc(256, 200) }; },
+  });
+  const watch = () => { const seen = []; const leave = session.subscribe((type, data) => { if (type === "frame") seen.push("picture"); else if (type === "state") seen.push(data.isScreenLocked ? "locked" : "open"); }); return { seen, leave }; };
+  const until = async (check) => { for (let n = 0; n < 200 && !check(); n += 1) await new Promise((resolve) => { setTimeout(resolve, 20); }); assert.ok(check()); };
+  const first = watch();
+  await until(() => first.seen.includes("picture"));
+  world.isLocked = true;
+  await until(() => first.seen.at(-1) === "locked");
+  const second = watch();
+  assert.deepEqual(second.seen, ["locked"], "a viewer who joins now gets no picture from before the lock");
+  world.isLocked = false;
+  await until(() => second.seen.includes("picture"));
+  assert.deepEqual(second.seen, ["locked", "open", "picture"]);
+  Object.assign(world, { isLocked: true, isSilent: true });
+  await until(() => !session.lastFrame);
+  assert.deepEqual(watch().seen, ["open"], "without an answer about the lock, no old picture either");
+});

@@ -134,7 +134,7 @@ export function useMissionBrowser({ api, sessionId, path = "/browser" }) {
           if (event === "frame") { lastFrameAtRef.current = Date.now(); setFrame(frameOf(payload)); }
           else if (event === "state") {
             setState(payload);
-            if (payload?.lent && REMOTE_WITHOUT_PICTURE.has(payload.remote)) setFrame(null);
+            if (payload?.isScreenLocked || (payload?.lent && REMOTE_WITHOUT_PICTURE.has(payload.remote))) setFrame(null);
           }
           else if (event === "step") setSteps((previous) => [...previous.slice(1 - MAX_LIVE_STEPS), payload]);
           else if (event === "recording") setRecordings((previous) => [payload, ...previous.filter((item) => item.id !== payload.id)]);

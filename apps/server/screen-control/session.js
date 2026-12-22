@@ -86,6 +86,7 @@ export class ScreenSession {
     this.confirmations = new Confirmations({ now });
     this.screen = { widthPx: 0, heightPx: 0 };
     this.lastFrame = null;
+    this.isScreenLocked = false;
     this.lastActiveAtMs = now();
     this.lastActionAtMs = 0;
     this.graceUntilMs = 0;
@@ -115,6 +116,7 @@ export class ScreenSession {
     return {
       controller: this.controller,
       takenBy: this.takenBy,
+      isScreenLocked: this.isScreenLocked,
       widthPx: this.screen.widthPx,
       heightPx: this.screen.heightPx,
       steps: this.steps.slice(-10),
@@ -575,13 +577,21 @@ export class ScreenSession {
       clearTimeout(this.frameTimer);
       this.frameTimer = null;
       this.lastFrame = null;
+      this.isScreenLocked = false;
     };
   }
 
   scheduleFrame(delayMs) {
     this.frameTimer = setTimeout(async () => {
       const next = await this.frame(Math.max(...this.subscribers.values())).catch(() => null);
+      // Where the system refuses a picture of its lock screen, the last one still shows the desktop from before the lock.
+      const isLocked = next ? false : await this.driver.isLocked().catch(() => null);
       if (this.isClosed || !this.subscribers.size) return;
+      if (isLocked !== false) this.lastFrame = null;
+      if (this.isScreenLocked !== (isLocked === true)) {
+        this.isScreenLocked = isLocked === true;
+        this.broadcast("state", this.state());
+      }
       if (next && next.data !== this.lastFrame?.data) {
         this.lastFrame = next;
         this.broadcast("frame", next);

@@ -18,8 +18,8 @@ async function mockServer(page, context, initial = {}) {
   await shot.setContent(DESKTOP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
-  const server = { enabled: false, projectEnabled: false, stops: 0, available: true, message: "", open: false, controller: "agent", ask: null, actions: [], controls: [], steps: [{ atMs: Date.UTC(2026, 11, 13, 9), actor: "agent", action: "screenshot" }, { atMs: Date.UTC(2026, 11, 13, 9, 0, 4), actor: "agent", action: "click", x: 640, y: 310, count: 2 }], ...initial };
-  const state = () => ({ controller: server.controller, takenBy: null, ...SCREEN, steps: server.steps, ask: server.ask, url: "" });
+  const server = { enabled: false, projectEnabled: false, stops: 0, available: true, message: "", open: false, controller: "agent", ask: null, isScreenLocked: false, actions: [], controls: [], steps: [{ atMs: Date.UTC(2026, 11, 13, 9), actor: "agent", action: "screenshot" }, { atMs: Date.UTC(2026, 11, 13, 9, 0, 4), actor: "agent", action: "click", x: 640, y: 310, count: 2 }], ...initial };
+  const state = () => ({ controller: server.controller, takenBy: null, isScreenLocked: server.isScreenLocked, ...SCREEN, steps: server.steps, ask: server.ask, url: "" });
   const overview = () => ({ enabled: server.enabled, available: server.available, message: server.message, open: server.open, state: server.open ? state() : null });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
@@ -49,8 +49,8 @@ async function mockServer(page, context, initial = {}) {
       return json(state());
     }
     if (pathname === `${BASE}/action`) { server.actions.push(body); return json({ step: { actor: "user", action: body.type }, state: state() }); }
-    if (pathname === `${BASE}/frame`) return json({ data: frame, ...SCREEN });
-    if (pathname === `${BASE}/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\nevent: frame\ndata: ${JSON.stringify({ data: frame, ...SCREEN })}\n\n` });
+    if (pathname === `${BASE}/frame`) return server.isScreenLocked ? json({ error: "The screen is locked." }, 400) : json({ data: frame, ...SCREEN });
+    if (pathname === `${BASE}/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\n${server.isScreenLocked ? "" : `event: frame\ndata: ${JSON.stringify({ data: frame, ...SCREEN })}\n\n`}` });
     // The other project sections are not under test: unavailable, they stay out of the way.
     if (pathname.startsWith("/api/projects/shop/")) return json({ error: "Not available" }, 404);
     if (pathname.endsWith("/autonomy")) return json({ settings: {} });
@@ -148,6 +148,21 @@ for (const viewport of VIEWPORTS) {
       await expect(banner).toHaveAttribute("data-controller", "agent");
       server.open = false;
       await expect(banner).toHaveCount(0, { timeout: 10_000 });
+    });
+
+    test(`screen control ${viewport.name} ${theme}: a locked screen replaces the last picture`, async ({ page, context }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const server = await mockServer(page, context, { enabled: true, open: true });
+      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
+      const live = page.getByTestId("screen-control-live");
+      await expect(live.locator("img")).toBeVisible();
+      server.isScreenLocked = true;
+      await expect(live).toContainText("The screen is locked", { timeout: 15_000 });
+      await expect(live.locator("img")).toHaveCount(0);
+      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-locked-${viewport.name}-${theme}.png`) });
+      server.isScreenLocked = false;
+      await expect(live.locator("img")).toBeVisible({ timeout: 15_000 });
     });
 
     test(`screen control ${viewport.name} ${theme}: Stop ends it, from the banner and from the live view`, async ({ page, context }) => {

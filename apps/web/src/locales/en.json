@@ -4667,6 +4667,7 @@
   "screenControl.stopHint": "End it now: the agent cannot use the screen until you turn it on again in its settings. On this computer: Ctrl+Alt+Esc.",
   "screenControl.takeBack": "Take back",
   "screenControl.title": "Screen",
+  "screenControl.screenLocked": "The screen is locked or shows a system prompt. Unlock it at the computer to see it here.",
   "screenControl.waitingFirstFrame": "Loading the screen…",
   "screenControl.watch": "Watch",
   "screenControl.youDrive": "You have the screen: the agent waits",

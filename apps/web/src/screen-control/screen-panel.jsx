@@ -121,7 +121,7 @@ export function ScreenPanel({ session, api }) {
         viewport={screen.state}
         tool="interact"
         label={tr("screenControl.liveScreen")}
-        waitingText={tr("screenControl.waitingFirstFrame")}
+        waitingText={tr(screen.state?.isScreenLocked ? "screenControl.screenLocked" : "screenControl.waitingFirstFrame")}
         canInteract={isUserDriving}
         forwardDrag
         panning={panning}

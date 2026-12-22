@@ -42,7 +42,7 @@ export function CaptchaCard({ ask, api, sessionId }) {
           viewport={screen.state}
           tool="interact"
           label={tr("screenControl.captchaView")}
-          waitingText={tr("screenControl.waitingFirstFrame")}
+          waitingText={tr(screen.state?.isScreenLocked ? "screenControl.screenLocked" : "screenControl.waitingFirstFrame")}
           canInteract
           forwardDrag
           panning={panning}

@@ -64,7 +64,7 @@
 .mission-browser-screen.is-interactive { cursor: default; border-color: var(--ny-accent); }
 .mission-browser-screen.tool-point { cursor: crosshair; }
 .mission-browser-screen.tool-box { cursor: crosshair; }
-.mission-browser-waiting { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.mission-browser-waiting { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 var(--ny-space-4); text-align: center; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .mission-browser-box { position: absolute; border: 2px solid var(--ny-accent); background: color-mix(in srgb, var(--ny-accent) 14%, transparent); border-radius: 3px; pointer-events: none; }
 
 .mission-browser-ask { display: flex; flex-direction: column; gap: var(--ny-space-2); padding: var(--ny-space-3); border-bottom: 1px solid var(--ny-accent); background: var(--ny-accent-soft); }
