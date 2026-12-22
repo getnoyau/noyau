@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Payment pages and account deletion pages now ask for the founder's approval when their title is in German, Spanish, Italian, Portuguese or Dutch, as they already did in English and French."
+  ]
+}

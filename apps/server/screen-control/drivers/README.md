@@ -57,6 +57,15 @@ Optional (accessibility); a driver without them answers `undefined` and the core
 
 Any app, not only browsers: `readPage()` must work for the front window of any application that exposes accessibility.
 
+## Window titles
+
+`windows()` must give each title in full and as the system shows it, in the display language: no translation, no shortening.
+The core searches it for payment and account deletion pages and asks the founder for a card there, whatever the agent
+declared. `title-kinds.js` holds the words, in English, French, German, Spanish, Italian, Portuguese and Dutch (the same
+languages as the panel names in `settings-panels.js`); a new language goes in both files, with its line in both tests. It is
+only a net: a title in another language, or one that does not name the page, is not caught, so the agent must still declare
+`--intent`.
+
 ## Errors
 
 Throw `Error` with a message the agent can act on, one sentence. Never throw for "nothing there" (return `[]`, `null`, `false`).

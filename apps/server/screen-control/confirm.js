@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { isSensitivePanel } from "./settings-panels.js";
+import { kindOfTitle } from "./title-kinds.js";
 
 // One-tap confirmations for what cannot be undone: a payment, a deletion, a public post, signing in to an existing
 // account. The agent asks (confirm), the founder answers on a card, and the answer unlocks exactly one action of that
@@ -13,11 +14,6 @@ const POLL_MS = 250;
 const MAX_SUMMARY_CHARS = 300;
 const MAX_SHORT_CHARS = 160;
 const MAX_PLAN_CHARS = 1200;
-// Windows whose title says what the page does: a net under the agent's own declaration.
-const TITLE_KINDS = [
-  ["pay", /\b(?:checkout|payment|paiement|pay now|billing|payer)\b/i],
-  ["delete", /\b(?:delete (?:your |my )?account|close (?:your )?account|supprimer (?:le |mon )?compte)\b/i],
-];
 
 export const confirmNeeded = (kind) => `This needs the founder's one-tap confirmation first (${kind}): run noyau-screen confirm ${kind} "<what will happen>", wait for the approval, then repeat the action with --intent ${kind}.`;
 
@@ -83,9 +79,7 @@ export class Confirmations {
     if (!["click", "press", "type"].includes(type)) return null;
     // An unknown intent, or the plan's, declares nothing: it must not switch off what the window itself says.
     if (KINDS.includes(action.intent) && action.intent !== "plan") return action.intent;
-    const title = String(window?.title || "");
-    if (isSensitivePanel(window)) return "system";
-    return TITLE_KINDS.find(([, pattern]) => pattern.test(title))?.[0] || null;
+    return isSensitivePanel(window) ? "system" : kindOfTitle(window?.title);
   }
 
   view() {
