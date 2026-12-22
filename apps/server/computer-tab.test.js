@@ -97,6 +97,13 @@ test("a browser window without an address is used only when it is the only one o
   }
 });
 
+test("computer control replaces Claude in Chrome only when the option is on, the agent is allowed and the screen can be driven", async (t) => {
+  for (const [state, expected] of [[{}, true], [{ master: false }, false], [{ allowed: false }, false], [{ available: false }, false]]) {
+    const { screenControl } = await setup(t, state);
+    assert.equal(screenControl.replacesChrome(AGENT), expected, JSON.stringify(state));
+  }
+});
+
 test("read shows the page's text and controls, click and type use their positions, a secret is never logged", async (t) => {
   const { browser, driver } = await setup(t);
   await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });

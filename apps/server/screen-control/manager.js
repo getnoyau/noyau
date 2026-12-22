@@ -56,6 +56,12 @@ export class ScreenControl {
     return { available: Boolean(driver), reason, message: reason ? UNAVAILABLE[reason] : "", masterEnabled: this.isMasterOn() };
   }
 
+  // Whether this agent drives the owner's Chrome through the screen, and so gets no other way to it: Claude in Chrome would
+  // bypass the sites off limits, the confirmation cards and the live view. launching: an agent whose record is not saved yet.
+  replacesChrome(sessionId, launching = null) {
+    return Boolean(this.isMasterOn() && this.isEnabled(sessionId, launching) && this.availability().available);
+  }
+
   // The agent asks the owner to turn computer control on. Headless servers have nothing to turn on: refused with why.
   requestEnable(sessionId) {
     const { available, message } = this.availability();

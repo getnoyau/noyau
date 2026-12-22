@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "When Computer control is on, a Claude agent allowed to use the screen no longer also starts Claude in Chrome: it opens pages in your own Chrome, where you can watch it and take over."
+  ]
+}

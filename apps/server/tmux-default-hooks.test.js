@@ -45,3 +45,20 @@ test("a Claude agent is launched with the desktop tools only where the owner all
   const [config] = desktopTools(await launch("shop"));
   assert.match(JSON.parse(config.slice("--mcp-config=".length)).mcpServers["noyau-desktop"].args[0], /noyau-desktop-mcp\.mjs$/);
 });
+
+test("computer control replaces Claude in Chrome: at each launch, only for an agent that uses it, profile not loaded either", async (t) => {
+  const { tmux, restore } = await setup();
+  const previous = process.env.NOYAU_CLAUDE_CHROME;
+  t.after(async () => { if (previous === undefined) delete process.env.NOYAU_CLAUDE_CHROME; else process.env.NOYAU_CLAUDE_CHROME = previous; await restore(); });
+  delete process.env.NOYAU_CLAUDE_CHROME;
+  const loaded = [];
+  tmux.ensureChromeForAccount = async (accountId) => { loaded.push(accountId); };
+  tmux.replacesChrome = (_id, launching) => launching?.projectId === "shop";
+  const chrome = async (projectId) => (await tmux.claudeLaunchArgs("noyau-agent-new", { assistant: "claude", accountId: "work", mode: "supervised", agent: { projectId, profileId: "owner" } })).filter((arg) => /chrome/.test(arg));
+  assert.deepEqual(await chrome("shop"), ["--no-chrome"]);
+  assert.deepEqual(loaded, []);
+  assert.deepEqual(await chrome("blog"), ["--chrome"]);
+  assert.deepEqual(loaded, ["work"]);
+  process.env.NOYAU_CLAUDE_CHROME = "0";
+  assert.deepEqual([await chrome("shop"), await chrome("blog")], [["--no-chrome"], []]);
+});

@@ -46,6 +46,17 @@ test("only an agent allowed on the real screen is told about noyau-screen", asyn
   assert.match(await told((sessionId) => sessionId === id), /noyau-screen\.mjs.*Never type a password/s);
 });
 
+test("a Claude agent is told one way to the web: Claude in Chrome, or noyau-browser alone when computer control replaces it", async (t) => {
+  const { store, options } = await fixture(t);
+  const metadata = { ...store.get(id), assistant: "claude" };
+  const told = async (over) => (await new AgentMemoryService({ ...options, ...over }).prepare(id, metadata)).instructions;
+  assert.match(await told({}), /Claude in Chrome, one agent at a time/);
+  assert.match(await told({ screenControl: () => true }), /Claude in Chrome, one agent at a time/, "allowed, while the global option is off");
+  const replaced = await told({ screenControl: () => true, replacesChrome: () => true });
+  assert.doesNotMatch(replaced, /Claude in Chrome|chrome --wait/);
+  assert.match(replaced, /noyau-browser\.mjs.*it is your only browser/);
+});
+
 test("the short-replies setting covers chat replies only", async (t) => {
   const { store, options } = await fixture(t);
   const told = async (terse) => (await new AgentMemoryService({ ...options, terse: () => terse }).prepare(id, store.get(id))).instructions;

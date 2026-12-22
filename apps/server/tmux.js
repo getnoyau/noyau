@@ -126,8 +126,10 @@ function isolatedFolder(args, index, fallback) {
   return { path: folder, real: canonicalPath(folder) };
 }
 
-// Claude in Chrome on by default for every Claude agent launch; NOYAU_CLAUDE_CHROME=0 turns it off.
-function claudeChromeArgs(env = process.env) {
+// Claude in Chrome on by default for every Claude agent launch; NOYAU_CLAUDE_CHROME=0 turns it off. Said aloud when computer
+// control replaces it: the account's own settings may turn it on.
+function claudeChromeArgs(isReplaced = false, env = process.env) {
+  if (isReplaced) return ["--no-chrome"];
   return env.NOYAU_CLAUDE_CHROME === "0" ? [] : ["--chrome"];
 }
 
@@ -178,6 +180,7 @@ export class TmuxController {
     /** @type {((accountId: string, assistant: string) => Promise<Record<string, string>>) | undefined} */ this.engineAccountEnvironment;
     /** @type {((accountId: string) => any) | undefined} */ this.ensureChromeForAccount;
     /** @type {((id: string, launching?: any) => boolean) | undefined} */ this.screenControlEnabled;
+    /** @type {((id: string, launching?: any) => boolean) | undefined} */ this.replacesChrome;
     /** @type {((id: string) => string | null) | undefined} */ this.engineBinary;
     /** @type {((id: string) => Record<string, string>) | undefined} */ this.engineEnvironment;
     /** @type {any} */ this.engineHealth;
@@ -372,7 +375,7 @@ export class TmuxController {
     // Every launch completes the account's onboarding: otherwise the theme and trust prompts block the agent.
     await this.prepareClaudeAccount?.(accountId);
     // The account's Chrome profile is loaded on every launch, without waiting: Claude in Chrome finds its browser.
-    if (claudeChromeArgs().length) Promise.resolve(this.ensureChromeForAccount?.(accountId)).catch(() => {});
+    if (claudeChromeArgs(this.replacesChrome?.(id, entry)).includes("--chrome")) Promise.resolve(this.ensureChromeForAccount?.(accountId)).catch(() => {});
     return accountSettingsArgs({ ...options, runtimeFile: path.join(this.agentSettingsRoot, `${id}.account-runtime.json`) });
   }
 
@@ -380,7 +383,7 @@ export class TmuxController {
   async claudeLaunchArgs(id, { assistant, accountId, mode, agent, memoryArgs = [] }) {
     const permissions = await this.claudePermissionArgs(assistant, mode, agent);
     const settings = await this.agentSettingsArgs(id, accountId, agent, { isAutoMode: permissions.includes("auto") });
-    return [...settings, ...(this.screenControlEnabled?.(id, { ...agent, assistant }) ? screenMcpArgs() : []), ...claudeChromeArgs(), ...memoryArgs, ...permissions];
+    return [...settings, ...(this.screenControlEnabled?.(id, { ...agent, assistant }) ? screenMcpArgs() : []), ...claudeChromeArgs(this.replacesChrome?.(id, { ...agent, assistant })), ...memoryArgs, ...permissions];
   }
 
   // Full access means Claude's own auto mode (a classifier reviews each action) once a preset other than "free" was

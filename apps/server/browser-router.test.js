@@ -44,7 +44,7 @@ test("the agent-facing browser rules name noyau-browser only, outside the one na
   const memory = await fs.readFile("apps/server/agent-memory.js", "utf8");
   const claudeInChrome = memory.split("\n").filter((line) => /Claude in Chrome, one agent at a time/.test(line));
   assert.equal(claudeInChrome.length, 1);
-  assert.match(claudeInChrome[0], /!this\.screenControl\(sessionId, metadata\)/, "Claude in Chrome is offered only to agents that are not on computer control");
+  assert.match(claudeInChrome[0], /!this\.replacesChrome\(sessionId, metadata\)/, "Claude in Chrome is offered only to agents that do not drive Chrome through the screen");
   const playbooks = await fs.readFile("apps/server/playbooks.js", "utf8");
   const lines = playbooks.split("\n").filter((line) => BYPASS.test(line) && !/^\s*\/\//.test(line));
   assert.ok(lines.length > 0 && ALLOWED_FILES.has("apps/server/playbooks.js"));

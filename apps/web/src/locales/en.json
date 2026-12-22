@@ -4623,7 +4623,7 @@
   "screenControl.requestWarning": "You watch live and can take over; Ctrl+Alt+Esc stops everything. Passwords, codes, captchas, payments, deletions and public posts always wait for you.",
   "screenControl.requestTitle": "An agent wants to control this computer",
   "screenControl.settingTitle": "Computer control",
-  "screenControl.warning": "Agents will see this computer's screen and use its mouse and keyboard, with your own signed-in Chrome. Off by default. You watch live, can take over at any moment, and stop everything with Ctrl+Alt+Esc. Passwords, codes, captchas, payments, deletions and public posts always wait for you.",
+  "screenControl.warning": "Agents will see this computer's screen and use its mouse and keyboard, with your own signed-in Chrome. Off by default. From its next start, a Claude agent allowed to use the screen works this way instead of with Claude in Chrome. You watch live, can take over at any moment, and stop everything with Ctrl+Alt+Esc. Passwords, codes, captchas, payments, deletions and public posts always wait for you.",
   "screenControl.confirm.delete": "{0} wants to delete something",
   "screenControl.confirm.pay": "{0} wants to make a payment",
   "screenControl.confirm.publish": "{0} wants to publish publicly",
