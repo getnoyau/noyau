@@ -160,7 +160,7 @@ public static class N
         if (code >= 0)
         {
             int flags = Marshal.ReadInt32(lParam, 8);
-            long extra = Marshal.ReadIntPtr(lParam, 24).ToInt64();
+            long extra = Marshal.ReadIntPtr(lParam, 16).ToInt64();
             bool own = (flags & 0x10) != 0 && extra == OWN.ToInt64();
             if (!own)
             {

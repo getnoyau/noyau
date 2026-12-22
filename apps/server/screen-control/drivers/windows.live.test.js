@@ -37,6 +37,13 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
   const formWindow = async () => (await until(async () => (await driver.windows()).find((window) => window.title === "NoyauTestForm")));
   const control = async (label) => (await driver.readPage()).controls.find((item) => item.label === label);
 
+  await t.test("a key pressed before any mouse move is not taken for the person's", async () => {
+    await driver.press("Control+Shift+F9");
+    await driver.type("a");
+    await pause(500);
+    assert.deepEqual(physical, []);
+  });
+
   await t.test("size, capture, pointer and lock state", async () => {
     const size = await driver.size();
     assert.ok(size.widthPx > 100 && size.heightPx > 100);
@@ -83,6 +90,7 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await driver.move({ x: notes.x, y: notes.y });
     await driver.button("left", true);
     await driver.button("left", false);
+    await driver.press("Control+a");
     const text = "Bonjour é€ 17x23 Hello, World! @#%&*()_+ 😀 日本語";
     await driver.type(`${text}\nligne2`, async () => {});
     await until(() => state()?.notes === `${text}\r\nligne2`, 8000, () => JSON.stringify(state()));

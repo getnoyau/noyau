@@ -16,7 +16,7 @@ const minutes = Number(process.argv[2]) || 45;
 const token = crypto.randomBytes(24).toString("hex");
 const chrome = process.env.CHROME_BIN || path.join(process.env.ProgramFiles || "", "Google", "Chrome", "Application", "chrome.exe");
 
-async function openPage(address) {
+async function openPage(_sessionId, address) {
   const url = new URL(address);
   if (!/^https?:$/.test(url.protocol)) throw Object.assign(new Error("Only web pages can be opened."), { statusCode: 400 });
   spawn(chrome, ["--no-first-run", "--no-default-browser-check", url.href], { detached: true, stdio: "ignore" }).unref();
