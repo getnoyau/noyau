@@ -169,7 +169,8 @@ export class ComputerTab extends LentTab {
     let host = "";
     try { host = new URL(this.url).host; } catch { /* no page yet: any window will do */ }
     const shows = (window) => { try { return host && new URL(window.url).host === host; } catch { return false; } };
-    const target = windows.find(shows) || null;
+    // The only one, whose address could not be read, is the one the agent works in.
+    const target = windows.find(shows) || (windows.length === 1 && !windows[0].url ? windows[0] : null);
     if (!target) return false;
     if (target.active) return true;
     return session.focusTitled(target.title);

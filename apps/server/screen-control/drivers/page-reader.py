@@ -11,6 +11,7 @@ import time
 
 DEBUG = bool(os.environ.get("NOYAU_PAGE_DEBUG"))
 MAX_SECONDS = 6.0
+CALL_TIMEOUT_MS = 1500
 MAX_NODES = 12000
 MAX_TEXT_CHARS = 20000
 MAX_CONTROLS = 150
@@ -21,6 +22,13 @@ ROLES = {
     "COMBO_BOX": ("select", ""), "TOGGLE_BUTTON": ("button", "toggle"), "MENU_ITEM": ("menuitem", ""),
     "PAGE_TAB": ("tab", ""), "LIST_ITEM": ("listitem", ""), "OPTION": ("option", ""), "LIST_BOX": ("listbox", ""), "RADIO_MENU_ITEM": ("menuitem", ""), "CHECK_MENU_ITEM": ("menuitem", ""), "SPIN_BUTTON": ("input", "number"), "SLIDER": ("input", "range"),
 }
+
+
+def connect(Atspi):
+    """A call can hang (seen with Chrome). By default each may take 15 s in a program that has just connected, as this one always
+    has: the caller would give up first and learn nothing."""
+    Atspi.init()
+    Atspi.set_timeout(CALL_TIMEOUT_MS, -1)
 
 
 def has_wrong_places(app):
@@ -40,7 +48,7 @@ def value_at(px, py):
         from gi.repository import Atspi
     except (ImportError, ValueError):
         return ""
-    Atspi.init()
+    connect(Atspi)
     deadline = time.monotonic() + MAX_SECONDS
     desktop = Atspi.get_desktop(0)
     queue = []
@@ -103,7 +111,7 @@ def browser_windows():
         from gi.repository import Atspi
     except (ImportError, ValueError):
         return {"windows": []}
-    Atspi.init()
+    connect(Atspi)
     deadline = time.monotonic() + MAX_SECONDS
     desktop = Atspi.get_desktop(0)
     found = []
@@ -149,7 +157,7 @@ def main(title=None):
         from gi.repository import Atspi
     except (ImportError, ValueError):
         return {"note": "The accessibility service is not available on this computer: use screenshots."}
-    Atspi.init()
+    connect(Atspi)
     deadline = time.monotonic() + MAX_SECONDS
     desktop = Atspi.get_desktop(0)
 

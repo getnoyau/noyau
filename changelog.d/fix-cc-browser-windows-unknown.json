@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "With Computer control, an agent no longer opens a page a second time, losing what it had typed, when the computer is slow to say which browser windows are open."
+  ]
+}

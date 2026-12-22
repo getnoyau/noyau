@@ -58,6 +58,29 @@ test("with the option on, open goes to the founder's Chrome through the screen, 
   assert.equal(driver.calls.filter(([name]) => name === "button").length, 0, "opening a page presses nothing");
 });
 
+test("a browser that the accessibility service does not list is used as it is: its page is not opened a second time", async (t) => {
+  const chrome = { id: 1, title: "Create account - Google Chrome", app: "Google-chrome", x: 0, y: 0, width: 1280, height: 800, isActive: true };
+  const editor = { ...chrome, id: 2, title: "Notes", app: "gedit" };
+  const silent = { "an empty list": async () => [], "a failure": async () => { throw new Error("no answer"); } };
+  for (const [name, chromeWindows] of Object.entries(silent)) {
+    const { browser, driver, state } = await setup(t);
+    let windows = [chrome];
+    const focused = [];
+    Object.assign(driver, { chromeWindows, windows: async () => windows, focusWindow: async (id) => { focused.push(id); windows = windows.map((window) => ({ ...window, isActive: window.id === id })); return true; } });
+    await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+    state.opened.length = 0;
+    const tab = browser.get(AGENT);
+    await tab.act("agent", { type: "click", selector: "Sign up" });
+    assert.deepEqual([state.opened, focused], [[], []], name);
+    windows = [editor, { ...chrome, isActive: false }];
+    await tab.act("agent", { type: "click", selector: "Sign up" });
+    assert.deepEqual([state.opened, focused], [[], [1]], `${name}: brought to the front`);
+    windows = [editor];
+    await tab.read();
+    assert.deepEqual(state.opened, ["https://shop.example/signup"], `${name}: no browser is open`);
+  }
+});
+
 test("read shows the page's text and controls, click and type use their positions, a secret is never logged", async (t) => {
   const { browser, driver } = await setup(t);
   await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });

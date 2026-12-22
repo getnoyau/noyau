@@ -51,6 +51,7 @@ const VERIFY_SETTLE_MS = 250;
 const ENTER_SETTLE_MS = 300;
 const MAX_QUOTED_CHARS = 40;
 const LAST_ACTION_MS = 2000;
+const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
 const STOP_SLICE_MS = 100;
 export const PLAN_NEEDED = "Supervised mode: show your plan first. Run noyau-screen plan \"1. first step\" \"2. second step\" (or noyau-browser confirm plan \"...\"), wait for the founder's approval, then act. In Autonomous mode there is no plan to approve.";
 
@@ -555,7 +556,12 @@ export class ScreenSession {
   async browserWindows() {
     this.assertCanAct("agent");
     // null: this computer cannot tell (no accessibility service), the caller works on what is in front.
-    return this.driver.chromeWindows ? this.driver.chromeWindows() : null;
+    if (!this.driver.chromeWindows) return null;
+    const listed = await this.driver.chromeWindows().catch(() => null);
+    if (listed?.length) return listed;
+    // None can also mean that the accessibility service did not answer in time: opening the page again would lose what was typed.
+    const windows = await this.driver.windows().catch(() => null);
+    return windows && windows.filter((window) => !window.isMinimized && BROWSERS.test(`${window.app} ${window.appId || ""}`)).map((window) => ({ title: window.title, url: "", active: window.isActive }));
   }
 
   async focusTitled(title) {
