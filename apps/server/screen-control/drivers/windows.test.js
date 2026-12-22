@@ -23,6 +23,7 @@ rl.on("line", (line) => {
   else if (q.cmd === "page" && process.env.HANGS) process.on("SIGTERM", () => setTimeout(() => process.exit(0), 150));
   else if (q.cmd === "windows" && process.env.HANGS) setTimeout(() => reply(["late"]), 400);
   else if (q.cmd === "page") reply(null);
+  else if (q.cmd === "windowAt") { if (q.x === 1) out({ id: q.id, error: "Windows does not say which program is under this point." }); else reply({ id: 9, title: q.x + "," + q.y, app: "vault" }); }
   else if (q.cmd === "fail") out({ id: q.id, error: "nope" });
   else reply(null);
 });
@@ -133,4 +134,11 @@ test("a stuck host that ends late does not fail the calls of the one that replac
     assert.match((await driver.readPage()).note, /did not answer/);
     assert.deepEqual(await driver.windows(), ["late"]);
   }, { HANGS: "1" }, { pageTimeoutMs: 200 });
+});
+
+test("windowAt asks for whole pixels, and an unreadable program is an error, never null", async () => {
+  await withHost(async (driver) => {
+    assert.deepEqual(await driver.windowAt({ x: 10.6, y: 20.2 }), { id: 9, title: "11,20", app: "vault" });
+    await assert.rejects(driver.windowAt({ x: 1, y: 1 }), /which program/);
+  });
 });

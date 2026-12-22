@@ -241,8 +241,8 @@ public static class N
 
     static int lastPress = Environment.TickCount - 10000;
 
-    // An accessibility read in the first 30 ms after a click freezes the Windows Settings for good (4 clicks of 6, none of 8
-    // from 100 ms on): no read before the application had time to act on a click or a key.
+    // An accessibility read in the first 30 ms after a click froze a page change of the Windows Settings (5 clicks of 7, none of 10
+    // with this wait): no read before the application had time to act on a click or a key. Some pages still freeze.
     static void LetPressAct()
     {
         int left = 250 - (Environment.TickCount - lastPress);
@@ -268,7 +268,7 @@ public static class N
     }
 
     // The last list named no active window, so the rules judged none: a window that takes the front since then gets no key
-    // before a new list, a click or a focus.
+    // before a new list, a click or a focus that worked.
     static bool isKeyboardUnnamed;
 
     static void AssertKeyboard()
@@ -542,6 +542,17 @@ public static class N
         throw new Exception("Windows does not say which window is in front (" + reason + ").");
     }
 
+    // The window Windows itself gives a click to: a see-through one on top lets it pass. Never an accessibility read here.
+    public static string WindowAt(int x, int y)
+    {
+        POINT p = new POINT(); p.x = x + originX; p.y = y + originY;
+        IntPtr h = GetAncestor(WindowFromPoint(p), 2);
+        if (h == IntPtr.Zero) return "null";
+        string app = App(h);
+        if (app.Length == 0) throw new Exception("Windows does not say which program is under this point.");
+        return "{\"id\":" + h.ToInt64() + ",\"title\":" + Str(Title(h)) + ",\"app\":" + Str(app) + "}";
+    }
+
     static readonly string[] SHELL_PANELS = { "startmenuexperiencehost", "searchhost", "searchapp", "searchui", "shellexperiencehost", "shellhost" };
 
     static void Tap(ushort vk, uint flags)
@@ -579,13 +590,20 @@ public static class N
         return false;
     }
 
+    // Only a window seen in front gives the keyboard back: after a refused focus the rules still have not judged the one there.
+    static bool IsInFront(IntPtr h)
+    {
+        if (GetAncestor(GetForegroundWindow(), 2) != GetAncestor(h, 2)) return false;
+        isKeyboardUnnamed = false;
+        return true;
+    }
+
     public static string Focus(long id)
     {
         IntPtr h = new IntPtr(id);
         if (!IsWindow(h)) return "false";
-        isKeyboardUnnamed = false;
         if (IsIconic(h)) ShowWindow(h, 9);
-        if (GetAncestor(GetForegroundWindow(), 2) == GetAncestor(h, 2)) return "true";
+        if (IsInFront(h)) return "true";
         for (int attempt = 0; attempt < 3; attempt++)
         {
             IntPtr front = GetForegroundWindow(); uint pid;
@@ -605,7 +623,7 @@ public static class N
             for (int wait = 0; wait < 10; wait++)
             {
                 Thread.Sleep(20);
-                if (GetAncestor(GetForegroundWindow(), 2) == GetAncestor(h, 2)) return "true";
+                if (IsInFront(h)) return "true";
                 if (!IsWindow(h)) return "false";
             }
         }
@@ -837,6 +855,7 @@ while ($true) {
       'text' { [N]::Text([string]$q.text) }
       'release' { [N]::ReleaseAll() }
       'windows' { [N]::Windows() }
+      'windowAt' { [N]::WindowAt([int]$q.x, [int]$q.y) }
       'focus' { [N]::Focus([long]$q.window) }
       'password' { [N]::IsPasswordFocused() }
       'field' { [N]::FieldValue() }

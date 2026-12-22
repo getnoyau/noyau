@@ -170,6 +170,7 @@ export function windowsDriver({ command = "powershell.exe", args = ["-NoProfile"
     },
 
     windows: () => call("windows"),
+    windowAt: ({ x, y }) => call("windowAt", { x: Math.round(x), y: Math.round(y) }),
     async focusWindow(id) { return Boolean(await call("focus", { window: Number(id) })); },
 
     // No paste(): Unicode keystrokes arrive whole here, so the person's clipboard is never touched.

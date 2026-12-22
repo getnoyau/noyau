@@ -165,6 +165,24 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
 
   await t.test("a Store application shows its real process, and Settings names its panel so the sensitive ones need a card", async () => {
     const { Confirmations } = await import("../confirm.js");
+    // Windows of this program that cannot come to the front: one never shown, one disabled. Ready before Settings opens, since
+    // its first start is what leaves Windows without a front window for a while.
+    const stuck = spawn("powershell.exe", ["-NoProfile", "-STA", "-Command", "Add-Type -AssemblyName System.Windows.Forms; $hidden = New-Object System.Windows.Forms.Form; [Console]::WriteLine($hidden.Handle.ToInt64()); $off = New-Object System.Windows.Forms.Form; $off.Text = 'NoyauDisabled'; $off.StartPosition = 'Manual'; $off.Left = 900; $off.Top = 560; $off.Enabled = $false; $off.Add_Shown({ [Console]::WriteLine($off.Handle.ToInt64()) }); [System.Windows.Forms.Application]::Run($off)"], { stdio: ["ignore", "pipe", "ignore"] });
+    after(() => stuck.kill());
+    let handles = "";
+    stuck.stdout.on("data", (data) => { handles += data; });
+    await until(() => handles.trim().split(/\s+/).length === 2);
+    await driver.focusWindow((await formWindow()).id);
+    const failedFocus = [];
+    const refuseAfterFailedFocus = async () => {
+      for (const id of [1, ...handles.trim().split(/\s+/).map(Number)]) {
+        const isFocused = await driver.focusWindow(id);
+        failedFocus.push(isFocused);
+        if (isFocused) return; // It has the keyboard then: nothing more to refuse.
+        await assert.rejects(driver.press("Shift"), /No window has the keyboard/, "a focus that failed gives nothing back");
+        await assert.rejects(driver.type("a"), /No window has the keyboard/);
+      }
+    };
     const front = async (panel, pattern) => {
       spawn("cmd", ["/c", "start", "", panel], { stdio: "ignore" });
       // Windows may open it behind the form: bring it to the front, as the agent does.
@@ -174,6 +192,7 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
           withoutFront += 1;
           await assert.rejects(driver.press("Shift"), /No window has the keyboard/);
           await assert.rejects(driver.type("a"), /No window has the keyboard/);
+          if (withoutFront === 1) await refuseAfterFailedFocus();
         }
         const settings = list.find((window) => window.app === "SystemSettings");
         if (settings && !settings.isActive) await driver.focusWindow(settings.id);
@@ -187,7 +206,10 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     for (const [panel, pattern] of [["ms-settings:recovery", /Recovery/], ["ms-settings:otherusers", /Accounts/], ["ms-settings:windowsupdate", /Update/], ["ms-settings:privacy", /Privacy/]]) {
       assert.equal(needed(await front(panel, pattern)), "system", panel);
     }
-    await driver.press("Alt+F4");
+    await driver.press("Alt+F4"); // After a focus that worked, keys pass again.
+// The first id is not a window at all: only a refused real window checks that the keys stay refused after Focus().
+    const isExercised = failedFocus.slice(1).includes(false);
+    t.diagnostic(`keys after a failed focus: ${isExercised ? "refused, as expected" : "NOT EXERCISED"} (front window missing ${withoutFront} times; focus on no window, hidden, disabled: ${failedFocus.join(", ") || "not tried"})`);
   });
 
   await t.test("windows lists what the rules must judge: the topmost first, dialogs, tool windows, untitled and reduced ones", async () => {
@@ -225,6 +247,59 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
       await until(async () => (await driver.windows()).find((window) => window.isActive && window.app.toLowerCase() === "explorer"));
       await driver.press("Meta+d");
     } finally { program.kill(); }
+  });
+
+  await t.test("a click that passes through a window on top is refused by the core when a protected one receives it", async () => {
+    const { ScreenSession } = await import("../session.js");
+    // Its own program, one the rules allow: only the title of the dialog is refused.
+    const source = `using System; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Windows.Forms;
+      public struct P { public int x, y; public P(int a, int b) { x = a; y = b; } }
+      [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct Blend { public byte op, flags, alpha, format; }
+      public class Layered : Form { protected override CreateParams CreateParams { get { CreateParams c = base.CreateParams; c.ExStyle |= 0x80000; return c; } } }
+      public class Overlays {
+        [DllImport("user32.dll")] static extern bool UpdateLayeredWindow(IntPtr h, IntPtr screen, ref P at, ref P size, IntPtr dc, ref P from, int key, ref Blend blend, int flags);
+        [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h); [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc); [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr o);
+        static Form Box(Form f, string text, int x, int y, int w, int h) { f.Text = text; f.StartPosition = FormStartPosition.Manual; f.Location = new Point(x, y); f.Size = new Size(w, h); return f; }
+        static Form Top(Form f, string text, int x) { Box(f, text, x, 140, 110, 100); f.FormBorderStyle = FormBorderStyle.None; f.ShowInTaskbar = false; f.TopMost = true; return f; }
+        [STAThread] public static void Main() {
+          Form shop = Box(new Form(), "Shop", 720, 420, 500, 200), vault = Box(new Form(), "1Password", 720, 60, 540, 320);
+          Form opaque = Top(new Form(), "Opaque", 735), key = Top(new Form(), "ColorKey", 865), alpha = Top(new Form(), "AlphaZero", 995), pixel = Top(new Layered(), "PixelZero", 1125);
+          key.BackColor = Color.Magenta; key.TransparencyKey = Color.Magenta; alpha.Opacity = 0;
+          shop.Shown += delegate {
+            vault.Show(); foreach (Form f in new Form[] { opaque, key, alpha, pixel }) f.Show();
+            IntPtr screen = GetDC(IntPtr.Zero), dc = CreateCompatibleDC(screen); SelectObject(dc, new Bitmap(110, 100, PixelFormat.Format32bppArgb).GetHbitmap(Color.FromArgb(0)));
+            P at = new P(pixel.Left, pixel.Top), size = new P(110, 100), from = new P(0, 0); Blend blend = new Blend(); blend.alpha = 255; blend.format = 1;
+            UpdateLayeredWindow(pixel.Handle, screen, ref at, ref size, dc, ref from, 0, ref blend, 2);
+            shop.Activate();
+          };
+          Application.Run(shop); } }`;
+    fs.writeFileSync(path.join(dir, "overlays.cs"), source);
+    const exe = path.join(dir, "noyau-overlays.exe");
+    execFileSync("powershell.exe", ["-NoProfile", "-Command", `Add-Type -TypeDefinition ([IO.File]::ReadAllText('${path.join(dir, "overlays.cs")}')) -ReferencedAssemblies System.Windows.Forms, System.Drawing -OutputAssembly '${exe}' -OutputType WindowsApplication`], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const program = spawn(exe, [], { stdio: "ignore" });
+    const pressed = [];
+    // The rules are the core's, the windows are real; the clicks it allows are only noted.
+    const session = await new ScreenSession({ sessionId: "noyau-agent-own", mode: "autonomous", driver: { ...driver, open: async () => {}, close: () => {}, button: async (_name, isDown) => { if (isDown) pressed.push("button"); } } }).start();
+    try {
+      const named = async (title) => (await driver.windows()).find((window) => window.title === title);
+      const vault = await until(async () => await named("PixelZero") && await named("Opaque") && named("1Password"));
+      await until(async () => { const shop = await named("Shop"); return shop.isActive || (await driver.focusWindow(shop.id), false); });
+      const click = (x, y) => session.act("agent", { type: "click", x, y });
+      for (const [title, x] of [["ColorKey", 920], ["AlphaZero", 1050], ["PixelZero", 1180]]) {
+        const first = (await driver.windows()).find((window) => !window.isMinimized && x >= window.x && x < window.x + window.width && 190 >= window.y && 190 < window.y + window.height);
+        assert.equal(first.title, title, "the list puts the overlay on top");
+        const hit = await driver.windowAt({ x, y: 190 });
+        assert.deepEqual([hit.id, hit.title, hit.id === windowAt({ x, y: 190 })], [vault.id, "1Password", true], title);
+        await assert.rejects(click(x, 190), { statusCode: 403 }, title);
+      }
+      await assert.rejects(click(900, 330), { statusCode: 403 }, "the dialog itself");
+      assert.deepEqual(pressed, []);
+      assert.equal((await driver.windowAt({ x: 790, y: 190 })).title, "Opaque");
+      await click(790, 190);
+      await click(900, 520);
+      assert.deepEqual(pressed, ["button", "button"], "an opaque window takes the click, and the program in front is allowed");
+      assert.match((await driver.windowAt({ x: 640, y: 790 })).app, /explorer/i, "the taskbar, which the list leaves out");
+    } finally { session.close(); program.kill(); await pause(300); }
   });
 
   await t.test("releaseAll lets go of a held button and key", async () => {
