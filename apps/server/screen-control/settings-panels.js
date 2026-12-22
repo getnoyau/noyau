@@ -5,8 +5,8 @@
 const SETTINGS_APPS = /control-center|org\.gnome\.settings|system[ -]?settings|system[ -]?preferences|^settings$|ms-settings/i;
 // macOS names the owner of a window in the display language; its bundle id (appId) is better when the driver gives it.
 const TRANSLATED_APPS = /^(?:réglages système|préférences système|systemeinstellungen|(?:ajustes|configuración|preferencias) del sistema|impostazioni di sistema|preferenze di sistema|(?:ajustes|definições|configurações) do sistema|systeeminstellingen)$/i;
-// GNOME keeps users and remote access under "system", and VPNs under "network".
-const SENSITIVE_IDS = /^(?:system|network)$|account|user|passw|sign-?in|privacy|security|firewall|permission|update|recovery|reset|disk|partition|vpn|sharing/i;
+// GNOME keeps users and remote access under "system", and VPNs under "network"; macOS keeps its firewall under Network.
+const SENSITIVE_IDS = /^(?:system|network)$|network-?settings|nesettings|touch-?id|apple-?id|lock-?screen|login|account|user|passw|sign-?in|privacy|security|firewall|permission|update|recovery|reset|disk|partition|vpn|sharing/i;
 
 const NAMES = {
   en: "users?|accounts?|passwords?|security|firewall|privacy|permissions?|disks?|partitions?|storage devices|updates?|software update|reset|recovery|vpn|power off|shut ?down|reboot|restart",

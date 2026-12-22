@@ -31,7 +31,9 @@ test("without an id, sensitive panels are known by name in French, German and Sp
 test("the settings app of macOS is known by its translated names and by its bundle id", () => {
   for (const app of ["System Settings", "Réglages Système", "Systemeinstellungen", "Ajustes del Sistema"]) assert.equal(shows("Users & Groups", undefined, app), true, app);
   assert.equal(isSensitivePanel({ app: "システム設定", appId: "com.apple.systempreferences", title: "x", panel: "com.apple.Users-Groups-Settings.extension" }), true);
-  assert.equal(isSensitivePanel({ app: "System Settings", title: "Apparence", panel: "com.apple.Appearance-Settings.extension" }), false);
+  const mac = (panel) => isSensitivePanel({ app: "System Settings", appId: "com.apple.systempreferences", title: "x", panel });
+  for (const id of ["settings.PrivacySecurity", "Passwords-Settings", "Touch-ID-Settings", "Network-Settings", "Sharing-Settings", "Software-Update-Settings", "Transfer-Reset-Settings", "systempreferences.AppleIDSettings", "NetworkExtensionSettingsUI.NESettingsUI", "Lock-Screen-Settings", "LoginItems-Settings"]) assert.equal(mac(`com.apple.${id}.extension`), true, id);
+  for (const id of ["Appearance-Settings", "Sound-Settings", "Displays-Settings"]) assert.equal(mac(`com.apple.${id}.extension`), false, id);
 });
 
 test("an unknown intent, or the plan's, does not switch the card off", () => {
