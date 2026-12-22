@@ -1,6 +1,6 @@
 {
   "kind": "patch",
   "en": [
-    "When Computer control was left on but no longer works on this computer, for example after signing in to a Wayland session, its setting now says why."
+    "When Computer control was left on but no longer works on this computer, for example after signing in to a Wayland session other than GNOME, its setting now says why."
   ]
 }
