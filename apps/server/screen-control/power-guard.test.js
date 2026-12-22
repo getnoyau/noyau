@@ -10,7 +10,7 @@ const click = { type: "click", x: 5, y: 5 };
 const CLOSED = /Noyau closed it\. This action was not done/;
 
 // A desktop whose menu entry opens a log out dialog a moment after the click; Escape closes it.
-async function desktopOn(t, { opensAfterMs = 100, asksPowerInWindows = true, isDeaf = false, isListedActive = true } = {}) {
+async function desktopOn(t, { opensAfterMs = 100, asksPowerInWindows = true, isDeaf = false, isListedActive = true, onFocus = () => {} } = {}) {
   const desktop = { sent: [], windows: [editor], opens: true };
   const open = () => { desktop.windows = [dialog(9, { isActive: isListedActive }), { ...editor, isActive: !isListedActive }]; };
   const session = await new ScreenSession({ sessionId: "noyau-agent-guard", mode: "autonomous", driver: {
@@ -18,7 +18,7 @@ async function desktopOn(t, { opensAfterMs = 100, asksPowerInWindows = true, isD
     pointer: async () => ({ x: 10, y: 10 }), move: async () => {}, wheel: async () => {}, releaseAll: async () => {},
     button: async (_name, isDown) => { if (!isDown) return; desktop.sent.push("button"); if (desktop.opens) setTimeout(open, opensAfterMs); },
     press: async (key) => { desktop.sent.push(key); if (key === "Escape" && !isDeaf) desktop.windows = [editor]; },
-    type: async (text) => { desktop.sent.push(text); }, windows: async () => desktop.windows, focusWindow: async (id) => { desktop.sent.push(`focus ${id}`); return true; },
+    type: async (text) => { desktop.sent.push(text); }, windows: async () => desktop.windows, focusWindow: async (id) => { desktop.sent.push(`focus ${id}`); onFocus(desktop, session); return true; },
   } }).start();
   t.after(() => session.close());
   return { desktop, session, open, steps: () => session.steps.map((step) => step.action) };
@@ -42,6 +42,15 @@ test("the dialog is brought to the front first when another window has the keybo
   await session.act("agent", click);
   await pause(1300);
   assert.deepEqual(desktop.sent, ["button", "focus 9", "Escape"]);
+});
+
+test("no Escape when the dialog is gone, or a person has the screen, by the time it is brought to the front", async (t) => {
+  for (const onFocus of [(desktop) => { desktop.windows = [editor]; }, (_desktop, session) => session.setController("user", { takenBy: "input" })]) {
+    const { desktop, session } = await desktopOn(t, { isListedActive: false, onFocus });
+    await session.act("agent", click);
+    await pause(1300);
+    assert.deepEqual(desktop.sent, ["button", "focus 9"]);
+  }
 });
 
 test("an agent that lets the screen go right after its click leaves no dialog behind", async (t) => {

@@ -69,7 +69,12 @@ export class PowerGuard {
       return;
     }
     for (let attempt = 0; dialogs.length && attempt < MAX_TRIES; attempt += 1) {
-      if (!dialogs[0].isActive) await this.driver.focusWindow(dialogs[0].id).catch(() => false);
+      if (!dialogs[0].isActive) {
+        await this.driver.focusWindow(dialogs[0].id).catch(() => false);
+        // Gone meanwhile: Escape would reach another window.
+        dialogs = await this.opened();
+        if (!dialogs.length) break;
+      }
       if (!this.isAgentTurn()) return;
       await this.driver.press("Escape");
       await pause(CLOSE_SETTLE_MS);
