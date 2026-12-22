@@ -1,0 +1,58 @@
+# Linux Wayland driver (GNOME)
+
+- `helper.py`, `portal.py`: one portal session (screen, mouse, keyboard, clipboard), accepted once by the person.
+- `reader.py`: the accessibility tree (AT-SPI).
+- `extension/`: GNOME Shell extension for what GNOME gives no client: window places, focus, pointer, the person's own input.
+  Without it `open()` refuses, before any sharing request: nobody could say which window is in front (the rules on terminals,
+  settings and payments need it), nor hear the person take the mouse back or press the stop shortcut.
+- `install-extension.sh`: installs it, see below.
+- Tests on a real GNOME run on a throwaway desktop, only when asked:
+  `NOYAU_REAL_GNOME=1 node --test apps/server/screen-control/drivers/linux-wayland.test.js`. That desktop and the script that
+  accepts its sharing request are in `scripts/computer-bench/linux-wayland/`; the script is not published and refuses to run
+  on a person's session.
+
+## Installing the extension
+
+```bash
+bash apps/server/screen-control/drivers/wayland/install-extension.sh
+```
+
+Run it as the user of the desktop, then log out and back in once: GNOME finds new extensions at login only. It copies the
+extension to `~/.local/share/gnome-shell/extensions/` and adds it to the enabled ones; run it again, and log in again, to
+update. Noyau never runs it by itself: `open()` gives the person this command. To remove it:
+`gnome-extensions uninstall noyau-screen@getnoyau`.
+
+## Limits
+
+- GTK 4 applications (most of GNOME) report wrong places for their controls: `readPage()` lists those controls in `text`,
+  without a place, and its `note` sends the agent to the screenshot. Chrome reports right ones.
+- Only the first (top left) monitor is shared.
+- Menus and tooltips are not in `windows()`: a click on an open menu is judged by the window below it, normally its own
+  application.
+- `isPasswordFocused()` fails when the front window answers partly or too slowly, and says `false` for an application that
+  exposes no accessibility tree at all: nothing can tell there.
+
+## Security
+
+`windows()`, `isLocked()` and `isPasswordFocused()` fail when they could not find out; they never answer "nothing" instead.
+GNOME's own "stop sharing" button (top bar) counts as that stop too: every call then fails, the last picture included.
+Ctrl+Alt+Escape always counts as the person's, even while the agent types: the driver refuses to press it itself.
+
+What the extension can do: read window titles and places, focus a window, read and move the pointer, say that the person
+used the mouse or the keyboard (the kind of event, never which key), and take Ctrl+Alt+Escape as the stop shortcut.
+
+| Rule | How |
+|---|---|
+| Nothing exists while screen control is off | The D-Bus object is exported when a ticket appears and withdrawn when the last client leaves (or after 10 s without one). The input listener and the stop shortcut follow the clients. |
+| Denied by default | Every method but `Open` is refused with `AccessDenied` unless the caller's unique bus name was admitted. |
+| One-use secret | The helper writes 256 random bits to `$XDG_RUNTIME_DIR/noyau-screen-<bus id>/<its pid>` (mode 0600, folder 0700) and passes them to `Open`. The ticket is deleted at the first attempt, right or wrong. |
+| Bound to the process | The bus daemon gives the caller's process id; only the ticket of that id counts, so a secret read by another process is useless to it. |
+| No broadcast | Input events are sent to each client's unique name, not to the whole session. |
+| No name to steal | The object lives on the shell's own connection (`org.gnome.Shell`): another program cannot pass for the extension. |
+
+Limit: an unsandboxed program of the same Unix user can write a ticket of its own, as it can read that user's files, watch
+their session bus or read the portal's restore token (`~/.local/state/noyau/wayland-screen.json`). Linux does not separate
+programs of one user. The rules stop programs that call or listen without imitating the driver, and those that cannot
+write to the runtime folder (Flatpak and Snap applications).
+
+`linux-wayland.test.js` checks the refusals on a real GNOME Shell.

@@ -42,3 +42,4 @@ apps/mobile/android/keystore.properties
 .cache/
 .noyau/social/
 /*.png
+__pycache__/

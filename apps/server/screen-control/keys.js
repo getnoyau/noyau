@@ -38,7 +38,7 @@ export function keysymsOf(char) {
   return [...latin, ...(LEGACY[char] ? [LEGACY[char]] : []), ...(latin.length ? [] : [UNICODE + code])];
 }
 
-function keysymOfName(key) {
+export function keysymOfName(key) {
   const functionKey = FUNCTION_KEY.exec(key);
   return functionKey ? F1 + Number(functionKey[1]) - 1 : NAMED[key];
 }

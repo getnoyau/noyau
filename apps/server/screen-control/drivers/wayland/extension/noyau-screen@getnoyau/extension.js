@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Noyau screen helper: windows, focus, pointer and real-input events for Noyau's screen driver, and for nothing else.
+// Nothing is exported until the driver leaves a ticket, and every call but Open is refused to a caller that did not
+// redeem one (../../README.md, "Security").
+import Gio from "gi://Gio";
+import GLib from "gi://GLib";
+import Clutter from "gi://Clutter";
+import Meta from "gi://Meta";
+import Shell from "gi://Shell";
+import { Extension } from "resource:///org/gnome/shell/extensions/extension.js";
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
+
+const NAME = "org.noyau.ScreenControl";
+const OBJECT_PATH = "/org/noyau/ScreenControl";
+const IFACE = `<node><interface name="${NAME}">
+  <method name="Open"><arg type="s" direction="in" name="secret"/><arg type="u" direction="out"/></method>
+  <method name="Windows"><arg type="s" direction="out"/></method>
+  <method name="Focus"><arg type="s" direction="in" name="id"/><arg type="b" direction="out"/></method>
+  <method name="Pointer"><arg type="i" direction="out"/><arg type="i" direction="out"/><arg type="u" direction="out"/></method>
+  <method name="Warp"><arg type="i" direction="in" name="x"/><arg type="i" direction="in" name="y"/><arg type="b" direction="out"/></method>
+  <method name="IsLocked"><arg type="b" direction="out"/></method>
+  <signal name="Input"><arg type="s"/><arg type="s"/></signal>
+</interface></node>`;
+// Method name -> type of its reply. Each one goes through _guard.
+const GUARDED = { Windows: "(s)", Focus: "(b)", Pointer: "(iiu)", Warp: "(b)", IsLocked: "(b)" };
+const VERSION = 3;
+const TICKET_LIFE_S = 10;
+const TICKET_MAX_BYTES = 128;
+const SECRET_MIN_CHARS = 64;
+const STOP_BINDING = "cycle-panels";
+const TYPES = new Set([Meta.WindowType.NORMAL, Meta.WindowType.DIALOG, Meta.WindowType.MODAL_DIALOG, Meta.WindowType.UTILITY]);
+const CTRL_ALT = Clutter.ModifierType.CONTROL_MASK | Clutter.ModifierType.MOD1_MASK;
+
+export default class NoyauScreen extends Extension {
+  enable() {
+    this._bus = Gio.DBus.session;
+    this._clients = new Map(); // unique bus name -> watch id
+    this._dbus = null;
+    this._ticketTimer = 0;
+    const [busId] = this._bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetId", null, null, Gio.DBusCallFlags.NONE, 1000, null).deepUnpack();
+    // One folder per session bus: a second desktop of the same user must not take this one's tickets.
+    this._tickets = Gio.File.new_for_path(GLib.build_filenamev([GLib.get_user_runtime_dir(), `noyau-screen-${busId}`]));
+    GLib.mkdir_with_parents(this._tickets.get_path(), 0o700);
+    this._clearTickets();
+    this._monitor = this._tickets.monitor_directory(Gio.FileMonitorFlags.NONE, null);
+    this._monitor.connect("changed", (_monitor, _file, _other, event) => { if (event === Gio.FileMonitorEvent.CREATED) this._expose(); });
+  }
+
+  disable() {
+    this._monitor?.cancel();
+    this._monitor = null;
+    for (const id of this._clients.values()) Gio.bus_unwatch_name(id);
+    this._clients.clear();
+    this._withdraw();
+    this._clearTickets();
+    try { this._tickets.delete(null); } catch { /* already gone */ }
+    this._tickets = null;
+  }
+
+  // ---------- access ----------
+  _expose() {
+    if (!this._dbus) {
+      const methods = { OpenAsync: ([secret], invocation) => this._open(secret, invocation) };
+      for (const [name, reply] of Object.entries(GUARDED)) methods[`${name}Async`] = (args, invocation) => this._guard(name, reply, args, invocation);
+      this._dbus = Gio.DBusExportedObject.wrapJSObject(IFACE, methods);
+      this._dbus.export(this._bus, OBJECT_PATH);
+    }
+    if (this._ticketTimer) GLib.source_remove(this._ticketTimer);
+    this._ticketTimer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, TICKET_LIFE_S, () => {
+      this._ticketTimer = 0;
+      this._clearTickets();
+      if (!this._clients.size) this._withdraw();
+      return GLib.SOURCE_REMOVE;
+    });
+  }
+
+  _withdraw() {
+    this._stopListening();
+    if (this._ticketTimer) GLib.source_remove(this._ticketTimer);
+    this._ticketTimer = 0;
+    this._dbus?.unexport();
+    this._dbus = null;
+  }
+
+  _clearTickets() {
+    try {
+      const files = this._tickets.enumerate_children("standard::name", Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+      for (let file = files.next_file(null); file; file = files.next_file(null)) this._tickets.get_child(file.get_name()).delete(null);
+    } catch { /* the folder is gone: nothing to clear */ }
+  }
+
+  _refuse(invocation) { invocation.return_dbus_error(`${NAME}.Error.AccessDenied`, "Only Noyau's screen control may call this."); }
+
+  _guard(name, reply, args, invocation) {
+    if (!this._clients.has(invocation.get_sender())) { this._refuse(invocation); return; }
+    try {
+      const value = this[name](...args);
+      invocation.return_value(new GLib.Variant(reply, Array.isArray(value) ? value : [value]));
+    } catch (error) { invocation.return_dbus_error(`${NAME}.Error.Failed`, String(error.message || error)); }
+  }
+
+  // The bus, not the caller, says which process is calling; its ticket carries that process id as its name.
+  _open(secret, invocation) {
+    const sender = invocation.get_sender();
+    this._bus.call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID",
+      new GLib.Variant("(s)", [sender]), new GLib.VariantType("(u)"), Gio.DBusCallFlags.NONE, 1000, null, (bus, result) => {
+        let isAllowed = false;
+        try { isAllowed = Boolean(this._dbus) && this._redeem(bus.call_finish(result).deepUnpack()[0], secret); } catch { /* unknown caller: refused */ }
+        if (!isAllowed) { this._refuse(invocation); return; }
+        this._admit(sender);
+        invocation.return_value(new GLib.Variant("(u)", [VERSION]));
+      });
+  }
+
+  // A ticket serves once, right or wrong.
+  _redeem(pid, secret) {
+    const ticket = this._tickets.get_child(String(pid));
+    try {
+      const info = ticket.query_info("standard::type,standard::size,unix::uid,unix::mode", Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, null);
+      const isPrivate = info.get_file_type() === Gio.FileType.REGULAR && info.get_size() <= TICKET_MAX_BYTES
+        && info.get_attribute_uint32("unix::uid") === new Gio.Credentials().get_unix_user() && (info.get_attribute_uint32("unix::mode") & 0o077) === 0;
+      if (!isPrivate) return false;
+      const [, bytes] = ticket.load_contents(null);
+      const expected = new TextDecoder().decode(bytes);
+      return expected.length >= SECRET_MIN_CHARS && expected === secret;
+    } finally {
+      try { ticket.delete(null); } catch { /* there was none */ }
+    }
+  }
+
+  // The person's input is reported, and the stop shortcut taken, only while a client is connected; both end with it.
+  _admit(sender) {
+    if (!this._clients.has(sender)) {
+      this._clients.set(sender, Gio.bus_watch_name_on_connection(this._bus, sender, Gio.BusNameWatcherFlags.NONE, null, () => {
+        Gio.bus_unwatch_name(this._clients.get(sender));
+        this._clients.delete(sender);
+        if (!this._clients.size) this._withdraw();
+      }));
+    }
+    this._listen();
+  }
+
+  _listen() {
+    if (this._capture) return;
+    this._capture = global.stage.connect("captured-event", (_stage, event) => {
+      const kind = this._kindOf(event);
+      if (kind) this._emit(kind, event.get_source_device()?.get_device_name() ?? "");
+      // GNOME gives Ctrl+Alt+Escape to its panel switcher, which swallows the press: its release still arrives here.
+      if (kind === "key" && event.get_key_symbol() === Clutter.KEY_Escape && (event.get_state() & CTRL_ALT) === CTRL_ALT) this._emit("stop", "");
+      return Clutter.EVENT_PROPAGATE;
+    });
+    Meta.keybindings_set_custom_handler(STOP_BINDING, () => this._emit("stop", ""));
+    Main.wm.allowKeybinding(STOP_BINDING, Shell.ActionMode.ALL);
+  }
+
+  _stopListening() {
+    if (!this._capture) return;
+    global.stage.disconnect(this._capture);
+    this._capture = null;
+    Meta.keybindings_set_custom_handler(STOP_BINDING, null);
+    Main.wm.allowKeybinding(STOP_BINDING, Shell.ActionMode.NORMAL);
+  }
+
+  // Sent to each client by its own bus name: a signal without a destination reaches every listener of the session.
+  _emit(kind, device) {
+    for (const client of this._clients.keys()) this._bus.emit_signal(client, OBJECT_PATH, NAME, "Input", new GLib.Variant("(ss)", [kind, device]));
+  }
+
+  _kindOf(event) {
+    switch (event.type()) {
+      case Clutter.EventType.MOTION: case Clutter.EventType.TOUCH_UPDATE: return "motion";
+      case Clutter.EventType.BUTTON_PRESS: case Clutter.EventType.BUTTON_RELEASE: case Clutter.EventType.SCROLL: case Clutter.EventType.TOUCH_BEGIN: return "button";
+      case Clutter.EventType.KEY_PRESS: case Clutter.EventType.KEY_RELEASE: return "key";
+      default: return null;
+    }
+  }
+
+  // ---------- what a client may ask ----------
+  // Every window a click can land on, topmost first, dialogs that no taskbar lists included; and always the one that has the
+  // keyboard, whatever its kind. None has it while the overview or a dialog of the shell is open: the keys go to the shell.
+  _stack() {
+    const front = global.display.focus_window;
+    const windows = global.get_window_actors().map((actor) => actor.meta_window).filter((win) => win && (win === front || TYPES.has(win.get_window_type()))).reverse();
+    return front && !windows.includes(front) ? [front, ...windows] : windows;
+  }
+
+  Windows() {
+    const front = global.display.focus_window;
+    const workspace = global.workspace_manager.get_active_workspace();
+    return JSON.stringify(this._stack().map((win) => {
+      const rect = win.get_frame_rect();
+      const surface = win.get_buffer_rect(); // with the shadow an application draws around itself
+      return {
+        id: String(win.get_id()), title: win.get_title() || "", app: win.get_gtk_application_id() || win.get_wm_class() || "", pid: win.get_pid(),
+        x: rect.x, y: rect.y, width: rect.width, height: rect.height, isActive: win === front, isMinimized: win.minimized || !win.located_on_workspace(workspace),
+        surface: { x: surface.x, y: surface.y, width: surface.width, height: surface.height },
+      };
+    }));
+  }
+
+  Focus(id) {
+    const win = this._stack().find((item) => String(item.get_id()) === id);
+    if (!win) return false;
+    // Keys would go to the Activities search while the overview is up.
+    if (Main.overview.visible) Main.overview.hide();
+    if (win.minimized) win.unminimize();
+    Main.activateWindow(win);
+    return true;
+  }
+
+  Pointer() {
+    const [x, y, mods] = global.get_pointer();
+    return [x, y, mods];
+  }
+
+  // Puts the pointer somewhere without crossing the space between: a jump out of the hot corner would press it.
+  Warp(x, y) {
+    const backend = global.stage.context?.get_backend?.() ?? Clutter.get_default_backend();
+    backend.get_default_seat().warp_pointer(x, y);
+    return true;
+  }
+
+  IsLocked() { return Main.screenShield?.locked ?? false; }
+}

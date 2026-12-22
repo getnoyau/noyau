@@ -1,0 +1,271 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Screen driver for Linux under Wayland (GNOME): screen through the ScreenCast portal (PipeWire), keyboard and mouse through the
+// RemoteDesktop portal, both in one session that the person accepts once (the restore token spares the next ones), and the
+// accessibility tree (AT-SPI). A small GNOME Shell extension says which window is in front and when the person uses the mouse,
+// the keyboard or the stop shortcut: without it open() refuses. The contract every driver follows is in drivers/README.md;
+// the Python helper, the extension and its installer are in drivers/wayland/.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFile, execFileSync, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { keysymOfName, keysymsOf, parseCombo } from "../keys.js";
+
+const run = promisify(execFile);
+const HELPER = fileURLToPath(new URL("./wayland/helper.py", import.meta.url));
+const INSTALLER = fileURLToPath(new URL("./wayland/install-extension.sh", import.meta.url));
+const OPEN_TIMEOUT_MS = 125_000;
+const CALL_TIMEOUT_MS = 30_000;
+const STDERR_KEEP = 2000;
+const SETTINGS_PANEL_TIMEOUT_MS = 1500;
+const CHAR_KEYS = { "\n": keysymOfName("Enter"), "\t": keysymOfName("Tab") };
+// Gaps keep an application from merging two quick strokes of the same key.
+const KEY_GAP_S = 0.004;
+
+export const info = { id: "linux-wayland", platforms: ["linux"], priority: 20, messages: {
+  "wayland-deps": "Screen control under Wayland needs python3-gi, gir1.2-atspi-2.0, gir1.2-gst-plugins-base-1.0 and gstreamer1.0-pipewire: install them with apt.",
+  "wayland-consent": "Accept the screen sharing request that GNOME shows, once: Noyau then controls this screen.",
+  "wayland-gnome-only": "Screen control under Wayland works with GNOME only: sign in to an X11 session.",
+  "wayland-extension": `Screen control under Wayland needs Noyau's GNOME Shell extension, which is missing or turned off: run bash "${INSTALLER}", then log out and back in.`,
+} };
+
+let dependencies = null;
+function hasDependencies() {
+  if (dependencies !== null) return dependencies;
+  const code = "import gi\ngi.require_version('Gst','1.0')\ngi.require_version('Atspi','2.0')\nfrom gi.repository import Gst, Atspi\nGst.init(None)\nassert Gst.ElementFactory.find('pipewiresrc')";
+  try {
+    execFileSync("python3", ["-I", "-c", code], { stdio: "ignore", timeout: 8000 });
+    dependencies = true;
+  } catch { dependencies = false; }
+  return dependencies;
+}
+
+// The session bus the person's desktop answers on: the environment's, else the standard user bus.
+function sessionEnv(env) {
+  const runtime = env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`;
+  const bus = env.DBUS_SESSION_BUS_ADDRESS || (fs.existsSync(`${runtime}/bus`) ? `unix:path=${runtime}/bus` : "");
+  return { ...env, XDG_RUNTIME_DIR: runtime, ...(bus ? { DBUS_SESSION_BUS_ADDRESS: bus } : {}) };
+}
+
+export function detect({ env = process.env, platform = process.platform, hasDeps = hasDependencies, hasBus = (value) => Boolean(sessionEnv(value).DBUS_SESSION_BUS_ADDRESS) } = {}) {
+  if (platform !== "linux") return { available: false, reason: "unsupported" };
+  const isWayland = env.XDG_SESSION_TYPE === "wayland" || Boolean(env.WAYLAND_DISPLAY);
+  // A server started as a service may not know its desktop: open() then finds out.
+  if (isWayland && env.XDG_CURRENT_DESKTOP && !env.XDG_CURRENT_DESKTOP.toUpperCase().split(":").includes("GNOME")) return { available: false, reason: "wayland-gnome-only" };
+  if (!isWayland || !hasBus(env)) return { available: false, reason: "no-display" };
+  if (!hasDeps()) return { available: false, reason: "wayland-deps" };
+  return { available: true };
+}
+
+const fail = (message, statusCode = 400) => Object.assign(new Error(message), { statusCode });
+
+export function linuxWaylandDriver({ env = process.env, tokenFile = null, command = "python3", args = ["-I", "-W", "ignore", HELPER] } = {}) {
+  let child = null;
+  let nextId = 1;
+  let onPhysicalInput = null;
+  let opening = null;
+  const pending = new Map(); // id -> { id, child, resolve, reject, timer }
+
+  function settle(id, message) {
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    clearTimeout(entry.timer);
+    if (message.ok) entry.resolve(message);
+    else entry.reject(fail(message.error || "The screen helper failed.", message.statusCode));
+  }
+
+  // Everything a helper says is read with its own state: one that was replaced can still talk, or end, after its successor started.
+  function spawnHelper() {
+    const helperEnv = sessionEnv(env);
+    if (tokenFile) helperEnv.NOYAU_WAYLAND_TOKEN = tokenFile;
+    const helper = spawn(command, args, { env: helperEnv, stdio: ["pipe", "pipe", "pipe"] });
+    let buffer = Buffer.alloc(0);
+    let picture = null; // the reply whose raw bytes are arriving: { message, left, parts }
+
+    function onLine(line) {
+      let message;
+      try { message = JSON.parse(line); } catch { return; }
+      if (message.event === "input") { if (helper === child) onPhysicalInput?.(message.kind); } else if (message.bytes) picture = { message, left: message.bytes, parts: [] };
+      else settle(message.id, message);
+    }
+
+    helper.stdout.on("data", (chunk) => {
+      buffer = Buffer.concat([buffer, chunk]);
+      for (;;) {
+        if (picture) {
+          const part = buffer.subarray(0, picture.left);
+          picture.parts.push(part);
+          picture.left -= part.length;
+          buffer = buffer.subarray(part.length);
+          if (picture.left > 0) return;
+          const { message, parts } = picture;
+          picture = null;
+          settle(message.id, { ...message, data: Buffer.concat(parts) });
+          continue;
+        }
+        const end = buffer.indexOf(10);
+        if (end < 0) return;
+        const line = buffer.subarray(0, end).toString("utf8");
+        buffer = buffer.subarray(end + 1);
+        onLine(line);
+      }
+    });
+    helper.stderrTail = "";
+    helper.stderr.on("data", (chunk) => { helper.stderrTail = (helper.stderrTail + chunk).slice(-STDERR_KEEP); });
+    helper.stdin.on("error", () => {});
+    const onEnd = () => {
+      if (child === helper) child = null;
+      for (const entry of [...pending.values()]) if (entry.child === helper) settle(entry.id, { error: "The Wayland screen helper stopped.", statusCode: 500 });
+    };
+    helper.on("error", onEnd);
+    helper.on("exit", onEnd);
+    return helper;
+  }
+
+  function call(op, params = {}, timeoutMs = CALL_TIMEOUT_MS) {
+    const helper = child;
+    if (!helper) return Promise.reject(fail("The screen is not open.", 404));
+    const id = nextId++;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pending.delete(id); reject(fail(`The screen helper did not answer "${op}" in time.`, 504)); }, timeoutMs);
+      pending.set(id, { id, child: helper, resolve, reject, timer });
+      helper.stdin.write(`${JSON.stringify({ id, op, ...params })}\n`);
+    });
+  }
+
+  async function start() {
+    const helper = spawnHelper();
+    child = helper;
+    try { await call("open", { timeout: 120 }, OPEN_TIMEOUT_MS); } catch (error) {
+      helper.kill();
+      if (child === helper) child = null;
+      if (error.message === "no-extension") throw fail(info.messages["wayland-extension"], 503);
+      const detail = helper.stderrTail.trim().split("\n").at(-1);
+      throw fail(/accept|allowed|refused|share|locked/i.test(error.message) || !detail ? error.message : `${error.message} (${detail})`, 503);
+    }
+  }
+
+  const ready = async () => { if (!child || opening) await driver.open(onPhysicalInput); };
+
+  async function readOf(op, args, fallback) {
+    await ready();
+    let failure = "";
+    const reply = await call(op, args, 20_000).catch((error) => { failure = error.message; return null; });
+    try { return JSON.parse(reply?.text || ""); } catch { return fallback.note && failure ? { note: `${fallback.note} (${failure})` } : fallback; }
+  }
+
+  async function strike(events) { await call("keys", { events, gap: KEY_GAP_S }); }
+
+  const driver = {
+    id: "linux-wayland",
+
+    async open(listener) {
+      onPhysicalInput = listener;
+      if (child && !opening) return;
+      if (!opening) {
+        const attempt = start().finally(() => { if (opening === attempt) opening = null; });
+        opening = attempt;
+      }
+      await opening;
+    },
+
+    async size() { await ready(); const { widthPx, heightPx } = await call("size"); return { widthPx, heightPx }; },
+
+    async isLocked() { await ready(); return (await call("locked")).locked; },
+
+    async capture(region) {
+      await ready();
+      const reply = await call("capture", region ? { region } : {});
+      return { widthPx: reply.widthPx, heightPx: reply.heightPx, data: reply.data };
+    },
+
+    async pointer() { await ready(); const { x, y, mask } = await call("pointer"); return { x, y, mask }; },
+
+    async move({ x, y }) { await ready(); await call("move", { x: Math.round(x), y: Math.round(y) }); },
+
+    async button(name, isDown) { await ready(); await call("button", { name, down: Boolean(isDown) }); },
+
+    async wheel(direction) { await ready(); await call("wheel", { direction }); },
+
+    async press(combo) {
+      await ready();
+      const { modifiers, key } = parseCombo(combo);
+      // Control+a is the a key, so the key of a chord is lowercased.
+      const keysym = keysymOfName(key) || keysymsOf(modifiers.length ? key.toLowerCase() : key)[0];
+      if (!keysym) throw fail(`This keyboard has no "${combo}" key.`);
+      if (key === "Escape" && modifiers.includes("Control") && modifiers.includes("Alt")) throw fail("Control+Alt+Escape is the person's stop shortcut: it is never pressed for them.");
+      const holds = modifiers.map((name) => keysymOfName(name));
+      const events = [...holds.map((item) => [item, 1]), [keysym, 1], [keysym, 0], ...[...holds].reverse().map((item) => [item, 0])];
+      await strike(events);
+    },
+
+    // beforeEach throws to stop between two characters (the person took the screen back). A character the keyboard layout lacks
+    // (an em dash on a US layout) is pasted through the session's clipboard: GNOME drops a key it cannot find in the layout.
+    async type(text, beforeEach) {
+      await ready();
+      const lacking = new Set((await call("lacking", { chars: [...new Set(text)].filter((char) => !CHAR_KEYS[char] && keysymsOf(char)[0] > 0x7e) })).chars);
+      for (const char of text) {
+        await beforeEach?.();
+        if (lacking.has(char)) await call("paste", { text: char });
+        else {
+          const keysym = CHAR_KEYS[char] || keysymsOf(char)[0];
+          await strike([[keysym, 1], [keysym, 0]]);
+        }
+      }
+    },
+
+    async paste(text) { await ready(); await call("paste", { text }); },
+
+    async fieldValue() { return (await readOf("field", {}, {})).value ?? null; },
+
+    async releaseAll() { if (child) await call("release").catch(() => {}); },
+
+    close() {
+      onPhysicalInput = null;
+      if (!child) return;
+      const helper = child;
+      try { helper.stdin.write(`${JSON.stringify({ id: nextId++, op: "close" })}\n`); } catch { /* already gone */ }
+      setTimeout(() => helper.kill(), 1500).unref();
+      child = null;
+      opening = null;
+    },
+
+    async windows() {
+      await ready();
+      const { windows } = await call("windows");
+      return windows.map((window) => ({ id: Number(window.id), title: window.title, app: window.app, ...(window.appId ? { appId: window.appId } : {}), x: window.x, y: window.y, width: window.width, height: window.height, isActive: Boolean(window.isActive), isMinimized: Boolean(window.isMinimized) }));
+    },
+
+    // GNOME Settings always has the same title: the setting where it keeps the panel shown is its id in every language.
+    async settingsPanel(window) {
+      if (!/control-center/i.test(window.app) && window.appId !== "org.gnome.Settings") return undefined;
+      const reply = await run("gsettings", ["get", "org.gnome.Settings", "last-panel"], { env: sessionEnv(env), timeout: SETTINGS_PANEL_TIMEOUT_MS }).catch(() => null);
+      return reply?.stdout.trim().replace(/^'|'$/g, "") || null;
+    },
+
+    async focusWindow(id) { await ready(); return (await call("focus", { window: String(id) })).ok; },
+
+    // Fails when the reader could not find out: the core then refuses to type.
+    async isPasswordFocused() {
+      await ready();
+      return (await call("password")).text.trim() === "password";
+    },
+
+    async readPage() { return readOf("page", {}, { note: "The accessibility service did not answer: use screenshots." }); },
+    async readPageOf(title) { return readOf("readpage", { title }, { note: "The accessibility service did not answer: use screenshots." }); },
+    async readValueAt(point) {
+      const reply = await readOf("value", { x: point.x, y: point.y }, { value: "" });
+      return String(reply.value || "");
+    },
+    async chromeWindows() { return (await readOf("browsers", {}, { windows: [] })).windows || []; },
+
+  };
+  return driver;
+}
+
+export const create = ({ env = process.env } = {}) => linuxWaylandDriver({ env });
+
+// Where the restore token lives by default (the helper reads the same path).
+export const defaultTokenFile = () => path.join(process.env.XDG_STATE_HOME || path.join(os.homedir(), ".local", "state"), "noyau", "wayland-screen.json");

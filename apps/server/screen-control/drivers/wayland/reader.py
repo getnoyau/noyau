@@ -1,0 +1,286 @@
+"""AT-SPI reader for Wayland. Same answers as ../page-reader.py, but Wayland clients report their controls relative to
+their own window: every position is moved to screen pixels with the window place the shell extension gave
+(NOYAU_SHELL_WINDOWS, JSON). Modes: password | windows | read TITLE | value X Y | (none: the front window)."""
+import importlib.util, json, os, sys, time
+
+import gi
+gi.require_version("Atspi", "2.0")
+from gi.repository import Atspi
+
+spec = importlib.util.spec_from_file_location("page_reader", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "page-reader.py"))
+base = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(base)
+Atspi.init()
+
+SHELL = []
+try:
+    SHELL = json.loads(os.environ.get("NOYAU_SHELL_WINDOWS") or "[]")
+except ValueError:
+    pass
+SLACK = 4
+PASSWORD_SECONDS, PASSWORD_NODES = 3.0, 20_000
+
+
+def has(node, state):
+    try:
+        return node.get_state_set().contains(state)
+    except Exception:
+        return False
+
+
+def pid_of(app):
+    try:
+        return app.get_process_id()
+    except Exception:
+        return 0
+
+
+def frames():
+    """[(app, frame, offset)] for every top-level window of every application."""
+    found = []
+    desktop = Atspi.get_desktop(0)
+    for index in range(desktop.get_child_count()):
+        try:
+            app = desktop.get_child_at_index(index)
+            for item in range(app.get_child_count()):
+                frame = app.get_child_at_index(item)
+                if not frame:
+                    continue
+                found.append((app, frame, offset_of(app, frame)))
+        except Exception:
+            continue
+    return found
+
+
+def near(box, place):
+    return abs(box.width - place["width"]) <= 1 and abs(box.height - place["height"]) <= 1
+
+
+def shell_match(app, frame):
+    """The shell's window of an accessible frame. Chrome adds words to its accessible title ("Network error", "Memory
+    usage"), so without an equal title the window of the same process with the same size and the closest title is it."""
+    title, pid = frame.get_name() or "", pid_of(app)
+    mine = [w for w in SHELL if not pid or not w.get("pid") or w["pid"] == pid]
+    same = [w for w in mine if w["title"] == title]
+    if same:
+        return same[0]
+    if not pid:
+        return None
+    try:
+        box = frame.get_extents(Atspi.CoordType.WINDOW)
+    except Exception:
+        return None
+    sized = [w for w in mine if w.get("pid") == pid and (near(box, w) or near(box, w.get("surface") or w))]
+    return max(sized, key=lambda w: len(os.path.commonprefix([w["title"], title])), default=None)
+
+
+def offset_of(app, frame):
+    """(window_relative, dx, dy): how to turn this window's extents into screen pixels."""
+    match = shell_match(app, frame)
+    if not match:
+        return (False, 0, 0)
+    try:
+        box = frame.get_extents(Atspi.CoordType.SCREEN)
+    except Exception:
+        return (False, 0, 0)
+    # An X11 client under Xwayland reports its real screen place; a Wayland client reports 0,0 and only knows its own window.
+    if abs(box.x - match["x"]) <= SLACK and abs(box.y - match["y"]) <= SLACK and (match["x"] or match["y"]):
+        return (False, 0, 0)
+    # Chrome counts from its surface, whose shadow is outside the frame; GTK counts from the frame. The size tells which.
+    surface = match.get("surface") or match
+    if near(box, surface):
+        return (True, surface["x"], surface["y"])
+    return (True, match["x"], match["y"])
+
+
+def extents(node, offset):
+    relative, dx, dy = offset
+    box = node.get_extents(Atspi.CoordType.WINDOW if relative else Atspi.CoordType.SCREEN)
+    return box.x + dx, box.y + dy, box.width, box.height
+
+
+def front(all_frames):
+    active = next((w for w in SHELL if w.get("isActive")), None)
+    if active:
+        hit = [item for item in all_frames if shell_match(item[0], item[1]) is active]
+        if hit:
+            return hit[0]
+    hit = [item for item in all_frames if has(item[1], Atspi.StateType.ACTIVE)]
+    return hit[0] if hit else None
+
+
+def bfs(root, limit, deadline):
+    queue, seen = [root], 0
+    while queue and seen < limit and time.monotonic() < deadline:
+        node = queue.pop(0)
+        seen += 1
+        yield node
+        try:
+            queue += [child for child in (node.get_child_at_index(n) for n in range(node.get_child_count())) if child]
+        except Exception:
+            continue
+
+
+def focused(root):
+    """What has the keyboard focus under root, asked in one call; None where the application cannot answer that (GTK 4)."""
+    try:
+        states = Atspi.StateSet.new([Atspi.StateType.FOCUSED])
+        rule = Atspi.MatchRule.new(states, Atspi.CollectionMatchType.ALL, {}, Atspi.CollectionMatchType.NONE,
+                                   [], Atspi.CollectionMatchType.NONE, [], Atspi.CollectionMatchType.NONE, False)
+        return root.get_collection_iface().get_matches(rule, Atspi.CollectionSortOrder.CANONICAL, 0, True)
+    except Exception:
+        return None
+
+
+def password():
+    """"password", "other" (the focus is elsewhere) or "none" (nothing focused, or the application exposes nothing).
+    Fails when it could not find out: too long, or an application that did not answer."""
+    item = front(frames())
+    if not item:
+        active = next((w for w in SHELL if w.get("isActive")), None)
+        desktop = Atspi.get_desktop(0)
+        apps = [desktop.get_child_at_index(n) for n in range(desktop.get_child_count())]
+        if active and any(app and pid_of(app) == active.get("pid") for app in apps):
+            raise RuntimeError("the window in front did not say what has the focus")
+        return "none"
+    known = focused(item[1]) or []
+    if any(node.get_role() == Atspi.Role.PASSWORD_TEXT for node in known):
+        return "password"
+    if any(node.get_child_count() == 0 for node in known):
+        return "other"
+    # Named with children only: that may be the frame or the document around the field, so the field is looked for in there.
+    queue, seen, is_partial = known or [item[1]], 0, False
+    deadline = time.monotonic() + PASSWORD_SECONDS
+    while queue:
+        if seen >= PASSWORD_NODES or time.monotonic() > deadline:
+            raise RuntimeError("the window in front has too much to read to find the focus")
+        node = queue.pop(0)
+        seen += 1
+        try:
+            count = node.get_child_count()
+            if node.get_state_set().contains(Atspi.StateType.FOCUSED):
+                if node.get_role() == Atspi.Role.PASSWORD_TEXT:
+                    return "password"
+                if count == 0:
+                    return "other"
+            queue += [child for child in (node.get_child_at_index(n) for n in range(count)) if child]
+        except Exception:
+            is_partial = True
+    if is_partial:
+        raise RuntimeError("part of the window in front did not say what has the focus")
+    return "none"
+
+
+def browser_windows():
+    deadline = time.monotonic() + base.MAX_SECONDS
+    found = []
+    for app, window, offset in frames():
+        if not any(word in (app.get_name() or "").lower() for word in ("chrom", "firefox")):
+            continue
+        try:
+            x, y, w, h = extents(window, offset)
+            if w <= 0 or h <= 0:
+                continue
+            url = ""
+            for node in bfs(window, 2500, deadline):
+                if node.get_role_name() == "document web":
+                    url = base.doc_url(node, Atspi) or url
+                elif not url and (node.get_name() or "").lower().startswith("address and search"):
+                    url = base.omnibox_url(node, Atspi)
+                    if url:
+                        break
+            # The shell's title: the core looks for it in windows() to bring that window to the front.
+            match = shell_match(app, window)
+            active = match["isActive"] if match else has(window, Atspi.StateType.ACTIVE)
+            found.append({"title": match["title"] if match else window.get_name() or "", "url": url, "x": x, "y": y, "width": w, "height": h, "active": active})
+        except Exception:
+            continue
+    return {"windows": found}
+
+
+def read_page(title=None):
+    all_frames = frames()
+    if title is not None:
+        item = next((f for f in all_frames if title in (f[1].get_name() or "", (shell_match(f[0], f[1]) or {}).get("title"))), None)
+    else:
+        item = front(all_frames) or next((f for f in all_frames if any(w in (f[0].get_name() or "").lower() for w in ("chrom", "firefox"))), None)
+    if not item:
+        return {"note": "No window is in front."}
+    app, window, offset = item
+    deadline = time.monotonic() + base.MAX_SECONDS
+    controls, texts, url = [], [], ""
+    is_placeless = base.has_wrong_places(app)
+    for node in bfs(window, base.MAX_NODES, deadline):
+        try:
+            name = node.get_role().value_nick.upper().replace("-", "_")
+            label = (node.get_name() or "").strip()
+            visible = has(node, Atspi.StateType.SHOWING) and has(node, Atspi.StateType.VISIBLE)
+            if name in ("HEADING", "PARAGRAPH", "STATIC", "LABEL", "LIST_ITEM", "TABLE_CELL", "SECTION") and visible and label:
+                texts.append(label)
+            if name in base.ROLES and visible and len(controls) < base.MAX_CONTROLS:
+                tag, kind = base.ROLES[name]
+                if is_placeless:
+                    if label:
+                        checked = " (on)" if has(node, Atspi.StateType.CHECKED) else ""
+                        texts.append(f"[{kind or tag}] {label[:120]}{checked}")
+                    continue
+                x, y, w, h = extents(node, offset)
+                if w > 0 and h > 0:
+                    entry = {"tag": tag, "type": kind, "label": label[:120], "x": x + w // 2, "y": y + h // 2, "width": w, "height": h}
+                    if name in ("CHECK_BOX", "RADIO_BUTTON", "TOGGLE_BUTTON"):
+                        entry["checked"] = has(node, Atspi.StateType.CHECKED)
+                    controls.append(entry)
+            elif name == "DOCUMENT_WEB" and not url:
+                url = base.doc_url(node, Atspi)
+            if not url and label.lower().startswith("address and search") and name in ("ENTRY", "TEXT", "EDITBAR"):
+                url = base.omnibox_url(node, Atspi)
+        except Exception:
+            continue
+    controls.sort(key=lambda c: (c["y"] // 12, c["x"]))
+    result = {"title": window.get_name() or "", "url": url, "text": "\n".join(dict.fromkeys(texts))[:base.MAX_TEXT_CHARS], "controls": controls}
+    if is_placeless:
+        result["note"] = base.NO_PLACES
+        result["withoutPlaces"] = True  # the core then goes to the screenshot instead of reading again
+    elif not controls and not texts:
+        result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
+    return result
+
+
+def value_at(px, py):
+    deadline = time.monotonic() + base.MAX_SECONDS
+    best = None
+    for app, window, offset in frames():
+        if base.has_wrong_places(app):
+            continue
+        for node in bfs(window, base.MAX_NODES, deadline):
+            try:
+                x, y, w, h = extents(node, offset)
+                if w > 0 and h > 0 and x <= px <= x + w and y <= py <= y + h:
+                    try:
+                        text = Atspi.Text.get_text(node, 0, Atspi.Text.get_character_count(node))
+                    except Exception:
+                        text = ""
+                    text = (text or "").replace("\ufffc", "").strip() or (node.get_name() or "").strip()
+                    if text and (best is None or w * h < best[0]):
+                        best = (w * h, text)
+            except Exception:
+                continue
+    return best[1] if best else ""
+
+
+def main(argv):
+    mode = argv[0] if argv else ""
+    if mode == "password":
+        return password()
+    if mode == "windows":
+        return json.dumps(browser_windows())
+    if mode == "read":
+        return json.dumps(read_page(argv[1]))
+    if mode == "value":
+        return json.dumps({"value": value_at(int(argv[1]), int(argv[2]))})
+    return json.dumps(read_page())
+
+
+if __name__ == "__main__":
+    print(main(sys.argv[1:]))
+    sys.stdout.flush()
