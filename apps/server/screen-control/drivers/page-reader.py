@@ -3,7 +3,7 @@ With "read TITLE": reads the browser window with that exact title instead of the
 With "value X Y": prints the text of the field or element under that screen point (a key a console shows).
 Otherwise prints JSON for the page in the front window: its title, text and the controls that can be clicked or typed in, each
 with the centre in screen pixels. Reads the desktop's accessibility tree (AT-SPI); nothing is changed.
-{"title": str, "url": str, "text": str, "controls": [{"tag", "type", "label", "x", "y", "width", "height", "checked"?, "hidden"?}], "note"?}"""
+{"title": str, "url": str, "text": str, "controls": [{"tag", "type", "label", "x", "y", "width", "height", "checked"?, "hidden"?}], "note"?, "withoutPlaces"?}"""
 import json
 import os
 import sys
@@ -14,12 +14,22 @@ MAX_SECONDS = 6.0
 MAX_NODES = 12000
 MAX_TEXT_CHARS = 20000
 MAX_CONTROLS = 150
+NO_PLACES = "This application (GTK 4) gives wrong places for its controls: they are listed in the text without a place. Find them on a screenshot."
 ROLES = {
     "PUSH_BUTTON": ("button", ""), "BUTTON": ("button", ""), "LINK": ("a", ""), "TEXT": ("input", "text"), "ENTRY": ("input", "text"),
     "PASSWORD_TEXT": ("input", "password"), "CHECK_BOX": ("input", "checkbox"), "RADIO_BUTTON": ("input", "radio"),
     "COMBO_BOX": ("select", ""), "TOGGLE_BUTTON": ("button", "toggle"), "MENU_ITEM": ("menuitem", ""),
     "PAGE_TAB": ("tab", ""), "LIST_ITEM": ("listitem", ""), "OPTION": ("option", ""), "LIST_BOX": ("listbox", ""), "RADIO_MENU_ITEM": ("menuitem", ""), "CHECK_MENU_ITEM": ("menuitem", ""), "SPIN_BUTTON": ("input", "number"), "SLIDER": ("input", "range"),
 }
+
+
+def has_wrong_places(app):
+    """GTK 4 reports each control from its own container, not from the screen (seen in 4.22 under X11: every header button at
+    17,17), and answers "what is at this point" the same way: nothing there can correct it."""
+    try:
+        return app.get_toolkit_name() == "GTK" and (app.get_toolkit_version() or "").startswith("4")
+    except Exception:
+        return False
 
 
 def value_at(px, py):
@@ -37,6 +47,8 @@ def value_at(px, py):
     for index in range(desktop.get_child_count()):
         try:
             app = desktop.get_child_at_index(index)
+            if has_wrong_places(app):
+                continue
             queue += [app.get_child_at_index(item) for item in range(app.get_child_count())]
         except Exception:
             continue
@@ -163,6 +175,7 @@ def main(title=None):
     if not active:
         return {"note": "No window is in front."}
     app, window = active[0]
+    is_placeless = has_wrong_places(app)
     title = window.get_name() or ""
     controls = []
     texts = []
@@ -181,7 +194,11 @@ def main(title=None):
             visible = has(node, Atspi.StateType.SHOWING) and has(node, Atspi.StateType.VISIBLE)
             if name in ("HEADING", "PARAGRAPH", "STATIC", "LABEL", "LIST_ITEM", "TABLE_CELL", "SECTION") and visible and label:
                 texts.append(label)
-            if name in ROLES and visible and len(controls) < MAX_CONTROLS:
+            if name in ROLES and visible and is_placeless:
+                if label:
+                    tag, kind = ROLES[name]
+                    texts.append("[%s] %s%s" % (kind or tag, label[:120], " (on)" if has(node, Atspi.StateType.CHECKED) else ""))
+            elif name in ROLES and visible and len(controls) < MAX_CONTROLS:
                 tag, kind = ROLES[name]
                 box = node.get_extents(Atspi.CoordType.SCREEN)
                 if box.width > 0 and box.height > 0:
@@ -198,7 +215,10 @@ def main(title=None):
             continue
     controls.sort(key=lambda item: (item["y"] // 12, item["x"]))
     result = {"title": title, "url": url, "text": "\n".join(dict.fromkeys(texts))[:MAX_TEXT_CHARS], "controls": controls}
-    if not controls and not texts:
+    if is_placeless:
+        result["note"] = NO_PLACES
+        result["withoutPlaces"] = True
+    elif not controls and not texts:
         result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
     return result
 

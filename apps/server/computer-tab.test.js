@@ -115,6 +115,17 @@ test("turning the option off drops the computer tab at once", async (t) => {
   assert.equal(browser.get(AGENT), null);
 });
 
+test("an application that gives no places sends the agent to the screenshot at once, without reloading it", async (t) => {
+  const { browser, driver } = await setup(t);
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+  driver.page = { title: "Calculator", url: "", text: "[button] Close", controls: [], withoutPlaces: true, note: "This application gives wrong places for its controls: find them on a screenshot." };
+  const tab = browser.get(AGENT);
+  assert.equal((await tab.read()).withoutPlaces, true);
+  await assert.rejects(tab.act("agent", { type: "click", selector: "Close" }), /find them on a screenshot/);
+  assert.deepEqual(driver.calls.filter(([name]) => name === "press" || name === "button"), []);
+  assert.equal((await tab.act("agent", { type: "wait-text", text: "Close" })).found, true, "its text can still be waited for");
+});
+
 test("a control is found by its visible text, and signing in needs the founder's one-tap approval", async (t) => {
   const { browser, driver } = await setup(t);
   await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });

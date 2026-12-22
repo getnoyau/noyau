@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
+import { fileURLToPath } from "node:url";
 import { linuxX11Driver } from "./drivers/linux-x11.js";
 import { ScreenSession } from "./session.js";
 
@@ -47,4 +48,32 @@ test("on a virtual screen, the agent finds a native dialog, types in it and conf
   // The accessibility daemon started on the same bus may print a line of its own first.
   assert.equal(answer.trim().split("\n").at(-1), "Zoé 2026");
   assert.ok(session.steps.find((step) => step.action === "type").shot);
+});
+
+const isGtk4Zenity = () => { try { return Number.parseInt(execFileSync("zenity", ["--version"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }), 10) >= 4; } catch { return false; } };
+
+test("a GTK 4 window lists its controls without the wrong places it reports", { skip: (isMissing || !isGtk4Zenity()) && "needs Xvfb and zenity 4", timeout: 60_000 }, async (t) => {
+  const server = spawn("Xvfb", ["-displayfd", "3", "-screen", "0", "1024x768x24", "-nolisten", "tcp"], { stdio: ["ignore", "ignore", "ignore", "pipe"] });
+  t.after(async () => { server.kill(); await once(server, "exit"); });
+  const [line] = await once(server.stdio[3], "data");
+  const env = { ...process.env, DISPLAY: `:${String(line).trim()}`, XAUTHORITY: "/dev/null", GDK_BACKEND: "x11", READER: fileURLToPath(new URL("./drivers/page-reader.py", import.meta.url)) };
+  delete env.WAYLAND_DISPLAY;
+  // The reader and the dialog share one private bus; the reader is asked again until the dialog is in the tree.
+  const script = `/usr/libexec/at-spi-bus-launcher --launch-immediately >/dev/null 2>&1 & sleep 1
+zenity --entry --title=Places --text=Name >/dev/null 2>&1 & dialog=$!
+for _ in $(seq 1 30); do page=$(python3 -I -W ignore "$READER" read Places); case "$page" in *'"title": "Places"'*OK*) break;; esac; sleep 0.5; done
+echo "PAGE $page"; echo "VALUE $(python3 -I -W ignore "$READER" value 17 17)"; kill $dialog`;
+  const { stdout } = await new Promise((resolve, reject) => {
+    const child = spawn("dbus-run-session", ["--", "bash", "-c", script], { env, stdio: ["ignore", "pipe", "ignore"] });
+    let output = "";
+    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.on("error", reject);
+    child.on("close", () => resolve({ stdout: output }));
+  });
+  const page = JSON.parse(stdout.match(/^PAGE (.*)$/m)[1]);
+  assert.deepEqual(page.controls, []);
+  assert.equal(page.withoutPlaces, true);
+  assert.match(page.note, /screenshot/);
+  assert.match(page.text, /\[button\] OK/);
+  assert.equal(JSON.parse(stdout.match(/^VALUE (.*)$/m)[1]).value, "", "no value is read at a place GTK 4 made up");
 });

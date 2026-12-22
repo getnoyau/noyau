@@ -127,6 +127,8 @@ export class ComputerTab extends LentTab {
     };
     const candidates = read.controls.filter((control) => (!tags || tags.has(control.tag)) && rank(control) > 0)
       .sort((a, b) => rank(b) - rank(a));
+    // An application that gives no places: neither waiting nor reloading would bring one.
+    if (read.withoutPlaces) throw fail(read.note, 404);
     // Not there yet: a page still loading or not yet exposed. Look again, then reload once, before giving up.
     if (!candidates.length && !page) {
       const again = (list) => list.some((control) => rank(control) > 0 && (!tags || tags.has(control.tag)));
@@ -344,6 +346,7 @@ export class ComputerTab extends LentTab {
       url: this.url, title: this.title, text: String(page.text || ""), isTruncated: false, untrusted: true,
       ...(captcha ? { captcha } : {}),
       ...(page.note ? { note: page.note } : {}),
+      ...(page.withoutPlaces ? { withoutPlaces: true } : {}),
       controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: "", selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }) })),
     };
   }

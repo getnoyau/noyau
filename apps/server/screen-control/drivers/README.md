@@ -49,7 +49,7 @@ Optional (accessibility); a driver without them answers `undefined` and the core
 
 | Method | Output |
 |---|---|
-| `readPage()` | the front window's accessibility tree: `{ url, title, text, controls: [{ tag, type, label, x, y, width, height, checked? }], note? }`; `x,y` are the CENTRE of the control in screen pixels |
+| `readPage()` | the front window's accessibility tree: `{ url, title, text, controls: [{ tag, type, label, x, y, width, height, checked? }], note?, withoutPlaces? }`; `x,y` are the CENTRE of the control in screen pixels. An application whose places are wrong (GTK 4) lists its controls in `text` as `[button] Save`, with `controls: []`, `withoutPlaces: true` and a `note` that sends the agent to the screenshot: a wrong place is worse than none |
 | `chromeWindows()` | `[{ title, url, ... }]` every browser window of every process with the page address |
 | `readPageOf(title)` | `readPage()` of the browser window with exactly this title, front or not |
 | `readValueAt({x,y})` | the text value of the control at that point |
