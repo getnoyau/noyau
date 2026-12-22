@@ -57,6 +57,8 @@ const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock 
 
 export const PASSWORD_FIELD = "This is a password field: nothing was typed. Never type a password or a code: run ask \"<what to fill in>\" and wait.";
 const UNREADABLE = "The system did not say what is on the screen (window in front, lock or password field), so nothing was done. Wait two seconds and try again; if it goes on, run ask \"<what to do>\" and wait.";
+// Only a sentence the driver wrote for the agent passes; its technical errors do not.
+const unreadable = (error) => { throw httpError(error?.isForAgent ? error.message : UNREADABLE, 503); };
 
 // onStop: the user pressed the stop shortcut; openPage(url): opens a page in the founder's signed-in Chrome, gives its site.
 // The window a press at this point reaches: windows() lists the topmost first.
@@ -185,7 +187,7 @@ export class ScreenSession {
     const type = String(action?.type || "");
     const given = { click: [action], drag: [action?.from, action?.to], scroll: [action] }[type];
     if (!given) return [];
-    if (type === "scroll" && (action.x === undefined || action.y === undefined)) return [await this.driver.pointer().catch(() => { throw httpError(UNREADABLE, 503); })];
+    if (type === "scroll" && (action.x === undefined || action.y === undefined)) return [await this.driver.pointer().catch(unreadable)];
     const screen = await this.driver.size();
     return given.map((point) => toScreenPoint(point || {}, screen, scaledSize(screen)));
   }
@@ -195,7 +197,7 @@ export class ScreenSession {
   async windowsUnder(windows, point) {
     const listed = windowAt(windows, point);
     if (!this.driver.windowAt) return [listed];
-    const hit = await this.driver.windowAt(point).catch(() => { throw httpError(UNREADABLE, 503); });
+    const hit = await this.driver.windowAt(point).catch(unreadable);
     return [listed, hit && (windows.find((window) => window.id === hit.id) || hit)];
   }
 
@@ -203,7 +205,7 @@ export class ScreenSession {
   // Keys go to the front window, a click to the one under it: a window beside or above the front one is judged too.
   async assertNotDenied(action = null, points = null) {
     // An error is not "no window": without knowing the front window, none of the rules below can be applied.
-    const windows = await this.driver.windows?.().catch(() => { throw httpError(UNREADABLE, 503); }) || [];
+    const windows = await this.driver.windows?.().catch(unreadable) || [];
     const front = windows.find((window) => window.isActive);
     const pressed = await Promise.all((points || await this.pressedPoints(action)).map((point) => this.windowsUnder(windows, point)));
     const targets = [...new Set([front, ...pressed.flat()])].filter(Boolean);
@@ -239,7 +241,7 @@ export class ScreenSession {
   }
 
   async assertUnlocked() {
-    if (this.now() - this.lockCheck.atMs > LOCK_CACHE_MS) this.lockCheck = { atMs: this.now(), isLocked: await this.driver.isLocked().catch(() => { throw httpError(UNREADABLE, 503); }) };
+    if (this.now() - this.lockCheck.atMs > LOCK_CACHE_MS) this.lockCheck = { atMs: this.now(), isLocked: await this.driver.isLocked().catch(unreadable) };
     if (this.lockCheck.isLocked) throw httpError(LOCKED, 409);
   }
 
@@ -498,7 +500,7 @@ export class ScreenSession {
 
   async assertNoPassword(check) {
     await pause(FOCUS_SETTLE_MS);
-    const isPassword = await this.driver.isPasswordFocused().catch(() => { throw httpError(UNREADABLE, 503); });
+    const isPassword = await this.driver.isPasswordFocused().catch(unreadable);
     check();
     if (!isPassword) return;
     this.logStep("agent", "password-refused");

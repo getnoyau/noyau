@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "When the system stops an agent from seeing the screen, the agent is told the exact reason instead of a general message."
+  ]
+}

@@ -81,6 +81,8 @@ only a net: a title in another language, or one that does not name the page, is 
 Throw `Error` with a message the agent can act on, one sentence. Never throw for "nothing there" (return `[]`, `null`, `false`).
 `windows()`, `isLocked()` and `isPasswordFocused()` guard the person: when one of them could not find out (timeout, helper gone),
 it must throw, never answer `[]` or `false`. The core then refuses the action; a wrong "nothing there" would skip its rules.
+The agent then reads a general sentence (wait and try again). When it must do something else, set `isForAgent: true` on the
+error and write the message for it: it passes unchanged ("The screen sharing was stopped ...: do not start it again, run ask").
 Permission or consent missing: throw at `open()` with what the owner must click (the core shows it as the card text).
 
 ## What the bench expects (`scripts/computer-bench/`)

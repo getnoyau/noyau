@@ -105,3 +105,23 @@ test("nothing is clicked, typed or shown when the system cannot say which window
   await session.act("agent", { type: "press", key: "Enter" });
   assert.deepEqual(driver.pressed, ["Enter"], "it goes on once the system answers");
 });
+
+test("the agent reads what the driver wrote for it, never a technical error", async (t) => {
+  const window = { id: 3, title: "Notes", app: "notes", x: 0, y: 0, width: 900, height: 600, isActive: true };
+  const forAgent = Object.assign(new Error("The sharing was stopped: run ask."), { isForAgent: true });
+  const technical = new Error("BadWindow 0x3f");
+  for (const method of ["isLocked", "windows", "windowAt", "isPasswordFocused"]) {
+    let error = null;
+    const answers = { isLocked: false, windows: [window], windowAt: window, isPasswordFocused: false };
+    const driver = fakeDriver(window, Object.fromEntries(Object.entries(answers).map(([name, value]) => [name, async () => { if (name === method && error) throw error; return value; }])));
+    let nowMs = 1_000_000;
+    const session = await new ScreenSession({ sessionId: "noyau-agent-own", driver, mode: "autonomous", now: () => nowMs }).start();
+    t.after(() => session.close());
+    const action = method === "isPasswordFocused" ? { type: "type", text: "hello" } : { type: "click", x: 5, y: 5 };
+    for (const [thrown, message] of [[forAgent, /^The sharing was stopped: run ask\.$/], [technical, /^The system did not say what is on the screen/]]) {
+      error = thrown;
+      nowMs += 60_000;
+      await assert.rejects(session.act("agent", action), { statusCode: 503, message }, method);
+    }
+  }
+});
