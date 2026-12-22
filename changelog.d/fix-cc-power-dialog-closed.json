@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "On Linux desktops such as MATE and Cinnamon, a shut down or log out dialog that an agent opens without your approval is now closed at once by Noyau, before its countdown can end your session."
-  ]
-}
