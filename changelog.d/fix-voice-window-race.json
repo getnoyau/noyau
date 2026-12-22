@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Dictation in one window no longer writes its last words in your other windows when you stop the microphone, and a voice card confirmed after the microphone stopped runs once, only where it is shown. Starting a dictation in another window always turns the first one off."
-  ]
-}
