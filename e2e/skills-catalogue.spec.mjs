@@ -211,7 +211,8 @@ for (const [w, h] of SIZES) test(`playbook rehearsal ${w}`, async ({ page }) => 
   test.setTimeout(180_000);
   const phone = w < 760;
   const errors = await start(page, w, h, "playbooks");
-  await page.locator(".pb-card", { hasText: "security" }).or(page.locator(".pb-card").first()).first().click({ timeout: 60_000 });
+  // A real card: the placeholders shown while the catalogue loads are cards too, and a click on one does nothing.
+  await page.locator(".pb-card:not(.pb-skeleton)").first().click({ timeout: 60_000 });
   const panel = page.locator(".pb-rehearsal");
   await expect(panel).toBeVisible();
   await panel.getByRole("button", { name: "Run 3 times" }).click();
