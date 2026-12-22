@@ -98,7 +98,7 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       let message;
       try { message = JSON.parse(line); } catch { return; }
       // The lock screen ended the sharing: this helper is over, the next call opens another one, which fails until the unlock.
-      if (message.event === "locked") { if (helper === child) { child = null; isReopening = true; hold = { error: fail(message.message, 503, true), untilMs: Date.now() + lockRetryMs }; } helper.stdin.end(); } else if (message.event === "input") { if (helper === child) { heardAtMs = Date.now(); onPhysicalInput?.(message.kind); } } else if (message.bytes) picture = { message, left: message.bytes, parts: [] };
+      if (message.event === "locked") { if (helper === child) { child = null; isReopening = true; hold = { error: fail(message.message, 503, true), untilMs: Date.now() + lockRetryMs }; } helper.stdin.end(); } else if (message.event === "input") { if (helper === child) { heardAtMs = Date.now(); if (message.kind === "stop") quietFromMs = null; onPhysicalInput?.(message.kind); } } else if (message.bytes) picture = { message, left: message.bytes, parts: [] };
       else settle(message.id, message);
     }
 

@@ -834,11 +834,13 @@ test("locking the screen is no stop: nothing works while it lasts, everything af
   await until(async () => (await driver.windows()).some((item) => item.title === "New"), "the new window");
   await until(() => placeOf(driver, PURPLE), "the new window on the picture", 5000);
   // The first call after a lock may be an input as well as a picture.
+  await pause(1700);
   for (const first of [() => driver.press("a"), () => driver.move({ x: 200, y: 200 })]) {
     showLock(env, true);
     await assert.rejects(first(), /screen is locked/);
     showLock(env, false);
     await until(() => driver.capture().then(() => true, () => false), "the picture after one more unlock");
+    await pause(1700); // inputs are refused just after an unlock, for another reason
   }
   assert.equal(heard.includes("stop"), false);
   assert.equal(requests.accepted, 1, "one sharing request for all the sessions");
