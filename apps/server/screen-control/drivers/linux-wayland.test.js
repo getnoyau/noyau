@@ -126,7 +126,7 @@ test("the script that accepts the sharing request refuses a person's session", {
 
 // A stand-in for helper.py: it answers each line, and does what the text of the request asks for the odd cases.
 const FAKE_HELPER = `
-let isCut = false, strokes = 0;
+let isCut = false, strokes = 0, asked = 0;
 const out = (value) => process.stdout.write(JSON.stringify(value) + "\\n");
 require("node:readline").createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, op, events } = JSON.parse(line);
@@ -142,7 +142,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       if (now === "person") setTimeout(() => out({ event: "input", kind: "key" }), 1000);
       out({ id, ok: true }); return;
     }
-    if (op === "focus") { out({ id, ok: true }); return; }
+    if (op === "focus") { out({ id, ok: true, isOpen: true }); return; }
+    if (op === "windows") { out({ id, ok: true, windows: [{ id: "1", title: "One", app: "one", isActive: true }] }); return; }
     if (op === "lacking") { out({ id, ok: true, chars: [] }); return; }
     if (op === "capture" && life() === "locked") { out({ event: "locked", message: "The screen is locked: wait." }); out({ id, ok: false, error: "The screen is locked: wait.", isForAgent: true }); return; }
     if (op === "capture") { out({ id, ok: true, widthPx: 1, heightPx: 1, bytes: 0 }); return; }
@@ -150,6 +151,17 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   if (op === "close") { if (!isCut) out({ event: "input", kind: "stop" }); setTimeout(() => process.exit(0), 250); return; }
   if (op === "open" && process.env.FAKE.endsWith("-extension")) { out({ id, ok: false, error: process.env.FAKE }); return; }
   if (op === "power" && (process.env.FAKE.startsWith("power:") || process.env.FAKE === "moving")) { out({ id, ok: true, power: process.env.FAKE === "power:true" }); return; }
+  // focus:N, the window has the keyboard once it was asked N times; focus:person, somebody touches the mouse after the first.
+  if (op === "focus" && process.env.FAKE.startsWith("focus:")) {
+    asked += 1;
+    process.getBuiltinModule("node:fs").appendFileSync(process.env.KEYS_FILE, "[\\"focus\\"]\\n");
+    if (process.env.FAKE === "focus:person") out({ event: "input", kind: "pointer" });
+    out({ id, ok: true, isOpen: process.env.FAKE !== "focus:gone" }); return;
+  }
+  if (op === "windows" && process.env.FAKE.startsWith("focus:")) {
+    const isMoved = asked >= Number(process.env.FAKE.slice(6));
+    out({ id, ok: true, windows: [{ id: "1", title: "On top", app: "same", isActive: !isMoved }, { id: "2", title: "Asked", app: "same", isActive: isMoved }] }); return;
+  }
   if (["windows", "locked", "password", "power"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
   if (op === "pointer") { setTimeout(() => out({ id, ok: true, x: 1, y: 2, mask: 0 }), 500); return; }
   if (op === "capture") { isCut = true; process.stdout.write(JSON.stringify({ id, ok: true, widthPx: 1, heightPx: 1, bytes: 4 }) + "\\nab"); setTimeout(() => process.stdout.write("cd"), 600); return; }
@@ -182,6 +194,15 @@ test("powerChoice: the helper's yes or no, and an error when it could not find o
   const { driver } = fakeDriver(t);
   await driver.open(() => {});
   await assert.rejects(driver.powerChoice(), /no answer/);
+});
+
+test("focusWindow: true only once that very window has the keyboard, asked twice at most and never against the person", async (t) => {
+  for (const [fake, isFront, asks] of [["focus:1", true, 1], ["focus:2", true, 2], ["focus:3", false, 2], ["focus:person", false, 1], ["focus:gone", false, 1]]) {
+    const { driver, keys } = fakeDriver(t, fake);
+    await driver.open(() => {});
+    assert.equal(await driver.focusWindow(2), isFront, fake);
+    assert.equal(keys().length, asks, `${fake}: requests`);
+  }
 });
 
 test("helper: a check that found nothing out is an error, never a reassuring answer", async (t) => {
@@ -535,8 +556,8 @@ test("windows come topmost first, and those not on the screen say so", { skip: s
     const app = spawn("python3", ["-I", "-W", "ignore", "-c", COLOUR_WINDOW, title, `rgb(${COLOURS[title]})`], { env, stdio: "ignore" });
     cleanups.push(() => app.kill());
     const { id } = await until(async () => (await driver.windows()).find((item) => item.title === title), title);
-    await driver.focusWindow(id);
-    await until(async () => (await driver.windows()).find((item) => item.id === id)?.isActive, `${title} in front`);
+    assert.equal(await driver.focusWindow(id), true, `${title} in front`);
+    assert.equal((await driver.windows()).find((item) => item.id === id).isActive, true, title);
     return id;
   };
   const seen = async () => (await driver.windows()).map((item) => `${item.title}${item.isActive ? " active" : ""}${item.isMinimized ? " hidden" : ""}`).join(", ");
@@ -568,8 +589,9 @@ test("windows come topmost first, and those not on the screen say so", { skip: s
   await becomes("First, Third active, Second"); // First stays on top, Third has the keys
   await driver.press("Meta+j");
   await until(async () => (await driver.windows()).find((item) => item.title === "Third").isMinimized, "Third to be reduced", 5000);
-  await driver.focusWindow(first);
-  await until(async () => (await driver.windows()).find((item) => item.id === first).isActive, "First in front again");
+  assert.equal(await driver.focusWindow(first), true);
+  assert.equal((await driver.windows()).find((item) => item.id === first).isActive, true, "First in front again");
+  assert.equal(await driver.focusWindow(999_999), false, "a window that is not open");
   await driver.press("Meta+k"); // First goes to the next workspace, and the screen with it
   await until(async () => (await driver.windows()).find((item) => item.title === "Second").isMinimized, "Second to be out of sight", 5000);
   assert.equal((await driver.windows()).find((item) => item.id === first).isMinimized, false);
@@ -692,12 +714,15 @@ class Node:
 def app(pid, name, title, field, frozen=False): return Node("application", name, Node("frame", title, *[Node("LABEL", "row") for _ in range(1000 if frozen == "long" else 0)], Node(field, "field", states=("FOCUSED", "SHOWING", "VISIBLE"), frozen=frozen == "field"), states=("ACTIVE",), slow=0.002 if frozen == "long" else 0), pid=pid, frozen=frozen is True)
 def console(pid, title, text, box, states=()): # the element shown is read last, inside others that carry a name
     return Node("application", "Console", Node("frame", title, *[Node("PANEL", "", box=(500, 500, 5, 5)) for _ in range(8)], Node("PANEL", "Keys", Node("LABEL", "", text=text, box=box), box=(0, 0, 400, 100)), states=states), pid=pid)
-def answer(args, front, frozen=0, shell="ENTRY", busy=0, how=True, collection=False, pace=0, consoles=None, listed=0):
+def answer(args, front, frozen=0, shell="ENTRY", busy=0, how=True, collection=False, pace=0, consoles=None, listed=0, renamed=False):
     global has_collection
     has_collection = collection
     clock["s"], limit["ms"] = 0.0, 15000
     names = ((1, "Chromium", "Shop", "ENTRY"), (2, "Bank", "Bank", "PASSWORD_TEXT"), (3, "Notes", "Notes", "ENTRY"), (4, "gnome-shell", "Main stage", shell))
     apps = Node("desktop", "main", *(consoles or [])[listed:], *[app(*item, frozen=how if item[0] == frozen else False) for item in names])
+    if renamed: # the window in front says neither its title, nor its size, nor that it is active
+        frame = apps.children[2].children[0]
+        frame.name, frame.box, frame.states = "", (0, 0, 10, 10), ()
     desktop = types.SimpleNamespace(get_child_count=lambda: len(apps.children), get_child_at_index=lambda index: apps.children[index]) # the registry's list, not an application's
     Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: desktop, Role=Names("Role", (), {}), StateType=Names("StateType", (), {}), CoordType=Names("CoordType", (), {}), Text=types.SimpleNamespace(get_text=lambda node, *_: node.ask(node.text, ""), get_character_count=lambda node: node.ask(len(node.text), -1)),
         CollectionMatchType=Names("Match", (), {}), CollectionSortOrder=Names("Sort", (), {}), StateSet=types.SimpleNamespace(new=lambda *_: None), MatchRule=types.SimpleNamespace(new=lambda *_: None))
@@ -749,6 +774,7 @@ print(json.dumps({
         "GNOME asks for a password over a text field": answer(["password"], 1, shell="PASSWORD_TEXT"),
         "GNOME has the focus elsewhere": answer(["password"], 1),
         "GNOME itself frozen": answer(["password"], 1, 4),
+        "front window under another name, another one active": answer(["password"], 3, renamed=True),
         "page of a frozen window": answer([], 2, 2),
         "frozen window by its title": answer(["read", "Bank"], 1, 2),
     },
@@ -771,6 +797,7 @@ test("reader: an application that does not answer, for good or for one call, nev
     "GNOME asks for a password over a text field": "password",
     "GNOME has the focus elsewhere": "other",
     "GNOME itself frozen": "failed: an application did not answer: it may be GNOME asking for a password",
+    "front window under another name, another one active": silent,
     "page of a frozen window": '{"note": "The window did not answer: use screenshots."}',
     "frozen window by its title": '{"note": "The window did not answer: use screenshots."}',
   });

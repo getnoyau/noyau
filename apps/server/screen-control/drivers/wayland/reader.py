@@ -149,10 +149,18 @@ def proven(all_frames):
         return None
 
 
+def is_exposed(window):
+    """Whether the program of this shell window is on the accessibility bus."""
+    desktop = Atspi.get_desktop(0)
+    apps = [desktop.get_child_at_index(n) for n in range(desktop.get_child_count())]
+    return any(app and pid_of(app) == window.get("pid") for app in apps)
+
+
 def front(all_frames):
-    """The same for the password check, where a window that only calls itself active is better than none, unless one is silent."""
-    item = proven(all_frames)
-    if item or SILENT:
+    """The same for the password check. A window that only calls itself active is better than none, unless the program in front
+    could have answered."""
+    item, wanted = proven(all_frames), in_front()
+    if item or SILENT or (wanted and is_exposed(wanted)):
         return item
     try:
         return next((item for item in all_frames if has(item[1], Atspi.StateType.ACTIVE)), None)
@@ -216,9 +224,7 @@ def password():
     item = front(all_frames)
     if not item:
         active = in_front()
-        desktop = Atspi.get_desktop(0)
-        apps = [desktop.get_child_at_index(n) for n in range(desktop.get_child_count())]
-        if SILENT or (active and any(app and pid_of(app) == active.get("pid") for app in apps)):
+        if SILENT or (active and is_exposed(active)):
             raise RuntimeError("the window in front did not say what has the focus")
         return "none"
     known = focused(item[1]) or []

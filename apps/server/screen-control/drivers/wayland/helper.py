@@ -515,7 +515,7 @@ def handle(helper, req):
     if op == "power":
         return {"power": helper.power_choice()}
     if op == "focus":
-        return {"ok": helper.focus(req["window"])}
+        return {"isOpen": helper.focus(req["window"])}  # not "ok", which says whether the call worked
     if op == "field":
         return {"text": helper.field_value()}
     if op in ("password", "page", "browsers", "readpage", "value"):

@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Linux with Wayland: bringing a window to the front is asked again when GNOME leaves the keyboard elsewhere, and the agent is told when it did not work or when the window is closed."
+  ]
+}

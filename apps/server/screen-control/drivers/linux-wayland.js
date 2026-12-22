@@ -24,6 +24,7 @@ const CALL_TIMEOUT_MS = 30_000;
 const LOCKED = /^The screen is locked:/; // helper.py, SCREEN_LOCKED
 const STDERR_KEEP = 2000;
 const SETTINGS_PANEL_TIMEOUT_MS = 1500;
+const [FOCUS_TURNS, FOCUS_WAIT_MS, FOCUS_POLL_MS] = [2, 600, 50];
 const CHAR_KEYS = { "\n": keysymOfName("Enter"), "\t": keysymOfName("Tab") };
 // Gaps keep an application from merging two quick strokes of the same key.
 const KEY_GAP_S = 0.004;
@@ -345,7 +346,21 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       return reply?.stdout.trim().replace(/^'|'$/g, "") || null;
     },
 
-    async focusWindow(id) { await readyToAct(); return (await call("focus", { window: String(id) })).ok; },
+    // True once GNOME says that this very window has the keyboard. It can leave it where it was, seen with a window that had just
+    // opened under one kept on top: asked again, it moves it. Never against the person, who may have chosen another meanwhile.
+    async focusWindow(id) {
+      const fromMs = Date.now();
+      for (let turn = 0; turn < FOCUS_TURNS; turn += 1) {
+        await readyToAct();
+        if (heardAtMs >= fromMs || !(await call("focus", { window: String(id) })).isOpen) return false;
+        for (const deadline = Date.now() + FOCUS_WAIT_MS; ;) {
+          if ((await driver.windows()).some((window) => window.id === Number(id) && window.isActive)) return true;
+          if (Date.now() >= deadline) break;
+          await new Promise((resolve) => { setTimeout(resolve, FOCUS_POLL_MS); });
+        }
+      }
+      return false;
+    },
 
     // The shell grabs the keyboard for its own dialogs, menus and search.
     powerTakesKeyboard: true,
