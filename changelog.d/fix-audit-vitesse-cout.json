@@ -1,0 +1,9 @@
+{
+  "kind": "minor",
+  "en": [
+    "Noyau starts faster: the styles of screens you have not opened yet no longer delay the first display, and agent messages are read with far less work.",
+    "Background AI uses fewer calls: finished tasks are checked once an agent has been quiet for five minutes, and a suggested message no longer needs a model when the reply already offers one.",
+    "When the small Claude model is busy, background jobs keep their simple result instead of waiting on a slow local model.",
+    "The agent map never shows a private agent's messages to another profile that has the same projects."
+  ]
+}
