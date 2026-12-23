@@ -1435,7 +1435,7 @@ test("inside a window, full screen or over the shell, the person's input takes t
 
   // Both at the same moment: while the agent types, then in the middle of its drag.
   const typing = assert.rejects(session.act("agent", { type: "type", text: "n".repeat(400) }), TAKEN);
-  await pause(300);
+  await pause(80); // it is pasted in some 425 ms, and the hand needs six motions to be heard
   await wiggle(window);
   await typing;
   await giveBack();
