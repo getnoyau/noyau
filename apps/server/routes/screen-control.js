@@ -220,7 +220,7 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
     const session = openSession(sessionId);
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });
     const send = (event, payload) => response.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
-    const unsubscribe = session.subscribe(send, { maxWidthPx: Number(request.query.maxWidth) || null });
+    const unsubscribe = session.subscribe(send, { maxWidthPx: Number(request.query.maxWidth) || null, hasFrames: request.query.frames !== "0" });
     const beat = setInterval(() => response.write(": ping\n\n"), STREAM_PING_MS);
     request.on("close", () => {
       clearInterval(beat);

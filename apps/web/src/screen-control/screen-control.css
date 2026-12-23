@@ -12,7 +12,12 @@
   padding: var(--ny-space-2) var(--ny-space-2) var(--ny-space-2) var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg);
   background: var(--ny-surface-raised); color: var(--ny-text); box-shadow: var(--ny-shadow-pop); font: var(--ny-text-sm)/1.4 var(--ny-font-sans);
 }
-.nyds-is-watched .nyds-banner { display: none; }
+/* Wide enough to read the next action beside its Stop and the other controls. */
+@media (min-width: 641px) {
+  .nyds-banner[data-controller] { max-width: min(860px, calc(100vw - 24px)); }
+  .nyds-banner[data-controller] .nyds-banner-text { min-width: 260px; }
+}
+@media (min-width: 641px) and (max-width: 900px) { .nyds-banner[data-controller] { flex-wrap: wrap; } .nyds-banner[data-controller] .nyds-banner-text { flex-basis: calc(100% - 32px); } }
 .nyds-banner.is-agent { border-color: var(--ny-accent); }
 .nyds-banner-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ny-text-muted); }
 .nyds-banner.is-agent .nyds-banner-dot { background: var(--ny-accent); animation: nyds-pulse 1.4s ease-in-out infinite; }
@@ -57,6 +62,13 @@
   .nyds-confirm-actions > * { flex: 1 1 0; }
 }
 
+/* In the live view: a fixed row, and the approval card in the flow, so the picture stays in sight. */
+.nyds-supervision { display: flex; align-items: center; gap: var(--ny-space-2); min-height: 3rem; box-sizing: border-box; padding: var(--ny-space-2) var(--ny-space-3); border-bottom: 1px solid var(--ny-border-subtle, var(--ny-border)); font-size: var(--ny-text-xs); }
+.nyds-supervision > :not(.nyds-supervision-line) { flex: none; }
+.nyds-supervision-line { flex: 1 1 auto; min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--ny-text-muted); overflow-wrap: anywhere; }
+.nyds-supervision-line.is-next { color: var(--ny-text); }
+.mission-browser-live > .nyds-banner.nyds-confirm { position: static; z-index: auto; flex: none; width: auto; max-width: none; max-height: 45dvh; transform: none; border-width: 0 0 1px; border-radius: 0; box-shadow: none; }
+
 /* The captcha card: a stage tall enough to read the check. */
 .nyds-captcha-view .mission-browser-stage { min-height: 20rem; }
 .nyds-captcha { grid-template-columns: minmax(0, 1fr); }
@@ -64,4 +76,4 @@
 .nyds-captcha [data-testid="mission-browser-fullscreen"] { display: none; }
 .nyds-mode { height: 2rem; min-height: 2rem; padding: 0 var(--ny-space-2); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-surface); color: inherit; font: inherit; }
 .nyds-request .nyds-banner-text small { white-space: pre-line; }
-@media (max-width: 1023px) { .nyds-mode { height: 2.75rem; min-height: 2.75rem; } }
+@media (max-width: 1023px) { .nyds-mode, .nyds-banner[data-controller] .ny-btn, .nyds-supervision .ny-btn { height: 2.75rem; min-height: 2.75rem; } }

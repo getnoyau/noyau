@@ -24,6 +24,11 @@ export function screenStepLabel(step) {
     case "scroll": return tr("screenControl.stepScroll");
     case "wait": return tr("screenControl.stepWait");
     case "ask": return tr("screenControl.stepAsk", step.note || "");
+    case "confirm": return tr(step.kind === "plan" ? "screenControl.stepPlan" : "screenControl.stepConfirm", step.note || "");
+    case "approve": return tr(step.kind === "plan" ? "screenControl.stepApprovePlan" : "screenControl.stepApprove");
+    case "decline": return tr(step.kind === "plan" ? "screenControl.stepDeclinePlan" : "screenControl.stepDecline");
+    case "mode": return tr(step.note === "autonomous" ? "screenControl.stepModeAutonomous" : "screenControl.stepModeSupervised");
+    case "stop-action": return tr("screenControl.stepStopAction", step.note || "");
     case "windows": return tr("screenControl.stepWindows");
     case "focus": return tr("screenControl.stepFocus", step.title || "");
     case "open": return tr("screenControl.stepOpen", step.site || "");

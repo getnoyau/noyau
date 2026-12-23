@@ -38,6 +38,16 @@ test("tools call the screen API as the agent; a screenshot comes back as an imag
   assert.equal(requests[1].headers.authorization, "Bearer token");
 });
 
+test("status tells the agent its mode, and in Supervised whether its plan is approved", async () => {
+  const status = async (overview) => {
+    const { getScreen } = fakeScreen(() => Response.json({ enabled: true, available: true, message: "", ...overview }));
+    return JSON.parse((await handleMessage(call("status"), getScreen)).result.content[0].text);
+  };
+  assert.deepEqual(await status({ open: true, mode: "supervised", state: { controller: "agent", planApproved: true } }), { enabled: true, available: true, open: true, controller: "agent", mode: "supervised", planApproved: true });
+  assert.deepEqual(await status({ open: false, mode: "supervised", state: null }), { enabled: true, available: true, open: false, controller: null, mode: "supervised", planApproved: false });
+  assert.equal("planApproved" in await status({ open: true, mode: "autonomous", state: { controller: "agent", planApproved: false } }), false);
+});
+
 test("a refusal reaches the agent as a tool error with Noyau's own words", async () => {
   const { getScreen } = fakeScreen(() => Response.json({ error: "Screen control is off for this agent." }, { status: 403 }));
   const { result } = await handleMessage(call("click", { x: 1, y: 1 }), getScreen);

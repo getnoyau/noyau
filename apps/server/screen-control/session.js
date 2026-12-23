@@ -170,8 +170,13 @@ export class ScreenSession {
     };
   }
 
-  broadcast(event, payload) {
-    for (const listener of this.subscribers.keys()) {
+  isWatched() {
+    return [...this.subscribers.values()].some(Boolean);
+  }
+
+  broadcast(event, payload, { isFrame = false } = {}) {
+    for (const [listener, frameWidthPx] of this.subscribers) {
+      if (isFrame && !frameWidthPx) continue;
       try { listener(event, payload); } catch { /* a closed stream drops itself on close */ }
     }
   }
@@ -832,14 +837,15 @@ export class ScreenSession {
     return { data: data.toString("base64"), ...this.screen, atMs: this.now() };
   }
 
-  subscribe(listener, { maxWidthPx } = {}) {
-    this.subscribers.set(listener, Number(maxWidthPx) || AGENT_MAX_WIDTH_PX);
+  // hasFrames false: only what happens, for a banner; pictures are taken only while someone looks at them.
+  subscribe(listener, { maxWidthPx, hasFrames = true } = {}) {
+    this.subscribers.set(listener, hasFrames ? Number(maxWidthPx) || AGENT_MAX_WIDTH_PX : 0);
     listener("state", this.state());
-    if (this.lastFrame) listener("frame", this.lastFrame);
-    if (!this.frameTimer) this.scheduleFrame(0);
+    if (hasFrames && this.lastFrame) listener("frame", this.lastFrame);
+    if (hasFrames && !this.frameTimer) this.scheduleFrame(0);
     return () => {
       this.subscribers.delete(listener);
-      if (this.subscribers.size) return;
+      if (this.isWatched()) return;
       clearTimeout(this.frameTimer);
       this.frameTimer = null;
       this.lastFrame = null;
@@ -852,7 +858,7 @@ export class ScreenSession {
       const next = await this.frame(Math.max(...this.subscribers.values())).catch(() => null);
       // Where the system refuses a picture of its lock screen, the last one still shows the desktop from before the lock.
       const isLocked = next ? false : await this.driver.isLocked().catch(() => null);
-      if (this.isClosed || !this.subscribers.size) return;
+      if (this.isClosed || !this.isWatched()) return;
       if (isLocked !== false) this.lastFrame = null;
       if (this.isScreenLocked !== (isLocked === true)) {
         this.isScreenLocked = isLocked === true;
@@ -860,7 +866,7 @@ export class ScreenSession {
       }
       if (next && next.data !== this.lastFrame?.data) {
         this.lastFrame = next;
-        this.broadcast("frame", next);
+        this.broadcast("frame", next, { isFrame: true });
       }
       this.scheduleFrame(this.controller === "user" ? USER_FRAME_INTERVAL_MS : FRAME_INTERVAL_MS);
     }, delayMs);
@@ -945,13 +951,11 @@ export class ScreenSession {
     this.broadcast("state", this.state());
     while (this.now() < until && !pending.cancelled && this.turn === turn && !this.isClosed) await pause(STOP_SLICE_MS);
     this.pendingStop = null;
+    if (pending.cancelled) this.planApproved = false;
     this.broadcast("state", this.state());
     this.assertCanAct("agent");
     if (this.turn !== turn) throw httpError(TAKEN_OVER, 409);
-    if (pending.cancelled) {
-      this.planApproved = false;
-      throw httpError("The founder stopped this action in its 3-second window. Do not repeat it: ask what they want, or show a new plan.", 409);
-    }
+    if (pending.cancelled) throw httpError("The founder stopped this action in its 3-second window. Do not repeat it: ask what they want, or show a new plan.", 409);
   }
 
   // The batch this call belongs to, while it runs.
@@ -980,7 +984,7 @@ export class ScreenSession {
   }
 
   stopPending() {
-    if (!this.pendingStop) throw httpError("No action is waiting.", 404);
+    if (!this.pendingStop) throw httpError("Too late to stop only this action: it has started. Stop or Take back ends the agent's control.", 404);
     this.pendingStop.cancelled = true;
     this.logStep("user", "stop-action", { note: this.pendingStop.label });
     return { ok: true };

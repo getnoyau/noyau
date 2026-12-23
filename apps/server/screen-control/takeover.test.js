@@ -478,6 +478,47 @@ test("Supervised (the default): no action before the plan is approved, then each
   await session.close();
 });
 
+test("the banner's stream tells each announced action at once and takes no picture; the mode is kept per conversation", async (t) => {
+  const { call, manager, drivers } = await serve(t);
+  const modes = {};
+  Object.assign(manager, { getMode: (id) => modes[id], saveMode: (id, mode) => { modes[id] = mode; } });
+  await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: { type: "wait", seconds: 0 } });
+  const session = manager.get(OWN);
+  session.answerConfirm(session.requestConfirm("plan", "1. Press Enter").id, true);
+  const told = [];
+  const pictures = () => drivers[0].calls.filter(([name]) => name === "capture").length;
+  const before = pictures();
+  const leave = session.subscribe((event, payload) => told.push([event, payload.pendingStop?.label, payload.planApproved]), { hasFrames: false });
+  const announcedAtMs = Date.now();
+  const pressed = session.act("agent", PRESS);
+  while (!told.some(([, label]) => label)) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  assert.ok(Date.now() - announcedAtMs < 1000, "well inside the 3 s");
+  assert.equal((await call("POST", screenOf(OWN, "/stop-action"))).status, 200);
+  await assert.rejects(pressed, /founder stopped this action/);
+  assert.deepEqual(told.at(-1), ["state", undefined, false], "the plan is no longer shown as approved");
+  assert.match((await call("POST", screenOf(OWN, "/stop-action"))).body.error, /Too late/);
+  assert.equal(session.frameTimer, null);
+  assert.equal(told.some(([event]) => event === "frame"), false);
+  assert.equal(pictures(), before);
+
+  // Someone watching gets pictures; the banner beside them still gets none.
+  const seen = [];
+  const stopWatching = session.subscribe((event) => seen.push(event));
+  while (!seen.includes("frame")) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  stopWatching();
+  assert.equal(session.frameTimer, null, "pictures stop with the last person watching");
+  assert.equal(told.some(([event]) => event === "frame"), false);
+  leave();
+
+  assert.equal((await call("GET", screenOf(OWN), { agent: OWN })).body.mode, "supervised");
+  assert.equal((await call("PUT", screenOf(OWN, "/mode"), { agent: OWN, body: { mode: "autonomous" } })).status, 403, "never the agent");
+  await call("PUT", screenOf(OWN, "/mode"), { body: { mode: "autonomous" } });
+  await manager.close(OWN);
+  await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: PRESS });
+  assert.equal(manager.active().mode, "autonomous");
+  assert.equal(manager.modeOf(OTHER), "supervised", "another conversation keeps its own");
+});
+
 test("the settings app is open to agents; only a sensitive panel needs the one-tap card", () => {
   const confirmations = new Confirmations();
   const act = { type: "click" };

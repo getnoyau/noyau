@@ -18,15 +18,16 @@ async function mockServer(page, context, initial = {}) {
   await shot.setContent(DESKTOP_HTML);
   const frame = (await shot.screenshot({ type: "jpeg", quality: 70 })).toString("base64");
   await shot.close();
-  const server = { enabled: false, projectEnabled: false, stops: 0, available: true, message: "", open: false, controller: "agent", ask: null, isScreenLocked: false, actions: [], controls: [], steps: [{ atMs: Date.UTC(2026, 11, 13, 9), actor: "agent", action: "screenshot" }, { atMs: Date.UTC(2026, 11, 13, 9, 0, 4), actor: "agent", action: "click", x: 640, y: 310, count: 2 }], ...initial };
-  const state = () => ({ controller: server.controller, takenBy: null, isScreenLocked: server.isScreenLocked, ...SCREEN, steps: server.steps, ask: server.ask, url: "" });
+  const server = { enabled: false, projectEnabled: false, stops: 0, available: true, message: "", open: false, controller: "agent", ask: null, isScreenLocked: false, mode: "supervised", planApproved: true, pendingStop: null, confirm: null, modes: [], stoppedActions: 0, answers: [], actions: [], controls: [], steps: [{ atMs: Date.UTC(2026, 11, 13, 9), actor: "agent", action: "screenshot" }, { atMs: Date.UTC(2026, 11, 13, 9, 0, 4), actor: "agent", action: "click", x: 640, y: 310, count: 2 }], ...initial };
+  const supervision = () => ({ mode: server.mode, planApproved: server.planApproved, pendingStop: server.pendingStop, confirm: server.confirm });
+  const state = () => ({ ...supervision(), controller: server.controller, takenBy: null, isScreenLocked: server.isScreenLocked, ...SCREEN, steps: server.steps, ask: server.ask, url: "" });
   const overview = () => ({ enabled: server.enabled, available: server.available, message: server.message, open: server.open, state: server.open ? state() : null });
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const { pathname } = new URL(request.url());
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
-    if (pathname === "/api/screen-control") return json({ active: server.open ? { sessionId: "atlas-agent", name: "Atlas checkout", controller: server.controller, ask: server.ask, step: server.steps.at(-1) } : null });
+    if (pathname === "/api/screen-control") return json({ active: server.open ? { sessionId: "atlas-agent", name: "Atlas checkout", controller: server.controller, ask: server.ask, step: server.steps.at(-1), ...supervision(), ...(server.isPollBlind ? { pendingStop: null } : {}) } : null });
     if (pathname.startsWith("/api/projects/shop/screen")) {
       if (request.method() === "PUT") server.projectEnabled = body.enabled;
       return json({ enabled: server.projectEnabled, available: server.available, message: server.message });
@@ -48,6 +49,9 @@ async function mockServer(page, context, initial = {}) {
       server.steps.push({ atMs: Date.UTC(2026, 11, 13, 9, 0, 9), actor: "user", action: body.controller === "user" ? "take-back" : "give-back" });
       return json(state());
     }
+    if (pathname === `${BASE}/mode`) { server.modes.push(body.mode); Object.assign(server, { mode: body.mode, planApproved: false, pendingStop: null }); return json({ mode: body.mode }); }
+    if (pathname === `${BASE}/stop-action`) { Object.assign(server, { stoppedActions: server.stoppedActions + 1, planApproved: false, pendingStop: null }); return json({ ok: true }); }
+    if (pathname.startsWith(`${BASE}/confirm/`)) { server.answers.push([pathname, body]); Object.assign(server, { confirm: null, planApproved: body.approved }); return json({ status: body.approved ? "approved" : "declined" }); }
     if (pathname === `${BASE}/action`) { server.actions.push(body); return json({ step: { actor: "user", action: body.type }, state: state() }); }
     if (pathname === `${BASE}/frame`) return server.isScreenLocked ? json({ error: "The screen is locked." }, 400) : json({ data: frame, ...SCREEN });
     if (pathname === `${BASE}/stream`) return route.fulfill({ status: 200, contentType: "text/event-stream", body: `event: state\ndata: ${JSON.stringify(state())}\n\n${server.isScreenLocked ? "" : `event: frame\ndata: ${JSON.stringify({ data: frame, ...SCREEN })}\n\n`}` });
@@ -89,8 +93,7 @@ for (const viewport of VIEWPORTS) {
       const live = page.getByTestId("screen-control-live");
       await expect(live.locator("img")).toBeVisible();
       await expect(live).toContainText("double click at 640, 310");
-      await expect(banner).toHaveCount(1);
-      await expect(banner).toBeHidden();
+      await expect(banner).toHaveCount(0);
       expect(await auditUi(page, { scope: ".nyds" })).toEqual([]);
       await page.screenshot({ path: shotPath(`screen-agent-${viewport.name}-${theme}.png`) });
 
@@ -148,6 +151,60 @@ for (const viewport of VIEWPORTS) {
       await expect(banner).toHaveAttribute("data-controller", "agent");
       server.open = false;
       await expect(banner).toHaveCount(0, { timeout: 10_000 });
+    });
+
+    test(`screen control ${viewport.name} ${theme}: the live view shows the mode, the plan to approve, and each action with its Stop`, async ({ page, context }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const server = await mockServer(page, context, { enabled: true, open: true, planApproved: false, confirm: { id: "confirm-1", kind: "plan", summary: "1. Open the settings app\n2. Open Display\n3. Move the brightness slider" } });
+      await page.goto(`/e2e/screen-control.html?theme=${theme}`);
+      const live = page.getByTestId("screen-control-live");
+      const line = live.getByTestId("screen-control-next");
+      const shoot = (state) => page.screenshot({ path: shotPath(`screen-supervised-${state}-${viewport.name}-${theme}.png`) });
+      await expect(live.locator("img")).toBeVisible();
+      await expect(page.getByTestId("screen-control-banner")).toHaveCount(0);
+
+      // The card is in the live view, once, and the picture stays in sight.
+      const card = page.getByTestId("screen-control-confirm");
+      await expect(card).toHaveCount(1);
+      await expect(live.getByTestId("screen-control-confirm")).toBeVisible();
+      await expect(card.getByTestId("screen-control-confirm-watch")).toHaveCount(0);
+      await expect(line).toHaveText("No approved plan: the agent can look, not act.");
+      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
+      await shoot("plan");
+      await card.getByTestId("screen-control-confirm-approve").click();
+      await expect(card).toHaveCount(0);
+      expect(server.answers).toEqual([[`${BASE}/confirm/confirm-1/answer`, { approved: true }]]);
+      await expect(line).toContainText("Plan approved");
+
+      server.pendingStop = { label: "click \"Save the brightness and close the settings window\"", untilMs: Date.now() + 3000 };
+      await expect(line).toContainText("Next: click");
+      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
+      await shoot("next");
+      await live.getByTestId("screen-control-stop-action").click();
+      await expect(live.getByTestId("screen-control-stop-action")).toHaveCount(0);
+      expect(server.stoppedActions).toBe(1);
+      await expect(line).toContainText("No approved plan");
+
+      await live.getByTestId("screen-control-mode").selectOption("autonomous");
+      await expect(line).toContainText("Acts on its own");
+      expect(server.modes).toEqual(["autonomous"]);
+      expect(await auditUi(page, { scope: "[data-testid=screen-control-live]" })).toEqual([]);
+      await shoot("autonomous");
+    });
+
+    test(`screen control ${viewport.name} ${theme}: the banner shows an action as soon as it is announced, not at the next poll`, async ({ page, context }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      // The poll never sees the action: only the stream can show it.
+      const server = await mockServer(page, context, { enabled: true, open: true, isPollBlind: true });
+      await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
+      const banner = page.getByTestId("screen-control-banner");
+      await expect(banner.getByTestId("screen-control-next")).toContainText("Plan approved");
+      server.pendingStop = { label: "click Save", untilMs: Date.now() + 3000 };
+      await expect(banner.getByTestId("screen-control-next")).toHaveText("Next: click Save");
+      expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
+      await page.screenshot({ path: shotPath(`screen-banner-next-${viewport.name}-${theme}.png`) });
+      await banner.getByTestId("screen-control-stop-action").click();
+      await expect.poll(() => server.stoppedActions).toBe(1);
     });
 
     test(`screen control ${viewport.name} ${theme}: a locked screen replaces the last picture`, async ({ page, context }) => {

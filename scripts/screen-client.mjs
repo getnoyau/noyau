@@ -42,8 +42,8 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
 
   return {
     async status() {
-      const { enabled, available, message, open, state } = await call("");
-      return { enabled, available, ...(message ? { message } : {}), open, controller: state?.controller || null };
+      const { enabled, available, message, open, mode, state } = await call("");
+      return { enabled, available, ...(message ? { message } : {}), open, controller: state?.controller || null, mode, ...(mode === "supervised" ? { planApproved: state?.planApproved === true } : {}) };
     },
     action: (body) => call("/action", { method: "POST", body }).then(({ step }) => step),
     async screenshot(region) {

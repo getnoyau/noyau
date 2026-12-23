@@ -17,7 +17,7 @@ const point = { x: number, y: number };
 const tool = (name, description, properties, required, run) => ({ name, description, inputSchema: { type: "object", properties, required, additionalProperties: false }, run });
 
 export const DESKTOP_TOOLS = [
-  tool("status", "Whether you may use the screen and who has it now.", {}, [], (screen) => screen.status()),
+  tool("status", "Whether you may use the screen, who has it now, and your mode: supervised (a plan to approve first) or autonomous.", {}, [], (screen) => screen.status()),
   tool("screenshot", "What the screen shows, pointer included. region enlarges a part of it; clicks always use the full screenshot's coordinates.", { region: { type: "object", properties: { ...point, width: number, height: number }, required: ["x", "y", "width", "height"], additionalProperties: false } }, [], (screen, { region }) => screen.screenshot(region)),
   tool("click", "Click a point.", { ...point, button: { type: "string", enum: ["left", "right", "middle"] }, count: { type: "integer", minimum: 1, maximum: 3, description: "2 = double click" } }, ["x", "y"], (screen, { x, y, button, count }) => screen.action({ type: "click", x, y, button, count })),
   tool("read", "The window in front, in any app: its text, and its menus, buttons and fields. x and y are the top left corner of each control.", {}, [], (screen) => screen.action({ type: "read" }).then(({ page, handBack }) => ({ ...(handBack ? { handBack } : {}), ...page }))),

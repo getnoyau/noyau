@@ -4,13 +4,17 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
 import { ConfirmCard } from "./confirm-card.jsx";
+import { ModeSelect, StopActionButton, supervisionLine } from "./supervision.jsx";
+import { useScreenEvents } from "./use-screen-events.js";
+import { useWatchedScreen } from "./watched-screen.js";
 import "./screen-control.css";
 
 const POLL_MS = 3000;
+const LIVE_FIELDS = ["controller", "ask", "confirm", "mode", "planApproved", "pendingStop"];
 
 // isEnabled: the computer owner is here and at least one of their agents may use the screen; otherwise nothing is asked.
 export function ScreenControlBanner({ api, isEnabled, onOpen }) {
-  const [active, setActive] = useState(null);
+  const [polled, setActive] = useState(null);
   const [computer, setComputer] = useState(null);
   const headless = useRef(false);
   const [isBusy, setIsBusy] = useState(false);
@@ -24,6 +28,12 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
     document.addEventListener("visibilitychange", poll);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", poll); };
   }, [isEnabled, load]);
+
+  const reload = useCallback(() => { load().catch(() => {}); }, [load]);
+  const watchedId = useWatchedScreen();
+  const isWatched = Boolean(polled) && watchedId === polled.sessionId;
+  const live = useScreenEvents(isWatched ? null : polled?.sessionId, reload);
+  const active = polled && live ? { ...polled, ...Object.fromEntries(LIVE_FIELDS.map((field) => [field, live[field]])) } : polled;
 
   async function run(work) {
     setIsBusy(true);
@@ -82,6 +92,7 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
   const answerConfirm = (isApproved) => run((base) => api(`${base}/confirm/${encodeURIComponent(confirm.id)}/answer`, { method: "POST", body: JSON.stringify({ approved: isApproved }) }));
   const confirmCard = confirm && <ConfirmCard key={confirm.id} confirm={confirm} name={active.name || tr("common.agent")} error={error} isBusy={isBusy} onAnswer={answerConfirm} onWatch={() => onOpen(active.sessionId)} />;
   // A pending approval replaces the banner: it carries Watch, and nothing stacks over the conversation.
+  if (isWatched) return card || null;
   if (confirmCard) return <>{card}{confirmCard}</>;
   if (!active) return card || null;
   const name = active.name || tr("common.agent");
@@ -95,13 +106,10 @@ export function ScreenControlBanner({ api, isEnabled, onOpen }) {
       <span className="nyds-banner-text">
         <strong>{title}</strong>
         {(error || active.ask) && <small className={error ? "is-error" : ""}>{error || active.ask.reason}</small>}
-        {active.pendingStop && <small data-testid="screen-control-next">{tr("screenControl.nextAction", active.pendingStop.label)}</small>}
+        {!error && isAgentDriving && <small data-testid="screen-control-next">{supervisionLine(active)}</small>}
       </span>
-      {active.pendingStop && <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} onClick={stopAction} data-testid="screen-control-stop-action">{tr("screenControl.stopAction")}</button>}
-      <select className="nyds-mode" value={active.mode || "supervised"} disabled={isBusy} onChange={(event) => setMode(event.target.value)} aria-label={tr("screenControl.mode")} title={tr("screenControl.modeHint")} data-testid="screen-control-mode">
-        <option value="supervised">{tr("screenControl.modeSupervised")}</option>
-        <option value="autonomous">{tr("screenControl.modeAutonomous")}</option>
-      </select>
+      {active.pendingStop && <StopActionButton isBusy={isBusy} onStop={stopAction} />}
+      <ModeSelect mode={active.mode} isBusy={isBusy} onChange={setMode} />
       <button type="button" className={`ny-btn${active.ask ? " ny-btn--primary" : ""}`} onClick={() => onOpen(active.sessionId)} data-testid="screen-control-banner-open"><AppIcon name="eye" size={14} /><span>{tr("screenControl.watch")}</span></button>
       <button type="button" className="ny-btn ny-btn--danger" disabled={isBusy} title={tr("screenControl.stopHint")} onClick={stop} data-testid="screen-control-banner-stop">{tr("screenControl.stop")}</button>
       {!active.ask && <button type="button" className={`ny-btn${isAgentDriving ? " ny-btn--primary" : ""}`} disabled={isBusy} aria-busy={isBusy} onClick={() => setController(isAgentDriving ? "user" : "agent")} data-testid="screen-control-banner-control">{tr(isAgentDriving ? "screenControl.takeBack" : "screenControl.giveBack")}</button>}

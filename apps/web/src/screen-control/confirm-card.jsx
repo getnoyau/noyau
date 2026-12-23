@@ -6,7 +6,7 @@ import { tr, trCount } from "../i18n.js";
 import { Button } from "../ui/button.jsx";
 import { planStepCount } from "./plan-steps.js";
 
-// Render it with key={confirm.id}: a new card starts collapsed.
+// Render it with key={confirm.id}: a new card starts collapsed. Without onWatch the screen is already in view.
 export function ConfirmCard({ confirm, name, error, isBusy, onAnswer, onWatch }) {
   const textId = useId();
   const text = useRef(null);
@@ -43,7 +43,7 @@ export function ConfirmCard({ confirm, name, error, isBusy, onAnswer, onWatch })
           </div>
         )}
         <div className="nyds-confirm-actions">
-          <Button icon={<AppIcon name="eye" size={14} />} disabled={isBusy} onClick={onWatch} data-testid="screen-control-confirm-watch">{tr("screenControl.watch")}</Button>
+          {onWatch && <Button icon={<AppIcon name="eye" size={14} />} disabled={isBusy} onClick={onWatch} data-testid="screen-control-confirm-watch">{tr("screenControl.watch")}</Button>}
           <Button disabled={isBusy} onClick={() => onAnswer(false)} data-testid="screen-control-confirm-decline">{tr("screenControl.confirmDecline")}</Button>
           <Button variant="primary" busy={isBusy} onClick={() => onAnswer(true)} data-testid="screen-control-confirm-approve">{tr("screenControl.confirmApprove")}</Button>
         </div>

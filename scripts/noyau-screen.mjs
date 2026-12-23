@@ -8,7 +8,7 @@ import path from "node:path";
 import { MS_PER_MINUTE, MS_PER_SECOND, screenClient } from "./screen-client.mjs";
 
 const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
-  status                   is screen control on for you, and is this computer supported
+  status                   is screen control on for you, is this computer supported, who has the screen, and your mode (supervised: is your plan approved)
   screenshot <file.png> [--region x,y,width,height]
                            save what the screen shows (1280 px wide at most); --region enlarges a part of it.
                            Clicks always use the coordinates of the full screenshot, never of a region
