@@ -225,6 +225,28 @@ test("map: only visible projects, writes need write access, messages only reach 
   assert.deepEqual([submitted, invalidated], [[["a1", "hi"]], 1]);
 });
 
+test("map message: refused at once over a covered composer, held only behind the person's own draft", async (t) => {
+  let hasDraft = false;
+  const forced = [];
+  const tmux = {
+    list: async () => [{ id: "a1" }],
+    inputGate: { busy: () => hasDraft },
+    // As TmuxController.submit over a menu: a forced send is refused, another one stays held.
+    submit: (id, text, { force = false } = {}) => {
+      forced.push(force);
+      return force ? Promise.reject(Object.assign(new Error("Message not sent: a menu is open."), { statusCode: 409 })) : new Promise(() => {});
+    },
+  };
+  const call = await serve(t, (app) => app.use(mapRoutes({
+    agentMap: { invalidate: () => {} }, tmux, scopedProjects: () => ({}), projectWritable: () => true, sessionVisible: () => true, sessionWritable: () => true,
+  })));
+  const covered = await call("POST", "/api/map/agents/a1/message", { body: { message: "hi" } });
+  assert.deepEqual([covered.status, covered.data.error], [409, "Message not sent: a menu is open."]);
+  hasDraft = true;
+  assert.deepEqual((await call("POST", "/api/map/agents/a1/message", { body: { message: "hi" } })).data, { success: true, held: true });
+  assert.deepEqual(forced, [true, false]);
+});
+
 test("Claude accounts: only the primary profile manages them, a member sees only its sandboxed login", async (t) => {
   const removed = [];
   const migrations = new Map();

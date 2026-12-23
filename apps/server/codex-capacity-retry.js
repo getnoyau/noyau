@@ -15,6 +15,7 @@ export class CodexCapacityRetry {
     this.now = now;
     this.timer = null;
     this.seen = new Map();
+    this.sending = new Set();
   }
 
   start() {
@@ -40,12 +41,20 @@ export class CodexCapacityRetry {
         continue;
       }
       const previous = this.seen.get(session.id) || 0;
-      if (this.now() - previous < this.cooldown) continue;
+      if (this.sending.has(session.id) || this.now() - previous < this.cooldown) continue;
       this.seen.set(session.id, this.now());
-      await this.tmux.submit(session.id, "continue");
+      this.send(session.id);
       retried += 1;
     }
     return retried;
+  }
+
+  // Not awaited: a message held over a menu would delay the other agents. One at a time per agent, or they would pile up.
+  send(id) {
+    this.sending.add(id);
+    void this.tmux.submit(id, "continue")
+      .catch((error) => console.warn(`[codex-capacity] retry of ${id} not sent: ${error.message}`))
+      .finally(() => this.sending.delete(id));
   }
 }
 

@@ -101,7 +101,8 @@ export function mapRoutes({ agentMap, tmux, scopedProjects, projectWritable, ses
       if (!sessionWritable(request.profile.id, id)) throw Object.assign(new Error("Read-only access."), { statusCode: 403 });
       if (!(await tmux.list()).some((session) => session.id === id)) throw Object.assign(new Error("Agent stopped."), { statusCode: 409 });
       const held = Boolean(tmux.inputGate?.busy(id));
-      const delivery = tmux.submit(id, text);
+      // A person's message: refused at once when a menu or a question covers the composer. Only their own draft delays it.
+      const delivery = tmux.submit(id, text, { force: !held });
       if (held) delivery.catch((error) => console.warn(`[map] deferred message to ${id} lost: ${error.message}`));
       else await delivery;
       agentMap.invalidate();

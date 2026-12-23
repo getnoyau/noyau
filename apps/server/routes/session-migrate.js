@@ -90,7 +90,8 @@ export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritab
       fallbackTimer.unref?.();
       migrations.set(session.id, { target, claudeAccountId: targetAccount, startedAt: new Date().toISOString(), timer: fallbackTimer });
       await store.set(session.id, { ...store.get(session.id), migrationState: "summarizing", migrationTarget: target, migratedTo: null, agentState: "working", agentStateUpdatedAt: new Date().toISOString() });
-      await tmux.submit(session.id, `Prepare a handover to ${assistantLabel(target)}. ${HANDOVER_REQUEST}`);
+      // Not held over a menu or a question: the fallback above would replace the agent, then the request would reach the new one.
+      await tmux.submit(session.id, `Prepare a handover to ${assistantLabel(target)}. ${HANDOVER_REQUEST}`, { force: !tmux.inputGate?.busy(session.id) });
       response.status(202).json({ ok: true, state: "summarizing", target });
     } catch (error) {
       migrations.delete(request.params.id);
