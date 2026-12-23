@@ -10,6 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
+import { controlsNamed, isSignIn, labelsSeen, rankOf } from "./labels.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
@@ -64,6 +65,9 @@ const NO_EFFECT = {
 // What an Enter opens needs a moment to show.
 const ENTER_SETTLE_MS = 300;
 const MAX_QUOTED_CHARS = 40;
+// A menu that has just been opened takes a moment to be in the accessibility tree.
+const NAMED_TRIES = 4;
+const NAMED_RETRY_MS = 400;
 const LAST_ACTION_MS = 2000;
 const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
 const STOP_SLICE_MS = 100;
@@ -469,6 +473,31 @@ export class ScreenSession {
     });
   }
 
+  // Clicks the control of the window in front that shows this text, in any application the accessibility tree covers.
+  clickNamed(name, { intent, button, count } = {}) {
+    const label = String(name || "").trim();
+    if (!label) throw httpError("Say which text the control shows.");
+    return this.batch(`click "${label}"`, async () => {
+      let page;
+      let found = [];
+      for (let attempt = 0; attempt < NAMED_TRIES && !found.length; attempt += 1) {
+        if (attempt) await pause(NAMED_RETRY_MS);
+        ({ page } = await this.act("agent", { type: "read", isInternal: true }));
+        if (page.withoutPlaces) throw httpError(page.note, 404);
+        found = controlsNamed(page.controls, label);
+      }
+      const placed = (control) => ({ x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) });
+      if (!found.length) throw httpError(`No control shows "${label}" in the window in front (${page.title || "no title"}). ${labelsSeen(page.controls) ? `It has: ${labelsSeen(page.controls)}.` : page.note || "It names no control: use screenshots."}`, 404);
+      let same = found.filter((control) => rankOf(control, label) === rankOf(found[0], label));
+      // An open menu takes the next click: its entry is meant, not the toolbar button with the same name.
+      if (same.some((control) => control.inMenu)) same = same.filter((control) => control.inMenu);
+      const [target] = same;
+      if (same.length > 1) throw httpError(`${same.length} controls match "${label}": ${same.slice(0, 5).map((control) => `[${control.tag}] ${control.label} at ${placed(control).x} ${placed(control).y}`).join(" ; ")}. Click the right one by its place.`, 409);
+      const step = await this.act("agent", { type: "click", ...placed(target), button, count, ...(intent || isSignIn(target, page.controls) ? { intent: intent || "sign-in" } : {}) });
+      return { ...step, control: { tag: target.tag, label: target.label } };
+    });
+  }
+
   // The picture an action is compared with, taken once the pointer has arrived: what lights up under it is not an effect.
   async rememberScreen(actor, action) {
     this.beforeAction = actor === "agent" && !action.skipsEffect ? await this.captured() : null;
@@ -581,6 +610,8 @@ export class ScreenSession {
       return { action: "wait", fields: { waitMs } };
     }
     if (actor === "agent" && type === "read") {
+      // The places it gives are of this moment: a click on one is compared with this picture, not with an older screenshot.
+      if (!action.isInternal && this.looked) this.looked = { capture: await this.driver.capture(), area: null };
       const page = await this.driver.readPage?.() || { note: "Reading pages is not available on this computer: use screenshots." };
       const controls = (page.controls || []).map((control) => ({ ...control, ...toViewBox({ x: control.x - control.width / 2, y: control.y - control.height / 2, width: control.width, height: control.height }, view) }));
       return { action: "read", fields: {}, result: { page: { ...page, controls } } };

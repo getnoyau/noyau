@@ -117,3 +117,24 @@ test("read, screenshot and windows print what the person left on the screen", as
   const reply = await handleMessage({ id: 1, method: "tools/call", params: { name: "screenshot" } }, () => screenClient(env));
   assert.match(reply.result.content[1].text, /Payment é.*Address filled/);
 });
+
+test("noyau-screen reads any window and clicks by text or by place", async (t) => {
+  const bodies = [];
+  const server = http.createServer((request, response) => {
+    let raw = "";
+    request.on("data", (chunk) => { raw += chunk; });
+    request.on("end", () => {
+      bodies.push(JSON.parse(raw));
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify({ step: bodies.at(-1).type === "read" ? { page: { title: "Note 1", text: "Hello", controls: [{ tag: "menuitem", type: "", label: "File", x: 10, y: 20, width: 40, height: 10 }] } } : { action: "click" } }));
+    });
+  });
+  await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+  t.after(() => server.close());
+  const env = { ...process.env, NOYAU_API_URL: `http://127.0.0.1:${server.address().port}`, NOYAU_AGENT_TOKEN: "nya_test", NOYAU_SESSION_ID: "agent-one" };
+  const screen = (...args) => run(process.execPath, [path.join(path.dirname(script), "noyau-screen.mjs"), ...args], { env });
+  assert.match((await screen("read")).stdout, /# Note 1[^]*Hello[^]*\[menuitem\] File {2}30 25/);
+  await screen("click", "New Window", "--double");
+  await screen("click", "30", "25");
+  assert.deepEqual(bodies.slice(1), [{ type: "click", label: "New Window", button: "left", count: 2 }, { type: "click", x: 30, y: 25, button: "left", count: 1 }]);
+});

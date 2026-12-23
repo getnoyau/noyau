@@ -25,12 +25,14 @@ class Node:
         return hang(empty) if self.is_frozen else value
     def get_name(self): return self.tell(self.spec.get("name", ""), "")
     def get_role(self): return self.tell(types.SimpleNamespace(value_nick=self.spec.get("role", "frame")) if self.spec.get("role") != "password-text" else "PASSWORD", None)
+    def get_parent(self): return self.tell(self.parent, None)
     def get_role_name(self): return self.tell(self.spec.get("role", "frame"), "")
     def get_state_set(self): return self.tell(States(["SHOWING", "VISIBLE"] + self.spec.get("states", [])), States([]))
     def get_child_count(self): return self.tell(len(self.spec.get("children", [])), -1)
     def get_child_at_index(self, index):
         child = Node(self.spec["children"][index])
         child.is_frozen = child.is_frozen or self.is_frozen
+        child.parent = self
         return self.tell(child, None)
     def get_extents(self, _):
         x, y, width, height = self.tell(self.spec.get("box", [0, 0, 1000, 700]), [0, 0, 0, 0])
@@ -44,7 +46,7 @@ def text_of(node, *_): return node.tell(node.spec.get("text", ""), "")
 desktop = Node({"children": json.loads(sys.argv[2])})
 Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: desktop,
     Text=types.SimpleNamespace(get_text=text_of, get_character_count=lambda node: node.tell(len(node.spec.get("text", "")), -1)),
-    CoordType=types.SimpleNamespace(SCREEN=0), Role=types.SimpleNamespace(PASSWORD_TEXT="PASSWORD"),
+    CoordType=types.SimpleNamespace(SCREEN=0), Role=types.SimpleNamespace(PASSWORD_TEXT="PASSWORD", MENU=types.SimpleNamespace(value_nick="menu"), MENU_BAR=types.SimpleNamespace(value_nick="menu-bar")),
     StateType=types.SimpleNamespace(**{name: name for name in ("ACTIVE", "FOCUSED", "EDITABLE", "SHOWING", "VISIBLE", "CHECKED")}))
 gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
 repository = types.ModuleType("gi.repository"); repository.Atspi = Atspi
@@ -147,4 +149,14 @@ test("the focused field: a password, another one, and a failure when it could no
   assert.equal(read([typing([])], "field", front).value, "hello");
   assert.equal(read([bank({ isFrozen }), typing(["ACTIVE"])], "field", BANK).value, null);
   assert.equal(read([bank({ isFrozen }), typing(["ACTIVE"])], "field").value, null);
+});
+
+test("the menus of an application are listed, and the entries of one that is open are marked; a menu of a web page is not a button", () => {
+  const box = [10, 10, 60, 20];
+  const app = program(30, "editor", "Note", { states: ["ACTIVE"], children: [
+    { role: "menu-bar", box, children: [{ role: "menu", name: "File", box, children: [{ role: "menu-item", name: "New", box }, { role: "menu", name: "Recent", box }] }, { role: "menu-item", name: "Help", box }] },
+    { role: "section", box, children: [{ role: "menu", name: "Account", box, children: [{ role: "menu-item", name: "Sign out", box }] }] },
+  ] });
+  const { controls } = read([app], "front", { pid: 30, title: "Note" });
+  assert.deepEqual(controls.map(({ tag, label, inMenu }) => [tag, label, Boolean(inMenu)]).sort(), [["menuitem", "File", false], ["menuitem", "Help", false], ["menuitem", "New", true], ["menuitem", "Recent", true], ["menuitem", "Sign out", true]]);
 });

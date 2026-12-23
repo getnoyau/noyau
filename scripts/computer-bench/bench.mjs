@@ -5,7 +5,7 @@
 // and killing browsers / cleaning a profile from helpers (BENCH_HELPERS=<module>, default helpers-unix.mjs). Each OS brings its
 // own runner that prepares a desktop and starts this file: run-bench.sh is the Linux one (Xvfb, jwm, AT-SPI).
 import { spawn } from "node:child_process";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -37,7 +37,16 @@ const VAULT_PASSWORD = "correct horse battery staple";
 const work = await fs.mkdtemp(path.join(os.tmpdir(), "bench-"));
 const profile = (name) => path.join(work, `bench-profile-${name}`);
 
+// "program and its arguments|menu|entry": another application for the native scenario, e.g. "featherpad --standalone|File|New".
+const [NATIVE_COMMAND, NATIVE_MENU, NATIVE_ENTRY] = (process.env.BENCH_NATIVE_APP || `python3 -I -W ignore ${fileURLToPath(new URL("./native-app.py", import.meta.url))}|File|New`).split("|");
+const NATIVE = "a native desktop app, File > New";
+
 const chromes = [];
+let nativeApp = null;
+function closeNativeApp() {
+  try { process.kill(-nativeApp.pid, "SIGKILL"); } catch { /* none, or gone */ }
+  nativeApp = null;
+}
 // A used profile starts several times faster than a new one: every profile is created once, then only reused.
 async function warmUp() {
   for (const name of ["a", "b"]) launchChrome(name, "about:blank");
@@ -263,8 +272,37 @@ const scenarios = {
     await step("the first page was not opened again", async () => { const now = await opened(); if (now !== openedBefore) throw new Error(`opened ${now - openedBefore} more time(s)`); });
     return { "signup-email": "team@example.com", "signup-shop": "Chosen by the person", "signup-terms": "yes", "signup-done": "yes" };
   },
+
+  // No browser: the menu of an application is found by its words, and the window it opens is really there and takes the text.
+  async "a native desktop app, File > New"({ screenControl, step }) {
+    const [program, ...options] = NATIVE_COMMAND.split(" ");
+    nativeApp = spawn(program, options, { stdio: "ignore", detached: true });
+    nativeApp.on("error", () => {});
+    const { pid } = nativeApp;
+    const screen = await step("take the screen", () => screenControl.acquire(SESSION));
+    // A menu that is open has no title. The window manager can still name the window of the run before for a moment.
+    const listed = async () => (await screen.act("agent", { type: "windows" })).windows.filter((window) => window.title);
+    const until = async (check, what) => { for (let waited = 0; waited < 20_000; waited += 250) { const value = await check(); if (value) return value; await pause(250); } throw new Error(`${what} (process ${pid})`); };
+    const before = await step("the application is up", () => until(async () => { const found = await listed().catch((error) => { if (/closed while/.test(error.message)) return []; throw error; }); return found.some((window) => window.isActive) && found; }, "no window came up"));
+    await step(`click "${NATIVE_MENU}"`, () => until(() => screen.clickNamed(NATIVE_MENU).catch((error) => { if (/No control shows/.test(error.message)) return null; throw error; }), `no "${NATIVE_MENU}" menu`));
+    await step(`click "${NATIVE_ENTRY}"`, () => screen.clickNamed(NATIVE_ENTRY));
+    const opened = await step("exactly one new window is in front", async () => {
+      const isNew = (window) => !before.some((item) => item.id === window.id);
+      await until(async () => (await listed()).some((window) => window.isActive && isNew(window)), "no new window came to the front");
+      await pause(500);
+      const found = (await listed()).filter(isNew);
+      if (found.length !== 1) throw new Error(`${found.length} new windows: ${found.map((window) => window.title).join(" | ")}`);
+      return found[0];
+    });
+    await step("type in it", async () => {
+      const { typed } = await screen.act("agent", { type: "type", text: "Written in the new window" });
+      if (typed.check !== "matched") throw new Error(`the text was not read back: ${typed.check}`);
+      if (!(await listed()).some((window) => window.id === opened.id && window.isActive)) throw new Error("another window came to the front");
+    });
+    return {};
+  },
 };
-const unlisted = [...Object.keys(scenarios).filter((name) => !SCENARIOS.includes(name)), ...SCENARIOS.filter((name) => !scenarios[name])];
+const unlisted = [...SCENARIOS.filter((name) => !scenarios[name])];
 if (unlisted.length) throw new Error(`Scenarios that report.mjs and bench.mjs do not share: ${unlisted.join(", ")}`);
 
 // ---------- runner ----------
@@ -282,9 +320,10 @@ async function runOnce(name, run) {
   });
   const browser = new ComputerBrowser({ screenControl, notifyAsk: async () => { counts.asks += 1; } });
   try {
-    return await runScenario({ name, run, context: { browser, counts, hooks }, recorded: async () => { await pause(300); return recorded(); }, shows });
+    return await runScenario({ name, run, context: { browser, screenControl, counts, hooks }, recorded: async () => { await pause(300); return recorded(); }, shows });
   } finally {
     await screenControl.closeAll();
+    closeNativeApp();
     killChromes();
   }
 }
@@ -292,7 +331,8 @@ async function runOnce(name, run) {
 const sites = await startFakeSites({ port: PORT });
 const results = {};
 try {
-  if (!PROBE) await warmUp();
+  // Without a browser scenario, no browser is needed.
+  if (!PROBE && SCENARIOS.some((name) => name !== NATIVE && (!ONLY || name.includes(ONLY)))) await warmUp();
   if (PROBE) {
     launchChrome("a", `${TARGET}/dropdowns`);
     await waitWindows(1);
@@ -314,7 +354,7 @@ try {
     driver.close();
   } else {
     for (const [name, run] of Object.entries(scenarios)) {
-      if (ONLY && !name.includes(ONLY)) continue;
+      if (!SCENARIOS.includes(name) || (ONLY && !name.includes(ONLY))) continue;
       results[name] = [];
       for (let index = 0; index < RUNS; index += 1) {
         const outcome = await runOnce(name, run);

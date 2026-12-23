@@ -320,6 +320,8 @@ def read_page(title=None):
             visible = has(node, Atspi.StateType.SHOWING) and has(node, Atspi.StateType.VISIBLE)
             if name in ("HEADING", "PARAGRAPH", "STATIC", "LABEL", "LIST_ITEM", "TABLE_CELL", "SECTION") and visible and label:
                 texts.append(label)
+            if name == "MENU" and visible and not base.opens_menu(node):
+                continue
             if name in base.ROLES and visible and len(controls) < base.MAX_CONTROLS:
                 tag, kind = base.ROLES[name]
                 if is_placeless:
@@ -332,6 +334,8 @@ def read_page(title=None):
                     entry = {"tag": tag, "type": kind, "label": label[:120], "x": x + w // 2, "y": y + h // 2, "width": w, "height": h}
                     if name in ("CHECK_BOX", "RADIO_BUTTON", "TOGGLE_BUTTON"):
                         entry["checked"] = has(node, Atspi.StateType.CHECKED)
+                    if tag == "menuitem" and base.is_in_open_menu(node):
+                        entry["inMenu"] = True
                     controls.append(entry)
             elif name == "DOCUMENT_WEB" and not url:
                 url = base.doc_url(node, Atspi)

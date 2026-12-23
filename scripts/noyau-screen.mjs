@@ -12,6 +12,8 @@ const USAGE = `Usage: node scripts/noyau-screen.mjs <command>
   screenshot <file.png> [--region x,y,width,height]
                            save what the screen shows (1280 px wide at most); --region enlarges a part of it.
                            Clicks always use the coordinates of the full screenshot, never of a region
+  read                     the window in front, in any app: its text, and its menus, buttons and fields with their place
+  click "<label>"          click the control of the window in front that shows this text (click "File", then click "New")
   click <x> <y> [--button left|right|middle] [--double]
   double <x> <y> | right <x> <y>
   move <x> <y>
@@ -62,6 +64,13 @@ async function screenshot(file, region) {
   if (handBack) print({ handBack });
 }
 
+async function read() {
+  const { page, handBack } = await screen.action({ type: "read" });
+  if (handBack) print({ handBack });
+  const controls = (page.controls || []).map((control) => `[${control.tag}${control.type ? `:${control.type}` : ""}] ${control.label || "(no label)"}${control.checked ? " (on)" : ""}  ${Math.round(control.x + control.width / 2)} ${Math.round(control.y + control.height / 2)}`);
+  print([`# ${page.title || "no window"}`, ...(page.note ? [page.note] : []), "", page.text || "", "", "## Controls (x y)", ...controls].join("\n"));
+}
+
 async function ask(words, minutes) {
   const reason = words.join(" ").trim();
   if (!reason) throw new Error('Say what the user should do: ask "Type your password, then give the screen back".');
@@ -89,10 +98,15 @@ async function main([command, ...rest]) {
       const region = option("--region");
       return screenshot(rest[0], region);
     }
+    case "read": return read();
     case "click": {
       const button = option("--button") || "left";
       const isDouble = rest.includes("--double");
-      return click(rest.filter((value) => value !== "--double"), { button, count: isDouble ? 2 : 1 });
+      const target = rest.filter((value) => value !== "--double");
+      const extra = { button, count: isDouble ? 2 : 1 };
+      if (target.length === 2 && target.every((value) => /^-?\d+(\.\d+)?$/.test(value))) return click(target, extra);
+      if (!target.length) throw new Error('Give the text of the control (click "File"), or x and y.');
+      return action({ type: "click", label: target.join(" "), ...extra, ...(intent ? { intent } : {}) });
     }
     case "double": return click(rest, { count: 2 });
     case "right": return click(rest, { button: "right" });

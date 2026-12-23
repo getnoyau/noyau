@@ -261,6 +261,7 @@ test("the banner names the agent, Take back pauses it, and one agent at a time h
   await manager.logs.get(OWN).queue;
   const { history } = (await call("GET", screenOf(OWN))).body;
   assert.deepEqual(history.map((step) => step.action).sort(), ["give-back", "press", "take-back"]);
+  assert.match((await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: { type: "click", label: "File" } })).body.error, /No control shows "File"/);
 });
 
 test("agents reach the screen commands, never the switch or the hand-over", () => {

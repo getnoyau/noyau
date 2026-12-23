@@ -3,6 +3,8 @@
 export const SCENARIOS = [
   "two windows, target in the second", "no Chrome running", "native select and custom dropdown", "multi-step sign-up form", "layout shift under the target",
   "long text into a rich composer", "vault sign-in with the approval card", "captcha hand-off", "the person takes over midway",
+  // Its application is a GTK one (native-app.py).
+  ...(process.platform === "linux" ? ["a native desktop app, File > New"] : []),
 ];
 export const TARGET_RATE = 0.9;
 export const RUN_TIMEOUT_MS = 150_000;

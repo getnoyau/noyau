@@ -1,7 +1,7 @@
 """Reads the desktop's accessibility tree (AT-SPI); nothing is changed. Prints JSON:
 "front WINDOW" (default): the page in the front window: its title, text and the controls that can be clicked or typed in, each
 with the centre in screen pixels.
-{"title": str, "url": str, "text": str, "controls": [{"tag", "type", "label", "x", "y", "width", "height", "checked"?, "hidden"?}], "note"?, "withoutPlaces"?}
+{"title": str, "url": str, "text": str, "controls": [{"tag", "type", "label", "x", "y", "width", "height", "checked"?, "inMenu"?}], "note"?, "withoutPlaces"?}
 "read TITLE": the same for the window with that exact title.
 "windows": the browser windows of every process: title, address of the page shown, place and whether in front.
 "value X Y WINDOW": {"value"}, the text of the element under that screen point in that window (a key a console shows).
@@ -36,7 +36,7 @@ ROLES = {
     "PUSH_BUTTON": ("button", ""), "BUTTON": ("button", ""), "LINK": ("a", ""), "TEXT": ("input", "text"), "ENTRY": ("input", "text"),
     "PASSWORD_TEXT": ("input", "password"), "CHECK_BOX": ("input", "checkbox"), "RADIO_BUTTON": ("input", "radio"),
     "COMBO_BOX": ("select", ""), "TOGGLE_BUTTON": ("button", "toggle"), "MENU_ITEM": ("menuitem", ""),
-    "PAGE_TAB": ("tab", ""), "LIST_ITEM": ("listitem", ""), "OPTION": ("option", ""), "LIST_BOX": ("listbox", ""), "RADIO_MENU_ITEM": ("menuitem", ""), "CHECK_MENU_ITEM": ("menuitem", ""), "SPIN_BUTTON": ("input", "number"), "SLIDER": ("input", "range"),
+    "MENU": ("menuitem", ""), "PAGE_TAB": ("tab", ""), "LIST_ITEM": ("listitem", ""), "OPTION": ("option", ""), "LIST_BOX": ("listbox", ""), "RADIO_MENU_ITEM": ("menuitem", ""), "CHECK_MENU_ITEM": ("menuitem", ""), "SPIN_BUTTON": ("input", "number"), "SLIDER": ("input", "range"),
 }
 SILENT = []  # calls that ran out of time: what they would have told is unknown
 
@@ -357,6 +357,18 @@ def browser_windows():
     return {"windows": found}
 
 
+def opens_menu(node):
+    """An entry of a menu bar or of another menu; elsewhere (a web page) a menu is the list that has opened, not something to click."""
+    parent = ask(node.get_parent)
+    return bool(parent) and ask(parent.get_role) in (Atspi.Role.MENU_BAR, Atspi.Role.MENU)
+
+
+def is_in_open_menu(node):
+    """For a menu entry that shows: a menu bar always shows its own."""
+    parent = ask(node.get_parent)
+    return bool(parent) and ask(parent.get_role) != Atspi.Role.MENU_BAR
+
+
 def read_page(title=None, wanted=None):
     if title is not None:
         pair = next((pair for pair in windows_of(applications()) if title_of(pair[1]) == title), None)
@@ -387,6 +399,8 @@ def read_page(title=None, wanted=None):
             if DEBUG and label:
                 sys.stderr.write("%s|%s|showing=%s visible=%s\n" % (name, label[:30], has(node, Atspi.StateType.SHOWING), has(node, Atspi.StateType.VISIBLE)))
             visible = has(node, Atspi.StateType.SHOWING) and has(node, Atspi.StateType.VISIBLE)
+            if name == "MENU" and not opens_menu(node):
+                name = ""
             if name in ("HEADING", "PARAGRAPH", "STATIC", "LABEL", "LIST_ITEM", "TABLE_CELL", "SECTION") and visible and label:
                 texts.append(label)
             if name in ROLES and visible and is_placeless:
@@ -400,6 +414,8 @@ def read_page(title=None, wanted=None):
                     item = {"tag": tag, "type": kind, "label": label[:120], "x": box.x + box.width // 2, "y": box.y + box.height // 2, "width": box.width, "height": box.height}
                     if name in ("CHECK_BOX", "RADIO_BUTTON", "TOGGLE_BUTTON"):
                         item["checked"] = has(node, Atspi.StateType.CHECKED)
+                    if tag == "menuitem" and is_in_open_menu(node):
+                        item["inMenu"] = True
                     controls.append(item)
             elif name == "DOCUMENT_WEB" and not url:
                 url = doc_url(node, Atspi)

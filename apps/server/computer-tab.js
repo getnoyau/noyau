@@ -2,6 +2,7 @@
 // The agent's browser when computer control is on: the founder's own Chrome driven through the real screen. It answers
 // the same calls as a tab lent through the extension, so `noyau-browser` and every playbook work unchanged; the router
 // below is the one place that decides between this, the extension and the isolated browser.
+import { controlsNamed, isSignIn, labelsSeen } from "./screen-control/labels.js";
 import { LentTab, fail } from "./lent-tabs.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 
@@ -16,7 +17,6 @@ const FIELD_TAGS = new Set(["input", "textarea", "select"]);
 const CHOICE_TAGS = new Set(["select", "button", "input", "combobox"]);
 const OPTION_TAGS = new Set(["option", "menuitem", "a", "button", "listitem"]);
 // A click that signs in to an existing account needs the founder's one-tap approval, whatever the agent says.
-const SIGN_IN = /^(?:sign[ -]?in|log[ -]?in|se connecter|connexion|anmelden|iniciar sesi[oó]n)\b/i;
 // A bot check is never solved by Noyau: it is recognised so that the agent asks the person once and waits.
 const CAPTCHAS = [
   ["recaptcha", /\bi'?m not a robot\b|\brecaptcha\b/i],
@@ -127,33 +127,22 @@ export class ComputerTab extends LentTab {
 
   // A control named by what the page shows: its visible text or label, best match first, from a fresh read.
   async find(name, { tags = null, page = null } = {}) {
-    const wanted = String(name || "").trim().toLowerCase();
     let read = page || await this.readPage();
-    const rank = (control) => {
-      const label = String(control.label || "").trim().toLowerCase();
-      if (!wanted || !label) return 0;
-      if (label === wanted) return 3;
-      if (label.startsWith(wanted)) return 2;
-      return label.includes(wanted) ? 1 : 0;
-    };
-    const candidates = read.controls.filter((control) => (!tags || tags.has(control.tag)) && rank(control) > 0)
-      .sort((a, b) => rank(b) - rank(a));
+    const candidates = controlsNamed(read.controls, name, tags);
     // An application that gives no places: neither waiting nor reloading would bring one.
     if (read.withoutPlaces) throw fail(read.note, 404);
     // Not there yet: a page still loading or not yet exposed. Look again, then reload once, before giving up.
     if (!candidates.length && !page) {
-      const again = (list) => list.some((control) => rank(control) > 0 && (!tags || tags.has(control.tag)));
       for (const attempt of [0, 1, 2]) {
         const session = await this.session();
         if (attempt === 2) await session.act("agent", { type: "press", key: "F5", skipsEffect: true });
         await pause(attempt === 2 ? 2000 : 800);
         read = await this.readPage();
-        if (again(read.controls)) return this.find(name, { tags, page: read });
+        if (controlsNamed(read.controls, name, tags).length) return this.find(name, { tags, page: read });
       }
     }
     if (!candidates.length) {
-      const seen = read.controls.map((control) => control.label).filter(Boolean).slice(0, 12).join(" | ");
-      throw fail(`No control named "${name}" on this page. It shows: ${seen || "no labelled control (use screenshots)"}.`, 404);
+      throw fail(`No control named "${name}" on this page. It shows: ${labelsSeen(read.controls) || "no labelled control (use screenshots)"}.`, 404);
     }
     return { control: candidates[0], page: read };
   }
@@ -252,7 +241,7 @@ export class ComputerTab extends LentTab {
       case "click": {
         if (!action.selector) return step({ type: "click", fromShot: true, x: action.x, y: action.y, ...(action.intent ? { intent: action.intent } : {}) });
         const { point, control, page } = await this.target(action.selector);
-        const signsIn = control && SIGN_IN.test(String(control.label || "").trim()) && page.controls.some((item) => item.type === "password");
+        const signsIn = control && isSignIn(control, page.controls);
         const intent = action.intent || (signsIn ? "sign-in" : undefined);
         const clicked = await step({ type: "click", ...point, ...(intent ? { intent } : {}) });
         // A checkbox that did not change state is clicked once more: the first click may have only focused the page.

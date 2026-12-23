@@ -156,7 +156,8 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
 
   router.post("/api/sessions/:id/screen/action", handle(null, async ({ request, actor, sessionId }) => {
     const session = actor === "agent" ? await screenControl.acquire(sessionId) : openSession(sessionId);
-    const step = await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {});
+    const { type, label, ...options } = request.body || {};
+    const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, options) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {});
     return { step, state: session.state() };
   }));
 

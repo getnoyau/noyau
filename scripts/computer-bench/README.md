@@ -1,8 +1,8 @@
 # Computer-control reliability bench
 
-`bench.mjs` runs nine end-to-end scenarios (two Chrome windows, no Chrome, native select + custom dropdown, multi-step form,
+`bench.mjs` runs ten end-to-end scenarios (two Chrome windows, no Chrome, native select + custom dropdown, multi-step form,
 long text in a rich composer, layout shift under the target, vault sign-in with the approval card, captcha hand-off, a person
-taking over midway) against local fake sites, on whatever desktop it is started on. A run
+taking over midway, File > New in a native application) against local fake sites, on whatever desktop it is started on. A run
 counts only if its final check passes: the site received everything the scenario had to do, once, without a needless ask to a
 person. A failure is reported with its step, its cause and the page shown. Target: 9/10 per scenario.
 
@@ -13,6 +13,7 @@ An OS brings its own runner in `scripts/computer-bench/<os>/` that prepares a de
 | `CHROME_BIN` | browser binary (default `google-chrome`) |
 | `BENCH_HELPERS` | module exporting `killBrowsers(marker)` and `cleanProfile(directory)` (default `helpers-unix.mjs`; Windows brings its own) |
 | `BENCH_PORT` | port of the fake sites (default 4701) |
+| `BENCH_NATIVE_APP` | `command\|menu\|entry` of another application for the native scenario (default `native-app.py`, GTK 3, Linux only) |
 | `BENCH_OUT` | folder for `bench-results.json` |
 
 The screen driver is `pickDriver()` (drivers/ folder), so the runner must give the process the environment its driver needs. The
