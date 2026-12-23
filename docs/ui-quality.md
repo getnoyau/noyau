@@ -9,7 +9,7 @@
 | Visual regression | `npx playwright test e2e/ui-visual.spec.mjs` | test machine | `… --update-snapshots` |
 | Pseudo-locale report | `UI_PSEUDO=1 npx playwright test e2e/pseudo-locale.spec.mjs` | on demand | Report only |
 
-Rules behind the lints: `docs/code-conventions.md#interface-guards`. Run Playwright suites on the test machine (skill `noyau-integrate`) with `PW_PORT` set (5310-5399 locally).
+Rules behind the lints: `docs/code-conventions.md#interface-guards`. Run Playwright suites on the test machine (skill `noyau-integrate`) with `PW_PORT` set (4500-4599), never on the live server.
 
 ## Viewport matrix
 
