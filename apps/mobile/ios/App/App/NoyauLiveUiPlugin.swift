@@ -22,7 +22,7 @@ public class NoyauLiveUiPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "reset", returnType: CAPPluginReturnPromise)
     ]
     // Native level of this binary: NATIVE_UI_API in shared/native-ui.js.
-    static let api = 2
+    static let api = 3
     private static let failedKey = "noyau.liveUi.failed"
     private static let publicKeyKey = "noyau.liveUi.publicKey"
     static let signatureFile = ".noyau-ui-signature"
@@ -125,6 +125,7 @@ public class NoyauLiveUiPlugin: CAPPlugin, CAPBridgedPlugin {
                 "root": Self.snapshotsRoot().path,
                 "path": path,
                 "bundled": !Self.isSnapshot(path),
+                "framesIsolated": (self.controller as? NoyauBridgeViewController)?.framesIsolated ?? false,
                 "trial": self.trialPath ?? "",
                 "failed": UserDefaults.standard.stringArray(forKey: Self.failedKey) ?? [],
                 "publicKey": Self.pinnedKey(),

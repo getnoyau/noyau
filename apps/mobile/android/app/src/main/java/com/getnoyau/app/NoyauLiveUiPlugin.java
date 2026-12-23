@@ -32,7 +32,7 @@ import org.json.JSONObject;
 @CapacitorPlugin(name = "NoyauLiveUi")
 public class NoyauLiveUiPlugin extends Plugin {
     // Native level of this binary: NATIVE_UI_API in shared/native-ui.js.
-    static final int API = 2;
+    static final int API = 3;
     private static final String PREFS = "NoyauLiveUi";
     private static final String FAILED = "failed";
     private static final String PUBLIC_KEY = "publicKey";
@@ -119,6 +119,7 @@ public class NoyauLiveUiPlugin extends Plugin {
             result.put("root", snapshotsRoot(getContext()).getPath());
             result.put("path", path == null ? "" : path);
             result.put("bundled", !isSnapshot(getContext(), path));
+            result.put("framesIsolated", FrameGuard.isIsolated());
             result.put("trial", trialPath == null ? "" : trialPath);
             result.put("failed", new JSArray(failed()));
             result.put("publicKey", pinnedKey(getContext()));

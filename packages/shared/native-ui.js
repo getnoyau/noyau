@@ -8,7 +8,8 @@
 // NATIVE_UI_API_REQUIRED when the UI starts calling a native method that older binaries lack, and raise NATIVE_UI_API
 // in NoyauLiveUiPlugin (iOS and Android) together with the new native code.
 // 2: NoyauLiveUi checks the server's signature before loading a downloaded UI (pin, reset).
-export const NATIVE_UI_API = 2;
+// 3: info().framesIsolated, true when a frame cannot reach native code (agent HTML previews).
+export const NATIVE_UI_API = 3;
 export const NATIVE_UI_API_REQUIRED = 1;
 export const UI_MANIFEST_FILE = "ui-manifest.json";
 export const UI_SNAPSHOTS = "NoCloud/ionic_built_snapshots";

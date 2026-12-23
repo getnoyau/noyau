@@ -1,0 +1,7 @@
+{
+  "kind": "minor",
+  "en": [
+    "iPhone and Android apps: interactive previews in agent replies now run inside the app, once the app itself is updated from the store. Until then, the app keeps showing their code.",
+    "iPhone and Android apps: previews and plugins can no longer reach the phone's native functions."
+  ]
+}

@@ -99,3 +99,14 @@ test("the home-screen widget compiles every Swift file of its folder and reads t
   assert.match(code, /style: \.timer/);
   assert.match(await read(`${folder}/Info.plist`), /CFBundleLocalizations[\s\S]*<string>de<\/string>/);
 });
+
+test("frames are cut off from native code before the first page, and the app says so to the web UI", async () => {
+  const bridge = await read(`${app}/NoyauBridgeViewController.swift`);
+  assert.match(bridge, /capacitorDidLoad\(\) \{[\s\S]*?frameGuard\.install\(on: webView\)\s*self\.frameGuard = frameGuard/);
+  assert.match(bridge, /var framesIsolated: Bool \{ frameGuard != nil \}/);
+  assert.match(bridge, /if NoyauFrameGuard\.leavesPreview\(navigationAction\) \{ decisionHandler\(\.cancel\); return \}/);
+  assert.match(await read(`${app}/NoyauLiveUiPlugin.swift`), /"framesIsolated": \(self\.controller as\? NoyauBridgeViewController\)\?\.framesIsolated \?\? false/);
+  // The guard replaces Capacitor's handler by name: a renamed handler would leave the original in place.
+  assert.match(await read("node_modules/@capacitor/ios/Capacitor/Capacitor/WebViewDelegationHandler.swift"), /private let handlerName = "bridge"/);
+  assert.match(await read(`${app}/NoyauFrameGuard.swift`), /static let handlerName = "bridge"/);
+});

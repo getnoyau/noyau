@@ -6,6 +6,9 @@ import WebKit
 public class NoyauBridgeViewController: CAPBridgeViewController, WKNavigationDelegate {
     private weak var originalNavigationDelegate: WKNavigationDelegate?
     private var hasFallenBackToLocal: Bool = false
+    private var frameGuard: NoyauFrameGuard?
+    // Read by NoyauLiveUiPlugin.info(): the web UI runs agent HTML previews only when frames cannot reach native code.
+    var framesIsolated: Bool { frameGuard != nil }
 
     override public func instanceDescriptor() -> InstanceDescriptor {
         let descriptor = super.instanceDescriptor()
@@ -51,6 +54,14 @@ public class NoyauBridgeViewController: CAPBridgeViewController, WKNavigationDel
         bridge?.registerPluginInstance(NoyauPairingPlugin())
         bridge?.registerPluginInstance(NoyauLiveUiPlugin())
 
+        // Capacitor sets one object as message handler and UI delegate, before this call and before the first page.
+        if let webView = webView, let config = bridge?.config,
+           let handler = webView.uiDelegate as? WKUIDelegate & WKScriptMessageHandler {
+            let frameGuard = NoyauFrameGuard(messageHandler: handler, dialogs: handler, appURLs: [config.serverURL, config.localURL])
+            frameGuard.install(on: webView)
+            self.frameGuard = frameGuard
+        }
+
         // Hook navigation delegate to trust personal CA and allow offline local fallback
         if let currentDelegate = webView?.navigationDelegate {
             self.originalNavigationDelegate = currentDelegate
@@ -68,6 +79,13 @@ public class NoyauBridgeViewController: CAPBridgeViewController, WKNavigationDel
             return delegate
         }
         return super.forwardingTarget(for: aSelector)
+    }
+
+    public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if NoyauFrameGuard.leavesPreview(navigationAction) { decisionHandler(.cancel); return }
+        if let delegate = originalNavigationDelegate,
+           delegate.webView?(webView, decidePolicyFor: navigationAction, decisionHandler: decisionHandler) != nil { return }
+        decisionHandler(.allow)
     }
 
     public func webView(_ webView: WKWebView, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {

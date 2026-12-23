@@ -3,9 +3,10 @@
 const FULL_DOCUMENT = /<!doctype\s+html|<html[\s>]/i;
 const PICKED_TEXT_MAX = 300;
 
-// The native apps (iOS, Android) never run agent-written HTML: their native bridge can be reached from a sandboxed frame.
-export function htmlDisplay({ native, live }) {
-  return { runs: live && !native, canRun: !native };
+// A sandboxed frame can reach the native bridge of the iOS and Android apps, unless the app binary blocks it (framesIsolated).
+export function htmlDisplay({ native, framesIsolated = false, live }) {
+  const canRun = !native || framesIsolated === true;
+  return { runs: live && canRun, canRun };
 }
 
 export const isFullDocument = (code) => FULL_DOCUMENT.test(code);

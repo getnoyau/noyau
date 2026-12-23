@@ -6,6 +6,7 @@ import { documentFileName, htmlDisplay } from "./html-document.js";
 import { HtmlFrame } from "./html-frame.jsx";
 import { downloadHtml, HtmlViewer } from "./html-viewer.jsx";
 import { tr } from "./i18n.js";
+import { useFramesIsolated } from "./native-frame-guard.js";
 import { isNative } from "./native-mobile.js";
 import { Button } from "./ui/button.jsx";
 import { IconButton } from "./ui/icon-button.jsx";
@@ -48,7 +49,8 @@ export function HtmlRenderBlock({ text, lang = "html", label = tr("htmlRender.in
   const [copied, setCopied] = useState(false);
   const [failure, setFailure] = useState("");
   const timer = useRef(null);
-  const { runs, canRun } = htmlDisplay({ native: isNative, live });
+  const framesIsolated = useFramesIsolated();
+  const { runs, canRun } = htmlDisplay({ native: isNative, framesIsolated, live });
   const isSvg = String(lang || "").toLowerCase() === "svg";
 
   useEffect(() => () => clearTimeout(timer.current), []);

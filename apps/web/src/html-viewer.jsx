@@ -5,6 +5,7 @@ import { writeClipboard } from "./copy-text.js";
 import { documentFileName, htmlDisplay, standaloneDocument } from "./html-document.js";
 import { HtmlFrame, isLightTheme } from "./html-frame.jsx";
 import { tr } from "./i18n.js";
+import { useFramesIsolated } from "./native-frame-guard.js";
 import { isNative, shareNativeProjectFile } from "./native-mobile.js";
 import { saveBlob, uploadProjectFile } from "./project-file-utils.js";
 import { Banner } from "./ui/banner.jsx";
@@ -39,7 +40,8 @@ export function HtmlViewer({ html, isSvg = false, title, fileName, icon = "eye",
 
   const name = fileName || documentFileName(html, title);
   const ready = !loading && !error;
-  const { runs, canRun } = htmlDisplay({ native: isNative, live: view === "live" });
+  const framesIsolated = useFramesIsolated();
+  const { runs, canRun } = htmlDisplay({ native: isNative, framesIsolated, live: view === "live" });
 
   async function copy() {
     if (!await writeClipboard(html).catch(() => false)) { setNotice({ tone: "error", text: tr("common.copyRefused") }); return; }

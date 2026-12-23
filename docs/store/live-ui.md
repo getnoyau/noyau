@@ -34,3 +34,19 @@ L'app des stores charge l'interface web du Noyau auquel elle est appairée, au l
 ## À relever quand le natif change
 
 Monter `NATIVE_UI_API` dans `NoyauLiveUiPlugin` (Swift et Java) avec le nouveau code natif. Monter `NATIVE_UI_API_REQUIRED` (`packages/shared/native-ui.js`) quand l'interface appelle une méthode que les anciens binaires n'ont pas.
+
+## Agent HTML previews
+
+An `html-preview` block runs in a sandboxed frame. Capacitor answers messages from any frame, so the app binary has to cut frames off first.
+
+| Platform | Guard | What it stops |
+|---|---|---|
+| iOS | `NoyauFrameGuard.swift` | bridge messages and `prompt()` calls (cookies) from anything but the app's page in the main frame; a preview leaving its host page |
+| Android | `FrameGuard.java` | reports whether Capacitor uses its WebMessageListener, which drops frames; removes the cookie interface every frame could call |
+| Android | `NoyauWebViewClient.java` | writes through Capacitor's HTTP proxy; a frame opening another app without a tap |
+
+- `NoyauLiveUi.info()` answers `framesIsolated` (binary API 3). The web UI runs previews only when it is `true` (`native-frame-guard.js`); older binaries, and phones whose WebView has no WebMessageListener, show the code.
+- Android check, on an emulator or a phone: `gradlew :app:connectedDebugAndroidTest` (`FrameGuardTest`). The emulator needs `-gpu guest`: the software GPU crashes with this app.
+- iOS check, on a Mac: `NOYAU_SWIFT_TESTS=1 node --test test/ios-frame-guard.test.js`.
+- Known limit on Android: a preview can still make Capacitor's HTTP proxy send a GET with the app's cookies. It cannot read the answer.
+- No "Open in browser" fallback for older binaries: the system browser knows neither the pinned certificate of a local server nor the Noyau Connect encryption key.

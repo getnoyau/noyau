@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NoyauLiveUiPlugin.class);
         registerPlugin(NoyauLiveWidgetPlugin.class);
         super.onCreate(state);
+        if (getBridge() != null) FrameGuard.install(getBridge());
         if (getBridge() != null) getBridge().setWebViewClient(new NoyauWebViewClient(getBridge()));
     }
 }

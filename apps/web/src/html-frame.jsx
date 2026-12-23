@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { frameDocument, htmlDisplay, isFullDocument, pickedElement } from "./html-document.js";
+import { useFramesIsolated } from "./native-frame-guard.js";
 import { isNative } from "./native-mobile.js";
 import "./html-frame.css";
 
@@ -12,7 +13,8 @@ export const isLightTheme = () => document.documentElement.dataset.theme === "li
 
 // Runs untrusted HTML in an opaque origin: no cookies, storage or API of Noyau. Never add allow-same-origin.
 export function HtmlFrame(props) {
-  return htmlDisplay({ native: isNative, live: true }).runs ? <SandboxedFrame {...props} /> : null;
+  const framesIsolated = useFramesIsolated();
+  return htmlDisplay({ native: isNative, framesIsolated, live: true }).runs ? <SandboxedFrame {...props} /> : null;
 }
 
 function SandboxedFrame({ html, isSvg = false, fill = false, title, inspecting = false, className = "", style, onHeight, onPicked, onEscape }) {

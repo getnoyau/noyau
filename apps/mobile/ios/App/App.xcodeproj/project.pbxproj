@@ -24,6 +24,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		E01500000000000000000001 /* NoyauSharePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01500000000000000000002 /* NoyauSharePlugin.swift */; };
 		E01700000000000000000001 /* NoyauPairingPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01700000000000000000002 /* NoyauPairingPlugin.swift */; };
+		E01990000000000000000001 /* NoyauFrameGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01990000000000000000002 /* NoyauFrameGuard.swift */; };
 		E01800000000000000000001 /* NoyauLiveUiPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01800000000000000000002 /* NoyauLiveUiPlugin.swift */; };
 		E01500000000000000000003 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01500000000000000000004 /* ShareViewController.swift */; };
 		E01500000000000000000008 /* NoyauShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = E01500000000000000000007 /* NoyauShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -92,6 +93,7 @@
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		E01500000000000000000002 /* NoyauSharePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoyauSharePlugin.swift; sourceTree = "<group>"; };
 		E01700000000000000000002 /* NoyauPairingPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoyauPairingPlugin.swift; sourceTree = "<group>"; };
+		E01990000000000000000002 /* NoyauFrameGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoyauFrameGuard.swift; sourceTree = "<group>"; };
 		E01800000000000000000002 /* NoyauLiveUiPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoyauLiveUiPlugin.swift; sourceTree = "<group>"; };
 		E01700000000000000000003 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		E01700000000000000000004 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -172,6 +174,7 @@
 				E01390000000000000000004 /* NoyauBridgeViewController.swift */,
 				E01500000000000000000002 /* NoyauSharePlugin.swift */,
 				E01700000000000000000002 /* NoyauPairingPlugin.swift */,
+				E01990000000000000000002 /* NoyauFrameGuard.swift */,
 				E01800000000000000000002 /* NoyauLiveUiPlugin.swift */,
 				E01390000000000000000006 /* NoyauBackgroundAlerts.swift */,
 				E01370000000000000000002 /* PrivacyInfo.xcprivacy */,
@@ -379,6 +382,7 @@
 				E01390000000000000000003 /* NoyauBridgeViewController.swift in Sources */,
 				E01500000000000000000001 /* NoyauSharePlugin.swift in Sources */,
 				E01700000000000000000001 /* NoyauPairingPlugin.swift in Sources */,
+				E01990000000000000000001 /* NoyauFrameGuard.swift in Sources */,
 				E01800000000000000000001 /* NoyauLiveUiPlugin.swift in Sources */,
 				E01390000000000000000005 /* NoyauBackgroundAlerts.swift in Sources */,
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
