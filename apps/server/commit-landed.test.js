@@ -42,8 +42,45 @@ test("a commit counts as merged when it is on the default branch, under its own 
   assert.equal(await commitLanded(git, work.slice(0, 8)), true, "short SHA");
 
   await must("checkout", "-q", "work");
+  await fs.writeFile(path.join(dir, "b"), "feat: b, fixed");
+  await must("commit", "-q", "-a", "--amend", "--no-edit");
+  assert.equal(await commitLanded(git, "work"), false, "amended after its first version was merged: the fix is not on main");
+
+  await fs.writeFile(path.join(dir, "image"), Buffer.from([0, 1, 2]));
+  await must("add", "image");
+  await must("commit", "-q", "-m", "feat: image");
+  await must("checkout", "-q", "main");
+  await must("cherry-pick", "work");
+  await publish();
+  assert.equal(await commitLanded(git, "work"), true, "a binary file, replayed");
+  await must("checkout", "-q", "work");
+  await fs.writeFile(path.join(dir, "image"), Buffer.from([0, 1, 3]));
+  await must("commit", "-q", "-a", "--amend", "--no-edit");
+  assert.equal(await commitLanded(git, "work"), false, "a binary file, amended");
+
   await fs.writeFile(path.join(dir, "d"), "d");
   await must("add", "d");
   await must("commit", "-q", "-m", "feat: b", "--date", "2020-01-01T00:00:00Z");
   assert.equal(await commitLanded(git, "work"), false, "the same subject alone is not enough");
+});
+
+test("a commit replayed where the lines around it moved is still the same commit", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-landed-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const must = async (...args) => (await run("git", ["-C", dir, "-c", "user.name=Dev", "-c", "user.email=dev@example.com", "-c", "core.hooksPath=/dev/null", ...args])).stdout.trim();
+  const save = async (lines, message) => {
+    await fs.writeFile(path.join(dir, "list"), `${lines.join("\n")}\n`);
+    await must("add", "list");
+    await must("commit", "-q", "-m", message);
+  };
+  await must("init", "-q", "-b", "main");
+  await save(["one", "two", "three", "four", "five", "six"], "feat: list");
+  await must("checkout", "-q", "-b", "work");
+  await save(["one", "two", "three", "four", "five", "SIX"], "feat: six");
+  await must("checkout", "-q", "main");
+  await save(["zero", "one", "two", "THREE", "four", "five", "six"], "feat: three");
+  await must("cherry-pick", "work");
+  await must("update-ref", "refs/remotes/origin/main", "main");
+  assert.match(await must("cherry", "main", "work"), /^\+/, "git cherry does not see it");
+  assert.equal(await commitLanded((args) => must(...args).catch(() => null), "work"), true);
 });
