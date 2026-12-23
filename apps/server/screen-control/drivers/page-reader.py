@@ -28,7 +28,7 @@ MAX_NODES = 12000
 MAX_FOCUS_NODES = 20000
 MAX_TEXT_CHARS = 20000
 MAX_TITLE_CHARS = 200
-MAX_CONTROLS = 150
+MAX_CONTROLS = 2000  # the core shows the agent fewer, and looks for a name in all of them
 NO_PLACES = "This application (GTK 4) gives wrong places for its controls: they are listed in the text without a place. Find them on a screenshot."
 UNANSWERED = "The window in front did not answer: use screenshots."
 BROWSERS = ("chrom", "firefox")
@@ -429,7 +429,7 @@ def read_page(title=None, wanted=None):
     if is_placeless:
         result["note"] = NO_PLACES
         result["withoutPlaces"] = True
-    elif queue or len(SILENT) > known:
+    elif queue or len(SILENT) > known or len(controls) >= MAX_CONTROLS:
         result["note"] = "This window was only partly read: what is missing here may still be on a screenshot."
         result["isPartial"] = True
     elif not controls and not texts:

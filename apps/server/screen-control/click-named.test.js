@@ -62,6 +62,17 @@ test("a window that was only partly read is read again, then nothing is clicked 
   assert.deepEqual([reads, driver.clicks.length], [2, 1]);
 });
 
+test("a busy window: the agent reads the first 150 controls and is told, a click by name looks in all of them", async (t) => {
+  const { driver, session } = await open(t, [...Array.from({ length: 400 }, (_, index) => control(`Row ${index}`, 100, 100)), control("New", 300, 700)]);
+  const { page } = await session.act("agent", { type: "read" });
+  assert.equal(page.controls.length, 150);
+  assert.match(page.note, /first 150 of 401 controls/);
+  await session.clickNamed("New");
+  assert.deepEqual(driver.clicks, [[300, 700]]);
+  driver.page.controls.push(control("New", 500, 700));
+  await assert.rejects(session.clickNamed("New"), /2 controls match "New"/);
+});
+
 test("an older screenshot does not stop a click on a control that was just read", async (t) => {
   const { driver, session } = await open(t, [control("File", 100, 100), control("New", 100, 140)]);
   await session.screenshot();

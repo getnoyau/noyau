@@ -10,7 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
-import { controlsNamed, isSignIn, labelsSeen, rankOf } from "./labels.js";
+import { controlsNamed, isSignIn, labelsSeen, rankOf, shownPage } from "./labels.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
@@ -620,7 +620,7 @@ export class ScreenSession {
       if (!action.isInternal && this.looked) this.looked = { capture: await this.driver.capture(), area: null };
       const page = await this.driver.readPage?.() || { note: "Reading pages is not available on this computer: use screenshots." };
       const controls = (page.controls || []).map((control) => ({ ...control, ...toViewBox({ x: control.x - control.width / 2, y: control.y - control.height / 2, width: control.width, height: control.height }, view) }));
-      return { action: "read", fields: {}, result: { page: { ...page, controls } } };
+      return { action: "read", fields: {}, result: { page: action.isInternal ? { ...page, controls } : shownPage({ ...page, controls }) } };
     }
     if (actor === "agent" && type === "windows") {
       const windows = (await this.driver.windows()).map((window) => ({ ...window, ...toViewBox(window, view) }));

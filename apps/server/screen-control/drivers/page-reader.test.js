@@ -160,3 +160,11 @@ test("the menus of an application are listed, and the entries of one that is ope
   const { controls } = read([app], "front", { pid: 30, title: "Note" });
   assert.deepEqual(controls.map(({ tag, label, inMenu }) => [tag, label, Boolean(inMenu)]).sort(), [["menuitem", "File", false], ["menuitem", "Help", false], ["menuitem", "New", true], ["menuitem", "Recent", true], ["menuitem", "Sign out", true]]);
 });
+
+test("every control of a busy window is given; past the limit, the window counts as partly read", () => {
+  const busy = (count) => read([program(30, "editor", "Note", { states: ["ACTIVE"], children: Array.from({ length: count }, (_, index) => ({ role: "push-button", name: `Row ${index}`, box: [0, 0, 9, 9] })) })], "front", { pid: 30, title: "Note" });
+  const some = busy(400);
+  assert.deepEqual([some.controls.length, some.isPartial], [400, undefined]);
+  const many = busy(2100);
+  assert.deepEqual([many.controls.length, many.isPartial], [2000, true]);
+});

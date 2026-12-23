@@ -349,7 +349,7 @@ def read_page(title=None):
     if is_placeless:
         result["note"] = base.NO_PLACES
         result["withoutPlaces"] = True  # the core then goes to the screenshot instead of reading again
-    elif len(SILENT) > before:
+    elif len(SILENT) > before or len(controls) >= base.MAX_CONTROLS:
         result["note"] = "This window was only partly read: what is missing here may still be on a screenshot."
         result["isPartial"] = True
     elif not controls and not texts:

@@ -2,7 +2,7 @@
 // The agent's browser when computer control is on: the founder's own Chrome driven through the real screen. It answers
 // the same calls as a tab lent through the extension, so `noyau-browser` and every playbook work unchanged; the router
 // below is the one place that decides between this, the extension and the isolated browser.
-import { controlsNamed, isSignIn, labelsSeen } from "./screen-control/labels.js";
+import { controlsNamed, isSignIn, labelsSeen, shownPage } from "./screen-control/labels.js";
 import { LentTab, fail } from "./lent-tabs.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 
@@ -339,7 +339,8 @@ export class ComputerTab extends LentTab {
     const page = await this.readPage();
     const handBack = session.takeHandBack();
     this.lastRead = pageMark(page);
-    return handBack ? { handBack: { ...handBack, ...changeBetween(before, this.lastRead) }, ...page } : page;
+    const shown = shownPage(page);
+    return handBack ? { handBack: { ...handBack, ...changeBetween(before, this.lastRead) }, ...shown } : shown;
   }
 
   async readPage() {

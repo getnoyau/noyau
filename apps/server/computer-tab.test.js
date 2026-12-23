@@ -272,3 +272,15 @@ test("after the person had the screen, the next read says what changed so the ag
   assert.equal(next.handBack.to.url, "https://shop.example/step-2");
   assert.equal((await tab.read()).handBack, undefined, "said once");
 });
+
+test("a busy page: the agent reads a short list, and still clicks a control past its end by name", async (t) => {
+  const { browser, driver } = await setup(t);
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+  driver.page = { ...driver.page, controls: [...Array.from({ length: 300 }, (_, index) => ({ tag: "a", type: "", label: `Row ${index}`, x: 100, y: 100, width: 80, height: 20 })), { tag: "button", type: "", label: "Export", x: 300, y: 700, width: 80, height: 20 }] };
+  const tab = browser.get(AGENT);
+  const page = await tab.read();
+  assert.equal(page.controls.length, 150);
+  assert.match(page.note, /first 150 of 301/);
+  await tab.act("agent", { type: "click", selector: "Export" });
+  assert.ok(driver.calls.some(([name, point]) => name === "move" && point.x === 300 && point.y === 700));
+});
