@@ -163,7 +163,7 @@ test("Chrome waits for a locked password store: the person is asked once, types 
   const page = tab.act("agent", { type: "wait-text", text: "Open the shop", timeoutMs: 30_000 });
   page.catch(() => {});
   await until(() => tab.ask, "the person to be asked");
-  assert.match(tab.ask.reason, /asks for a password before Chrome can open the page/);
+  assert.match(tab.ask.reason, /computer asks for a password, and the agent cannot go on/);
   const session = await tab.session();
   await assert.rejects(session.act("agent", { type: "type", text: "dummy" }), /taken|screen back/i);
   await new Promise((resolve) => { setTimeout(resolve, 1000); });

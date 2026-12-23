@@ -306,7 +306,7 @@ test("a page that waits for the computer's password store: the person is asked o
     for (const action of [{ type: "read" }, { type: "press", key: "Enter" }, { type: "click", x: 100, y: 100 }]) await assert.rejects(session.act("agent", action), /itself asks for a password/);
     const held = tab.act("agent", { type: "click", selector: "Sign up" });
     await until(() => tab.ask);
-    assert.match(tab.ask.reason, /asks for a password before Chrome can open the page/);
+    assert.match(tab.ask.reason, /computer asks for a password, and the agent cannot go on/);
     assert.deepEqual([tab.askView().unlock, state.asked.length, tab.controller], [true, 1, "user"]);
     assert.deepEqual(driver.calls, [], "nothing was pressed or typed");
     isOpen = false;
