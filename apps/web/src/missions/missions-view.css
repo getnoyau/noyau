@@ -111,7 +111,7 @@
 .mission-answer-question { margin: 0; color: var(--ny-text); font-size: var(--ny-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .mission-answer-choices { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
 /* A choice is read in full before it is picked: it wraps instead of being cut. */
-.mission-answer-choices > .nyp-button { max-width: 100%; padding-block: var(--ny-space-1); white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.mission-answer-choices > .nyp-button { max-width: 100%; padding: var(--ny-space-2) var(--ny-space-3); white-space: normal; text-align: left; overflow-wrap: anywhere; }
 .mission-answer-form { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
 .mission-answer-form input { flex: 1 1 12rem; min-width: 0; min-height: var(--ny-control-md); padding: 0 var(--ny-space-3); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-md); background: var(--ny-canvas); color: var(--ny-text); font: inherit; font-size: var(--ny-text-sm); }
 .mission-answer-error { color: var(--ny-state-error); }
