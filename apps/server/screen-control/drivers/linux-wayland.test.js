@@ -163,10 +163,10 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const isMoved = asked >= Number(process.env.FAKE.slice(6));
     out({ id, ok: true, windows: [{ id: "1", title: "On top", app: "same", isActive: !isMoved }, { id: "2", title: "Asked", app: "same", isActive: isMoved }] }); return;
   }
-  if (op === "asked" && process.env.FAKE === "moving") { out({ id, ok: true, text: "no" }); return; }
-  if (["windows", "locked", "password", "asked", "power"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
+  if (["windows", "locked", "password", "power"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
   if (op === "pointer") { setTimeout(() => out({ id, ok: true, x: 1, y: 2, mask: 0 }), 500); return; }
   if (op === "capture") { isCut = true; process.stdout.write(JSON.stringify({ id, ok: true, widthPx: 1, heightPx: 1, bytes: 4 }) + "\\nab"); setTimeout(() => process.stdout.write("cd"), 600); return; }
+  if (op === "asked") { out(process.env.FAKE === "moving" ? { id, ok: true, text: "no" } : { id, ok: false, error: "no answer" }); return; }
   if (op === "keys" || op === "paste") {
     require("node:fs").appendFileSync(process.env.KEYS_FILE, JSON.stringify(events ?? "paste") + "\\n");
     strokes += 1;
@@ -1130,6 +1130,11 @@ test("a password that GNOME itself asks for, over a text field, is recognised", 
   await pause(1000);
   assert.equal(await driver.isPasswordAsked(), false);
   await driver.press("Escape");
+  field.kill("SIGSTOP");
+  cleanups.push(() => field.kill("SIGCONT"));
+  const began = performance.now();
+  assert.equal(await driver.isPasswordAsked(), false);
+  assert.ok(performance.now() - began < 1000, "another application that hangs is not waited for");
 });
 
 test("Chrome: a password field is told from a text field on a huge page", { skip: skipReason("google-chrome"), timeout: 90_000 }, async (t) => {

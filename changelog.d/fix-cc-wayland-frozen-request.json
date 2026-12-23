@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "With Computer control on a Linux desktop with GNOME, an agent no longer slows down at each action while another application on the screen is frozen."
+  ]
+}

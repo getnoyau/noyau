@@ -259,11 +259,24 @@ def has_field_and_button(dialog, deadline):
     return False
 
 
+def shell_frames():
+    """GNOME's own frames, found by its process: asking every application its name waits for each one that hangs."""
+    desktop, found = Atspi.get_desktop(0), []
+    for app in [desktop.get_child_at_index(n) for n in range(desktop.get_child_count())]:
+        try:
+            with open(f"/proc/{pid_of(app)}/comm", encoding="utf-8") as name:
+                if name.read().strip() == "gnome-shell":
+                    found += [(app, frame, None) for frame in children(app)]
+        except OSError:
+            continue
+    return found
+
+
 def shell_request():
     """Whether a password request of GNOME itself is on the screen, wherever its focus is. A password shown in clear is a plain
     text field for GNOME: the request is then known by its dialog, a field with buttons ("Run a command" has none)."""
     is_known = False
-    for app, frame, _ in frames():
+    for app, frame, _ in shell_frames() or frames():
         if ask(app.get_name) != "gnome-shell":
             continue
         is_known, before, deadline = True, len(SILENT), time.monotonic() + PASSWORD_SECONDS
