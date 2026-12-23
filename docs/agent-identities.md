@@ -22,6 +22,8 @@ At startup, existing agents acquire a neutral identity and aliases from their ex
 
 An inter-agent message carries the sender's name and project. When the receiver works on another project, a second line says so and asks it to check before acting; the sender's answer has an `otherProject` line. This is what protects from a wrong ID, which the rules above cannot detect.
 
+A script without `NOYAU_SESSION_ID` (a systemd timer, a cron job) is not the agent whose folder it runs in. That folder gives only the account and the project where names are looked up: its messages are signed `a script in <folder>`, and it may write to that agent.
+
 ## Repairing older references
 
 Older Noyau versions deleted predecessor metadata during a switch. An immediate `migratedFrom` reference can be recovered automatically; older links with no remaining record cannot safely be inferred from names or projects. After verifying ownership of an old ID, its owner can register it explicitly:

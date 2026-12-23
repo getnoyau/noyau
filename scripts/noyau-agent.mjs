@@ -10,6 +10,8 @@ import { agentContext } from "../apps/server/agent-context.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
 let callerSessionId = process.env.NOYAU_SESSION_ID;
+// A timer or a script run in an agent's folder is not that agent: the folder only tells its account and project.
+let isCallerGuessed = false;
 const args = process.argv.slice(2);
 const command = (args[0] || "list").toLowerCase();
 // <agent> --project <id|name>: the agent of that project. Read right after the agent only, never inside a message.
@@ -30,14 +32,15 @@ async function getClient() {
     if (candidates.length > 0) {
       candidates.sort((a, b) => Date.parse(b[1].agentStateUpdatedAt || 0) - Date.parse(a[1].agentStateUpdatedAt || 0));
       callerSessionId = candidates[0][0];
+      isCallerGuessed = true;
     }
   }
 
   const profileId = callerSessionId ? sessions[callerSessionId]?.profileId || "" : "";
   const callerName = callerSessionId ? sessions[callerSessionId]?.name || null : null;
 
-  async function api(pathname, options = {}) {
-    const scope = targetProject && pathname.startsWith("/api/agent-tools/agents/") ? `?project=${encodeURIComponent(targetProject)}` : "";
+  async function api(pathname, { project = targetProject, ...options } = {}) {
+    const scope = project && pathname.startsWith("/api/agent-tools/agents/") ? `?project=${encodeURIComponent(project)}` : "";
     const response = await fetch(`${process.env.NOYAU_API_URL || "https://127.0.0.1:4242"}${pathname}${scope}`, {
       ...options,
       headers: {
@@ -62,7 +65,7 @@ function printEngineFallback({ from, to, reason }, name = null) {
 
 
 try {
-  const { api, token, sessions, profileId, callerSessionId, callerName } = await getClient();
+  const { api, token, sessions, profileId, callerSessionId, callerName, cwd } = await getClient();
   // Same rules as the server, for the commands that look the agent up in the list.
   const findAgent = (agents, target) => {
     const caller = callerSessionId ? sessions[callerSessionId] : null;
@@ -445,9 +448,13 @@ try {
     const target = args[1];
     const message = args.slice(2).join(" ").trim();
     if (!target || !message) throw new Error("Usage: node scripts/noyau-agent.mjs send 'Name or ID' [--project 'Project name or ID'] 'Message'");
+    // A guessed caller never signs: the script does, and names are still looked up in the project of its folder.
+    const sender = !callerSessionId || isCallerGuessed ? { callerName: `a script in ${cwd}` } : { callerSessionId, callerName };
+    const folderProject = isCallerGuessed && !process.env.NOYAU_AGENT_TOKEN ? sessions[callerSessionId]?.projectId : null;
     const res = await api(`/api/agent-tools/agents/${encodeURIComponent(target)}/send`, {
       method: "POST",
-      body: JSON.stringify({ message, callerSessionId, callerName }),
+      project: targetProject || folderProject,
+      body: JSON.stringify({ message, ...sender }),
     });
     if (res.otherProject) process.stderr.write(`Sent to another project: ${res.otherProject}\n`);
     if (res.held) res.note = "Message queued (the user is typing or a previous message is being sent). It will be delivered automatically. Do not resend it.";

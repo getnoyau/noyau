@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "A script or scheduled job that runs in an agent's folder can now send its report to that agent. The message is signed with the script's folder instead of the agent's name."
+  ]
+}

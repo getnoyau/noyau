@@ -14,15 +14,8 @@ import { agentToolRoutes } from "./routes/agent-tools.js";
 const script = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../scripts/noyau-agent.mjs");
 const PROJECTS = { atlas: { name: "Atlas" }, octave: { name: "Octave" } };
 
-test("noyau-agent and its routes never reach a namesake of another project", async (t) => {
-  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-agent-target-"));
-  t.after(() => fs.rm(directory, { recursive: true, force: true }));
-  const sessions = {
-    "noyau-agent-a1": { name: "Coordinator", projectId: "atlas", profileId: "alex" },
-    "noyau-agent-a2": { name: "Social", projectId: "atlas", profileId: "alex" },
-    "noyau-agent-o1": { name: "Social", projectId: "octave", profileId: "alex" },
-    "noyau-agent-o2": { name: "Solo", projectId: "octave", profileId: "alex" },
-  };
+// agentEnv: what Noyau gives an agent's terminal; empty for a timer or a script outside any agent.
+async function startNoyau(t, { directory, sessions, agentEnv = {}, cwd = directory }) {
   await fs.writeFile(path.join(directory, "sessions.json"), JSON.stringify(sessions));
   const sent = [], killed = [];
   const tmux = {
@@ -41,8 +34,26 @@ test("noyau-agent and its routes never reach a namesake of another project", asy
   const server = await new Promise((resolve) => { const started = app.listen(0, "127.0.0.1", () => resolve(started)); });
   t.after(() => server.close());
 
-  const env = { PATH: process.env.PATH, HOME: directory, NOYAU_DATA_DIR: directory, NOYAU_AGENT_TOKEN: "noyau-agent-a1", NOYAU_SESSION_ID: "noyau-agent-a1", NOYAU_API_URL: `http://127.0.0.1:${server.address().port}` };
-  const run = (...args) => new Promise((resolve) => { execFile(process.execPath, [script, ...args], { cwd: directory, env }, (error, stdout, stderr) => resolve({ code: error?.code || 0, stdout, stderr })); });
+  const env = { PATH: process.env.PATH, HOME: directory, NOYAU_DATA_DIR: directory, ...agentEnv, NOYAU_API_URL: `http://127.0.0.1:${server.address().port}` };
+  const run = (...args) => new Promise((resolve) => { execFile(process.execPath, [script, ...args], { cwd, env }, (error, stdout, stderr) => resolve({ code: error?.code || 0, stdout, stderr })); });
+  return { run, sent, killed };
+}
+
+async function temporaryDirectory(t) {
+  const directory = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "noyau-agent-target-")));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+test("noyau-agent and its routes never reach a namesake of another project", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const sessions = {
+    "noyau-agent-a1": { name: "Coordinator", projectId: "atlas", profileId: "alex" },
+    "noyau-agent-a2": { name: "Social", projectId: "atlas", profileId: "alex" },
+    "noyau-agent-o1": { name: "Social", projectId: "octave", profileId: "alex" },
+    "noyau-agent-o2": { name: "Solo", projectId: "octave", profileId: "alex" },
+  };
+  const { run, sent, killed } = await startNoyau(t, { directory, sessions, agentEnv: { NOYAU_AGENT_TOKEN: "noyau-agent-a1", NOYAU_SESSION_ID: "noyau-agent-a1" } });
 
   const own = await run("send", "Social", "Redo the --project banner");
   assert.equal(own.code, 0, own.stderr);
@@ -64,4 +75,40 @@ test("noyau-agent and its routes never reach a namesake of another project", asy
   assert.equal(JSON.parse((await run("read", "Solo", "--project", "octave")).stdout).agent.id, "noyau-agent-o2");
   assert.equal((await run("stop", "noyau-agent-o2")).code, 0, "an exact ID always wins");
   assert.deepEqual(killed, ["noyau-agent-o2"]);
+});
+
+test("a script without a session writes to the agent of its folder, under its own name", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const repository = path.join(directory, "atlas"), cwd = path.join(repository, "jobs");
+  await fs.mkdir(cwd, { recursive: true });
+  const sessions = {
+    "noyau-agent-a1": { name: "Manager", projectId: "atlas", profileId: "alex", cwd: repository },
+    "noyau-agent-o1": { name: "Manager", projectId: "octave", profileId: "alex", cwd: path.join(directory, "octave") },
+    "noyau-agent-o2": { name: "Solo", projectId: "octave", profileId: "alex", cwd: path.join(directory, "octave") },
+  };
+  const { run, sent } = await startNoyau(t, { directory, sessions, cwd });
+  const text = `[Message inter-agent de « a script in ${cwd} »]:\nReport ready`;
+
+  const byId = await run("send", "noyau-agent-a1", "Report ready");
+  assert.equal(byId.code, 0, byId.stderr);
+  const byName = await run("send", "Manager", "Report ready");
+  assert.equal(byName.code, 0, byName.stderr);
+  assert.deepEqual(sent.splice(0), [{ id: "noyau-agent-a1", text }, { id: "noyau-agent-a1", text }], "the namesake of the folder's project");
+
+  const refused = await run("send", "Solo", "Report ready");
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /"Solo" \(project Octave, ID noyau-agent-o2\)/);
+  assert.deepEqual(sent, []);
+  assert.equal((await run("send", "Solo", "--project", "Octave", "Report ready")).code, 0);
+  assert.deepEqual(sent, [{ id: "noyau-agent-o2", text }]);
+});
+
+test("an agent that names its session still cannot write to itself", async (t) => {
+  const directory = await temporaryDirectory(t);
+  const sessions = { "noyau-agent-a1": { name: "Manager", projectId: "atlas", profileId: "alex", cwd: directory } };
+  const { run, sent } = await startNoyau(t, { directory, sessions, agentEnv: { NOYAU_AGENT_TOKEN: "noyau-agent-a1", NOYAU_SESSION_ID: "noyau-agent-a1" } });
+  const refused = await run("send", "noyau-agent-a1", "Report ready");
+  assert.equal(refused.code, 1);
+  assert.match(refused.stderr, /Cannot send a message to yourself/);
+  assert.deepEqual(sent, []);
 });
