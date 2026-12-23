@@ -237,6 +237,49 @@ def shell_asks(all_frames):
     return False
 
 
+def shown(root, roles):
+    try:
+        states = Atspi.StateSet.new([Atspi.StateType.SHOWING])
+        rule = Atspi.MatchRule.new(states, Atspi.CollectionMatchType.ALL, {}, Atspi.CollectionMatchType.NONE,
+                                   roles, Atspi.CollectionMatchType.ANY, [], Atspi.CollectionMatchType.NONE, False)
+        return ask(root.get_collection_iface().get_matches, rule, Atspi.CollectionSortOrder.CANONICAL, 0, True)
+    except Exception:
+        return None
+
+
+def has_field_and_button(dialog, deadline):
+    is_field = is_button = False
+    for node in bfs(dialog, PASSWORD_NODES, deadline):
+        if not has(node, Atspi.StateType.SHOWING):
+            continue
+        is_field = is_field or has(node, Atspi.StateType.EDITABLE)
+        is_button = is_button or base.ROLES.get(ask(node.get_role).value_nick.upper().replace("-", "_"), ("",))[0] == "button"
+        if is_field and is_button:
+            return True
+    return False
+
+
+def shell_request():
+    """Whether a password request of GNOME itself is on the screen, wherever its focus is. A password shown in clear is a plain
+    text field for GNOME: the request is then known by its dialog, a field with buttons ("Run a command" has none)."""
+    is_known = False
+    for app, frame, _ in frames():
+        if ask(app.get_name) != "gnome-shell":
+            continue
+        is_known, before, deadline = True, len(SILENT), time.monotonic() + PASSWORD_SECONDS
+        known = shown(frame, [Atspi.Role.PASSWORD_TEXT, Atspi.Role.DIALOG])
+        for node in bfs(frame, PASSWORD_NODES, deadline) if known is None else known:
+            role = ask(node.get_role)
+            if role in (Atspi.Role.PASSWORD_TEXT, Atspi.Role.DIALOG) and has(node, Atspi.StateType.SHOWING):
+                if role == Atspi.Role.PASSWORD_TEXT or has_field_and_button(node, deadline):
+                    return True
+        if len(SILENT) > before:
+            raise RuntimeError("GNOME did not say whether it asks for a password")
+    if SILENT and not is_known:
+        raise RuntimeError("an application did not answer: it may be GNOME asking for a password")
+    return False
+
+
 def password():
     """"password", "other" (the focus is elsewhere) or "none" (nothing focused, or the application exposes nothing).
     Fails when it could not find out: too long, or an application that did not answer. Never "other" for want of an answer."""
@@ -446,7 +489,7 @@ def main(argv):
     if mode == "password":
         return password()
     if mode == "asked":
-        return "yes" if shell_asks(frames()) else "no"
+        return "yes" if shell_request() else "no"
     if mode == "windows":
         return json.dumps(browser_windows())
     if mode == "read":

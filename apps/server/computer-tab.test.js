@@ -302,7 +302,8 @@ test("a page that waits for the computer's password store: the person is asked o
     const tab = browser.get(AGENT);
     const session = await tab.session();
     isOpen = true;
-    for (const action of [{ type: "press", key: "Enter" }, { type: "click", x: 100, y: 100 }]) await assert.rejects(session.act("agent", action), /itself asks for a password/);
+    await assert.rejects(session.screenshot(), /itself asks for a password/);
+    for (const action of [{ type: "read" }, { type: "press", key: "Enter" }, { type: "click", x: 100, y: 100 }]) await assert.rejects(session.act("agent", action), /itself asks for a password/);
     const held = tab.act("agent", { type: "click", selector: "Sign up" });
     await until(() => tab.ask);
     assert.match(tab.ask.reason, /asks for a password before Chrome can open the page/);

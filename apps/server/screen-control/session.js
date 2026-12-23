@@ -292,6 +292,14 @@ export class ScreenSession {
     if (actor === "user" && this.controller === "agent") throw httpError("Take the screen back before acting on it.", 409);
   }
 
+  // The person can show in clear what they type there: the agent gets no picture of it either. A desktop that does not answer
+  // may be the one that asks.
+  async assertNoPasswordAsked(windows, { isShellAsked = true } = {}) {
+    if (!windows.some(isPasswordPrompt) && !(isShellAsked && await this.driver.isPasswordAsked?.().catch(unreadable))) return;
+    this.logStep("agent", "denied", { reason: "password asked" });
+    throw httpError(PASSWORD_ASKED, 403);
+  }
+
   // Where an action presses, in screen pixels: a wheel turn without a place goes where the pointer already is.
   async pressedPoints(action) {
     const type = String(action?.type || "");
@@ -319,10 +327,8 @@ export class ScreenSession {
     // An error is not "no window": without knowing the front window, none of the rules below can be applied.
     const windows = await this.driver.windows?.().catch(unreadable) || [];
     // Such a window takes the keyboard whichever one is in front, and GNOME's shell takes every click too.
-    if (windows.some(isPasswordPrompt) || (action && action.type !== "read" && !isRehearsal && await this.driver.isPasswordAsked?.().catch(() => false))) {
-      this.logStep("agent", "denied", { reason: "password asked" });
-      throw httpError(PASSWORD_ASKED, 403);
-    }
+    // The browser's own reads ask first (ComputerTab): they are not asked twice.
+    await this.assertNoPasswordAsked(windows, { isShellAsked: !(action?.type === "read" && action.isInternal) });
     const front = windows.find((window) => window.isActive);
     this.noteFront(front);
     const pressed = await Promise.all((points || await this.pressedPoints(action)).map((point) => this.windowsUnder(windows, point)));
@@ -843,6 +849,7 @@ export class ScreenSession {
     const [capture, pointer] = await Promise.all([this.driver.capture(area), this.driver.pointer()]);
     // The screen may have been locked meanwhile: the picture can then show what was there just before.
     await this.assertUnlocked();
+    await this.assertNoPasswordAsked(await this.driver.windows?.().catch(unreadable) || []);
     this.assertCanAct("agent");
     const image = await encodeScreen(capture, { maxWidthPx: AGENT_MAX_WIDTH_PX, pointer: { x: pointer.x - (area?.x || 0), y: pointer.y - (area?.y || 0) }, format: "png" });
     this.assertCanAct("agent");

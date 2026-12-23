@@ -381,6 +381,25 @@ test("without a graphical session the option is not offered and a request says w
   assert.equal((await call("PUT", "/api/screen-control/enabled", { body: { enabled: true } })).status, 409);
 });
 
+test("a desktop that asks for a password, or does not say so, gives the agent no picture and takes no key; the person still watches", async (t) => {
+  let asked = async () => false;
+  const { session, driver } = await openSession();
+  t.after(() => session.close());
+  driver.isPasswordAsked = () => asked();
+  await session.screenshot();
+  const before = driver.calls.length;
+  for (const [answer, told] of [[async () => true, /itself asks for a password/], [async () => { throw new Error("no answer"); }, /did not say what is on the screen/]]) {
+    asked = answer;
+    for (const attempt of [() => session.screenshot(), () => session.act("agent", { type: "click", x: 10, y: 10 }), () => session.act("agent", { type: "press", key: "Enter" })]) await assert.rejects(attempt(), told);
+    assert.ok((await session.frame(400)).data.length > 100);
+  }
+  assert.equal(driver.calls.length, before);
+  // It came while the picture was taken.
+  let round = 0;
+  asked = async () => (round += 1) > 1;
+  await assert.rejects(session.screenshot(), /itself asks for a password/);
+});
+
 test("windows and sites off limits for agents are refused and logged", async () => {
   const { deniedWindow, deniedSite, isPasswordPrompt } = await import("./deny.js");
   assert.equal(deniedWindow({ app: "gnome-terminal-server", title: "bash" }), "terminal");

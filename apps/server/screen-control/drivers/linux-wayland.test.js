@@ -163,7 +163,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const isMoved = asked >= Number(process.env.FAKE.slice(6));
     out({ id, ok: true, windows: [{ id: "1", title: "On top", app: "same", isActive: !isMoved }, { id: "2", title: "Asked", app: "same", isActive: isMoved }] }); return;
   }
-  if (["windows", "locked", "password", "power"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
+  if (op === "asked" && process.env.FAKE === "moving") { out({ id, ok: true, text: "no" }); return; }
+  if (["windows", "locked", "password", "asked", "power"].includes(op)) { out({ id, ok: false, error: "no answer" }); return; }
   if (op === "pointer") { setTimeout(() => out({ id, ok: true, x: 1, y: 2, mask: 0 }), 500); return; }
   if (op === "capture") { isCut = true; process.stdout.write(JSON.stringify({ id, ok: true, widthPx: 1, heightPx: 1, bytes: 4 }) + "\\nab"); setTimeout(() => process.stdout.write("cd"), 600); return; }
   if (op === "keys" || op === "paste") {
@@ -209,7 +210,7 @@ test("focusWindow: true only once that very window has the keyboard, asked twice
 test("helper: a check that found nothing out is an error, never a reassuring answer", async (t) => {
   const { driver } = fakeDriver(t);
   await driver.open(() => {});
-  for (const check of ["windows", "isLocked", "isPasswordFocused"]) await assert.rejects(driver[check](), /no answer/, check);
+  for (const check of ["windows", "isLocked", "isPasswordFocused", "isPasswordAsked"]) await assert.rejects(driver[check](), /no answer/, check);
 });
 
 test("helper: without the extension, open() refuses and says how to install it", async (t) => {
@@ -1104,10 +1105,31 @@ test("a password that GNOME itself asks for, over a text field, is recognised", 
   assert.equal(await driver.isPasswordFocused(), true);
   assert.equal(await driver.isPasswordAsked(), true);
   const session = new ScreenSession({ sessionId: "noyau-agent-prompt", driver, mode: "autonomous" });
-  await assert.rejects(session.act("agent", { type: "click", x: 640, y: 400 }), /itself asks for a password/);
+  const refused = async () => {
+    for (const attempt of [() => session.act("agent", { type: "click", x: 640, y: 400 }), () => session.act("agent", { type: "read" }), () => session.screenshot()]) await assert.rejects(attempt(), /itself asks for a password/);
+    assert.ok((await session.frame(640)).data.length > 1000, "the person still watches");
+  };
+  await refused();
+  // The person moves to a button of the request: it is still there.
+  await driver.press("Tab");
+  await until(async () => !(await driver.isPasswordFocused()), "the focus on a button", 5000);
+  await refused();
+  // The person shows what they type: GNOME then calls it a plain text field.
+  await driver.press("Shift+Tab");
+  await driver.move({ x: 780, y: 370 });
+  await driver.button("left", true);
+  await driver.button("left", false);
+  await pause(500);
+  assert.equal(await driver.isPasswordFocused(), false);
+  await refused();
   prompt.kill();
   await until(async () => !(await driver.isPasswordFocused()), "the request to go away", 5000);
+  await until(async () => !(await driver.isPasswordAsked()), "nothing asked any more", 5000);
+  // GNOME's "Run a command" has a text field too, and is no password request.
+  await driver.press("Alt+F2");
+  await pause(1000);
   assert.equal(await driver.isPasswordAsked(), false);
+  await driver.press("Escape");
 });
 
 test("Chrome: a password field is told from a text field on a huge page", { skip: skipReason("google-chrome"), timeout: 90_000 }, async (t) => {
