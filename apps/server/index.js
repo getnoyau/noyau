@@ -333,6 +333,7 @@ import { appendContextEvent, contextMarker } from "../../packages/shared/context
 import { MapScanStore } from "./map-scanner.js";
 import { rewriteNote } from "./note-ai.js";
 import { parsePanePrompt } from "./pane-prompt.js";
+import { terminalOverlay } from "./terminal-overlay.js";
 import { ChromeLock, ChromeProfiles, claudeAccountEmail } from "./chrome-profiles.js";
 import { EngineCatalog, composeModel } from "./engine-catalog.js";
 import { EngineUpdates } from "./engine-updates.js";
@@ -3261,6 +3262,9 @@ app.use(sessionMigrateRoutes({ engineCatalog, assertSessionWritable, claudeAccou
 async function interruptSession(id) {
   const current = store.get(id);
   if (!current) throw new Error("Noyau session not found.");
+  // Under a Codex menu, Escape would only close the menu and leave the turn running.
+  const composer = await tmux.returnToComposer(id);
+  if (!composer.ok && composer.kind !== "question") throw new Error("A menu is open in the agent's terminal. Close it there, then stop the agent.");
   await tmux.run(["send-keys", "-t", id, current.assistant === "shell" ? "C-c" : "Escape"]);
   return true;
 }
@@ -3321,9 +3325,11 @@ async function textOnScreen(id, text) {
   return squash(await tmux.captureVisible(id).catch(() => "")).includes(needle);
 }
 
+const MENU_OPEN = "A menu is open in the agent's terminal. Close it first.";
 // Restarting mid-turn or with a menu open would lose work or an unanswered question.
 async function liveModelBlocker(id) {
   const pane = await tmux.capture(id).catch(() => "");
+  if (terminalOverlay(pane, store.get(id)?.assistant)) return MENU_OPEN;
   if (parsePanePrompt(pane)) return "The agent is waiting for an answer. Reply to its question first.";
   return null;
 }
@@ -3334,6 +3340,8 @@ async function relaunchBlocker(id) {
   // A sign-in menu over a refused message: nothing to lose, and the relaunch is what closes it.
   if (engineSetupPending(await tmux.captureVisible(id).catch(() => ""), metadata?.assistant)?.refused) return null;
   if (parsePanePrompt(pane)) return "The agent is waiting for an answer. Reply to its question first.";
+  // A turn may be running behind it. A menu with no way back has none left, and the relaunch is what closes it.
+  if (terminalOverlay(pane, metadata?.assistant)?.back) return MENU_OPEN;
   if (agentStatus(metadata, metadata, promptWatcher.isWaiting(id), Date.now(), pane).state === "working") return "The agent is working. Try again when it finishes.";
   return null;
 }

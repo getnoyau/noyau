@@ -1,0 +1,34 @@
+  Agent command center  Group: Project  ^g
+   All 1   Needs you 0   Working 0   Ready 1   Inactive 0                               tab/shift+tab filter
+  ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+      Tasks                                        Status  Updated  │ Task details
+  /home/user/project  1  │
+  › ○ hello typed draft                            Ready   14s ago  │ hello typed draft
+                                                                    │ ○ Ready
+                                                                    │
+                                                                    │ Model: gpt-5.5
+                                                                    │ Reasoning: Unknown
+                                                                    │
+                                                                    │ Project
+                                                                                           er/project
+                     Permanently delete “hello typed draft”?                               12c-9eb1-
+                     This stops running work and permanently deletes this task, its child  ad/proj
+                     agents, and its saved side chats.
+
+
+                   › 1. Cancel                                                             odel.
+                     2. Permanently delete task and history
+
+                     enter select · esc back
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+  ? help · esc back · ↑/↓ move · enter open · n new

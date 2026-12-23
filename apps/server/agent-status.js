@@ -2,6 +2,7 @@
 // @ts-check
 import { parsePanePrompt } from "./pane-prompt.js";
 import { blockedScreen } from "./submit-confirm.js";
+import { terminalOverlay } from "./terminal-overlay.js";
 import { engineSetupPending, signInBlocking } from "./engine-setup.js";
 
 const STATES = {
@@ -97,6 +98,9 @@ export function agentStatus(session, metadata = {}, promptWaiting = false, now =
   if (session.assistant === "shell") return STATES.available;
   // Menu open on screen: no Claude hook reliably reports it, the agent is blocked until it is answered.
   if (parsePanePrompt(pane)) return STATES.waiting;
+  // Engine menu over the composer: a turn may still run behind it, but nothing can be sent until it closes.
+  const overlay = terminalOverlay(pane, session.assistant);
+  if (overlay) return { state: "waiting", label: "Menu open in the terminal", menu: { kind: overlay.kind, canClose: Boolean(overlay.back) }, ...(overlay.back ? {} : { blocked: true }) };
   if (COMPACTING.test(String(pane || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").split("\n").slice(-18).join("\n"))) return { state: "working", label: "Compacting context", compacting: true };
   const observed = paneAgentState(pane);
   const dismissedAt = Date.parse(metadata.waitingDismissedAt || "");

@@ -13,6 +13,7 @@ import { SessionChangeHub } from "../session-change-hub.js";
 import { sameWebSocketOrigin } from "../security.js";
 import { sendNowPlan, stillInInput, unstickPlan } from "../submit-confirm.js";
 import { STEER_SETTLE_MS, steerKeys } from "../tmux-commands.js";
+import { leftOpensMenu } from "../terminal-overlay.js";
 import { TerminalScroller } from "../terminal-scroll.js";
 import { batchTmuxCommands, literalKeyCommands, submitTextCommands } from "../tmux.js";
 import { answerPings, guardSocket, startHeartbeat } from "../websocket-guards.js";
@@ -416,6 +417,21 @@ export function createRealtimeSockets({
         }
       };
 
+      const bringComposerBack = async () => {
+        await flush();
+        const { ok, kind, closed } = await tmux.returnToComposer(request.sessionId);
+        if (closed || !ok) console.log(`[composer] ${request.sessionId} ${ok ? "menu closed" : `covered: ${kind}`}`);
+        return ok;
+      };
+      // Keys typed just before are sent first, so the screen shows what Left will act on.
+      const leftWouldOpenMenu = async () => {
+        const { assistant } = store.get(request.sessionId) || {};
+        if (assistant !== "codex") return false;
+        await flush();
+        tmux.invalidateReads(["capture-pane", "-t", request.sessionId]);
+        return leftOpensMenu(await tmux.captureVisible(request.sessionId), assistant);
+      };
+
       for (const message of batch) {
         // Numbered typing: after a disconnect the client replays unacknowledged items; skip already-seen sequences.
         const tracked = typeof message.client === "string"
@@ -440,6 +456,9 @@ export function createRealtimeSockets({
           if (/[\r\n]/.test(data)) working = true;
           const draft = draftAfterInput(data);
           if (draft !== null) inputGate.typed(request.sessionId, draft);
+        } else if (message.type === "key" && message.key === "ArrowLeft" && await leftWouldOpenMenu()) {
+          // Phone key bar only: /agents still opens the command center on purpose.
+          acks.push({ type: "key-ack", key: message.key });
         } else if (message.type === "key" && TERMINAL_SPECIAL_KEYS[message.key]) {
           commands.push(["send-keys", "-t", request.sessionId, TERMINAL_SPECIAL_KEYS[message.key]]);
           if (message.key === "Enter") working = true;
@@ -447,6 +466,10 @@ export function createRealtimeSockets({
           if (message.key === "Enter") inputGate.typed(request.sessionId, false);
           else if (message.key === "Backspace") inputGate.typed(request.sessionId, true);
           acks.push({ type: "key-ack", key: message.key });
+        } else if ((message.type === "force-submit" || (message.type === "submit" && typeof message.data === "string" && message.data.length)) && !await bringComposerBack()) {
+          // A menu or a question covers the composer: every letter would be one of its shortcuts.
+          reply({ type: "submit-unconfirmed", text: String(message.data || "").slice(0, PREVIEW_TEXT_CHARS), blocked: true });
+          acks.push({ type: "key-ack", key: message.type === "submit" ? "Enter" : "force-submit", blocked: true });
         } else if (message.type === "force-submit" && await signInScreen(request.sessionId)) {
           // Escape or Enter would answer the CLI's sign-in or trust question.
           reply({ type: "submit-unconfirmed", text: String(message.data || "").slice(0, PREVIEW_TEXT_CHARS), blocked: true });
@@ -525,6 +548,7 @@ export function createRealtimeSockets({
           await flush();
           const data = message.data.slice(0, MAX_INPUT_CHARS);
           const meta = store.get(request.sessionId);
+          const isComposerCovered = !await bringComposerBack();
           const pane = await tmux.capture(request.sessionId).catch(() => null);
           const screen = await tmux.captureVisible(request.sessionId).catch(() => null);
           const busy = typeof pane === "string"
@@ -534,7 +558,7 @@ export function createRealtimeSockets({
             history: typeof pane === "string" ? pane : "",
             text: data,
             working: busy,
-            menu: Boolean(pane && parsePanePrompt(pane)),
+            menu: isComposerCovered || Boolean(pane && parsePanePrompt(pane)),
             typedRecently: sendLedger.inFlight(request.sessionId, data),
             assistant: meta?.assistant,
           });

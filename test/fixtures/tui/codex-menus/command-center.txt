@@ -1,0 +1,34 @@
+  Agent command center  Group: Project  ^g
+   All 2   Needs you 0   Working 0   Ready 2   Inactive 0                               tab/shift+tab filter
+  ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+      Tasks                                        Status  Updated  │ Task details
+  /home/user/project  2  │
+  › ○ Untitled task                                Ready       now  │ Untitled task
+    ○ hello typed draft                            Ready   26s ago  │ ○ Ready
+                                                                    │
+                                                                    │ Model: gpt-5.5
+                                                                    │ Reasoning: Unknown
+                                                                    │
+                                                                    │ Project
+                                                                    │ /home/user/
+                                                                    │ project
+                                                                    │ 
+                                                                    │
+                                                                    │ Prompt
+                                                                    │ No prompt available.
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+  ? help · esc back · ↑/↓ move · enter open · n new

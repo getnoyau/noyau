@@ -1,0 +1,8 @@
+{
+  "kind": "patch",
+  "en": [
+    "Codex: a message is never typed into the agent list, the list of past sessions or any other menu that covers its message field. Noyau closes the menu first, or keeps the message and says so.",
+    "Codex: when such a menu is open, the conversation says so and one button brings the message field back.",
+    "Phone terminal: the left arrow key no longer opens Codex's agent list when the message field is empty."
+  ]
+}

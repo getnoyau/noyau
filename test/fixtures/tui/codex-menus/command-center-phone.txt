@@ -1,0 +1,30 @@
+  Agent command center  Group: Project  ^g
+   All 1   Needs you 0   Working 0           ›
+  ────────────────────────────────────────────
+      Tasks
+  /home/user/project  1
+  › ○ Untitled task
+      Ready
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  ? help · esc back · ↑/↓ move · enter open …

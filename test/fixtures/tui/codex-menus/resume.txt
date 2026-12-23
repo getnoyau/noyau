@@ -1,0 +1,34 @@
+ Resume a previous session
+
+ Filter:  Cwd  All    Status:  Active  Archived    Sort:  Updated  Created
+
+ Type to search
+
+  › 27s ago     hello typed draft
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+─────────────────────────────────────────────────────────────────────────────────────────────── 1 / 1 · 100% ─
+ enter resume   ^a archive   esc exit   ^c exit   tab focus   ←/→ option
+ ^o comfy   ^t preview   ^e exp   ↑/↓ browse
+

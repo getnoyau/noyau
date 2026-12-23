@@ -4,7 +4,8 @@ import crypto from "node:crypto";
 
 const ANSI = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))/g;
 // CLI menu footer: without it, a numbered list in a reply is not a question.
-const FOOTER = /enter to (select|confirm)|esc to (cancel|close)|[↑↓]+ to choose|enter select · esc skip/i;
+// "enter continue · esc back": Codex's folder trust question.
+const FOOTER = /enter to (select|confirm)|^\s*enter continue · esc back|esc to (cancel|close)|[↑↓]+ to choose|enter select · esc skip/i;
 // Antigravity's in-menu key hint ("↑/↓ Navigate · enter Select · esc Skip"): chrome, not an option's description.
 const KEY_HINT = /^\s*[↑↓]\/[↑↓]\s+navigate\b/i;
 // Claude Code dialogs with hidden indexes (autocompact announcement): options are bare lines, the cursor "❯" marks one.

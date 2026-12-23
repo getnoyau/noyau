@@ -1,0 +1,30 @@
+
+  >_ OpenAI Codex (v0.180.0)
+     /home/user/project
+
+  Tip: Use /side to start a side conversation in
+  a fork without polluting the main thread.
+
+
+  >_ Session status                   v0.180.0
+
+   Overview   Configuration   Session
+
+  Server:          Local background server
+  Model:           GPT-5.5 (reasoning medium)
+  Token usage:     0 total  (0 input + 0
+                   output)
+  Limits:          data not available yet
+
+
+
+
+
+
+  ←→  ↑/↓/j/k  c all  esc
+
+
+
+
+
+

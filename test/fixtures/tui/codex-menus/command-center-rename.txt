@@ -1,0 +1,34 @@
+  Agent command center  Group: Project  ^g
+   All 1   Needs you 0   Working 0   Ready 1   Inactive 0
+  ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Rename › hello typed draft                                        │ Task details
+      Tasks                                        Status  Updated  │
+  /home/user/project  1  │ hello typed draft
+  › ○ hello typed draft                            Ready   13s ago  │ ○ Ready
+                                                                    │
+                                                                    │ Model: gpt-5.5
+                                                                    │ Reasoning: Unknown
+                                                                    │
+                                                                    │ Project
+                                                                    │ /home/user/
+                                                                    │ project
+                                                                    │ 
+                                                                    │ Tokens: 1 in · 1 out
+                                                                    │
+                                                                    │ Last message
+                                                                    │ Hello from the fake model.
+                                                                    │
+                                                                    │ Prompt
+                                                                    │ hello typed draft
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+                                                                    │
+  esc back · enter rename

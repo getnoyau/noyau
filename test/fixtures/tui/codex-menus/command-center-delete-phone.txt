@@ -1,0 +1,30 @@
+  Agent command center  Group: Project  ^g
+   All 1   Needs you 0   Working 0           ›
+  ────────────────────────────────────────────
+      Tasks
+  /home/user/project  1
+  › ○ Untitled task
+      Ready
+
+
+
+    Permanently delete “Untitled task”?
+    This stops running work and permanently
+    deletes this task, its child agents, and
+    its saved side chats.
+
+
+  › 1. Cancel
+    2. Permanently delete task and history
+
+    enter select · esc back
+
+
+
+
+
+
+
+
+
+  ? help · esc back · ↑/↓ move · enter open …

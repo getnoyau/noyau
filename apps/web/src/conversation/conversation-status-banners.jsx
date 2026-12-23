@@ -11,6 +11,7 @@ const SignInModal = React.lazy(() => import("../sign-in-modal.jsx").then((m) => 
 const SecretRequestCard = React.lazy(() => import("./secret-request-card.jsx").then((m) => ({ default: m.SecretRequestCard })));
 import { engineLabel } from "./conversation-cache.js";
 import { QuotaSwitchProposal } from "./engine-switch-card.jsx";
+import { TerminalMenuCard } from "./terminal-menu-card.jsx";
 
 // Feed footer cards: quota alerts, engine errors/setup, working progress, plan approval, pane prompts and waiting status.
 export const ConversationStatusBanners = React.memo(function ConversationStatusBanners({
@@ -163,7 +164,9 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
       )}
       {!panePrompt && panePromptSent && <PanePromptOutcome outcome={panePromptSent} />}
 
-      {!panePrompt && session.agentStatus?.state === "waiting" && !session.agentStatus.blocked && !engineSetup && !dismissedWait && (
+      {!panePrompt && session.agentStatus?.menu && <TerminalMenuCard api={api} session={session} onClosed={onRefreshNow} onTerminal={onTerminal} />}
+
+      {!panePrompt && session.agentStatus?.state === "waiting" && !session.agentStatus.menu && !session.agentStatus.blocked && !engineSetup && !dismissedWait && (
         <div className="agent-chat-progress waiting">
           <span className="agent-chat-pulse waiting" />
           <span className="agent-wait-text">{session.name}{" "}{tr("conversation.waitingReply")}</span>

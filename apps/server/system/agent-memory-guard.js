@@ -4,6 +4,7 @@ import { missionActive } from "../autonomy.js";
 import { MemoryGuard } from "../memory-guard.js";
 import { HOURLY, logEvent, swallow } from "../observability.js";
 import { parsePanePrompt } from "../pane-prompt.js";
+import { terminalOverlay } from "../terminal-overlay.js";
 import { backgroundCommands, demoteAgents } from "../process-priority.js";
 
 const HIBERNATE_IDLE_MS = {
@@ -66,7 +67,7 @@ export function startAgentMemoryGuard({
         // An "available" agent may still have a test runner or background shell running: skip hibernation.
         if ((await backgroundCommands(session.panePid).catch(() => [])).length) continue;
         const pane = await tmux.capture(session.id).catch(() => "");
-        if (parsePanePrompt(pane) || agentStatus(metadata, metadata, promptWatcher.isWaiting(session.id), Date.now(), pane).state === "working") {
+        if (parsePanePrompt(pane) || terminalOverlay(pane, metadata.assistant) || agentStatus(metadata, metadata, promptWatcher.isWaiting(session.id), Date.now(), pane).state === "working") {
           continue;
         }
         const ok = await tmux.hibernate(session.id).catch((error) => {

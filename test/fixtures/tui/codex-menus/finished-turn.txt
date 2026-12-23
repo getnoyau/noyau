@@ -1,0 +1,34 @@
+
+  >_ OpenAI Codex (v0.180.0)
+     /home/user/project
+
+
+› hello typed draft
+
+
+• Hello from the fake model.
+
+  Worked for 15s • 3:05 PM
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-5.5 default · /home/user/project
+  ← for agents · ? for shortcuts
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

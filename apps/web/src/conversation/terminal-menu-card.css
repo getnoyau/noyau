@@ -1,0 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* On a phone the button goes under the text instead of squeezing it. */
+.terminal-menu-card { flex-wrap: wrap; }
+.terminal-menu-card .nyp-banner-body { flex-basis: 220px; overflow-wrap: anywhere; }
+.terminal-menu-card .nyp-actions { margin-left: auto; }

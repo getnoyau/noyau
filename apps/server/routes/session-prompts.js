@@ -62,6 +62,18 @@ export function sessionPromptRoutes({ promptWatcher, relaunchClaude = null, sess
     }
   });
 
+  // Menu open over the composer (Codex command center, resume list…): closes it without typing anything.
+  router.post("/api/sessions/:id/composer", async (request, response, next) => {
+    try {
+      if (refuseUnlessWritable(request, response)) return;
+      const { ok, kind } = await tmux.returnToComposer(request.params.id);
+      if (!ok) return response.status(409).json({ error: kind === "question" ? "The agent is waiting for an answer. Reply to its question first." : "The menu is still open. Close it in the terminal." });
+      response.json({ ok: true });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   // Claude sign-in from the thread: only the agent's owner types there, never someone it is shared with.
   router.post("/api/sessions/:id/claude-sign-in", async (request, response, next) => {
     try {

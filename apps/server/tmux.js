@@ -20,6 +20,8 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { CLAUDE_ACCOUNT_PROVIDER_ENV } from "./claude-account-env.js";
 import { confirmSubmitted } from "./submit-confirm.js";
+import { publicError } from "./http-error.js";
+import { returnToComposer } from "./terminal-overlay.js";
 import { engineEntry, genericLaunchArgs, isGenericEngine, normalizeCustomCommand } from "./engine-registry.js";
 import { scrubServerEnvCommands, tmuxClientEnv } from "./agent-env.js";
 import { runnerCall } from "./project-exec.js";
@@ -32,6 +34,10 @@ import { STEER_SETTLE_MS, TMUX_SEPARATOR, batchTmuxCommands, chainCommands, lite
 
 // apps/server/index.js imports these from here.
 export { batchTmuxCommands, literalKeyCommands, submitTextCommands };
+
+// How long an automatic message waits for a menu to close, as long as it waits for a draft (InputGate.waitFree).
+const COMPOSER_WAIT_MS = 30 * 60_000;
+const COMPOSER_POLL_MS = 2000;
 
 // No update check, no usage analytics sent to OpenAI ([analytics] enabled = false).
 const CODEX_LAUNCH_CONFIG = ["-c", "check_for_update_on_startup=false", "-c", "analytics.enabled=false"];
@@ -1100,6 +1106,7 @@ export class TmuxController {
       // Agent asleep (RAM): relaunched on its conversation before writing to it.
       await this.wakeIfAsleep(id);
       if (!force) await this.inputGate?.waitFree(id);
+      await this.waitForComposer(id, { maxMs: force ? 0 : COMPOSER_WAIT_MS });
       const assistant = this.store?.get(id)?.assistant;
       for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await this.run(args);
       await wait(data.length > 200 ? 600 : 350);
@@ -1111,6 +1118,30 @@ export class TmuxController {
       }
       return this.confirmSubmit(id, data);
     });
+  }
+
+  // Closes the menu an engine opened over its composer, reading a fresh screen after each key (see terminal-overlay.js).
+  async returnToComposer(id) {
+    let isScrolled = true;
+    return returnToComposer({
+      assistant: this.store?.get(id)?.assistant,
+      capture: () => { this.invalidateReads(["capture-pane", "-t", id]); return this.captureVisible(id); },
+      press: async (key) => {
+        // tmux's own scroll mode would take the key instead of the engine.
+        if (isScrolled) await this.run(["send-keys", "-X", "-t", id, "cancel"]).catch(() => {});
+        isScrolled = false;
+        return this.run(["send-keys", "-t", id, key]);
+      },
+    });
+  }
+
+  // Holds a message while a menu or a question only the person can close covers the composer.
+  async waitForComposer(id, { maxMs = 0, pollMs = COMPOSER_POLL_MS } = {}) {
+    const deadline = Date.now() + maxMs;
+    while (!(await this.returnToComposer(id)).ok) {
+      if (Date.now() >= deadline) throw publicError("composer_covered", "Message not sent: a menu or a question is open in the agent's terminal. Close or answer it, then send again.", 409);
+      await wait(pollMs);
+    }
   }
 
   // Enter swallowed (CLI still absorbing the paste): the text would stay typed without being sent.

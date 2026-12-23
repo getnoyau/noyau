@@ -1,0 +1,34 @@
+  >_ OpenAI Codex (v0.180.0)
+     /home/user/project
+
+  Tip: Use the desktop app. Install it from https://learn.chatgpt.com/docs/linux/linux-app and run chatgpt.
+
+• No previous message to edit.
+
+  Keyboard shortcuts  ·  Tab: Keyboard
+
+  Compose                       Session
+  /        Commands             tab            Send message
+  @        Mention files        shift+tab      Change mode
+  !        Shell command        alt+,          Less reasoning
+  ^j       New line             alt+.          More reasoning
+  ^v       Paste image          f8             Voice
+  ^g       External editor      ←              Agents (empty prompt)
+  ^r       Search history       alt+← / alt+→  Subagents (empty prompt)
+  esc esc  Edit last message    f4             Inspect activity
+                                ^c             Quit
+
+                                Transcript (open first)
+                                ^t                         Open transcript
+                                f3                         Find text
+                                pgup / pgdn                Scroll
+                                ^space                     Start selection
+                                ^home / ^end               Top / latest
+                                shift+alt+, / shift+alt+.  Top / latest
+
+  /keymap customize
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-5.5 default · /home/user/project
+  ? / esc close
