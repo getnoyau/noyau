@@ -21,6 +21,10 @@ driver must implement the optional `chromeWindows()` and `readPage()` (see `apps
 Linux: `run-bench.sh` (one desktop: Xvfb, jwm, AT-SPI) and `run-bench-chunked.sh` (fresh desktop every 3 runs, because
 AT-SPI loses Chrome after about five killed processes in one session).
 
+On Linux the bench starts its throwaway Chrome with `--password-store=basic`: its private session has no password store, and Chrome
+would wait 25 s for one at every start. Never use that flag on a person's own Chrome: their saved passwords and cookies can become
+unreadable. The first "no Chrome running" run of each group starts without it, as people do.
+
 The second one is `run-chunks.mjs` (options `--out`, `--only`, `--lock`, `--pause`, `--stop-file`). It writes each result at once in
 `<out>/runs.jsonl` and the totals in `<out>/report.json`. Started again with the same `--out`, it only does the missing runs. A run
 that left no result counts as a failure, and results of two versions are never added up (`BENCH_VERSION` for a copy without Git).

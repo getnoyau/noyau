@@ -54,8 +54,11 @@ async function warmUp() {
   killChromes();
   await pause(1500);
 }
-function launchChrome(name, url, { x = 0, y = 0 } = {}) {
-  const child = spawn(CHROME_BIN, ["--force-renderer-accessibility", `--user-data-dir=${profile(name)}`, "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--test-type", "--disable-sync", "--hide-crash-restore-bubble", "--disable-session-crashed-bubble", "--window-size=1000,700", `--window-position=${x},${y}`, url], { stdio: "ignore", detached: true });
+// Chrome asks the desktop for its password store and waits 25 s for the answer; the bench's private session has none.
+// Only for these throwaway profiles: on a person's own Chrome this flag can make their saved passwords and cookies unreadable.
+const WITHOUT_STORE = process.platform === "linux" ? ["--password-store=basic"] : [];
+function launchChrome(name, url, { x = 0, y = 0, isAsPeopleDo = false } = {}) {
+  const child = spawn(CHROME_BIN, ["--force-renderer-accessibility", `--user-data-dir=${profile(name)}`, "--no-first-run", "--no-default-browser-check", ...(isAsPeopleDo ? [] : WITHOUT_STORE), "--disable-gpu", "--test-type", "--disable-sync", "--hide-crash-restore-bubble", "--disable-session-crashed-bubble", "--window-size=1000,700", `--window-position=${x},${y}`, url], { stdio: "ignore", detached: true });
   child.unref();
   chromes.push(child);
 }
@@ -125,6 +128,7 @@ const THREAD_TEXT = "1/5 Caf\u00e9 cr\u00e8me, na\u00efve fa\u00e7ade: \u00e9t\u
 // Each name begins an earlier one: Chrome offers that one in a list over the checkbox, and it must not replace the typed text.
 const SHOP_NAMES = ["Noyau Shop Paris", "Noyau Shop", "Noyau"];
 let shopRuns = 0;
+let coldStarts = 0;
 const scenarios = {
   // The page opens in a Chrome process that is not in front: the agent must find that window and work in it.
   async "two windows, target in the second"({ browser, step, hooks }) {
@@ -141,8 +145,11 @@ const scenarios = {
   },
 
   // No Chrome at all: opening the page launches it.
-  async "no Chrome running"({ browser, step }) {
-    const tab = await step("open the page (Chrome starts)", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/target` } }); return browser.get(SESSION); });
+  // The first run of each group starts Chrome as a person's computer does, password store included.
+  async "no Chrome running"({ browser, step, hooks }) {
+    const isAsPeopleDo = coldStarts++ === 0;
+    if (isAsPeopleDo) hooks.open = async (url) => launchChrome("b", url, { isAsPeopleDo });
+    const tab = await step(isAsPeopleDo ? "open the page (Chrome starts as people start it)" : "open the page (Chrome starts)", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/target` } }); return browser.get(SESSION); });
     await step("wait for the page", () => tab.act("agent", { type: "wait-text", text: "Welcome to the shop settings", timeoutMs: 30_000 }));
     await step("fill the email", () => tab.act("agent", { type: "type", selector: "Email", text: "launch@example.com" }));
     await step("save", () => tab.act("agent", { type: "click", selector: "Save settings" }));
