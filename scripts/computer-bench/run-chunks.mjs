@@ -10,8 +10,9 @@ import { RUN_TIMEOUT_MS, SCENARIOS, lineOf, summarize, tableOf } from "./report.
 
 const CHUNK_RUNS = 3;
 const START_TIMEOUT_MS = 180_000;
-const KILL_AFTER_MS = 10_000;
-const LOCKED = "bench-lock-held";
+// Taking a desktop down properly takes a few seconds; killed before the end, it would stay on the machine.
+const KILL_AFTER_MS = 40_000;
+const LOCKED = /bench-lock-held (\d+)/;
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export function readRuns(file) {
@@ -25,19 +26,27 @@ function appendRun(file, run) {
   fs.appendFileSync(file, `${text && !text.endsWith("\n") ? "\n" : ""}${JSON.stringify(run)}\n`);
 }
 
+// The runner has a process group of its own under flock: stopping it leaves flock alive, which keeps the lock until the cleanup is over.
 // -> why it stopped, "" when it ended by itself without an error. The time others hold the lock does not count.
 function runChunk({ runner, args, env, lock, timeoutMs }) {
-  const command = lock ? ["flock", "-o", lock, "sh", "-c", `echo ${LOCKED}; exec "$@"`, "sh", runner, ...args] : [runner, ...args];
+  const command = lock ? ["flock", "-o", lock, "setsid", "--wait", "sh", "-c", 'echo "bench-lock-held $$"; exec "$@"', "sh", runner, ...args] : [runner, ...args];
   return new Promise((resolve) => {
     const child = spawn(command[0], command.slice(1), { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+    let group = lock ? null : child.pid;
+    let head = "";
     let last = "";
     let isLate = false;
     let timer = null;
     let killer = null;
-    const signal = (name) => { try { process.kill(-child.pid, name); } catch { /* gone */ } };
+    const signal = (name) => { try { process.kill(-group, name); } catch { /* gone */ } };
     const startClock = () => { timer ??= setTimeout(() => { isLate = true; signal("SIGTERM"); killer = setTimeout(() => signal("SIGKILL"), KILL_AFTER_MS); }, timeoutMs); };
     if (!lock) startClock();
-    child.stdout.on("data", (data) => { if (String(data).includes(LOCKED)) startClock(); });
+    child.stdout.on("data", (data) => {
+      if (group) return;
+      head += data;
+      const held = LOCKED.exec(head);
+      if (held) { group = Number(held[1]); startClock(); }
+    });
     child.stderr.on("data", (data) => { last = String(data).trim().split("\n").at(-1) || last; });
     let isSettled = false;
     const settle = (reason) => { if (isSettled) return; isSettled = true; clearTimeout(timer); clearTimeout(killer); resolve(reason); };

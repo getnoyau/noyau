@@ -75,6 +75,28 @@ test("a desktop that dies or hangs leaves failures with their cause, never a sma
   assert.equal(JSON.parse(await fs.readFile(path.join(out, "report.json"), "utf8")).total, 9);
 });
 
+// Like run-bench.sh: a command in front, a desktop in a session of its own, and a cleanup that takes time and writes.
+const SLOW_CLEANUP = `#!/bin/bash
+log="$BENCH_RUNS_FILE.log"
+setsid sleep 60 >/dev/null 2>&1 & desktop=$!
+cleanup() { echo "cleanup $desktop" >> "$log"; echo "stopping"; sleep 1; echo "still stopping" >&2; kill $desktop; echo "end" >> "$log"; }
+trap cleanup EXIT
+echo "start" >> "$log"
+sleep 60
+`;
+for (const isLocked of [false, true]) {
+  test(`out of time ${isLocked ? "with" : "without"} a lock: the next desktop waits for the cleanup of the one before`, { skip: process.platform !== "linux" }, async (t) => {
+    const { out, all } = await bench(t);
+    const slow = path.join(out, "slow.sh");
+    await fs.writeFile(slow, SLOW_CLEANUP, { mode: 0o755 });
+    const { rows } = await all({ runner: slow, runs: 6, scenarios: ["slow"], chunkTimeoutMs: 700, lock: isLocked ? path.join(out, "lock") : "" });
+    assert.match(rows[0].failures[0].cause, /stopped after/);
+    const log = (await fs.readFile(path.join(out, "runs.jsonl.log"), "utf8")).trim().split("\n");
+    assert.deepEqual(log.map((line) => line.split(" ")[0]), ["start", "cleanup", "end", "start", "cleanup", "end"]);
+    for (const line of log.filter((item) => item.startsWith("cleanup"))) assert.throws(() => process.kill(Number(line.split(" ")[1]), 0), { code: "ESRCH" }, "its desktop is gone");
+  });
+}
+
 test("started again, only the missing runs are done; another version is refused", { skip: process.platform === "win32" }, async (t) => {
   const { out, all, calls } = await bench(t);
   const before = { scenario: "fine", version: "one", ok: false, ms: 1, failedStep: "click", cause: "late", steps: [] };
