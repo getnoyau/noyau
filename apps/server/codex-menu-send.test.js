@@ -34,7 +34,7 @@ async function openPane(t, screens) {
 }
 
 for (const [screens, keys] of [["composer,command-center", ["\x1b"]], ["composer,command-center,resume", ["\x1b", "\x1b"]], ["composer,transcript", ["\x14"]]]) {
-  test(`send over ${screens}: no letter reaches the menu, the message goes out whole`, { skip: !hasTmux && "tmux absent" }, async (t) => {
+  test(`send over ${screens}: no letter reaches the menu, the message goes out whole`, { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
     const { controller, log } = await openPane(t, screens);
     await controller.submit(ID, MESSAGE, { force: true });
     const lines = await log();
@@ -44,14 +44,14 @@ for (const [screens, keys] of [["composer,command-center", ["\x1b"]], ["composer
 }
 
 for (const screens of ["command-center-empty", "composer,approval", "composer,trust"]) {
-  test(`send over ${screens}: the message is refused and no key is pressed`, { skip: !hasTmux && "tmux absent" }, async (t) => {
+  test(`send over ${screens}: the message is refused and no key is pressed`, { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
     const { controller, log } = await openPane(t, screens);
     await assert.rejects(controller.submit(ID, MESSAGE, { force: true }), (error) => error.statusCode === 409 && /Message not sent/.test(error.message));
     assert.deepEqual(await log(), []);
   });
 }
 
-test("automatic message over an approval: held, then delivered once the person answered", { skip: !hasTmux && "tmux absent" }, async (t) => {
+test("automatic message over an approval: held, then delivered once the person answered", { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
   const { controller, log } = await openPane(t, "composer,approval");
   const delivery = controller.submit(ID, MESSAGE);
   await sleep(1200);
@@ -61,7 +61,34 @@ test("automatic message over an approval: held, then delivered once the person a
   assert.deepEqual((await log()).filter((line) => line.startsWith("sent ")), [`sent ${MESSAGE}`]);
 });
 
-test("thread and phone keys on a live agent: Left, resend, send, send now, close button", { skip: !hasTmux && "tmux absent" }, async (t) => {
+for (const [screens, answer] of [["composer,approval", "Escape"], ["command-center-empty", "n"]]) {
+  test(`held automatic messages over ${screens}: a person's send is refused at once, then they arrive once and in order`, { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
+    const { controller, log } = await openPane(t, screens);
+    const deliveries = [controller.submit(ID, "automatic one"), controller.submit(ID, "automatic two")];
+    await sleep(500);
+    const askedAt = Date.now();
+    await assert.rejects(controller.submit(ID, "from the person", { force: true }), { statusCode: 409 });
+    assert.ok(Date.now() - askedAt < 1500, `refused after ${Date.now() - askedAt} ms`);
+    assert.deepEqual(await log(), []);
+    // The person answers, or opens a new conversation.
+    await controller.run(["send-keys", "-t", ID, answer]);
+    await Promise.all(deliveries);
+    assert.deepEqual((await log()).filter((line) => line.startsWith("sent ")), ["sent automatic one", "sent automatic two"]);
+    assert.equal(menuKeys(await log()).length, 1, "only the person's key reached the menu");
+  });
+}
+
+test("held automatic message: a person's send on a free composer goes first", { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
+  const { controller, log } = await openPane(t, "composer,approval");
+  const delivery = controller.submit(ID, "automatic");
+  await sleep(500);
+  await controller.run(["send-keys", "-t", ID, "Escape"]);
+  await controller.submit(ID, "from the person", { force: true });
+  await delivery;
+  assert.deepEqual((await log()).filter((line) => line.startsWith("sent ")), ["sent from the person", "sent automatic"]);
+});
+
+test("thread and phone keys on a live agent: Left, resend, send, send now, close button", { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-codex-menu-"));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   const logFile = path.join(directory, "keys.log");

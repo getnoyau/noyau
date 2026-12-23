@@ -91,6 +91,14 @@ test("back to the composer: a key without effect is not repeated, and a screen f
     assert.deepEqual(await returnToComposer(held), { ok: false, kind, closed: false }, name);
     assert.deepEqual(held.keys, [], name);
   }
+  const redrawing = player(["composer"]);
+  let blanks = 4;
+  const captureDrawn = redrawing.capture;
+  redrawing.capture = async () => (blanks-- > 0 ? "\n\n" : captureDrawn());
+  assert.equal((await returnToComposer(redrawing)).ok, true);
+  const dead = { ...player(["composer"]), capture: async () => "" };
+  assert.deepEqual(await returnToComposer(dead), { ok: false, kind: "blank", closed: false });
+  assert.deepEqual(dead.keys, []);
   const idle = player(["composer"]);
   assert.deepEqual(await returnToComposer(idle), { ok: true, kind: null, closed: false });
   assert.deepEqual(idle.keys, []);

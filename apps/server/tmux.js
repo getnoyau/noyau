@@ -38,6 +38,22 @@ export { batchTmuxCommands, literalKeyCommands, submitTextCommands };
 // How long an automatic message waits for a menu to close, as long as it waits for a draft (InputGate.waitFree).
 const COMPOSER_WAIT_MS = 30 * 60_000;
 const COMPOSER_POLL_MS = 2000;
+// Outcome of an attempt that typed nothing: the message stays held.
+const HELD = Symbol("held");
+
+const composerCovered = (kind) => publicError("composer_covered", kind === "blank"
+  ? "Message not sent: the agent's terminal shows nothing yet. Send again in a moment."
+  : "Message not sent: a menu or a question is open in the agent's terminal. Close or answer it, then send again.", 409);
+
+// Runs an agent's operations one after the other; a failed one does not stop the next.
+function inTurn(queues, id, operation) {
+  const previous = queues.get(id) || Promise.resolve();
+  const run = previous.catch(() => {}).then(operation);
+  const tail = run.catch(() => {});
+  queues.set(id, tail);
+  tail.then(() => { if (queues.get(id) === tail) queues.delete(id); });
+  return run;
+}
 
 // No update check, no usage analytics sent to OpenAI ([analytics] enabled = false).
 const CODEX_LAUNCH_CONFIG = ["-c", "check_for_update_on_startup=false", "-c", "analytics.enabled=false"];
@@ -202,6 +218,7 @@ export class TmuxController {
     /** @type {Map<string, number> | undefined} */ this.outputAt;
     /** @type {Map<string, Promise<any>> | undefined} */ this.launches;
     /** @type {Map<string, Promise<any>> | undefined} */ this.submitQueues;
+    /** @type {Map<string, Promise<any>> | undefined} */ this.automaticQueues;
     /** @type {Map<string, Promise<any>> | undefined} */ this.waking;
     /** @type {Array<{ target: string, resolve: Function, reject: Function }> | undefined} */ this.captureQueue;
   }
@@ -1096,28 +1113,55 @@ export class TmuxController {
     return last;
   }
 
-  // Automatic sends to one agent go one after the other and wait for the end
-  // of the user's draft (inputGate), unless the user explicitly acts (force).
+  // Automatic sends to one agent go one after the other and wait for the end of the user's draft (inputGate) and for a
+  // free composer. They wait outside the submit lock: a person's own send (force) never queues behind a held message.
   async submit(id, text, { force = false, steer = false } = {}) {
     if (!await this.exists(id)) throw new Error("Session not found.");
     const data = String(text || "").trim().slice(0, 50_000);
     if (!data) throw new Error("Empty message.");
+    if (!force) return inTurn(this.automaticQueues ||= new Map(), id, () => this.submitWhenFree(id, data, { steer }));
     return this.withSubmitLock(id, async () => {
-      // Agent asleep (RAM): relaunched on its conversation before writing to it.
       await this.wakeIfAsleep(id);
-      if (!force) await this.inputGate?.waitFree(id);
-      await this.waitForComposer(id, { maxMs: force ? 0 : COMPOSER_WAIT_MS });
-      const assistant = this.store?.get(id)?.assistant;
-      for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await this.run(args);
-      await wait(data.length > 200 ? 600 : 350);
-      await this.run(["send-keys", "-t", id, "C-m"]);
-      const keys = steer && steerKeys(assistant);
-      if (keys) {
-        await wait(STEER_SETTLE_MS);
-        await this.run(["send-keys", "-t", id, ...keys]);
-      }
-      return this.confirmSubmit(id, data);
+      const composer = await this.returnToComposer(id);
+      if (!composer.ok) throw composerCovered(composer.kind);
+      return this.typeMessage(id, data, { steer });
     });
+  }
+
+  // Each attempt takes the lock only to check and type; while the composer is covered, the lock stays free in between.
+  async submitWhenFree(id, data, { steer = false } = {}) {
+    const deadline = Date.now() + COMPOSER_WAIT_MS;
+    for (;;) {
+      await this.inputGate?.waitFree(id);
+      const isLastTry = Date.now() >= deadline;
+      const outcome = await this.withSubmitLock(id, async () => {
+        if (!await this.exists(id)) throw new Error("Session not found.");
+        // Agent asleep (RAM): relaunched on its conversation before writing to it.
+        await this.wakeIfAsleep(id);
+        // The person may have started a draft while this message queued for the lock.
+        if (!isLastTry && this.inputGate?.busy(id)) return HELD;
+        const composer = await this.returnToComposer(id);
+        if (composer.ok) return this.typeMessage(id, data, { steer });
+        if (isLastTry) throw composerCovered(composer.kind);
+        return HELD;
+      });
+      if (outcome !== HELD) return outcome;
+      await wait(COMPOSER_POLL_MS);
+    }
+  }
+
+  // Under the submit lock, on a free composer.
+  async typeMessage(id, data, { steer = false } = {}) {
+    const assistant = this.store?.get(id)?.assistant;
+    for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await this.run(args);
+    await wait(data.length > 200 ? 600 : 350);
+    await this.run(["send-keys", "-t", id, "C-m"]);
+    const keys = steer && steerKeys(assistant);
+    if (keys) {
+      await wait(STEER_SETTLE_MS);
+      await this.run(["send-keys", "-t", id, ...keys]);
+    }
+    return this.confirmSubmit(id, data);
   }
 
   // Closes the menu an engine opened over its composer, reading a fresh screen after each key (see terminal-overlay.js).
@@ -1133,15 +1177,6 @@ export class TmuxController {
         return this.run(["send-keys", "-t", id, key]);
       },
     });
-  }
-
-  // Holds a message while a menu or a question only the person can close covers the composer.
-  async waitForComposer(id, { maxMs = 0, pollMs = COMPOSER_POLL_MS } = {}) {
-    const deadline = Date.now() + maxMs;
-    while (!(await this.returnToComposer(id)).ok) {
-      if (Date.now() >= deadline) throw publicError("composer_covered", "Message not sent: a menu or a question is open in the agent's terminal. Close or answer it, then send again.", 409);
-      await wait(pollMs);
-    }
   }
 
   // Enter swallowed (CLI still absorbing the paste): the text would stay typed without being sent.
@@ -1181,13 +1216,7 @@ export class TmuxController {
   }
 
   async withSubmitLock(id, operation) {
-    this.submitQueues ||= new Map();
-    const previous = this.submitQueues.get(id) || Promise.resolve();
-    const run = previous.catch(() => {}).then(operation);
-    const tail = run.catch(() => {});
-    this.submitQueues.set(id, tail);
-    tail.then(() => { if (this.submitQueues.get(id) === tail) this.submitQueues.delete(id); });
-    return run;
+    return inTurn(this.submitQueues ||= new Map(), id, operation);
   }
 
   // model: the agent's own by default, so that no caller can put it back on the engine's default model by leaving it out.

@@ -32,7 +32,7 @@ const KEYS = {
     if (key === "o") stack.push("resume");
     if (key === "n") stack.splice(0, stack.length, "composer");
   },
-  "command-center-empty"() {},
+  "command-center-empty"(key) { if (key === "n") stack.splice(0, stack.length, "composer"); },
   resume(key) {
     if (key === "\x1b" && search) search = "";
     else if (key === "\x1b") stack.pop();

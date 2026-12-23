@@ -3264,7 +3264,7 @@ async function interruptSession(id) {
   if (!current) throw new Error("Noyau session not found.");
   // Under a Codex menu, Escape would only close the menu and leave the turn running.
   const composer = await tmux.returnToComposer(id);
-  if (!composer.ok && composer.kind !== "question") throw new Error("A menu is open in the agent's terminal. Close it there, then stop the agent.");
+  if (!composer.ok && !["question", "blank"].includes(composer.kind)) throw new Error("A menu is open in the agent's terminal. Close it there, then stop the agent.");
   await tmux.run(["send-keys", "-t", id, current.assistant === "shell" ? "C-c" : "Escape"]);
   return true;
 }

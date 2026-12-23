@@ -99,17 +99,24 @@ const openQuestion = (screen) => composerLine(linesOf(screen)) < 0 && (Boolean(p
 const MAX_LAYERS = 5;
 const POLL_MS = 150;
 const LAYER_TIMEOUT_MS = 3000;
+const BLANK_TIMEOUT_MS = 3000;
 
 /**
  * Brings the composer back, one checked key at a time. A key that changes nothing is never repeated: a late Escape
  * reaching the composer would interrupt the running turn.
  * @param {{ capture: () => Promise<string>, press: (key: string) => Promise<unknown>, assistant: string, wait?: (ms: number) => Promise<unknown> }} options
- * @returns {Promise<{ ok: boolean, kind: string | null, closed: boolean }>} kind: what still covers the composer
+ * @returns {Promise<{ ok: boolean, kind: string | null, closed: boolean }>} kind: what still covers the composer, "blank" when nothing is drawn
  */
 export async function returnToComposer({ capture, press, assistant, wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
   if (assistant !== "codex") return { ok: true, kind: null, closed: false };
   let screen = await capture();
   let closed = false;
+  // A relaunched engine has not drawn yet, a killed one never will: neither can take text.
+  for (let waited = 0; !linesOf(screen).length && waited < BLANK_TIMEOUT_MS; waited += POLL_MS) {
+    await wait(POLL_MS);
+    screen = await capture();
+  }
+  if (!linesOf(screen).length) return { ok: false, kind: "blank", closed };
   for (let step = 0; step <= MAX_LAYERS; step += 1) {
     if (openQuestion(screen)) return { ok: false, kind: "question", closed };
     const overlay = terminalOverlay(screen, assistant);
