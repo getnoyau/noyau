@@ -635,8 +635,10 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
 
   const shop = `<form><input name="shop" aria-label="Shop name" style="display:block;width:280px;padding:8px;margin-bottom:14px"><label><input type="checkbox" name="terms" value="yes" style="width:280px"> I accept the terms</label><p><button style="margin-top:80px">Continue</button></form>
 <select aria-label="Plan"><option>Free<option>Paid</select> <button onclick="Notification.requestPermission()">Notify</button> <button onclick="setTimeout(() => { alert('Careful'); document.title = 'Answered'; }, 50)">Warn</button>
-<dialog aria-label="Trip"><input aria-label="City" list="cities" autocomplete="off"><datalist id="cities"><option>Paris<option>Pau</datalist></dialog> <button onclick="document.querySelector('dialog').showModal()">Trip</button>
-<script>const sent = new URLSearchParams(location.search); if (sent.has("shop")) document.title = "Sent [" + sent.get("shop") + "] " + sent.get("terms");</script>`;
+<dialog aria-label="Trip"><input aria-label="City" list="cities" autocomplete="off"><datalist id="cities"><option>Paris<option>Pau</datalist></dialog> <button onclick="openTrip()">Trip</button>
+<script>const sent = new URLSearchParams(location.search); if (sent.has("shop")) document.title = "Sent [" + sent.get("shop") + "] " + sent.get("terms");
+// The title says what the page itself knows of its dialog.
+function openTrip() { const trip = document.querySelector("dialog"); trip.showModal(); setInterval(() => { document.title = "Trip " + (trip.open ? "open" : "closed") + " [" + trip.querySelector("input").value + "]"; }, 100); }</script>`;
   const hasList = async () => (await driver.readPage()).hasOpenList;
   const sent = (title) => until(async () => (await driver.windows()).some((window) => window.title.startsWith(title)), 8000, () => title);
   // The clicks by name go through the core.
@@ -671,9 +673,12 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     }
     await session.clickNamed("Shop name");
     await driver.type("Noyau S");
-    // The list follows the text a little later.
-    let entries;
-    await until(async () => { entries = (await driver.readPage()).controls.filter((item) => item.inBrowserList).map((item) => item.label).join(", "); return entries === "Noyau Shop Paris"; }, 5000, () => `the list, to choose from it: ${entries}`);
+    // Chrome does not always shorten its list to the text: another entry may stay in it.
+    let page;
+    await until(async () => { page = await driver.readPage(); return page.hasOpenList; }, 5000, () => "the list, to choose from it");
+    const entries = page.controls.filter((item) => item.inBrowserList).map((item) => item.label);
+    assert.equal(entries.filter((label) => label === "Noyau Shop Paris").length, 1, entries.join(", "));
+    assert.equal((await control("Shop name")).value, "Noyau S");
     await pause(800); // Chrome ignores a click on a list that has just opened.
     await session.clickNamed("Noyau Shop Paris");
     await until(async () => (await control("Shop name")).value === "Noyau Shop Paris", 3000, () => "the entry in the field");
@@ -692,9 +697,11 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await session.clickNamed("City");
     await driver.type("Pa");
     await until(hasList, 5000, () => "the list of the field");
+    await sent("Trip open [Pa]");
     await driver.press("Escape");
     await pause(500);
     assert.equal(await hasList(), undefined, "Escape closes the list");
+    await sent("Trip open [Pa]");
     const city = await control("City");
     assert.deepEqual([city?.value, city?.hidden], ["Pa", undefined], "the dialog and the text stay");
   }));
