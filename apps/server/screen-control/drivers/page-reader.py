@@ -33,6 +33,7 @@ MAX_CONTROLS = 2000  # the core shows the agent fewer, and looks for a name in a
 NO_PLACES = "This application (GTK 4) gives wrong places for its controls: they are listed in the text without a place. Find them on a screenshot."
 UNANSWERED = "The window in front did not answer: use screenshots."
 BROWSERS = ("chrom", "firefox")
+LIST_ENTRIES = ("listitem", "option", "menuitem")
 ROLES = {
     "PUSH_BUTTON": ("button", ""), "BUTTON": ("button", ""), "LINK": ("a", ""), "TEXT": ("input", "text"), "ENTRY": ("input", "text"),
     "PASSWORD_TEXT": ("input", "password"), "CHECK_BOX": ("input", "checkbox"), "RADIO_BUTTON": ("input", "radio"),
@@ -370,6 +371,11 @@ def is_in_open_menu(node):
     return bool(parent) and ask(parent.get_role) != Atspi.Role.MENU_BAR
 
 
+def is_browser(app):
+    """A mail program shows a web document too, beside a list of its own that never closes."""
+    return any(word in (ask(app.get_name) or "").lower() for word in BROWSERS)
+
+
 def is_in_page(node):
     """Whether a web page holds the node. The browser's own lists (earlier entries, addresses) are outside: they open over the page."""
     for _ in range(MAX_DEPTH):
@@ -393,6 +399,7 @@ def read_page(title=None, wanted=None):
     known = len(SILENT)
     deadline = time.monotonic() + MAX_SECONDS
     is_placeless = has_wrong_places(app)
+    has_own_lists = is_browser(app)
     if len(SILENT) > known:
         return {"note": UNANSWERED}
     title = title_of(window)
@@ -430,7 +437,9 @@ def read_page(title=None, wanted=None):
                     if tag == "menuitem" and is_in_open_menu(node):
                         item["inMenu"] = True
                     controls.append(item)
-                    has_list = has_list or (name == "LIST_BOX" and not is_in_page(node))
+                    # A list is met before its entries.
+                    if has_own_lists and (name == "LIST_BOX" or (has_list and tag in LIST_ENTRIES)) and not is_in_page(node):
+                        has_list = item["inBrowserList"] = True
             elif name == "DOCUMENT_WEB":
                 is_web = True
                 url = url or doc_url(node, Atspi)

@@ -368,7 +368,7 @@ export class ComputerTab extends LentTab {
       ...(page.withoutPlaces ? { withoutPlaces: true } : {}),
       ...(page.hasOpenList ? { hasOpenList: true } : {}),
       ...(page.unplaced?.length ? { unplaced: page.unplaced } : {}),
-      controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: "", selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }) })),
+      controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: "", selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }), ...(control.inBrowserList ? { inBrowserList: true } : {}) })),
     };
     // What the page was before the person acted stays, until the agent is told.
     if (!session.handBack) this.lastRead = pageMark(read);

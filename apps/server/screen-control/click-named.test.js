@@ -39,7 +39,7 @@ test("two controls with the same text: an open menu wins, otherwise nothing is c
 });
 
 test("a list of the browser open over the page is closed before a click behind it; its own entries are clicked as they are", async (t) => {
-  const behind = [control("I accept the terms", 179, 310, { tag: "input" }), control("Noyau Shop Paris", 229, 318, { tag: "listitem" })];
+  const behind = [control("I accept the terms", 179, 310, { tag: "input" }), control("Noyau Shop Paris", 229, 318, { tag: "listitem", inBrowserList: true })];
   const keys = [];
   const { driver, session } = await open(t, behind, { press: async (key) => { keys.push(key); if (keys.length === 1) driver.page = { ...driver.page, controls: behind.slice(0, 1), hasOpenList: false }; } });
   driver.page.hasOpenList = true;
@@ -50,6 +50,8 @@ test("a list of the browser open over the page is closed before a click behind i
   driver.page.hasOpenList = true;
   await assert.rejects(session.clickNamed("I accept the terms"), /stays open over the page and may hide "I accept the terms": nothing was clicked/);
   assert.deepEqual([keys.length, driver.clicks.length], [2, 2]);
+  driver.page.controls = [control("Step two", 229, 318, { tag: "listitem" })];
+  await assert.rejects(session.clickNamed("Step two"), /may hide "Step two"/, "an entry of the page's own list can be hidden as well");
 });
 
 test("a menu that has just opened is waited for; what is not there is said, with what is", async (t) => {

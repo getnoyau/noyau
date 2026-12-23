@@ -186,7 +186,7 @@ test("a browser list of earlier entries is closed before a click or typing behin
   await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
   const tab = browser.get(AGENT);
   const plain = driver.page;
-  const listed = { ...plain, hasOpenList: true, controls: [...plain.controls, { tag: "listitem", type: "", label: "Noyau Shop Paris", x: 100, y: 320, width: 160, height: 36 }] };
+  const listed = { ...plain, hasOpenList: true, controls: [...plain.controls, { tag: "listitem", type: "", label: "Noyau Shop Paris", x: 100, y: 320, width: 160, height: 36, inBrowserList: true }] };
   const done = () => driver.calls.filter(([name, , isDown]) => name === "press" || (name === "button" && isDown)).map(([name, key]) => (name === "press" ? key : "click"));
   Object.assign(driver, { page: listed, readValueAt: async () => "Noyau", press: async (key) => { driver.calls.push(["press", key]); driver.page = plain; } });
   await tab.act("agent", { type: "click", selector: "Sign up" });

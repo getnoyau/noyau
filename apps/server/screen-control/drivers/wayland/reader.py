@@ -337,6 +337,7 @@ def read_page(title=None):
     is_placeless = ask(base.has_wrong_places, app)
     unplaced, is_menu_open, gap, popups = [], False, (0, 0), []
     is_web = has_list = False
+    has_own_lists = ask(base.is_browser, app)
     try:
         if offset[0] and not is_placeless:
             gap, popups = surface_gap(window), popups_of(app, window)
@@ -359,8 +360,9 @@ def read_page(title=None):
                         texts.append(f"[{kind or tag}] {label[:120]}{checked}")
                     continue
                 x, y, w, h = extents(node, offset)
-                if name == "LIST_BOX" and w > 0 and h > 0:
-                    has_list = has_list or not base.is_in_page(node)
+                # A list is met before its entries.
+                is_own = has_own_lists and w > 0 and h > 0 and (name == "LIST_BOX" or (has_list and tag in base.LIST_ENTRIES)) and not base.is_in_page(node)
+                has_list = has_list or is_own
                 if w > 0 and h > 0 and (is_popup or is_on_own_surface(node, offset, gap)):
                     is_menu_open = is_menu_open or tag == "menuitem"
                     unplaced.append(label[:120])
@@ -372,6 +374,8 @@ def read_page(title=None):
                         entry["checked"] = has(node, Atspi.StateType.CHECKED)
                     if tag == "menuitem" and base.is_in_open_menu(node):
                         entry["inMenu"] = True
+                    if is_own:
+                        entry["inBrowserList"] = True
                     controls.append(entry)
             elif name == "DOCUMENT_WEB":
                 is_web = True

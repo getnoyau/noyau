@@ -165,12 +165,17 @@ test("the menus of an application are listed, and the entries of one that is ope
 test("a list of the browser itself, open over the page, is told; a list of the page or of another application is not", () => {
   const box = [10, 10, 60, 20];
   const list = (name) => ({ role: "list-box", name, box, children: [{ role: "list-item", name: "Noyau Shop Paris", box }] });
+  const marked = ({ controls }) => controls.filter((item) => item.inBrowserList).map((item) => `${item.tag} ${item.label}`);
   const page = (...held) => ({ role: "document-web", box, children: [{ role: "check-box", name: "I accept the terms", box }, ...held] });
-  const opened = (...children) => read([program(20, "Google Chrome", NEWS, { states: ["ACTIVE"], children })], "front", { pid: 20, title: NEWS }).hasOpenList;
+  const answer = (name, ...children) => read([program(20, name, NEWS, { states: ["ACTIVE"], children })], "front", { pid: 20, title: NEWS });
+  const opened = (...children) => answer("Google Chrome", ...children).hasOpenList;
   assert.equal(opened(page(), { role: "frame", box, children: [list("Autofill")] }), true);
   assert.equal(opened(page({ role: "section", box, children: [list("Plan")] })), undefined);
   assert.equal(opened(page()), undefined);
   assert.equal(opened({ role: "panel", box, children: [list("Files")] }), undefined, "no page: a list is a usual part of the window");
+  const mail = answer("Mail", { role: "panel", box, children: [list("Conversations")] }, page());
+  assert.deepEqual([mail.hasOpenList, marked(mail)], [undefined, []], "a mail program keeps its list beside the message");
+  assert.deepEqual(marked(answer("Google Chrome", page(list("Steps")), { role: "frame", box, children: [list("Autofill")] })), ["listbox Autofill", "listitem Noyau Shop Paris"]);
 });
 
 test("every control of a busy window is given; past the limit, the window counts as partly read", () => {

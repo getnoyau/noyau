@@ -734,16 +734,17 @@ test("reader: the menus are listed, and an entry left out because its parent did
 
 const LIST_RULE = MENU_RULE.slice(0, MENU_RULE.indexOf("said = {}")) + `
 busy = None
-def told(*children):
+def told(*children, app="Google Chrome"):
     window = Node("FRAME", "Shop", *children)
-    reader.frames, reader.proven = (lambda: []), (lambda _: (window, window, (False, 0, 0)))
-    return reader.read_page().get("hasOpenList", False)
+    reader.frames, reader.proven = (lambda: []), (lambda _: (Node("APPLICATION", app), window, (False, 0, 0)))
+    page = reader.read_page()
+    return [page.get("hasOpenList", False), [item["tag"] for item in page["controls"] if item.get("inBrowserList")]]
 entries = lambda: Node("LIST_BOX", "Entries", Node("LIST_ITEM", "Noyau Shop Paris"))
-print(json.dumps([told(Node("DOCUMENT_WEB", ""), Node("FRAME", "", entries())), told(Node("DOCUMENT_WEB", "", Node("SECTION", "", entries()))), told(Node("PANEL", "", entries()))]))
+print(json.dumps([told(Node("DOCUMENT_WEB", ""), Node("FRAME", "", entries())), told(Node("DOCUMENT_WEB", "", Node("SECTION", "", entries()))), told(Node("PANEL", "", entries()), app="Files"), told(Node("PANEL", "", entries()), Node("DOCUMENT_WEB", ""), app="Mail")]))
 `;
 
 test("reader: a list of the browser open over the page is told, not one of the page nor of another application", { skip: !has("python3") && "needs python3" }, () => {
-  assert.deepEqual(JSON.parse(execFileSync("python3", ["-I", "-B", "-c", LIST_RULE, READER], { encoding: "utf8" })), [true, false, false]);
+  assert.deepEqual(JSON.parse(execFileSync("python3", ["-I", "-B", "-c", LIST_RULE, READER], { encoding: "utf8" })), [[true, ["listbox", "listitem"]], [false, []], [false, []], [false, []]]);
 });
 
 // An open menu is a surface of its own: what it holds has another gap between its two places than its window has.
