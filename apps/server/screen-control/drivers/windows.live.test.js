@@ -633,71 +633,100 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     assert.deepEqual(await labels(), ["Shop name", "Continue"], "the addresses are closed");
   }));
 
-  await t.test("a list of Chrome itself, open over the page, is told and does not take a click by name: the typed text stays", chromeSkip, async (t) => {
-    const { ScreenSession } = await import("../session.js");
-    const body = `<form><input name="shop" aria-label="Shop name" style="display:block;width:280px;padding:8px;margin-bottom:14px"><label><input type="checkbox" name="terms" value="yes" style="width:280px"> I accept the terms</label><p><button style="margin-top:80px">Continue</button></form>
+  const shop = `<form><input name="shop" aria-label="Shop name" style="display:block;width:280px;padding:8px;margin-bottom:14px"><label><input type="checkbox" name="terms" value="yes" style="width:280px"> I accept the terms</label><p><button style="margin-top:80px">Continue</button></form>
 <select aria-label="Plan"><option>Free<option>Paid</select> <button onclick="Notification.requestPermission()">Notify</button> <button onclick="setTimeout(() => { alert('Careful'); document.title = 'Answered'; }, 50)">Warn</button>
+<dialog aria-label="Trip"><input aria-label="City" list="cities" autocomplete="off"><datalist id="cities"><option>Paris<option>Pau</datalist></dialog> <button onclick="document.querySelector('dialog').showModal()">Trip</button>
 <script>const sent = new URLSearchParams(location.search); if (sent.has("shop")) document.title = "Sent [" + sent.get("shop") + "] " + sent.get("terms");</script>`;
+  const hasList = async () => (await driver.readPage()).hasOpenList;
+  const sent = (title) => until(async () => (await driver.windows()).some((window) => window.title.startsWith(title)), 8000, () => title);
+  // The clicks by name go through the core.
+  const withShop = (name, run) => withChrome(name, shop, async (id) => {
+    const { ScreenSession } = await import("../session.js");
     const session = await new ScreenSession({ sessionId: "noyau-agent-own", mode: "autonomous", driver: { ...driver, open: async () => {}, close: () => {} } }).start();
-    const sent = (title) => until(async () => (await driver.windows()).some((window) => window.title.startsWith(title)), 8000, () => title);
-    const hasList = async () => (await driver.readPage()).hasOpenList;
-    try {
-      await withChrome("chrome-list", body, async (id) => {
-        await session.clickNamed("Shop name");
-        await driver.type("Noyau Shop Paris");
-        await session.clickNamed("Continue");
-        await sent("Sent [Noyau Shop Paris] null");
-        await pause(1000);
-        assert.equal(await hasList(), undefined, "no list is open");
-        await session.clickNamed("Shop name");
-        await driver.type("Noyau");
-        await until(hasList, 5000, () => "Chrome's list of earlier entries");
-        await session.clickNamed("I accept the terms");
-        await session.clickNamed("Continue");
-        await sent("Sent [Noyau] yes");
-        await pause(1000);
-        await session.clickNamed("Shop name");
-        await driver.type("Noyau S");
-        // The list follows the text a little later.
-        let entries;
-        await until(async () => { entries = (await driver.readPage()).controls.filter((item) => item.inBrowserList).map((item) => item.label).join(", "); return entries === "Noyau Shop Paris"; }, 5000, () => `the list, to choose from it: ${entries}`);
-        await pause(800); // Chrome ignores a click on a list that has just opened.
-        await session.clickNamed("Noyau Shop Paris");
-        await until(async () => (await control("Shop name")).value === "Noyau Shop Paris", 3000, () => "the entry in the field");
-        await driver.press("Control+l");
-        await driver.type("127");
-        await until(hasList, 5000, () => "Chrome's list of addresses");
-        await session.clickNamed("I accept the terms");
-        await until(async () => (await control("I accept the terms")).checked, 3000, () => "the box behind the addresses");
-        // What else opens over a page: a list of the page, a menu, a question of the browser, a dialog.
-        const isOver = async (what, shown) => {
-          const isOpen = await until(shown, 5000, () => what);
-          assert.equal(await hasList(), undefined, what);
-          t.diagnostic(`${what}: ${isOpen}`);
-          await driver.press("Escape");
-          await pause(500);
-        };
-        const popup = async () => { const [first] = (await driver.windows()).filter((window) => /^chrome$/i.test(window.app)); return first.id !== id && `"${first.title}" ${first.width}x${first.height} is above Chrome's window`; };
-        await session.clickNamed("Plan");
-        await isOver("a drop-down list of the page", popup);
-        const field = await control("Shop name");
-        await driver.move({ x: field.x, y: field.y });
-        await driver.button("right", true);
-        await driver.button("right", false);
-        await isOver("a menu", popup);
-        await session.clickNamed("Notify");
-        await isOver("a permission bubble", popup);
-        await session.clickNamed("Warn");
-        await isOver("a dialog of the page", async () => { await pause(700); return `readPage lists ${(await driver.readPage()).controls?.map((item) => item.label).join(", ")}`; });
-        await sent("Answered"); // It was open: Escape closed it.
-        const other = await formWindow();
-        await driver.move({ x: other.x + 200, y: other.y + 90 });
-        await driver.button("right", true);
-        await driver.button("right", false);
-        await isOver("a menu of another program", async () => { const [first] = await driver.windows(); return /powershell/i.test(first.app) && first.id !== other.id && `"${first.title}" ${first.width}x${first.height} of ${first.app}`; });
-      });
-    } finally { session.close(); }
+    try { await run(session, id); } finally { session.close(); }
   });
+
+  await t.test("a list of Chrome itself, open over the page, is told and does not take a click by name: the typed text stays", chromeSkip, () => withShop("chrome-list", async (session) => {
+    await session.clickNamed("Shop name");
+    await driver.type("Noyau Shop Paris");
+    await session.clickNamed("Continue");
+    await sent("Sent [Noyau Shop Paris] null");
+    await pause(1000);
+    assert.equal(await hasList(), undefined, "no list is open");
+    await session.clickNamed("Shop name");
+    await driver.type("Noyau");
+    await until(hasList, 5000, () => "Chrome's list of earlier entries");
+    await session.clickNamed("I accept the terms");
+    await session.clickNamed("Continue");
+    await sent("Sent [Noyau] yes");
+  }));
+
+  await t.test("an entry of Chrome's own list is chosen by its name", chromeSkip, () => withShop("chrome-entry", async (session) => {
+    for (const text of ["Noyau Shop Paris", "Noyau"]) {
+      await session.clickNamed("Shop name");
+      await driver.type(text);
+      await session.clickNamed("Continue");
+      await sent(`Sent [${text}] null`);
+      await pause(1000);
+    }
+    await session.clickNamed("Shop name");
+    await driver.type("Noyau S");
+    // The list follows the text a little later.
+    let entries;
+    await until(async () => { entries = (await driver.readPage()).controls.filter((item) => item.inBrowserList).map((item) => item.label).join(", "); return entries === "Noyau Shop Paris"; }, 5000, () => `the list, to choose from it: ${entries}`);
+    await pause(800); // Chrome ignores a click on a list that has just opened.
+    await session.clickNamed("Noyau Shop Paris");
+    await until(async () => (await control("Shop name")).value === "Noyau Shop Paris", 3000, () => "the entry in the field");
+  }));
+
+  await t.test("a click by name behind the addresses of Chrome closes them and reaches the page", chromeSkip, () => withShop("chrome-addresses", async (session) => {
+    await driver.press("Control+l");
+    await driver.type("127");
+    await until(hasList, 5000, () => "Chrome's list of addresses");
+    await session.clickNamed("I accept the terms");
+    await until(async () => (await control("I accept the terms")).checked, 3000, () => "the box behind the addresses");
+  }));
+
+  await t.test("the list of a field in a dialog of the page closes alone: the dialog stays", chromeSkip, () => withShop("chrome-datalist", async (session) => {
+    await session.clickNamed("Trip");
+    await session.clickNamed("City");
+    await driver.type("Pa");
+    await until(hasList, 5000, () => "the list of the field");
+    await driver.press("Escape");
+    await pause(500);
+    assert.equal(await hasList(), undefined, "Escape closes the list");
+    const city = await control("City");
+    assert.deepEqual([city?.value, city?.hidden], ["Pa", undefined], "the dialog and the text stay");
+  }));
+
+  await t.test("a list of the page, a menu, a permission bubble or a dialog is not a list of Chrome", chromeSkip, (t) => withShop("chrome-others", async (session, id) => {
+    // What else opens over a page: a list of the page, a menu, a question of the browser, a dialog.
+    const isOver = async (what, shown) => {
+      const isOpen = await until(shown, 5000, () => what);
+      assert.equal(await hasList(), undefined, what);
+      t.diagnostic(`${what}: ${isOpen}`);
+      await driver.press("Escape");
+      await pause(500);
+    };
+    const popup = async () => { const [first] = (await driver.windows()).filter((window) => /^chrome$/i.test(window.app)); return first.id !== id && `"${first.title}" ${first.width}x${first.height} is above Chrome's window`; };
+    await session.clickNamed("Plan");
+    await isOver("a drop-down list of the page", popup);
+    const field = await control("Shop name");
+    await driver.move({ x: field.x, y: field.y });
+    await driver.button("right", true);
+    await driver.button("right", false);
+    await isOver("a menu", popup);
+    await session.clickNamed("Notify");
+    await isOver("a permission bubble", popup);
+    await session.clickNamed("Warn");
+    await isOver("a dialog of the page", async () => { await pause(700); return `readPage lists ${(await driver.readPage()).controls?.map((item) => item.label).join(", ")}`; });
+    await sent("Answered"); // It was open: Escape closed it.
+    const other = await formWindow();
+    await driver.move({ x: other.x + 200, y: other.y + 90 });
+    await driver.button("right", true);
+    await driver.button("right", false);
+    await isOver("a menu of another program", async () => { const [first] = await driver.windows(); return /powershell/i.test(first.app) && first.id !== other.id && `"${first.title}" ${first.width}x${first.height} of ${first.app}`; });
+  }));
 
   await t.test("settingsPanel follows the page, by address and by clicks inside Settings, and never names the page before it", async (t) => {
     const { isSensitivePanel } = await import("../settings-panels.js");
