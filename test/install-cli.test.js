@@ -204,20 +204,30 @@ test("parseArgs: options of the new commands", () => {
   assert.deepEqual(parseArgs(["open", "--print", "--data", "/srv/noyau"]), { _: ["open"], print: true, data: "/srv/noyau" });
 });
 
-test("engine install: fixed commands, unknown ones refused, log and end", async () => {
+async function fakeEngineInstaller(run) {
   const { createEngineInstaller } = await import("../apps/server/engine-install.js");
   const { EventEmitter } = await import("node:events");
   const spawned = [];
-  let child;
   const installer = createEngineInstaller({
     home: "/home/test",
     env: { PATH: "/usr/bin" },
+    run,
     spawnProcess: (command, args, options) => {
-      spawned.push({ command, args, path: options.env.PATH });
-      child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+      const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+      spawned.push({ command, args, path: options.env.PATH, child });
       return child;
     },
   });
+  const ended = async (id) => {
+    for (let turn = 0; turn < 1000 && installer.status(id).state === "running"; turn += 1) await new Promise((resolve) => setImmediate(resolve));
+    return installer.status(id);
+  };
+  return { installer, spawned, ended };
+}
+
+test("engine install: fixed commands, unknown ones refused, log and end", async () => {
+  const checked = [];
+  const { installer, spawned, ended } = await fakeEngineInstaller(async (binary, args) => { checked.push([binary, args]); return { stdout: "codex-cli 0.180.0\n", stderr: "" }; });
   assert.throws(() => installer.start("rm -rf /"), /cannot be installed from Noyau/);
   assert.throws(() => installer.start("antigravity"), /cannot be installed from Noyau/);
   assert.equal(installer.status("codex").state, "idle");
@@ -226,12 +236,24 @@ test("engine install: fixed commands, unknown ones refused, log and end", async 
   assert.equal(spawned.length, 1);
   assert.deepEqual(spawned[0].args, ["install", "-g", "--prefix", "/home/test/.local", "@openai/codex"]);
   assert.match(spawned[0].path, /^\/home\/test\/\.local\/bin:/);
-  child.stdout.emit("data", "added 1 package\n");
-  child.emit("close", 0);
-  await new Promise((resolve) => setImmediate(resolve));
-  const done = installer.status("codex");
+  spawned[0].child.stdout.emit("data", "added 1 package\n");
+  assert.deepEqual(checked, []);
+  spawned[0].child.emit("close", 0);
+  const done = await ended("codex");
   assert.equal(done.state, "done");
   assert.match(done.log, /added 1 package/);
+  assert.deepEqual(checked, [["/home/test/.local/bin/codex", ["--version"]]]);
+});
+
+test("engine install: an installed CLI that does not start is a failure, with the reason in the log", async () => {
+  const { installer, spawned, ended } = await fakeEngineInstaller(async () => { throw Object.assign(new Error("Command failed"), { stderr: "Error: Illegal instruction\n" }); });
+  installer.start("codex");
+  spawned[0].child.emit("close", 0);
+  const failed = await ended("codex");
+  assert.equal(failed.state, "failed");
+  assert.equal(failed.code, 1);
+  assert.match(failed.log, /Illegal instruction/);
+  assert.equal(spawned.length, 1);
 });
 
 test("startBlockers: missing tmux or git blocks noyau start with the install command", async () => {

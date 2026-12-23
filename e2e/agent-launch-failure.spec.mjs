@@ -98,17 +98,23 @@ ln -s ../lib/node_modules/@openai/codex/bin/codex.js "$prefix/bin/codex"
     // The interface shows the error state and line.
     for (const [width, height, theme] of [[1280, 800, "dark"], [390, 844, "light"]]) {
       const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height }, locale: "en-US" });
+      const themeId = theme === "light" ? "light" : "noyau";
+      await context.addInitScript((value) => localStorage.setItem("noyau:theme", value), themeId);
       const page = await context.newPage();
       await page.goto(`https://127.0.0.1:${mainPort}/`);
       await page.evaluate(async () => { await fetch("/api/auth", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "isolated-test-only" }) }); });
+      // The profile's theme replaces the stored one after sign-in: set both, or the light run is dark.
+      const themed = await page.evaluate(async (value) => (await fetch("/api/profiles/admin", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ theme: value }) })).status, themeId);
+      expect(themed).toBe(200);
       const status = await page.evaluate(async (id) => (await (await fetch("/api/sessions")).json()).sessions.find((session) => session.id === id)?.agentStatus, kept.agent.sessionId);
       expect(status).toMatchObject({ state: "error", label: "Failed to start", detail: BROKEN });
-      await page.goto(`https://127.0.0.1:${mainPort}/?session=${kept.agent.sessionId}${theme === "light" ? "&theme=light" : ""}`);
+      await page.goto(`https://127.0.0.1:${mainPort}/?session=${kept.agent.sessionId}`);
       // Under load the session view and terminal replay are slow: wait on each explicitly (getByText could match the aria-hidden xterm rows; the terminal wraps the long line).
       await expect(page.locator(".agent-launch-error")).toBeVisible({ timeout: 60_000 });
       await expect(page.locator(".agent-launch-error")).toContainText("Missing optional dependency @openai/codex-linux-x64", { timeout: 60_000 });
       await expect(page.locator(".agent-launch-error")).not.toContainText("npm install");
       await expect(page.getByRole("button", { name: "Repair engine" })).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", themeId);
       // The fake CLI's version also raises the (unrelated) engine-update bar: audit the new line only.
       expect(await auditUi(page, { scope: ".agent-launch-error" })).toEqual([]);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/launch-failed-${width}-${theme}.png`, animations: "disabled" });
