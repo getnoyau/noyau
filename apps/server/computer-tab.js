@@ -2,7 +2,7 @@
 // The agent's browser when computer control is on: the founder's own Chrome driven through the real screen. It answers
 // the same calls as a tab lent through the extension, so `noyau-browser` and every playbook work unchanged; the router
 // below is the one place that decides between this, the extension and the isolated browser.
-import { controlsNamed, isSignIn, labelsSeen, shownPage } from "./screen-control/labels.js";
+import { controlsNamed, isSignIn, isUnplaced, labelsSeen, shownPage, unplacedRefusal } from "./screen-control/labels.js";
 import { LentTab, fail } from "./lent-tabs.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 
@@ -131,6 +131,7 @@ export class ComputerTab extends LentTab {
     const candidates = controlsNamed(read.controls, name, tags);
     // An application that gives no places: neither waiting nor reloading would bring one.
     if (read.withoutPlaces) throw fail(read.note, 404);
+    if (isUnplaced(read, candidates, name)) throw fail(unplacedRefusal(read, name), 409);
     // Not there yet: a page still loading or not yet exposed. Look again, then reload once, before giving up.
     if (!candidates.length && !page) {
       for (const attempt of [0, 1, 2]) {
@@ -138,7 +139,7 @@ export class ComputerTab extends LentTab {
         if (attempt === 2) await session.act("agent", { type: "press", key: "F5", skipsEffect: true });
         await pause(attempt === 2 ? 2000 : 800);
         read = await this.readPage();
-        if (controlsNamed(read.controls, name, tags).length) return this.find(name, { tags, page: read });
+        if (controlsNamed(read.controls, name, tags).length || isUnplaced(read, [], name)) return this.find(name, { tags, page: read });
       }
     }
     if (!candidates.length) {
@@ -358,6 +359,7 @@ export class ComputerTab extends LentTab {
       ...(captcha ? { captcha } : {}),
       ...(page.note ? { note: page.note } : {}),
       ...(page.withoutPlaces ? { withoutPlaces: true } : {}),
+      ...(page.unplaced?.length ? { unplaced: page.unplaced } : {}),
       controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: "", selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }) })),
     };
     // What the page was before the person acted stays, until the agent is told.

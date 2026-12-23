@@ -19,6 +19,14 @@ export function controlsNamed(controls, name, tags = null) {
   return controls.filter((control) => (!tags || tags.has(control.tag)) && rankOf(control, name) > 0).sort((a, b) => rankOf(b, name) - rankOf(a, name));
 }
 
+// Whether the name fits something the window shows without a place (an open menu or popover) at least as well as what was found.
+export function isUnplaced(page, found, name) {
+  const best = Math.max(0, ...(page.unplaced || []).map((label) => rankOf({ label }, name)));
+  return best > 0 && best >= (found.length ? rankOf(found[0], name) : 0);
+}
+
+export const unplacedRefusal = (page, name) => `${page.note} Nothing was clicked: "${name}" is there without a place.`;
+
 // Signing in to an account takes the founder's approval, whichever way its button is pressed.
 export const isSignIn = (control, controls) => SIGN_IN.test(String(control.label || "").trim()) && controls.some((item) => item.type === "password");
 

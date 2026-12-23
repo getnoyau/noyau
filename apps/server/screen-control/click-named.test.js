@@ -62,6 +62,17 @@ test("a window that was only partly read is read again, then nothing is clicked 
   assert.deepEqual([reads, driver.clicks.length], [2, 1]);
 });
 
+test("what has no place (an open popover) is never swapped for a control behind it with the same text", async (t) => {
+  const { driver, session } = await open(t, [control("Save", 100, 100), control("Close", 300, 100)]);
+  Object.assign(driver.page, { unplaced: ["Save", "Discard"], note: "A bubble is open: find it on a screenshot." });
+  for (const label of ["Save", "Discard"]) await assert.rejects(session.clickNamed(label), (error) => error.statusCode === 409 && error.message.startsWith("A bubble is open: find it on a screenshot. Nothing was clicked") && error.message.includes(`"${label}"`));
+  assert.deepEqual(driver.clicks, []);
+  // A better match that has a place is the one meant.
+  driver.page.unplaced = ["Close all tabs"];
+  await session.clickNamed("Close");
+  assert.deepEqual(driver.clicks, [[300, 100]]);
+});
+
 test("a busy window: the agent reads the first 150 controls and is told, a click by name looks in all of them", async (t) => {
   const { driver, session } = await open(t, [...Array.from({ length: 400 }, (_, index) => control(`Row ${index}`, 100, 100)), control("New", 300, 700)]);
   const { page } = await session.act("agent", { type: "read" });

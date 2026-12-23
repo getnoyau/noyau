@@ -10,7 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
-import { controlsNamed, isSignIn, labelsSeen, rankOf, shownPage } from "./labels.js";
+import { controlsNamed, isSignIn, isUnplaced, labelsSeen, rankOf, shownPage, unplacedRefusal } from "./labels.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
@@ -498,6 +498,7 @@ export class ScreenSession {
         if (page.withoutPlaces) throw httpError(page.note, 404);
         if (page.isPartial) partialReads += 1;
         found = controlsNamed(page.controls, label);
+        if (isUnplaced(page, found, label)) throw httpError(unplacedRefusal(page, label), 409);
       }
       const placed = (control) => ({ x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) });
       // The control that is meant may be the one that did not answer: a toolbar button of the same name would be clicked instead.

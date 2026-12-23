@@ -172,6 +172,15 @@ test("an application that gives no places sends the agent to the screenshot at o
   assert.equal((await tab.act("agent", { type: "wait-text", text: "Close" })).found, true, "its text can still be waited for");
 });
 
+test("what a bubble of the browser shows without a place is not clicked on the page behind, nor looked for by reloading", async (t) => {
+  const { browser, driver } = await setup(t);
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+  driver.page = { ...driver.page, controls: [{ tag: "button", type: "", label: "Save", x: 100, y: 300, width: 100, height: 30 }], unplaced: ["Save", "Never"], note: "A bubble is open: find it on a screenshot." };
+  const tab = browser.get(AGENT);
+  for (const selector of ["Save", "Never"]) await assert.rejects(tab.act("agent", { type: "click", selector }), /find it on a screenshot\. Nothing was clicked/);
+  assert.deepEqual(driver.calls.filter(([name]) => name === "press" || name === "button"), []);
+});
+
 test("a control is found by its visible text, and signing in needs the founder's one-tap approval", async (t) => {
   const { browser, driver } = await setup(t);
   await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
