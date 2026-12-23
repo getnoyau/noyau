@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { createEngineInstaller } from "./engine-install.js";
+import { npmLocation, replaceNpmPackage } from "./engine-npm.js";
 import { EngineProviders } from "./engine-providers.js";
 import { EngineUpdates } from "./engine-updates.js";
 
@@ -103,6 +106,58 @@ test("update: a version that starts in staging but not once in place is rolled b
   const updates = updatesFor(host);
   await assert.rejects(updates.install("codex"), /broken here/);
   assert.equal(await updates.readInstalled("codex"), "1.0.0");
+  assert.deepEqual(await host.leftovers(), []);
+});
+
+// A new version that starts in staging but not in place, and a live folder that cannot be moved away `times` times.
+async function blockedRollback(t, times) {
+  const host = await machine(t);
+  await fs.writeFile(host.at("cli"), `#!/bin/sh\ncase "$0" in ${host.binary}) echo "Error: broken here" >&2; exit 1;; esac\necho 2.0.0\n`);
+  const rename = fs.rename;
+  let blocked = 0;
+  t.mock.method(fs, "rename", async (from, to) => {
+    if (from === host.packageDir && path.basename(to) === "rejected" && blocked < times) {
+      blocked += 1;
+      throw Object.assign(new Error(`EBUSY: resource busy or locked, rename '${from}' -> '${to}'`), { code: "EBUSY" });
+    }
+    return rename(from, to);
+  });
+  const location = await npmLocation(host.binary, "@openai/codex");
+  const replace = () => replaceNpmPackage({ location, binary: host.binary, npm: [host.at("tools", "npm"), {}], run: promisify(execFile), env: process.env, timeout: 10_000, renameRetryMs: 400 });
+  return { host, replace, version: async (dir) => (await fs.readFile(path.join(dir, "version"), "utf8")).trim() };
+}
+
+test("rollback: a folder held for a moment is tried again and the working version comes back", async (t) => {
+  const { host, replace, version } = await blockedRollback(t, 2);
+  await assert.rejects(replace(), /broken here/);
+  assert.equal(await version(host.packageDir), "1.0.0");
+  assert.deepEqual(await host.leftovers(), []);
+});
+
+test("rollback: when it stays blocked, the working version is kept, named in the error, and survives later cleanups", async (t) => {
+  const { host, replace, version } = await blockedRollback(t, Infinity);
+  const error = await replace().then(() => null, (reason) => reason);
+  assert.match(error.message, /broken here/);
+  assert.match(error.message, /EBUSY: resource busy or locked/);
+  const [folder] = await host.leftovers();
+  const kept = host.at("prefix", folder, "previous");
+  assert.ok(error.message.includes(kept));
+  assert.equal(await version(kept), "1.0.0");
+  const old = new Date(Date.now() - 2 * 60 * 60_000);
+  const age = () => fs.utimes(host.at("prefix", folder), old, old);
+  await fs.writeFile(host.at("offline"), "");
+  await age();
+  await assert.rejects(replace(), /npm error network/);
+  assert.equal(await version(kept), "1.0.0", "the live version does not start: kept");
+  // Same state as a server stopped between the two renames.
+  await fs.rm(host.packageDir, { recursive: true });
+  await age();
+  await assert.rejects(replace(), /npm error network/);
+  assert.equal(await version(kept), "1.0.0", "the live package is missing: kept");
+  // Once the engine works again the folder is only a leftover.
+  await fs.cp(kept, host.packageDir, { recursive: true });
+  await age();
+  await assert.rejects(replace(), /npm error network/);
   assert.deepEqual(await host.leftovers(), []);
 });
 

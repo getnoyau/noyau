@@ -2,11 +2,18 @@
 // Safe npm installs of engine CLIs: the new package is installed and run in a staging folder, and only then swapped in.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 import { firstErrorLine } from "./engine-health.js";
 
 const VERSION_TIMEOUT_MS = 20_000;
 const STAGING_PREFIX = ".noyau-engine-";
 const STALE_STAGING_MS = 60 * 60_000;
+const RENAME_RETRY_MS = 5000;
+const RENAME_POLL_MS = 100;
+const BUSY_CODES = new Set(["EBUSY", "EPERM", "EACCES", "ENOTEMPTY"]);
+// In a staging folder: the replaced package, and which engine it belongs to (engines share one npm prefix).
+const PREVIOUS = "previous";
+const PREVIOUS_OWNER = "previous.json";
 
 // npm reports success even when the package holding the platform's binary was not installed.
 const MISSING_PLATFORM_PACKAGE = /missing optional dependency|native binary not (?:found|installed)|cannot find (?:module|package) ['"]?@?[\w./-]*(?:linux|darwin|win32)/i;
@@ -75,9 +82,22 @@ async function writeCommand(file, command) {
 
 const sameCommand = (left, right) => left?.link === right?.link && left?.content === right?.content;
 
+// On Windows a program that just ran can hold its folder for a moment.
+async function moveFolder(from, to, retryMs) {
+  const deadline = Date.now() + retryMs;
+  for (;;) {
+    try { return await fs.rename(from, to); }
+    catch (error) {
+      if (!BUSY_CODES.has(error.code) || Date.now() >= deadline) throw error;
+      await wait(RENAME_POLL_MS);
+    }
+  }
+}
+
 // Swap the staged package in, run it from its final place, and put everything back if it does not start.
-async function swapIn({ staged, location, staging, verify }) {
-  const previousDir = path.join(staging, "previous");
+async function swapIn({ staged, location, staging, binary, renameRetryMs, verify }) {
+  const previousDir = path.join(staging, PREVIOUS);
+  await fs.writeFile(path.join(staging, PREVIOUS_OWNER), JSON.stringify({ binary, packageDir: location.packageDir }));
   const changed = [];
   const hadPrevious = await exists(location.packageDir);
   let moved = false;
@@ -85,8 +105,8 @@ async function swapIn({ staged, location, staging, verify }) {
   try {
     await fs.mkdir(path.dirname(location.packageDir), { recursive: true });
     await fs.mkdir(location.bin, { recursive: true });
-    if (hadPrevious) { await fs.rename(location.packageDir, previousDir); moved = true; }
-    await fs.rename(staged.packageDir, location.packageDir);
+    if (hadPrevious) { await moveFolder(location.packageDir, previousDir, renameRetryMs); moved = true; }
+    await moveFolder(staged.packageDir, location.packageDir, renameRetryMs);
     placed = true;
     const names = location.windows ? (await fs.readdir(staged.bin, { withFileTypes: true })).filter((item) => item.isFile()).map((item) => item.name) : await fs.readdir(staged.bin);
     for (const name of names) {
@@ -98,27 +118,45 @@ async function swapIn({ staged, location, staging, verify }) {
     }
     return await verify();
   } catch (error) {
-    if (placed) await fs.rename(location.packageDir, path.join(staging, "rejected"));
-    if (moved) await fs.rename(previousDir, location.packageDir);
+    try {
+      if (placed) await moveFolder(location.packageDir, path.join(staging, "rejected"), renameRetryMs);
+      if (moved) await moveFolder(previousDir, location.packageDir, renameRetryMs);
+    } catch (rollback) {
+      const reason = rollback.message.split(", rename")[0];
+      throw new Error(`${error.message}. The previous version could not be put back (${reason})${moved ? `; it is kept in ${previousDir}` : ""}`, { cause: error });
+    }
     for (const [file, before] of changed) await writeCommand(file, before);
     throw error;
   }
 }
 
-async function removeStaleStaging(prefix) {
+// Whether a staging folder holds the only working version of an engine: its live package is missing or does not start.
+async function holdsOnlyVersion(folder, { run, env }) {
+  if (!await exists(path.join(folder, PREVIOUS))) return false;
+  try {
+    const { binary, packageDir } = JSON.parse(await fs.readFile(path.join(folder, PREVIOUS_OWNER), "utf8"));
+    if (!await exists(packageDir)) return true;
+    await readCliVersion(run, binary, { env });
+    return false;
+  } catch { return true; }
+}
+
+async function removeStaleStaging(prefix, { run, env }) {
   for (const name of await fs.readdir(prefix).catch(() => [])) {
     if (!name.startsWith(STAGING_PREFIX)) continue;
     const folder = path.join(prefix, name);
     const stat = await fs.stat(folder).catch(() => null);
-    if (stat && Date.now() - stat.mtimeMs > STALE_STAGING_MS) await fs.rm(folder, { recursive: true, force: true }).catch(() => {});
+    if (!stat || Date.now() - stat.mtimeMs <= STALE_STAGING_MS || await holdsOnlyVersion(folder, { run, env })) continue;
+    await fs.rm(folder, { recursive: true, force: true }).catch(() => {});
   }
 }
 
 // Replace a global npm package without ever leaving a broken CLI. `npm` is [command, spawn options].
-export async function replaceNpmPackage({ location, binary, version = "latest", npm: [npm, npmOptions = {}], npmArgs = [], attempts = 2, run, env, timeout }) {
-  await removeStaleStaging(location.prefix);
+export async function replaceNpmPackage({ location, binary, version = "latest", npm: [npm, npmOptions = {}], npmArgs = [], attempts = 2, renameRetryMs = RENAME_RETRY_MS, run, env, timeout }) {
+  await removeStaleStaging(location.prefix, { run, env });
   // Same file system as the live package, so the swap is a rename.
   const staging = await fs.mkdtemp(path.join(location.prefix, STAGING_PREFIX));
+  let swapped = false;
   try {
     let wanted = version;
     let staged;
@@ -140,13 +178,15 @@ export async function replaceNpmPackage({ location, binary, version = "latest", 
         await fs.rm(staged.prefix, { recursive: true, force: true });
       }
     }
-    const installed = await swapIn({ staged, location, staging, verify: () => readCliVersion(run, binary, { env }) });
+    const installed = await swapIn({ staged, location, staging, binary, renameRetryMs, verify: () => readCliVersion(run, binary, { env }) });
+    swapped = true;
     // Files were written before the swap: agents started in between run the old version and must count as outdated.
     const now = new Date();
     await fs.utimes(await fs.realpath(binary), now, now).catch(() => {});
     return installed;
   } finally {
-    await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
+    // After a failed rollback the previous version exists nowhere else.
+    if (swapped || !await exists(path.join(staging, PREVIOUS))) await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
   }
 }
 
