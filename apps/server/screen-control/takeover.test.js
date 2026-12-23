@@ -519,6 +519,27 @@ test("the banner's stream tells each announced action at once and takes no pictu
   assert.equal(manager.modeOf(OTHER), "supervised", "another conversation keeps its own");
 });
 
+test("the agent's clicks leave a menu the time to accept the next one; a double click stays one", async () => {
+  const { driver, session } = await openSession();
+  const pressedAtMs = [];
+  driver.button = async (_name, isDown) => { if (isDown) pressedAtMs.push(performance.now()); };
+  // The screen changes at once, as when a menu opens: nothing else then holds the next click back.
+  driver.capture = async (area) => { const widthPx = area?.width || 64; const heightPx = area?.height || 36; return { widthPx, heightPx, data: Buffer.alloc(widthPx * heightPx * 4, pressedAtMs.length * 60) }; };
+  const click = { type: "click", x: 5, y: 5 };
+  await session.act("agent", click);
+  await session.act("agent", { ...click, count: 2 });
+  assert.equal(pressedAtMs.length, 3);
+  assert.ok(pressedAtMs[1] - pressedAtMs[0] > 500, "GTK 3 ignores a click within 500 ms of the one that opened the menu");
+  assert.ok(pressedAtMs[2] - pressedAtMs[1] < 300);
+  // Someone who comes during the wait stops the click.
+  const waiting = session.act("agent", click);
+  await new Promise((resolve) => { setTimeout(resolve, 50); });
+  session.setController("user");
+  await assert.rejects(waiting, { statusCode: 409 });
+  assert.equal(pressedAtMs.length, 3);
+  await session.close();
+});
+
 test("the settings app is open to agents; only a sensitive panel needs the one-tap card", () => {
   const confirmations = new Confirmations();
   const act = { type: "click" };

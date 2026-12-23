@@ -26,6 +26,8 @@ const DRAG_STEPS = 20;
 const DRAG_STEP_MS = 12;
 // Toolkits need to see the pointer arrive before the button goes down.
 const CLICK_SETTLE_MS = 40;
+// GTK 3 ignores a click let go within 500 ms of the one that opened the menu: the entry lights up and nothing happens.
+const CLICK_GAP_MS = 550;
 const WAIT_SLICE_MS = 100;
 // A screenshot asked right after an action shows its effect, not the app still handling it.
 const SCREENSHOT_SETTLE_MS = 350;
@@ -126,6 +128,7 @@ export class ScreenSession {
     this.lastActiveAtMs = now();
     this.lastActionAtMs = 0;
     this.graceUntilMs = 0;
+    this.lastPressAtMs = -Infinity;
     this.motion = { count: 0, sinceMs: 0 };
     // Bumped on every change of hands: an action started before it stops at its next step.
     this.turn = 0;
@@ -446,6 +449,8 @@ export class ScreenSession {
         const notice = this.confirmations.canPress(action) ? this.powerGuard.takeNotice() : "";
         // The way to close it is not refused.
         if (notice && !(notice === POWER_STILL_OPEN && isCancel(action))) throw httpError(notice, 409);
+        // Before the checks, which hold for the moment of the click.
+        if (type === "click") await pause(Math.max(0, this.lastPressAtMs + CLICK_GAP_MS - performance.now()));
         await this.superviseThenGuard(`${type}${action?.text ? ` "${String(action.text).slice(0, 30)}"` : ""}${action?.key ? ` ${action.key}` : ""}`, UNGUARDED.has(type) ? null : async (options) => {
           // Before the last check, so that nothing comes between it and the key.
           if (type === "press" && !options?.isRehearsal) await this.rememberScreen(actor, action);
@@ -552,6 +557,7 @@ export class ScreenSession {
       check();
       for (let index = 0; index < count; index += 1) {
         check();
+        this.lastPressAtMs = performance.now();
         await this.driver.button(button, true);
         await this.driver.button(button, false);
         if (index < count - 1) await pause(CLICK_SETTLE_MS);
