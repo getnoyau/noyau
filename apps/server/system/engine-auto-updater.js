@@ -68,8 +68,11 @@ export function startEngineMaintenance({
         const states = await Promise.all(sessions.map((session) => liveAgentState(session.id)));
         if (!states.some((state) => state === "working")) {
           const result = await engineUpdates.install(engine).catch((error) => ({ error: error.message }));
-          if (result?.error) engineInstallFailures.set(engine, now);
-          else console.log(`[moteurs] ${engine} mis a jour automatiquement`);
+          if (result?.error) {
+            engineInstallFailures.set(engine, now);
+            console.warn(`[moteurs] ${result.error}`);
+            logEvent("warn", "engine_update_failed", { engine, message: result.error });
+          } else console.log(`[moteurs] ${engine} mis a jour automatiquement`);
         }
       }
       for (const session of await outdatedAgents(engine)) {
@@ -81,6 +84,8 @@ export function startEngineMaintenance({
         if (metadata.autonomy?.enabled && missionActive(metadata.autonomy) && !metadata.autonomy.paused) continue;
         if (tmux.submitQueues?.has(session.id)) continue;
         if (await claudeAccountHandover.blocker(session.id).catch(() => "erreur")) continue;
+        // A restart onto a CLI that no longer starts would end the agent.
+        if (!await engineUpdates.works(engine)) break;
         engineAutoRestarts.set(session.id, now);
         await relaunchAgent(session.id);
         logEvent("info", "agent_engine_restarted", { sessionId: session.id });
@@ -109,6 +114,7 @@ export function startEngineMaintenance({
   agentsMdInterval.unref();
 
   return {
+    runOnce: runAutoEngineUpdates,
     stop() {
       clearInterval(updateTimer);
       clearTimeout(agentsMdTimeout);

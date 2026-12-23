@@ -128,6 +128,14 @@ test("tmux launches a registry engine with its detected binary, memory prompt an
   await controller.restartAgent({ id: created.id, assistant: "gemini", model: null, cwd: os.tmpdir(), yolo: false });
   const respawn = commands.find((args) => args[0] === "respawn-pane");
   assert.deepEqual(respawn.slice(respawn.indexOf("/opt/bin/gemini")), ["/opt/bin/gemini", "--resume", "latest"]);
+  // Restarted after a failed launch: the old error goes away and the new launch is watched.
+  entries[created.id] = { ...entries[created.id], launchError: { engine: "gemini", message: "broken" } };
+  const watched = [];
+  controller.watchLaunch = (id) => { watched.push(id); };
+  await controller.restartAgent({ id: created.id, assistant: "gemini", cwd: os.tmpdir() });
+  assert.equal(entries[created.id].launchError, null);
+  assert.deepEqual(watched, [created.id]);
+  delete controller.watchLaunch;
   await assert.rejects(controller.create({ name: "O", assistant: "opencode", cwd: os.tmpdir() }), /OpenCode is not installed/);
   // No all-permissions mode in OpenCode: the agent is not marked yolo.
   controller.engineBinary = () => "/opt/bin/opencode";

@@ -42,7 +42,7 @@ import { ConnectRequests } from "./plugins/connect-requests.js";
 import { PluginService } from "./plugins/service.js";
 import { legacyPluginRoutes, pluginDeviceRoutes, pluginFrameRoute, pluginReturnRoutes, pluginRoutes } from "./plugins/routes.js";
 import { agentsStatus, remoteStatus, reachableLanAddresses, systemStatus, findBinary } from "./setup-status.js";
-import { registerEngineInstallRoutes } from "./engine-install.js";
+import { engineInstallCommands, registerEngineInstallRoutes } from "./engine-install.js";
 import { migrateListenHost, readServerConfig, resolveServerConfig } from "./server-config.js";
 import { registerServerConfigRoutes } from "./server-config-routes.js";
 import { createHostPolicy, hostName, loopbackPort, refuseHttp, gateHosts, startHostGate } from "./host-guard.js";
@@ -1401,7 +1401,9 @@ const installedAssistants = {
   shell: true,
 };
 const engineBinaries = Object.fromEntries([["claude", claudeBinary], ["codex", codexBinary], ["antigravity", antigravityBinary]].filter(([, binary]) => path.isAbsolute(binary)));
-const engineUpdates = new EngineUpdates({ binaries: engineBinaries });
+// Claude's vendor script owns ~/.local/bin/claude: it is also what repairs that install.
+const vendorInstall = claudeBinary === path.join(os.homedir(), ".local", "bin", "claude") ? { claude: engineInstallCommands().claude } : {};
+const engineUpdates = new EngineUpdates({ binaries: engineBinaries, vendorInstall, onInstalled: (engine) => { engineHealth.forget(engine); if (engine === "claude") engineHealth.forget("claude-design"); } });
 // Detect configured registry engines before restoring agents that use them.
 const engineProviders = new EngineProviders({ manualPlan: (id) => manualPlanBadge(id, subscriptions.manualPlan(subscriptionKey(id))) });
 await engineProviders.detectInstalled();
@@ -3652,7 +3654,7 @@ await threadSettings.load().catch((error) => console.warn(`[threads] unreadable 
 const threads = registerThreadRoutes(app, { store, tmux, owned: sessionWritable, visible: sessionVisible, settings: threadSettings, pins: threadPins, canConfigure: (request) => profileService.isAdmin(request.profile.id), statusOf: async (session) => agentToolsStatus.status(session.id, await tmux.capture(session.id), session, store.get(session.id) || {}) });
 setInterval(() => { threads.sweep().catch((error) => console.warn(`[fils] balayage: ${error.message}`)); }, 5 * 60_000).unref();
 
-app.use(engineRoutes({ engineUpdates, isAdminRequest, outdatedAgents, relaunchBlocker, relaunchAgent }));
+app.use(engineRoutes({ engineProviders, engineUpdates, isAdminRequest, outdatedAgents, relaunchBlocker, relaunchAgent }));
 
 startEngineMaintenance({ agentCommunication, claudeAccountHandover, engineUpdates, featureStore, outdatedAgents, promptWatcher, relaunchAgent, store, tmux });
 

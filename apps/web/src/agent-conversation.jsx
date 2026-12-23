@@ -77,6 +77,7 @@ import { usePersona } from "./use-persona.js";
 import { BrowserAskCard } from "./conversation/browser-ask-card.jsx";
 import { PluginConnectCard, usePluginConnections } from "./conversation/plugin-connect-card.jsx";
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
+import { LaunchErrorCard } from "./conversation/launch-error-card.jsx";
 import { useGoogleApprovals } from "./google-approvals.jsx";
 import { useConversationFeed } from "./conversation/use-conversation-feed.js";
 import { usePinnedMessages } from "./conversation/use-pinned-messages.js";
@@ -1239,7 +1240,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         {held > 0 && <div className="agent-chat-held-notice"><AppIcon name="chat" size={14} /> {held} {tr(held > 1 ? "messages" : "message")}{" "}{tr("agent.pendingInterAgent")}</div>}
         {(session.canEdit !== false || session.canDrive) && <UnstickBar sessionId={session.id} pending={feed.pendingMessages} queued={queued} working={session.agentStatus?.state === "working"} onUnstick={(text) => onForceSubmit?.(text)} onAutoUnstick={onAutoUnstick} />}
         {queued > 0 && <div className="agent-chat-held-notice"><AppIcon name="refresh" size={14} /> {queued} {tr(queued > 1 ? "messages" : "message")}{" "}{tr("agent.waitingSent")}</div>}
-        {session.agentStatus?.launchError && <p className="agent-chat-error agent-launch-error" role="alert">{tr("agent.launchFailed", session.agentStatus.launchError.engine, session.agentStatus.launchError.message)}</p>}
+        {session.agentStatus?.launchError && <LaunchErrorCard session={session} api={api} />}
         {(submitError || feed.error) && <p className="agent-chat-error" role="status">{submitError || feed.error}</p>}
         {draftChipList.length > 0 && (
           <div className="agent-chat-context-chips" aria-label={tr("agent.contextAttachedMessage")}>

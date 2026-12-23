@@ -7,7 +7,8 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { ENGINE_REGISTRY, parseModelList, publicEngine } from "./engine-registry.js";
-import { compareVersions, parseVersion } from "./engine-updates.js";
+import { isMissingPlatformPackage, npmLocation, packageVersion, readCliVersion, replaceNpmPackage, updateInPlace } from "./engine-npm.js";
+import { compareVersions } from "./engine-updates.js";
 import { registryPlan } from "./subscription-plan.js";
 import platform from "./platform/index.js";
 
@@ -63,18 +64,20 @@ export class EngineProviders {
   }
 
   // First executable that really answers --version: a relay (VS Code /usr/bin/copilot) that only offers to install does not count.
+  // `failure` is the first one that does not start, with the reason.
   async detect(engine) {
     if (engine.custom) return { binary: null, version: null };
+    let failure = null;
     for (const name of engine.binaries || []) {
       for (const dir of this.searchPath(engine)) {
         const file = path.join(dir, name);
         if (!(await executable(file))) continue;
-        const output = await this.run(file, ["--version"], { timeout: 15000, env: this.environment(file) }).then(({ stdout, stderr }) => `${stdout}\n${stderr}`, () => "");
-        const version = parseVersion(output);
-        if (version) return { binary: file, version };
+        try {
+          return { binary: file, version: await readCliVersion(this.run, file, { timeout: 15000, env: this.environment(file) }) };
+        } catch (error) { failure ||= { binary: file, error }; }
       }
     }
-    return { binary: null, version: null };
+    return { binary: null, version: null, failure };
   }
 
   // Connection state, plus the plan badge when the registry declares where to read it (subscription-plan.js).
@@ -164,18 +167,47 @@ export class EngineProviders {
     return state ? state.installed : null;
   }
 
+  npmCommand(engine, name) {
+    const windows = this.platformName === "win32";
+    // npm.cmd only runs through the shell on Windows; arguments come from the registry.
+    const npm = path.join(path.dirname(process.execPath), windows ? "npm.cmd" : "npm");
+    return [npm, ["install", "-g", ...(engine.install?.npmArgs || []), `${name}@latest`], windows ? { shell: true } : {}];
+  }
+
   // Commands come from the registry, never from the request: no user text reaches the shell.
   installCommand(engine, state) {
     const step = state.installed && engine.update ? engine.update : engine.install;
     if (!step) return null;
     const windows = this.platformName === "win32";
-    // npm.cmd only runs through the shell on Windows; arguments come from the registry.
-    const npm = path.join(path.dirname(process.execPath), windows ? "npm.cmd" : "npm");
-    if (step.npm) return [npm, ["install", "-g", ...(engine.install?.npmArgs || []), `${step.npm}@latest`], windows ? { shell: true } : {}];
+    if (step.npm) return this.npmCommand(engine, step.npm);
     // "curl | bash" scripts: Linux, macOS and WSL only.
     if (step.script) return windows ? null : ["sh", ["-c", step.script]];
     if (step.args && state.binary) return [state.binary, step.args];
     return null;
+  }
+
+  // Replaces a global npm install only once the new version has been run from a staging folder.
+  replacePackage(engine, location, binary, { version = "latest", attempts } = {}) {
+    const [npm, , options] = this.npmCommand(engine, engine.install.npm);
+    return replaceNpmPackage({ location, binary, version, attempts, npm: [npm, options], npmArgs: engine.install.npmArgs, run: this.run, env: this.environment(binary), timeout: INSTALL_TIMEOUT_MS });
+  }
+
+  async runInstall(engine, state, command) {
+    const options = { ...(command[2] || {}), timeout: INSTALL_TIMEOUT_MS, env: this.environment(state.binary), maxBuffer: 8 * 1024 * 1024, cwd: this.home };
+    const windows = this.platformName === "win32";
+    if (state.installed && state.binary) {
+      const location = await npmLocation(state.binary, engine.install?.npm, { windows });
+      if (location) await this.replacePackage(engine, location, state.binary);
+      else await updateInPlace({ binary: state.binary, update: () => this.run(command[0], command[1], options), run: this.run, env: options.env });
+      return;
+    }
+    await this.run(command[0], command[1], options);
+    const { failure } = await this.detect(engine);
+    if (!failure) return;
+    const location = isMissingPlatformPackage(failure.error) ? await npmLocation(failure.binary, engine.install?.npm, { windows }) : null;
+    if (!location) throw failure.error;
+    // npm left out the platform package: once more from an empty folder, same version.
+    await this.replacePackage(engine, location, failure.binary, { version: await packageVersion(location) || "latest", attempts: 1 });
   }
 
   async install(id) {
@@ -189,7 +221,7 @@ export class EngineProviders {
     state.error = null;
     const before = state.version;
     try {
-      await this.run(command[0], command[1], { ...(command[2] || {}), timeout: INSTALL_TIMEOUT_MS, env: this.environment(state.binary), maxBuffer: 8 * 1024 * 1024, cwd: this.home });
+      await this.runInstall(engine, state, command);
       this.modelCache.delete(id);
       await this.check(id);
       if (!state.installed) throw new Error("installation finished, but the executable was not found on PATH");

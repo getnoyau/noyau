@@ -35,8 +35,24 @@ test("a CLI that dies at launch: fallback reported, strict agent kept with its e
   const claude = path.join(directory, "fake-claude");
   await fs.writeFile(claude, '#!/bin/sh\n[ "$1" = "--version" ] && { echo "9.9.9 (fake)"; exit 0; }\nprintf "? for shortcuts\\n"\nexec cat\n', { mode: 0o700 });
   // First version check passes (the engine looks fine), then every start fails like the broken install.
-  const codex = path.join(directory, "fake-codex");
-  await fs.writeFile(codex, `#!/bin/sh\nfail() { printf '%s\\n' "file:///usr/lib/node_modules/@openai/codex/bin/codex.js:100" "    throw new Error(" "${BROKEN}" >&2; exit 1; }\nif [ "$1" = "--version" ]; then [ -f "${directory}/checked" ] && fail; touch "${directory}/checked"; echo "0.99.0"; exit 0; fi\nfail\n`, { mode: 0o700 });
+  // Laid out like a global npm install, with a fake npm that puts a working version in its place.
+  const npmPrefix = path.join(directory, "npm");
+  const packageBin = path.join(npmPrefix, "lib/node_modules/@openai/codex/bin");
+  const codex = path.join(npmPrefix, "bin/codex");
+  await fs.mkdir(packageBin, { recursive: true });
+  await fs.mkdir(path.join(npmPrefix, "bin"));
+  await fs.writeFile(path.join(packageBin, "../package.json"), '{"version":"0.99.0"}');
+  await fs.symlink("../lib/node_modules/@openai/codex/bin/codex.js", codex);
+  await fs.writeFile(path.join(npmPrefix, "bin/npm"), `#!/bin/sh
+while [ $# -gt 0 ]; do [ "$1" = "--prefix" ] && prefix=$2; shift; done
+package="$prefix/lib/node_modules/@openai/codex"
+mkdir -p "$package/bin" "$prefix/bin"
+echo '{"version":"0.99.0"}' > "$package/package.json"
+printf '#!/bin/sh\\n[ "$1" = "--version" ] && { echo 0.99.0; exit 0; }\\nprintf "? for shortcuts\\\\n"\\nexec cat\\n' > "$package/bin/codex.js"
+chmod 755 "$package/bin/codex.js"
+ln -s ../lib/node_modules/@openai/codex/bin/codex.js "$prefix/bin/codex"
+`, { mode: 0o755 });
+  await fs.writeFile(path.join(packageBin, "codex.js"), `#!/bin/sh\nfail() { printf '%s\\n' "file:///usr/lib/node_modules/@openai/codex/bin/codex.js:100" "    throw new Error(" "${BROKEN}" >&2; exit 1; }\nif [ "$1" = "--version" ]; then [ -f "${directory}/checked" ] && fail; touch "${directory}/checked"; echo "0.99.0"; exit 0; fi\nfail\n`, { mode: 0o700 });
   await fs.writeFile(path.join(directory, "access-token"), "isolated-test-only");
   await fs.writeFile(path.join(directory, "profiles.json"), JSON.stringify({ admin: { name: "Test", primary: true, theme: "noyau", setupPending: false } }));
   const bin = path.join(directory, "bin");
@@ -45,7 +61,7 @@ test("a CLI that dies at launch: fallback reported, strict agent kept with its e
   const mainPort = await port();
   let securePort = await port();
   while (securePort === mainPort) securePort = await port();
-  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: directory, TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_POWER: "off", NOYAU_DATA_DIR: directory, NOYAU_TOKEN: "isolated-test-only", NOYAU_URL: `https://127.0.0.1:${mainPort}`, PORT: String(mainPort), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(securePort), CLAUDE_BIN: claude, CODEX_BIN: codex, NODE_ENV: "production" };
+  const env = { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: directory, TMUX_TMPDIR: directory, NOYAU_WORKSPACE_ROOT: directory, NOYAU_POWER: "off", NOYAU_AUTO_ENGINE_UPDATE: "0", NOYAU_DATA_DIR: directory, NOYAU_TOKEN: "isolated-test-only", NOYAU_URL: `https://127.0.0.1:${mainPort}`, PORT: String(mainPort), HOST: "127.0.0.1", NOYAU_HTTPS_PORT: String(securePort), CLAUDE_BIN: claude, CODEX_BIN: codex, NODE_ENV: "production" };
   for (const key of ["TMUX", "TMUX_PANE", "NOYAU_TLS_CERT", "NOYAU_TLS_KEY", "CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "NOYAU_AGENT_TOKEN", "NOYAU_SESSION_ID"]) delete env[key];
   const server = spawn(process.execPath, ["apps/server/index.js"], { cwd: process.cwd(), env, stdio: "ignore" });
   const cli = async (...args) => {
@@ -90,13 +106,24 @@ test("a CLI that dies at launch: fallback reported, strict agent kept with its e
       await page.goto(`https://127.0.0.1:${mainPort}/?session=${kept.agent.sessionId}${theme === "light" ? "&theme=light" : ""}`);
       // Under load the session view and terminal replay are slow: wait on each explicitly (getByText could match the aria-hidden xterm rows; the terminal wraps the long line).
       await expect(page.locator(".agent-launch-error")).toBeVisible({ timeout: 60_000 });
-      await expect(page.locator(".agent-launch-error")).toContainText(BROKEN, { timeout: 60_000 });
+      await expect(page.locator(".agent-launch-error")).toContainText("Missing optional dependency @openai/codex-linux-x64", { timeout: 60_000 });
+      await expect(page.locator(".agent-launch-error")).not.toContainText("npm install");
+      await expect(page.getByRole("button", { name: "Repair engine" })).toBeVisible();
       // The fake CLI's version also raises the (unrelated) engine-update bar: audit the new line only.
       expect(await auditUi(page, { scope: ".agent-launch-error" })).toEqual([]);
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/launch-failed-${width}-${theme}.png`, animations: "disabled" });
       // Nothing is sent to the terminal while it is hidden behind the conversation: show it first.
       await page.getByRole("button", { name: "Show terminal" }).filter({ visible: true }).first().click();
       await expect(page.locator(".xterm-rows").first()).toContainText("Reinstall Codex", { timeout: 60_000 });
+      if (theme === "light") {
+        // One click reinstalls the engine and starts the agent again.
+        await page.reload();
+        await page.getByRole("button", { name: "Repair engine" }).click();
+        await expect.poll(() => page.evaluate(async (id) => (await (await fetch("/api/sessions")).json()).sessions.find((session) => session.id === id)?.agentStatus?.launchError ?? null, kept.agent.sessionId), { timeout: 60_000 }).toBe(null);
+        await expect(page.getByRole("button", { name: "Repair engine" })).toHaveCount(0);
+        expect((await exec(codex, ["--version"])).stdout).toContain("0.99.0");
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/launch-repaired-${width}-${theme}.png`, animations: "disabled" });
+      }
       await context.close();
     }
   } finally {

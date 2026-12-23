@@ -3,6 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { npmLocation, packageVersion, readCliVersion, replaceNpmPackage, updateInPlace } from "./engine-npm.js";
 import platform from "./platform/index.js";
 
 const execFileAsync = promisify(execFile);
@@ -23,7 +24,7 @@ export function compareVersions(left, right) {
   return 0;
 }
 
-export const parseVersion = (text) => String(text || "").match(/\d+\.\d+\.\d+/)?.[0] || null;
+export { parseVersion } from "./engine-npm.js";
 
 // Process start times are only known to the second (btime in /proc/stat, ps on macOS): an agent launched
 // in the same second as the install must not count as running the replaced version.
@@ -37,8 +38,15 @@ export function processStartMs(statText, bootSeconds, hertz = LINUX_CLOCK_TICKS)
   return Number.isFinite(ticks) && bootSeconds ? (bootSeconds + ticks / hertz) * 1000 : null;
 }
 
+// Found on the engine's PATH, next to its binary first; npm.cmd only runs through the shell on Windows.
+const defaultNpm = () => (process.platform === "win32" ? ["npm.cmd", { shell: true }] : ["npm", {}]);
+
 export class EngineUpdates {
-  constructor({ binaries, run = execFileAsync, fetchLatest = null, now = Date.now } = {}) {
+  constructor({ binaries, run = execFileAsync, fetchLatest = null, now = Date.now, npm = defaultNpm(), vendorInstall = {}, onInstalled = () => {} } = {}) {
+    this.npm = npm;
+    // Fixed vendor install commands ([command, args]) that can repair an engine npm does not manage.
+    this.vendorInstall = vendorInstall;
+    this.onInstalled = onInstalled;
     this.binaries = binaries;
     this.run = run;
     this.now = now;
@@ -71,8 +79,30 @@ export class EngineUpdates {
   }
 
   async readInstalled(engine) {
-    const { stdout } = await this.run(this.binaries[engine], ["--version"], { timeout: 20000, env: this.environment(engine) });
-    return parseVersion(stdout);
+    return readCliVersion(this.run, this.binaries[engine], { env: this.environment(engine) });
+  }
+
+  // Whether the CLI starts right now: an agent is never restarted onto one that does not.
+  async works(engine) { return this.readInstalled(engine).then(() => true, () => false); }
+
+  location(engine) { return npmLocation(this.binaries[engine], NPM_PACKAGES[engine]); }
+
+  async repairable(engine) { return this.state.has(engine) && Boolean(this.vendorInstall[engine] || await this.location(engine)); }
+
+  // Installs the version already there again; the newest one when that is unknown.
+  async repair(engine) { return this.install(engine, { repair: true }); }
+
+  async replace(engine, { repair }) {
+    const binary = this.binaries[engine];
+    const env = this.environment(engine);
+    const location = await this.location(engine);
+    if (location) {
+      const version = (repair && await packageVersion(location)) || "latest";
+      return replaceNpmPackage({ location, binary, version, npm: this.npm, run: this.run, env, timeout: INSTALL_TIMEOUT_MS });
+    }
+    const [command, args] = (repair && this.vendorInstall[engine]) || [binary, ["update"]];
+    const update = () => this.run(command, args, { timeout: INSTALL_TIMEOUT_MS, env, maxBuffer: 4 * 1024 * 1024 });
+    return updateInPlace({ binary, update, run: this.run, env });
   }
 
   async check(engine) {
@@ -98,7 +128,7 @@ export class EngineUpdates {
 
   stop() { clearInterval(this.timer); }
 
-  async install(engine) {
+  async install(engine, { repair = false } = {}) {
     const state = this.state.get(engine);
     if (!state) throw new Error("Unknown engine.");
     if (state.updating) throw new Error("An update is already in progress.");
@@ -106,15 +136,15 @@ export class EngineUpdates {
     state.error = null;
     try {
       const before = state.installed;
-      await this.run(this.binaries[engine], ["update"], { timeout: INSTALL_TIMEOUT_MS, env: this.environment(engine), maxBuffer: 4 * 1024 * 1024 });
-      state.installed = await this.readInstalled(engine);
+      state.installed = await this.replace(engine, { repair });
       this.installStats.delete(engine);
       // The engine's channel may lag behind npm: do not offer the same version endlessly.
       state.stuckOn = state.latest && compareVersions(state.latest, state.installed) > 0 ? state.latest : null;
+      this.onInstalled(engine);
       return { ...this.view(engine), changed: before !== state.installed };
     } catch (error) {
       state.error = String(error.stderr || error.message).trim().slice(-500);
-      throw new Error(`Could not update ${state.label}: ${state.error}`);
+      throw new Error(`Could not ${repair ? "repair" : "update"} ${state.label}: ${state.error}`);
     } finally {
       state.updating = false;
     }

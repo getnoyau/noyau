@@ -33,7 +33,7 @@ test("Claude install without curl: fall back to npm in ~/.local", async () => {
     const bin = path.join(home, "bin");
     await fs.mkdir(bin);
     for (const name of ["bash", "sh"]) await fs.symlink(`/bin/${name}`, path.join(bin, name));
-    await fs.writeFile(path.join(bin, "npm"), "#!/bin/sh\necho \"npm $*\"\n", { mode: 0o755 });
+    await fs.writeFile(path.join(bin, "npm"), `#!/bin/sh\necho "npm $*"\n/bin/mkdir -p "$4/bin"\nprintf '#!/bin/sh\\necho 1.0.0\\n' > "$4/bin/claude"\n/bin/chmod 755 "$4/bin/claude"\n`, { mode: 0o755 });
     const [command, args] = engineInstallCommands(home).claude;
     const installer = createEngineInstaller({ home, env: { PATH: bin }, commands: { claude: [path.join(bin, command), args] } });
     installer.start("claude");

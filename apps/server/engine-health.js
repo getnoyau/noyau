@@ -44,6 +44,9 @@ export class EngineHealth {
     return this.pending.get(engine);
   }
 
+  // The engine was just installed again: what was known about it is out of date.
+  forget(engine) { this.cache.delete(engine); }
+
   // A CLI that died at launch: skip the engine for new agents until the cache expires.
   markFailed(engine, error) { this.cache.set(engine, { at: this.now(), result: { ok: false, error: String(error || "exited at start").slice(0, 240) } }); }
 }

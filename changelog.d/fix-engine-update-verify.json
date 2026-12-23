@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "Engines: an update or an install is now started once before it replaces the version you have. If npm leaves files out, Noyau installs it again from scratch, and otherwise keeps the working version.",
+    "Agents: when an engine fails to start, administrators get a Repair engine button that reinstalls it and restarts the agent."
+  ]
+}

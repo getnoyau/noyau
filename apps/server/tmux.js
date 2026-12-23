@@ -1160,7 +1160,17 @@ export class TmuxController {
   }
 
   // model: the agent's own by default, so that no caller can put it back on the engine's default model by leaving it out.
-  async restartAgent({ id, assistant, model = undefined, cwd, threadId, yolo = false, resume = true }) {
+  async restartAgent(options) {
+    const { id, assistant } = options;
+    const hadFailed = Boolean(this.store.get?.(id)?.launchError);
+    await this.respawnAgent(options);
+    if (!hadFailed) return;
+    // Started again after a failed launch: the old error is gone, and a new one must show just the same.
+    await this.store.set(id, { ...this.store.get(id), launchError: null });
+    if (assistant !== "shell") this.watchLaunch(id, assistant);
+  }
+
+  async respawnAgent({ id, assistant, model = undefined, cwd, threadId, yolo = false, resume = true }) {
     if (!validSessionId(id) || !launchableAssistant(assistant)) throw new Error("Invalid agent for restart.");
     this.assertAgentsAllowed(this.store.get?.(id)?.profileId, this.store.get?.(id)?.assistant);
     this.assertLaunchAllowed(this.store.get?.(id)?.profileId, { cwd: cwd || this.store.get?.(id)?.cwd || null, projectId: this.store.get?.(id)?.projectId || null });

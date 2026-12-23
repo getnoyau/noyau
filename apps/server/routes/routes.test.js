@@ -281,6 +281,22 @@ test("engines: admins only, unknown engines are 404, busy agents are left out of
   assert.deepEqual(relaunched, ["a1"]);
 });
 
+test("engine repair: offered to admins only, built-in and registry engines, 404 when Noyau cannot", async (t) => {
+  const repaired = [];
+  const call = await serve(t, (app) => app.use(engineRoutes({
+    engineUpdates: { view: () => ({ label: "Codex" }), repairable: async (engine) => engine === "codex", repair: async (engine) => { repaired.push(engine); return { installed: "1.0.0" }; } },
+    engineProviders: { view: (engine) => (engine === "grok" ? { label: "Grok", installable: true } : null), install: async (engine) => { repaired.push(engine); return { installed: true, version: "2.0.0" }; } },
+    isAdminRequest: (request) => request.profile.id === "alex",
+  })));
+  assert.deepEqual((await call("GET", "/api/engines/codex/repair")).data, { repairable: true, label: "Codex" });
+  assert.deepEqual((await call("GET", "/api/engines/codex/repair", { headers: { "x-profile": "sam" } })).data, { repairable: false, label: null });
+  assert.equal((await call("POST", "/api/engines/codex/repair", { headers: { "x-profile": "sam" } })).status, 403);
+  assert.equal((await call("POST", "/api/engines/zz/repair")).status, 404);
+  assert.deepEqual((await call("POST", "/api/engines/codex/repair")).data, { ok: true, version: "1.0.0" });
+  assert.deepEqual((await call("POST", "/api/engines/grok/repair")).data, { ok: true, version: "2.0.0" });
+  assert.deepEqual(repaired, ["codex", "grok"]);
+});
+
 test("notifications: devices are the caller's own, the test borrows each visible agent in turn", async (t) => {
   const calls = [];
   let devices = 2;
