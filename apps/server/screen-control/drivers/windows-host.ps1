@@ -893,6 +893,53 @@ public static class N
         return names;
     }
 
+    // The entries of the browser's own list open over the page, none when there is none. It draws the earlier entries of a field
+    // in a window of its own, above the one it belongs to. A drop-down list of the page has one too, but its entries are in the page.
+    static List<string> OpenList(IntPtr browser, AutomationElement window)
+    {
+        foreach (IntPtr h in Listed(IntPtr.Zero))
+        {
+            if (h == browser) break;
+            if (GetAncestor(h, 3) != browser) continue;
+            try
+            {
+                AutomationElement popup = AutomationElement.FromHandle(h);
+                List<string> entries = EntriesOf(popup);
+                if (entries.Count > 0 && popup.FindFirst(TreeScope.Subtree, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document)) == null) return entries;
+            }
+            catch (Exception) { } // Closed while it was read.
+        }
+        // The addresses are drawn inside the browser's window. They are open only while the address bar has the focus: without it,
+        // the whole page is not searched for them.
+        try
+        {
+            if (AutomationElement.FocusedElement.Current.ClassName == "OmniboxViewViews")
+            {
+                AutomationElement frame = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ClassNameProperty, "RoundedOmniboxResultsFrame"));
+                if (frame != null && !frame.Current.IsOffscreen) return EntriesOf(frame);
+            }
+        }
+        catch (Exception) { }
+        return new List<string>();
+    }
+
+    static List<string> EntriesOf(AutomationElement list)
+    {
+        List<string> entries = new List<string>(); System.Windows.Rect last = System.Windows.Rect.Empty;
+        foreach (AutomationElement e in list.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)))
+        {
+            System.Windows.Rect box = e.Current.BoundingRectangle;
+            // Chrome puts an entry inside another one with the same text: only the outer one counts.
+            if (e.Current.IsOffscreen || box.IsEmpty || box.Width < 1 || box.Height < 1 || last.Contains(box)) continue;
+            last = box;
+            string label = e.Current.Name ?? "";
+            if (label.Length > 120) label = label.Substring(0, 120);
+            entries.Add("{\"tag\":\"option\",\"type\":\"option\",\"label\":" + Str(label) + ",\"x\":" + (int)Math.Round(box.X + box.Width / 2 - originX) + ",\"y\":" + (int)Math.Round(box.Y + box.Height / 2 - originY)
+                + ",\"width\":" + (int)Math.Round(box.Width) + ",\"height\":" + (int)Math.Round(box.Height) + ",\"inBrowserList\":true}");
+        }
+        return entries;
+    }
+
     public static string ReadPage(string wanted)
     {
         LetPressAct();
@@ -906,12 +953,13 @@ public static class N
             AutomationElement window = AutomationElement.FromHandle(h);
             AutomationElement scope = window;
             bool isBrowser = IsBrowser(App(h));
+            List<string> openList = new List<string>();
             if (isBrowser)
             {
                 // Chrome 159 calls the icon of its address bar a document too while the bar is in use, and it comes before the page.
                 AutomationElement document = window.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
                     new NotCondition(new PropertyCondition(AutomationElement.ClassNameProperty, "LocationIconView"))));
-                if (document != null) scope = document;
+                if (document != null) { scope = document; openList = OpenList(h, window); }
             }
             CacheRequest cache = new CacheRequest();
             cache.Add(AutomationElement.NameProperty); cache.Add(AutomationElement.ControlTypeProperty); cache.Add(AutomationElement.BoundingRectangleProperty);
@@ -932,7 +980,7 @@ public static class N
                 controls = scope.FindAll(TreeScope.Descendants, controlsOnly);
                 texts = scope.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Text));
             }
-            List<string> shown = new List<string>(), hidden = new List<string>();
+            List<string> shown = new List<string>(openList), hidden = new List<string>();
             bool isIncomplete; Dictionary<int, string> around = NamesAround(controls, out isIncomplete);
             for (int n = 0; n < controls.Count; n++)
             {
@@ -979,6 +1027,7 @@ public static class N
                 text2.Append(name).Append('\n');
             }
             return "{\"title\":" + Str(Title(h)) + ",\"url\":" + Str(IsBrowser(App(h)) ? UrlOf(h) : "") + ",\"text\":" + Str(text2.ToString().TrimEnd()) + ",\"controls\":[" + string.Join(",", all.ToArray()) + "]"
+                + (openList.Count > 0 ? ",\"hasOpenList\":true" : "")
                 + (isIncomplete ? ",\"note\":" + Str("Some buttons are named by an icon only, because their row names could not be read in time: use a screenshot to tell them apart.") : "") + "}";
         }
         catch (Exception e)
