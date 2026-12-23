@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Mission steps have a new \"In review\" status for finished work that waits for its merge. The agent gets no reminder about it, and Noyau marks it done once its commit is merged. You can also close it yourself in the Missions view."
+  ]
+}

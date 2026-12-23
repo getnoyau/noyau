@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
@@ -30,6 +31,9 @@ test("an idle agent is nudged, a blocked feature asks the founder, and the answe
     await feature({ feature: "Design", status: "done", commit: "abcdef1" });
     await feature({ feature: "Build pages", status: "inProgress" });
     await feature({ feature: "Launch", status: "planned" });
+    // Finished work that waits for its merge, and one that only the founder can close.
+    await feature({ feature: "Search page", status: "review", commit: "abcdef2" });
+    await feature({ feature: "Terms page", status: "review" });
 
     // Idle on an unfinished mission: the agent is told where to continue, and how to ask for the founder.
     await expect.poll(heard, { timeout: 30_000 }).toContain('continue with "Build pages"');
@@ -48,12 +52,32 @@ test("an idle agent is nudged, a blocked feature asks the founder, and the answe
       await expect(card.getByRole("button", { name: "example.com" })).toBeVisible();
       await expect(page.getByTestId("mission-feature-state").filter({ hasText: "Waiting for you" })).toHaveCount(1);
       await expect(page.getByTestId("mission-feature-state").filter({ hasText: "Stalled" })).toHaveCount(1, { timeout: 20_000 }); // a board change clears the mark; the agent stays idle, so it is nudged and marked again
+      await expect(page.getByTestId("mission-feature-state").filter({ hasText: "In review" })).toHaveCount(2);
+      const inReview = page.locator('.mission-feature[data-state="review"]').first();
+      const [badge, button] = [await inReview.getByTestId("mission-feature-state").boundingBox(), await inReview.getByRole("button").boundingBox()];
+      expect(button.x, "the button stays on the row of its state").toBeGreaterThan(badge.x + badge.width);
       // One way to answer: the card. The footer button only opens the conversation.
       await expect(page.getByRole("button", { name: "Reply", exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: "Open conversation" })).toHaveCount(1);
       expect(await auditUi(page, { scope: ".missions-page" }), `${width}px`).toEqual([]);
       await page.screenshot({ path: shotPath(`mission-answer-${width}.png`, process.env.NOYAU_SHOTS_DIR), fullPage: true });
     }
+
+    // The founder closes a feature no merge will close.
+    await page.getByRole("button", { name: "Mark done: Terms page" }).click();
+    await expect(page.getByTestId("mission-features").getByText("Terms page")).toHaveCount(0);
+    const statusOf = async (title) => (await noyau.api(context, "GET", board)).features.find((item) => item.title === title).status;
+    expect(await statusOf("Terms page")).toBe("done");
+    expect(await statusOf("Search page")).toBe("review");
+    expect(await heard(), "work in review is never handed back to the agent").not.toContain('continue with "Search page"');
+
+    // Its commit reaches the default branch: the feature is done by itself.
+    const git = (...args) => execFileSync("git", ["-C", repo, "-c", "user.name=Dev", "-c", "user.email=dev@example.com", ...args], { encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    git("commit", "-q", "--allow-empty", "-m", "feat: search page");
+    git("update-ref", "refs/remotes/origin/main", "main");
+    await feature({ feature: "Search page", commit: git("rev-parse", "HEAD") });
+    await expect.poll(() => statusOf("Search page"), { timeout: 20_000 }).toBe("done");
 
     // The answer: the card goes, the feature is back in progress, and the agent hears it.
     await page.setViewportSize({ width: 1280, height: 860 });

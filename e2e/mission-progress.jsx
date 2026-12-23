@@ -15,6 +15,7 @@ const board = {
     { id: "a1b2c3", title: "Export button on the orders page", status: "done", proof: { test: "e2e/orders-export.spec.mjs", commit: "4f9c2a1e7b", capture: "https://example.com/export.png" }, note: "" },
     { id: "d4e5f6", title: "Streaming for exports over 10 000 rows, so a long period does not time out", status: "inProgress", proof: {}, note: "Half of the rows stream" },
     { id: "a7b8c9", title: "Dates in ISO format", status: "blocked", proof: { test: "test/dates.test.js" }, note: "Waiting for the locale decision" },
+    { id: "b3c4d5", title: "Totals row", status: "review", proof: { commit: "9e8d7c6b5a" }, note: "" },
     { id: "f0e1d2", title: "Column picker", status: "planned", proof: {}, note: "" },
   ],
 };

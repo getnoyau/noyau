@@ -13,9 +13,10 @@ export function mainTask(tasks) {
   return [...tasks].sort((a, b) => (OPEN_RANK[taskStep(a)] ?? 2) - (OPEN_RANK[taskStep(b)] ?? 2) || time(b.activityAt || b.updatedAt) - time(a.activityAt || a.updatedAt))[0] || null;
 }
 
-// Who a feature waits for: the founder (a question), nobody (the agent is on it) or a nudge that did not help.
+// Who a feature waits for: the founder (a question), its merge (in review), nobody (the agent is on it) or a nudge that did not help.
 export function featureState(feature) {
   if (feature.status === "done") return null;
+  if (feature.status === "review") return "review";
   if (feature.question?.text) return "waiting";
   if (feature.status === "blocked" || feature.stalled) return "stalled";
   return feature.status === "inProgress" ? "working" : null;

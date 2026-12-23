@@ -6,7 +6,8 @@ import { api } from "../app/api.js";
 import { Button } from "../ui/button.jsx";
 import { featureState } from "./missions-model.js";
 
-const STATE = { waiting: () => tr("missions.featureWaiting"), working: () => tr("missions.featureWorking"), stalled: () => tr("missions.featureStalled") };
+const STATE = { waiting: () => tr("missions.featureWaiting"), working: () => tr("missions.featureWorking"), stalled: () => tr("missions.featureStalled"), review: () => tr("tracking.statusReview") };
+const featurePath = (mission, feature) => `/api/projects/${encodeURIComponent(mission.projectId)}/tracking/${encodeURIComponent(mission.boardId)}/features/${encodeURIComponent(feature.id)}`;
 
 function AnswerCard({ mission, feature, onAnswered }) {
   const [text, setText] = useState("");
@@ -18,7 +19,7 @@ function AnswerCard({ mission, feature, onAnswered }) {
     setBusy(true);
     setFailed(false);
     try {
-      await api(`/api/projects/${encodeURIComponent(mission.projectId)}/tracking/${encodeURIComponent(mission.boardId)}/features/${encodeURIComponent(feature.id)}/answer`, { method: "POST", body: JSON.stringify({ answer: value }) });
+      await api(`${featurePath(mission, feature)}/answer`, { method: "POST", body: JSON.stringify({ answer: value }) });
       onAnswered(feature.id);
     } catch { setFailed(true); setBusy(false); }
   };
@@ -40,9 +41,30 @@ function AnswerCard({ mission, feature, onAnswered }) {
   );
 }
 
+// Its merge closes a feature in review by itself; the founder closes the ones no merge will.
+function CloseButton({ mission, feature, onClosed }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const close = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await api(`${featurePath(mission, feature)}/close`, { method: "POST" });
+      onClosed(feature.id);
+    } catch { setFailed(true); setBusy(false); }
+  };
+  return (
+    <>
+      <Button size="sm" variant="secondary" busy={busy} aria-label={`${tr("missions.closeFeature")}: ${feature.title}`} onClick={close}>{tr("missions.closeFeature")}</Button>
+      {failed && <small className="mission-answer-error" role="alert">{tr("missions.closeFailed")}</small>}
+    </>
+  );
+}
+
 export function MissionFeatures({ mission }) {
-  const [answered, setAnswered] = useState([]);
-  const open = (mission.features || []).filter((feature) => feature.status !== "done" && !answered.includes(feature.id));
+  const [settled, setSettled] = useState([]);
+  const settle = (id) => setSettled((list) => [...list, id]);
+  const open = (mission.features || []).filter((feature) => feature.status !== "done" && !settled.includes(feature.id));
   if (!open.length) return null;
   return (
     <ul className="mission-features" data-testid="mission-features">
@@ -52,7 +74,8 @@ export function MissionFeatures({ mission }) {
           <li key={feature.id} className="mission-feature" data-state={state || "planned"}>
             <span className="mission-feature-title">{feature.title}</span>
             {state && <span className="mission-feature-state" data-testid="mission-feature-state">{STATE[state]()}</span>}
-            {feature.question?.text && <AnswerCard mission={mission} feature={feature} onAnswered={(id) => setAnswered((list) => [...list, id])} />}
+            {feature.question?.text && <AnswerCard mission={mission} feature={feature} onAnswered={settle} />}
+            {state === "review" && <CloseButton mission={mission} feature={feature} onClosed={settle} />}
           </li>
         );
       })}

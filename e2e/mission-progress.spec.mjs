@@ -17,13 +17,14 @@ for (const [name, viewport] of [["desktop", DESKTOP_VIEWPORT], ["phone", PHONE_V
     await page.getByRole("button", { name: "Open board" }).click();
     const board = page.getByRole("dialog", { name: "Mission · CSV export" });
     await expect(board).toContainText("Let customers export their orders.");
-    await expect(board).toContainText("1/4 steps");
+    await expect(board).toContainText("1/5 steps");
     await expect(board.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
     const done = board.locator(".nyms-step.is-done");
     await expect(done).toContainText("e2e/orders-export.spec.mjs");
     await expect(done).toContainText("4f9c2a1e");
     await expect(done.getByRole("link", { name: "Open" })).toHaveAttribute("href", "https://example.com/export.png");
     await expect(board.locator(".nyms-step.is-blocked")).toContainText("Waiting for the locale decision");
+    await expect(board.locator(".nyms-step.is-review")).toContainText("In review");
     await waitForAnimations(page);
     expect(await auditUi(page, { scope: ".nyms-board" })).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);

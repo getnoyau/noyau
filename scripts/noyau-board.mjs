@@ -22,8 +22,9 @@ const USAGE = `Usage: node scripts/noyau-board.mjs <command> [...] [--project <n
 
 Mission progress, shown in the Missions view:
   progress <board> [--json]              Feature list, with proofs
-  progress <board> set <feature> [--status planned|inProgress|done|blocked] [--test T] [--commit SHA] [--capture C] [--note N] [--title T] [--json]
+  progress <board> set <feature> [--status planned|inProgress|review|done|blocked] [--test T] [--commit SHA] [--capture C] [--note N] [--title T] [--json]
     blocked needs the exact question for the founder: --question Q [--choices "A|B"] (offered as buttons); the answer comes back in your conversation
+    review = finished, waiting for its merge or for the founder: no reminder. With --commit SHA it turns done once that commit is merged; otherwise the founder closes it
   progress <board> rm <feature>
 
 Figures and reports, shown in the Reports tab of the project:

@@ -89,6 +89,7 @@ import { AgentArchiveService } from "./agent-archive-service.js";
 import { BoardService, TASK_MODES } from "./board-service.js";
 import { TaskLifecycle, gitTurnChanges, isOpen } from "./task-lifecycle.js";
 import { TrackingService, MAX_REPORT_BYTES } from "./tracking-service.js";
+import { commitLanded } from "./commit-landed.js";
 import { MissionWatchdog, questionTag } from "./mission-watchdog.js";
 import { renderProgress } from "./mission-progress.js";
 import { TodoSeenService } from "./todo-seen-service.js";
@@ -2742,10 +2743,7 @@ const taskLifecycle = new TaskLifecycle({
   landed: async (where) => {
     const { cwd, roots } = await taskRepo(where);
     if (!cwd) return false;
-    return withGitScope(roots, async () => {
-      const base = (await projectGit(cwd, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], { allowFail: true, discover: true }))?.trim() || "origin/main";
-      return (await projectGit(cwd, ["merge-base", "--is-ancestor", where.commit, base], { allowFail: true, discover: true })) !== null;
-    });
+    return withGitScope(roots, () => commitLanded((args) => projectGit(cwd, args, { allowFail: true, discover: true }), where.commit));
   },
   prState: async (where) => {
     const { cwd, projectId, roots } = await taskRepo(where);
@@ -3777,6 +3775,8 @@ new MissionWatchdog({
     projectIds: () => Object.keys(projects.all()),
     boards: (projectId) => trackingService.watchable(projectId),
     patch: (projectId, slug, change) => trackingService.patchWatch(projectId, slug, change),
+    landed: (projectId, sessionId, commit) => taskLifecycle.landed({ projectId, sessionId, commit }),
+    closeFeature: (projectId, slug, featureId, commit) => trackingService.closeFeature(projectId, slug, featureId, { commit }),
     sessionOf: (projectId, agentId) => missionSessionId(projectId, agentId),
     agentState: async (id) => {
       const state = (await threadService.state(id)).state;

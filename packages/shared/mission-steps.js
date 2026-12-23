@@ -21,7 +21,7 @@ export function missionSteps(board) {
 
 /** @param {MissionProgress} mission */
 const movedAt = (mission) => Date.parse(mission.updatedAt || "") || 0;
-const CURRENT_ORDER = ["inProgress", "waiting", "blocked", "planned"];
+const CURRENT_ORDER = ["inProgress", "waiting", "blocked", "planned", "review"];
 
 /** @param {MissionStep[]} steps */
 export function summarizeSteps(steps) {

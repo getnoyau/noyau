@@ -8,6 +8,7 @@ import "./mission-strip.css";
 const STATUS = {
   planned: () => tr("tracking.statusPlanned"),
   inProgress: () => tr("tracking.statusInProgress"),
+  review: () => tr("tracking.statusReview"),
   done: () => tr("tracking.statusDone"),
   blocked: () => tr("tracking.statusBlocked"),
   waiting: () => tr("missionStrip.waiting"),

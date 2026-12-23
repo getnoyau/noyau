@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { writeJsonAtomic } from "./json-file.js";
-import { answerFeature, normalizeFeatures, progressCounts, removeFeature, upsertFeature } from "./mission-progress.js";
+import { answerFeature, closeFeature, normalizeFeatures, progressCounts, removeFeature, upsertFeature } from "./mission-progress.js";
 import { currentMission, missionSteps, summarizeSteps } from "../../packages/shared/mission-steps.js";
 
 // Boards kept by the agents: one JSON per board in <dir>/<project>/<board>.json, report files alongside in <board>.files/.
@@ -236,6 +236,15 @@ export class TrackingService {
       board.features = features;
       board.dismissedAt = null;
       return { feature, agentId: board.agentId, title: board.title, boardId: board.id };
+    });
+  }
+
+  // A feature in review ends: the founder closed it, or "commit" is the merged one.
+  async closeFeature(projectId, slug, ref, { commit } = {}) {
+    return this.#mutate(projectId, slug, (board) => {
+      const { features, feature } = closeFeature(board.features, ref, { commit });
+      board.features = features;
+      return { feature };
     });
   }
 

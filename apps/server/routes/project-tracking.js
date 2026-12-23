@@ -111,6 +111,15 @@ export function projectTrackingRoutes({ projectChat, projectVisible, requireProj
     }
   });
 
+  // The founder closes a feature in review that no merge closes. Not open to agents (agent-route-policy.js).
+  router.post("/api/projects/:id/tracking/:board/features/:feature/close", async (request, response, next) => {
+    try {
+      response.json(await trackingService.closeFeature(trackingProject(request), request.params.board, request.params.feature));
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.delete("/api/projects/:id/tracking/:board/features/:feature", async (request, response, next) => {
     try {
       response.json(await trackingService.removeFeature(trackingProject(request), request.params.board, request.params.feature));

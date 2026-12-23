@@ -5,8 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { MAX_NUDGES, MissionWatchdog } from "./mission-watchdog.js";
-import { answerFeature, upsertFeature } from "./mission-progress.js";
+import { answerFeature, closeFeature, progressCounts, upsertFeature } from "./mission-progress.js";
 import { TrackingService } from "./tracking-service.js";
+import { missionSteps, summarizeSteps } from "../../packages/shared/mission-steps.js";
 
 const MINUTE = 60_000;
 
@@ -14,7 +15,7 @@ async function fixture({ state = "available" } = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-mission-"));
   const tracking = new TrackingService({ dir });
   const clock = { at: Date.now() };
-  const env = { state, told: [], restarts: [], questions: [], cleared: [], stalled: [], stateAt: clock.at };
+  const env = { state, told: [], restarts: [], questions: [], cleared: [], stalled: [], merged: new Set(), mergeChecks: [], stateAt: clock.at };
   const watchdog = new MissionWatchdog({
     now: () => clock.at,
     timings: { idleMs: 30 * MINUTE, stallMs: 24 * 60 * MINUTE, tickMs: MINUTE },
@@ -24,6 +25,8 @@ async function fixture({ state = "available" } = {}) {
       patch: (projectId, slug, change) => tracking.patchWatch(projectId, slug, change),
       sessionOf: () => "s1",
       agentState: async () => ({ state: env.state, at: env.stateAt }),
+      landed: async (_p, _s, commit) => { env.mergeChecks.push(commit); return env.merged.has(commit); },
+      closeFeature: (projectId, slug, id, commit) => tracking.closeFeature(projectId, slug, id, { commit }),
       restartAgent: async (_id, from) => { env.restarts.push(from); env.state = "available"; env.stateAt = clock.at; },
       tell: async (_id, message) => { env.told.push(message); },
       notifyQuestion: async (_p, _b, feature) => { env.questions.push(feature.question.text); },
@@ -168,5 +171,49 @@ test("an answered question, or a feature the agent unblocks, leaves the inbox", 
     await f.set("Other", { status: "inProgress" });
     await f.tick();
     assert.deepEqual(f.env.cleared, [feature.id, other.id], "the agent unblocking it clears it too");
+  } finally { await f.end(); }
+});
+
+test("review counts as open, never as done, and an agent cannot turn it into done", () => {
+  const { features, feature } = upsertFeature([], "Ship", { status: "in review", commit: "abcdef1" });
+  assert.equal(feature.status, "review");
+  assert.deepEqual({ review: progressCounts(features).review, done: progressCounts(features).done }, { review: 1, done: 0 });
+  assert.deepEqual(summarizeSteps(missionSteps({ features })), { done: 0, total: 1, blocked: 0, current: { title: "Ship", status: "review" } });
+  assert.throws(() => upsertFeature(features, "Ship", { status: "done", test: "t" }), /in review/);
+  assert.equal(upsertFeature(features, "Ship", { status: "inProgress" }).feature.status, "inProgress", "more work to do: back to the agent");
+  assert.throws(() => closeFeature(features, "Ship", { commit: "1234567" }), /not in review any more/, "another commit was merged");
+  assert.equal(closeFeature(features, "Ship").feature.status, "done", "the founder closes it");
+});
+
+test("a feature in review gets no nudge and no stalled notice, a feature in progress still does", async () => {
+  const f = await fixture();
+  try {
+    await f.set("Built", { status: "review", commit: "abcdef1" });
+    for (let round = 0; round < 60; round++) await f.wait(31);
+    assert.deepEqual(f.env.told, []);
+    assert.deepEqual(f.env.stalled, [], "a day without progress is normal while it waits for its merge");
+    await f.set("Next", { status: "inProgress" });
+    await f.wait(31);
+    assert.equal(f.env.told.length, 1);
+    assert.match(f.env.told[0], /continue with "Next"/);
+  } finally { await f.end(); }
+});
+
+test("a feature in review is done once its commit is merged, and only then", async () => {
+  const f = await fixture();
+  const status = async (title) => (await f.tracking.get("p1", "site")).features.find((feature) => feature.title === title).status;
+  try {
+    await f.set("Built", { status: "review", commit: "abcdef1" });
+    await f.set("No commit", { status: "review" });
+    await f.set("Doing", { status: "inProgress", commit: "abcdef2" });
+    f.env.merged.add("abcdef2");
+    for (let round = 0; round < 4; round++) await f.tick();
+    assert.equal(await status("Built"), "review");
+    assert.deepEqual(f.env.mergeChecks, ["abcdef1"], "git is asked every few minutes, not at every tick");
+    f.env.merged.add("abcdef1");
+    await f.wait(5);
+    assert.equal(await status("Built"), "done");
+    assert.equal(await status("No commit"), "review", "left to the founder");
+    assert.equal(await status("Doing"), "inProgress", "a commit pushed on the way does not end the work");
   } finally { await f.end(); }
 });

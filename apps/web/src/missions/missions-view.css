@@ -103,6 +103,8 @@
 .mission-features { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-2); margin: 0; padding: 0; list-style: none; }
 .mission-feature { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1) var(--ny-space-2); min-width: 0; font-size: var(--ny-text-xs); }
 .mission-feature-title { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; color: var(--ny-text); }
+/* Narrow enough for the state and the button to stay beside it on a phone; a long title wraps. */
+.mission-feature[data-state="review"] .mission-feature-title { flex-basis: 6rem; }
 .mission-feature-state { flex: none; padding: var(--ny-space-1) var(--ny-space-2); border-radius: var(--ny-radius-pill); background: color-mix(in srgb, var(--ny-text) 8%, transparent); color: var(--ny-text-muted); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
 .mission-feature[data-state="waiting"] .mission-feature-state { background: color-mix(in srgb, var(--ny-state-waiting) 18%, transparent); color: var(--ny-state-waiting); }
 .mission-feature[data-state="stalled"] .mission-feature-state { background: color-mix(in srgb, var(--ny-state-error) 16%, transparent); color: var(--ny-state-error); }

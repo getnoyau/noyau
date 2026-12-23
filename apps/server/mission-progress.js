@@ -2,10 +2,11 @@
 import crypto from "node:crypto";
 
 // Feature list of a mission: what is built, with the proof that it works.
-export const FEATURE_STATUSES = ["planned", "inProgress", "done", "blocked"];
+export const FEATURE_STATUSES = ["planned", "inProgress", "review", "done", "blocked"];
 const STATUS_ALIASES = {
   planned: "planned", todo: "planned", plan: "planned", prevu: "planned",
   inprogress: "inProgress", doing: "inProgress", wip: "inProgress", progress: "inProgress", encours: "inProgress",
+  review: "review", inreview: "review", toreview: "review", revue: "review",
   done: "done", fait: "done", passing: "done", pass: "done",
   blocked: "blocked", bloque: "blocked", failing: "blocked", fail: "blocked",
 };
@@ -71,6 +72,7 @@ export function upsertFeature(features, ref, value = {}, { now = new Date().toIS
   if (!title) throw new Error("Feature title required.");
   const proof = cleanProof(value, previous?.proof);
   if (status === "done" && !Object.keys(proof).length) throw new Error("A done feature needs a proof: --test, --commit or --capture.");
+  if (status === "done" && previous?.status === "review") throw new Error("This feature is in review: it is done once its --commit is merged, or when the founder closes it in the Missions view.");
   if (!previous && list.length >= MAX_FEATURES) throw new Error(`Maximum ${MAX_FEATURES} features per mission.`);
   const note = value.note !== undefined ? text(value.note, 300) : previous?.note || "";
   const question = status === "blocked" ? blockedQuestion(previous, value, note, now) : null;
@@ -121,6 +123,17 @@ export function renderProgress(boards, { limit = 4000 } = {}) {
   }
   const output = sections.join("\n\n");
   return output.length > limit ? `${output.slice(0, limit)}\n[…]` : output;
+}
+
+// Ends a feature in review: its commit was merged (then it must still be the one that was checked), or the founder closed it.
+export function closeFeature(features, ref, { commit, now = new Date().toISOString() } = {}) {
+  const list = normalizeFeatures(features);
+  const previous = findFeature(list, ref);
+  if (!previous) throw new Error(`Feature "${ref}" not found.`);
+  if (previous.status !== "review" || (commit && previous.proof?.commit !== commit)) throw Object.assign(new Error("This feature is not in review any more."), { statusCode: 409 });
+  const { answer: _answer, ...rest } = previous;
+  const feature = { ...rest, status: "done", updatedAt: now };
+  return { features: list.map((entry) => (entry === previous ? feature : entry)), feature };
 }
 
 // The founder's answer: the feature goes back to work and keeps what was said, for the agent and for the card.

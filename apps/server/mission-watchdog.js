@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Missions that never stall: an idle owner agent is nudged (and restarted when it is down), a blocked feature reaches the founder as a question,
-// and a mission with no progress for a day tells the founder once. Same door as the playbook watchdog; the notes live in the board (board.watch).
-export const MISSION_TIMINGS = { idleMs: 30 * 60_000, stallMs: 24 * 3600_000, tickMs: 60_000 };
+// and a mission with no progress for a day tells the founder once. A feature in review waits for its merge, not for the agent: no nudge, no
+// stalled notice, and it is done once its commit is on the default branch. Same door as the playbook watchdog; the notes live in the board (board.watch).
+export const MISSION_TIMINGS = { idleMs: 30 * 60_000, stallMs: 24 * 3600_000, tickMs: 60_000, mergedMs: 5 * 60_000 };
 export const MAX_NUDGES = 3;
 
 export const questionTag = (boardId, featureId) => `mission-question-${boardId}-${featureId}`;
@@ -12,12 +13,14 @@ export const nextFeature = (features) => features.find((feature) => feature.stat
 
 export class MissionWatchdog {
   // deps: projectIds(), boards(projectId), patch(projectId, slug, change), sessionOf(projectId, agentId) -> session id or null,
-  // agentState(sessionId) -> { state, at }, restartAgent(sessionId, state), tell(sessionId, message), notifyQuestion(), clearQuestion(), notifyStalled().
+  // agentState(sessionId) -> { state, at }, restartAgent(sessionId, state), tell(sessionId, message), notifyQuestion(), clearQuestion(), notifyStalled(),
+  // landed(projectId, sessionId, commit) -> true once merged, closeFeature(projectId, slug, featureId, commit).
   constructor({ deps, timings = {}, now = () => Date.now() }) {
     this.deps = deps;
     this.timings = { ...MISSION_TIMINGS, ...timings };
     this.now = now;
     this.busy = false;
+    this.mergeChecks = new Map();
   }
 
   start() {
@@ -37,14 +40,34 @@ export class MissionWatchdog {
     } finally { this.busy = false; }
   }
 
+  // Closes the features in review whose commit was merged. Each one asks git every few minutes at most, or at once for a new commit.
+  async closeMerged(projectId, board, sessionId) {
+    let isChanged = false;
+    for (const feature of board.features) {
+      const commit = feature.status === "review" && feature.proof?.commit;
+      if (!commit) continue;
+      const key = `${projectId}/${board.id}/${feature.id}`;
+      const last = this.mergeChecks.get(key);
+      if (last?.commit === commit && this.now() - last.at < this.timings.mergedMs) continue;
+      this.mergeChecks.set(key, { commit, at: this.now() });
+      if (!await Promise.resolve(this.deps.landed?.(projectId, sessionId, commit)).catch(() => false)) continue;
+      await this.deps.closeFeature(projectId, board.id, feature.id, commit);
+      this.mergeChecks.delete(key);
+      isChanged = true;
+    }
+    return isChanged;
+  }
+
   async check(projectId, board) {
     const now = this.now();
     const { idleMs, stallMs } = this.timings;
-    const open = board.features.filter((feature) => feature.status !== "done");
+    const open = board.features.filter((feature) => feature.status !== "done" && feature.status !== "review");
     const asking = open.filter((feature) => feature.status === "blocked" && feature.question?.text);
     const watch = board.watch || {};
     const moved = at(board.updatedAt);
     const sessionId = await this.deps.sessionOf(projectId, board.agentId);
+    // The board just moved: the next pass reads it again.
+    if (await this.closeMerged(projectId, board, sessionId)) return;
     const patches = [];
     let message = null;
     let restart = null;

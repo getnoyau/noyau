@@ -114,7 +114,7 @@ export function cycleMessage({ mission, n, name, journal, board, boardCommand, m
     `1. Read your mission journal: ${journal.path}${journal.oversized ? " (it grew too large: condense it first)" : ""}. It holds your observations, tests run, results, and next steps.`,
     `2. Check your mission steps: node ${boardCommand} show ${board}`,
     "3. Move the mission forward during this cycle and end with a concrete result: verified numbers and their source. Check sites, stats, data and files in read-only mode. A plan alone is not a result, and a check this result needs belongs in this cycle, not the next one. Noyau enforces the budget cap itself, so you do not need to skip work to save tokens.",
-    `4. Keep your steps current, the founder follows them in the Missions view: node ${boardCommand} progress ${board} set "<step>" --status planned|inProgress|done|blocked (done needs --test, --commit or --capture)`,
+    `4. Keep your steps current, the founder follows them in the Missions view: node ${boardCommand} progress ${board} set "<step>" --status planned|inProgress|review|done|blocked (done needs --test, --commit or --capture; review = finished, waiting for its merge)`,
     `5. Publish what you measured: it fills the Reports tab of the project. Figures: node ${boardCommand} kpi ${board} "<label>" "<value>" --note "<source, date>" (a lasting measure, no date or cycle number in the label; same label each time, so the change shows). Documents: node ${boardCommand} report ${board} "<title>" --file <html|pdf|png>`,
     "6. Update the journal at the end: observations, tests run, key figures, results, questions waiting for the founder, next steps. Keep it under 150 lines by condensing older entries.",
     "",
