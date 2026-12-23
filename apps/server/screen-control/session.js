@@ -10,7 +10,7 @@ import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
-import { controlsNamed, isSignIn, isUnplaced, labelsSeen, rankOf, shownPage, unplacedRefusal } from "./labels.js";
+import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, rankOf, shownPage, unplacedRefusal } from "./labels.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
@@ -497,6 +497,7 @@ export class ScreenSession {
       let page;
       let found = [];
       let partialReads = 0;
+      let hasClosedList = false;
       for (let attempt = 0; attempt < NAMED_TRIES && partialReads < PARTIAL_TRIES && (!found.length || page.isPartial); attempt += 1) {
         if (attempt) await pause(NAMED_RETRY_MS);
         ({ page } = await this.act("agent", { type: "read", isInternal: true }));
@@ -504,6 +505,14 @@ export class ScreenSession {
         if (page.isPartial) partialReads += 1;
         found = controlsNamed(page.controls, label);
         if (isUnplaced(page, found, label)) throw httpError(unplacedRefusal(page, label), 409);
+        if (found.length && !page.isPartial && isBehindList(page, found[0])) {
+          if (hasClosedList) throw httpError(behindListRefusal(label), 409);
+          hasClosedList = true;
+          await this.act("agent", { type: "press", key: "Escape", skipsEffect: true });
+          await pause(NAMED_RETRY_MS);
+          found = [];
+          attempt -= 1;
+        }
       }
       const placed = (control) => ({ x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) });
       // The control that is meant may be the one that did not answer: a toolbar button of the same name would be clicked instead.

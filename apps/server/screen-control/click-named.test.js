@@ -38,6 +38,20 @@ test("two controls with the same text: an open menu wins, otherwise nothing is c
   assert.equal(driver.clicks.length, 1);
 });
 
+test("a list of the browser open over the page is closed before a click behind it; its own entries are clicked as they are", async (t) => {
+  const behind = [control("I accept the terms", 179, 310, { tag: "input" }), control("Noyau Shop Paris", 229, 318, { tag: "listitem" })];
+  const keys = [];
+  const { driver, session } = await open(t, behind, { press: async (key) => { keys.push(key); if (keys.length === 1) driver.page = { ...driver.page, controls: behind.slice(0, 1), hasOpenList: false }; } });
+  driver.page.hasOpenList = true;
+  await session.clickNamed("Noyau Shop Paris");
+  assert.deepEqual([keys, driver.clicks], [[], [[229, 318]]]);
+  await session.clickNamed("I accept the terms");
+  assert.deepEqual([keys, driver.clicks.at(-1)], [["Escape"], [179, 310]]);
+  driver.page.hasOpenList = true;
+  await assert.rejects(session.clickNamed("I accept the terms"), /stays open over the page and may hide "I accept the terms": nothing was clicked/);
+  assert.deepEqual([keys.length, driver.clicks.length], [2, 2]);
+});
+
 test("a menu that has just opened is waited for; what is not there is said, with what is", async (t) => {
   const { driver, session } = await open(t, [control("File", 20, 10)]);
   setTimeout(() => { driver.page.controls = [control("File", 20, 10), control("New", 40, 60)]; }, 500);

@@ -107,6 +107,9 @@ async function founderTypes(label, text, tab) {
   const driver = newDriver();
   await driver.open(() => {});
   await driver.type(text, async () => {});
+  // Chrome's list of earlier entries opens over what is below the field: a person leaves the field before they click there.
+  await driver.press("Tab");
+  await pause(200);
   driver.close();
 }
 
@@ -119,6 +122,9 @@ async function recorded() {
 
 // ---------- scenarios: each returns the final facts it checks; a throw is a failed step ----------
 const THREAD_TEXT = "1/5 Caf\u00e9 cr\u00e8me, na\u00efve fa\u00e7ade: \u00e9t\u00e9 \u2014 a long first line that goes past forty characters \ud83d\ude80\nRead more at https://example.org/path/a-b_c?x=1&y=two#part and tell us what you think!\n2/5 Second post: \u00fcber, \u00f1o\u00f1o, \u00e7a va?";
+// Each name begins an earlier one: Chrome offers that one in a list over the checkbox, and it must not replace the typed text.
+const SHOP_NAMES = ["Noyau Shop Paris", "Noyau Shop", "Noyau"];
+let shopRuns = 0;
 const scenarios = {
   // The page opens in a Chrome process that is not in front: the agent must find that window and work in it.
   async "two windows, target in the second"({ browser, step, hooks }) {
@@ -159,13 +165,14 @@ const scenarios = {
     await step("email", () => tab.act("agent", { type: "type", selector: "Email address", text: "team@example.com" }));
     await step("continue", () => tab.act("agent", { type: "click", selector: "Continue" }));
     await step("wait for step 2", () => tab.act("agent", { type: "wait-text", text: "step 2 of 3", timeoutMs: 15_000 }));
-    await step("shop name", () => tab.act("agent", { type: "type", selector: "Shop name", text: "Noyau Shop" }));
+    const shop = SHOP_NAMES[shopRuns++ % SHOP_NAMES.length];
+    await step("shop name", () => tab.act("agent", { type: "type", selector: "Shop name", text: shop }));
     await step("accept the terms", () => tab.act("agent", { type: "click", selector: "I accept the terms" }));
     await step("continue", () => tab.act("agent", { type: "click", selector: "Continue" }));
     await step("wait for step 3", () => tab.act("agent", { type: "wait-text", text: "step 3 of 3", timeoutMs: 15_000 }));
     await step("create", () => tab.act("agent", { type: "click", selector: "Create my shop" }));
     await pause(800);
-    return { "signup-email": "team@example.com", "signup-shop": "Noyau Shop", "signup-terms": "yes", "signup-done": "yes" };
+    return { "signup-email": "team@example.com", "signup-shop": shop, "signup-terms": "yes", "signup-done": "yes" };
   },
 
   // The page shifts after the agent looked at it: a click from the old screenshot must be refused, never land on a stranger's button.

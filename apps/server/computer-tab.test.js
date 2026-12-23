@@ -181,6 +181,27 @@ test("what a bubble of the browser shows without a place is not clicked on the p
   assert.deepEqual(driver.calls.filter(([name]) => name === "press" || name === "button"), []);
 });
 
+test("a browser list of earlier entries is closed before a click or typing behind it, so that the typed text stays", async (t) => {
+  const { browser, driver } = await setup(t);
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+  const tab = browser.get(AGENT);
+  const plain = driver.page;
+  const listed = { ...plain, hasOpenList: true, controls: [...plain.controls, { tag: "listitem", type: "", label: "Noyau Shop Paris", x: 100, y: 320, width: 160, height: 36 }] };
+  const done = () => driver.calls.filter(([name, , isDown]) => name === "press" || (name === "button" && isDown)).map(([name, key]) => (name === "press" ? key : "click"));
+  Object.assign(driver, { page: listed, readValueAt: async () => "Noyau", press: async (key) => { driver.calls.push(["press", key]); driver.page = plain; } });
+  await tab.act("agent", { type: "click", selector: "Sign up" });
+  assert.deepEqual(done(), ["Escape", "click"]);
+  driver.page = listed;
+  await tab.act("agent", { type: "type", selector: "Email", text: "Noyau" });
+  assert.deepEqual(done().slice(2), ["Escape", "click"]);
+  driver.page = listed;
+  await tab.act("agent", { type: "click", selector: "Noyau Shop Paris" });
+  assert.deepEqual(done().slice(4), ["click"], "an entry of the list is chosen as it is");
+  driver.press = async (key) => { driver.calls.push(["press", key]); };
+  await assert.rejects(tab.act("agent", { type: "click", selector: "Sign up" }), /may hide "Sign up": nothing was clicked/);
+  assert.deepEqual(done().slice(5), ["Escape"]);
+});
+
 test("a control is found by its visible text, and signing in needs the founder's one-tap approval", async (t) => {
   const { browser, driver } = await setup(t);
   await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });

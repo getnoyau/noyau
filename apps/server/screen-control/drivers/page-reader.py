@@ -25,6 +25,7 @@ MAX_SECONDS = 6.0
 FOCUS_SECONDS = 3.0
 CALL_TIMEOUT_MS = 1500
 MAX_NODES = 12000
+MAX_DEPTH = 100
 MAX_FOCUS_NODES = 20000
 MAX_TEXT_CHARS = 20000
 MAX_TITLE_CHARS = 200
@@ -369,6 +370,17 @@ def is_in_open_menu(node):
     return bool(parent) and ask(parent.get_role) != Atspi.Role.MENU_BAR
 
 
+def is_in_page(node):
+    """Whether a web page holds the node. The browser's own lists (earlier entries, addresses) are outside: they open over the page."""
+    for _ in range(MAX_DEPTH):
+        node = ask(node.get_parent)
+        if not node:
+            return False
+        if ask(node.get_role) == Atspi.Role.DOCUMENT_WEB:
+            return True
+    return True
+
+
 def read_page(title=None, wanted=None):
     if title is not None:
         pair = next((pair for pair in windows_of(applications()) if title_of(pair[1]) == title), None)
@@ -388,6 +400,7 @@ def read_page(title=None, wanted=None):
     texts = []
     seen = 0
     url = ""
+    is_web = has_list = False
     queue = [window]
     while queue and seen < MAX_NODES and time.monotonic() < deadline:
         node = queue.pop(0)
@@ -417,8 +430,10 @@ def read_page(title=None, wanted=None):
                     if tag == "menuitem" and is_in_open_menu(node):
                         item["inMenu"] = True
                     controls.append(item)
-            elif name == "DOCUMENT_WEB" and not url:
-                url = doc_url(node, Atspi)
+                    has_list = has_list or (name == "LIST_BOX" and not is_in_page(node))
+            elif name == "DOCUMENT_WEB":
+                is_web = True
+                url = url or doc_url(node, Atspi)
             if not url and label.lower().startswith("address and search") and name in ("ENTRY", "TEXT", "EDITBAR"):
                 url = omnibox_url(node, Atspi)
             queue += children(node)
@@ -426,6 +441,8 @@ def read_page(title=None, wanted=None):
             continue
     controls.sort(key=lambda item: (item["y"] // 12, item["x"]))
     result = {"title": title, "url": url, "text": "\n".join(dict.fromkeys(texts))[:MAX_TEXT_CHARS], "controls": controls}
+    if is_web and has_list:
+        result["hasOpenList"] = True
     if is_placeless:
         result["note"] = NO_PLACES
         result["withoutPlaces"] = True

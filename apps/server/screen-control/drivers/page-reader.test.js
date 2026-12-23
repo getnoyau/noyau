@@ -44,9 +44,10 @@ class Node:
 def set_timeout(ms, startup_ms): clock["limit"] = ms / 1000 if startup_ms == -1 else 15.0
 def text_of(node, *_): return node.tell(node.spec.get("text", ""), "")
 desktop = Node({"children": json.loads(sys.argv[2])})
+desktop.parent = None
 Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=set_timeout, get_desktop=lambda _: desktop,
     Text=types.SimpleNamespace(get_text=text_of, get_character_count=lambda node: node.tell(len(node.spec.get("text", "")), -1)),
-    CoordType=types.SimpleNamespace(SCREEN=0), Role=types.SimpleNamespace(PASSWORD_TEXT="PASSWORD", MENU=types.SimpleNamespace(value_nick="menu"), MENU_BAR=types.SimpleNamespace(value_nick="menu-bar")),
+    CoordType=types.SimpleNamespace(SCREEN=0), Role=types.SimpleNamespace(PASSWORD_TEXT="PASSWORD", MENU=types.SimpleNamespace(value_nick="menu"), MENU_BAR=types.SimpleNamespace(value_nick="menu-bar"), DOCUMENT_WEB=types.SimpleNamespace(value_nick="document-web")),
     StateType=types.SimpleNamespace(**{name: name for name in ("ACTIVE", "FOCUSED", "EDITABLE", "SHOWING", "VISIBLE", "CHECKED")}))
 gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
 repository = types.ModuleType("gi.repository"); repository.Atspi = Atspi
@@ -159,6 +160,17 @@ test("the menus of an application are listed, and the entries of one that is ope
   ] });
   const { controls } = read([app], "front", { pid: 30, title: "Note" });
   assert.deepEqual(controls.map(({ tag, label, inMenu }) => [tag, label, Boolean(inMenu)]).sort(), [["menuitem", "File", false], ["menuitem", "Help", false], ["menuitem", "New", true], ["menuitem", "Recent", true], ["menuitem", "Sign out", true]]);
+});
+
+test("a list of the browser itself, open over the page, is told; a list of the page or of another application is not", () => {
+  const box = [10, 10, 60, 20];
+  const list = (name) => ({ role: "list-box", name, box, children: [{ role: "list-item", name: "Noyau Shop Paris", box }] });
+  const page = (...held) => ({ role: "document-web", box, children: [{ role: "check-box", name: "I accept the terms", box }, ...held] });
+  const opened = (...children) => read([program(20, "Google Chrome", NEWS, { states: ["ACTIVE"], children })], "front", { pid: 20, title: NEWS }).hasOpenList;
+  assert.equal(opened(page(), { role: "frame", box, children: [list("Autofill")] }), true);
+  assert.equal(opened(page({ role: "section", box, children: [list("Plan")] })), undefined);
+  assert.equal(opened(page()), undefined);
+  assert.equal(opened({ role: "panel", box, children: [list("Files")] }), undefined, "no page: a list is a usual part of the window");
 });
 
 test("every control of a busy window is given; past the limit, the window counts as partly read", () => {

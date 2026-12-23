@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Controls named by the text they show, as the accessibility tree lists them.
 const SIGN_IN = /^(?:sign[ -]?in|log[ -]?in|se connecter|connexion|anmelden|iniciar sesi[oó]n)\b/i;
+const LIST_TAGS = new Set(["listbox", "listitem", "option", "menuitem"]);
 const MAX_LISTED = 12;
 const MAX_SHOWN = 150;
 const flat = (text) => String(text || "").replace(/\s+/g, " ").trim().toLowerCase();
@@ -24,6 +25,10 @@ export function isUnplaced(page, found, name) {
   const best = Math.max(0, ...(page.unplaced || []).map((label) => rankOf({ label }, name)));
   return best > 0 && best >= (found.length ? rankOf(found[0], name) : 0);
 }
+
+// A list of the browser itself (earlier entries, addresses) is open over the page: a click on what is behind would choose from it.
+export const isBehindList = (page, control) => Boolean(page.hasOpenList) && !LIST_TAGS.has(control.tag);
+export const behindListRefusal = (name) => `A list of the browser stays open over the page and may hide "${name}": nothing was clicked. Take a screenshot, close the list, then try again.`;
 
 export const unplacedRefusal = (page, name) => `${page.note} Nothing was clicked: "${name}" is there without a place.`;
 

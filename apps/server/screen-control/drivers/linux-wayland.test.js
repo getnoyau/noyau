@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
@@ -729,6 +730,20 @@ test("reader: the menus are listed, and an entry left out because its parent did
     File: [[["New", true]], true, true],
     New: [[["File", false]], true, true],
   });
+});
+
+const LIST_RULE = MENU_RULE.slice(0, MENU_RULE.indexOf("said = {}")) + `
+busy = None
+def told(*children):
+    window = Node("FRAME", "Shop", *children)
+    reader.frames, reader.proven = (lambda: []), (lambda _: (window, window, (False, 0, 0)))
+    return reader.read_page().get("hasOpenList", False)
+entries = lambda: Node("LIST_BOX", "Entries", Node("LIST_ITEM", "Noyau Shop Paris"))
+print(json.dumps([told(Node("DOCUMENT_WEB", ""), Node("FRAME", "", entries())), told(Node("DOCUMENT_WEB", "", Node("SECTION", "", entries()))), told(Node("PANEL", "", entries()))]))
+`;
+
+test("reader: a list of the browser open over the page is told, not one of the page nor of another application", { skip: !has("python3") && "needs python3" }, () => {
+  assert.deepEqual(JSON.parse(execFileSync("python3", ["-I", "-B", "-c", LIST_RULE, READER], { encoding: "utf8" })), [true, false, false]);
 });
 
 // An open menu is a surface of its own: what it holds has another gap between its two places than its window has.
@@ -1651,6 +1666,34 @@ test("an open menu or bubble gives no place, so nothing is clicked by name there
   const own = await opened("Chrome's own menu");
   assert.deepEqual(own.controls.filter((control) => /^New window/.test(control.label)), []);
   assert.match(own.text, /\[menuitem\] New window/);
+});
+
+test("Chrome's list of earlier entries does not take a click by name on what it hides: the typed text stays", { skip: skipReason("google-chrome"), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile, cleanups } = await startDesktop(t);
+  const site = http.createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><title>Shop</title><body style="font:18px sans-serif;margin:40px"><form><input name="shop" aria-label="Shop name" style="display:block;width:280px;padding:8px;margin-bottom:14px"><label><input type="checkbox" name="terms" value="yes" style="width:280px"> I accept the terms</label><p><button style="margin-top:80px">Continue</button></form>
+<script>const sent = new URLSearchParams(location.search); if (sent.has("shop")) document.title = "Sent [" + sent.get("shop") + "] " + sent.get("terms");</script>`)).listen(0, "127.0.0.1");
+  cleanups.push(() => { site.closeAllConnections(); site.close(); });
+  await once(site, "listening");
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  await driver.open(() => {});
+  cleanups.push(() => driver.close());
+  const chrome = spawn("google-chrome", ["--ozone-platform=wayland", "--password-store=basic", "--no-first-run", "--no-default-browser-check", "--force-renderer-accessibility", "--lang=en", `--user-data-dir=${path.dirname(tokenFile)}/chrome-entries`, `http://127.0.0.1:${site.address().port}/`], { env, stdio: "ignore", detached: true });
+  cleanups.push(() => { try { process.kill(-chrome.pid); } catch { /* already gone */ } });
+  const session = new ScreenSession({ sessionId: "noyau-agent-entries", driver, mode: "autonomous" });
+  const sent = (title) => until(async () => (await driver.windows()).some((window) => window.title.startsWith(title)), title, 8000);
+  await until(async () => (await driver.readPage()).controls?.some((control) => control.label === "Shop name"), "the form");
+  await pause(1500);
+  await session.clickNamed("Shop name");
+  await driver.type("Noyau Shop Paris", async () => {});
+  await session.clickNamed("Continue");
+  await sent("Sent [Noyau Shop Paris] null");
+  await pause(1000);
+  await session.clickNamed("Shop name");
+  await driver.type("Noyau", async () => {});
+  await until(async () => (await driver.readPage()).hasOpenList, "Chrome's list of earlier entries", 5000);
+  await session.clickNamed("I accept the terms");
+  await session.clickNamed("Continue");
+  await sent("Sent [Noyau] yes");
 });
 
 test("GNOME Settings is known by its program name and says which panel it shows", { skip: skipReason("gnome-control-center"), timeout: 90_000 }, async (t) => {

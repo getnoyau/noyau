@@ -2,7 +2,7 @@
 // The agent's browser when computer control is on: the founder's own Chrome driven through the real screen. It answers
 // the same calls as a tab lent through the extension, so `noyau-browser` and every playbook work unchanged; the router
 // below is the one place that decides between this, the extension and the isolated browser.
-import { controlsNamed, isSignIn, isUnplaced, labelsSeen, shownPage, unplacedRefusal } from "./screen-control/labels.js";
+import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, shownPage, unplacedRefusal } from "./screen-control/labels.js";
 import { LentTab, fail } from "./lent-tabs.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 
@@ -152,7 +152,14 @@ export class ComputerTab extends LentTab {
   async target(selector, tags) {
     const point = AT_POINT.test(String(selector || "").trim()) ? this.pointOf(selector) : null;
     if (point) return { point };
-    const { control, page } = await this.find(selector, { tags });
+    let { control, page } = await this.find(selector, { tags });
+    if (isBehindList(page, control)) {
+      const session = await this.session();
+      await session.act("agent", { type: "press", key: "Escape", skipsEffect: true });
+      await pause(SETTLE_MS);
+      ({ control, page } = await this.find(selector, { tags }));
+      if (isBehindList(page, control)) throw fail(behindListRefusal(selector), 409);
+    }
     return { point: control.center, control, page };
   }
 
@@ -359,6 +366,7 @@ export class ComputerTab extends LentTab {
       ...(captcha ? { captcha } : {}),
       ...(page.note ? { note: page.note } : {}),
       ...(page.withoutPlaces ? { withoutPlaces: true } : {}),
+      ...(page.hasOpenList ? { hasOpenList: true } : {}),
       ...(page.unplaced?.length ? { unplaced: page.unplaced } : {}),
       controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: "", selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }) })),
     };
