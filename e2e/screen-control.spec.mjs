@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import fs from "node:fs/promises";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 import { test, expect } from "@playwright/test";
+import express from "express";
+import { screenControlRoutes } from "../apps/server/routes/screen-control.js";
+import { ScreenControl } from "../apps/server/screen-control/manager.js";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
@@ -27,7 +34,7 @@ async function mockServer(page, context, initial = {}) {
     const { pathname } = new URL(request.url());
     const body = request.postDataJSON?.() || {};
     const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
-    if (pathname === "/api/screen-control") return json({ active: server.open ? { sessionId: "atlas-agent", name: "Atlas checkout", controller: server.controller, ask: server.ask, step: server.steps.at(-1), ...supervision(), ...(server.isPollBlind ? { pendingStop: null } : {}) } : null });
+    if (pathname === "/api/screen-control") return json({ active: server.open ? { sessionId: "atlas-agent", name: "Atlas checkout", controller: server.controller, ask: server.ask, step: server.steps.at(-1), ...supervision() } : null });
     if (pathname.startsWith("/api/projects/shop/screen")) {
       if (request.method() === "PUT") server.projectEnabled = body.enabled;
       return json({ enabled: server.projectEnabled, available: server.available, message: server.message });
@@ -61,6 +68,28 @@ async function mockServer(page, context, initial = {}) {
     return json({});
   });
   return server;
+}
+
+// The real routes and session on a screen that does not exist. A mocked route can only answer a finished stream.
+async function startScreenServer() {
+  const sessionId = "noyau-agent-atlas";
+  const nothing = async () => {};
+  const driver = {
+    clicks: 0, open: nothing, size: async () => ({ widthPx: 1280, heightPx: 800 }), isLocked: async () => false, pointer: async () => ({ x: 1, y: 1 }), move: nothing, press: nothing, releaseAll: nothing, close: () => {}, isPasswordFocused: async () => false,
+    button: async (_name, isDown) => { if (isDown) driver.clicks += 1; },
+    capture: async (area) => { const widthPx = area?.width || 64; const heightPx = area?.height || 40; return { widthPx, heightPx, data: Buffer.alloc(widthPx * heightPx * 4) }; },
+    windows: async () => [{ id: 1, title: "Notes", app: "notes", x: 0, y: 0, width: 1280, height: 800, isActive: true }],
+  };
+  const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), "screen-banner-"));
+  const screenControl = new ScreenControl({ dataDir, presenceCheckMs: 0, isEnabled: () => true, pick: () => ({ driver, reason: null }) });
+  const app = express().use(express.json()).use((request, _response, next) => { request.profile = { id: "owner" }; next(); });
+  app.use(screenControlRoutes({ screenControl, store: new Map([[sessionId, { name: "Atlas checkout", profileId: "owner" }]]), projects: new Map(), primaryProfileId: "owner", sessionVisible: () => true, setEnabled: nothing, setProjectEnabled: nothing }));
+  app.use((_request, response) => response.json({}));
+  const server = http.createServer(app);
+  await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+  const session = await screenControl.acquire(sessionId);
+  const close = async () => { await screenControl.closeAll(); server.closeAllConnections(); server.close(); await fs.rm(dataDir, { recursive: true, force: true }); };
+  return { origin: `http://127.0.0.1:${server.address().port}`, session, driver, close };
 }
 
 for (const viewport of VIEWPORTS) {
@@ -192,19 +221,39 @@ for (const viewport of VIEWPORTS) {
       await shoot("autonomous");
     });
 
-    test(`screen control ${viewport.name} ${theme}: the banner shows an action as soon as it is announced, not at the next poll`, async ({ page, context }) => {
+    test(`screen control ${viewport.name} ${theme}: the banner shows an action as soon as it is announced, not at the next poll`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
-      // The poll never sees the action: only the stream can show it.
-      const server = await mockServer(page, context, { enabled: true, open: true, isPollBlind: true });
-      await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
-      const banner = page.getByTestId("screen-control-banner");
-      await expect(banner.getByTestId("screen-control-next")).toContainText("Plan approved");
-      server.pendingStop = { label: "click Save", untilMs: Date.now() + 3000 };
-      await expect(banner.getByTestId("screen-control-next")).toHaveText("Next: click Save");
-      expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
-      await page.screenshot({ path: shotPath(`screen-banner-next-${viewport.name}-${theme}.png`) });
-      await banner.getByTestId("screen-control-stop-action").click();
-      await expect.poll(() => server.stoppedActions).toBe(1);
+      const { origin, session, driver, close } = await startScreenServer();
+      try {
+        // The real server, except that the poll never sees the action: only the stream can show it.
+        await page.route("**/api/**", async (route) => {
+          const { pathname, search } = new URL(route.request().url());
+          if (pathname !== "/api/screen-control") return route.continue({ url: `${origin}${pathname}${search}` });
+          const reply = await (await route.fetch({ url: `${origin}${pathname}` })).json();
+          return route.fulfill({ json: { ...reply, active: reply.active && { ...reply.active, pendingStop: null } } });
+        });
+        session.answerConfirm(session.requestConfirm("plan", "1. Click Save").id, true);
+        await page.goto(`/e2e/screen-control.html?theme=${theme}&pane=0`);
+        const banner = page.getByTestId("screen-control-banner");
+        await expect(banner.getByTestId("screen-control-next")).toContainText("Plan approved");
+        const click = session.act("agent", { type: "click", x: 5, y: 5 }).then(() => "clicked", (error) => error.message);
+        await expect(banner.getByTestId("screen-control-next")).toHaveText("Next: click", { timeout: 1500 });
+        await banner.getByTestId("screen-control-stop-action").click();
+        expect(await click).toContain("The founder stopped this action");
+        expect(driver.clicks).toBe(0);
+        await expect(banner.getByTestId("screen-control-next")).toContainText("No approved plan");
+
+        // One left to run: the look of the banner while it waits.
+        session.answerConfirm(session.requestConfirm("plan", "1. Click Save").id, true);
+        const next = session.act("agent", { type: "click", x: 5, y: 5 }).then(() => "clicked", (error) => error.message);
+        await expect(banner.getByTestId("screen-control-stop-action")).toBeVisible({ timeout: 1500 });
+        expect(await auditUi(page, { scope: ".nyds-banner" })).toEqual([]);
+        await page.screenshot({ path: shotPath(`screen-banner-next-${viewport.name}-${theme}.png`) });
+        expect(await next).toBe("clicked");
+      } finally {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await close();
+      }
     });
 
     test(`screen control ${viewport.name} ${theme}: a locked screen replaces the last picture`, async ({ page, context }) => {
