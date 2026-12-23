@@ -2,6 +2,8 @@
 import { publicError } from "./http-error.js";
 import { PERMISSION_MODES, permissionModeOf, validPermissionMode } from "../../packages/shared/permission-modes.js";
 import { PLAN_INSTRUCTION } from "../../packages/shared/plan-mode.js";
+import { resolveAgentTarget } from "../../packages/shared/agent-target.js";
+import { OTHER_PROJECT_NOTICE } from "../../packages/shared/inter-agent-thread.js";
 import { NOTES_LIMIT } from "./agent-memory.js";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -35,18 +37,15 @@ export function resolveProjectId(raw, projects) {
   if (byId) return byId[0];
 
   // 3. Case-insensitive exact name lookup (e.g. "Atlas")
-  const byExactName = all.find(([, p]) => p.name && p.name.trim().toLowerCase() === target.toLowerCase());
-  if (byExactName) return byExactName[0];
+  const byExactName = all.filter(([, p]) => p.name && p.name.trim().toLowerCase() === target.toLowerCase());
+  if (byExactName.length > 1) throw Object.assign(new Error(`Several projects are named "${target}": ${byExactName.map(([id]) => id).join(", ")}. Give the exact ID.`), { statusCode: 409 });
 
-  // 4. Case-insensitive substring lookup (e.g. "atlas" in "Atlas.dev")
-  const byIncludes = all.find(([, p]) => p.name && (
-    p.name.toLowerCase().includes(target.toLowerCase()) ||
-    target.toLowerCase().includes(p.name.toLowerCase())
-  ));
-  if (byIncludes) return byIncludes[0];
-
-  return null;
+  // A partial name is not a match: an agent would be created in, or moved to, a project nobody named.
+  return byExactName[0]?.[0] || null;
 }
+
+// A name can hold neither the closing mark of the message header nor a line break: both would let it forge the header.
+const headerText = (value) => String(value).replace(/[«»\r\n]+/g, " ").trim();
 
 // resolve() already hid agents the caller cannot see: one it sees but does not own answers 403.
 const notOwner = () => Object.assign(new Error("Only the agent owner can modify it."), { statusCode: 403 });
@@ -121,45 +120,18 @@ export class AgentCommunicationService {
     return enriched.sort((a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || b.activityAt.localeCompare(a.activityAt));
   }
 
-  async resolve(query, { profileId = null } = {}) {
+  // callerSessionId: the calling agent, whose project a name is looked up in. project: the project the caller named.
+  async resolve(query, { profileId = null, callerSessionId = null, project = null } = {}) {
     const target = cleanString(query, 120);
-    if (!target) throw new Error("Target agent name, ID, or project is required.");
-
-    // Resolving a name does not need to read each agent's screen: that was most of the read/send slowness.
+    if (!target) throw new Error("Target agent name or ID is required.");
+    // Resolving does not need to read each agent's screen: that was most of the read/send slowness.
     const agents = await this.list({ profileId, withStatus: false });
     if (!agents.length) throw new Error("No active agent in Noyau.");
-
-    const normalized = target.toLowerCase();
-
-    // 1. Exact ID
-    const byId = agents.filter((a) => [a.id, a.sessionId, ...a.aliases].some((id) => id.toLowerCase() === normalized));
-    if (byId.length > 1) throw new Error(`Identifiant agent ambigu : « ${target} ».`);
-    if (byId.length === 1) return byId[0];
-    // An unknown or inaccessible ID must never fall through to name/project guessing.
-    if (/^noyau-/i.test(target) || this.store?.get(target)) throw new Error(`Agent not found for "${target}".`);
-
-    // 2. Exact Name
-    const byName = agents.find((a) => a.name.toLowerCase() === normalized);
-    if (byName) return byName;
-
-    // 3. Exact Project Name
-    const byProject = agents.find((a) => a.projectName && a.projectName.toLowerCase() === normalized);
-    if (byProject) return byProject;
-
-    // 4. Fuzzy Name contains or matches
-    const byNameIncludes = agents.find((a) => a.name.toLowerCase().includes(normalized) || normalized.includes(a.name.toLowerCase()));
-    if (byNameIncludes) return byNameIncludes;
-
-    // 5. Fuzzy Project Name
-    const byProjectIncludes = agents.find((a) => a.projectName && (a.projectName.toLowerCase().includes(normalized) || normalized.includes(a.projectName.toLowerCase())));
-    if (byProjectIncludes) return byProjectIncludes;
-
-    // 6. CWD matching
-    const byCwd = agents.find((a) => a.cwd && (path.basename(a.cwd).toLowerCase() === normalized || a.cwd.toLowerCase().includes(normalized)));
-    if (byCwd) return byCwd;
-
-    const availableNames = agents.map((a) => `"${a.name}" (${a.assistant}${a.projectName ? `, project ${a.projectName}` : ""})`).join(", ");
-    throw Object.assign(new Error(`Agent not found for "${target}". Active agents: ${availableNames}`), { statusCode: 404 });
+    const isKnownId = agents.some((agent) => agent.id === target || agent.sessionId === target || agent.aliases.includes(target));
+    // A stored session the caller cannot see (or that stopped) is an ID, never a name.
+    if (!isKnownId && this.store?.get(target)) throw Object.assign(new Error(`Agent not found for "${target}".`), { statusCode: 404 });
+    const caller = callerSessionId ? this.store?.get(callerSessionId) : null;
+    return resolveAgentTarget(agents, target, { callerProjectId: caller ? caller.projectId || null : undefined, project: cleanString(project, 120) || null });
   }
 
   assertIsolatedTarget(caller, { project, cwd }) {
@@ -221,11 +193,19 @@ export class AgentCommunicationService {
     };
   }
 
-  async send(query, { message, callerSessionId = null, callerName = null, profileId = null } = {}) {
+  // Who signs a message: a calling agent always under its stored name and project, whatever name the request gives.
+  sender(callerSessionId, callerName) {
+    const stored = callerSessionId ? this.store?.get(callerSessionId) : null;
+    const projectName = stored?.projectId ? this.projects?.get(stored.projectId)?.name || null : null;
+    const name = stored?.name || callerName || "un autre agent Noyau";
+    return { isAgent: Boolean(stored), projectId: stored?.projectId || null, projectName, title: headerText(`${name}${projectName ? ` (Projet ${projectName})` : ""}`) };
+  }
+
+  async send(query, { message, callerSessionId = null, callerName = null, profileId = null, project = null } = {}) {
     const text = cleanString(message, 50000);
     if (!text) throw new Error("Message to send is required.");
 
-    const target = await this.resolve(query, { profileId });
+    const target = await this.resolve(query, { profileId, callerSessionId, project });
     if (callerSessionId) {
       const callerStored = this.store ? this.store.get(callerSessionId) : null;
       const callerAgentId = agentIdentity(callerSessionId, callerStored || {}, this.store).agentId;
@@ -238,17 +218,9 @@ export class AgentCommunicationService {
     }
     if (profileId && this.access && !this.access.sessionWritable(profileId, target.sessionId)) throw new Error(`"${target.name}" is shared with you as read-only: you cannot message it.`);
 
-    let callerTitle = callerName || null;
-    if (!callerTitle && callerSessionId && this.store) {
-      const caller = this.store.get(callerSessionId);
-      if (caller?.name) {
-        const project = caller.projectId && this.projects ? this.projects.get(caller.projectId) : null;
-        callerTitle = `${caller.name}${project?.name ? ` (Projet ${project.name})` : ""}`;
-      }
-    }
-    if (!callerTitle) callerTitle = "un autre agent Noyau";
-
-    const formatted = `[Message inter-agent de « ${callerTitle} »]:\n${text}`;
+    const sender = this.sender(callerSessionId, callerName);
+    const isOtherProject = sender.isAgent && sender.projectId !== (target.projectId || null);
+    const formatted = `[Message inter-agent de « ${sender.title} »]:\n${isOtherProject ? `${OTHER_PROJECT_NOTICE}\n` : ""}${text}`;
     // The user is typing into this agent: the message goes out once they have sent their prompt,
     // the caller does not wait.
     // Draft in progress or previous send queued: the caller never waits more than a few seconds.
@@ -272,6 +244,8 @@ export class AgentCommunicationService {
         project: target.projectName,
         cwd: target.cwd,
       },
+      // The sender reads this too: an exact ID is delivered, even when it is the wrong agent's.
+      ...(isOtherProject ? { otherProject: `"${target.name}" works on ${target.projectName ? `project ${target.projectName}` : "no project"}, you work on ${sender.projectName ? `project ${sender.projectName}` : "no project"}. If that was not intended, tell it now to ignore this message.` } : {}),
       message: text,
       formatted,
     };
@@ -341,7 +315,7 @@ export class AgentCommunicationService {
     // Fork: the new agent resumes the whole thread of an existing agent (same engine, folder and account), then diverges.
     let parent = null, forkFrom = null;
     if (fork) {
-      const source = await this.resolve(fork, { profileId });
+      const source = await this.resolve(fork, { profileId, callerSessionId });
       this.assertOwned(source, profileId);
       parent = this.store?.get(source.sessionId) || null;
       forkFrom = parent?.assistant === "claude" ? parent.agentSessionId : parent?.assistant === "codex" ? parent.threadId : null;

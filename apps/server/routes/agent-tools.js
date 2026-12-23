@@ -92,6 +92,17 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
     }
   });
 
+  // A name becomes one exact agent here, for every route below, with the caller's project (?project= names another one).
+  // An ID needs no lookup: the service resolves it, and never as a name.
+  router.param("target", async (request, _response, next, target) => {
+    try {
+      if (!/^noyau-/i.test(target)) request.params.target = (await agentCommunication.resolve(target, { profileId: request.profile.id, callerSessionId: agentToolCaller(request), project: request.query.project ? String(request.query.project) : null })).sessionId;
+      next();
+    } catch (error) {
+      next(error);
+    }
+  });
+
   router.get("/api/agent-tools/agents/:target/context", async (request, response, next) => {
     try {
       const data = await agentCommunication.context(request.params.target, { profileId: request.profile.id });

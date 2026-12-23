@@ -133,7 +133,7 @@ import { QuotaNotifier } from "./quota-notifier.js";
 import { CodexCapacityRetry } from "./codex-capacity-retry.js";
 import { ClaudeDesignTool } from "./claude-design-tool.js";
 import { canonicalPath, insidePath, realInside } from "./real-path.js";
-import { AgentCommunicationService, resolveProjectId } from "./agent-tools.js";
+import { AgentCommunicationService } from "./agent-tools.js";
 import platform from "./platform/index.js";
 import { VaultService } from "./vault.js";
 import { VaultTransfer } from "./vault-transfer/service.js";
@@ -1578,7 +1578,7 @@ const threadPins = await new ThreadPinStore(path.join(dataDir, "thread-pins.json
 const agentCommunication = new AgentCommunicationService({ modelCatalog: (engine) => engineCatalog.options(engine), engineQuota: { probe: async (engine, context) => { const health = await engineHealth.check(engine); return health.ok ? quotaSwitchService.engineQuota(engine, context) : { exhausted: false, failed: health.error }; }, allowed: (engine) => installedAssistants[engine] !== false && !adminDisabledEngines().includes(engine), priority: (profileId) => quotaSwitchService.creationRows(profileId || primaryProfileId) }, tmux, store, projects, handover, agentStatus: agentToolsStatus, workspaceRoot: root, projectFiles: projectFilesService, memory: agentMemory, projectSetup, access: { pinned: (profileId, id, metadata) => threadPins.view(profileId, id, metadata).favorite, sessionVisible: (...args) => sessionVisible(...args), sessionWritable: (...args) => sessionWritable(...args), projectVisible: (...args) => projectVisible(...args), projectWritable: (...args) => projectWritable(...args), assertLimits: (profileId, assistant) => assertProfileLimits(profileId, assistant), assertDirectory: (profileId, directory) => assertDirectoryAllowed(profileId, directory), defaultDirectory: (profileId, name) => (profileService.isAdmin(profileId) ? null : scratchDirectory(dataDir, name || "agent", undefined, undefined, profileId)) } });
 const threadService = new ThreadService({
   agents: agentCommunication, store, tmux, agentStatus: agentToolsStatus,
-  resolveProject: (profileId, raw) => { const id = resolveProjectId(raw, projects); return id && projectVisible(profileId, id) ? id : null; },
+  resolveProject: (profileId, raw) => agentCommunication.visibleProjectId(raw, profileId),
 });
 const automations = new AutomationService({ file: path.join(dataDir, "automations.json"), threads: threadService, secretKey: automationSecretKey(accessToken) });
 await automations.load();

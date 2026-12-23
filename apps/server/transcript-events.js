@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Agent transcripts (Claude, Codex, Antigravity JSONL) turned into neutral conversation events: who asked what, and the reply.
 import { parseDelegate } from "../../packages/shared/delegate.js";
+import { OTHER_PROJECT_NOTICE } from "../../packages/shared/inter-agent-thread.js";
 
+const withoutNotice = (text) => (text.startsWith(OTHER_PROJECT_NOTICE) ? text.slice(OTHER_PROJECT_NOTICE.length).trim() : text);
 const INTER_AGENT = /^\[Message inter-agent de « ([^»]+?) »\]:?\s*/;
 const INCIDENT = /^\[(?:Incident|Check|Contrôle)\]\s*/;
 const MISSION_CYCLE = /^\[Mission\]\s*/;
@@ -43,7 +45,7 @@ export function classifyUserText(raw, creator = null) {
   const text = cleanText(stripMemoryPreamble(raw));
   if (!text) return null;
   const inter = text.match(INTER_AGENT);
-  if (inter) return { from: senderName(inter[1]), kind: "agent", text: text.slice(inter.index + inter[0].length).trim() || text };
+  if (inter) return { from: senderName(inter[1]), kind: "agent", text: withoutNotice(text.slice(inter.index + inter[0].length).trim()) || text };
   // Sent by Noyau's monitoring, never by the founder.
   if (INCIDENT.test(text)) return { from: "Noyau", kind: "incident", text: text.replace(INCIDENT, "").trim() || text };
   if (MISSION_CYCLE.test(text)) return { from: "Mission", kind: "incident", text: text.replace(MISSION_CYCLE, "").trim() || text };

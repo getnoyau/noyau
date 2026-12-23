@@ -96,7 +96,7 @@ test("aliases respect profile isolation, core protections and ambiguity checks",
   entries[current].core = true;
   await assert.rejects(service.stop(old, { profileId: "owner" }), /cannot be deleted/);
   entries["noyau-agent-another-beef"] = { ...entries[current], name: "Other", agentAliases: [old], migratedFrom: null };
-  await assert.rejects(service.send(old, { message: "ambiguous" }), /Identifiant agent ambigu/);
+  await assert.rejects(service.send(old, { message: "ambiguous" }), /Ambiguous agent ID.*"Other"/);
   assert.deepEqual(events, []);
 });
 

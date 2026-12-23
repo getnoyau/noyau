@@ -4,6 +4,7 @@ import { print } from "./agent-cli.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveAgentTarget } from "../packages/shared/agent-target.js";
 import { agentContext } from "../apps/server/agent-context.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -11,6 +12,9 @@ const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".dat
 let callerSessionId = process.env.NOYAU_SESSION_ID;
 const args = process.argv.slice(2);
 const command = (args[0] || "list").toLowerCase();
+// <agent> --project <id|name>: the agent of that project. Read right after the agent only, never inside a message.
+const NAMES_AN_AGENT = ["send", "msg", "message", "tell", "read", "context", "view", "get", "stop", "delete", "kill", "rm", "restart", "model", "engine", "switch", "alias", "rename", "renommer", "memory", "memoire"];
+const targetProject = NAMES_AN_AGENT.includes(command) && args[2] === "--project" ? args.splice(2, 2)[1] : null;
 
 async function getClient() {
   // Agent-specific token (tied to its account) before the machine key; in a sandbox, the context comes from the API.
@@ -33,7 +37,8 @@ async function getClient() {
   const callerName = callerSessionId ? sessions[callerSessionId]?.name || null : null;
 
   async function api(pathname, options = {}) {
-    const response = await fetch(`${process.env.NOYAU_API_URL || "https://127.0.0.1:4242"}${pathname}`, {
+    const scope = targetProject && pathname.startsWith("/api/agent-tools/agents/") ? `?project=${encodeURIComponent(targetProject)}` : "";
+    const response = await fetch(`${process.env.NOYAU_API_URL || "https://127.0.0.1:4242"}${pathname}${scope}`, {
       ...options,
       headers: {
         authorization: token ? `Bearer ${token}` : "",
@@ -58,6 +63,11 @@ function printEngineFallback({ from, to, reason }, name = null) {
 
 try {
   const { api, token, sessions, profileId, callerSessionId, callerName } = await getClient();
+  // Same rules as the server, for the commands that look the agent up in the list.
+  const findAgent = (agents, target) => {
+    const caller = callerSessionId ? sessions[callerSessionId] : null;
+    return resolveAgentTarget(agents, target, { callerProjectId: caller ? caller.projectId || null : undefined, project: targetProject });
+  };
 
   if (["list", "ls", "status", "agents"].includes(command)) {
     const res = await api("/api/agent-tools/agents");
@@ -96,9 +106,14 @@ try {
     const deadline = Date.now() + timeout * 1000;
     const busy = new Set(["working", "limited"]);
     let agents = [];
+    const known = (await api("/api/agent-tools/agents")).agents || [];
+    for (const [index, target] of targets.entries()) {
+      // An agent that is gone is reported as missing below; a name that needs a choice stops here.
+      try { targets[index] = findAgent(known, target).sessionId; } catch (error) { if (error.statusCode !== 404) throw error; }
+    }
     while (true) {
       const list = (await api("/api/agent-tools/agents")).agents || [];
-      agents = targets.map((target) => list.find((agent) => [agent.id, agent.sessionId, agent.name, ...(agent.aliases || [])].includes(target)) || { id: target, status: "missing" });
+      agents = targets.map((target) => list.find((agent) => [agent.id, agent.sessionId, ...(agent.aliases || [])].includes(target)) || { id: target, status: "missing" });
       if (!agents.some((agent) => busy.has(agent.status)) || Date.now() > deadline) break;
       await new Promise((resolve) => setTimeout(resolve, 10_000));
     }
@@ -236,10 +251,7 @@ try {
     const index = args.indexOf("--effort");
     const effort = index > 0 ? args[index + 1] : undefined;
     const { agents = [] } = await api("/api/agent-tools/agents");
-    const wanted = String(target).toLowerCase();
-    const agent = agents.find((item) => [item.id, item.sessionId, ...(item.aliases || [])].includes(target))
-      || agents.find((item) => String(item.name || "").toLowerCase() === wanted);
-    if (!agent) throw new Error(`No agent named or with ID "${target}".`);
+    const agent = findAgent(agents, target);
     print(await api(`/api/sessions/${encodeURIComponent(agent.sessionId || agent.id)}/engine-options`, {
       method: "POST",
       body: JSON.stringify({ model, ...(effort ? { effort } : {}) }),
@@ -250,10 +262,7 @@ try {
     if (!target || !["claude", "codex", "antigravity"].includes(engine)) throw new Error(usage);
     const option = (name) => { const index = args.indexOf(`--${name}`); return index > 0 ? args[index + 1] : undefined; };
     const { agents = [] } = await api("/api/agent-tools/agents");
-    const wanted = String(target).toLowerCase();
-    const agent = agents.find((item) => [item.id, item.sessionId, ...(item.aliases || [])].includes(target))
-      || agents.find((item) => String(item.name || "").toLowerCase() === wanted);
-    if (!agent) throw new Error(`No agent named or with ID "${target}".`);
+    const agent = findAgent(agents, target);
     // Same engine: only the model changes, in place (a switch to the engine it already runs is refused).
     if (agent.assistant === engine) {
       if (!option("model")) throw new Error(`${agent.name} already runs on ${engine}. To change its model: node scripts/noyau-agent.mjs model '${agent.name}' <id from 'models ${engine}'>`);
@@ -435,11 +444,12 @@ try {
   } else if (["send", "msg", "message", "tell"].includes(command)) {
     const target = args[1];
     const message = args.slice(2).join(" ").trim();
-    if (!target || !message) throw new Error("Usage: node scripts/noyau-agent.mjs send 'Name or ID' 'Message'");
+    if (!target || !message) throw new Error("Usage: node scripts/noyau-agent.mjs send 'Name or ID' [--project 'Project name or ID'] 'Message'");
     const res = await api(`/api/agent-tools/agents/${encodeURIComponent(target)}/send`, {
       method: "POST",
       body: JSON.stringify({ message, callerSessionId, callerName }),
     });
+    if (res.otherProject) process.stderr.write(`Sent to another project: ${res.otherProject}\n`);
     if (res.held) res.note = "Message queued (the user is typing or a previous message is being sent). It will be delivered automatically. Do not resend it.";
     print(res);
   } else if (["find", "search"].includes(command)) {
@@ -504,6 +514,8 @@ try {
 - memory <agent|self> delete <id> | archive <id> | unarchive <id> : Delete, archive, or unarchive a note.
 - read "Name or ID"          : Show recent messages, context, and project files.
 - send "Name or ID" "Message": Send a message, task, or context directly to the agent.
+                            Everywhere, an agent is an exact ID or an exact name. A name is looked up in your own project;
+                            for another project write <agent> --project <id|name>, or give the ID. Nothing is ever guessed.
 - find "keywords"          : Find agents by name, project, or keyword.
 - files [projectId]         : List the project's shared files.
 - putfile <file> <projId>: Upload a local file to the project's shared space.
