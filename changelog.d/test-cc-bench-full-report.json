@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The reliability test of Computer control counts every planned run, tells the step and the cause of each failure, and also checks that the agent goes on correctly after a person has taken the screen."
+  ]
+}

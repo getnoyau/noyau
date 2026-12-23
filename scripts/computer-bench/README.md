@@ -1,8 +1,10 @@
 # Computer-control reliability bench
 
-`bench.mjs` runs eight end-to-end scenarios (two Chrome windows, no Chrome, native select + custom dropdown, multi-step form,
-long text in a rich composer, layout shift under the target, vault sign-in with the approval card, captcha hand-off) against local fake sites, on whatever desktop it is started on. A run
-counts only if its final check passes; target 9/10 per scenario.
+`bench.mjs` runs nine end-to-end scenarios (two Chrome windows, no Chrome, native select + custom dropdown, multi-step form,
+long text in a rich composer, layout shift under the target, vault sign-in with the approval card, captcha hand-off, a person
+taking over midway) against local fake sites, on whatever desktop it is started on. A run
+counts only if its final check passes: the site received everything the scenario had to do, once, without a needless ask to a
+person. A failure is reported with its step, its cause and the page shown. Target: 9/10 per scenario.
 
 An OS brings its own runner in `scripts/computer-bench/<os>/` that prepares a desktop, then starts `node bench.mjs [--runs N] [--only name] [--probe]`:
 
@@ -17,3 +19,7 @@ The screen driver is `pickDriver()` (drivers/ folder), so the runner must give t
 driver must implement the optional `chromeWindows()` and `readPage()` (see `apps/server/screen-control/drivers/README.md`).
 Linux: `run-bench.sh` (one desktop: Xvfb, jwm, AT-SPI) and `run-bench-chunked.sh` (fresh desktop every 3 runs, because
 AT-SPI loses Chrome after about five killed processes in one session).
+
+The second one is `run-chunks.mjs` (options `--out`, `--only`, `--lock`, `--pause`, `--stop-file`). It writes each result at once in
+`<out>/runs.jsonl` and the totals in `<out>/report.json`. Started again with the same `--out`, it only does the missing runs. A run
+that left no result counts as a failure, and results of two versions are never added up (`BENCH_VERSION` for a copy without Git).

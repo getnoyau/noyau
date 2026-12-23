@@ -33,7 +33,7 @@ setTimeout(()=>{const t=document.getElementById("top");t.innerHTML='<p>Suggested
         `document.getElementById("c").onchange=(e)=>fetch("/record?k=country&v="+encodeURIComponent(e.target.value));
 const b=document.getElementById("plan"),l=document.getElementById("opts");b.onclick=()=>{l.hidden=!l.hidden};
 l.querySelectorAll("li").forEach((li)=>li.onclick=()=>{b.textContent=li.textContent;l.hidden=true;fetch("/record?k=plan&v="+encodeURIComponent(li.textContent))});`));
-      case "/signup/1": return send(page("Create your shop - step 1 of 3", `<form action="/signup/2"><label for="e">Email address</label><input id="e" name="email" type="email"><button>Continue</button></form>`));
+      case "/signup/1": record("signup-open", "yes"); return send(page("Create your shop - step 1 of 3", `<form action="/signup/2"><label for="e">Email address</label><input id="e" name="email" type="email"><button>Continue</button></form>`));
       case "/signup/2": record("signup-email", url.searchParams.get("email")); return send(page("Create your shop - step 2 of 3", `<form action="/signup/3"><label for="n">Shop name</label><input id="n" name="shop"><label><input type="checkbox" name="terms" value="yes"> I accept the terms</label><button>Continue</button></form>`));
       case "/signup/3": record("signup-shop", url.searchParams.get("shop")); record("signup-terms", url.searchParams.get("terms")); return send(page("Create your shop - step 3 of 3", `<p>Almost done.</p><form action="/signup/done"><button>Create my shop</button></form>`));
       case "/signup/done": record("signup-done", "yes"); return send(page("Shop created", "<p>Welcome aboard.</p>"));

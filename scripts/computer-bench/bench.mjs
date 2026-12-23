@@ -13,6 +13,7 @@ import { ComputerBrowser } from "../../apps/server/computer-tab.js";
 import { pickDriver } from "../../apps/server/screen-control/drivers.js";
 import { ScreenControl } from "../../apps/server/screen-control/manager.js";
 import { startFakeSites } from "./fake-sites.mjs";
+import { SCENARIOS, lineOf, runScenario, summarize, tableOf } from "./report.mjs";
 
 const PORT = Number(process.env.BENCH_PORT) || 4701;
 const CHROME_BIN = process.env.CHROME_BIN || "google-chrome";
@@ -90,6 +91,18 @@ async function founderClicks(label, tab) {
   await driver.button("left", false);
   driver.close();
 }
+
+async function founderTypes(label, text, tab) {
+  await founderClicks(label, tab);
+  await pause(200);
+  const driver = newDriver();
+  await driver.open(() => {});
+  await driver.type(text, async () => {});
+  driver.close();
+}
+
+// Titles of the bench's own pages only: on a person's desktop the other windows are not the report's business.
+const shows = async () => (await observe().chromeWindows()).filter((window) => String(window.url).includes(`:${PORT}`)).map((window) => window.title);
 
 async function recorded() {
   return (await fetch(`${TARGET}/state`)).json();
@@ -217,7 +230,42 @@ const scenarios = {
     await pause(600);
     return { "captcha-continue": "yes" };
   },
+
+  // The person does the second step themselves, then gives the screen back: the agent goes on at the third one.
+  async "the person takes over midway"({ browser, step }) {
+    const opened = async () => (await recorded()).events.filter(([key]) => key === "signup-open").length;
+    const tab = await step("open the page", async () => { await browser.route({ sessionId: SESSION, profileId: "owner", body: { url: `${TARGET}/signup/1` } }); return browser.get(SESSION); });
+    await step("wait for step 1", () => tab.act("agent", { type: "wait-text", text: "step 1 of 3", timeoutMs: 30_000 }));
+    await step("email", () => tab.act("agent", { type: "type", selector: "Email address", text: "team@example.com" }));
+    await step("continue", () => tab.act("agent", { type: "click", selector: "Continue" }));
+    await step("wait for step 2", () => tab.act("agent", { type: "wait-text", text: "step 2 of 3", timeoutMs: 15_000 }));
+    await step("the agent looks at step 2", () => tab.read());
+    const openedBefore = await opened();
+    await step("the person takes the screen and does step 2", async () => {
+      tab.setController("user");
+      await founderTypes("Shop name", "Chosen by the person", tab);
+      await founderClicks("I accept the terms", tab);
+      await founderClicks("Continue", tab);
+      for (let waited = 0; (await recorded()).values["signup-shop"] === undefined; waited += 100) { if (waited > 10_000) throw new Error("the person's step 2 did not reach the site"); await pause(100); }
+      await pause(800);
+    });
+    await step("the agent is refused before it has looked", async () => {
+      tab.setController("agent", { note: "I chose the name" });
+      try { await tab.act("agent", { type: "click", selector: "Continue" }); } catch (error) { if (/since your last look/.test(error.message)) return; throw error; }
+      throw new Error("the agent acted without looking at what the person left");
+    });
+    await step("its look says what the person left", async () => {
+      const { handBack } = await tab.read();
+      if (!handBack?.changed || !/step 3 of 3/.test(handBack.to.title) || handBack.personNote !== "I chose the name") throw new Error(`told: ${JSON.stringify(handBack)}`);
+    });
+    await step("create", () => tab.act("agent", { type: "click", selector: "Create my shop" }));
+    await pause(800);
+    await step("the first page was not opened again", async () => { const now = await opened(); if (now !== openedBefore) throw new Error(`opened ${now - openedBefore} more time(s)`); });
+    return { "signup-email": "team@example.com", "signup-shop": "Chosen by the person", "signup-terms": "yes", "signup-done": "yes" };
+  },
 };
+const unlisted = [...Object.keys(scenarios).filter((name) => !SCENARIOS.includes(name)), ...SCENARIOS.filter((name) => !scenarios[name])];
+if (unlisted.length) throw new Error(`Scenarios that report.mjs and bench.mjs do not share: ${unlisted.join(", ")}`);
 
 // ---------- runner ----------
 async function runOnce(name, run) {
@@ -227,26 +275,14 @@ async function runOnce(name, run) {
   await pause(600);
   const counts = { asks: 0, confirms: 0 };
   const hooks = {};
-  let current = "start";
-  const steps = [];
-  const step = async (label, work) => { current = label; const startedAt = Date.now(); const result = await work(); steps.push([label, Date.now() - startedAt]); return result; };
   const screenControl = new ScreenControl({
     dataDir: work, presenceCheckMs: 0, isEnabled: () => true, getMode: () => hooks.mode || "autonomous", isMasterOn: () => true, canRequest: () => true,
     openPage: async (_id, url) => { if (hooks.open) await hooks.open(url); else launchChrome("b", url); return new URL(url).origin; },
     pick: () => ({ driver: newDriver(), reason: null }),
   });
   const browser = new ComputerBrowser({ screenControl, notifyAsk: async () => { counts.asks += 1; } });
-  const startedAt = Date.now();
   try {
-    const expected = await run({ browser, step, counts, hooks });
-    await pause(300);
-    const state = (await recorded()).values;
-    for (const [key, value] of Object.entries(expected)) if (state[key] !== value) throw new Error(`final check: ${key} is ${JSON.stringify(state[key])}, expected ${JSON.stringify(value)}`);
-    if (name === "captcha hand-off" && counts.asks !== 1) throw new Error(`asks: ${counts.asks}, expected exactly 1`);
-    if (name !== "captcha hand-off" && counts.asks !== 0) throw new Error(`asked ${counts.asks} time(s) for something the agent can do itself`);
-    return { ok: true, ms: Date.now() - startedAt, steps };
-  } catch (error) {
-    return { ok: false, ms: Date.now() - startedAt, failedStep: current, cause: String(error.message).slice(0, 300), steps };
+    return await runScenario({ name, run, context: { browser, counts, hooks }, recorded: async () => { await pause(300); return recorded(); }, shows });
   } finally {
     await screenControl.closeAll();
     killChromes();
@@ -283,18 +319,14 @@ try {
       for (let index = 0; index < RUNS; index += 1) {
         const outcome = await runOnce(name, run);
         results[name].push(outcome);
-        process.stdout.write(`${outcome.ok ? "ok  " : "FAIL"} ${name} #${index + 1} ${Math.round(outcome.ms / 100) / 10}s${outcome.ok ? "" : ` at "${outcome.failedStep}": ${outcome.cause}`}\n`);
+        if (process.env.BENCH_RUNS_FILE) await fs.appendFile(process.env.BENCH_RUNS_FILE, `${JSON.stringify({ scenario: name, version: process.env.BENCH_VERSION || "", ...outcome })}\n`);
+        process.stdout.write(`${lineOf(name, index + 1, outcome)}\n`);
       }
     }
-    console.log("\nScenario | success | failures");
-    let allGood = true;
-    for (const [name, outcomes] of Object.entries(results)) {
-      const passed = outcomes.filter((outcome) => outcome.ok).length;
-      if (passed / outcomes.length < 0.9) allGood = false;
-      console.log(`${name} | ${passed}/${outcomes.length} | ${outcomes.filter((o) => !o.ok).map((o) => `${o.failedStep}: ${o.cause}`).join(" ; ") || "-"}`);
-    }
+    const summary = summarize(Object.entries(results).flatMap(([scenario, outcomes]) => outcomes.map((outcome) => ({ scenario, ...outcome }))), { runs: RUNS, scenarios: Object.keys(results) });
+    console.log(`\n${tableOf(summary)}`);
     await fs.writeFile(path.join(process.env.BENCH_OUT || work, "bench-results.json"), JSON.stringify(results, null, 1));
-    process.exitCode = allGood ? 0 : 1;
+    process.exitCode = summary.isGood ? 0 : 1;
   }
 } finally {
   observer?.close();
