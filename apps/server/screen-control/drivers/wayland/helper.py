@@ -30,9 +30,9 @@ IN_WINDOW = "window:"  # as in extension.js: used in a window, the device is not
 BUTTONS = {"left": 0x110, "right": 0x111, "middle": 0x112}  # linux input codes
 INTERPRETERS = ("python", "gjs", "node", "java", "perl", "ruby", "bwrap")  # their name says nothing of the application
 # They wait for an application, up to 14 s, and touch nothing: a button released meanwhile must not wait behind them.
-SLOW_READS = ("password", "page", "browsers", "readpage", "value", "field", "lacking", "power")
+SLOW_READS = ("password", "asked", "page", "browsers", "readpage", "value", "field", "lacking", "power")
 # What they read of the screen is checked like a picture: after the read, before it is given.
-READS = ("windows", "field", "password", "page", "browsers", "readpage", "value", "power")
+READS = ("windows", "field", "password", "asked", "page", "browsers", "readpage", "value", "power")
 SHARING_ENDED = "The screen sharing was stopped in GNOME, by the person or because the screen went away: nothing was done. Do not start it again by yourself, run ask."
 SCREEN_LOCKED = "The screen is locked: nothing was done. Ask the person to unlock it, then try again."
 LOCK_KNOWN_S, LOCK_COMING_S = 1.0, 3.0   # to hear that the lock screen comes, then that the screen is locked
@@ -518,8 +518,8 @@ def handle(helper, req):
         return {"isOpen": helper.focus(req["window"])}  # not "ok", which says whether the call worked
     if op == "field":
         return {"text": helper.field_value()}
-    if op in ("password", "page", "browsers", "readpage", "value"):
-        args = {"password": lambda: ["password"], "page": lambda: [], "browsers": lambda: ["windows"],
+    if op in ("password", "asked", "page", "browsers", "readpage", "value"):
+        args = {"password": lambda: ["password"], "asked": lambda: ["asked"], "page": lambda: [], "browsers": lambda: ["windows"],
                 "readpage": lambda: ["read", str(req.get("title", ""))], "value": lambda: ["value", str(int(req["x"])), str(int(req["y"]))]}[op]()
         return {"text": helper.reader(*args)}
     raise RuntimeError(f"Unknown operation {op}")

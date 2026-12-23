@@ -30,6 +30,12 @@ const CAPTCHA_AFTER = new Set(["navigate", "click", "press", "wait-text", "selec
 const CAPTCHA_POLL_MS = 1500;
 const CAPTCHA_CALL_MS = 240_000;
 const CAPTCHA_MAX_MS = 30 * 60_000;
+const UNLOCK_POLL_MS = 700;
+const UNLOCK_REASON = "Your computer asks for a password before Chrome can open the page. Answer that window: unlock your saved passwords, or choose a password for them. The agent never sees it and goes on by itself.";
+const UNLOCK_NEEDED = "This computer itself asks for a password, and the page waits for it: read the page to wait for the person.";
+const UNLOCK_WAITING = "Still waiting for the person to answer the password window of the computer: call again to keep waiting. Do not ask them again, and never type there.";
+const UNLOCK_LEFT = "The password window of the computer is still open, and the person was already asked once. Do not ask again: stop here and tell them in your reply that the page cannot open before they answer it.";
+const UNLOCK_DONE = "The computer asked for a password during this step, and the person has answered. Read the page to see what was done before you go on.";
 export const CAPTCHA_REASON = (host) => `Captcha to solve on ${host}`;
 
 export function detectCaptcha(page) {
@@ -190,11 +196,52 @@ export class ComputerTab extends LentTab {
     // One announced step for the founder (Supervised): its small actions follow without a second wait.
     const label = `${type} ${rawAction?.selector || rawAction?.url || rawAction?.text || rawAction?.key || ""}`.trim();
     const done = actor === "agent"
-      ? await session.batch(label, () => this.perform(actor, rawAction), { isMutating: !NON_MUTATING.has(type) })
+      ? await this.onceUnlocked(() => session.batch(label, () => this.perform(actor, rawAction), { isMutating: !NON_MUTATING.has(type) }), { canRepeat: NON_MUTATING.has(type) })
       : await this.perform(actor, rawAction);
     if (actor !== "agent" || !CAPTCHA_AFTER.has(rawAction?.type)) return done;
     const outcome = await this.holdForCaptcha();
     return outcome ? { ...done, captcha: outcome } : done;
+  }
+
+  // A page that waits for the desktop's password store waits for the person: they are asked once, then the agent goes on.
+  async onceUnlocked(run, { canRepeat }) {
+    await this.holdForUnlock();
+    try {
+      return await run();
+    } catch (error) {
+      if (error.code !== "unlock-needed") throw error;
+      await this.holdForUnlock();
+      if (!canRepeat) throw fail(UNLOCK_DONE, 409);
+      return run();
+    }
+  }
+
+  async holdForUnlock() {
+    const session = await this.session();
+    const isAsked = (otherwise) => session.isPasswordAsked().catch(() => otherwise);
+    let ask = session.ask?.unlock ? session.ask : null;
+    if (!ask) {
+      if (session.controller !== "agent") return;
+      if (!await isAsked(false)) { session.hasAskedUnlock = false; return; }
+      if (session.hasAskedUnlock) throw fail(UNLOCK_LEFT, 409, "unlock-left");
+      const view = session.requestUnlock(UNLOCK_REASON);
+      ask = session.ask;
+      Promise.resolve(this.notifyAsk(this.sessionId, view)).catch(() => {});
+    }
+    const callEnd = this.now() + CAPTCHA_CALL_MS;
+    for (;;) {
+      if (session.isClosed) throw fail("The screen is not being controlled.", 404);
+      const isOpen = await isAsked(true);
+      const isCurrent = session.ask?.id === ask.id;
+      if (!isOpen) {
+        if (isCurrent) session.setController("agent", { note: "Password window gone", isSeen: true });
+        return;
+      }
+      if (!isCurrent) throw fail(UNLOCK_LEFT, 409, "unlock-left");
+      if (this.now() - ask.atMs > CAPTCHA_MAX_MS) { session.cancelAsk(ask.id); throw fail(UNLOCK_LEFT, 409, "unlock-left"); }
+      if (this.now() >= callEnd) throw fail(UNLOCK_WAITING, 409, "unlock-waiting");
+      await pause(UNLOCK_POLL_MS);
+    }
   }
 
   // A bot check on the page: one card for the person (never retried, never solved here), then the agent goes on at once.
@@ -340,7 +387,11 @@ export class ComputerTab extends LentTab {
   }
 
   // What the agent asked to read: the one place that tells it what the person did meanwhile.
-  async read() {
+  read() {
+    return this.onceUnlocked(() => this.readForAgent(), { canRepeat: true });
+  }
+
+  async readForAgent() {
     const session = await this.session();
     if (session.controller === "agent") session.noteLook();
     const before = this.lastRead;
@@ -355,6 +406,7 @@ export class ComputerTab extends LentTab {
     const session = await this.session();
     // The person is solving a bot check: reading waits for them instead of failing or asking again.
     if (session.ask?.captcha && await this.holdForCaptcha() === "waiting") throw fail("Still waiting for the person to solve the captcha: call again to keep waiting.", 409, "captcha-waiting");
+    if (session.controller === "agent" && await session.isPasswordAsked().catch(() => false)) throw fail(UNLOCK_NEEDED, 409, "unlock-needed");
     session.isUnseen = false;
     await this.ensureFront(session);
     const { page } = await session.act("agent", { type: "read", isInternal: true });

@@ -1090,6 +1090,7 @@ test("a password that GNOME itself asks for, over a text field, is recognised", 
   cleanups.push(() => field.kill());
   await until(async () => (await driver.windows()).some((item) => item.title === "Your name" && item.isActive), "the text field");
   assert.equal(await driver.isPasswordFocused(), false);
+  assert.equal(await driver.isPasswordAsked(), false);
   const prompt = spawn("python3", ["-I", "-c", SHELL_PROMPT], { env, stdio: ["ignore", "ignore", "pipe"] });
   let complaint = "";
   prompt.stderr.on("data", (chunk) => { complaint += chunk; });
@@ -1101,8 +1102,12 @@ test("a password that GNOME itself asks for, over a text field, is recognised", 
   if (process.env.NOYAU_PROMPT_PICTURE) fs.writeFileSync(process.env.NOYAU_PROMPT_PICTURE, (await encodeScreen(await driver.capture(), { maxWidthPx: 1280, format: "png" })).data);
   assert.equal(prompt.exitCode, null, "the request is on the screen");
   assert.equal(await driver.isPasswordFocused(), true);
+  assert.equal(await driver.isPasswordAsked(), true);
+  const session = new ScreenSession({ sessionId: "noyau-agent-prompt", driver, mode: "autonomous" });
+  await assert.rejects(session.act("agent", { type: "click", x: 640, y: 400 }), /itself asks for a password/);
   prompt.kill();
   await until(async () => !(await driver.isPasswordFocused()), "the request to go away", 5000);
+  assert.equal(await driver.isPasswordAsked(), false);
 });
 
 test("Chrome: a password field is told from a text field on a huge page", { skip: skipReason("google-chrome"), timeout: 90_000 }, async (t) => {
@@ -1695,6 +1700,28 @@ test("Chrome's list of earlier entries does not take a click by name on what it 
   await session.clickNamed("I accept the terms");
   await session.clickNamed("Continue");
   await sent("Sent [Noyau] yes");
+});
+
+test("Chrome without a password store waits for GNOME's own request: it is recognised, and the page opens once it is answered", { skip: skipReason("google-chrome", "gnome-keyring-daemon"), timeout: 90_000 }, async (t) => {
+  const { env, tokenFile, cleanups } = await startDesktop(t);
+  const site = http.createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end("<title>Shop</title><button>Open the shop</button>")).listen(0, "127.0.0.1");
+  cleanups.push(() => { site.closeAllConnections(); site.close(); });
+  await once(site, "listening");
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  await driver.open(() => {});
+  cleanups.push(() => driver.close());
+  const chrome = spawn("google-chrome", ["--ozone-platform=wayland", "--no-first-run", "--no-default-browser-check", "--force-renderer-accessibility", "--lang=en", `--user-data-dir=${path.dirname(tokenFile)}/chrome-store`, `http://127.0.0.1:${site.address().port}/`], { env, stdio: "ignore", detached: true });
+  cleanups.push(() => { try { process.kill(-chrome.pid); } catch { /* already gone */ } });
+  await until(() => driver.isPasswordAsked(), "GNOME's request", 20_000);
+  const isShown = async () => (await driver.windows()).some((window) => window.title.startsWith("Shop"));
+  assert.equal(await isShown(), false, "the page waits");
+  const began = performance.now();
+  for (let index = 0; index < 5; index += 1) await driver.isPasswordAsked();
+  t.diagnostic(`isPasswordAsked: ${Math.round((performance.now() - began) / 5)} ms`);
+  // The person turns it down: Chrome then goes on without the store.
+  await driver.press("Escape");
+  await until(isShown, "the page", 10_000);
+  assert.equal(await driver.isPasswordAsked(), false);
 });
 
 test("GNOME Settings is known by its program name and says which panel it shows", { skip: skipReason("gnome-control-center"), timeout: 90_000 }, async (t) => {

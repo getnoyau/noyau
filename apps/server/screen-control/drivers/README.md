@@ -50,6 +50,7 @@ Coordinates are screen pixels, origin top left, of the whole desktop (primary sc
 | `paste(text)` (optional) | string | put the text on the clipboard, press the paste shortcut, give the person's clipboard back; the core uses it for long or non-ASCII text (typing it key by key loses or doubles characters) |
 | `fieldValue()` (optional) | none | the text of the focused editable field, or `null` when nothing can say; the core reads it back after typing and retypes once through `paste` on a mismatch |
 | `isPasswordFocused()` | none | boolean: the focused field is a password field (accessibility API) |
+| `isPasswordAsked()` (optional) | none | boolean: the desktop itself asks for a password in a surface that `windows()` does not list (GNOME's shell, for the keyring). Where it is an ordinary window, name its program in `isPasswordPrompt` (`deny.js`) instead, never its title, which is translated. The agent then does nothing on the screen; in the browser, the person is asked once and the agent waits |
 
 Optional (accessibility); a driver without them answers `undefined` and the core says "use screenshots":
 

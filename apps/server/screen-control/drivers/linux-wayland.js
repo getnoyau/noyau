@@ -378,6 +378,12 @@ export function linuxWaylandDriver({ env = process.env, tokenFile = null, comman
       return (await call("password")).text.trim() === "password";
     },
 
+    // The shell draws the password requests of the keyring and of the system itself: windows() never lists them.
+    async isPasswordAsked() {
+      await ready();
+      return (await call("asked")).text.trim() === "yes";
+    },
+
     async readPage() { return readOf("page", {}, { note: "The accessibility service did not answer: use screenshots." }); },
     async readPageOf(title) { return readOf("readpage", { title }, { note: "The accessibility service did not answer: use screenshots." }); },
     async readValueAt(point) {

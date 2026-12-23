@@ -12,6 +12,11 @@ const HOSTS = /(?:^|\.)(?:paypal\.com|revolut\.com|n26\.com|boursorama\.com|chas
 export const DENIED_WINDOW = "The window in front, or the one under this point, is off limits for agents (Noyau itself, a terminal, a password manager or a bank). Nothing was done: bring another window to the front (noyau-screen windows, then focus <id>), or run ask \"<what to do>\" and let the founder do it.";
 export const DENIED_SITE = "This site is off limits for agents (a bank, a password manager or Noyau itself). Run ask \"<what to do>\" and let the founder do it.";
 
+// The window in which the desktop asks for the password of its store of saved passwords, known by its program: titles are translated.
+const PASSWORD_PROMPTS = /^(?:gcr-prompter|(?:org\.kde\.)?(?:kwalletd\d*|ksecretd))$/i;
+export const isPasswordPrompt = (window) => [window?.app, window?.appId].some((name) => PASSWORD_PROMPTS.test(String(name || "")));
+export const PASSWORD_ASKED = "This computer itself asks for a password (most often to unlock the saved passwords, which Chrome waits for). Only the person may answer: nothing was done, and never click or type there. Run ask \"Answer the password window of the computer\" once, unless they were already asked.";
+
 // window: { app, appId?, title }. ownTerminal: the agent itself opened this window in this session. -> a short reason or null.
 export function deniedWindow(window, { ownTerminal = false } = {}) {
   if (!window) return null;

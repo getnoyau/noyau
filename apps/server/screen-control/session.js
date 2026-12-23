@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import { Confirmations, confirmNeeded, wrongIntent } from "./confirm.js";
 import { isSettingsApp } from "./settings-panels.js";
-import { DENIED_SITE, DENIED_WINDOW, deniedSite, deniedWindow } from "./deny.js";
+import { DENIED_SITE, DENIED_WINDOW, deniedSite, deniedWindow, PASSWORD_ASKED, isPasswordPrompt } from "./deny.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "../mission-browser/ask.js";
 import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox } from "./steady.js";
@@ -318,6 +318,11 @@ export class ScreenSession {
   async assertNotDenied(action = null, points = null, { isRehearsal = false } = {}) {
     // An error is not "no window": without knowing the front window, none of the rules below can be applied.
     const windows = await this.driver.windows?.().catch(unreadable) || [];
+    // Such a window takes the keyboard whichever one is in front, and GNOME's shell takes every click too.
+    if (windows.some(isPasswordPrompt) || (action && action.type !== "read" && !isRehearsal && await this.driver.isPasswordAsked?.().catch(() => false))) {
+      this.logStep("agent", "denied", { reason: "password asked" });
+      throw httpError(PASSWORD_ASKED, 403);
+    }
     const front = windows.find((window) => window.isActive);
     this.noteFront(front);
     const pressed = await Promise.all((points || await this.pressedPoints(action)).map((point) => this.windowsUnder(windows, point)));
@@ -1025,6 +1030,19 @@ export class ScreenSession {
     this.requestUser(reason);
     this.asks.current.captcha = String(kind || "captcha");
     this.asks.current.region = region;
+    return this.askView();
+  }
+
+  // The desktop asks for a password of its own: the page waits for the person's answer.
+  async isPasswordAsked() {
+    const windows = await this.driver.windows?.() || [];
+    return windows.some(isPasswordPrompt) || Boolean(await this.driver.isPasswordAsked?.());
+  }
+
+  requestUnlock(reason) {
+    this.requestUser(reason);
+    this.asks.current.unlock = true;
+    this.hasAskedUnlock = true;
     return this.askView();
   }
 

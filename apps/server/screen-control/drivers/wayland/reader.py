@@ -445,6 +445,8 @@ def main(argv):
     mode = argv[0] if argv else ""
     if mode == "password":
         return password()
+    if mode == "asked":
+        return "yes" if shell_asks(frames()) else "no"
     if mode == "windows":
         return json.dumps(browser_windows())
     if mode == "read":

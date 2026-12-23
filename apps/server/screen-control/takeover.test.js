@@ -382,7 +382,7 @@ test("without a graphical session the option is not offered and a request says w
 });
 
 test("windows and sites off limits for agents are refused and logged", async () => {
-  const { deniedWindow, deniedSite } = await import("./deny.js");
+  const { deniedWindow, deniedSite, isPasswordPrompt } = await import("./deny.js");
   assert.equal(deniedWindow({ app: "gnome-terminal-server", title: "bash" }), "terminal");
   assert.equal(deniedWindow({ app: "Terminal", title: "zsh" }), "terminal", "Apple's own terminal");
   for (const app of ["org.gnome.Terminal", "org.gnome.Ptyxis", "ptyxis", "org.gnome.Console", "kgx", "xfce4-terminal", "foot", "org.wezfurlong.wezterm", "dev.warp.Warp-Stable", "WindowsTerminal"]) assert.equal(deniedWindow({ app, title: "~" }), "terminal", app);
@@ -401,6 +401,8 @@ test("windows and sites off limits for agents are refused and logged", async () 
   assert.equal(deniedWindow({ app: "google-chrome", title: "Etsy - create a shop" }), null);
   assert.equal(deniedWindow({ app: "gnome-terminal-server", title: "bash" }, { ownTerminal: true }), null);
   assert.equal(deniedWindow({ app: "1password", title: "Vault" }, { ownTerminal: true }), "password manager");
+  for (const app of ["Gcr-prompter", "kwalletd6", "org.kde.ksecretd"]) assert.equal(isPasswordPrompt({ app, title: "x" }), true, app);
+  assert.equal(isPasswordPrompt({ app: "google-chrome", title: "gcr-prompter: Unlock Login Keyring" }), false, "a page cannot pass for it by its title");
   assert.equal(deniedSite("https://www.paypal.com/signin"), "www.paypal.com");
   assert.equal(deniedSite("https://mabanque.fr/"), "mabanque.fr");
   assert.equal(deniedSite("https://developers.facebook.com/apps"), null);

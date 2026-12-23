@@ -288,6 +288,59 @@ test("a captcha after an action is asked once, never retried, and the agent resu
   assert.equal(state.asked.length, 1, "no second ask once solved");
 });
 
+const until = async (check) => { for (let waited = 0; !check() && waited < 3000; waited += 50) await new Promise((resolve) => { setTimeout(resolve, 50); }); };
+const CHROME = { id: 1, title: "Untitled - Google Chrome", app: "google-chrome", x: 0, y: 0, width: 1280, height: 800, isActive: false };
+const PROMPT = { id: 9, title: "D\u00e9verrouiller le trousseau", app: "Gcr-prompter", x: 30, y: 30, width: 500, height: 200, isActive: true };
+
+test("a page that waits for the computer's password store: the person is asked once, the agent does nothing there and goes on afterwards", async (t) => {
+  for (const isShell of [false, true]) {
+    const { browser, driver, state } = await setup(t);
+    let isOpen = false;
+    // GNOME's shell draws the request itself: no window is listed.
+    Object.assign(driver, { windows: async () => (isOpen && !isShell ? [CHROME, PROMPT] : [{ ...CHROME, isActive: true }]), ...(isShell ? { isPasswordAsked: async () => isOpen } : {}) });
+    await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+    const tab = browser.get(AGENT);
+    const session = await tab.session();
+    isOpen = true;
+    for (const action of [{ type: "press", key: "Enter" }, { type: "click", x: 100, y: 100 }]) await assert.rejects(session.act("agent", action), /itself asks for a password/);
+    const held = tab.act("agent", { type: "click", selector: "Sign up" });
+    await until(() => tab.ask);
+    assert.match(tab.ask.reason, /asks for a password before Chrome can open the page/);
+    assert.deepEqual([tab.askView().unlock, state.asked.length, tab.controller], [true, 1, "user"]);
+    assert.deepEqual(driver.calls, [], "nothing was pressed or typed");
+    isOpen = false;
+    await held;
+    assert.deepEqual([tab.ask, tab.controller, state.asked.length], [null, "agent", 1]);
+    assert.equal(driver.calls.filter(([name]) => name === "button").length, 2, "the click it was asked for");
+  }
+});
+
+test("the password window left open: the person is not asked again, until it has gone and another one comes", async (t) => {
+  const { browser, driver, state } = await setup(t);
+  let isOpen = false;
+  driver.windows = async () => (isOpen ? [CHROME, PROMPT] : [{ ...CHROME, isActive: true }]);
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
+  const tab = browser.get(AGENT);
+  driver.page = { ...driver.page, text: "Loading" };
+  const waiting = tab.act("agent", { type: "wait-text", text: "Create your shop", timeoutMs: 20_000 });
+  await new Promise((resolve) => { setTimeout(resolve, 700); });
+  isOpen = true;
+  await until(() => tab.ask);
+  assert.equal(state.asked.length, 1, "it came while the page was awaited");
+  tab.setController("agent");
+  await assert.rejects(waiting, (error) => error.code === "unlock-left" && /Do not ask again/.test(error.message));
+  await assert.rejects(tab.read(), /already asked once/);
+  assert.equal(state.asked.length, 1);
+  isOpen = false;
+  assert.equal((await tab.read()).title, "Create account - Google Chrome");
+  isOpen = true;
+  const again = tab.read();
+  await until(() => tab.ask);
+  assert.equal(state.asked.length, 2, "a new window is a new request");
+  isOpen = false;
+  await again;
+});
+
 test("after the person had the screen, the next read says what changed so the agent goes on from there", async (t) => {
   const { browser, driver } = await setup(t);
   await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://shop.example/signup" } });
