@@ -3,6 +3,7 @@ import { engineOf } from "../agent-restrictions.js";
 import { agentStatus, statusDetails, withSubagents } from "../agent-status.js";
 import { missionActive, missionKind, missionStatus, reviewInProgress } from "../autonomy.js";
 import { contextAdvice } from "../context-advice.js";
+import { newestRateWindows } from "../usage.js";
 
 const CLAUDE_ASSISTANTS = new Set(["claude", "claude-design"]);
 
@@ -43,22 +44,10 @@ async function syncCodexQuotaFromSessions(enriched, providerState) {
   if (codexState?.windows?.length && codexState.source !== "session") {
     return codexState;
   }
-  const codexWindows = new Map();
-  const mergeWindow = (window) => {
-    const current = codexWindows.get(window.windowMinutes);
-    const fresher = !current || String(window.resetsAt) > String(current.resetsAt);
-    if (fresher) codexWindows.set(window.windowMinutes, window);
-  };
-  for (const session of enriched) {
-    if (session.assistant !== "codex") continue;
-    for (const window of session.usage?.rateWindows || []) {
-      mergeWindow(window);
-    }
-  }
-  for (const window of codexState?.windows || []) {
-    mergeWindow(window);
-  }
-  const codexQuota = [...codexWindows.values()].sort((left, right) => (left.windowMinutes || 0) - (right.windowMinutes || 0));
+  const codexQuota = newestRateWindows([
+    ...enriched.filter((session) => session.assistant === "codex").flatMap((session) => session.usage?.rateWindows || []),
+    ...(codexState?.windows || []),
+  ]);
   if (codexQuota.length && JSON.stringify(codexQuota) !== JSON.stringify(codexState?.windows || [])) {
     await providerState.set("codex", {
       windows: codexQuota,

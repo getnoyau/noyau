@@ -95,3 +95,19 @@ test("an unchanged transcript is measured once, a longer one or another window a
   assert.equal((await service.get({ assistant: "claude", transcriptPath, claudeContextWindow: 4000 })).contextPercent, 50);
   assert.equal(reads, 3);
 });
+
+test("the Codex quota read from transcripts is the most recent reading, not the last file touched", async (t) => {
+  const codexRoot = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-codex-readings-"));
+  t.after(() => fs.rm(codexRoot, { recursive: true, force: true }));
+  const resetsAt = Math.floor(Date.now() / 1000) + 86_400;
+  const write = async (name, agoMs, usedPercent, touchedAgoMs) => {
+    const file = path.join(codexRoot, name);
+    await fs.writeFile(file, JSON.stringify({ timestamp: new Date(Date.now() - agoMs).toISOString(), type: "event_msg", payload: { type: "token_count", info: {}, rate_limits: { primary: { used_percent: usedPercent, window_minutes: 10_080, resets_at: resetsAt } } } }));
+    const touched = new Date(Date.now() - touchedAgoMs);
+    await fs.utimes(file, touched, touched);
+  };
+  await write("older.jsonl", 3_600_000, 43, 0);
+  await write("newer.jsonl", 60_000, 62, 60_000);
+  const [week] = await new UsageService({ codexRoot }).latestCodexRateWindows();
+  assert.equal(week.remainingPercent, 38);
+});

@@ -10,7 +10,7 @@ function setup({ health = {}, usage = null, overLimit = [] } = {}) {
   const told = [];
   const state = { short: 80, week: 80 };
   const watch = new UsageWatch({
-    engines: () => [{ key: "codex", engine: "codex", label: "Codex", quota: { windows: [{ windowMinutes: 300, remainingPercent: state.short }, { windowMinutes: 10080, remainingPercent: state.week }] } }],
+    engines: () => [{ key: "codex", engine: "codex", label: "Codex", quota: { windows: [{ windowMinutes: 300, remainingPercent: state.short }, { windowMinutes: 10080, remainingPercent: state.week, resetsAt: state.weekReset, observedAt: state.weekObserved }] } }],
     quotaStats: { query: async () => usage },
     overLimit: () => overLimit,
     proxyUrl: "http://127.0.0.1:3001/v1/chat/completions",
@@ -19,7 +19,7 @@ function setup({ health = {}, usage = null, overLimit = [] } = {}) {
     now: () => now,
   });
   const step = async (minutes, next = {}) => { now += minutes * MINUTE; Object.assign(state, next); await watch.tick(); };
-  return { told, step };
+  return { told, step, ago: (minutes) => new Date(now - minutes * MINUTE).toISOString() };
 }
 
 test("a quota that falls too fast is told once, with what spends it", async () => {
@@ -49,6 +49,44 @@ test("a weekly quota that drops by eight points in half an hour is told", async 
   assert.match(told[0].body, /^9 % of the weekly quota went in 20 min, 71 % left\./);
 });
 
+const RESET = "2026-12-26T22:22:13.000Z";
+const RESET_JITTERED = "2026-12-26T22:22:14.000Z";
+const NEXT_RESET = "2027-01-02T22:22:13.000Z";
+
+test("a weekly reading that rises with the same reset is a correction: the next fall is not a drop", async () => {
+  const { told, step } = setup();
+  await step(0, { week: 38, weekReset: RESET });
+  await step(1, { week: 57, weekReset: RESET_JITTERED });
+  await step(1, { week: 38, weekReset: RESET });
+  assert.equal(told.length, 0);
+});
+
+test("a correction keeps the history: a real fall around it is still told", async () => {
+  const { told, step } = setup();
+  await step(0, { week: 80, weekReset: RESET });
+  await step(5, { week: 75 });
+  await step(5, { week: 78 });
+  await step(5, { week: 71 });
+  assert.match(told[0].body, /^9 % of the weekly quota went in 15 min, 71 % left\./);
+});
+
+test("a new reset starts the weekly history over, even when less is left than before", async () => {
+  const { told, step } = setup();
+  await step(0, { week: 80, weekReset: RESET });
+  await step(1, { week: 70, weekReset: NEXT_RESET });
+  assert.equal(told.length, 0);
+  await step(5, { week: 60 });
+  assert.match(told[0].body, /^10 % of the weekly quota went in 5 min, 60 % left\./);
+});
+
+test("a lower reading made hours ago and only seen now is not a fast drop", async () => {
+  const { told, step, ago } = setup();
+  await step(0, { week: 57, weekReset: RESET });
+  await step(1, { week: 38, weekObserved: ago(9 * 60) });
+  await step(1, { week: 37, weekObserved: ago(-1) });
+  assert.equal(told.length, 0);
+});
+
 test("a caller in a loop and a feature at its limit are told, again only hours later", async () => {
   const { told, step } = setup({ health: { callersLastHour: { "noyau/questions": 250, calm: 12 } }, overLimit: [{ name: "titles", label: "Request titles", hourlyLimit: 40 }] });
   await step(0);
@@ -66,6 +104,6 @@ test("the cause names the agent that spends most, or says nobody stands out", ()
 });
 
 test("both stored quota shapes are read", () => {
-  assert.deepEqual(quotaWindows({ fiveHour: { remainingPercent: 50, resetsAt: "a" }, sevenDay: { remainingPercent: null } }), [{ isWeekly: false, remaining: 50, resetsAt: "a" }]);
+  assert.deepEqual(quotaWindows({ fiveHour: { remainingPercent: 50, resetsAt: "a" }, sevenDay: { remainingPercent: null } }), [{ isWeekly: false, remaining: 50, resetsAt: "a", observedAt: undefined }]);
   assert.deepEqual(quotaWindows(null), []);
 });

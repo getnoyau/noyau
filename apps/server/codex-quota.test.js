@@ -120,3 +120,21 @@ test("using a reset re-reads the quota; a session fallback keeps the last reset 
   assert.equal(saved.codex.source, "session");
   assert.equal(saved.codex.limitResets.left, 1);
 });
+
+test("a session fallback older than the last live reading does not replace it", async () => {
+  const saved = {};
+  let live = true;
+  const inAnHour = Math.floor(Date.now() / 1000) + 3600;
+  const windowsAt = (usedPercent) => parseCodexRateLimitResponse({ result: { rateLimits: { primary: { usedPercent, windowDurationMins: 10_080, resetsAt: inAnHour } } } });
+  const service = new CodexQuotaService({
+    store: { get: (key) => saved[key], set: async (key, value) => { saved[key] = value; } },
+    binary: "/usr/bin/codex",
+    readPlan: async () => null,
+    read: async () => { if (!live) throw new Error("offline"); return windowsAt(62); },
+    fallback: async () => windowsAt(43).map((window) => ({ ...window, observedAt: new Date(Date.now() - 3_600_000).toISOString() })),
+  });
+  await service.refresh();
+  live = false;
+  await service.refresh();
+  assert.equal(saved.codex.windows[0].remainingPercent, 38);
+});

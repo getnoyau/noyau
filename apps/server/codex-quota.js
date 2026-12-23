@@ -3,7 +3,7 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
-import { codexRateWindows } from "./usage.js";
+import { codexRateWindows, newestRateWindows } from "./usage.js";
 import { codexPlanFromRateLimits, readCodexHomePlan } from "./subscription-plan.js";
 
 export function parseCodexRateLimitResponse(message) {
@@ -125,10 +125,13 @@ export class CodexQuotaService {
     try {
       const reading = await this.read(this.binary, { detailed: true });
       ({ windows, plan = null, limitResets = null } = Array.isArray(reading) ? { windows: reading } : reading || {});
+      const observedAt = new Date().toISOString();
+      windows = (windows || []).map((window) => ({ ...window, observedAt }));
     } catch (error) {
       windows = await this.fallback();
       source = "session";
       if (!windows.length) throw error;
+      windows = newestRateWindows([...windows, ...(this.store.get?.("codex")?.windows || [])]);
     }
     if (!windows.length) throw new Error("Codex quota reading unreadable.");
     plan ||= await this.readPlan(this.home).catch(() => null);

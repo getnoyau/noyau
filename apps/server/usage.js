@@ -35,7 +35,35 @@ function codexWindowLabel(minutes) {
   return `${Math.round(value / 60)}h`;
 }
 
-export function codexRateWindows(rateLimits) {
+// Codex moves the reset time of one window by a second or two between readings.
+const RESET_JITTER_MS = 60_000;
+
+const timeOf = (value) => Date.parse(value || "") || 0;
+
+export function isSameReset(left, right) {
+  return Math.abs(timeOf(left) - timeOf(right)) <= RESET_JITTER_MS;
+}
+
+// Of two readings of a window: the later reset, then the most recent reading. One without a time counts as the oldest.
+function isNewerReading(window, current) {
+  if (!isSameReset(window.resetsAt, current.resetsAt)) return timeOf(window.resetsAt) > timeOf(current.resetsAt);
+  const age = timeOf(window.observedAt) - timeOf(current.observedAt);
+  return age ? age > 0 : window.remainingPercent < current.remainingPercent;
+}
+
+// One reading per window length out of several sessions' readings, whatever their order; a passed reset shows as renewed.
+export function newestRateWindows(windows, now = Date.now()) {
+  const newest = new Map();
+  for (const window of windows) {
+    const current = newest.get(window.windowMinutes);
+    if (!current || isNewerReading(window, current)) newest.set(window.windowMinutes, window);
+  }
+  return [...newest.values()]
+    .sort((left, right) => (left.windowMinutes || 0) - (right.windowMinutes || 0))
+    .map((window) => refreshExpiredWindow(window, now));
+}
+
+export function codexRateWindows(rateLimits, observedAt = null) {
   return [rateLimits?.primary, rateLimits?.secondary]
     .filter((item) => item && Number.isFinite(Number(item.used_percent ?? item.usedPercent)))
     .map((item) => {
@@ -47,6 +75,7 @@ export function codexRateWindows(rateLimits) {
         remainingPercent: Math.max(0, Math.round(100 - usedPercent)),
         resetsAt: resetsAt ? new Date(Number(resetsAt) * 1000).toISOString() : null,
         windowMinutes,
+        ...(observedAt ? { observedAt } : {}),
       };
     });
 }
@@ -56,14 +85,15 @@ export function parseCodexUsage(text) {
   const event = events[0];
   if (!event) return null;
   // Codex also emits token_count without quotas (premium limit_id): keep the last carrier of limits.
-  const limits = events.find((item) => item.payload.rate_limits?.primary)?.payload.rate_limits || event.payload.rate_limits;
+  const limitsEvent = events.find((item) => item.payload.rate_limits?.primary) || event;
+  const limits = limitsEvent.payload.rate_limits;
   const info = event.payload.info;
   const latest = info.last_token_usage || info.total_token_usage || {};
   const usedTokens = Number(latest.input_tokens || 0) + Number(latest.output_tokens || 0);
   const contextWindow = Number(info.model_context_window || 0);
   const remainingTokens = contextWindow ? Math.max(0, contextWindow - usedTokens) : null;
   const primary = limits?.primary;
-  const rateWindows = codexRateWindows(limits);
+  const rateWindows = codexRateWindows(limits, limitsEvent.timestamp);
   return {
     rateWindows,
     usedTokens,
@@ -428,13 +458,13 @@ export class UsageService {
   }
 
   async latestCodexRateWindows(limit = 6) {
+    const readings = [];
     for (const file of await this.recentCodexFiles(limit)) {
       try {
-        const parsed = parseCodexUsage(await readTail(file));
-        if (parsed?.rateWindows?.length) return parsed.rateWindows;
+        readings.push(...(parseCodexUsage(await readTail(file))?.rateWindows || []));
       } catch { /* file being written */ }
     }
-    return [];
+    return newestRateWindows(readings);
   }
 
   async get(session, pane = "") {

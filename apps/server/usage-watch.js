@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { logEvent } from "./observability.js";
+import { isSameReset } from "./usage.js";
 
 const MINUTE_MS = 60_000;
 const HISTORY_MS = 35 * MINUTE_MS;
@@ -12,12 +13,12 @@ const FAST_DROPS = [
 const WEEK_MINUTES = 7 * 24 * 60;
 const BUSY_CALLER_PER_HOUR = 120;
 
-// One shape for every stored quota: [{ isWeekly, label, remaining, resetsAt }].
+// One shape for every stored quota: [{ isWeekly, remaining, resetsAt, observedAt }].
 export function quotaWindows(quota) {
   if (!quota) return [];
   const listed = Array.isArray(quota.windows)
-    ? quota.windows.map((window) => ({ isWeekly: window.windowMinutes >= WEEK_MINUTES, remaining: window.remainingPercent, resetsAt: window.resetsAt }))
-    : [{ isWeekly: false, remaining: quota.fiveHour?.remainingPercent, resetsAt: quota.fiveHour?.resetsAt }, { isWeekly: true, remaining: quota.sevenDay?.remainingPercent, resetsAt: quota.sevenDay?.resetsAt }];
+    ? quota.windows.map((window) => ({ isWeekly: window.windowMinutes >= WEEK_MINUTES, remaining: window.remainingPercent, resetsAt: window.resetsAt, observedAt: window.observedAt }))
+    : [{ isWeekly: false, remaining: quota.fiveHour?.remainingPercent, resetsAt: quota.fiveHour?.resetsAt, observedAt: quota.fiveHour?.observedAt }, { isWeekly: true, remaining: quota.sevenDay?.remainingPercent, resetsAt: quota.sevenDay?.resetsAt, observedAt: quota.sevenDay?.observedAt }];
   return listed.filter((window) => Number.isFinite(window.remaining));
 }
 
@@ -55,17 +56,23 @@ export class UsageWatch {
 
   stop() { clearInterval(this.timer); }
 
-  // Largest drop of a window over its own period; a renewed window starts over.
-  drop(key, { isWeekly, remaining, resetsAt }) {
+  // Drop of a window over its own period, between the times it was read; a new reset starts over.
+  drop(key, { isWeekly, remaining, resetsAt, observedAt }) {
     const now = this.now();
     const { points, withinMs } = FAST_DROPS.find((rule) => rule.isWeekly === isWeekly);
-    const kept = (this.samples.get(key) || []).filter((sample) => now - sample.at <= HISTORY_MS);
-    const isRenewed = kept.length > 0 && remaining > kept.at(-1).remaining + 1;
-    const samples = [...(isRenewed ? [] : kept), { at: now, remaining, resetsAt }];
+    const at = Math.min(Date.parse(observedAt || "") || now, now);
+    const known = this.samples.get(key) || [];
+    const last = known.at(-1);
+    const isRenewed = Boolean(last) && !isSameReset(last.resetsAt, resetsAt);
+    // Until its reset a window only goes down: a rise corrects an old reading, and falling back from it spends nothing.
+    const left = last && !isRenewed ? Math.min(last.remaining, remaining) : remaining;
+    const kept = isRenewed ? [] : known.filter((sample) => sample.at <= at && now - sample.at <= HISTORY_MS);
+    const samples = [...kept, { at, remaining: left, resetsAt }];
     this.samples.set(key, samples);
-    const first = samples.find((sample) => now - sample.at <= withinMs);
-    const lost = first.remaining - remaining;
-    return lost >= points ? { lost, from: first.remaining, minutes: Math.max(1, Math.round((now - first.at) / MINUTE_MS)) } : null;
+    if (now - at > withinMs) return null;
+    const first = samples.find((sample) => at - sample.at <= withinMs);
+    const lost = first.remaining - left;
+    return lost >= points ? { lost, remaining: left, minutes: Math.max(1, Math.round((at - first.at) / MINUTE_MS)) } : null;
   }
 
   async proxyHealth() {
@@ -92,7 +99,7 @@ export class UsageWatch {
       const usage = await this.quotaStats.query({ from: this.now() - HISTORY_MS, to: this.now() }).catch(() => null);
       await this.tell(`drop-${key}`, {
         title: `${label} is being used unusually fast`,
-        body: `${Math.round(drop.lost)} % of the ${window.isWeekly ? "weekly" : "5-hour"} quota went in ${drop.minutes} min, ${Math.round(window.remaining)} % left. ${likelyCause({ proxy, engine, usage })}`,
+        body: `${Math.round(drop.lost)} % of the ${window.isWeekly ? "weekly" : "5-hour"} quota went in ${drop.minutes} min, ${Math.round(drop.remaining)} % left. ${likelyCause({ proxy, engine, usage })}`,
       });
     }
     for (const [caller, calls] of Object.entries(proxy?.callersLastHour || {})) {
