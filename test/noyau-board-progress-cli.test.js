@@ -59,7 +59,7 @@ test("noyau-board progress: set, show as text and JSON, proof required for done,
 
     const json = JSON.parse(await cli("progress", "--json", "csv"));
     assert.equal(json.board, "csv");
-    assert.deepEqual(json.progress, { planned: 0, inProgress: 0, done: 1, blocked: 1, total: 2 });
+    assert.deepEqual(json.progress, { planned: 0, inProgress: 0, review: 0, done: 1, blocked: 1, total: 2 });
     assert.equal(json.features[0].proof.commit, "abc1234");
     assert.equal(JSON.parse(await cli("progress", "csv", "set", "Import", "--status", "planned", "--json")).feature.status, "planned");
 

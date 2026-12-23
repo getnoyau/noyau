@@ -36,7 +36,7 @@ test("a feature is created, then updated by id or exact title, and done needs a 
   assert.equal(feature.status, "done");
 
   const counts = progressCounts([...features, ...upsertFeature([], "Import").features]);
-  assert.deepEqual(counts, { planned: 1, inProgress: 0, done: 1, blocked: 0, total: 2 });
+  assert.deepEqual(counts, { planned: 1, inProgress: 0, review: 0, done: 1, blocked: 0, total: 2 });
 
   const removed = removeFeature(features, feature.id);
   assert.equal(removed.features.length, 0);
@@ -68,7 +68,7 @@ test("the first feature creates the mission, owned by its agent; others stay out
     await service.setFeature("p1", "csv", "Import");
     const result = await service.setFeature("p1", "csv", "export", { status: "done", commit: "1234567" });
     assert.equal(result.created, false);
-    assert.deepEqual(result.progress, { planned: 1, inProgress: 0, done: 1, blocked: 0, total: 2 });
+    assert.deepEqual(result.progress, { planned: 1, inProgress: 0, review: 0, done: 1, blocked: 0, total: 2 });
     const { boards } = await service.list("p1");
     assert.equal(boards[0].agentId, "noyau-agent-a");
     assert.deepEqual([boards[0].done, boards[0].total, boards[0].current.title], [1, 2, "Import"]);
