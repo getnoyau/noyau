@@ -48,6 +48,20 @@ test("a menu that has just opened is waited for; what is not there is said, with
   await assert.rejects(session.clickNamed("Open"), /GTK 4/);
 });
 
+test("a window that was only partly read is read again, then nothing is clicked by name", async (t) => {
+  const { driver, session } = await open(t, [control("New", 100, 100)]);
+  const partly = { ...driver.page, isPartial: true, note: "This window was only partly read." };
+  const whole = { ...driver.page, controls: [control("New", 100, 100), control("New", 300, 200, { tag: "menuitem", inMenu: true })] };
+  const pages = [partly, whole];
+  driver.readPage = async () => pages.shift();
+  await session.clickNamed("New");
+  assert.deepEqual(driver.clicks, [[300, 200]], "the entry that was missing at first is the one meant");
+  let reads = 0;
+  driver.readPage = async () => { reads += 1; return partly; };
+  await assert.rejects(session.clickNamed("New"), /only partly read\. Nothing was clicked: "New" may be in the part that is missing/);
+  assert.deepEqual([reads, driver.clicks.length], [2, 1]);
+});
+
 test("an older screenshot does not stop a click on a control that was just read", async (t) => {
   const { driver, session } = await open(t, [control("File", 100, 100), control("New", 100, 140)]);
   await session.screenshot();

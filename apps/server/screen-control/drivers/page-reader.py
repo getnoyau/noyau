@@ -1,7 +1,7 @@
 """Reads the desktop's accessibility tree (AT-SPI); nothing is changed. Prints JSON:
 "front WINDOW" (default): the page in the front window: its title, text and the controls that can be clicked or typed in, each
 with the centre in screen pixels.
-{"title": str, "url": str, "text": str, "controls": [{"tag", "type", "label", "x", "y", "width", "height", "checked"?, "inMenu"?}], "note"?, "withoutPlaces"?}
+{"title": str, "url": str, "text": str, "controls": [{"tag", "type", "label", "x", "y", "width", "height", "checked"?, "inMenu"?}], "note"?, "withoutPlaces"?, "isPartial"?}
 "read TITLE": the same for the window with that exact title.
 "windows": the browser windows of every process: title, address of the page shown, place and whether in front.
 "value X Y WINDOW": {"value"}, the text of the element under that screen point in that window (a key a console shows).
@@ -431,6 +431,7 @@ def read_page(title=None, wanted=None):
         result["withoutPlaces"] = True
     elif queue or len(SILENT) > known:
         result["note"] = "This window was only partly read: what is missing here may still be on a screenshot."
+        result["isPartial"] = True
     elif not controls and not texts:
         result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
     return result

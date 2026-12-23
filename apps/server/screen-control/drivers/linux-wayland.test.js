@@ -682,6 +682,55 @@ test("password(): the field is found inside what the application names, and a pa
   });
 });
 
+// The menus of a window, with the parent of one entry that never answers.
+const MENU_RULE = `
+import importlib.util, json, sys, time, types
+class Names(type):
+    def __getattr__(cls, name): return name
+class Roles(type):
+    def __getattr__(cls, name): return types.SimpleNamespace(value_nick=name.lower().replace("_", "-"))
+clock = {"s": 0.0}
+time.monotonic = lambda: clock["s"]
+Atspi = types.SimpleNamespace(init=lambda: None, set_timeout=lambda *_: None, Role=Roles("Role", (), {}), StateType=Names("StateType", (), {}), CoordType=Names("CoordType", (), {}))
+gi = types.ModuleType("gi"); gi.require_version = lambda *_: None
+gi.repository = types.ModuleType("gi.repository"); gi.repository.Atspi = Atspi
+sys.modules.update({"gi": gi, "gi.repository": gi.repository})
+spec = importlib.util.spec_from_file_location("reader", sys.argv[1])
+reader = importlib.util.module_from_spec(spec); spec.loader.exec_module(reader)
+class Node:
+    def __init__(self, role, name, *children):
+        self.role, self.name, self.children, self.parent = role, name, children, None
+        for child in children: child.parent = self
+    def get_role(self): return getattr(Atspi.Role, self.role)
+    def get_name(self): return self.name
+    def get_child_count(self): return len(self.children)
+    def get_child_at_index(self, index): return self.children[index]
+    def get_state_set(self): return types.SimpleNamespace(contains=lambda state: state in ("SHOWING", "VISIBLE"))
+    def get_extents(self, _): return types.SimpleNamespace(x=10, y=10, width=60, height=20)
+    def get_toolkit_name(self): return "fake"
+    def get_parent(self):
+        if self.name != busy: return self.parent
+        clock["s"] += 1.6
+        return None
+said = {}
+for busy in ("", "File", "New"):
+    clock["s"] = 0.0
+    del reader.SILENT[:]
+    window = Node("FRAME", "Note", Node("MENU_BAR", "", Node("MENU", "File", Node("MENU_ITEM", "New"))), Node("PANEL", "", Node("MENU", "Account")))
+    reader.frames, reader.proven = (lambda: []), (lambda _: (window, window, (False, 0, 0)))
+    page = reader.read_page()
+    said[busy or "all answer"] = [[[item["label"], bool(item.get("inMenu"))] for item in page["controls"]], page.get("isPartial", False), "note" in page]
+print(json.dumps(said))
+`;
+
+test("reader: the menus are listed, and an entry left out because its parent did not answer is told", { skip: !has("python3") && "needs python3" }, () => {
+  assert.deepEqual(JSON.parse(execFileSync("python3", ["-I", "-B", "-c", MENU_RULE, READER], { encoding: "utf8" })), {
+    "all answer": [[["File", false], ["New", true]], false, false],
+    File: [[["New", true]], true, true],
+    New: [[["File", false]], true, true],
+  });
+});
+
 // Applications that no longer answer, for good or for one call, on a clock the test moves. Measured on a stopped program: such a
 // call raises nothing, it answers like an empty element once the limit that reader.py set is over.
 const FROZEN_RULE = `

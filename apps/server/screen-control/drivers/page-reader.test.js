@@ -104,7 +104,7 @@ test("a page read by its title is that one or none, and a silent part is told", 
   assert.deepEqual(read([news(["ACTIVE"])], "read", "Shop"), { note: "No window has this title." });
   const holed = program(20, "Google Chrome", NEWS, { children: [{ isFrozen }, { role: "push-button", name: "Buy", box: [0, 0, 9, 9] }] });
   const page = read([holed], "read", NEWS);
-  assert.deepEqual([page.controls.length, page.note], [1, PARTLY_READ]);
+  assert.deepEqual([page.controls.length, page.note, page.isPartial], [1, PARTLY_READ, true]);
 });
 
 test("a value comes from the window under the point only", () => {

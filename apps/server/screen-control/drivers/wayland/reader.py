@@ -25,6 +25,7 @@ SLACK = 4
 BROWSERS = ("chrom", "firefox")
 PASSWORD_SECONDS, PASSWORD_NODES = 3.0, 20_000
 SILENT = []  # what was asked and not learned: a call out of time, a tree not read to its end
+base.SILENT = SILENT  # the shared functions note theirs in the same place
 
 
 def ask(call, *args):
@@ -350,6 +351,7 @@ def read_page(title=None):
         result["withoutPlaces"] = True  # the core then goes to the screenshot instead of reading again
     elif len(SILENT) > before:
         result["note"] = "This window was only partly read: what is missing here may still be on a screenshot."
+        result["isPartial"] = True
     elif not controls and not texts:
         result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
     return result

@@ -68,6 +68,8 @@ const MAX_QUOTED_CHARS = 40;
 // A menu that has just been opened takes a moment to be in the accessibility tree.
 const NAMED_TRIES = 4;
 const NAMED_RETRY_MS = 400;
+// A window too large to be read takes several seconds each time.
+const PARTIAL_TRIES = 2;
 const LAST_ACTION_MS = 2000;
 const BROWSERS = /chrom|firefox|msedge|microsoft.edge|brave|opera|vivaldi|safari/i;
 const STOP_SLICE_MS = 100;
@@ -480,13 +482,17 @@ export class ScreenSession {
     return this.batch(`click "${label}"`, async () => {
       let page;
       let found = [];
-      for (let attempt = 0; attempt < NAMED_TRIES && !found.length; attempt += 1) {
+      let partialReads = 0;
+      for (let attempt = 0; attempt < NAMED_TRIES && partialReads < PARTIAL_TRIES && (!found.length || page.isPartial); attempt += 1) {
         if (attempt) await pause(NAMED_RETRY_MS);
         ({ page } = await this.act("agent", { type: "read", isInternal: true }));
         if (page.withoutPlaces) throw httpError(page.note, 404);
+        if (page.isPartial) partialReads += 1;
         found = controlsNamed(page.controls, label);
       }
       const placed = (control) => ({ x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) });
+      // The control that is meant may be the one that did not answer: a toolbar button of the same name would be clicked instead.
+      if (page.isPartial) throw httpError(`${page.note} Nothing was clicked: "${label}" may be in the part that is missing. Take a screenshot and click it by its place.`, 409);
       if (!found.length) throw httpError(`No control shows "${label}" in the window in front (${page.title || "no title"}). ${labelsSeen(page.controls) ? `It has: ${labelsSeen(page.controls)}.` : page.note || "It names no control: use screenshots."}`, 404);
       let same = found.filter((control) => rankOf(control, label) === rankOf(found[0], label));
       // An open menu takes the next click: its entry is meant, not the toolbar button with the same name.
