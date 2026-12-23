@@ -147,6 +147,7 @@ test("a mission with no progress for a day tells the founder once, naming the fe
     await f.wait(90);
     await f.wait(90);
     assert.deepEqual(f.env.stalled, [{ title: "Build", reason: "idle" }]);
+    await new Promise((resolve) => setTimeout(resolve, 5)); // the board is dated in real milliseconds: two changes in the same one look like none
     await f.set("Build", { note: "moving" });
     await f.wait(1);
     await f.wait(25 * 60);
