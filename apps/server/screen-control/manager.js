@@ -9,6 +9,8 @@ import { MODES, ScreenSession } from "./session.js";
 const IDLE_CLOSE_MS = 2 * 60_000;
 // A screen taken back and left alone no longer keeps other agents out; its agent still waits for "Give back".
 const TAKEN_RELEASE_MS = 15 * 60_000;
+// How long what a person left is still told to an agent whose screen was closed meanwhile.
+const HAND_BACK_KEPT_MS = 30 * 60_000;
 const SWEEP_INTERVAL_MS = 10_000;
 // Before starting: is someone using this computer right now?
 const PRESENCE_CHECK_MS = 600;
@@ -31,6 +33,7 @@ export class ScreenControl {
     this.getMode = getMode || ((sessionId) => this.modes.get(sessionId) || "supervised");
     this.requests = new Map();
     this.sessions = new Map();
+    this.unread = new Map();
     this.opening = null;
     this.logs = new Map();
     this.sweeper = setInterval(() => this.sweep(), SWEEP_INTERVAL_MS);
@@ -171,6 +174,9 @@ export class ScreenControl {
       this.assertEnabled(sessionId);
     }
     isStarted = true;
+    const left = this.unread.get(sessionId);
+    this.unread.delete(sessionId);
+    if (left && this.now() - left.handBack.atMs < HAND_BACK_KEPT_MS) Object.assign(session, left);
     this.sessions.set(sessionId, session);
     return session;
   }
@@ -204,6 +210,7 @@ export class ScreenControl {
   }
 
   async purge(sessionId) {
+    this.unread.delete(sessionId);
     await this.close(sessionId);
     await this.logs.get(sessionId)?.queue;
     this.logs.delete(sessionId);
@@ -216,7 +223,11 @@ export class ScreenControl {
       session.confirmations.expireAbandoned();
       // Waiting for the founder's answer is not idling: the clock restarts once the card is settled.
       if (session.confirmations.view()) session.lastActiveAtMs = this.now();
-      else if (this.now() - session.lastActiveAtMs > IDLE_CLOSE_MS) void this.close(session.sessionId);
+      else if (this.now() - session.lastActiveAtMs > IDLE_CLOSE_MS) {
+        const { handBack, interrupted, mustLook } = session;
+        if (handBack) this.unread.set(session.sessionId, { handBack, interrupted, mustLook });
+        void this.close(session.sessionId);
+      }
     }
   }
 

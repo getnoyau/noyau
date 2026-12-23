@@ -80,6 +80,8 @@ const LOCKED = "The screen is locked. Never type its password: run ask \"Unlock 
 
 export const PASSWORD_FIELD = "This is a password field: nothing was typed. Never type a password or a code: run ask \"<what to fill in>\" and wait.";
 const LOOK_FIRST = "You acted and have not looked at the result yet. Take a screenshot or read the page, try another way if it did not work, and ask only for what you cannot do yourself.";
+const RESUME_FIRST = "The person had the screen since your last look, so nothing was done. Take a screenshot or read the page, then go on from what it shows: do not start over, reopen your first page or redo what they did.";
+const RESUME_HINT = "The person had the screen. This is the state they left: go on from it, do not start over or redo what they did.";
 const VAGUE_ASK = "Say exactly what the person has to do, in one short sentence: \"Type the code sent to your phone, then give the screen back\".";
 const LEFT_ALREADY = "The settings page is not in front any more, so the key was not pressed. Take a screenshot before acting.";
 const UNREADABLE = "The system did not say what is on the screen (window in front, lock or password field), so nothing was done. Wait two seconds and try again; if it goes on, run ask \"<what to do>\" and wait.";
@@ -121,6 +123,11 @@ export class ScreenSession {
     this.motion = { count: 0, sinceMs: 0 };
     // Bumped on every change of hands: an action started before it stops at its next step.
     this.turn = 0;
+    // What the agent is told at its first look after the person had the screen, and whether that look is still to come.
+    this.handBack = null;
+    this.mustLook = false;
+    this.interrupted = "";
+    this.frontTitle = "";
     this.queue = Promise.resolve();
     this.frameTimer = null;
     this.isClosed = false;
@@ -180,7 +187,8 @@ export class ScreenSession {
     this.setController("user", { takenBy: "input" });
   }
 
-  setController(controller, { note = "", takenBy = "noyau" } = {}) {
+  // isSeen: the caller has read the screen itself since the person acted (a captcha that is gone).
+  setController(controller, { note = "", takenBy = "noyau", isSeen = false } = {}) {
     if (!["agent", "user"].includes(controller)) throw httpError("Unknown controller.");
     const isChange = controller !== this.controller;
     this.controller = controller;
@@ -190,6 +198,13 @@ export class ScreenSession {
     if (isChange) {
       this.turn += 1;
       this.isUnseen = false;
+      if (controller === "user") this.leftTitle ??= this.frontTitle;
+      else {
+        const personNote = isSeen ? "" : String(note || "").trim().slice(0, MAX_NOTE_CHARS);
+        this.handBack = { atMs: this.now(), fromTitle: this.handBack?.fromTitle ?? this.leftTitle ?? "", personNote: personNote || this.handBack?.personNote || "" };
+        this.leftTitle = null;
+        this.mustLook ||= !isSeen;
+      }
       this.heldPointer = null;
       this.powerGuard.stop();
       this.driver.releaseAll().catch(() => {});
@@ -211,6 +226,45 @@ export class ScreenSession {
     this.broadcast("step", step);
     this.broadcast("state", this.state());
     return step;
+  }
+
+  noteLook() {
+    this.isUnseen = false;
+    this.mustLook = false;
+  }
+
+  // Coordinates, plan and first page date from before the person acted.
+  assertResumed() {
+    const batch = this.currentBatch();
+    if (batch && batch.turn !== this.turn) throw httpError(TAKEN_OVER, 409);
+    if (this.mustLook && this.controller === "agent") throw httpError(RESUME_FIRST, 409);
+  }
+
+  noteFront(window) {
+    this.frontTitle = window && !deniedWindow(window) ? String(window.title || "").slice(0, MAX_LOGGED_CHARS) : "";
+  }
+
+  // Said once, with the look that shows it.
+  takeHandBack() {
+    const handBack = this.handBack;
+    if (!handBack) return null;
+    const { interrupted, frontTitle } = this;
+    this.handBack = null;
+    this.interrupted = "";
+    return {
+      ...(handBack.fromTitle && frontTitle && handBack.fromTitle !== frontTitle ? { from: { title: handBack.fromTitle }, to: { title: frontTitle } } : {}),
+      ...(handBack.personNote ? { personNote: handBack.personNote } : {}),
+      ...(interrupted ? { interrupted } : {}),
+      note: RESUME_HINT,
+    };
+  }
+
+  // The words of a secret never come here: fill-secret has no text.
+  noteInterrupted(what, isStarted) {
+    const quoted = String(what).trim().slice(0, MAX_LOGGED_CHARS);
+    this.interrupted = isStarted
+      ? `"${quoted}" was cut when the person took the screen: it may be done, half done or not done. Check it on the screen before doing it again.`
+      : `"${quoted}" was not done: the person took the screen before it started.`;
   }
 
   assertCanAct(actor) {
@@ -247,6 +301,7 @@ export class ScreenSession {
     // An error is not "no window": without knowing the front window, none of the rules below can be applied.
     const windows = await this.driver.windows?.().catch(unreadable) || [];
     const front = windows.find((window) => window.isActive);
+    this.noteFront(front);
     const pressed = await Promise.all((points || await this.pressedPoints(action)).map((point) => this.windowsUnder(windows, point)));
     const targets = [...new Set([front, ...pressed.flat()])].filter(Boolean);
     const opened = this.trackOpenedWindows(windows);
@@ -359,17 +414,20 @@ export class ScreenSession {
 
   // One action at a time, in order; "turn" makes a running one stop as soon as the screen changes hands.
   act(actor, action) {
+    const running = { turn: null, isStarted: false };
     const run = this.queue.then(async () => {
       this.assertCanAct(actor);
       if (actor === "agent") await pause(Math.max(0, this.graceUntilMs - this.now()));
       this.assertCanAct(actor);
       // From before the checks and the 3 s announcement: a change of hands at any moment since then cancels the action.
       const turn = this.turn;
+      running.turn = turn;
       let verdict;
       if (actor === "agent") {
         const type = String(action?.type || "");
         // Trying to look is enough, even when it is then refused or fails: the agent must still be able to ask for help.
-        if (type === "read" || type === "windows") this.isUnseen = false;
+        if (type === "read" || type === "windows") { if (action.isInternal) this.isUnseen = false; else this.noteLook(); }
+        if (MUTATING.has(type) || type === "open") this.assertResumed();
         const notice = this.confirmations.canPress(action) ? this.powerGuard.takeNotice() : "";
         // The way to close it is not refused.
         if (notice && !(notice === POWER_STILL_OPEN && isCancel(action))) throw httpError(notice, 409);
@@ -384,12 +442,14 @@ export class ScreenSession {
       try {
         check();
         if (actor === "agent" && MUTATING.has(action?.type)) this.isUnseen = true;
+        running.isStarted = true;
         const detail = await this.perform(actor, action || {}, check, verdict);
         const effect = actor === "agent" && NO_EFFECT[action?.type] && !action.skipsEffect ? await this.effectOf(action.type, check) : null;
         check();
         if (detail.silent) return { done: true };
         const step = this.logStep(actor, detail.action, detail.fields);
-        return { ...step, ...detail.result, ...effect };
+        const handBack = actor === "agent" && ["read", "windows"].includes(action?.type) && !action.isInternal ? this.takeHandBack() : null;
+        return { ...step, ...detail.result, ...effect, ...(handBack ? { handBack } : {}) };
       } finally {
         // A person's drag in progress keeps its button down between the pointer actions.
         if (!(action?.type === "pointer" && action.phase !== "up" && this.heldPointer)) await this.driver.releaseAll().catch(() => {});
@@ -399,7 +459,14 @@ export class ScreenSession {
     });
     this.queue = run.catch(() => {});
     // A refusal says what is on the screen, and some of them send the agent to ask at once (a password field, a locked screen).
-    return run.catch((error) => { if (actor === "agent") this.isUnseen = false; throw error; });
+    return run.catch((error) => {
+      if (actor === "agent") {
+        this.isUnseen = false;
+        const type = String(action?.type || "");
+        if ((MUTATING.has(type) || type === "open") && running.turn !== null && running.turn !== this.turn) this.noteInterrupted(`${type} ${action.text || action.key || action.url || ""}`, running.isStarted);
+      }
+      throw error;
+    });
   }
 
   // The picture an action is compared with, taken once the pointer has arrived: what lights up under it is not an effect.
@@ -520,6 +587,7 @@ export class ScreenSession {
     }
     if (actor === "agent" && type === "windows") {
       const windows = (await this.driver.windows()).map((window) => ({ ...window, ...toViewBox(window, view) }));
+      this.noteFront(windows.find((window) => window.isActive));
       return { action: "windows", fields: {}, result: { windows } };
     }
     if (actor === "agent" && type === "focus") {
@@ -643,6 +711,7 @@ export class ScreenSession {
   fillSecretAt(point, value) {
     const run = this.queue.then(async () => {
       this.assertCanAct("agent");
+      this.assertResumed();
       const turn = this.turn;
       this.screen = await this.driver.size();
       await this.superviseThenGuard("fill-secret", (options) => this.assertNotDenied({ type: "fill-secret" }, point ? [toScreenPoint(point, this.screen, scaledSize(this.screen))] : [], options));
@@ -695,7 +764,7 @@ export class ScreenSession {
   // The agent's eyes: refused while the user drives (they may be typing a password) and on the lock screen.
   async screenshot({ region } = {}) {
     this.assertCanAct("agent");
-    this.isUnseen = false;
+    this.noteLook();
     await this.queue;
     await pause(Math.max(0, this.lastActionAtMs + SCREENSHOT_SETTLE_MS - this.now()));
     await this.assertUnlocked();
@@ -856,9 +925,21 @@ export class ScreenSession {
 
   // One announced step made of several small actions (a dropdown: open, pick, check) shows once.
   async batch(label, work, options) {
-    await this.supervise(label, options);
-    const batch = { turn: this.turn, isOpen: true };
-    try { return await this.batchScope.run(batch, work); } finally { batch.isOpen = false; }
+    const isMutating = options?.isMutating !== false;
+    if (isMutating) this.assertResumed();
+    const { turn } = this;
+    const batch = { turn, isOpen: true };
+    let isStarted = false;
+    try {
+      await this.supervise(label, options);
+      isStarted = true;
+      batch.turn = this.turn;
+      return await this.batchScope.run(batch, work);
+    } catch (error) {
+      // The whole step, rather than the small action that was cut.
+      if (isMutating && this.turn !== turn) this.noteInterrupted(label, isStarted);
+      throw error;
+    } finally { batch.isOpen = false; }
   }
 
   stopPending() {

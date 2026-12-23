@@ -55,10 +55,11 @@ async function screenshot(file, region) {
     const [x, y, width, height] = numbers(region.split(","), ["x", "y", "width", "height"]);
     area = { x, y, width, height };
   }
-  const { data, widthPx, heightPx } = await screen.screenshot(area);
+  const { data, widthPx, heightPx, handBack } = await screen.screenshot(area);
   await fs.writeFile(file, data);
   const size = `${widthPx}x${heightPx}`;
   print(`${path.resolve(file)} (${size}${region ? ", enlarged region: click with the full screenshot's coordinates" : ""})`);
+  if (handBack) print({ handBack });
 }
 
 async function ask(words, minutes) {
@@ -110,7 +111,10 @@ async function main([command, ...rest]) {
       return action({ type: "scroll", deltaY, x, y });
     }
     case "wait": return action({ type: "wait", ms: numbers(rest, ["seconds"])[0] * MS_PER_SECOND });
-    case "windows": return print((await screen.action({ type: "windows" })).windows);
+    case "windows": {
+      const { windows, handBack } = await screen.action({ type: "windows" });
+      return print(handBack ? { handBack, windows } : windows);
+    }
     case "focus": return action({ type: "focus", id: numbers(rest, ["id"])[0] });
     case "open": return action({ type: "open", url: rest[0] });
     case "ask": {

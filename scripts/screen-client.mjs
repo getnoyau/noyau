@@ -48,7 +48,8 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
     action: (body) => call("/action", { method: "POST", body }).then(({ step }) => step),
     async screenshot(region) {
       const response = await call(`/screenshot${region ? `?${new URLSearchParams(region)}` : ""}`);
-      return { data: Buffer.from(await response.arrayBuffer()), widthPx: Number(response.headers.get("x-image-width")), heightPx: Number(response.headers.get("x-image-height")) };
+      const left = response.headers.get("x-hand-back");
+      return { data: Buffer.from(await response.arrayBuffer()), widthPx: Number(response.headers.get("x-image-width")), heightPx: Number(response.headers.get("x-image-height")), ...(left ? { handBack: JSON.parse(decodeURIComponent(left)) } : {}) };
     },
     // Long-polls until the user gives the screen back; a timeout withdraws the question so no stale card stays.
     async ask(reason, timeoutMs, onWaiting = () => {}) {

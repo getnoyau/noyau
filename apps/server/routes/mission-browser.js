@@ -286,7 +286,13 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   router.post("/api/sessions/:id/browser/control", handle(({ request, actor, sessionId }) => {
     if (actor !== "user") throw httpError("Only the user can take over or hand back the browser.", 403);
     const lent = lentOf(sessionId);
-    if (lent) return lent.setController(request.body?.controller, { note: request.body?.note, notify: true });
+    if (lent) {
+      // The Chrome extension tells its own agent; nobody else tells the one on the computer's screen.
+      const isGivenBack = lent.computer && request.body?.controller === "agent" && lent.controller === "user" && !lent.ask;
+      const state = lent.setController(request.body?.controller, { note: request.body?.note, notify: true });
+      if (isGivenBack) Promise.resolve(tellAgent(sessionId)).catch(() => {});
+      return state;
+    }
     const session = openSession(request);
     const handedBack = request.body?.controller === "agent" && session.controller === "user" && !session.ask;
     const state = session.setController(request.body?.controller, { note: request.body?.note });

@@ -164,7 +164,8 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
     const session = await screenControl.acquire(sessionId);
     const region = request.query.width === undefined ? null : Object.fromEntries(REGION_FIELDS.map((name) => [name, Number(request.query[name])]));
     const image = await session.screenshot({ region });
-    response.set({ "Content-Type": "image/png", "Cache-Control": "no-store", "X-Image-Width": String(image.widthPx), "X-Image-Height": String(image.heightPx) }).send(image.data);
+    const handBack = session.takeHandBack();
+    response.set({ "Content-Type": "image/png", "Cache-Control": "no-store", "X-Image-Width": String(image.widthPx), "X-Image-Height": String(image.heightPx), ...(handBack ? { "X-Hand-Back": encodeURIComponent(JSON.stringify(handBack)) } : {}) }).send(image.data);
   }));
 
   router.post("/api/sessions/:id/screen/ask", handle("agent", async ({ request, sessionId }) => {

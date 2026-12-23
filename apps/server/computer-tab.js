@@ -55,6 +55,15 @@ const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export const NOT_AT_POINT = "In the founder's Chrome a control is named by its position: use the @x,y that read shows (click @120,340), or click x y from a screenshot.";
 
+const pageMark = (page) => ({ url: page.url || "", title: page.title || "", labels: page.controls.map((control) => `${control.label}${control.checked ?? ""}`).join("|") });
+
+// {} when the agent had not read a page before: only the state left by the person is known.
+function changeBetween(before, after) {
+  if (!before) return {};
+  if (before.url === after.url && before.title === after.title && before.labels === after.labels) return { changed: false, note: "The person had the screen and changed nothing this page shows (a field may have been filled): go on with your step." };
+  return { changed: true, from: { url: before.url, title: before.title }, to: { url: after.url, title: after.title } };
+}
+
 export class ComputerTab extends LentTab {
   constructor({ sessionId, profileId, url, now, screenControl, notifyAsk = async () => {} }) {
     super({ sessionId, profileId, tokenId: "computer", url, title: "", now, mode: "lend" });
@@ -119,7 +128,7 @@ export class ComputerTab extends LentTab {
   // A control named by what the page shows: its visible text or label, best match first, from a fresh read.
   async find(name, { tags = null, page = null } = {}) {
     const wanted = String(name || "").trim().toLowerCase();
-    let read = page || await this.read();
+    let read = page || await this.readPage();
     const rank = (control) => {
       const label = String(control.label || "").trim().toLowerCase();
       if (!wanted || !label) return 0;
@@ -138,7 +147,7 @@ export class ComputerTab extends LentTab {
         const session = await this.session();
         if (attempt === 2) await session.act("agent", { type: "press", key: "F5", skipsEffect: true });
         await pause(attempt === 2 ? 2000 : 800);
-        read = await this.read();
+        read = await this.readPage();
         if (again(read.controls)) return this.find(name, { tags, page: read });
       }
     }
@@ -212,7 +221,7 @@ export class ComputerTab extends LentTab {
       const page = await this.readQuiet(session).catch(() => null);
       if (page && session.ask?.id === ask.id) { const region = captchaRegion(page, session.screen); if (region) session.setCaptchaRegion(region); }
       if (page && !detectCaptcha(page)) {
-        session.setController("agent", { note: "Captcha gone" });
+        session.setController("agent", { note: "Captcha gone", isSeen: true });
         return "solved";
       }
       if (this.now() - (ask.atMs || startedAt) > CAPTCHA_MAX_MS) { session.cancelAsk(ask.id); return "timeout"; }
@@ -249,7 +258,7 @@ export class ComputerTab extends LentTab {
         // A checkbox that did not change state is clicked once more: the first click may have only focused the page.
         if (control && control.checked !== undefined) {
           await pause(SETTLE_MS);
-          const after = await this.read();
+          const after = await this.readPage();
           const same = after.controls.find((item) => item.label === control.label && Math.abs(item.center.x - point.x) < 6 && Math.abs(item.center.y - point.y) < 6);
           if (same && same.checked === control.checked) return step({ type: "click", ...point });
         }
@@ -290,7 +299,7 @@ export class ComputerTab extends LentTab {
     const shows = async () => {
       const own = String(await session.readValueAt(point) || "");
       if (own.toLowerCase().includes(wanted.toLowerCase())) return own;
-      const page = await this.read();
+      const page = await this.readPage();
       const near = page.controls.find((item) => String(item.label || "").toLowerCase().includes(wanted.toLowerCase()) && Math.abs(item.center.y - point.y) < 45 && Math.abs(item.center.x - point.x) < 260);
       return near ? near.label : own;
     };
@@ -320,7 +329,7 @@ export class ComputerTab extends LentTab {
     if (!wanted) throw fail("Say which text to wait for.", 400);
     const deadline = this.now() + Math.min(MAX_WAIT_MS, Math.max(1000, Number(timeoutMs) || 15_000));
     for (;;) {
-      const page = await this.read();
+      const page = await this.readPage();
       const found = page.text.toLowerCase().includes(wanted) || page.controls.some((control) => String(control.label || "").toLowerCase().includes(wanted));
       if (found) return { action: "wait-text", found: true };
       if (this.now() >= deadline) throw fail(`"${text}" did not appear on the page in time.`, 408);
@@ -333,36 +342,37 @@ export class ComputerTab extends LentTab {
     throw fail("Take the screen to act yourself.", 409);
   }
 
+  // What the agent asked to read: the one place that tells it what the person did meanwhile.
   async read() {
+    const session = await this.session();
+    if (session.controller === "agent") session.noteLook();
+    const before = this.lastRead;
+    const page = await this.readPage();
+    const handBack = session.takeHandBack();
+    this.lastRead = pageMark(page);
+    return handBack ? { handBack: { ...handBack, ...changeBetween(before, this.lastRead) }, ...page } : page;
+  }
+
+  async readPage() {
     const session = await this.session();
     // The person is solving a bot check: reading waits for them instead of failing or asking again.
     if (session.ask?.captcha && await this.holdForCaptcha() === "waiting") throw fail("Still waiting for the person to solve the captcha: call again to keep waiting.", 409, "captcha-waiting");
     session.isUnseen = false;
     await this.ensureFront(session);
-    const { page } = await session.act("agent", { type: "read" });
+    const { page } = await session.act("agent", { type: "read", isInternal: true });
     this.url = page.url || this.url;
     this.title = page.title || "";
     const captcha = detectCaptcha(page);
-    // The person had the screen since the last read: say what changed, so the agent goes on from there, not from its plan.
-    const handBack = this.handBackSince(session, page);
-    return {
-      ...(handBack ? { handBack } : {}),
+    const read = {
       url: this.url, title: this.title, text: String(page.text || ""), isTruncated: false, untrusted: true,
       ...(captcha ? { captcha } : {}),
       ...(page.note ? { note: page.note } : {}),
       ...(page.withoutPlaces ? { withoutPlaces: true } : {}),
       controls: (page.controls || []).map((control) => ({ tag: control.tag, type: control.type || "", label: control.label || "", href: "", selector: "", center: { x: Math.round(control.x + control.width / 2), y: Math.round(control.y + control.height / 2) }, ...(control.checked === undefined ? {} : { checked: control.checked }) })),
     };
-  }
-
-  handBackSince(session, page) {
-    const before = this.lastRead;
-    const turn = session.turn;
-    this.lastRead = { turn, url: page.url || "", title: page.title || "", labels: (page.controls || []).map((control) => control.label || "").join("|") };
-    if (!before || before.turn === turn) return null;
-    const changed = { url: before.url !== this.lastRead.url, title: before.title !== this.lastRead.title, controls: before.labels !== this.lastRead.labels };
-    if (!changed.url && !changed.title && !changed.controls) return { changed: false, note: "The person had the screen and changed nothing you can see: go on with your step." };
-    return { changed: true, from: { url: before.url, title: before.title }, to: { url: this.lastRead.url, title: this.lastRead.title }, note: "The person worked on the page while you waited. This is the new state: carry on from it, do not start over or redo what they did." };
+    // What the page was before the person acted stays, until the agent is told.
+    if (!session.handBack) this.lastRead = pageMark(read);
+    return read;
   }
 
   // The founder's one-tap approval card (sign-in, payment, deletion, public post): the agent waits, the card is theirs.

@@ -2,10 +2,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { handleMessage } from "./noyau-desktop-mcp.mjs";
+import { screenClient } from "./screen-client.mjs";
 
 const script = path.join(path.dirname(fileURLToPath(import.meta.url)), "noyau-browser.mjs");
 const run = promisify(execFile);
@@ -93,4 +97,23 @@ test("noyau-browser help carries the browsing rules the launch prompt points to,
   const { stdout, stderr } = await run(process.execPath, [script, "help"]);
   for (const rule of [/taken over/, /"lent": true/, /Cookie banners/, /captcha/, /bot check/, /fill-secret --generate/, /api\.fxtwitter\.com/, /r\.jina\.ai/]) assert.match(stdout, rule);
   assert.doesNotMatch(stderr, /NODE_TLS_REJECT_UNAUTHORIZED/);
+});
+
+test("read, screenshot and windows print what the person left on the screen", async (t) => {
+  const handBack = { from: { title: "Basket" }, to: { title: "Payment é" }, personNote: "Address filled" };
+  const server = http.createServer((request, response) => {
+    if (request.url.endsWith("/screenshot")) return response.writeHead(200, { "content-type": "image/png", "x-image-width": "2", "x-image-height": "1", "x-hand-back": encodeURIComponent(JSON.stringify(handBack)) }).end("png");
+    response.setHeader("content-type", "application/json");
+    if (request.url.endsWith("/browser/read")) return response.end(JSON.stringify({ handBack, url: "http://shop.test/", title: "Shop", text: "", controls: [] }));
+    return response.end(JSON.stringify({ step: { windows: [], handBack } }));
+  });
+  await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-hand-back-"));
+  t.after(async () => { server.close(); await fs.rm(dir, { recursive: true, force: true }); });
+  const env = { ...process.env, NOYAU_API_URL: `http://127.0.0.1:${server.address().port}`, NOYAU_AGENT_TOKEN: "nya_test", NOYAU_SESSION_ID: "agent-one" };
+  const screen = path.join(path.dirname(script), "noyau-screen.mjs");
+  const outputs = await Promise.all([[script, "read"], [screen, "screenshot", path.join(dir, "shot.png")], [screen, "windows"]].map((args) => run(process.execPath, args, { env })));
+  for (const { stdout } of outputs) assert.match(stdout, /Payment é[^]*Address filled/);
+  const reply = await handleMessage({ id: 1, method: "tools/call", params: { name: "screenshot" } }, () => screenClient(env));
+  assert.match(reply.result.content[1].text, /Payment é.*Address filled/);
 });

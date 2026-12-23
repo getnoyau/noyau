@@ -26,7 +26,7 @@ export const DESKTOP_TOOLS = [
   tool("type", "Type text in the focused field. Never a password or a code.", { text }, ["text"], (screen, args) => screen.action({ type: "type", text: args.text })),
   tool("press", "Press a key or shortcut: Enter, Tab, Escape, ArrowDown, F5, Control+l, Alt+F4.", { key: text }, ["key"], (screen, { key }) => screen.action({ type: "press", key })),
   tool("wait", "Wait up to 10 seconds.", { seconds: number }, ["seconds"], (screen, { seconds }) => screen.action({ type: "wait", ms: seconds * MS_PER_SECOND })),
-  tool("windows", "The open windows, front one first: id, title, app and place.", {}, [], (screen) => screen.action({ type: "windows" }).then(({ windows }) => windows)),
+  tool("windows", "The open windows, front one first: id, title, app and place.", {}, [], (screen) => screen.action({ type: "windows" }).then(({ windows, handBack }) => (handBack ? { handBack, windows } : windows))),
   tool("focus_window", "Bring a window to the front and give it the keyboard.", { id: number }, ["id"], (screen, { id }) => screen.action({ type: "focus", id })),
   tool("open", "Open a web page in the user's Chrome, in the profile already signed in to their accounts.", { url: text }, ["url"], (screen, { url }) => screen.action({ type: "open", url })),
   tool("ask", "Hand the screen to the user (password, code, captcha, payment) and wait until they give it back. One short sentence.", { reason: text, timeoutMinutes: number }, ["reason"], (screen, { reason, timeoutMinutes }) => screen.ask(reason, (timeoutMinutes || DEFAULT_ASK_MINUTES) * MS_PER_MINUTE)),
@@ -34,7 +34,7 @@ export const DESKTOP_TOOLS = [
 ];
 
 const contentOf = (result) => (Buffer.isBuffer(result?.data)
-  ? [{ type: "image", data: result.data.toString("base64"), mimeType: "image/png" }, { type: "text", text: `${result.widthPx}x${result.heightPx}` }]
+  ? [{ type: "image", data: result.data.toString("base64"), mimeType: "image/png" }, { type: "text", text: `${result.widthPx}x${result.heightPx}${result.handBack ? ` ${JSON.stringify({ handBack: result.handBack })}` : ""}` }]
   : [{ type: "text", text: JSON.stringify(result) }]);
 
 // One JSON-RPC message -> its reply, null for a notification.

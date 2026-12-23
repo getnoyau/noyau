@@ -2408,7 +2408,7 @@ app.use(authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle: createLogin
 const tellBrowserHandedBack = (sessionId, url) => {
   const entry = store.get(sessionId);
   if (!entry) return null;
-  const message = `[Noyau] The founder handed the browser back to you${url ? ` on ${url}` : ""}. Read the page again (noyau-browser read) before acting: they may have filled fields or moved on. Then resume your step.`;
+  const message = `[Noyau] The founder handed the browser back to you${url ? ` on ${url}` : ""}. Read the page again (noyau-browser read) before acting: they may have filled fields or moved on. Go on from that state: do not start over or redo what they did.`;
   return threadService.send(entry.profileId || primaryProfileId, sessionId, { message, full: true, callerName: "Noyau" }).catch(swallow("browser.handBack"));
 };
 // An agent waits for a site to be allowed in the user's Chrome: the phone rings and opens the run (or the agent).
@@ -3545,7 +3545,7 @@ app.use(screenControlRoutes({
     return inboxNotify(primaryProfileId, { kind: "agent", title: "An agent wants to control this computer", body: `${entry?.name ? `${entry.name}: ` : ""}Open Noyau to allow or refuse.`, group: `agent:${sessionId}:enable`, url: `/?session=${encodeURIComponent(sessionId)}` });
   },
   audit: (action, details) => { void adminAudit.record({ actorId: details.profileId, action, targetId: details.sessionId || details.projectId, details }); },
-  tellAgent: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The founder gave the screen back to you. Take a new screenshot (noyau-screen screenshot) before acting: what it shows may have changed. Then resume your step.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.giveBack")),
+  tellAgent: (sessionId) => threadService.send(primaryProfileId, sessionId, { message: "[Noyau] The founder gave the screen back to you. Take a new screenshot (noyau-screen screenshot) before acting: it says what they left and which of your actions was cut. Go on from that state: do not start over or redo what they did.", full: true, callerName: "Noyau" }).catch(swallow("screen-control.giveBack")),
   notifyAsk: notifyScreenAsk,
   onResult: (sessionId, summary, options) => computerTasks.setResult(sessionId, summary, options),
 }));

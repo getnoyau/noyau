@@ -452,6 +452,7 @@ test("a terminal the agent opened itself is usable; one that was already open or
   driver.windows = async () => [{ ...terminal(5), isActive: false }, { ...browser, isActive: false }, { ...terminal(9), isActive: false }, { ...terminal(12), isActive: true }];
   session.setController("user");
   session.setController("agent");
+  await session.act("agent", { type: "windows" });
   await assert.rejects(session.act("agent", { type: "click", x: 5, y: 5 }), { statusCode: 403 });
   await session.close();
 });

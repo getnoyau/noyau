@@ -80,7 +80,7 @@ const action = (body) => api("/action", { method: "POST", body }).then(({ step, 
 
 function formatPage(page) {
   const controls = page.controls.map((control, index) => `${index + 1}. [${control.tag}${control.type ? `:${control.type}` : ""}] ${control.label || "(no label)"}  ${control.selector || `@${control.center.x},${control.center.y}`}`);
-  return [`# ${page.title}`, page.url, ...(page.botCheck ? ["", botCheckLine(page.botCheck)] : []), "", page.text, page.isTruncated ? "\n[text truncated]" : "", "", "## Controls", ...controls].join("\n");
+  return [...(page.handBack ? [`The person had the screen: ${JSON.stringify(page.handBack)}`, ""] : []), `# ${page.title}`, page.url, ...(page.note ? [page.note] : []), ...(page.botCheck ? ["", botCheckLine(page.botCheck)] : []), "", page.text, page.isTruncated ? "\n[text truncated]" : "", "", "## Controls", ...controls].join("\n");
 }
 
 // Long-polls the ask until the user hands back; a timeout withdraws it so no stale card stays in the conversation.

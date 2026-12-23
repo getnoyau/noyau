@@ -1297,7 +1297,7 @@ test("inside a window, full screen or over the shell, the person's input takes t
   const person = linuxWaylandDriver({ env, tokenFile });
   await person.open(() => {});
   cleanups.push(() => person.close());
-  const giveBack = async () => { await pause(300); session.setController("agent"); session.graceUntilMs = 0; heard.length = 0; };
+  const giveBack = async () => { await pause(300); session.setController("agent"); session.noteLook(); session.graceUntilMs = 0; heard.length = 0; };
   const show = async (title, ...more) => {
     const app = spawn("python3", ["-I", "-W", "ignore", "-c", COLOUR_WINDOW, title, "white", ...more], { env, stdio: "ignore" });
     cleanups.push(() => app.kill());

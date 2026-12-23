@@ -297,6 +297,7 @@ test("a change of hands just before the press, or between two steps of a batch, 
     await assert.rejects(session.act("agent", { type: "press", key: "Enter" }), /taken over/, mode);
     onSize = () => {};
     assert.deepEqual(seen, ["press"], mode);
+    await session.act("agent", { type: "windows" });
     await assert.rejects(session.batch("two steps", async () => { await session.act("agent", { type: "press", key: "Tab" }); swap(); await session.act("agent", { type: "press", key: "Enter" }); }), /taken over/, mode);
     assert.deepEqual(seen, ["press", "press"], mode);
   }
