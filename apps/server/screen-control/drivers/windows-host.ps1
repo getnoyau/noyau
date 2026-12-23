@@ -908,7 +908,9 @@ public static class N
             bool isBrowser = IsBrowser(App(h));
             if (isBrowser)
             {
-                AutomationElement document = window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document));
+                // Chrome 159 calls the icon of its address bar a document too while the bar is in use, and it comes before the page.
+                AutomationElement document = window.FindFirst(TreeScope.Descendants, new AndCondition(new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Document),
+                    new NotCondition(new PropertyCondition(AutomationElement.ClassNameProperty, "LocationIconView"))));
                 if (document != null) scope = document;
             }
             CacheRequest cache = new CacheRequest();

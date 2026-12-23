@@ -3,7 +3,9 @@
 // (a scheduled task with /IT works, an ssh session does not: it has no screen). Drives a throwaway form.
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
@@ -44,7 +46,7 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
   const driver = windowsDriver();
   const form = spawn("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-STA", "-File", FORM, out], { stdio: "ignore", windowsHide: false });
   await driver.open((kind) => physical.push(kind));
-  after(() => { driver.close(); form.kill(); try { spawn("taskkill", ["/F", "/T", "/PID", String(form.pid)], { stdio: "ignore" }); } catch { /* gone */ } fs.rmSync(dir, { recursive: true, force: true }); });
+  after(() => { driver.close(); form.kill(); try { spawn("taskkill", ["/F", "/T", "/PID", String(form.pid)], { stdio: "ignore" }); } catch { /* gone */ } fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
   await until(state);
   const formWindow = async () => (await until(async () => (await driver.windows()).find((window) => window.title === "NoyauTestForm")));
   const control = async (label) => (await driver.readPage()).controls.find((item) => item.label === label);
@@ -594,6 +596,39 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     await driver.button("left", true);
     await driver.button("left", false);
   });
+  const chromeExe = path.join(process.env.ProgramFiles || "", "Google", "Chrome", "Application", "chrome.exe");
+  const chromeSkip = { skip: !fs.existsSync(chromeExe) && "Chrome is not installed" };
+  // A page in a Chrome of its own, beside the form, which stays on top.
+  async function withChrome(name, body, run) {
+    const site = http.createServer((_request, response) => response.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><title>Shop</title><body style="font:18px sans-serif;margin:20px">${body}`)).listen(0, "127.0.0.1");
+    await once(site, "listening");
+    const chrome = spawn(chromeExe, ["--no-first-run", "--no-default-browser-check", "--lang=en", "--window-position=710,20", "--window-size=560,740", `--user-data-dir=${path.join(dir, name)}`, `http://127.0.0.1:${site.address().port}/`], { stdio: "ignore" });
+    try {
+      const { id } = await until(async () => (await driver.windows()).find((window) => window.title.startsWith("Shop")), 20_000, () => "Chrome");
+      assert.equal(await driver.focusWindow(id), true);
+      await until(() => control("Shop name"), 15_000, () => "the form of the page");
+      await pause(1500);
+      await run(id);
+    } finally {
+      spawnSync("taskkill", ["/F", "/T", "/PID", String(chrome.pid)], { stdio: "ignore" });
+      site.closeAllConnections();
+      site.close();
+      await pause(500); // Chrome lets go of its files a little after it ends.
+    }
+  }
+
+  await t.test("readPage still reads the page once Chrome's address bar has been used", chromeSkip, () => withChrome("chrome-bar", `<input aria-label="Shop name"><button>Continue</button>`, async () => {
+    const labels = async () => (await driver.readPage()).controls?.map((item) => item.label);
+    assert.deepEqual(await labels(), ["Shop name", "Continue"]);
+    await driver.press("Control+l");
+    await driver.type("127");
+    await pause(1000);
+    assert.deepEqual(await labels(), ["Shop name", "Continue"], "the addresses are open");
+    await driver.press("Escape");
+    await pause(500);
+    assert.deepEqual(await labels(), ["Shop name", "Continue"], "the addresses are closed");
+  }));
+
   await t.test("settingsPanel follows the page, by address and by clicks inside Settings, and never names the page before it", async () => {
     const { isSensitivePanel } = await import("../settings-panels.js");
     // The form stays on top of everything: it would take the clicks meant for the Settings window behind it.
