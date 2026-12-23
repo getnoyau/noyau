@@ -257,11 +257,15 @@ export class ScreenSession {
 
   // Said once, with the look that shows it.
   takeHandBack() {
-    const handBack = this.handBack;
-    if (!handBack) return null;
-    const { interrupted, frontTitle } = this;
+    const told = this.handBackView();
     this.handBack = null;
     this.interrupted = "";
+    return told;
+  }
+
+  handBackView() {
+    const { handBack, interrupted, frontTitle } = this;
+    if (!handBack) return null;
     return {
       ...(handBack.fromTitle && frontTitle && handBack.fromTitle !== frontTitle ? { from: { title: handBack.fromTitle }, to: { title: frontTitle } } : {}),
       ...(handBack.personNote ? { personNote: handBack.personNote } : {}),

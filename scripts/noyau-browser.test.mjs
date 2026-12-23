@@ -102,8 +102,9 @@ test("noyau-browser help carries the browsing rules the launch prompt points to,
 test("read, screenshot and windows print what the person left on the screen", async (t) => {
   const handBack = { from: { title: "Basket" }, to: { title: "Payment é" }, personNote: "Address filled" };
   const server = http.createServer((request, response) => {
-    if (request.url.endsWith("/screenshot")) return response.writeHead(200, { "content-type": "image/png", "x-image-width": "2", "x-image-height": "1", "x-hand-back": encodeURIComponent(JSON.stringify(handBack)) }).end("png");
+    if (request.url.endsWith("/screenshot")) return response.writeHead(200, { "content-type": "image/png", "x-image-width": "2", "x-image-height": "1", "x-hand-back": "1" }).end("png");
     response.setHeader("content-type", "application/json");
+    if (request.url.includes("/screen/hand-back")) return response.end(JSON.stringify(request.method === "GET" ? { handBack, atMs: 1 } : { taken: true }));
     if (request.url.endsWith("/browser/read")) return response.end(JSON.stringify({ handBack, url: "http://shop.test/", title: "Shop", text: "", controls: [] }));
     return response.end(JSON.stringify({ step: { windows: [], handBack } }));
   });

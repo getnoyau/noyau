@@ -7,6 +7,8 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import express from "express";
+import { screenClient } from "../../../scripts/screen-client.mjs";
+import { agentRouteAllowed } from "../agent-route-policy.js";
 import { ComputerBrowser } from "../computer-tab.js";
 import { missionBrowserRoutes } from "../routes/mission-browser.js";
 import { screenControlRoutes } from "../routes/screen-control.js";
@@ -171,15 +173,42 @@ test("over the API: a screenshot carries what was left, and giving back from eit
   t.after(() => server.close());
   const base = `http://127.0.0.1:${server.address().port}/api/sessions/${AGENT}`;
   const control = (panel, controller, note) => fetch(`${base}/${panel}/control`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ controller, note }) });
+  // The agent's real client; cut names a path whose answer is lost on the way.
+  let cut = "";
+  const asAgent = async (url, { headers, ...options } = {}) => {
+    assert.ok(agentRouteAllowed(options.method || "GET", new URL(url).pathname), url);
+    const response = await fetch(url, { ...options, headers: { ...headers, "x-agent": "1" } });
+    if (cut && url.endsWith(cut)) throw new TypeError("fetch failed");
+    return response;
+  };
+  const client = screenClient({ NOYAU_AGENT_TOKEN: "nya_test", NOYAU_SESSION_ID: AGENT, NOYAU_API_URL: new URL(base).origin }, asAgent);
   for (const panel of ["screen", "browser"]) {
     driver.title = `Left in ${panel} – é`;
     assert.equal((await control(panel, "user")).status, 200);
     assert.equal((await control(panel, "agent", "Fait")).status, 200);
-    const shot = await fetch(`${base}/screen/screenshot`, { headers: { "x-agent": "1" } });
-    assert.equal(shot.status, 200);
-    const handBack = JSON.parse(decodeURIComponent(shot.headers.get("x-hand-back")));
+    const { handBack } = await client.screenshot();
     assert.deepEqual([handBack.to.title, handBack.personNote], [driver.title, "Fait"]);
   }
   assert.deepEqual(told, ["screen", "browser"]);
-  assert.equal((await fetch(`${base}/screen/screenshot`, { headers: { "x-agent": "1" } })).headers.get("x-hand-back"), null);
+  assert.equal((await client.screenshot()).handBack, undefined, "said once");
+
+  // The longest note, in a script where each character takes nine once encoded for a header.
+  const note = "\u660e".repeat(2000);
+  await control("screen", "user");
+  await control("screen", "agent", note);
+  const { data, handBack } = await client.screenshot();
+  assert.ok(data.length > 0);
+  assert.equal(handBack.personNote, note);
+  assert.equal((await client.screenshot()).handBack, undefined);
+
+  // A look that fails, or a summary that does not come, leaves it for the next look.
+  await control("screen", "user");
+  await control("screen", "agent", "Still here");
+  cut = "/screenshot";
+  await assert.rejects(client.screenshot(), /fetch failed/);
+  cut = "/hand-back";
+  assert.match((await client.screenshot()).handBack.note, /could not be read/);
+  cut = "";
+  const again = await client.screenshot();
+  assert.equal(again.handBack?.personNote, "Still here");
 });

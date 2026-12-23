@@ -40,6 +40,17 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
     return response.headers.get("content-type")?.startsWith("image/") ? response : response.json();
   }
 
+  // Never costs the agent its picture: what could not be read is told again at the next look.
+  async function readHandBack() {
+    try {
+      const { handBack, atMs } = await call("/hand-back");
+      if (handBack) await call(`/hand-back?atMs=${atMs}`, { method: "DELETE" }).catch(() => {});
+      return handBack;
+    } catch {
+      return { note: "The person had the screen, but what they left could not be read. Take another screenshot before you go on." };
+    }
+  }
+
   return {
     async status() {
       const { enabled, available, message, open, mode, state } = await call("");
@@ -48,8 +59,9 @@ export function screenClient(env = process.env, fetchImpl = fetch) {
     action: (body) => call("/action", { method: "POST", body }).then(({ step }) => step),
     async screenshot(region) {
       const response = await call(`/screenshot${region ? `?${new URLSearchParams(region)}` : ""}`);
-      const left = response.headers.get("x-hand-back");
-      return { data: Buffer.from(await response.arrayBuffer()), widthPx: Number(response.headers.get("x-image-width")), heightPx: Number(response.headers.get("x-image-height")), ...(left ? { handBack: JSON.parse(decodeURIComponent(left)) } : {}) };
+      const data = Buffer.from(await response.arrayBuffer());
+      const handBack = response.headers.get("x-hand-back") ? await readHandBack() : null;
+      return { data, widthPx: Number(response.headers.get("x-image-width")), heightPx: Number(response.headers.get("x-image-height")), ...(handBack ? { handBack } : {}) };
     },
     // Long-polls until the user gives the screen back; a timeout withdraws the question so no stale card stays.
     async ask(reason, timeoutMs, onWaiting = () => {}) {

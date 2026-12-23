@@ -88,6 +88,7 @@ export const AGENT_ROUTES = [
   rule("GET DELETE", `/api/sessions/${ID}/screen`),
   rule("POST", `/api/sessions/${ID}/screen/(?:action|ask|result)`),
   rule("GET", `/api/sessions/${ID}/screen/(?:screenshot|ask/${ID}|enable-request/${ID})`),
+  rule("GET DELETE", `/api/sessions/${ID}/screen/hand-back`),
   rule("POST", `/api/sessions/${ID}/screen/enable-request`),
   rule("POST", `/api/sessions/${ID}/screen/confirm`),
   rule("GET DELETE", `/api/sessions/${ID}/screen/confirm/${ID}`),

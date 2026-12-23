@@ -165,8 +165,16 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
     const session = await screenControl.acquire(sessionId);
     const region = request.query.width === undefined ? null : Object.fromEntries(REGION_FIELDS.map((name) => [name, Number(request.query[name])]));
     const image = await session.screenshot({ region });
-    const handBack = session.takeHandBack();
-    response.set({ "Content-Type": "image/png", "Cache-Control": "no-store", "X-Image-Width": String(image.widthPx), "X-Image-Height": String(image.heightPx), ...(handBack ? { "X-Hand-Back": encodeURIComponent(JSON.stringify(handBack)) } : {}) }).send(image.data);
+    response.set({ "Content-Type": "image/png", "Cache-Control": "no-store", "X-Image-Width": String(image.widthPx), "X-Image-Height": String(image.heightPx), ...(session.handBack ? { "X-Hand-Back": "1" } : {}) }).send(image.data);
+  }));
+  // What the person left, which a screenshot only announces: their note can be longer than a header may be. The agent takes it
+  // once it has read it, so an answer lost on the way is told again at the next look.
+  router.get("/api/sessions/:id/screen/hand-back", handle("agent", ({ sessionId }) => ({ handBack: openSession(sessionId).handBackView(), atMs: openSession(sessionId).handBack?.atMs ?? null })));
+  router.delete("/api/sessions/:id/screen/hand-back", handle("agent", ({ request, sessionId }) => {
+    const session = openSession(sessionId);
+    const isSame = session.handBack?.atMs === Number(request.query.atMs);
+    if (isSame) session.takeHandBack();
+    return { taken: isSame };
   }));
 
   router.post("/api/sessions/:id/screen/ask", handle("agent", async ({ request, sessionId }) => {
