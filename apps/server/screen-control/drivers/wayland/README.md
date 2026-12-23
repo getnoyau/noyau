@@ -30,6 +30,9 @@ update. Noyau never runs it by itself: `open()` gives the person this command. T
 - Applications installed as snaps have not been tested under Wayland yet.
 - Menus and tooltips are not in `windows()`: a click on an open menu is judged by the window below it, normally its own
   application.
+- `readPage()` gives no place for what an open menu or bubble of a GTK 3 application or of Chrome itself holds: it is a surface of its
+  own, and both places the application gives are wrong. Its entries are in `text` with a `note`, and an open menu sets `isPartial`.
+  The menus of a web page keep their places. The true place is known to the shell only: giving it needs a new extension version.
 - `isPasswordFocused()` fails when the front window answers partly or too slowly, and says `false` for an application that
   exposes no accessibility tree at all: nothing can tell there.
 

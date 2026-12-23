@@ -731,6 +731,47 @@ test("reader: the menus are listed, and an entry left out because its parent did
   });
 });
 
+// An open menu is a surface of its own: what it holds has another gap between its two places than its window has.
+const SURFACE_RULE = MENU_RULE.slice(0, MENU_RULE.indexOf("said = {}")).replace("def get_extents(self, _): return types.SimpleNamespace(x=10, y=10, width=60, height=20)", `def get_extents(self, kind):
+        moved = getattr(self, "gap", 0) if kind == "SCREEN" else 0
+        return types.SimpleNamespace(x=10 + moved, y=10, width=60, height=20)
+    def get_process_id(self): return 1`) + `
+busy = None
+def on_top(node):
+    node.gap = 27
+    for child in node.children: on_top(child)
+    return node
+def page_of(app, window, is_relative=True):
+    del reader.SILENT[:]
+    reader.frames, reader.proven = (lambda: []), (lambda _: (app, window, (True, 100, 200) if is_relative else (False, 0, 0)))
+    page = reader.read_page()
+    return [[[item["label"], item["x"], item["y"]] for item in page["controls"]], page["text"], page.get("isPartial", False), page.get("note") == reader.UNPLACED, page.get("unplaced")]
+def note(*more): return Node("FRAME", "Note", Node("MENU_BAR", "", Node("MENU", "File", *more)), Node("PANEL", "", Node("BUTTON", "Save")))
+entry = lambda: on_top(Node("MENU_ITEM", "New"))
+said = {}
+window = note(); said["closed"] = page_of(Node("APPLICATION", "app", window), window)
+window = note(entry()); said["menu open"] = page_of(Node("APPLICATION", "app", window), window)
+said["value there"] = reader.value_at(120, 220)
+window = note(entry()); said["X11 window"] = page_of(Node("APPLICATION", "app", window), window, False)
+window = note(); said["bubble"] = page_of(Node("APPLICATION", "app", window), Node("FRAME", "Note", window, on_top(Node("PANEL", "", Node("BUTTON", "Never")))))
+window = note(); said["right click"] = page_of(Node("APPLICATION", "app", window, Node("WINDOW", "", Node("MENU", "", Node("MENU_ITEM", "Copy")))), window)
+window = Node("FRAME", "Web", Node("DOCUMENT_WEB", "", Node("MENU", "", Node("MENU_ITEM", "Reply")))); said["web menu"] = page_of(Node("APPLICATION", "app", window), window)
+print(json.dumps(said))
+`;
+
+test("reader: what an open menu or bubble holds is told without a place, everything else keeps its own", { skip: !has("python3") && "needs python3" }, () => {
+  const [file, save] = [["File", 140, 220], ["Save", 140, 220]];
+  assert.deepEqual(JSON.parse(execFileSync("python3", ["-I", "-B", "-c", SURFACE_RULE, READER], { encoding: "utf8" })), {
+    closed: [[file, save], "", false, false, null],
+    "menu open": [[file, save], "[menuitem] New", true, true, ["New"]],
+    "value there": "",
+    "X11 window": [[["File", 40, 20], ["Save", 40, 20], ["New", 67, 20]], "", false, false, null],
+    bubble: [[file, save], "[button] Never", false, true, ["Never"]],
+    "right click": [[file, save], "[menuitem] Copy", true, true, ["Copy"]],
+    "web menu": [[["Reply", 140, 220]], "", false, false, null],
+  });
+});
+
 // Applications that no longer answer, for good or for one call, on a clock the test moves. Measured on a stopped program: such a
 // call raises nothing, it answers like an empty element once the limit that reader.py set is over.
 const FROZEN_RULE = `
@@ -1527,6 +1568,89 @@ test("a menu that extends over another window: usable over an ordinary one, refu
     for (const child of children) child.kill();
     await until(async () => (await driver.windows()).length === 0, "the windows to close");
   }
+});
+
+const GTK3_WINDOW = `
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+window = Gtk.Window(title="Menus"); window.set_default_size(420, 300)
+def menu(*names):
+    made = Gtk.Menu()
+    for name in names:
+        item = Gtk.MenuItem(label=name); item.connect("activate", lambda _item, name=name: window.set_title("Menus " + name)); made.append(item)
+    made.show_all(); return made
+bar = Gtk.MenuBar(); file = Gtk.MenuItem(label="File"); file.set_submenu(menu("New", "Open")); bar.append(file)
+opener = Gtk.MenuButton(label="More"); bubble = Gtk.Popover(); inside = Gtk.Button(label="Inside"); inside.show(); bubble.add(inside); opener.set_popover(bubble)
+area = Gtk.EventBox(); area.add(Gtk.Label(label="Area")); context = menu("Cut", "Copy")
+area.connect("button-press-event", lambda _area, event: (context.popup_at_pointer(event), True)[1] if event.button == 3 else False)
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+box.pack_start(bar, False, False, 0); box.pack_start(opener, False, False, 0); box.pack_start(area, True, True, 0)
+window.add(box); window.show_all(); Gtk.main()
+`;
+
+test("an open menu or bubble gives no place, so nothing is clicked by name there; closed, and in a web page, places are right", { skip: skipReason("google-chrome"), timeout: 110_000 }, async (t) => {
+  const { env, tokenFile, cleanups } = await startDesktop(t);
+  const driver = linuxWaylandDriver({ env, tokenFile });
+  await driver.open(() => {});
+  cleanups.push(() => driver.close());
+  const click = async ({ x, y }, button = "left") => { await driver.move({ x, y }); await driver.button(button, true); await driver.button(button, false); await pause(600); };
+  const named = (page, label) => page.controls?.find((control) => control.label === label);
+  // A window moves while it opens, and so does the page of Chrome: three equal places in a row.
+  const steady = async (label) => {
+    const places = [];
+    return until(async () => {
+      places.push(named(await driver.readPage(), label));
+      const last = places.slice(-3);
+      return last.length === 3 && last.every((place) => place && place.x === last[0].x && place.y === last[0].y) && last[0];
+    }, `${label} to stop moving`);
+  };
+  const opened = (what) => until(async () => { const page = await driver.readPage(); return page.isPartial && page; }, what, 5000);
+  const windowOf = async (title) => (await driver.windows()).find((window) => window.title.startsWith(title) && window.isActive);
+  const app = spawn("python3", ["-I", "-W", "ignore", "-c", GTK3_WINDOW], { env, stdio: "ignore" });
+  cleanups.push(() => app.kill());
+  await until(() => windowOf("Menus"), "the GTK 3 window");
+  const closed = await until(async () => { const page = await driver.readPage(); return named(page, "File") && named(page, "More") && page; }, "its controls");
+  assert.deepEqual([closed.isPartial, closed.note], [undefined, undefined]);
+  await click(await steady("File"));
+  const open = await opened("the File menu");
+  assert.deepEqual([Boolean(named(open, "File")), named(open, "New"), open.unplaced], [true, undefined, ["New", "Open"]]);
+  assert.match(open.text, /\[menuitem\] New/);
+  const session = new ScreenSession({ sessionId: "noyau-agent-menu", driver, mode: "autonomous" });
+  await assert.rejects(session.clickNamed("New"), /menu or a bubble is open.*Nothing was clicked/);
+  // From the picture, as the note says: the first entry is under the one that opened it.
+  await driver.press("ArrowDown");
+  await driver.press("Enter");
+  await until(() => windowOf("Menus New"), "the entry chosen with the keyboard");
+  const again = await driver.readPage();
+  assert.deepEqual([again.isPartial, again.note], [undefined, undefined], "nothing is left of a closed menu");
+  await click(named(again, "More"));
+  const bubble = await driver.readPage();
+  assert.deepEqual([named(bubble, "Inside"), Boolean(named(bubble, "File")), bubble.isPartial], [undefined, true, undefined]);
+  assert.match(bubble.text, /\[button\] Inside/);
+  assert.deepEqual(bubble.unplaced, ["Inside"]);
+  await driver.press("Escape");
+  await pause(400);
+  const window = await windowOf("Menus");
+  await click({ x: window.x + 150, y: window.y + 240 }, "right");
+  const context = await opened("the right-click menu");
+  assert.deepEqual([named(context, "Copy"), context.unplaced], [undefined, ["Cut", "Copy"]]);
+  assert.match(context.text, /\[menuitem\] Copy/);
+  app.kill();
+  await until(async () => (await driver.windows()).length === 0, "the window to close");
+
+  const file = path.join(path.dirname(tokenFile), "menu.html");
+  fs.writeFileSync(file, "<!doctype html><title>Web</title><body><div role=menu><div role=menuitem tabindex=0 onclick=\"document.title = 'Web clicked'\">Reply</div></div></body>");
+  const chrome = spawn("google-chrome", ["--ozone-platform=wayland", "--password-store=basic", "--no-first-run", "--no-default-browser-check", "--force-renderer-accessibility", "--lang=en", `--user-data-dir=${path.dirname(tokenFile)}/chrome-menu`, `file://${file}`], { env, stdio: "ignore", detached: true });
+  cleanups.push(() => { try { process.kill(-chrome.pid); } catch { /* already gone */ } });
+  const web = await until(async () => { const page = await driver.readPage(); return named(page, "Reply") && page; }, "the menu of the page");
+  assert.equal(web.isPartial, undefined);
+  await click(await steady("Reply"));
+  await until(() => windowOf("Web clicked"), "the click on the web menu");
+  await click(await steady("Chrome"));
+  const own = await opened("Chrome's own menu");
+  assert.deepEqual(own.controls.filter((control) => /^New window/.test(control.label)), []);
+  assert.match(own.text, /\[menuitem\] New window/);
 });
 
 test("GNOME Settings is known by its program name and says which panel it shows", { skip: skipReason("gnome-control-center"), timeout: 90_000 }, async (t) => {

@@ -24,6 +24,7 @@ except ValueError:
 SLACK = 4
 BROWSERS = ("chrom", "firefox")
 PASSWORD_SECONDS, PASSWORD_NODES = 3.0, 20_000
+UNPLACED = "A menu or a bubble is open over this window: what it holds is in the text without a place, which GNOME does not tell. Find it on a screenshot."
 SILENT = []  # what was asked and not learned: a call out of time, a tree not read to its end
 base.SILENT = SILENT  # the shared functions note theirs in the same place
 
@@ -121,6 +122,26 @@ def extents(node, offset):
     relative, dx, dy = offset
     box = ask(node.get_extents, Atspi.CoordType.WINDOW if relative else Atspi.CoordType.SCREEN)
     return box.x + dx, box.y + dy, box.width, box.height
+
+
+def surface_gap(node):
+    """How far the place a node gives on the screen is from the one it gives in its window."""
+    screen, window = (ask(node.get_extents, kind) for kind in (Atspi.CoordType.SCREEN, Atspi.CoordType.WINDOW))
+    return screen.x - window.x, screen.y - window.y
+
+
+def is_on_own_surface(node, offset, gap):
+    """Whether a node is drawn in an open menu or popover, which Wayland places where it wants and tells no one: both its places
+    are wrong. Measured with GTK 3 and Chrome: everything else, menus of a web page included, has the same gap as its window."""
+    if not offset[0]:
+        return False
+    x, y = surface_gap(node)
+    return abs(x - gap[0]) > SLACK or abs(y - gap[1]) > SLACK
+
+
+def popups_of(app, window):
+    """The menus that GTK keeps outside the window they belong to (right click, list of a combo box)."""
+    return [frame for frame in children(app) if frame != window and ask(frame.get_role) == Atspi.Role.WINDOW and has(frame, Atspi.StateType.SHOWING)]
 
 
 def in_front():
@@ -314,7 +335,13 @@ def read_page(title=None):
     deadline = time.monotonic() + base.MAX_SECONDS
     controls, texts, url, before = [], [], "", len(SILENT)
     is_placeless = ask(base.has_wrong_places, app)
-    for node in bfs(window, base.MAX_NODES, deadline):
+    unplaced, is_menu_open, gap, popups = [], False, (0, 0), []
+    try:
+        if offset[0] and not is_placeless:
+            gap, popups = surface_gap(window), popups_of(app, window)
+    except Exception:
+        SILENT.append(app)
+    for node, is_popup in ((node, root is not window) for root in [window, *popups] for node in bfs(root, base.MAX_NODES, deadline)):
         try:
             name = ask(node.get_role).value_nick.upper().replace("-", "_")
             label = (ask(node.get_name) or "").strip()
@@ -331,7 +358,12 @@ def read_page(title=None):
                         texts.append(f"[{kind or tag}] {label[:120]}{checked}")
                     continue
                 x, y, w, h = extents(node, offset)
-                if w > 0 and h > 0:
+                if w > 0 and h > 0 and (is_popup or is_on_own_surface(node, offset, gap)):
+                    is_menu_open = is_menu_open or tag == "menuitem"
+                    unplaced.append(label[:120])
+                    if label:
+                        texts.append(f"[{kind or tag}] {label[:120]}")
+                elif w > 0 and h > 0:
                     entry = {"tag": tag, "type": kind, "label": label[:120], "x": x + w // 2, "y": y + h // 2, "width": w, "height": h}
                     if name in ("CHECK_BOX", "RADIO_BUTTON", "TOGGLE_BUTTON"):
                         entry["checked"] = has(node, Atspi.StateType.CHECKED)
@@ -346,12 +378,19 @@ def read_page(title=None):
             continue
     controls.sort(key=lambda c: (c["y"] // 12, c["x"]))
     result = {"title": window.get_name() or "", "url": url, "text": "\n".join(dict.fromkeys(texts))[:base.MAX_TEXT_CHARS], "controls": controls}
+    if any(unplaced):
+        result["unplaced"] = [label for label in dict.fromkeys(unplaced) if label]  # a click by name on one of them is refused
     if is_placeless:
         result["note"] = base.NO_PLACES
         result["withoutPlaces"] = True  # the core then goes to the screenshot instead of reading again
     elif len(SILENT) > before or len(controls) >= base.MAX_CONTROLS:
         result["note"] = "This window was only partly read: what is missing here may still be on a screenshot."
         result["isPartial"] = True
+    elif unplaced:
+        result["note"] = UNPLACED
+        # An open menu takes the next click, whatever is clicked; a bubble or a popover leaves the window usable.
+        if is_menu_open:
+            result["isPartial"] = True
     elif not controls and not texts:
         result["note"] = "The page exposes no accessibility tree (Chrome starts it only with accessibility on): use screenshots."
     return result
@@ -368,10 +407,16 @@ def value_at(px, py):
         return ""
     _, window, offset = item
     best, before = None, len(SILENT)
+    try:
+        gap = surface_gap(window)
+    except Exception:
+        return ""
     for node in bfs(window, base.MAX_NODES, time.monotonic() + base.MAX_SECONDS):
         try:
             x, y, w, h = extents(node, offset)
             if w > 0 and h > 0 and x <= px <= x + w and y <= py <= y + h:
+                if is_on_own_surface(node, offset, gap):
+                    return ""  # found at a wrong place
                 try:
                     text = ask(Atspi.Text.get_text, node, 0, ask(Atspi.Text.get_character_count, node))
                 except Exception:
