@@ -78,6 +78,22 @@ for (const [screens, answer] of [["composer,approval", "Escape"], ["command-cent
   });
 }
 
+for (const force of [false, true]) {
+  test(`two ${force ? "person's" : "automatic"} sends started together keep their order when tmux answers the first one last`, async () => {
+    const controller = new TmuxController({ store: { get: () => ({ assistant: "codex" }), set: async () => {} }, workspaceRoot: os.tmpdir() });
+    const delays = [60, 5];
+    const typed = [];
+    controller.exists = async () => { await sleep(delays.shift() ?? 0); return true; };
+    controller.returnToComposer = async () => ({ ok: true, kind: null, closed: false });
+    controller.typeMessage = async (id, data) => { typed.push(data); };
+    await Promise.all([controller.submit(ID, "one", { force }), controller.submit(ID, "two", { force })]);
+    assert.deepEqual(typed, ["one", "two"]);
+    controller.exists = async () => false;
+    await assert.rejects(controller.submit(ID, "three", { force }), /Session not found\./);
+    assert.deepEqual(typed, ["one", "two"]);
+  });
+}
+
 test("held automatic message: a person's send on a free composer goes first", { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
   const { controller, log } = await openPane(t, "composer,approval");
   const delivery = controller.submit(ID, "automatic");

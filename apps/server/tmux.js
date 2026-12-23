@@ -1116,11 +1116,12 @@ export class TmuxController {
   // Automatic sends to one agent go one after the other and wait for the end of the user's draft (inputGate) and for a
   // free composer. They wait outside the submit lock: a person's own send (force) never queues behind a held message.
   async submit(id, text, { force = false, steer = false } = {}) {
-    if (!await this.exists(id)) throw new Error("Session not found.");
     const data = String(text || "").trim().slice(0, 50_000);
     if (!data) throw new Error("Empty message.");
+    // Nothing is awaited before the queue: two sends started together keep their order whatever tmux answers first.
     if (!force) return inTurn(this.automaticQueues ||= new Map(), id, () => this.submitWhenFree(id, data, { steer }));
     return this.withSubmitLock(id, async () => {
+      await this.assertExists(id);
       await this.wakeIfAsleep(id);
       const composer = await this.returnToComposer(id);
       if (!composer.ok) throw composerCovered(composer.kind);
@@ -1128,14 +1129,19 @@ export class TmuxController {
     });
   }
 
+  async assertExists(id) {
+    if (!await this.exists(id)) throw new Error("Session not found.");
+  }
+
   // Each attempt takes the lock only to check and type; while the composer is covered, the lock stays free in between.
   async submitWhenFree(id, data, { steer = false } = {}) {
     const deadline = Date.now() + COMPOSER_WAIT_MS;
+    await this.assertExists(id);
     for (;;) {
       await this.inputGate?.waitFree(id);
       const isLastTry = Date.now() >= deadline;
       const outcome = await this.withSubmitLock(id, async () => {
-        if (!await this.exists(id)) throw new Error("Session not found.");
+        await this.assertExists(id);
         // Agent asleep (RAM): relaunched on its conversation before writing to it.
         await this.wakeIfAsleep(id);
         // The person may have started a draft while this message queued for the lock.
