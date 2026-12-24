@@ -29,7 +29,9 @@ final class NoyauFrameGuard: NSObject, WKScriptMessageHandler, WKUIDelegate {
     static func origin(scheme: String, host: String, port: Int) -> String {
         let scheme = scheme.lowercased()
         let standard = ["https": 443, "http": 80][scheme] ?? 0
-        return "\(scheme)://\(host.lowercased()):\(port == 0 ? standard : port)"
+        // An IPv6 host has brackets in WebKit's origin, none in Foundation's URL.
+        let name = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+        return "\(scheme)://\(name):\(port == 0 ? standard : port)"
     }
 
     static func origin(of url: URL) -> String? {

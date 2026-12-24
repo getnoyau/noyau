@@ -4,6 +4,7 @@ import WebKit
 
 // Runs NoyauFrameGuard in a real WKWebView (macOS has the same WebKit API as iOS) and prints what reached the app as JSON.
 // argv[1] "guarded" or "open": without the guard the frames must get through, or the check proves nothing.
+// "origins <serverURL> <page>...": which main pages reach an app configured like Capacitor, with serverURL and its local URL.
 final class App: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDelegate, WKURLSchemeHandler {
     var reached: Set<String> = []
     var ended = false
@@ -40,7 +41,8 @@ final class App: NSObject, WKScriptMessageHandler, WKUIDelegate, WKNavigationDel
     }
 }
 
-let guarded = CommandLine.arguments.last == "guarded"
+let mode = CommandLine.arguments[1]
+let guarded = mode != "open"
 let app = App()
 _ = NSApplication.shared
 let configuration = WKWebViewConfiguration()
@@ -49,10 +51,19 @@ configuration.userContentController.add(app, name: "bridge")
 let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 400, height: 400), configuration: configuration)
 webView.uiDelegate = app
 webView.navigationDelegate = app
-let frameGuard = NoyauFrameGuard(messageHandler: app, dialogs: app, appURLs: [URL(string: "capacitor://localhost")!])
+let frameGuard = NoyauFrameGuard(messageHandler: app, dialogs: app, appURLs: [URL(string: mode == "origins" ? CommandLine.arguments[2] : "capacitor://localhost")!, URL(string: "capacitor://localhost")!])
 if guarded { frameGuard.install(on: webView) }
 
 func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
+if mode == "origins" {
+    // WebKit gives the page the origin of its base URL, without any server.
+    for page in CommandLine.arguments.dropFirst(3) {
+        webView.loadHTMLString("<script>\(App.send) send('\(page)');</script>", baseURL: URL(string: page)!)
+        wait(1)
+    }
+    print(String(data: try JSONSerialization.data(withJSONObject: app.reached.sorted(), options: .withoutEscapingSlashes), encoding: .utf8)!)
+    exit(0)
+}
 webView.load(URLRequest(url: URL(string: "capacitor://localhost/index.html")!))
 wait(5)
 webView.load(URLRequest(url: URL(string: "capacitor://other/")!))

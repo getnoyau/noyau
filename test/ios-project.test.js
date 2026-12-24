@@ -103,6 +103,11 @@ test("the home-screen widget compiles every Swift file of its folder and reads t
 test("frames are cut off from native code before the first page, and the app says so to the web UI", async () => {
   const bridge = await read(`${app}/NoyauBridgeViewController.swift`);
   assert.match(bridge, /capacitorDidLoad\(\) \{[\s\S]*?frameGuard\.install\(on: webView\)\s*self\.frameGuard = frameGuard/);
+  // The two origins Capacitor can open: its own (bundled UI, snapshots, offline fallback) and the server's. Another one would lose its plugins.
+  assert.match(bridge, /let config = bridge\?\.config,[\s\S]*?appURLs: \[config\.serverURL, config\.localURL\]\)/);
+  assert.deepEqual([...bridge.matchAll(/URL\(string: "(\w+:\/\/[^/"]+)\/index\.html"\)/g)].map(([, origin]) => origin), ["capacitor://localhost"]);
+  const { server } = JSON.parse(await read("capacitor.config.json"));
+  assert.deepEqual([server.iosScheme, server.hostname], [undefined, undefined], "the offline fallback opens capacitor://localhost");
   assert.match(bridge, /var framesIsolated: Bool \{ frameGuard != nil \}/);
   assert.match(bridge, /if NoyauFrameGuard\.leavesPreview\(navigationAction\) \{ decisionHandler\(\.cancel\); return \}/);
   assert.match(await read(`${app}/NoyauLiveUiPlugin.swift`), /"framesIsolated": \(self\.controller as\? NoyauBridgeViewController\)\?\.framesIsolated \?\? false/);
