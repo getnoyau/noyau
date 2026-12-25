@@ -329,9 +329,14 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
   .terminal-page .agent-chat-compose.idle .agent-chat-actions > :not(.agent-chat-more-tools, .agent-chat-dictate, .agent-chat-send, .agent-chat-stop-round, .composer-pill-wrap:has(> .engine-chip)) { display: none !important; }
   /* At rest the model stays one tap away: a quiet 32 px pill inside a 44 px target. */
   .terminal-page .agent-chat-compose.idle .composer-pill-wrap:has(> .engine-chip) { order: 1; flex: none; max-width: 38%; }
-  .terminal-page .agent-chat-compose.idle .agent-chat-actions .agent-chat-tool.engine-chip { height: var(--ny-touch-target); min-width: var(--ny-touch-target); max-width: 100%; border: solid transparent; border-width: 6px 0; background: var(--ny-surface-hover) padding-box; }
+  .terminal-page .agent-chat-compose.idle .agent-chat-actions .agent-chat-tool.engine-chip { height: var(--ny-touch-target); min-width: var(--ny-touch-target); max-width: 100%; border: solid transparent; border-width: 6px 0; background: var(--ny-surface-hover) padding-box; -webkit-tap-highlight-color: transparent; }
+  /* A textarea placeholder has no ellipsis: it fades out before the model instead of stopping mid-letter. */
+  .terminal-page .agent-chat-compose.idle:has(.engine-chip) textarea { mask-image: linear-gradient(to left, transparent var(--ny-space-1), currentcolor var(--ny-space-6)); }
   .terminal-page .agent-chat-compose.idle .agent-chat-actions .agent-chat-tool.engine-chip[aria-expanded="true"] { background-color: var(--ny-accent-soft); }
-  @media (max-width: 359px) { .terminal-page .agent-chat-compose.idle .engine-chip > span:not(.ny-engine-mark) { display: none; } }
+  @media (max-width: 359px) {
+    .terminal-page .agent-chat-compose.idle .agent-chat-actions .agent-chat-tool.engine-chip { justify-content: center; padding: 0; }
+    .terminal-page .agent-chat-compose.idle .engine-chip > span:not(.ny-engine-mark) { display: none; }
+  }
   .terminal-page .agent-chat-compose.idle .agent-chat-more-tools { order: 0; }
   .terminal-page .agent-chat-compose.idle .agent-chat-dictate { order: 2; }
   .terminal-page .agent-chat-compose.idle .agent-chat-send { order: 3; margin-left: 0; opacity: .55; }

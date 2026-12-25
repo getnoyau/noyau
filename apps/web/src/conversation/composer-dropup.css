@@ -60,6 +60,7 @@
   .agent-chat-actions .agent-chat-tool.composer-pill:is(.effort-pill, .permission-chip) { justify-content: center; padding: 0; width: 40px; }
   .agent-chat-actions .composer-pill:is(.effort-pill, .permission-chip) > span:not(.ny-level-gauge) { display: none; }
   .agent-chat-actions .composer-pill-wrap:has(.engine-chip) { flex: 0 1 auto; min-width: 40px; }
+  .agent-chat-actions .agent-chat-tool.engine-chip.composer-pill { max-width: 100%; }
   .ny-dropup-item { min-height: 44px; }
   .ny-dropup-engines button { height: var(--ny-touch-target); }
   .ny-dropup-model .ny-dropup-star { display: grid; place-items: center; width: var(--ny-touch-target); height: var(--ny-touch-target); margin-block: calc(-1 * var(--ny-space-1)); padding: 0; }
