@@ -42,6 +42,10 @@ The review stays manual (diff and commit bodies go public), and so do the public
 6. **Green**: fast-forward push to main, branches deleted, authors and integrator told. Main moved meanwhile: replay and gate again.
 7. **Red**: every step runs to the end, so one run lists every failure. The queue stops and the batch stays queued, never split: fix the failures on the branches concerned (their named tests, then a new proof), add them again, run once more. The gate only runs again by itself when no named test failed twice (a failure of the machine). A lone red branch is compared with main first: if main fails the same way the queue stops, otherwise the branch is ejected.
 
+### Order of the specs
+
+Playwright starts the files in alphabetical order and gives one file to one worker, so a long file started last leaves the others idle. `e2e/long-specs.mjs` lists the files over 50 s; `playwright.config.mjs` runs them first, in the project `long`. Add a file there when a gate ends on it alone. Do not split files into parallel tests to go faster: each test then loads its own pages and servers.
+
 ## By hand
 
 A branch or release merged without the queue must not put a new entry above the open (English-only) one: fold the waiting `changelog.d` fragments and the open entry into the newest entry first, and delete the fragments. `test/changelog.test.js` fails on an English-only entry that is not the newest, and the queue stops on it.
