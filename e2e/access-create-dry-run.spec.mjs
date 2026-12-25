@@ -5,30 +5,36 @@ import http from "node:http";
 import path from "node:path";
 import { chromium, test, expect } from "@playwright/test";
 import { providePluginSdk } from "../apps/server/plugins/installer.js";
+import { ACCESS_SERVICES } from "../packages/shared/access-services.js";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 
-// The whole "Create it for me" flow on a real isolated server, against a fake Zernio: a plugin asks, the founder agrees and signs
+// The whole "Create it for me" flow on a real isolated server, against a fake key page: a plugin asks, the founder agrees and signs
 // in, the agent creates the key with its real command lines, Noyau checks it and connects the plugin. No real service is contacted.
 // The point: the key reaches the vault and the plugin, and is nowhere else.
 test.use({ actionTimeout: 15_000 });
+const hex = (size) => crypto.randomBytes(size).toString("hex");
+const SERVICES = {
+  zernio: { title: "Zernio", host: "api.zernio.com", header: "authorization", newKey: () => `sk_${hex(24)}` },
+  youtube: { title: "YouTube", host: "www.googleapis.com", header: "x-goog-api-key", newKey: () => `AIza${hex(18).slice(0, 35)}` },
+};
 const PASSWORD = "correct horse battery";
-const MANIFEST = {
+const manifestOf = (service) => ({
   manifestVersion: 1, id: "planner", name: "Planner", version: "1.0.0", author: { name: "Noyau" }, license: "MIT", noyau: ">=0.300.0", permissions: ["secrets:account"], server: "server.js",
   contributes: {
-    connections: [{ id: "zernio", title: "Zernio", route: "PUT /connections/zernio", field: "key", create: "zernio" }],
+    connections: [{ id: service, title: SERVICES[service].title, route: `PUT /connections/${service}`, field: "key", create: service }],
     views: [{ id: "main", title: "Planner", icon: "app", nav: "more", kind: "frame", entry: "ui/index.html" }],
   },
-};
+});
 // It says a fingerprint of what it got, never the key: a page can only learn that.
-const SERVER = `import { definePlugin } from "@getnoyau/plugin-sdk";
+const serverOf = (service) => `import { definePlugin } from "@getnoyau/plugin-sdk";
 export default definePlugin({ routes: {
-  "PUT /connections/zernio": async ({ body }, ctx) => { console.error("got " + body.key); await ctx.accountSecrets.set("zernio", body.key); await ctx.storage.set("for", { project: body.project, fields: Object.keys(body).sort(), size: body.key.length }); return { connected: true }; },
+  "PUT /connections/${service}": async ({ body }, ctx) => { console.error("got " + body.key); await ctx.accountSecrets.set("own", body.key); await ctx.storage.set("for", { project: body.project, fields: Object.keys(body).sort(), size: body.key.length }); return { connected: true }; },
   "GET /state": async (_request, ctx) => ({ got: await ctx.storage.get("for") }),
 } });
 `;
-const PAGE = `<!doctype html><html><body><button id="connect">Connect Zernio</button><output id="out"></output><output id="state"></output><script>
+const PAGE = `<!doctype html><html><body><button id="connect">Connect</button><output id="out"></output><output id="state"></output><script>
 let next = 0; const waiting = {};
 const call = (message) => new Promise((resolve, reject) => { const id = ++next; waiting[id] = { resolve, reject }; parent.postMessage({ ...message, id }, "*"); });
 addEventListener("message", (event) => {
@@ -36,20 +42,20 @@ addEventListener("message", (event) => {
   const { resolve, reject } = waiting[event.data.id]; delete waiting[event.data.id];
   event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.result);
 });
-const ask = (op) => call({ type: "noyau:connect", op, service: "zernio", project: "PROJECT" });
+const ask = (op) => call({ type: "noyau:connect", op, service: "SERVICE", project: "PROJECT" });
 const show = (id, work) => work.then((value) => { document.getElementById(id).textContent = JSON.stringify(value); }, (error) => { document.getElementById(id).textContent = "error: " + error.message; });
 document.getElementById("connect").addEventListener("click", () => show("out", ask("start")));
 show("out", ask("start")).then(() => show("state", ask("status")));
 </script></body></html>`;
 
-// Zernio's key page: sign-in first, then a key shown a single time.
-async function fakeZernio(key) {
+// The service's key page: sign-in first, then a key shown a single time.
+async function fakeSite(key) {
   const server = http.createServer((request, response) => {
-    const { pathname } = new URL(request.url, "http://zernio.test");
+    const { pathname } = new URL(request.url, "http://site.test");
     if (pathname === "/signed") { response.writeHead(303, { location: "/dashboard/api-keys", "set-cookie": "in=1; Path=/" }); return response.end(); }
     if (pathname === "/create" && request.method === "POST") { server.created += 1; response.writeHead(200, { "content-type": "application/json" }); return response.end(JSON.stringify({ key })); }
     response.writeHead(200, { "content-type": "text/html" });
-    if (!/\bin=1\b/.test(request.headers.cookie || "")) return response.end(`<title>Sign in</title><h1>Sign in to Zernio</h1><a href="/signed" id="sign-in">Sign in</a>`);
+    if (!/\bin=1\b/.test(request.headers.cookie || "")) return response.end(`<title>Sign in</title><h1>Sign in to continue</h1><a href="/signed" id="sign-in">Sign in</a>`);
     response.end(`<title>API keys</title><h1>API keys</h1><label>Name <input id="name"></label><button id="create">Create API key</button><section id="made"></section>
 <script>document.getElementById("create").onclick = async () => { const { key } = await (await fetch("/create", { method: "POST" })).json(); document.getElementById("made").innerHTML = "<h2>Copy your API key</h2><p>You will not see it again.</p><code></code>"; document.querySelector("#made code").textContent = key; };</script>`);
   });
@@ -58,20 +64,20 @@ async function fakeZernio(key) {
   return server;
 }
 
-// Loaded into the server only: its calls to Zernio's API stay here. NODE_OPTIONS goes at once, so that no child inherits it.
-const FAKE_API = (hash) => `import { createHash } from "node:crypto";
+// Loaded into the server only: its calls to the service's API stay here. NODE_OPTIONS goes at once, so that no child inherits it.
+const FAKE_API = ({ host, header }, hash) => `import { createHash } from "node:crypto";
 delete process.env.NODE_OPTIONS;
 const real = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
-  if (new URL(String(url?.url || url)).host !== "api.zernio.com") return real(url, init);
-  const token = String(new Headers(init.headers).get("authorization")).replace("Bearer ", "");
+  if (new URL(String(url?.url || url)).host !== ${JSON.stringify(host)}) return real(url, init);
+  const token = String(new Headers(init.headers).get(${JSON.stringify(header)})).replace("Bearer ", "");
   const isRight = createHash("sha256").update(token).digest("hex") === ${JSON.stringify(hash)};
   return new Response(JSON.stringify(isRight ? { data: [{}] } : { error: "Invalid key " + token }), { status: isRight ? 200 : 401, headers: { "content-type": "application/json" } });
 };
 `;
 
 // The agent: it reads its brief, then runs the brief's own commands in its terminal and keeps everything they print.
-const AGENT = (site) => `import { spawnSync } from "node:child_process";
+const AGENT = (site, { entry, field }) => `import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 const log = (text) => { process.stdout.write(text + "\\n"); fs.appendFileSync(process.env.HOME + "/agent-output.log", text + "\\n"); };
 let brief = process.argv.slice(2).join(" ");
@@ -87,7 +93,7 @@ const go = () => {
   access("status");
   web("open", "${site}/dashboard/api-keys", "--isolated");
   web("read");
-  web("ask", "Sign in to Zernio, then hand back");
+  web("ask", "Sign in, then hand back");
   web("read");
   web("type", "#name", "Noyau - Atlas");
   web("click", "#create");
@@ -95,7 +101,7 @@ const go = () => {
   web("read");
   web("screenshot", process.env.HOME + "/key.png");
   web("record", "start", "key");
-  web("save-secret", "--name", "Zernio", "--secret", "ZERNIO_API_KEY");
+  web("save-secret", "--name", "${entry}", "--secret", "${field}");
   web("read");
   web("annotations");
   access("check", setup[1]);
@@ -107,16 +113,16 @@ process.stdin.on("data", (chunk) => { brief += chunk; go(); });
 setInterval(() => {}, 1000);
 `;
 
-async function seedPlugin(directory, projectId) {
+async function seedPlugin(directory, projectId, service) {
   const code = path.join(directory, "plugins", "installed", "planner", "1.0.0");
   await fs.mkdir(path.join(code, "ui"), { recursive: true });
-  await fs.writeFile(path.join(code, "noyau-plugin.json"), JSON.stringify(MANIFEST));
-  await fs.writeFile(path.join(code, "server.js"), SERVER);
-  await fs.writeFile(path.join(code, "ui", "index.html"), PAGE.replace("PROJECT", projectId));
+  await fs.writeFile(path.join(code, "noyau-plugin.json"), JSON.stringify(manifestOf(service)));
+  await fs.writeFile(path.join(code, "server.js"), serverOf(service));
+  await fs.writeFile(path.join(code, "ui", "index.html"), PAGE.replace("PROJECT", projectId).replace("SERVICE", service));
   await fs.writeFile(path.join(code, "package.json"), JSON.stringify({ type: "module" }));
   await providePluginSdk(path.resolve("packages/plugin-sdk"), code);
   const now = new Date().toISOString();
-  await fs.writeFile(path.join(directory, "plugins", "state.json"), JSON.stringify({ planner: { installed: true, enabled: true, availability: "admins", granted: MANIFEST.permissions, version: "1.0.0", source: { kind: "registry", id: "planner", version: "1.0.0" }, settings: {}, installedAt: now, updatedAt: now } }));
+  await fs.writeFile(path.join(directory, "plugins", "state.json"), JSON.stringify({ planner: { installed: true, enabled: true, availability: "admins", granted: manifestOf(service).permissions, version: "1.0.0", source: { kind: "registry", id: "planner", version: "1.0.0" }, settings: {}, installedAt: now, updatedAt: now } }));
 }
 
 // Every file under the server's folder that holds one of these texts in clear.
@@ -131,15 +137,16 @@ async function filesWith(directory, needles) {
   return found;
 }
 
-test("dry run: the agent creates the Zernio key, which reaches the vault and the plugin and nothing else", async ({ browser }) => {
+for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent creates the ${fake.title} key, which reaches the vault and the plugin and nothing else`, async ({ browser }) => {
   test.setTimeout(180_000);
-  const key = `sk_${crypto.randomBytes(24).toString("hex")}`;
+  const key = fake.newKey();
+  const { entry, field } = ACCESS_SERVICES[service];
   const parts = [key, key.slice(0, 20), key.slice(-20)];
-  const zernio = await fakeZernio(key);
-  const site = `http://127.0.0.1:${zernio.address().port}`;
+  const site = await fakeSite(key);
+  const address = `http://127.0.0.1:${site.address().port}`;
   // The server has its own home: its browser is the one installed for the tests.
   const browsers = path.resolve(chromium.executablePath(), "../../..");
-  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: browsers }, claudeScript: "#!/bin/sh\nexec node \"$HOME/agent.mjs\" \"$@\"\n", files: { "agent.mjs": AGENT(site), "fake-api.mjs": FAKE_API(crypto.createHash("sha256").update(key).digest("hex")) } });
+  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: browsers }, claudeScript: "#!/bin/sh\nexec node \"$HOME/agent.mjs\" \"$@\"\n", files: { "agent.mjs": AGENT(address, { entry, field }), "fake-api.mjs": FAKE_API(fake, crypto.createHash("sha256").update(key).digest("hex")) } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   try {
     await noyau.login(context);
@@ -147,7 +154,7 @@ test("dry run: the agent creates the Zernio key, which reaches the vault and the
     const created = await noyau.api(context, "POST", "/api/projects", { name: "Atlas", rootPath: noyau.directory });
     const projectId = (created.project || created).id;
     await noyau.halt();
-    await seedPlugin(noyau.directory, projectId);
+    await seedPlugin(noyau.directory, projectId, service);
     noyau.env.NODE_OPTIONS = `--import ${path.join(noyau.directory, "fake-api.mjs")}`;
     await noyau.start();
 
@@ -189,7 +196,7 @@ test("dry run: the agent creates the Zernio key, which reaches the vault and the
       const ids = (await noyau.tmux("list-panes", "-a", "-F", "#{pane_id}")).trim().split("\n");
       return (await Promise.all(ids.map((id) => noyau.tmux("capture-pane", "-p", "-J", "-S", "-", "-t", id)))).join("\n");
     };
-    await expect.poll(async () => (await noyau.api(context, "GET", remote)).state?.ask?.reason || "", { timeout: 40_000 }).toContain("Sign in to Zernio").catch(async (error) => { throw new Error(`${error.message}\n--- agent ---\n${await output()}\n--- panes ---\n${await panes()}`); });
+    await expect.poll(async () => (await noyau.api(context, "GET", remote)).state?.ask?.reason || "", { timeout: 40_000 }).toContain("Sign in, then hand back").catch(async (error) => { throw new Error(`${error.message}\n--- agent ---\n${await output()}\n--- panes ---\n${await panes()}`); });
     await noyau.api(context, "POST", `${remote}/control`, { controller: "user" });
     await noyau.api(context, "POST", `${remote}/action`, { type: "click", selector: "#sign-in" });
     await noyau.api(context, "POST", `${remote}/control`, { controller: "agent" });
@@ -202,7 +209,7 @@ test("dry run: the agent creates the Zernio key, which reaches the vault and the
     await expect(frame.locator("#out")).toHaveText(JSON.stringify({ available: true, setup: { status: "connected", error: null } }));
 
     // The agent did see the page of the key, masked, and could not take a picture of it.
-    expect(zernio.created).toBe(1);
+    expect(site.created).toBe(1);
     expect(said).toContain("Copy your API key");
     expect(said).toContain("[secret hidden: use save-secret]");
     expect(said.match(/Screenshots and recordings are off/g)).toHaveLength(2);
@@ -210,13 +217,13 @@ test("dry run: the agent creates the Zernio key, which reaches the vault and the
     await expect(fs.access(path.join(noyau.directory, "key.png"))).rejects.toThrow();
 
     // The key is where it belongs: in the vault, for its owner, and with the plugin, for this project alone.
-    const inVault = await page.evaluate(async ({ vault, PASSWORD }) => {
+    const inVault = await page.evaluate(async ({ vault, PASSWORD, field }) => {
       const send = async (method, route, body, token) => (await fetch(vault + route, { method, headers: { "content-type": "application/json", ...(token ? { "x-noyau-vault": token } : {}) }, body: body && JSON.stringify(body) })).json();
       const { token } = await send("POST", "/unlock", { password: PASSWORD });
       const { entries } = await send("GET", "/entries", null, token);
-      return { entries, shown: await send("POST", `/entries/${entries[0].id}/reveal`, { name: "ZERNIO_API_KEY" }, token) };
-    }, { vault: `/api/projects/${projectId}/vault`, PASSWORD });
-    expect(inVault.entries.map((entry) => entry.service)).toEqual(["Zernio"]);
+      return { entries, shown: await send("POST", `/entries/${entries[0].id}/reveal`, { name: field }, token) };
+    }, { vault: `/api/projects/${projectId}/vault`, PASSWORD, field });
+    expect(inVault.entries.map((entry) => entry.service)).toEqual([entry]);
     expect(JSON.stringify(inVault.shown)).toContain(key);
     expect((await noyau.api(context, "GET", "/api/plugins/planner/routes/state")).got).toEqual({ project: projectId, fields: ["key", "project"], size: key.length });
 
@@ -232,6 +239,6 @@ test("dry run: the agent creates the Zernio key, which reaches the vault and the
   } finally {
     await context.close();
     await noyau.stop();
-    await new Promise((resolve) => { zernio.closeAllConnections(); zernio.close(resolve); });
+    await new Promise((resolve) => { site.closeAllConnections(); site.close(resolve); });
   }
 });

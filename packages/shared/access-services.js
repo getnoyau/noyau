@@ -25,6 +25,26 @@ export const ACCESS_SERVICES = {
       "Create it once. Zernio shows the key a single time: save it at once, before any other action.",
     ],
   },
+  // Public figures only. Publishing on YouTube needs an OAuth client instead: the youtube-shorts playbook has its agent create it.
+  youtube: {
+    id: "youtube", name: "YouTube", entry: "YouTube API key", field: "YOUTUBE_API_KEY", verify: "youtube-key", checkedAt: "2026-12-25",
+    url: "https://console.cloud.google.com/apis/credentials", revokeUrl: "https://console.cloud.google.com/apis/credentials",
+    founder: [
+      t("Sign in to Google, with its code if it asks for one", "Te connecter à Google, avec son code s'il en demande un", "Iniciar sesión en Google, con su código si lo pide", "Bei Google anmelden, mit dem Code, falls danach gefragt wird"),
+      t("Nothing to pay: the key is free, without a card", "Rien à payer : la clé est gratuite, sans carte", "Nada que pagar: la clave es gratuita, sin tarjeta", "Nichts zu bezahlen: Der Schlüssel ist kostenlos, ohne Karte"),
+    ],
+    agent: [
+      t("Creates a Google Cloud project and a key that only reads YouTube's public figures", "Crée un projet Google Cloud et une clé qui lit seulement les chiffres publics de YouTube", "Crea un proyecto de Google Cloud y una clave que solo lee las cifras públicas de YouTube", "Erstellt ein Google-Cloud-Projekt und einen Schlüssel, der nur die öffentlichen Zahlen von YouTube liest"),
+      t("Stores it in the project's vault without seeing it, then checks it", "La range dans le coffre-fort du projet sans la voir, puis la vérifie", "La guarda en la bóveda del proyecto sin verla y luego la comprueba", "Legt ihn ungesehen im Tresor des Projekts ab und prüft ihn dann"),
+    ],
+    recipe: [
+      "Open the page. If Google shows a sign-in page, hand over with ask: the founder signs in themself.",
+      "Project: use the Google Cloud project named \"Noyau - <project>\" if there is one, otherwise create it, without an organization or a billing account. Never use or change another project.",
+      "In that project, open https://console.cloud.google.com/apis/library/youtube.googleapis.com and enable YouTube Data API v3, and no other API.",
+      "Back on the credentials page: Create credentials, then API key. Name it \"Noyau - <project>\". API restrictions: YouTube Data API v3 only. Leave the service account box unticked and the application restrictions empty.",
+      "Create it, then save the key that the page shows before any other action. A new key can take a few minutes to work: if the check refuses it, wait a minute and check again, for 5 minutes at most.",
+    ],
+  },
 };
 
 /** @param {string} id */

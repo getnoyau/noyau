@@ -128,3 +128,16 @@ test("zernio: the key is tried on the API, and an error never quotes it", async 
   assert.doesNotMatch(refused.error, /to-hide/);
   assert.equal((await verifyAccess(item, { ZERNIO_API_KEY: key }, { fetchImpl: answer(503, {}) })).refused, false);
 });
+
+test("youtube-key: only a key Google refuses is refused, not a used-up quota or a service that is down", async () => {
+  const item = { verify: "youtube-key", fields: [{ name: "YOUTUBE_API_KEY" }] };
+  const key = "AIza-key-to-hide";
+  const check = (status, error) => verifyAccess(item, { YOUTUBE_API_KEY: key }, { fetchImpl: async (url, init) => { assert.equal(url, "https://www.googleapis.com/youtube/v3/i18nLanguages?part=id"); assert.equal(init.headers["x-goog-api-key"], key); return { status, ok: status === 200, json: async () => ({ error }) }; } });
+  assert.equal((await check(200)).ok, true);
+  const invalid = await check(400, { message: `API key not valid: ${key}`, errors: [{ reason: "badRequest" }], details: [{ reason: "API_KEY_INVALID" }] });
+  assert.deepEqual([invalid.ok, invalid.refused], [false, true]);
+  assert.doesNotMatch(invalid.error, /to-hide/);
+  assert.equal((await check(403, { errors: [{ reason: "accessNotConfigured" }] })).refused, true);
+  assert.equal((await check(403, { errors: [{ reason: "quotaExceeded" }] })).refused, false);
+  assert.equal((await check(503)).refused, false);
+});

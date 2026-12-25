@@ -114,7 +114,7 @@ When the agent names a project, the body also has `"project": "<project id>"`, o
 
 ### Let an agent create the key
 
-Add `"create": "<service>"` to a connection when Noyau knows how to create that service's key (today: `zernio`). A `frame` page can then offer "Create it for me":
+Add `"create": "<service>"` to a connection when Noyau knows how to create that service's key (today: `zernio`, and `youtube` for a key that reads public figures). A `frame` page can then offer "Create it for me":
 
 ```js
 await call({ type: "noyau:connect", op: "status", service: "zernio", project: "<project id>" });

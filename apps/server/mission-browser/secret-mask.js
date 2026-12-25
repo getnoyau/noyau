@@ -6,7 +6,7 @@ export const MASK = "[secret hidden: use save-secret]";
 // Shapes that are always a secret, by the prefix their service gives them.
 const KNOWN = [
   /\b(?:sk|rk|zrk|zk|whsec|npm|gh[opsur]|github_pat|glpat|shp[a-z]{2}|dop_v1|hf|re)[_-][A-Za-z0-9_-]{16,}/g,
-  /\bAIza[\w-]{30,}/g, /\bGOCSPX-[\w-]{20,}/g, /\bya29\.[\w-]{20,}/g, /\bEAA[A-Za-z0-9]{40,}/g, /\bIG(?:AA|QV)[\w-]{40,}/g,
+  /\bAIza[\w-]{30,}/g, /\bAQ\.[\w-]{20,}/g, /\bGOCSPX-[\w-]{20,}/g, /\bya29\.[\w-]{20,}/g, /\bEAA[A-Za-z0-9]{40,}/g, /\bIG(?:AA|QV)[\w-]{40,}/g,
   /\bWPL_AP\d\.[\w.=-]{12,}/g, /\bxox[a-z]-[\w-]{16,}/g, /\bAAAA[A-Za-z0-9%]{60,}/g, /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}/g,
 ];
 // Any other long random value counts only next to words that announce one.

@@ -198,6 +198,7 @@ export class AccessSetupService {
       browser === "chromium" ? `Browser: the founder chose the isolated browser for this: ${script("noyau-browser.mjs")} open ${service.url} --isolated. It is your only browser.` : CHROME_RULES,
       CONSENT_RULE,
       "Secrets: read masks keys and screenshots are off until the key is stored. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one.",
+      "If the site warns about automation, restricts the account, or asks for a payment, a card or an identity check: stop at once, change nothing more there, and end with fail, quoting what it says.",
       "Never add a payment method, buy anything, invite anyone, connect a social account or delete a key that you did not create.",
       `Finish with one line: what you created (name and rights), never the key.${setup.founderLanguage ? ` Write what the founder reads in their interface language (${setup.founderLanguage}).` : ""}`,
     ].join("\n");

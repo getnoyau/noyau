@@ -64,6 +64,15 @@ const VERIFIERS = {
     // refused: the service answered that this key is not valid, unlike a service that is down.
     return result.ok ? { ok: true, label: `Zernio · ${result.body?.data?.length ?? 0} profile(s)` } : { ok: false, refused: result.status === 401, error: maskText(httpError("Zernio", result), [token]) };
   },
+  // A key for public data. "Quota used up" is not a refusal: replacing the key would not help.
+  async "youtube-key"(values, item, { fetchImpl }) {
+    const token = first(values, roleNames(item, "token"));
+    const result = await call(fetchImpl, "https://www.googleapis.com/youtube/v3/i18nLanguages?part=id", { headers: { "x-goog-api-key": token, accept: "application/json" } });
+    if (result.ok) return { ok: true, label: "YouTube Data API v3" };
+    const { errors, details } = result.body?.error || {};
+    const isBusy = [errors, details].flat().some((entry) => /quota|rateLimit/i.test(entry?.reason || ""));
+    return { ok: false, refused: !isBusy && [400, 401, 403].includes(result.status), error: maskText(httpError("YouTube", result), [token]) };
+  },
   async github(values, item, { fetchImpl }) {
     const token = first(values, roleNames(item, "token"));
     const result = await call(fetchImpl, "https://api.github.com/user", { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "noyau-playbooks" } });
