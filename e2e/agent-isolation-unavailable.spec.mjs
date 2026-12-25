@@ -27,7 +27,7 @@ for (const width of [1280, 390]) test(`macOS: the settings say it is not availab
     await skipAssistant(page);
     const card = page.locator(".own-isolation-card");
     await expect(card.getByRole("switch")).toBeDisabled({ timeout: 30_000 });
-    await expect(card).toContainText("Not available on macOS yet");
+    await expect(card).toContainText("Pas encore disponible sur macOS");
     await expect(card).not.toContainText("bubblewrap");
     await waitForAnimations(page);
     await card.screenshot({ path: shotPath(`own-isolation-mac-card-${width}.png`) });
@@ -35,7 +35,7 @@ for (const width of [1280, 390]) test(`macOS: the settings say it is not availab
 
     await openProjectSettings(page, mac, "Atlas");
     const row = page.locator(".project-modal .project-isolation-row");
-    await expect(row).toContainText("Not available on macOS yet");
+    await expect(row).toContainText("Pas encore disponible sur macOS");
     await expect(row.getByRole("button")).toBeDisabled();
     await expect(page.getByTestId("project-strict-sandbox").getByRole("switch")).toBeDisabled();
     await row.scrollIntoViewIfNeeded();
@@ -47,7 +47,7 @@ for (const width of [1280, 390]) test(`macOS: the settings say it is not availab
     await mac.api(ctx, "PATCH", `/api/projects/${project.id}`, { agentIsolation: "on" });
     await openProjectSettings(page, mac, "Atlas");
     const alert = page.locator(".project-modal").getByRole("alert");
-    await expect(alert).toContainText("will not start");
+    await expect(alert).toContainText("ne démarreront pas");
     await alert.scrollIntoViewIfNeeded();
     await waitForAnimations(page);
     await page.screenshot({ path: shotPath(`own-isolation-mac-stuck-${width}.png`) });

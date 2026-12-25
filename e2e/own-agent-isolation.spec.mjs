@@ -62,7 +62,7 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`is
   const row = page.locator(".project-modal .project-isolation-row");
   const strict = page.getByTestId("project-strict-sandbox");
   // "General setting" says what it gives today.
-  await expect(row).toContainText("run in a sandbox");
+  await expect(row).toContainText("dans un bac à sable");
   await expect(strict.getByRole("switch")).toBeEnabled();
   await row.scrollIntoViewIfNeeded();
   await waitForAnimations(page);
@@ -71,9 +71,9 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`is
   await row.getByRole("button", { name: "Isolation des agents" }).click();
   await page.getByRole("option", { name: "Sur la machine" }).click();
   await expect(row).toContainText("Sur la machine");
-  await expect(row).toContainText("run on the machine");
+  await expect(row).toContainText("tournent sur la machine");
   await expect(strict.getByRole("switch")).toBeDisabled();
-  await expect(strict).toContainText("For isolated agents only");
+  await expect(strict).toContainText("Réservé aux agents isolés");
   await strict.scrollIntoViewIfNeeded();
   await waitForAnimations(page);
   await page.screenshot({ path: shotPath(`own-isolation-project-off-${width}-${theme}.png`) });
@@ -83,7 +83,7 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`is
 
   // Back in Administration, the card lists the projects with their own choice.
   await page.goto(`${noyau.url}/?view=admin&section=securite`);
-  await expect(card.locator("div", { has: page.locator("dt", { hasText: "Projects kept on the machine" }) }).last()).toContainText(name);
+  await expect(card.locator("div", { has: page.locator("dt", { hasText: "Projets gardés sur la machine" }) }).last()).toContainText(name);
   await waitForAnimations(page);
   await card.screenshot({ path: shotPath(`own-isolation-card-choices-${width}-${theme}.png`) });
   expect(await auditUi(page, { scope: ".own-isolation-card", touchMin })).toEqual([]);
