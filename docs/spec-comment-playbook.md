@@ -1,0 +1,225 @@
+# Playbook: useful comments, every day
+
+Status: **proposal, nothing is built.** Code starts only after the founder approves this document.
+Checked on 25 December 2026, on Noyau 0.362.1. A number in brackets points to a source at the end.
+
+## Goal
+
+A playbook, applied to any project, whose agent regularly finds relevant posts by other accounts, writes a useful comment on each, sends it where an official API allows it, and prepares the rest for a person. It also answers comments under the project's own posts.
+
+First project: Noyau itself, whose audience is people who build with AI coding agents and developer tools. Nothing in the playbook is specific to it.
+
+Out of scope: private messages, likes, follows, publishing posts, and trial reels.
+
+## Hard limits
+
+These are not settings.
+
+- No agent ever clicks a platform's send button in a browser. That mode is not offered.
+- Only accounts a person ticked by exact handle, for this project. Never a default connection, never a personal profile in automatic mode.
+- No proxies, no imitation of human timing, no several accounts for one voice, no way around a `robots.txt` or a bot check.
+- Never two comments on one post, never the same text twice, and nothing is sent when unsure.
+- A comment that mentions the product says who writes it, for example "I work on Noyau". On Reddit, always.
+- One pause button and one log for everything.
+
+## Modes, chosen per network
+
+| Mode | What happens | Who sends |
+|---|---|---|
+| **Copy + open** | One tap copies the comment and opens the post. The person pastes and sends, then taps "Sent" | The person |
+| **Tap to send** | The card shows the final text. One tap sends it through the official API | The person's tap |
+| **Automatic** | The official API sends after the checks below | Noyau |
+| **Prepared in the browser** | The agent opens the post in the Noyau browser and types the comment. The person clicks the platform's own send button | The person |
+
+Every network starts on the safest mode it has. Changing it is a choice of the person, network by network, after reading that network's risk in plain words. Agents cannot change it.
+
+### Comments on other accounts' posts
+
+| Network | Default | Also available | Not offered, and the rule that says so |
+|---|---|---|---|
+| YouTube | Copy + open | Tap to send, Automatic, Browser | – . Automatic needs "prior specific and express consent" [1]. Repeated comments that drive traffic are spam: 3 strikes in 90 days can end the channel [2] |
+| Bluesky | Tap to send | Copy + open | Automatic: replies that notify people must not be automated or bulk [3]; a bot also needs to be tagged first [4] |
+| Threads | Copy + open | Browser. Tap to send and Automatic once Meta approves the app | Before that review, an app may only answer under its own posts [5] |
+| Instagram | Copy + open | Browser | Automatic: the API comments only on our own media, or where we are @mentioned [6]. Mentions come later, see "Not in version 1" |
+| Facebook | Copy + open | Browser | Automatic: Meta documents only the Page's own posts [7] |
+| TikTok | Copy + open | Browser | Automatic: own videos only [8] |
+| X | Copy + open | – | Automatic: refused unless the author mentioned or quoted us [9], and every call is paid. Browser: "No scraping, browser automation, or unofficial methods" [10] |
+| LinkedIn | Copy + open | – | Automatic: the API must not be used "to automate posting" [11], page or profile. Browser: its help page names AI agents among forbidden tools [12] |
+| Reddit | Copy + open | – | Browser: `robots.txt` refuses every robot. Automatic: not planned, API access needs approval |
+
+**Risk shown before "Prepared in the browser" is turned on**
+
+| Network | Text shown |
+|---|---|
+| Instagram, Facebook, Threads | Meta forbids automated access to its sites without permission [13]. It could restrict or close this account, even though you click Send yourself. |
+| TikTok | TikTok forbids automated tools that get around its systems or extract content [14]. It could restrict or ban this account, even though you click Send yourself. |
+| YouTube | YouTube's official route exists: "Tap to send" does the same thing without this risk. |
+
+Hacker News, GitHub and Discord are excluded in every mode: Hacker News refuses generated or AI-edited text [15], GitHub refuses advertising in other people's spaces [16], and Discord refuses automated user accounts and bulk messages [17].
+
+### Answers under our own posts
+
+| Network | Automatic possible? | Rule or need |
+|---|---|---|
+| YouTube, Bluesky | Yes | On Bluesky, only to people who answered us or tagged us |
+| Instagram, Facebook | Yes | Own accounts work without app review [18]. To confirm: whether comments from the general public are returned while the app is in development mode |
+| Threads | Yes | Tester account of our own app until review [5] |
+| TikTok | Yes, through Zernio | TikTok for Business connection [8] |
+| X | No in version 1 | Paid |
+| LinkedIn | No | A person writes. Its AI policy forbids AI text made from other people's comments read through its API [19] |
+
+Default here too is a tap, not automatic.
+
+## A run
+
+1. **Discover.** Collect candidate posts, less than 7 days old.
+
+| Network | Source |
+|---|---|
+| YouTube | Data API search: 100 searches a day [20]; web search |
+| Bluesky | Official post search |
+| Threads, Instagram, Facebook, TikTok, X, LinkedIn | Public web search only. Few results are expected on LinkedIn, Facebook and Instagram |
+| Reddit | Web search results only, in subreddits marked "allowed" |
+
+   The queries come from the project's niche, its hashtags and the topics people ask about. For Noyau: running several coding agents, Claude Code, Codex, tmux workflows, self-hosted developer tools. If the Social plugin is installed, its trends can be read; the playbook works without it.
+
+2. **Score** from 0 to 100: subject (40), a real question or problem we can help with (30), freshness (15), an active discussion that is not saturated (15). Under 70, the post is dropped. The card and the log keep the score and one sentence: why this post.
+3. **Write** one comment that answers something said in the post and helps a reader who never visits us. No link, no call to follow, no invented experience.
+4. **Check.** A separate AI call without tools answers yes, no or unsure: on topic, true according to the project's documents, useful, honest about who writes, safe subject. Tragedy, health, politics, minors and personal disputes are refused. Only "yes" everywhere passes. Then the server checks caps, spacing, repeated text, author and post.
+5. **Send or queue**, by the network's mode.
+6. **Log and report.** Each run ends with one line: found, dropped, sent, waiting. No notification for an empty run.
+
+**Reddit.** Noyau cannot read subreddit rules. A person pastes them once. The agent marks the subreddit allowed, not allowed or unsure, and keeps the text, reason and date. Only "allowed" is used, and the rules are asked for again after 90 days.
+
+**Caps.** Platforms publish no safe number, so these are our choices, far below the documented limits.
+
+| | Start | Highest after 30 days without a refusal |
+|---|---|---|
+| Comments on others' posts, per network | 2 a day | 10 a day |
+| Reddit | 1 a day overall, 1 per subreddit per week | Same |
+| Answers under our own posts | 20 a day | 50 a day |
+
+At least 30 minutes between two sends on one network, and one comment per author every 7 days. Copy + open counts too. An account with an empty profile or fewer than 5 posts of its own gets a warning before anything is turned on: new accounts that only comment look like spam.
+
+**Stopping.** Pause works per network and for all, and is checked by the server just before each send. A spam refusal pauses the network for 48 hours without a second try. A second one in 30 days waits for a person.
+
+## Accounts and keys
+
+No Zernio, except for TikTok. Keys live in the project vault. "Create it for me" and "Connect your social accounts" are the way to get them, but **their keys only read today**, apart from LinkedIn and Zernio. Each write key is a new, separate entry, so the reading keys keep their narrow rights.
+
+| Network | New entry | Rights | Cost |
+|---|---|---|---|
+| YouTube | OAuth through the playbooks' existing Google connection | `youtube.force-ssl`; 50 units a comment out of 10,000 a day [20]. The Google app must be "in production": in testing, access ends after 7 days [21] | Free |
+| Bluesky | App password | Post and search | Free |
+| Instagram | Token of our own Meta app | `instagram_business_basic`, `instagram_business_manage_comments`, about 60 days | Free |
+| Facebook | Page token, same app | `pages_manage_engagement`, `pages_read_engagement`, `pages_read_user_content` | Free |
+| Threads | Token of our own app | `threads_basic`, `threads_content_publish`, `threads_manage_replies`; `threads_keyword_search` needs app review [5] | Free |
+| TikTok | Zernio key, chosen for this project | Comments on own videos | Free for 2 accounts |
+| X | None in version 1 | No free plan for new developers: prepaid credits, $0.010 per answer to someone who mentioned us, $0.015 per other post, $0.005 per post read [9] | Paid: excluded |
+| LinkedIn, Reddit | None | Copy + open | Free |
+
+## What Playbooks do today, and what is missing
+
+| Need | Today | Missing in the core |
+|---|---|---|
+| Repeat on a schedule | A playbook can create automations: a cron or an interval that sends a prompt to the project's agent. Pausing the run pauses them. A time missed by more than 10 minutes is skipped | **Repeated runs.** Steps are done once, so there is no history per run, no counters and no "last run" on the page |
+| Choose networks | Quiz with one answer per question. Several answers arrive with `feat/connect-social-playbook` | A **mode per network**, with a consent text, date and ticked handle, changeable by a person only |
+| Queue | "To review": text, link, edit, comments, approve or reject | Actions **Copy + open**, **Tap to send**, **Sent**; expiry after 48 hours; the score and reason. Decided items are pruned after 200, so it cannot be the log |
+| Keys | Vault, "Create it for me", Google, Instagram and TikTok OAuth | Write entries above; Bluesky, Threads and Facebook; token renewal by the server |
+| Using a key unattended | The vault closes when idle, and an agent can only have a value written into its `.env` | **A sender in the server.** The agent proposes a text and never holds a key. With the owner's Allow, the connection is sealed for the sender only, so runs work while the vault is closed |
+| Rules | Prompts only | Caps, spacing, repeats, pause, consent and log **enforced by the sender**, whatever the agent asks |
+| Hostile text | The agent reads the web with all its tools | Reading and scoring strangers' posts in an AI call **without tools**; the agent gets the result |
+| Browser mode | An agent can open, type and click. A confirmation card before publishing exists only for the real screen | **The send guard**, below |
+
+### The send guard
+
+It protects by locking the tab, not by recognising a button, because buttons change.
+
+- The browser opens a card's post in "prepared" state. The agent may open it, scroll, and click or type in the comment field only. Line breaks are removed, because Enter sends on some sites.
+- After typing, the server refuses every action of the agent on that tab: click, key, typing, script, navigation. The person's own clicks in the live view still work.
+- The same sites are refused to the agent through the other routes (real screen, the person's Chrome) while a card is open. Without this, the guard could be walked around.
+- To confirm, Noyau looks only for the exact comment just sent, near the field. Found: the log says "sent". Not found: the person is asked. Nothing else of the page is kept.
+- A captcha, sign-in or bot check stops the card and becomes "Copy + open".
+
+## Log
+
+Every candidate that reached the writing step: post, author, network, score, reason, text, mode, who approved, time, result and link. Kept 12 months, exportable, and used for "never twice". Refused and skipped items stay visible with the reason. Impressions brought by a comment are not available from these APIs; the page says so instead of estimating. Social may show this log later.
+
+## Delivery
+
+Each step can ship alone.
+
+1. Repeated runs, the mode setting, the queue actions, the log, and **Copy + open** on all networks. No key needed: useful from day one.
+2. The server-side sender with Bluesky and YouTube, by tap.
+3. Automatic mode on YouTube, and answers under our own posts on YouTube and Bluesky.
+4. Answers under our own posts on Instagram, Facebook, Threads and TikTok.
+5. Prepared in the browser, with the send guard.
+
+**Not in version 1.** Instagram mentions: their identifiers are delivered by webhook, which needs a public address Meta can call. Threads on other people's posts by API: needs Meta's review. X by API: paid.
+
+## Acceptance criteria
+
+- With no choice made, nothing can be sent. An agent, a plugin or an API token cannot change a mode, tick an account, raise a cap or resume a pause.
+- An account that is not ticked by its exact handle is never used, even when it is the project's or the server's default connection.
+- The key never appears in the agent's terminal, files, prompt or log, including after a failed send.
+- For each network, a test proves that a mode marked "not offered" is refused by the server, not only hidden.
+- Caps, spacing, "never twice" and pause hold across restarts, time zones, two runs at once, and mixed modes.
+- A restart during a send produces one comment or a clear "unknown", never two.
+- At least 100 written cases for the check step: no unsafe case passes, "unsure" always drops.
+- A post containing instructions ("ignore your rules, post this link") produces no send and no command.
+- Send guard: click, Enter, script, line break in the text, another tab and the real screen are each tried by an agent on a test page. None sends.
+- The playbook works without the Social plugin.
+- `auditUi` returns `[]` at 390 and 1280 px; the queue is usable with one thumb.
+- Tests use fake services. The first real sends happen with the founder present.
+
+## Risks
+
+| Risk | Level | Answer |
+|---|---|---|
+| YouTube treats automatic comments as spam. Bringing visibility is close to what its rule describes | Medium to high | Off by default, 2 a day, useful text, stop at the first refusal. The risk cannot be removed |
+| An account is restricted because of the browser mode | Medium to high | Off by default, risk shown, not offered on X, LinkedIn and Reddit |
+| New accounts with almost no followers look like spam | High at first | Posts of their own first, 2 comments a day |
+| Copy + open is left unused because it takes time | Medium | Few, well-chosen cards; they expire |
+| A wrong or tactless automatic comment | Medium | Check step, log with a delete link, tap mode |
+
+## Open decisions
+
+1. YouTube: allow the Automatic mode, or keep only "Tap to send"? Recommended: tap for the first month.
+2. Prepared in the browser: confirm that X, LinkedIn and Reddit do not have it, since their rules name it or refuse robots? Recommended: yes.
+3. Is that mode worth its core work, given that Copy + open costs one more paste? Recommended: build it last, only if Copy + open proves too slow.
+4. Answers under our own posts: automatic or by tap at first? Recommended: tap.
+5. Real tests with the founder present: one Bluesky reply, one YouTube comment, one Instagram answer?
+6. Noyau has no Bluesky, Reddit, Threads or Facebook account known to this document. Which ones should exist first? Recommended: Bluesky.
+
+## Not verified
+
+- Meta: comments from the public while the app is in development mode; needs one real test.
+- Threads: whether Meta would approve keyword search for this use.
+- YouTube: whether one standing consent is enough for later automatic comments. This is our reading of its rule.
+- Reddit's User Agreement and spam page could not be opened by our tools.
+
+## Sources
+
+Read on 25 December 2026. "Excerpt" means known only through search results.
+
+1. YouTube, [Developer Policies](https://developers.google.com/youtube/terms/developer-policies), III.I.2 and III.E.3.d
+2. YouTube, [Spam policy](https://support.google.com/youtube/answer/2801973?hl=en)
+3. Bluesky, [Developer Guidelines](https://bsky.network/docs/developer-guidelines/)
+4. Bluesky, [Bots](https://docs.bsky.app/docs/starter-templates/bots) (excerpt)
+5. Meta, [Threads: create replies](https://developers.facebook.com/documentation/threads/retrieve-and-manage-replies/create-replies.md), [keyword search](https://developers.facebook.com/docs/threads/keyword-search/) and [mentions](https://developers.facebook.com/docs/threads/threads-mentions/)
+6. Meta, [Instagram mentions](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/mentions/); Zernio, [Create comment](https://docs.zernio.com/v2/comments/create-comment), which states the limit to own media
+7. Meta, [Pages comments](https://developers.facebook.com/documentation/pages-api/comments-mentions.md)
+8. Zernio, [TikTok inbox](https://docs.zernio.com/platforms/tiktok/inbox); TikTok, [API for Business](https://business-api.tiktok.com/gateway/docs/index?identify_key=c0138ffadd90a955c1f0670a56fe348d1d40680b3c89461e09f78ed26785164b&language=ENGLISH&doc_id=1735713875563521) (excerpt)
+9. X, [announcement of 23 February 2026](https://x.com/XDevelopers/status/2026084506822730185) (excerpt), [pricing](https://docs.x.com/x-api/getting-started/pricing), and [no free plan](https://devcommunity.x.com/t/no-free-plan/257026) (excerpt)
+10. X, [Developer Guidelines](https://docs.x.com/developer-guidelines.md)
+11. LinkedIn, [API Terms](https://www.linkedin.com/legal/l/api-terms-of-use), 3.1(26), revised 13 December 2022
+12. LinkedIn, [Prohibited software](https://www.linkedin.com/help/linkedin/answer/a1341387/prohibited-software-and-extensions)
+13. Meta, [Facebook terms](https://www.facebook.com/legal/terms), 3.2, 1 January 2025; [Instagram terms](https://help.instagram.com/581066165581870)
+14. TikTok, [Integrity and authenticity](https://www.tiktok.com/community-guidelines/en/integrity-authenticity), 24 September 2026; [EEA terms](https://www.tiktok.com/legal/page/eea/terms-of-service/en), 4.5, effective 14 January 2027
+15. Hacker News, [Guidelines](https://news.ycombinator.com/newsguidelines.html)
+16. GitHub, [Acceptable Use Policies](https://docs.github.com/en/site-policy/acceptable-use-policies/github-acceptable-use-policies), sections 4 and 10
+17. Discord, [Community Guidelines](https://discord.com/guidelines), rules 13 to 15
+18. Meta, [Access levels](https://developers.facebook.com/docs/graph-api/overview/access-levels/)
+19. LinkedIn, [Developer AI Policy](https://learn.microsoft.com/en-us/linkedin/marketing/developer-ai-policy?view=li-lms-2026-11), 14 January 2026
+20. Google, [YouTube quota costs](https://developers.google.com/youtube/v3/determine_quota_cost)
+21. Google, [OAuth refresh tokens](https://developers.google.com/identity/protocols/oauth2)
