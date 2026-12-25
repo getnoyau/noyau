@@ -5,11 +5,12 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.365.2", to: "0.365.2", start: "2026-12-25", end: "2026-12-25",
+    from: "0.365.2", to: "0.365.3", start: "2026-12-25", end: "2026-12-25",
     en: { title: "Latest improvements", items: [
       "The merge queue tests a batch of branches once and reuses the result when it lands exactly the same code.",
       "Useful comments: Noyau recognises your own Reddit posts when the account was typed as u/name, and never comments on them.",
       "A message the agent did not take is still reported when it is sent right after another one.",
+      "Memory level: a choice made while the previous one is being saved is no longer lost.",
     ] },
   },
   {
