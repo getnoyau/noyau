@@ -222,6 +222,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
         <div className={`agent-chat-context-marker kind-${kind}${manual ? " manual" : ""}`} role="separator" data-chat-id={message.stableId} title={command || undefined}>
           <span>
             {kind === "gap" ? tr("conversation.messagesNotLoadedHere")
+              : kind === "switch-failed" ? tr("conversation.switchFailedHere", assistantName(message.contextEvent.to), assistantName(message.contextEvent.from))
               : kind === "rewind" ? tr("conversation.conversationRestartedHereWhatFollowed")
               : kind === "clear" ? tr("conversation.newSessionHereAgentStarts")
               : kind === "compact" && manual ? tr("conversation.contextCompactedHereRequest")

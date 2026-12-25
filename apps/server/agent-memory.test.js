@@ -177,7 +177,9 @@ test("Claude legacy memory import is bounded to this project and never overwrite
   await fs.writeFile(path.join(directory, "not-memory.txt"), "unrelated secret source");
   await fs.symlink(path.join(directory, "not-memory.txt"), path.join(native, "unsafe.md"));
   await memory.writeNotes(id, { text: "manual agent note" });
-  const context = await memory.prepare(id, metadata);
+  // Claude reads this folder by itself: only the other engines get the copy.
+  assert.doesNotMatch((await memory.prepare(id, metadata)).instructions, /Decision Claude historique/);
+  const context = await memory.prepare(id, { ...metadata, assistant: "codex" });
   assert.match(context.instructions, /Decision Claude historique/);
   assert.match(context.instructions, /Validation fondateur/);
   assert.match(context.instructions, /nom de fichier français/);

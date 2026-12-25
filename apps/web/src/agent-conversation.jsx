@@ -76,6 +76,7 @@ import { MissionStrip } from "./missions/mission-strip.jsx";
 import { ActivityPane, ConversationWorkbench, DiffPane, PendingPane, PlanPane, PlanSteps, useWorkbenchPane, useWorkbenchWidth } from "./conversation/conversation-workbench.jsx";
 import { usePersona } from "./use-persona.js";
 import { BrowserAskCard } from "./conversation/browser-ask-card.jsx";
+import { MemoryRequestCard, useMemoryRequests } from "./conversation/memory-request-card.jsx";
 import { PluginConnectCard, usePluginConnections } from "./conversation/plugin-connect-card.jsx";
 import { ConversationStatusBanners } from "./conversation/conversation-status-banners.jsx";
 import { LaunchErrorCard } from "./conversation/launch-error-card.jsx";
@@ -961,6 +962,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const activeSecretRequest = feed.secretRequest && !dismissedSecrets.includes(feed.secretRequest.id) ? feed.secretRequest : null;
   const googleApprovals = useGoogleApprovals(api, session.id, { enabled: session.canEdit !== false });
   const pluginConnections = usePluginConnections(api, session.id, { enabled: session.canEdit !== false });
+  const memoryRequests = useMemoryRequests(api, session.id, { enabled: session.canEdit !== false });
   const dismissSecret = (id) => { if (id) setDismissedSecrets(rememberDismissedSecret(id)); };
   const handleSecretSaved = (prompt, id) => {
     dismissSecret(id);
@@ -1076,12 +1078,14 @@ export function AgentConversation({ session, connected, api, dictating = false, 
 
   // Each ask stays where the agent asked: later messages push it up like any other.
   const { pending: connectPending, failed: connectFailed, deciding: connectDeciding, errors: connectErrors } = pluginConnections;
+  const { pending: memoryPending, deciding: memoryDeciding, errors: memoryErrors, decide: decideMemory } = memoryRequests;
   const feedWithAsk = useMemo(() => {
     if (session.canEdit === false) return renderedFeedItems;
     const ask = feed.browserAsk;
     const asks = [
       ...(ask ? [{ atMs: ask.atMs, card: <BrowserAskCard key="browser-ask" ask={ask} api={api} sessionId={session.id} /> }] : []),
       ...[...connectPending, ...connectFailed].map((request) => ({ atMs: request.createdAt, card: <PluginConnectCard key={request.id} request={request} isBusy={connectDeciding === request.id} error={connectErrors[request.id]} onDecide={pluginConnections.decide} onClose={pluginConnections.close} /> })),
+      ...memoryPending.map((item) => ({ atMs: Date.parse(item.request.at), card: <MemoryRequestCard key={item.id} item={item} isBusy={memoryDeciding === item.id} error={memoryErrors[item.id]} onDecide={decideMemory} /> })),
     ].sort((a, b) => (b.atMs || Infinity) - (a.atMs || Infinity));
     const items = [...renderedFeedItems];
     // Latest first, so an insertion never moves the place of the next one.
@@ -1090,15 +1094,15 @@ export function AgentConversation({ session, connected, api, dictating = false, 
       items.splice(next < 0 ? renderedFeedItems.length : next, 0, card);
     }
     return items;
-  }, [renderedFeedItems, feedMessages, feed.browserAsk, connectPending, connectFailed, connectDeciding, connectErrors, session.canEdit, session.id, api]);
+  }, [renderedFeedItems, feedMessages, feed.browserAsk, connectPending, connectFailed, connectDeciding, connectErrors, memoryPending, memoryDeciding, memoryErrors, decideMemory, session.canEdit, session.id, api]);
 
   const pendingQuestions = useMemo(() => [...side.questionsByMessage.values()].flat().filter((item) => !item.answered), [side.questionsByMessage]);
-  const pendingCount = (feed.panePrompt ? 1 : 0) + (activeSecretRequest ? 1 : 0) + googleApprovals.pending.length + connectPending.length + pendingQuestions.length;
+  const pendingCount = (feed.panePrompt ? 1 : 0) + (activeSecretRequest ? 1 : 0) + googleApprovals.pending.length + connectPending.length + memoryPending.length + pendingQuestions.length;
   const leaveNarrowSide = () => { if (narrowSide) setTimelineOpen(false); };
   const showPrompt = () => { leaveNarrowSide(); scrollToBottom(true); };
   const workbenchTabs = [
     // Overview modules (stack: true), in reading order; History comes last and fills the column.
-    { id: "pending", stack: true, icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", empty: pendingCount ? null : tr("workbench.nothingPending"), render: () => <PendingPane prompt={feed.panePrompt} secretRequest={activeSecretRequest} googleApprovals={googleApprovals.pending} pluginConnections={connectPending} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onDismiss={side.dismissQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
+    { id: "pending", stack: true, icon: "bell", label: tr("workbench.pending"), badge: pendingCount || null, tone: "attention", empty: pendingCount ? null : tr("workbench.nothingPending"), render: () => <PendingPane prompt={feed.panePrompt} secretRequest={activeSecretRequest} googleApprovals={googleApprovals.pending} pluginConnections={connectPending} memoryRequests={memoryPending} questions={pendingQuestions} onShowPrompt={showPrompt} onReply={replyToQuestion} onDismiss={side.dismissQuestion} onLocate={(id) => { leaveNarrowSide(); scrollToMessage(id); }} /> },
     feed.planSteps?.steps?.length > 0 && { id: "plan", stack: true, icon: "list", label: tr("workbench.plan"), badge: `${feed.planSteps.done}/${feed.planSteps.total}`, render: () => <PlanPane planSteps={feed.planSteps} /> },
     { id: "activity", stack: true, icon: "terminal", label: technical ? tr("common.terminal") : tr("workbench.activity"), render: () => <ActivityPane activity={feed.activity} tools={feed.tools} technical={technical} working={session.agentStatus?.state === "working"} onTerminal={onTerminal} /> },
     technical && gitRepo && { id: "diff", stack: true, icon: "gitBranch", label: tr("conversation.diffGit"), render: () => <DiffPane api={api} sessionId={session.id} onOpenChanges={onOpenChanges} /> },

@@ -206,3 +206,15 @@ test("an agent whose session was forgotten by a fresh context is heard again", a
   await report({ session_id: "next-cycle", transcript_path: "/tmp/next-cycle.jsonl", hook_event_name: "Stop" });
   assert.deepEqual([store.get("agent").agentSessionId, store.get("agent").transcriptPath], ["next-cycle", "/tmp/next-cycle.jsonl"]);
 });
+
+test("after a compaction Claude gets its memory back; a normal start gets nothing", async () => {
+  const store = new Map([["noyau-a", { assistant: "claude", name: "Atlas", profileId: "alex" }]]);
+  let isLegacy = false;
+  const hooks = new TurnHooks({ agentMemory: { isLegacy: () => isLegacy, refreshed: async (id) => `memory of ${id}` }, migrations: new Map(), store: { get: (id) => store.get(id), set: async (id, value) => { store.set(id, value); } } });
+  const start = (source) => hooks.handle({ masterAuthenticated: true, body: { source: "claude", sessionId: "noyau-a", event: { hook_event_name: "SessionStart", source, session_id: "s1" } } });
+  assert.equal((await start("compact")).body.additionalContext, "memory of noyau-a");
+  assert.equal(store.get("noyau-a").agentSessionId, "s1");
+  assert.equal((await start("startup")).body.additionalContext, undefined);
+  isLegacy = true;
+  assert.equal((await start("compact")).body.additionalContext, undefined);
+});

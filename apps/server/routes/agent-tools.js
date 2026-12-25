@@ -320,7 +320,7 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
 
   router.get("/api/agent-tools/agents/:target/memory", async (request, response, next) => {
     try {
-      response.json(await agentCommunication.readMemory(request.params.target, { profileId: request.profile.id }));
+      response.json(await agentCommunication.readMemory(request.params.target, { profileId: request.profile.id, view: request.query.view }));
     } catch (error) { next(error); }
   });
 

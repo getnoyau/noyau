@@ -20,6 +20,8 @@ import { requestWeatherLocation } from "../weather-location.js";
 import { AppIcon } from "../app-icon.jsx";
 import { ComputerControlSettings } from "../screen-control/computer-control-settings.jsx";
 import { SettingSwitch } from "../shell/setting-switch.jsx";
+import { MemoryLevelSetting } from "./memory-level-setting.jsx";
+import { SettingRowPending } from "./setting-row-pending.jsx";
 import { VoiceAssistantSetting, VoiceLogSetting, VoiceSpeakSetting } from "./voice-log-setting.jsx";
 import { useOnboarding, OnboardingChecklist, openHelp } from "../guide/help-center.jsx";
 import { startTour } from "../guide/tour.jsx";
@@ -261,11 +263,6 @@ function HomeWidgetsSettings({ profile, isAdmin, onProfilesChanged, onSaved }) {
   </>;
 }
 
-// Shown until an instance setting answers, then on failure: keeps the row in place instead of popping it in later.
-function SettingRowPending({ icon, title, error }) {
-  return <article aria-busy={!error}><span className="setting-symbol"><AppIcon name={icon}/></span><div><strong>{title}</strong>{error ? <small className="error-text" role="alert">{error}</small> : <span className="setting-wait text" aria-hidden="true" />}</div>{!error && <span className="setting-wait switch" aria-hidden="true" />}</article>;
-}
-
 // Instance-wide: off by default, each engine then compacts on its own recommended setting; on, Noyau compacts idle agents past a threshold.
 function ContextCompactSettings() {
   const [value, setValue] = useState(null);
@@ -498,7 +495,7 @@ export function SettingsView({ projects = [], sessions = [], permission, notific
         <EngineProvidersSettings api={api}/><SubscriptionSharesSettings api={api}/><NativeSessionsImport api={api}/>
       </SettingsSection>
       <SettingsSection id="agents" group={tr("common.agents")} title={tr("settings.agentBehaviour")} description={tr("settings.contextReplyStyleHistory")}>
-        <CoreAgentSettings/><ContextCompactSettings/><TerseRepliesSettings/><ComputerControlSettings api={api}/>
+        <CoreAgentSettings/><ContextCompactSettings/><MemoryLevelSetting api={api}/><TerseRepliesSettings/><ComputerControlSettings api={api}/>
         <article>
           <span className="setting-symbol"><AppIcon name="trash"/></span>
           <div>

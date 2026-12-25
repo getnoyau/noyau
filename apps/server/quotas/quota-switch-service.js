@@ -18,6 +18,12 @@ import path from "node:path";
 
 const RESUME_AFTER_SWITCH_DELAY_MS = 12_000;
 const CLAUDE_SWITCH_COOLDOWN_MS = 90_000;
+// An engine that did not start is not tried again at once: the agent would go back and forth.
+const FAILED_SWITCH_COOLDOWN_MS = 10 * 60_000;
+const failedRecently = (metadata) => {
+  const last = metadata?.contextEvents?.at(-1);
+  return last?.kind === "switch-failed" && Date.now() - Date.parse(last.at) < FAILED_SWITCH_COOLDOWN_MS;
+};
 const MAX_CONTEXT_EVENTS = 30;
 const CLAUDE_LIVE_SOURCES = new Set(["usage-live", "statusline-live"]);
 const BUILTIN_QUOTA_ENGINES = new Set(["claude", "codex", "antigravity"]);
@@ -270,6 +276,7 @@ export function createQuotaSwitchService({
     busy: (id) => (
       migrations.has(id)
       || Boolean(store.get(id)?.contextTransition)
+      || failedRecently(store.get(id))
       || Date.now() - (claudeAccountSwitching.get(id) || 0) < CLAUDE_SWITCH_COOLDOWN_MS
     ),
   };

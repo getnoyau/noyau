@@ -314,6 +314,8 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/system/power") return { sleeping: false, canSleep: false, featureEnabled: true, workingAgents: [{ id: "demo-atlas-checkout" }], runningContainersCount: 3, pausedContainers: [], schedule: state.powerSchedule || { enabled: false, start: "00:00", end: "07:30" } };
       if (pathname === "/api/config/context-compact") return state.compact || { enabled: false, thresholdTokens: 200000, admin: true };
       if (pathname === "/api/config/terse-replies") return state.terse || { enabled: false, admin: true };
+      if (pathname === "/api/config/memory-level") return state.memoryLevel || { level: "balanced", admin: true };
+      if (pathname === "/api/memory-requests") return { requests: [] };
       if (pathname === "/api/config/core-agent") return state.coreAgent || { enabled: true, admin: true, agent: null };
       if (pathname === "/api/system/hardware") return state.hardware || {};
       if (pathname === "/api/system/resources") return state.resources || {};
@@ -356,6 +358,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     }
     if (pathname === "/api/config/context-compact" && method === "PUT") return (state.compact = { enabled: false, thresholdTokens: 200000, admin: true, ...state.compact, ...parsed });
     if (pathname === "/api/config/terse-replies" && method === "PUT") return (state.terse = { admin: true, enabled: Boolean(parsed.enabled) });
+    if (pathname === "/api/config/memory-level" && method === "PUT") return (state.memoryLevel = { admin: true, level: parsed.level });
     if (pathname === "/api/config/core-agent" && method === "PUT") return (state.coreAgent = { admin: true, agent: null, enabled: Boolean(parsed.enabled) });
     if (pathname === "/api/system/power/schedule" && method === "PATCH") { state.powerSchedule = { enabled: false, start: "00:00", end: "07:30", ...state.powerSchedule, ...parsed }; return { schedule: state.powerSchedule }; }
     if (pathname === "/api/auto-switch" && method === "PUT") { state.autoSwitch = parsed.mode; return { autoSwitch: state.autoSwitch }; }

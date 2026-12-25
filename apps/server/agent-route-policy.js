@@ -23,6 +23,11 @@ export const AGENT_ROUTES = [
   rule("POST", `/api/agent-tools/agents/${ID}/(?:send|assign-project|stop|restart|aliases|name)`),
   rule("GET PUT", `/api/agent-tools/agents/${ID}/memory`),
   rule("GET POST DELETE", `/api/agent-tools/agents/${ID}/memory/(?:notes|usage|compact|history)(?:/${ID})?(?:/restore)?`),
+  // Its own memory only (routes/agent-memory.js); answering a constraint request stays with a person.
+  rule("PUT", `/api/agent-tools/agents/${ID}/memory/work`),
+  rule("GET", `/api/agent-tools/agents/${ID}/memory/(?:search|items/${ID})`),
+  rule("GET POST", `/api/agent-tools/agents/${ID}/memory/facts`),
+  rule("POST", `/api/agent-tools/agents/${ID}/memory/facts/${ID}/(?:confirm|archive)`),
   rule("POST", "/api/agent-tools/team"),
   // noyau-agent.mjs engine: the founder lets agents move an agent to another engine (routes/session-migrate.js checks access).
   rule("POST", `/api/sessions/${ID}/migrate`),

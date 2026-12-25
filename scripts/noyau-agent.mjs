@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveAgentTarget } from "../packages/shared/agent-target.js";
+import { MEMORY_ACTIONS, MEMORY_HELP, memoryAction } from "./agent-memory-cli.mjs";
 import { agentContext } from "../apps/server/agent-context.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,7 +41,7 @@ async function getClient() {
   const callerName = callerSessionId ? sessions[callerSessionId]?.name || null : null;
 
   async function api(pathname, { project = targetProject, ...options } = {}) {
-    const scope = project && pathname.startsWith("/api/agent-tools/agents/") ? `?project=${encodeURIComponent(project)}` : "";
+    const scope = project && pathname.startsWith("/api/agent-tools/agents/") ? `${pathname.includes("?") ? "&" : "?"}project=${encodeURIComponent(project)}` : "";
     const response = await fetch(`${process.env.NOYAU_API_URL || "https://127.0.0.1:4242"}${pathname}${scope}`, {
       ...options,
       headers: {
@@ -313,9 +314,10 @@ try {
   } else if (command === "memory" || command === "memoire") {
     const target = args[1] === "self" ? process.env.NOYAU_SESSION_ID : args[1];
     const action = args[2] || "read";
-    if (!target || !["read", "note", "set", "list", "edit", "delete", "archive", "unarchive"].includes(action)) throw new Error("Usage: node scripts/noyau-agent.mjs memory <agent|self> [read | note <text> | set <notes> | list | edit <id> <text> | delete <id> | archive <id> | unarchive <id>]");
+    if (!target || !["read", "note", "set", "list", "edit", "delete", "archive", "unarchive", ...MEMORY_ACTIONS].includes(action)) throw new Error("Usage: node scripts/noyau-agent.mjs memory <agent|self> [read [--full] | work | search | recall | project | note <text> | set <notes> | list | edit <id> <text> | delete <id> | archive <id> | unarchive <id>]");
     const pathname = `/api/agent-tools/agents/${encodeURIComponent(target)}/memory`;
-    if (action === "read") print((await api(pathname)).text);
+    if (action === "read") print((await api(args.includes("--full") ? pathname : `${pathname}?view=brief`)).text);
+    else if (MEMORY_ACTIONS.includes(action)) print(await memoryAction({ api, pathname, action, args: args.slice(3) }));
     else if (action === "list") {
       const notes = await api(`${pathname}/notes`);
       const metadata = (item) => ({ id: item.id, date: item.createdAt || null, size: String(item.text || "").length, inferred: Boolean(item.inferred), ...(item.archivedAt ? { archivedAt: item.archivedAt } : {}) });
@@ -513,7 +515,8 @@ try {
 - list                      : List agents (stable ID, session ID, current engine, former IDs, project, and status).
 - rename <agent> <new name> : Rename the agent without changing its stable ID, aliases, or memory.
 - alias <agent> <formerId>   : Attach a verified former ID (owner only; duplicates are rejected).
-- memory <agent|self> read  : Read the agent's persistent shared memory, regardless of engine.
+- memory <agent|self> read  : Read what matters now in the agent's shared memory, whatever its engine; --full prints everything.
+${MEMORY_HELP}
 - memory <agent|self> note "Text" : Add a lasting decision or handoff note. Do not include secrets.
 - memory <agent|self> set "Notes"  : Replace durable notes without removing the handoff or automatic notes.
 - memory <agent|self> list : List IDs, dates, and sizes for active and archived notes.

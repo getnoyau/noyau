@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Facts shared by the agents of a project: one subject (key), one active fact. A new fact replaces the old one, which is archived;
+// a state expires; a constraint is only lifted by a person. No model is called.
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { publicError } from "../http-error.js";
+import { readJsonFile, writeJsonAtomic } from "../json-file.js";
+import { searchByWords, similarity } from "./fact-search.js";
+
+export const FACT_KINDS = ["constraint", "state", "decision", "howto"];
+export const FACT_MAX_CHARS = 400;
+export const MAX_ACTIVE_FACTS = 60;
+const MAX_ARCHIVED = 500;
+const MAX_FILES = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const STATE_TTL_DAYS = 7;
+const MAX_TTL_DAYS = 365;
+const SIMILAR_FROM = 0.35;
+const KEY = /^[a-z0-9][a-z0-9._-]{1,59}$/;
+const COMMIT = /^[a-f0-9]{7,40}$/i;
+const PROJECT_ID = /^[a-zA-Z0-9_-]{1,100}$/;
+
+const refuse = (code, message, status = 400) => { throw publicError(code, message, status); };
+const flat = (text) => String(text || "").replace(/\s+/g, " ").trim();
+const canSee = (fact, profileId) => fact.visibility !== "private" || (Boolean(profileId) && fact.source.profileId === profileId);
+const blank = () => ({ version: 1, revision: 0, facts: [], archived: [] });
+const isStore = (value) => Array.isArray(value?.facts) && Array.isArray(value?.archived);
+
+function expiryOf(kind, days, now) {
+  const chosen = days === undefined || days === null || days === "" ? (kind === "state" ? STATE_TTL_DAYS : null) : Number(days);
+  if (chosen === null) return null;
+  if (!Number.isFinite(chosen) || chosen <= 0 || chosen > MAX_TTL_DAYS) refuse("memory-fact-expiry", `Expiry: between 1 and ${MAX_TTL_DAYS} days.`);
+  return new Date(now + chosen * DAY_MS).toISOString();
+}
+
+function evidenceOf({ commit, files }) {
+  const list = (Array.isArray(files) ? files : files ? [files] : []).map((file) => String(file).trim()).filter(Boolean);
+  if (commit && !COMMIT.test(String(commit))) refuse("memory-fact-commit", "Commit: 7 to 40 hexadecimal characters.");
+  if (list.length > MAX_FILES || list.some((file) => file.length > 300 || path.isAbsolute(file) || file.split(/[\\/]/).includes(".."))) refuse("memory-fact-files", `Files: up to ${MAX_FILES} paths, relative to the project folder.`);
+  return { commit: commit ? String(commit).toLowerCase() : null, files: list };
+}
+
+export class ProjectFacts {
+  // checkEvidence(projectId, facts): ids of the facts whose commit or file no longer exists.
+  constructor({ root, redact = (text) => text, checkEvidence = async () => new Set(), now = () => Date.now() }) {
+    Object.assign(this, { root, redact, checkEvidence, now });
+    this.loaded = new Map();
+    this.queues = new Map();
+  }
+
+  file(projectId) {
+    if (!PROJECT_ID.test(String(projectId || ""))) refuse("memory-project-missing", "This agent has no project: its facts have nowhere to go. Use a note instead.");
+    return path.join(this.root, `${projectId}.json`);
+  }
+
+  async load(projectId) {
+    const file = this.file(projectId);
+    const cached = this.loaded.get(projectId);
+    if (cached) return cached;
+    let data = await readJsonFile(file, null);
+    if (!isStore(data)) data = await readJsonFile(`${file}.prev`, null);
+    if (!isStore(data)) data = blank();
+    this.loaded.set(projectId, data);
+    return data;
+  }
+
+  // One change at a time per project; memory only follows once the file is written.
+  async update(projectId, change) {
+    const previous = this.queues.get(projectId) || Promise.resolve();
+    const operation = previous.catch(() => {}).then(async () => {
+      const current = await this.load(projectId);
+      const next = structuredClone(current);
+      const result = await change(next);
+      next.revision += 1;
+      next.archived = next.archived.slice(-MAX_ARCHIVED);
+      const file = this.file(projectId);
+      await fs.copyFile(file, `${file}.prev`).catch((error) => { if (error.code !== "ENOENT") throw error; });
+      await writeJsonAtomic(file, next, { dirMode: 0o700 });
+      this.loaded.set(projectId, next);
+      return result;
+    });
+    const tail = operation.catch(() => {});
+    this.queues.set(projectId, tail);
+    void tail.then(() => { if (this.queues.get(projectId) === tail) this.queues.delete(projectId); });
+    return operation;
+  }
+
+  // "current", or why the fact must be checked before anyone relies on it.
+  statusOf(fact, missing) {
+    if (fact.expiresAt && Date.parse(fact.expiresAt) <= this.now()) return "expired";
+    return missing.has(fact.id) ? "unproven" : "current";
+  }
+
+  async list(projectId, profileId) {
+    const { facts } = await this.load(projectId);
+    const visible = facts.filter((fact) => canSee(fact, profileId));
+    const missing = await this.checkEvidence(projectId, visible.filter((fact) => fact.source.commit || fact.source.files?.length)).catch(() => new Set());
+    return visible.map((fact) => ({ ...fact, status: this.statusOf(fact, missing) }));
+  }
+
+  /** caller: { profileId, agentId, name, isPerson }. Returns { fact, replaced, similar } or { request } when a person must agree. */
+  async set(projectId, input, caller) {
+    const key = String(input.key || "").trim().toLowerCase();
+    const text = this.redact(flat(input.text));
+    if (!KEY.test(key)) refuse("memory-fact-key", "Key: 2 to 60 lowercase letters, digits, dots or dashes, for example release.live.");
+    if (!text || text.length > FACT_MAX_CHARS) refuse("memory-fact-text", `A fact is 1 to ${FACT_MAX_CHARS} characters. Split it, or keep the detail in the repository and name the file.`);
+    const evidence = evidenceOf(input);
+    return this.update(projectId, (data) => {
+      const now = this.now();
+      const at = new Date(now).toISOString();
+      const visibility = input.visibility === "private" ? "private" : "project";
+      const sameScope = (fact) => fact.visibility === visibility && (visibility === "project" || fact.source.profileId === caller.profileId);
+      const existing = data.facts.find((fact) => fact.key === key && sameScope(fact));
+      const kind = input.kind || existing?.kind || "decision";
+      if (!FACT_KINDS.includes(kind)) refuse("memory-fact-kind", `Kind: ${FACT_KINDS.join(", ")}.`);
+      const duplicate = data.facts.find((fact) => fact !== existing && sameScope(fact) && flat(fact.text).toLowerCase() === text.toLowerCase());
+      if (duplicate) refuse("memory-fact-duplicate", `This fact already exists as ${duplicate.key} (${duplicate.id}).`, 409);
+      const expiresAt = expiryOf(kind, input.days, now);
+      const isSame = existing && existing.kind === kind && flat(existing.text) === text;
+      if (existing?.kind === "constraint" && !isSame && !caller.isPerson) return this.askPerson(existing, { action: "replace", kind, text, expiresAt, evidence }, caller, at);
+      // An expiry on an existing constraint would lift it later without anyone deciding.
+      if (existing?.kind === "constraint" && expiresAt && !existing.expiresAt && !caller.isPerson) return this.askPerson(existing, { action: "replace", kind, text, expiresAt, evidence }, caller, at);
+      const active = data.facts.filter((fact) => sameScope(fact) && !(fact.expiresAt && Date.parse(fact.expiresAt) <= now));
+      if (!existing && active.length >= MAX_ACTIVE_FACTS) {
+        const oldest = active.filter((fact) => fact.kind !== "constraint").sort((a, b) => a.verifiedAt.localeCompare(b.verifiedAt)).slice(0, 5).map((fact) => `${fact.key} (${fact.id})`);
+        refuse("memory-facts-full", `This project already has ${MAX_ACTIVE_FACTS} facts. Archive or merge some first, for example: ${oldest.join(", ")}.`, 409);
+      }
+      const fact = {
+        id: `f_${crypto.randomBytes(4).toString("hex")}`, key, kind, text, visibility, expiresAt, supersedes: existing?.id || null, createdAt: at, verifiedAt: at,
+        source: { agentId: caller.agentId || null, agent: caller.name || null, profileId: caller.profileId || null, ...evidence },
+      };
+      if (existing) this.archiveIn(data, existing, isSame ? "refreshed" : "replaced", at, fact.id);
+      data.facts.push(fact);
+      const similar = existing ? [] : data.facts.filter((other) => other !== fact && canSee(other, caller.profileId) && similarity(`${other.key} ${other.text}`, `${key} ${text}`) >= SIMILAR_FROM).slice(0, 3).map(({ id, key: otherKey, text: otherText }) => ({ id, key: otherKey, text: otherText }));
+      return { fact, replaced: existing && !isSame ? existing.id : null, similar };
+    });
+  }
+
+  archiveIn(data, fact, reason, at, by = null) {
+    data.facts = data.facts.filter((item) => item.id !== fact.id);
+    const { request: _request, ...kept } = fact;
+    // Writing the same fact again only refreshes its date.
+    if (reason !== "refreshed") data.archived.push({ ...kept, archivedAt: at, reason, supersededBy: by });
+  }
+
+  askPerson(fact, change, caller, at) {
+    fact.request = { ...change, at, by: { agentId: caller.agentId || null, name: caller.name || null, sessionId: caller.sessionId || null, profileId: caller.profileId || null } };
+    return { request: { factId: fact.id, key: fact.key, action: change.action } };
+  }
+
+  find(data, id, profileId) {
+    const fact = data.facts.find((item) => (item.id === id || item.key === id) && canSee(item, profileId));
+    return fact || refuse("memory-fact-not-found", "Fact not found.", 404);
+  }
+
+  async confirm(projectId, id, caller) {
+    return this.update(projectId, (data) => {
+      const fact = this.find(data, id, caller.profileId);
+      const now = this.now();
+      if (fact.expiresAt) fact.expiresAt = new Date(now + Math.max(DAY_MS, Date.parse(fact.expiresAt) - Date.parse(fact.verifiedAt))).toISOString();
+      fact.verifiedAt = new Date(now).toISOString();
+      // Whoever confirms vouches for the fact as it is now: an evidence that is gone no longer counts against it.
+      fact.source = { ...fact.source, commit: null, files: [], confirmedBy: caller.name || null };
+      return { fact };
+    });
+  }
+
+  async archive(projectId, id, caller) {
+    return this.update(projectId, (data) => {
+      const fact = this.find(data, id, caller.profileId);
+      const at = new Date(this.now()).toISOString();
+      if (fact.kind === "constraint" && !caller.isPerson) return this.askPerson(fact, { action: "archive" }, caller, at);
+      this.archiveIn(data, fact, "archived", at);
+      return { archived: fact.id };
+    });
+  }
+
+  /** Constraints an agent asks to lift or change. */
+  async requests(projectId, profileId) {
+    const { facts } = await this.load(projectId);
+    return facts.filter((fact) => fact.request && canSee(fact, profileId)).map(({ id, key, text, request }) => ({ id, key, text, request }));
+  }
+
+  // requestedAt: the request the person read. A newer one is never approved in its place.
+  async decide(projectId, id, isApproved, caller, requestedAt) {
+    if (!caller.isPerson) refuse("memory-person-only", "Only a person signed in to Noyau can lift a constraint.", 403);
+    return this.update(projectId, (data) => {
+      const fact = this.find(data, id, caller.profileId);
+      const request = fact.request;
+      if (!request || request.at !== requestedAt) refuse("memory-request-changed", "This request changed or was already answered.", 409);
+      delete fact.request;
+      const at = new Date(this.now()).toISOString();
+      if (!isApproved) return { decided: "denied", request, fact };
+      if (request.action === "archive") { this.archiveIn(data, fact, "lifted", at); return { decided: "approved", request, fact }; }
+      const next = {
+        ...fact, id: `f_${crypto.randomBytes(4).toString("hex")}`, kind: request.kind, text: request.text, expiresAt: request.expiresAt, supersedes: fact.id, createdAt: at, verifiedAt: at,
+        source: { agentId: request.by.agentId, agent: request.by.name, profileId: fact.source.profileId, ...request.evidence, approvedBy: caller.profileId },
+      };
+      this.archiveIn(data, fact, "replaced", at, next.id);
+      data.facts.push(next);
+      return { decided: "approved", request, fact: next };
+    });
+  }
+
+  async search(projectId, query, profileId) {
+    const { archived } = await this.load(projectId);
+    const active = await this.list(projectId, profileId);
+    return searchByWords(query, [...active, ...archived.filter((fact) => canSee(fact, profileId)).map((fact) => ({ ...fact, status: "archived" }))], (fact) => `${fact.key} ${fact.text}`);
+  }
+
+  async get(projectId, id, profileId) {
+    const { archived } = await this.load(projectId);
+    return (await this.list(projectId, profileId)).find((fact) => fact.id === id) || archived.map((fact) => ({ ...fact, status: "archived" })).findLast((fact) => fact.id === id && canSee(fact, profileId)) || null;
+  }
+}
+
+const day = (value) => String(value || "").slice(0, 10);
+export const factLine = (fact) => `- [${fact.key}] ${fact.text} (${fact.kind}, ${day(fact.verifiedAt)}${fact.expiresAt ? `, until ${day(fact.expiresAt)}` : ""})`;
+
+/** Facts in the order they deserve a place in a prompt: constraints, current states, then what is closest to the work under way. */
+export function rankFacts(facts, topic = "") {
+  const score = new Map(searchByWords(topic, facts, (fact) => `${fact.key} ${fact.text}`).map(({ item, score: value }) => [item.id, value]));
+  const rank = (fact) => (fact.kind === "constraint" ? 0 : fact.kind === "state" ? 1 : 2);
+  return [...facts].sort((a, b) => rank(a) - rank(b) || (score.get(b.id) || 0) - (score.get(a.id) || 0) || b.verifiedAt.localeCompare(a.verifiedAt));
+}

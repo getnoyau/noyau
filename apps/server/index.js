@@ -74,6 +74,12 @@ import { ProjectFileAccess } from "./projects/project-file-access.js";
 import { PROJECT_PATTERN } from "./projects/project-id.js";
 import { assistantIcon, assistantLabel } from "./sessions/assistants.js";
 import { SessionHandover } from "./sessions/session-handover.js";
+import { HandoverContext } from "./sessions/handover-context.js";
+import { SwitchJournal } from "./sessions/switch-journal.js";
+import { agentMemoryRoutes } from "./routes/agent-memory.js";
+import { factLine, ProjectFacts } from "./memory/project-facts.js";
+import { createEvidenceCheck } from "./memory/fact-evidence.js";
+import { memoryBudgets } from "../../packages/shared/memory-levels.js";
 import { SVG_SANDBOX } from "./http/headers.js";
 import { activityTracker, heavyReadsInvalidation, httpsRedirect, securityHeaders, todoStateGeneration } from "./http/pipeline.js";
 import { HTML_FRAME_PATH, htmlFrameHeaders } from "./http/html-frame.js";
@@ -152,7 +158,7 @@ import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { AiWorkers } from "./ai-workers.js";
 import { initializeAgentIdentities } from "./agent-identity.js";
-import { AgentMemoryService } from "./agent-memory.js";
+import { AgentMemoryService, redactMemory } from "./agent-memory.js";
 import { ProjectChatService, projectChatSystemPrompt } from "./project-chat.js";
 import { legacyGroceriesRoutes } from "./legacy-groceries-routes.js";
 import { NativeWebSocketTickets } from "./native-websocket.js";
@@ -1028,7 +1034,8 @@ const screenControl = new ScreenControl({
     return url.origin;
   },
 });
-const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: screenControlEnabled, replacesChrome: (sessionId, launching) => screenControl.replacesChrome(sessionId, launching), lacksChrome: (metadata) => lacksChrome(metadata?.claudeAccountId), screenRequestable: (sessionId, launching) => { const entry = store.get(sessionId) || launching; return Boolean(entry) && (entry.profileId || primaryProfileId) === primaryProfileId && entry.assistant !== "shell" && entry.screenControl !== false && screenControl.availability().available; }, missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
+const projectFacts = new ProjectFacts({ root: path.join(dataDir, "project-memory"), redact: redactMemory, checkEvidence: createEvidenceCheck({ folderOf: (projectId) => projects.get(projectId)?.rootPath || null }) });
+const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, facts: projectFacts, budgets: () => memoryBudgets(featureStore.get("memoryLevel")?.level), readConversation: async (metadata) => (await readAgentConversation(metadata, { handover, agentMap })).messages, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: screenControlEnabled, replacesChrome: (sessionId, launching) => screenControl.replacesChrome(sessionId, launching), lacksChrome: (metadata) => lacksChrome(metadata?.claudeAccountId), screenRequestable: (sessionId, launching) => { const entry = store.get(sessionId) || launching; return Boolean(entry) && (entry.profileId || primaryProfileId) === primaryProfileId && entry.assistant !== "shell" && entry.screenControl !== false && screenControl.availability().available; }, missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
 setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
 const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Memory backup" });
@@ -1733,7 +1740,10 @@ const projectChat = new ProjectChatService({
   context: async (projectId) => {
     const project = projects.get(projectId);
     const agents = Object.values(store.all()).filter((session) => session?.projectId === projectId && session.name).map((session) => ({ name: session.name, assistant: session.assistant, status: session.agentState || "disponible" }));
-    const knowledge = await agentMemory.projectKnowledge({ projectId, cwd: project?.rootPath || null }, null, { limit: 3000 }).catch(() => "");
+    // The chat is open to everyone in the project: no reader, so no private fact.
+    const facts = (await projectFacts.list(projectId, null).catch(() => [])).filter((fact) => fact.status === "current" || (fact.kind === "constraint" && fact.status === "unproven")).map(factLine).join("\n");
+    const notes = await agentMemory.projectKnowledge({ projectId, cwd: project?.rootPath || null }, null, { limit: 3000 }).catch(() => "");
+    const knowledge = [facts, notes].filter(Boolean).join("\n");
     return projectChatSystemPrompt({ project, agents, knowledge });
   },
 });
@@ -1762,7 +1772,13 @@ const agentMap = new AgentMapService({
   },
   subagents: (metadata) => subagentReader.list(metadata.transcriptPath),
 });
+const switchJournal = new SwitchJournal({
+  directory: path.join(dataDir, "engine-switches"), store, tmux,
+  onRollback: ({ id, metadata, target }) => reminders.notify(metadata.profileId || primaryProfileId, { kind: "agent", level: "alert", title: `${metadata.name || "Agent"} stays on ${assistantLabel(metadata.assistant)}`, body: `${assistantLabel(target)} did not start. The agent was given back its conversation.`, group: `agent:${id}`, url: `/?session=${encodeURIComponent(id)}` }),
+});
+const openTodosOf = async (metadata) => (await todosView(profileService.get(metadata.profileId || primaryProfileId))).todos;
 const sessionHandover = new SessionHandover({
+  context: new HandoverContext({ handover, agentMap, agentMemory, tmux, subagentReader, openTodos: openTodosOf }), journal: switchJournal,
   store, tmux, handover, agentMap, agentMemory, usage, providerState, primaryProfileId,
   codexHome: (accountId) => { try { return accountId ? codexAccounts.homeFor(accountId) : process.env.CODEX_HOME || path.join(os.homedir(), ".codex"); } catch { return null; } },
 });
@@ -2052,6 +2068,8 @@ if (personalCoresOn()) void personalCoreAgents.ensureAll();
 for (const [id, entry] of Object.entries(store.all())) {
   if (entry.migrationState === "summarizing") await store.set(id, { ...entry, migrationState: null, migrationTarget: null });
 }
+
+await switchJournal.recover();
 
 const sessionReaper = new SessionReaper({
   tmux,
@@ -3335,6 +3353,11 @@ const teamBudget = new TeamBudgetService({
 await teamBudget.load();
 teamBudget.start();
 agentCommunication.teams = teamBudget;
+app.use(agentMemoryRoutes({
+  agentCommunication, facts: projectFacts, memory: agentMemory, projectVisible, projectWritable, sessionVisible, store,
+  notifyRequest: ({ key, agent }) => reminders.notify(agent.metadata.profileId || primaryProfileId, { kind: "info", title: "Constraint to review", body: `${agent.metadata.name || "An agent"} asks to change ${key}. Approve or refuse it in the conversation.`, tag: `memory-request-${agent.sessionId}-${key}`, url: `/?session=${encodeURIComponent(agent.sessionId)}` }),
+  tellAgent: async (id, text) => { if (!tmux.isHeld?.(id)) await tmux.submit(id, text); },
+}));
 app.use(agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, relaunchBlocker, replacesChrome: (sessionId) => screenControl.replacesChrome(sessionId), lacksChrome, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }));
 // Notification icon: the project's logo when one is found, otherwise the agent's own icon.
 async function notificationIcon(sessionId) {

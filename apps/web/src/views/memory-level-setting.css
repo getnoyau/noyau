@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+.settings-page .settings-list > article.setting-memory > .memory-level { display: grid; flex: 0 0 260px; gap: var(--ny-space-1); margin: 0 0 0 auto; }
+.memory-level output { color: var(--ny-text); font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); text-align: center; }
+.memory-level input[type="range"] { width: 100%; height: var(--ny-control-sm); margin: 0; padding: 0; border: 0; background: transparent; accent-color: var(--ny-accent); cursor: pointer; }
+.memory-level input[type="range"]:disabled { cursor: default; }
+.memory-level input[type="range"]:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; border-radius: var(--ny-radius-sm); }
+.memory-level-ends { display: flex; justify-content: space-between; gap: var(--ny-space-3); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+@media (max-width: 759px) {
+  .settings-page .settings-list > article.setting-memory > .memory-level { flex: 1 1 100%; }
+  .memory-level input[type="range"] { height: var(--ny-control-touch); }
+}

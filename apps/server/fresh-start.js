@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { RESUME_MARKER } from "./resume-marker.js";
+import { fitText } from "./memory/context-blocks.js";
 import { permissionModeOf } from "../../packages/shared/permission-modes.js";
-const clip = (text, max) => {
-  const value = String(text || "").trim();
-  return value.length > max ? `${value.slice(0, max - 1).trimEnd()}…` : value;
-};
+// Whole blocks with both ends kept, and a mark saying how much is missing: a list or a table is never cut in the middle.
+const clip = (text, max) => fitText(String(text || "").trim(), max, { note: (omitted) => `[… ${omitted} more characters]` });
 
 const HEADER = `${RESUME_MARKER} The founder restarted you with a fresh context. Resume your own work.`;
 

@@ -29,6 +29,9 @@ const SCRIPT_ROUTES = {
     ["DELETE", "/api/agent-tools/agents/codex-1/memory/notes/n1"], ["GET", "/api/agent-tools/agents/codex-1/memory/usage"],
     ["POST", "/api/agent-tools/agents/codex-1/memory/compact"], ["GET", "/api/agent-tools/agents/codex-1/memory/history"],
     ["POST", "/api/agent-tools/agents/codex-1/memory/history/h1/restore"],
+    ["PUT", "/api/agent-tools/agents/codex-1/memory/work"], ["GET", "/api/agent-tools/agents/codex-1/memory/search"], ["GET", "/api/agent-tools/agents/codex-1/memory/items/ab12cd.3"],
+    ["GET", "/api/agent-tools/agents/codex-1/memory/facts"], ["POST", "/api/agent-tools/agents/codex-1/memory/facts"],
+    ["POST", "/api/agent-tools/agents/codex-1/memory/facts/f_1/confirm"], ["POST", "/api/agent-tools/agents/codex-1/memory/facts/f_1/archive"],
   ],
   "agent chrome": [["POST", "/api/agent-tools/chrome"]],
   "claude-design": [["POST", "/api/agent-tools/claude-design"]],
@@ -63,6 +66,7 @@ const SCRIPT_ROUTES = {
 };
 
 const REFUSED = {
+  "constraint requests": [["GET", "/api/memory-requests"], ["POST", "/api/memory-requests/codex-1/f_1"]],
   admin: [["GET", "/api/admin/users"], ["POST", "/api/profiles"], ["PATCH", "/api/profiles/alex"], ["POST", "/api/profiles/sam/password"], ["GET", "/api/auth/api-tokens"], ["POST", "/api/auth/api-tokens"], ["GET", "/api/auth/sessions"]],
   ssh: [["GET", "/api/system/ssh-key"], ["POST", "/api/system/ssh-key"], ["GET", "/api/ssh/hosts"]],
   plugins: [["GET", "/api/plugins"], ["POST", "/api/plugins/install"]],

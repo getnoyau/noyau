@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { createEvidenceCheck } from "./fact-evidence.js";
+import { MAX_ACTIVE_FACTS, ProjectFacts, rankFacts } from "./project-facts.js";
+
+const DAY = 24 * 60 * 60 * 1000;
+const agent = { profileId: "owner", agentId: "noyau-agent-a", name: "Atlas", sessionId: "noyau-agent-a" };
+const visitor = { profileId: "other", agentId: "noyau-agent-b", name: "Orbit" };
+const person = { profileId: "owner", isPerson: true };
+
+async function fixture(t, options = {}) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-facts-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const clock = { now: Date.parse("2026-12-25T10:00:00Z") };
+  const make = () => new ProjectFacts({ root, now: () => clock.now, ...options });
+  return { root, clock, facts: make(), make };
+}
+
+test("a fact on the same subject replaces the old one, which stays in the archives", async (t) => {
+  const { facts, make } = await fixture(t);
+  const first = await facts.set("p1", { key: "release.live", text: "0.362.0 is live.", kind: "state" }, agent);
+  const second = await facts.set("p1", { key: "release.live", text: "0.363.0 is live." }, agent);
+  assert.equal(second.replaced, first.fact.id);
+  assert.equal(second.fact.kind, "state", "the kind follows the subject");
+  assert.deepEqual((await make().list("p1", "owner")).map((fact) => fact.text), ["0.363.0 is live."]);
+  assert.equal((await facts.get("p1", first.fact.id, "owner")).supersededBy, second.fact.id);
+  assert.equal((await facts.search("p1", "0.362.0", "owner")).find(({ item }) => item.id === first.fact.id).item.status, "archived");
+});
+
+test("a state expires after seven days and comes back once confirmed", async (t) => {
+  const { facts, clock } = await fixture(t);
+  const { fact } = await facts.set("p1", { key: "deploy.freeze", text: "Deployments are frozen.", kind: "state" }, agent);
+  await facts.set("p1", { key: "style.commits", text: "Conventional commits." }, agent);
+  clock.now += 8 * DAY;
+  assert.deepEqual((await facts.list("p1", "owner")).map((item) => item.status), ["expired", "current"]);
+  await facts.confirm("p1", fact.id, agent);
+  assert.equal((await facts.list("p1", "owner")).find((item) => item.id === fact.id).status, "current");
+});
+
+test("an agent cannot lift, reword or time-limit a constraint: a person decides, on the request they read", async (t) => {
+  const { facts } = await fixture(t);
+  const { fact } = await facts.set("p1", { key: "deploy.approval", text: "No deployment without the founder.", kind: "constraint" }, agent);
+  assert.equal((await facts.archive("p1", fact.id, agent)).request.action, "archive");
+  assert.ok((await facts.set("p1", { key: "deploy.approval", text: "Deploy freely." }, agent)).request);
+  assert.ok((await facts.set("p1", { key: "deploy.approval", text: "No deployment without the founder.", kind: "state" }, agent)).request);
+  assert.ok((await facts.set("p1", { key: "deploy.approval", text: "No deployment without the founder.", days: 1 }, agent)).request);
+  assert.equal((await facts.list("p1", "owner"))[0].text, "No deployment without the founder.");
+  const [{ request }] = await facts.requests("p1", "owner");
+  await assert.rejects(facts.decide("p1", fact.id, true, agent, request.at), { publicCode: "memory-person-only" });
+  await assert.rejects(facts.decide("p1", fact.id, true, person, "2020-01-01"), { publicCode: "memory-request-changed" });
+  await facts.decide("p1", fact.id, false, person, request.at);
+  assert.equal((await facts.requests("p1", "owner")).length, 0);
+  await facts.archive("p1", fact.id, agent);
+  await facts.decide("p1", fact.id, true, person, (await facts.requests("p1", "owner"))[0].request.at);
+  assert.equal((await facts.list("p1", "owner")).length, 0);
+});
+
+test("a private fact stays invisible to other profiles, in lists, search, reads and errors", async (t) => {
+  const { facts } = await fixture(t);
+  const { fact } = await facts.set("p1", { key: "client.name", text: "The client is Acme.", visibility: "private" }, agent);
+  assert.equal((await facts.list("p1", "other")).length, 0);
+  assert.equal((await facts.list("p1", null)).length, 0);
+  assert.equal((await facts.search("p1", "client Acme", "other")).length, 0);
+  assert.equal(await facts.get("p1", fact.id, "other"), null);
+  await assert.rejects(facts.archive("p1", fact.id, visitor), { publicCode: "memory-fact-not-found" });
+  const same = await facts.set("p1", { key: "client.name", text: "The client is Acme." }, visitor);
+  assert.deepEqual([same.replaced, same.similar], [null, []], "writing the same thing reveals nothing");
+  assert.equal((await facts.list("p1", "owner")).length, 2);
+});
+
+test("duplicates are refused, close facts are named, and the number of facts is bounded", async (t) => {
+  const { facts } = await fixture(t);
+  await facts.set("p1", { key: "tests.where", text: "Playwright runs on the test machine only." }, agent);
+  await assert.rejects(facts.set("p1", { key: "tests.place", text: "playwright runs on the  test machine only." }, agent), { publicCode: "memory-fact-duplicate" });
+  assert.equal((await facts.set("p1", { key: "tests.playwright", text: "Playwright runs on the test machine, never here." }, agent)).similar[0].key, "tests.where");
+  for (let index = 2; index < MAX_ACTIVE_FACTS; index += 1) await facts.set("p1", { key: `k${index}`, text: `Fact number ${index}` }, agent);
+  await assert.rejects(facts.set("p1", { key: "one.more", text: "Too many" }, agent), { publicCode: "memory-facts-full" });
+  await facts.set("p1", { key: "k5", text: "Replacing is still possible" }, agent);
+});
+
+test("invalid facts are refused with a reason", async (t) => {
+  const { facts } = await fixture(t);
+  const refused = (input, publicCode) => assert.rejects(facts.set("p1", { key: "ok.key", text: "Text", ...input }, agent), { publicCode });
+  await refused({ key: "Bad key" }, "memory-fact-key");
+  await refused({ text: "x".repeat(401) }, "memory-fact-text");
+  await refused({ kind: "rumour" }, "memory-fact-kind");
+  await refused({ days: 0 }, "memory-fact-expiry");
+  await refused({ commit: "--all" }, "memory-fact-commit");
+  await refused({ files: ["../secret"] }, "memory-fact-files");
+  await assert.rejects(facts.set(null, { key: "ok.key", text: "Text" }, agent), { publicCode: "memory-project-missing" });
+  await assert.rejects(facts.list("../p1", "owner"), { publicCode: "memory-project-missing" });
+});
+
+test("concurrent writes all land, and a damaged file falls back to the previous copy", async (t) => {
+  const { facts, make, root } = await fixture(t);
+  await Promise.all(Array.from({ length: 12 }, (_, index) => facts.set("p1", { key: `key${index}`, text: `Text ${index}` }, agent)));
+  assert.equal((await make().list("p1", "owner")).length, 12);
+  await fs.writeFile(path.join(root, "p1.json"), '{"facts":[');
+  assert.equal((await make().list("p1", "owner")).length, 11);
+});
+
+test("a fact whose commit or file is gone is no longer presented as true", async (t) => {
+  const repo = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-facts-git-"));
+  t.after(() => fs.rm(repo, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], { encoding: "utf8" }).trim();
+  git("init", "-q");
+  await fs.writeFile(path.join(repo, "deploy.sh"), "true\n");
+  git("add", ".");
+  git("commit", "-qm", "first");
+  const { facts } = await fixture(t, { checkEvidence: createEvidenceCheck({ folderOf: () => repo, now: (() => { let time = 0; return () => { time += 11 * 60_000; return time; }; })() }) });
+  await facts.set("p1", { key: "a.commit", text: "Known commit", commit: git("rev-parse", "--short", "HEAD") }, agent);
+  await facts.set("p1", { key: "b.commit", text: "Unknown commit", commit: "deadbeef" }, agent);
+  await facts.set("p1", { key: "c.file", text: "Deploy with deploy.sh", files: ["deploy.sh"] }, agent);
+  assert.deepEqual((await facts.list("p1", "owner")).map((fact) => fact.status), ["current", "unproven", "current"]);
+  await fs.rm(path.join(repo, "deploy.sh"));
+  assert.equal((await facts.list("p1", "owner"))[2].status, "unproven");
+});
+
+test("a folder git cannot read holds nothing against a fact", async () => {
+  const check = createEvidenceCheck({ folderOf: () => os.tmpdir() });
+  assert.equal((await check("p1", [{ id: "f_1", source: { commit: "deadbeef", files: [] } }])).size, 0);
+});
+
+test("constraints come first, then states, then what is closest to the work", () => {
+  const fact = (id, kind, text) => ({ id, kind, key: id, text, verifiedAt: "2026-12-25" });
+  const ranked = rankFacts([fact("a", "decision", "Colours of the site"), fact("b", "howto", "Import invoices from the bank"), fact("c", "state", "Live"), fact("d", "constraint", "Never push main")], "fix the bank import");
+  assert.deepEqual(ranked.map((item) => item.id), ["d", "c", "b", "a"]);
+});

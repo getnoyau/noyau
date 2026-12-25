@@ -212,10 +212,7 @@ export class TurnHooks {
     try {
       // Quota ran out midway: start again from the conversation history instead of cancelling the switch.
       const recap = usableRecap(lastMessage);
-      const fallback = recap ? null : await sessionHandover.prompt({ session: sourceSession, metadata: sourceSession, target: migration.target });
-      const prompt = recap
-        ? `You are taking over from another agent. Use this summary as context, verify the state of the repository before making changes, and wait for the user's next request.\n\nHANDOVER SUMMARY:\n${recap}`
-        : fallback.prompt;
+      const { prompt, history } = await sessionHandover.prompt({ session: sourceSession, metadata: sourceSession, target: migration.target, summary: recap || "" });
       const target = await sessionHandover.spawn({
         sessionId,
         session: sourceSession,
@@ -224,7 +221,7 @@ export class TurnHooks {
         claudeAccountId: migration.claudeAccountId,
         prompt,
         replace: true,
-        carried: recap ? "summary" : fallback.history ? "history" : "none",
+        carried: recap ? "summary" : history ? "history" : "none",
       });
       migrations.delete(sessionId);
       const label = assistantLabel(migration.target);
@@ -287,6 +284,13 @@ export class TurnHooks {
     if (source === "claude" && event.hook_event_name === "PermissionDenied") {
       this.denials.set(sessionId, { tool: String(event.tool_name || ""), reason: String(event.reason || "") });
       return { status: 202, body: { sent: false, reason: "denial-recorded" } };
+    }
+    // Compaction drops what the agent had read since its launch: its memory as it is now goes back into the conversation.
+    if (source === "claude" && event.hook_event_name === "SessionStart" && event.source === "compact") {
+      await this.recordTurn(sessionId, source, event, existing, kinds);
+      const { agentMemory } = this.deps;
+      const additionalContext = agentMemory.isLegacy() ? null : await agentMemory.refreshed(sessionId).catch((error) => { logEvent("warn", "agent_memory_refresh_failed", { sessionId, message: error.message }); return null; });
+      return { status: 200, body: { sent: false, ...(additionalContext ? { additionalContext } : {}) } };
     }
     const denial = kinds.completion || kinds.attention ? this.takeDenial(sessionId) : null;
     const metadata = await this.recordTurn(sessionId, source, event, existing, kinds);

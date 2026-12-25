@@ -20,7 +20,39 @@ With shared memory enabled, an unidentified conversation starts fresh with that 
 - Codex: additional [`developer_instructions`](https://developers.openai.com/codex/config-reference). If a custom developer-instructions setting already exists, Noyau preserves it and supplies memory as an initial context message instead.
 - Antigravity: the specific memory directory is added with `--add-dir` and memory is supplied through `--prompt-interactive`, also on resume.
 
-After compaction, engines are instructed to reread the persistent memory; this is not a guarantee that a model will remember every unsaved detail. No extra model is called to summarize conversations.
+After a compaction, a Claude agent receives its memory as it is now through the `SessionStart` hook. Codex and Antigravity have no such hook in Noyau: their launch instructions tell them to run `memory … read`. No extra model is called to summarize conversations.
+
+What an agent reads is built from whole blocks within a token budget (`apps/server/memory/`). It holds, in this order: its work card, the project's facts, its latest notes, mission progress, its last reply. Whatever does not fit is named, with the command that reads it. A Claude agent does not receive the copy of the Claude project memory, which its engine already loads.
+
+| Level (Settings > Agent behaviour) | Launch | After compaction | Change of engine | One item |
+|---|---|---|---|---|
+| Most economical | 900 | 800 | 3,000 | 800 |
+| Economical | 1,300 | 1,100 | 4,500 | 1,000 |
+| Balanced (default) | 1,800 | 1,500 | 6,000 | 1,500 |
+| Detailed | 2,800 | 2,500 | 9,000 | 2,500 |
+| Most complete | 4,000 | 4,000 | 12,000 | 4,000 |
+
+Budgets are in tokens, counted as four characters each. A damaged memory file is copied aside, its notes come back from the latest version in history, and the agent is told to check them.
+
+## Project facts
+
+A fact is one sentence about one subject, shared by every agent of the project (`.data/project-memory`). Writing the same subject again replaces the fact and archives the old one.
+
+| Kind | Rule |
+|---|---|
+| `constraint` | Comes first. An agent can only ask to change or lift it: a person answers in the conversation |
+| `state` | Expires after 7 days unless `--days` says otherwise |
+| `decision`, `howto` | Stay until replaced or archived |
+
+A fact can cite a commit or files. When they no longer exist, the fact is counted as unproven instead of being told as true; a constraint stays, with a warning. `--private` keeps a fact for its owner's agents.
+
+## Change of engine
+
+The new engine receives the requests still waiting, the last exchange, the first request of the conversation, the work card, the state of Git, the open tasks and the subagents that were stopped, then as many recent messages as fit. The whole packet is saved in the agent's memory folder, so a message left out can be read with `recall`.
+
+The switch is written to `.data/engine-switches` before the old engine stops. If the new engine does not start, the agent goes back to the old one on its conversation, and its owner is notified. If Noyau stops during a switch, it is finished or undone at the next start.
+
+`NOYAU_LEGACY_CONTEXT=1` brings back the excerpts and handovers of 0.363. `node scripts/memory-replay.mjs` replays the memories and handovers of a Noyau on a temporary copy and prints figures only.
 
 ## Agent commands
 
@@ -28,6 +60,10 @@ After compaction, engines are instructed to reread the persistent memory; this i
 node scripts/noyau-agent.mjs memory <stable-id|old-id|self> read
 node scripts/noyau-agent.mjs memory <stable-id|old-id|self> note "Decision or recovery point"
 node scripts/noyau-agent.mjs memory <stable-id|old-id|self> set "Replacement durable notes"
+node scripts/noyau-agent.mjs memory self work --doing "…" --next "…"
+node scripts/noyau-agent.mjs memory self search "words"
+node scripts/noyau-agent.mjs memory self recall <id>
+node scripts/noyau-agent.mjs memory self project set release.live "0.363 is live" --kind state
 ```
 
 `self` requires `NOYAU_SESSION_ID`; it never guesses by workspace. Edits are owner-only; a viewer of a shared agent can read its memory but cannot change its notes. Concurrent appends are serialized, and the editor rejects stale revisions rather than overwriting newer notes.

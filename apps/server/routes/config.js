@@ -2,6 +2,7 @@
 import { cleanAllowedWidgets } from "../../../packages/shared/home-widgets.js";
 import { resolveModules, sanitizeModuleRoles, sanitizeModules } from "../app-modules.js";
 import { sanitizeContextCompact } from "../context-autocompact.js";
+import { DEFAULT_MEMORY_LEVEL, isMemoryLevel } from "../../../packages/shared/memory-levels.js";
 import { createRouter } from "./router.js";
 
 const ADMIN_ONLY = "Administrators only.";
@@ -64,6 +65,22 @@ export function configRoutes({ applyCoreAgent, claudeAccounts, contextAutoCompac
       const value = { enabled: request.body?.enabled === true };
       await featureStore.set("terseReplies", value);
       response.json(value);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  // One slider for the memory agents receive: each level is a full set of token budgets (packages/shared/memory-levels.js).
+  const memoryLevel = () => (isMemoryLevel(featureStore.get("memoryLevel")?.level) ? featureStore.get("memoryLevel").level : DEFAULT_MEMORY_LEVEL);
+  router.get("/api/config/memory-level", (request, response) => {
+    response.json({ level: memoryLevel(), admin: isAdminRequest(request) });
+  });
+  router.put("/api/config/memory-level", async (request, response, next) => {
+    try {
+      if (!isAdminRequest(request)) return response.status(403).json({ error: ADMIN_SETTING });
+      if (!isMemoryLevel(request.body?.level)) return response.status(400).json({ error: "Unknown memory level." });
+      await featureStore.set("memoryLevel", { level: request.body.level });
+      response.json({ level: memoryLevel() });
     } catch (error) {
       next(error);
     }

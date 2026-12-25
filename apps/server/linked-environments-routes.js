@@ -37,7 +37,7 @@ export function linkedEnvironmentsRoutes({ store, isPrimary, sessionHandover, se
       const metadata = sessionStore.get(sessionId);
       if (!session || !metadata) return response.status(404).json({ error: "Agent not found." });
       const targetAssistant = String(request.body?.assistant || session.assistant || "claude");
-      const { prompt } = await sessionHandover.prompt({ session, metadata, target: targetAssistant });
+      const { prompt } = await sessionHandover.prompt({ session, metadata, target: targetAssistant, isRemote: true });
       const res = await fetch(`${env.url}/api/sessions`, {
         method: "POST",
         headers: {

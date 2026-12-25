@@ -682,12 +682,14 @@ export class AgentCommunicationService {
     return { ...state, text: this.memory.render(state) };
   }
 
-  async readMemory(query, { profileId = null } = {}) {
+  // view "brief": what an agent needs to go on working, within its budget. Otherwise everything, for the memory screen.
+  async readMemory(query, { profileId = null, view = null } = {}) {
     if (!this.memory) throw new Error("Agent memory unavailable.");
     const agent = await this.resolve(query, { profileId });
     const metadata = this.store.get(agent.sessionId);
     await this.memory.prepare(agent.sessionId, metadata);
     const state = await this.memory.read(agent.sessionId, metadata);
+    if (view === "brief" && !this.memory.isLegacy()) return { agentId: state.agentId, revision: state.revision, text: await this.memory.brief(agent.sessionId, metadata, { moment: "refresh", state, reader: profileId || metadata?.profileId || null }) };
     const progress = await this.memory.progress?.(agent.sessionId, metadata).catch(() => "") || "";
     return { ...state, text: `${this.memory.render(state)}${progress ? `\n${progress}` : ""}` };
   }
