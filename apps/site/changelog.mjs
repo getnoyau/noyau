@@ -5,6 +5,15 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.363.0", to: "0.363.0", start: "2026-12-25", end: "2026-12-25",
+    en: { title: "Latest improvements", items: [
+      "Playbooks: a project only shows its own runs, no longer those of your other projects.",
+      "Brand account playbooks open on the project's own logo, found in its folder, its agents' folders or its shared files; Noyau's logo only appears when the project has none.",
+      "Avatars and banners can be generated for a project without a folder: they are kept in its shared files, in Brand images.",
+      "Playbooks: a search field finds a playbook as you type, by its title, description, category or step names, ignoring accents. It combines with the selected category.",
+    ] },
+  },
+  {
     from: "0.361.0", to: "0.362.1", start: "2026-12-25", end: "2026-12-25",
     en: { title: "Keys created for you, computer control in any application, and a stop button that always stops", items: [
       "\"Create it for me\": an agent can create the API key or access token that a playbook or a plugin needs, for Zernio, YouTube, Instagram, Facebook, LinkedIn and X. It works in your own Chrome; you sign in, accept the terms and approve. The key goes straight to the project's vault without the agent seeing it.",

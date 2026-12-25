@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Playbooks: a search field finds a playbook as you type, by its title, description, category or step names, ignoring accents. It combines with the selected category."
-  ]
-}

@@ -1,8 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Playbooks: a project only shows its own runs, no longer those of your other projects.",
-    "Brand account playbooks open on the project's own logo, found in its folder, its agents' folders or its shared files; Noyau's logo only appears when the project has none.",
-    "Avatars and banners can be generated for a project without a folder: they are kept in its shared files, in Brand images."
-  ]
-}
