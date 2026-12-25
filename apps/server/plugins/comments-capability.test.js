@@ -102,7 +102,7 @@ async function startPluginBridgeHarness(t) {
   return { invokePlugin, directCall, sentCalls, tokens };
 }
 
-test("projects:comments permission is valid, label states send/mode powers, SDK is 0.12.0, and allowlist excludes credentials and agent routes", async () => {
+test("projects:comments permission is valid, label states send/mode powers, SDK is 0.13.0, and allowlist excludes credentials and agent routes", async () => {
   const checked = validateManifest({
     manifestVersion: 1, id: "social-test", name: "Social Test", version: "0.6.0", description: "Test plugin",
     author: { name: "Noyau" }, license: "MIT", noyau: ">=0.364.0", permissions: ["projects:comments"], server: "server.js",
@@ -111,7 +111,7 @@ test("projects:comments permission is valid, label states send/mode powers, SDK 
   assert.match(PERMISSIONS["projects:comments"].label, /send comments/i);
   assert.match(PERMISSIONS["projects:comments"].label, /limits and modes/i);
   const sdkPkg = JSON.parse(await fs.readFile(new URL("../../../packages/plugin-sdk/package.json", import.meta.url), "utf8"));
-  assert.equal(sdkPkg.version, "0.12.0");
+  assert.equal(sdkPkg.version, "0.13.0");
   assert.equal(pluginRouteAllowed("GET", `/api/projects/${PROJECT_A}/comments`), true);
   assert.equal(pluginRouteAllowed("PUT", `/api/projects/${PROJECT_A}/comments/networks/youtube`), true);
   assert.equal(pluginRouteAllowed("POST", `/api/projects/${PROJECT_A}/comments/pause`), true);
