@@ -67,7 +67,7 @@ export function palette({ accent, accent2, background } = {}, variant = "mesh") 
 }
 
 // Inter's average advance, in em: wide enough that an estimated line never overflows the real one.
-const textWidth = (value, size, weight = 700) => String(value).length * size * (weight >= 600 ? 0.6 : 0.52);
+export const textWidth = (value, size, weight = 700) => String(value).length * size * (weight >= 600 ? 0.6 : 0.52);
 
 // The one-line tagline: the bio's first sentence, cut at a word to fit.
 export function taglineFrom(bio, max = 64) {

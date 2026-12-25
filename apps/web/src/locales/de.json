@@ -5440,7 +5440,6 @@
   "playbooks.actions2": "{0} Aktionen",
   "playbooks.actions3": "{0} Aktionen von dir",
   "playbooks.after": "Danach: {0}",
-  "playbooks.otherProjectsRuns": "In deinen anderen Projekten",
   "playbooks.agentDown": "Der Agent hat bei „{0}“ angehalten, und Noyau konnte ihn nicht neu starten. Öffnen Sie seine Unterhaltung oder tippen Sie auf Agent fortsetzen.",
   "playbooks.agentStopped": "Der Agent ist gestoppt",
   "playbooks.agentHandles": "Der Agent übernimmt das",

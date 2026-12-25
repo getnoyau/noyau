@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Brand account playbooks, agent side: the plan from the founder's form, the images, a handle check and the assisted sign-up.
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { accountPlan, signupActions } from "../packages/shared/social-account.js";
@@ -25,6 +26,21 @@ export async function loadRun(api, runId) {
   return { run, network, plan: { ...accountPlan(network, run.inputs), vaultName: run.credential?.name || accountPlan(network, run.inputs).vaultName } };
 }
 
+// locate(source) for the renderer: the file in this folder, else the picked image fetched from Noyau into it.
+export function sourceLocator(api, run, plan, root) {
+  return async (source) => {
+    const { DEFAULT_SOURCE, NOYAU_LOGO, resolveSource } = await import("../apps/server/social-assets.js");
+    const local = resolveSource(root, source);
+    if (await fs.stat(local).then((stat) => stat.isFile(), () => false)) return local;
+    const image = await api(`/api/agent/playbooks/${encodeURIComponent(run.id)}/images/${source === plan.assets.bannerSource ? "banner" : "avatar"}`).catch((error) => { if (source === DEFAULT_SOURCE) return null; throw error; });
+    if (!image) return NOYAU_LOGO;
+    const file = path.join(root, ".noyau", "social", "source", path.basename(image.name));
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, Buffer.from(image.data, "base64"));
+    return file;
+  };
+}
+
 async function main([command, ...rest]) {
   if (!command || command === "help" || command === "--help") return console.log(USAGE);
   if (command === "spec") {
@@ -35,13 +51,14 @@ async function main([command, ...rest]) {
     const { checkHandle } = await import("../apps/server/social-signup.js");
     return console.log(JSON.stringify(await checkHandle(rest[0], String(rest[1] || "").replace(/^@/, ""))));
   }
-  const { run, network, plan } = await loadRun(await client(), rest[0]);
+  const api = await client();
+  const { run, network, plan } = await loadRun(api, rest[0]);
   if (command === "plan") return console.log(JSON.stringify({ ...plan, credentialSource: run.credential?.source, actions: signupActions(plan, { generate: run.credential?.source !== "founder" }) }, null, 2));
   if (command === "assets") {
     const { renderAssets } = await import("../apps/server/social-assets.js");
     const flag = rest.indexOf("--root");
     const root = path.resolve(flag >= 0 ? rest[flag + 1] : process.cwd());
-    const files = await renderAssets(plan, { projectRoot: root, outDir: path.join(root, ".noyau", "social", network) });
+    const files = await renderAssets(plan, { projectRoot: root, locate: sourceLocator(api, run, plan, root), outDir: path.join(root, ".noyau", "social", network) });
     return console.log(files.map((file) => `${file.kind}: ${path.relative(root, file.file)} (${file.width}x${file.height})`).join("\n"));
   }
   if (command === "banner" || command === "avatar") {
@@ -49,7 +66,7 @@ async function main([command, ...rest]) {
     const option = (name) => { const index = rest.indexOf(`--${name}`); return index >= 0 ? rest[index + 1] : undefined; };
     const root = path.resolve(option("root") || process.cwd());
     const variant = Math.max(1, Math.min(3, Number(option("variant")) || 1)) - 1;
-    const result = await renderOne(plan, { projectRoot: root, kind: command, variant, seed: Number(option("seed")) || 1, tagline: option("tagline"),
+    const result = await renderOne(plan, { projectRoot: root, locate: sourceLocator(api, run, plan, root), kind: command, variant, seed: Number(option("seed")) || 1, tagline: option("tagline"),
       overrides: { accent: option("accent"), background: option("background") }, outDir: path.join(root, ".noyau", "social", network) });
     console.log(`${command}: ${path.relative(root, result.file)} (${result.width}x${result.height}, variant ${variant + 1}${result.chromium ? "" : ", drawn without Chromium"})`);
     return console.log(`Look at it, then submit it: node ${path.join(path.dirname(fileURLToPath(import.meta.url)), "noyau-playbook.mjs")} review --kind image --file ${path.relative(root, result.file)} --title "${plan.label} ${command}" --run ${run.id} --step ${command === "banner" ? "banner" : "assets"}`);

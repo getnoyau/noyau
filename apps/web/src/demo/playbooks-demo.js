@@ -203,7 +203,7 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       const previous = ofProject(projectId).filter((run) => run.inputs).sort((a, b) => b.updatedAt - a.updatedAt)[0];
       const proposal = prefill(projectId, query.get("lang"));
       const values = previous ? { ...proposal, ...previous.inputs } : proposal;
-      return { values, proposal: { avatar: proposal.avatar }, vaultName: vaultName(book.form.network, values.brand), from: previous ? { playbookId: previous.playbookId } : null };
+      return { values, proposal: { avatar: proposal.avatar, isNoyauLogo: false }, vaultName: vaultName(book.form.network, values.brand), from: previous ? { playbookId: previous.playbookId } : null };
     }
     const marked = pathname.match(/^\/api\/projects\/([^/]+)\/playbooks\/marks(?:\/([^/]+))?$/);
     if (marked) {

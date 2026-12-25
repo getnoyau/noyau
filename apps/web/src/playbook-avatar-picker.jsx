@@ -7,6 +7,7 @@ import { tr } from "./i18n.js";
 import { ProjectImage } from "./app/project-icons.jsx";
 import { ImageCandidateGrid } from "./ui/image-candidate-grid.jsx";
 import { toBase64 } from "./vault-bytes.js";
+import { textWidth } from "../../../packages/shared/social-banner.js";
 import { accountPlan, isFinishedAsset, NETWORKS } from "../../../packages/shared/social-account.js";
 
 const UPLOAD_TYPES = "image/png,image/jpeg,image/webp,image/svg+xml";
@@ -14,6 +15,8 @@ const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
 const DEFAULT_SOURCE = "docs/brand/logo-dark.svg";
 // The renderer's brand name color, on the brand background whatever the theme.
 const BANNER_INK = "#f4f7f2";
+// Share of the safe area the preview's logo and name may take, from the logo's left edge.
+const PREVIEW_ROW = 0.78;
 const percent = (part, whole) => `${(part / whole) * 100}%`;
 const fileName = (value) => String(value || "").split("/").pop();
 
@@ -60,16 +63,18 @@ function BannerPreview({ banner, src, image, brand, accent, background }) {
   const safe = banner.safe || banner;
   const mark = safe.height * 0.5;
   const left = (banner.width - safe.width) / 2 + safe.width * 0.2;
+  // A long name shrinks to stay in the safe area, as the renderer does.
+  const title = Math.min(safe.height * 0.26, (safe.width * PREVIEW_ROW - mark * 1.3) / Math.max(1, textWidth(brand || "", 1)));
   return <div className={`pb-avatar-banner ${image ? "has-image" : ""}`} style={{ aspectRatio: `${banner.width} / ${banner.height}`, backgroundColor: background, "--pb-accent": accent, "--pb-ink": BANNER_INK }} data-testid="pb-avatar-banner">
     {image ? <ProjectImage src={image} alt="" className="pb-avatar-banner-image" /> : <>
       <span className="pb-avatar-banner-mark" style={{ left: percent(left, banner.width), height: percent(mark, banner.height), width: percent(mark, banner.width) }}><ProjectImage src={src} alt="" /></span>
-      <span className="pb-avatar-banner-name" style={{ left: percent(left + mark * 1.3, banner.width), fontSize: `${(safe.height * 0.26 / banner.width) * 100}cqw` }}>{brand}</span>
+      <span className="pb-avatar-banner-name" style={{ left: percent(left + mark * 1.3, banner.width), fontSize: `${(title / banner.width) * 100}cqw` }}>{brand}</span>
     </>}
     <BannerGuides banner={banner} />
   </div>;
 }
 
-export function AvatarPicker({ api, projectId, playbookId, network, values, field, initial, error, onChange }) {
+export function AvatarPicker({ api, projectId, playbookId, network, values, field, initial, isNoyauLogo = false, error, onChange }) {
   const [isBrowsing, setIsBrowsing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
@@ -87,7 +92,7 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, fiel
   const [framed, measure] = useFramed(src);
   const finished = isFinishedAsset(value);
   const id = `pb-account-${field.id}`;
-  const name = value === DEFAULT_SOURCE ? tr("playbooks.avatarNoyauLogo") : fileName(value);
+  const name = value === DEFAULT_SOURCE && isNoyauLogo ? tr("playbooks.avatarNoyauLogo") : fileName(value);
   const bannerValue = banner ? values.banner || "" : "";
 
   useEffect(() => {
@@ -139,7 +144,7 @@ export function AvatarPicker({ api, projectId, playbookId, network, values, fiel
         <button type="button" className="ghost" onClick={() => generate("avatar")} disabled={generated?.busy} data-testid="pb-generate-avatar"><AppIcon name="sparkle" size={14} />{tr("playbooks.generateAvatar")}</button>
         {banner && <button type="button" className="ghost" onClick={() => generate("banner")} disabled={generated?.busy} data-testid="pb-generate-banner"><AppIcon name="sparkle" size={14} />{tr("playbooks.generateBanner")}</button>}
         {bannerValue && <button type="button" className="ghost" onClick={() => onChange("banner", "")} data-testid="pb-banner-reset"><AppIcon name="refresh" size={14} />{tr("playbooks.bannerFromLogo")}</button>}
-        {initial && value !== initial && <button type="button" className="ghost" onClick={() => onChange(field.id, initial)} data-testid="pb-avatar-reset"><AppIcon name="refresh" size={14} />{tr("playbooks.avatarProjectLogo")}</button>}
+        {initial && value !== initial && <button type="button" className="ghost" onClick={() => onChange(field.id, initial)} data-testid="pb-avatar-reset"><AppIcon name="refresh" size={14} />{tr(isNoyauLogo ? "playbooks.avatarNoyauLogo" : "playbooks.avatarProjectLogo")}</button>}
         <input ref={fileRef} type="file" accept={UPLOAD_TYPES} hidden onChange={upload} data-testid="pb-avatar-file" />
       </div>
     </div>

@@ -5440,7 +5440,6 @@
   "playbooks.actions2": "{0} acciones",
   "playbooks.actions3": "{0} acciones tuyas",
   "playbooks.after": "Después: {0}",
-  "playbooks.otherProjectsRuns": "En tus otros proyectos",
   "playbooks.agentDown": "El agente se detuvo en «{0}» y Noyau no pudo reiniciarlo. Abre su conversación o pulsa Reanudar agente.",
   "playbooks.agentStopped": "El agente está detenido",
   "playbooks.agentHandles": "El agente se encarga",

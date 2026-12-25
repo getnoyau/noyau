@@ -109,4 +109,7 @@ test("finished images are told apart from logos and uploads", () => {
   assert.equal(isFinishedAsset(".noyau/social/generated/x-banner-1-2.png"), true);
   assert.equal(isFinishedAsset(".noyau/social/source/logo-1234abcd.png"), false);
   assert.equal(isFinishedAsset("docs/brand/logo-dark.svg"), false);
+  assert.equal(isFinishedAsset(".noyau/files/facebook-banner-2-14_1.png"), true, "a generated draft of the shared files");
+  assert.equal(isFinishedAsset(".noyau/files/logo.png"), false);
+  assert.equal(validateAccountForm({ ...good, avatar: ".noyau/files/Logo Société (1).png" }).ok, true, "a shared file's own name");
 });

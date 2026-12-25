@@ -5440,7 +5440,6 @@
   "playbooks.actions2": "{0} actions",
   "playbooks.actions3": "{0} actions de ta part",
   "playbooks.after": "Après : {0}",
-  "playbooks.otherProjectsRuns": "Dans tes autres projets",
   "playbooks.agentDown": "L'agent s'est arrêté à « {0} » et Noyau n'a pas pu le relancer. Ouvre sa conversation ou appuie sur Reprendre l'agent.",
   "playbooks.agentStopped": "L'agent est à l'arrêt",
   "playbooks.agentHandles": "L'agent s'en charge",

@@ -75,9 +75,9 @@ async function thumbnail(file, roots) {
 
 /**
  * @param {string[]} roots
- * @param {{ name?: string, logo?: { file: string, roots: string[] } | null, clock?: () => number, budgetMs?: number, sources?: boolean }} [options] logo: the one chosen in Noyau, and the folders it may be read from
+ * @param {{ name?: string, logo?: { file: string, roots: string[] } | null, clock?: () => number, budgetMs?: number, sources?: boolean, onlyLogos?: boolean }} [options] logo: the one chosen in Noyau, and the folders it may be read from; onlyLogos: skip the styles and documents
  */
-export async function readProjectBrand(roots, { name = "", logo = null, sources = false, ...options } = {}) {
+export async function readProjectBrand(roots, { name = "", logo = null, sources = false, onlyLogos = false, ...options } = {}) {
   const walk = projectWalk({ ...options, skipDir: (dir) => SKIPPED_DIRS.has(dir) });
   const notes = brandNotes();
   const aside = brandNotes();
@@ -88,7 +88,7 @@ export async function readProjectBrand(roots, { name = "", logo = null, sources 
   let chars = 0;
   // Noyau keeps the profile pictures it prepares for a project in this hidden folder.
   const social = roots.map((root) => path.join(root, ".noyau", "social"));
-  const wanted = (/** @type {string} */ file) => !THIRD_PARTY.test(file) && [STYLE_FILE, PAGE_FILE, THEME_FILE, IMAGE_FILE, DOCUMENT].some((kind) => kind.test(file));
+  const wanted = (/** @type {string} */ file) => !THIRD_PARTY.test(file) && (onlyLogos ? [IMAGE_FILE] : [STYLE_FILE, PAGE_FILE, THEME_FILE, IMAGE_FILE, DOCUMENT]).some((kind) => kind.test(file));
   for await (const { root, file, name: base, relative: inRoot } of walk.files([...roots, ...social], wanted)) {
     const relative = root.endsWith(path.join(".noyau", "social")) ? path.join(".noyau", "social", inRoot) : inRoot;
     const posix = relative.split(path.sep).join("/");

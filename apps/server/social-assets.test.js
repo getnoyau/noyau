@@ -6,7 +6,8 @@ import path from "node:path";
 import test from "node:test";
 import sharp from "sharp";
 import { accountPlan, NETWORKS } from "../../packages/shared/social-account.js";
-import { generateImages, listSocialAssets, rasterizer, renderAssets, renderOne, sampleColors } from "./social-assets.js";
+import { sourceLocator } from "../../scripts/noyau-social.mjs";
+import { DEFAULT_SOURCE, NOYAU_LOGO, generateImages, listSocialAssets, rasterizer, renderAssets, renderOne, sampleColors } from "./social-assets.js";
 
 const values = { brand: "Rockets", email: "rockets@example.com", bio: "Rockets for everyone.", avatar: "logo.svg" };
 const size = async (file) => { const meta = await sharp(file).metadata(); return [meta.format, meta.width, meta.height]; };
@@ -62,5 +63,24 @@ test("the logo's colors drive the palette", async () => {
     const near = (actual, expected) => [1, 3, 5].every((at) => Math.abs(parseInt(actual.slice(at, at + 2), 16) - parseInt(expected.slice(at, at + 2), 16)) <= 3);
     assert.ok(near(colors.accent, "#1d4ed8"), colors.accent);
     assert.ok(near(colors.accent2, "#f59e0b"), colors.accent2);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("the run's agent draws from the picked image wherever it is kept: its folder first, else fetched from Noyau", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-social-locate-"));
+  try {
+    const calls = [];
+    const api = async (url) => { calls.push(url); if (url.includes("run-old")) throw new Error("gone"); return { name: "Logo.png", data: Buffer.from("picked").toString("base64") }; };
+    const plan = { assets: { source: ".noyau/files/Logo.png", bannerSource: ".noyau/files/facebook-banner-1-1.png" } };
+    const locate = sourceLocator(api, { id: "run-1" }, plan, dir);
+    await fs.writeFile(path.join(dir, "local.svg"), "<svg/>");
+    assert.equal(await locate("local.svg"), path.join(dir, "local.svg"));
+    assert.deepEqual(calls, []);
+    assert.equal(await fs.readFile(await locate(plan.assets.source), "utf8"), "picked");
+    await locate(plan.assets.bannerSource);
+    assert.deepEqual(calls, ["/api/agent/playbooks/run-1/images/avatar", "/api/agent/playbooks/run-1/images/banner"]);
+    const old = sourceLocator(api, { id: "run-old" }, plan, dir);
+    assert.equal(await old(DEFAULT_SOURCE), NOYAU_LOGO, "the default still has Noyau's logo to fall back on");
+    await assert.rejects(old(plan.assets.source), /gone/);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

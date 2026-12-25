@@ -144,6 +144,7 @@ import { VaultTransfer } from "./vault-transfer/service.js";
 import { PlaybookService } from "./playbooks.js";
 import { AccessSetupService } from "./access-setup.js";
 import { accessSetupRoutes, agentAccessSetupRoutes } from "./access-setup-routes.js";
+import { createPlaybookBrandImages } from "./playbook-brand-images.js";
 import { agentPlaybookRoutes, playbookOAuthCallback, playbookRoutes } from "./playbook-routes.js";
 import { PlaybookEvalService } from "./playbook-evals.js";
 import { CALLBACK_PATH as PLAYBOOK_OAUTH_PATH, PlaybookOAuth } from "./playbook-oauth.js";
@@ -1608,9 +1609,17 @@ await reviews.load();
 const playbookOAuthRedirect = () => `${serverConfig.publicUrl ? serverConfig.publicUrl.replace(/\/+$/, "") : `https://localhost:${port}`}${PLAYBOOK_OAUTH_PATH}`;
 // Minutes by default; the *_MS variables let a test watch a run stall in seconds.
 const playbookTimings = (env) => Object.fromEntries([["idleMs", env.NOYAU_PLAYBOOK_IDLE_MS], ["stuckMs", env.NOYAU_PLAYBOOK_STUCK_MS], ["reopenGapMs", env.NOYAU_PLAYBOOK_REOPEN_MS], ["tickMs", env.NOYAU_PLAYBOOK_TICK_MS]].filter(([, value]) => Number(value) > 0).map(([key, value]) => [key, Number(value)]));
+const playbookBrandImages = createPlaybookBrandImages({
+  project: (id) => projects.get(id),
+  roots: (id) => projectImages.roots(id),
+  chosenLogo: async (id) => { const file = await projectImages.chosenLogo(id); return file ? { file, roots: projectImages.logoRoots(id, file) || [path.dirname(file)] } : null; },
+  files: projectFilesService,
+  listImages: (roots, options) => projectLogos.list(roots, options),
+});
 const playbooks = new PlaybookService({
   file: path.join(dataDir, "playbooks.json"), catalogDir: process.env.NOYAU_PLAYBOOKS_DIR || path.join(root, "playbooks"), timings: playbookTimings(process.env), scriptPath: path.join(root, "scripts", "noyau-playbook.mjs"),
   deps: {
+    brandImages: playbookBrandImages,
     project: (id) => { const project = projects.get(id); return project ? { id, ...project } : null; },
     vaultNames: (projectId) => vault.names(`project-${projectId}`),
     agents: (projectId) => Object.entries(store.all()).filter(([, meta]) => meta?.projectId === projectId).map(([id, meta]) => ({ id, name: meta.name || id, description: meta.description || "" })),
@@ -2408,7 +2417,7 @@ app.use("/api", accessSetupRoutes({
     return { kind: "plugin", plugin: id, connection: declared.id };
   },
 }));
-app.use("/api/agent/playbooks", agentPlaybookRoutes({ playbooks, callerProject: playbookCaller, oauth: playbookOAuth, vaultScope }));
+app.use("/api/agent/playbooks", agentPlaybookRoutes({ playbooks, callerProject: playbookCaller, oauth: playbookOAuth, vaultScope, brandImages: playbookBrandImages }));
 // "À valider" queue: approving closes the linked step; a refusal or a comment goes back to the agent that submitted.
 const tellReviewer = (profileId, item, message) => item.createdBy?.agentId && store.get(item.createdBy.agentId)
   ? threadService.send(profileId, item.createdBy.agentId, { message: `${message}\nFeedback: node ${playbooks.scriptPath} comments ${item.id}; then applied ${item.id} once addressed.`, full: true, callerName: "Review queue" })
@@ -2469,8 +2478,7 @@ app.use("/api", playbookRoutes({
     const screen = onScreen ? { controller: onScreen.controller, ask: Boolean(onScreen.ask) } : null;
     return { sessionId, name: entry.name || "", screen, open: Boolean(live), inChrome: Boolean(lent), takenOver, status, approval: state?.approval || null, page: state ? { url: state.url || "", title: state.title || "" } : null, activity, ask: browserAskOf(sessionId) };
   },
-  projectRoot: (projectId) => projects.get(projectId)?.rootPath || null,
-  listImages: (roots, options) => projectLogos.list(roots, options),
+  brandImages: playbookBrandImages,
   readProject: (request) => requireProject(request, "read"),
   ownerProject: (request) => ownerAccess.requireOwner(request),
 }));

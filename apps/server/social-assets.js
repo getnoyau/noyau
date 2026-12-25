@@ -21,7 +21,7 @@ export const SOCIAL_DIR = ".noyau/social";
 export const GENERATED_DIR = `${SOCIAL_DIR}/generated`;
 const INTER = fileURLToPath(new URL("../web/public/fonts/inter-latin-wght-normal.woff2", import.meta.url));
 // Generated variants kept per network and kind: the founder's pick stays, older drafts go.
-const KEEP_GENERATED = 9;
+export const KEEP_GENERATED = 9;
 
 export function resolveSource(projectRoot, source) {
   const rootDir = path.resolve(projectRoot);
@@ -86,9 +86,9 @@ export async function sampleColors(file) {
   return { accent: first ? hex(first) : null, accent2: second ? hex(second) : null };
 }
 
-// What a composition needs from the project: the logo as a data URL and its colors (else the plan's).
-export async function brandKit(plan, projectRoot, overrides = {}) {
-  const file = await sourceFile(projectRoot, plan.assets.source);
+// What a composition needs from the project: the logo as a data URL and its colors (else the plan's). locate(source) = its file.
+export async function brandKit(plan, locate, overrides = {}) {
+  const file = await locate(plan.assets.source);
   const ext = path.extname(file).toLowerCase();
   const bytes = await fs.readFile(file);
   const sampled = await sampleColors(file).catch(() => ({}));
@@ -136,10 +136,10 @@ export function composition(kind, plan, kit, { variant = 0, seed = 1, tagline } 
 
 // Three (or the asked) variants of a generated avatar or banner in <root>/.noyau/social/generated.
 // Returns [{ variant, path (relative to the root), file, width, height }].
-export async function generateImages(plan, { projectRoot, kind = "banner", seed = 1, variants = [0, 1, 2], overrides = {}, tagline, raster } = {}) {
+export async function generateImages(plan, { projectRoot, locate = (source) => sourceFile(projectRoot, source), kind = "banner", seed = 1, variants = [0, 1, 2], overrides = {}, tagline, raster } = {}) {
   const spec = kind === "avatar" ? plan.assets.avatar : plan.assets.banner;
   if (!spec) throw Object.assign(new Error(`${plan.label} has no ${kind}.`), { statusCode: 400 });
-  const kit = await brandKit(plan, projectRoot, overrides);
+  const kit = await brandKit(plan, locate, overrides);
   const outDir = path.join(projectRoot, GENERATED_DIR);
   await fs.mkdir(outDir, { recursive: true });
   const own = raster || await rasterizer();
@@ -182,8 +182,8 @@ export async function listSocialAssets(projectRoot) {
 }
 
 // Returns [{ kind, file, width, height }] written in outDir.
-export async function renderAssets(plan, { projectRoot, outDir, variant = 0, seed = 1, overrides = {}, tagline } = {}) {
-  const source = await sourceFile(projectRoot, plan.assets.source);
+export async function renderAssets(plan, { projectRoot, locate = (source) => sourceFile(projectRoot, source), outDir, variant = 0, seed = 1, overrides = {}, tagline } = {}) {
+  const source = await locate(plan.assets.source);
   const background = COLOR.test(plan.assets.background) ? plan.assets.background : "#0a0d0c";
   await fs.mkdir(outDir, { recursive: true });
   const written = [];
@@ -205,11 +205,11 @@ export async function renderAssets(plan, { projectRoot, outDir, variant = 0, see
   if (plan.assets.banner) {
     const banner = plan.assets.banner;
     const bannerFile = path.join(outDir, banner.file);
-    if (plan.assets.bannerSource) await fitFinished(await sourceFile(projectRoot, plan.assets.bannerSource), banner, bannerFile);
+    if (plan.assets.bannerSource) await fitFinished(await locate(plan.assets.bannerSource), banner, bannerFile);
     else {
       // No banner picked: the generated design, logo and name inside the safe area.
       const raster = await rasterizer();
-      try { await raster.render(composition("banner", plan, await brandKit(plan, projectRoot, overrides), { variant, seed, tagline }), banner, bannerFile); }
+      try { await raster.render(composition("banner", plan, await brandKit(plan, locate, overrides), { variant, seed, tagline }), banner, bannerFile); }
       finally { await raster.close(); }
     }
     written.push({ kind: "banner", file: bannerFile, width: banner.width, height: banner.height });
@@ -218,13 +218,13 @@ export async function renderAssets(plan, { projectRoot, outDir, variant = 0, see
 }
 
 // One banner (or avatar) variant written where the run uploads from: the agent's refine path.
-export async function renderOne(plan, { projectRoot, kind = "banner", variant = 0, seed = 1, overrides = {}, tagline, outDir }) {
+export async function renderOne(plan, { projectRoot, locate = (source) => sourceFile(projectRoot, source), kind = "banner", variant = 0, seed = 1, overrides = {}, tagline, outDir }) {
   const spec = kind === "avatar" ? plan.assets.avatar : plan.assets.banner;
   if (!spec) throw new Error(`${plan.label} has no ${kind}.`);
   await fs.mkdir(outDir, { recursive: true });
   const file = path.join(outDir, spec.file);
   const raster = await rasterizer();
-  try { await raster.render(composition(kind, plan, await brandKit(plan, projectRoot, overrides), { variant, seed, tagline }), spec, file); }
+  try { await raster.render(composition(kind, plan, await brandKit(plan, locate, overrides), { variant, seed, tagline }), spec, file); }
   finally { await raster.close(); }
   return { kind, file, width: spec.width, height: spec.height, chromium: raster.chromium };
 }

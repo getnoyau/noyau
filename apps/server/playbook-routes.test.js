@@ -7,6 +7,8 @@ import test from "node:test";
 import express from "express";
 import sharp from "sharp";
 import { agentPlaybookRoutes, playbookRoutes } from "./playbook-routes.js";
+import { createPlaybookBrandImages } from "./playbook-brand-images.js";
+import { ProjectFilesService } from "./project-files-service.js";
 import { PlaybookService } from "./playbooks.js";
 import { VaultService } from "./vault.js";
 
@@ -48,6 +50,14 @@ async function setup() {
   const repo = path.join(dir, "repo");
   await fs.mkdir(path.join(repo, "brand"), { recursive: true });
   await fs.writeFile(path.join(repo, "brand", "mark.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>');
+  // Tests switch the folder off or add an agent's one.
+  const project = { name: "P", rootPath: repo, agentRoots: [], logo: null };
+  const files = new ProjectFilesService({ dataDir: dir });
+  const brandImages = createPlaybookBrandImages({
+    project: () => project, files, chosenLogo: async () => project.logo, roots: () => [project.rootPath, ...project.agentRoots].filter(Boolean),
+    listImages: async ([root], { search }) => ({ images: [{ path: path.join(root, "brand", "mark.svg"), name: "mark.svg" }, { path: path.join(dir, "outside.png"), name: "outside.png" }].filter((image) => image.name.includes(search || "")), hasMore: false }),
+  });
+  playbooks.deps.brandImages = brandImages;
   const sessions = { s1: { projectId: "p1" }, s2: { projectId: "p2" } };
   const app = express();
   app.use(express.json());
@@ -58,7 +68,7 @@ async function setup() {
   });
   const failWith = (message, statusCode) => { throw Object.assign(new Error(message), { statusCode }); };
   app.use("/api/agent/playbooks", agentPlaybookRoutes({
-    playbooks,
+    playbooks, brandImages,
     callerProject: (request) => {
       const id = request.get("x-noyau-caller");
       if (request.agentSessionId !== id || !sessions[id]) failWith("Agent appelant inconnu.", 403);
@@ -67,8 +77,7 @@ async function setup() {
   }));
   app.use("/api", playbookRoutes({
     playbooks, vault, cloudflareCache: cache, fetchImpl, agentBrowser: (id) => browsers.get(id) || null,
-    projectRoot: (id) => (id === "p1" ? repo : null),
-    listImages: async ([root], { search }) => ({ images: [{ path: path.join(root, "brand", "mark.svg"), name: "mark.svg" }, { path: path.join(dir, "outside.png"), name: "outside.png" }].filter((image) => image.name.includes(search || "")), hasMore: false }),
+    brandImages,
     vaultScope: (id) => `project-${id}`, vaultToken: (request) => request.get("x-noyau-vault"),
     readProject: (request) => (owners[request.params.id] ? request.params.id : failWith("Project not found.", 404)),
     ownerProject: (request) => (owners[request.params.id] === request.profile.id ? request.params.id : failWith("Seul le propriétaire.", 403)),
@@ -79,7 +88,7 @@ async function setup() {
     const response = await fetch(base + url, { method, headers: { "content-type": "application/json", "x-noyau-vault": token, ...headers }, body: body ? JSON.stringify(body) : undefined });
     return { status: response.status, body: await response.json() };
   };
-  return { dir, repo, base, vault, token, cache, seen, call, playbooks, browsers, close: async () => { server.close(); server.closeAllConnections(); await fs.rm(dir, { recursive: true, force: true }); } };
+  return { dir, repo, project, files, base, vault, token, cache, seen, call, playbooks, browsers, close: async () => { server.close(); server.closeAllConnections(); await fs.rm(dir, { recursive: true, force: true }); } };
 }
 
 test("the access session stores the token, verifies it and never sends it back", async () => {
@@ -255,5 +264,79 @@ test("the form offers the project's finished avatars and banners and generates t
     assert.equal((await fetch(`${env.base}${book}/source?path=${generated.body.images[1].path}`)).status, 200, "served like any source");
     assert.equal((await env.call("POST", `${book}/generate`, { kind: "banner", values: { ...values, brand: "" } })).body.fields.brand !== undefined, true);
     assert.equal((await env.call("POST", `${book}/generate`, { kind: "avatar", values }, { "x-test-profile": "bob" })).status, 403);
+  } finally { await env.close(); }
+});
+
+test("a project without a folder keeps uploads and generated images in its shared files, and its agents can fetch them", async () => {
+  const env = await setup();
+  try {
+    Object.assign(env.project, { rootPath: null });
+    const book = "/api/projects/p1/playbooks/form/youtube-channel";
+    const png = await sharp({ create: { width: 300, height: 300, channels: 4, background: "#cc3366" } }).png().toBuffer();
+    const fallback = (await env.call("GET", book)).body;
+    assert.deepEqual(fallback.proposal, { avatar: "docs/brand/logo-dark.svg", isNoyauLogo: true }, "Noyau's logo only when the project has none");
+
+    const uploaded = (await env.call("POST", `${book}/source`, { name: "Logo.png", mime: "image/png", data: png.toString("base64") })).body.path;
+    assert.match(uploaded, /^\.noyau\/files\/logo-[0-9a-f]{8}\.png$/);
+    assert.deepEqual((await env.call("GET", book)).body.proposal, { avatar: uploaded, isNoyauLogo: false }, "a logo in the shared files is the default");
+
+    const values = { brand: "Rockets", bio: "Rockets for everyone.", avatar: uploaded };
+    for (const kind of ["avatar", "banner"]) {
+      const reply = await env.call("POST", `${book}/generate`, { kind, seed: 1, values });
+      assert.equal(reply.status, 200, JSON.stringify(reply.body));
+      assert.deepEqual(reply.body.images.map((image) => image.path), [1, 2, 3].map((n) => `.noyau/files/youtube-${kind}-${n}-1.png`));
+      assert.equal((await fetch(`${env.base}${book}/source?path=${reply.body.images[0].path}`)).status, 200);
+    }
+    const again = (await env.call("POST", `${book}/generate`, { kind: "avatar", seed: 1, values })).body.images[0].path;
+    assert.equal(again, ".noyau/files/youtube-avatar-1-1_1.png", "nothing already there is overwritten");
+    const stored = await env.files.listWithFolders("p1");
+    assert.deepEqual(new Set(stored.files.map((file) => file.folder)), new Set(["Brand images"]));
+
+    const { run } = (await env.call("POST", "/api/projects/p1/playbooks", { playbookId: "youtube-channel", inputs: { ...values, email: "team@example.com", avatar: again } })).body;
+    // Later drafts push older ones out, never the image a run uses.
+    for (let seed = 2; seed < 6; seed += 1) await env.call("POST", `${book}/generate`, { kind: "avatar", seed, values });
+    const left = (await env.files.list("p1")).map((file) => file.name).filter((name) => name.startsWith("youtube-avatar-"));
+    assert.ok(left.includes("youtube-avatar-1-1_1.png"));
+    assert.equal(left.length, 10, "nine drafts and the one in use");
+
+    const agent = { "x-test-agent": "s1", "x-noyau-caller": "s1" };
+    const fetched = await env.call("GET", `/api/agent/playbooks/${run.id}/images/avatar`, undefined, agent);
+    assert.equal(fetched.body.name, "youtube-avatar-1-1_1.png");
+    assert.deepEqual(Buffer.from(fetched.body.data, "base64"), await fs.readFile(await env.files.getFilePath("p1", fetched.body.name)));
+    assert.equal((await env.call("GET", `/api/agent/playbooks/${run.id}/images/banner`, undefined, agent)).status, 404, "no banner picked");
+    assert.equal((await env.call("GET", `/api/agent/playbooks/${run.id}/images/avatar`, undefined, { "x-test-agent": "s2", "x-noyau-caller": "s2" })).status, 404, "another project's agent");
+  } finally { await env.close(); }
+});
+
+test("the default avatar is the project's own logo: chosen, then in its folders, and an old Noyau default gives way", async () => {
+  const env = await setup();
+  try {
+    const book = "/api/projects/p1/playbooks/form/youtube-channel";
+    const proposal = async () => (await env.call("GET", book)).body;
+    const agentDir = path.join(env.dir, "agent");
+    await fs.mkdir(path.join(agentDir, "web", "assets"), { recursive: true });
+    const image = await sharp({ create: { width: 64, height: 64, channels: 3, background: "#336699" } }).png().toBuffer();
+    await fs.writeFile(path.join(agentDir, "web", "assets", "icon-foreground.png"), image);
+    await fs.writeFile(path.join(agentDir, "logo.png"), image);
+    // A run answered while the project had no logo.
+    Object.assign(env.project, { rootPath: null });
+    await env.call("POST", "/api/projects/p1/playbooks", { playbookId: "youtube-channel", inputs: { brand: "Rockets", email: "team@example.com", avatar: "docs/brand/logo-dark.svg" } });
+    env.project.agentRoots = [agentDir];
+    assert.equal((await proposal()).values.avatar, "logo.png", "found in the folder its agents work in");
+    env.project.logo = { file: path.join(agentDir, "web", "assets", "icon-foreground.png"), roots: [agentDir] };
+    const chosen = await proposal();
+    assert.deepEqual([chosen.values.avatar, chosen.proposal.isNoyauLogo], ["web/assets/icon-foreground.png", false]);
+    assert.equal((await env.call("POST", `${book}/generate`, { kind: "banner", values: { brand: "Rockets", avatar: chosen.values.avatar } })).status, 200);
+    // The chosen logo may live outside every folder of the project.
+    env.project.agentRoots = [];
+    assert.equal((await proposal()).values.avatar, ".noyau/logo/icon-foreground.png");
+    assert.equal((await fetch(`${env.base}${book}/source?path=.noyau/logo/icon-foreground.png`)).status, 200);
+    assert.equal((await fetch(`${env.base}${book}/source?path=.noyau/logo/logo.png`)).status, 404, "only the chosen file");
+    // A link out of the project is neither served nor drawn.
+    env.project.agentRoots = [path.join(env.dir, "linked")];
+    await fs.mkdir(env.project.agentRoots[0]);
+    await fs.symlink(path.join(agentDir, "logo.png"), path.join(env.project.agentRoots[0], "mark.png"));
+    assert.notEqual((await fetch(`${env.base}${book}/source?path=mark.png`)).status, 200);
+    assert.equal((await env.call("POST", `${book}/generate`, { kind: "banner", values: { brand: "Rockets", avatar: "mark.png" } })).status, 400);
   } finally { await env.close(); }
 });

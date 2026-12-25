@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import crypto from "node:crypto";
-import fs from "node:fs/promises";
 import path from "node:path";
 import express from "express";
 import { SVG_SANDBOX } from "./http/headers.js";
-import { IMAGE_EXTENSIONS } from "./project-logo.js";
 import { sendConfined } from "./safe-file.js";
-import { DEFAULT_SOURCE, NOYAU_LOGO, generateImages, listSocialAssets, resolveSource } from "./social-assets.js";
 import { cloudflareInventory, verifyAccess } from "./playbook-verify.js";
 import { accountPlan, handleCandidates, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { checkHandle } from "./social-signup.js";
@@ -66,41 +62,10 @@ async function saveFormPassword({ vault, scope, token, network, values, password
   return name;
 }
 
-// Avatar and banner sources: images the asset renderer can read (inside the project folder), and the founder's uploads.
-const UPLOAD_TYPES = { "image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp", "image/svg+xml": ".svg" };
-// Base64 of 3 MB fits the 4 MB JSON body the server allows this route.
-const MAX_UPLOAD_BYTES = 3 * 1024 * 1024;
-export const UPLOAD_DIR = ".noyau/social/source";
-const toPosix = (value) => value.split(path.sep).join("/");
-
-async function sourceImage(root, source) {
-  const value = String(source || "");
-  if (root && value) {
-    const target = (() => { try { return resolveSource(root, value); } catch { return null; } })();
-    if (target && IMAGE_EXTENSIONS.has(path.extname(target).toLowerCase()) && await fs.stat(target).then((stat) => stat.isFile(), () => false)) return { file: target, roots: [root] };
-  }
-  // The default source falls back to Noyau's own logo, as the renderer does.
-  if (value === DEFAULT_SOURCE) return { file: NOYAU_LOGO, roots: [path.dirname(NOYAU_LOGO)] };
-  return null;
-}
-
-async function saveUpload(root, { name, data, mime }) {
-  const ext = UPLOAD_TYPES[String(mime || "")];
-  if (!ext) throw refuse("Upload a PNG, JPEG, WebP or SVG image.", 400);
-  const bytes = Buffer.from(String(data || ""), "base64");
-  if (!bytes.length) throw refuse("The image is empty.", 400);
-  if (bytes.length > MAX_UPLOAD_BYTES) throw refuse("The image is over 3 MB.", 413);
-  const stem = path.basename(String(name || "logo"), path.extname(String(name || ""))).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "logo";
-  const relative = `${UPLOAD_DIR}/${stem}-${crypto.createHash("sha256").update(bytes).digest("hex").slice(0, 8)}${ext}`;
-  await fs.mkdir(path.join(root, UPLOAD_DIR), { recursive: true });
-  await fs.writeFile(resolveSource(root, relative), bytes);
-  return relative;
-}
-
 // /api/projects/:id/playbooks… : reading needs project read access; every change is the project owner's, from the interface.
 // agentBrowser(sessionId) = { name, open, ask } for one of the run's agents, as the conversation shows it.
-// playbookEvals = rehearsals ("Run 3 times"); projectRoot(projectId) = the project folder; listImages(roots, { offset, limit, search }) = the project logo service's listing.
-export function playbookRoutes({ playbooks, playbookEvals = null, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl, agentBrowser = () => null, projectRoot = () => null, listImages = async () => ({ images: [], hasMore: false }) }) {
+// playbookEvals = rehearsals ("Run 3 times"); brandImages = playbook-brand-images.js, the images of the brand account form.
+export function playbookRoutes({ playbooks, playbookEvals = null, vault, readProject, ownerProject, vaultScope, vaultToken, cloudflareCache = new Map(), fetchImpl, agentBrowser = () => null, brandImages }) {
   const router = express.Router();
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request, response)); }
@@ -140,22 +105,17 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
     if (!book.form) throw refuse("This playbook has no form.", 404);
     return book;
   };
-  // Candidate sources: the project folder's images, as paths relative to it (what the form stores).
+  // Candidate sources: the images of the project's folders and shared files, as the form stores them.
   router.get(`${P}/form/:playbook/sources`, handle(async (request) => {
     const projectId = readProject(request);
     formBook(request.params.playbook);
-    const root = projectRoot(projectId);
-    if (!root) return { images: [], hasMore: false };
-    const reply = await listImages([root], { offset: Number(request.query.offset) || 0, limit: Math.min(60, Number(request.query.limit) || 30), search: String(request.query.search || "").slice(0, 80) });
-    const images = list(reply.images).map((image) => ({ path: toPosix(path.relative(root, image.path)), name: image.name, relativePath: toPosix(path.relative(root, image.path)) }))
-      .filter((image) => image.path && !image.path.startsWith(".."));
-    return { images, hasMore: Boolean(reply.hasMore) };
+    return brandImages.list(projectId, { offset: Number(request.query.offset) || 0, limit: Number(request.query.limit) || 30, search: String(request.query.search || "").slice(0, 80) });
   }));
   router.get(`${P}/form/:playbook/source`, async (request, response, next) => {
     try {
       const projectId = readProject(request);
       formBook(request.params.playbook);
-      const found = await sourceImage(projectRoot(projectId), request.query.path);
+      const found = await brandImages.locate(projectId, request.query.path);
       if (!found) return response.status(404).end();
       const ext = path.extname(found.file).toLowerCase();
       response.setHeader("Cache-Control", "private, no-cache");
@@ -169,23 +129,18 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
   router.post(`${P}/form/:playbook/source`, handle(async (request) => {
     const projectId = owner(request);
     formBook(request.params.playbook);
-    const root = projectRoot(projectId);
-    if (!root) throw refuse("This project has no folder to keep the image in.", 409);
-    return { path: await saveUpload(root, request.body || {}) };
+    return { path: await brandImages.saveUpload(projectId, request.body || {}) };
   }));
   // Avatars and banners already made for this project on any network: ready choices for the others.
   router.get(`${P}/form/:playbook/assets`, handle(async (request) => {
     const projectId = readProject(request);
     formBook(request.params.playbook);
-    const root = projectRoot(projectId);
-    return { assets: root ? await listSocialAssets(root) : [] };
+    return { assets: await brandImages.made(projectId) };
   }));
   // Three generated variants of an avatar or a banner, from the form's current answers, at this network's size.
   router.post(`${P}/form/:playbook/generate`, handle(async (request) => {
     const projectId = owner(request);
     const book = formBook(request.params.playbook);
-    const root = projectRoot(projectId);
-    if (!root) throw refuse("This project has no folder to keep the image in.", 409);
     const kind = request.body?.kind === "avatar" ? "avatar" : "banner";
     const seed = Math.max(1, Math.min(999_999, Math.floor(Number(request.body?.seed)) || 1));
     const input = request.body?.values || {};
@@ -194,8 +149,8 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
     if (fields.length) throw Object.assign(refuse(checked.errors[fields[0]], 400), { fields: Object.fromEntries(fields.map((id) => [id, checked.errors[id]])) });
     const plan = accountPlan(book.form.network, checked.values);
     try {
-      const images = await generateImages(plan, { projectRoot: root, kind, seed });
-      return { kind, seed, images: images.map(({ variant, path: relative, width, height }) => ({ variant, path: relative, width, height })) };
+      const inUse = playbooks.runsOf(projectId).flatMap((run) => [run.inputs?.avatar, run.inputs?.banner]).filter(Boolean);
+      return { kind, seed, images: await brandImages.generate(projectId, plan, { kind, seed, inUse }) };
     } catch (error) { throw error.statusCode ? error : refuse(error.message, 400); }
   }));
   router.post(P, handle(async (request, response) => {
@@ -279,7 +234,7 @@ export function playbookOAuthCallback({ oauth }) {
 
 // /api/agent/playbooks… : an agent only sees and moves the steps of its own project's runs.
 // oauth (playbook-oauth.js) and vaultScope(projectId): an agent asks for the authorization URL of an access it set up.
-export function agentPlaybookRoutes({ playbooks, callerProject, oauth = null, vaultScope = (projectId) => `project-${projectId}` }) {
+export function agentPlaybookRoutes({ playbooks, callerProject, oauth = null, brandImages = null, vaultScope = (projectId) => `project-${projectId}` }) {
   const router = express.Router();
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request)); }
@@ -289,6 +244,15 @@ export function agentPlaybookRoutes({ playbooks, callerProject, oauth = null, va
     const { projectId } = callerProject(request);
     const runs = playbooks.runs(projectId).filter((run) => run.status !== "removed");
     return { runs: request.query.run ? runs.filter((run) => run.id === request.query.run) : runs };
+  }));
+  // The avatar or banner picked in the run's form: it may live in the shared files or in another agent's folder.
+  router.get("/:run/images/:kind", handle(async (request) => {
+    const { projectId } = callerProject(request);
+    const { inputs } = playbooks.owned(projectId, request.params.run);
+    const source = ["avatar", "banner"].includes(request.params.kind) ? inputs?.[request.params.kind] : null;
+    const found = source ? await brandImages?.read(projectId, source) : null;
+    if (!found) throw refuse("This image is no longer in the project. Ask the founder to pick another one.", 404);
+    return { name: found.name, data: found.bytes.toString("base64") };
   }));
   router.post("/:run/steps/:step", handle((request) => {
     const { projectId } = callerProject(request);

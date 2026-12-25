@@ -203,13 +203,22 @@ export class PlaybookService {
     const book = this.book(playbookId);
     if (!book.form) throw fail("This playbook has no form.", 404);
     const project = this.deps.project?.(projectId) || {};
-    const facts = await projectFacts(project.rootPath).catch(() => ({}));
-    const proposal = prefillAccount({ name: project.name, url: project.url || project.website || facts.url, description: project.description || facts.description, logo: ownLogo(project) || facts.logo }, { language });
+    const images = this.deps.brandImages;
+    const facts = await projectFacts(project.rootPath || images?.roots(projectId)[0]).catch(() => ({}));
+    const logo = images ? await images.defaultSource(projectId) : ownLogo(project) || facts.logo;
+    const proposal = prefillAccount({ name: project.name, url: project.url || project.website || facts.url, description: project.description || facts.description, logo }, { language });
     const previous = Object.values(this.store.all()).filter((run) => run.projectId === projectId && run.inputs).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     const same = previous.find((run) => run.playbookId === playbookId);
     const remembered = same?.inputs || previous[0]?.inputs || null;
     const values = remembered ? { ...proposal, ...remembered } : proposal;
-    return { values, proposal: { avatar: proposal.avatar }, vaultName: vaultName(book.form.network, values.brand), from: remembered ? { playbookId: (same || previous[0]).playbookId } : null };
+    const found = images ? await images.locate(projectId, proposal.avatar) : null;
+    if (remembered && images) {
+      // An earlier answer that is gone, or that fell back to Noyau's logo, gives way to the project's own.
+      const kept = await images.locate(projectId, values.avatar);
+      if (!kept || kept.isNoyauLogo) values.avatar = proposal.avatar;
+      if (values.banner && !await images.locate(projectId, values.banner)) values.banner = "";
+    }
+    return { values, proposal: { avatar: proposal.avatar, isNoyauLogo: images ? Boolean(found?.isNoyauLogo) : !logo }, vaultName: vaultName(book.form.network, values.brand), from: remembered ? { playbookId: (same || previous[0]).playbookId } : null };
   }
 
   checkForm(book, inputs, passwordGiven = false) {
@@ -275,7 +284,8 @@ export class PlaybookService {
     const login = entries.find((entry) => entry.service === source?.credential?.name) || entries.find((entry) => String(entry.service || "").toUpperCase().startsWith(prefix));
     const project = this.deps.project?.(run.projectId) || null;
     const folder = path.join(".noyau", "social", network);
-    const images = project?.rootPath ? await fs.stat(path.join(project.rootPath, folder)).then((stat) => stat.isDirectory(), () => false) : false;
+    const roots = this.deps.brandImages?.roots(run.projectId) || [project?.rootPath].filter(Boolean);
+    const images = (await Promise.all(roots.map((root) => fs.stat(path.join(root, folder)).then((stat) => stat.isDirectory(), () => false)))).some(Boolean);
     const made = source ? accountPlan(network, source.inputs) : null;
     const report = source ? Object.values(source.steps || {}).filter((step) => step.state === "done" && step.note).sort((a, b) => (b.at || 0) - (a.at || 0))[0]?.note || "" : "";
     return {

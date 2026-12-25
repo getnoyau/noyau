@@ -70,7 +70,14 @@ export const NETWORKS = {
 export const TONES = ["friendly", "professional", "playful", "bold"];
 export const LANGUAGES = ["en", "fr", "es", "de"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const ASSET = /^[\w./-]{1,200}\.(svg|png|jpe?g|webp)$/i;
+const ASSET = /^[\p{L}\p{N}\p{M}_ ./()&+,@-]{1,200}\.(svg|png|jpe?g|webp)$/iu;
+const ASSET_MAX = 200;
+// Whether the form can store this image path as it is.
+export const isAssetPath = (value) => ASSET.test(value) && value.length <= ASSET_MAX && text(value, ASSET_MAX) === value && !value.split("/").includes("..");
+// An image of the project's shared files, as the form stores it: this prefix, then the file's name.
+export const SHARED_FILES_PREFIX = ".noyau/files/";
+// A generated draft kept in the shared files; the last number is added when the name is taken.
+export const GENERATED_FILE = /^[a-z]+-(?:avatar|banner)-[1-3]-\d+(?:_\d+)?\.png$/;
 
 // The form shown before launch. A "secret" field never reaches the run: the server writes it to the vault and drops it.
 export const ACCOUNT_FORM = [
@@ -88,7 +95,8 @@ export const ACCOUNT_FORM = [
 ];
 
 // A finished image (made by a run, generated, or picked from .noyau/social/<network>/): fitted as it is, never framed as a logo.
-export const isFinishedAsset = (source) => /^\.noyau\/social\/(?!source\/)[^/]+\/[^/]+\.(png|jpe?g|webp|svg)$/i.test(String(source || ""));
+const SOCIAL_ASSET = /^\.noyau\/social\/(?!source\/)[^/]+\/[^/]+\.(png|jpe?g|webp|svg)$/i;
+export const isFinishedAsset = (source) => SOCIAL_ASSET.test(String(source || "")) || (String(source || "").startsWith(SHARED_FILES_PREFIX) && GENERATED_FILE.test(source.slice(SHARED_FILES_PREFIX.length)));
 
 // Noyau's own brand. The founder's address is never shipped: it is only what they type in the form.
 export const PRESETS = {
@@ -143,7 +151,7 @@ export function validateAccountForm(input = {}, fields = ACCOUNT_FORM) {
     if (field.min && value.length < field.min) { errors[field.id] = `At least ${field.min} characters.`; continue; }
     if (field.type === "email" && !EMAIL.test(value)) { errors[field.id] = "Enter a valid e-mail address."; continue; }
     if (field.type === "url" && !/^https?:\/\/[^\s/]+\.[^\s]+$/.test(value)) { errors[field.id] = "Enter a full link starting with https://."; continue; }
-    if (field.type === "asset" && (!ASSET.test(value) || value.split("/").includes(".."))) { errors[field.id] = "Enter a path in the repository to an SVG, PNG, JPG or WebP file."; continue; }
+    if (field.type === "asset" && !isAssetPath(value)) { errors[field.id] = "Enter a path in the repository to an SVG, PNG, JPG or WebP file."; continue; }
     if (field.type === "choice" && !list(field.options).includes(value)) { errors[field.id] = "Pick one of the options."; continue; }
     values[field.id] = value;
   }

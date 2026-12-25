@@ -5643,7 +5643,6 @@
   "playbooks.actions2": "{0} actions",
   "playbooks.actions3": "{0} actions from you",
   "playbooks.after": "After: {0}",
-  "playbooks.otherProjectsRuns": "In your other projects",
   "playbooks.agentDown": "The agent stopped at “{0}” and Noyau could not restart it. Open its conversation or press Resume agent.",
   "playbooks.agentStopped": "The agent is stopped",
   "playbooks.agentHandles": "The agent handles it",

@@ -74,7 +74,7 @@ test("demo avatar picker: the project's logo first, Noyau's, uploads kept for th
   const route = createPlaybooksDemo({ books: [x], project: () => ({ name: "Atlas", logoUrl }) });
   const form = route("GET", "/api/projects/atlas/playbooks/form/x-account");
   assert.equal(form.values.avatar, "public/logo.svg");
-  assert.deepEqual(form.proposal, { avatar: "public/logo.svg" });
+  assert.deepEqual(form.proposal, { avatar: "public/logo.svg", isNoyauLogo: false });
   const base = "/api/projects/atlas/playbooks/form/x-account";
   assert.deepEqual(route("GET", `${base}/sources`).images.map((image) => image.path), ["public/logo.svg", "docs/brand/logo-dark.svg", "assets/brand/mark-mono.svg"]);
   const { path } = route("POST", `${base}/source`, { name: "Brand.png", mime: "image/png", data: btoa("png") });
