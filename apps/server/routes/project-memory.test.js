@@ -142,3 +142,12 @@ test("an accepted proposal stays until a person agrees: an agent only asks to re
   const [shown] = (await call("alex", "GET", BASE)).body.facts;
   assert.deepEqual([shown.id, shown.text, shown.request.text], [fact.id, "Short e-mails.", "Long e-mails."]);
 });
+
+test("a fact confirmed with Still true is the person's: an agent only asks to change it", async (t) => {
+  const { call, facts } = await server(t);
+  const atlas = { profileId: "alex", agentId: "noyau-atlas", name: "atlas" };
+  const { fact } = await facts.set("project", { key: "backups.when", text: "Backups run at night." }, atlas);
+  assert.equal((await call("alex", "POST", `${BASE}/facts/${fact.id}/confirm`)).body.fact.source.approvedBy, "alex");
+  assert.equal((await facts.set("project", { key: "backups.when", text: "Backups run at noon." }, atlas)).request.action, "replace");
+  assert.equal((await facts.archive("project", fact.id, atlas)).request.action, "archive");
+});

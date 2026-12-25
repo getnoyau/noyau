@@ -9,7 +9,7 @@ export const MEMORY_HELP = `- memory self work [--objective "…"] [--done "…"
 - memory self project list  : Facts shared by the agents of your project, with their state.
 - memory self project set <subject.key> "fact" [--kind constraint|state|decision|howto] [--days <n>] [--commit <sha>] [--file <path>]… [--private]
                             : One fact per subject; writing it again replaces it. A state expires after 7 days unless --days says otherwise.
-- memory self project confirm <key> | archive <key> : A fact is still true, or no longer is. A constraint, or a fact a person wrote, chose or pinned, only changes once a person agrees.`;
+- memory self project confirm <key> | archive <key> : A fact is still true, or no longer is. A constraint, or a fact a person wrote, chose, confirmed or pinned, only changes once a person agrees.`;
 
 const WORK = ["objective", "done", "doing", "next", "blocked"];
 

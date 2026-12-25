@@ -25,7 +25,7 @@ const refuse = (code, message, status = 400) => { throw publicError(code, messag
 const flat = (text) => String(text || "").replace(/\s+/g, " ").trim();
 const newId = () => `f_${crypto.randomBytes(4).toString("hex")}`;
 const inScope = (visibility, profileId) => (fact) => fact.visibility === visibility && (visibility === "project" || fact.source.profileId === profileId);
-// What a person wrote, chose or pinned, and every constraint: an agent asks before changing or archiving it.
+// What a person wrote, chose, confirmed or pinned, and every constraint: an agent asks before changing or archiving it.
 const needsPerson = (fact) => fact.kind === "constraint" || Boolean(fact.isPinned || fact.source.isPerson || fact.source.approvedBy);
 // "Still true" starts the same duration again.
 const renewedExpiry = (fact, now) => (fact.expiresAt ? new Date(now + Math.max(DAY_MS, Date.parse(fact.expiresAt) - Date.parse(fact.verifiedAt))).toISOString() : null);
@@ -229,7 +229,7 @@ export class ProjectFacts {
       fact.expiresAt = renewedExpiry(fact, now);
       fact.verifiedAt = new Date(now).toISOString();
       // Whoever confirms vouches for the fact as it is now: an evidence that is gone no longer counts against it.
-      fact.source = { ...fact.source, commit: null, files: [], confirmedBy: caller.name || null };
+      fact.source = { ...fact.source, commit: null, files: [], confirmedBy: caller.name || null, ...(caller.isPerson ? { approvedBy: caller.profileId } : {}) };
       return { fact };
     });
   }

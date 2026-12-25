@@ -37,7 +37,7 @@ export function agentMemoryRoutes({ agentCommunication, facts, memory, notifyReq
   const announced = async (result, agent) => {
     if (!result.request) return result;
     await notifyRequest({ ...result.request, agent }).catch((error) => logEvent("warn", "memory_request_notice_failed", { sessionId: agent.sessionId, message: error.message }));
-    return { ...result, message: "This fact is a constraint, or a person wrote, chose or pinned it: a person must agree in Noyau first. It still applies until then." };
+    return { ...result, message: "This fact is a constraint, or a person wrote, chose, confirmed or pinned it: a person must agree in Noyau first. It still applies until then." };
   };
 
   router.put(`${BASE}/work`, route(async (request) => {

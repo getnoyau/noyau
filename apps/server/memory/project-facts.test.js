@@ -169,7 +169,7 @@ test("a restored fact keeps an expiry still ahead, and comes back as expired oth
   assert.deepEqual([late.status, late.expiresAt], ["expired", fact.expiresAt]);
 });
 
-test("an agent asks before it changes or archives what a person wrote, accepted, restored, approved or pinned", async (t) => {
+test("an agent asks before it changes or archives what a person wrote, restored, approved, confirmed or pinned", async (t) => {
   const { facts } = await fixture(t);
   const by = (list, key) => list.find((fact) => fact.key === key);
   await facts.set("p1", { key: "written.one", text: "Two reviewers per change." }, person);
@@ -181,9 +181,13 @@ test("an agent asks before it changes or archives what a person wrote, accepted,
   const { fact: rule } = await facts.set("p1", { key: "approved.one", kind: "constraint", text: "No release on Friday." }, agent);
   await facts.set("p1", { key: "approved.one", kind: "decision", text: "Releases on any day." }, agent);
   await facts.decide("p1", rule.id, true, person, (await facts.requests("p1", "owner"))[0].request.at);
+  const { fact: checked } = await facts.set("p1", { key: "confirmed.one", text: "Backups run at night." }, agent);
+  assert.equal((await facts.confirm("p1", checked.id, person)).fact.source.approvedBy, "owner");
+  // An agent that confirms it afterwards does not take that away.
+  assert.equal((await facts.confirm("p1", checked.id, visitor)).fact.source.approvedBy, "owner");
 
   const before = await facts.list("p1", "owner");
-  assert.equal(before.length, 5);
+  assert.equal(before.length, 6);
   for (const { key, id, text } of before) {
     // Repeating the words is free, but does not make the fact the agent's own.
     const repeated = await facts.set("p1", { key, text, commit: "deadbeef" }, agent);
@@ -206,6 +210,7 @@ test("an agent asks before it changes or archives what a person wrote, accepted,
 test("an agent still replaces and archives an ordinary fact of another agent", async (t) => {
   const { facts } = await fixture(t);
   const { fact } = await facts.set("p1", { key: "tests.where", text: "Tests run here." }, agent);
+  await facts.confirm("p1", fact.id, agent);
   const next = await facts.set("p1", { key: "tests.where", text: "Tests run on the test machine." }, visitor);
   assert.deepEqual([next.request, next.replaced, next.fact.isPinned], [undefined, fact.id, false]);
   assert.equal((await facts.archive("p1", next.fact.id, agent)).archived, next.fact.id);
