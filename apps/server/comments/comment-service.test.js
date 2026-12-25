@@ -333,6 +333,38 @@ test("a waiting comment expires after 48 hours; an opened one never answered is 
   assert.equal((await propose(comments, { ...lost, text: TEXTS[2], author: "someone else" })).code, "samePost");
 });
 
+test("Reddit: our own post is recognised however the account and the author are written, in automatic mode too", async (t) => {
+  for (const typed of ["acme", "@acme", "u/acme", "/u/Acme"]) {
+    const { comments } = await setup(t);
+    await on(comments, "reddit", { handle: typed, mode: "browserAuto", confirmRisk: true });
+    assert.equal(networkOf(comments, "reddit").handle.toLowerCase(), "acme", `${typed} is saved as the bare name`);
+    for (const author of ["acme", "@acme", "u/acme", "/u/ACME"]) {
+      assert.equal((await propose(comments, post("reddit", { author }))).code, "ownPost", `${typed}, post by ${author}`);
+    }
+    const consentAt = networkOf(comments, "reddit").browserAutoConfirmedAt;
+    await on(comments, "reddit", { handle: "u/acme" });
+    assert.ok(consentAt, "allowed");
+    assert.equal(networkOf(comments, "reddit").browserAutoConfirmedAt, consentAt, "the same account written another way keeps its consent");
+  }
+});
+
+test("Reddit: an account saved as u/name before is recognised, and keeps its consent and waiting comments when it becomes the bare name", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "reddit", { mode: "browserAuto", confirmRisk: true });
+  await comments.setCommunityRules("p1", "selfhosted", "1. Say who you are.");
+  await comments.startRound("p1", AGENT);
+  await comments.judgeCommunity("p1", "selfhosted", { verdict: "allowed", reason: "Comments that help are welcome" });
+  await comments.change("p1", (state) => { state.networks.reddit.handle = "u/acme"; });
+  assert.equal((await propose(comments, post("reddit", { author: "acme" }))).code, "ownPost");
+  const card = await propose(comments, post("reddit", { text: `I work on Acme. ${TEXTS[0]}`, disclosure: "I work on Acme", publishedAt: new Date(clock.now).toISOString() }));
+  assert.deepEqual([card.status, card.account], ["ready", "u/acme"]);
+  const { browserAutoConfirmedAt } = networkOf(comments, "reddit");
+  await comments.setNetwork("p1", "reddit", { handle: "acme" }, "Ana");
+  const saved = networkOf(comments, "reddit");
+  assert.deepEqual([saved.handle, saved.isOn, saved.mode, saved.browserAutoConfirmedAt], ["acme", true, "browserAuto", browserAutoConfirmedAt]);
+  assert.equal(comments.view("p1").queue.find((item) => item.id === card.id).mode, "browserAuto", "not sent back to a person as if the account had changed");
+});
+
 test("Reddit: only a subreddit whose pasted rules allow it, one comment a week there, one a day overall, always signed", async (t) => {
   const { comments, clock } = await setup(t);
   await on(comments, "reddit");

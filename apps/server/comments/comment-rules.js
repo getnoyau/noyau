@@ -20,7 +20,9 @@ const ON_NETWORK = new Set(["ready", ...USES_SLOT]);
 
 export const refusal = (code, message, extra = {}) => ({ code, message, ...extra });
 const sameName = (a, b) => normalName(a) === normalName(b);
-export const normalName = (value) => String(value || "").trim().replace(/^@/, "").toLowerCase();
+// Reddit writes names as u/name or /u/name: the same person as "name".
+export const bareName = (value) => String(value || "").trim().replace(/^@/, "").replace(/^\/?u\//i, "");
+export const normalName = (value) => bareName(value).toLowerCase();
 
 const wordsOf = (text) => String(text || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) || [];
 

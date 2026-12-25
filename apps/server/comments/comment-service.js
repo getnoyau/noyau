@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { COMMENT_NETWORKS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax, parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { SessionStore } from "../session-store.js";
 import {
-  CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, freezeOldLimits, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
+  CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, bareName, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, freezeOldLimits, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
 } from "./comment-rules.js";
 import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
@@ -214,7 +214,7 @@ export class CommentService {
       const now = this.now();
       const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: defaultDailyMax(network), refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", browserConfirmedAt: null, browserConfirmedBy: "", autoConsentAt: null, autoConsentBy: "", ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_DEFAULT, ownConsentAt: null, ownConsentBy: "" };
       const next = { ...before, dailyMax: dailyMaxOf(network, before), ownDailyMax: ownDailyMaxOf(before), limitsVersion: LIMITS_VERSION };
-      if (safeInput.handle !== undefined) next.handle = oneLine(safeInput.handle, LIMITS.handle).replace(/^@/, "");
+      if (safeInput.handle !== undefined) next.handle = bareName(oneLine(safeInput.handle, LIMITS.handle));
       if (safeInput.isOn !== undefined) next.isOn = Boolean(safeInput.isOn);
       if (safeInput.ownAnswersOn !== undefined) {
         if (safeInput.ownAnswersOn && !offered.ownModes?.length) throw fail(`${offered.label} only supports answering comments by hand.`, 403, "modeNotOffered");

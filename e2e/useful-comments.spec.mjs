@@ -369,6 +369,15 @@ test("comment account picker: none, one, several, Another account, saved handle,
     await networks.getByRole("button", { name: "Save", exact: true }).click();
     await expect(networks).toContainText("From custom_ig · 12 comments a day at most");
 
+    // A Reddit name is saved bare, however it is typed: Noyau compares it with the author of each post.
+    await networks.getByRole("switch", { name: "Reddit" }).click();
+    await networks.getByRole("textbox", { name: "Your Reddit account" }).fill("/u/acme_dev");
+    await networks.getByRole("button", { name: "Turn on" }).click();
+    await expect(networks).toContainText("From acme_dev · 1 comment a day at most");
+    await networks.getByRole("button", { name: "Edit Reddit" }).click();
+    await expect(networks.getByRole("button", { name: /Your Reddit account/ })).toContainText("u/acme_dev · Saved");
+    await networks.getByRole("button", { name: "Cancel" }).click();
+
     // SAVED handle no longer in list: re-opening Instagram keeps @custom_ig · Saved shown and selected!
     await networks.getByRole("button", { name: "Edit Instagram" }).click();
     await expect(networks.getByRole("button", { name: /Your Instagram account/ })).toContainText("@custom_ig · Saved");

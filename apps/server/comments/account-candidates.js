@@ -56,7 +56,7 @@ const SOURCE_RANK = { api: 3, social: 2, folder: 1 };
 
 export function cleanAccountHandle(network, value) {
   let handle = decodeSafe(String(value || "").trim()).replace(/^@/, "");
-  if (network === "reddit") handle = handle.replace(/^u\//i, "");
+  if (network === "reddit") handle = handle.replace(/^\/?u\//i, "");
   return handle.slice(0, 100);
 }
 

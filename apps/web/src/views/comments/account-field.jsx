@@ -14,7 +14,7 @@ const SOURCE_LABEL = {
 
 const cleanHandle = (networkId, value) => {
   const text = String(value || "").trim().replace(/^@/, "");
-  return networkId === "reddit" ? text.replace(/^u\//i, "") : text;
+  return networkId === "reddit" ? text.replace(/^\/?u\//i, "") : text;
 };
 export const sameHandle = (networkId, a, b) => cleanHandle(networkId, a).toLowerCase() === cleanHandle(networkId, b).toLowerCase();
 const shownHandle = (networkId, value) => {
