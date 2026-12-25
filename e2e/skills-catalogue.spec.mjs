@@ -194,6 +194,10 @@ for (const [w, h] of SIZES) test(`strict sandbox in project settings ${w}`, asyn
   } else await head.getByRole("button", { name: "Edit", exact: true }).click();
   const modal = page.locator(".project-modal");
   const strict = modal.getByRole("switch", { name: "Strict sandbox" });
+  // Only for isolated agents: the switch waits for that choice.
+  await expect(strict).toBeDisabled();
+  await modal.getByRole("button", { name: "Agent isolation" }).click();
+  await page.getByRole("option", { name: "Isolated", exact: true }).click();
   await strict.click();
   await expect(strict).toBeChecked();
   const hosts = modal.getByRole("textbox", { name: /Extra allowed hosts/ });
