@@ -1,0 +1,806 @@
+{
+  "id": "connect-social",
+  "version": 1,
+  "icon": "share",
+  "level": "full",
+  "category": "grow",
+  "cover": "connect-social.webp",
+  "duration": {
+    "en": "About 5 minutes per network",
+    "fr": "Environ 5 minutes par réseau",
+    "es": "Unos 5 minutos por red",
+    "de": "Etwa 5 Minuten pro Netzwerk"
+  },
+  "services": [
+    "youtube",
+    "instagram",
+    "facebook",
+    "linkedin",
+    "x",
+    "tiktok",
+    "zernio"
+  ],
+  "author": "Noyau",
+  "license": "MIT",
+  "title": {
+    "en": "Connect your social accounts",
+    "fr": "Relier les réseaux sociaux",
+    "es": "Conectar tus redes sociales",
+    "de": "Deine Social-Media-Konten verbinden"
+  },
+  "summary": {
+    "en": "For accounts you already have. Tick your networks: an agent creates each key in your Chrome, stores it in the project's vault and connects it to Social.",
+    "fr": "Pour les comptes que tu as déjà. Coche tes réseaux : un agent crée chaque clé dans ton Chrome, la range dans le coffre-fort du projet et la relie à Social.",
+    "es": "Para las cuentas que ya tienes. Marca tus redes: un agente crea cada clave en tu Chrome, la guarda en la bóveda del proyecto y la conecta a Social.",
+    "de": "Für Konten, die du schon hast. Kreuze deine Netzwerke an: Ein Agent erstellt jeden Schlüssel in deinem Chrome, legt ihn im Tresor des Projekts ab und verbindet ihn mit Social."
+  },
+  "goal": {
+    "en": "The project's existing social accounts are connected to Social, without creating any account.",
+    "fr": "Les comptes sociaux existants du projet sont reliés à Social, sans créer aucun compte.",
+    "es": "Las cuentas sociales existentes del proyecto están conectadas a Social, sin crear ninguna cuenta.",
+    "de": "Die vorhandenen Social-Media-Konten des Projekts sind mit Social verbunden, ohne ein neues Konto zu erstellen."
+  },
+  "done": {
+    "en": "Each network you ticked is connected for this project, and you know which ones give figures and which do not.",
+    "fr": "Chaque réseau coché est relié pour ce projet, et tu sais lesquels donnent des chiffres et lesquels n'en donnent pas.",
+    "es": "Cada red marcada está conectada para este proyecto, y sabes cuáles dan cifras y cuáles no.",
+    "de": "Jedes angekreuzte Netzwerk ist für dieses Projekt verbunden, und du weißt, welche Zahlen liefern und welche nicht."
+  },
+  "connects": {
+    "plugin": "noyau-social",
+    "name": "Social",
+    "query": "accounts"
+  },
+  "suggest": {
+    "accounts": [
+      "youtube",
+      "instagram",
+      "facebook",
+      "linkedin",
+      "x",
+      "tiktok"
+    ]
+  },
+  "warnings": [
+    {
+      "en": "Instagram, Facebook, LinkedIn and X limit or forbid automated use of their sites and could restrict an account. Each network says so before the agent starts, and you decide.",
+      "fr": "Instagram, Facebook, LinkedIn et X limitent ou interdisent l'usage automatisé de leurs sites et pourraient restreindre un compte. Chaque réseau le rappelle avant que l'agent commence, et tu décides.",
+      "es": "Instagram, Facebook, LinkedIn y X limitan o prohíben el uso automatizado de sus sitios y podrían restringir una cuenta. Cada red lo recuerda antes de que empiece el agente, y tú decides.",
+      "de": "Instagram, Facebook, LinkedIn und X begrenzen oder verbieten die automatisierte Nutzung ihrer Websites und könnten ein Konto einschränken. Jedes Netzwerk weist darauf hin, bevor der Agent beginnt, und du entscheidest."
+    }
+  ],
+  "prerequisites": [
+    {
+      "id": "social-plugin",
+      "title": {
+        "en": "The Social plugin is installed",
+        "fr": "Le plugin Social est installé",
+        "es": "El plugin Social está instalado",
+        "de": "Das Social-Plugin ist installiert"
+      },
+      "url": "/?view=admin&section=modules",
+      "detect": {
+        "plugin": "noyau-social"
+      }
+    }
+  ],
+  "settings": [
+    {
+      "id": "networks",
+      "type": "multi",
+      "recommend": [
+        "zernio"
+      ],
+      "question": {
+        "en": "Which networks do you want to connect?",
+        "fr": "Quels réseaux veux-tu relier ?",
+        "es": "¿Qué redes quieres conectar?",
+        "de": "Welche Netzwerke möchtest du verbinden?"
+      },
+      "why": {
+        "en": "The simplest start: one key for several networks, free for 2 accounts.",
+        "fr": "Le départ le plus simple : une clé pour plusieurs réseaux, gratuite pour 2 comptes.",
+        "es": "La forma más sencilla de empezar: una clave para varias redes, gratis para 2 cuentas.",
+        "de": "Der einfachste Einstieg: ein Schlüssel für mehrere Netzwerke, kostenlos für 2 Konten."
+      },
+      "options": [
+        {
+          "id": "zernio",
+          "label": {
+            "en": "Zernio",
+            "fr": "Zernio",
+            "es": "Zernio",
+            "de": "Zernio"
+          },
+          "services": [
+            "zernio"
+          ],
+          "note": {
+            "en": "Reads figures and schedules posts on every network",
+            "fr": "Lit les chiffres et programme les publications sur tous les réseaux",
+            "es": "Lee cifras y programa publicaciones en todas las redes",
+            "de": "Liest Zahlen und plant Beiträge in allen Netzwerken"
+          }
+        },
+        {
+          "id": "youtube",
+          "label": {
+            "en": "YouTube",
+            "fr": "YouTube",
+            "es": "YouTube",
+            "de": "YouTube"
+          },
+          "services": [
+            "youtube"
+          ],
+          "note": {
+            "en": "Reads public figures",
+            "fr": "Lit les chiffres publics",
+            "es": "Lee cifras públicas",
+            "de": "Liest öffentliche Zahlen"
+          }
+        },
+        {
+          "id": "instagram",
+          "label": {
+            "en": "Instagram",
+            "fr": "Instagram",
+            "es": "Instagram",
+            "de": "Instagram"
+          },
+          "services": [
+            "instagram"
+          ],
+          "note": {
+            "en": "Reads the figures of a professional account",
+            "fr": "Lit les chiffres d'un compte professionnel",
+            "es": "Lee las cifras de una cuenta profesional",
+            "de": "Liest die Zahlen eines professionellen Kontos"
+          }
+        },
+        {
+          "id": "facebook",
+          "label": {
+            "en": "Facebook",
+            "fr": "Facebook",
+            "es": "Facebook",
+            "de": "Facebook"
+          },
+          "services": [
+            "facebook"
+          ],
+          "note": {
+            "en": "Reads the figures of your Pages",
+            "fr": "Lit les chiffres de tes Pages",
+            "es": "Lee las cifras de tus páginas",
+            "de": "Liest die Zahlen deiner Seiten"
+          }
+        },
+        {
+          "id": "linkedin",
+          "label": {
+            "en": "LinkedIn",
+            "fr": "LinkedIn",
+            "es": "LinkedIn",
+            "de": "LinkedIn"
+          },
+          "services": [
+            "linkedin"
+          ],
+          "note": {
+            "en": "Posts on your own profile, reads no figures",
+            "fr": "Publie sur ton propre profil, ne lit aucun chiffre",
+            "es": "Publica en tu propio perfil, no lee cifras",
+            "de": "Veröffentlicht in deinem eigenen Profil, liest keine Zahlen"
+          }
+        },
+        {
+          "id": "x",
+          "label": {
+            "en": "X",
+            "fr": "X",
+            "es": "X",
+            "de": "X"
+          },
+          "services": [
+            "x"
+          ],
+          "note": {
+            "en": "Reads figures once you buy credits from X",
+            "fr": "Lit les chiffres une fois des crédits achetés à X",
+            "es": "Lee cifras cuando compras créditos a X",
+            "de": "Liest Zahlen, sobald du Guthaben bei X kaufst"
+          }
+        },
+        {
+          "id": "tiktok",
+          "label": {
+            "en": "TikTok",
+            "fr": "TikTok",
+            "es": "TikTok",
+            "de": "TikTok"
+          },
+          "services": [
+            "tiktok"
+          ],
+          "note": {
+            "en": "You connect it yourself, through Zernio or Buffer",
+            "fr": "Tu le relies toi-même, avec Zernio ou Buffer",
+            "es": "Lo conectas tú, con Zernio o Buffer",
+            "de": "Du verbindest es selbst, über Zernio oder Buffer"
+          }
+        }
+      ]
+    }
+  ],
+  "stages": [
+    {
+      "id": "keys",
+      "title": {
+        "en": "Keys",
+        "fr": "Clés",
+        "es": "Claves",
+        "de": "Schlüssel"
+      }
+    },
+    {
+      "id": "connect",
+      "title": {
+        "en": "Social",
+        "fr": "Social",
+        "es": "Social",
+        "de": "Social"
+      }
+    }
+  ],
+  "access": [
+    {
+      "id": "zernio",
+      "service": "Zernio",
+      "verify": "zernio",
+      "create": "zernio",
+      "when": {
+        "networks": [
+          "zernio"
+        ]
+      },
+      "url": "https://zernio.com/dashboard/api-keys",
+      "revokeUrl": "https://zernio.com/dashboard/api-keys",
+      "title": {
+        "en": "Zernio API key",
+        "fr": "Clé API Zernio",
+        "es": "Clave API de Zernio",
+        "de": "Zernio-API-Schlüssel"
+      },
+      "scopes": [
+        {
+          "en": "Sign up or sign in at zernio.com (free plan, no card)",
+          "fr": "Créer un compte ou te connecter sur zernio.com (offre gratuite, sans carte)",
+          "es": "Crear una cuenta o iniciar sesión en zernio.com (plan gratuito, sin tarjeta)",
+          "de": "Auf zernio.com ein Konto erstellen oder anmelden (kostenloser Plan, ohne Karte)"
+        },
+        {
+          "en": "Dashboard > API keys > Create API key (read and write), then paste it here: Zernio shows it once",
+          "fr": "Dashboard > API keys > Create API key (lecture et écriture), puis la coller ici : Zernio ne la montre qu'une fois",
+          "es": "Dashboard > API keys > Create API key (lectura y escritura) y pegarla aquí: Zernio la muestra una sola vez",
+          "de": "Dashboard > API keys > Create API key (Lesen und Schreiben) und hier einfügen: Zernio zeigt ihn nur einmal"
+        }
+      ],
+      "tips": {
+        "en": "One key for several networks: it reads the figures and schedules the posts of every account you authorize in Zernio.",
+        "fr": "Une clé pour plusieurs réseaux : elle lit les chiffres et programme les publications de chaque compte que tu autorises dans Zernio.",
+        "es": "Una clave para varias redes: lee las cifras y programa las publicaciones de cada cuenta que autorices en Zernio.",
+        "de": "Ein Schlüssel für mehrere Netzwerke: Er liest die Zahlen und plant die Beiträge jedes Kontos, das du in Zernio autorisierst."
+      },
+      "fields": [
+        {
+          "name": "ZERNIO_API_KEY",
+          "label": {
+            "en": "API key",
+            "fr": "Clé API",
+            "es": "Clave API",
+            "de": "API-Schlüssel"
+          }
+        }
+      ]
+    },
+    {
+      "id": "youtube",
+      "service": "YouTube",
+      "verify": "youtube-key",
+      "create": "youtube",
+      "vaultLogin": true,
+      "when": {
+        "networks": [
+          "youtube"
+        ]
+      },
+      "url": "https://console.cloud.google.com/apis/credentials",
+      "revokeUrl": "https://console.cloud.google.com/apis/credentials",
+      "title": {
+        "en": "YouTube API key",
+        "fr": "Clé API YouTube",
+        "es": "Clave API de YouTube",
+        "de": "YouTube-API-Schlüssel"
+      },
+      "scopes": [
+        {
+          "en": "In Google Cloud, enable YouTube Data API v3",
+          "fr": "Dans Google Cloud, activer YouTube Data API v3",
+          "es": "En Google Cloud, activar YouTube Data API v3",
+          "de": "In Google Cloud die YouTube Data API v3 aktivieren"
+        },
+        {
+          "en": "Create an API key restricted to that API, then paste it here",
+          "fr": "Créer une clé API limitée à cette API, puis la coller ici",
+          "es": "Crear una clave API limitada a esa API y pegarla aquí",
+          "de": "Einen auf diese API beschränkten API-Schlüssel erstellen und hier einfügen"
+        }
+      ],
+      "tips": {
+        "en": "It reads public figures only. It cannot publish.",
+        "fr": "Elle lit seulement les chiffres publics. Elle ne peut pas publier.",
+        "es": "Solo lee cifras públicas. No puede publicar.",
+        "de": "Er liest nur öffentliche Zahlen und kann nicht veröffentlichen."
+      },
+      "fields": [
+        {
+          "name": "YOUTUBE_API_KEY",
+          "label": {
+            "en": "API key",
+            "fr": "Clé API",
+            "es": "Clave API",
+            "de": "API-Schlüssel"
+          }
+        }
+      ]
+    },
+    {
+      "id": "instagram",
+      "service": "Instagram",
+      "verify": "instagram-token",
+      "create": "instagram",
+      "vaultLogin": true,
+      "when": {
+        "networks": [
+          "instagram"
+        ]
+      },
+      "url": "https://developers.facebook.com/apps",
+      "revokeUrl": "https://www.instagram.com/accounts/manage_access/",
+      "title": {
+        "en": "Instagram access token",
+        "fr": "Jeton d'accès Instagram",
+        "es": "Token de acceso de Instagram",
+        "de": "Instagram-Zugriffstoken"
+      },
+      "scopes": [
+        {
+          "en": "In your own Meta app, in development mode",
+          "fr": "Dans ta propre application Meta, en mode développement",
+          "es": "En tu propia aplicación de Meta, en modo desarrollo",
+          "de": "In deiner eigenen Meta-App, im Entwicklungsmodus"
+        },
+        {
+          "en": "API setup with Instagram login: permissions instagram_business_basic and instagram_business_manage_insights, then Generate token",
+          "fr": "API setup with Instagram login : autorisations instagram_business_basic et instagram_business_manage_insights, puis Generate token",
+          "es": "API setup with Instagram login: permisos instagram_business_basic e instagram_business_manage_insights, y luego Generate token",
+          "de": "API setup with Instagram login: Berechtigungen instagram_business_basic und instagram_business_manage_insights, dann Generate token"
+        }
+      ],
+      "tips": {
+        "en": "The Instagram account must be professional. The token lasts 60 days and Social renews it.",
+        "fr": "Le compte Instagram doit être professionnel. Le jeton dure 60 jours et Social le renouvelle.",
+        "es": "La cuenta de Instagram debe ser profesional. El token dura 60 días y Social lo renueva.",
+        "de": "Das Instagram-Konto muss ein professionelles Konto sein. Das Token gilt 60 Tage und Social erneuert es."
+      },
+      "fields": [
+        {
+          "name": "INSTAGRAM_INSIGHTS_TOKEN",
+          "label": {
+            "en": "Access token",
+            "fr": "Jeton d'accès",
+            "es": "Token de acceso",
+            "de": "Zugriffstoken"
+          }
+        }
+      ]
+    },
+    {
+      "id": "facebook",
+      "service": "Facebook",
+      "verify": "facebook-token",
+      "create": "facebook",
+      "vaultLogin": true,
+      "when": {
+        "networks": [
+          "facebook"
+        ]
+      },
+      "url": "https://developers.facebook.com/apps",
+      "revokeUrl": "https://www.facebook.com/settings?tab=business_tools",
+      "title": {
+        "en": "Facebook access token",
+        "fr": "Jeton d'accès Facebook",
+        "es": "Token de acceso de Facebook",
+        "de": "Facebook-Zugriffstoken"
+      },
+      "scopes": [
+        {
+          "en": "In your own Meta app, in development mode",
+          "fr": "Dans ta propre application Meta, en mode développement",
+          "es": "En tu propia aplicación de Meta, en modo desarrollo",
+          "de": "In deiner eigenen Meta-App, im Entwicklungsmodus"
+        },
+        {
+          "en": "Graph API Explorer: pages_show_list, pages_read_engagement and read_insights, then extend the token",
+          "fr": "Graph API Explorer : pages_show_list, pages_read_engagement et read_insights, puis prolonger le jeton",
+          "es": "Graph API Explorer: pages_show_list, pages_read_engagement y read_insights, y luego prolongar el token",
+          "de": "Graph API Explorer: pages_show_list, pages_read_engagement und read_insights, dann das Token verlängern"
+        }
+      ],
+      "tips": {
+        "en": "The token lasts about 60 days, then you create another one here.",
+        "fr": "Le jeton dure environ 60 jours, puis tu en crées un autre ici.",
+        "es": "El token dura unos 60 días; luego creas otro aquí.",
+        "de": "Das Token gilt etwa 60 Tage, danach erstellst du hier ein neues."
+      },
+      "fields": [
+        {
+          "name": "FACEBOOK_INSIGHTS_TOKEN",
+          "label": {
+            "en": "Access token",
+            "fr": "Jeton d'accès",
+            "es": "Token de acceso",
+            "de": "Zugriffstoken"
+          }
+        }
+      ]
+    },
+    {
+      "id": "linkedin",
+      "service": "LinkedIn",
+      "verify": "linkedin-token",
+      "create": "linkedin",
+      "vaultLogin": true,
+      "when": {
+        "networks": [
+          "linkedin"
+        ]
+      },
+      "url": "https://www.linkedin.com/developers/apps",
+      "revokeUrl": "https://www.linkedin.com/mypreferences/d/data-sharing-for-permitted-services",
+      "title": {
+        "en": "LinkedIn access token",
+        "fr": "Jeton d'accès LinkedIn",
+        "es": "Token de acceso de LinkedIn",
+        "de": "LinkedIn-Zugriffstoken"
+      },
+      "scopes": [
+        {
+          "en": "In your LinkedIn app, add the products Share on LinkedIn and Sign In with LinkedIn using OpenID Connect",
+          "fr": "Dans ton application LinkedIn, ajouter les produits Share on LinkedIn et Sign In with LinkedIn using OpenID Connect",
+          "es": "En tu aplicación de LinkedIn, añadir los productos Share on LinkedIn y Sign In with LinkedIn using OpenID Connect",
+          "de": "In deiner LinkedIn-App die Produkte Share on LinkedIn und Sign In with LinkedIn using OpenID Connect hinzufügen"
+        },
+        {
+          "en": "In LinkedIn's token generator, tick openid, profile and w_member_social, then paste the token here",
+          "fr": "Dans le générateur de jetons de LinkedIn, cocher openid, profile et w_member_social, puis coller le jeton ici",
+          "es": "En el generador de tokens de LinkedIn, marcar openid, profile y w_member_social, y pegar el token aquí",
+          "de": "Im Token-Generator von LinkedIn openid, profile und w_member_social ankreuzen und das Token hier einfügen"
+        }
+      ],
+      "tips": {
+        "en": "The company page must exist first. The token lasts about 60 days.",
+        "fr": "La page entreprise doit d'abord exister. Le jeton dure environ 60 jours.",
+        "es": "La página de empresa debe existir primero. El token dura unos 60 días.",
+        "de": "Die Unternehmensseite muss zuerst existieren. Das Token gilt etwa 60 Tage."
+      },
+      "fields": [
+        {
+          "name": "LINKEDIN_ACCESS_TOKEN",
+          "label": {
+            "en": "Access token",
+            "fr": "Jeton d'accès",
+            "es": "Token de acceso",
+            "de": "Zugriffstoken"
+          }
+        }
+      ]
+    },
+    {
+      "id": "x",
+      "service": "X",
+      "verify": "x-token",
+      "create": "x",
+      "vaultLogin": true,
+      "when": {
+        "networks": [
+          "x"
+        ]
+      },
+      "url": "https://console.x.com",
+      "revokeUrl": "https://console.x.com",
+      "title": {
+        "en": "X API bearer token",
+        "fr": "Jeton de l'API X",
+        "es": "Token de la API de X",
+        "de": "Token der X-API"
+      },
+      "scopes": [
+        {
+          "en": "In X's developer console, create an app and copy its Bearer Token",
+          "fr": "Dans la console développeur de X, créer une application et copier son Bearer Token",
+          "es": "En la consola para desarrolladores de X, crear una aplicación y copiar su Bearer Token",
+          "de": "In der Entwicklerkonsole von X eine App erstellen und ihr Bearer Token kopieren"
+        }
+      ],
+      "tips": {
+        "en": "Without credits bought in advance from X, this key works but reads nothing.",
+        "fr": "Sans crédits achetés d'avance à X, cette clé fonctionne mais ne lit rien.",
+        "es": "Sin créditos comprados por adelantado a X, esta clave funciona, pero no lee nada.",
+        "de": "Ohne vorab bei X gekauftes Guthaben funktioniert dieser Schlüssel, liest aber nichts."
+      },
+      "fields": [
+        {
+          "name": "X_BEARER_TOKEN",
+          "label": {
+            "en": "Bearer token",
+            "fr": "Bearer token",
+            "es": "Bearer token",
+            "de": "Bearer-Token"
+          }
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "id": "zernio-key",
+      "kind": "access",
+      "stage": "keys",
+      "access": "zernio",
+      "when": {
+        "networks": [
+          "zernio"
+        ]
+      },
+      "title": {
+        "en": "Zernio access",
+        "fr": "Accès Zernio",
+        "es": "Acceso a Zernio",
+        "de": "Zernio-Zugang"
+      }
+    },
+    {
+      "id": "youtube-key",
+      "kind": "access",
+      "stage": "keys",
+      "access": "youtube",
+      "when": {
+        "networks": [
+          "youtube"
+        ]
+      },
+      "title": {
+        "en": "YouTube access",
+        "fr": "Accès YouTube",
+        "es": "Acceso a YouTube",
+        "de": "YouTube-Zugang"
+      }
+    },
+    {
+      "id": "instagram-key",
+      "kind": "access",
+      "stage": "keys",
+      "access": "instagram",
+      "when": {
+        "networks": [
+          "instagram"
+        ]
+      },
+      "title": {
+        "en": "Instagram access",
+        "fr": "Accès Instagram",
+        "es": "Acceso a Instagram",
+        "de": "Instagram-Zugang"
+      }
+    },
+    {
+      "id": "facebook-key",
+      "kind": "access",
+      "stage": "keys",
+      "access": "facebook",
+      "when": {
+        "networks": [
+          "facebook"
+        ]
+      },
+      "title": {
+        "en": "Facebook access",
+        "fr": "Accès Facebook",
+        "es": "Acceso a Facebook",
+        "de": "Facebook-Zugang"
+      }
+    },
+    {
+      "id": "linkedin-key",
+      "kind": "access",
+      "stage": "keys",
+      "access": "linkedin",
+      "when": {
+        "networks": [
+          "linkedin"
+        ]
+      },
+      "title": {
+        "en": "LinkedIn access",
+        "fr": "Accès LinkedIn",
+        "es": "Acceso a LinkedIn",
+        "de": "LinkedIn-Zugang"
+      }
+    },
+    {
+      "id": "x-key",
+      "kind": "access",
+      "stage": "keys",
+      "access": "x",
+      "when": {
+        "networks": [
+          "x"
+        ]
+      },
+      "title": {
+        "en": "X access",
+        "fr": "Accès X",
+        "es": "Acceso a X",
+        "de": "X-Zugang"
+      }
+    },
+    {
+      "id": "zernio-accounts",
+      "kind": "founder",
+      "stage": "keys",
+      "needs": [
+        "zernio-key"
+      ],
+      "when": {
+        "networks": [
+          "zernio"
+        ]
+      },
+      "minutes": 3,
+      "url": "https://zernio.com",
+      "title": {
+        "en": "Authorize your accounts in Zernio",
+        "fr": "Autoriser tes comptes dans Zernio",
+        "es": "Autorizar tus cuentas en Zernio",
+        "de": "Deine Konten in Zernio autorisieren"
+      },
+      "detail": {
+        "en": "Zernio > Accounts > Connect: choose each network, sign in to the account and accept the permissions. The free plan takes 2 accounts.",
+        "fr": "Zernio > Accounts > Connect : choisis chaque réseau, connecte-toi au compte et accepte les autorisations. L'offre gratuite accepte 2 comptes.",
+        "es": "Zernio > Accounts > Connect: elige cada red, inicia sesión en la cuenta y acepta los permisos. El plan gratuito admite 2 cuentas.",
+        "de": "Zernio > Accounts > Connect: Wähle jedes Netzwerk, melde dich beim Konto an und akzeptiere die Berechtigungen. Der kostenlose Plan erlaubt 2 Konten."
+      }
+    },
+    {
+      "id": "tiktok-hand",
+      "kind": "founder",
+      "stage": "keys",
+      "needs": [
+        "zernio-key"
+      ],
+      "when": {
+        "networks": [
+          "tiktok"
+        ]
+      },
+      "minutes": 5,
+      "title": {
+        "en": "Connect TikTok yourself",
+        "fr": "Relier TikTok toi-même",
+        "es": "Conectar TikTok por tu cuenta",
+        "de": "TikTok selbst verbinden"
+      },
+      "detail": {
+        "en": "TikTok gives no key that an agent can create. In Zernio or Buffer, connect your TikTok account, then add that service in Social > Connections. Without one of them, Social only reads the follower count shown on your public profile.",
+        "fr": "TikTok ne donne aucune clé qu'un agent puisse créer. Dans Zernio ou Buffer, relie ton compte TikTok, puis ajoute ce service dans Social > Connections. Sans l'un des deux, Social lit seulement le nombre d'abonnés affiché sur ton profil public.",
+        "es": "TikTok no da ninguna clave que un agente pueda crear. En Zernio o Buffer, conecta tu cuenta de TikTok y añade ese servicio en Social > Connections. Sin uno de ellos, Social solo lee el número de seguidores de tu perfil público.",
+        "de": "TikTok bietet keinen Schlüssel, den ein Agent erstellen kann. Verbinde dein TikTok-Konto in Zernio oder Buffer und füge den Dienst dann in Social > Connections hinzu. Ohne einen davon liest Social nur die Followerzahl deines öffentlichen Profils."
+      }
+    },
+    {
+      "id": "social-link",
+      "kind": "auto",
+      "stage": "connect",
+      "lane": "social",
+      "needs": [
+        "zernio-key",
+        "youtube-key",
+        "instagram-key",
+        "facebook-key",
+        "linkedin-key",
+        "x-key"
+      ],
+      "detect": {
+        "connected": true
+      },
+      "title": {
+        "en": "Give every key to Social",
+        "fr": "Donner chaque clé à Social",
+        "es": "Dar cada clave a Social",
+        "de": "Jeden Schlüssel an Social geben"
+      },
+      "detail": {
+        "en": "Run noyau-playbook connections with this run's id. For each key not yet given to Social, run the plugins connect command it prints, with this project: the founder approves on a card and you never see the key. If Social is missing, install it first with the command it prints. Never create a key or an account yourself.",
+        "fr": "Lance noyau-playbook connections avec l'identifiant de ce run. Pour chaque clé pas encore donnée à Social, lance la commande plugins connect affichée, avec ce projet : le fondateur approuve sur une carte et tu ne vois jamais la clé. Si Social manque, installe-le d'abord avec la commande affichée. Ne crée jamais toi-même de clé ni de compte.",
+        "es": "Ejecuta noyau-playbook connections con el identificador de esta ejecución. Por cada clave que Social aún no tenga, ejecuta el comando plugins connect que muestra, con este proyecto: el fundador aprueba en una tarjeta y tú nunca ves la clave. Si falta Social, instálalo antes con el comando que muestra. Nunca crees tú una clave ni una cuenta.",
+        "de": "Führe noyau-playbook connections mit der ID dieses Laufs aus. Für jeden Schlüssel, den Social noch nicht hat, führe den angezeigten Befehl plugins connect mit diesem Projekt aus: Der Gründer stimmt auf einer Karte zu, und du siehst den Schlüssel nie. Fehlt Social, installiere es zuerst mit dem angezeigten Befehl. Erstelle nie selbst einen Schlüssel oder ein Konto."
+      }
+    },
+    {
+      "id": "social-accounts",
+      "kind": "founder",
+      "stage": "connect",
+      "needs": [
+        "social-link",
+        "zernio-accounts",
+        "tiktok-hand"
+      ],
+      "minutes": 2,
+      "title": {
+        "en": "Confirm your accounts in Social",
+        "fr": "Confirmer tes comptes dans Social",
+        "es": "Confirmar tus cuentas en Social",
+        "de": "Deine Konten in Social bestätigen"
+      },
+      "detail": {
+        "en": "Social > Accounts: choose this project, confirm the accounts found or add yours by its @handle. For LinkedIn, choose your profile once under Edit > LinkedIn account.",
+        "fr": "Social > Accounts : choisis ce projet, confirme les comptes trouvés ou ajoute le tien avec son @pseudo. Pour LinkedIn, choisis une fois ton profil dans Edit > LinkedIn account.",
+        "es": "Social > Accounts: elige este proyecto, confirma las cuentas encontradas o añade la tuya con su @usuario. Para LinkedIn, elige una vez tu perfil en Edit > LinkedIn account.",
+        "de": "Social > Accounts: Wähle dieses Projekt, bestätige die gefundenen Konten oder füge deins mit dem @Namen hinzu. Wähle für LinkedIn einmal dein Profil unter Edit > LinkedIn account."
+      }
+    },
+    {
+      "id": "social-verify",
+      "kind": "auto",
+      "check": "text",
+      "stage": "connect",
+      "lane": "social",
+      "needs": [
+        "social-accounts"
+      ],
+      "title": {
+        "en": "Check what Social reads",
+        "fr": "Vérifier ce que Social lit",
+        "es": "Comprobar qué lee Social",
+        "de": "Prüfen, was Social liest"
+      },
+      "detail": {
+        "en": "Run noyau-playbook connections again (the first figures take about a minute) and report one line per ticked network, from what it prints only: figures read, with the number; connected without figures; or not connected, with the reason. LinkedIn connects the founder's own profile and never gives figures. X gives none until credits are bought. Both are connected, not failed: say so, and never write that figures are read when none is shown. Then mark the step done with these lines.",
+        "fr": "Relance noyau-playbook connections (les premiers chiffres prennent environ une minute) et donne une ligne par réseau coché, seulement d'après ce qui s'affiche : chiffres lus, avec le nombre ; relié sans chiffres ; ou non relié, avec la raison. LinkedIn relie le propre profil du fondateur et ne donne jamais de chiffres. X n'en donne aucun tant que des crédits ne sont pas achetés. Les deux sont reliés, pas en échec : dis-le, et n'écris jamais que des chiffres sont lus quand aucun ne s'affiche. Termine ensuite l'étape avec ces lignes.",
+        "es": "Ejecuta de nuevo noyau-playbook connections (las primeras cifras tardan alrededor de un minuto) y da una línea por red marcada, solo a partir de lo que muestra: cifras leídas, con el número; conectada sin cifras; o no conectada, con el motivo. LinkedIn conecta el propio perfil del fundador y nunca da cifras. X no da ninguna hasta que se compran créditos. Ambas están conectadas, no han fallado: dilo, y nunca escribas que se leen cifras si no aparece ninguna. Después marca el paso como hecho con esas líneas.",
+        "de": "Führe noyau-playbook connections erneut aus (die ersten Zahlen brauchen etwa eine Minute) und melde eine Zeile je angekreuztem Netzwerk, nur nach der Ausgabe: Zahlen gelesen, mit dem Wert; verbunden ohne Zahlen; oder nicht verbunden, mit dem Grund. LinkedIn verbindet das eigene Profil des Gründers und liefert nie Zahlen. X liefert keine, bis Guthaben gekauft wird. Beide sind verbunden und nicht fehlgeschlagen: Sag das und schreibe nie, dass Zahlen gelesen werden, wenn keine angezeigt werden. Schließe den Schritt dann mit diesen Zeilen ab."
+      }
+    }
+  ],
+  "agents": [
+    {
+      "role": "social",
+      "match": [],
+      "title": {
+        "en": "Social connection",
+        "fr": "Connexion à Social",
+        "es": "Conexión a Social",
+        "de": "Social-Verbindung"
+      },
+      "prompt": {
+        "en": "You finish connecting the founder's existing social accounts to Social and report honestly what is read. You never create an account, publish, pay, or type a password.",
+        "fr": "Tu termines la liaison des comptes sociaux existants du fondateur à Social et tu dis honnêtement ce qui est lu. Tu ne crées jamais de compte, tu ne publies rien, tu ne paies rien et tu ne tapes aucun mot de passe.",
+        "es": "Terminas de conectar a Social las cuentas sociales existentes del fundador e informas con honestidad de lo que se lee. Nunca creas una cuenta, publicas, pagas ni escribes una contraseña.",
+        "de": "Du verbindest die vorhandenen Social-Media-Konten des Gründers fertig mit Social und meldest ehrlich, was gelesen wird. Du erstellst nie ein Konto, veröffentlichst nichts, bezahlst nichts und gibst kein Passwort ein."
+      }
+    }
+  ]
+}

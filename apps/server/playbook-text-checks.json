@@ -9,6 +9,7 @@
   "app-store/listing",
   "app-store/ios-build",
   "app-store/submit-ios",
+  "connect-social/social-verify",
   "customer-support/inbox",
   "customer-support/knowledge",
   "customer-support/faq",

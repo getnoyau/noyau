@@ -12,6 +12,9 @@ const MAX_ERROR = 300;
 const MAX_FORMER_AGENTS = 50;
 // Unlike in a playbook, no terms here are the agent's: a key binds the founder to a developer agreement.
 const TERMS_RULE = "Cookie banners are yours: refuse the optional cookies when one click does it, otherwise accept. Terms are never yours: sign-up terms, developer agreements, API and product terms are read and accepted by the founder, so hand over with noyau-browser ask \"<what to accept>\" and wait. The same goes for captchas, SMS or e-mail codes, phone, face or ID checks and passwords. Never declare anything in the founder's name that they have not written or confirmed.";
+// The founder's login, when their vault has it and the playbook allows it: typed by name on its own site, never seen.
+const LOGIN_SECRETS = ["email", "password"];
+const loginRule = (logins, script) => `Sign-in from the vault, instead of handing the sign-in page over: ${logins.map(({ entry, hosts }) => `on ${hosts.join(" or ")}, ${script} fill-secret --name "${entry}" (and --secret email for its address)`).join("; ")}. Noyau refuses these logins on any other site. Then ${script} confirm sign-in "<which account>", and click Sign in only once the founder approved; where confirm is not available, ask the founder to click Sign in themself. You never see the values. If one is refused by the site or has no value, hand over with ask: never try twice.`;
 const AGENT_GONE = "The agent stopped before the key was ready. Start again.";
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -74,6 +77,17 @@ export class AccessSetupService {
     return Promise.all([...this.chains].filter(([key]) => key.startsWith(`${projectId}:`)).map(([, run]) => run));
   }
 
+  // Why the agent of a key may not type this vault value here, or null: only its own logins, each on its own site.
+  // names: every id of this agent.
+  fillRefusal(names, { entry, secret = "password", url }) {
+    const setup = Object.values(this.store.all()).find((item) => names.includes(item.agentId) && LIVE.includes(item.status));
+    const login = list(setup?.logins).find((item) => item.entry.toLowerCase() === String(entry || "").trim().toLowerCase());
+    if (!login || !LOGIN_SECRETS.includes(secret)) return "This vault value is not for the agent of a key: hand the sign-in to the founder with ask.";
+    const { protocol, hostname } = URL.parse(String(url || "")) || {};
+    const isItsSite = protocol === "https:" && login.hosts.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+    return isItsSite ? null : `"${login.entry}" can only be typed on ${login.hosts.join(" or ")}. Read the page again, or hand over with ask.`;
+  }
+
   // The entry that holds the key: the service's own one first, else any that has this secret.
   async storedEntry(setup) {
     const { entries } = await this.vault.names(this.vaultScope(setup.projectId));
@@ -95,7 +109,7 @@ export class AccessSetupService {
     return result;
   }
 
-  start(profileId, projectId, serviceId, { origin, browser = "chrome", founderLanguage = null } = {}) {
+  start(profileId, projectId, serviceId, { origin, browser = "chrome", founderLanguage = null, logins = [] } = {}) {
     const service = accessService(serviceId);
     if (!service) throw fail("Noyau cannot create a key for this service.", 404);
     return this.serial(keyOf(projectId, serviceId), async () => {
@@ -108,7 +122,7 @@ export class AccessSetupService {
       if (!initialized || !unlocked) throw fail("Unlock this project's vault first: the key goes there.", 423, "vault-locked");
       const at = this.now();
       const setup = {
-        id: `acs-${crypto.randomBytes(6).toString("hex")}`, profileId, projectId, service: serviceId, origins: [origin], agentId: null, status: "working", error: null, label: null,
+        id: `acs-${crypto.randomBytes(6).toString("hex")}`, profileId, projectId, service: serviceId, origins: [origin], logins, agentId: null, status: "working", error: null, label: null,
         founderLanguage: /^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || "")) ? founderLanguage : null, createdAt: at, updatedAt: at,
         formerAgents: [...list(current?.formerAgents), current?.agentId].filter(Boolean).slice(-MAX_FORMER_AGENTS),
       };
@@ -207,6 +221,7 @@ export class AccessSetupService {
       "",
       browser === "chromium" ? `Browser: the founder chose the isolated browser for this: ${script("noyau-browser.mjs")} open ${service.url} --isolated. It is your only browser.` : CHROME_RULES,
       TERMS_RULE,
+      ...(list(setup.logins).length ? [loginRule(setup.logins, script("noyau-browser.mjs"))] : []),
       "Secrets: read masks keys and pictures of the page are off for you. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one.",
       "If the site warns about automation, restricts the account, or asks for a payment, a card or an identity check: stop at once, change nothing more there, and end with fail, quoting what it says.",
       "Never add a payment method, buy anything, invite anyone, connect a social account that these steps do not name, or delete a key that you did not create.",

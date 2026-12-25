@@ -25,6 +25,7 @@ const USAGE = `Usage:
        Ask the founder a yes/no (default) or a choice: a card with buttons on the run and a notification.
        --wait blocks until the answer and prints it (exit 2 on timeout: the answer still reaches your conversation)
   node scripts/noyau-playbook.mjs question <run> <question id> [--wait] [--timeout <minutes>]   Read (or wait for) an answer
+  node scripts/noyau-playbook.mjs connections <run>        For a playbook that connects a plugin: which keys it has, and which accounts the plugin reads
   node scripts/noyau-playbook.mjs connect <run> <access>     Authorization URL for an access whose client ID and secret are in the vault:
        the founder approves it in Chrome, Noyau exchanges the code and stores the tokens`;
 
@@ -130,6 +131,18 @@ export function formatRun(run) {
   return lines.join("\n");
 }
 
+// Facts only: a key that works and an account that is read are two different things.
+export function formatConnections({ plugin, name, isReady, keys, accounts, error }) {
+  if (!isReady) return `${name} (${plugin}) is not installed or is turned off: node scripts/noyau-agent.mjs plugins install ${plugin}`;
+  const keyLine = ({ service, title, entry, field, ok, linked, linkError }) => {
+    if (!entry) return `  ${title}: no key in the vault yet`;
+    if (linked) return `  ${title}: key checked and given to ${name}`;
+    return `  ${title}: key in the vault${ok ? ", checked" : ", not checked"}, not given to ${name} by this playbook${linkError ? ` (${linkError})` : ""}. To give it: node scripts/noyau-agent.mjs plugins connect ${plugin} ${service} --vault "${entry}" ${field} --project <this project>`;
+  };
+  const accountLine = ({ network, handle, followers, on, read }) => `  ${network} ${handle}: ${Number.isFinite(followers) ? `${followers} followers${on ? ` on ${on}` : ""}` : read ? "connected, no figure read yet" : "followed, but nothing reads it"}`;
+  return ["Keys:", ...(keys.length ? keys.map(keyLine) : ["  none"]), `Accounts in ${name} for this project:`, ...(accounts.length ? accounts.map(accountLine) : [`  none${error ? ` (${error})` : ""}`])].join("\n");
+}
+
 async function main() {
   if (command === "help" || command === "--help") return console.log(USAGE);
   const api = await client();
@@ -137,6 +150,11 @@ async function main() {
     const query = rest[0] ? `?run=${encodeURIComponent(rest[0])}` : "";
     const { runs } = await api(`/api/agent/playbooks${query}`);
     console.log(runs.length ? runs.map(formatRun).join("\n\n") : "No playbook in this project.");
+    return;
+  }
+  if (command === "connections") {
+    if (!rest[0]) throw new Error(USAGE);
+    console.log(formatConnections(await api(`/api/agent/playbooks/${encodeURIComponent(rest[0])}/connections`)));
     return;
   }
   if (command === "step") {

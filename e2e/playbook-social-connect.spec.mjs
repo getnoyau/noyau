@@ -17,7 +17,7 @@ const KEY = "zk_fake_never-show-me-7";
 const PASSWORD = "correct horse battery";
 const MANIFEST = {
   manifestVersion: 1, id: "noyau-social", name: "Social", version: "1.0.0", author: { name: "Noyau" }, license: "MIT", noyau: ">=0.300.0", permissions: ["secrets:account"], server: "server.js",
-  contributes: { connections: [{ id: "zernio", title: "Zernio", route: "PUT /connections/zernio", field: "key" }] },
+  contributes: { connections: [{ id: "zernio", title: "Zernio", route: "PUT /connections/zernio", field: "key", create: "zernio" }] },
 };
 // The fake Zernio: it knows one connected X account and shows it only to the right key.
 const SERVER = `import { definePlugin } from "@getnoyau/plugin-sdk";
@@ -82,6 +82,11 @@ test("on a real server, the X account playbook ends linked in Social with one hu
     const todo = (await noyau.api(context, "GET", `/api/projects/${projectId}/todo-founder`)).items.filter((item) => item.runId === run.id);
     expect(todo.map((item) => item.id), "the key is in the vault: only the human authorization is left").toEqual(["zernio-account"]);
 
+    // "Connect your social accounts" waits for the same key in Social: it is in the vault, not given yet.
+    const { run: accounts } = await noyau.api(context, "POST", base, { playbookId: "connect-social" });
+    const linkState = async () => (await noyau.api(context, "GET", `${base}/${accounts.id}`)).steps.find((step) => step.id === "social-link").state;
+    expect(await linkState()).toBe("todo");
+
     // The founder authorizes the account in Zernio, then the agent links it: the owner allows on the card.
     await noyau.api(context, "POST", `${base}/${run.id}/steps/zernio-account`, { state: "done" });
     const asking = spawn(process.execPath, ["scripts/noyau-agent.mjs", "plugins", "connect", "noyau-social", "zernio", "--vault", "Zernio", "ZERNIO_API_KEY", "--project", "Atlas"], { env });
@@ -95,6 +100,7 @@ test("on a real server, the X account playbook ends linked in Social with one hu
     await card.getByRole("button", { name: "Unlock and allow" }).click();
     await expect(card).toHaveCount(0, { timeout: 15_000 });
     expect(await ended).toBe(0);
+    await expect.poll(linkState, { message: "the owner's OK gave the key to Social" }).toBe("done");
     await noyau.api(context, "POST", `${base}/${run.id}/steps/social-link`, { state: "done" });
 
     // Social reads the account: the figures appear, then the agent closes the run.

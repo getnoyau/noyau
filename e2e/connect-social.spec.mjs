@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import fs from "node:fs";
+import { test, expect } from "@playwright/test";
+import { catalogCard, runView, validatePlaybook } from "../packages/shared/playbook-plan.js";
+import { ACCESS_SERVICES, publicService } from "../packages/shared/access-services.js";
+import { auditUi } from "./ui-audit.mjs";
+import { onPageError } from "./helpers/page-errors.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+
+// "Connect your social accounts": first in the catalog when the project is ready for it, networks to tick, then their keys.
+test.use({ serviceWorkers: "block", locale: "en-US", actionTimeout: 8_000 });
+test.describe.configure({ mode: "parallel" });
+
+const load = (id) => validatePlaybook(JSON.parse(fs.readFileSync(new URL(`../playbooks/${id}.json`, import.meta.url), "utf8")), id);
+const BOOK = load("connect-social");
+const BOOKS = [load("app-store"), BOOK, load("seo")];
+
+async function mockServer(page, { suggested = ["connect-social"] } = {}) {
+  const server = { settings: { networks: ["zernio"] }, quizAt: null, isStarted: false, access: { instagram: { logins: ["INSTAGRAM_SHOP"] } }, calls: [] };
+  const run = () => runView(BOOK, { id: "run-1", playbookId: BOOK.id, projectId: "shop", status: "active", settings: server.settings, gates: {}, steps: {}, access: server.access, created: [], agentIds: {}, prereqs: { "social-plugin": true }, startedAt: 1, updatedAt: 7, launchedAt: null, quizAt: server.quizAt });
+  await page.route("**/api/**", async (route) => {
+    const { pathname } = new URL(route.request().url());
+    const method = route.request().method();
+    const json = (data) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(data) });
+    if (method !== "GET") server.calls.push({ method, pathname, body: route.request().postDataJSON?.() || null });
+    if (pathname === "/api/playbooks") return json({ playbooks: BOOKS.map(catalogCard) });
+    if (pathname === "/api/projects/shop/playbooks/marks") return json({ marks: {}, suggested });
+    if (pathname === "/api/projects/shop/playbooks" && method === "POST") { server.isStarted = true; return json({ run: run(), resumed: false }); }
+    if (pathname === "/api/projects/shop/playbooks") return json({ runs: server.isStarted ? [run()] : [] });
+    if (pathname === "/api/projects/shop/playbooks/run-1" && method === "PATCH") { Object.assign(server, { settings: route.request().postDataJSON().settings, quizAt: 3 }); return json(run()); }
+    if (pathname === "/api/projects/shop/playbooks/run-1") return json(run());
+    if (pathname === "/api/projects/shop/vault/status") return json({ initialized: true, unlocked: false });
+    if (pathname === "/api/projects/shop/vault/unlock") return json({ token: "vault-token" });
+    if (pathname === "/api/projects/shop/access-setups") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: [], chrome: true });
+    if (pathname === "/api/projects/shop/todo-founder") return json({ items: [] });
+    return json({});
+  });
+  return server;
+}
+
+for (const { tag, ...viewport } of [{ tag: "desktop", width: 1280, height: 860 }, { tag: "phone", width: 390, height: 844 }]) for (const theme of ["noyau", "light"]) test.describe(`${tag} ${theme}`, () => {
+  test.use({ viewport, isMobile: tag === "phone", hasTouch: tag === "phone" });
+  test.beforeEach(({ page }) => page.addInitScript(() => localStorage.setItem("noyau:lang", "en")));
+
+  const look = async (page, name) => {
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`connect-social-${name}-${tag}-${theme}.png`), fullPage: true });
+    expect(await auditUi(page, { scope: ".pb-view" }), name).toEqual([]);
+  };
+
+  test("suggested first, networks to tick, then one key per network", async ({ page }) => {
+    const errors = [];
+    onPageError(page, (error) => errors.push(error.message));
+    const server = await mockServer(page);
+    await page.goto(`/e2e/playbook-run.html?theme=${theme}`);
+    const cards = page.locator(".pb-card-wrap");
+    await expect(cards.first()).toContainText("Connect your social accounts");
+    await expect(page.getByTestId("pb-card-suggested")).toHaveCount(1);
+    await look(page, "catalog");
+
+    await cards.first().locator(".pb-card").click();
+    await look(page, "detail");
+    await page.locator(".pb-apply button.primary").click();
+
+    const quiz = page.locator(".pb-quiz");
+    const box = (name) => quiz.locator(".pb-option").filter({ has: page.getByText(name, { exact: true }) });
+    const confirm = quiz.getByRole("button", { name: "Confirm my answer" });
+    await expect(box("Zernio")).toHaveAttribute("aria-pressed", "true");
+    await box("Zernio").click();
+    await expect(confirm, "one network at least").toBeDisabled();
+    for (const name of ["Instagram", "X", "TikTok"]) await box(name).click();
+    await expect(quiz.locator(".pb-option.selected")).toHaveCount(3);
+    await look(page, "networks");
+    await confirm.click();
+    await expect.poll(() => server.calls.at(-1)?.body).toEqual({ settings: { networks: ["instagram", "x", "tiktok"] } });
+
+    await page.locator(".pb-tabs").getByRole("tab", { name: /^Steps/ }).click();
+    await expect(page.locator(".pb-view")).toContainText("Connect TikTok yourself");
+    await look(page, "steps");
+    await page.locator(".pb-tabs").getByRole("tab", { name: /^Access/ }).click();
+    await page.locator(".vault-lock input[type=password]").first().fill("correct horse battery");
+    await page.locator(".vault-lock button[type=submit]").click();
+    await expect(page.locator(".pb-access-steps button")).toHaveText([/Instagram/, /X/]);
+    await expect(page.getByTestId("access-create-logins")).toContainText("INSTAGRAM_SHOP");
+    await look(page, "key");
+    expect(errors).toEqual([]);
+  });
+
+  test("a key Social has, a key it refused, and no suggestion without a reason", async ({ page }) => {
+    const server = await mockServer(page, { suggested: [] });
+    await page.goto(`/e2e/playbook-run.html?theme=${theme}`);
+    await expect(page.locator(".pb-card-wrap").first()).toContainText("App Store");
+    await expect(page.getByTestId("pb-card-suggested")).toHaveCount(0);
+    const ok = { present: true, ok: true, label: "Checked" };
+    Object.assign(server, { isStarted: true, quizAt: 3, settings: { networks: ["youtube", "x"] }, access: { youtube: { ...ok, linked: true }, x: { ...ok, linked: false, linkError: "Too many keys." } } });
+    await page.goto(`/e2e/playbook-run.html?theme=${theme}&run=run-1`);
+    await page.locator(".pb-tabs").getByRole("tab", { name: /^Access/ }).click();
+    await page.locator(".vault-lock input[type=password]").first().fill("correct horse battery");
+    await page.locator(".vault-lock button[type=submit]").click();
+    const linked = page.getByTestId("playbook-access-linked");
+    await page.locator(".pb-access-steps button").filter({ hasText: "YouTube" }).click();
+    await expect(linked).toHaveText("Social has this key, for this project only.");
+    await look(page, "linked");
+    await page.locator(".pb-access-steps button").last().click();
+    await expect(linked).toHaveText("The key works, but Social refused it: Too many keys.");
+    await look(page, "refused");
+  });
+});

@@ -28,8 +28,9 @@ function Parts({ service }) {
 }
 
 // origin: { run, access } for a playbook, { plugin, connection } for a plugin. onChange(setup) after each new state.
+// logins: names of the vault logins the agent may type here, once the person agreed.
 // unlock: shows the vault's lock here (a playbook already did it above).
-export function AccessCreate({ api, project, serviceId, origin, unlock = false, onChange, onUnavailable }) {
+export function AccessCreate({ api, project, serviceId, origin, logins = [], unlock = false, onChange, onUnavailable }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
@@ -114,6 +115,7 @@ export function AccessCreate({ api, project, serviceId, origin, unlock = false, 
       : <Banner tone="error">{setup.error}</Banner>)}
     {failure}
     <Parts service={service} />
+    {logins.length > 0 && <p className="nykey-about" data-testid="access-create-logins"><AppIcon name="lock" size={14} /><span>{tr("accessCreate.vaultLogins", logins.join(", "))}</span></p>}
     {note}
     {unlock && !vault.unlocked ? lock : <>
       {waitsChrome && <Banner tone="info" title={tr("accessCreate.chromeMissing")}>

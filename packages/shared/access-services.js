@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
 // Services whose API key an agent can create in the founder's own Chrome. One entry per service: where, which rights, what
-// stays with the founder. A playbook access names one with `create`, a plugin connection too. Checked on the date in `checkedAt`.
+// stays with the founder. signIn: the networks whose login its pages ask for, and the only sites it may be typed on. A playbook access names one with `create`, a plugin connection too. Checked on the date in `checkedAt`.
 const t = (en, fr, es, de) => ({ en, fr, es, de });
 
 const STORES = t("Stores it in the project's vault without seeing it, then checks it", "Le range dans le coffre-fort du projet sans le voir, puis le vérifie", "Lo guarda en la bóveda del proyecto sin verlo y luego lo comprueba", "Legt es ungesehen im Tresor des Projekts ab und prüft es dann");
@@ -34,6 +34,7 @@ export const ACCESS_SERVICES = {
   // Public figures only. Publishing on YouTube needs an OAuth client instead: the youtube-shorts playbook has its agent create it.
   youtube: {
     id: "youtube", name: "YouTube", entry: "YouTube API key", field: "YOUTUBE_API_KEY", verify: "youtube-key", checkedAt: "2026-12-25",
+    signIn: { youtube: ["accounts.google.com"] },
     url: "https://console.cloud.google.com/apis/credentials", revokeUrl: "https://console.cloud.google.com/apis/credentials",
     founder: [
       t("Sign in to Google, with its code if it asks for one", "Te connecter à Google, avec son code s'il en demande un", "Iniciar sesión en Google, con su código si lo pide", "Bei Google anmelden, mit dem Code, falls danach gefragt wird"),
@@ -54,6 +55,7 @@ export const ACCESS_SERVICES = {
   // Meta: one app per project, in development mode. It reads the accounts of the people on it, so no app review is sent.
   instagram: {
     id: "instagram", name: "Instagram", entry: "Instagram access token", field: "INSTAGRAM_INSIGHTS_TOKEN", verify: "instagram-token", shape: /^IG/, checkedAt: "2026-12-25",
+    signIn: { facebook: ["facebook.com"], instagram: ["instagram.com"] },
     url: "https://developers.facebook.com/apps", revokeUrl: "https://www.instagram.com/accounts/manage_access/",
     note: t("For your own professional account. The token lasts 60 days. Meta's terms limit automated use of its site: it could restrict your account, so the choice is yours.", "Pour ton propre compte professionnel. Le jeton dure 60 jours. Les conditions de Meta limitent l'usage automatisé de son site : il pourrait restreindre ton compte, à toi de décider.", "Para tu propia cuenta profesional. El token dura 60 días. Las condiciones de Meta limitan el uso automatizado de su sitio: podría restringir tu cuenta, tú decides.", "Für dein eigenes professionelles Konto. Das Token gilt 60 Tage. Die Bedingungen von Meta begrenzen die automatisierte Nutzung seiner Website: Dein Konto könnte eingeschränkt werden, du entscheidest."),
     founder: [
@@ -73,6 +75,7 @@ export const ACCESS_SERVICES = {
   },
   facebook: {
     id: "facebook", name: "Facebook", entry: "Facebook access token", field: "FACEBOOK_INSIGHTS_TOKEN", verify: "facebook-token", shape: /^EAA/, checkedAt: "2026-12-25",
+    signIn: { facebook: ["facebook.com"] },
     url: "https://developers.facebook.com/apps", revokeUrl: "https://www.facebook.com/settings?tab=business_tools",
     note: t("For the Pages you manage. The token lasts about 60 days, then you create another one here. Meta's terms limit automated use of its site: it could restrict your account, so the choice is yours.", "Pour les Pages que tu gères. Le jeton dure environ 60 jours, puis tu en crées un autre ici. Les conditions de Meta limitent l'usage automatisé de son site : il pourrait restreindre ton compte, à toi de décider.", "Para las páginas que administras. El token dura unos 60 días; luego creas otro aquí. Las condiciones de Meta limitan el uso automatizado de su sitio: podría restringir tu cuenta, tú decides.", "Für die Seiten, die du verwaltest. Das Token gilt etwa 60 Tage, danach erstellst du hier ein neues. Die Bedingungen von Meta begrenzen die automatisierte Nutzung seiner Website: Dein Konto könnte eingeschränkt werden, du entscheidest."),
     founder: [
@@ -94,6 +97,7 @@ export const ACCESS_SERVICES = {
   // The person's own profile only: a company page and post figures need LinkedIn's review, which is never started here.
   linkedin: {
     id: "linkedin", name: "LinkedIn", entry: "LinkedIn access token", field: "LINKEDIN_ACCESS_TOKEN", verify: "linkedin-token", shape: /^AQ/, checkedAt: "2026-12-25",
+    signIn: { linkedin: ["linkedin.com"] },
     url: "https://www.linkedin.com/developers/apps", revokeUrl: "https://www.linkedin.com/mypreferences/d/data-sharing-for-permitted-services",
     note: t("It posts on your own profile and reads no figures. The token lasts about 60 days. LinkedIn's rules forbid agents that act on its site: it could restrict your account.", "Il publie sur ton propre profil et ne lit aucun chiffre. Le jeton dure environ 60 jours. Les règles de LinkedIn interdisent les agents qui agissent sur son site : il pourrait restreindre ton compte.", "Publica en tu propio perfil y no lee cifras. El token dura unos 60 días. Las normas de LinkedIn prohíben los agentes que actúan en su sitio: podría restringir tu cuenta.", "Es veröffentlicht in deinem eigenen Profil und liest keine Zahlen. Das Token gilt etwa 60 Tage. LinkedIn verbietet Agenten, die auf seiner Website handeln: Dein Konto könnte eingeschränkt werden."),
     founder: [
@@ -122,6 +126,7 @@ export const ACCESS_SERVICES = {
   // The key is free to create, each reading is not: the agent stops before any payment, and the note says so before and after.
   x: {
     id: "x", name: "X", entry: "X API bearer token", field: "X_BEARER_TOKEN", verify: "x-token", shape: /^AAAA/, checkedAt: "2026-12-25",
+    signIn: { x: ["x.com", "twitter.com"] },
     url: "https://console.x.com", revokeUrl: "https://console.x.com",
     note: t("Reading figures needs credits that you buy in advance from X: without them, this key reads nothing. The agent never pays. X's rules forbid automated use of its site: it could suspend your account.", "Lire des chiffres demande des crédits que tu achètes d'avance à X : sans eux, cette clé ne lit rien. L'agent ne paie jamais. Les règles de X interdisent l'usage automatisé de son site : il pourrait suspendre ton compte.", "Leer cifras requiere créditos que compras por adelantado a X: sin ellos, esta clave no lee nada. El agente nunca paga. Las normas de X prohíben el uso automatizado de su sitio: podría suspender tu cuenta.", "Zahlen zu lesen kostet Guthaben, das du vorab bei X kaufst: Ohne Guthaben liest dieser Schlüssel nichts. Der Agent bezahlt nie. X verbietet die automatisierte Nutzung seiner Website: Dein Konto könnte gesperrt werden."),
     founder: [

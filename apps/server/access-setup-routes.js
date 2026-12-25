@@ -10,8 +10,9 @@ const handle = (work) => async (request, response, next) => {
   catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message, ...(error.code ? { code: error.code } : {}) }); next(error); }
 };
 
+// loginsOf(projectId, origin): the vault logins its agent may type, by name.
 // originOf(projectId, profileId, body, serviceId): what asked for the key, checked: a playbook run's access or a plugin's connection.
-export function accessSetupRoutes({ setups, ownerProject, canUseVault, chromeReady, originOf }) {
+export function accessSetupRoutes({ setups, ownerProject, canUseVault, chromeReady, originOf, loginsOf = async () => [] }) {
   const router = express.Router();
   const P = "/projects/:id/access-setups";
   const owner = (request) => {
@@ -28,7 +29,7 @@ export function accessSetupRoutes({ setups, ownerProject, canUseVault, chromeRea
     const { service, browser, founderLanguage } = request.body || {};
     if (!accessService(service)) throw refuse("Noyau cannot create a key for this service.", 404);
     const origin = originOf(projectId, request.profile.id, request.body, service);
-    return { setup: await setups.start(request.profile.id, projectId, service, { origin, browser, founderLanguage }) };
+    return { setup: await setups.start(request.profile.id, projectId, service, { origin, browser, founderLanguage, logins: await loginsOf(projectId, origin) }) };
   }));
   router.post(`${P}/:setup/check`, handle(async (request) => ({ setup: await setups.check(owner(request), request.params.setup) })));
   router.delete(`${P}/:setup`, handle(async (request) => ({ setup: await setups.cancel(owner(request), request.params.setup) })));

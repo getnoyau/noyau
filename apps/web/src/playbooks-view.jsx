@@ -4,7 +4,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { writeClipboard } from "./copy-text.js";
 import { LANGUAGE, tr, trCount } from "./i18n.js";
 import { LockScreen, vaultSessions } from "./vault-view.jsx";
-import { planCounts } from "../../../packages/shared/playbook-plan.js";
+import { isQuestion, planCounts } from "../../../packages/shared/playbook-plan.js";
 import AccountForm from "./playbook-account-form.jsx";
 import ReviewQueue from "./playbooks-reviews.jsx";
 import RehearsalPanel from "./playbook-rehearsal.jsx";
@@ -50,7 +50,7 @@ const GATE_LABEL = { auto: tr("common.auto"), approve: tr("playbooks.iApprove"),
 const STATE_LABEL = { todo: tr("common.do"), doing: tr("common.progress"), waiting: tr("common.review"), failed: tr("playbooks.failedState"), done: tr("common.doneTaskState"), skipped: tr("playbooks.skipped") };
 // Caches kept between visits: coming back shows the last data at once, then refreshes.
 // resume: the screen to reopen when coming back from a skill's page.
-const cache = { catalog: null, runs: new Map(), todo: new Map(), marks: new Map(), skills: null, resume: null };
+const cache = { catalog: null, runs: new Map(), todo: new Map(), marks: new Map(), suggested: new Map(), skills: null, resume: null };
 const seenFocus = new WeakSet();
 const RUN_POLL_MS = 6000;
 
@@ -145,9 +145,10 @@ function StageBar({ view, onGo, waiting = null, idleAgent = null, onAllow = null
 }
 
 // An outline playbook names the main steps only: the agent works out the details at launch.
-function CardBadges({ card, mark }) {
+function CardBadges({ card, mark, isSuggested = false }) {
   return <span className="pb-card-top">
     <span className="pb-chip">{CATEGORY[card.category]}</span>
+    {isSuggested && <span className="pb-chip is-suggested" data-testid="pb-card-suggested">{tr("playbooks.suggested")}</span>}
     {mark && <span className={`pb-chip pb-mark-chip is-${mark}`}>{tr(mark === "done" ? "playbooks.markedDone" : "playbooks.markedHidden")}</span>}
     {card.level === "skeleton" && <span className="pb-chip pb-outline" title={tr("playbooks.mainStepsSetAgentWorks")}>{tr("playbooks.outline")}</span>}
   </span>;
@@ -166,18 +167,18 @@ function MarkActions({ card, mark, onMark }) {
   </span>;
 }
 
-function Card({ card, onOpen, mark, onMark }) {
+function Card({ card, onOpen, mark, onMark, isSuggested = false }) {
   return <div className={`pb-card-wrap ${mark ? `is-${mark}` : ""}`}>
-    <PlainCard card={card} onOpen={onOpen} mark={mark} />
+    <PlainCard card={card} onOpen={onOpen} mark={mark} isSuggested={isSuggested} />
     <MarkActions card={card} mark={mark} onMark={onMark} />
   </div>;
 }
 
-function PlainCard({ card, onOpen, mark }) {
+function PlainCard({ card, onOpen, mark, isSuggested }) {
   return <button type="button" className="pb-card" onClick={onOpen}>
     <Cover card={card} />
     <span className="pb-card-body">
-      <CardBadges card={card} mark={mark} />
+      <CardBadges card={card} mark={mark} isSuggested={isSuggested} />
       <strong>{pick(card.title)}</strong>
       <span className="pb-card-summary">{pick(card.summary)}</span>
       <span className="pb-card-meta">
@@ -282,18 +283,23 @@ function Detail({ api, card, projects, projectId, onProject, onApply, onApplied,
 
 // startAt: the question to open on (a step's "Change my answer").
 function Quiz({ view, card, onSave, onSkip, busy, startAt = null }) {
-  const questions = list(view.playbook.settings).filter((setting) => setting.type === "choice" && list(setting.options).length);
+  const questions = list(view.playbook.settings).filter(isQuestion);
   const [answers, setAnswers] = useState(() => ({ ...view.settings }));
   const [index, setIndex] = useState(() => Math.max(0, questions.findIndex((item) => item.id === startAt)));
   const book = card ? { steps: list(card.preview?.steps), access: list(card.preview?.access), settings: questions } : null;
   const before = book ? planCounts(book, {}) : null;
   const now = book ? planCounts(book, answers) : null;
   const question = questions[index];
+  const isMulti = question.type === "multi";
+  // Several boxes can be ticked: the next question waits for the button, not for the first click.
   const choose = (value) => {
     const next = { ...answers, [question.id]: value };
     setAnswers(next);
-    if (index < questions.length - 1) setIndex(index + 1);
+    if (!isMulti && index < questions.length - 1) setIndex(index + 1);
   };
+  const isPicked = (value) => (isMulti ? list(answers[question.id]).includes(value) : answers[question.id] === value);
+  const pickOption = (value) => choose(!isMulti ? value : isPicked(value) ? answers[question.id].filter((item) => item !== value) : [...list(answers[question.id]), value]);
+  const isOpen = (item) => (item.type === "multi" ? !list(answers[item.id]).length : answers[item.id] === undefined);
   const last = index === questions.length - 1;
   return <section className="pb-quiz" aria-label={tr("playbooks.questions")}>
     <header>
@@ -302,13 +308,15 @@ function Quiz({ view, card, onSave, onSkip, busy, startAt = null }) {
     </header>
     <div className="pb-quiz-card">
       <h3>{pick(question.question)}</h3>
-      <div className="pb-options">
+      {isMulti && <p className="pb-muted">{tr("playbooks.tickSeveral")}</p>}
+      <div className={`pb-options ${isMulti ? "is-multi" : ""}`}>
         {list(question.options).map((option) => {
           const value = typeof option === "string" ? option : option.id;
-          const recommended = value === question.recommend;
-          return <button key={value} type="button" className={`pb-option ${answers[question.id] === value ? "selected" : ""}`} aria-pressed={answers[question.id] === value} onClick={() => choose(value)}>
-            <span className="pb-option-head"><ServiceMarks services={option.services} />{recommended && <span className="pb-reco">{tr("common.recommended")}</span>}</span>
+          const recommended = [question.recommend].flat().includes(value);
+          return <button key={value} type="button" className={`pb-option ${isPicked(value) ? "selected" : ""}`} aria-pressed={isPicked(value)} onClick={() => pickOption(value)}>
+            <span className="pb-option-head">{isMulti && <span className="pb-tick">{isPicked(value) && <AppIcon name="check" size={12} />}</span>}<ServiceMarks services={option.services} />{recommended && <span className="pb-reco">{tr("common.recommended")}</span>}</span>
             <strong>{pick(option.label) || value}</strong>
+            {pick(option.note) && <small>{pick(option.note)}</small>}
             {recommended && pick(question.why) && <small>{pick(question.why)}</small>}
           </button>;
         })}
@@ -319,8 +327,8 @@ function Quiz({ view, card, onSave, onSkip, busy, startAt = null }) {
       <button type="button" className="ghost" disabled={index === 0} onClick={() => setIndex(index - 1)}>{tr("playbooks.previous")}</button>
       {view.quizAt && <button type="button" className="ghost" onClick={onSkip}>{tr("common.cancel")}</button>}
       {last
-        ? <button type="button" className="primary" disabled={busy || questions.some((item) => answers[item.id] === undefined)} onClick={() => onSave(answers)}>{busy ? tr("common.saving") : tr(questions.length === 1 ? "playbooks.confirmMyAnswer" : "playbooks.confirmMyAnswers")}</button>
-        : <button type="button" className="primary" disabled={answers[question.id] === undefined} onClick={() => setIndex(index + 1)}>{tr("common.next")}</button>}
+        ? <button type="button" className="primary" disabled={busy || questions.some(isOpen)} onClick={() => onSave(answers)}>{busy ? tr("common.saving") : tr(questions.length === 1 ? "playbooks.confirmMyAnswer" : "playbooks.confirmMyAnswers")}</button>
+        : <button type="button" className="primary" disabled={isOpen(question)} onClick={() => setIndex(index + 1)}>{tr("common.next")}</button>}
     </footer>
     {view.quizAt && <p className="pb-muted pb-quiz-note">{tr("playbooks.progressKeptStepComesBack")}</p>}
   </section>;
@@ -445,7 +453,7 @@ function AccessSession({ api, project, view, focus, onRun }) {
         {item.url && <a className="ghost pb-link" href={item.url} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("common.open2", item.service)}</a>}
       </header>
       {canCreate && <Segmented className="pb-access-way" label={tr("accessCreate.way")} value={way} onChange={(value) => setWays({ ...ways, [item.id]: value })} options={[{ value: "agent", label: tr("accessCreate.create") }, { value: "self", label: tr("accessCreate.paste") }]} />}
-      {canCreate && way === "agent" && <AccessCreate key={item.id} api={api} project={project} serviceId={item.create.id} origin={{ run: view.id, access: item.id }} onChange={(setup) => { if (setup) setWays((current) => ({ ...current, [item.id]: "agent" })); created(setup); }} onUnavailable={() => setNoCreation(true)} />}
+      {canCreate && way === "agent" && <AccessCreate key={item.id} api={api} project={project} serviceId={item.create.id} logins={item.logins} origin={{ run: view.id, access: item.id }} onChange={(setup) => { if (setup) setWays((current) => ({ ...current, [item.id]: "agent" })); created(setup); }} onUnavailable={() => setNoCreation(true)} />}
       {way === "self" && <>{item.scopes.length > 0 && <div className="pb-scopes"><b>{tr("playbooks.exactPermissionsTick")}</b><ul>{item.scopes.map((scope) => <li key={pick(scope)}>{pick(scope)}</li>)}</ul></div>}
       <Tips text={item.tips} />
       <form ref={form} onSubmit={submit} autoComplete="off" className="pb-access-form">
@@ -459,6 +467,7 @@ function AccessSession({ api, project, view, focus, onRun }) {
           <button type="submit" className="primary" disabled={busy}>{busy ? tr("common.verifying") : item.present ? tr("common.check") : tr("playbooks.saveVerify")}</button>
         </div>
       </form></>}
+      {view.playbook.connects && item.present && item.ok && item.create && (item.linked || item.linkError) && <p className={`pb-result ${item.linked ? "ok" : "failed"}`} data-testid="playbook-access-linked">{item.linked ? tr("playbooks.keyGivenTo", view.playbook.connects.name) : tr("playbooks.keyNotTaken", view.playbook.connects.name, item.linkError)}</p>}
       {result && <p className={`pb-result ${result.ok ? "ok" : "failed"}`} role="status">{result.ok ? tr("playbooks.accessChecked", result.label ? ` : ${result.label}` : "") : result.error || tr("playbooks.checkFailed")}</p>}
     </div>
   </section>;
@@ -674,7 +683,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     else setTab("manual");
   }, [focus, Boolean(view)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!view) return <div className="pb-run">{error ? <p className="pb-error" role="alert">{error}</p> : <div className="pb-panel pb-skeleton" aria-busy="true" />}</div>;
-  const quizCount = list(view.playbook.settings).filter((setting) => setting.type === "choice").length;
+  const quizCount = list(view.playbook.settings).filter(isQuestion).length;
   const hasComments = view.playbook.panel === "comments";
   const missingPrereqs = list(view.prerequisites).some((item) => !item.met);
   // Shown once, the prerequisites stay put while one turns green (Chrome connecting): the founder moves on with Start.
@@ -786,6 +795,7 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   const [todo, setTodo] = useState(() => cache.todo.get(projectId) || []);
   const [category, setCategory] = useState("all");
   const [marks, setMarks] = useState(() => cache.marks.get(projectId) || {});
+  const [suggested, setSuggested] = useState(() => cache.suggested.get(projectId) || []);
   const [query, setQuery] = useState("");
   const searchInput = useRef(null);
   // null until the founder folds or unfolds it: a search that only finds marked cards then opens the section.
@@ -827,12 +837,12 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   const refresh = useCallback(async () => {
     if (!projectId) return;
     const base = `/api/projects/${encodeURIComponent(projectId)}`;
-    const [runsReply, todoReply, marksReply] = await Promise.all([api(`${base}/playbooks`), api(`${base}/todo-founder`), api(`${base}/playbooks/marks`).catch(() => ({ marks: cache.marks.get(projectId) || {} }))]);
+    const [runsReply, todoReply, marksReply] = await Promise.all([api(`${base}/playbooks`), api(`${base}/todo-founder`), api(`${base}/playbooks/marks`).catch(() => ({ marks: cache.marks.get(projectId) || {}, suggested: cache.suggested.get(projectId) }))]);
     const active = list(runsReply.runs).filter((run) => run.status !== "removed");
-    cache.runs.set(projectId, active); cache.todo.set(projectId, list(todoReply.items)); cache.marks.set(projectId, marksReply.marks || {});
-    setRuns(active); setTodo(list(todoReply.items)); setMarks(marksReply.marks || {});
+    cache.runs.set(projectId, active); cache.todo.set(projectId, list(todoReply.items)); cache.marks.set(projectId, marksReply.marks || {}); cache.suggested.set(projectId, list(marksReply.suggested));
+    setRuns(active); setTodo(list(todoReply.items)); setMarks(marksReply.marks || {}); setSuggested(list(marksReply.suggested));
   }, [api, projectId]);
-  useEffect(() => { setRuns(cache.runs.get(projectId) || null); setTodo(cache.todo.get(projectId) || []); setMarks(cache.marks.get(projectId) || {}); setIsProjectRefused(false); refresh().catch(() => setIsProjectRefused(true)); }, [projectId, refresh]);
+  useEffect(() => { setRuns(cache.runs.get(projectId) || null); setTodo(cache.todo.get(projectId) || []); setMarks(cache.marks.get(projectId) || {}); setSuggested(cache.suggested.get(projectId) || []); setIsProjectRefused(false); refresh().catch(() => setIsProjectRefused(true)); }, [projectId, refresh]);
   const mark = async (card, value) => {
     const previous = marks;
     const next = { ...marks };
@@ -858,7 +868,9 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
   const index = useMemo(() => indexPlaybooks(list(catalog), pick, (id) => CATEGORY[id]), [catalog]);
   const found = useMemo(() => searchPlaybooks(index, { query, category }), [index, query, category]);
   const isSearching = Boolean(query.trim());
-  const cards = found.filter((card) => !marks[card.id]);
+  // What this project is ready for comes first; the rest keeps the catalog's order.
+  const unmarked = found.filter((card) => !marks[card.id]);
+  const cards = [...unmarked.filter((card) => suggested.includes(card.id)), ...unmarked.filter((card) => !suggested.includes(card.id))];
   const markedCards = found.filter((card) => marks[card.id]);
   const isMarkedOpen = showMarked ?? (isSearching && !cards.length);
   const categories = useMemo(() => [...new Set(list(catalog).map((card) => card.category))], [catalog]);
@@ -915,7 +927,7 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
       : isSearching && !found.length ? <EmptyState className="pb-empty" icon={<AppIcon name="search" size={20} />}
         title={category === "all" ? tr("playbooks.searchEmpty", query.trim()) : tr("playbooks.searchEmptyCategory", query.trim(), CATEGORY[category])}
         action={<Button onClick={() => { setQuery(""); searchInput.current?.focus(); }}>{tr("common.clearSearch")}</Button>} />
-      : cards.length > 0 && <div className="pb-grid">{cards.map((card) => <Card key={card.id} card={card} onOpen={() => setScreen({ name: "detail", id: card.id })} onMark={project ? (value) => mark(card, value) : null} />)}</div>}
+      : cards.length > 0 && <div className="pb-grid">{cards.map((card) => <Card key={card.id} card={card} isSuggested={suggested.includes(card.id)} onOpen={() => setScreen({ name: "detail", id: card.id })} onMark={project ? (value) => mark(card, value) : null} />)}</div>}
     {markedCards.length > 0 && <section className="pb-marked" data-testid="pb-marked">
       <button type="button" className="ghost pb-marked-toggle" aria-expanded={isMarkedOpen} onClick={() => setShowMarked(!isMarkedOpen)}>
         <AppIcon name={isMarkedOpen ? "chevron-up" : "chevron-down"} size={14} />{tr("playbooks.markedCards", markedCards.length)}

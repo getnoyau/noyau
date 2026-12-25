@@ -36,7 +36,9 @@ async function saveAndVerify({ vault, scope, token, item, values = {}, files = [
     const tokenField = list(item.fields).find((field) => (field.role || "token") === "token");
     cloudflare = await cloudflareInventory(String(merged[tokenField?.name] || ""), { fetchImpl }).catch(() => null);
   }
-  return { result, cloudflare };
+  // The checked key itself, for a playbook that connects a plugin: it goes there and nowhere else.
+  const connect = async (link) => (link && result.ok ? link(merged[list(item.fields)[0].name]) : {});
+  return { result, cloudflare, connect };
 }
 
 // Revoke = drop the token's names from the project vault; the provider-side revocation stays a link for the founder.
@@ -81,7 +83,7 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
   router.get("/playbooks/attention", handle((request) => playbooks.attention(request.profile.id)));
   router.get(P, handle((request) => ({ runs: playbooks.runs(readProject(request)) })));
   router.get("/projects/:id/todo-founder", handle(async (request) => ({ items: await playbooks.founderTodo(readProject(request)) })));
-  router.get(`${P}/marks`, handle((request) => ({ marks: playbooks.marksOf(readProject(request)) })));
+  router.get(`${P}/marks`, handle(async (request) => { const projectId = readProject(request); return { marks: playbooks.marksOf(projectId), suggested: await playbooks.suggested(projectId) }; }));
   router.put(`${P}/marks/:playbook`, handle(async (request) => ({ marks: await playbooks.setMark(owner(request), request.params.playbook, request.body?.mark ?? null) })));
   // Rehearsals: each launch brief goes to one of the owner's engines k times; the result says whether it held every time.
   router.get(`${P}/evals`, handle((request) => ({ evals: playbookEvals ? playbookEvals.list(readProject(request)) : [] })));
@@ -210,9 +212,9 @@ export function playbookRoutes({ playbooks, playbookEvals = null, vault, readPro
   router.post(`${P}/:run/access/:item`, handle(async (request) => {
     const projectId = owner(request);
     const { item } = playbooks.accessItem(projectId, request.params.run, request.params.item);
-    const { result, cloudflare } = await saveAndVerify({ vault, scope: vaultScope(projectId), token: vaultToken(request), item, values: request.body?.values, files: request.body?.files, fetchImpl });
+    const { result, cloudflare, connect } = await saveAndVerify({ vault, scope: vaultScope(projectId), token: vaultToken(request), item, values: request.body?.values, files: request.body?.files, fetchImpl });
     if (cloudflare) cloudflareCache.set(projectId, cloudflare);
-    return { result, run: await playbooks.recordAccess(projectId, request.params.run, item.id, result) };
+    return { result, run: await playbooks.recordAccess(projectId, request.params.run, item.id, { ...result, ...await connect(playbooks.linker(projectId, request.params.run, item.id)) }) };
   }));
   return router;
 }
@@ -258,6 +260,7 @@ export function agentPlaybookRoutes({ playbooks, callerProject, oauth = null, br
     const { projectId } = callerProject(request);
     return playbooks.setStep(projectId, request.params.run, request.params.step, { state: request.body?.state, note: request.body?.note, proof: request.body?.proof, by: "agent" });
   }));
+  router.get("/:run/connections", handle((request) => playbooks.connections(callerProject(request).projectId, request.params.run)));
   router.post("/:run/questions", handle(async (request) => {
     const { projectId, agentId } = callerProject(request);
     const { question } = await playbooks.ask(projectId, request.params.run, { question: request.body?.question, options: request.body?.options, stepId: request.body?.stepId, agentId });

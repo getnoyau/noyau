@@ -62,6 +62,7 @@
 .pb-card-summary { color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.45; }
 .pb-card-top { display: flex; align-items: center; gap: var(--ny-space-2); }
 .pb-chip { display: inline-flex; align-items: center; min-height: 22px; padding: 0 var(--ny-space-2); border-radius: var(--ny-radius-pill); background: var(--ny-surface-hover); color: var(--ny-text-muted); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-medium); }
+.pb-chip.is-suggested { background: var(--ny-accent-soft); color: var(--ny-text); }
 .pb-chip.pb-outline { background: transparent; box-shadow: inset 0 0 0 1px var(--ny-border); }
 .pb-card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ny-space-2) var(--ny-space-3); margin-top: var(--ny-space-1); color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
 .pb-card-meta > span { display: inline-flex; align-items: center; gap: var(--ny-space-1); }
@@ -265,6 +266,11 @@
 .pb-option-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-2); min-height: 22px; }
 .pb-option strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
 .pb-option small { font-size: var(--ny-text-xs); color: var(--ny-text-muted); line-height: 1.4; }
+.pb-options.is-multi .pb-option-head { justify-content: flex-start; }
+/* One card too many for rows of three: the first takes its own row, never the last one alone. */
+.pb-options.is-multi .pb-option:first-child:nth-last-child(3n+1) { grid-column: 1 / -1; min-height: 0; }
+.pb-tick { flex: none; display: grid; place-items: center; width: var(--ny-space-5); height: var(--ny-space-5); border: 1.5px solid var(--ny-text-faint); border-radius: var(--ny-radius-sm); }
+.pb-option.selected .pb-tick { border-color: var(--ny-accent); background: var(--ny-accent); color: var(--ny-accent-contrast); }
 .pb-reco { margin-left: auto; padding: 0 var(--ny-space-2); min-height: 20px; display: inline-flex; align-items: center; border-radius: var(--ny-radius-pill); background: var(--ny-accent); color: var(--ny-accent-contrast); font-size: var(--ny-text-2xs); font-weight: var(--ny-weight-strong); }
 .pb-pick-for-me { justify-self: start; }
 .pb-quiz-note { text-align: center; }

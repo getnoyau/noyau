@@ -6,7 +6,7 @@ import { ACCOUNT_FORM, NETWORKS } from "./social-account.js";
 
 export const STEP_STATES = ["todo", "doing", "waiting", "failed", "done", "skipped"];
 // What a step's detect can check (apps/server/playbooks.js detectStep): an unknown key would never pass, so it is refused.
-export const DETECT_KEYS = ["secrets", "files", "urls", "agent", "automation", "credential", "chrome", "account", "cloudflare", "comments"];
+export const DETECT_KEYS = ["secrets", "files", "urls", "agent", "automation", "credential", "chrome", "account", "cloudflare", "comments", "plugin", "connected"];
 export const GATES = ["auto", "approve", "manual"];
 const KINDS = ["access", "manual", "founder", "auto"];
 const LEVELS = ["full", "skeleton"];
@@ -64,6 +64,10 @@ export function validatePlaybook(book, fileId = book?.id) {
     if (list(item.fields).filter((field) => !field.optional).map((field) => field.name).join() !== service.field) throw new Error(`${book.id}/${item.id}: create gives ${service.field} only`);
     if (item.verify !== service.verify) throw new Error(`${book.id}/${item.id}: create needs verify "${service.verify}"`);
   }
+  // vaultLogin: the agent that creates this key may type the network's login from the vault, by name, once the founder agreed.
+  for (const item of list(book.access)) if (item.vaultLogin !== undefined && !accessService(item.create)?.signIn) throw new Error(`${book.id}/${item.id}: vaultLogin needs create, with a service that has a sign-in`);
+  if (book.connects !== undefined && !(ID.test(book.connects?.plugin || "") && book.connects.name && ID.test(book.connects.query || ""))) throw new Error(`${book.id}: connects needs plugin, name and query`);
+  if (book.suggest !== undefined && !(list(book.suggest?.accounts).length && book.suggest.accounts.every((network) => Object.hasOwn(NETWORKS, network)))) throw new Error(`${book.id}: suggest.accounts must name known networks`);
   if (book.account !== undefined && (!ID.test(book.account || "") || book.account === book.id)) throw new Error(`${book.id}: account must name an account playbook`);
   for (const item of list(book.access)) {
     if (item.setup === undefined) continue;
@@ -78,15 +82,16 @@ export function validatePlaybook(book, fileId = book?.id) {
   for (const stage of list(book.stages)) if (!ID.test(stage.id || "") || !stage.title?.en) throw new Error(`${book.id}: stage needs id and en title`);
   const settings = new Map(list(book.settings).map((setting) => [setting.id, setting]));
   for (const setting of list(book.settings)) {
-    if (setting.type !== "choice") continue;
+    if (!isQuestion(setting)) continue;
     const options = list(setting.options).map((option) => option.id);
-    if (setting.recommend !== undefined && !options.includes(setting.recommend)) throw new Error(`${book.id}/${setting.id}: recommend is not an option`);
+    if (setting.type === "multi" && !list(setting.recommend).length) throw new Error(`${book.id}/${setting.id}: recommend at least one option`);
+    if (setting.recommend !== undefined && ![setting.recommend].flat().every((id) => options.includes(id))) throw new Error(`${book.id}/${setting.id}: recommend is not an option`);
   }
   const checkWhen = (owner, when) => {
     for (const [id, values] of Object.entries(when || {})) {
       const setting = settings.get(id);
       if (!setting) throw new Error(`${owner}: when refers to unknown setting ${id}`);
-      if (setting.type === "choice") for (const value of list(values)) if (!list(setting.options).some((option) => option.id === value)) throw new Error(`${owner}: when ${id} has unknown option ${value}`);
+      if (isQuestion(setting)) for (const value of list(values)) if (!list(setting.options).some((option) => option.id === value)) throw new Error(`${owner}: when ${id} has unknown option ${value}`);
     }
   };
   for (const step of steps) {
@@ -107,9 +112,12 @@ export function validatePlaybook(book, fileId = book?.id) {
   return book;
 }
 
-// A step or token kept by the quiz answers. when = { setting: [allowed values] }; a missing answer keeps it.
+// The quiz asks these: "choice" takes one option, "multi" one or more (its answer is a list).
+export const isQuestion = (setting) => (setting.type === "choice" || setting.type === "multi") && list(setting.options).length > 0;
+
+// A step or token kept by the quiz answers. when = { setting: [allowed values] }; a missing answer keeps it, one ticked option is enough.
 export function applies(when, settings = {}) {
-  return Object.entries(when || {}).every(([id, values]) => settings[id] === undefined || list(values).includes(settings[id]));
+  return Object.entries(when || {}).every(([id, values]) => settings[id] === undefined || [settings[id]].flat().some((value) => list(values).includes(value)));
 }
 
 // The playbook as the answers shape it: dropped steps vanish from needs, so the rest still chains.
@@ -271,7 +279,7 @@ export function runView(book, run) {
       founder: { left: founderLeft, total: founderTotal, minutes: steps.filter((step) => !finished(step)).reduce((sum, step) => sum + stepMinutes(step), 0) + accessView.filter((item) => !accessOk(item)).length * MINUTES.token }, stages, currentStage: current?.id || null,
       checkpoint: run.checkpoint || null, stuck: Boolean(run.stuck), agentDown: Boolean(run.agentDown), quizAt: run.quizAt || null, inputs: run.inputs || null, credential: run.credential || null, account: run.account || null, browser: run.browser || (book.form ? "chrome" : null), prerequisites: list(book.prerequisites).map((item) => ({ ...item, met: Boolean(run.prereqs?.[item.id]) })),
       hidden: book.steps.length - steps.length,
-      playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), form: formView(book), agents: list(book.agents).map(({ role, title }) => ({ role, title })) },
+      playbook: { ...storeFields(book), title: book.title, summary: book.summary, goal: book.goal, done: book.done, stack: list(book.stack), warnings: list(book.warnings), settings: list(book.settings), form: formView(book), connects: book.connects ? { plugin: book.connects.plugin, name: book.connects.name } : null, agents: list(book.agents).map(({ role, title }) => ({ role, title })) },
       access: accessView,
       questions,
       steps,

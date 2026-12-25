@@ -24,11 +24,12 @@ const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const SECRET_FIELD = /^[A-Za-z][\w.:/-]{0,63}$/;
 
 export const NO_PICTURES = "Pictures of the page are off for an agent that creates a key: use read, and ask the founder for what it does not show.";
+// fillRefusal(sessionId, { entry, secret, url }): why such an agent may not type that vault value on this page, or null.
 // isCreatingKey(sessionId): this agent was started by "Create it for me" (access-setup.js), whether it is done or not.
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
 // tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, sendGuard = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, sendGuard = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, fillRefusal = () => null, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
   const router = createRouter();
   // The computer tab (the founder's Chrome through the screen) answers like a lent tab: one set of routes for both.
   const lentOf = (sessionId) => computerBrowser?.get(sessionId) || lentTabs?.get(sessionId) || null;
@@ -373,13 +374,19 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   }));
 
   // generate: a new password, saved to the vault then typed; otherwise the vault value is typed.
-  router.post("/api/sessions/:id/browser/fill-secret", handle(({ request, actor, sessionId }) => {
+  router.post("/api/sessions/:id/browser/fill-secret", handle(async ({ request, actor, sessionId }) => {
     sendGuard?.assertBrowserAction({ sessionId, profileId: profileOf(sessionId), actor, action: { type: "fill-secret" } });
     const body = request.body || {};
     const session = browserOf(request);
     if (body.generate === false) {
       if (!vault) throw httpError("The vault is not available on this server.", 503);
       const scope = vaultScopeOf(request, sessionId);
+      if (actor === "agent" && isCreatingKey(sessionId)) {
+        // On the real screen the address is the one of the last read: read again, the page may have changed since.
+        await session.readPage?.();
+        const refusal = fillRefusal(sessionId, { entry: body.name, secret: body.secret || "password", url: session.url || session.page?.url() });
+        if (refusal) throw httpError(refusal, 403);
+      }
       const agent = store.get(sessionId)?.name || sessionId;
       return session.fillFromVault(actor, { entry: body.name, secret: body.secret || "password", selector: body.selector }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill" }, consume));
     }

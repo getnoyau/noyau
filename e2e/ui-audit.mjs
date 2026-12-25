@@ -121,7 +121,7 @@ function auditInPage({ scope, ignore, touchMin, anatomy, INTERACTIVE }) {
       // Card grid whose last row keeps a single card next to empty cells.
       const cols = getComputedStyle(parent).display.includes("grid") ? getComputedStyle(parent).gridTemplateColumns.split(" ").filter(Boolean).length : 0;
       const last = boxes[boxes.length - 1], gridBox = parent.getBoundingClientRect();
-      if (cols >= 2 && group.length === kids.length && group.length > cols && group.length % cols === 1 && boxes.every((box) => box.height < 240) && last.width < gridBox.width * 0.75) add("carte seule sur la dernière ligne de la grille", group[group.length - 1], `${group.length} cartes sur ${cols} colonnes`);
+      if (cols >= 2 && group.length === kids.length && group.length > cols && group.length % cols === 1 && boxes.filter((box) => Math.abs(box.top - last.top) < 2).length === 1 && boxes.every((box) => box.height < 240) && last.width < gridBox.width * 0.75) add("carte seule sur la dernière ligne de la grille", group[group.length - 1], `${group.length} cartes sur ${cols} colonnes`);
       if (group[0].matches(INTERACTIVE)) continue; // clickable tiles: only the orphan card counts
       for (let i = 1; i < boxes.length; i += 1) {
         if (Math.abs(boxes[i].top - boxes[0].top) > 2) continue;

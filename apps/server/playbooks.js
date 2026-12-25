@@ -8,6 +8,7 @@ import { SessionStore } from "./session-store.js";
 import { checkpointMethods, TIMINGS } from "./playbook-checkpoints.js";
 import { SCREEN_RULES } from "./screen-control/rules.js";
 import { projectFacts } from "./social-prefill.js";
+import { accessService } from "../../packages/shared/access-services.js";
 import { accountPlan, NETWORKS, prefillAccount, validateAccountForm, vaultName } from "../../packages/shared/social-account.js";
 import { agentSetupPending, blockingCounts, catalogCard, catalogOrder, gateOf, GATES, ownerOf, pick, plan, ready, runView, STEP_STATES, validatePlaybook } from "../../packages/shared/playbook-plan.js";
 
@@ -61,6 +62,8 @@ export function detectStep(detect, facts) {
   if (list(detect.urls).length) checks.push(detect.urls.every((url) => facts.urls?.has(url)));
   if (detect.chrome) checks.push(Boolean(facts.chrome));
   if (detect.comments) checks.push(Boolean(facts.comments?.[detect.comments]));
+  if (detect.plugin) checks.push(Boolean(facts.plugins?.has(detect.plugin)));
+  if (detect.connected) checks.push(Boolean(facts.connected));
   if (detect.account) checks.push(Boolean(facts.account?.ready));
   if (detect.cloudflare) {
     const cf = facts.cloudflare;
@@ -79,6 +82,9 @@ function matchAgent(agents, words) {
   }) || null;
 }
 
+// A network's login in the vault: "INSTAGRAM_ATLAS", "Instagram" or "instagram.com", with its password filled.
+const loginsNamed = (entries, network) => list(entries).filter((entry) => new RegExp(`^${network}(?![a-z0-9])`, "i").test(entry.service || "") && list(entry.secrets).includes("password") && !list(entry.missing).includes("password"));
+
 function accessPresent(item, secrets) {
   return list(item.fields).filter((field) => !field.optional).every((field) => secrets.has(field.name));
 }
@@ -87,7 +93,8 @@ const CATALOG_MARKS = new Set(["hidden", "done"]);
 
 export class PlaybookService {
   // deps: project(id), vaultNames(projectId), agents(projectId), automations(profileId), createAutomation, setAutomationEnabled, removeAutomation,
-  // startAgent(profileId, input), sendAgent(profileId, id, message), stopAgent(profileId, id), cloudflare(projectId), pendingReviews(projectId)
+  // startAgent(profileId, input), sendAgent(profileId, id, message), stopAgent(profileId, id), cloudflare(projectId), pendingReviews(projectId),
+  // pluginReady(plugin, profileId), offerKey({ plugin, service, profileId, projectId }, value) -> { ok, error }, pluginQuery({ plugin, query, profileId, projectId })
   constructor({ file, catalogDir, deps = {}, now = () => Date.now(), scriptPath = "scripts/noyau-playbook.mjs", timings = {} }) {
     this.store = new SessionStore(file);
     // Per project: playbookId -> "hidden" | "done", how the founder sorted the catalog.
@@ -233,7 +240,10 @@ export class PlaybookService {
     for (const setting of list(book.settings)) {
       const fallback = setting.recommend ?? setting.default;
       const value = Object.hasOwn(input, setting.id) ? input[setting.id] : out[setting.id] ?? fallback;
-      if (setting.type === "choice") out[setting.id] = list(setting.options).some((option) => option.id === value) ? value : fallback;
+      if (setting.type === "multi") {
+        const ticked = list(setting.options).map((option) => option.id).filter((id) => list(value).includes(id));
+        out[setting.id] = ticked.length ? ticked : list(fallback);
+      } else if (setting.type === "choice") out[setting.id] = list(setting.options).some((option) => option.id === value) ? value : fallback;
       else if (setting.type === "number") out[setting.id] = Math.min(setting.max ?? 1e6, Math.max(setting.min ?? 0, Number(value) || setting.default || 0));
       else if (setting.type === "list") out[setting.id] = list(value).map((item) => clean(item, 80)).filter(Boolean).slice(0, 50);
       else out[setting.id] = clean(value, 500);
@@ -267,7 +277,79 @@ export class PlaybookService {
     const credential = Boolean(run.credential?.name) && list(vault?.entries).some((entry) => entry.service === run.credential.name && list(entry.secrets).includes("password") && !list(entry.missing).includes("password"));
     const account = book.account ? await this.linkedAccount(run, vault) : null;
     const urls = await this.urlFacts(book);
-    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account, urls, comments: this.deps.commentFacts?.(run.projectId) || null };
+    const plugins = new Set([...book.steps, ...list(book.prerequisites)].map((item) => item.detect?.plugin).filter((id) => id && this.deps.pluginReady?.(id, run.profileId)));
+    const connected = plan(book, run.settings).access.filter((item) => item.create).every((item) => run.access[item.id]?.linked);
+    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account, urls, plugins, connected, entries: list(vault?.entries), comments: this.deps.commentFacts?.(run.projectId) || null };
+  }
+
+  // The vault login an agent may type for a network: the one of its account playbook, else the only one with its name. Two are the founder's to tell apart.
+  loginOf(projectId, network, entries) {
+    const named = loginsNamed(entries, network);
+    const made = this.runsOf(projectId).filter((run) => this.books.get(run.playbookId)?.form?.network === network).map((run) => run.credential?.name);
+    return (named.find((entry) => made.includes(entry.service)) || (named.length === 1 ? named[0] : null))?.service || null;
+  }
+
+  // [{ network, entry, hosts }]: the logins the agent creating this access's key may type, each on its own site.
+  loginsFor(projectId, item, entries) {
+    if (!item.vaultLogin) return [];
+    return Object.entries(accessService(item.create).signIn).map(([network, hosts]) => ({ network, entry: this.loginOf(projectId, network, entries), hosts })).filter((login) => login.entry);
+  }
+
+  async accessLogins(projectId, runId, accessId) {
+    const vault = await this.deps.vaultNames?.(projectId);
+    return this.loginsFor(projectId, this.accessItem(projectId, runId, accessId).item, list(vault?.entries));
+  }
+
+  // Playbooks to show first: this project has one of their accounts (made by a playbook, or its login in the vault) and none of their keys.
+  async suggested(projectId) {
+    const books = [...this.books.values()].filter((book) => book.suggest);
+    if (!books.length) return [];
+    const runs = this.runsOf(projectId);
+    const entries = list((await Promise.resolve(this.deps.vaultNames?.(projectId)).catch(() => null))?.entries);
+    const secrets = new Set(entries.flatMap((entry) => list(entry.secrets).filter((name) => !list(entry.missing).includes(name))));
+    const hasAccount = (network) => loginsNamed(entries, network).length > 0 || runs.some((run) => run.status === "done" && this.books.get(run.playbookId)?.form?.network === network);
+    return books.filter((book) => !runs.some((run) => run.playbookId === book.id) && !list(book.access).some((item) => accessPresent(item, secrets)) && book.suggest.accounts.some(hasAccount)).map((book) => book.id);
+  }
+
+  // Gives a checked key to the plugin this playbook connects, for this project only. null: nothing to connect here.
+  linker(projectId, runId, accessId) {
+    const { run, item } = this.accessItem(projectId, runId, accessId);
+    const { connects } = this.book(run.playbookId);
+    if (!connects || !item.create) return null;
+    return async (value) => {
+      const { ok, error } = await Promise.resolve(this.deps.offerKey?.({ plugin: connects.plugin, service: item.create, profileId: run.profileId, projectId }, value)).catch(() => null) || {};
+      return { linked: Boolean(ok), linkError: ok ? null : clean(error, 300) || null };
+    };
+  }
+
+  // The founder allowed an agent's connection request: the runs that wait for this key in this plugin have it.
+  keyConnected({ projectId, plugin, service }) {
+    return this.serial(projectId, async () => {
+      for (const run of this.runsOf(projectId).filter((item) => this.books.get(item.playbookId)?.connects?.plugin === plugin)) {
+        const item = list(this.book(run.playbookId).access).find((entry) => entry.create === service);
+        if (!item || !run.access[item.id]?.present) continue;
+        Object.assign(run.access[item.id], { linked: true, linkError: null });
+        await this.inventory(run);
+      }
+    });
+  }
+
+  // What an agent needs to finish and check the connection: names and facts, never a value.
+  async connections(projectId, runId) {
+    const run = this.owned(projectId, runId);
+    const book = this.book(run.playbookId);
+    if (!book.connects) throw fail("This playbook connects no plugin.", 404);
+    const { plugin, name, query } = book.connects;
+    const { entries } = await this.facts(run);
+    const keys = plan(book, run.settings).access.filter((item) => item.create).map((item) => {
+      const { field } = accessService(item.create);
+      const { ok = null, label = null, linked = false, linkError = null } = run.access[item.id] || {};
+      const holder = entries.find((entry) => list(entry.secrets).includes(field) && !list(entry.missing).includes(field));
+      return { service: item.create, title: item.service, entry: holder?.service || null, field, ok, label, linked, linkError };
+    });
+    const isReady = Boolean(this.deps.pluginReady?.(plugin, run.profileId));
+    const read = isReady ? await Promise.resolve(this.deps.pluginQuery?.({ plugin, query, profileId: run.profileId, projectId })).catch((error) => ({ error: clean(error.message, 200) })) : null;
+    return { plugin, name, isReady, keys, accounts: list(read?.accounts), error: read?.error || null };
   }
 
   // The brand account an account playbook (book.account) made for this project: its run, its vault login, its images.
@@ -308,7 +390,7 @@ export class PlaybookService {
       const present = accessPresent(item, facts.secrets);
       const current = run.access[item.id] || {};
       // A token that just appeared is unchecked (null), not failed; a failed check stays failed until re-verified.
-      run.access[item.id] = { ...current, present, ok: present && current.present ? current.ok ?? null : null };
+      run.access[item.id] = { ...current, present, ok: present && current.present ? current.ok ?? null : null, ...(item.vaultLogin ? { logins: this.loginsFor(run.projectId, item, facts.entries).map((login) => login.entry) } : {}) };
     }
     for (const step of book.steps) {
       const state = run.steps[step.id] ||= { state: "todo", by: null, at: null, note: "" };
@@ -591,7 +673,7 @@ export class PlaybookService {
       const run = this.owned(projectId, runId);
       const item = list(this.book(run.playbookId).access).find((entry) => entry.id === accessId);
       if (!item) throw fail("Access not found in this playbook.", 404);
-      run.access[accessId] = { present: true, ok: Boolean(result.ok), label: result.ok ? clean(result.label, 200) : null, error: result.ok ? null : clean(result.error, 300), formatOnly: Boolean(result.formatOnly), checkedAt: this.now() };
+      run.access[accessId] = { present: true, ok: Boolean(result.ok), label: result.ok ? clean(result.label, 200) : null, error: result.ok ? null : clean(result.error, 300), formatOnly: Boolean(result.formatOnly), checkedAt: this.now(), ...(result.linked === undefined ? {} : { linked: result.linked, linkError: result.linkError || null }) };
       await this.save(run);
       await this.inventory(run);
       return this.view(run);
