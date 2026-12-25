@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "In a project's list module, such as videos and scripts, an item now opens in a panel beside the list, or over the page on a phone, instead of unfolding under its row. A module can mark secondary fields with detail: true: they leave the row and the creation form and appear in that panel, behind a More details button, with a button to open a link in a new tab. A module without an archive shows all its items again, including those archived earlier."
+  ]
+}

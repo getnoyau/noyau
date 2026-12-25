@@ -9,6 +9,8 @@ import { writeJsonAtomic } from "./json-file.js";
 const FIELD_ID = /^[a-z][a-zA-Z0-9_]{0,30}$/;
 const TYPES = new Set(["text", "longtext", "select", "checkbox", "image", "video"]);
 const MAX_ITEMS = 2000;
+// Detail fields hold links, which are often longer than a label.
+const DETAIL_TEXT_MAX = 2000;
 export const IMAGE_MAX = 15 * 1024 * 1024;
 const IMAGE_TYPES = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
 export const VIDEO_MAX = 1024 * 1024 * 1024;
@@ -53,10 +55,12 @@ export function trackerConfig(raw) {
     if (!FIELD_ID.test(field?.id) || !TYPES.has(field?.type)) throw publicError("invalid-module-tracker-field", "Invalid module tracker field.");
     const options = field.type === "select" ? (Array.isArray(field.options) ? field.options : []).map((option) => clean(option, 40)).filter(Boolean).slice(0, 20) : undefined;
     if (field.type === "select" && !options.length) throw publicError("tracker-choices-empty", "The list of choices is empty.");
-    return { id: field.id, label: clean(field.label, 40) || field.id, type: field.type, ...(options ? { options, allowCustom: field.allowCustom === true } : {}), ...(field.required ? { required: true } : {}), ...(field.type === "longtext" && field.placeholder ? { placeholder: clean(field.placeholder, 160) } : {}) };
+    return { id: field.id, label: clean(field.label, 40) || field.id, type: field.type, ...(options ? { options, allowCustom: field.allowCustom === true } : {}), ...(field.required ? { required: true } : {}), ...(field.type === "longtext" && field.placeholder ? { placeholder: clean(field.placeholder, 160) } : {}), ...(field.detail === true ? { detail: true } : {}) };
   });
   const titleField = fields.find((field) => field.id === raw.titleField) || fields.find((field) => field.type === "text");
   if (!titleField) throw publicError("tracker-title-missing", "The module tracker has no title field.");
+  // The title and the required fields stay in the row and the creation form: hiding them would make an item impossible to create.
+  for (const field of fields) if (field === titleField || field.required) delete field.detail;
   const archive = raw.archive && fields.some((field) => field.id === raw.archive.field && field.options?.includes(raw.archive.value)) ? { field: raw.archive.field, value: raw.archive.value } : null;
   const first = (type) => fields.find((field) => field.type === type)?.id || null;
   const descriptionField = fields.find((field) => field.id === raw.descriptionField && field.type === "longtext")?.id || first("longtext");
@@ -81,7 +85,7 @@ function trackerItem(config, input, previous = {}, by = "user") {
       const choice = clean(String(value ?? ""), 40);
       if (choice && !field.options.includes(choice) && !field.allowCustom) throw new Error(`Invalid value for ${field.label}.`);
       item[field.id] = choice;
-    } else item[field.id] = clean(String(value ?? ""), field.type === "longtext" ? 120_000 : 160);
+    } else item[field.id] = clean(String(value ?? ""), field.type === "longtext" ? 120_000 : field.detail ? DETAIL_TEXT_MAX : 160);
   }
   for (const field of config.fields) {
     if (item[field.id] !== undefined) continue;
@@ -89,11 +93,9 @@ function trackerItem(config, input, previous = {}, by = "user") {
   }
   for (const field of config.fields) if (field.required && !item[field.id]) throw new Error(`${field.label} is required.`);
   if (item.key) item.manual = [...manual].filter((id) => config.fields.some((field) => field.id === id));
-  // Archived as soon as it reaches the archive value (e.g. Posted), restored if moved back.
-  if (config.archive) {
-    const reached = item[config.archive.field] === config.archive.value;
-    item.archivedAt = reached ? (previous.archivedAt || new Date().toISOString()) : null;
-  }
+  // Archived as soon as it reaches the archive value (e.g. Posted), restored if moved back or once the module has no archive.
+  const reached = config.archive && item[config.archive.field] === config.archive.value;
+  item.archivedAt = reached ? (previous.archivedAt || new Date().toISOString()) : null;
   return item;
 }
 

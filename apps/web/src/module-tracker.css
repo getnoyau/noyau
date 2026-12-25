@@ -1,0 +1,30 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Item panel of a module tracker: beside the list on a desktop, over the page below 1180 px (SHEET_QUERY in module-tracker.jsx). */
+.module-tracker-split, .module-tracker-main { display: grid; align-content: start; gap: var(--ny-space-2); min-width: 0; }
+.module-tracker-item.open { border-color: var(--module-accent); background: color-mix(in srgb, var(--module-accent) 8%, var(--ny-surface-raised)); }
+.module-tracker-panel { box-sizing: border-box; min-width: 0; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-xl); background: var(--ny-surface); outline: none; }
+.module-tracker-panel-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); padding: var(--ny-space-3) var(--ny-space-4); border-bottom: 1px solid var(--ny-border); background: var(--ny-surface); }
+.module-tracker-panel-head > strong { min-width: 0; overflow: hidden; font-size: var(--ny-text-md); font-weight: var(--ny-weight-strong); text-overflow: ellipsis; white-space: nowrap; }
+.module-tracker-panel-head > .nyp-button { flex: none; }
+.module-tracker-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ny-space-3); padding: var(--ny-space-4); }
+.module-tracker-panel-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--ny-space-3); }
+.module-tracker-panel-foot > small { margin-right: auto; color: var(--ny-text-muted); font-size: var(--ny-text-xs); }
+.module-tracker-link-field { display: flex; align-items: flex-end; gap: var(--ny-space-2); }
+.module-tracker-link-field > .nyp-field { flex: 1; min-width: 0; }
+.module-tracker-link-field > .nyp-button { flex: none; }
+.module-tracker-panel .tracker-image-preview { max-height: calc(40vh / var(--ny-zoom, 1)); }
+.module-tracker-panel .rs-toolbar, .module-tracker-panel .rs-editor { box-sizing: border-box; max-width: none; }
+.module-tracker-panel .tracker-tag-menu { right: auto; left: 0; }
+@media (min-width: 1180px) {
+  .module-tracker-split.has-panel { grid-template-columns: minmax(0, 1fr) minmax(360px, 44%); align-items: start; gap: var(--ny-space-4); }
+  /* 1.14 is the zoom of a module body on a desktop (projects-view.css). */
+  .module-tracker-panel { position: sticky; top: var(--ny-space-3); max-height: calc(100vh / var(--ny-zoom, 1) / 1.14 - 3 * var(--ny-space-8)); }
+}
+@media (max-width: 1179px) {
+  .module-tracker-panel { position: fixed; inset: 0 0 0 auto; z-index: 200; width: min(100%, 560px); padding-bottom: var(--ny-safe-bottom); border-width: 0 0 0 1px; border-radius: 0; box-shadow: var(--ny-shadow-pop); }
+  .module-tracker-panel-head { padding-top: calc(var(--ny-space-3) + var(--ny-safe-top)); }
+}
+@media (max-width: 759px) {
+  .module-tracker-panel { width: 100%; border: 0; box-shadow: none; }
+  .module-tracker-panel .tracker-tag-menu { right: var(--ny-space-3); left: var(--ny-space-3); }
+}

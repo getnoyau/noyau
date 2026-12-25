@@ -41,6 +41,38 @@ test("tracker: invalid manifest refused", () => {
   assert.equal(trackerConfig(null), null);
 });
 
+test("tracker: detail fields are kept out of the row, except the title and required fields", () => {
+  const parsed = trackerConfig({ titleField: "name", fields: [
+    { id: "name", type: "text", detail: true },
+    { id: "owner", type: "text", required: true, detail: true },
+    { id: "postedAt", type: "text", detail: true },
+    { id: "networks", type: "select", options: ["TikTok"], allowCustom: true, detail: true },
+    { id: "tiktok", type: "text", detail: "yes" },
+    { id: "instagram", type: "text" },
+  ] });
+  assert.deepEqual(parsed.fields.filter((field) => field.detail).map((field) => field.id), ["postedAt", "networks"]);
+  assert.equal("detail" in parsed.fields.find((field) => field.id === "instagram"), false);
+});
+
+test("tracker: a long link fits in a detail field", async () => {
+  const store = new ModuleTrackerStore(await fs.mkdtemp(path.join(os.tmpdir(), "tracker-")));
+  const links = trackerConfig({ fields: [{ id: "name", type: "text" }, { id: "tiktok", type: "text", detail: true }] });
+  const link = `https://example.com/video?share=${"a".repeat(300)}`;
+  assert.equal((await store.create("m", links, { name: "A", tiktok: link })).tiktok, link);
+  await fs.rm(store.directory, { recursive: true, force: true });
+});
+
+test("tracker: a module without an archive clears an old archive date on the next save", async () => {
+  const store = new ModuleTrackerStore(await fs.mkdtemp(path.join(os.tmpdir(), "tracker-")));
+  const item = await store.create("m", config, { name: "Teaser", status: "Posté" });
+  assert.ok(item.archivedAt);
+  const open = { ...config, archive: null };
+  const saved = await store.edit("m", open, item.id, { animate: true });
+  assert.deepEqual([saved.archivedAt, saved.status], [null, "Posté"]);
+  assert.equal((await store.list("m"))[0].archivedAt, null);
+  await fs.rm(store.directory, { recursive: true, force: true });
+});
+
 test("tracker: user-added tags, deduplicated, reserved for open fields", async () => {
   const store = new ModuleTrackerStore(await fs.mkdtemp(path.join(os.tmpdir(), "tracker-")));
   await store.create("m", config, { name: "A" });

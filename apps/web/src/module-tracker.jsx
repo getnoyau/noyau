@@ -4,8 +4,19 @@ import { tr, LOCALE } from "./i18n.js";
 import { RichScriptEditor } from "./rich-script.jsx";
 import { ImageLightbox, openLightbox } from "./image-lightbox.jsx";
 import { noyauConfirm } from "./dialog-host.jsx";
+import { AppIcon } from "./app-icon.jsx";
+import { useBackLayer } from "./mobile/use-back-layer.js";
+import { topLayer } from "./overlay-layers.js";
+import { Button } from "./ui/button.jsx";
+import { Field, TextInput } from "./ui/field.jsx";
+import { Select } from "./ui/select.jsx";
+import { Switch } from "./ui/switch.jsx";
+import "./module-tracker.css";
 
-// Editable module list (e.g. videos and scripts): status, tags and checkboxes on the row, script opens on click.
+// Below this width the item panel covers the page instead of sitting beside the list (same value in module-tracker.css).
+const SHEET_QUERY = "(max-width: 1179px)";
+
+// Editable module list (e.g. videos and scripts): status, tags and checkboxes on the row, the rest in a side panel.
 export function ModuleTracker({ module, api }) {
   const config = module.tracker;
   const base = `/api/modules/${encodeURIComponent(module.id)}/tracker`;
@@ -16,6 +27,8 @@ export function ModuleTracker({ module, api }) {
   const [filter, setFilter] = useState("");
   const [creating, setCreating] = useState(false);
   const [dragging, setDragging] = useState(null);
+  const [sheet, setSheet] = useState(() => window.matchMedia(SHEET_QUERY).matches);
+  const rootRef = useRef(null);
   const listRef = useRef(null);
   const dragRef = useRef(null);
   const statusField = config.fields.find((field) => field.id === config.archive?.field) || config.fields.find((field) => field.type === "select");
@@ -26,6 +39,35 @@ export function ModuleTracker({ module, api }) {
     api(base).then((data) => { if (!alive) return; setItems(data.items || []); setTags(data.tags || {}); }, (failure) => alive && setError(failure.message));
     return () => { alive = false; };
   }, [base]);
+  useEffect(() => {
+    const media = window.matchMedia(SHEET_QUERY);
+    const sync = () => setSheet(media.matches);
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  const openItem = items?.find((item) => item.id === open) || null;
+  // Leaving the focused field first saves what is being typed in the panel.
+  const closePanel = () => {
+    const root = rootRef.current;
+    if (root?.querySelector(".module-tracker-panel")?.contains(document.activeElement)) document.activeElement.blur();
+    root?.querySelector(`[data-id="${CSS.escape(open || "")}"] .module-tracker-title`)?.focus({ preventScroll: true });
+    setOpen(null);
+  };
+  const closeRef = useRef(closePanel);
+  closeRef.current = closePanel;
+  useBackLayer(sheet && Boolean(openItem), () => closeRef.current());
+  useEffect(() => {
+    if (!openItem) return undefined;
+    // Escape belongs first to what is open above the panel: image viewer, full-screen script, tag menu, dialog.
+    const onKey = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing || topLayer()) return;
+      if (document.querySelector(".ny-lightbox, .tracker-script.full") || event.target.closest?.(".tracker-tag-menu")) return;
+      event.preventDefault();
+      closeRef.current();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [Boolean(openItem)]);
 
   async function run(work) {
     setError("");
@@ -61,8 +103,10 @@ export function ModuleTracker({ module, api }) {
   const imageSrc = (item, field) => item[field.id] ? `${base}/items/${encodeURIComponent(item.id)}/image/${encodeURIComponent(field.id)}?v=${encodeURIComponent(item.updatedAt || "")}` : "";
 
   if (!items) return <div className="module-tracker">{error ? <p className="form-error">{error}</p> : <p className="project-empty">{tr("common.loading")}</p>}</div>;
-  const active = items.filter((item) => !item.archivedAt);
-  const archived = items.filter((item) => item.archivedAt).sort((a, b) => String(b.archivedAt).localeCompare(String(a.archivedAt)));
+  // Without an archive every item is active, even one archived back when the module had an archive.
+  const isArchived = (item) => Boolean(config.archive && item.archivedAt);
+  const active = items.filter((item) => !isArchived(item));
+  const archived = items.filter(isArchived).sort((a, b) => String(b.archivedAt).localeCompare(String(a.archivedAt)));
   const order = statusField?.options || [];
   const rank = (item) => { const index = order.indexOf(item[statusField?.id]); return index < 0 ? order.length : index; };
   const byPosition = (a, b) => {
@@ -141,10 +185,10 @@ export function ModuleTracker({ module, api }) {
     window.addEventListener("pointerup", stop);
     window.addEventListener("pointercancel", stop);
   }
-  const row = (item) => <TrackerRow key={item.id} item={item} imageSrc={(field) => imageSrc(item, field)} onImage={(fieldId, file) => uploadImage(item.id, fieldId, file)} dragging={dragging === item.id} onDragStart={item.archivedAt ? null : (event) => startDrag(event, item.id)} config={config} statusField={statusField} tagProps={tagProps} open={open === item.id} onToggle={() => setOpen(open === item.id ? null : item.id)} onPatch={(values) => patch(item.id, values)} onRemove={() => remove(item)} />;
+  const row = (item) => <TrackerRow key={item.id} item={item} imageSrc={(field) => imageSrc(item, field)} dragging={dragging === item.id} onDragStart={isArchived(item) ? null : (event) => startDrag(event, item.id)} config={config} statusField={statusField} tagProps={tagProps} open={open === item.id} onToggle={() => (open === item.id ? closePanel() : setOpen(item.id))} onPatch={(values) => patch(item.id, values)} />;
 
   return (
-    <div className="module-tracker">
+    <div className="module-tracker" ref={rootRef}>
       <ImageLightbox/>
       <header>
         {statusField && <div className="module-tracker-filters">
@@ -155,14 +199,19 @@ export function ModuleTracker({ module, api }) {
       </header>
       {error && <p className="form-error">{error}</p>}
       {creating && <TrackerForm config={config} titleField={titleField} tagProps={tagProps} onSubmit={create} onCancel={() => setCreating(false)} />}
-      <div className="module-tracker-list" ref={listRef}>
-        {shown.map(row)}
-        {!shown.length && <p className="project-empty">{filter ? tr("module.nothing", filter) : tr("module.nothingProgress")}</p>}
+      <div className={`module-tracker-split ${openItem ? "has-panel" : ""}`}>
+        <div className="module-tracker-main">
+          <div className="module-tracker-list" ref={listRef}>
+            {shown.map(row)}
+            {!shown.length && <p className="project-empty">{filter ? tr("module.nothing", filter) : tr("module.nothingProgress")}</p>}
+          </div>
+          {archived.length > 0 && <details className="module-tracker-archive">
+            <summary>{tr("module.archiveNounPlural")} <b>{archived.length}</b></summary>
+            <div className="module-tracker-list">{archived.map(row)}</div>
+          </details>}
+        </div>
+        {openItem && <TrackerPanel key={openItem.id} item={openItem} config={config} tagProps={tagProps} archived={isArchived(openItem)} imageSrc={(field) => imageSrc(openItem, field)} onImage={(fieldId, file) => uploadImage(openItem.id, fieldId, file)} onPatch={(values) => patch(openItem.id, values)} onRemove={() => remove(openItem)} onClose={closePanel} />}
       </div>
-      {archived.length > 0 && <details className="module-tracker-archive">
-        <summary>{tr("module.archiveNounPlural")} <b>{archived.length}</b></summary>
-        <div className="module-tracker-list">{archived.map(row)}</div>
-      </details>}
     </div>
   );
 }
@@ -249,7 +298,7 @@ function TrackerForm({ config, titleField, tagProps, onSubmit, onCancel }) {
   const set = (id, value) => setValues((current) => ({ ...current, [id]: value }));
   return (
     <form className="module-tracker-form" onSubmit={(event) => { event.preventDefault(); onSubmit(values); }}>
-      {config.fields.filter((field) => field.type !== "longtext" && field.type !== "image").map((field) => (
+      {config.fields.filter((field) => !field.detail && field.type !== "longtext" && field.type !== "image").map((field) => (
         <Cell key={field.id} field={field} className={field.type === "checkbox" ? "check" : field.type}>
           <span>{field.label}</span>
           <FieldInput field={field} tagProps={tagProps} value={values[field.id] ?? (field.type === "select" ? field.options[0] : "")} onChange={(value) => set(field.id, value)} autoFocus={field.id === titleField?.id} />
@@ -263,18 +312,18 @@ function TrackerForm({ config, titleField, tagProps, onSubmit, onCancel }) {
   );
 }
 
-function TrackerRow({ item, dragging, onDragStart, config, statusField, tagProps, open, onToggle, onPatch, onRemove, imageSrc, onImage }) {
-  const [name, setName] = useState(null);
-  const inline = config.fields.filter((field) => field.id !== config.titleField && field.type !== "longtext" && field.type !== "image");
+function TrackerRow({ item, dragging, onDragStart, config, statusField, tagProps, open, onToggle, onPatch, imageSrc }) {
+  const inline = config.fields.filter((field) => field.id !== config.titleField && !field.detail && field.type !== "longtext" && field.type !== "image");
   const long = config.fields.filter((field) => field.type === "longtext");
   const images = config.fields.filter((field) => field.type === "image");
+  const thumbs = images.filter((field) => !field.detail);
+  const hasDetail = config.fields.some((field) => field.detail);
   const statusIndex = statusField ? statusField.options.indexOf(item[statusField.id]) : -1;
   const hasScript = long.some((field) => item[field.id]);
   const title = item[config.titleField] || "";
-  const saveName = () => { if (name !== null && name.trim() && name.trim() !== item[config.titleField]) onPatch({ [config.titleField]: name.trim() }); setName(null); };
-  // The video tracker keeps its script wording; other trackers name the button after their long field.
+  // Detail fields live behind this button too, so it names them all; else the video tracker keeps its script wording and the others name their long field.
   const scripted = long.length === 1 && long[0].id === "script";
-  const detailLabel = scripted ? (open ? tr("module.closeScript") : hasScript ? tr("module.readScript") : tr("module.writeScript")) : open ? tr("common.close") : hasScript ? tr("module.view", long.map((field) => field.label).join(", ")) : tr("module.text", long.map((field) => field.label).join(", "));
+  const detailLabel = hasDetail ? (open ? tr("common.close") : tr("module.moreDetails")) : scripted ? (open ? tr("module.closeScript") : hasScript ? tr("module.readScript") : tr("module.writeScript")) : open ? tr("common.close") : hasScript ? tr("module.view", long.map((field) => field.label).join(", ")) : tr("module.text", long.map((field) => field.label).join(", "));
   return (
     <article className={`module-tracker-item ${open ? "open" : ""} ${dragging ? "dragging" : ""}`} data-status={statusIndex} data-id={item.id}>
       <div
@@ -285,7 +334,7 @@ function TrackerRow({ item, dragging, onDragStart, config, statusField, tagProps
         }}
       >
         {onDragStart && <button type="button" className="module-tracker-handle" onPointerDown={onDragStart} title={tr("module.dragReorder")} aria-label={tr("common.move", title)}><i aria-hidden="true">⋮⋮</i></button>}
-        {images.map((field) => item[field.id]
+        {thumbs.map((field) => item[field.id]
           ? <button type="button" key={field.id} className="module-tracker-thumb" onClick={(event) => openLightbox([{ src: imageSrc(field), alt: title }], 0, event.currentTarget)} aria-label={tr("common.enlargeImage2", title)}><img src={imageSrc(field)} alt="" loading="lazy" decoding="async"/></button>
           : <button type="button" key={field.id} className="module-tracker-thumb empty" onClick={open ? undefined : onToggle} aria-label={tr("module.addPreview", title)} title={tr("module.noPreviewYet")}><i aria-hidden="true">＋</i></button>)}
         <button type="button" className="module-tracker-title" onClick={onToggle} aria-expanded={open}>
@@ -297,18 +346,60 @@ function TrackerRow({ item, dragging, onDragStart, config, statusField, tagProps
             <FieldInput field={field} tagProps={tagProps} value={item[field.id]} onChange={(value) => onPatch({ [field.id]: value })} />
           </Cell>
         ))}
-        {(long.length > 0 || images.length > 0) && <button type="button" className={`module-tracker-script-toggle ${hasScript ? "has" : ""}`} aria-expanded={open} onClick={onToggle}>{long.length ? detailLabel : open ? tr("common.close") : tr("common.details")}</button>}
+        {(hasDetail || long.length > 0 || images.length > 0) && <button type="button" className={`module-tracker-script-toggle ${hasDetail || hasScript ? "has" : ""}`} aria-expanded={open} onClick={onToggle}>{hasDetail || long.length ? detailLabel : open ? tr("common.close") : tr("common.details")}</button>}
       </div>
-      {open && <div className={`module-tracker-detail ${images.length ? "with-image" : ""}`}>
+    </article>
+  );
+}
+
+// Everything about one item, beside the list (over the page on narrow screens): detail fields, images, long texts, rename, delete.
+function TrackerPanel({ item, config, tagProps, archived, imageSrc, onImage, onPatch, onRemove, onClose }) {
+  const panel = useRef(null);
+  const title = item[config.titleField] || "";
+  const detail = config.fields.filter((field) => field.detail && field.type !== "longtext" && field.type !== "image");
+  const images = config.fields.filter((field) => field.type === "image");
+  const long = config.fields.filter((field) => field.type === "longtext");
+  useEffect(() => { panel.current?.focus({ preventScroll: true }); }, []);
+  return (
+    <aside ref={panel} className="module-tracker-panel" tabIndex={-1} aria-label={title}>
+      <header className="module-tracker-panel-head">
+        <strong>{title}</strong>
+        <Button icon={<AppIcon name="close" size={14} />} onClick={onClose}>{tr("common.close")}</Button>
+      </header>
+      <div className="module-tracker-detail">
+        <Field label={tr("common.rename")}><DraftInput value={title} onSave={(value) => value && onPatch({ [config.titleField]: value })} /></Field>
+        {detail.map((field) => <DetailField key={field.id} field={field} value={item[field.id]} tagProps={tagProps} onChange={(value) => onPatch({ [field.id]: value })} />)}
         {images.map((field) => <ImageField key={field.id} field={field} title={title} value={item[field.id]} src={imageSrc(field)} onPath={(value) => onPatch({ [field.id]: value })} onFile={(file) => onImage(field.id, file)} />)}
         {long.map((field) => <RichScriptEditor key={field.id} label={field.label} title={title} value={item[field.id]} placeholder={field.placeholder} onSave={(text) => onPatch({ [field.id]: text })} />)}
-        <div className="module-tracker-form-actions">
-          <button type="button" className="ghost danger" onClick={onRemove}>{tr("common.delete")}</button>
-          <label className="module-tracker-rename"><span>{tr("common.rename")}</span><input value={name ?? item[config.titleField] ?? ""} onChange={(event) => setName(event.target.value)} onBlur={saveName} onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()} /></label>
-          {item.archivedAt && <small>{tr("module.archived", new Date(item.archivedAt).toLocaleDateString(LOCALE))}</small>}
-        </div>
-      </div>}
-    </article>
+        <footer className="module-tracker-panel-foot">
+          {archived && <small>{tr("module.archived", new Date(item.archivedAt).toLocaleDateString(LOCALE))}</small>}
+          <Button variant="danger" onClick={onRemove}>{tr("common.delete")}</Button>
+        </footer>
+      </div>
+    </aside>
+  );
+}
+
+// Text saved when the field is left (or on Enter), not on every key.
+function DraftInput({ value, onSave, ...rest }) {
+  const [draft, setDraft] = useState(null);
+  const save = () => { if (draft !== null && draft.trim() !== value) onSave(draft.trim()); setDraft(null); };
+  return <TextInput {...rest} value={draft ?? value} onChange={(event) => setDraft(event.target.value)} onBlur={save} onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()} />;
+}
+
+function DetailField({ field, value, tagProps, onChange }) {
+  if (field.type === "checkbox") return <Field label={field.label}><Switch label={field.label} checked={Boolean(value)} onChange={onChange} /></Field>;
+  if (field.type === "select" && field.allowCustom) return <Field label={field.label}><TagPicker field={field} value={value} onChange={onChange} {...tagProps} /></Field>;
+  if (field.type === "select") {
+    const options = field.options.includes(value) || !value ? field.options : [...field.options, value];
+    return <Field label={field.label}><Select label={field.label} value={value || ""} options={options.map((option) => ({ value: option, label: option }))} onChange={onChange} /></Field>;
+  }
+  const link = /^https?:\/\/\S+$/i.test(value || "") ? value : "";
+  return (
+    <div className="module-tracker-link-field">
+      <Field label={field.label}><DraftInput value={value || ""} maxLength={2000} onSave={onChange} /></Field>
+      {link && <Button className="nyp-icon" href={link} target="_blank" rel="noopener noreferrer" title={tr("common.openNewTab")} aria-label={tr("module.openFieldLink", field.label)} icon={<AppIcon name="external" size={14} />} />}
+    </div>
   );
 }
 
