@@ -14,16 +14,16 @@ const open = async (page, query = "") => {
   return card;
 };
 
-test("the card shows the constraint and what would replace it, and leaves once answered", async ({ page }) => {
+test("the card shows the fact and what would replace it, and leaves once answered", async ({ page }) => {
   const card = await open(page, "&change");
-  await expect(card).toContainText("Atlas asks to change a constraint");
-  await expect(card.locator("dd")).toHaveText(["Never deploy without the founder's agreement.", "Deploy the site freely, never the relay."]);
-  await card.getByRole("button", { name: "Change the constraint" }).click();
+  await expect(card).toContainText("Atlas asks to change a fact");
+  await expect(card.locator("dd")).toHaveText(["Never deploy without the founder's agreement.", "Deploy the site freely, never the relay.", "Decision → State · until Jan 1, 2027"]);
+  await card.getByRole("button", { name: "Change the fact" }).click();
   await expect(card).toHaveCount(0);
   expect(await posts(page)).toEqual([{ url: "/api/memory-requests/s1/f_1", method: "POST", body: { isApproved: true, at: "2026-12-25T10:00:00.000Z" } }]);
 });
 
-test("keeping the constraint is one click", async ({ page }) => {
+test("keeping the fact is one click", async ({ page }) => {
   const card = await open(page);
   await card.getByRole("button", { name: "Keep it" }).click();
   await expect(card).toHaveCount(0);
@@ -32,7 +32,7 @@ test("keeping the constraint is one click", async ({ page }) => {
 
 test("a request that changed meanwhile says so and stays", async ({ page }) => {
   const card = await open(page, "&stale");
-  await card.getByRole("button", { name: "Lift the constraint" }).click();
+  await card.getByRole("button", { name: "Archive the fact" }).click();
   await expect(card.getByRole("alert")).toContainText("already answered");
 });
 

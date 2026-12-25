@@ -25,6 +25,10 @@ const refuse = (code, message, status = 400) => { throw publicError(code, messag
 const flat = (text) => String(text || "").replace(/\s+/g, " ").trim();
 const newId = () => `f_${crypto.randomBytes(4).toString("hex")}`;
 const inScope = (visibility, profileId) => (fact) => fact.visibility === visibility && (visibility === "project" || fact.source.profileId === profileId);
+// What a person wrote, chose or pinned, and every constraint: an agent asks before changing or archiving it.
+const needsPerson = (fact) => fact.kind === "constraint" || Boolean(fact.isPinned || fact.source.isPerson || fact.source.approvedBy);
+// "Still true" starts the same duration again.
+const renewedExpiry = (fact, now) => (fact.expiresAt ? new Date(now + Math.max(DAY_MS, Date.parse(fact.expiresAt) - Date.parse(fact.verifiedAt))).toISOString() : null);
 const canSee = (fact, profileId) => fact.visibility !== "private" || (Boolean(profileId) && fact.source.profileId === profileId);
 const blank = () => ({ version: 1, revision: 0, facts: [], archived: [] });
 const isStore = (value) => Array.isArray(value?.facts) && Array.isArray(value?.archived);
@@ -138,9 +142,15 @@ export class ProjectFacts {
       this.assertNoDuplicate(data, sameScope, text, existing);
       const expiresAt = expiryOf(kind, input.days, now);
       const isSame = existing && existing.kind === kind && flat(existing.text) === text;
-      if (existing?.kind === "constraint" && !isSame && !caller.isPerson) return this.askPerson(existing, { action: "replace", kind, text, expiresAt, evidence }, caller, at);
-      // An expiry on an existing constraint would lift it later without anyone deciding.
-      if (existing?.kind === "constraint" && expiresAt && !existing.expiresAt && !caller.isPerson) return this.askPerson(existing, { action: "replace", kind, text, expiresAt, evidence }, caller, at);
+      if (existing && !caller.isPerson && needsPerson(existing)) {
+        const isTimed = ![undefined, null, ""].includes(input.days);
+        // An earlier end would lift the fact later without anyone deciding.
+        const endsSooner = isTimed && (!existing.expiresAt || expiresAt < existing.expiresAt);
+        if (!isSame || endsSooner) return this.askPerson(existing, { action: "replace", kind, text, expiresAt, evidence }, caller, at);
+        // Repeated by an agent, the fact stays the person's: same source, same pin, only checked again.
+        Object.assign(existing, { expiresAt: isTimed ? expiresAt : renewedExpiry(existing, now), verifiedAt: at, source: { ...existing.source, confirmedBy: caller.name || null } });
+        return { fact: existing, replaced: null, similar: [] };
+      }
       if (!existing) this.assertRoom(data, sameScope, now);
       const fact = {
         id: newId(), key, kind, text, visibility, expiresAt, supersedes: existing?.id || null, createdAt: at, verifiedAt: at, isPinned: Boolean(existing?.isPinned),
@@ -174,7 +184,7 @@ export class ProjectFacts {
     });
   }
 
-  /** Brings an archived fact back as it was. One whose expiry has passed comes back as expired, to be checked. */
+  /** Brings an archived fact back as it was, now approved by this person. One whose expiry has passed comes back as expired, to be checked. */
   async restore(projectId, id, replaces, caller) {
     if (!caller.isPerson) refuse("memory-person-only", "Only a person signed in to Noyau can do this.", 403);
     return this.update(projectId, (data) => {
@@ -187,7 +197,7 @@ export class ProjectFacts {
       this.assertNoDuplicate(data, isInScope, flat(old.text), existing);
       if (!existing) this.assertRoom(data, isInScope, now);
       const { archivedAt: _archivedAt, reason: _reason, supersededBy: _supersededBy, ...kept } = old;
-      const fact = { ...kept, id: newId(), supersedes: existing?.id || null, isPinned: Boolean(kept.isPinned || existing?.isPinned) };
+      const fact = { ...kept, id: newId(), supersedes: existing?.id || null, isPinned: Boolean(kept.isPinned || existing?.isPinned), source: { ...kept.source, approvedBy: caller.profileId } };
       data.archived = data.archived.filter((item) => item !== old);
       if (existing) this.archiveIn(data, existing, "replaced", at, fact.id);
       data.facts.push(fact);
@@ -216,7 +226,7 @@ export class ProjectFacts {
     return this.update(projectId, (data) => {
       const fact = this.find(data, id, caller.profileId);
       const now = this.now();
-      if (fact.expiresAt) fact.expiresAt = new Date(now + Math.max(DAY_MS, Date.parse(fact.expiresAt) - Date.parse(fact.verifiedAt))).toISOString();
+      fact.expiresAt = renewedExpiry(fact, now);
       fact.verifiedAt = new Date(now).toISOString();
       // Whoever confirms vouches for the fact as it is now: an evidence that is gone no longer counts against it.
       fact.source = { ...fact.source, commit: null, files: [], confirmedBy: caller.name || null };
@@ -228,7 +238,7 @@ export class ProjectFacts {
     return this.update(projectId, (data) => {
       const fact = this.find(data, id, caller.profileId);
       const at = new Date(this.now()).toISOString();
-      if (fact.kind === "constraint" && !caller.isPerson) return this.askPerson(fact, { action: "archive" }, caller, at);
+      if (!caller.isPerson && needsPerson(fact)) return this.askPerson(fact, { action: "archive" }, caller, at);
       this.archiveIn(data, fact, "archived", at);
       return { archived: fact.id };
     });
@@ -248,15 +258,15 @@ export class ProjectFacts {
     return (await this.load(projectId)).archived.filter((fact) => canSee(fact, profileId));
   }
 
-  /** Constraints an agent asks to lift or change. */
+  /** Facts an agent asks to change or archive. */
   async requests(projectId, profileId) {
     const { facts } = await this.load(projectId);
-    return facts.filter((fact) => fact.request && canSee(fact, profileId)).map(({ id, key, text, request }) => ({ id, key, text, request }));
+    return facts.filter((fact) => fact.request && canSee(fact, profileId)).map(({ id, key, kind, text, expiresAt, request }) => ({ id, key, kind, text, expiresAt, request }));
   }
 
   // requestedAt: the request the person read. A newer one is never approved in its place.
   async decide(projectId, id, isApproved, caller, requestedAt) {
-    if (!caller.isPerson) refuse("memory-person-only", "Only a person signed in to Noyau can lift a constraint.", 403);
+    if (!caller.isPerson) refuse("memory-person-only", "Only a person signed in to Noyau can answer this request.", 403);
     return this.update(projectId, (data) => {
       const fact = this.find(data, id, caller.profileId);
       const request = fact.request;

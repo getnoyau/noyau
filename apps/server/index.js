@@ -3454,7 +3454,7 @@ teamBudget.start();
 agentCommunication.teams = teamBudget;
 app.use(agentMemoryRoutes({
   agentCommunication, facts: projectFacts, memory: agentMemory, projectVisible, projectWritable, sessionVisible, store,
-  notifyRequest: ({ key, agent }) => reminders.notify(agent.metadata.profileId || primaryProfileId, { kind: "info", title: "Constraint to review", body: `${agent.metadata.name || "An agent"} asks to change ${key}. Approve or refuse it in the conversation.`, tag: `memory-request-${agent.sessionId}-${key}`, url: `/?session=${encodeURIComponent(agent.sessionId)}` }),
+  notifyRequest: ({ key, agent }) => reminders.notify(agent.metadata.profileId || primaryProfileId, { kind: "info", title: "Project fact to review", body: `${agent.metadata.name || "An agent"} asks to change ${key}. Approve or refuse it in the conversation.`, tag: `memory-request-${agent.sessionId}-${key}`, url: `/?session=${encodeURIComponent(agent.sessionId)}` }),
   tellAgent: async (id, text) => { if (!tmux.isHeld?.(id)) await tmux.submit(id, text); },
 }));
 app.use(projectMemoryRoutes({

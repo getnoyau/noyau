@@ -11,13 +11,13 @@ import "../apps/web/src/design/shell.css";
 import "../apps/web/src/agent-conversation.css";
 import "../apps/web/src/design/touch.css";
 
-// ?change: the constraint is reworded instead of lifted; ?long: long texts; ?stale: the request changed meanwhile.
+// ?change: the fact is reworded instead of archived; ?long: long texts; ?stale: the request changed meanwhile.
 const params = new URLSearchParams(location.search);
 const isLong = params.has("long");
 const text = isLong ? "Never deploy the site, the relay or the mobile applications without the written agreement of the founder, given in this conversation. ".repeat(3).trim() : "Never deploy without the founder's agreement.";
 let requests = [{
-  id: "f_1", key: "deploy.rule", text,
-  request: { action: params.has("change") || isLong ? "replace" : "archive", text: isLong ? text.replaceAll("Never", "Do not") : "Deploy the site freely, never the relay.", at: "2026-12-25T10:00:00.000Z", by: { name: isLong ? "Agent for the spring campaign of every shop in the region" : "Atlas", sessionId: "s1" } },
+  id: "f_1", key: "deploy.rule", kind: "decision", expiresAt: null, text,
+  request: { action: params.has("change") || isLong ? "replace" : "archive", text: isLong ? text.replaceAll("Never", "Do not") : "Deploy the site freely, never the relay.", kind: "state", expiresAt: "2027-01-01T12:00:00.000Z", at: "2026-12-25T10:00:00.000Z", by: { name: isLong ? "Agent for the spring campaign of every shop in the region" : "Atlas", sessionId: "s1" } },
 }];
 window.apiCalls = [];
 async function api(url, options = {}) {

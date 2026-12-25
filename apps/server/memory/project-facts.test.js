@@ -168,3 +168,45 @@ test("a restored fact keeps an expiry still ahead, and comes back as expired oth
   const [late] = await facts.list("p", "alex");
   assert.deepEqual([late.status, late.expiresAt], ["expired", fact.expiresAt]);
 });
+
+test("an agent asks before it changes or archives what a person wrote, accepted, restored, approved or pinned", async (t) => {
+  const { facts } = await fixture(t);
+  const by = (list, key) => list.find((fact) => fact.key === key);
+  await facts.set("p1", { key: "written.one", text: "Two reviewers per change." }, person);
+  await facts.edit("p1", (await facts.set("p1", { key: "edited.one", text: "Tabs." }, agent)).fact.id, { text: "Spaces." }, person);
+  await facts.pin("p1", (await facts.set("p1", { key: "pinned.one", text: "Releases on Monday." }, agent)).fact.id, true, person);
+  const { fact: old } = await facts.set("p1", { key: "restored.one", text: "Blue buttons." }, agent);
+  await facts.archive("p1", old.id, agent);
+  assert.equal((await facts.restore("p1", old.id, null, person)).fact.source.approvedBy, "owner");
+  const { fact: rule } = await facts.set("p1", { key: "approved.one", kind: "constraint", text: "No release on Friday." }, agent);
+  await facts.set("p1", { key: "approved.one", kind: "decision", text: "Releases on any day." }, agent);
+  await facts.decide("p1", rule.id, true, person, (await facts.requests("p1", "owner"))[0].request.at);
+
+  const before = await facts.list("p1", "owner");
+  assert.equal(before.length, 5);
+  for (const { key, id, text } of before) {
+    // Repeating the words is free, but does not make the fact the agent's own.
+    const repeated = await facts.set("p1", { key, text, commit: "deadbeef" }, agent);
+    assert.deepEqual([repeated.request, repeated.fact.id, repeated.fact.source.commit], [undefined, id, by(before, key).source.commit], key);
+    assert.equal((await facts.set("p1", { key, text, days: 1 }, agent)).request.action, "replace", `${key}: an earlier end`);
+    assert.equal((await facts.archive("p1", id, agent)).request.action, "archive", key);
+    assert.equal((await facts.set("p1", { key, text: `Other words for ${key}` }, agent)).request.action, "replace", key);
+    const asked = by(await facts.requests("p1", "owner"), key);
+    assert.deepEqual([asked.text, asked.request.text], [text, `Other words for ${key}`], "the request shows both texts");
+  }
+  assert.deepEqual((await facts.list("p1", "owner")).map((fact) => [fact.id, fact.text, fact.isPinned]), before.map((fact) => [fact.id, fact.text, fact.isPinned]));
+
+  // Once the person agrees, the new text keeps the pin, and stays protected.
+  const pinned = by(await facts.requests("p1", "owner"), "pinned.one");
+  const { fact: agreed } = await facts.decide("p1", pinned.id, true, person, pinned.request.at);
+  assert.deepEqual([agreed.text, agreed.isPinned], ["Other words for pinned.one", true]);
+  assert.ok((await facts.archive("p1", agreed.id, agent)).request);
+});
+
+test("an agent still replaces and archives an ordinary fact of another agent", async (t) => {
+  const { facts } = await fixture(t);
+  const { fact } = await facts.set("p1", { key: "tests.where", text: "Tests run here." }, agent);
+  const next = await facts.set("p1", { key: "tests.where", text: "Tests run on the test machine." }, visitor);
+  assert.deepEqual([next.request, next.replaced, next.fact.isPinned], [undefined, fact.id, false]);
+  assert.equal((await facts.archive("p1", next.fact.id, agent)).archived, next.fact.id);
+});

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Memory beyond an agent's own notes: its work card, the search in what it no longer has in context, and the facts of its project.
-// Agents write facts; only a person signed in to Noyau lifts a constraint.
+// Agents write facts; only a person signed in to Noyau lets them change a constraint or a fact a person chose.
 import { publicError } from "../http-error.js";
 import { isSignedInPerson } from "../http/signed-in-person.js";
 import { logEvent } from "../observability.js";
@@ -33,11 +33,11 @@ export function agentMemoryRoutes({ agentCommunication, facts, memory, notifyReq
   }
 
   const callerOf = (request, agent) => ({ profileId: request.profile.id, agentId: agent.agentId, sessionId: agent.sessionId, name: agent.metadata?.name || null, isPerson: isSignedInPerson(request) });
-  // A change to a constraint waits for a person: tell them, and tell the agent not to count on it.
+  // Such a change waits for a person: tell them, and tell the agent not to count on it.
   const announced = async (result, agent) => {
     if (!result.request) return result;
     await notifyRequest({ ...result.request, agent }).catch((error) => logEvent("warn", "memory_request_notice_failed", { sessionId: agent.sessionId, message: error.message }));
-    return { ...result, message: "This is a constraint: a person must agree in Noyau first. It still applies until then." };
+    return { ...result, message: "This fact is a constraint, or a person wrote, chose or pinned it: a person must agree in Noyau first. It still applies until then." };
   };
 
   router.put(`${BASE}/work`, route(async (request) => {
@@ -92,8 +92,8 @@ export function agentMemoryRoutes({ agentCommunication, facts, memory, notifyReq
     if (!pending) throw publicError("memory-request-changed", "This request changed or was already answered.", 409);
     const isApproved = request.body?.isApproved === true;
     const result = await facts.decide(projectId, pending.id, isApproved, { profileId: request.profile.id, isPerson: true }, request.body?.at);
-    const outcome = isApproved ? (pending.request.action === "archive" ? "is lifted" : "was changed as you asked") : "stays as it is: your change was refused";
-    await tellAgent(sessionId, `Noyau: the constraint ${pending.key} ${outcome}.`).catch((error) => logEvent("warn", "memory_decision_not_told", { sessionId, message: error.message }));
+    const outcome = isApproved ? (pending.request.action === "archive" ? "is archived" : "was changed as you asked") : "stays as it is: your change was refused";
+    await tellAgent(sessionId, `Noyau: the fact ${pending.key} ${outcome}.`).catch((error) => logEvent("warn", "memory_decision_not_told", { sessionId, message: error.message }));
     return { decided: result.decided };
   }));
   return router;

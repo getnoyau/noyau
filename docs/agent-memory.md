@@ -40,9 +40,11 @@ A fact is one sentence about one subject, shared by every agent of the project (
 
 | Kind | Rule |
 |---|---|
-| `constraint` | Comes first. An agent can only ask to change or lift it: a person answers in the conversation |
+| `constraint` | Comes first. An agent can only ask to change or archive it |
 | `state` | Expires after 7 days unless `--days` says otherwise |
 | `decision`, `howto` | Stay until replaced or archived |
+
+An agent also has to ask before it changes or archives a fact that a person wrote, corrected, accepted, restored, approved or pinned, whatever its kind. The request shows the old and the new fact in the conversation, and the old one applies until a person answers. Writing the same fact again only confirms it: it stays the person's, with its pin. Agents still replace each other's ordinary facts freely.
 
 A fact can cite a commit or files. When they no longer exist, the fact is counted as unproven instead of being told as true; a constraint stays, with a warning. `--private` keeps a fact for its owner's agents.
 

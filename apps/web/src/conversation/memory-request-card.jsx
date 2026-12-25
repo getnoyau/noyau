@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// An agent asks to lift or change a constraint of its project: it stays in force until a person answers.
+// An agent asks to change or archive a constraint, or a fact a person chose, of its project: it stays in force until a person answers.
 import React, { useCallback, useEffect, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { tr } from "../i18n.js";
+import { factTerms } from "../views/projects/fact-labels.js";
 import "../google-approvals.css";
 
 const REFRESH_MS = 10_000;
@@ -42,6 +43,7 @@ export function useMemoryRequests(api, sessionId, { enabled = true } = {}) {
 export function MemoryRequestCard({ item, isBusy = false, error = "", onDecide }) {
   const title = memoryRequestTitle(item);
   const isLift = item.request.action === "archive";
+  const [termsNow, termsAfter] = [factTerms(item), isLift ? "" : factTerms(item.request)];
   return (
     <section className="agent-chat-secret-card" aria-label={title} data-testid="memory-request-card">
       <div className="agent-chat-secret-head">
@@ -51,6 +53,7 @@ export function MemoryRequestCard({ item, isBusy = false, error = "", onDecide }
       <dl className="google-approval-fields">
         <div><dt>{tr("memoryRequest.current")}</dt><dd>{item.text}</dd></div>
         <div><dt>{tr("memoryRequest.after")}</dt><dd>{isLift ? tr("memoryRequest.lifted") : item.request.text}</dd></div>
+        {termsAfter && termsAfter !== termsNow && <div><dt>{tr("projectMemory.kind")}</dt><dd>{termsNow} → {termsAfter}</dd></div>}
       </dl>
       <p className="agent-chat-secret-badge plugin-connect-note">{tr("memoryRequest.note")}</p>
       {error && <p className="agent-chat-secret-error" role="alert">{error}</p>}

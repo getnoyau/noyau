@@ -88,7 +88,7 @@ test("an agent asks to lift a constraint, only a signed-in person answers, and t
   assert.equal((await call("alex", "POST", answer, { isApproved: true, at: "another request" })).status, 409);
   assert.equal((await call("alex", "POST", answer, { isApproved: true, at: request.request.at })).body.decided, "approved");
   assert.equal(await cli("atlas", "project", "list"), "No project facts yet.");
-  assert.match(told[0][1], /deploy\.rule is lifted/);
+  assert.match(told[0][1], /deploy\.rule is archived/);
 });
 
 test("the commands cover the work card, the facts, the search and the reading of one item", async (t) => {

@@ -131,3 +131,14 @@ test("agents cannot edit or restore a fact here", async (t) => {
     assert.equal((await call(caller, "POST", `${BASE}/facts/${body.fact.id}/${action}`, { text: "x" })).status, 403);
   }
 });
+
+test("an accepted proposal stays until a person agrees: an agent only asks to replace or archive it", async (t) => {
+  const { call, facts, proposals } = await server(t);
+  await proposals.add("project", [{ id: "p_1", key: "mail.tone", kind: "decision", text: "Short e-mails.", profileId: "alex", source: {} }]);
+  const { fact } = (await call("alex", "POST", `${BASE}/proposals/p_1`, { isAccepted: true })).body;
+  const atlas = { profileId: "alex", agentId: "noyau-atlas", name: "atlas" };
+  assert.equal((await facts.archive("project", fact.id, atlas)).request.action, "archive");
+  assert.equal((await facts.set("project", { key: "mail.tone", text: "Long e-mails." }, atlas)).request.action, "replace");
+  const [shown] = (await call("alex", "GET", BASE)).body.facts;
+  assert.deepEqual([shown.id, shown.text, shown.request.text], [fact.id, "Short e-mails.", "Long e-mails."]);
+});

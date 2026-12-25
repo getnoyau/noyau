@@ -2,7 +2,7 @@
 // Memory tab of a project: the short facts every agent of the project receives, those to check, and the ones proposed from old notes.
 import React, { useCallback, useEffect, useState } from "react";
 import "./project-memory.css";
-import { LOCALE, tr, trPlural } from "../../i18n.js";
+import { tr, trPlural } from "../../i18n.js";
 import { AppIcon } from "../../app-icon.jsx";
 import { relativeDate } from "../../relative-date.js";
 import { useCachedView } from "../../app/view-cache.js";
@@ -13,12 +13,11 @@ import { EmptyState } from "../../ui/empty-state.jsx";
 import { Field, TextArea, TextInput } from "../../ui/field.jsx";
 import { Segmented } from "../../ui/segmented.jsx";
 import { Skeleton } from "../../ui/skeleton.jsx";
+import { KIND_LABELS, factDay as day } from "./fact-labels.js";
 import { KINDS, proposalsToShow, replacedBy, subjectKey } from "./project-memory-model.js";
 
 const MAX_CHARS = 400;
-const KIND_LABELS = { constraint: () => tr("projectMemory.kindConstraint"), state: () => tr("projectMemory.kindState"), decision: () => tr("projectMemory.kindDecision"), howto: () => tr("projectMemory.kindHowto") };
 const GROUP_LABELS = { constraint: () => tr("projectMemory.constraints"), state: () => tr("projectMemory.states"), decision: () => tr("projectMemory.decisions"), howto: () => tr("projectMemory.howtos") };
-const day = (at) => new Date(at).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
 
 // What disappears from the active facts, shown before the click that replaces it.
 function Replaces({ fact }) {
