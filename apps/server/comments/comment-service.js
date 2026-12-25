@@ -19,7 +19,15 @@ const ROUND_LIFE_MS = 2 * 3_600_000;
 const COMMUNITY = /^[a-z0-9_]{2,21}$/;
 const OUTCOMES = { sent: "sent", notSent: "ready", refused: "rejected" };
 const AGENT_OUTCOMES = new Set(["sent", "notSent", "refused", "captcha", "unknown"]);
-const RETRYABLE_SEND_CODES = new Set(["handleMismatch", "senderMissing", "authExpired", "busy", "channelCheckFailed"]);
+const RETRYABLE_SEND_CODES = new Set(["handleMismatch", "senderMissing", "authExpired", "busy", "quotaExceeded", "channelCheckFailed"]);
+const STOP_AUTO_CODES = new Set(["handleMismatch", "authExpired"]);
+const BACKOFF_BASE_MS = 15 * 60_000;
+// YouTube Data API daily quotas reset at midnight Pacific (UTC-8 = 08:00 UTC).
+function nextYouTubeQuotaReset(now) {
+  const date = new Date(now);
+  const reset = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate(), 8, 0, 0, 0);
+  return reset > now ? reset : reset + DAY_MS;
+}
 const safeHttpsUrl = (value) => {
   try {
     const url = new URL(String(value || "").trim());
@@ -127,6 +135,9 @@ export class CommentService {
       }
       // A new account starts its first month again: its trust is its own.
       if (next.isOn && (!before.since || handleChanged)) next.since = now;
+      if (handleChanged || next.mode !== before.mode || (next.isOn && !before.isOn)) {
+        Object.assign(next, { retryAfter: null, retryBackoffCount: 0, autoStoppedCode: null, autoStoppedDetail: "" });
+      }
       if (handleChanged && before.handle) {
         for (const card of state.cards) {
           if (card.network === network && card.status === "ready") {
@@ -135,6 +146,13 @@ export class CommentService {
               fallbackCode: "accountChanged",
               fallbackDetail: `Account changed from ${before.handle} to ${next.handle || "another account"}: review before sending.`,
             });
+          }
+        }
+      } else if (next.mode !== before.mode) {
+        // Waiting cards follow the network's new mode (never marking an unchecked card as auto-checked).
+        for (const card of state.cards) {
+          if (card.network === network && card.status === "ready" && !card.fallbackCode) {
+            card.mode = next.mode;
           }
         }
       }
@@ -153,7 +171,7 @@ export class CommentService {
   async resumeNetwork(projectId, network) {
     this.network(network);
     await this.change(projectId, (state) => {
-      if (state.networks[network]) Object.assign(state.networks[network], { pausedUntil: null, needsPerson: false });
+      if (state.networks[network]) Object.assign(state.networks[network], { pausedUntil: null, needsPerson: false, retryAfter: null, retryBackoffCount: 0, autoStoppedCode: null, autoStoppedDetail: "" });
     });
     return this.view(projectId);
   }
@@ -162,6 +180,9 @@ export class CommentService {
     const sender = this.senders[network];
     if (!sender) throw fail("No server-side sender exists for this network.", 404);
     await sender.connect(projectId, credentials);
+    await this.change(projectId, (state) => {
+      if (state.networks[network]) Object.assign(state.networks[network], { retryAfter: null, retryBackoffCount: 0, autoStoppedCode: null, autoStoppedDetail: "" });
+    });
     return this.view(projectId);
   }
 
@@ -354,14 +375,14 @@ export class CommentService {
 
   // Crash-safe 3-phase server send: reserve slot on disk first -> call external API -> record outcome.
   // If the server crashes during Phase 2, state() settles the card to "unknown" after 15 minutes and never sends twice.
-  async executeServerSend(projectId, cardId, { allowedModes, by, throwOnPreSendError }) {
+  async executeServerSend(projectId, cardId, { allowedModes, isAutomatic = false, by, throwOnPreSendError }) {
     const senderName = await this.change(projectId, (state) => {
       const card = state.cards.find((item) => item.id === cardId);
       if (!card) throw fail("Comment not found.", 404);
       if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
       const settings = state.networks[card.network];
       if (!settings?.isOn || !allowedModes.includes(settings.mode)) throw fail("This network is not set to server-side sending.", 403, "modeNotServerSend");
-      if (settings.mode === "auto" && (!settings.autoConsentAt || card.checkVerdict !== "yes")) {
+      if (isAutomatic && (!settings.autoConsentAt || card.checkVerdict !== "yes")) {
         throw fail("Automatic send requires prior channel consent and a passing check step.", 403, "autoNotCleared");
       }
       if (card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) {
@@ -372,6 +393,10 @@ export class CommentService {
       const now = this.now();
       const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now });
       if (blocked) throw fail(blocked.message, 409, blocked.code);
+      if (isAutomatic) {
+        if (settings.autoStoppedCode) throw fail(settings.autoStoppedDetail || "Automatic sending stopped until the account or connection changes.", 409, settings.autoStoppedCode);
+        if (settings.retryAfter && settings.retryAfter > now) throw fail("Waiting before trying again on this network.", 409, "retryBackoff");
+      }
       const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
       if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
       Object.assign(card, { status: "sending", openedAt: now, account: settings.handle, fallbackDetail: "" });
@@ -391,20 +416,33 @@ export class CommentService {
       const card = state.cards.find((item) => item.id === cardId);
       if (!card || card.status !== "sending") return card;
       const now = this.now();
+      const settings = state.networks[card.network];
       const actor = clean(by, LIMITS.by) || "Noyau";
       if (result.status === "sent") {
         const permalink = safeHttpsUrl(result.commentUrl);
+        if (settings) Object.assign(settings, { retryAfter: null, retryBackoffCount: 0, autoStoppedCode: null, autoStoppedDetail: "" });
         Object.assign(card, { status: "sent", decidedAt: now, decidedBy: actor, ...(result.commentId ? { commentId: clean(result.commentId, 120) } : {}), ...(permalink ? { commentUrl: permalink } : {}) });
         return card;
       }
       if (result.status === "refused") {
         Object.assign(card, { status: "rejected", decidedAt: now, decidedBy: actor, detail: oneLine(result.detail, LIMITS.reason) });
-        if (state.networks[card.network]) this.recordRefusal(state.networks[card.network], now);
+        if (settings) this.recordRefusal(settings, now);
         return card;
       }
       if (result.status === "failed" && RETRYABLE_SEND_CODES.has(result.code)) {
         const detail = oneLine(result.detail, LIMITS.reason);
         Object.assign(card, { status: "ready", openedAt: null, fallbackDetail: detail });
+        if (settings) {
+          if (STOP_AUTO_CODES.has(result.code)) {
+            Object.assign(settings, { autoStoppedCode: result.code, autoStoppedDetail: detail, retryAfter: null, retryBackoffCount: 0 });
+          } else if (result.code === "quotaExceeded") {
+            Object.assign(settings, { retryAfter: nextYouTubeQuotaReset(now), retryBackoffCount: 0 });
+          } else if (result.code === "busy" || result.code === "channelCheckFailed") {
+            const count = (settings.retryBackoffCount || 0) + 1;
+            const delay = Math.min(DAY_MS, BACKOFF_BASE_MS * (2 ** (count - 1)));
+            Object.assign(settings, { retryBackoffCount: count, retryAfter: now + delay });
+          }
+        }
         preSendError = fail(detail, result.code === "handleMismatch" ? 403 : 409, result.code);
         return card;
       }
@@ -420,25 +458,25 @@ export class CommentService {
     return settled;
   }
 
-  // Owner taps "Send" on a tap-mode (or waiting auto-mode) card.
+  // Owner taps "Send" on a tap-mode or auto-mode card (a person's tap never requires checkVerdict).
   async sendCard(projectId, cardId, by = "") {
-    await this.executeServerSend(projectId, cardId, { allowedModes: ["tap", "auto"], by: by || "Owner", throwOnPreSendError: true });
+    await this.executeServerSend(projectId, cardId, { allowedModes: ["tap", "auto"], isAutomatic: false, by: by || "Owner", throwOnPreSendError: true });
     return this.view(projectId);
   }
 
-  // Automatic server send: skips quietly when waiting on spacing or missing sender, otherwise sends immediately.
+  // Automatic server send: skips quietly when waiting on spacing, backoff, stopped error, or missing sender.
   async trySendAuto(projectId, cardId) {
     try {
-      return await this.executeServerSend(projectId, cardId, { allowedModes: ["auto"], by: "Noyau (automatic)", throwOnPreSendError: false });
+      return await this.executeServerSend(projectId, cardId, { allowedModes: ["auto"], isAutomatic: true, by: "Noyau (automatic)", throwOnPreSendError: false });
     } catch (error) {
-      if (["wait", "senderMissing", "paused", "off", "refusedPause", "refusedTwice", "handled"].includes(error?.code)) {
+      if (["wait", "retryBackoff", "handleMismatch", "authExpired", "senderMissing", "paused", "off", "refusedPause", "refusedTwice", "handled"].includes(error?.code)) {
         return this.state(projectId).cards.find((item) => item.id === cardId) || null;
       }
       throw error;
     }
   }
 
-  // Background flush: sends ready checked cards on automatic networks as their 30-minute spacing slots open.
+  // Background flush: sends ready checked cards on automatic networks as their 30-minute spacing / backoff slots open.
   async flushAuto() {
     const projectIds = Object.keys(this.store.all());
     const sent = [];
@@ -447,11 +485,12 @@ export class CommentService {
       const state = this.state(projectId);
       const now = this.now();
       const ready = state.cards
-        .filter((card) => card.status === "ready" && card.mode === "auto" && card.checkVerdict === "yes")
+        .filter((card) => card.status === "ready" && card.mode === "auto" && card.checkVerdict === "yes" && !card.fallbackCode)
         .sort((a, b) => a.createdAt - b.createdAt);
       for (const card of ready) {
         const settings = state.networks[card.network];
         if (!settings?.isOn || settings.mode !== "auto" || !settings.autoConsentAt) continue;
+        if (settings.autoStoppedCode || (settings.retryAfter && settings.retryAfter > now)) continue;
         if (networkBlock({ settings, runStatus: "active", now })) continue;
         if (!this.senders[card.network]?.status(projectId).connected) continue;
         if (nextSlotAt({ network: card.network, settings, cards: state.cards, card, now }) > now) continue;
@@ -533,7 +572,8 @@ export class CommentService {
       const refused = checkText({ network: card.network, text, cards: state.cards, productName, disclosure: card.disclosure, exceptId: card.id });
       // A person may introduce themselves in their own words; on Reddit, or when the product is named, the sentence stays.
       if (refused) throw fail(refused.code === "disclosure" && card.disclosure ? `Keep the sentence that says who writes: "${card.disclosure}".` : refused.message, 400, refused.code);
-      if (text !== card.text) Object.assign(card, { originalText: card.originalText || card.text, text, isEdited: true });
+      // An edit clears any prior automatic check verdict so edited text never leaves unchecked in automatic mode.
+      if (text !== card.text) Object.assign(card, { originalText: card.originalText || card.text, text, isEdited: true, checkVerdict: null, checkedAt: null });
     });
   }
 

@@ -549,3 +549,101 @@ test("changing a network handle keeps waiting cards bound to the old account and
   await assert.rejects(comments.claimCard("p1", igCard.id, AGENT), refusedWith("modeNotBrowserAuto"));
   await assert.rejects(comments.sendCard("p1", ytCard.id, "Ana"), refusedWith("accountChanged"));
 });
+
+test("flushAuto backs off on busy/quotaExceeded and stops retrying on handleMismatch/authExpired until fixed", async (t) => {
+  let behavior = () => ({ status: "failed", code: "busy", detail: "Rate limit exceeded." });
+  const yt = fakeYouTubeSender((args, n) => behavior(args, n));
+  const checker = async () => ({ ok: true, verdict: "yes", code: null, reason: "All yes." });
+  const { comments, clock } = await setup(t, { senders: { youtube: yt }, checker });
+  await on(comments, "youtube", { mode: "auto", confirmConsent: true, dailyMax: 3 });
+  await comments.connectSender("p1", "youtube", { handle: "acme" });
+
+  // 1st failure (busy): backs off 15 min -> minute-by-minute flushAuto makes 0 extra calls!
+  const card = await propose(comments, post("youtube", { text: TEXTS[0] }));
+  assert.equal(card.status, "ready");
+  assert.equal(yt.sent.length, 1);
+  for (let m = 1; m < 15; m++) { clock.now += MINUTE; await comments.flushAuto(); }
+  assert.equal(yt.sent.length, 1, "must not retry before 15-min backoff expires");
+
+  // At 15 min, retries once -> hits busy again -> doubles to 30 min.
+  clock.now += MINUTE;
+  await comments.flushAuto();
+  assert.equal(yt.sent.length, 2);
+  clock.now += 29 * MINUTE;
+  await comments.flushAuto();
+  assert.equal(yt.sent.length, 2, "must wait full doubled 30-min backoff");
+
+  // At 30 min, hits quotaExceeded -> waits until next daily reset (08:00 UTC next day).
+  clock.now += MINUTE;
+  behavior = () => ({ status: "failed", code: "quotaExceeded", detail: "Daily quota exceeded." });
+  await comments.flushAuto();
+  assert.equal(yt.sent.length, 3);
+  clock.now += 6 * HOUR;
+  await comments.flushAuto();
+  assert.equal(yt.sent.length, 3, "must not retry before daily quota reset");
+
+  // After daily reset, hits handleMismatch -> stops automatic retries completely until account/connection changes.
+  clock.now += 20 * HOUR;
+  behavior = () => ({ status: "failed", code: "handleMismatch", detail: "Wrong channel." });
+  await comments.flushAuto();
+  assert.equal(yt.sent.length, 4);
+  clock.now += 4 * HOUR;
+  await comments.flushAuto();
+  assert.equal(yt.sent.length, 4, "must never auto-retry after handleMismatch");
+
+  // Reconnecting the sender clears the stop and lets flushAuto send cleanly.
+  behavior = (args) => ({ status: "sent", commentId: "ok1", commentUrl: `https://www.youtube.com/watch?v=${args.videoId}&lc=ok1` });
+  await comments.connectSender("p1", "youtube", { handle: "acme" });
+  const flushed = await comments.flushAuto();
+  assert.equal(flushed.length, 1);
+  assert.equal(yt.sent.length, 5);
+});
+
+test("waiting cards follow network mode changes: tap works on auto without auto-sending unchecked cards, copy restores Copy + open", async (t) => {
+  const yt = fakeYouTubeSender();
+  const { comments } = await setup(t, { senders: { youtube: yt } });
+  await on(comments, "youtube", { mode: "tap" });
+  await comments.connectSender("p1", "youtube", { handle: "acme" });
+  const c1 = await propose(comments, post("youtube", { text: TEXTS[0] }));
+  const c2 = await comments.propose("p1", post("youtube", { text: TEXTS[1] }), AGENT);
+  assert.equal(c1.checkVerdict, undefined);
+
+  // Switch tap -> auto: unchecked cards NEVER auto-send in flushAuto, but owner's explicit tap works!
+  await on(comments, "youtube", { mode: "auto", confirmConsent: true });
+  assert.equal(comments.view("p1").queue.find((item) => item.id === c1.id).mode, "auto");
+  assert.equal((await comments.flushAuto()).length, 0, "unchecked card must never be auto-sent");
+  await comments.sendCard("p1", c1.id, "Ana");
+  assert.equal(yt.sent.length, 1, "owner tap must work even when network switched to auto");
+
+  // Switch auto -> copy: waiting card c2 becomes Copy + open and openCard works cleanly.
+  await on(comments, "youtube", { mode: "copy" });
+  assert.equal(comments.view("p1").queue.find((item) => item.id === c2.id).mode, "copy");
+  await assert.rejects(comments.sendCard("p1", c2.id, "Ana"), refusedWith("modeNotServerSend"));
+  // Wait 30 min spacing from c1, then Copy + open succeeds:
+  const openView = await comments.openCard("p1", c2.id).catch((err) => err);
+  assert.equal(openView.code, "wait", "copy+open still respects spacing and is no longer blocked by mode mismatch");
+});
+
+test("editing a checked comment clears checkVerdict so edited text never goes out automatically unchecked", async (t) => {
+  const yt = fakeYouTubeSender();
+  const checker = async () => ({ ok: true, verdict: "yes", code: null, reason: "All yes." });
+  const { comments, clock } = await setup(t, { senders: { youtube: yt }, checker });
+  await on(comments, "youtube", { mode: "auto", confirmConsent: true, dailyMax: 3 });
+  await comments.connectSender("p1", "youtube", { handle: "acme" });
+
+  // First sends immediately; second passes check and waits for 30-min spacing.
+  await propose(comments, post("youtube", { text: TEXTS[0] }));
+  const second = await comments.propose("p1", post("youtube", { text: TEXTS[1] }), AGENT);
+  assert.deepEqual([second.status, second.checkVerdict], ["ready", "yes"]);
+
+  // Owner edits the waiting comment -> verdict is cleared!
+  const afterEdit = await comments.editCard("p1", second.id, TEXTS[2]);
+  assert.equal(afterEdit.queue.find((item) => item.id === second.id).checkVerdict, null);
+
+  // After 30 minutes, flushAuto must NOT send the edited unchecked text automatically; owner's tap sends it.
+  clock.now += 30 * MINUTE;
+  assert.equal((await comments.flushAuto()).length, 0, "edited card must not auto-send without re-check");
+  assert.equal(yt.sent.length, 1);
+  await comments.sendCard("p1", second.id, "Ana");
+  assert.equal(yt.sent.length, 2);
+});

@@ -99,11 +99,36 @@ test("distinguishes commentsDisabled, quotaExceeded, and network errors (unknown
 
   mode = "quota";
   const quota = await sender.send({ projectId: "p1", expectedHandle: "acme", videoId: "v1", text: "Comment." });
-  assert.deepEqual([quota.status, quota.code], ["failed", "busy"]);
+  assert.deepEqual([quota.status, quota.code], ["failed", "quotaExceeded"]);
 
   mode = "network";
   const dropped = await sender.send({ projectId: "p1", expectedHandle: "acme", videoId: "v1", text: "Comment." });
   assert.deepEqual([dropped.status, dropped.code], ["unknown", "unknown"]);
   assert.equal(dropped.detail.includes(SECRET_ACCESS), false);
   assert.equal(redactSecrets(`err ${SECRET_ACCESS} ${SECRET_REFRESH}`).includes("secret"), false);
+});
+
+test("disconnect during an in-flight send prevents re-writing credentials and stops posting", async (t) => {
+  let releaseChannel;
+  let posted = false;
+  const { sender } = await makeSender(t, async (url) => {
+    if (url.includes("/channels")) {
+      if (!releaseChannel) return jsonRes(200, { items: [{ id: "UC1", snippet: { title: "Acme", customUrl: "@acme" } }] });
+      await new Promise((resolve) => { releaseChannel = resolve; });
+      return jsonRes(200, { items: [{ id: "UC1", snippet: { title: "Acme", customUrl: "@acme" } }] });
+    }
+    if (url.includes("/commentThreads")) { posted = true; return jsonRes(200, { id: "should-not-post" }); }
+    return jsonRes(404, {});
+  });
+  await sender.connect("p1", { accessToken: SECRET_ACCESS });
+  releaseChannel = () => {};
+  const inFlight = sender.send({ projectId: "p1", expectedHandle: "acme", videoId: "v1", text: "Comment." });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await sender.disconnect("p1");
+  assert.equal(sender.status("p1").connected, false);
+  releaseChannel();
+  const outcome = await inFlight;
+  assert.deepEqual([outcome.status, outcome.code], ["failed", "senderMissing"]);
+  assert.equal(sender.status("p1").connected, false, "disconnect must not be undone by in-flight send");
+  assert.equal(posted, false, "must not post after disconnect");
 });

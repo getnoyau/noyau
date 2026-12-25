@@ -2,6 +2,7 @@
 // Server-side YouTube comment sender: holds sealed OAuth write credentials per project (AES-256-GCM),
 // refreshes access tokens automatically, verifies the exact channel handle before every send, and redacts secrets from errors.
 // Never uses a default connection across projects, and never exposes any token to agents, logs or UI.
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { SecretBox, writePrivate } from "../secret-box.js";
@@ -15,7 +16,8 @@ const REFRESH_BUFFER_MS = 2 * 60_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const SPAM_REASONS = new Set(["commentSpam", "forbidden", "abuse", "channelSuspended", "accountSuspended", "insufficientPermissions"]);
 const UNAVAILABLE_REASONS = new Set(["commentsDisabled", "videoNotFound", "channelNotFound"]);
-const BUSY_REASONS = new Set(["quotaExceeded", "dailyLimitExceeded", "rateLimitExceeded", "userRateLimitExceeded"]);
+const QUOTA_REASONS = new Set(["quotaExceeded", "dailyLimitExceeded"]);
+const RATE_REASONS = new Set(["rateLimitExceeded", "userRateLimitExceeded"]);
 
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const clean = (value) => String(value ?? "").trim();
@@ -40,7 +42,8 @@ function parseYouTubeError(status, body, secrets) {
   const reasons = [err?.errors, err?.details].flat().filter(Boolean).map((entry) => entry?.reason).filter(Boolean);
   const rawMessage = err?.message || (typeof err === "string" ? err : "") || `YouTube answered ${status}`;
   const detail = redactSecrets(rawMessage, secrets);
-  if (reasons.some((reason) => BUSY_REASONS.has(reason)) || status === 429) return { kind: "busy", code: "busy", detail };
+  if (reasons.some((reason) => QUOTA_REASONS.has(reason))) return { kind: "busy", code: "quotaExceeded", detail };
+  if (reasons.some((reason) => RATE_REASONS.has(reason)) || status === 429) return { kind: "busy", code: "busy", detail };
   if (reasons.some((reason) => UNAVAILABLE_REASONS.has(reason)) || status === 404) return { kind: "failed", code: "postUnavailable", detail };
   if (reasons.some((reason) => SPAM_REASONS.has(reason)) || status === 403) return { kind: "refused", code: "siteRefused", detail };
   if (status >= 500) return { kind: "unknown", code: "unknown", detail };
@@ -96,9 +99,11 @@ export class YouTubeCommentSender {
     } catch { return null; }
   }
 
-  async writeRecord(projectId, creds, channel) {
+  async writeRecord(projectId, creds, channel, { expectedVersion = null } = {}) {
+    if (expectedVersion !== null && this.records[projectId]?.version !== expectedVersion) return null;
     const now = this.now();
     this.records[projectId] = {
+      version: expectedVersion || crypto.randomBytes(8).toString("hex"),
       channelId: channel.id,
       handle: channel.handle,
       title: channel.title,
@@ -185,8 +190,11 @@ export class YouTubeCommentSender {
   // Sends one top-level comment on a YouTube video after verifying the authenticated channel matches expectedHandle.
   // Never leaks tokens; distinguishes clear pre-send failures, spam refusals, and ambiguous unknown outcomes.
   async send({ projectId, expectedHandle, videoId, text }) {
+    const snapshot = this.records[projectId];
+    const snapshotVersion = snapshot?.version || null;
     let creds = this.readCredentials(projectId);
-    if (!creds) return { status: "failed", code: "senderMissing", detail: "YouTube API is not connected for this project." };
+    if (!creds || !snapshot) return { status: "failed", code: "senderMissing", detail: "YouTube API is not connected for this project." };
+    const isStillCurrent = () => Boolean(this.records[projectId]) && this.records[projectId].version === snapshotVersion;
     const secrets = () => [creds.accessToken, creds.refreshToken, creds.clientSecret];
 
     if (!creds.accessToken || (creds.expiresAt && this.now() >= creds.expiresAt - REFRESH_BUFFER_MS)) {
@@ -205,10 +213,16 @@ export class YouTubeCommentSender {
       creds = refreshed.creds;
       channelRes = await this.fetchChannel(creds.accessToken, secrets());
     }
+    if (!isStillCurrent()) {
+      return { status: "failed", code: "senderMissing", detail: "YouTube API was disconnected before sending." };
+    }
     if (!channelRes.ok) {
       return { status: "failed", code: channelRes.status === 401 ? "authExpired" : "channelCheckFailed", detail: channelRes.detail };
     }
-    await this.writeRecord(projectId, creds, channelRes.channel);
+    const persisted = await this.writeRecord(projectId, creds, channelRes.channel, { expectedVersion: snapshotVersion });
+    if (!persisted || !isStillCurrent()) {
+      return { status: "failed", code: "senderMissing", detail: "YouTube API was disconnected before sending." };
+    }
 
     if (!handleMatches(channelRes.channel, expectedHandle)) {
       return {
@@ -236,7 +250,7 @@ export class YouTubeCommentSender {
       return { status: "unknown", code: "unknown", detail: "YouTube answered without a comment ID. Check the video before sending again." };
     }
     const parsed = parseYouTubeError(res.status, res.body, secrets());
-    if (parsed.kind === "busy") return { status: "failed", code: "busy", detail: parsed.detail };
+    if (parsed.kind === "busy") return { status: "failed", code: parsed.code, detail: parsed.detail };
     if (parsed.kind === "refused") return { status: "refused", code: "siteRefused", detail: parsed.detail };
     if (parsed.kind === "unknown") return { status: "unknown", code: "unknown", detail: parsed.detail };
     return { status: "failed", code: parsed.code, detail: parsed.detail };
