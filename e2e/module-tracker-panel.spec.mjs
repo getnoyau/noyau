@@ -79,7 +79,7 @@ for (const width of [390, 1024, 1280]) for (const theme of ["noyau", "light"]) t
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   const box = await panel.boundingBox();
   if (width === 390) expect([Math.round(box.x), Math.round(box.width)]).toEqual([0, 390]);
-  else if (width === 1024) expect([Math.round(box.x + box.width), Math.round(box.width)]).toEqual([1024, 560]);
+  else if (width === 1024) expect([Math.round(box.x + box.width), Math.round(box.width)]).toEqual([1024, 638]); // 560 px at the 1.14 zoom of a module body.
   else {
     const main = await list.locator(".module-tracker-main").boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(main.x + main.width);
