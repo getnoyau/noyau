@@ -52,6 +52,6 @@ export function agentAccessSetupRoutes({ setups, caller }) {
     return { setups: setups.list(projectId).filter((setup) => names.includes(setup.agentId)).map(forAgent) };
   }));
   router.post("/:setup/check", handle(async (request) => { const { projectId, id } = await own(request); return forAgent(await setups.check(projectId, id)); }));
-  router.post("/:setup/fail", handle(async (request) => { const { projectId, id } = await own(request); return forAgent(await setups.failed(projectId, id, request.body?.reason)); }));
+  router.post("/:setup/fail", handle(async (request) => { const { projectId, id } = await own(request); return forAgent(await setups.failed(projectId, id, request.body?.reason, { isMissing: request.body?.missing === true })); }));
   return router;
 }

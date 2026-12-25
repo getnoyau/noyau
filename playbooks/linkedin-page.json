@@ -171,6 +171,43 @@
       ]
     },
     {
+      "id": "profileToken",
+      "type": "choice",
+      "recommend": "no",
+      "question": {
+        "en": "Also create a token that posts on your own LinkedIn profile?",
+        "fr": "Créer aussi un jeton qui publie sur ton propre profil LinkedIn ?",
+        "es": "¿Crear también un token que publique en tu propio perfil de LinkedIn?",
+        "de": "Auch ein Token erstellen, das in deinem eigenen LinkedIn-Profil veröffentlicht?"
+      },
+      "why": {
+        "en": "It is for your personal profile, not for the page. LinkedIn asks for a company page first, so it comes last. LinkedIn's rules forbid agents that act on its site: it could restrict your account.",
+        "fr": "Il sert à ton profil personnel, pas à la page. LinkedIn demande d'abord une page entreprise, donc il vient en dernier. Les règles de LinkedIn interdisent les agents qui agissent sur son site : il pourrait restreindre ton compte.",
+        "es": "Es para tu perfil personal, no para la página. LinkedIn pide primero una página de empresa, así que va al final. Las normas de LinkedIn prohíben los agentes que actúan en su sitio: podría restringir tu cuenta.",
+        "de": "Es ist für dein persönliches Profil, nicht für die Seite. LinkedIn verlangt zuerst eine Unternehmensseite, daher kommt es zuletzt. LinkedIn verbietet Agenten, die auf seiner Website handeln: Dein Konto könnte eingeschränkt werden."
+      },
+      "options": [
+        {
+          "id": "no",
+          "label": {
+            "en": "No, only the page",
+            "fr": "Non, seulement la page",
+            "es": "No, solo la página",
+            "de": "Nein, nur die Seite"
+          }
+        },
+        {
+          "id": "yes",
+          "label": {
+            "en": "Yes, once the page exists",
+            "fr": "Oui, une fois la page créée",
+            "es": "Sí, cuando la página exista",
+            "de": "Ja, sobald die Seite existiert"
+          }
+        }
+      ]
+    },
+    {
       "id": "connectSocial",
       "type": "choice",
       "recommend": "yes",
@@ -401,6 +438,26 @@
       "check": "proof"
     },
     {
+      "id": "profile-token",
+      "kind": "access",
+      "stage": "profile",
+      "access": "linkedin",
+      "needs": [
+        "profile"
+      ],
+      "when": {
+        "profileToken": [
+          "yes"
+        ]
+      },
+      "title": {
+        "en": "LinkedIn token for your profile",
+        "fr": "Jeton LinkedIn pour ton profil",
+        "es": "Token de LinkedIn para tu perfil",
+        "de": "LinkedIn-Token für dein Profil"
+      }
+    },
+    {
       "id": "report",
       "stage": "profile",
       "lane": "a",
@@ -572,6 +629,57 @@
     }
   ],
   "access": [
+    {
+      "id": "linkedin",
+      "service": "LinkedIn",
+      "verify": "linkedin-token",
+      "create": "linkedin",
+      "optional": true,
+      "when": {
+        "profileToken": [
+          "yes"
+        ]
+      },
+      "url": "https://www.linkedin.com/developers/apps",
+      "revokeUrl": "https://www.linkedin.com/mypreferences/d/data-sharing-for-permitted-services",
+      "title": {
+        "en": "LinkedIn access token",
+        "fr": "Jeton d'accès LinkedIn",
+        "es": "Token de acceso de LinkedIn",
+        "de": "LinkedIn-Zugriffstoken"
+      },
+      "scopes": [
+        {
+          "en": "In your LinkedIn app, add the products Share on LinkedIn and Sign In with LinkedIn using OpenID Connect",
+          "fr": "Dans ton application LinkedIn, ajouter les produits Share on LinkedIn et Sign In with LinkedIn using OpenID Connect",
+          "es": "En tu aplicación de LinkedIn, añadir los productos Share on LinkedIn y Sign In with LinkedIn using OpenID Connect",
+          "de": "In deiner LinkedIn-App die Produkte Share on LinkedIn und Sign In with LinkedIn using OpenID Connect hinzufügen"
+        },
+        {
+          "en": "In LinkedIn's token generator, tick openid, profile and w_member_social, then paste the token here",
+          "fr": "Dans le générateur de jetons de LinkedIn, cocher openid, profile et w_member_social, puis coller le jeton ici",
+          "es": "En el generador de tokens de LinkedIn, marcar openid, profile y w_member_social, y pegar el token aquí",
+          "de": "Im Token-Generator von LinkedIn openid, profile und w_member_social ankreuzen und das Token hier einfügen"
+        }
+      ],
+      "tips": {
+        "en": "The company page must exist first. The token lasts about 60 days.",
+        "fr": "La page entreprise doit d'abord exister. Le jeton dure environ 60 jours.",
+        "es": "La página de empresa debe existir primero. El token dura unos 60 días.",
+        "de": "Die Unternehmensseite muss zuerst existieren. Das Token gilt etwa 60 Tage."
+      },
+      "fields": [
+        {
+          "name": "LINKEDIN_ACCESS_TOKEN",
+          "label": {
+            "en": "Access token",
+            "fr": "Jeton d'accès",
+            "es": "Token de acceso",
+            "de": "Zugriffstoken"
+          }
+        }
+      ]
+    },
     {
       "id": "zernio",
       "service": "Zernio",

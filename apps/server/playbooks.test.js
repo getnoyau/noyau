@@ -340,6 +340,11 @@ test("the shipped catalog is valid", async () => {
     assert.equal(plan(book, { connectSocial: "no" }).steps.some((step) => step.stage === "connect"), false, `${id}: opt-out drops the stage`);
     assert.deepEqual(plan(book, defaultSettings(book)).steps.filter((step) => step.kind === "founder").map((step) => step.id).sort(), ["zernio-account"], `${id}: one human step in Social`);
   }
+  // The token of the founder's own profile: only on request, and only once the page that LinkedIn asks for exists.
+  const linkedin = books.get("linkedin-page");
+  assert.ok(!plan(linkedin, defaultSettings(linkedin)).access.some((item) => item.id === "linkedin"));
+  assert.deepEqual(plan(linkedin, { ...defaultSettings(linkedin), profileToken: "yes" }).steps.find((step) => step.access === "linkedin").needs, ["profile"]);
+  for (const profileToken of ["yes", "no"]) assert.deepEqual(plan(linkedin, { ...defaultSettings(linkedin), profileToken }).steps.find((step) => step.id === "social-route").needs, ["report"], "Social waits for the page, never for this token");
   assert.ok(stores.steps.find((step) => step.id === "ios-build").needs.includes("ios-app-group"));
   // Apple purchase checks need the In-App Purchase key, distinct from the API key.
   const iap = stores.access.find((item) => item.id === "iap");

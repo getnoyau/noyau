@@ -8984,6 +8984,7 @@
   "accessCreate.workingHint": "Watch it in your Chrome. Noyau notifies you when it needs you to sign in or enter a code.",
   "accessCreate.tryAgain": "Try again",
   "accessCreate.stop": "Stop",
+  "accessCreate.openPlaybook": "Open the playbook",
   "accessCreate.openAgent": "Open the conversation",
   "accessCreate.vaultLocked": "The {0} key is saved. Unlock the vault so that Noyau can check it.",
   "accessCreate.checkKey": "Check the key",

@@ -204,7 +204,7 @@ test("every service says who does what in four languages, and its brief names it
       assert.doesNotMatch(prompt, /<project>/);
     }
     for (const service of ["instagram", "facebook"]) assert.match(env.service.brief({ id: "acs-1", service, projectId: "p1" }, "chrome"), /development mode: never publish it, never start an app review or a business verification/);
-    assert.match(env.service.brief({ id: "acs-1", service: "linkedin", projectId: "p1" }, "chrome"), /never create a Page.*[\s\S]*Never start a review, and never verify the Page[\s\S]*Never publish anything/);
+    assert.match(env.service.brief({ id: "acs-1", service: "linkedin", projectId: "p1" }, "chrome"), /Never create a Page.*[\s\S]*Never start a review, and never verify the Page[\s\S]*Never publish anything/);
     assert.match(env.service.brief({ id: "acs-1", service: "x", projectId: "p1" }, "chrome"), /never enter a card[\s\S]*stop with fail and say: "X asks for a payment[\s\S]*reads nothing until the founder buys credits/);
     assert.match(env.service.brief({ id: "acs-1", service: "youtube", projectId: "p1" }, "chrome"), /API restrictions: YouTube Data API v3 only.*service account box unticked/);
   } finally { await env.close(); }
@@ -222,5 +222,24 @@ test("an agent that created a key takes no picture afterwards: failed, cancelled
     for (const agent of ["agent-1", "agent-2", "agent-3"]) assert.equal(env.service.isCreating(agent), true, agent);
     assert.equal(env.service.isCreating("agent-4"), false);
     assert.equal(env.service.list("p1")[0].formerAgents, undefined);
+  } finally { await env.close(); }
+});
+
+test("LinkedIn without a company page: the founder reads why in their language and where to create one; other services have no such end", async () => {
+  const { ACCESS_SERVICES, publicService } = await import("../../packages/shared/access-services.js");
+  const env = await setup();
+  try {
+    const { needs } = ACCESS_SERVICES.linkedin;
+    await fs.access(new URL(`../../playbooks/${needs.playbook}.json`, import.meta.url));
+    for (const language of ["en", "fr", "es", "de"]) assert.ok(needs.missing[language], language);
+    const { id } = await env.service.start("owner", "p1", "linkedin", { origin: { kind: "plugin", plugin: "social", connection: "linkedin" }, founderLanguage: "fr" });
+    const brief = env.service.brief({ id, service: "linkedin", projectId: "p1" }, "chrome");
+    assert.match(brief, new RegExp(`manages no company Page: .*noyau-access.mjs fail ${id} --missing`));
+    const ended = await env.service.failed("p1", id, "", { isMissing: true });
+    assert.deepEqual([ended.status, ended.isMissing, ended.error], ["failed", true, needs.missing.fr]);
+    assert.equal(publicService(ACCESS_SERVICES.linkedin).needs.playbook, "linkedin-page");
+    const zernio = await env.start();
+    await assert.rejects(env.service.failed("p1", zernio.id, "", { isMissing: true }), /needs nothing beforehand/);
+    assert.doesNotMatch(env.service.brief({ id: "acs-1", service: "zernio", projectId: "p1" }, "chrome"), /--missing/);
   } finally { await env.close(); }
 });

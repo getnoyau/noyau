@@ -157,4 +157,17 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
       await look(page, `plugin-note-${id}`, "[role=dialog]");
     }
   });
+
+  test(`plugin window ${tag} ${theme}: no company page yet, the window says so and opens the playbook that creates it`, async ({ page }) => {
+    await page.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); window.addEventListener("noyau:open-playbook", (event) => { window.openedPlaybook = event.detail.id; }); });
+    const server = await mockServer(page);
+    const { needs } = ACCESS_SERVICES.linkedin;
+    server.setup = { id: "acs-1", service: "linkedin", status: "failed", isMissing: true, error: needs.missing.en, label: null, agentId: "agent-1", origins: [], updatedAt: 1 };
+    await page.goto(`/e2e/access-create.html?theme=${theme}&service=linkedin&name=LinkedIn`);
+    await expect(page.getByTestId("access-create")).toContainText(needs.missing.en);
+    await look(page, "plugin-missing-linkedin", "[role=dialog]");
+    await page.getByRole("button", { name: "Open the playbook" }).click();
+    expect(await page.evaluate(() => window.openedPlaybook)).toBe("linkedin-page");
+    await expect(page.getByRole("button", { name: "Try again" })).toBeEnabled();
+  });
 });

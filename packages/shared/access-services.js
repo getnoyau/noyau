@@ -55,7 +55,7 @@ export const ACCESS_SERVICES = {
   instagram: {
     id: "instagram", name: "Instagram", entry: "Instagram access token", field: "INSTAGRAM_INSIGHTS_TOKEN", verify: "instagram-token", shape: /^IG/, checkedAt: "2026-12-25",
     url: "https://developers.facebook.com/apps", revokeUrl: "https://www.instagram.com/accounts/manage_access/",
-    note: t("For your own professional account. The token lasts 60 days.", "Pour ton propre compte professionnel. Le jeton dure 60 jours.", "Para tu propia cuenta profesional. El token dura 60 días.", "Für dein eigenes professionelles Konto. Das Token gilt 60 Tage."),
+    note: t("For your own professional account. The token lasts 60 days. Meta's terms limit automated use of its site: it could restrict your account, so the choice is yours.", "Pour ton propre compte professionnel. Le jeton dure 60 jours. Les conditions de Meta limitent l'usage automatisé de son site : il pourrait restreindre ton compte, à toi de décider.", "Para tu propia cuenta profesional. El token dura 60 días. Las condiciones de Meta limitan el uso automatizado de su sitio: podría restringir tu cuenta, tú decides.", "Für dein eigenes professionelles Konto. Das Token gilt 60 Tage. Die Bedingungen von Meta begrenzen die automatisierte Nutzung seiner Website: Dein Konto könnte eingeschränkt werden, du entscheidest."),
     founder: [
       t("Sign in to Facebook, then to the Instagram account, with their codes", "Te connecter à Facebook, puis au compte Instagram, avec leurs codes", "Iniciar sesión en Facebook y luego en la cuenta de Instagram, con sus códigos", "Bei Facebook und dann beim Instagram-Konto anmelden, mit den Codes"),
       t("Click Allow for this Instagram account", "Cliquer sur Autoriser pour ce compte Instagram", "Hacer clic en Permitir para esta cuenta de Instagram", "Für dieses Instagram-Konto auf Zulassen klicken"),
@@ -74,7 +74,7 @@ export const ACCESS_SERVICES = {
   facebook: {
     id: "facebook", name: "Facebook", entry: "Facebook access token", field: "FACEBOOK_INSIGHTS_TOKEN", verify: "facebook-token", shape: /^EAA/, checkedAt: "2026-12-25",
     url: "https://developers.facebook.com/apps", revokeUrl: "https://www.facebook.com/settings?tab=business_tools",
-    note: t("For the Pages you manage. The token lasts about 60 days, then you create another one here.", "Pour les Pages que tu gères. Le jeton dure environ 60 jours, puis tu en crées un autre ici.", "Para las páginas que administras. El token dura unos 60 días; luego creas otro aquí.", "Für die Seiten, die du verwaltest. Das Token gilt etwa 60 Tage, danach erstellst du hier ein neues."),
+    note: t("For the Pages you manage. The token lasts about 60 days, then you create another one here. Meta's terms limit automated use of its site: it could restrict your account, so the choice is yours.", "Pour les Pages que tu gères. Le jeton dure environ 60 jours, puis tu en crées un autre ici. Les conditions de Meta limitent l'usage automatisé de son site : il pourrait restreindre ton compte, à toi de décider.", "Para las páginas que administras. El token dura unos 60 días; luego creas otro aquí. Las condiciones de Meta limitan el uso automatizado de su sitio: podría restringir tu cuenta, tú decides.", "Für die Seiten, die du verwaltest. Das Token gilt etwa 60 Tage, danach erstellst du hier ein neues. Die Bedingungen von Meta begrenzen die automatisierte Nutzung seiner Website: Dein Konto könnte eingeschränkt werden, du entscheidest."),
     founder: [
       t("Sign in to Facebook, with its code", "Te connecter à Facebook, avec son code", "Iniciar sesión en Facebook, con su código", "Bei Facebook anmelden, mit dem Code"),
       t("Choose your Pages and click Allow", "Choisir tes Pages et cliquer sur Autoriser", "Elegir tus páginas y hacer clic en Permitir", "Deine Seiten auswählen und auf Zulassen klicken"),
@@ -100,13 +100,19 @@ export const ACCESS_SERVICES = {
       t("Sign in to LinkedIn, with its code if it asks for one", "Te connecter à LinkedIn, avec son code s'il en demande un", "Iniciar sesión en LinkedIn, con su código si lo pide", "Bei LinkedIn anmelden, mit dem Code, falls danach gefragt wird"),
       t("Have a company page, accept the API terms and click Allow", "Avoir une page entreprise, accepter les conditions de l'API et cliquer sur Autoriser", "Tener una página de empresa, aceptar las condiciones de la API y hacer clic en Permitir", "Eine Unternehmensseite haben, die API-Bedingungen annehmen und auf Zulassen klicken"),
     ],
+    // What the site wants to exist first, and the playbook that creates it.
+    needs: {
+      playbook: "linkedin-page",
+      without: "this LinkedIn account manages no company Page",
+      missing: t("This LinkedIn account manages no company page, and LinkedIn asks for one before it gives a token. The \"LinkedIn company page\" playbook creates it, then come back here.", "Ce compte LinkedIn ne gère aucune page entreprise, et LinkedIn en demande une avant de donner un jeton. Le playbook « Page entreprise LinkedIn » la crée, puis reviens ici.", "Esta cuenta de LinkedIn no gestiona ninguna página de empresa, y LinkedIn pide una antes de dar un token. El playbook «Página de empresa en LinkedIn» la crea; luego vuelve aquí.", "Dieses LinkedIn-Konto verwaltet keine Unternehmensseite, und LinkedIn verlangt eine, bevor es ein Token gibt. Das Playbook \"LinkedIn-Unternehmensseite\" erstellt sie, danach kommst du hierher zurück."),
+    },
     agent: [
       t("Creates a LinkedIn app and a token that posts on your profile", "Crée une application LinkedIn et un jeton qui publie sur ton profil", "Crea una aplicación de LinkedIn y un token que publica en tu perfil", "Erstellt eine LinkedIn-App und ein Token, das in deinem Profil veröffentlicht"),
       STORES,
     ],
     recipe: [
       "Open the page. If LinkedIn shows a sign-in page or asks for a code, hand over with ask.",
-      "App: use the one named \"Noyau - <project>\" if there is one, otherwise create it. It needs a LinkedIn Page that the founder manages: take the one of this project. If there is none, or if you hesitate between several, ask the founder; never create a Page. The logo is a square image of this project; without one, ask the founder for it. The founder accepts the API terms themself: hand over with ask.",
+      "App: use the one named \"Noyau - <project>\" if there is one, otherwise create it. It needs a LinkedIn Page that the founder manages: take the one of this project, and ask the founder if you hesitate between several. Never create a Page: if there is none, end with the command given below for that. The logo is a square image of this project; without one, ask the founder for it. The founder accepts the API terms themself: hand over with ask.",
       "Products tab of that app: request \"Share on LinkedIn\" and \"Sign In with LinkedIn using OpenID Connect\", and no other product. The founder accepts their terms. Never start a review, and never verify the Page or the company: if LinkedIn demands it, stop with fail.",
       "Open https://www.linkedin.com/developers/tools/oauth/token-generator, choose that app and tick exactly openid, profile and w_member_social. If the page asks to add its own redirect address to the app, accept.",
       "Request the token. The founder clicks Allow: hand over with ask.",
@@ -141,7 +147,7 @@ export const ACCESS_SERVICES = {
 export const accessService = (id) => (typeof id === "string" && Object.hasOwn(ACCESS_SERVICES, id) ? ACCESS_SERVICES[id] : null);
 
 // What a page may show before the founder agrees: no recipe.
-export const publicService = ({ id, name, url, revokeUrl, note = null, founder, agent }) => ({ id, name, url, revokeUrl, note, founder, agent });
+export const publicService = ({ id, name, url, revokeUrl, note = null, needs = null, founder, agent }) => ({ id, name, url, revokeUrl, note, needs: needs && { playbook: needs.playbook, missing: needs.missing }, founder, agent });
 
 /** What the key of this vault field looks like, when a page can show other keys next to it. @param {string} field */
 export const secretShape = (field) => Object.values(ACCESS_SERVICES).find((service) => service.field === field)?.shape || null;

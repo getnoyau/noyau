@@ -4,6 +4,7 @@ import { AppIcon } from "./app-icon.jsx";
 import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
 import { LANGUAGE, tr } from "./i18n.js";
 import { openConversation } from "./playbook-run-agent-live.jsx";
+import { openPlaybook } from "./skill-links.js";
 import { Banner } from "./ui/banner.jsx";
 import { Button } from "./ui/button.jsx";
 import { Modal } from "./ui/modal.jsx";
@@ -108,7 +109,9 @@ export function AccessCreate({ api, project, serviceId, origin, unlock = false, 
 
   const waitsChrome = !data.chrome && !isolated;
   return <div className="nykey" data-testid="access-create" data-status={setup?.status || "idle"}>
-    {setup?.status === "failed" && !error && <Banner tone="error">{setup.error}</Banner>}
+    {setup?.status === "failed" && !error && (setup.isMissing && service.needs
+      ? <Banner tone="warning">{pick(service.needs.missing)}<span className="nykey-browsers"><Button size="sm" onClick={() => openPlaybook(service.needs.playbook)}>{tr("accessCreate.openPlaybook")}</Button></span></Banner>
+      : <Banner tone="error">{setup.error}</Banner>)}
     {failure}
     <Parts service={service} />
     {note}

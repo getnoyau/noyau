@@ -43,7 +43,7 @@ export class AccessSetupService {
   view(setup) {
     const isGone = setup.status === "working" && Boolean(setup.agentId) && !this.deps.agentAlive(setup.agentId);
     return {
-      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, error: isGone ? AGENT_GONE : setup.error, label: setup.label,
+      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, error: isGone ? AGENT_GONE : setup.error, isMissing: Boolean(setup.isMissing), label: setup.label,
       agentId: setup.agentId, origins: setup.origins.map(({ kind, run, plugin }) => ({ kind, ...(run ? { run } : {}), ...(plugin ? { plugin } : {}) })), updatedAt: setup.updatedAt,
     };
   }
@@ -161,18 +161,22 @@ export class AccessSetupService {
     return this.save(setup, errors.length ? { status: "failed", error: errors.join(" ") } : { status: "connected", error: null, label: clean(label, 120) });
   }
 
-  stopWith(projectId, id, status, reason) {
+  stopWith(projectId, id, status, { reason, isMissing = false } = {}) {
     const { service } = this.find(projectId, id);
     return this.serial(keyOf(projectId, service), async () => {
       const setup = this.find(projectId, id);
       if (!LIVE.includes(setup.status)) return this.view(setup);
-      await this.save(setup, { status, error: status === "failed" ? clean(reason) || "The agent could not create the key." : null });
+      const { needs } = accessService(service);
+      if (isMissing && !needs) throw fail("This service needs nothing beforehand: say why you cannot finish.");
+      if (isMissing) reason = needs.missing[setup.founderLanguage?.slice(0, 2)] || needs.missing.en;
+      await this.save(setup, { status, isMissing, error: status === "failed" ? clean(reason) || "The agent could not create the key." : null });
       if (status === "failed") this.tell(setup);
       return this.view(setup);
     });
   }
 
-  failed(projectId, id, reason) { return this.stopWith(projectId, id, "failed", reason); }
+  // isMissing: what the service needs beforehand does not exist; the window says so and names the playbook that creates it.
+  failed(projectId, id, reason, { isMissing = false } = {}) { return this.stopWith(projectId, id, "failed", { reason, isMissing }); }
 
   async cancel(projectId, id) {
     const { profileId, agentId } = this.find(projectId, id);
@@ -197,6 +201,7 @@ export class AccessSetupService {
       `Store it: ${script("noyau-browser.mjs")} save-secret --name "${service.entry}" --secret ${service.field}  (it takes the key shown in the text of the page; if the key is in a field, add --selector "<css of the field>").`,
       `Then: ${script("noyau-access.mjs")} check ${setup.id}  (Noyau tests the key and connects it). "vault-locked" means the founder has to unlock the vault: they are told, and you are done.`,
       `If you cannot finish: ${script("noyau-access.mjs")} fail ${setup.id} "<reason, in one plain sentence>".`,
+      ...(service.needs ? [`If ${service.needs.without}: ${script("noyau-access.mjs")} fail ${setup.id} --missing  (the founder is told and sent to the playbook that creates it).`] : []),
       "",
       browser === "chromium" ? `Browser: the founder chose the isolated browser for this: ${script("noyau-browser.mjs")} open ${service.url} --isolated. It is your only browser.` : CHROME_RULES,
       CONSENT_RULE,
