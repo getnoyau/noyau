@@ -89,7 +89,8 @@ for (const theme of ["noyau", "light"]) {
     await compose(page).locator("textarea").tap();
     await page.evaluate((px) => window.setKeyboard(px), KEYBOARD);
     await expect(page.locator("html.ny-keyboard-open")).toHaveCount(1);
-    // The pill shortens its label instead of being clipped by its neighbours.
+    // The whole name is readable, and its neighbours do not clip the pill.
+    expect(await chip(page).locator("span").last().evaluate((label) => label.scrollWidth - label.clientWidth)).toBeLessThanOrEqual(1);
     expect(await chip(page).evaluate((item) => item.getBoundingClientRect().right - item.parentElement.getBoundingClientRect().right)).toBeLessThanOrEqual(0.5);
     await shoot(page, `claude-${theme}-keyboard`);
     await chip(page).tap();

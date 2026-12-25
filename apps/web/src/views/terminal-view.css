@@ -333,6 +333,11 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
   /* A textarea placeholder has no ellipsis: it fades out before the model instead of stopping mid-letter. */
   .terminal-page .agent-chat-compose.idle:has(.engine-chip) textarea { mask-image: linear-gradient(to left, transparent var(--ny-space-1), currentcolor var(--ny-space-6)); }
   .terminal-page .agent-chat-compose.idle .agent-chat-actions .agent-chat-tool.engine-chip[aria-expanded="true"] { background-color: var(--ny-accent-soft); }
+  /* All pills on one row: the model's name takes the room of its logo, which the header already shows. */
+  @media (max-width: 430px) {
+    .terminal-page .agent-chat-compose:not(.idle) .agent-chat-actions .agent-chat-tool.engine-chip { padding: 0 var(--ny-space-2); }
+    .terminal-page .agent-chat-compose:not(.idle) .engine-chip > .ny-engine-mark { display: none; }
+  }
   @media (max-width: 359px) {
     .terminal-page .agent-chat-compose.idle .agent-chat-actions .agent-chat-tool.engine-chip { justify-content: center; padding: 0; }
     .terminal-page .agent-chat-compose.idle .engine-chip > span:not(.ny-engine-mark) { display: none; }
