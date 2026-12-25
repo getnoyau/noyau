@@ -19,16 +19,17 @@ test("a long-lived sign-in starts without Claude in Chrome and gets the reason, 
   try {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
     await noyau.login(context);
-    const start = async (name, hasToken) => {
-      const { account } = await noyau.api(context, "POST", "/api/claude-accounts", { name });
-      if (hasToken) await saveToken(await accountFolder(noyau.directory, account.id), "dummy-token");
-      const { session } = await noyau.api(context, "POST", "/api/sessions", { name, assistant: "claude", cwd: noyau.directory, claudeAccountId: account.id });
-      const file = path.join(noyau.directory, `args-${session.id}.txt`);
+    // One account, before and after its token: with two, Noyau chooses which one a new agent runs on.
+    const { account } = await noyau.api(context, "POST", "/api/claude-accounts", { name: "Work" });
+    const start = async (name) => {
+      const id = await noyau.createSession(context, name);
+      const file = path.join(noyau.directory, `args-${id}.txt`);
       await expect.poll(() => fs.readFile(file, "utf8").catch(() => ""), { timeout: 15_000 }).toContain("[noyau:memory]");
-      return { id: session.id, args: await fs.readFile(file, "utf8") };
+      return { id, args: await fs.readFile(file, "utf8") };
     };
-    const token = await start("Token", true);
-    const usual = await start("Usual", false);
+    const usual = await start("Usual");
+    await saveToken(await accountFolder(noyau.directory, account.id), "dummy-token");
+    const token = await start("Token");
 
     expect(token.args.split("\n")).not.toContain("--chrome");
     expect(token.args).toContain("Claude in Chrome does not work with this Claude account's long-lived sign-in");
