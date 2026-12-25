@@ -198,11 +198,12 @@ test("every service says who does what in four languages, and its brief names it
   try {
     for (const [id, service] of Object.entries(ACCESS_SERVICES)) {
       assert.equal(service.id, id);
-      for (const text of [...service.founder, ...service.agent]) for (const language of ["en", "fr", "es", "de"]) assert.ok(text[language], `${id}: ${language}`);
+      for (const text of [...service.founder, ...service.agent, ...(service.note ? [service.note] : [])]) for (const language of ["en", "fr", "es", "de"]) assert.ok(text[language], `${id}: ${language}`);
       const prompt = env.service.brief({ id: "acs-1", service: id, projectId: "p1" }, "chrome");
       for (const expected of [service.url, `--name "${service.entry}" --secret ${service.field}`, "check acs-1", "warns about automation", "end with fail"]) assert.ok(prompt.includes(expected), `${id}: ${expected}`);
       assert.doesNotMatch(prompt, /<project>/);
     }
+    for (const service of ["instagram", "facebook"]) assert.match(env.service.brief({ id: "acs-1", service, projectId: "p1" }, "chrome"), /development mode: never publish it, never start an app review or a business verification/);
     assert.match(env.service.brief({ id: "acs-1", service: "youtube", projectId: "p1" }, "chrome"), /API restrictions: YouTube Data API v3 only.*service account box unticked/);
   } finally { await env.close(); }
 });

@@ -42,6 +42,12 @@ export function googleAssertion({ client_email: email, private_key: key }, scope
   return `${header}.${payload}.${signature.toString("base64url")}`;
 }
 
+const DAY_MS = 86_400_000;
+const META_VERSION = "v27.0";
+const FACEBOOK_SCOPES = ["pages_show_list", "pages_read_engagement", "read_insights"];
+// Codes of Meta's Graph API for a token that is wrong, over or without the right. A limit or a failure of theirs is not a refusal.
+const metaRefused = ({ status, body }) => { const code = body?.error?.code; return [3, 10, 102, 190].includes(code) || (code >= 200 && code < 300) || status === 401; };
+
 const text = (value) => (Buffer.isBuffer(value) ? value.toString("utf8") : String(value ?? "")).trim();
 const first = (values, names) => { for (const name of names) if (values[name]) return text(values[name]); return ""; };
 
@@ -72,6 +78,30 @@ const VERIFIERS = {
     const { errors, details } = result.body?.error || {};
     const isBusy = [errors, details].flat().some((entry) => /quota|rateLimit/i.test(entry?.reason || ""));
     return { ok: false, refused: !isBusy && [400, 401, 403].includes(result.status), error: maskText(httpError("YouTube", result), [token]) };
+  },
+  async "instagram-token"(values, item, { fetchImpl }) {
+    const token = first(values, roleNames(item, "token"));
+    const result = await call(fetchImpl, `https://graph.instagram.com/${META_VERSION}/me?fields=user_id,username`, { headers: { authorization: `Bearer ${token}` } });
+    // Instagram answers with the account itself or with a list of one.
+    const account = [result.body?.data].flat()[0] || result.body;
+    return result.ok && account?.username ? { ok: true, label: `Instagram · @${account.username}` } : { ok: false, refused: metaRefused(result), error: maskText(httpError("Instagram", result), [token]) };
+  },
+  // Three things a token can lack: a life longer than an hour, a permission, a Page.
+  async "facebook-token"(values, item, { fetchImpl }) {
+    const token = first(values, roleNames(item, "token"));
+    const read = (route) => call(fetchImpl, `https://graph.facebook.com/${META_VERSION}/${route}`, { headers: { authorization: `Bearer ${token}` } });
+    const refuse = (error) => ({ ok: false, refused: true, error });
+    const known = await read(`debug_token?input_token=${encodeURIComponent(token)}`);
+    if (!known.ok) return { ok: false, refused: metaRefused(known), error: maskText(httpError("Facebook", known), [token]) };
+    const { is_valid: isValid, expires_at: endsAt = 0, scopes = [] } = known.body?.data || {};
+    if (!isValid) return refuse("Facebook says that this token is no longer valid.");
+    if (endsAt && endsAt * 1000 < Date.now() + 2 * DAY_MS) return refuse("This token ends within two days: extend it in the Access Token Tool, then save the new one.");
+    const missing = FACEBOOK_SCOPES.filter((scope) => !scopes.includes(scope));
+    if (missing.length) return refuse(`This token lacks ${missing.join(", ")}.`);
+    const pages = await read("me/accounts?fields=id,name&limit=100");
+    if (!pages.ok) return { ok: false, refused: metaRefused(pages), error: maskText(httpError("Facebook", pages), [token]) };
+    const names = (pages.body?.data || []).map((page) => page.name);
+    return names.length ? { ok: true, label: `Facebook · ${names.slice(0, 3).join(", ")}` } : refuse("This token gives no Facebook Page: choose the Pages when Facebook asks which ones to allow.");
   },
   async github(values, item, { fetchImpl }) {
     const token = first(values, roleNames(item, "token"));

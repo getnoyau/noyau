@@ -202,7 +202,7 @@ export class AccessSetupService {
       CONSENT_RULE,
       "Secrets: read masks keys and pictures of the page are off for you. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one.",
       "If the site warns about automation, restricts the account, or asks for a payment, a card or an identity check: stop at once, change nothing more there, and end with fail, quoting what it says.",
-      "Never add a payment method, buy anything, invite anyone, connect a social account or delete a key that you did not create.",
+      "Never add a payment method, buy anything, invite anyone, connect a social account that these steps do not name, or delete a key that you did not create.",
       `Finish with one line: what you created (name and rights), never the key.${setup.founderLanguage ? ` Write what the founder reads in their interface language (${setup.founderLanguage}).` : ""}`,
     ].join("\n");
   }

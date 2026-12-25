@@ -10,7 +10,7 @@ const KNOWN = [
   /\bWPL_AP\d\.[\w.=-]{12,}/g, /\bxox[a-z]-[\w-]{16,}/g, /\bAAAA[A-Za-z0-9%]{60,}/g, /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}/g,
 ];
 // Any other long random value counts only next to words that announce one.
-const ANNOUNCED = /\b(?:api[ _-]?key|secret|token|password|cl[eé] api|clave api)\b[^\n]{0,60}(?:\n[^\n]{0,60}){0,2}?[\s:=]([A-Za-z0-9_+/=-]{20,})(?![\w./-])/gi;
+const ANNOUNCED = /(?:\b|_)(?:api[ _-]?key|secret|token|password|cl[eé] api|clave api)\b[^\n]{0,60}(?:\n[^\n]{0,60}){0,2}?[\s:=]([A-Za-z0-9_+/=-]{20,})(?![\w./-])/gi;
 const isRandom = (value) => /\d/.test(value) && /[A-Za-z]/.test(value) && !/^[a-z]+(?:[-_][a-z0-9]+)+$/i.test(value);
 
 // Keys seen or saved in the browser of an agent, by its session id: they stay masked for it, whatever their shape and wherever
@@ -94,10 +94,17 @@ export function maskPage(session, page) {
   return masked;
 }
 
-// The one key a page shows, for save-secret without a selector.
-export function onlySecret(page) {
+// The address a vault entry keeps: a query or a fragment can hold a token.
+export function plainAddress(value) {
+  try { const { origin, pathname } = new URL(String(value || "")); return maskText(origin + pathname); } catch { return ""; }
+}
+
+// The one key a page shows, for save-secret without a selector. shape: what the wanted key looks like, when a page shows others too.
+export function onlySecret(page, shape = null) {
   const labels = (page?.controls || []).map((control) => control.label).filter((label) => String(label || "").length < 80);
-  const found = [...new Set([...shownSecrets(page?.text), ...labels.flatMap((label) => shownSecrets(label))])];
+  const shown = [...new Set([...shownSecrets(page?.text), ...labels.flatMap((label) => shownSecrets(label))])];
+  const fitting = shape ? shown.filter((value) => shape.test(value)) : [];
+  const found = fitting.length ? fitting : shown;
   if (found.length === 1) return found[0];
   throw Object.assign(new Error(found.length
     ? "This page shows several keys: name the one to save with --selector <css>."

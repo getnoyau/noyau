@@ -141,3 +141,31 @@ test("youtube-key: only a key Google refuses is refused, not a used-up quota or 
   assert.equal((await check(403, { errors: [{ reason: "quotaExceeded" }] })).refused, false);
   assert.equal((await check(503)).refused, false);
 });
+
+test("instagram-token and facebook-token: a wrong, short-lived, incomplete or Page-less token is refused with its reason, a limit is not", async () => {
+  const token = `EAA${"a1B2c3D4e5".repeat(8)}`;
+  const check = (verify, answers) => verifyAccess({ verify, fields: [{ name: "T" }] }, { T: token }, { fetchImpl: async (url, init) => {
+    assert.equal(init.headers.authorization, `Bearer ${token}`);
+    const [status, body] = answers[new URL(url).pathname.split("/").pop()];
+    return { status, ok: status === 200, json: async () => body };
+  } });
+  const no = (code) => [400, { error: { code, message: `bad ${token}` } }];
+  assert.deepEqual(await check("instagram-token", { me: [200, { data: [{ user_id: "1", username: "atlas" }] }] }), { ok: true, label: "Instagram · @atlas" });
+  assert.equal((await check("instagram-token", { me: [200, { user_id: "1", username: "atlas" }] })).ok, true);
+  for (const [code, refused] of [[190, true], [10, true], [4, false], [2, false]]) {
+    for (const [verify, answers] of [["instagram-token", { me: no(code) }], ["facebook-token", { debug_token: no(code) }]]) {
+      const result = await check(verify, answers);
+      assert.deepEqual([result.ok, result.refused], [false, refused], `${verify} ${code}`);
+      assert.ok(!result.error.includes(token));
+    }
+  }
+  const scopes = ["pages_show_list", "pages_read_engagement", "read_insights"];
+  const soon = Math.floor(Date.now() / 1000) + 3600;
+  const facebook = (data, pages = [{ id: "1", name: "Atlas" }]) => check("facebook-token", { debug_token: [200, { data: { is_valid: true, expires_at: soon + 60 * 86_400, scopes, ...data } }], accounts: [200, { data: pages }] });
+  assert.deepEqual(await facebook({}), { ok: true, label: "Facebook · Atlas" });
+  assert.equal((await facebook({ expires_at: 0 })).ok, true, "a token that never ends");
+  assert.match((await facebook({ expires_at: soon })).error, /ends within two days/);
+  assert.match((await facebook({ scopes: scopes.slice(0, 2) })).error, /lacks read_insights/);
+  assert.match((await facebook({ is_valid: false })).error, /no longer valid/);
+  assert.match((await facebook({}, [])).error, /no Facebook Page/);
+});

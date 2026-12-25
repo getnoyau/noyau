@@ -4,6 +4,12 @@
 // stays with the founder. A playbook access names one with `create`, a plugin connection too. Checked on the date in `checkedAt`.
 const t = (en, fr, es, de) => ({ en, fr, es, de });
 
+const STORES = t("Stores it in the project's vault without seeing it, then checks it", "Le range dans le coffre-fort du projet sans le voir, puis le vérifie", "Lo guarda en la bóveda del proyecto sin verlo y luego lo comprueba", "Legt es ungesehen im Tresor des Projekts ab und prüft es dann");
+const META_APP = [
+  "Open the page. If Facebook shows a sign-in page, or asks to register as a developer with a phone or e-mail code, hand over with ask.",
+  "App: use the one named \"Noyau - <project>\" if there is one, otherwise create it: use case \"Other\", type Business, no business portfolio. Never open or change another app. Leave it in development mode: never publish it, never start an app review or a business verification. If Meta demands one, stop with fail.",
+];
+
 export const ACCESS_SERVICES = {
   zernio: {
     id: "zernio", name: "Zernio", entry: "Zernio", field: "ZERNIO_API_KEY", verify: "zernio", checkedAt: "2026-12-25",
@@ -45,10 +51,53 @@ export const ACCESS_SERVICES = {
       "Create it, then save the key that the page shows before any other action. A new key can take a few minutes to work: if the check refuses it, wait a minute and check again, for 5 minutes at most.",
     ],
   },
+  // Meta: one app per project, in development mode. It reads the accounts of the people on it, so no app review is sent.
+  instagram: {
+    id: "instagram", name: "Instagram", entry: "Instagram access token", field: "INSTAGRAM_INSIGHTS_TOKEN", verify: "instagram-token", shape: /^IG/, checkedAt: "2026-12-25",
+    url: "https://developers.facebook.com/apps", revokeUrl: "https://www.instagram.com/accounts/manage_access/",
+    note: t("For your own professional account. The token lasts 60 days.", "Pour ton propre compte professionnel. Le jeton dure 60 jours.", "Para tu propia cuenta profesional. El token dura 60 días.", "Für dein eigenes professionelles Konto. Das Token gilt 60 Tage."),
+    founder: [
+      t("Sign in to Facebook, then to the Instagram account, with their codes", "Te connecter à Facebook, puis au compte Instagram, avec leurs codes", "Iniciar sesión en Facebook y luego en la cuenta de Instagram, con sus códigos", "Bei Facebook und dann beim Instagram-Konto anmelden, mit den Codes"),
+      t("Click Allow for this Instagram account", "Cliquer sur Autoriser pour ce compte Instagram", "Hacer clic en Permitir para esta cuenta de Instagram", "Für dieses Instagram-Konto auf Zulassen klicken"),
+    ],
+    agent: [
+      t("Creates a private Meta app and a token for this account's figures", "Crée une application Meta privée et un jeton pour les chiffres de ce compte", "Crea una aplicación privada de Meta y un token para las cifras de esta cuenta", "Erstellt eine private Meta-App und ein Token für die Zahlen dieses Kontos"),
+      STORES,
+    ],
+    recipe: [
+      ...META_APP,
+      "In the app, add the Instagram product and open \"API setup with Instagram login\". Permissions: instagram_business_basic and instagram_business_manage_insights, and no other when the page lets you choose.",
+      "Generate access tokens: add the Instagram account. It must be professional and public: if it is not, stop with fail and say so. The founder signs in to Instagram and clicks Allow: hand over with ask.",
+      "Click \"Generate token\" next to that account. The token shows a single time, sometimes in a window of its own: save it before any other action. Skip webhooks, business login and app review.",
+    ],
+  },
+  facebook: {
+    id: "facebook", name: "Facebook", entry: "Facebook access token", field: "FACEBOOK_INSIGHTS_TOKEN", verify: "facebook-token", shape: /^EAA/, checkedAt: "2026-12-25",
+    url: "https://developers.facebook.com/apps", revokeUrl: "https://www.facebook.com/settings?tab=business_tools",
+    note: t("For the Pages you manage. The token lasts about 60 days, then you create another one here.", "Pour les Pages que tu gères. Le jeton dure environ 60 jours, puis tu en crées un autre ici.", "Para las páginas que administras. El token dura unos 60 días; luego creas otro aquí.", "Für die Seiten, die du verwaltest. Das Token gilt etwa 60 Tage, danach erstellst du hier ein neues."),
+    founder: [
+      t("Sign in to Facebook, with its code", "Te connecter à Facebook, avec son code", "Iniciar sesión en Facebook, con su código", "Bei Facebook anmelden, mit dem Code"),
+      t("Choose your Pages and click Allow", "Choisir tes Pages et cliquer sur Autoriser", "Elegir tus páginas y hacer clic en Permitir", "Deine Seiten auswählen und auf Zulassen klicken"),
+    ],
+    agent: [
+      t("Creates a private Meta app and a token that only reads your Pages' figures", "Crée une application Meta privée et un jeton qui lit seulement les chiffres de tes Pages", "Crea una aplicación privada de Meta y un token que solo lee las cifras de tus páginas", "Erstellt eine private Meta-App und ein Token, das nur die Zahlen deiner Seiten liest"),
+      STORES,
+    ],
+    recipe: [
+      ...META_APP,
+      "Open https://developers.facebook.com/tools/explorer, choose that app and User token, and tick exactly pages_show_list, pages_read_engagement and read_insights.",
+      "Click \"Generate Access Token\". The founder chooses the Pages and clicks Allow: hand over with ask.",
+      "This first token lasts an hour at most. Open the information icon next to it, then \"Open in Access Token Tool\", and click \"Extend Access Token\" at the bottom of that page. Never copy a token yourself.",
+      "The page now shows a new token that lasts about 60 days: save that one, with --selector if the page also shows the first one. The check refuses a token that ends within two days or lacks a permission.",
+    ],
+  },
 };
 
 /** @param {string} id */
 export const accessService = (id) => (typeof id === "string" && Object.hasOwn(ACCESS_SERVICES, id) ? ACCESS_SERVICES[id] : null);
 
 // What a page may show before the founder agrees: no recipe.
-export const publicService = ({ id, name, url, revokeUrl, founder, agent }) => ({ id, name, url, revokeUrl, founder, agent });
+export const publicService = ({ id, name, url, revokeUrl, note = null, founder, agent }) => ({ id, name, url, revokeUrl, note, founder, agent });
+
+/** What the key of this vault field looks like, when a page can show other keys next to it. @param {string} field */
+export const secretShape = (field) => Object.values(ACCESS_SERVICES).find((service) => service.field === field)?.shape || null;

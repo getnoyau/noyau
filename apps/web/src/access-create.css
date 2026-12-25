@@ -7,6 +7,8 @@
 .nykey-now > span { display: grid; gap: var(--ny-space-1); min-width: 0; }
 .nykey-now strong { font-size: var(--ny-text-sm); font-weight: var(--ny-weight-medium); }
 .nykey-now small, .nykey-note { color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.nykey-about { display: flex; align-items: center; gap: var(--ny-space-2); margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); }
+.nykey-about svg { flex: none; }
 .nykey-browsers { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); margin-top: var(--ny-space-3); }
 .nykey-now svg { animation: nykey-turn 1s linear infinite; }
 .nykey-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--ny-space-2); flex-wrap: wrap; }

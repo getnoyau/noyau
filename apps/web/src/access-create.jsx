@@ -82,6 +82,7 @@ export function AccessCreate({ api, project, serviceId, origin, unlock = false, 
 
   if (!data || (unlock && !vault)) return error ? <Banner tone="error">{error}</Banner> : <div className="nykey" aria-busy="true"><Skeleton height="5rem" /></div>;
   if (!service) return null;
+  const note = service.note && <p className="nykey-about"><AppIcon name="info" size={14} /><span>{pick(service.note)}</span></p>;
   const failure = error && <Banner tone="error">{error}</Banner>;
   const lock = <div className="vault-view nykey-lock"><LockScreen initialized={vault?.initialized !== false} projectName={project.name} call={(route, options) => api(vaultPath + route, options)} onOpen={opened} /></div>;
 
@@ -100,6 +101,7 @@ export function AccessCreate({ api, project, serviceId, origin, unlock = false, 
   </div>;
   if (setup?.status === "connected" && !busy) return <div className="nykey" data-testid="access-create" data-status="connected">
     <Banner tone="success" title={tr("accessCreate.connected", service.name)}>{tr("accessCreate.connectedHint")}</Banner>
+    {note}
     {failure}
     <div className="nykey-actions"><Button variant="secondary" busy={busy === "start"} onClick={start}>{tr("accessCreate.checkAgain")}</Button></div>
   </div>;
@@ -109,6 +111,7 @@ export function AccessCreate({ api, project, serviceId, origin, unlock = false, 
     {setup?.status === "failed" && !error && <Banner tone="error">{setup.error}</Banner>}
     {failure}
     <Parts service={service} />
+    {note}
     {unlock && !vault.unlocked ? lock : <>
       {waitsChrome && <Banner tone="info" title={tr("accessCreate.chromeMissing")}>
         {tr("accessCreate.chromeWhy")}

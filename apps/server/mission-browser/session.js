@@ -8,7 +8,7 @@ import { describeElementAt, probeBotCheck, readPageContent } from "./page-script
 import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
 import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./secrets.js";
-import { maskPage, noteShown, onlySecret, rememberSecret } from "./secret-mask.js";
+import { maskPage, maskText, noteShown, onlySecret, rememberSecret } from "./secret-mask.js";
 
 export const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
@@ -246,7 +246,7 @@ export class MissionBrowserSession {
   }
 
   logStep(actor, action, detail = {}) {
-    const step = { atMs: this.now(), actor, action, ...detail, url: this.page?.url() || "" };
+    const step = { atMs: this.now(), actor, action, ...detail, url: maskText(this.page?.url()) };
     this.steps.push(step);
     if (this.steps.length > MAX_STEPS) this.steps.shift();
     this.recording?.addStep(step);
@@ -387,7 +387,7 @@ export class MissionBrowserSession {
 
   settleAsk(status, extra = {}) {
     if (!this.ask) return null;
-    const outcome = this.asks.settle(status, { url: this.page?.url() || "", vaultSaved: this.askSaved, ...(this.botCheck ? { botCheck: this.botCheck } : {}), ...extra });
+    const outcome = this.asks.settle(status, { url: maskText(this.page?.url()), vaultSaved: this.askSaved, ...(this.botCheck ? { botCheck: this.botCheck } : {}), ...extra });
     this.askSaved = [];
     this.broadcast("state", this.state());
     return outcome;
@@ -424,11 +424,11 @@ export class MissionBrowserSession {
   }
 
   // A key the page shows, stored in the vault at once: the agent gets the names back, never the value.
-  async captureSecret(actor, { name, secret, selector }, store) {
+  async captureSecret(actor, { name, secret, selector, shape }, store) {
     this.assertCanAct(actor);
     const value = selector
       ? String(await this.page.locator(String(selector)).first().evaluate((node) => (node.matches("input,textarea") ? node.value : node.textContent || ""), null, { timeout: 5000 }).catch(() => "")).trim()
-      : onlySecret(await this.readUnmasked());
+      : onlySecret(await this.readUnmasked(), shape);
     if (!value) throw httpError("That element shows no value.", 404);
     rememberSecret(this, value);
     const saved = await store(value.slice(0, 20_000));

@@ -451,10 +451,10 @@ export class ComputerTab extends LentTab {
     await session.fillSecretAt(selector ? (await this.target(selector, FIELD_TAGS)).point : null, value);
   }
 
-  async captureSecret(actor, { name, secret, selector }, store) {
+  async captureSecret(actor, { name, secret, selector, shape }, store) {
     this.assertAgentCanAct(actor);
     const session = await this.session();
-    const value = selector ? String(await session.readValueAt((await this.target(selector)).point) || "").trim() : onlySecret(await this.readPage());
+    const value = selector ? String(await session.readValueAt((await this.target(selector)).point) || "").trim() : onlySecret(await this.readPage(), shape);
     if (!value) throw fail("That element shows no value (the page may not expose it: select it and ask the founder).", 404);
     rememberSecret(this, value);
     const saved = await store(value);

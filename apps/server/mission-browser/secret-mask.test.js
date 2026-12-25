@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MASK, maskPage, maskText, onlySecret, rememberSecret, shownSecrets } from "./secret-mask.js";
+import { MASK, maskPage, maskText, onlySecret, plainAddress, rememberSecret, shownSecrets } from "./secret-mask.js";
 
 const KEY = `sk_${"0123456789abcdef".repeat(4)}`;
 const control = (label, selector = "#a") => ({ tag: "input", type: "text", label, href: "", selector, center: { x: 1, y: 2 } });
@@ -31,4 +31,20 @@ test("onlySecret gives the one key shown, and refuses to guess", () => {
   assert.equal(onlySecret({ text: `Key: ${KEY}`, controls: [control(KEY)] }), KEY);
   assert.throws(() => onlySecret({ text: `${KEY} ${KEY.replace("sk_0", "sk_f")}`, controls: [] }), (error) => error.statusCode === 409 && !error.message.includes("sk_"));
   assert.throws(() => onlySecret({ text: "nothing", controls: [] }), /--selector/);
+});
+
+test("an address that carries a token is masked, and a vault entry keeps none", () => {
+  const token = `EAA${"a1B2c3D4e5".repeat(8)}`;
+  const address = `https://developers.facebook.com/tools/debug/accesstoken/?access_token=${token}&version=v27.0`;
+  assert.ok(!maskText(address).includes(token.slice(0, 20)));
+  assert.doesNotMatch(maskText("https://site.test/cb?client_secret=abcd1234efgh5678ijkl9012"), /abcd1234/);
+  assert.equal(plainAddress(address), "https://developers.facebook.com/tools/debug/accesstoken/");
+  assert.equal(plainAddress(""), "");
+});
+
+test("among several keys, the one of the wanted shape is taken", () => {
+  const bearer = `AAAA${"b".repeat(70)}1`;
+  const page = { text: `API key secret\nabcdefghij1234567890KLMNO\nBearer token\n${bearer}`, controls: [] };
+  assert.equal(onlySecret(page, /^AAAA/), bearer);
+  assert.throws(() => onlySecret(page), /several keys/);
 });

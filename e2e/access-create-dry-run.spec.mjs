@@ -16,8 +16,12 @@ import { shotPath } from "./helpers/shots.mjs";
 test.use({ actionTimeout: 15_000 });
 const hex = (size) => crypto.randomBytes(size).toString("hex");
 const SERVICES = {
-  zernio: { title: "Zernio", host: "api.zernio.com", header: "authorization", newKey: () => `sk_${hex(24)}` },
-  youtube: { title: "YouTube", host: "www.googleapis.com", header: "x-goog-api-key", newKey: () => `AIza${hex(18).slice(0, 35)}` },
+  // answers: what the service replies to the right key, by the end of the path.
+  zernio: { title: "Zernio", host: "api.zernio.com", header: "authorization", answers: { profiles: { data: [{}] } }, newKey: () => `sk_${hex(24)}` },
+  youtube: { title: "YouTube", host: "www.googleapis.com", header: "x-goog-api-key", answers: { i18nLanguages: { items: [] } }, newKey: () => `AIza${hex(18).slice(0, 35)}` },
+  instagram: { title: "Instagram", host: "graph.instagram.com", header: "authorization", answers: { me: { data: [{ user_id: "1", username: "atlas" }] } }, newKey: () => `IGAA${hex(40)}` },
+  // Its first token is short-lived and travels in an address, as in Meta's own tools: the second one is the key.
+  facebook: { title: "Facebook", host: "graph.facebook.com", header: "authorization", answers: { debug_token: { data: { is_valid: true, expires_at: 4e9, scopes: ["pages_show_list", "pages_read_engagement", "read_insights"] } }, accounts: { data: [{ id: "1", name: "Atlas" }] } }, newKey: () => `EAA${hex(50)}`, isExtended: true },
 };
 const PASSWORD = "correct horse battery";
 const manifestOf = (service) => ({
@@ -49,15 +53,20 @@ show("out", ask("start")).then(() => show("state", ask("status")));
 </script></body></html>`;
 
 // The service's key page: sign-in first, then a key shown a single time.
-async function fakeSite(key) {
+async function fakeSite(key, short) {
   const server = http.createServer((request, response) => {
     const { pathname } = new URL(request.url, "http://site.test");
     if (pathname === "/signed") { response.writeHead(303, { location: "/dashboard/api-keys", "set-cookie": "in=1; Path=/" }); return response.end(); }
-    if (pathname === "/create" && request.method === "POST") { server.created += 1; response.writeHead(200, { "content-type": "application/json" }); return response.end(JSON.stringify({ key })); }
+    if (pathname === "/create" && request.method === "POST") { server.created += 1; response.writeHead(200, { "content-type": "application/json" }); return response.end(JSON.stringify({ key: short || key })); }
+    if (pathname === "/extend") return response.end(key);
     response.writeHead(200, { "content-type": "text/html" });
     if (!/\bin=1\b/.test(request.headers.cookie || "")) return response.end(`<title>Sign in</title><h1>Sign in to continue</h1><a href="/signed" id="sign-in">Sign in</a>`);
+    if (pathname === "/debug") {
+      return response.end(`<title>Access token tool</title><h1>Access token</h1><input id="first" value="${short}"><button id="extend">Extend access token</button><p id="long"></p>
+<script>document.getElementById("extend").onclick = async () => { document.getElementById("long").textContent = await (await fetch("/extend")).text(); document.querySelector("h1").textContent = "Your new token"; };</script>`);
+    }
     response.end(`<title>API keys</title><h1>API keys</h1><label>Name <input id="name"></label><button id="create">Create API key</button><section id="made"></section>
-<script>document.getElementById("create").onclick = async () => { const { key } = await (await fetch("/create", { method: "POST" })).json(); document.getElementById("made").innerHTML = "<h2>Copy your API key</h2><p>You will not see it again.</p><code></code>"; document.querySelector("#made code").textContent = key; };</script>`);
+<script>document.getElementById("create").onclick = async () => { const { key } = await (await fetch("/create", { method: "POST" })).json(); document.getElementById("made").innerHTML = "<h2>Copy your API key</h2><p>You will not see it again.</p><code></code>"; document.querySelector("#made code").textContent = key; ${short ? "document.getElementById('made').insertAdjacentHTML('beforeend', '<a id=inspect>Open in the token tool</a>'); document.getElementById('inspect').href = '/debug?access_token=' + key;" : ""} };</script>`);
   });
   server.created = 0;
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -65,19 +74,19 @@ async function fakeSite(key) {
 }
 
 // Loaded into the server only: its calls to the service's API stay here. NODE_OPTIONS goes at once, so that no child inherits it.
-const FAKE_API = ({ host, header }, hash) => `import { createHash } from "node:crypto";
+const FAKE_API = ({ host, header, answers }, hash) => `import { createHash } from "node:crypto";
 delete process.env.NODE_OPTIONS;
 const real = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (new URL(String(url?.url || url)).host !== ${JSON.stringify(host)}) return real(url, init);
   const token = String(new Headers(init.headers).get(${JSON.stringify(header)})).replace("Bearer ", "");
   const isRight = createHash("sha256").update(token).digest("hex") === ${JSON.stringify(hash)};
-  return new Response(JSON.stringify(isRight ? { data: [{}] } : { error: "Invalid key " + token }), { status: isRight ? 200 : 401, headers: { "content-type": "application/json" } });
+  return new Response(JSON.stringify(isRight ? ${JSON.stringify(answers)}[new URL(String(url)).pathname.split("/").pop()] : { error: "Invalid key " + token }), { status: isRight ? 200 : 401, headers: { "content-type": "application/json" } });
 };
 `;
 
 // The agent: it reads its brief, then runs the brief's own commands in its terminal and keeps everything they print.
-const AGENT = (site, { entry, field }) => `import { spawnSync } from "node:child_process";
+const AGENT = (site, { entry, field, isExtended }) => `import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 const log = (text) => { process.stdout.write(text + "\\n"); fs.appendFileSync(process.env.HOME + "/agent-output.log", text + "\\n"); };
 let brief = process.argv.slice(2).join(" ");
@@ -101,7 +110,8 @@ const go = () => {
   web("read");
   web("screenshot", process.env.HOME + "/key.png");
   web("record", "start", "key");
-  web("save-secret", "--name", "${entry}", "--secret", "${field}");
+  if (${Boolean(isExtended)}) { web("click", "#inspect"); web("wait-text", "Access token"); web("read"); web("click", "#extend"); web("wait-text", "Your new token"); web("read"); }
+  web("save-secret", "--name", "${entry}", "--secret", "${field}"${isExtended ? ', "--selector", "#long"' : ""});
   web("read");
   web("annotations");
   web("screenshot", process.env.HOME + "/key.png");
@@ -143,12 +153,13 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
   test.setTimeout(180_000);
   const key = fake.newKey();
   const { entry, field } = ACCESS_SERVICES[service];
-  const parts = [key, key.slice(0, 20), key.slice(-20)];
-  const site = await fakeSite(key);
+  const short = fake.isExtended ? fake.newKey() : null;
+  const parts = [key, short].filter(Boolean).flatMap((value) => [value, value.slice(0, 20), value.slice(-20)]);
+  const site = await fakeSite(key, short);
   const address = `http://127.0.0.1:${site.address().port}`;
   // The server has its own home: its browser is the one installed for the tests.
   const browsers = path.resolve(chromium.executablePath(), "../../..");
-  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: browsers }, claudeScript: "#!/bin/sh\nexec node \"$HOME/agent.mjs\" \"$@\"\n", files: { "agent.mjs": AGENT(address, { entry, field }), "fake-api.mjs": FAKE_API(fake, crypto.createHash("sha256").update(key).digest("hex")) } });
+  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: browsers }, claudeScript: "#!/bin/sh\nexec node \"$HOME/agent.mjs\" \"$@\"\n", files: { "agent.mjs": AGENT(address, { entry, field, isExtended: fake.isExtended }), "fake-api.mjs": FAKE_API(fake, crypto.createHash("sha256").update(key).digest("hex")) } });
   const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
   try {
     await noyau.login(context);
@@ -213,6 +224,7 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
     // The agent did see the page of the key, masked, and could not take a picture of it.
     expect(site.created).toBe(1);
     expect(said).toContain("Copy your API key");
+    if (fake.isExtended) expect(said, "the address of a page is masked too").toMatch(/access_token=\S*\[?secret|access_token=\[secret/);
     expect(said).toContain("[secret hidden: use save-secret]");
     expect(said.match(/Pictures of the page are off/g)).toHaveLength(3);
     expect(said).toContain("The key works and is connected. You are done.");

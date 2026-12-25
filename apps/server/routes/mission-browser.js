@@ -10,7 +10,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
-import { maskError, maskForAgent } from "../mission-browser/secret-mask.js";
+import { secretShape } from "../../../packages/shared/access-services.js";
+import { maskError, maskForAgent, plainAddress } from "../mission-browser/secret-mask.js";
 import { BAD_ENTRY_NAME, credentialEntry, validEntryName } from "../mission-browser/secrets.js";
 import { missionBrowserUrl } from "../mission-browser/session.js";
 
@@ -390,7 +391,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     const session = browserOf(request);
     const scope = vaultScopeOf(request, sessionId);
     const agent = store.get(sessionId)?.name || sessionId;
-    return session.captureSecret(actor, { name: body.name, secret: body.secret, selector: String(body.selector || "").trim() || null }, (value) => vault.deposit(scope, { service: body.name, url: lentOf(sessionId)?.url || session.page?.url?.() || "", values: { [body.secret]: value } }, { agent, via: "browser-captured" }));
+    return session.captureSecret(actor, { name: body.name, secret: body.secret, selector: String(body.selector || "").trim() || null, shape: secretShape(body.secret) }, (value) => vault.deposit(scope, { service: body.name, url: plainAddress(lentOf(sessionId)?.url || session.page?.url?.()), values: { [body.secret]: value } }, { agent, via: "browser-captured" }));
   }));
 
   router.get("/api/sessions/:id/browser/vault-draft/password", handle(({ request, actor }) => {

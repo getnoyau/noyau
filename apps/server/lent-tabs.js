@@ -7,7 +7,7 @@ import { EXTENSION_SCOPE } from "./api-tokens.js";
 import { cleanPageUrl } from "./chrome-extension.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./mission-browser/ask.js";
 import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./mission-browser/secrets.js";
-import { maskPage, onlySecret, rememberSecret } from "./mission-browser/secret-mask.js";
+import { maskPage, maskText, onlySecret, rememberSecret } from "./mission-browser/secret-mask.js";
 import { ALLOWED_KEYS, missionBrowserUrl } from "./mission-browser/session.js";
 import { validSessionId } from "./tmux.js";
 
@@ -296,7 +296,7 @@ export class LentTab {
   }
 
   logStep(actor, action, detail = {}) {
-    const step = { atMs: this.now(), actor, action, ...detail, url: this.url };
+    const step = { atMs: this.now(), actor, action, ...detail, url: maskText(this.url) };
     this.steps.push(step);
     if (this.steps.length > MAX_STEPS) this.steps.shift();
     return step;
@@ -360,7 +360,7 @@ export class LentTab {
 
   settleAsk(status, extra = {}) {
     if (!this.ask) return null;
-    const outcome = this.asks.settle(status, { url: this.url, lent: true, vaultSaved: this.askSaved, ...extra });
+    const outcome = this.asks.settle(status, { url: maskText(this.url), lent: true, vaultSaved: this.askSaved, ...extra });
     this.askSaved = [];
     this.changed();
     return outcome;
@@ -412,11 +412,11 @@ export class LentTab {
   }
 
   // A key the page shows, read by the extension and stored in the vault at once: the agent gets the names back, never the value.
-  async captureSecret(actor, { name, secret, selector }, store) {
+  async captureSecret(actor, { name, secret, selector, shape }, store) {
     this.assertAgentCanAct(actor);
     const value = selector
       ? String((await this.dispatch({ type: "capture", selector: text(selector, MAX_SELECTOR_CHARS) }))?.value ?? "").trim()
-      : onlySecret(cleanRead(await this.dispatch({ type: "read" })));
+      : onlySecret(cleanRead(await this.dispatch({ type: "read" })), shape);
     if (!value) throw fail("That element shows no value.", 404);
     rememberSecret(this, value);
     const saved = await store(value);
