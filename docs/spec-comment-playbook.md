@@ -33,11 +33,13 @@ These are not settings.
 
 Every network starts on the safest mode it has. Changing it is a choice of the person, network by network, after reading that network's risk in plain words. Agents cannot change it.
 
+YouTube is the exception decided by the founder: the setup proposes **Automatic** from the first run, without a trial month by tap. The person still ticks the channel and confirms once, because YouTube asks for that consent [1]. Until then, YouTube stays on Copy + open.
+
 ### Comments on other accounts' posts
 
 | Network | Default | Also available | Not offered, and the rule that says so |
 |---|---|---|---|
-| YouTube | Copy + open | Tap to send, Automatic, Browser | – . Automatic needs "prior specific and express consent" [1]. Repeated comments that drive traffic are spam: 3 strikes in 90 days can end the channel [2] |
+| YouTube | **Automatic**, once the person has confirmed it at setup | Tap to send, Copy + open, Browser | – . Automatic needs "prior specific and express consent" [1]. Repeated comments that drive traffic are spam: 3 strikes in 90 days can end the channel [2] |
 | Bluesky | Tap to send | Copy + open | Automatic: replies that notify people must not be automated or bulk [3]; a bot also needs to be tagged first [4] |
 | Threads | Copy + open | Browser. Tap to send and Automatic once Meta approves the app | Before that review, an app may only answer under its own posts [5] |
 | Instagram | Copy + open | Browser | Automatic: the API comments only on our own media, or where we are @mentioned [6]. Mentions come later, see "Not in version 1" |
@@ -96,7 +98,7 @@ Default here too is a tap, not automatic.
 
 | | Start | Highest after 30 days without a refusal |
 |---|---|---|
-| Comments on others' posts, per network | 2 a day | 10 a day |
+| Comments on others' posts, per network, YouTube automatic included | 2 a day, 3 at most if the person raises it | 10 a day |
 | Reddit | 1 a day overall, 1 per subreddit per week | Same |
 | Answers under our own posts | 20 a day | 50 a day |
 
@@ -151,8 +153,8 @@ Every candidate that reached the writing step: post, author, network, score, rea
 Each step can ship alone.
 
 1. Repeated runs, the mode setting, the queue actions, the log, and **Copy + open** on all networks. No key needed: useful from day one.
-2. The server-side sender with Bluesky and YouTube, by tap.
-3. Automatic mode on YouTube, and answers under our own posts on YouTube and Bluesky.
+2. The server-side sender, with YouTube automatic and Bluesky by tap. The check step and its 100 cases, the caps, pause and log are finished before the first automatic comment.
+3. Answers under our own posts on YouTube and Bluesky.
 4. Answers under our own posts on Instagram, Facebook, Threads and TikTok.
 5. Prepared in the browser, with the send guard.
 
@@ -177,7 +179,7 @@ Each step can ship alone.
 
 | Risk | Level | Answer |
 |---|---|---|
-| YouTube treats automatic comments as spam. Bringing visibility is close to what its rule describes | Medium to high | Off by default, 2 a day, useful text, stop at the first refusal. The risk cannot be removed |
+| YouTube treats automatic comments as spam. Bringing visibility is close to what its rule describes | Medium to high | Consent at setup, 2 to 3 a day, useful text, no link, no repeats, stop at the first refusal. The risk cannot be removed, and automatic from the start means no trial period to catch mistakes: the log is worth reading every day of the first weeks |
 | An account is restricted because of the browser mode | Medium to high | Off by default, risk shown, not offered on LinkedIn and Reddit. Highest on X, whose rules name browser automation |
 | New accounts with almost no followers look like spam | High at first | Posts of their own first, 2 comments a day |
 | Copy + open is left unused because it takes time | Medium | Few, well-chosen cards; they expire |
@@ -185,7 +187,7 @@ Each step can ship alone.
 
 ## Decisions
 
-1. YouTube: allow the Automatic mode, or keep only "Tap to send"? Recommended: tap for the first month.
+1. Decided on 25 December 2026: YouTube is automatic from the start, 2 to 3 comments a day, with the relevance filter, no repeats, disclosure, pause and log.
 2. Decided on 25 December 2026: LinkedIn and Reddit have Copy + open only. X also has Prepared in the browser, off by default, with its rule shown first.
 3. Is that mode worth its core work, given that Copy + open costs one more paste? Recommended: build it last, only if Copy + open proves too slow.
 4. Answers under our own posts: automatic or by tap at first? Recommended: tap.
