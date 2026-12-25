@@ -68,7 +68,7 @@ const expectUncovered = (button) => expect.poll(() => button.evaluate((node) => 
 })).toBe(true);
 const audit = (page) => auditUi(page, { scope: ".module-tracker", ignore: [".rs-tool"] }); // B, I, U keep a serif face on purpose.
 
-for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`tracker panel: look at ${width}px, ${theme}`, async ({ page }) => {
+for (const width of [390, 1024, 1280]) for (const theme of ["noyau", "light"]) test(`tracker panel: look at ${width}px, ${theme}`, async ({ page }) => {
   const { list, panel, row, errors } = await openTracker(page, { width, theme });
   await page.screenshot({ path: shotPath(`tracker-panel-closed-${width}-${theme}.png`) });
   expect(await audit(page)).toEqual([]);
@@ -79,6 +79,7 @@ for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`t
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   const box = await panel.boundingBox();
   if (width === 390) expect([Math.round(box.x), Math.round(box.width)]).toEqual([0, 390]);
+  else if (width === 1024) expect([Math.round(box.x + box.width), Math.round(box.width)]).toEqual([1024, 560]);
   else {
     const main = await list.locator(".module-tracker-main").boundingBox();
     expect(box.x).toBeGreaterThanOrEqual(main.x + main.width);
