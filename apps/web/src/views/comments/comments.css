@@ -16,7 +16,8 @@
 .cmt-text { margin: 0; padding: var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-surface-raised); font-size: var(--ny-text-md); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cmt-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); }
 .cmt-expiry { margin-left: auto; font-size: var(--ny-text-xs); color: var(--ny-text-muted); }
-.cmt-daily { display: grid; justify-items: start; gap: var(--ny-space-1); }
+.cmt-daily { display: grid; justify-items: start; gap: var(--ny-space-1); min-width: 0; max-width: 100%; }
+.cmt-daily .nyp-segmented { flex-wrap: wrap; max-width: 100%; }
 .cmt-consent { display: flex; align-items: flex-start; gap: var(--ny-space-2); font-size: var(--ny-text-sm); line-height: 1.45; color: var(--ny-text); }
 .cmt-consent > label:last-child { cursor: pointer; }
 .cmt-chips { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); min-width: 0; }
