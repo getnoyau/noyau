@@ -19,8 +19,8 @@
   /* clip keeps the rounded corners like hidden does, but lets the panel stick to the page scroll. */
   :is(.project-modules, .project-module):has(.module-tracker-panel) { overflow: clip; }
   .module-tracker-split.has-panel { grid-template-columns: minmax(0, 1fr) minmax(360px, 44%); align-items: start; gap: var(--ny-space-4); }
-  /* 1.14 is the zoom of a module body on a desktop (projects-view.css). */
-  .module-tracker-panel { position: sticky; top: var(--ny-space-3); max-height: calc(100vh / var(--ny-zoom, 1) / 1.14 - 3 * var(--ny-space-8)); }
+  /* Sticks below the page top bar; 1.14 is the zoom of a module body on a desktop (projects-view.css). */
+  .module-tracker-panel { --panel-top: calc(var(--ny-safe-top) + var(--ny-control-lg) + var(--ny-space-6)); position: sticky; top: var(--panel-top); max-height: calc(100vh / var(--ny-zoom, 1) / 1.14 - var(--panel-top) - var(--ny-space-4)); }
 }
 @media (max-width: 1179px) {
   .module-tracker-panel { position: fixed; inset: 0 0 0 auto; z-index: 200; width: min(100%, 560px); padding-bottom: var(--ny-safe-bottom); border-width: 0 0 0 1px; border-radius: 0; box-shadow: var(--ny-shadow-pop); }

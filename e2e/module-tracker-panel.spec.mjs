@@ -61,6 +61,11 @@ async function openTracker(page, { width, theme = "noyau", lang = "en", fields =
   return { list, panel: list.locator(".module-tracker-panel"), row: (id) => list.locator(`.module-tracker-item[data-id="${id}"]`), patches, errors };
 }
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+// In the viewport is not enough: the page top bar can cover it.
+const expectUncovered = (button) => expect.poll(() => button.evaluate((node) => {
+  const { left, right, top, bottom } = node.getBoundingClientRect();
+  return [top + 2, bottom - 2].every((y) => node.contains(document.elementFromPoint((left + right) / 2, y)));
+})).toBe(true);
 const audit = (page) => auditUi(page, { scope: ".module-tracker", ignore: [".rs-tool"] }); // B, I, U keep a serif face on purpose.
 
 for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`tracker panel: look at ${width}px, ${theme}`, async ({ page }) => {
@@ -81,7 +86,7 @@ for (const width of [390, 1280]) for (const theme of ["noyau", "light"]) test(`t
   const remove = panel.getByRole("button", { name: "Delete", exact: true });
   await remove.scrollIntoViewIfNeeded();
   await expect(remove).toBeInViewport({ ratio: 1 });
-  await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeInViewport({ ratio: 1 });
+  await expectUncovered(panel.getByRole("button", { name: "Close", exact: true }));
   await page.screenshot({ path: shotPath(`tracker-panel-end-${width}-${theme}.png`) });
   expect(errors).toEqual([]);
 });
@@ -148,7 +153,7 @@ test("tracker panel: the panel stays in view while the list scrolls", async ({ p
   const { row, panel } = await openTracker(page, { width: 1280, height: 700 });
   await row("a").getByRole("button", { name: "More details" }).click();
   await row("c13").scrollIntoViewIfNeeded();
-  await expect(panel.getByRole("button", { name: "Close", exact: true })).toBeInViewport({ ratio: 1 });
+  await expectUncovered(panel.getByRole("button", { name: "Close", exact: true }));
   await page.screenshot({ path: shotPath("tracker-panel-scrolled.png") });
 });
 
