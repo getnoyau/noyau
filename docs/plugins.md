@@ -145,6 +145,7 @@ await call({ type: "noyau:comments", op: "start", project: "<project id>" });
 - `change` takes `isOn`, `mode`, `dailyMax`, `ownAnswersOn`, `ownMode`, `ownDailyMax` and `account`. The account is preselected only if Noyau knows it for this project; otherwise the person types it in the window. Any other field is dropped.
 - The project, network, accounts and modes shown are read from the server. A mode the network does not offer, another person's project or a member who is not the owner opens nothing.
 - It needs a click in the page, and one window at a time. A request made right after a window closed waits up to 5 seconds, then needs a click made since.
+- The window saves only what it shows. When only one of the two kinds (`isOn`, `mode`, `dailyMax`, or `ownAnswersOn`, `ownMode`, `ownDailyMax`) needs a consent, the other kind in `change` is not saved: save it with `ctx.noyau.comments.setNetwork` once `confirmed` is true.
 - Read the settings again when `confirmed` is true. Going back to `copy` or `tap` needs no window: use `ctx.noyau.comments.setNetwork`.
 
 ## 5. Lifecycle & architecture in Noyau

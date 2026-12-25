@@ -4,6 +4,7 @@ import { LANGUAGE, tr } from "../../i18n.js";
 import { Banner } from "../../ui/banner.jsx";
 import { Modal } from "../../ui/modal.jsx";
 import { AccountField, sameHandle, useAccountChoice } from "./account-field.jsx";
+import { planRequest, requestBody } from "./comment-request.js";
 import { MODE_LABEL } from "./comment-texts.js";
 import { ConsentBox, consentKind } from "./consent-box.jsx";
 import { DailyField, isDailyNumber } from "./daily-field.jsx";
@@ -35,29 +36,18 @@ function SettingsDialog({ api, request, onClose }) {
   const { busy, error, setError, send } = useSend();
   const [ticked, setTicked] = useState({ others: false, own: false });
   const account = useAccountChoice(network, sender, candidates, () => { setTicked({ others: false, own: false }); setError(""); }, change.account);
-  const isOn = change.isOn ?? network.isOn;
-  const mode = change.mode ?? network.mode;
-  const ownAnswersOn = change.ownAnswersOn ?? network.ownAnswersOn;
-  const ownMode = change.ownMode ?? network.ownMode;
   const [dailyMax, setDailyMax] = useState(String(change.dailyMax ?? network.dailyMax));
   const [ownDailyMax, setOwnDailyMax] = useState(String(change.ownDailyMax ?? network.ownDailyMax));
   const isNewAccount = !sameHandle(network.id, account.handle, network.handle);
-  // Everything automatic that this window changes is allowed again here, in full view, even when an older consent could cover it.
-  const asksOthers = isOn && Boolean(consentKind(mode)) && (isNewAccount || !network.isOn || mode !== network.mode || Number(dailyMax) !== network.dailyMax);
-  const asksOwn = ownAnswersOn && ownMode === "auto" && (isNewAccount || !network.ownAnswersOn || ownMode !== network.ownMode || Number(ownDailyMax) !== network.ownDailyMax);
-  const showsOthers = asksOthers || (isOn && !asksOwn);
+  const plan = planRequest({ network, change, isNewAccount, dailyMax, ownDailyMax });
+  const { mode, ownMode, asksOthers, asksOwn, showsOthers } = plan;
   const needsApi = !sender?.connected && ((showsOthers && ["auto", "tap"].includes(mode)) || (asksOwn && ownMode === "auto"));
   const title = asksOwn && !showsOthers ? tr("comments.dialogOwnTitle", network.label) : asksOwn ? tr("comments.dialogBothTitle", network.label) : tr("comments.dialogOthersTitle", network.label);
   const confirm = async () => {
     if (!account.handle) return setError(tr("comments.accountMissing"));
-    if ((isOn && !isDailyNumber(dailyMax)) || (ownAnswersOn && !isDailyNumber(ownDailyMax))) return setError(tr("comments.dailyWhole"));
+    if ((showsOthers && !isDailyNumber(dailyMax)) || (asksOwn && !isDailyNumber(ownDailyMax))) return setError(tr("comments.dailyWhole"));
     if ((asksOthers && !ticked.others) || (asksOwn && !ticked.own)) return setError(tr("comments.dialogTickFirst"));
-    const body = {
-      handle: account.handle, isOn, mode, ...(isOn ? { dailyMax: Number(dailyMax) } : {}),
-      ...(network.ownModes.length ? { ownAnswersOn, ownMode, ...(ownAnswersOn ? { ownDailyMax: Number(ownDailyMax) } : {}) } : {}),
-      ...(asksOthers ? { [mode === "auto" ? "confirmConsent" : "confirmRisk"]: true } : {}),
-      ...(asksOwn ? { confirmOwnConsent: true } : {}),
-    };
+    const body = requestBody({ plan, handle: account.handle, dailyMax, ownDailyMax });
     if (await send(() => api(`/api/projects/${encodeURIComponent(project.id)}/comments/networks/${network.id}`, { method: "PUT", body: JSON.stringify(body) }))) onClose(true);
   };
   const tick = (key) => (value) => { setTicked((before) => ({ ...before, [key]: value })); setError(""); };

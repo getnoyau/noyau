@@ -257,6 +257,32 @@ test("Reddit settings saved under the old ceiling keep the 1 a day that was appl
   assert.equal(networkOf(comments, "reddit").dailyMax, 1);
 });
 
+test("an update never raises what was applied under the old ceilings, not even a month later: a person has to save a number", async (t) => {
+  for (const [what, extra, applied] of [
+    ["refused 5 days ago", { since: START - 90 * DAY, refusals: [START - 5 * DAY] }, 3],
+    ["turned on 5 days ago", { since: START - 5 * DAY, refusals: [] }, 3],
+    ["trusted", { since: START - 90 * DAY, refusals: [START - 40 * DAY] }, 10],
+  ]) {
+    const { comments, clock, create } = await setup(t);
+    await on(comments, "youtube", { mode: "auto", confirmConsent: true, ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true });
+    // The file as the version with ceilings left it.
+    const state = structuredClone(comments.store.get("p1"));
+    Object.assign(state.networks.youtube, { dailyMax: 10, ownDailyMax: 50, ...extra });
+    for (const name of ["consentVersion", "ownConsentVersion", "limitsVersion"]) delete state.networks.youtube[name];
+    await comments.store.set("p1", state);
+    const updated = await create();
+    assert.deepEqual([networkOf(updated, "youtube").dailyMax, networkOf(updated, "youtube").ownDailyMax, networkOf(updated, "youtube").mode, networkOf(updated, "youtube").isOn], [applied, 50, "auto", true], what);
+    clock.now += 60 * DAY;
+    const later = await create();
+    assert.equal(networkOf(later, "youtube").dailyMax, applied, `${what}, restarted two months later`);
+    await later.setNetwork("p1", "youtube", { topics: [] }, "Ana");
+    assert.equal(networkOf(later, "youtube").dailyMax, applied, `${what}, another setting saved`);
+    await assert.rejects(on(later, "youtube", { dailyMax: applied + 1 }), refusedWith("consentNotConfirmed"), `${what}: more needs a new consent`);
+    await on(later, "youtube", { dailyMax: 12, confirmConsent: true });
+    assert.equal(networkOf(later, "youtube").dailyMax, 12, what);
+  }
+});
+
 test("a refusal by the site rests the network 48 hours, a second one within 30 days waits for a person", async (t) => {
   const { comments, clock } = await setup(t);
   await on(comments, "youtube");

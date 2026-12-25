@@ -48,12 +48,18 @@ export function checkText({ network, text, cards, productName, disclosure = "", 
   return null;
 }
 
-// Settings saved while Noyau still had ceilings (no limitsVersion) could hold 2 for Reddit while 1 was applied: nobody asked for more.
 export const LIMITS_VERSION = 2;
-export function dailyMaxOf(network, settings) {
-  if (network === "reddit" && settings?.limitsVersion !== LIMITS_VERSION) return defaultDailyMax(network);
-  return settings?.dailyMax || defaultDailyMax(network);
+const OLD_TRUST_MS = 30 * DAY_MS;
+// Settings saved while Noyau still had ceilings (no limitsVersion) may hold a number that was never applied. The one applied that day
+// becomes the saved one, for good: an update, or time passing, never sends more than before. Only a person raises it.
+export function freezeOldLimits(network, settings, now) {
+  if (settings.limitsVersion === LIMITS_VERSION) return false;
+  const isTrusted = settings.since && now - settings.since >= OLD_TRUST_MS && !(settings.refusals || []).some((at) => now - at < OLD_TRUST_MS);
+  const ceiling = network === "reddit" ? 1 : isTrusted ? 10 : 3;
+  Object.assign(settings, { dailyMax: Math.min(dailyMaxOf(network, settings), ceiling), ownDailyMax: Math.min(ownDailyMaxOf(settings), 50), limitsVersion: LIMITS_VERSION });
+  return true;
 }
+export const dailyMaxOf = (network, settings) => settings?.dailyMax || defaultDailyMax(network);
 export const ownDailyMaxOf = (settings) => settings?.ownDailyMax || OWN_ANSWER_DEFAULT;
 // Room for new proposals: the spacing never lets more than this leave in a day.
 export const proposalRoomOf = (network, settings) => Math.min(dailyMaxOf(network, settings), MOST_BY_SPACING);

@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { COMMENT_NETWORKS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax, parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { SessionStore } from "../session-store.js";
 import {
-  CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
+  CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, freezeOldLimits, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
 } from "./comment-rules.js";
 import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
@@ -68,6 +68,11 @@ export class CommentService {
 
   async load() {
     await this.store.load();
+    // Written down now: read again in a month, the old ceilings would let more through.
+    for (const [projectId, state] of Object.entries(this.store.all())) {
+      const frozen = Object.entries(state?.networks || {}).filter(([network, settings]) => freezeOldLimits(network, settings, this.now()));
+      if (frozen.length) await this.store.set(projectId, state);
+    }
     this.restoreGuards();
   }
 
@@ -155,6 +160,7 @@ export class CommentService {
   state(projectId) {
     const state = structuredClone(this.store.get(projectId) || { networks: {}, topics: [], topicsByPerson: false, communities: {}, cards: [], rounds: [] });
     const now = this.now();
+    for (const [network, settings] of Object.entries(state.networks)) freezeOldLimits(network, settings, now);
     for (const card of state.cards) {
       if (card.status === "ready" && now - card.createdAt >= CARD_LIFE_MS) Object.assign(card, { status: "expired", decidedAt: card.createdAt + CARD_LIFE_MS });
       if (card.status === "opened" && now - card.openedAt >= CARD_LIFE_MS) Object.assign(card, { status: "unknown", decidedAt: card.openedAt + CARD_LIFE_MS });
