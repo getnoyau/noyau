@@ -133,9 +133,9 @@ export function packItems(items, limit, { separator = 1 } = {}) {
 
 /**
  * Sections in order of priority. Each `build(limit)` returns text within its limit; `max` caps a section so that one
- * never starves the next, and what a section leaves unused goes to the following ones.
+ * never starves the next, and what a section leaves unused goes to the following ones. onPart(title, text): each section kept.
  */
-export function packSections(sections, limit) {
+export function packSections(sections, limit, onPart = () => {}) {
   const parts = [];
   let left = limit;
   for (const { title, max = Infinity, build } of sections) {
@@ -146,6 +146,7 @@ export function packSections(sections, limit) {
     // A section that ignores its limit is left out rather than cut.
     if (!text || text.length > room) continue;
     parts.push(head + text);
+    onPart(title, text);
     left -= head.length + text.length + 2;
   }
   return parts.join("\n\n");

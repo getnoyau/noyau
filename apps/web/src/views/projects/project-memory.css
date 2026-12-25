@@ -1,0 +1,41 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Memory tab of a project: groups of facts, one bordered list each. */
+.nypm { display: grid; gap: var(--ny-space-6); color: var(--ny-text); font-family: var(--ny-font-sans); }
+.nypm p { margin: 0; }
+.nypm-head { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-4); }
+.nypm-head > p { max-width: 68ch; color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.5; }
+.nypm-head > .nyp-button { flex: none; }
+.nypm-group { display: grid; gap: var(--ny-space-3); min-width: 0; }
+.nypm-group > header { display: grid; gap: var(--ny-space-1); }
+.nypm-group h3 { margin: 0; font-size: var(--ny-text-md); font-weight: var(--ny-weight-medium); }
+.nypm-group h3 span { color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-weight: var(--ny-weight-regular); font-variant-numeric: tabular-nums; }
+.nypm-group > header p { color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.5; }
+.nypm-rows { min-width: 0; margin: 0; padding: 0; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); list-style: none; }
+.nypm-rows > li { display: grid; gap: var(--ny-space-2); min-width: 0; padding: var(--ny-space-4); }
+.nypm-rows > li + li { border-top: 1px solid var(--ny-border-subtle); }
+.nypm-text { max-width: 80ch; font-size: var(--ny-text-sm); line-height: 1.5; overflow-wrap: anywhere; }
+.nypm-text > svg { margin-inline-end: var(--ny-space-2); color: var(--ny-accent); vertical-align: -2px; }
+.nypm-meta, .nypm-warning { font-size: var(--ny-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
+.nypm-meta { color: var(--ny-text-muted); }
+.nypm-warning { color: var(--ny-state-waiting); }
+.nypm-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); }
+.nypm-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
+.nypm-rows .nypm-actions > .nyp-ghost:first-child { margin-inline-start: calc(-1 * var(--ny-space-2)); }
+.nypm-form { display: grid; gap: var(--ny-space-4); min-width: 0; }
+.nypm-form > .nyp-segmented { justify-self: start; max-width: 100%; }
+.nypm-new { padding: var(--ny-space-4); border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.nypm-more { justify-self: start; }
+.nypm-source > summary, .nypm-archive > summary { display: flex; align-items: center; min-height: var(--ny-control-md); border-radius: var(--ny-radius-md); color: var(--ny-text-muted); cursor: pointer; list-style: none; }
+.nypm-source > summary::-webkit-details-marker, .nypm-archive > summary::-webkit-details-marker { display: none; }
+.nypm-source > summary { font-size: var(--ny-text-xs); text-decoration: underline; text-underline-offset: 3px; }
+.nypm-source > p { padding: var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-surface-hover); color: var(--ny-text-muted); font-size: var(--ny-text-xs); line-height: 1.5; overflow-wrap: anywhere; white-space: pre-line; }
+.nypm-archive > summary { font-size: var(--ny-text-sm); }
+.nypm-archive > summary:hover, .nypm-source > summary:hover { color: var(--ny-text); }
+.nypm-archive > summary:focus-visible, .nypm-source > summary:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: 2px; }
+.nypm-archive[open] > .nypm-rows { margin-top: var(--ny-space-3); }
+
+@media (max-width: 760px) {
+  .nypm-head { display: grid; }
+  .nypm-head > .nyp-button { justify-self: stretch; }
+  .nypm-source > summary, .nypm-archive > summary { min-height: var(--ny-control-touch); }
+}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { createMemoryDemo } from "./memory-demo.js";
 import { demoData } from "./demo-data.js";
 import { messageKeyOf } from "../i18n.js";
 import { STATIC_DEMO, demoEmpty, demoHeavy, demoRequested, demoTheme } from "./demo-flags.js";
@@ -168,6 +169,7 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
   const story = storyConversation(now());
   const state = { ...data, conversations: { ...data.conversations, [STORY_SESSION]: story.messages }, contextEvents: { [STORY_SESSION]: story.contextEvents } };
   const storyMemory = createStoryMemory({ now: now() });
+  const projectMemory = createMemoryDemo({ now: now() });
   // A session working on a ticket shows the ticket's branch, not the sample repository's.
   const branchFor = (sessionId) => state.todos?.find((todo) => todo.sessionId === sessionId && todo.branch)?.branch || null;
   const git = createGitDemo({ now: now(), branchFor });
@@ -228,6 +230,8 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
     if (runnersReply !== undefined) return runnersReply;
     const notesReply = notesDemo(method, url, parsed);
     if (notesReply !== undefined) return notesReply;
+    const projectMemoryReply = projectMemory(method, url, parsed);
+    if (projectMemoryReply !== undefined) return projectMemoryReply;
     const memoryReply = storyMemory(method, url);
     if (memoryReply !== undefined) return memoryReply;
     const filesReply = filesDemo(method, url, parsed);

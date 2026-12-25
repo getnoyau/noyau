@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React from "react";
+import React, { useState } from "react";
 import { messageTime, messageTimeFull, messageTimeIso } from "../../../../packages/shared/message-time.js";
 import { AppIcon } from "../app-icon.jsx";
+import { Button } from "../ui/button.jsx";
 import { EngineLogo, hasEngineLogo } from "../engine-logo.jsx";
 import { LOCALE, tr } from "../i18n.js";
 import { usePersona } from "../use-persona.js";
+import { HandoverContentModal } from "./agent-context-preview.jsx";
 import { engineLabel } from "./conversation-cache.js";
 import "./engine-switch-card.css";
 
@@ -55,6 +57,9 @@ function Carried({ event, account, technical }) {
   if (event.carried === "none") return <p className="nysc-carried is-warning"><AppIcon name="alert" size={14}/>{tr("switch.noHistory")}</p>;
   if (!event.carried) return null;
   const tokens = Number(event.contextTokens);
+  const { packet } = event;
+  // Say what really travelled: messages left out stay readable by the agent, and by the person from the button below.
+  if (packet?.omitted > 0) return <p className="nysc-carried"><AppIcon name="check" size={14}/>{technical && tokens > 0 ? tr("switch.partCarriedTokens", packet.included, packet.omitted, tokenCount(tokens)) : tr("switch.partCarried", packet.included, packet.omitted)}</p>;
   const summary = event.carried === "summary";
   const text = technical && tokens > 0
     ? tr(summary ? "switch.summaryCarriedTokens" : "switch.historyCarriedTokens", tokenCount(tokens))
@@ -89,7 +94,8 @@ function Route({ from, to, technical, account }) {
 }
 
 // A switch already made: automatic on quota, or asked from the composer or the agent menu.
-export function EngineSwitchCard({ event, at, chatId }) {
+export function EngineSwitchCard({ event, at, chatId, sessionId = "", api = null }) {
+  const [isOpen, setIsOpen] = useState(false);
   const { technical } = usePersona();
   const tiles = switchTiles(event);
   const quota = event.reason === "quota" || event.kind === "account";
@@ -100,6 +106,8 @@ export function EngineSwitchCard({ event, at, chatId }) {
       <Route from={tiles.from} to={tiles.to} technical={technical} account={tiles.account}/>
       <Carried event={event} account={tiles.account && event.kind === "account"} technical={technical}/>
       <p className="nysc-note">{explanation(event, tiles)}</p>
+      {event.packet && api && <div className="nysc-actions"><Button size="sm" onClick={() => setIsOpen(true)}>{tr("switch.viewContent")}</Button></div>}
+      {isOpen && <HandoverContentModal sessionId={sessionId} packetId={event.packet.id} api={api} onClose={() => setIsOpen(false)}/>}
     </section>
   );
 }

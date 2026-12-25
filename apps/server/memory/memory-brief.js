@@ -56,7 +56,7 @@ function notesText(records, limit, command) {
  * @param {object} input tokens: whole budget, header included. command: `node … memory <agent>`. hasNativeMemory: the engine
  * already loads the project's Claude memory by itself.
  */
-export function buildBrief({ state, records, facts = [], progress = "", teamNotes = "", tokens, command, topic = "", hasNativeMemory = false }) {
+export function buildBrief({ state, records, facts = [], progress = "", teamNotes = "", tokens, command, topic = "", hasNativeMemory = false, onPart }) {
   const recovered = state.recovered ? `WARNING: this memory file was damaged on ${String(state.recovered.at).slice(0, 10)}. ${state.recovered.from ? `Notes come from the backup of ${String(state.recovered.from).slice(0, 10)}` : "No backup was found, the notes are lost"}: check them.` : "";
   const header = [
     `# Shared memory for ${state.agentId}`,
@@ -76,6 +76,6 @@ export function buildBrief({ state, records, facts = [], progress = "", teamNote
     { title: lastReply ? `Last reply saved (${lastReply.assistant}, ${String(lastReply.at).slice(0, 16)})` : "End of the previous conversation", max: max(SHARE.reply), build: (limit) => fitText(reply, limit, { keep: lastReply ? "both" : "end", note: (omitted) => `[… ${omitted} more characters: ${command} read --full]` }) },
     { title: "Claude memory of the same project", max: max(SHARE.claude), build: (limit) => (hasNativeMemory ? "" : fitText(state.claudeMemory, limit, { note: (omitted) => `[… ${omitted} more characters: ${command} read --full]` })) },
     { title: "Recent notes of other project agents, not verified", max: max(SHARE.team), build: (limit) => fitText(teamNotes, limit) },
-  ], budget);
+  ], budget, onPart);
   return `${header}\n\n${body}\n`;
 }

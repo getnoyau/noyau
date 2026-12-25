@@ -39,6 +39,8 @@ for (const vp of VIEWPORTS) {
           body = { versions: [{ id: "v1", at: "2026-11-28T11:00:00Z", size: 1200, reason: "manual", assistant: "codex" }] };
         } else if (p.endsWith("/memory/history/v1")) {
           body = { id: "v1", notes: "Version précédente des notes." };
+        } else if (p.endsWith("/memory-preview")) {
+          body = { moment: "launch", text: "Règles\n\nFaits", tokens: 120, aroundTokens: 0, parts: [{ title: "Rules", text: "Règles", tokens: 60 }, { title: "Project facts", text: "Faits", tokens: 60 }] };
         } else if (p.endsWith("/memory")) {
           body = { notes: "Déploiements stricts : tests sur ports isolés 5310-5399.", revision: 1, text: "# Mémoire commune\n\nContenu complet." };
         } else if (p.endsWith("/conversation")) {
@@ -72,8 +74,8 @@ for (const vp of VIEWPORTS) {
         await modal.screenshot({ path: shotPath(`agent-memory-${vp.name}-history.png`) });
       }
 
-      await modal.getByRole("tab", { name: "Contexte complet" }).click();
-      await expect(modal.locator(".ny-mem-context-pre")).toBeVisible();
+      await modal.locator(".ny-mem-tab").last().click();
+      await expect(modal.locator(".nycp-parts details")).toHaveCount(2);
       expect(await auditUi(page, { scope: ".ny-mem-modal", touchMin: vp.width < 640 ? 36 : 28 })).toEqual([]);
     });
   }

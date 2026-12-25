@@ -4,6 +4,7 @@ import { tr, LOCALE } from "./i18n.js";
 import { AppIcon } from "./app-icon.jsx";
 import { NoyauLoading } from "./noyau-loader.jsx";
 import { Modal } from "./ui/modal.jsx";
+import { AgentContextPreview } from "./conversation/agent-context-preview.jsx";
 import "./agent-memory.css";
 
 const MEMORY_LIMIT = 32000;
@@ -50,7 +51,6 @@ export default function AgentMemory({ session, api, onClose }) {
   const [tab, setTab] = useState("notes");
   const [noteFilter, setNoteFilter] = useState("active");
   const [search, setSearch] = useState("");
-  const [copiedContext, setCopiedContext] = useState(false);
   const endpoint = `/api/agent-tools/agents/${encodeURIComponent(session.agentId || session.id)}/memory`;
   const canEdit = session.canEdit !== false;
 
@@ -176,7 +176,7 @@ export default function AgentMemory({ session, api, onClose }) {
           <span>{tr("common.backups")}</span><span className="ny-mem-tab-badge">{versions.length}</span>
         </button>
         <button type="button" role="tab" aria-selected={tab === "context"} className="ny-mem-tab" onClick={() => setTab("context")}>
-          <span>{tr("agent.fullContext")}</span>
+          <span>{tr("memoryPreview.tab")}</span>
         </button>
       </nav>
 
@@ -251,13 +251,7 @@ export default function AgentMemory({ session, api, onClose }) {
           </div>
         </div>}
 
-        {state && tab === "context" && <div className="ny-mem-context-box">
-          <div className="ny-mem-toolbar">
-            <small className="muted">{tr("agent.notesKeptAgentRereadNext")}</small>
-            <button type="button" className="ny-btn ny-btn--ghost" onClick={async () => { try { await navigator.clipboard?.writeText(state.text || ""); setCopiedContext(true); setTimeout(() => setCopiedContext(false), 2000); } catch { /* presse-papiers optionnel */ } }}>{copiedContext ? tr("common.copied") : tr("common.copy")}</button>
-          </div>
-          <pre className="ny-mem-context-pre">{state.text || "—"}</pre>
-        </div>}
+        {state && tab === "context" && <div className="ny-mem-scroll"><AgentContextPreview session={session} api={api} /></div>}
       </div>
     </Modal>
   );

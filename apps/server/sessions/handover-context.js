@@ -58,8 +58,8 @@ export class HandoverContext {
     return numberMessages(messages.map((message) => ({ ...message, text: `${redactMemory(message.text)}${message.truncated ? "\n[the rest of this message is only in the previous engine's own files]" : ""}` })));
   }
 
-  /** @returns the packet's prompt, saved on disk, or null when there is no conversation to hand over. */
-  async build({ session, metadata, source, target, goal = "", identity = "", summary = "", isRemote = false }) {
+  /** @returns { id, prompt, included, omitted, shortened }, saved on disk unless isPreview, or null when there is no conversation to hand over. */
+  async build({ session, metadata, source, target, goal = "", identity = "", summary = "", isRemote = false, isPreview = false, onPart }) {
     const { agentMemory } = this;
     const location = agentMemory.location(session.id, metadata);
     const cwd = session.cwd || metadata.cwd;
@@ -81,9 +81,10 @@ export class HandoverContext {
       isHeld: Boolean(this.tmux.isHeld?.(session.id)),
       git: { status, log, branch: branch.trim() },
       todos: todos.filter((todo) => todo.projectId === metadata.projectId && !DONE.has(todo.status)),
-      subagents,
+      subagents, onPart,
     });
-    await agentMemory.recordHandover(session.id, metadata, { id, at: new Date().toISOString(), from: session.assistant, to: target, messages, included: built.included, shortened: built.shortened });
-    return redactMemory(built.prompt);
+    const prompt = redactMemory(built.prompt);
+    if (!isPreview) await agentMemory.recordHandover(session.id, metadata, { id, at: new Date().toISOString(), from: session.assistant, to: target, messages, included: built.included, shortened: built.shortened, prompt });
+    return { ...built, id, prompt };
   }
 }

@@ -3,7 +3,7 @@
 // and the identifiers of everything left out, so the agent can read it when it needs it.
 import crypto from "node:crypto";
 import { RESUME_MARKER } from "../resume-marker.js";
-import { charsOf, fitText, packItems, packSections } from "./context-blocks.js";
+import { charsOf, fitText, packItems, packSections, splitBlocks } from "./context-blocks.js";
 
 // Share of the budget a section may take; what it leaves unused goes to the next ones.
 const WORK_SHARE = 0.15;
@@ -12,6 +12,14 @@ const FIRST_SHARE = 0.2;
 const STATE_SHARE = 0.3;
 // A recent message longer than this is shortened so that it does not push out ten others.
 const RECENT_MESSAGE_CHARS = 2000;
+// What people asked earlier holds the rules of the work, in few words: it goes before the long replies of agents.
+const REQUESTS_SHARE = 0.35;
+const EARLIER_REQUEST_CHARS = 1000;
+// "Yes, do that" says nothing without the proposal it answers: the end of that reply comes with it.
+const ANSWERS_SHARE = 0.15;
+const SHORT_ANSWER_CHARS = 80;
+const PROPOSAL_CHARS = 700;
+const PROPOSAL = /\?["')*_\s]*$|\b(?:propos|recomm|sugg|conseil|option|empfehl|vorschl)/i;
 const FOOTER_CHARS = 600;
 const MAX_TODOS = 25;
 const MAX_RANGES = 12;
@@ -50,7 +58,7 @@ export function numberMessages(messages) {
  * the receiver cannot run it. isHeld: a person stopped the agent, so nothing resumes by itself.
  * @returns {{ prompt: string, included: number[], omitted: number[], shortened: number[] }}
  */
-export function buildHandover({ id, source, target, cwd, messages, tokens, recall = null, isHeld = false, goal = "", identity = "", summary = "", work = "", git = {}, todos = [], subagents = [] }) {
+export function buildHandover({ id, source, target, cwd, messages, tokens, recall = null, isHeld = false, goal = "", identity = "", summary = "", work = "", git = {}, todos = [], subagents = [], onPart }) {
   const budget = charsOf(tokens);
   const included = new Set();
   const shortened = new Set();
@@ -110,15 +118,22 @@ export function buildHandover({ id, source, target, cwd, messages, tokens, recal
     { title: "Summary written by the previous agent", build: (limit) => fitText(summary, limit) },
     { title: "First request of the conversation", max: room * FIRST_SHARE, build: (limit) => (firstRequest && !included.has(firstRequest.n) ? render(firstRequest, limit, "start") : "") },
     { title: "State of the work", max: room * STATE_SHARE, build: (limit) => packItems(state.map((text) => ({ text })), limit, { separator: 2 }).kept.map((item) => item.text).join("\n\n") },
-    { title: "Recent messages, oldest first", build: (limit) => {
-      const candidates = messages.filter((message) => !included.has(message.n)).reverse()
-        .map((message) => ({ message, text: render(message, Math.min(limit, RECENT_MESSAGE_CHARS), "both") }));
-      for (const { message } of candidates) included.delete(message.n);
-      const { kept } = packItems(candidates.filter((item) => item.text), limit, { separator: 2 });
+    { title: "Earlier messages, oldest first", build: (limit) => {
+      const newestFirst = messages.filter((message) => !included.has(message.n)).reverse();
+      const rendered = (list, chars) => list.map((message) => ({ message, text: render(message, Math.min(limit, chars), "both") })).filter((item) => item.text);
+      const people = newestFirst.filter((message) => isRequest(message) && message.kind !== "agent");
+      const asked = packItems(rendered(people, EARLIER_REQUEST_CHARS), limit * REQUESTS_SHARE, { separator: 2 });
+      const proposals = asked.kept.filter(({ message }) => message.text.length <= SHORT_ANSWER_CHARS).reverse()
+        .map(({ message }) => newestFirst.find((other) => other.n === message.n - 1 && isReply(other) && PROPOSAL.test(splitBlocks(other.text).at(-1)?.text || ""))).filter(Boolean);
+      const answered = packItems(proposals.map((message) => ({ message, text: render(message, Math.min(limit, PROPOSAL_CHARS), "end") })).filter((item) => item.text), limit * ANSWERS_SHARE, { separator: 2 });
+      const isPlaced = new Set([...asked.kept, ...answered.kept].map((item) => item.message));
+      const others = packItems(rendered(newestFirst.filter((message) => !isPlaced.has(message)), RECENT_MESSAGE_CHARS), limit - asked.used - answered.used - 4, { separator: 2 });
+      const kept = [...asked.kept, ...answered.kept, ...others.kept].sort((a, b) => a.message.n - b.message.n);
+      for (const message of newestFirst) included.delete(message.n);
       for (const { message } of kept) included.add(message.n);
-      return kept.reverse().map((item) => item.text).join("\n\n");
+      return kept.map((item) => item.text).join("\n\n");
     } },
-  ], room);
+  ], room, onPart);
 
   const omitted = messages.map((message) => message.n).filter((n) => !included.has(n));
   const footer = !omitted.length ? "" : `## Left out\n${omitted.length} older message${omitted.length > 1 ? "s" : ""}: ${idRanges(id, omitted)}.${recall ? ` Read one only if you need it: ${recall} <id>` : ""}`;

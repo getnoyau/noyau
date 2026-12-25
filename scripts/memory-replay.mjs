@@ -56,7 +56,8 @@ try {
     if (Date.now() > deadline) { moves.notReached += 1; continue; }
     try {
       const { messages = [] } = await readAgentConversation(entry, { handover, agentMap, depth: 200 });
-      const { value: prompt, ms } = await timed(() => context.build({ session: { id, assistant: entry.assistant, cwd: entry.cwd }, metadata: entry, source: "A", target: "B" }));
+      const { value: built, ms } = await timed(() => context.build({ session: { id, assistant: entry.assistant, cwd: entry.cwd }, metadata: entry, source: "A", target: "B" }));
+      const prompt = built?.prompt;
       if (!prompt) { moves.unread += 1; continue; }
       moves.ms.push(ms); moves.tokens.push(prompt.length / 4);
       if (prompt.length > budgets.handover * 4) moves.over += 1;

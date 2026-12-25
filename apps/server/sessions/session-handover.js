@@ -15,13 +15,14 @@ const CHARS_PER_TOKEN = 4;
 const HISTORY_DEPTH = 200;
 
 // What the thread's switch card shows: both models, what was carried and its size.
-export function switchDetails({ metadata = {}, created = {}, model = null, prompt = "", carried = null, claudeAccountId }) {
+export function switchDetails({ metadata = {}, created = {}, model = null, prompt = "", carried = null, packet = null, claudeAccountId }) {
   const details = {};
   if (metadata.model) details.fromModel = metadata.model;
   const toModel = model || created?.model || null;
   if (toModel) details.toModel = toModel;
   if (carried) details.carried = carried;
   if (carried !== "none" && prompt) details.contextTokens = Math.round(String(prompt).length / CHARS_PER_TOKEN);
+  if (packet) details.packet = { id: packet.id, included: packet.included.length, omitted: packet.omitted.length, shortened: packet.shortened.length };
   if (claudeAccountId !== undefined) {
     details.fromAccount = metadata.claudeAccountId || null;
     details.toAccount = claudeAccountId || null;
@@ -73,7 +74,7 @@ export class SessionHandover {
     if (this.context && !this.agentMemory.isLegacy()) {
       try {
         const packet = await this.context.build({ session, metadata, source: assistantLabel(session.assistant), target: assistantLabel(target), goal: goalLine, identity: identityLine, summary, isRemote });
-        if (packet) return { prompt: packet, history: true };
+        if (packet) return { prompt: packet.prompt, history: true, packet };
       } catch (error) { logEvent("warn", "agent_handover_packet_failed", { sessionId: session.id, message: error.message }); }
     }
     if (summary) return { prompt: `You are taking over from another agent. Use this summary as context, verify the state of the repository before making changes, and wait for the user's next request.\n\nHANDOVER SUMMARY:\n${summary}`, history: false };
@@ -96,20 +97,29 @@ export class SessionHandover {
     };
   }
 
+  /** What another engine would receive if the agent moved now; nothing is written. */
+  async preview({ session: id, metadata, onPart }) {
+    if (!this.context) return "";
+    const label = assistantLabel(metadata.assistant);
+    const goal = handoverGoalLine(await this.goal(metadata));
+    const packet = await this.context.build({ session: { id, assistant: metadata.assistant, cwd: metadata.cwd }, metadata, source: label, target: "the next engine", goal, isPreview: true, onPart });
+    return packet?.prompt || "";
+  }
+
   goal(metadata) {
     return currentGoal(metadata, { codexHome: metadata?.assistant === "codex" ? this.codexHome(metadata.codexAccountId || null) : null });
   }
 
   // Switches engine from the local transcript, without asking the source agent for a recap.
   async switchFromTranscript({ session, metadata, target, claudeAccountId = undefined, model = null, effort = null }) {
-    const { prompt, history } = await this.prompt({ session, metadata, target });
-    const created = await this.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId, model, effort, carried: history ? "history" : "none" });
+    const { prompt, history, packet } = await this.prompt({ session, metadata, target });
+    const created = await this.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId, model, effort, carried: history ? "history" : "none", packet });
     return { history, created };
   }
 
   // replace: the new session takes the old one's id and displayed history; otherwise both stay, linked.
   // carried: what the new agent receives ("history", "summary" or "none"); null when the caller does not know.
-  async spawn({ sessionId, session, metadata, target, prompt, replace = false, claudeAccountId = undefined, model = null, effort = null, preSpawn = null, carried = null }) {
+  async spawn({ sessionId, session, metadata, target, prompt, replace = false, claudeAccountId = undefined, model = null, effort = null, preSpawn = null, carried = null, packet = null }) {
     const conversationHistory = replace ? await this.capturedHistory(sessionId, metadata) : [];
     const undo = replace && this.journal ? await this.journal.begin(sessionId, { metadata, history: await storedHistory(metadata), target }) : null;
     if (undo) await this.journal.planned(undo, { conversationHistory, contextTransition: null, contextEvents: [...(metadata.contextEvents || []), { kind: "switch", from: session.assistant, to: target, at: undo.at }].slice(-MAX_CONTEXT_EVENTS) });
@@ -145,7 +155,7 @@ export class SessionHandover {
     const update = { ...this.store.get(created.id), contextTransition: null, switchedFrom: session.assistant, switchedAt, goal: goal ? { objective: goal.objective, at: goal.at } : null };
     if (replace) {
       update.conversationHistory = conversationHistory;
-      const event = { kind: "switch", from: session.assistant, to: target, at: switchedAt, ...switchDetails({ metadata, created: this.store.get(created.id), model, prompt, carried, claudeAccountId: switchesAccount ? claudeAccountId : undefined }) };
+      const event = { kind: "switch", from: session.assistant, to: target, at: switchedAt, ...switchDetails({ metadata, created: this.store.get(created.id), model, prompt, carried, packet, claudeAccountId: switchesAccount ? claudeAccountId : undefined }) };
       update.contextEvents = [...(metadata.contextEvents || []), event].slice(-MAX_CONTEXT_EVENTS);
     }
     if (switchesAccount) {

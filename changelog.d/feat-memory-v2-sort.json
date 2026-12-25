@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Projects have a Memory tab: read, add, correct, pin or archive the facts every agent receives, and check those that expired. You can also see the exact text an agent receives, and open what was passed on when it changed engine. After a change of engine, agents now keep the rules you gave long ago in the conversation."
+  ]
+}

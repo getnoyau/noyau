@@ -212,7 +212,7 @@ export const ConversationFeedItem = React.memo(function ConversationFeedItem({
     if (kind === "account" || kind === "switch") {
       return (
         <>
-          <EngineSwitchCard event={message.contextEvent} at={message.at} chatId={message.stableId}/>
+          <EngineSwitchCard event={message.contextEvent} at={message.at} chatId={message.stableId} sessionId={session.id} api={api}/>
           {skillCards}
         </>
       );

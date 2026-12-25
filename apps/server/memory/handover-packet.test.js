@@ -62,3 +62,25 @@ test("earlier handover prompts are not history", () => {
 test("ids left out are given as ranges", () => {
   assert.equal(idRanges("x", [1, 2, 3, 7]), "x.1 to x.3, x.7");
 });
+
+// A long conversation: the founder's early words, then long replies that fill the budget several times.
+const long = (early) => [...early, ...Array.from({ length: 80 }, (_, index) => (index % 2 ? reply(`Report ${index}. ${"I changed the list and tested it. ".repeat(50)}`) : ask(`Next point ${index}.`))), ask("Add a filter.")];
+
+test("what people asked long ago comes before the long replies of the agent", () => {
+  const { prompt } = build(long([ask("Build the shop."), reply("Started."), ask("Never add a dependency."), reply("Noted.")]));
+  assert.ok(prompt.includes("Never add a dependency."));
+  assert.ok(prompt.length <= charsOf(6000));
+});
+
+test("a short yes brings the end of the proposal it answers, not of every reply", () => {
+  const { prompt } = build(long([ask("Build the shop."), reply(`${"Long analysis. ".repeat(200)}\n\nI suggest hiding the prices from visitors.`), ask("Yes, do that."), reply("Done."), ask("Ok."), reply("Tested.")]));
+  assert.ok(prompt.includes("I suggest hiding the prices from visitors."));
+  assert.ok(prompt.length <= charsOf(6000));
+});
+
+test("each section kept is reported with its text", () => {
+  const parts = [];
+  const { prompt } = build([ask("Build the export."), reply("Done.")], { goal: "Ship it", onPart: (title, text) => parts.push([title, text]) });
+  assert.deepEqual(parts.map(([title]) => title), ["Goal and work in progress", "Last exchange"]);
+  for (const [, text] of parts) assert.ok(prompt.includes(text));
+});

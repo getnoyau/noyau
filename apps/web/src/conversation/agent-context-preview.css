@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Preview of the text an agent receives: a total, then one foldable row per part. */
+.nycp { display: grid; align-content: start; gap: var(--ny-space-3); min-width: 0; color: var(--ny-text); font-family: var(--ny-font-sans); }
+.nycp > .nyp-segmented { justify-self: start; max-width: 100%; }
+.nycp-hint { max-width: 68ch; margin: 0; color: var(--ny-text-muted); font-size: var(--ny-text-sm); line-height: 1.5; }
+.nycp-total { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); min-height: var(--ny-control-md); font-size: var(--ny-text-sm); font-variant-numeric: tabular-nums; }
+.nycp-total strong { font-weight: var(--ny-weight-medium); }
+.nycp-parts { min-width: 0; border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }
+.nycp-parts > * + * { border-top: 1px solid var(--ny-border-subtle); }
+.nycp-parts summary, .nycp-around { display: flex; align-items: center; justify-content: space-between; gap: var(--ny-space-3); box-sizing: border-box; min-height: var(--ny-control-touch); padding: var(--ny-space-2) var(--ny-space-3); font-size: var(--ny-text-sm); }
+.nycp-parts summary { border-radius: var(--ny-radius-lg); list-style: none; cursor: pointer; }
+.nycp-parts summary::-webkit-details-marker { display: none; }
+.nycp-parts summary:hover { background: var(--ny-surface-hover); }
+.nycp-parts summary:focus-visible { outline: 2px solid var(--ny-accent); outline-offset: -2px; }
+.nycp-parts summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nycp-parts small { flex: none; color: var(--ny-text-muted); font-size: var(--ny-text-xs); font-variant-numeric: tabular-nums; }
+.nycp-around { color: var(--ny-text-muted); }
+.nycp pre { box-sizing: border-box; min-width: 0; max-height: 45vh; margin: 0; overflow: auto; padding: var(--ny-space-3); color: var(--ny-text); font: var(--ny-text-xs)/1.55 var(--ny-font-mono); overflow-wrap: anywhere; white-space: pre-wrap; }
+.nycp-text { border: 1px solid var(--ny-border); border-radius: var(--ny-radius-lg); background: var(--ny-surface); }

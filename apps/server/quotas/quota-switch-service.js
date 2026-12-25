@@ -338,7 +338,7 @@ export function createQuotaSwitchService({
         contextTransition: { kind: "switch", from: session.assistant, to: target, startedAt: new Date().toISOString() },
       });
       try {
-        const { prompt, history } = await sessionHandover.prompt({ session, metadata, target });
+        const { prompt, history, packet } = await sessionHandover.prompt({ session, metadata, target });
         const created = await sessionHandover.spawn({
           sessionId: session.id,
           session,
@@ -348,6 +348,7 @@ export function createQuotaSwitchService({
           replace: true,
           claudeAccountId: target === "claude" ? claudeAccountId : undefined,
           carried: history ? "history" : "none",
+          packet,
         });
         const latest = store.get(created.id) || {};
         const events = [...(latest.contextEvents || [])];

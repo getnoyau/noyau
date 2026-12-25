@@ -127,8 +127,8 @@ export class ProjectFacts {
         refuse("memory-facts-full", `This project already has ${MAX_ACTIVE_FACTS} facts. Archive or merge some first, for example: ${oldest.join(", ")}.`, 409);
       }
       const fact = {
-        id: `f_${crypto.randomBytes(4).toString("hex")}`, key, kind, text, visibility, expiresAt, supersedes: existing?.id || null, createdAt: at, verifiedAt: at,
-        source: { agentId: caller.agentId || null, agent: caller.name || null, profileId: caller.profileId || null, ...evidence },
+        id: `f_${crypto.randomBytes(4).toString("hex")}`, key, kind, text, visibility, expiresAt, supersedes: existing?.id || null, createdAt: at, verifiedAt: at, isPinned: Boolean(existing?.isPinned),
+        source: { agentId: caller.agentId || null, agent: caller.name || null, isPerson: Boolean(caller.isPerson), profileId: caller.profileId || null, ...evidence },
       };
       if (existing) this.archiveIn(data, existing, isSame ? "refreshed" : "replaced", at, fact.id);
       data.facts.push(fact);
@@ -176,6 +176,20 @@ export class ProjectFacts {
     });
   }
 
+  /** A pinned fact comes first in what agents receive. Only a person pins. */
+  async pin(projectId, id, isPinned, caller) {
+    if (!caller.isPerson) refuse("memory-person-only", "Only a person signed in to Noyau can do this.", 403);
+    return this.update(projectId, (data) => {
+      const fact = this.find(data, id, caller.profileId);
+      fact.isPinned = isPinned;
+      return { fact };
+    });
+  }
+
+  async archived(projectId, profileId) {
+    return (await this.load(projectId)).archived.filter((fact) => canSee(fact, profileId));
+  }
+
   /** Constraints an agent asks to lift or change. */
   async requests(projectId, profileId) {
     const { facts } = await this.load(projectId);
@@ -218,9 +232,9 @@ export class ProjectFacts {
 const day = (value) => String(value || "").slice(0, 10);
 export const factLine = (fact) => `- [${fact.key}] ${fact.text} (${fact.kind}, ${day(fact.verifiedAt)}${fact.expiresAt ? `, until ${day(fact.expiresAt)}` : ""})`;
 
-/** Facts in the order they deserve a place in a prompt: constraints, current states, then what is closest to the work under way. */
+/** Facts in the order they deserve a place in a prompt: pinned ones, constraints, current states, then what is closest to the work under way. */
 export function rankFacts(facts, topic = "") {
   const score = new Map(searchByWords(topic, facts, (fact) => `${fact.key} ${fact.text}`).map(({ item, score: value }) => [item.id, value]));
-  const rank = (fact) => (fact.kind === "constraint" ? 0 : fact.kind === "state" ? 1 : 2);
+  const rank = (fact) => (fact.isPinned ? 0 : fact.kind === "constraint" ? 1 : fact.kind === "state" ? 2 : 3);
   return [...facts].sort((a, b) => rank(a) - rank(b) || (score.get(b.id) || 0) - (score.get(a.id) || 0) || b.verifiedAt.localeCompare(a.verifiedAt));
 }

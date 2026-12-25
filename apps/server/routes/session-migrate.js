@@ -73,8 +73,8 @@ export function sessionMigrateRoutes({ engineCatalog = null, assertSessionWritab
         if (!migrations.has(session.id)) return;
         migrations.delete(session.id);
         try {
-          const { prompt, history } = await sessionHandover.prompt({ session, metadata, target });
-          const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId: targetAccount, model: targetModel, effort: targetEffort, carried: history ? "history" : "none" });
+          const { prompt, history, packet } = await sessionHandover.prompt({ session, metadata, target });
+          const created = await sessionHandover.spawn({ sessionId: session.id, session, metadata, target, prompt, replace: true, claudeAccountId: targetAccount, model: targetModel, effort: targetEffort, carried: history ? "history" : "none", packet });
           await notify(metadata.profileId || primaryProfileId, {
             kind: "agent",
             level: "info",

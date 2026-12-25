@@ -46,9 +46,25 @@ A fact is one sentence about one subject, shared by every agent of the project (
 
 A fact can cite a commit or files. When they no longer exist, the fact is counted as unproven instead of being told as true; a constraint stays, with a warning. `--private` keeps a fact for its owner's agents.
 
+The **Memory** tab of a project shows the facts by kind, with their author, date and evidence. A person can add, edit, pin, archive and restore them there. Pinned facts come first in what agents receive. **To check** lists the facts that expired or lost their evidence, without any notification.
+
+## Sorting old notes
+
+Notes written before project facts existed stay as they are. A one-time sort can propose a few facts from them (12 at most per project), which appear in the Memory tab for the person whose notes they come from. Nothing reaches an agent before that person accepts.
+
+```sh
+node scripts/memory-sort.mjs backup                                    # verified copy in .data/backups
+node scripts/memory-sort.mjs propose --backup <folder> --profile <id>  # a model reads the copy, never the live notes
+node scripts/memory-sort.mjs publish --backup <folder>                 # shows the proposals in Noyau
+```
+
+To undo, refuse the proposals or archive the facts. `check --backup <folder>` verifies the copy against its checksums.
+
 ## Change of engine
 
-The new engine receives the requests still waiting, the last exchange, the first request of the conversation, the work card, the state of Git, the open tasks and the subagents that were stopped, then as many recent messages as fit. The whole packet is saved in the agent's memory folder, so a message left out can be read with `recall`.
+The new engine receives the requests still waiting, the last exchange, the first request of the conversation, the work card, the state of Git, the open tasks and the subagents that were stopped. The rest of the room goes first to what people asked earlier, then to the most recent messages. The whole packet is saved in the agent's memory folder, so a message left out can be read with `recall`. In the conversation, the switch card says how many messages were passed on and left aside, and opens the exact text.
+
+**What the agent receives**, in the agent's memory window, shows the text of its next launch, compaction or change of engine, with the size of each part. [memory-continuity.md](memory-continuity.md) measures what the next engine still knows.
 
 The switch is written to `.data/engine-switches` before the old engine stops. If the new engine does not start, the agent goes back to the old one on its conversation, and its owner is notified. If Noyau stops during a switch, it is finished or undone at the next start.
 

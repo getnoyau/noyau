@@ -78,6 +78,8 @@ import { SessionHandover } from "./sessions/session-handover.js";
 import { HandoverContext } from "./sessions/handover-context.js";
 import { SwitchJournal } from "./sessions/switch-journal.js";
 import { agentMemoryRoutes } from "./routes/agent-memory.js";
+import { projectMemoryRoutes } from "./routes/project-memory.js";
+import { FactProposals } from "./memory/fact-proposals.js";
 import { factLine, ProjectFacts } from "./memory/project-facts.js";
 import { createEvidenceCheck } from "./memory/fact-evidence.js";
 import { memoryBudgets } from "../../packages/shared/memory-levels.js";
@@ -3454,6 +3456,10 @@ app.use(agentMemoryRoutes({
   agentCommunication, facts: projectFacts, memory: agentMemory, projectVisible, projectWritable, sessionVisible, store,
   notifyRequest: ({ key, agent }) => reminders.notify(agent.metadata.profileId || primaryProfileId, { kind: "info", title: "Constraint to review", body: `${agent.metadata.name || "An agent"} asks to change ${key}. Approve or refuse it in the conversation.`, tag: `memory-request-${agent.sessionId}-${key}`, url: `/?session=${encodeURIComponent(agent.sessionId)}` }),
   tellAgent: async (id, text) => { if (!tmux.isHeld?.(id)) await tmux.submit(id, text); },
+}));
+app.use(projectMemoryRoutes({
+  facts: projectFacts, proposals: new FactProposals({ root: path.join(dataDir, "project-memory"), facts: projectFacts }), memory: agentMemory, projectVisible, projectWritable, sessionVisible, store,
+  previewHandover: (session, metadata, onPart) => sessionHandover.preview({ session, metadata, onPart }),
 }));
 app.use(agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, relaunchBlocker, replacesChrome: (sessionId) => screenControl.replacesChrome(sessionId), lacksChrome, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }));
 // Notification icon: the project's logo when one is found, otherwise the agent's own icon.

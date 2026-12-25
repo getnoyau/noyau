@@ -29,6 +29,7 @@ import { ProjectReporting } from "./projects/project-reporting.jsx";
 import { projectMonthlyBudget, ProjectBudgetSection } from "./projects/project-budget.jsx";
 import { reportWhen } from "./projects/report-date.js";
 
+const ProjectMemory = React.lazy(() => import("./projects/project-memory.jsx"));
 const ProjectReports = React.lazy(() => import("./projects/project-reports.jsx"));
 const VaultView = React.lazy(() => import("../vault-view.jsx"));
 
@@ -208,7 +209,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
         const { kpis: figures = 0, reports = 0, latestReportAt = null } = project.tracking || {};
         const savedTab = mobileProjectSections[project.id] || "overview";
         const busyAgents = agents.filter((session) => ["working", "waiting"].includes(session.agentStatus?.state));
-        const tabInfo = { overview: [tr("projects.overviewCurlyApostrophe")], agents: [tr("common.agents"), stats.agents], modules: [tr("common.modules"), stats.alerts ? `!${stats.alerts}` : stats.modules], reports: [tr("projects.reports")], budget: [tr("common.budget")], files: [tr("common.files")], ...(project.canEdit !== false ? { vault: [tr("common.vault")] } : {}), chat: [tr("projects.chat")] };
+        const tabInfo = { overview: [tr("projects.overviewCurlyApostrophe")], agents: [tr("common.agents"), stats.agents], memory: [tr("projectMemory.tab")], modules: [tr("common.modules"), stats.alerts ? `!${stats.alerts}` : stats.modules], reports: [tr("projects.reports")], budget: [tr("common.budget")], files: [tr("common.files")], ...(project.canEdit !== false ? { vault: [tr("common.vault")] } : {}), chat: [tr("projects.chat")] };
         const layout = layoutDrafts[project.id] || normalizeProjectLayout(project.layout);
         // Reports, Budget and Modules stay hidden while the project has nothing in them.
         const used = { modules: ownModules.length + ownProposals.length > 0, reports: figures + reports > 0, budget: (project.budget?.items || []).length > 0 };
@@ -276,6 +277,7 @@ export function ProjectsView({ projects, onNewAgent, selectedProjectId = null, o
               {renderTeamGroups(agents, (session) => <button key={session.id} onClick={() => onOpenAgent(session.id)}><AgentIcon autonomous={session.autonomous} assistant={session.assistant} logoUrl={session.logoUrl} small /><span><strong>{session.favorite && <i className="favorite-star">★</i>}{session.name}</strong><small><AgentStateText session={session} />{assistantMeta[session.assistant]?.label}</small></span><b>›</b></button>)}
               {!agents.length && <span className="project-empty">{tr("projects.noAttachedAgent")}</span>}
             </div><div className="pw-secondary"><ProjectReporting project={project} agents={agents} todos={projectTodos} onRefresh={onRefresh} /></div></ProjectTabPanel>}
+            {tab === "memory" && <ProjectTabPanel key="memory"><React.Suspense fallback={<LazyViewLoading />}><ProjectMemory project={project} api={api} /></React.Suspense></ProjectTabPanel>}
             {tab === "modules" && <ProjectTabPanel key="modules">
               {moduleGroup(tr("common.checkReset"), groups.attention, pinSelect)}
               {moduleGroup(tr("common.production"), groups.production, pinSelect)}

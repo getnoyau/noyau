@@ -50,7 +50,7 @@ async function agentWithConversation(name) {
   return { id: session.id, thread };
 }
 
-test("Codex receives the whole last exchange and the work card, and the conversation stays on screen", async () => {
+test("Codex receives the whole last exchange and the work card, and the conversation stays on screen", async ({ browser }) => {
   const { id } = await agentWithConversation("Atlas");
   await ok(await api.put(`/api/agent-tools/agents/${id}/memory/work`, { data: { doing: "phase one" } }));
   const { additionalContext } = await ok(await api.post("/api/hooks/notify", { data: { source: "claude", sessionId: id, event: { hook_event_name: "SessionStart", source: "compact", session_id: (await sessionOf(id)).agentSessionId } } }));
@@ -61,8 +61,20 @@ test("Codex receives the whole last exchange and the work card, and the conversa
   const prompt = (await launches("codex"))[0].at(-1);
   for (const text of [REPLY, "Build the memory of the project", "Doing: phase one", 'you ARE "Atlas"']) expect(prompt).toContain(text);
   expect((await sessionOf(id)).assistant).toBe("codex");
-  const { messages } = await ok(await api.get(`/api/sessions/${id}/conversation`));
+  const { messages, contextEvents } = await ok(await api.get(`/api/sessions/${id}/conversation`));
   expect(messages.map((message) => message.text)).toEqual(["Build the memory of the project", REPLY]);
+  const { packet } = contextEvents.at(-1);
+  expect(packet).toMatchObject({ included: 2, omitted: 0, shortened: 0 });
+  // A signed-in person reads what was sent and what another engine would receive; the machine key, which agents can read, does not.
+  expect((await api.get(`/api/sessions/${id}/handovers/${packet.id}`)).status()).toBe(403);
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: noyau.url });
+  try {
+    await noyau.login(context);
+    const sent = await ok(await context.request.get(`/api/sessions/${id}/handovers/${packet.id}`));
+    expect(prompt).toContain(sent.prompt);
+    const preview = await ok(await context.request.get(`/api/sessions/${id}/memory-preview?moment=launch`));
+    expect(preview.parts.map((part) => part.title)).toContain("Work in progress");
+  } finally { await context.close(); }
 });
 
 test("a new engine that does not start gives the agent back to the old one, on its conversation", async ({ browser }) => {

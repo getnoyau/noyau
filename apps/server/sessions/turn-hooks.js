@@ -212,7 +212,7 @@ export class TurnHooks {
     try {
       // Quota ran out midway: start again from the conversation history instead of cancelling the switch.
       const recap = usableRecap(lastMessage);
-      const { prompt, history } = await sessionHandover.prompt({ session: sourceSession, metadata: sourceSession, target: migration.target, summary: recap || "" });
+      const { prompt, history, packet } = await sessionHandover.prompt({ session: sourceSession, metadata: sourceSession, target: migration.target, summary: recap || "" });
       const target = await sessionHandover.spawn({
         sessionId,
         session: sourceSession,
@@ -222,6 +222,7 @@ export class TurnHooks {
         prompt,
         replace: true,
         carried: recap ? "summary" : history ? "history" : "none",
+        packet,
       });
       migrations.delete(sessionId);
       const label = assistantLabel(migration.target);
