@@ -3,6 +3,9 @@ import fs from "node:fs";
 import { test, expect } from "@playwright/test";
 import { catalogCard, runView, validatePlaybook } from "../packages/shared/playbook-plan.js";
 import { ACCESS_SERVICES, publicService } from "../packages/shared/access-services.js";
+import { operateInTab } from "../apps/chrome-extension/src/lend.js";
+import { passwordSelector } from "../apps/server/lent-tabs.js";
+import { MissionBrowserSession } from "../apps/server/mission-browser/session.js";
 import { auditUi } from "./ui-audit.mjs";
 import { onPageError } from "./helpers/page-errors.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
@@ -57,6 +60,11 @@ for (const { tag, ...viewport } of [{ tag: "desktop", width: 1280, height: 860 }
     const cards = page.locator(".pb-card-wrap");
     await expect(cards.first()).toContainText("Connect your social accounts");
     await expect(page.getByTestId("pb-card-suggested")).toHaveCount(1);
+    // A search keeps what the project is ready for first.
+    await page.getByRole("searchbox").fill("o");
+    await expect(cards).toHaveCount(BOOKS.length);
+    await expect(cards.first()).toContainText("Connect your social accounts");
+    await page.getByRole("searchbox").fill("");
     await look(page, "catalog");
 
     await cards.first().locator(".pb-card").click();
@@ -106,4 +114,29 @@ for (const { tag, ...viewport } of [{ tag: "desktop", width: 1280, height: 860 }
     await expect(linked).toHaveText("The key works, but Social refused it: Too many keys.");
     await look(page, "refused");
   });
+});
+
+// The agent picks the selector: on a real page, whatever it writes, its password lands in a password input or nowhere.
+test("a password for a key's agent reaches a password input only, in Chrome and in the isolated browser", async ({ page }) => {
+  page.setDefaultTimeout(1000);
+  await page.setContent(`<form><input id="email"><textarea id="post"></textarea><div contenteditable id="editor"></div><input type="password" id=":r1:" aria-label="Password (8+)"><input type="password" id="old" readonly></form>`);
+  const values = () => page.evaluate(() => [...document.querySelectorAll("input, textarea, #editor")].map((node) => node.value ?? node.textContent));
+  const inChrome = (selector) => page.evaluate(operateInTab, { type: "fill", selector: passwordSelector(selector), text: "from-chrome" });
+  for (const selector of ["#email", "#post", "#editor", "textarea, #email", ":focus"]) expect((await inChrome(selector)).code, selector).toBe("not-found");
+  expect(await values()).toEqual(["", "", "", "", ""]);
+  for (const selector of ["#\\:r1\\:", 'input[aria-label="Password (8+)"]', "form > input:nth-of-type(2)"]) expect((await inChrome(selector)).ok, selector).toBe(true);
+  expect(await values()).toEqual(["", "", "", "from-chrome", ""]);
+
+  const session = new MissionBrowserSession({ sessionId: "agent-1", browser: null, dir: "/nonexistent", now: Date.now });
+  session.page = page;
+  const isolated = (selector, isPasswordOnly = true) => session.fillFromVault("agent", { entry: "X_SHOP", selector, isPasswordOnly }, async (ref, consume) => { await consume("from-isolated"); return { service: ref.entry, secret: ref.name }; });
+  for (const selector of ["#email", "#post", "#editor"]) await expect(isolated(selector)).rejects.toThrow(/not a password field/);
+  await isolated('[aria-label="Password (8+)"]');
+  expect(await values()).toEqual(["", "", "", "from-isolated", ""]);
+  // A fill that fails says so without the value, for every agent.
+  for (const isPasswordOnly of [true, false]) {
+    const error = await isolated("#old", isPasswordOnly).catch((failure) => failure);
+    expect(error.message).toMatch(/could not be typed/);
+    expect(String(error.stack)).not.toContain("from-isolated");
+  }
 });

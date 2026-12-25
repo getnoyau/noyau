@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import { EXTENSION_SCOPE } from "./api-tokens.js";
 import { cleanPageUrl } from "./chrome-extension.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./mission-browser/ask.js";
-import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./mission-browser/secrets.js";
+import { BAD_ENTRY_NAME, NOT_A_PASSWORD_FIELD, generatePassword, vaultDraft } from "./mission-browser/secrets.js";
 import { maskPage, maskText, onlySecret, rememberSecret } from "./mission-browser/secret-mask.js";
 import { ALLOWED_KEYS, missionBrowserUrl } from "./mission-browser/session.js";
 import { validSessionId } from "./tmux.js";
@@ -59,6 +59,26 @@ const EXTENSION_ERRORS = {
 const text = (value, limit) => String(value ?? "").slice(0, limit);
 const EXTENSION_MANIFEST = new URL("../chrome-extension/manifest.json", import.meta.url);
 const siteOf = (url) => { try { return new URL(url).origin; } catch { return ""; } };
+
+// The agent's selector, held to password inputs by CSS itself: every installed extension enforces it, without an update.
+// One that closes a bracket it did not open would escape the condition, so it must be balanced.
+export function passwordSelector(selector) {
+  const wanted = String(selector || "").trim();
+  const closers = { "(": ")", "[": "]" };
+  const open = [];
+  let quote = null;
+  let isBalanced = Boolean(wanted) && wanted.length <= MAX_SELECTOR_CHARS && !/[\p{Cc}{}]|\/\*|\\$/u.test(wanted);
+  for (let index = 0; isBalanced && index < wanted.length; index += 1) {
+    const char = wanted[index];
+    if (char === "\\") index += 1;
+    else if (quote) quote = char === quote ? null : quote;
+    else if (char === '"' || char === "'") quote = char;
+    else if (closers[char]) open.push(closers[char]);
+    else if (char === ")" || char === "]") isBalanced = open.pop() === char;
+  }
+  if (!isBalanced || quote || open.length) throw fail(NOT_A_PASSWORD_FIELD, 403);
+  return `input[type="password"]:is(${wanted})`;
+}
 
 // Everything the extension returns is the page's content: capped and reshaped here, never passed through as is.
 function cleanRead(result = {}) {
@@ -380,9 +400,25 @@ export class LentTab {
     if (actor === "agent" && this.controller === "user") throw fail(EXTENSION_ERRORS["taken-over"][1](), 409, "taken-over");
   }
 
+  async readPage() {
+    return this.dispatch({ type: "read" });
+  }
+
+  // The address of the page at this moment, from a new read: the last one known may be of a page left since.
+  async addressNow() {
+    this.assertAgentCanAct("agent");
+    this.seenUrl = null;
+    await this.readPage();
+    if (!this.seenUrl) throw fail("The address of this page could not be read, so nothing was typed. Read the page again, or hand over with ask.", 409, "no-address");
+    return this.seenUrl;
+  }
+
   // The value goes to the extension, which types it even in a password field; never into the step log or to the agent.
-  async typeSecret(actor, selector, value) {
-    await this.dispatch({ type: "fill", selector: selector ? text(selector, MAX_SELECTOR_CHARS) : undefined, text: value });
+  async typeSecret(actor, selector, value, { isPasswordOnly = false } = {}) {
+    const target = isPasswordOnly ? passwordSelector(selector) : selector ? text(selector, MAX_SELECTOR_CHARS) : undefined;
+    await this.dispatch({ type: "fill", selector: target, text: value }).catch((error) => {
+      throw isPasswordOnly && error.code === "not-found" ? fail(NOT_A_PASSWORD_FIELD, 403) : error;
+    });
   }
 
   async fillSecret(actor, { name, username, email, url, notes, generate = true, selector, length } = {}, store = null) {
@@ -403,9 +439,9 @@ export class LentTab {
     return saved ? { name: draft.name, filled: true, saved: true, pending: stored.pending } : { name: draft.name, filled: true, saved: false, reason: stored.error };
   }
 
-  async fillFromVault(actor, { entry, secret = "password", selector }, useValue) {
+  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false }, useValue) {
     this.assertAgentCanAct(actor);
-    const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(actor, selector, value));
+    const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(actor, selector, value, { isPasswordOnly }));
     this.logStep(actor, "fill-secret", { name: result.service, secrets: [result.secret], selector: selector ? String(selector) : undefined });
     this.changed();
     return { name: result.service, secret: result.secret, filled: true };
@@ -494,7 +530,7 @@ export class LentTab {
     this.pending.delete(key);
     clearTimeout(entry.timer);
     const url = cleanPageUrl(page?.url);
-    if (url) { this.url = url; this.title = text(page?.title, 300); }
+    if (url) { this.url = url; this.seenUrl = url; this.title = text(page?.title, 300); }
     if (ok) {
       if (this.approval) { this.approval = null; this.changed(); }
       entry.resolve(result || {});

@@ -12,6 +12,7 @@ import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox 
 import { parseCombo } from "./keys.js";
 import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, rankOf, shownPage, unplacedRefusal } from "./labels.js";
 import { noteShown } from "../mission-browser/secret-mask.js";
+import { NOT_A_PASSWORD_FIELD } from "../mission-browser/secrets.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
@@ -782,7 +783,8 @@ export class ScreenSession {
 
   // The agent's own `fill-secret`: the server types a vault value (or a generated password) into the field under `point`,
   // even a password field. The value never enters the log, a step or a reply. Same guards as any other action.
-  fillSecretAt(point, value) {
+  // isPasswordOnly: nothing is typed unless the field that has the focus is a password field.
+  fillSecretAt(point, value, { isPasswordOnly = false } = {}) {
     const run = this.queue.then(async () => {
       this.assertCanAct("agent");
       this.assertResumed();
@@ -800,6 +802,7 @@ export class ScreenSession {
           await this.driver.button("left", false);
           await pause(FOCUS_SETTLE_MS);
         }
+        if (isPasswordOnly && !await this.driver.isPasswordFocused().catch(unreadable)) throw httpError(NOT_A_PASSWORD_FIELD, 403);
         check();
         await this.driver.type(String(value), async () => check());
         this.logStep("agent", "fill-secret");

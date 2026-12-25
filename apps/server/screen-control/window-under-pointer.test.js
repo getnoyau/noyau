@@ -358,3 +358,16 @@ test("the live view forgets the desktop once the screen locks, says so, and show
   await until(() => !session.lastFrame);
   assert.deepEqual(watch().seen, ["open"], "without an answer about the lock, no old picture either");
 });
+
+test("a password held to password fields is typed only once such a field has the focus", async (t) => {
+  let isPassword = false;
+  const { session, seen } = await sessionOn(t, [shop], { isPasswordFocused: async () => { if (isPassword === null) throw new Error("no answer"); return isPassword; } });
+  const fill = () => session.fillSecretAt({ x: 300, y: 300 }, "vault-value", { isPasswordOnly: true });
+  await assert.rejects(fill(), /not a password field/);
+  isPassword = null;
+  await assert.rejects(fill(), /did not say what is on the screen/);
+  assert.ok(!seen.includes("type"), String(seen));
+  isPassword = true;
+  await fill();
+  assert.ok(seen.includes("type"), String(seen));
+});

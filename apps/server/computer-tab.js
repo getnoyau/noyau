@@ -415,6 +415,7 @@ export class ComputerTab extends LentTab {
     const { page } = await session.act("agent", { type: "read", isInternal: true });
     noteShown(this, page);
     this.url = page.url || this.url;
+    this.seenUrl = page.url || null;
     this.title = page.title || "";
     const captcha = detectCaptcha(page);
     const read = {
@@ -446,9 +447,9 @@ export class ComputerTab extends LentTab {
   }
 
   // The value goes from the vault to the keyboard only.
-  async typeSecret(actor, selector, value) {
+  async typeSecret(actor, selector, value, { isPasswordOnly = false } = {}) {
     const session = await this.session();
-    await session.fillSecretAt(selector ? (await this.target(selector, FIELD_TAGS)).point : null, value);
+    await session.fillSecretAt(selector ? (await this.target(selector, FIELD_TAGS)).point : null, value, { isPasswordOnly });
   }
 
   async captureSecret(actor, { name, secret, selector, shape }, store) {

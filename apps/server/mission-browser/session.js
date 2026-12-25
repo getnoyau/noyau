@@ -7,7 +7,7 @@ import { bounded } from "./bounded.js";
 import { describeElementAt, probeBotCheck, readNonEditableText, readPageContent } from "./page-scripts.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
-import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./secrets.js";
+import { BAD_ENTRY_NAME, NOT_A_PASSWORD_FIELD, generatePassword, vaultDraft } from "./secrets.js";
 import { maskPage, maskText, noteShown, onlySecret, rememberSecret } from "./secret-mask.js";
 
 export const VIEWPORTS = {
@@ -417,10 +417,7 @@ export class MissionBrowserSession {
     if (!draft) throw httpError(BAD_ENTRY_NAME);
     // Stored before it is typed: an account must never exist whose password lives only in this process.
     const stored = value && store ? await Promise.resolve().then(() => store({ name: draft.name, username: draft.username, email: draft.email, url: draft.url, notes: draft.notes, password: value })).then((result) => ({ pending: Boolean(result?.pending) }), (error) => ({ error: error.message })) : null;
-    if (value) {
-      if (selector) await this.page.fill(String(selector), value);
-      else await this.page.keyboard.type(value);
-    }
+    if (value) await this.typeSecret(selector, value);
     const saved = Boolean(stored && !stored.error);
     this.draftValue = saved ? null : value;
     this.vaultDraft = saved ? null : draft;
@@ -443,13 +440,35 @@ export class MissionBrowserSession {
     return { name: saved.service, secret, saved: true, pending: Boolean(saved.pending) };
   }
 
-  // Types a value the vault hands over (fillFromVault never returns it): the agent gets the names back.
-  async fillFromVault(actor, { entry, secret = "password", selector }, useValue) {
-    this.assertCanAct(actor);
-    const result = await useValue({ entry, name: secret }, async (value) => {
-      if (selector) await this.page.fill(String(selector), value);
+  // The address of the page at this moment, for a check made just before a vault value is typed.
+  async addressNow() {
+    return this.page.url();
+  }
+
+  // Playwright writes the value it fills in the error of a fill that fails: that error never goes further.
+  async typeSecret(selector, value, field = null) {
+    try {
+      if (field) await field.fill(value);
+      else if (selector) await this.page.fill(String(selector), value);
       else await this.page.keyboard.type(value);
-    });
+    } catch {
+      throw httpError("The value could not be typed in this field. Read the page again and check the selector.", 409);
+    }
+  }
+
+  // The element itself, not its selector: a page that changes meanwhile cannot put another field in its place.
+  async passwordField(selector) {
+    const field = await this.page.locator(String(selector)).first().elementHandle({ timeout: 5000 }).catch(() => null);
+    const isPassword = await field?.evaluate((node) => node.matches("input[type='password']") && globalThis === globalThis.top).catch(() => false);
+    if (!isPassword) throw httpError(NOT_A_PASSWORD_FIELD, 403);
+    return field;
+  }
+
+  // Types a value the vault hands over (fillFromVault never returns it): the agent gets the names back.
+  async fillFromVault(actor, { entry, secret = "password", selector, isPasswordOnly = false }, useValue) {
+    this.assertCanAct(actor);
+    const field = isPasswordOnly ? await this.passwordField(selector) : null;
+    const result = await useValue({ entry, name: secret }, (value) => this.typeSecret(selector, value, field));
     this.logStep(actor, "fill-secret", { name: result.service, secrets: [result.secret], selector: selector ? String(selector) : undefined });
     return { name: result.service, secret: result.secret, filled: true };
   }

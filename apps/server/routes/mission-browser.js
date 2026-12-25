@@ -381,14 +381,16 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     if (body.generate === false) {
       if (!vault) throw httpError("The vault is not available on this server.", 503);
       const scope = vaultScopeOf(request, sessionId);
+      // The agent picks the field: its password never goes in a text box, where the page could show or publish it.
+      let isPasswordOnly = false;
       if (actor === "agent" && isCreatingKey(sessionId)) {
-        // On the real screen the address is the one of the last read: read again, the page may have changed since.
-        await session.readPage?.();
-        const refusal = fillRefusal(sessionId, { entry: body.name, secret: body.secret || "password", url: session.url || session.page?.url() });
+        if (!String(body.selector || "").trim()) throw httpError("Name the field to fill: --selector <css>, or the label that read shows.", 400);
+        const refusal = fillRefusal(sessionId, { entry: body.name, secret: body.secret || "password", url: await session.addressNow() });
         if (refusal) throw httpError(refusal, 403);
+        isPasswordOnly = (body.secret || "password") === "password";
       }
       const agent = store.get(sessionId)?.name || sessionId;
-      return session.fillFromVault(actor, { entry: body.name, secret: body.secret || "password", selector: body.selector }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill" }, consume));
+      return session.fillFromVault(actor, { entry: body.name, secret: body.secret || "password", selector: body.selector, isPasswordOnly }, (ref, consume) => vault.useValue(scope, { ...ref, agent, purpose: "browser-fill" }, consume));
     }
     // Saved to the project vault before it is typed (sealed until the next unlock when locked); the draft is only a fallback.
     const scope = vault && store.get(sessionId)?.projectId ? vaultScopeOf(request, sessionId) : null;
