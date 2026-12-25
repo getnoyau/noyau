@@ -16,10 +16,10 @@ A branch older than the queue, which bumped the version itself, needs no change:
 
 `prove <branch>...` replays the branches on main as `run` does, version commit included, then runs once, on the CI machine, the specs they can affect together. It uses the gate's own code and machine lock (install, build, `e2e`, and the site specs when selected). It is not a gate: no unit tests, checks or export. Prove the whole batch in one command, once its branches are final; a branch alone is a batch of one.
 
-- The run itself writes the proof there, in `~/noyau-merge-queue/proofs/`: branches and commits, main, tree, lock file, Node, Playwright and browser versions, selected specs, steps with counts, failures and tests that passed only when run again, log folder. One file per branch, one per tree; files over 7 days old are deleted.
+- The run itself writes the proof there, in `~/noyau-merge-queue/proofs/`: branches and commits, main, tree, lock file, Node, Playwright and browser versions, hash of the gate's own scripts, selected specs, steps with counts, failures and tests that passed only when run again, log folder. One file per branch, one per tree; files over 7 days old are deleted.
 - `add` refuses a branch without proof, with the proof of another commit, a red, damaged or edited one, or one with no passed test. Every push needs a new proof.
 - Red: every failed spec is listed with the branches whose own changes select it.
-- **Reuse.** The gate reads the Git tree of the commit it is about to land and looks for its proof. Same tree (every file, version and changelog included), same main, same environment and selection, green, under 24 h old: it takes the e2e result of the proof and says so. Anything missing, unreadable or different runs the e2e in full, and the verdict gives the reason. Build, checks, unit tests, export and site specs always run. The changelog holds the date, so a proof does not outlive midnight.
+- **Reuse.** The gate reads the Git tree of the commit it is about to land and looks for its proof. Same tree (every file, version and changelog included), same main, same environment and selection, green, under 24 h old: it takes the e2e result of the proof and says so. The gate's scripts come from the caller's checkout: prove and run from the same version of them. An e2e pass that fails on a proven tree cancels its proof. Anything missing, unreadable or different runs the e2e in full, and the verdict gives the reason. Build, checks, unit tests, export and site specs always run. The changelog holds the date, so a proof does not outlive midnight.
 - The gain: the same e2e time in total, failures known before the gate, and a short final gate. One proof per branch would cost more than the gates themselves (22 of the last 47 branches select over 200 of 329 specs).
 - The limit: every agent uses the same account on the CI machine. The checksum catches damage and mistakes, not someone who rewrites a proof on purpose.
 
@@ -31,7 +31,7 @@ A branch older than the queue, which bumped the version itself, needs no change:
 | `node scripts/merge-queue.mjs prove <branch>...` | Every reviewed branch of the batch in one command. Red: have the branches fixed, prove again. |
 | `node scripts/merge-queue.mjs add <branch> --agent <author>` | Queue the reviewed head, once proven. A later push is not taken: prove and add it again. |
 | `node scripts/merge-queue.mjs add <branch> --without-proof "<reason>"` | Integrator only: queue without proof (CI machine down, urgent fix). The reason, the commit and who did it go to `history.jsonl`, and `status` shows them. |
-| `node scripts/merge-queue.mjs run` | Once the coordinator says the wave is complete: land everything that waits in one gate run, then exit. `--dry-run` gates the batch and pushes nothing. |
+| `node scripts/merge-queue.mjs run` | Once the coordinator says the wave is complete: land everything that waits in one gate run, then exit. `--dry-run` gates the batch and pushes nothing. `--full-e2e` runs the e2e even when a proof covers them, also in a dry run. |
 | `node scripts/merge-queue.mjs status` / `remove <branch>` | Waiting branches and last results / take one out. |
 
 The review stays manual (diff and commit bodies go public), and so do the public push and its CI.

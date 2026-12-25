@@ -7,7 +7,7 @@ import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { admitBranch, branchProofFile, buildProof, describeSuspects, PROOF_MAX_AGE_MS, proofProblem, reuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
+import { admitBranch, branchProofFile, buildProof, describeSuspects, GATE_SCRIPTS, PROOF_MAX_AGE_MS, proofProblem, reuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
 import { VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps } from "./merge-queue-batch.mjs";
 import { git } from "./merge-queue-git.mjs";
@@ -15,7 +15,7 @@ import { git } from "./merge-queue-git.mjs";
 const SHA = "a".repeat(40);
 const OTHER_SHA = "b".repeat(40);
 const branch = "feat/x";
-const tested = { main: OTHER_SHA, tree: "c".repeat(40), environment: { lock: "l", node: "v22", playwright: "1", browsers: ["chromium-1"] }, specs: ["e2e/a.spec.mjs"] };
+const tested = { main: OTHER_SHA, tree: "c".repeat(40), environment: { lock: "l", node: "v22", playwright: "1", browsers: ["chromium-1"], scripts: { "merge-gate.mjs": "1" } }, specs: ["e2e/a.spec.mjs"] };
 const step = (name, over = {}) => ({ name, ok: true, failures: [], counts: { passed: 3 }, durationMs: 1, ...over });
 const proofOf = ({ branches = [{ branch, sha: SHA }], at, ...verdict } = {}) => buildProof({ branches, ...tested, at, verdict: { sha: SHA, status: "pass", steps: [step("build", { counts: undefined }), step("e2e")], logDir: "/runs/1", ...verdict } });
 const failure = { id: "e2e/skills-catalogue.spec.mjs:184", title: "strict sandbox" };
@@ -52,6 +52,7 @@ test("reuse: only the same tree, main, environment and selection, green and unde
   assert.match(problem({ tree: OTHER_SHA }), /another tree/);
   assert.match(problem({ main: SHA }), /main moved/);
   for (const change of [{ lock: "m" }, { node: "v24" }, { playwright: "2" }, { browsers: ["chromium-2"] }]) assert.match(problem({ environment: { ...tested.environment, ...change } }), /another lock file, Node/);
+  assert.match(problem({ environment: { ...tested.environment, scripts: { "merge-gate.mjs": "2" } } }), /another version of the gate's scripts/);
   assert.match(problem({ specs: "all" }), /another selection/);
   assert.match(problem({ now: now + PROOF_MAX_AGE_MS }), /24 h/);
   assert.match(problem({ now: now - 120_000 }), /24 h/);
@@ -97,7 +98,7 @@ test("override: needs a reason, and an agent other than the integrator cannot us
 function gateRoot(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-gate-proof-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const [source, work, counter] = ["source", "work", "runs.txt"].map((name) => path.join(root, name));
+  const [source, work, counter, red] = ["source", "work", "runs.txt", "red"].map((name) => path.join(root, name));
   const write = (base, file, text, mode) => { fs.mkdirSync(path.dirname(path.join(base, file)), { recursive: true }); fs.writeFileSync(path.join(base, file), text, { mode }); };
   const run = (...args) => git(source, ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", ...args]);
   const commit = (message) => { run("add", "-A"); run("commit", "-qm", message); return run("rev-parse", "HEAD"); };
@@ -119,7 +120,7 @@ function gateRoot(t) {
   send(batch);
   git(path.join(root, "repo.git"), ["worktree", "add", "-q", "--detach", work, batch]);
   const report = { suites: [{ specs: [{ file: "a.spec.mjs", line: 1, title: "a", tests: [{ status: "expected" }] }] }], stats: { expected: 1 } };
-  write(work, "node_modules/.bin/playwright", `#!/usr/bin/env node\nconst fs = require("node:fs");\nif (process.argv[2] === "test") { fs.appendFileSync(${JSON.stringify(counter)}, "run\\n"); fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, ${JSON.stringify(JSON.stringify(report))}); }\n`, 0o755);
+  write(work, "node_modules/.bin/playwright", `#!/usr/bin/env node\nconst fs = require("node:fs");\nif (process.argv[2] === "test") { fs.appendFileSync(${JSON.stringify(counter)}, "run\\n"); const isRed = fs.existsSync(${JSON.stringify(red)}); fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, isRed ? ${JSON.stringify(JSON.stringify(report).replace('"expected"}', '"unexpected"}').replace('{"expected":1}', '{"unexpected":1}'))} : ${JSON.stringify(JSON.stringify(report))}); process.exit(isRed ? 1 : 0); }\n`, 0o755);
   write(work, "node_modules/playwright-core/browsers.json", JSON.stringify({ browsers: [{ name: "chromium", revision: "1" }] }));
   write(work, "node_modules/@playwright/test/package.json", JSON.stringify({ version: "1.0.0" }));
   const browsers = path.join(root, "browsers");
@@ -127,9 +128,14 @@ function gateRoot(t) {
   const lock = { name: "x", packages: {} };
   fs.writeFileSync(path.join(root, "installed-lock.txt"), crypto.createHash("sha256").update(JSON.stringify(lock)).digest("hex"));
 
+  // The scripts run from a copy, as on the CI machine.
+  const bin = path.join(root, "bin");
+  fs.mkdirSync(bin);
+  for (const name of GATE_SCRIPTS) fs.copyFileSync(path.join(import.meta.dirname, name), path.join(bin, name));
+
   // stdin stays open while the gate runs: it stops when that closes.
   const gate = async (request) => {
-    const child = spawn(process.execPath, [path.join(import.meta.dirname, "merge-gate.mjs"), JSON.stringify({ only: ["e2e"], base: main, ...request })], { env: { ...process.env, NOYAU_MERGE_GATE_ROOT: root, PLAYWRIGHT_BROWSERS_PATH: browsers }, stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(process.execPath, [path.join(bin, "merge-gate.mjs"), JSON.stringify({ only: ["e2e"], base: main, ...request })], { env: { ...process.env, NOYAU_MERGE_GATE_ROOT: root, PLAYWRIGHT_BROWSERS_PATH: browsers }, stdio: ["pipe", "pipe", "pipe"] });
     let [output, errors] = ["", ""];
     child.stdout.on("data", (chunk) => { output += chunk; });
     child.stderr.on("data", (chunk) => { errors += chunk; });
@@ -139,11 +145,11 @@ function gateRoot(t) {
     return JSON.parse(line.slice(VERDICT_PREFIX.length));
   };
   const e2eRuns = () => (fs.existsSync(counter) ? fs.readFileSync(counter, "utf8").split("\n").length - 1 : 0);
-  return { root, main, batch, run, write: (file, text) => write(source, file, text), commit, send, gate, e2eRuns, work };
+  return { root, main, batch, run, write: (file, text) => write(source, file, text), commit, send, gate, e2eRuns, work, bin, red };
 }
 
 test("gate: a proven tree is not tested twice, any difference runs the e2e again", async (t) => {
-  const { root, main, batch, run, write, commit, send, gate, e2eRuns, work } = gateRoot(t);
+  const { root, main, batch, run, write, commit, send, gate, e2eRuns, work, bin, red } = gateRoot(t);
   const branches = [{ branch: "one", sha: SHA }, { branch: "two", sha: OTHER_SHA }];
   const land = async (sha, over = {}) => {
     const before = e2eRuns();
@@ -180,6 +186,26 @@ test("gate: a proven tree is not tested twice, any difference runs the e2e again
   fs.writeFileSync(playwright, JSON.stringify({ version: "1.0.1" }));
   assert.equal((await land(batch)).ran, 1);
   fs.writeFileSync(playwright, JSON.stringify({ version: "1.0.0" }));
+  assert.equal((await land(batch)).ran, 0);
+
+  for (const name of GATE_SCRIPTS) {
+    const script = path.join(bin, name);
+    const source = fs.readFileSync(script, "utf8");
+    fs.writeFileSync(script, `${source}\n`);
+    assert.match((await land(batch)).verdict.notReused, /another version of the gate's scripts/, name);
+    fs.writeFileSync(script, source);
+  }
+  assert.equal((await land(batch)).ran, 0);
+  const full = await land(batch, { canReuse: false, fullReason: "asked by the integrator" });
+  assert.deepEqual([full.ran, full.verdict.notReused], [1, "asked by the integrator"]);
+  assert.equal((await land(batch, { fullReason: "asked by the integrator" })).ran, 1);
+
+  // A full pass that fails on a proven tree cancels its proof.
+  fs.writeFileSync(red, "");
+  assert.equal((await gate({ sha: batch, fullReason: "asked by the integrator" })).status, "fail");
+  fs.rmSync(red);
+  assert.match((await land(batch)).verdict.notReused, /no proof of this tree/);
+  assert.equal((await gate({ sha: batch, proofBranches: branches })).status, "pass");
   assert.equal((await land(batch)).ran, 0);
 
   const file = path.join(root, "proofs", treeProofFile(run("rev-parse", `${batch}^{tree}`)));

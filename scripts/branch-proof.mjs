@@ -8,6 +8,8 @@ import path from "node:path";
 import { shortSha } from "./suites-queue.mjs";
 
 export const PROOFS_FOLDER = "proofs";
+// What runs on the CI machine, copied from the caller's checkout: the tested tree does not cover them, so the proof names them.
+export const GATE_SCRIPTS = ["merge-gate.mjs", "branch-proof.mjs", "suites-queue.mjs", "suites-tmp.mjs"];
 // What a proof run repeats from the gate: the specs only. Install, build and browsers always run.
 export const PROOF_STEPS = ["e2e", "site-build", "site"];
 export const PROOF_MAX_AGE_MS = 24 * 3_600_000;
@@ -74,6 +76,7 @@ export function reuseProblem(proof, { tree, main, environment, specs, now = Date
   if (!isIntact(proof)) return "the proof is damaged or was edited";
   if (!tree || proof.tree !== tree) return "the proof is for another tree";
   if (!main || proof.main !== main) return "main moved since the proof";
+  if (environment && JSON.stringify(proof.environment?.scripts) !== JSON.stringify(environment.scripts)) return "the proof was made by another version of the gate's scripts";
   if (!environment || JSON.stringify(proof.environment) !== JSON.stringify(environment)) return "the proof was made with another lock file, Node, Playwright or browser";
   if (!specs || JSON.stringify(proof.specs) !== JSON.stringify(specs)) return "the proof ran another selection of specs";
   const age = now - Date.parse(proof.at);
@@ -83,8 +86,9 @@ export function reuseProblem(proof, { tree, main, environment, specs, now = Date
   return null;
 }
 
-/** What the e2e pass depends on besides the tree. Throws when a part cannot be read. */
-export function readEnvironment(root, { browsersPath }) {
+/** What the e2e pass depends on besides the tree, the running gate scripts included. Throws when a part cannot be read. */
+export function readEnvironment(root, { browsersPath, scriptsPath = import.meta.dirname }) {
+  const sha256 = (content) => crypto.createHash("sha256").update(content).digest("hex");
   const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
   const browsers = JSON.parse(read("node_modules/playwright-core/browsers.json")).browsers
     .map(({ name, revision }) => `${name.replace(/-/g, "_")}-${revision}`)
@@ -92,10 +96,11 @@ export function readEnvironment(root, { browsersPath }) {
     .sort();
   if (!browsers.length) throw new Error(`no browser of this Playwright in ${browsersPath}`);
   return {
-    lock: crypto.createHash("sha256").update(read("package-lock.json")).digest("hex"),
+    lock: sha256(read("package-lock.json")),
     node: process.version,
     playwright: JSON.parse(read("node_modules/@playwright/test/package.json")).version,
     browsers,
+    scripts: Object.fromEntries(GATE_SCRIPTS.map((name) => [name, sha256(fs.readFileSync(path.join(scriptsPath, name)))])),
   };
 }
 

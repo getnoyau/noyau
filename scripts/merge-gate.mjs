@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue, CI machine side (docs/merge-queue.md): checks one commit, then prints its verdict as the last line.
 // scripts/merge-queue.mjs copies it with branch-proof.mjs, suites-queue.mjs and suites-tmp.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
-// machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs", "proofBranches", "canReuse" }'. It stops when its stdin closes (ssh gone).
+// machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs", "proofBranches", "canReuse", "fullReason" }'. It stops when its stdin closes (ssh gone).
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -194,7 +194,6 @@ async function runExport(runDir) {
   return { ...unit, ok: code === 0 && unit.ok, isConfirmed: code === 0 && unit.isConfirmed, failures: [...(code ? [{ id: "export-checks", title: "lint, types or architecture on the exported tree" }] : []), ...unit.failures] };
 }
 
-// only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
 // The run's own reading of what it tests, never the caller's. Null when a part cannot be read: nothing is then reused or proven.
 function readTested(sha, base, specs) {
   try {
@@ -221,8 +220,10 @@ function findProvenE2e(tested) {
   return { step: { ok: true, failures: [], counts, flaky, provenAt: proof.at, provenLogs: proof.logDir } };
 }
 
+// only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
 // proofBranches: this run makes a proof for them. canReuse: a proof of the same tree may stand for the e2e pass.
-async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranches = null, canReuse = false }, runDir) {
+// fullReason: why the caller wants the e2e pass in any case, for the verdict.
+async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranches = null, canReuse = false, fullReason = null }, runDir) {
   const steps = [];
   const step = async (name, action, { isFatal = false } = {}) => {
     if (only && !isFatal && !only.includes(name)) return;
@@ -256,7 +257,7 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   const appSpecs = specs === "all" ? [] : specs.filter((file) => !SITE_SPECS.includes(file));
   await step("browsers", command(["npx", "playwright", "install", "chromium"]), { isFatal: true });
   const tested = readTested(sha, base, specs);
-  const proven = canReuse ? findProvenE2e(tested) : { problem: null };
+  const proven = canReuse && !fullReason ? findProvenE2e(tested) : { problem: fullReason };
   if (proven.problem) console.error(`e2e runs in full: ${proven.problem}`);
   if (specs === "all" || appSpecs.length) await step("e2e", () => proven.step ?? runSpecs({ name: "e2e", specs: appSpecs, runDir, quarantine }));
   if (siteSpecs.length) {
@@ -264,6 +265,8 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
     if (steps.at(-1)?.name === "site-build" && steps.at(-1).ok) await step("site", () => runSiteSpecs({ specs: siteSpecs, runDir, quarantine }));
   }
   const verdict = { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir, ...(proven.problem ? { notReused: proven.problem } : {}) };
+  // A pass that fails here contradicts any proof of this tree: the next run must not reuse it.
+  if (tested && steps.some((done) => done.name === "e2e" && !done.ok)) fs.rmSync(path.join(ROOT, PROOFS_FOLDER, treeProofFile(tested.tree)), { recursive: true, force: true });
   if (proofBranches && tested) writeProof(path.join(ROOT, PROOFS_FOLDER), buildProof({ branches: proofBranches, ...tested, verdict }));
   return verdict;
 }
