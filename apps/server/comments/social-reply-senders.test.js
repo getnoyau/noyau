@@ -120,10 +120,10 @@ test("readParentComment verifies post ownership and reads real comment text/auth
 
   const tt = await setupSender(t, "tiktok", (url) => {
     if (url.includes("/v2/profiles")) return jsonRes(200, { data: [{ id: "zk1", platform: "tiktok", username: "acme_tt" }] });
-    if (url.includes("/v2/inbox/comments/c_tt")) return jsonRes(200, { data: { id: "c_tt", accountId: "zk1", postOwnerUsername: "acme_tt", authorUsername: "user9", text: "Open source?" } });
+    if (url.includes("/v2/comments/c_tt")) return jsonRes(200, { data: { id: "c_tt", postId: "post_tt_1", postOwnerUsername: "acme_tt", authorUsername: "user9", text: "Open source?" } });
     return jsonRes(404, {});
   });
   await tt.sender.connect("p1", { accessToken: SECRET, handle: "acme_tt" });
   const ttOwn = await tt.sender.readParentComment({ projectId: "p1", expectedHandle: "acme_tt", parentCommentId: "c_tt" });
-  assert.deepEqual([ttOwn.ok, ttOwn.owned, ttOwn.author, ttOwn.text], [true, true, "user9", "Open source?"]);
+  assert.deepEqual([ttOwn.ok, ttOwn.owned, ttOwn.postKey, ttOwn.author, ttOwn.text], [true, true, "post_tt_1", "user9", "Open source?"]);
 });

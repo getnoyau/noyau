@@ -1707,17 +1707,18 @@ const comments = new CommentService({
     productName: (projectId) => projects.get(projectId)?.name || "",
     projectProfileId: (projectId) => projects.get(projectId)?.profileId || primaryProfileId,
     projectDocs: (projectId) => readProjectDocsSnippet(projectId),
-    closeAgentBrowser: async (sessionId) => {
+    closeAgentBrowser: async (sessionId, { browserKind = "unknown" } = {}) => {
       if (!sessionId) return false;
       if (missionBrowsers.get(sessionId)) {
         const closed = await missionBrowsers.close(sessionId);
-        if (closed) commentSendGuard.releaseUnclosedForSession(sessionId);
+        if (closed) await commentSendGuard.releaseUnclosedForSession(sessionId);
         lentTabs?.refreshHandoverAsk(sessionId);
         return Boolean(closed);
       }
-      // If a lent or computer Chrome tab is open, stop() does not close the tab in the user's browser.
+      // A lent or computer Chrome tab stays open in the user's browser even after stop(), idle drop or restart:
+      // only a server-owned Chromium browser counts as closed when absent.
       if (computerBrowser?.get(sessionId) || lentTabs?.get(sessionId)) return false;
-      return true;
+      return browserKind === "server";
     },
     readNonEditablePageText: async (sessionId) => {
       const session = sessionId ? missionBrowsers.get(sessionId) : null;

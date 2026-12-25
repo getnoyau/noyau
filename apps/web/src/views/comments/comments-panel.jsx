@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AppIcon } from "../../app-icon.jsx";
 import { tr, trCount } from "../../i18n.js";
 import { Banner } from "../../ui/banner.jsx";
+import { Button } from "../../ui/button.jsx";
 import { EmptyState } from "../../ui/empty-state.jsx";
 import { Skeleton } from "../../ui/skeleton.jsx";
 import { CommentCard } from "./comment-card.jsx";
@@ -47,6 +48,9 @@ export default function CommentsPanel({ api, projectId, runStatus, onCount }) {
   const settledKey = `${view.queue.map((card) => card.id).join()}:${view.lastRound?.id || ""}`;
   return <div className="cmt-panel" data-testid="comments-panel">
     {error && <Banner tone="error">{error}</Banner>}
+    {(view.lockedTabs || []).map((tab) => <Banner key={tab.id} tone="warning" action={<Button size="sm" onClick={() => onAction("POST", `/cards/${encodeURIComponent(tab.id)}/tab-closed`)}>{tr("comments.iClosedTab")}</Button>}>
+      {tr("comments.lockedTabBanner", labels[tab.network] || tab.network, tab.title || tab.url)}
+    </Banner>)}
     <section className="cmt-queue" aria-label={tr("comments.readyToSend")}>
       <header>
         <h3>{view.queue.length ? trCount(view.queue.length, "comments.waitingOne", "comments.waitingMany") : tr("comments.readyToSend")}</h3>

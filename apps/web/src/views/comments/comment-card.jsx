@@ -45,6 +45,7 @@ export function CommentCard({ card, networkLabel, onAction, onProblem }) {
           <Button variant="primary" icon={icon("check")} busy={busy === "sent"} disabled={Boolean(busy)} onClick={() => settle("sent")}>{tr("comments.iSentIt")}</Button>
           <Button busy={busy === "notSent"} disabled={Boolean(busy)} onClick={() => settle("notSent")}>{tr("comments.notSent")}</Button>
           <Button variant="ghost" busy={busy === "refused"} disabled={Boolean(busy)} onClick={() => settle("refused")}>{tr("comments.siteRefused")}</Button>
+          {isPrepared && <Button variant="ghost" busy={busy === "tabClosed"} disabled={Boolean(busy)} onClick={() => act("tabClosed", "POST", "/tab-closed")}>{tr("comments.iClosedTab")}</Button>}
           <Button variant="ghost" icon={icon("copy")} href={card.url} target="_blank" rel="noreferrer" onClick={copy}>{tr("comments.copyAgain")}</Button>
         </> : <>
           {isServerSend

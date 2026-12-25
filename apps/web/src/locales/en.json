@@ -2679,6 +2679,8 @@
   "comments.sendingThroughApi": "Sending from {0} through the official API…",
   "comments.fallbackNotice": "Automatic send stopped ({0}). You can still copy and open it.",
   "comments.iSentIt": "I sent it",
+  "comments.iClosedTab": "I closed the tab",
+  "comments.lockedTabBanner": "Browser tab for {0} (\"{1}\") is still locked until you confirm it is closed.",
   "comments.notSent": "Not sent",
   "comments.siteRefused": "The site refused it",
   "comments.copyAgain": "Copy again",

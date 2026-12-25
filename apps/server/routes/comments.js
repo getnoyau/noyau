@@ -38,7 +38,12 @@ export function commentRoutes({ comments, readProject, ownerProject }) {
     const { items } = comments.log(readProject(request), { limit: Infinity });
     response.set({ "Cache-Control": "no-store", "Content-Disposition": "attachment; filename=\"comments.csv\"" }).type("text/csv").send([CSV_COLUMNS.join(","), ...items.map(csvRow)].join("\r\n"));
   }));
-  router.put(`${P}/networks/:network`, handler((request) => comments.setNetwork(owner(request), request.params.network, request.body || {}, person(request))));
+  router.put(`${P}/networks/:network`, handler((request) => {
+    const fromPlugin = Boolean(request.pluginApiId);
+    const body = request.body || {};
+    const safeBody = fromPlugin ? { ...body, confirmRisk: false, confirmConsent: false, confirmOwnConsent: false } : body;
+    return comments.setNetwork(owner(request), request.params.network, safeBody, person(request), { fromPlugin });
+  }));
   router.post(`${P}/networks/:network/resume`, handler((request) => comments.resumeNetwork(owner(request), request.params.network)));
   router.post(`${P}/pause`, handler((request) => comments.setPaused(owner(request), request.body?.paused === true)));
   router.put(`${P}/senders/:network`, handler((request) => comments.connectSender(owner(request), request.params.network, request.body || {})));
@@ -51,6 +56,7 @@ export function commentRoutes({ comments, readProject, ownerProject }) {
   router.post(`${P}/cards/:card/open`, handler((request) => comments.openCard(owner(request), request.params.card)));
   router.post(`${P}/cards/:card/send`, handler((request) => comments.sendCard(owner(request), request.params.card, person(request))));
   router.post(`${P}/cards/:card/outcome`, handler((request) => comments.settleCard(owner(request), request.params.card, String(request.body?.outcome || ""), person(request))));
+  router.post(`${P}/cards/:card/tab-closed`, handler((request) => comments.confirmTabClosed(owner(request), request.params.card, person(request))));
   router.post(`${P}/cards/:card/skip`, handler((request) => comments.skipCard(owner(request), request.params.card, person(request))));
   return router;
 }
@@ -60,6 +66,7 @@ export function agentCommentRoutes({ comments, callerProject }) {
   const router = express.Router();
   const run = (work) => handler((request) => { const caller = callerProject(request); return work(caller.projectId, request.body || {}, caller); });
   router.get("/", run((projectId) => comments.brief(projectId)));
+  router.get("/incoming", handler((request) => { const caller = callerProject(request); return comments.listIncoming(caller.projectId, { network: String(request.query.network || "") }); }));
   router.post("/rounds", run((projectId, _body, by) => comments.startRound(projectId, by)));
   router.post("/rounds/end", run((projectId, body, by) => comments.endRound(projectId, body, by)));
   router.post("/cards", run((projectId, body, by) => comments.propose(projectId, body, by)));

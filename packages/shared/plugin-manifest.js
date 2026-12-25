@@ -22,7 +22,7 @@ export const PERMISSIONS = {
   "projects:brand": { label: "Read the colours, fonts, logos and brand documents found in project folders, and the images their design bible cites", risk: "medium" },
   "projects:data": { label: "Read the data file your agents write for this plugin in project folders", risk: "low" },
   "projects:files": { label: "See the images and videos in the shared files of your projects, and use the ones you pick", risk: "medium" },
-  "projects:comments": { label: "View and manage the Useful comments queue, history, daily limits and pause switch of your projects", risk: "high" },
+  "projects:comments": { label: "View your Useful comments queue and history, edit or send comments, change daily limits and modes (except giving new automatic/risk consent), and pause or resume commenting on your projects", risk: "high" },
   "threads:read": { label: "Read agent threads", risk: "medium" },
   "threads:send": { label: "Send messages to agents", risk: "high" },
   "agents:configure": { label: "Modify agent launch settings (variables, instructions, MCP servers)", risk: "high" },

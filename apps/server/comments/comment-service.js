@@ -58,7 +58,10 @@ export class CommentService {
     Object.assign(this, { deps, senders, checker, ownAnswerChecker, sendGuard, now, readyModes });
     this.chains = new Map();
     if (this.sendGuard?.setOnLock) {
-      this.sendGuard.setOnLock((guard) => this.markPreparedLocked(guard.projectId, guard.cardId));
+      this.sendGuard.setOnLock((guard) => this.markPreparedLocked(guard.projectId, guard.cardId, guard.browserKind));
+    }
+    if (this.sendGuard?.setOnRelease) {
+      this.sendGuard.setOnRelease((guard) => this.clearUnclosedFlag(guard.projectId, guard.cardId));
     }
   }
 
@@ -83,6 +86,7 @@ export class CommentService {
             postUrl: card.url,
             text: card.preparedText || sanitizePreparedText(card.text),
             state: card.preparedLocked ? "locked" : "preparing",
+            browserKind: card.preparedBrowserKind || "unknown",
             openedAt: card.openedAt || card.createdAt,
             typedAt: card.preparedLockedAt || null,
           });
@@ -96,6 +100,7 @@ export class CommentService {
             postUrl: card.url,
             text: card.preparedText || sanitizePreparedText(card.text),
             state: "locked",
+            browserKind: card.preparedBrowserKind || "unknown",
             settledUnclosed: true,
             openedAt: card.openedAt || card.createdAt,
             typedAt: card.preparedLockedAt || card.decidedAt || null,
@@ -105,11 +110,15 @@ export class CommentService {
     }
   }
 
-  async markPreparedLocked(projectId, cardId) {
+  async markPreparedLocked(projectId, cardId, browserKind = "unknown") {
     return this.change(projectId, (state) => {
       const card = state.cards.find((item) => item.id === cardId);
       if (!card || card.status !== "prepared") return false;
-      if (!card.preparedLocked) Object.assign(card, { preparedLocked: true, preparedLockedAt: this.now() });
+      Object.assign(card, {
+        preparedLocked: true,
+        preparedLockedAt: card.preparedLockedAt || this.now(),
+        preparedBrowserKind: String(browserKind || card.preparedBrowserKind || "unknown"),
+      });
       return true;
     });
   }
@@ -117,8 +126,8 @@ export class CommentService {
   async clearUnclosedFlag(projectId, cardId) {
     return this.change(projectId, (state) => {
       const card = state.cards.find((item) => item.id === cardId);
-      if (!card || !card.preparedTabUnclosed) return false;
-      Object.assign(card, { preparedTabUnclosed: false, preparedSendingBy: null, preparedLocked: false, preparedLockedAt: null });
+      if (!card || (!card.preparedTabUnclosed && !card.preparedLocked)) return false;
+      Object.assign(card, { preparedTabUnclosed: false, preparedSendingBy: null, preparedLocked: false, preparedLockedAt: null, preparedBrowserKind: null });
       return true;
     });
   }
@@ -155,10 +164,11 @@ export class CommentService {
         Object.assign(card, { status: "unknown", sendingBy: null, decidedAt: card.openedAt + CARD_LIFE_MS });
         if (wasLocked && prevSession) {
           // Never drop a locked guard on 48h expiry without closing the tab first.
-          Object.assign(card, { preparedTabUnclosed: true, preparedSendingBy: prevSession });
+          const browserKind = card.preparedBrowserKind || guard?.browserKind || "unknown";
+          Object.assign(card, { preparedTabUnclosed: true, preparedSendingBy: prevSession, preparedBrowserKind: browserKind });
           this.sendGuard?.keepLockedUntilClosed?.(card.id);
           if (this.deps.closeAgentBrowser) {
-            void Promise.resolve(this.deps.closeAgentBrowser(prevSession)).then((closed) => {
+            void Promise.resolve(this.deps.closeAgentBrowser(prevSession, { browserKind })).then((closed) => {
               if (closed === true || closed?.closed === true) {
                 this.sendGuard?.release(card.id);
                 void this.clearUnclosedFlag(projectId, card.id).catch(() => {});
@@ -188,56 +198,72 @@ export class CommentService {
     return COMMENT_NETWORKS[network];
   }
 
-  async setNetwork(projectId, network, input = {}, by = "") {
+  async setNetwork(projectId, network, input = {}, by = "", { fromPlugin = false } = {}) {
     const offered = this.network(network);
+    const safeInput = fromPlugin
+      ? { ...input, confirmRisk: false, confirmConsent: false, confirmOwnConsent: false }
+      : input;
     const isTurnedOn = await this.change(projectId, (state) => {
       const now = this.now();
       const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", browserConfirmedAt: null, browserConfirmedBy: "", autoConsentAt: null, autoConsentBy: "", ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_CAPS.start, ownConsentAt: null, ownConsentBy: "" };
       const next = { ...before };
-      if (input.handle !== undefined) next.handle = oneLine(input.handle, LIMITS.handle).replace(/^@/, "");
-      if (input.isOn !== undefined) next.isOn = Boolean(input.isOn);
-      if (input.ownAnswersOn !== undefined) {
-        if (input.ownAnswersOn && !offered.ownModes?.length) throw fail(`${offered.label} only supports answering comments by hand.`, 403, "modeNotOffered");
-        next.ownAnswersOn = Boolean(input.ownAnswersOn);
+      if (safeInput.handle !== undefined) next.handle = oneLine(safeInput.handle, LIMITS.handle).replace(/^@/, "");
+      if (safeInput.isOn !== undefined) next.isOn = Boolean(safeInput.isOn);
+      if (safeInput.ownAnswersOn !== undefined) {
+        if (safeInput.ownAnswersOn && !offered.ownModes?.length) throw fail(`${offered.label} only supports answering comments by hand.`, 403, "modeNotOffered");
+        next.ownAnswersOn = Boolean(safeInput.ownAnswersOn);
       }
-      if (input.mode !== undefined) {
-        if (!offered.modes.includes(input.mode)) throw fail(`${offered.label} does not allow this way of sending.`, 403, "modeNotOffered");
-        if (!this.readyModes.includes(input.mode)) throw fail("This way of sending is not available yet.", 409, "modeNotReady");
-        next.mode = input.mode;
+      if (safeInput.mode !== undefined) {
+        if (!offered.modes.includes(safeInput.mode)) throw fail(`${offered.label} does not allow this way of sending.`, 403, "modeNotOffered");
+        if (!this.readyModes.includes(safeInput.mode)) throw fail("This way of sending is not available yet.", 409, "modeNotReady");
+        next.mode = safeInput.mode;
       }
-      if (input.ownMode !== undefined) {
-        if (!offered.ownModes?.includes(input.ownMode)) throw fail(`${offered.label} does not allow this mode for own-post answers.`, 403, "modeNotOffered");
-        next.ownMode = input.ownMode;
+      if (safeInput.ownMode !== undefined) {
+        if (!offered.ownModes?.includes(safeInput.ownMode)) throw fail(`${offered.label} does not allow this mode for own-post answers.`, 403, "modeNotOffered");
+        next.ownMode = safeInput.ownMode;
       }
       if ((next.isOn || next.ownAnswersOn) && !next.handle) throw fail("Enter the account these comments are sent from.");
       const handleChanged = normalName(before.handle) !== normalName(next.handle);
+      // Any account change clears all prior risk/consent grants, even when the mode is currently off.
+      if (handleChanged) {
+        Object.assign(next, {
+          browserAutoConfirmedAt: null, browserAutoConfirmedBy: "",
+          browserConfirmedAt: null, browserConfirmedBy: "",
+          autoConsentAt: null, autoConsentBy: "",
+          ownConsentAt: null, ownConsentBy: "",
+        });
+      }
       if (next.mode === "browserAuto") {
-        const needsRisk = before.mode !== "browserAuto" || !before.browserAutoConfirmedAt || (next.isOn && handleChanged);
-        if (needsRisk && input.confirmRisk !== true) throw fail("Confirm the risk warning before turning on automatic browser publishing.", 400, "riskNotConfirmed");
-        if (input.confirmRisk === true) Object.assign(next, { browserAutoConfirmedAt: now, browserAutoConfirmedBy: clean(by, LIMITS.by) });
+        const needsRisk = before.mode !== "browserAuto" || !next.browserAutoConfirmedAt || (next.isOn && handleChanged);
+        if (needsRisk && fromPlugin) throw fail("Open Useful comments in Noyau to confirm the risk warning before turning on automatic browser publishing.", 403, "consentInNoyau");
+        if (needsRisk && safeInput.confirmRisk !== true) throw fail("Confirm the risk warning before turning on automatic browser publishing.", 400, "riskNotConfirmed");
+        if (safeInput.confirmRisk === true) Object.assign(next, { browserAutoConfirmedAt: now, browserAutoConfirmedBy: clean(by, LIMITS.by) });
       } else {
         Object.assign(next, { browserAutoConfirmedAt: null, browserAutoConfirmedBy: "" });
       }
       if (next.mode === "browser") {
-        const needsRisk = before.mode !== "browser" || !before.browserConfirmedAt || (next.isOn && handleChanged);
-        if (needsRisk && input.confirmRisk !== true) throw fail("Confirm the risk warning before turning on prepared browser mode.", 400, "riskNotConfirmed");
-        if (input.confirmRisk === true) Object.assign(next, { browserConfirmedAt: now, browserConfirmedBy: clean(by, LIMITS.by) });
+        const needsRisk = before.mode !== "browser" || !next.browserConfirmedAt || (next.isOn && handleChanged);
+        if (needsRisk && fromPlugin) throw fail("Open Useful comments in Noyau to confirm the risk warning before turning on prepared browser mode.", 403, "consentInNoyau");
+        if (needsRisk && safeInput.confirmRisk !== true) throw fail("Confirm the risk warning before turning on prepared browser mode.", 400, "riskNotConfirmed");
+        if (safeInput.confirmRisk === true) Object.assign(next, { browserConfirmedAt: now, browserConfirmedBy: clean(by, LIMITS.by) });
       } else {
         Object.assign(next, { browserConfirmedAt: null, browserConfirmedBy: "" });
       }
       if (next.mode === "auto") {
-        const needsConsent = before.mode !== "auto" || !before.autoConsentAt || (next.isOn && handleChanged);
-        if (needsConsent && input.confirmConsent !== true) throw fail("Confirm consent before turning on automatic comments on this channel.", 400, "consentNotConfirmed");
-        if (input.confirmConsent === true) Object.assign(next, { autoConsentAt: now, autoConsentBy: clean(by, LIMITS.by) });
+        const needsConsent = before.mode !== "auto" || !next.autoConsentAt || (next.isOn && handleChanged);
+        if (needsConsent && fromPlugin) throw fail("Open Useful comments in Noyau to confirm consent before turning on automatic comments.", 403, "consentInNoyau");
+        if (needsConsent && safeInput.confirmConsent !== true) throw fail("Confirm consent before turning on automatic comments on this channel.", 400, "consentNotConfirmed");
+        if (safeInput.confirmConsent === true) Object.assign(next, { autoConsentAt: now, autoConsentBy: clean(by, LIMITS.by) });
       } else {
         Object.assign(next, { autoConsentAt: null, autoConsentBy: "" });
       }
       if (next.ownMode === "auto" && next.ownAnswersOn) {
-        const needsOwnConsent = before.ownMode !== "auto" || !before.ownConsentAt || handleChanged;
-        if (needsOwnConsent && input.confirmOwnConsent !== true && input.confirmConsent !== true) {
+        const needsOwnConsent = before.ownMode !== "auto" || !next.ownConsentAt || handleChanged;
+        if (needsOwnConsent && fromPlugin) throw fail("Open Useful comments in Noyau to confirm consent before turning on automatic own-post answers.", 403, "consentInNoyau");
+        if (needsOwnConsent && safeInput.confirmOwnConsent !== true) {
           throw fail("Confirm consent before turning on automatic answers under your own posts.", 400, "consentNotConfirmed");
         }
-        if (input.confirmOwnConsent === true || input.confirmConsent === true) Object.assign(next, { ownConsentAt: now, ownConsentBy: clean(by, LIMITS.by) });
+        if (safeInput.confirmOwnConsent === true) Object.assign(next, { ownConsentAt: now, ownConsentBy: clean(by, LIMITS.by) });
       } else if (next.ownMode !== "auto") {
         Object.assign(next, { ownConsentAt: null, ownConsentBy: "" });
       }
@@ -268,14 +294,14 @@ export class CommentService {
           }
         }
       }
-      if (input.dailyMax !== undefined) {
+      if (safeInput.dailyMax !== undefined) {
         const highest = highestDailyMax(network, next, now);
-        if (!Number.isInteger(input.dailyMax) || input.dailyMax < 1 || input.dailyMax > highest) throw fail(`Choose between 1 and ${highest} comments a day.`);
-        next.dailyMax = input.dailyMax;
+        if (!Number.isInteger(safeInput.dailyMax) || safeInput.dailyMax < 1 || safeInput.dailyMax > highest) throw fail(`Choose between 1 and ${highest} comments a day.`);
+        next.dailyMax = safeInput.dailyMax;
       }
-      if (input.ownDailyMax !== undefined) {
-        if (!Number.isInteger(input.ownDailyMax) || input.ownDailyMax < 1 || input.ownDailyMax > OWN_ANSWER_CAPS.highest) throw fail(`Choose between 1 and ${OWN_ANSWER_CAPS.highest} own-post answers a day.`);
-        next.ownDailyMax = input.ownDailyMax;
+      if (safeInput.ownDailyMax !== undefined) {
+        if (!Number.isInteger(safeInput.ownDailyMax) || safeInput.ownDailyMax < 1 || safeInput.ownDailyMax > OWN_ANSWER_CAPS.highest) throw fail(`Choose between 1 and ${OWN_ANSWER_CAPS.highest} own-post answers a day.`);
+        next.ownDailyMax = safeInput.ownDailyMax;
       }
       state.networks[network] = { ...next, confirmedAt: now, confirmedBy: clean(by, LIMITS.by) };
       return (next.isOn && !before.isOn) || (next.ownAnswersOn && !before.ownAnswersOn);
@@ -521,6 +547,7 @@ export class CommentService {
     if (!post) throw fail("Give the https address of one post on this network.");
     const parentCommentId = oneLine(input.parentCommentId, 160);
     if (!parentCommentId) throw fail("Missing: parentCommentId.");
+    const rawInputIncoming = String(input.incomingText ?? "").trim();
     const proposal = {
       kind: "ownAnswer",
       network: input.network,
@@ -530,7 +557,7 @@ export class CommentService {
       author: oneLine(input.author, LIMITS.author),
       isBot: input.isBot === true,
       title: oneLine(input.title, LIMITS.title),
-      incomingText: clean(input.incomingText, LIMITS.text),
+      incomingText: clean(rawInputIncoming, LIMITS.excerpt),
       reason: oneLine(input.reason || "Answer to a comment under our own post.", LIMITS.reason),
       text: clean(input.text, LIMITS.text),
       score: 100,
@@ -547,10 +574,11 @@ export class CommentService {
     });
 
     // Server-side verification: for API-backed networks, read the real parent comment AND verify post ownership
-    // directly from the official API. Never trust the agent's copy of URL, author or incoming text.
+    // directly from the official API. Never trust the agent's copy of URL, postKey, author or incoming text.
     let parentCheck = null;
     let serverVerifiedOwnPost = false;
     let effectiveProposal = { ...proposal };
+    let fullIncomingText = rawInputIncoming;
     if (!precheck.refused && (precheck.settings?.ownMode === "auto" || precheck.settings?.ownMode === "tap")) {
       const sender = this.senders[input.network];
       if (!sender?.readParentComment) {
@@ -560,18 +588,27 @@ export class CommentService {
           projectId,
           expectedHandle: precheck.settings.handle,
           parentCommentId: proposal.parentCommentId,
-          postKey: proposal.postKey,
         });
       }
       if (parentCheck?.ok && parentCheck.owned) {
-        serverVerifiedOwnPost = true;
-        effectiveProposal = {
-          ...proposal,
-          ...(parentCheck.postKey ? { postKey: parentCheck.postKey } : {}),
-          ...(parentCheck.author ? { author: oneLine(parentCheck.author, LIMITS.author) } : {}),
-          ...(parentCheck.text ? { incomingText: clean(parentCheck.text, LIMITS.excerpt) } : {}),
-          ...(parentCheck.title ? { title: oneLine(parentCheck.title, LIMITS.title) } : {}),
-        };
+        const apiAuthor = oneLine(parentCheck.author, LIMITS.author);
+        const apiText = String(parentCheck.text ?? "").trim();
+        const apiPostKey = oneLine(parentCheck.postKey, 160);
+        if (!apiAuthor || !apiText || !apiPostKey) {
+          parentCheck = { ok: false, unreadable: true, code: "parentUnreadable", detail: "Original comment text, author or post ID was omitted by the API; waits for a person." };
+        } else {
+          serverVerifiedOwnPost = true;
+          fullIncomingText = apiText;
+          const apiUrl = safeHttpsUrl(parentCheck.permalink);
+          effectiveProposal = {
+            ...proposal,
+            postKey: apiPostKey,
+            ...(apiUrl ? { url: apiUrl } : {}),
+            author: apiAuthor,
+            incomingText: clean(apiText, LIMITS.excerpt),
+            ...(parentCheck.title ? { title: oneLine(parentCheck.title, LIMITS.title) } : {}),
+          };
+        }
       }
     }
 
@@ -584,9 +621,12 @@ export class CommentService {
       } else if (parentCheck?.isOwnComment) {
         answerCheck = { action: "skip", verdict: "no", code: "ownComment", reason: "Comment is from our own account." };
       } else {
-        const triage = classifyOwnComment({ author: effectiveProposal.author, ownHandle: precheck.settings?.handle || "", isBot: effectiveProposal.isBot, incomingText: effectiveProposal.incomingText, answerText: effectiveProposal.text });
+        // Always triage on the FULL untruncated incoming text so nothing after char 1500 slips through.
+        const triage = classifyOwnComment({ author: effectiveProposal.author, ownHandle: precheck.settings?.handle || "", isBot: effectiveProposal.isBot, incomingText: fullIncomingText, answerText: effectiveProposal.text });
         if (triage.action !== "check") {
           answerCheck = { ...triage, verdict: "no" };
+        } else if (fullIncomingText.length > LIMITS.excerpt) {
+          answerCheck = { action: "escalate", verdict: "unsure", code: "incomingTooLong", reason: "Incoming comment is over 1500 characters; a person must review it." };
         } else if (precheck.settings?.ownMode === "auto") {
           const projectDocs = await Promise.resolve(this.deps.projectDocs?.(projectId)).catch(() => "");
           if (!this.ownAnswerChecker) {
@@ -596,7 +636,7 @@ export class CommentService {
               author: effectiveProposal.author,
               ownHandle: precheck.settings?.handle || "",
               isBot: effectiveProposal.isBot,
-              incomingText: effectiveProposal.incomingText,
+              incomingText: fullIncomingText,
               answerText: effectiveProposal.text,
               productName: this.deps.productName?.(projectId) || "",
               projectDocs: projectDocs || "",
@@ -836,18 +876,51 @@ export class CommentService {
     });
   }
 
+  // Lists recent incoming comments on the project's own posts via each connected official API (returns authoritative API IDs).
+  async listIncoming(projectId, { network = "" } = {}) {
+    const state = this.state(projectId);
+    const runStatus = this.runStatus(projectId);
+    if (runStatus !== "active") throw fail("The playbook is paused or not running.", 409, "paused");
+    const targetNetworks = network
+      ? [this.network(network) && network]
+      : Object.keys(COMMENT_NETWORKS).filter((id) => state.networks[id]?.ownAnswersOn);
+    const items = [];
+    const errors = [];
+    for (const id of targetNetworks) {
+      const settings = state.networks[id];
+      if (!settings?.ownAnswersOn) continue;
+      const sender = this.senders[id];
+      if (!sender?.listRecentOwnComments || !sender.status(projectId).connected) continue;
+      const answered = new Set(state.cards.filter((c) => c.kind === "ownAnswer" && c.network === id && c.status !== "refused").map((c) => c.parentCommentId));
+      const res = await sender.listRecentOwnComments({ projectId, expectedHandle: settings.handle });
+      if (!res?.ok) {
+        errors.push({ network: id, code: res?.code || "listFailed", detail: res?.detail || "Could not read comments." });
+        continue;
+      }
+      for (const item of res.items || []) {
+        if (!item.parentCommentId || answered.has(item.parentCommentId)) continue;
+        items.push({ network: id, ...item });
+      }
+    }
+    return { items, errors };
+  }
+
   // Reserve a ready comment for "Prepared in the browser": activates the server send guard so the agent can only type, never send.
-  // Refuses (409) if this agent already holds a locked card; replaces an unlocked one only after closing its browser tab first.
+  // Refuses (409) whenever this card OR this session already holds a locked or unclosed guard (whoever asks).
   async prepareCard(projectId, cardId, by = {}) {
     const sessionId = by.agentId || null;
+    const existingForCard = this.sendGuard?.forCard(cardId) || null;
+    if (existingForCard && (existingForCard.state === "locked" || existingForCard.settledUnclosed)) {
+      throw fail("Send guard: this comment still has an unclosed browser tab. Ask the person to confirm the tab is closed first.", 409, "sendGuardAlreadyLocked");
+    }
     const existing = sessionId ? this.sendGuard?.forSession(sessionId) : null;
     let replaceExistingClosed = false;
-    if (existing && existing.cardId !== cardId) {
-      if (existing.state === "locked") {
+    if (existing) {
+      if (existing.state === "locked" || existing.settledUnclosed) {
         throw fail("Send guard: this agent already has a locked prepared comment waiting for the person to click Send.", 409, "sendGuardAlreadyLocked");
       }
       const closed = this.deps.closeAgentBrowser
-        ? await Promise.resolve(this.deps.closeAgentBrowser(sessionId)).catch(() => false)
+        ? await Promise.resolve(this.deps.closeAgentBrowser(sessionId, { browserKind: existing.browserKind || "unknown" })).catch(() => false)
         : false;
       replaceExistingClosed = closed === true || closed?.closed === true;
       if (!replaceExistingClosed) {
@@ -859,6 +932,9 @@ export class CommentService {
       const card = state.cards.find((item) => item.id === cardId);
       if (!card) throw fail("Comment not found.", 404);
       if (card.kind === "ownAnswer" || card.needsPerson) throw fail("Own-post answers and escalated cards cannot use prepared browser mode.", 403, "ownAnswerNotBrowser");
+      if (card.preparedTabUnclosed) {
+        throw fail("Send guard: this comment still has an unclosed browser tab. Ask the person to confirm the tab is closed first.", 409, "sendGuardAlreadyLocked");
+      }
       if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
       const settings = state.networks[card.network];
       if (settings?.mode !== "browser" || card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) {
@@ -871,19 +947,23 @@ export class CommentService {
       if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
       const preparedText = sanitizePreparedText(card.text);
       const profileId = String(by.profileId || this.deps.projectProfileId?.(projectId) || "");
-      // Re-check inside serial lock in case another request locked the session concurrently.
+      // Re-check inside serial lock in case another request locked the card or session concurrently.
+      const currentCardGuard = this.sendGuard?.forCard(cardId) || null;
+      if (currentCardGuard && (currentCardGuard.state === "locked" || currentCardGuard.settledUnclosed)) {
+        throw fail("Send guard: this comment still has an unclosed browser tab.", 409, "sendGuardAlreadyLocked");
+      }
       const currentExisting = sessionId ? this.sendGuard?.forSession(sessionId) : null;
-      if (currentExisting && currentExisting.cardId !== cardId) {
-        if (currentExisting.state === "locked") {
+      if (currentExisting) {
+        if (currentExisting.state === "locked" || currentExisting.settledUnclosed) {
           throw fail("Send guard: this agent already has a locked prepared comment waiting for the person to click Send.", 409, "sendGuardAlreadyLocked");
         }
         const prevCard = state.cards.find((item) => item.id === currentExisting.cardId);
-        if (prevCard && prevCard.status === "prepared") {
-          Object.assign(prevCard, { status: "ready", openedAt: null, sendingBy: null, preparedReady: false, preparedLocked: false, preparedLockedAt: null });
+        if (prevCard && prevCard.id !== card.id && prevCard.status === "prepared") {
+          Object.assign(prevCard, { status: "ready", openedAt: null, sendingBy: null, preparedReady: false, preparedLocked: false, preparedLockedAt: null, preparedBrowserKind: null });
         }
       }
       this.sendGuard?.openPrepared({ cardId: card.id, projectId, profileId, sessionId, network: card.network, postUrl: card.url, text: preparedText, replaceExistingClosed });
-      Object.assign(card, { status: "prepared", mode: "browser", openedAt: now, sendingBy: sessionId, account: settings.handle, preparedReady: false, preparedLocked: false, preparedLockedAt: null, preparedTabUnclosed: false, preparedSendingBy: null, preparedProfileId: profileId, preparedText });
+      Object.assign(card, { status: "prepared", mode: "browser", openedAt: now, sendingBy: sessionId, account: settings.handle, preparedReady: false, preparedLocked: false, preparedLockedAt: null, preparedBrowserKind: "unknown", preparedTabUnclosed: false, preparedSendingBy: null, preparedProfileId: profileId, preparedText });
       return { card, account: settings.handle, url: card.url, text: preparedText };
     });
   }
@@ -899,7 +979,7 @@ export class CommentService {
       if (card.status !== "prepared") throw fail("This comment is not prepared in the browser.", 409, "handled");
       if (card.sendingBy !== (by.agentId || null)) throw fail("Another agent prepared this comment.", 403, "wrongAgent");
       const guard = this.sendGuard?.forCard(card.id) || null;
-      return { card, isLocked: Boolean(card.preparedLocked || guard?.state === "locked"), sendingBy: card.sendingBy || by.agentId || null };
+      return { card, isLocked: Boolean(card.preparedLocked || guard?.state === "locked"), browserKind: card.preparedBrowserKind || guard?.browserKind || "unknown", sendingBy: card.sendingBy || by.agentId || null };
     });
 
     if (outcome === "ready") {
@@ -931,22 +1011,23 @@ export class CommentService {
         if (!card || card.status !== "prepared") throw fail("This comment is not prepared in the browser.", 409, "handled");
         if (card.sendingBy !== (by.agentId || null)) throw fail("Another agent prepared this comment.", 403, "wrongAgent");
         this.sendGuard?.release(card.id);
-        Object.assign(card, { status: "sent", sendingBy: null, preparedLocked: false, preparedLockedAt: null, decidedAt: this.now(), decidedBy: "Person (browser)" });
+        Object.assign(card, { status: "sent", sendingBy: null, preparedLocked: false, preparedLockedAt: null, preparedBrowserKind: null, preparedTabUnclosed: false, preparedSendingBy: null, decidedAt: this.now(), decidedBy: "Person (browser)" });
         return { ...card, confirmed: true };
       });
     }
 
     // captcha or notSent: once typed, the server must close the tab FIRST before lifting the lock.
+    // Only a server-owned Chromium browser counts as closed when absent; for the person's Chrome, only the person can lift the lock.
     if (peek.isLocked) {
       const closed = this.deps.closeAgentBrowser
-        ? await Promise.resolve(this.deps.closeAgentBrowser(peek.sendingBy)).catch(() => false)
+        ? await Promise.resolve(this.deps.closeAgentBrowser(peek.sendingBy, { browserKind: peek.browserKind })).catch(() => false)
         : false;
       const isClosed = closed === true || closed?.closed === true;
       if (!isClosed) {
-        throw fail("Send guard: the browser tab must be closed by the server before lifting the lock on a typed comment. Ask the person to settle the card.", 409, "sendGuardCloseRequired");
+        throw fail("Send guard: the browser tab must be closed by the server before lifting the lock on a typed comment. Ask the person to confirm the tab is closed.", 409, "sendGuardCloseRequired");
       }
     } else if (this.deps.closeAgentBrowser && peek.sendingBy) {
-      await Promise.resolve(this.deps.closeAgentBrowser(peek.sendingBy)).catch(() => {});
+      await Promise.resolve(this.deps.closeAgentBrowser(peek.sendingBy, { browserKind: peek.browserKind })).catch(() => {});
     }
 
     return this.change(projectId, (state) => {
@@ -956,7 +1037,7 @@ export class CommentService {
       const note = oneLine(detail, LIMITS.reason);
       this.sendGuard?.release(card.id);
       Object.assign(card, {
-        status: "ready", mode: "copy", openedAt: null, sendingBy: null, preparedReady: false, preparedLocked: false, preparedLockedAt: null, fallbackCode: outcome,
+        status: "ready", mode: "copy", openedAt: null, sendingBy: null, preparedReady: false, preparedLocked: false, preparedLockedAt: null, preparedBrowserKind: null, preparedTabUnclosed: false, preparedSendingBy: null, fallbackCode: outcome,
         fallbackDetail: note || (outcome === "captcha" ? "Captcha or sign-in check stopped browser preparation." : "Could not prepare in the browser."),
       });
       return card;
@@ -1018,15 +1099,15 @@ export class CommentService {
       if (!card) throw fail("Comment not found.", 404);
       if (!["opened", "prepared"].includes(card.status)) throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
       const guard = this.sendGuard?.forCard(card.id) || null;
-      return { status: card.status, sendingBy: card.sendingBy || guard?.sessionId || null, isLocked: Boolean(card.preparedLocked || guard?.state === "locked") };
+      return { status: card.status, sendingBy: card.sendingBy || guard?.sessionId || null, isLocked: Boolean(card.preparedLocked || guard?.state === "locked"), browserKind: card.preparedBrowserKind || guard?.browserKind || "unknown" };
     });
 
     // For prepared cards settled as notSent or refused, close the browser tab BEFORE lifting a locked guard.
-    // If the server cannot close the tab (for example the person's own Chrome), keep the session locked until the tab is gone.
+    // If the server cannot close the tab (for example the person's own Chrome), keep the session locked until the person confirms it is closed.
     let keepLocked = false;
     if (peek.status === "prepared" && (outcome === "notSent" || outcome === "refused")) {
       const closed = this.deps.closeAgentBrowser && peek.sendingBy
-        ? await Promise.resolve(this.deps.closeAgentBrowser(peek.sendingBy)).catch(() => false)
+        ? await Promise.resolve(this.deps.closeAgentBrowser(peek.sendingBy, { browserKind: peek.browserKind })).catch(() => false)
         : false;
       const isClosed = closed === true || closed?.closed === true;
       if (!isClosed && peek.isLocked) keepLocked = true;
@@ -1044,17 +1125,43 @@ export class CommentService {
         return Object.assign(card, {
           status: "ready", openedAt: null, sendingBy: null, preparedReady: false,
           preparedLocked: keepLocked, preparedLockedAt: keepLocked ? card.preparedLockedAt : null,
+          preparedBrowserKind: keepLocked ? peek.browserKind : null,
           preparedTabUnclosed: keepLocked, preparedSendingBy: keepLocked ? prevSession : null,
         });
       }
       Object.assign(card, {
         status: OUTCOMES[outcome], sendingBy: null,
         preparedLocked: keepLocked, preparedLockedAt: keepLocked ? card.preparedLockedAt : null,
+        preparedBrowserKind: keepLocked ? peek.browserKind : null,
         preparedTabUnclosed: keepLocked, preparedSendingBy: keepLocked ? prevSession : null,
         decidedAt: now, decidedBy: clean(by, LIMITS.by),
       });
       if (outcome === "refused") this.recordRefusal(state.networks[card.network], now);
     });
+  }
+
+  // Owner-only way out: the person confirms they closed the browser tab holding the draft, lifting the lock cleanly on disk and in memory.
+  async confirmTabClosed(projectId, cardId) {
+    await this.change(projectId, (state) => {
+      const card = state.cards.find((item) => item.id === cardId);
+      if (!card) throw fail("Comment not found.", 404);
+      const guard = this.sendGuard?.forCard(card.id) || null;
+      if (!card.preparedTabUnclosed && !card.preparedLocked && card.status !== "prepared" && !guard) {
+        throw fail("This comment does not have a locked browser tab.", 409, "noLockedTab");
+      }
+      this.sendGuard?.release(card.id);
+      Object.assign(card, {
+        preparedTabUnclosed: false,
+        preparedSendingBy: null,
+        preparedLocked: false,
+        preparedLockedAt: null,
+        preparedBrowserKind: null,
+      });
+      if (card.status === "prepared") {
+        Object.assign(card, { status: "ready", openedAt: null, sendingBy: null, preparedReady: false });
+      }
+    });
+    return this.view(projectId);
   }
 
   // First refusal: 48 hours of rest. A second one within 30 days waits for a person.
@@ -1126,8 +1233,11 @@ export class CommentService {
       const wait = blocked ? { code: blocked.code, until: blocked.until || null } : freeAt > now ? refusal("wait", "", { until: freeAt }) : null;
       return { ...card, expiresAt: (card.openedAt || card.createdAt) + CARD_LIFE_MS, wait: card.status === "ready" && wait ? { code: wait.code, until: wait.until || null } : null };
     });
+    const lockedTabs = state.cards
+      .filter((card) => card.preparedTabUnclosed === true)
+      .map((card) => ({ id: card.id, network: card.network, title: card.title, url: card.url, status: card.status, browserKind: card.preparedBrowserKind || "unknown" }));
     return {
-      runStatus, networks, senders, topics: state.topics, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened" || b.status === "prepared") - Number(a.status === "sending" || a.status === "opened" || a.status === "prepared") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
+      runStatus, networks, senders, topics: state.topics, lockedTabs, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened" || b.status === "prepared") - Number(a.status === "sending" || a.status === "opened" || a.status === "prepared") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
       communities: Object.entries(state.communities).map(([name, community]) => ({ name, hasRules: Boolean(community.rules), rulesAt: community.rulesAt, verdict: community.verdict, reason: community.reason, isUsable: !communityBlock(community, now), isOld: communityBlock(community, now)?.code === "rulesOld" })),
       lastRound: state.rounds.filter((round) => round.endedAt).at(-1) || null, isRoundOpen: state.rounds.some((round) => !round.endedAt),
     };

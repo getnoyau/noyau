@@ -14,6 +14,7 @@ const USAGE = `Usage:
   node scripts/noyau-comments.mjs start                Start a round (one at a time), and show the same
   node scripts/noyau-comments.mjs propose --network <id> --url <post> --author <name> --title <title> --published <ISO date>
        --score <0-100> --reason <why this post> (--text <comment> | --text-file <file>) [--disclosure <the sentence of the comment that says who writes>]
+  node scripts/noyau-comments.mjs incoming [--network <id>]  List recent unanswered comments on your own posts with API parent IDs
   node scripts/noyau-comments.mjs answer --network <id> --url <ownPost> --parent <commentId> --author <commenter> --title <postTitle>
        --incoming "<commenter text>" (--text <answer> | --text-file <file>) [--bot]
   node scripts/noyau-comments.mjs claim <cardId>       Reserve a ready card on a browserAuto network before sending in the browser
@@ -84,6 +85,14 @@ async function main([command = "status", ...rest]) {
   const api = await client();
   const post = (pathname, body = {}) => api(`${API}${pathname}`, { method: "POST", body: JSON.stringify(body) });
   if (command === "status") return console.log(formatBrief(await api(API)));
+  if (command === "incoming") {
+    const query = values.network ? `?network=${encodeURIComponent(values.network)}` : "";
+    const { items = [], errors = [] } = await api(`${API}/incoming${query}`);
+    if (!items.length && !errors.length) return console.log("No unanswered comments found under your own posts.");
+    for (const item of items) console.log(`${item.network} · parent=${item.parentCommentId} · post=${item.postKey} · ${item.author}: "${item.text}" (${item.url})`);
+    for (const err of errors) console.log(`Warning (${err.network}): ${err.detail}`);
+    return;
+  }
   if (command === "start") return console.log(formatBrief(await post("/rounds")));
   if (command === "propose") {
     const text = values["text-file"] ? await fs.readFile(values["text-file"], "utf8") : values.text;

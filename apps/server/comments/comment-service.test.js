@@ -714,10 +714,10 @@ test("own-post automatic answers on YouTube and Instagram: escalations wait in q
     status: () => ({ connected: true, channelId: "C1", accountId: "A1", handle, title: handle, updatedAt: START, notTriedOnRealService: false }),
     connect: async () => ({ connected: true, handle }),
     disconnect: async () => ({ connected: false, handle: "" }),
-    readParentComment: async ({ parentCommentId, postKey }) => {
+    readParentComment: async ({ parentCommentId }) => {
       const entry = parentComments[parentCommentId];
       if (!entry) return { ok: false, unreadable: true, code: "parentUnreadable", detail: "Not found." };
-      return { ok: true, owned: true, postKey, ...entry };
+      return { ok: true, owned: true, postKey: "ownPost1", ...entry };
     },
     reply: async (args) => { replies.push(args); return { status: "sent", commentId: `r_${replies.length}`, commentUrl: `${args.postUrl}#r_${replies.length}` }; },
   });

@@ -34,6 +34,8 @@ async function startHarness(t, { dir, clock = null, browserHook = {}, allowClose
     ["proj-b", { id: "proj-b", name: "Beta", profileId: OTHER_PROFILE }],
   ]);
 
+  let canClose = allowClose;
+  const setAllowClose = (value) => { canClose = value; };
   const openBrowsers = new Map();
   const lentOpen = new Map();
   const missionBrowsers = {
@@ -58,7 +60,7 @@ async function startHarness(t, { dir, clock = null, browserHook = {}, allowClose
     },
     close: async (id) => {
       if (!openBrowsers.has(id)) return false;
-      if (!allowClose) return false;
+      if (!canClose) return false;
       openBrowsers.delete(id);
       return true;
     },
@@ -116,11 +118,11 @@ async function startHarness(t, { dir, clock = null, browserHook = {}, allowClose
       runStatus: () => "active",
       productName: (id) => projects.get(id)?.name || "",
       projectProfileId: (id) => projects.get(id)?.profileId || PRIMARY_PROFILE,
-      closeAgentBrowser: async (sessionId) => {
+      closeAgentBrowser: async (sessionId, { browserKind = "unknown" } = {}) => {
         if (!sessionId) return false;
         if (missionBrowsers.get(sessionId)) return missionBrowsers.close(sessionId);
         if (lentTabs.get(sessionId)) return false;
-        return allowClose;
+        return browserKind === "server" && canClose;
       },
       readNonEditablePageText: async (sessionId) => {
         const session = sessionId ? missionBrowsers.get(sessionId) : null;
@@ -198,7 +200,7 @@ async function startHarness(t, { dir, clock = null, browserHook = {}, allowClose
     return { status: res.status, json };
   };
 
-  return { dir: rootDir, call, comments, sendGuard, openBrowsers, lentOpen, frontWindows };
+  return { dir: rootDir, call, comments, sendGuard, openBrowsers, lentOpen, frontWindows, setAllowClose };
 }
 
 async function prepareAndOpen(call, agent = "agent-a1") {
@@ -472,4 +474,99 @@ test("HTTP bypass B: notSent, refused and 48h expiry close tab first or keep loc
   await new Promise((r) => setTimeout(r, 20));
   assert.equal(h5.openBrowsers.has("agent-a1"), false, "48h expiry closed the closable tab");
   assert.equal((await h5.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "click", selector: "button[type=submit]" })).status, 404);
+});
+
+async function prepareAndTypeLentChrome(call, agent = "agent-a1") {
+  assert.equal((await call("owner-a", "PUT", "/api/projects/proj-a/comments/networks/instagram", { isOn: true, handle: "@acme", mode: "browser", confirmRisk: true })).status, 200);
+  assert.equal((await call(agent, "POST", "/api/agent/comments/rounds", {})).status, 200);
+  const prop = await call(agent, "POST", "/api/agent/comments/cards", {
+    network: "instagram", url: POST_URL, author: "creator", title: "CI caching tips", publishedAt: new Date(Date.now() - 3_600_000).toISOString(),
+    score: 90, reason: "Directly about CI cache splitting.", text: CARD_TEXT,
+  });
+  assert.equal(prop.status, 200);
+  const cardId = prop.json.id;
+  const prep = await call(agent, "POST", `/api/agent/comments/cards/${cardId}/prepare`, {});
+  assert.equal(prep.status, 200);
+  const opened = await call(agent, "POST", `/api/sessions/${agent}/browser/open`, { browser: "chrome", url: POST_URL });
+  assert.equal(opened.status, 200);
+  assert.equal((await call(agent, "POST", `/api/sessions/${agent}/browser/action`, { type: "type", selector: "textarea", text: prep.json.text })).status, 200);
+  return { cardId, preparedText: prep.json.text };
+}
+
+test("HTTP lock 1: preparing the SAME card again (same agent OR another agent) after notSent on lent Chrome stays 409 and keeps lock", async (t) => {
+  const h = await startHarness(t);
+  const { cardId } = await prepareAndTypeLentChrome(h.call, "agent-a1");
+  assert.equal((await h.call("owner-a", "POST", `/api/projects/proj-a/comments/cards/${cardId}/outcome`, { outcome: "notSent" })).status, 200);
+
+  // Same agent tries to prepare the SAME card again -> 409 sendGuardAlreadyLocked, click in old tab still 403!
+  const sameAgain = await h.call("agent-a1", "POST", `/api/agent/comments/cards/${cardId}/prepare`, {});
+  assert.deepEqual([sameAgain.status, sameAgain.json.code], [409, "sendGuardAlreadyLocked"]);
+  assert.equal((await h.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "click", selector: "button[type=submit]" })).json.code, "sendGuardLocked");
+
+  // agent-a1 ends round, agent-a2 starts round and tries to prepare the SAME card -> 409 sendGuardAlreadyLocked, agent-a1 click still 403!
+  assert.equal((await h.call("agent-a1", "POST", "/api/agent/comments/rounds/end", { found: 1, dropped: 0 })).status, 200);
+  assert.equal((await h.call("agent-a2", "POST", "/api/agent/comments/rounds", {})).status, 200);
+  const otherAgentPrep = await h.call("agent-a2", "POST", `/api/agent/comments/cards/${cardId}/prepare`, {});
+  assert.deepEqual([otherAgentPrep.status, otherAgentPrep.json.code], [409, "sendGuardAlreadyLocked"]);
+  assert.equal((await h.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "click", selector: "button[type=submit]" })).json.code, "sendGuardLocked");
+});
+
+test("HTTP lock 2: lent Chrome DELETE then captcha AND server restart then captcha keep lock (unknown != closed)", async (t) => {
+  // 2a: DELETE lent Chrome tab (hands back, tab still open in person's Chrome) -> captcha MUST fail 409 and screen remains blocked!
+  const frontWindows = new Map([["agent-a2", { title: "Instagram — Google Chrome" }]]);
+  const h1 = await startHarness(t, { frontWindows });
+  const { cardId } = await prepareAndTypeLentChrome(h1.call, "agent-a1");
+  assert.equal((await h1.call("agent-a1", "DELETE", "/api/sessions/agent-a1/browser")).status, 200);
+  const capAfterDelete = await h1.call("agent-a1", "POST", `/api/agent/comments/cards/${cardId}/prepared`, { outcome: "captcha" });
+  assert.deepEqual([capAfterDelete.status, capAfterDelete.json.code], [409, "sendGuardCloseRequired"]);
+  const screenAfterDelete = await h1.call("agent-a2", "POST", "/api/sessions/agent-a2/screen/action", { type: "click", x: 10, y: 10 });
+  assert.deepEqual([screenAfterDelete.status, screenAfterDelete.json.code], [403, "sendGuardScreenBlocked"]);
+
+  // 2b: Server restart while lent Chrome tab held the text -> captcha MUST still fail 409!
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-lent-restart-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const h2 = await startHarness(t, { dir });
+  const p2 = await prepareAndTypeLentChrome(h2.call, "agent-a1");
+
+  const h2Restart = await startHarness(t, { dir, frontWindows });
+  const capAfterRestart = await h2Restart.call("agent-a1", "POST", `/api/agent/comments/cards/${p2.cardId}/prepared`, { outcome: "captcha" });
+  assert.deepEqual([capAfterRestart.status, capAfterRestart.json.code], [409, "sendGuardCloseRequired"]);
+  assert.equal((await h2Restart.call("agent-a2", "POST", "/api/sessions/agent-a2/screen/action", { type: "click", x: 10, y: 10 })).json.code, "sendGuardScreenBlocked");
+});
+
+test("HTTP lock 3: person's 'I closed the tab' way out lifts lent lock across restarts, and server-browser close persists release", async (t) => {
+  // 3a: Lent Chrome + refused -> locked even across restart -> agent cannot call tab-closed (403) -> owner calls tab-closed (200) -> unlocked even after restart!
+  const dirA = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-wayout-"));
+  t.after(() => fs.rm(dirA, { recursive: true, force: true }));
+  const hA = await startHarness(t, { dir: dirA });
+  const { cardId } = await prepareAndTypeLentChrome(hA.call, "agent-a1");
+  assert.equal((await hA.call("owner-a", "POST", `/api/projects/proj-a/comments/cards/${cardId}/outcome`, { outcome: "refused" })).status, 200);
+  assert.equal((await hA.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/open", { url: "https://www.instagram.com/p/other/" })).json.code, "sendGuardOtherTab");
+  assert.equal((await hA.call("agent-a1", "POST", `/api/projects/proj-a/comments/cards/${cardId}/tab-closed`, {})).status, 403);
+
+  const unlocked = await hA.call("owner-a", "POST", `/api/projects/proj-a/comments/cards/${cardId}/tab-closed`, {});
+  assert.equal(unlocked.status, 200);
+  assert.deepEqual(unlocked.json.lockedTabs, []);
+  assert.equal((await hA.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/open", { url: "https://www.instagram.com/p/other/" })).status, 200);
+
+  // Restart after person's confirmation -> stays unlocked!
+  const hARestart = await startHarness(t, { dir: dirA });
+  assert.equal((await hARestart.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/open", { url: "https://www.instagram.com/p/other/" })).status, 200);
+
+  // 3b: Server browser closed later -> releaseUnclosedForSession clears persisted flag so restart stays unlocked!
+  const dirB = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-srv-release-"));
+  t.after(() => fs.rm(dirB, { recursive: true, force: true }));
+  const hB = await startHarness(t, { dir: dirB, allowClose: false });
+  const pB = await prepareAndOpen(hB.call, "agent-a1");
+  assert.equal((await hB.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "type", selector: "textarea", text: pB.preparedText })).status, 200);
+  assert.equal((await hB.call("owner-a", "POST", `/api/projects/proj-a/comments/cards/${pB.cardId}/outcome`, { outcome: "notSent" })).status, 200);
+  assert.equal((await hB.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/open", { url: "https://www.instagram.com/p/other/" })).json.code, "sendGuardOtherTab");
+
+  // Later server browser closes -> DELETE releases AND clears persisted preparedTabUnclosed on disk!
+  hB.setAllowClose(true);
+  assert.equal((await hB.call("agent-a1", "DELETE", "/api/sessions/agent-a1/browser")).status, 200);
+  assert.equal((await hB.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/open", { url: "https://www.instagram.com/p/other/" })).status, 200);
+
+  const hBRestart = await startHarness(t, { dir: dirB });
+  assert.equal((await hBRestart.call("agent-a2", "POST", "/api/sessions/agent-a2/browser/open", { url: "https://www.instagram.com/p/other/" })).status, 200);
 });

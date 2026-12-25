@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import express from "express";
-import { validateManifest } from "../../../packages/shared/plugin-manifest.js";
+import { PERMISSIONS, validateManifest } from "../../../packages/shared/plugin-manifest.js";
 import { CommentService } from "../comments/comment-service.js";
 import { agentCommentRoutes, commentRoutes } from "../routes/comments.js";
 import { authenticatePluginRequest, createPluginApiTokens, pluginLoopbackHeaders, pluginRouteAllowed } from "./api-token.js";
@@ -46,7 +46,7 @@ async function startPluginBridgeHarness(t) {
     const auth = authenticatePluginRequest(req, tokens);
     if (auth?.denied) return res.status(401).json({ error: "Invalid plugin token." });
     if (auth) {
-      req.pluginId = auth.pluginId;
+      req.pluginApiId = auth.pluginId;
       req.profile = { id: auth.profileId, name: auth.profileId === OWNER_A ? "Ana" : "Ben" };
       return next();
     }
@@ -102,12 +102,16 @@ async function startPluginBridgeHarness(t) {
   return { invokePlugin, directCall, sentCalls, tokens };
 }
 
-test("projects:comments permission is valid in manifest and allowlist excludes credentials and agent routes", () => {
+test("projects:comments permission is valid, label states send/mode powers, SDK is 0.12.0, and allowlist excludes credentials and agent routes", async () => {
   const checked = validateManifest({
     manifestVersion: 1, id: "social-test", name: "Social Test", version: "0.6.0", description: "Test plugin",
     author: { name: "Noyau" }, license: "MIT", noyau: ">=0.364.0", permissions: ["projects:comments"], server: "server.js",
   });
   assert.deepEqual(checked.errors, []);
+  assert.match(PERMISSIONS["projects:comments"].label, /send comments/i);
+  assert.match(PERMISSIONS["projects:comments"].label, /limits and modes/i);
+  const sdkPkg = JSON.parse(await fs.readFile(new URL("../../../packages/plugin-sdk/package.json", import.meta.url), "utf8"));
+  assert.equal(sdkPkg.version, "0.12.0");
   assert.equal(pluginRouteAllowed("GET", `/api/projects/${PROJECT_A}/comments`), true);
   assert.equal(pluginRouteAllowed("PUT", `/api/projects/${PROJECT_A}/comments/networks/youtube`), true);
   assert.equal(pluginRouteAllowed("POST", `/api/projects/${PROJECT_A}/comments/pause`), true);
@@ -173,6 +177,20 @@ test("projects:comments HTTP adversarial boundaries: missing permission, non-int
     invokePlugin({ interactive: true }, "comments.setNetwork", { projectId: PROJECT_A, network: "linkedin", isOn: true, handle: "acme", ownAnswersOn: true }),
     (err) => err.statusCode === 403 && err.code === "modeNotOffered",
   );
+
+  // 5b. BLOCKING: A plugin CANNOT give new risk or automatic consent even from an interactive route!
+  for (const attempt of [
+    { projectId: PROJECT_A, network: "youtube", isOn: true, handle: "acme", mode: "auto", confirmConsent: true },
+    { projectId: PROJECT_A, network: "instagram", isOn: true, handle: "acme", mode: "browserAuto", confirmRisk: true },
+    { projectId: PROJECT_A, network: "instagram", isOn: true, handle: "acme", mode: "browser", confirmRisk: true },
+    { projectId: PROJECT_A, network: "youtube", isOn: false, ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true },
+  ]) {
+    await assert.rejects(
+      invokePlugin({ interactive: true }, "comments.setNetwork", attempt),
+      (err) => err.statusCode === 403 && err.code === "consentInNoyau",
+      `plugin must not grant consent for ${attempt.network} ${attempt.mode || attempt.ownMode}`,
+    );
+  }
 
   // 6. Legitimate interactive owner actions through the plugin bridge work end-to-end!
   const net = await invokePlugin({ interactive: true }, "comments.setNetwork", { projectId: PROJECT_A, network: "youtube", isOn: true, handle: "acme", mode: "tap", dailyMax: 3 });

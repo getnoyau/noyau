@@ -38,10 +38,11 @@ function hostOf(value) {
 }
 
 export class CommentSendGuard {
-  constructor({ now = () => Date.now(), onLock = null } = {}) {
+  constructor({ now = () => Date.now(), onLock = null, onRelease = null } = {}) {
     this.now = now;
     this.onLock = onLock;
-    // cardId -> { cardId, projectId, profileId, sessionId, network, hosts, postUrl, text, state: "preparing" | "locked", openedAt, typedAt }
+    this.onRelease = onRelease;
+    // cardId -> { cardId, projectId, profileId, sessionId, network, hosts, postUrl, text, state: "preparing" | "locked", browserKind, settledUnclosed, openedAt, typedAt }
     this.byCard = new Map();
     // sessionId -> cardId
     this.bySession = new Map();
@@ -51,14 +52,28 @@ export class CommentSendGuard {
     this.onLock = typeof handler === "function" ? handler : null;
   }
 
+  setOnRelease(handler) {
+    this.onRelease = typeof handler === "function" ? handler : null;
+  }
+
   openPrepared({ cardId, projectId, profileId = "", sessionId, network, postUrl, text, replaceExistingClosed = false }) {
     const hosts = NETWORK_HOSTS[network];
     if (!hosts) throw fail("Prepared browser mode is not offered on this network.", 403, "modeNotOffered");
+    const existingForCard = this.byCard.get(cardId);
+    if (existingForCard) {
+      if (existingForCard.state === "locked" || existingForCard.settledUnclosed) {
+        throw fail("Send guard: this comment still has a locked or unclosed browser tab.", 409, "sendGuardAlreadyLocked");
+      }
+      if (!replaceExistingClosed) {
+        throw fail("Send guard: close the previous browser tab before preparing this comment again.", 409, "sendGuardCloseRequired");
+      }
+      this.release(cardId);
+    }
     if (sessionId) {
       const existingId = this.bySession.get(sessionId);
       const existing = existingId && existingId !== cardId ? this.byCard.get(existingId) : null;
       if (existing) {
-        if (existing.state === "locked") {
+        if (existing.state === "locked" || existing.settledUnclosed) {
           throw fail("Send guard: this agent already has a locked prepared comment waiting for the person to click Send.", 409, "sendGuardAlreadyLocked");
         }
         if (!replaceExistingClosed) {
@@ -77,6 +92,7 @@ export class CommentSendGuard {
       postUrl: String(postUrl || ""),
       text: sanitizePreparedText(text),
       state: "preparing",
+      browserKind: "unknown",
       settledUnclosed: false,
       openedAt: this.now(),
       typedAt: null,
@@ -87,7 +103,7 @@ export class CommentSendGuard {
   }
 
   // Rebuilds an active guard from persisted prepared or settled-unclosed cards on server startup.
-  restorePrepared({ cardId, projectId, profileId = "", sessionId, network, postUrl, text, state = "preparing", settledUnclosed = false, openedAt = null, typedAt = null }) {
+  restorePrepared({ cardId, projectId, profileId = "", sessionId, network, postUrl, text, state = "preparing", browserKind = "unknown", settledUnclosed = false, openedAt = null, typedAt = null }) {
     const hosts = NETWORK_HOSTS[network];
     if (!hosts) return null;
     const guard = {
@@ -100,6 +116,7 @@ export class CommentSendGuard {
       postUrl: String(postUrl || ""),
       text: sanitizePreparedText(text),
       state: state === "locked" ? "locked" : "preparing",
+      browserKind: String(browserKind || "unknown"),
       settledUnclosed: Boolean(settledUnclosed),
       openedAt: openedAt || this.now(),
       typedAt: typedAt || (state === "locked" ? this.now() : null),
@@ -118,12 +135,14 @@ export class CommentSendGuard {
     return true;
   }
 
-  // Lifts a settled-unclosed guard once the server confirms the browser tab is genuinely closed.
-  releaseUnclosedForSession(sessionId) {
+  // Lifts a settled-unclosed guard once the server confirms the browser tab is genuinely closed, and persists the release.
+  async releaseUnclosedForSession(sessionId) {
     const cardId = this.bySession.get(sessionId);
     const guard = cardId ? this.byCard.get(cardId) : null;
     if (!guard || !guard.settledUnclosed) return false;
-    return this.release(cardId);
+    this.release(cardId);
+    if (this.onRelease) await Promise.resolve(this.onRelease(guard)).catch(() => {});
+    return true;
   }
 
   forSession(sessionId) {
@@ -176,8 +195,8 @@ export class CommentSendGuard {
   }
 
   // Called before executing any action in a browser session (click, type, press, navigate, script, upload, fill-secret, etc.).
-  // For type/fill: verifies exact match with the card text and locks synchronously BEFORE typing starts, returning the locked guard.
-  assertBrowserAction({ sessionId, profileId = "", actor, action = {} }) {
+  // For type/fill: verifies exact match with the card text and locks synchronously BEFORE typing starts, recording browserKind.
+  assertBrowserAction({ sessionId, profileId = "", actor, action = {}, browserKind = "unknown" }) {
     if (actor === "user") return null;
     const type = String(action?.type || "").toLowerCase();
     const own = this.forSession(sessionId);
@@ -215,6 +234,7 @@ export class CommentSendGuard {
       }
       // Lock synchronously BEFORE the browser action begins so concurrent clicks are refused immediately.
       own.state = "locked";
+      own.browserKind = String(browserKind || own.browserKind || "unknown");
       own.typedAt = this.now();
       return own;
     }

@@ -229,14 +229,15 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     if (computerBrowser?.get(sessionId)) return { closed: computerBrowser.stop(sessionId), lent: true };
     if (lentOf(sessionId)) return { closed: lentTabs.stop(sessionId, "agent"), lent: true };
     const closed = await missionBrowsers.close(sessionId);
-    if (closed) sendGuard?.releaseUnclosedForSession?.(sessionId);
+    if (closed) await sendGuard?.releaseUnclosedForSession?.(sessionId);
     lentTabs?.refreshHandoverAsk(sessionId);
     return { closed };
   }));
 
   router.post("/api/sessions/:id/browser/action", handle(async ({ request, actor, sessionId }) => {
     const action = request.body || {};
-    const lockedGuard = sendGuard?.assertBrowserAction({ sessionId, profileId: profileOf(sessionId), actor, action });
+    const browserKind = computerBrowser?.get(sessionId) ? "computer" : lentTabs?.get(sessionId) ? "lent" : missionBrowsers.get(sessionId) ? "server" : "unknown";
+    const lockedGuard = sendGuard?.assertBrowserAction({ sessionId, profileId: profileOf(sessionId), actor, action, browserKind });
     if (lockedGuard) await sendGuard.persistLock(lockedGuard);
     const lent = lentOf(sessionId);
     if (lent) {
