@@ -17,14 +17,14 @@ const USAGE = `Usage:
   node scripts/noyau-comments.mjs claim <cardId>       Reserve a ready card on a browserAuto network before sending in the browser
   node scripts/noyau-comments.mjs result <cardId> sent|notSent|refused|captcha|unknown [--detail "<why>"] [--url "<commentUrl>"]
   node scripts/noyau-comments.mjs prepare <cardId>     Open a guarded browser session on a Prepared-in-browser network (person clicks Send)
-  node scripts/noyau-comments.mjs prepared <cardId> ready|confirm|captcha|notSent [--detail "<why>"] [--page-text-file <file>]
+  node scripts/noyau-comments.mjs prepared <cardId> ready|confirm|captcha|notSent [--detail "<why>"]
   node scripts/noyau-comments.mjs end --found <posts read> --dropped <posts dropped>
   node scripts/noyau-comments.mjs topics "<subject>" "<subject>" …   Suggest subjects, while no person chose them
   node scripts/noyau-comments.mjs community <subreddit>               Ask a person to paste its rules
   node scripts/noyau-comments.mjs verdict <subreddit> allowed|notAllowed|unsure "<the rule that decides>"`;
 
 const API = "/api/agent/comments";
-const OPTIONS = Object.fromEntries(["network", "url", "author", "title", "published", "score", "reason", "text", "text-file", "disclosure", "excerpt", "found", "dropped", "detail", "page-text-file"].map((name) => [name, { type: "string" }]));
+const OPTIONS = Object.fromEntries(["network", "url", "author", "title", "published", "score", "reason", "text", "text-file", "disclosure", "excerpt", "found", "dropped", "detail"].map((name) => [name, { type: "string" }]));
 
 const MODE_BRIEF = { copy: "", tap: ", tap to send (API)", auto: ", automatic (API)", browser: ", prepared in browser (person sends)", browserAuto: ", auto in browser" };
 
@@ -90,9 +90,8 @@ async function main([command = "status", ...rest]) {
     return console.log(`Prepared guard open for ${res.card.id} (${res.card.network}). Open ${res.url}, type without line breaks for ${res.account}, then stop — the tab locks so the person clicks Send.\nComment text:\n${res.text}`);
   }
   if (command === "prepared" && positionals.length === 2) {
-    const pageText = values["page-text-file"] ? await fs.readFile(values["page-text-file"], "utf8") : "";
-    const card = await post(`/cards/${encodeURIComponent(positionals[0])}/prepared`, { outcome: positionals[1], detail: values.detail, pageText });
-    return console.log(`${card.id}: ${card.status}${card.confirmed === false ? " (not found on page, ask the person)" : ""}`);
+    const card = await post(`/cards/${encodeURIComponent(positionals[0])}/prepared`, { outcome: positionals[1], detail: values.detail });
+    return console.log(`${card.id}: ${card.status}${card.confirmed === false ? " (not found outside input fields, ask the person)" : ""}`);
   }
   if (command === "end") {
     const { round, waiting, sent = 0 } = await post("/rounds/end", { found: values.found, dropped: values.dropped });

@@ -159,9 +159,10 @@ export function screenControlRoutes({ isCreatingKey = () => false, sendGuard = n
   router.delete("/api/sessions/:id/screen", handle("agent", async ({ sessionId }) => ({ closed: await screenControl.release(sessionId) })));
 
   router.post("/api/sessions/:id/screen/action", handle(null, async ({ request, actor, sessionId }) => {
-    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, actor, frontWindow: screenControl.get(sessionId)?.state()?.frontWindow || null });
+    const profileId = store.get(sessionId)?.profileId || primaryProfileId;
+    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, profileId, actor, frontWindow: screenControl.get(sessionId)?.state()?.frontWindow || null, action: request.body || {} });
     const session = actor === "agent" ? await screenControl.acquire(sessionId) : openSession(sessionId);
-    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, actor, frontWindow: session.state()?.frontWindow || null });
+    if (actor === "agent") sendGuard?.assertScreenAction({ sessionId, profileId, actor, frontWindow: session.state()?.frontWindow || null, action: request.body || {} });
     const { type, label, ...options } = request.body || {};
     const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, options) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {});
     return { step, state: session.state() };

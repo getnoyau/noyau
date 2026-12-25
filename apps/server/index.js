@@ -1691,7 +1691,22 @@ const comments = new CommentService({
   sendGuard: commentSendGuard,
   deps: {
     productName: (projectId) => projects.get(projectId)?.name || "",
+    projectProfileId: (projectId) => projects.get(projectId)?.profileId || primaryProfileId,
     projectDocs: (projectId) => readProjectDocsSnippet(projectId),
+    closeAgentBrowser: async (sessionId) => {
+      if (!sessionId) return false;
+      if (missionBrowsers.get(sessionId)) {
+        const closed = await missionBrowsers.close(sessionId);
+        lentTabs?.refreshHandoverAsk(sessionId);
+        return Boolean(closed);
+      }
+      return false;
+    },
+    readNonEditablePageText: async (sessionId) => {
+      const session = sessionId ? missionBrowsers.get(sessionId) : null;
+      if (!session?.readNonEditableText) return null;
+      return session.readNonEditableText();
+    },
     runStatus: (projectId) => { const run = playbooks.panelRun(projectId, "comments"); return !run ? "none" : run.status === "paused" ? "paused" : "active"; },
     onProgress: (projectId) => playbooks.serial(projectId, async () => { const run = playbooks.panelRun(projectId, "comments"); if (run) await playbooks.inventory(run); }).catch(swallow("comments.steps")),
     onRoundEnded: ({ projectId, waiting }) => {

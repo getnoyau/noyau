@@ -83,3 +83,42 @@ export function probeBotCheck() {
     html: (document.documentElement?.outerHTML || "").slice(0, 200000),
   };
 }
+
+// Visible page text strictly outside editable fields (input, textarea, contenteditable, role=textbox),
+// so a typed draft still sitting in a comment field is never mistaken for a published comment.
+export function readNonEditableText({ maxTextChars = 200_000 } = {}) {
+  const isEditable = (el) => {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = el.tagName;
+    if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SCRIPT" || tag === "STYLE" || tag === "NOSCRIPT") return true;
+    if (el.isContentEditable) return true;
+    const ce = el.getAttribute?.("contenteditable");
+    if (ce !== null && ce !== "false") return true;
+    const role = (el.getAttribute?.("role") || "").toLowerCase();
+    return role === "textbox" || role === "combobox" || role === "searchbox";
+  };
+  const isHidden = (el) => {
+    const style = getComputedStyle(el);
+    if (style.display === "none" || style.visibility === "hidden") return true;
+    const rect = el.getBoundingClientRect();
+    return rect.width < 1 || rect.height < 1;
+  };
+  const parts = [];
+  let total = 0;
+  const walk = (node) => {
+    if (!node || total >= maxTextChars) return;
+    if (node.nodeType === 3) {
+      const value = node.nodeValue || "";
+      if (value.trim()) {
+        parts.push(value);
+        total += value.length;
+      }
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    if (isEditable(node) || isHidden(node)) return;
+    for (const child of node.childNodes) walk(child);
+  };
+  if (document.body) walk(document.body);
+  return parts.join(" ").replace(/\s+/g, " ").trim().slice(0, maxTextChars);
+}

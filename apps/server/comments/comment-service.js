@@ -56,10 +56,46 @@ export class CommentService {
     this.store = new SessionStore(file);
     Object.assign(this, { deps, senders, checker, sendGuard, now, readyModes });
     this.chains = new Map();
+    if (this.sendGuard?.setOnLock) {
+      this.sendGuard.setOnLock((guard) => this.markPreparedLocked(guard.projectId, guard.cardId));
+    }
   }
 
-  load() {
-    return this.store.load();
+  async load() {
+    await this.store.load();
+    this.restoreGuards();
+  }
+
+  // Rebuilds active send guards from all persisted non-expired prepared cards after a server restart.
+  restoreGuards() {
+    if (!this.sendGuard?.restorePrepared) return;
+    for (const projectId of Object.keys(this.store.all())) {
+      const state = this.state(projectId);
+      for (const card of state.cards) {
+        if (card.status !== "prepared") continue;
+        this.sendGuard.restorePrepared({
+          cardId: card.id,
+          projectId,
+          profileId: card.preparedProfileId || this.deps.projectProfileId?.(projectId) || "",
+          sessionId: card.sendingBy || null,
+          network: card.network,
+          postUrl: card.url,
+          text: card.preparedText || sanitizePreparedText(card.text),
+          state: card.preparedLocked ? "locked" : "preparing",
+          openedAt: card.openedAt || card.createdAt,
+          typedAt: card.preparedLockedAt || null,
+        });
+      }
+    }
+  }
+
+  async markPreparedLocked(projectId, cardId) {
+    return this.change(projectId, (state) => {
+      const card = state.cards.find((item) => item.id === cardId);
+      if (!card || card.status !== "prepared") return false;
+      if (!card.preparedLocked) Object.assign(card, { preparedLocked: true, preparedLockedAt: this.now() });
+      return true;
+    });
   }
 
   // One change at a time per project, so two rounds or two taps cannot take the same slot.
@@ -584,37 +620,82 @@ export class CommentService {
       const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
       if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
       const preparedText = sanitizePreparedText(card.text);
-      this.sendGuard?.openPrepared({ cardId: card.id, projectId, sessionId: by.agentId || null, network: card.network, postUrl: card.url, text: preparedText });
-      Object.assign(card, { status: "prepared", mode: "browser", openedAt: now, sendingBy: by.agentId || null, account: settings.handle, preparedReady: false });
+      const profileId = String(by.profileId || this.deps.projectProfileId?.(projectId) || "");
+      this.sendGuard?.openPrepared({ cardId: card.id, projectId, profileId, sessionId: by.agentId || null, network: card.network, postUrl: card.url, text: preparedText });
+      Object.assign(card, { status: "prepared", mode: "browser", openedAt: now, sendingBy: by.agentId || null, account: settings.handle, preparedReady: false, preparedLocked: false, preparedLockedAt: null, preparedProfileId: profileId, preparedText });
       return { card, account: settings.handle, url: card.url, text: preparedText };
     });
   }
 
-  // Updates a prepared card after typing, on captcha/sign-in fallback, or on page-text confirmation after the person clicked Send.
-  async finishPrepare(projectId, cardId, { outcome, detail = "", pageText = "" } = {}, by = {}) {
+  // Updates a prepared card after typing, on captcha/sign-in fallback, or on server-verified non-editable page confirmation.
+  // Never trusts page text supplied by the agent, and closes the tab before releasing a locked guard on captcha/notSent.
+  async finishPrepare(projectId, cardId, { outcome, detail = "" } = {}, by = {}) {
     if (!PREPARE_OUTCOMES.has(outcome)) throw fail("Expected: ready, confirm, captcha or notSent.");
-    return this.change(projectId, (state) => {
+    const peek = await this.serial(projectId, () => {
+      const state = this.state(projectId);
       const card = state.cards.find((item) => item.id === cardId);
       if (!card) throw fail("Comment not found.", 404);
       if (card.status !== "prepared") throw fail("This comment is not prepared in the browser.", 409, "handled");
       if (card.sendingBy !== (by.agentId || null)) throw fail("Another agent prepared this comment.", 403, "wrongAgent");
-      const now = this.now();
-      const note = oneLine(detail, LIMITS.reason);
-      if (outcome === "ready") {
+      const guard = this.sendGuard?.forCard(card.id) || null;
+      return { card, isLocked: Boolean(card.preparedLocked || guard?.state === "locked"), sendingBy: card.sendingBy || by.agentId || null };
+    });
+
+    if (outcome === "ready") {
+      return this.change(projectId, (state) => {
+        const card = state.cards.find((item) => item.id === cardId);
+        if (!card || card.status !== "prepared") throw fail("This comment is not prepared in the browser.", 409, "handled");
         Object.assign(card, { preparedReady: true });
         return card;
-      }
-      if (outcome === "confirm") {
-        const expected = sanitizePreparedText(card.text);
-        const found = this.sendGuard ? this.sendGuard.confirmFromPage(card.id, pageText).found : String(pageText || "").replace(/\s+/g, " ").includes(expected);
-        if (!found) return { ...card, confirmed: false };
+      });
+    }
+
+    if (outcome === "confirm") {
+      if (!peek.isLocked) return { ...peek.card, confirmed: false, askPerson: true };
+      const pageData = this.deps.readNonEditablePageText
+        ? await Promise.resolve(this.deps.readNonEditablePageText(peek.sendingBy)).catch(() => null)
+        : null;
+      const pageText = typeof pageData === "string" ? pageData : String(pageData?.text || "");
+      const pageUrl = typeof pageData === "object" && pageData ? String(pageData.url || "") : "";
+      const found = Boolean(
+        pageText && (
+          this.sendGuard
+            ? this.sendGuard.confirmFromPage(cardId, pageText, pageUrl).found
+            : pageText.replace(/\s+/g, " ").includes(sanitizePreparedText(peek.card.text))
+        )
+      );
+      if (!found) return { ...peek.card, confirmed: false, askPerson: true };
+      return this.change(projectId, (state) => {
+        const card = state.cards.find((item) => item.id === cardId);
+        if (!card || card.status !== "prepared") throw fail("This comment is not prepared in the browser.", 409, "handled");
+        if (card.sendingBy !== (by.agentId || null)) throw fail("Another agent prepared this comment.", 403, "wrongAgent");
         this.sendGuard?.release(card.id);
-        Object.assign(card, { status: "sent", sendingBy: null, decidedAt: now, decidedBy: "Person (browser)" });
+        Object.assign(card, { status: "sent", sendingBy: null, preparedLocked: false, preparedLockedAt: null, decidedAt: this.now(), decidedBy: "Person (browser)" });
         return { ...card, confirmed: true };
+      });
+    }
+
+    // captcha or notSent: once typed, the server must close the tab FIRST before lifting the lock.
+    if (peek.isLocked) {
+      const closed = this.deps.closeAgentBrowser
+        ? await Promise.resolve(this.deps.closeAgentBrowser(peek.sendingBy)).catch(() => false)
+        : false;
+      const isClosed = closed === true || closed?.closed === true;
+      if (!isClosed) {
+        throw fail("Send guard: the browser tab must be closed by the server before lifting the lock on a typed comment. Ask the person to settle the card.", 409, "sendGuardCloseRequired");
       }
+    } else if (this.deps.closeAgentBrowser && peek.sendingBy) {
+      await Promise.resolve(this.deps.closeAgentBrowser(peek.sendingBy)).catch(() => {});
+    }
+
+    return this.change(projectId, (state) => {
+      const card = state.cards.find((item) => item.id === cardId);
+      if (!card || card.status !== "prepared") throw fail("This comment is not prepared in the browser.", 409, "handled");
+      if (card.sendingBy !== (by.agentId || null)) throw fail("Another agent prepared this comment.", 403, "wrongAgent");
+      const note = oneLine(detail, LIMITS.reason);
       this.sendGuard?.release(card.id);
       Object.assign(card, {
-        status: "ready", mode: "copy", openedAt: null, sendingBy: null, preparedReady: false, fallbackCode: outcome,
+        status: "ready", mode: "copy", openedAt: null, sendingBy: null, preparedReady: false, preparedLocked: false, preparedLockedAt: null, fallbackCode: outcome,
         fallbackDetail: note || (outcome === "captcha" ? "Captcha or sign-in check stopped browser preparation." : "Could not prepare in the browser."),
       });
       return card;
@@ -662,8 +743,8 @@ export class CommentService {
     return this.changeCard(projectId, cardId, ["opened", "prepared"], (card, state) => {
       const now = this.now();
       this.sendGuard?.release(card.id);
-      if (outcome === "notSent") return Object.assign(card, { status: "ready", openedAt: null, sendingBy: null, preparedReady: false });
-      Object.assign(card, { status: OUTCOMES[outcome], sendingBy: null, decidedAt: now, decidedBy: clean(by, LIMITS.by) });
+      if (outcome === "notSent") return Object.assign(card, { status: "ready", openedAt: null, sendingBy: null, preparedReady: false, preparedLocked: false, preparedLockedAt: null });
+      Object.assign(card, { status: OUTCOMES[outcome], sendingBy: null, preparedLocked: false, preparedLockedAt: null, decidedAt: now, decidedBy: clean(by, LIMITS.by) });
       if (outcome === "refused") this.recordRefusal(state.networks[card.network], now);
     });
   }

@@ -551,9 +551,18 @@ test("changing a network handle keeps waiting cards bound to the old account and
   await assert.rejects(comments.sendCard("p1", ytCard.id, "Ana"), refusedWith("accountChanged"));
 });
 
-test("Prepared in browser mode: activates send guard, strips line breaks, confirms exact comment or falls back on captcha", async (t) => {
+test("Prepared in browser mode: activates send guard, strips line breaks, confirms via server non-editable text or closes tab on captcha", async (t) => {
   const sendGuard = new CommentSendGuard();
-  const { comments } = await setup(t, { sendGuard });
+  let pageState = { url: "https://www.instagram.com/reel/Cx-1/", text: "Only unrelated text." };
+  let closedSessions = [];
+  const { comments } = await setup(t, {
+    sendGuard,
+    deps: {
+      projectProfileId: () => "profile-1",
+      readNonEditablePageText: async () => pageState,
+      closeAgentBrowser: async (sessionId) => { closedSessions.push(sessionId); return true; },
+    },
+  });
   await assert.rejects(on(comments, "instagram", { handle: "@acme", mode: "browser" }), refusedWith("riskNotConfirmed"));
   await assert.rejects(on(comments, "reddit", { handle: "acme", mode: "browser", confirmRisk: true }), refusedWith("modeNotOffered"));
   await on(comments, "instagram", { handle: "@acme", mode: "browser", confirmRisk: true });
@@ -562,29 +571,32 @@ test("Prepared in browser mode: activates send guard, strips line breaks, confir
   const prep = await comments.prepareCard("p1", c1.id, AGENT);
   assert.equal(prep.text.includes("\n"), false);
   assert.equal(sendGuard.forCard(c1.id).state, "preparing");
-  sendGuard.noteBrowserActionDone({ sessionId: AGENT.agentId, actor: "agent", action: { type: "type", text: prep.text } });
+  const locked = sendGuard.assertBrowserAction({ sessionId: AGENT.agentId, profileId: "profile-1", actor: "agent", action: { type: "type", text: prep.text } });
+  await sendGuard.persistLock(locked);
   assert.equal(sendGuard.forCard(c1.id).state, "locked");
   await comments.finishPrepare("p1", c1.id, { outcome: "ready" }, AGENT);
   assert.equal(comments.view("p1").queue[0].status, "prepared");
 
-  // Confirm without comment present leaves card prepared; with exact comment marks sent and releases guard.
-  const notYet = await comments.finishPrepare("p1", c1.id, { outcome: "confirm", pageText: "Only unrelated text." }, AGENT);
+  // Agent-supplied pageText is ignored: server reads non-editable page text.
+  const notYet = await comments.finishPrepare("p1", c1.id, { outcome: "confirm", pageText: prep.text }, AGENT);
   assert.equal(notYet.confirmed, false);
   assert.equal(sendGuard.forCard(c1.id).state, "locked");
-  const confirmed = await comments.finishPrepare("p1", c1.id, { outcome: "confirm", pageText: `Header ${prep.text} Footer` }, AGENT);
+  pageState = { url: prep.url, text: `Header ${prep.text} Footer` };
+  const confirmed = await comments.finishPrepare("p1", c1.id, { outcome: "confirm" }, AGENT);
   assert.deepEqual([confirmed.confirmed, confirmed.status], [true, "sent"]);
-  assert.equal(sendGuard.forCard(c1.id), null, "guard released after confirmation");
+  assert.equal(sendGuard.forCard(c1.id), null, "guard released after server-verified confirmation");
 
-  // Captcha during prepare falls back to Copy + open and releases the guard.
-  const c2 = await comments.propose("p1", post("instagram", { text: TEXTS[4] }), AGENT);
-  // Advance past 30-min spacing is not needed if we test on facebook:
+  // Captcha during prepare closes the browser tab first, falls back to Copy + open, and releases the guard.
   await on(comments, "facebook", { handle: "AcmePage", mode: "browser", confirmRisk: true });
   const f1 = await comments.propose("p1", post("facebook", { text: TEXTS[5] }), AGENT);
-  await comments.prepareCard("p1", f1.id, AGENT);
+  const fPrep = await comments.prepareCard("p1", f1.id, AGENT);
+  const fLocked = sendGuard.assertBrowserAction({ sessionId: AGENT.agentId, profileId: "profile-1", actor: "agent", action: { type: "type", text: fPrep.text } });
+  await sendGuard.persistLock(fLocked);
+  closedSessions = [];
   const back = await comments.finishPrepare("p1", f1.id, { outcome: "captcha", detail: "Captcha shown." }, AGENT);
+  assert.deepEqual(closedSessions, [AGENT.agentId]);
   assert.deepEqual([back.status, back.mode, back.fallbackCode], ["ready", "copy", "captcha"]);
   assert.equal(sendGuard.forCard(f1.id), null);
-  void c2;
 });
 
 test("flushAuto backs off on busy/quotaExceeded and stops retrying on handleMismatch/authExpired until fixed", async (t) => {

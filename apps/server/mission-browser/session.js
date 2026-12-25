@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { detectBotCheck } from "./bot-check.js";
 import { bounded } from "./bounded.js";
-import { describeElementAt, probeBotCheck, readPageContent } from "./page-scripts.js";
+import { describeElementAt, probeBotCheck, readNonEditableText, readPageContent } from "./page-scripts.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
 import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./secrets.js";
@@ -353,6 +353,13 @@ export class MissionBrowserSession {
     const content = await this.page.evaluate(readPageContent, { maxTextChars: MAX_TEXT_CHARS, maxControls: MAX_CONTROLS });
     const botCheck = await this.refreshBotCheck();
     return noteShown(this, { url: this.page.url(), ...content, botCheck });
+  }
+
+  // Server-only read of visible text outside editable fields (for prepared comment send confirmation).
+  async readNonEditableText() {
+    this.lastActiveAtMs = this.now();
+    const text = await this.page.evaluate(readNonEditableText, { maxTextChars: 200_000 });
+    return { url: this.page.url(), text };
   }
 
   screenshot(clip) {
