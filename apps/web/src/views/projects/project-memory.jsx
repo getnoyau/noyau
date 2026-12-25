@@ -13,32 +13,39 @@ import { EmptyState } from "../../ui/empty-state.jsx";
 import { Field, TextArea, TextInput } from "../../ui/field.jsx";
 import { Segmented } from "../../ui/segmented.jsx";
 import { Skeleton } from "../../ui/skeleton.jsx";
-import { KINDS, proposalsToShow, subjectKey } from "./project-memory-model.js";
+import { KINDS, proposalsToShow, replacedBy, subjectKey } from "./project-memory-model.js";
 
 const MAX_CHARS = 400;
 const KIND_LABELS = { constraint: () => tr("projectMemory.kindConstraint"), state: () => tr("projectMemory.kindState"), decision: () => tr("projectMemory.kindDecision"), howto: () => tr("projectMemory.kindHowto") };
 const GROUP_LABELS = { constraint: () => tr("projectMemory.constraints"), state: () => tr("projectMemory.states"), decision: () => tr("projectMemory.decisions"), howto: () => tr("projectMemory.howtos") };
 const day = (at) => new Date(at).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
 
-function FactForm({ start, isNew = false, isBusy, submitLabel, onSubmit, onCancel }) {
+// What disappears from the active facts, shown before the click that replaces it.
+function Replaces({ fact }) {
+  return fact && <p className="nypm-replaces"><strong>{tr("projectMemory.replaces", KIND_LABELS[fact.kind]())}</strong> {fact.text}</p>;
+}
+
+function FactForm({ start, facts = [], isNew = false, isBusy, submitLabel, onSubmit, onCancel }) {
   const [subject, setSubject] = useState(start.key || "");
   const [text, setText] = useState(start.text || "");
   const [kind, setKind] = useState(start.kind || "decision");
   const [errors, setErrors] = useState({});
+  const replaced = isNew ? replacedBy(facts, subjectKey(subject)) : null;
   const submit = (event) => {
     event.preventDefault();
     const key = isNew ? subjectKey(subject) : start.key;
     const found = { subject: key.length < 2 ? tr("projectMemory.subjectMissing") : "", text: text.trim() ? "" : tr("projectMemory.textMissing") };
     setErrors(found);
-    if (!found.subject && !found.text) onSubmit({ key, kind, text: text.trim() });
+    if (!found.subject && !found.text) onSubmit({ key, kind, text: text.trim(), ...(isNew ? { replaces: replaced?.id } : {}) });
   };
   return (
     <form className="nypm-form" onSubmit={submit}>
       {isNew && <Field label={tr("projectMemory.subject")} hint={tr("projectMemory.subjectHint")} error={errors.subject}><TextInput value={subject} maxLength={60} autoFocus onChange={(event) => setSubject(event.target.value)} /></Field>}
+      <Replaces fact={replaced} />
       <Field label={tr("projectMemory.fact")} hint={tr("projectMemory.factHint", text.length, MAX_CHARS)} error={errors.text}><TextArea value={text} rows={4} maxLength={MAX_CHARS} autoFocus={!isNew} onChange={(event) => setText(event.target.value)} /></Field>
       <Segmented label={tr("projectMemory.kind")} value={kind} onChange={setKind} options={KINDS.map((value) => ({ value, label: KIND_LABELS[value]() }))} />
       <div className="nypm-actions">
-        <Button type="submit" variant="primary" busy={isBusy}>{submitLabel}</Button>
+        <Button type="submit" variant="primary" busy={isBusy}>{replaced ? tr("projectMemory.replace") : submitLabel}</Button>
         <Button variant="ghost" disabled={isBusy} onClick={onCancel}>{tr("common.cancel")}</Button>
       </div>
     </form>
@@ -60,7 +67,7 @@ function FactRow({ fact, canEdit, busyId, act }) {
   const [isEditing, setIsEditing] = useState(false);
   const isBusy = busyId === fact.id;
   const toCheck = fact.status !== "current";
-  if (isEditing) return <li><FactForm start={fact} isBusy={isBusy} submitLabel={tr("common.save")} onCancel={() => setIsEditing(false)} onSubmit={async (change) => { if (await act(fact.id, "facts", { ...change, visibility: fact.visibility })) setIsEditing(false); }} /></li>;
+  if (isEditing) return <li><FactForm start={fact} isBusy={isBusy} submitLabel={tr("common.save")} onCancel={() => setIsEditing(false)} onSubmit={async (change) => { if (await act(fact.id, `facts/${fact.id}/edit`, { kind: change.kind, text: change.text })) setIsEditing(false); }} /></li>;
   return (
     <li>
       <p className="nypm-text">{fact.isPinned && <AppIcon name="pin" size={13} aria-label={tr("projectMemory.pinned")} />}{fact.text}</p>
@@ -77,24 +84,41 @@ function FactRow({ fact, canEdit, busyId, act }) {
   );
 }
 
-function ProposalRow({ item, busyId, act }) {
+function ProposalRow({ item, facts, busyId, act }) {
   const [isEditing, setIsEditing] = useState(false);
   const isBusy = busyId === item.id;
+  const replaced = replacedBy(facts, item.key);
+  const acceptLabel = replaced ? tr("projectMemory.replace") : tr("projectMemory.accept");
   const answer = (body) => act(item.id, `proposals/${item.id}`, body);
   return (
     <li>
+      <Replaces fact={replaced} />
       {isEditing
-        ? <FactForm start={item} isBusy={isBusy} submitLabel={tr("projectMemory.accept")} onCancel={() => setIsEditing(false)} onSubmit={(change) => answer({ isAccepted: true, ...change })} />
+        ? <FactForm start={item} isBusy={isBusy} submitLabel={acceptLabel} onCancel={() => setIsEditing(false)} onSubmit={(change) => answer({ ...change, isAccepted: true, replaces: replaced?.id })} />
         : <>
           <p className="nypm-text">{item.text}</p>
           <span className="nypm-line"><Chip>{KIND_LABELS[item.kind]()}</Chip>{item.why && <small className="nypm-meta">{item.why}</small>}</span>
           <details className="nypm-source"><summary>{[item.source.agent || tr("memoryRequest.agent"), item.source.at && day(item.source.at), `${item.source.notes} ${trPlural(item.source.notes, "projectMemory.note", "projectMemory.notes")}`].filter(Boolean).join(" · ")}</summary><p>{item.source.excerpt}</p></details>
           <div className="nypm-actions">
-            <Button size="sm" variant="secondary" busy={isBusy} onClick={() => answer({ isAccepted: true })}>{tr("projectMemory.accept")}</Button>
+            <Button size="sm" variant="secondary" busy={isBusy} onClick={() => answer({ isAccepted: true, replaces: replaced?.id })}>{acceptLabel}</Button>
             <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => setIsEditing(true)}>{tr("common.edit")}</Button>
             <Button size="sm" variant="ghost" disabled={isBusy} onClick={() => answer({ isAccepted: false })}>{tr("projectMemory.refuse")}</Button>
           </div>
         </>}
+    </li>
+  );
+}
+
+function ArchivedRow({ fact, facts, canEdit, busyId, act }) {
+  const replaced = canEdit ? replacedBy(facts, fact.key, fact.visibility) : null;
+  const isExpired = fact.expiresAt && Date.parse(fact.expiresAt) <= Date.now();
+  return (
+    <li>
+      <p className="nypm-text">{fact.text}</p>
+      <small className="nypm-meta">{[KIND_LABELS[fact.kind]?.(), relativeDate(Date.parse(fact.archivedAt)), fact.expiresAt && !isExpired && tr("projectMemory.until", day(fact.expiresAt))].filter(Boolean).join(" · ")}</small>
+      {isExpired && <small className="nypm-warning">{tr("projectMemory.expiredOn", day(fact.expiresAt))}</small>}
+      <Replaces fact={replaced} />
+      {canEdit && <div className="nypm-actions"><Button size="sm" variant="ghost" busy={busyId === fact.id} onClick={() => act(fact.id, `facts/${fact.id}/restore`, { replaces: replaced?.id })}>{replaced ? tr("projectMemory.replace") : tr("projectMemory.restore")}</Button></div>}
     </li>
   );
 }
@@ -124,7 +148,12 @@ export default function ProjectMemory({ project, api }) {
       await api(`${base}/${path}`, { method: "POST", body: JSON.stringify(body) });
       await load();
       return true;
-    } catch (reason) { setError(reason.message); return false; } finally { setBusyId(""); }
+    } catch (reason) {
+      // The list may be older than what refused the change: show it as it is now, with the reason.
+      await load();
+      setError(reason.message);
+      return false;
+    } finally { setBusyId(""); }
   };
 
   if (!data) return error ? <Banner tone="error" action={<Button size="sm" onClick={load}>{tr("common.retry")}</Button>}>{error}</Banner> : <Skeleton kind="list" count={4} />;
@@ -140,20 +169,16 @@ export default function ProjectMemory({ project, api }) {
         {canEdit && !isAdding && facts.length > 0 && <Button variant="primary" onClick={() => setIsAdding(true)}>{tr("projectMemory.add")}</Button>}
       </header>
       {error && <Banner tone="error">{error}</Banner>}
-      {isAdding && <div className="nypm-new"><FactForm isNew start={{}} isBusy={busyId === "new"} submitLabel={tr("projectMemory.add")} onCancel={() => setIsAdding(false)} onSubmit={async (fact) => { if (await act("new", "facts", fact)) setIsAdding(false); }} /></div>}
+      {isAdding && <div className="nypm-new"><FactForm isNew start={{}} facts={facts} isBusy={busyId === "new"} submitLabel={tr("projectMemory.add")} onCancel={() => setIsAdding(false)} onSubmit={async (fact) => { if (await act("new", "facts", fact)) setIsAdding(false); }} /></div>}
       {!facts.length && !proposals.length && !isAdding && <EmptyState icon={<AppIcon name="memory" size={20} />} title={tr("projectMemory.empty")} description={tr("projectMemory.emptyHint")} action={canEdit && <Button variant="primary" onClick={() => setIsAdding(true)}>{tr("projectMemory.add")}</Button>} />}
-      {proposals.length > 0 && <Group title={tr("projectMemory.proposals")} hint={tr("projectMemory.proposalsHint")} count={proposals.length}>{shown.map((item) => <ProposalRow key={item.id} item={item} busyId={busyId} act={act} />)}</Group>}
+      {proposals.length > 0 && <Group title={tr("projectMemory.proposals")} hint={tr("projectMemory.proposalsHint")} count={proposals.length}>{shown.map((item) => <ProposalRow key={item.id} item={item} facts={facts} busyId={busyId} act={act} />)}</Group>}
       {proposals.length > shown.length && <Button className="nypm-more" onClick={() => setShowsAll(true)}>{tr("projectMemory.showAll", proposals.length)}</Button>}
       {toCheck.length > 0 && <Group title={tr("projectMemory.toCheck")} hint={tr("projectMemory.toCheckHint")} count={toCheck.length}>{toCheck.map(row)}</Group>}
       {KINDS.map((kind) => {
         const list = current.filter((fact) => fact.kind === kind).sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)) || b.verifiedAt.localeCompare(a.verifiedAt));
         return list.length > 0 && <Group key={kind} title={GROUP_LABELS[kind]()} count={list.length}>{list.map(row)}</Group>;
       })}
-      {archived.length > 0 && <details className="nypm-archive"><summary>{tr("projectMemory.archived", archived.length)}</summary><ul className="nypm-rows">{archived.map((fact) => <li key={fact.id}>
-        <p className="nypm-text">{fact.text}</p>
-        <small className="nypm-meta">{[KIND_LABELS[fact.kind]?.(), relativeDate(Date.parse(fact.archivedAt))].filter(Boolean).join(" · ")}</small>
-        {canEdit && <div className="nypm-actions"><Button size="sm" variant="ghost" busy={busyId === fact.id} onClick={() => act(fact.id, "facts", { key: fact.key, kind: fact.kind, text: fact.text, visibility: fact.visibility })}>{tr("projectMemory.restore")}</Button></div>}
-      </li>)}</ul></details>}
+      {archived.length > 0 && <details className="nypm-archive"><summary>{tr("projectMemory.archived", archived.length)}</summary><ul className="nypm-rows">{archived.map((fact) => <ArchivedRow key={fact.id} fact={fact} facts={facts} canEdit={canEdit} busyId={busyId} act={act} />)}</ul></details>}
     </div>
   );
 }

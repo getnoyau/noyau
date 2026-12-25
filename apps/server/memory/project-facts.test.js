@@ -131,3 +131,40 @@ test("constraints come first, then states, then what is closest to the work", ()
   const ranked = rankFacts([fact("a", "decision", "Colours of the site"), fact("b", "howto", "Import invoices from the bank"), fact("c", "state", "Live"), fact("d", "constraint", "Never push main")], "fix the bank import");
   assert.deepEqual(ranked.map((item) => item.id), ["d", "c", "b", "a"]);
 });
+
+async function dated(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-facts-dated-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const clock = { now: Date.UTC(2026, 11, 25) };
+  return { clock, facts: new ProjectFacts({ root, now: () => clock.now }), alex: { profileId: "alex", name: "Alex", isPerson: true } };
+}
+const DAYS = 24 * 60 * 60 * 1000;
+
+test("correcting a fact keeps its expiry, evidence and duration", async (t) => {
+  const { clock, facts, alex } = await dated(t);
+  for (const kind of ["constraint", "state"]) {
+    const { fact } = await facts.set("p", { key: `${kind}.one`, kind, text: "Frist wording.", days: 30, commit: "abcdef1", files: ["a.js"] }, alex);
+    clock.now += 10 * DAYS;
+    const { fact: edited } = await facts.edit("p", fact.id, { text: `First wording of the ${kind}.` }, alex);
+    assert.deepEqual([edited.expiresAt, edited.source.commit, edited.source.files, edited.kind], [fact.expiresAt, "abcdef1", ["a.js"], kind]);
+    const { fact: confirmed } = await facts.confirm("p", edited.id, alex);
+    assert.equal(Date.parse(confirmed.expiresAt), clock.now + 30 * DAYS, "still 30 days once confirmed");
+  }
+  const { fact } = await facts.set("p", { key: "state.two", kind: "state", text: "Beta is open." }, alex);
+  assert.equal((await facts.edit("p", fact.id, { text: "Beta stays open.", kind: "decision" }, alex)).fact.expiresAt, null);
+});
+
+test("a restored fact keeps an expiry still ahead, and comes back as expired otherwise", async (t) => {
+  const { clock, facts, alex } = await dated(t);
+  const { fact } = await facts.set("p", { key: "rule.one", kind: "constraint", text: "A rule.", days: 30, commit: "abcdef1" }, alex);
+  await facts.archive("p", fact.id, alex);
+  clock.now += 10 * DAYS;
+  const { fact: restored } = await facts.restore("p", fact.id, null, alex);
+  assert.deepEqual([restored.expiresAt, restored.source.commit], [fact.expiresAt, "abcdef1"]);
+  assert.deepEqual([(await facts.list("p", "alex"))[0].status, (await facts.archived("p", "alex")).length], ["current", 0]);
+  await facts.archive("p", restored.id, alex);
+  clock.now += 40 * DAYS;
+  await facts.restore("p", restored.id, null, alex);
+  const [late] = await facts.list("p", "alex");
+  assert.deepEqual([late.status, late.expiresAt], ["expired", fact.expiresAt]);
+});

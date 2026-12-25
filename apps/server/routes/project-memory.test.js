@@ -47,11 +47,12 @@ test("a person reads, adds, edits, pins, archives and restores facts", async (t)
   const { call } = await server(t);
   await call("alex", "POST", `${BASE}/facts`, { key: "release.day", kind: "constraint", text: "No release on Friday." });
   // A person changes a constraint at once: nobody else has to agree.
-  await call("alex", "POST", `${BASE}/facts`, { key: "release.day", kind: "constraint", text: "No release at the weekend." });
+  const first = (await call("alex", "GET", BASE)).body.facts[0];
+  await call("alex", "POST", `${BASE}/facts/${first.id}/edit`, { text: "No release at the weekend." });
   let { body } = await call("alex", "GET", BASE);
   assert.deepEqual([body.canEdit, body.facts.map((fact) => fact.text), body.archived.map((fact) => fact.text)], [true, ["No release at the weekend."], ["No release on Friday."]]);
   assert.equal((await call("alex", "POST", `${BASE}/facts/${body.facts[0].id}/pin`, { isPinned: true })).body.fact.isPinned, true);
-  await call("alex", "POST", `${BASE}/facts`, { key: "release.day", text: "No release on Sunday." });
+  await call("alex", "POST", `${BASE}/facts`, { key: "release.day", text: "No release on Sunday.", replaces: body.facts[0].id });
   ({ body } = await call("alex", "GET", BASE));
   assert.equal(body.facts[0].isPinned, true, "a new version keeps its pin");
   await call("alex", "POST", `${BASE}/facts/${body.facts[0].id}/archive`);
@@ -100,4 +101,33 @@ test("the content of a switch shows what was sent and what was left aside", asyn
   assert.equal((await call("alex", "GET", "/api/sessions/noyau-atlas/handovers/ffffff")).status, 404);
   assert.equal((await call("alex", "GET", "/api/sessions/noyau-atlas/handovers/..%2F..")).status, 404);
   assert.equal((await call("atlas", "GET", "/api/sessions/noyau-atlas/handovers/abc123")).status, 403);
+});
+
+test("replacing an active fact needs its id: new fact, accepted proposal and restored fact", async (t) => {
+  const { call, proposals } = await server(t);
+  const active = async () => (await call("alex", "GET", BASE)).body.facts;
+  await call("alex", "POST", `${BASE}/facts`, { key: "release.day", kind: "constraint", text: "Never on Friday." });
+  const [rule] = await active();
+  await proposals.add("project", [{ id: "p_1", key: "release.day", kind: "decision", text: "Old idea.", profileId: "alex", source: {} }]);
+  for (const [url, body] of [[`${BASE}/facts`, { key: "release.day", text: "Another idea." }], [`${BASE}/proposals/p_1`, { isAccepted: true }], [`${BASE}/proposals/p_1`, { isAccepted: true, replaces: "f_00000000" }]]) {
+    assert.equal((await call("alex", "POST", url, body)).status, 409, `${url} ${JSON.stringify(body)}`);
+    assert.deepEqual((await active()).map((fact) => fact.id), [rule.id]);
+  }
+  assert.equal((await call("alex", "GET", BASE)).body.proposals.length, 1, "a refused acceptance leaves the proposal to be answered");
+  assert.equal((await call("alex", "POST", `${BASE}/proposals/p_1`, { isAccepted: true, replaces: rule.id })).status, 200);
+  const [idea] = await active();
+  assert.equal(idea.text, "Old idea.");
+  assert.equal((await call("alex", "POST", `${BASE}/facts/${rule.id}/restore`, {})).status, 409);
+  assert.equal((await call("alex", "POST", `${BASE}/facts/${rule.id}/restore`, { replaces: idea.id })).status, 200);
+  assert.deepEqual((await active()).map((fact) => [fact.kind, fact.text]), [["constraint", "Never on Friday."]]);
+  // The fact named was replaced meanwhile: nothing is created in its place.
+  assert.equal((await call("alex", "POST", `${BASE}/facts`, { key: "other.subject", text: "New.", replaces: rule.id })).status, 409);
+});
+
+test("agents cannot edit or restore a fact here", async (t) => {
+  const { call } = await server(t);
+  const { body } = await call("alex", "POST", `${BASE}/facts`, { key: "release.day", text: "Friday." });
+  for (const caller of ["atlas", "machine", "reader"]) for (const action of ["edit", "restore"]) {
+    assert.equal((await call(caller, "POST", `${BASE}/facts/${body.fact.id}/${action}`, { text: "x" })).status, 403);
+  }
 });

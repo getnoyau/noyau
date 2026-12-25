@@ -46,7 +46,7 @@ export function createMemoryDemo({ now }) {
   return function route(method, url, body = {}) {
     const { pathname, searchParams } = new URL(url, "http://demo.local");
     if (method === "GET" && /^\/api\/sessions\/[^/]+\/memory-preview$/.test(pathname)) return preview(searchParams.get("moment") || "launch");
-    const match = pathname.match(/^\/api\/projects\/([^/]+)\/memory(?:\/(facts|proposals)(?:\/([^/]+))?(?:\/(confirm|archive|pin))?)?$/);
+    const match = pathname.match(/^\/api\/projects\/([^/]+)\/memory(?:\/(facts|proposals)(?:\/([^/]+))?(?:\/(confirm|archive|pin|edit|restore))?)?$/);
     if (!match) return undefined;
     const [, project, kind, id, action] = match;
     if (method === "GET") return project === PROJECT ? { canEdit: true, ...state } : { canEdit: true, facts: [], archived: [], proposals: [] };
@@ -56,6 +56,13 @@ export function createMemoryDemo({ now }) {
       state.proposals = state.proposals.filter((proposal) => proposal.id !== id);
       if (item && body.isAccepted) set({ key: item.key, kind: body.kind || item.kind, text: body.text || item.text });
     } else if (!id) set(body);
+    else if (action === "edit") state.facts = state.facts.map((item) => (item === fact ? { ...fact, kind: body.kind, text: body.text } : item));
+    else if (action === "restore") {
+      const { archivedAt: _archivedAt, ...old } = state.archived.find((item) => item.id === id);
+      const replaced = state.facts.find((item) => item.key === old.key);
+      state.archived = [...(replaced ? [{ ...replaced, archivedAt: new Date().toISOString() }] : []), ...state.archived.filter((item) => item.id !== id)];
+      state.facts = [...state.facts.filter((item) => item !== replaced), old];
+    }
     else if (action === "archive") { state.facts = state.facts.filter((item) => item !== fact); state.archived.unshift({ ...fact, archivedAt: new Date().toISOString() }); }
     else if (action === "pin") fact.isPinned = Boolean(body.isPinned);
     else if (action === "confirm") Object.assign(fact, { status: "current", verifiedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 7 * DAY).toISOString() });

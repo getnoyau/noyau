@@ -23,6 +23,8 @@ const PROJECT_ID = /^[a-zA-Z0-9_-]{1,100}$/;
 
 const refuse = (code, message, status = 400) => { throw publicError(code, message, status); };
 const flat = (text) => String(text || "").replace(/\s+/g, " ").trim();
+const newId = () => `f_${crypto.randomBytes(4).toString("hex")}`;
+const inScope = (visibility, profileId) => (fact) => fact.visibility === visibility && (visibility === "project" || fact.source.profileId === profileId);
 const canSee = (fact, profileId) => fact.visibility !== "private" || (Boolean(profileId) && fact.source.profileId === profileId);
 const blank = () => ({ version: 1, revision: 0, facts: [], archived: [] });
 const isStore = (value) => Array.isArray(value?.facts) && Array.isArray(value?.archived);
@@ -99,7 +101,25 @@ export class ProjectFacts {
     return visible.map((fact) => ({ ...fact, status: this.statusOf(fact, missing) }));
   }
 
-  /** caller: { profileId, agentId, name, isPerson }. Returns { fact, replaced, similar } or { request } when a person must agree. */
+  // A person always sees which fact they replace: naming another one, or none, changes nothing.
+  assertReplaces(existing, replaces) {
+    if ((existing?.id || null) === (replaces || null)) return;
+    refuse("memory-fact-in-use", existing ? `The subject ${existing.key} already has a fact. Check the fact it would replace, then try again.` : "The fact to replace changed meanwhile. Check it, then try again.", 409);
+  }
+
+  assertNoDuplicate(data, isInScope, text, ...except) {
+    const duplicate = data.facts.find((fact) => !except.includes(fact) && isInScope(fact) && flat(fact.text).toLowerCase() === text.toLowerCase());
+    if (duplicate) refuse("memory-fact-duplicate", `This fact already exists as ${duplicate.key} (${duplicate.id}).`, 409);
+  }
+
+  assertRoom(data, isInScope, now) {
+    const active = data.facts.filter((fact) => isInScope(fact) && !(fact.expiresAt && Date.parse(fact.expiresAt) <= now));
+    if (active.length < MAX_ACTIVE_FACTS) return;
+    const oldest = active.filter((fact) => fact.kind !== "constraint").sort((a, b) => a.verifiedAt.localeCompare(b.verifiedAt)).slice(0, 5).map((fact) => `${fact.key} (${fact.id})`);
+    refuse("memory-facts-full", `This project already has ${MAX_ACTIVE_FACTS} facts. Archive or merge some first, for example: ${oldest.join(", ")}.`, 409);
+  }
+
+  /** caller: { profileId, agentId, name, isPerson }. input.replaces: id of the fact a person agreed to replace. Returns { fact, replaced, similar } or { request } when a person must agree. */
   async set(projectId, input, caller) {
     const key = String(input.key || "").trim().toLowerCase();
     const text = this.redact(flat(input.text));
@@ -110,30 +130,68 @@ export class ProjectFacts {
       const now = this.now();
       const at = new Date(now).toISOString();
       const visibility = input.visibility === "private" ? "private" : "project";
-      const sameScope = (fact) => fact.visibility === visibility && (visibility === "project" || fact.source.profileId === caller.profileId);
+      const sameScope = inScope(visibility, caller.profileId);
       const existing = data.facts.find((fact) => fact.key === key && sameScope(fact));
       const kind = input.kind || existing?.kind || "decision";
       if (!FACT_KINDS.includes(kind)) refuse("memory-fact-kind", `Kind: ${FACT_KINDS.join(", ")}.`);
-      const duplicate = data.facts.find((fact) => fact !== existing && sameScope(fact) && flat(fact.text).toLowerCase() === text.toLowerCase());
-      if (duplicate) refuse("memory-fact-duplicate", `This fact already exists as ${duplicate.key} (${duplicate.id}).`, 409);
+      if (caller.isPerson) this.assertReplaces(existing, input.replaces);
+      this.assertNoDuplicate(data, sameScope, text, existing);
       const expiresAt = expiryOf(kind, input.days, now);
       const isSame = existing && existing.kind === kind && flat(existing.text) === text;
       if (existing?.kind === "constraint" && !isSame && !caller.isPerson) return this.askPerson(existing, { action: "replace", kind, text, expiresAt, evidence }, caller, at);
       // An expiry on an existing constraint would lift it later without anyone deciding.
       if (existing?.kind === "constraint" && expiresAt && !existing.expiresAt && !caller.isPerson) return this.askPerson(existing, { action: "replace", kind, text, expiresAt, evidence }, caller, at);
-      const active = data.facts.filter((fact) => sameScope(fact) && !(fact.expiresAt && Date.parse(fact.expiresAt) <= now));
-      if (!existing && active.length >= MAX_ACTIVE_FACTS) {
-        const oldest = active.filter((fact) => fact.kind !== "constraint").sort((a, b) => a.verifiedAt.localeCompare(b.verifiedAt)).slice(0, 5).map((fact) => `${fact.key} (${fact.id})`);
-        refuse("memory-facts-full", `This project already has ${MAX_ACTIVE_FACTS} facts. Archive or merge some first, for example: ${oldest.join(", ")}.`, 409);
-      }
+      if (!existing) this.assertRoom(data, sameScope, now);
       const fact = {
-        id: `f_${crypto.randomBytes(4).toString("hex")}`, key, kind, text, visibility, expiresAt, supersedes: existing?.id || null, createdAt: at, verifiedAt: at, isPinned: Boolean(existing?.isPinned),
+        id: newId(), key, kind, text, visibility, expiresAt, supersedes: existing?.id || null, createdAt: at, verifiedAt: at, isPinned: Boolean(existing?.isPinned),
         source: { agentId: caller.agentId || null, agent: caller.name || null, isPerson: Boolean(caller.isPerson), profileId: caller.profileId || null, ...evidence },
       };
       if (existing) this.archiveIn(data, existing, isSame ? "refreshed" : "replaced", at, fact.id);
       data.facts.push(fact);
       const similar = existing ? [] : data.facts.filter((other) => other !== fact && canSee(other, caller.profileId) && similarity(`${other.key} ${other.text}`, `${key} ${text}`) >= SIMILAR_FROM).slice(0, 3).map(({ id, key: otherKey, text: otherText }) => ({ id, key: otherKey, text: otherText }));
       return { fact, replaced: existing && !isSame ? existing.id : null, similar };
+    });
+  }
+
+  /** A person corrects the words or the kind of a fact. Its expiry, evidence and last check stay: rewording proves nothing new. */
+  async edit(projectId, id, input, caller) {
+    if (!caller.isPerson) refuse("memory-person-only", "Only a person signed in to Noyau can do this.", 403);
+    const text = this.redact(flat(input.text));
+    if (!text || text.length > FACT_MAX_CHARS) refuse("memory-fact-text", `A fact is 1 to ${FACT_MAX_CHARS} characters. Split it, or keep the detail in the repository and name the file.`);
+    return this.update(projectId, (data) => {
+      const { request: _request, ...old } = this.find(data, id, caller.profileId);
+      const kind = input.kind || old.kind;
+      if (!FACT_KINDS.includes(kind)) refuse("memory-fact-kind", `Kind: ${FACT_KINDS.join(", ")}.`);
+      const now = this.now();
+      const at = new Date(now).toISOString();
+      this.assertNoDuplicate(data, inScope(old.visibility, old.source.profileId), text, data.facts.find((fact) => fact.id === old.id));
+      // Only a change of kind touches the expiry: a state needs one, and what was a state loses it.
+      const expiresAt = kind === old.kind ? old.expiresAt : kind === "state" ? old.expiresAt || expiryOf(kind, null, now) : old.kind === "state" ? null : old.expiresAt;
+      const fact = { ...old, id: newId(), kind, text, expiresAt, supersedes: old.id, createdAt: at, source: { ...old.source, agentId: null, agent: caller.name || null, isPerson: true } };
+      this.archiveIn(data, old, "replaced", at, fact.id);
+      data.facts.push(fact);
+      return { fact, replaced: old.id };
+    });
+  }
+
+  /** Brings an archived fact back as it was. One whose expiry has passed comes back as expired, to be checked. */
+  async restore(projectId, id, replaces, caller) {
+    if (!caller.isPerson) refuse("memory-person-only", "Only a person signed in to Noyau can do this.", 403);
+    return this.update(projectId, (data) => {
+      const old = data.archived.findLast((item) => item.id === id && canSee(item, caller.profileId)) || refuse("memory-fact-not-found", "Fact not found.", 404);
+      const isInScope = inScope(old.visibility, old.source.profileId);
+      const existing = data.facts.find((fact) => fact.key === old.key && isInScope(fact));
+      const now = this.now();
+      const at = new Date(now).toISOString();
+      this.assertReplaces(existing, replaces);
+      this.assertNoDuplicate(data, isInScope, flat(old.text), existing);
+      if (!existing) this.assertRoom(data, isInScope, now);
+      const { archivedAt: _archivedAt, reason: _reason, supersededBy: _supersededBy, ...kept } = old;
+      const fact = { ...kept, id: newId(), supersedes: existing?.id || null, isPinned: Boolean(kept.isPinned || existing?.isPinned) };
+      data.archived = data.archived.filter((item) => item !== old);
+      if (existing) this.archiveIn(data, existing, "replaced", at, fact.id);
+      data.facts.push(fact);
+      return { fact, replaced: existing?.id || null };
     });
   }
 
@@ -208,7 +266,7 @@ export class ProjectFacts {
       if (!isApproved) return { decided: "denied", request, fact };
       if (request.action === "archive") { this.archiveIn(data, fact, "lifted", at); return { decided: "approved", request, fact }; }
       const next = {
-        ...fact, id: `f_${crypto.randomBytes(4).toString("hex")}`, kind: request.kind, text: request.text, expiresAt: request.expiresAt, supersedes: fact.id, createdAt: at, verifiedAt: at,
+        ...fact, id: newId(), kind: request.kind, text: request.text, expiresAt: request.expiresAt, supersedes: fact.id, createdAt: at, verifiedAt: at,
         source: { agentId: request.by.agentId, agent: request.by.name, profileId: fact.source.profileId, ...request.evidence, approvedBy: caller.profileId },
       };
       this.archiveIn(data, fact, "replaced", at, next.id);

@@ -60,11 +60,24 @@ test("a new fact on a known subject replaces the old one", async ({ page }) => {
   const view = await openMemory(page);
   await view.getByRole("button", { name: "Add a fact" }).click();
   await view.getByLabel("Subject").fill("Payments.provider");
+  await expect(view.locator(".nypm-new .nypm-replaces")).toContainText("Payments stay with one provider until spring");
   await view.getByLabel("Fact", { exact: true }).fill("Two payment providers from April.");
-  await view.locator(".nypm-new").getByRole("button", { name: "Add a fact" }).click();
+  await view.locator(".nypm-new").getByRole("button", { name: "Replace the fact" }).click();
   const decisions = view.getByRole("region", { name: "Decisions" });
   await expect(decisions).toContainText("Two payment providers from April.");
   await expect(decisions).not.toContainText("until spring");
+  // Bringing the old one back shows the one it would replace in turn.
+  await view.locator(".nypm-archive summary").click();
+  const archived = view.locator(".nypm-archive li");
+  await expect(archived.locator(".nypm-replaces")).toContainText("Two payment providers from April.");
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 2000 });
+    await waitForAnimations(page);
+    expect(await auditUi(page, { scope: ".nypm" })).toEqual([]);
+    await page.screenshot({ path: shotPath(`project-memory-replace-${width}.png`) });
+  }
+  await archived.getByRole("button", { name: "Replace the fact" }).click();
+  await expect(decisions).toContainText("until spring");
 });
 
 test("a project without facts says what will appear", async ({ page }) => {

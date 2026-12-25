@@ -54,14 +54,14 @@ export class FactProposals {
     });
   }
 
-  /** edits: the key, kind or text the person changed before accepting. caller must be a person. */
+  /** edits: the key, kind or text the person changed before accepting, and `replaces`, the id of the fact they saw it replace. caller must be a person. */
   decide(projectId, id, isAccepted, caller, edits = {}) {
     if (!caller.isPerson) throw publicError("memory-person-only", "Only a person signed in to Noyau can do this.", 403);
     return this.change(projectId, async (data) => {
       const item = data.items.find((candidate) => candidate.id === id && candidate.profileId === caller.profileId);
       if (!item) throw publicError("memory-proposal-not-found", "Proposal not found.", 404);
       if (item.status !== "pending") throw publicError("memory-proposal-answered", "This proposal was already answered.", 409);
-      const fact = isAccepted ? (await this.facts.set(projectId, { key: edits.key ?? item.key, kind: edits.kind ?? item.kind, text: edits.text ?? item.text }, caller)).fact : null;
+      const fact = isAccepted ? (await this.facts.set(projectId, { key: edits.key ?? item.key, kind: edits.kind ?? item.kind, text: edits.text ?? item.text, replaces: edits.replaces }, caller)).fact : null;
       Object.assign(item, { status: isAccepted ? "accepted" : "refused", answeredAt: new Date(this.now()).toISOString(), factId: fact?.id || null });
       return { status: item.status, fact };
     });

@@ -42,10 +42,12 @@ export function projectMemoryRoutes({ facts, proposals, memory, previewHandover,
   router.post(`${PROJECT}/facts`, route(async (request) => facts.set(projectOf(request, { isWrite: true }), request.body || {}, person(request))));
   router.post(`${PROJECT}/facts/:id/confirm`, route(async (request) => facts.confirm(projectOf(request, { isWrite: true }), request.params.id, person(request))));
   router.post(`${PROJECT}/facts/:id/archive`, route(async (request) => facts.archive(projectOf(request, { isWrite: true }), request.params.id, person(request))));
+  router.post(`${PROJECT}/facts/:id/edit`, route(async (request) => facts.edit(projectOf(request, { isWrite: true }), request.params.id, request.body || {}, person(request))));
+  router.post(`${PROJECT}/facts/:id/restore`, route(async (request) => facts.restore(projectOf(request, { isWrite: true }), request.params.id, request.body?.replaces, person(request))));
   router.post(`${PROJECT}/facts/:id/pin`, route(async (request) => facts.pin(projectOf(request, { isWrite: true }), request.params.id, request.body?.isPinned === true, person(request))));
   router.post(`${PROJECT}/proposals/:id`, route(async (request) => {
-    const { isAccepted, key, kind, text } = request.body || {};
-    return proposals.decide(projectOf(request, { isWrite: true }), request.params.id, isAccepted === true, person(request), { key, kind, text });
+    const { isAccepted, key, kind, text, replaces } = request.body || {};
+    return proposals.decide(projectOf(request, { isWrite: true }), request.params.id, isAccepted === true, person(request), { key, kind, text, replaces });
   }));
 
   router.get("/api/sessions/:session/memory-preview", route(async (request) => {

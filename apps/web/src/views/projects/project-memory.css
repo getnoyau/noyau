@@ -18,6 +18,8 @@
 .nypm-meta, .nypm-warning { font-size: var(--ny-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
 .nypm-meta { color: var(--ny-text-muted); }
 .nypm-warning { color: var(--ny-state-waiting); }
+.nypm-replaces { max-width: 80ch; padding: var(--ny-space-3); border-radius: var(--ny-radius-md); background: var(--ny-surface-hover); font-size: var(--ny-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
+.nypm-replaces strong { color: var(--ny-state-waiting); font-weight: var(--ny-weight-medium); }
 .nypm-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-2); }
 .nypm-actions { display: flex; flex-wrap: wrap; gap: var(--ny-space-2); }
 .nypm-rows .nypm-actions > .nyp-ghost:first-child { margin-inline-start: calc(-1 * var(--ny-space-2)); }

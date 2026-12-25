@@ -46,11 +46,11 @@ A fact is one sentence about one subject, shared by every agent of the project (
 
 A fact can cite a commit or files. When they no longer exist, the fact is counted as unproven instead of being told as true; a constraint stays, with a warning. `--private` keeps a fact for its owner's agents.
 
-The **Memory** tab of a project shows the facts by kind, with their author, date and evidence. A person can add, edit, pin, archive and restore them there. Pinned facts come first in what agents receive. **To check** lists the facts that expired or lost their evidence, without any notification.
+The **Memory** tab of a project shows the facts by kind, with their author, date and evidence. A person can add, edit, pin, archive and restore them there. Pinned facts come first in what agents receive. Before a new, accepted or restored fact replaces an active one, the tab shows the old one; the server refuses the change (409) unless the request names it in `replaces`. Correcting a fact keeps its expiry and evidence. **To check** lists the facts that expired or lost their evidence, without any notification.
 
 ## Sorting old notes
 
-Notes written before project facts existed stay as they are. A one-time sort can propose a few facts from them (12 at most per project), which appear in the Memory tab for the person whose notes they come from. Nothing reaches an agent before that person accepts.
+Notes written before project facts existed stay as they are. A one-time sort can propose a few facts from them (12 at most per project), which appear in the Memory tab for the person whose notes they come from. Nothing reaches an agent before that person accepts; an accepted fact is readable by everyone who can open the project.
 
 ```sh
 node scripts/memory-sort.mjs backup                                    # verified copy in .data/backups

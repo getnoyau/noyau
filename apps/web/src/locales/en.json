@@ -9215,7 +9215,7 @@
   "projectMemory.toCheck": "To check",
   "projectMemory.toCheckHint": "Expired, or their evidence is gone. Confirm those that still hold.",
   "projectMemory.proposals": "Proposed from your old notes",
-  "projectMemory.proposalsHint": "Nothing here reaches agents until you accept it. Your notes were not changed.",
+  "projectMemory.proposalsHint": "Nothing here reaches agents until you accept it, and your notes stay as they are. The proposals come from your own notes: once accepted, everyone who can open this project can read the fact.",
   "projectMemory.accept": "Accept",
   "projectMemory.refuse": "Refuse",
   "projectMemory.showAll": "Show all {0} proposals",
@@ -9242,5 +9242,8 @@
   "switch.you": "You",
   "switch.agent": "Agent",
   "projectMemory.note": "note",
-  "projectMemory.notes": "notes"
+  "projectMemory.notes": "notes",
+  "projectMemory.replaces": "Replaces this active fact ({0}):",
+  "projectMemory.replace": "Replace the fact",
+  "projectMemory.expiredOn": "Expired on {0}: it will come back under To check."
 }
