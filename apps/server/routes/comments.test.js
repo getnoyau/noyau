@@ -55,6 +55,7 @@ test("an agent, an API token and a guest change nothing: every person's action a
   ];
   for (const as of ["agent", "api", "guest"]) for (const [method, pathname, body] of actions) assert.equal((await call(as, method, pathname, body)).status, 403, `${as} ${method} ${pathname}`);
   for (const [method, pathname] of actions) assert.equal(agentRouteAllowed(method, pathname), false, `the agent token policy refuses ${method} ${pathname}`);
+  for (const [as, canChange] of [["owner", true], ["agent", false], ["api", false], ["guest", false]]) assert.equal((await call(as, "GET", P)).body.canChange, canChange, as);
   const { body } = await call("owner", "GET", P);
   assert.deepEqual([body.queue[0].status, body.networks[0].dailyMax, body.communities.length], ["ready", 2, 0]);
 });
@@ -187,10 +188,10 @@ test("own-post answers HTTP adversarial checks: lying agent (stranger post, fake
     assert.equal((await call(as, "PUT", `${P}/senders/instagram`, { accessToken: "secret-ig" })).status, 403);
   }
 
-  // LinkedIn refuses own-post answers (by hand only); ceiling > 50 refused; auto requires confirmOwnConsent.
+  // LinkedIn refuses own-post answers (by hand only); a number that is not one refused; auto requires confirmOwnConsent.
   assert.equal((await call("owner", "PUT", `${P}/networks/linkedin`, { ownAnswersOn: true, handle: "acme" })).status, 403);
   assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto" })).body.code, "consentNotConfirmed");
-  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 51 })).status, 400);
+  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 0 })).status, 400);
 
   // Connect YouTube + Instagram (never echoing secrets).
   const igSecret = "EAAG-never-echo-ig-secret";

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // The "Useful comments" playbook on a real isolated Noyau: a person turns networks on, the agent proposes with its own tool,
 // the person copies, opens the post and says what happened. No real site is reached: every outside address answers a blank page.
+import fs from "node:fs/promises";
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -242,10 +244,10 @@ test("youtube server sender: automatic with consent + check step, and tap to sen
   onPageError(page, (error) => errors.push(error.message));
   await page.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${run.id}`);
   const networks = page.getByTestId("comment-networks");
-  // Connected YouTube proposes Automatic with handle prefilled once toggled on.
+  // Connected YouTube proposes Automatic with the single verified API account pre-selected in MenuSelect.
   await networks.getByRole("switch", { name: "YouTube" }).click();
   await expect(networks.getByRole("radio", { name: "Automatic" })).toBeChecked();
-  await expect(networks.getByLabel("Your YouTube account")).toHaveValue("acme");
+  await expect(networks.getByRole("button", { name: /Your YouTube account/ })).toContainText("@acme · Connected API");
   await networks.getByRole("checkbox", { name: /I authorize Noyau to publish checked comments automatically/ }).check();
   await networks.getByRole("button", { name: "Turn on" }).click();
   await expect(networks).toContainText("From acme · Automatic · 2 comments a day at most");
@@ -285,4 +287,106 @@ test("youtube server sender: automatic with consent + check step, and tap to sen
   expect(await auditUi(page, { scope: ".pb-run" })).toEqual([]);
   expect(errors).toEqual([]);
   await context.close();
+});
+
+test("comment account picker: none, one, several, Another account, saved handle, at 1280 and 390 dark and light", async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  const projectDir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-cmt-picker-"));
+  try {
+    await fs.writeFile(
+      path.join(projectDir, "README.md"),
+      [
+        "# Picker Demo",
+        "YouTube: https://www.youtube.com/@solo_yt",
+        "Instagram 1: https://www.instagram.com/alpha_ig/",
+        "Instagram 2: https://www.instagram.com/beta_ig/",
+      ].join("\n"),
+    );
+
+    const looks = [
+      { name: "desktop-dark", width: 1280, height: 900, phone: false, theme: "noyau" },
+      { name: "desktop-light", width: 1280, height: 900, phone: false, theme: "light" },
+      { name: "phone-dark", width: 390, height: 844, phone: true, theme: "noyau" },
+      { name: "phone-light", width: 390, height: 844, phone: true, theme: "light" },
+    ];
+
+    const adminCtx = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block" });
+    await noyau.login(adminCtx);
+    const { project } = await noyau.api(adminCtx, "POST", "/api/projects", { name: "Picker Demo", rootPath: projectDir });
+    const base = `/api/projects/${project.id}/playbooks`;
+    const { run } = await noyau.api(adminCtx, "POST", base, { playbookId: "useful-comments" });
+    await noyau.api(adminCtx, "POST", `${base}/${run.id}/launch`, { founderLanguage: "en" });
+    await adminCtx.close();
+
+    // 1. Functional checks on desktop-dark: none, one, several, Another account, saved handle no longer in list.
+    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+    await noyau.login(ctx);
+    await ctx.addInitScript(() => { localStorage.setItem("noyau:lang", "en"); });
+    const page = await ctx.newPage();
+    const errors = [];
+    onPageError(page, (error) => errors.push(error.message));
+    await page.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${run.id}`);
+    const networks = page.getByTestId("comment-networks");
+    await expect(networks).toBeVisible({ timeout: 30_000 });
+
+    // ONE known account (YouTube @solo_yt from README): network stays OFF until user clicks Turn on, and @solo_yt is pre-selected!
+    await expect(networks.getByRole("switch", { name: "YouTube" })).not.toBeChecked();
+    await networks.getByRole("switch", { name: "YouTube" }).click();
+    await expect(networks.getByRole("button", { name: /Your YouTube account/ })).toContainText("@solo_yt · Found in project files (not verified)");
+    await networks.getByRole("button", { name: "Cancel" }).click();
+    await expect(networks.getByRole("switch", { name: "YouTube" })).not.toBeChecked();
+
+    // NONE (TikTok): shows direct Connect TikTok API button + manual field; clicking Connect opens the TikTok sender form.
+    await networks.getByRole("switch", { name: "TikTok" }).click();
+    await expect(networks.getByTestId("cmt-account-empty-tiktok")).toBeVisible();
+    await networks.getByTestId("cmt-account-empty-tiktok").getByRole("button", { name: "Connect TikTok API" }).click();
+    await expect(page.getByTestId("tiktok-sender").getByLabel("Access token")).toBeVisible();
+    await networks.getByRole("button", { name: "Cancel" }).first().click();
+
+    // SEVERAL (Instagram: alpha_ig + beta_ig): dropdown shows Choose an account, lists both + Another account.
+    await networks.getByRole("switch", { name: "Instagram" }).click();
+    const igTrigger = networks.getByRole("button", { name: /Your Instagram account/ });
+    await expect(igTrigger).toContainText("Choose an account");
+    await igTrigger.click();
+    await expect(page.getByRole("option", { name: /@alpha_ig · Found in project files/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: /@beta_ig · Found in project files/ })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Another account" })).toBeVisible();
+    await page.getByRole("option", { name: "Another account" }).click();
+    await networks.getByLabel("Another account").fill("@custom_ig");
+    await networks.getByRole("button", { name: "Turn on" }).click();
+    await expect(networks).toContainText("From custom_ig · 2 comments a day at most");
+
+    // SAVED handle no longer in list: re-opening Instagram keeps @custom_ig · Saved shown and selected!
+    await networks.getByRole("button", { name: "Edit Instagram" }).click();
+    await expect(networks.getByRole("button", { name: /Your Instagram account/ })).toContainText("@custom_ig · Saved");
+    await networks.getByRole("button", { name: "Cancel" }).click();
+    expect(errors).toEqual([]);
+    await ctx.close();
+
+    // 2. Visual + auditUi [] sweep across all 4 looks (1280/390, dark/light) with dropdown open on Instagram.
+    for (const look of looks) {
+      const lctx = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: look.width, height: look.height }, isMobile: look.phone, hasTouch: look.phone });
+      await noyau.login(lctx);
+      await lctx.addInitScript((theme) => {
+        localStorage.setItem("noyau:lang", "en");
+        localStorage.setItem("noyau:theme", theme);
+      }, look.theme);
+      const lp = await lctx.newPage();
+      const lerr = [];
+      onPageError(lp, (error) => lerr.push(error.message));
+      await lp.goto(`${noyau.url}/?view=playbooks&project=${project.id}&run=${run.id}`);
+      const net = lp.getByTestId("comment-networks");
+      await expect(net).toBeVisible({ timeout: 30_000 });
+      await net.getByRole("button", { name: "Edit Instagram" }).click();
+      await expect(net.getByRole("button", { name: /Your Instagram account/ })).toContainText("@custom_ig · Saved");
+      expect(await auditUi(lp, { scope: ".pb-run" }), look.name).toEqual([]);
+      await net.getByRole("button", { name: /Your Instagram account/ }).click();
+      await expect(lp.getByRole("option", { name: "Another account" })).toBeVisible();
+      await lp.screenshot({ path: info.outputPath(`account-picker-${look.name}.png`), fullPage: true });
+      expect(lerr, look.name).toEqual([]);
+      await lctx.close();
+    }
+  } finally {
+    await fs.rm(projectDir, { recursive: true, force: true });
+  }
 });

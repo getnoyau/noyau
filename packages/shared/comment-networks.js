@@ -20,8 +20,16 @@ export const COMMENT_NETWORKS = {
   reddit: { label: "Reddit", modes: ["copy", "browserAuto"], ownModes: ["copy"], maxTextLength: 1000, hasCommunities: true },
 };
 
-export const COMMENT_CAPS = { start: 2, firstMonth: 3, highest: 10, reddit: 1 };
-export const OWN_ANSWER_CAPS = { start: 20, highest: 50 };
+// The person's own number is the only daily limit. These are what it starts from, and the number above which the page gives advice.
+export const defaultDailyMax = (network) => (network === "reddit" ? 1 : 2);
+export const adviceDailyMax = (network) => (network === "reddit" ? 1 : 3);
+export const OWN_ANSWER_DEFAULT = 20;
+export const OWN_ANSWER_ADVICE = 50;
+export const COMMENT_SPACING_MS = 30 * 60_000;
+// What the spacing lets through in 24 hours, whatever the number asked for.
+export const MOST_BY_SPACING = 86_400_000 / COMMENT_SPACING_MS;
+// Modes in which a comment leaves, or is typed on the site, without the person's own click in Noyau: each needs a consent given in Noyau.
+export const CONSENT_MODES = ["auto", "browser", "browserAuto"];
 
 const id = (pattern) => (url) => url.pathname.match(pattern)?.[1] || null;
 const fromQuery = (name) => (url) => (/^[\w-]+$/.test(url.searchParams.get(name) || "") ? url.searchParams.get(name) : null);

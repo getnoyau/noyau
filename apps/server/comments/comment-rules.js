@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // What a comment must respect before it reaches a person or a network. Pure: the service holds the state, `now` is given.
-import { COMMENT_CAPS, COMMENT_NETWORKS, OWN_ANSWER_CAPS } from "../../../packages/shared/comment-networks.js";
+import { COMMENT_NETWORKS, COMMENT_SPACING_MS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, adviceDailyMax, defaultDailyMax } from "../../../packages/shared/comment-networks.js";
 
 const HOUR_MS = 3_600_000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -8,9 +8,7 @@ export const CARD_LIFE_MS = 48 * HOUR_MS;
 export const SENDING_LIFE_MS = 15 * 60_000;
 export const REFUSAL_PAUSE_MS = 48 * HOUR_MS;
 export const RULES_LIFE_MS = 90 * DAY_MS;
-const MONTH_MS = 30 * DAY_MS;
 const WEEK_MS = 7 * DAY_MS;
-const SPACING_MS = 30 * 60_000;
 export const MIN_SCORE = 70;
 const MIN_TEXT_LENGTH = 20;
 const SAME_TEXT_RATIO = 0.8;
@@ -50,15 +48,19 @@ export function checkText({ network, text, cards, productName, disclosure = "", 
   return null;
 }
 
-// How many comments a day the person may ask for: 3 the first month, 10 after 30 days without a refusal.
-export function highestDailyMax(network, settings, now) {
-  if (network === "reddit") return COMMENT_CAPS.reddit;
-  const isTrusted = settings.since && now - settings.since >= MONTH_MS && !(settings.refusals || []).some((at) => now - at < MONTH_MS);
-  return isTrusted ? COMMENT_CAPS.highest : COMMENT_CAPS.firstMonth;
+// Settings saved while Noyau still had ceilings (no limitsVersion) could hold 2 for Reddit while 1 was applied: nobody asked for more.
+export const LIMITS_VERSION = 2;
+export function dailyMaxOf(network, settings) {
+  if (network === "reddit" && settings?.limitsVersion !== LIMITS_VERSION) return defaultDailyMax(network);
+  return settings?.dailyMax || defaultDailyMax(network);
 }
+export const ownDailyMaxOf = (settings) => settings?.ownDailyMax || OWN_ANSWER_DEFAULT;
+// Room for new proposals: the spacing never lets more than this leave in a day.
+export const proposalRoomOf = (network, settings) => Math.min(dailyMaxOf(network, settings), MOST_BY_SPACING);
 
-export const dailyMaxOf = (network, settings, now) => Math.min(settings.dailyMax || COMMENT_CAPS.start, highestDailyMax(network, settings, now));
-export const ownDailyMaxOf = (settings) => Math.min(settings?.ownDailyMax || OWN_ANSWER_CAPS.start, OWN_ANSWER_CAPS.highest);
+// The number a consent covers: a text of version 2 promises only "the number you choose", an older one the ceilings it quoted.
+export const consentLimitOf = (network, settings) => (settings?.consentVersion === LIMITS_VERSION ? Infinity : adviceDailyMax(network));
+export const ownConsentLimitOf = (settings) => (settings?.ownConsentVersion === LIMITS_VERSION ? Infinity : OWN_ANSWER_ADVICE);
 
 export function ownAnswerBlock({ settings, runStatus, now }) {
   if (runStatus !== "active") return refusal("paused", runStatus === "paused" ? "The playbook is paused." : "The playbook is not running in this project.");
@@ -84,7 +86,7 @@ export function checkOwnAnswerText({ network, text }) {
   return null;
 }
 
-// Rules for an answer under one of our own posts: 1 per comment, at most 2 to the same person under 1 post, daily cap 20..50, no links.
+// Rules for an answer under one of our own posts: 1 per comment, at most 2 to the same person under 1 post, the daily number of the person, no links.
 export function checkOwnAnswerProposal({ proposal, settings, cards, runStatus, now }) {
   const { network, postKey, parentCommentId, author, text } = proposal;
   const blocked = ownAnswerBlock({ settings, runStatus, now });
@@ -115,7 +117,7 @@ export function nextSlotAt({ network, settings, cards, card, now }) {
     const recent = items.filter((item) => now - item.openedAt < windowMs);
     return recent.length >= max ? recent[recent.length - max].openedAt + windowMs : 0;
   };
-  const times = [freeAfter(used, dailyMaxOf(network, settings, now), DAY_MS), freeAfter(used, 1, SPACING_MS)];
+  const times = [freeAfter(used, dailyMaxOf(network, settings), DAY_MS), freeAfter(used, 1, COMMENT_SPACING_MS)];
   if (card) times.push(freeAfter(used.filter((item) => sameName(item.author, card.author)), 1, WEEK_MS));
   if (card?.community) times.push(freeAfter(used.filter((item) => item.community === card.community), 1, WEEK_MS));
   return Math.max(0, ...times);
@@ -141,6 +143,6 @@ export function checkProposal({ proposal, settings, communities, cards, productN
   if (others.some((card) => card.postKey === postKey)) return refusal("samePost", "This post was already used.");
   if (others.some((card) => ON_NETWORK.has(card.status) && sameName(card.author, author) && now - (card.openedAt || card.createdAt) < WEEK_MS)) return refusal("sameAuthor", "One comment per author every 7 days.");
   if (community && others.some((card) => ON_NETWORK.has(card.status) && card.community === community && now - (card.openedAt || card.createdAt) < WEEK_MS)) return refusal("sameCommunity", "One comment per subreddit every 7 days.");
-  if (others.filter((card) => card.status === "ready").length >= dailyMaxOf(network, settings, now)) return refusal("queueFull", "Enough comments already wait on this network.");
+  if (others.filter((card) => card.status === "ready").length >= proposalRoomOf(network, settings)) return refusal("queueFull", "Enough comments already wait on this network.");
   return checkText({ network, text, cards, productName, disclosure });
 }

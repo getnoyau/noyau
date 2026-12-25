@@ -123,7 +123,7 @@ test("projects:comments permission is valid, label states send/mode powers, SDK 
   assert.equal(pluginRouteAllowed("GET", `/api/projects/${PROJECT_A}/comments/../../sessions`), false);
 });
 
-test("projects:comments HTTP adversarial boundaries: missing permission, non-interactive schedule/tool, wrong project, hard ceilings, forbidden modes", async (t) => {
+test("projects:comments HTTP adversarial boundaries: missing permission, non-interactive schedule/tool, wrong project, numbers, forbidden modes", async (t) => {
   const { invokePlugin, directCall, sentCalls } = await startPluginBridgeHarness(t);
 
   // 1. Missing permission -> 403 permission-denied on both read and write.
@@ -168,9 +168,9 @@ test("projects:comments HTTP adversarial boundaries: missing permission, non-int
     (err) => err.statusCode === 403,
   );
 
-  // 5. Hard ceilings & forbidden modes still enforced by core even from an authorized interactive plugin!
+  // 5. Invalid numbers & forbidden modes still enforced by core even from an authorized interactive plugin!
   await assert.rejects(
-    invokePlugin({ interactive: true }, "comments.setNetwork", { projectId: PROJECT_A, network: "youtube", isOn: true, handle: "acme", dailyMax: 99 }),
+    invokePlugin({ interactive: true }, "comments.setNetwork", { projectId: PROJECT_A, network: "youtube", isOn: true, handle: "acme", dailyMax: 0 }),
     (err) => err.statusCode === 400,
   );
   await assert.rejects(
@@ -220,4 +220,22 @@ test("projects:comments HTTP adversarial boundaries: missing permission, non-int
   assert.equal(paused.runStatus, "paused");
   const resumed = await invokePlugin({ interactive: true }, "comments.setPaused", { projectId: PROJECT_A, paused: false });
   assert.equal(resumed.runStatus, "active");
+});
+
+test("an automatic network: a plugin never takes the number above the advice, nor by turning it off and on; the person does in Noyau", async (t) => {
+  const { invokePlugin, directCall } = await startPluginBridgeHarness(t);
+  const path = `/api/projects/${PROJECT_A}/comments/networks/youtube`;
+  const viaPlugin = (args) => invokePlugin({}, "comments.setNetwork", { projectId: PROJECT_A, network: "youtube", ...args });
+  const needsNoyau = (err) => err.statusCode === 403 && err.code === "consentInNoyau";
+  assert.equal((await directCall("owner-a", "PUT", path, { isOn: true, handle: "acme", mode: "auto", confirmConsent: true, ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true })).status, 200);
+  await viaPlugin({ dailyMax: 3, ownDailyMax: 50 });
+  await assert.rejects(viaPlugin({ dailyMax: 4, confirmConsent: true }), needsNoyau);
+  await assert.rejects(viaPlugin({ ownDailyMax: 5000, confirmOwnConsent: true }), needsNoyau);
+  await viaPlugin({ isOn: false, dailyMax: 4000 });
+  await assert.rejects(viaPlugin({ isOn: true, confirmConsent: true }), needsNoyau);
+  // Agents and API tokens cannot raise it either, on any mode.
+  for (const actor of ["agent-a", "api-a", "owner-b"]) assert.equal((await directCall(actor, "PUT", path, { dailyMax: 9 })).status, 403, actor);
+  const raised = await directCall("owner-a", "PUT", path, { isOn: true, dailyMax: 25, ownDailyMax: 80 });
+  assert.deepEqual([raised.status, raised.json.networks[0].dailyMax, raised.json.networks[0].ownDailyMax], [200, 25, 80]);
+  await viaPlugin({ mode: "tap", ownMode: "copy" });
 });

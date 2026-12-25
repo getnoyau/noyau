@@ -200,23 +200,61 @@ test("a comment opened but not sent gives its slot back", async (t) => {
   await comments.openCard("p1", cards[1].id);
 });
 
-test("the daily limit goes to 3 the first month, to 10 after 30 days without a refusal, and starts again with another account", async (t) => {
+const networkOf = (comments, id) => comments.view("p1").networks.find((network) => network.id === id);
+
+test("the person's own number is the only daily limit: any whole number from 1, on every network, kept after a refusal or another account", async (t) => {
   const { comments, clock } = await setup(t);
   await on(comments, "youtube");
-  await assert.rejects(on(comments, "youtube", { dailyMax: 4 }), /between 1 and 3/);
-  for (const dailyMax of [0, -1, 2.5, "3", Infinity]) await assert.rejects(on(comments, "youtube", { dailyMax }), /between/);
-  await on(comments, "youtube", { dailyMax: 3 });
-  await comments.setNetwork("p1", "youtube", { isOn: false });
-  clock.now += 30 * DAY;
-  await on(comments, "youtube", { dailyMax: 10 });
-  await assert.rejects(on(comments, "youtube", { dailyMax: 11 }), /between 1 and 10/);
+  assert.deepEqual([networkOf(comments, "youtube").dailyMax, networkOf(comments, "reddit").dailyMax, networkOf(comments, "youtube").ownDailyMax], [2, 1, 20], "what a network starts from");
+  for (const dailyMax of [0, -1, 2.5, "3", Infinity, NaN, null, 1e300]) {
+    await assert.rejects(on(comments, "youtube", { dailyMax }), /whole number/);
+    await assert.rejects(on(comments, "youtube", { ownDailyMax: dailyMax }), /whole number/);
+  }
+  await on(comments, "youtube", { dailyMax: 40, ownDailyMax: 300 });
+  await on(comments, "reddit", { dailyMax: 5 });
+  assert.deepEqual([networkOf(comments, "youtube").dailyMax, networkOf(comments, "youtube").ownDailyMax, networkOf(comments, "reddit").dailyMax], [40, 300, 5]);
   const card = await propose(comments, post("youtube", { publishedAt: new Date(clock.now).toISOString() }));
   await comments.openCard("p1", card.id);
   await comments.settleCard("p1", card.id, "refused");
-  assert.equal(comments.view("p1").networks.find((network) => network.id === "youtube").dailyMax, 3, "a refusal brings the limit back down");
-  clock.now += 31 * DAY;
-  assert.equal(comments.view("p1").networks.find((network) => network.id === "youtube").dailyMax, 10);
-  await assert.rejects(on(comments, "youtube", { handle: "acme-two", dailyMax: 10 }), /between 1 and 3/);
+  await on(comments, "youtube", { handle: "acme-two" });
+  assert.equal(networkOf(comments, "youtube").dailyMax, 40);
+});
+
+test("a number above what the spacing allows still leaves 30 minutes between two comments", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "youtube", { dailyMax: 500 });
+  await comments.startRound("p1", AGENT);
+  assert.equal(comments.brief("p1").networks[0].room, 48, "the agent is not asked for comments that could never leave");
+  const [first, second] = [await propose(comments, post("youtube", { text: TEXTS[0], publishedAt: new Date(clock.now).toISOString() })), await propose(comments, post("youtube", { text: TEXTS[1], publishedAt: new Date(clock.now).toISOString() }))];
+  await comments.openCard("p1", first.id);
+  await assert.rejects(comments.openCard("p1", second.id), refusedWith("wait"));
+  clock.now += 30 * 60_000;
+  await comments.openCard("p1", second.id);
+});
+
+test("a consent given on a text that quoted a limit is asked again above it, not below; one given on the new text covers any number", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "youtube", { mode: "auto", confirmConsent: true, ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true });
+  await comments.change("p1", (state) => { for (const name of ["consentVersion", "ownConsentVersion", "limitsVersion"]) delete state.networks.youtube[name]; });
+  assert.deepEqual([networkOf(comments, "youtube").consentLimit, networkOf(comments, "youtube").ownConsentLimit], [3, 50]);
+  await on(comments, "youtube", { dailyMax: 3, ownDailyMax: 50 });
+  await assert.rejects(on(comments, "youtube", { dailyMax: 4 }), refusedWith("consentNotConfirmed"));
+  await assert.rejects(on(comments, "youtube", { ownDailyMax: 51 }), refusedWith("consentNotConfirmed"));
+  // Raising it while the network is off does not go around the question.
+  await comments.setNetwork("p1", "youtube", { isOn: false, dailyMax: 30 });
+  await assert.rejects(on(comments, "youtube"), refusedWith("consentNotConfirmed"));
+  await on(comments, "youtube", { confirmConsent: true });
+  assert.deepEqual([networkOf(comments, "youtube").dailyMax, networkOf(comments, "youtube").consentLimit, networkOf(comments, "youtube").ownConsentLimit], [30, null, 50]);
+  await on(comments, "youtube", { dailyMax: 60 });
+});
+
+test("Reddit settings saved under the old ceiling keep the 1 a day that was applied", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "reddit");
+  await comments.change("p1", (state) => { delete state.networks.reddit.limitsVersion; state.networks.reddit.dailyMax = 2; });
+  assert.equal(networkOf(comments, "reddit").dailyMax, 1);
+  await on(comments, "reddit", { handle: "acme-two" });
+  assert.equal(networkOf(comments, "reddit").dailyMax, 1);
 });
 
 test("a refusal by the site rests the network 48 hours, a second one within 30 days waits for a person", async (t) => {
@@ -290,7 +328,6 @@ test("Reddit: only a subreddit whose pasted rules allow it, one comment a week t
   await comments.settleCard("p1", card.id, "sent");
   clock.now += 2 * DAY;
   assert.equal((await propose(comments, post("reddit", signed(TEXTS[1])))).code, "sameCommunity");
-  await assert.rejects(on(comments, "reddit", { dailyMax: 2 }), /between 1 and 1/);
   clock.now += 90 * DAY;
   assert.equal((await propose(comments, post("reddit", signed(TEXTS[2])))).code, "rulesOld");
   await comments.setCommunityRules("p1", "selfhosted", "1. No promotion.");
@@ -734,7 +771,7 @@ test("own-post automatic answers on YouTube and Instagram: escalations wait in q
   await assert.rejects(on(comments, "linkedin", { ownAnswersOn: true }), refusedWith("modeNotOffered"));
   await assert.rejects(on(comments, "x", { ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true }), refusedWith("modeNotOffered"));
   await assert.rejects(on(comments, "youtube", { ownAnswersOn: true, ownMode: "auto" }), refusedWith("consentNotConfirmed"));
-  await assert.rejects(on(comments, "youtube", { ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 51 }), /between 1 and 50/);
+  await assert.rejects(on(comments, "youtube", { ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 0 }), /whole number/);
 
   await on(comments, "youtube", { handle: "@acme", ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 25 });
   await on(comments, "instagram", { handle: "@acme_ig", ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true, ownDailyMax: 20 });

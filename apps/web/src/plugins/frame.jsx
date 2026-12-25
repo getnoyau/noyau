@@ -11,7 +11,7 @@ import { cachedProjectImage } from "../project-image-cache.js";
 import { profileCacheKey } from "../app/profile.js";
 import { BROWSER_STORAGE_MS, withTimeout } from "../with-timeout.js";
 import {
-  connectBridge, coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
+  commentsBridge, connectBridge, coreBridge, dialogGate, downloadContent, downloadName, navigationTarget, openTarget,
   playbookNavigation, pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
 } from "./bridge.js";
 import { projectVideoStill } from "./video-still.js";
@@ -19,6 +19,7 @@ import { FRAME_ITEM_EVENT, frameOpening, takeFrameItem } from "./frame-item.js";
 
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
 const AccessCreateDialog = React.lazy(() => import("../access-create.jsx"));
+const CommentRequestDialog = React.lazy(() => import("../views/comments/comment-request-dialog.jsx"));
 
 const ASSET_CACHE = "plugin-assets";
 const ASSET_MEMORY_MAX = 64;
@@ -233,7 +234,10 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(null);
   const [connecting, setConnecting] = useState(null);
+  const [commentRequest, setCommentRequest] = useState(null);
   const frame = useRef(null);
+  const commentGate = useRef(null);
+  commentGate.current ||= dialogGate({ gesture: userGesture });
 
   useEffect(() => {
     let alive = true;
@@ -274,7 +278,8 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
   useEffect(() => {
     if (!active && sharing) { sharing.resolve(null); setSharing(null); }
     if (!active && connecting) { connecting.resolve(null); setConnecting(null); }
-  }, [active, sharing, connecting]);
+    if (!active && commentRequest) { commentRequest.resolve(false); setCommentRequest(null); }
+  }, [active, sharing, connecting, commentRequest]);
 
   useEffect(() => {
     const onMessage = async (event) => {
@@ -352,6 +357,9 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
             if (!userGesture()) throw new Error(tr("plugins.openingRefusedUserGestureExpected"));
             return new Promise((resolve) => setConnecting({ ...ask, resolve }));
           }, tr);
+        } else if (data.type === "noyau:comments") {
+          if (!active) throw new Error(tr("plugins.invalidAction"));
+          reply.result = await commentGate.current((show) => commentsBridge(plugin, data, api, (ask) => show(() => new Promise((resolve) => setCommentRequest({ ...ask, resolve }))), tr), tr);
         } else if (data.type === "noyau:action") {
           const action = String(data.action || "");
           if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(action)) throw new Error(tr("plugins.invalidAction"));
@@ -392,6 +400,11 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
     {active && connecting && (
       <React.Suspense fallback={null}>
         <AccessCreateDialog api={api} plugin={plugin} project={connecting.project} serviceId={connecting.service} serviceName={connecting.title} connection={connecting.connection} onClose={(setup) => { connecting.resolve(setup); setConnecting(null); }} />
+      </React.Suspense>
+    )}
+    {active && commentRequest && (
+      <React.Suspense fallback={null}>
+        <CommentRequestDialog api={api} request={commentRequest} onClose={(isConfirmed) => { commentRequest.resolve(isConfirmed === true); setCommentRequest(null); }} />
       </React.Suspense>
     )}
     {active && sharing && (

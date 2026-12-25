@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Demo playbooks: the shipped catalog and in-memory runs, shaped by the same pure plan as the server.
-import { COMMENT_CAPS, COMMENT_NETWORKS, READY_COMMENT_MODES } from "../../../../packages/shared/comment-networks.js";
+import { COMMENT_NETWORKS, MOST_BY_SPACING, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax } from "../../../../packages/shared/comment-networks.js";
 import { catalogCard, catalogOrder, defaultSettings, plan, runView } from "../../../../packages/shared/playbook-plan.js";
 import { accountPlan, handleCandidates, prefillAccount, validateAccountForm, vaultName } from "../../../../packages/shared/social-account.js";
 import { composeAvatar, composeBanner, taglineFrom } from "../../../../packages/shared/social-banner.js";
@@ -223,7 +223,7 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       return {
         runStatus: "active", topics: state.topics, queue: [], communities: [], lastRound: null, isRoundOpen: false,
         senders: { youtube: { connected: false, channelId: "", handle: "", title: "", updatedAt: null } },
-        networks: Object.entries(COMMENT_NETWORKS).map(([key, { label, modes }]) => ({ id: key, label, modes: modes.filter((mode) => READY_COMMENT_MODES.includes(mode)), isOn: false, handle: "", mode: "copy", browserAutoConfirmedAt: null, autoConsentAt: null, dailyMax: key === "reddit" ? COMMENT_CAPS.reddit : COMMENT_CAPS.start, highestDailyMax: key === "reddit" ? COMMENT_CAPS.reddit : COMMENT_CAPS.firstMonth, blocked: null, ...state.networks[key] })),
+        networks: Object.entries(COMMENT_NETWORKS).map(([key, { label, modes }]) => ({ id: key, label, modes: modes.filter((mode) => READY_COMMENT_MODES.includes(mode)), isOn: false, handle: "", mode: "copy", browserAutoConfirmedAt: null, autoConsentAt: null, dailyMax: defaultDailyMax(key), adviceDailyMax: adviceDailyMax(key), mostBySpacing: MOST_BY_SPACING, blocked: null, ...state.networks[key] })),
       };
     }
     const match = pathname.match(/^\/api\/projects\/([^/]+)\/(playbooks|todo-founder)(?:\/([^/]+))?(?:\/(steps|access|inventory|launch))?(?:\/([^/]+))?$/);

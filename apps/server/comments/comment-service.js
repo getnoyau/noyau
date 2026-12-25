@@ -2,10 +2,10 @@
 // Useful comments, per project: networks a person turned on, rounds run by an agent, the queue a person sends from, and the log.
 // The agent only proposes. Every limit is checked here, whatever the agent or the page asks.
 import crypto from "node:crypto";
-import { COMMENT_CAPS, COMMENT_NETWORKS, OWN_ANSWER_CAPS, READY_COMMENT_MODES, parsePostUrl } from "../../../packages/shared/comment-networks.js";
+import { COMMENT_NETWORKS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax, parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { SessionStore } from "../session-store.js";
 import {
-  CARD_LIFE_MS, DAY_MS, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, dailyMaxOf, highestDailyMax, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownDailyMaxOf, refusal,
+  CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
 } from "./comment-rules.js";
 import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
@@ -41,6 +41,7 @@ const safeHttpsUrl = (value) => {
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const clean = (value, max) => String(value ?? "").trim().slice(0, max);
 const list = (value) => (Array.isArray(value) ? value : []);
+const finite = (value) => (Number.isFinite(value) ? value : null);
 const newId = (prefix) => `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
 const communityName = (value) => {
   const name = clean(value, 40).replace(/^\/?r\//i, "").toLowerCase();
@@ -205,8 +206,8 @@ export class CommentService {
       : input;
     const isTurnedOn = await this.change(projectId, (state) => {
       const now = this.now();
-      const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", browserConfirmedAt: null, browserConfirmedBy: "", autoConsentAt: null, autoConsentBy: "", ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_CAPS.start, ownConsentAt: null, ownConsentBy: "" };
-      const next = { ...before };
+      const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: defaultDailyMax(network), refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", browserConfirmedAt: null, browserConfirmedBy: "", autoConsentAt: null, autoConsentBy: "", ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_DEFAULT, ownConsentAt: null, ownConsentBy: "" };
+      const next = { ...before, dailyMax: dailyMaxOf(network, before), ownDailyMax: ownDailyMaxOf(before), limitsVersion: LIMITS_VERSION };
       if (safeInput.handle !== undefined) next.handle = oneLine(safeInput.handle, LIMITS.handle).replace(/^@/, "");
       if (safeInput.isOn !== undefined) next.isOn = Boolean(safeInput.isOn);
       if (safeInput.ownAnswersOn !== undefined) {
@@ -222,6 +223,11 @@ export class CommentService {
         if (!offered.ownModes?.includes(safeInput.ownMode)) throw fail(`${offered.label} does not allow this mode for own-post answers.`, 403, "modeNotOffered");
         next.ownMode = safeInput.ownMode;
       }
+      for (const [name, what] of [["dailyMax", "comments"], ["ownDailyMax", "own-post answers"]]) {
+        if (safeInput[name] === undefined) continue;
+        if (!Number.isSafeInteger(safeInput[name]) || safeInput[name] < 1) throw fail(`Choose a whole number of ${what} a day, 1 or more.`);
+        next[name] = safeInput[name];
+      }
       if ((next.isOn || next.ownAnswersOn) && !next.handle) throw fail("Enter the account these comments are sent from.");
       const handleChanged = normalName(before.handle) !== normalName(next.handle);
       // Any account change clears all prior risk/consent grants, even when the mode is currently off.
@@ -233,42 +239,44 @@ export class CommentService {
           ownConsentAt: null, ownConsentBy: "",
         });
       }
+      // A consent covers the number its text promised. A plugin never takes an automatic number above the advice: the person confirms it in Noyau.
+      const goesPast = (name, wasOn, limit) => next[name] > limit && (next[name] > (name === "dailyMax" ? dailyMaxOf(network, before) : ownDailyMaxOf(before)) || !wasOn);
+      const pastConsent = goesPast("dailyMax", before.isOn, Math.min(consentLimitOf(network, before), fromPlugin ? adviceDailyMax(network) : Infinity));
+      const pastOwnConsent = goesPast("ownDailyMax", before.ownAnswersOn, Math.min(ownConsentLimitOf(before), fromPlugin ? OWN_ANSWER_ADVICE : Infinity));
       if (next.mode === "browserAuto" && next.isOn) {
-        const needsRisk = before.mode !== "browserAuto" || !next.browserAutoConfirmedAt || handleChanged;
+        const needsRisk = before.mode !== "browserAuto" || !next.browserAutoConfirmedAt || handleChanged || pastConsent;
         if (needsRisk && fromPlugin) throw fail("Open Useful comments in Noyau to confirm the risk warning before turning on automatic browser publishing.", 403, "consentInNoyau");
         if (needsRisk && safeInput.confirmRisk !== true) throw fail("Confirm the risk warning before turning on automatic browser publishing.", 400, "riskNotConfirmed");
-        if (safeInput.confirmRisk === true) Object.assign(next, { browserAutoConfirmedAt: now, browserAutoConfirmedBy: clean(by, LIMITS.by) });
+        if (safeInput.confirmRisk === true) Object.assign(next, { browserAutoConfirmedAt: now, browserAutoConfirmedBy: clean(by, LIMITS.by), consentVersion: LIMITS_VERSION });
       } else if (next.mode !== "browserAuto") {
         Object.assign(next, { browserAutoConfirmedAt: null, browserAutoConfirmedBy: "" });
       }
       if (next.mode === "browser" && next.isOn) {
-        const needsRisk = before.mode !== "browser" || !next.browserConfirmedAt || handleChanged;
+        const needsRisk = before.mode !== "browser" || !next.browserConfirmedAt || handleChanged || pastConsent;
         if (needsRisk && fromPlugin) throw fail("Open Useful comments in Noyau to confirm the risk warning before turning on prepared browser mode.", 403, "consentInNoyau");
         if (needsRisk && safeInput.confirmRisk !== true) throw fail("Confirm the risk warning before turning on prepared browser mode.", 400, "riskNotConfirmed");
-        if (safeInput.confirmRisk === true) Object.assign(next, { browserConfirmedAt: now, browserConfirmedBy: clean(by, LIMITS.by) });
+        if (safeInput.confirmRisk === true) Object.assign(next, { browserConfirmedAt: now, browserConfirmedBy: clean(by, LIMITS.by), consentVersion: LIMITS_VERSION });
       } else if (next.mode !== "browser") {
         Object.assign(next, { browserConfirmedAt: null, browserConfirmedBy: "" });
       }
       if (next.mode === "auto" && next.isOn) {
-        const needsConsent = before.mode !== "auto" || !next.autoConsentAt || handleChanged;
+        const needsConsent = before.mode !== "auto" || !next.autoConsentAt || handleChanged || pastConsent;
         if (needsConsent && fromPlugin) throw fail("Open Useful comments in Noyau to confirm consent before turning on automatic comments.", 403, "consentInNoyau");
         if (needsConsent && safeInput.confirmConsent !== true) throw fail("Confirm consent before turning on automatic comments on this channel.", 400, "consentNotConfirmed");
-        if (safeInput.confirmConsent === true) Object.assign(next, { autoConsentAt: now, autoConsentBy: clean(by, LIMITS.by) });
+        if (safeInput.confirmConsent === true) Object.assign(next, { autoConsentAt: now, autoConsentBy: clean(by, LIMITS.by), consentVersion: LIMITS_VERSION });
       } else if (next.mode !== "auto") {
         Object.assign(next, { autoConsentAt: null, autoConsentBy: "" });
       }
       if (next.ownMode === "auto" && next.ownAnswersOn) {
-        const needsOwnConsent = before.ownMode !== "auto" || !next.ownConsentAt || handleChanged;
+        const needsOwnConsent = before.ownMode !== "auto" || !next.ownConsentAt || handleChanged || pastOwnConsent;
         if (needsOwnConsent && fromPlugin) throw fail("Open Useful comments in Noyau to confirm consent before turning on automatic own-post answers.", 403, "consentInNoyau");
         if (needsOwnConsent && safeInput.confirmOwnConsent !== true) {
           throw fail("Confirm consent before turning on automatic answers under your own posts.", 400, "consentNotConfirmed");
         }
-        if (safeInput.confirmOwnConsent === true) Object.assign(next, { ownConsentAt: now, ownConsentBy: clean(by, LIMITS.by) });
+        if (safeInput.confirmOwnConsent === true) Object.assign(next, { ownConsentAt: now, ownConsentBy: clean(by, LIMITS.by), ownConsentVersion: LIMITS_VERSION });
       } else if (next.ownMode !== "auto") {
         Object.assign(next, { ownConsentAt: null, ownConsentBy: "" });
       }
-      // A new account starts its first month again: its trust is its own.
-      if (next.isOn && (!before.since || handleChanged)) next.since = now;
       if (handleChanged || next.mode !== before.mode || next.ownMode !== before.ownMode || (next.isOn && !before.isOn)) {
         Object.assign(next, { retryAfter: null, retryBackoffCount: 0, autoStoppedCode: null, autoStoppedDetail: "" });
       }
@@ -293,15 +301,6 @@ export class CommentService {
             if (card.network === network && card.kind === "ownAnswer" && card.status === "ready" && !card.fallbackCode) card.mode = next.ownMode;
           }
         }
-      }
-      if (safeInput.dailyMax !== undefined) {
-        const highest = highestDailyMax(network, next, now);
-        if (!Number.isInteger(safeInput.dailyMax) || safeInput.dailyMax < 1 || safeInput.dailyMax > highest) throw fail(`Choose between 1 and ${highest} comments a day.`);
-        next.dailyMax = safeInput.dailyMax;
-      }
-      if (safeInput.ownDailyMax !== undefined) {
-        if (!Number.isInteger(safeInput.ownDailyMax) || safeInput.ownDailyMax < 1 || safeInput.ownDailyMax > OWN_ANSWER_CAPS.highest) throw fail(`Choose between 1 and ${OWN_ANSWER_CAPS.highest} own-post answers a day.`);
-        next.ownDailyMax = safeInput.ownDailyMax;
       }
       state.networks[network] = { ...next, confirmedAt: now, confirmedBy: clean(by, LIMITS.by) };
       return (next.isOn && !before.isOn) || (next.ownAnswersOn && !before.ownAnswersOn);
@@ -410,7 +409,7 @@ export class CommentService {
         id, label, account: settings.handle,
         isOn: Boolean(settings.isOn),
         mode: settings.mode, maxTextLength,
-        room: !settings.isOn || blocked ? 0 : Math.max(0, dailyMaxOf(id, settings, now) - waiting),
+        room: !settings.isOn || blocked ? 0 : Math.max(0, proposalRoomOf(id, settings) - waiting),
         canSendNow: Boolean(settings.isOn && settings.mode === "browserAuto" && !blocked && freeAt <= now),
         nextSendAt: freeAt > now ? freeAt : null,
         ownAnswersOn: Boolean(settings.ownAnswersOn),
@@ -1192,7 +1191,7 @@ export class CommentService {
     const now = this.now();
     const runStatus = this.runStatus(projectId);
     const networks = Object.entries(COMMENT_NETWORKS).map(([id, offered]) => {
-      const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, browserAutoConfirmedAt: null, browserConfirmedAt: null, autoConsentAt: null, ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_CAPS.start, ownConsentAt: null };
+      const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: defaultDailyMax(id), browserAutoConfirmedAt: null, browserConfirmedAt: null, autoConsentAt: null, ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_DEFAULT, ownConsentAt: null };
       const blocked = (settings.isOn || settings.ownAnswersOn) && runStatus === "active" ? (settings.isOn ? networkBlock({ settings, runStatus, now }) : ownAnswerBlock({ settings, runStatus, now })) : null;
       const sentTodayComments = state.cards.filter((card) => card.network === id && card.kind !== "ownAnswer" && card.status === "sent" && now - (card.decidedAt || card.openedAt || 0) < DAY_MS).length;
       const sentTodayOwn = state.cards.filter((card) => card.network === id && card.kind === "ownAnswer" && card.status === "sent" && now - (card.decidedAt || card.openedAt || 0) < DAY_MS).length;
@@ -1204,14 +1203,17 @@ export class CommentService {
         browserAutoConfirmedAt: settings.browserAutoConfirmedAt || null,
         browserConfirmedAt: settings.browserConfirmedAt || null,
         autoConsentAt: settings.autoConsentAt || null,
-        dailyMax: dailyMaxOf(id, settings, now),
-        highestDailyMax: highestDailyMax(id, settings, now),
+        dailyMax: dailyMaxOf(id, settings),
+        adviceDailyMax: adviceDailyMax(id),
+        mostBySpacing: MOST_BY_SPACING,
+        consentLimit: finite(consentLimitOf(id, settings)),
         sentTodayComments,
         ownAnswersOn: Boolean(settings.ownAnswersOn),
         ownMode: settings.ownMode || "copy",
         ownConsentAt: settings.ownConsentAt || null,
         ownDailyMax: ownDailyMaxOf(settings),
-        ownHighestDailyMax: OWN_ANSWER_CAPS.highest,
+        ownAdviceDailyMax: OWN_ANSWER_ADVICE,
+        ownConsentLimit: finite(ownConsentLimitOf(settings)),
         sentTodayOwn,
         blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null,
       };

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import express from "express";
+import { mergeAccountCandidates } from "../comments/account-candidates.js";
 
 const refuse = (message, statusCode = 403) => Object.assign(new Error(message), { statusCode });
 const MAX_LOG_PAGE = 100;
@@ -20,7 +21,7 @@ const csvCell = (value) => `"${String(value ?? "").replace(/^(?=[=+\-@\t\r])/, "
 const csvRow = (card) => CSV_COLUMNS.map((name) => csvCell(name.endsWith("At") ? (card[name] ? new Date(card[name]).toISOString() : "") : card[name])).join(",");
 
 // /api/projects/:id/comments… : reading needs project read access; every change is the owner's, from the interface.
-export function commentRoutes({ comments, readProject, ownerProject }) {
+export function commentRoutes({ comments, readProject, ownerProject, listAccounts = null }) {
   const router = express.Router();
   const owner = (request) => {
     if (request.apiTokenId || request.agentSessionId) throw refuse("An API or agent token cannot change or send comments.");
@@ -29,7 +30,15 @@ export function commentRoutes({ comments, readProject, ownerProject }) {
   const person = (request) => request.profile?.name || "";
   const P = "/projects/:id/comments";
 
-  router.get(P, handler((request) => comments.view(readProject(request))));
+  // canChange: the same right every change below asks for, so a window about this project never opens for someone who cannot use it.
+  const canChange = (request) => { try { owner(request); return true; } catch { return false; } };
+  router.get(P, handler((request) => ({ ...comments.view(readProject(request)), canChange: canChange(request) })));
+  router.get(`${P}/accounts`, handler(async (request) => {
+    const projectId = readProject(request);
+    const view = comments.view(projectId);
+    if (!listAccounts) return { accounts: mergeAccountCandidates({ senders: view.senders }).accounts, socialView: null };
+    return listAccounts(projectId, request, view.senders);
+  }));
   router.get(`${P}/log`, handler((request) => comments.log(readProject(request), {
     offset: Math.max(0, Math.trunc(Number(request.query.offset)) || 0),
     limit: Math.min(MAX_LOG_PAGE, Math.max(1, Math.trunc(Number(request.query.limit)) || 30)),

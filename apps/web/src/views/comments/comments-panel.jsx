@@ -15,6 +15,7 @@ import "./comments.css";
 const POLL_MS = 15_000;
 // Kept between visits: coming back shows the last state at once, then refreshes.
 const cache = new Map();
+const accountsCache = new Map();
 
 function roundText({ endedAt, found, dropped, proposed = 0, sent = 0, isInterrupted }) {
   if (isInterrupted) return tr("comments.roundInterrupted", shortDate(endedAt));
@@ -26,22 +27,28 @@ function roundText({ endedAt, found, dropped, proposed = 0, sent = 0, isInterrup
 export default function CommentsPanel({ api, projectId, runStatus, onCount }) {
   const base = `/api/projects/${encodeURIComponent(projectId)}/comments`;
   const [view, setView] = useState(() => cache.get(projectId) || null);
+  const [accountsData, setAccountsData] = useState(() => accountsCache.get(projectId) || null);
   const [error, setError] = useState("");
   const accept = useCallback((next) => { cache.set(projectId, next); setView(next); onCount?.(next.queue.length); }, [projectId, onCount]);
   const read = useCallback(() => api(base).then((next) => { accept(next); return true; }).catch((failure) => { setError(failure.message); return false; }), [api, base, accept]);
+  const readAccounts = useCallback(() => api(`${base}/accounts`).then((next) => { accountsCache.set(projectId, next); setAccountsData(next); }).catch(() => {}), [api, base, projectId]);
   useEffect(() => {
     void read();
+    void readAccounts();
     const refresh = () => { if (!document.hidden) void read(); };
     const timer = setInterval(refresh, POLL_MS);
     document.addEventListener("visibilitychange", refresh);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
-  }, [read, runStatus]);
+  }, [read, readAccounts, runStatus]);
   // keepalive: on a phone, opening the post can put this page away before the request leaves.
   const onAction = useCallback(async (method, path, body = {}) => {
     setError("");
-    try { accept(await api(`${base}${path}`, { method, body: JSON.stringify(body), keepalive: true })); return true; }
-    catch (failure) { await read(); setError(failure.message); return false; }
-  }, [api, base, accept, read]);
+    try {
+      accept(await api(`${base}${path}`, { method, body: JSON.stringify(body), keepalive: true }));
+      if (path.startsWith("/senders/")) void readAccounts();
+      return true;
+    } catch (failure) { await read(); setError(failure.message); return false; }
+  }, [api, base, accept, read, readAccounts]);
   if (!view) return error ? <Banner tone="error">{error}</Banner> : <Skeleton kind="panel" />;
   const labels = Object.fromEntries(view.networks.map((network) => [network.id, network.label]));
   const isAnyOn = view.networks.some((network) => network.isOn);
@@ -59,7 +66,7 @@ export default function CommentsPanel({ api, projectId, runStatus, onCount }) {
       {view.queue.map((card) => <CommentCard key={card.id} card={card} networkLabel={labels[card.network]} onAction={onAction} onProblem={setError} />)}
       {!view.queue.length && <EmptyState icon={<AppIcon name="chat" size={20} />} title={tr(isAnyOn ? "comments.nothingWaits" : "comments.noNetwork")} description={tr(isAnyOn ? "comments.nothingWaitsHelp" : "comments.noNetworkHelp")} />}
     </section>
-    <NetworksCard networks={view.networks} senders={view.senders} onAction={onAction} />
+    <NetworksCard networks={view.networks} senders={view.senders} accountCandidates={accountsData?.accounts} socialView={accountsData?.socialView || null} onAction={onAction} />
     <TopicsCard topics={view.topics} onAction={onAction} />
     {view.networks.some((network) => network.id === "reddit" && network.isOn) && <CommunitiesCard communities={view.communities} onAction={onAction} />}
     <CommentLog api={api} base={base} labels={labels} version={settledKey} />

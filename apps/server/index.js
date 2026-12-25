@@ -166,6 +166,8 @@ import { CommentSendGuard } from "./comments/send-guard.js";
 import { SocialReplySender } from "./comments/social-reply-senders.js";
 import { YouTubeCommentSender } from "./comments/youtube-sender.js";
 import { agentCommentRoutes, commentRoutes } from "./routes/comments.js";
+import { listCommentAccountCandidates } from "./comments/account-candidates.js";
+import { findProjectLinks } from "./projects/project-links.js";
 import { AiWorkers } from "./ai-workers.js";
 import { initializeAgentIdentities } from "./agent-identity.js";
 import { AgentMemoryService, redactMemory } from "./agent-memory.js";
@@ -2539,7 +2541,19 @@ const tellReviewer = (profileId, item, message) => item.createdBy?.agentId && st
   ? threadService.send(profileId, item.createdBy.agentId, { message: `${message}\nFeedback: node ${playbooks.scriptPath} comments ${item.id}; then applied ${item.id} once addressed.`, full: true, callerName: "Review queue" })
   : null;
 app.use("/api/agent/comments", agentCommentRoutes({ comments, callerProject: playbookCaller }));
-app.use("/api", commentRoutes({ comments, readProject: (request) => requireProject(request, "read"), ownerProject: (request) => ownerAccess.requireOwner(request) }));
+app.use("/api", commentRoutes({
+  comments,
+  readProject: (request) => requireProject(request, "read"),
+  ownerProject: (request) => ownerAccess.requireOwner(request),
+  listAccounts: (projectId, request, senders) => listCommentAccountCandidates({
+    projectId,
+    profileId: request.profile?.id || primaryProfileId,
+    admin: profileService.isAdmin(request.profile?.id),
+    senders,
+    plugins,
+    findLinks: (id, hosts) => findProjectLinks(projectImages.roots(id), hosts),
+  }),
+}));
 app.use("/api/agent/reviews", agentReviewRoutes({
   reviews, callerProject: playbookCaller,
   linkStep: ({ projectId, runId, stepId }) => playbooks.setStep(projectId, runId, stepId, { state: "waiting", by: "agent" }),

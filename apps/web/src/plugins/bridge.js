@@ -29,6 +29,65 @@ export async function connectBridge(plugin, data, api, open, tr = plain) {
   return shown(mine(await open({ ...target, project })));
 }
 
+const COMMENT_CHANGES = { isOn: "boolean", ownAnswersOn: "boolean", mode: "string", ownMode: "string", dailyMax: "number", ownDailyMax: "number", account: "string" };
+const PROJECT_ID = /^[\w-]{1,120}$/;
+
+// noyau:comments: a page asks for something only a person may give (a consent, a key, a start). It never says what the window shows.
+export function commentsRequest(plugin, data, tr = plain) {
+  if (!granted(plugin, "projects:comments")) throw new Error(tr("plugins.permissionNotGranted", "projects:comments"));
+  const op = ["settings", "connect", "start"].includes(data?.op) ? data.op : null;
+  const project = String(data?.project || "");
+  const network = String(data?.network || "");
+  if (!op || !PROJECT_ID.test(project) || (op !== "start" && !/^[a-z]{1,20}$/.test(network))) throw new Error(tr("plugins.invalidAction"));
+  const asked = data.change && typeof data.change === "object" ? data.change : {};
+  // Named fields only: a consent sent by the page is dropped here, and refused again by the server.
+  const change = op === "settings" ? Object.fromEntries(Object.entries(COMMENT_CHANGES).filter(([key, type]) => typeof asked[key] === type).map(([key]) => [key, asked[key]])) : {};
+  return { op, project, network: op === "start" ? null : network, change };
+}
+
+// Reads the project, the network and its accounts from the server, then opens Noyau's own window. The page only learns whether it was confirmed.
+export async function commentsBridge(plugin, data, api, open, tr = plain) {
+  const ask = commentsRequest(plugin, data, tr);
+  const base = `/api/projects/${encodeURIComponent(ask.project)}/comments`;
+  const [view, listed, found] = await Promise.all([api(base), api("/api/projects"), ask.op === "settings" ? api(`${base}/accounts`).catch(() => null) : null]);
+  const project = (Array.isArray(listed) ? listed : listed?.projects || []).find((item) => item.id === ask.project);
+  if (!project || view?.canChange !== true) throw Object.assign(new Error(tr("plugins.commentsOwnerOnly")), { status: 403 });
+  const shown = { op: ask.op, project: { id: project.id, name: project.name } };
+  if (ask.op === "start") {
+    if (view.runStatus !== "none") throw new Error(tr("plugins.commentsAlreadyStarted"));
+    return { confirmed: (await open(shown)) === true };
+  }
+  const network = view.networks.find((item) => item.id === ask.network);
+  const sender = view.senders?.[ask.network] || null;
+  const { mode, ownMode } = ask.change;
+  if (!network || (mode !== undefined && !network.modes.includes(mode)) || (ownMode !== undefined && !network.ownModes.includes(ownMode))) throw new Error(tr("plugins.invalidAction"));
+  if (ask.op === "connect" && (!sender || sender.connected)) throw new Error(tr("plugins.invalidAction"));
+  return { confirmed: (await open({ ...shown, network, sender, candidates: found?.accounts?.[network.id] || [], change: ask.change })) === true };
+}
+
+// How long a click counts as a person's action for the browser.
+const GESTURE_MS = 5_000;
+// One window at a time, each after a person's action. The click that closes a window would count as one for the page:
+// a request made right after waits until that click is over, and only a new one opens the next window.
+export function dialogGate({ gesture, now = () => Date.now(), wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }) }) {
+  let isBusy = false;
+  let quietUntil = 0;
+  return async (work, tr = plain) => {
+    if (isBusy) throw new Error(tr("plugins.windowAlreadyOpen"));
+    const needGesture = () => { if (!gesture()) throw new Error(tr("plugins.openingRefusedUserGestureExpected")); };
+    needGesture();
+    isBusy = true;
+    let wasShown = false;
+    try {
+      if (quietUntil > now()) { await wait(quietUntil - now()); needGesture(); }
+      return await work((show) => { wasShown = true; return show(); });
+    } finally {
+      isBusy = false;
+      if (wasShown) quietUntil = now() + GESTURE_MS;
+    }
+  };
+}
+
 // Core views a frame page may open (noyau:navigate); a plugin may also open its own views.
 export const NAVIGABLE = ["dashboard", "projects", "todos", "notes", "settings", "playbooks"];
 

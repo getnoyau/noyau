@@ -97,15 +97,15 @@ Decided by the founder: automatic from the start wherever an official route allo
 
 **Reddit.** Noyau cannot read subreddit rules. A person pastes them once. The agent marks the subreddit allowed, not allowed or unsure, and keeps the text, reason and date. Only "allowed" is used, and the rules are asked for again after 90 days.
 
-**Caps and easy quota control.** Platforms publish no safe number, so these are our defaults and hard ceilings, far below documented limits. In the Comments tab, the owner can easily lower or raise the daily quota per network and per kind (comments on others' posts, and answers under own posts) using a number input next to the hard ceiling, plus an on/off switch per network. Agents, plugins without owner action, and API tokens can never change quotas or toggle networks. The 30-day start ceiling (3/day on others' posts, including YouTube automatic) stays enforced on the server.
+**The person's number.** Platforms publish no safe number. The owner chooses how many comments a day per network and per kind (comments on others' posts, and answers under own posts), and that number is the only daily limit. Above the advised number, one line of advice shows and never blocks. Agents, automations and API tokens can never change it. A plugin can, for its person, but on an automatic network it needs Noyau's own window above the advised number. A consent covers the number its text promised: those given on the first text, which quoted ceilings, are asked again above them.
 
-| | Default | Hard ceiling (first 30 days) | Hard ceiling (after 30 days without a refusal) |
-|---|---|---|---|
-| Comments on others' posts, per network, YouTube automatic included | 2 a day | 3 a day | 10 a day |
-| Reddit (others' posts) | 1 a day overall, 1 per subreddit per week | 1 a day overall, 1 per subreddit per week | Same |
-| Answers under our own posts | 20 a day | 50 a day | 50 a day |
+| | Starts at | Advice above |
+|---|---|---|
+| Comments on others' posts, per network, YouTube automatic included | 2 a day | 3 a day |
+| Reddit (others' posts), always 1 per subreddit per week | 1 a day | 1 a day |
+| Answers under our own posts | 20 a day | 50 a day |
 
-At least 30 minutes between two sends on one network, and one comment per author every 7 days. Copy + open counts too. An account with an empty profile or fewer than 5 posts of its own gets a warning before anything is turned on: new accounts that only comment look like spam.
+At least 30 minutes between two comments on others' posts on one network, so 48 a day at most: the page says so above that number. Also one comment per author every 7 days. Copy + open counts too. An account with an empty profile or fewer than 5 posts of its own gets a warning before anything is turned on: new accounts that only comment look like spam.
 
 **Stopping.** Pause works per network and for all, and is checked by the server just before each send. A spam refusal pauses the network for 48 hours without a second try. A second one in 30 days waits for a person.
 
@@ -159,7 +159,7 @@ Version 1 is the six steps. Each can ship alone.
 3. **Prepared in the browser**, with the send guard, on Instagram, Facebook, TikTok, Threads, X and YouTube. The guard and its bypass tests are finished before the mode can be turned on. It needs only step 1, so it can be built at the same time as step 2.
 4. Answers under our own posts: automatic on YouTube.
 5. Automatic answers under our own posts on Instagram, Facebook, Threads and TikTok.
-6. **Comments tab in the Social plugin**: per-network filter/sub-tabs, queue (post, author, why chosen, editable text, mode-appropriate action: Open and publish / Send / Skip), full history across all networks (date, network, account, post link, text, mode, status, who sent it), daily counts vs caps, per-network & per-kind quota controls bounded by core hard ceilings, and the pause switch. Core playbook remains the single source of truth; the Social plugin reads and acts through a project-scoped core capability/permission. The playbook still works without the Social plugin installed. `auditUi` returns `[]` at 1280 and 390 px, dark and light.
+6. **Comments tab in the Social plugin**: per-network filter/sub-tabs, queue (post, author, why chosen, editable text, mode-appropriate action: Open and publish / Send / Skip), full history across all networks (date, network, account, post link, text, mode, status, who sent it), daily counts vs caps, per-network & per-kind mode and daily number, and the pause switch. A consent, an API key or the start of the playbook opens Noyau's own window over the plugin. Core playbook remains the single source of truth; the Social plugin reads and acts through a project-scoped core capability/permission. The playbook still works without the Social plugin installed. `auditUi` returns `[]` at 1280 and 390 px, dark and light.
 
 **Not in version 1.** Bluesky: not a priority, and Noyau has no account there. When it comes, its rules allow Copy + open and Tap to send, not Automatic: replies that notify people must not be automated or bulk [3], and a bot has to be tagged first [4]. It needs an app password (post and search, free) and its official post search. Instagram mentions: their identifiers are delivered by webhook, which needs a public address Meta can call. Threads on other people's posts by API: needs Meta's review. X by API: paid.
 
@@ -194,7 +194,7 @@ The Instagram account must be professional and have at least one post. Facebook,
 
 | Risk | Level | Answer |
 |---|---|---|
-| YouTube treats automatic comments as spam. Bringing visibility is close to what its rule describes | Medium to high | Consent at setup, 2 to 3 a day, useful text, no link, no repeats, stop at the first refusal. The risk cannot be removed, and automatic from the start means no trial period to catch mistakes: the log is worth reading every day of the first weeks |
+| YouTube treats automatic comments as spam. Bringing visibility is close to what its rule describes | Medium to high | Consent at setup, 2 a day to start, advice above 3, useful text, no link, no repeats, stop at the first refusal. The risk cannot be removed, and automatic from the start means no trial period to catch mistakes: the log is worth reading every day of the first weeks |
 | An account is restricted because of the browser mode | Medium to high | Off by default, risk shown, not offered on LinkedIn and Reddit. Highest on X, whose rules name browser automation |
 | New accounts with almost no followers look like spam | High at first | Posts of their own first, 2 comments a day |
 | Copy + open is left unused because it takes time | Medium | Few, well-chosen cards; they expire |
@@ -210,6 +210,8 @@ The Instagram account must be professional and have at least one post. Facebook,
 6. Decided on 25 December 2026: Bluesky is not a priority and leaves version 1. Version 1 uses the accounts Noyau already has.
 7. Decided on 25 December 2026: Added **Auto in browser** (`browserAuto`) as an explicit opt-in option per network on any project (covering Instagram, Facebook, Reddit, TikTok, YouTube, Threads, X, LinkedIn) to comment on relevant posts and videos by other accounts. Off by default; only the project owner can enable it after reading and confirming the platform risk; all server-side caps, 30-minute spacing, exact handle verification, disclosure, pause, 48-hour refusal cooldown, 12-month log, and strict no-captcha-bypass fallback to Copy + open remain enforced.
 8. Decided on 25 December 2026: Added Step 6 to version 1 — a **Comments** tab in the Social plugin backed by a project-scoped core capability/permission (playbook still works standalone), with per-network queue, editable text, mode-appropriate actions, full history, daily counts vs caps, pause switch, and easy owner-only numeric quota controls per network and per kind (others' posts and own-post answers) bounded by core hard ceilings shown next to each field (keeping the 30-day YouTube start ceiling).
+9. Decided on 25 December 2026, replaces the ceilings of 1, 7 and 8: no imposed daily ceiling. The person's number is the only one, with advice above the usual number. Spacing, one comment per author and per subreddit a week, the separate check, consent and the pause after refusals stay.
+10. Decided on 25 December 2026: the account is chosen in a list, and modes are set from the Comments tab of the Social plugin, without opening the playbook.
 
 ## Not verified
 

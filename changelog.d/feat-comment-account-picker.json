@@ -1,0 +1,8 @@
+{
+  "kind": "minor",
+  "en": [
+    "Useful comments: choose your account in a list instead of typing it.",
+    "Useful comments: the number of comments a day is yours to choose, without a ceiling. Noyau only gives advice above the usual number.",
+    "Plugins can ask Noyau to open its own window to allow automatic comments, connect a network or start the playbook. The plugin never gives the consent itself."
+  ]
+}
