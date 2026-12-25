@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Noyau's command-line scripts and agent guardrails now work when they are called through a linked folder. Before, some of them ended without doing anything or showing an error."
-  ]
-}

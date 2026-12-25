@@ -5,6 +5,13 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.365.5", to: "0.365.5", start: "2026-12-26", end: "2026-12-26",
+    en: { title: "Latest improvements", items: [
+      "Noyau's command-line scripts and agent guardrails now work when they are called through a linked folder. Before, some of them ended without doing anything or showing an error.",
+      "The Noyau runner now starts when its folder is reached through a link. Before, it ended without doing anything or showing an error. Runners with automatic updates on receive this fix by themselves; the others get it when you reinstall them from the Runners page.",
+    ] },
+  },
+  {
     from: "0.365.2", to: "0.365.4", start: "2026-12-25", end: "2026-12-25",
     en: { title: "Noyau recognises your own Reddit posts, and no longer loses two things you just did", items: [
       "Useful comments: Noyau recognises your own Reddit posts when the account was typed as u/name, and never comments on them.",
