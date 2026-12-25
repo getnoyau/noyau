@@ -148,7 +148,7 @@ function gateRoot(t) {
   return { root, main, batch, run, write: (file, text) => write(source, file, text), commit, send, gate, e2eRuns, work, bin, red };
 }
 
-test("gate: a proven tree is not tested twice, any difference runs the e2e again", async (t) => {
+test("gate: a proven tree is not tested twice, any difference runs the e2e again", { skip: process.platform !== "linux" && "the gate reads /proc, like the CI machine it runs on" }, async (t) => {
   const { root, main, batch, run, write, commit, send, gate, e2eRuns, work, bin, red } = gateRoot(t);
   const branches = [{ branch: "one", sha: SHA }, { branch: "two", sha: OTHER_SHA }];
   const land = async (sha, over = {}) => {
