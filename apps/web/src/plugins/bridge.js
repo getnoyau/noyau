@@ -12,6 +12,7 @@ export const CORE_CALLS = {
   "todos.create": "todos:write",
   "todos.update": "todos:write",
   "projects.list": "projects:read",
+  "projects.videoStill": "projects:files",
 };
 
 const TODO_FIELDS = ["text", "status", "dueDate", "completed", "priority", "folderId", "projectId", "assignee"];
@@ -21,7 +22,8 @@ const granted = (plugin, permission) => (plugin?.permissions || []).includes(per
 // noyau:core : core data read and written on the plugin's behalf, checked against granted permissions; goes through
 // api(), so the device copy answers while offline and writes are queued.
 // logoOf(logoUrl) turns a project logo into a small data URL, the only images a frame page can show.
-export async function coreBridge(plugin, data, api, tr = plain, { logoOf = null } = {}) {
+// stillOf(projectId, name) draws one image of a video of the project's shared files: only the browser decodes videos.
+export async function coreBridge(plugin, data, api, tr = plain, { logoOf = null, stillOf = null } = {}) {
   const op = String(data?.op || "");
   const permission = CORE_CALLS[op];
   if (!permission) throw new Error(tr("plugins.unknownNoyauCall"));
@@ -40,6 +42,11 @@ export async function coreBridge(plugin, data, api, tr = plain, { logoOf = null 
     if (!id) throw new Error(tr("plugins.missingIdentifier"));
     const reply = await api(`/api/todos/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(pick(args, TODO_FIELDS.filter((key) => key !== "folderId" && key !== "projectId"))) });
     return { todo: reply?.todo || null, queued: Boolean(reply?.offlineQueued) };
+  }
+  if (op === "projects.videoStill") {
+    const [projectId, name] = [String(args.projectId || ""), String(args.name || "")];
+    if (!projectId || !name) throw new Error(tr("plugins.missingIdentifier"));
+    return { still: stillOf ? await Promise.resolve(stillOf(projectId, name)).catch(() => null) : null };
   }
   const reply = await api("/api/projects");
   const projects = Array.isArray(reply) ? reply : reply?.projects || [];

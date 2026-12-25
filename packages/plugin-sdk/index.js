@@ -14,6 +14,8 @@ const NOYAU_PERMISSIONS = {
   "projects.brandFile": "projects:brand",
   "projects.designBible": "projects:brand",
   "projects.designBibleImage": "projects:brand",
+  "projects.files": "projects:files",
+  "projects.fileThumbnail": "projects:files",
   "projects.data": "projects:data",
   "threads.list": "threads:read",
   notify: "notifications",
@@ -64,13 +66,13 @@ function kvStore(getMap) {
 }
 
 // In-memory test bench matching Noyau's server checks (per-account storage, permissions, network allowlist, return states).
-export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false, files = [], thumbnail = null, video = null, web = null, capture = null, ai = null, device = { id: "device-test", label: "Appareil" }, returns = [], accountSchedules = [], now = () => Date.now() } = {}) {
+export function testPlugin(definition, { settings = {}, secrets = {}, permissions = [], fetch: fakeFetch = null, noyau = {}, profileId = "test", admin = false, files = [], projectFiles = [], thumbnail = null, video = null, web = null, capture = null, ai = null, device = { id: "device-test", label: "Appareil" }, returns = [], accountSchedules = [], now = () => Date.now() } = {}) {
   const returnStates = new Map();
   const stores = new Map();
   const shared = new Map();
   const accountSecrets = new Map();
 
-  // files: the device files a page already sent, [{ id, name, type, size, profile }].
+  // files: the device files a page already sent, [{ id, name, type, size, profile }]. projectFiles: the shared ones ctx.files.fromProject finds, [{ projectId, name, type, size }].
   const deviceFiles = new Map(files.map((file) => [file.id, file]));
   const deviceFile = (profile, id) => {
     const { profile: owner = profileId, ...file } = deviceFiles.get(id) || {};
@@ -84,6 +86,8 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
   const need = (permission) => {
     if (!permissions.includes(permission)) throw fail(`Permission ${permission} non accordée.`, { code: "permission-denied" });
   };
+  // As in Noyau: a file came from the device or from a project, and either permission lets the plugin use it.
+  const needFiles = () => { if (!permissions.includes("projects:files")) need("files:device"); };
   const allowedHost = (url) => {
     const host = new URL(url).hostname;
     const hosts = permissions.filter((item) => item.startsWith("network:")).map((item) => item.slice(8));
@@ -144,8 +148,17 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
         return fakeFetch(url, init);
       },
       files: {
-        get: async (id) => { need("files:device"); return deviceFile(profile, id); },
-        delete: async (id) => { need("files:device"); const found = Boolean(deviceFile(profile, id)); if (found) deviceFiles.delete(id); return found; },
+        get: async (id) => { needFiles(); return deviceFile(profile, id); },
+        delete: async (id) => { needFiles(); const found = Boolean(deviceFile(profile, id)); if (found) deviceFiles.delete(id); return found; },
+        fromProject: async ({ projectId, name } = {}) => {
+          need("projects:files");
+          own();
+          const file = projectFiles.find((item) => item.projectId === projectId && item.name === name);
+          if (!file) throw fail("This file is no longer in the project's files.", { statusCode: 404, code: "not-found" });
+          const id = globalThis.crypto.randomUUID();
+          deviceFiles.set(id, { id, name, type: file.type, size: file.size, profile });
+          return deviceFile(profile, id);
+        },
       },
       schedules: { run: async (id) => { need("schedules"); await handler("schedules", id)(context(accountSchedules.includes(id) ? profile : null)); return { started: true }; } },
       media: {
@@ -189,7 +202,7 @@ export function testPlugin(definition, { settings = {}, secrets = {}, permission
       noyau: {
         notes: { list: callNoyau("notes.list"), create: callNoyau("notes.create") },
         todos: { list: callNoyau("todos.list") },
-        projects: { list: callNoyau("projects.list"), links: callNoyau("projects.links"), brand: callNoyau("projects.brand"), brandFile: callNoyau("projects.brandFile"), designBible: callNoyau("projects.designBible"), designBibleImage: callNoyau("projects.designBibleImage"), data: callNoyau("projects.data") },
+        projects: { list: callNoyau("projects.list"), links: callNoyau("projects.links"), brand: callNoyau("projects.brand"), brandFile: callNoyau("projects.brandFile"), designBible: callNoyau("projects.designBible"), designBibleImage: callNoyau("projects.designBibleImage"), files: callNoyau("projects.files"), fileThumbnail: callNoyau("projects.fileThumbnail"), data: callNoyau("projects.data") },
         threads: { list: callNoyau("threads.list") },
         notify: callNoyau("notify"),
       },

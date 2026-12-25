@@ -21,6 +21,7 @@ export const PERMISSIONS = {
   "projects:links": { label: "Find links to chosen sites in project folders (only the links are read out)", risk: "medium" },
   "projects:brand": { label: "Read the colours, fonts, logos and brand documents found in project folders, and the images their design bible cites", risk: "medium" },
   "projects:data": { label: "Read the data file your agents write for this plugin in project folders", risk: "low" },
+  "projects:files": { label: "See the images and videos in the shared files of your projects, and use the ones you pick", risk: "medium" },
   "threads:read": { label: "Read agent threads", risk: "medium" },
   "threads:send": { label: "Send messages to agents", risk: "high" },
   "agents:configure": { label: "Modify agent launch settings (variables, instructions, MCP servers)", risk: "high" },

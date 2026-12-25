@@ -69,6 +69,7 @@ import { PushService } from "./push-service.js";
 import { UsageService, refreshExpiredQuota } from "./usage.js";
 import { ProjectLogoService } from "./project-logo.js";
 import { ProjectImages } from "./projects/project-images.js";
+import { createProjectMediaFiles } from "./projects/project-media-files.js";
 import { ProjectFileAccess } from "./projects/project-file-access.js";
 import { PROJECT_PATTERN } from "./projects/project-id.js";
 import { assistantIcon, assistantLabel } from "./sessions/assistants.js";
@@ -524,6 +525,8 @@ const plugins = new PluginService({
   onLegacyChange: (module, enabled) => featureStore.set("modules", { ...resolveModules(featureStore.get("modules")), [module]: enabled }),
   // Third-party plugins call the API only on behalf of the calling profile.
   noyauApi: (caller) => (method, apiPath, body) => pluginLoopback(caller, method, apiPath, body),
+  // projectMediaFiles is created further down, called at run time.
+  openProjectFile: (projectId, profileId, name) => projectMediaFiles.open(projectId, profileId, name),
   notify: (profileId, entry) => reminders.notify(profileId, entry),
   adminIds: () => profileService.list().filter((profile) => profileService.isAdmin(profile.id) && profileService.isActive(profile.id)).map((profile) => profile.id),
   accounts: () => profileService.list().filter((profile) => profileService.isActive(profile.id)).map((profile) => ({ id: profile.id, admin: profileService.isAdmin(profile.id) })),
@@ -1547,6 +1550,7 @@ const codexCapacityRetry = new CodexCapacityRetry({ tmux, providerState });
 const claudeDesignTool = new ClaudeDesignTool({ claudeBinary, store, projects, workspaceRoot: root });
 const projectFilesService = new ProjectFilesService({ dataDir });
 const fileAccess = new ProjectFileAccess({ projects, profileService, folderSharing, projectAccessLevel, projectFilesService, primaryProfileId });
+const projectMediaFiles = createProjectMediaFiles({ fileAccess, projectFilesService, dataDir });
 const fileSortService = new FileSortService({ dataDir });
 const sweepSharedFiles = () => fileSortService.purgeAll({ expire: process.env.NOYAU_FILES_AUTO_EXPIRE !== "0" }).catch(swallow("shared-files.sweep", { repeatMs: HOURLY }));
 setTimeout(sweepSharedFiles, 5 * 60 * 1000).unref();
@@ -2883,7 +2887,7 @@ app.use(projectTrackingRoutes({ projectChat, projectVisible, requireProject, tra
 app.use(projectRoutes({ adminShareList, announceShares, assertProjectOwned, forbidden, gitRemote, isAdminRequest, normalizeBudgetItem, primaryProfileId, projectInput, projectManager, projectOrderStore, projectPayload, projectVisible, projectWritable, projects, prReviews, removeProjectFolder, scopedProjects, sessionOwned, store, trackingService }));
 app.use(prReviewSettingsRoutes({ service: prReviews, projects, projectVisible, engines: ({ profileId }) => quotaSwitchService.reviewerEngines({ assistant: null, profileId }) }));
 
-app.use(projectMediaRoutes({ projectImages, projectLogos, projectVisible, projects }));
+app.use(projectMediaRoutes({ projectMediaFiles, projectImages, projectLogos, projectVisible, projects }));
 app.use(fileSortRoutes({ agentArchiveService, agentCommunication, fileSortService, projectFilesService, projects, requireProject, root, store, tmux }));
 app.use(projectFileRoutes({ adminShareList, agentCommunication, announceShares, buildGrantSecret, dataDir, fileAccess, fileSortService, fileUpload, folderSharing, primaryProfileId, profileService, projectFilesService, projectVisible, projects, requireProject, serveProjectFile, store }));
 app.use(uploadRoutes({ fileUpload, store, tmux, primaryProfileId, profileUploadDir, sessionVisible, sessionWritable, sendStoredFile }));

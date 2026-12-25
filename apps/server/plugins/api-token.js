@@ -12,7 +12,7 @@ const PLUGIN_API_ROUTES = [
   ["POST", /^\/api\/notes$/],
   ["GET", /^\/api\/todos$/],
   ["GET", /^\/api\/projects$/],
-  ["GET", /^\/api\/projects\/project-[a-z0-9]+-[a-f0-9]{6}\/(?:links|brand|brand-file|design-bible|design-bible-image|plugin-data\/[a-z0-9-]+)$/],
+  ["GET", /^\/api\/projects\/project-[a-z0-9]+-[a-f0-9]{6}\/(?:links|brand|brand-file|design-bible|design-bible-image|media-files|media-file-thumbnail|plugin-data\/[a-z0-9-]+)$/],
   ["GET", /^\/api\/sessions$/],
 ];
 

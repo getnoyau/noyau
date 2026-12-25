@@ -100,7 +100,12 @@ function context(call, input) {
       return new Response(reply.body ?? null, { status: reply.status, headers: reply.headers });
     },
     // Photos and videos picked in a page (noyau:upload, permission files:device): { id, name, type, size }, sent with ctx.fetch(url, { file: id }).
-    files: { get: (id) => host("files.get", { id }), delete: (id) => host("files.delete", { id }) },
+    files: {
+      get: (id) => host("files.get", { id }),
+      delete: (id) => host("files.delete", { id }),
+      // A copy of an image or a video of the project's shared files (permission projects:files), used like a picked one.
+      fromProject: (options = {}) => host("files.fromProject", { projectId: options.projectId, name: options.name }),
+    },
     // Thumbnails made by Noyau (permission media:thumbnail): bounded WebP data URL of an image from the plugin's network hosts.
     // Start one of the plugin's declared background tasks now (permission schedules): { started }.
     schedules: { run: (id) => host("schedules.run", { id: String(id) }) },
@@ -118,7 +123,7 @@ function context(call, input) {
     noyau: {
       notes: { list: noyau("notes.list"), create: noyau("notes.create") },
       todos: { list: noyau("todos.list") },
-      projects: { list: noyau("projects.list"), links: noyau("projects.links"), brand: noyau("projects.brand"), brandFile: noyau("projects.brandFile"), designBible: noyau("projects.designBible"), designBibleImage: noyau("projects.designBibleImage"), data: noyau("projects.data") },
+      projects: { list: noyau("projects.list"), links: noyau("projects.links"), brand: noyau("projects.brand"), brandFile: noyau("projects.brandFile"), designBible: noyau("projects.designBible"), designBibleImage: noyau("projects.designBibleImage"), files: noyau("projects.files"), fileThumbnail: noyau("projects.fileThumbnail"), data: noyau("projects.data") },
       threads: { list: noyau("threads.list") },
       notify: noyau("notify"),
     },

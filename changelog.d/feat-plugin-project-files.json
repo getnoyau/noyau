@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "Plugins can ask to see the images and videos in the shared files of your projects, show them as thumbnails and use the ones you pick. The permission is read-only and stays inside each project's shared folder."
+  ]
+}

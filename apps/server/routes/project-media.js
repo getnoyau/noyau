@@ -13,7 +13,7 @@ import { findProjectLinks, linkHosts } from "../projects/project-links.js";
 
 const DEFAULT_IMAGE_PAGE_SIZE = 30;
 
-export function projectMediaRoutes({ projectImages, projectLogos, projectVisible, projects }) {
+export function projectMediaRoutes({ projectMediaFiles, projectImages, projectLogos, projectVisible, projects }) {
   const router = createRouter();
   router.get("/api/projects/:id/logo", async (request, response, next) => {
     try {
@@ -100,6 +100,13 @@ export function projectMediaRoutes({ projectImages, projectLogos, projectVisible
   };
   router.get("/api/projects/:id/design-bible", bible((roots) => readDesignBible(roots)));
   router.get("/api/projects/:id/design-bible-image", bible((roots, { source, width }) => readDesignBibleImage(roots, { source: String(source || ""), width: Number(width) || undefined })));
+
+  // Images and videos of the project's shared Files, for plugins granted projects:files. The account's access is checked there.
+  const media = (read) => async (request, response, next) => {
+    try { response.json(await read(request.params.id, request.profile.id, request.query)); } catch (error) { next(error); }
+  };
+  router.get("/api/projects/:id/media-files", media((id, viewer, { search, offset, limit }) => projectMediaFiles.list(id, viewer, { search: String(search || ""), offset, limit })));
+  router.get("/api/projects/:id/media-file-thumbnail", media((id, viewer, { name }) => projectMediaFiles.thumbnail(id, viewer, String(name || ""))));
 
   // The data file the project's agents write for a plugin granted projects:data.
   router.get("/api/projects/:id/plugin-data/:plugin", async (request, response, next) => {

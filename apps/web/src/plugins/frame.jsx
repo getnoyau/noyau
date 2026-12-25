@@ -14,6 +14,7 @@ import {
   coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
   pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
 } from "./bridge.js";
+import { projectVideoStill } from "./video-still.js";
 import { FRAME_ITEM_EVENT, frameOpening, takeFrameItem } from "./frame-item.js";
 
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
@@ -292,7 +293,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
           reply.result = Boolean(opening);
         }
         else if (data.type === "noyau:offline") reply.result = await offlineBridge(offlineStore, pluginId, data);
-        else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr, { logoOf: projectLogo });
+        else if (data.type === "noyau:core") reply.result = await coreBridge(plugin, data, api, tr, { logoOf: projectLogo, stillOf: (projectId, name) => projectVideoStill(api, projectId, name) });
         else if (data.type === "noyau:request") {
           const { path, method } = pluginRequestPath(pluginId, data, tr);
           reply.result = await api(path, { method, ...pluginRequestBody(method, data) });

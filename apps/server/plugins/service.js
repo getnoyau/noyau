@@ -45,8 +45,8 @@ const CONTRIBUTION_CHECKS = {
 };
 
 export class PluginService {
-  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, notify = async () => {}, adminIds = () => [], accounts = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null }) {
-    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, notify, adminIds, accounts, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete });
+  constructor({ pluginsDir, dataDir, version, legacyModules = () => ({}), onLegacyChange = async () => {}, noyauApi = null, openProjectFile = async () => { throw fail("Project files unavailable.", 503); }, notify = async () => {}, adminIds = () => [], accounts = () => [], primaryProfileId = () => null, runtime = null, sdkDir = SDK_DIR, pinnedFetch = pinnedHttpsRequest, lookup = (host) => dns.lookup(host, { all: true }), clock = () => Date.now(), audit = async () => {}, registry = {}, videoReader = readVideo, capture = capturePage, aiComplete = null }) {
+    Object.assign(this, { pluginsDir, dataDir, version, legacyModules, onLegacyChange, noyauApi, openProjectFile, notify, adminIds, accounts, primaryProfileId, sdkDir, pinnedFetch, lookup, clock, audit, videoReader, capture, aiComplete });
     this.robots = new Map();
     this.returnStates = new Map();
     this.budgets = new Map();
@@ -446,8 +446,16 @@ export class PluginService {
     return this.files.receive(id, profileId, stream, { name, length });
   }
 
+  // A copy of a file of the project's shared Files: from there on it is used, limited and removed like a picked one.
+  async projectFile(pluginId, profileId, { projectId, name } = {}) {
+    this.need(pluginId, "projects:files");
+    if (!profileId) throw fail("No account in a background task.", 400);
+    const { stream, size } = await this.openProjectFile(String(projectId || ""), profileId, String(name || ""));
+    try { return await this.files.receive(pluginId, profileId, stream, { name, length: size }); } finally { stream.destroy(); }
+  }
+
   deviceFile(pluginId, profileId, id) {
-    this.need(pluginId, "files:device");
+    this.needFiles(pluginId);
     const entry = this.files.get(pluginId, profileId, id);
     if (!entry) throw fail("This file is no longer available. Choose it again.", 404, "file-gone");
     return this.files.outgoing(entry);
@@ -655,8 +663,9 @@ export class PluginService {
         return this.accountSecret(pluginId, profileId, method.slice(15), params);
       case "returns.state": return this.newReturnState(pluginId, profileId);
       case "fetch": return relayFetch(deps, { ...params, file: params.file ? this.deviceFile(pluginId, profileId, params.file) : null });
-      case "files.get": this.need(pluginId, "files:device"); return this.files.describe(this.files.get(pluginId, profileId, params.id));
-      case "files.delete": this.need(pluginId, "files:device"); return this.files.delete(pluginId, profileId, params.id);
+      case "files.fromProject": return this.projectFile(pluginId, profileId, params);
+      case "files.get": this.needFiles(pluginId); return this.files.describe(this.files.get(pluginId, profileId, params.id));
+      case "files.delete": this.needFiles(pluginId); return this.files.delete(pluginId, profileId, params.id);
       case "media.thumbnail": this.need(pluginId, "media:thumbnail"); return fetchThumbnail(deps, params);
       case "web.read": this.need(pluginId, "web:read"); return webRead(deps, pluginId, params);
       case "web.capture": this.need(pluginId, "web:capture"); return this.webCapture(pluginId, params);
@@ -684,6 +693,8 @@ export class PluginService {
   }
 
   need(pluginId, permission) { if (!this.granted(pluginId).includes(permission)) throw fail(`${permission} permission not granted.`, 403, "permission-denied"); }
+  // The files a plugin holds came from the device or from a project: either permission lets it use them.
+  needFiles(pluginId) { if (!this.granted(pluginId).includes("projects:files")) this.need(pluginId, "files:device"); }
   storage(pluginId, profileId) { return this.storageStore.read(pluginId, profileId); }
   writeStorage(pluginId, profileId, change) { return this.storageStore.write(pluginId, profileId, change); }
   writeAccountSecret(pluginId, profileId, name, value) { return this.storageStore.writeAccountSecret(pluginId, profileId, name, value); }
