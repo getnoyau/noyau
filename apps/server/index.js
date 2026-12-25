@@ -1697,10 +1697,13 @@ const comments = new CommentService({
       if (!sessionId) return false;
       if (missionBrowsers.get(sessionId)) {
         const closed = await missionBrowsers.close(sessionId);
+        if (closed) commentSendGuard.releaseUnclosedForSession(sessionId);
         lentTabs?.refreshHandoverAsk(sessionId);
         return Boolean(closed);
       }
-      return false;
+      // If a lent or computer Chrome tab is open, stop() does not close the tab in the user's browser.
+      if (computerBrowser?.get(sessionId) || lentTabs?.get(sessionId)) return false;
+      return true;
     },
     readNonEditablePageText: async (sessionId) => {
       const session = sessionId ? missionBrowsers.get(sessionId) : null;

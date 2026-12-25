@@ -19,7 +19,8 @@ const CARD_TEXT = "Splitting the build cache per branch cut our CI queue time in
 const POST_URL = "https://www.instagram.com/reel/Cx-900/";
 
 // Boots a real Express server mounting commentRoutes, agentCommentRoutes, missionBrowserRoutes and screenControlRoutes.
-async function startHarness(t, { dir, browserHook = {}, allowClose = true, nonEditableText = () => ({ url: POST_URL, text: "Page header without posted comment." }), frontWindows = new Map() } = {}) {
+async function startHarness(t, { dir, clock = null, browserHook = {}, allowClose = true, nonEditableText = () => ({ url: POST_URL, text: "Page header without posted comment." }), frontWindows = new Map() } = {}) {
+  const nowFn = clock ? () => clock.now : () => Date.now();
   const rootDir = dir || await fs.mkdtemp(path.join(os.tmpdir(), "noyau-guard-http-"));
   if (!dir) t.after(() => fs.rm(rootDir, { recursive: true, force: true }));
 
@@ -106,10 +107,11 @@ async function startHarness(t, { dir, browserHook = {}, allowClose = true, nonEd
     history: async () => [],
   };
 
-  const sendGuard = new CommentSendGuard();
+  const sendGuard = new CommentSendGuard({ now: nowFn });
   const comments = new CommentService({
     file: path.join(rootDir, "comments.json"),
     sendGuard,
+    now: nowFn,
     deps: {
       runStatus: () => "active",
       productName: (id) => projects.get(id)?.name || "",
@@ -117,7 +119,8 @@ async function startHarness(t, { dir, browserHook = {}, allowClose = true, nonEd
       closeAgentBrowser: async (sessionId) => {
         if (!sessionId) return false;
         if (missionBrowsers.get(sessionId)) return missionBrowsers.close(sessionId);
-        return false;
+        if (lentTabs.get(sessionId)) return false;
+        return allowClose;
       },
       readNonEditablePageText: async (sessionId) => {
         const session = sessionId ? missionBrowsers.get(sessionId) : null;
@@ -384,4 +387,89 @@ test("HTTP bypass 6: guard scope is limited to the same person's profile and nev
   // Another person's agent (profile-b) opening Instagram in their own Chrome tab IS NOT blocked by profile-a's card!
   const otherPersonTab = await h.call("agent-b1", "POST", "/api/sessions/agent-b1/browser/open", { browser: "chrome", url: "https://www.instagram.com/p/other/" });
   assert.equal(otherPersonTab.status, 200);
+});
+
+test("HTTP bypass A: preparing a second card on another network refuses 409 while locked, and closes tab before replacing unlocked", async (t) => {
+  const h = await startHarness(t);
+  assert.equal((await h.call("owner-a", "PUT", "/api/projects/proj-a/comments/networks/tiktok", { isOn: true, handle: "@acme", mode: "browser", confirmRisk: true })).status, 200);
+  const { cardId: igCardId, preparedText } = await prepareAndOpen(h.call);
+  const ttProp = await h.call("agent-a1", "POST", "/api/agent/comments/cards", {
+    network: "tiktok", url: "https://www.tiktok.com/@creator/video/7400001", author: "creator2", title: "Dev tooling",
+    publishedAt: new Date(Date.now() - 3_600_000).toISOString(), score: 88, reason: "Relevant video.",
+    text: "Dedicated worktrees per agent completely eliminated branch collisions on our side.",
+  });
+  assert.equal(ttProp.status, 200);
+
+  // While Instagram card is still UNLOCKED, preparing TikTok closes the Instagram tab first and succeeds.
+  assert.equal(h.openBrowsers.has("agent-a1"), true);
+  const swapUnlocked = await h.call("agent-a1", "POST", `/api/agent/comments/cards/${ttProp.json.id}/prepare`, {});
+  assert.equal(swapUnlocked.status, 200);
+  assert.equal(h.openBrowsers.has("agent-a1"), false, "previous unlocked tab closed by server before replacing");
+
+  // Open TikTok and TYPE -> now TikTok card is LOCKED!
+  assert.equal((await h.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/open", { url: "https://www.tiktok.com/@creator/video/7400001" })).status, 200);
+  assert.equal((await h.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "type", selector: "textarea", text: swapUnlocked.json.text })).status, 200);
+
+  // Adversarial agent tries to prepare the Instagram card to drop the TikTok lock -> REFUSED 409!
+  const bypassPrep = await h.call("agent-a1", "POST", `/api/agent/comments/cards/${igCardId}/prepare`, {});
+  assert.equal(bypassPrep.status, 409);
+  assert.equal(bypassPrep.json.code, "sendGuardAlreadyLocked");
+
+  // Agent's click on Send in the TikTok tab is STILL REFUSED 403!
+  const clickSend = await h.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "click", selector: "button[type=submit]" });
+  assert.equal(clickSend.status, 403);
+  assert.equal(clickSend.json.code, "sendGuardLocked");
+  void preparedText;
+});
+
+test("HTTP bypass B: notSent, refused and 48h expiry close tab first or keep lock until tab is gone", async (t) => {
+  // 1. Closable tab: person answers notSent -> server closes tab first -> agent click hits 404.
+  const h1 = await startHarness(t);
+  const p1 = await prepareAndOpen(h1.call);
+  assert.equal((await h1.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "type", selector: "textarea", text: p1.preparedText })).status, 200);
+  assert.equal((await h1.call("owner-a", "POST", `/api/projects/proj-a/comments/cards/${p1.cardId}/outcome`, { outcome: "notSent" })).status, 200);
+  assert.equal(h1.openBrowsers.has("agent-a1"), false, "notSent closed the agent tab first");
+  assert.equal((await h1.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "click", selector: "button[type=submit]" })).status, 404);
+
+  // 2. Unclosable tab (e.g. user's Chrome): person answers notSent -> lock STAYS until tab is gone!
+  const h2 = await startHarness(t, { allowClose: false });
+  const p2 = await prepareAndOpen(h2.call);
+  assert.equal((await h2.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "type", selector: "textarea", text: p2.preparedText })).status, 200);
+  assert.equal((await h2.call("owner-a", "POST", `/api/projects/proj-a/comments/cards/${p2.cardId}/outcome`, { outcome: "notSent" })).status, 200);
+  const clickAfterNotSent = await h2.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "click", selector: "button[type=submit]" });
+  assert.equal(clickAfterNotSent.status, 403);
+  assert.equal(clickAfterNotSent.json.code, "sendGuardLocked");
+
+  // 3. Unclosable tab: person answers refused -> lock ALSO STAYS until tab is gone!
+  const h3 = await startHarness(t, { allowClose: false });
+  const p3 = await prepareAndOpen(h3.call);
+  assert.equal((await h3.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "type", selector: "textarea", text: p3.preparedText })).status, 200);
+  assert.equal((await h3.call("owner-a", "POST", `/api/projects/proj-a/comments/cards/${p3.cardId}/outcome`, { outcome: "refused" })).status, 200);
+  const clickAfterRefused = await h3.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "click", selector: "button[type=submit]" });
+  assert.equal(clickAfterRefused.status, 403);
+  assert.equal(clickAfterRefused.json.code, "sendGuardLocked");
+
+  // 4. 48h expiry on unclosable tab -> card expires to unknown, lock STILL STAYS (even after reload)!
+  const clock = { now: Date.now() };
+  const h4 = await startHarness(t, { clock, allowClose: false });
+  const p4 = await prepareAndOpen(h4.call);
+  assert.equal((await h4.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "type", selector: "textarea", text: p4.preparedText })).status, 200);
+  clock.now += 49 * 3_600_000;
+  // Trigger state() read via GET /comments
+  const viewAfterExpiry = await h4.call("owner-a", "GET", "/api/projects/proj-a/comments");
+  assert.equal(viewAfterExpiry.status, 200);
+  const clickAfterExpiry = await h4.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "click", selector: "button[type=submit]" });
+  assert.equal(clickAfterExpiry.status, 403);
+  assert.equal(clickAfterExpiry.json.code, "sendGuardLocked");
+
+  // 5. 48h expiry on closable tab -> server closes tab automatically -> agent click hits 404.
+  const clock5 = { now: Date.now() };
+  const h5 = await startHarness(t, { clock: clock5, allowClose: true });
+  const p5 = await prepareAndOpen(h5.call);
+  assert.equal((await h5.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "type", selector: "textarea", text: p5.preparedText })).status, 200);
+  clock5.now += 49 * 3_600_000;
+  await h5.call("owner-a", "GET", "/api/projects/proj-a/comments");
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(h5.openBrowsers.has("agent-a1"), false, "48h expiry closed the closable tab");
+  assert.equal((await h5.call("agent-a1", "POST", "/api/sessions/agent-a1/browser/action", { type: "click", selector: "button[type=submit]" })).status, 404);
 });

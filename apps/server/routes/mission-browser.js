@@ -228,6 +228,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     if (computerBrowser?.get(sessionId)) return { closed: computerBrowser.stop(sessionId), lent: true };
     if (lentOf(sessionId)) return { closed: lentTabs.stop(sessionId, "agent"), lent: true };
     const closed = await missionBrowsers.close(sessionId);
+    if (closed) sendGuard?.releaseUnclosedForSession?.(sessionId);
     lentTabs?.refreshHandoverAsk(sessionId);
     return { closed };
   }));
