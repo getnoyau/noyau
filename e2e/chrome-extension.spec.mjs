@@ -8,6 +8,7 @@ import path from "node:path";
 import sharp from "sharp";
 import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
+import { listenWithout } from "./helpers/listen.mjs";
 
 // The real unpacked extension against a real isolated Noyau (needs a built dist/: a heavy run, keep it off small machines).
 const SHOTS = ".data/e2e-results/chrome-extension";
@@ -17,6 +18,7 @@ read answer
 echo "ANSWERED"
 while read line; do echo "GOT $line"; done
 `;
+const CARD_START = "4111"; // of the card number in both pages
 const FIXTURE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Q3 product report</title><style>
 body { margin: 0; font: 16px/1.6 Georgia, serif; color: #1d2320; background: #f7f5f0; }
 main { max-width: 640px; margin: 0 auto; padding: 56px 32px; }
@@ -58,7 +60,7 @@ test("pair, answer a question in one click, start an agent with the page, discon
   test.setTimeout(240_000);
   const noyau = await startIsolatedNoyau({ claudeScript: PROMPT_CLI });
   const fixture = http.createServer((request, response) => response.writeHead(200, { "content-type": "text/html" }).end(FIXTURE));
-  await new Promise((resolve) => fixture.listen(0, "127.0.0.1", resolve));
+  await listenWithout(fixture, CARD_START);
   const fixtureUrl = `http://127.0.0.1:${fixture.address().port}/report?q=1#private`;
   const extension = await extensionCopy();
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-ext-profile-"));
@@ -110,7 +112,7 @@ test("pair, answer a question in one click, start an agent with the page, discon
     const content = await fs.readFile(saved, "utf8");
     expect(content).toContain("Revenue grew 12% this quarter");
     expect(content).toContain(`URL: http://127.0.0.1:${fixture.address().port}/report?q=1`);
-    for (const secret of ["hunter2", "typed-VALUE", "draft-TEXTAREA", "4111", "OPTION-VALUE", "EDITABLE-TEXT", "SECRET-HIDDEN", "SECRET-NONE", "#private"]) expect(content).not.toContain(secret);
+    for (const secret of ["hunter2", "typed-VALUE", "draft-TEXTAREA", CARD_START, "OPTION-VALUE", "EDITABLE-TEXT", "SECRET-HIDDEN", "SECRET-NONE", "#private"]) expect(content).not.toContain(secret);
 
     // Chat with an agent: the message goes to its terminal.
     await panel.getByRole("textbox", { name: "Message" }).fill("hello from chrome");
@@ -214,7 +216,7 @@ test("lend a tab: the agent reads and acts in it, never in secret fields, asks b
   const agentCli = `#!/bin/sh\nprintf '%s' "$NOYAU_AGENT_TOKEN" > "${tokens}/$NOYAU_SESSION_ID"\necho READY\nwhile read line; do echo "GOT $line"; done\n`;
   const noyau = await startIsolatedNoyau({ claudeScript: agentCli });
   const shop = http.createServer((request, response) => response.writeHead(200, { "content-type": "text/html" }).end(request.url.startsWith("/step-2") ? "<!doctype html><title>Step 2</title><h1>Step 2: delivery</h1>" : SHOP));
-  await new Promise((resolve) => shop.listen(0, "127.0.0.1", resolve));
+  await listenWithout(shop, CARD_START);
   const shopUrl = `http://127.0.0.1:${shop.address().port}/cart`;
   const extension = await extensionCopy();
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-ext-profile-"));
@@ -258,7 +260,7 @@ test("lend a tab: the agent reads and acts in it, never in secret fields, asks b
     const read = await (await browser("GET", "/read")).json();
     expect(read.text).toContain("2 items · 48 EUR");
     expect(read.text).not.toContain("A Noyau agent is using this tab");
-    for (const secret of ["4111", "hunter2"]) expect(JSON.stringify(read)).not.toContain(secret);
+    for (const secret of [CARD_START, "hunter2"]) expect(JSON.stringify(read)).not.toContain(secret);
     expect(read.controls.find((control) => control.selector === "#card")?.type).toBe("sensitive");
     expect((await browser("POST", "/action", { type: "type", selector: "#coupon", text: "SAVE10" })).status()).toBe(200);
     expect((await browser("POST", "/action", { type: "click", selector: "#apply" })).status()).toBe(200);
