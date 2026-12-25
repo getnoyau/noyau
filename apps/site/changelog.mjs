@@ -5,12 +5,26 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
-    from: "0.365.2", to: "0.365.3", start: "2026-12-25", end: "2026-12-25",
-    en: { title: "Latest improvements", items: [
-      "The merge queue tests a batch of branches once and reuses the result when it lands exactly the same code.",
+    from: "0.365.2", to: "0.365.4", start: "2026-12-25", end: "2026-12-25",
+    en: { title: "Noyau recognises your own Reddit posts, and no longer loses two things you just did", items: [
       "Useful comments: Noyau recognises your own Reddit posts when the account was typed as u/name, and never comments on them.",
       "A message the agent did not take is still reported when it is sent right after another one.",
-      "Memory level: a choice made while the previous one is being saved is no longer lost.",
+      "Agent memory setting: a choice made while the previous one is being saved is no longer lost.",
+    ] },
+    fr: { title: "Noyau reconnaît vos propres posts Reddit et ne perd plus deux actions que vous venez de faire", items: [
+      "Commentaires utiles : Noyau reconnaît vos propres posts Reddit quand le compte a été saisi sous la forme u/nom, et ne les commente jamais.",
+      "Un message que l’agent n’a pas pris est toujours signalé quand il est envoyé juste après un autre.",
+      "Réglage « Mémoire des agents » : un choix fait pendant l’enregistrement du précédent n’est plus perdu.",
+    ] },
+    es: { title: "Noyau reconoce tus propias publicaciones de Reddit y ya no pierde dos cosas que acabas de hacer", items: [
+      "Comentarios útiles: Noyau reconoce tus propias publicaciones de Reddit cuando la cuenta se escribió como u/nombre, y nunca las comenta.",
+      "Un mensaje que el agente no recogió se sigue señalando cuando se envía justo después de otro.",
+      "Ajuste «Memoria de los agentes»: una elección hecha mientras se guarda la anterior ya no se pierde.",
+    ] },
+    de: { title: "Noyau erkennt deine eigenen Reddit-Beiträge und verliert zwei Dinge nicht mehr, die du gerade getan hast", items: [
+      "Nützliche Kommentare: Noyau erkennt deine eigenen Reddit-Beiträge, wenn das Konto als u/name eingegeben wurde, und kommentiert sie nie.",
+      "Eine Nachricht, die der Agent nicht angenommen hat, wird auch dann gemeldet, wenn sie direkt nach einer anderen gesendet wurde.",
+      "Einstellung „Agentengedächtnis“: Eine Auswahl, die du triffst, während die vorherige gespeichert wird, geht nicht mehr verloren.",
     ] },
   },
   {
@@ -19,7 +33,7 @@ export const CHANGELOG = [
       "Useful comments: you choose how many go out each day, on other accounts and under your own posts, and Noyau no longer sets a maximum. It gives advice above the usual number, and still leaves 30 minutes between two comments on other accounts. The update raises nothing by itself: each network keeps the number applied until now.",
       "Useful comments: choose your account in a list, made from your connected keys, the Social plugin and the links found in the project's folder. A link found in the folder is marked as not verified.",
       "A plugin can ask to turn on automatic comments, connect a network or start the playbook, but only you can agree, in a window opened by Noyau. That window saves only what it shows.",
-      "On Reddit, type your username without \"u/\" in that window: with it, Noyau takes it for another account and asks for your agreement again.",
+      "On Reddit, these versions may not recognise your own posts and could comment on them. Fixed in 0.365.2: until you update, keep Reddit on Copy + open and check the author before sending.",
       "Answers on Facebook, Threads and TikTok, and the creation of keys on the social networks' own sites, have still not been tried on the real services: watch the first ones.",
       "Each project has a Memory tab with the short facts its agents receive: add, correct, pin or archive them, and confirm those marked To check. You also see the exact text an agent receives, and what was passed on when it changed engine.",
       "An agent must ask you before it changes or archives a constraint, or a fact you wrote, corrected, confirmed or pinned. The old fact applies until you answer. After a change of engine, agents also keep the rules you gave long ago in the conversation.",
@@ -30,7 +44,7 @@ export const CHANGELOG = [
       "Commentaires utiles : vous choisissez combien partent chaque jour, sur d’autres comptes et sous vos propres posts, et Noyau n’impose plus de maximum. Il donne un conseil au-delà du nombre habituel, et laisse toujours 30 minutes entre deux commentaires sur d’autres comptes. La mise à jour n’augmente rien d’elle-même : chaque réseau garde le nombre appliqué jusqu’ici.",
       "Commentaires utiles : choisissez votre compte dans une liste, établie à partir de vos clés connectées, du plugin Social et des liens trouvés dans le dossier du projet. Un lien trouvé dans le dossier est signalé comme non vérifié.",
       "Un plugin peut demander à activer les commentaires automatiques, à connecter un réseau ou à démarrer le playbook, mais vous seul pouvez donner votre accord, dans une fenêtre ouverte par Noyau. Cette fenêtre n’enregistre que ce qu’elle affiche.",
-      "Sur Reddit, saisissez votre nom d’utilisateur sans « u/ » dans cette fenêtre : sinon, Noyau le prend pour un autre compte et vous redemande votre accord.",
+      "Sur Reddit, ces versions peuvent ne pas reconnaître vos propres posts et les commenter. C’est corrigé dans la 0.365.2 : en attendant la mise à jour, laissez Reddit sur « Copier + ouvrir » et vérifiez l’auteur avant d’envoyer.",
       "Les réponses sur Facebook, Threads et TikTok, ainsi que la création de clés sur les sites des réseaux sociaux eux-mêmes, n’ont toujours pas été testées sur les vrais services : surveillez les premières.",
       "Chaque projet a un onglet Mémoire avec les courts faits que reçoivent ses agents : ajoutez-les, corrigez-les, épinglez-les ou archivez-les, et confirmez ceux qui sont « À vérifier ». Vous voyez aussi le texte exact que reçoit un agent, et ce qui a été transmis quand il a changé de moteur.",
       "Un agent doit vous demander avant de modifier ou d’archiver une contrainte, ou un fait que vous avez écrit, corrigé, confirmé ou épinglé. L’ancien fait s’applique jusqu’à votre réponse. Après un changement de moteur, les agents gardent aussi les règles données il y a longtemps dans la conversation.",
@@ -41,7 +55,7 @@ export const CHANGELOG = [
       "Comentarios útiles: tú eliges cuántos salen cada día, en otras cuentas y en tus propias publicaciones, y Noyau ya no impone un máximo. Da un consejo por encima del número habitual y sigue dejando 30 minutos entre dos comentarios en otras cuentas. La actualización no aumenta nada por sí sola: cada red conserva el número aplicado hasta ahora.",
       "Comentarios útiles: elige tu cuenta en una lista, creada a partir de tus claves conectadas, del plugin Social y de los enlaces encontrados en la carpeta del proyecto. Un enlace encontrado en la carpeta se marca como no verificado.",
       "Un plugin puede pedir que se activen los comentarios automáticos, conectar una red o iniciar el playbook, pero solo tú puedes dar tu acuerdo, en una ventana abierta por Noyau. Esa ventana solo guarda lo que muestra.",
-      "En Reddit, escribe tu nombre de usuario sin «u/» en esa ventana: si lo incluyes, Noyau lo toma por otra cuenta y vuelve a pedirte tu acuerdo.",
+      "En Reddit, estas versiones pueden no reconocer tus propias publicaciones y comentarlas. Está corregido en la 0.365.2: hasta que actualices, deja Reddit en «Copiar y abrir» y comprueba el autor antes de enviar.",
       "Las respuestas en Facebook, Threads y TikTok, y la creación de claves en los propios sitios de las redes sociales, siguen sin haberse probado en los servicios reales: vigila las primeras.",
       "Cada proyecto tiene una pestaña Memoria con los datos breves que reciben sus agentes: añádelos, corrígelos, fíjalos o archívalos, y confirma los que aparecen en «Por comprobar». También ves el texto exacto que recibe un agente y lo que se transmitió cuando cambió de motor.",
       "Un agente debe preguntarte antes de cambiar o archivar una restricción, o un dato que hayas escrito, corregido, confirmado o fijado. El dato anterior se aplica hasta que respondas. Tras un cambio de motor, los agentes también conservan las reglas que diste hace tiempo en la conversación.",
@@ -52,7 +66,7 @@ export const CHANGELOG = [
       "Nützliche Kommentare: Du bestimmst, wie viele pro Tag rausgehen, auf fremden Konten und unter deinen eigenen Beiträgen, und Noyau setzt keine Obergrenze mehr. Über der üblichen Zahl gibt es einen Rat, und zwischen zwei Kommentaren auf fremden Konten liegen weiterhin 30 Minuten. Das Update erhöht von sich aus nichts: Jedes Netzwerk behält die bisher angewandte Zahl.",
       "Nützliche Kommentare: Wähle dein Konto aus einer Liste, erstellt aus deinen verbundenen Schlüsseln, dem Plugin Social und den Links im Projektordner. Ein im Ordner gefundener Link ist als nicht verifiziert gekennzeichnet.",
       "Ein Plugin kann darum bitten, automatische Kommentare einzuschalten, ein Netzwerk zu verbinden oder das Playbook zu starten, aber nur du kannst zustimmen, in einem von Noyau geöffneten Fenster. Dieses Fenster speichert nur, was es zeigt.",
-      "Bei Reddit gibst du deinen Benutzernamen in diesem Fenster ohne „u/“ ein: Sonst hält Noyau ihn für ein anderes Konto und fragt erneut nach deinem Einverständnis.",
+      "Bei Reddit erkennen diese Versionen deine eigenen Beiträge möglicherweise nicht und könnten sie kommentieren. Das ist in 0.365.2 behoben: Lass Reddit bis zum Update auf „Kopieren + öffnen“ und prüfe den Autor vor dem Senden.",
       "Antworten auf Facebook, Threads und TikTok sowie das Erstellen von Schlüsseln auf den eigenen Seiten der sozialen Netzwerke sind an den echten Diensten weiterhin nicht getestet: Schau dir die ersten genau an.",
       "Jedes Projekt hat einen Tab „Gedächtnis“ mit den kurzen Fakten, die seine Agenten erhalten: Füge sie hinzu, korrigiere, pinne oder archiviere sie und bestätige die unter „Zu prüfen“. Du siehst auch den genauen Text, den ein Agent erhält, und was bei einem Engine-Wechsel weitergegeben wurde.",
       "Ein Agent muss dich fragen, bevor er eine Vorgabe ändert oder archiviert, ebenso bei einem Fakt, den du geschrieben, korrigiert, bestätigt oder angepinnt hast. Der alte Fakt gilt, bis du antwortest. Nach einem Engine-Wechsel behalten Agenten auch die Regeln, die du vor langer Zeit im Gespräch gegeben hast.",
