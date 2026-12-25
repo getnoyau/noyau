@@ -1,9 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "Computer control: the live view now shows the conversation's mode, the plan or approval waiting for you, and the agent's next action with its Stop, without leaving the screen.",
-    "The Stop of a Supervised action appears as soon as the action is announced, so you have the full 3 seconds.",
-    "Agents can read their own mode and whether their plan is approved.",
-    "The agent's clicks no longer come too fast for menus that ignored them: the chosen entry opens."
-  ]
-}

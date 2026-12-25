@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "With Computer control, when you take the screen and give it back, the agent goes on from what you left. It must look at the screen before acting, and it is told what changed, your note and which of its actions was cut, so it does not start over or redo what you did."
-  ]
-}

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The check of the Computer control reliability test no longer fails at random on a busy computer."
-  ]
-}

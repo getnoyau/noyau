@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "Clearing a conversation only ever empties that conversation's own file."
-  ]
-}

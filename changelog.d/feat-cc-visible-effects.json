@@ -1,6 +1,0 @@
-{
-  "kind": "minor",
-  "en": [
-    "With Computer control, an agent now sees when a click, a key, a scroll or a drag changed nothing on the screen. It looks at the result before asking you for help, and its request says what you have to do."
-  ]
-}

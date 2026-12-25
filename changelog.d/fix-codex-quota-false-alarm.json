@@ -1,7 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The Codex quota always shows the most recent reading, and shows as renewed once its reset time has passed.",
-    "No more false alert saying Codex is being used unusually fast when two sessions report different readings of the same quota."
-  ]
-}

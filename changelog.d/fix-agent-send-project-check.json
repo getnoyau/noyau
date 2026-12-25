@@ -1,7 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "A message from one agent to another can no longer reach an agent with the same name in another project: a name is looked up in the sender's own project, and an unclear name is refused with the list of candidates.",
-    "When an agent receives a message from another project, the message says so and asks it to check before acting."
-  ]
-}

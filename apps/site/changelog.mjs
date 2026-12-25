@@ -5,6 +5,38 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.361.0", to: "0.361.0", start: "2026-12-25", end: "2026-12-25",
+    en: { title: "Latest improvements", items: [
+      "With Computer control, agents can read the menus, buttons and fields of any application that supports accessibility, and click them by name: File, then New. An application that gives no names is still used from the picture of the screen.",
+      "Computer control: the live view now shows the conversation's mode, the plan or approval waiting for you, and the agent's next action with its Stop, without leaving the screen.",
+      "The Stop of a Supervised action appears as soon as the action is announced, so you have the full 3 seconds.",
+      "Agents can read their own mode and whether their plan is approved.",
+      "The agent's clicks no longer come too fast for menus that ignored them: the chosen entry opens.",
+      "When Computer control is on, a Claude agent allowed to use the screen no longer also starts Claude in Chrome: it opens pages in your own Chrome, where you can watch it and take over.",
+      "With Computer control, when you take the screen and give it back, the agent goes on from what you left. It must look at the screen before acting, and it is told what changed, your note and which of its actions was cut, so it does not start over or redo what you did.",
+      "With Computer control, an agent now sees when a click, a key, a scroll or a drag changed nothing on the screen. It looks at the result before asking you for help, and its request says what you have to do.",
+      "A script or scheduled job that runs in an agent's folder can now send its report to that agent. The message is signed with the script's folder instead of the agent's name.",
+      "A message from one agent to another can no longer reach an agent with the same name in another project: a name is looked up in the sender's own project, and an unclear name is refused with the list of candidates.",
+      "When an agent receives a message from another project, the message says so and asks it to check before acting.",
+      "With Computer control on Linux, an agent that fills in a form no longer picks one of Chrome's earlier entries by mistake when their list opens over the next field or button: the text it typed stays.",
+      "Linux with Wayland: bringing a window to the front is asked again when GNOME leaves the keyboard elsewhere, and the agent is told when it did not work or when the window is closed.",
+      "With Computer control on GNOME (Wayland), an agent no longer clicks at a wrong place when a menu of a GTK 3 application or of Chrome is open: it clicks nothing by name there and uses the picture of the screen.",
+      "Codex: a message is never typed into the agent list, the list of past sessions or any other menu that covers its message field. Noyau closes the menu first, or keeps the message and says so.",
+      "Codex: when such a menu is open, the conversation says so and one button brings the message field back.",
+      "Phone terminal: the left arrow key no longer opens Codex's agent list when the message field is empty.",
+      "The Codex quota always shows the most recent reading, and shows as renewed once its reset time has passed.",
+      "No more false alert saying Codex is being used unusually fast when two sessions report different readings of the same quota.",
+      "Clearing a conversation only ever empties that conversation's own file.",
+      "Engines: an update or an install is now started once before it replaces the version you have. If npm leaves files out, Noyau installs it again from scratch, and otherwise keeps the working version.",
+      "Agents: when an engine fails to start, administrators get a Repair engine button that reinstalls it and restarts the agent.",
+      "Missions on a phone: a card with a long question, long choices or long steps stays inside the screen, choices are shown in full, and iPhones no longer enlarge its text.",
+      "After a restart of the computer, agents come back as soon as Noyau does, instead of about a minute later.",
+      "With Computer control on Windows, an agent still sees the page while Chrome's address bar is in use.",
+      "The check of the Computer control reliability test no longer fails at random on a busy computer.",
+      "The reliability test of Computer control counts every planned run, tells the step and the cause of each failure, and also checks that the agent goes on correctly after a person has taken the screen.",
+    ] },
+  },
+  {
     from: "0.355.0", to: "0.360.3", start: "2026-12-21", end: "2026-12-23",
     en: { title: "Computer control under Wayland and on Windows, voice requests for your computer, and safer offline changes", items: [
       "Agents can now see and control the screen on Linux in GNOME under Wayland: install Noyau's GNOME extension (version 6), log out and back in, and accept one screen sharing request. Using your mouse or keyboard takes the screen back from the agent, and a picture taken just before the screen locks is never given to it.",

@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "With Computer control on Linux, an agent that fills in a form no longer picks one of Chrome's earlier entries by mistake when their list opens over the next field or button: the text it typed stays."
-  ]
-}

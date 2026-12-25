@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "With Computer control on GNOME (Wayland), an agent no longer clicks at a wrong place when a menu of a GTK 3 application or of Chrome is open: it clicks nothing by name there and uses the picture of the screen."
-  ]
-}
