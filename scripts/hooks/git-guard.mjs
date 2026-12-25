@@ -5,7 +5,7 @@
 // Best effort on the command text, not a sandbox: scripts, aliases and "$(...)" inside double quotes are not read.
 // Force pushes are refused by apps/server/agent-guardrails.js. Exit 2 = refused, stderr goes back to the agent.
 import fs from "node:fs";
-import { fileURLToPath } from "node:url";
+import { isMainScript } from "../main-script.mjs";
 
 const GIT_OPTIONS_WITH_VALUE = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--config-env"]);
 const SHELL_KEYWORDS = new Set(["{", "!", "if", "then", "elif", "else", "while", "until", "do"]);
@@ -89,7 +89,7 @@ export function gitGuardProblem(text, depth = 0) {
   return null;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   let input = {};
   try { input = JSON.parse(fs.readFileSync(0, "utf8")); } catch { /* no input: nothing to check */ }
   const found = gitGuardProblem(String(input.tool_input?.command || ""));

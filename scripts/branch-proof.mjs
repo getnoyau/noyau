@@ -9,7 +9,7 @@ import { shortSha } from "./suites-queue.mjs";
 
 export const PROOFS_FOLDER = "proofs";
 // What runs on the CI machine, copied from the caller's checkout: the tested tree does not cover them, so the proof names them.
-export const GATE_SCRIPTS = ["merge-gate.mjs", "branch-proof.mjs", "suites-queue.mjs", "suites-tmp.mjs"];
+export const GATE_SCRIPTS = ["merge-gate.mjs", "branch-proof.mjs", "suites-queue.mjs", "suites-tmp.mjs", "main-script.mjs"];
 // What a proof run repeats from the gate: the specs only. Install, build and browsers always run.
 export const PROOF_STEPS = ["e2e", "site-build", "site"];
 export const PROOF_MAX_AGE_MS = 24 * 3_600_000;

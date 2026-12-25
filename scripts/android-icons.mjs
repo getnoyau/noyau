@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
+import { isMainScript } from "./main-script.mjs";
 
 const BACKGROUND = "#0a0d0c";
 // Logo extent in icon.svg units: orbit radius 148 plus half the 32 stroke, around the 256,256 centre.
@@ -74,7 +75,7 @@ export async function renderPreview(logo, out) {
   await sharp(Buffer.from(sheet)).png().toFile(out);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const logo = await generateAndroidIcons(root);
   const at = process.argv.indexOf("--preview");

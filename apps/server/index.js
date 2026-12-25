@@ -409,6 +409,7 @@ import { createVoiceBroadcast } from "./voice-broadcast.js";
 import { createVoiceHolder } from "./voice-holder.js";
 import { identifierThrottleKey, rememberKnownDevice } from "./known-device.js";
 import { createLoginThrottle, createSessionToken, loadAccessToken, loadSigningSecret, SESSION_MAX_AGE_MS, verifyPasswordAsync } from "./security.js";
+import { isMainScript } from "../../scripts/main-script.mjs";
 
 const execFileAsync = promisify(execFile);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -3990,7 +3991,7 @@ export const ready = new Promise((resolve, reject) => {
 // another Noyau may own that data. The failure code makes the service manager try again. Started by start.js, the caller decides.
 ready.catch((error) => {
   logEvent("error", "listen_failed", { message: error.message });
-  if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) process.exit(1);
+  if (isMainScript(import.meta.url)) process.exit(1);
 });
 
 // Browsers here load an unpacked Noyau for Chrome: give them this version (they reload themselves).

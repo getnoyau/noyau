@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { measureBundles } from './bundles.mjs';
+import { isMainScript } from "../main-script.mjs";
 
 const budgetFile = path.join(path.dirname(fileURLToPath(import.meta.url)), 'bundle-budget.json');
 
@@ -19,7 +20,7 @@ export function checkBudget(report, budget) {
   return { ...check(report.initial.gzip, budget.initialGzipBytes), language: { ...language, ok: Boolean(report.languageTable) && language.ok } };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const report = measureBundles(path.resolve(process.argv[2] || 'dist'));
   const result = checkBudget(report, JSON.parse(fs.readFileSync(budgetFile, 'utf8')));
   const kb = (bytes) => `${(bytes / 1000).toFixed(1)} kB`;

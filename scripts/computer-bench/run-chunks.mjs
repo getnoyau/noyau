@@ -5,8 +5,8 @@
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { RUN_TIMEOUT_MS, SCENARIOS, lineOf, summarize, tableOf } from "./report.mjs";
+import { isMainScript } from "../main-script.mjs";
 
 const CHUNK_RUNS = 3;
 const START_TIMEOUT_MS = 180_000;
@@ -92,11 +92,11 @@ export async function runAll({ runner, out, runs = 10, scenarios = SCENARIOS, lo
   return summary;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+if (isMainScript(import.meta.url)) {
   const args = process.argv.slice(2);
   const flag = (name) => { const index = args.indexOf(name); return index < 0 ? "" : args[index + 1] || ""; };
   const only = flag("--only");
-  const here = path.dirname(process.argv[1]);
+  const here = import.meta.dirname;
   // A copy without its Git history says its version itself.
   const version = process.env.BENCH_VERSION || (() => { try { return execFileSync("git", ["-C", here, "rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } })();
   const scenarios = SCENARIOS.filter((name) => name.includes(only));

@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMainScript } from "./main-script.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCOPES = ["apps/server/**/*.{js,mjs}", "packages/shared/**/*.js", "scripts/**/*.mjs"];
@@ -17,7 +18,7 @@ export function optedInFiles(root = ROOT) {
   return [...new Set(files)].filter((file) => !EXCLUDED.test(file) && OPT_IN.test(fs.readFileSync(path.join(root, file), "utf8"))).sort();
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const files = optedInFiles();
   const tsc = path.join(ROOT, "node_modules", "typescript", "bin", "tsc");
   const config = path.join(ROOT, "node_modules", ".cache", "noyau-typecheck.tsconfig.json");

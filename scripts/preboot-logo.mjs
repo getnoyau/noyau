@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { FADE_IN, loopSpec, souffleMarkSvg } from "../apps/web/src/noyau-souffle.js";
+import { isMainScript } from "./main-script.mjs";
 
 const INDEX = fileURLToPath(new URL("../apps/web/index.html", import.meta.url));
 const SCOPE = ".preboot svg";
@@ -75,7 +76,7 @@ function apply(html) {
   return html.replace(STYLE, () => style).replace(MARK, () => mark);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const html = readFileSync(INDEX, "utf8");
   const next = apply(html);
   if (process.argv.includes("--check")) {

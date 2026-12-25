@@ -7,6 +7,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { blockedToolCall, decodeConfig, STOP_CHECK_BUDGET_MS } from "./agent-guardrails.js";
 import { checkFinishRules, finishMessage } from "./finish-check.js";
+import { isMainScript } from "../../scripts/main-script.mjs";
 
 const BLOCK_EXIT_CODE = 2;
 
@@ -42,7 +43,7 @@ export async function handleHook(kind, config, event, { check = checkFinishRules
   return { exitCode: BLOCK_EXIT_CODE, message: finishMessage(result.reasons) };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+if (isMainScript(import.meta.url)) {
   try {
     const event = JSON.parse((await stdin()) || "{}");
     const { exitCode, message } = await handleHook(process.argv[2], decodeConfig(process.argv[3]), event);

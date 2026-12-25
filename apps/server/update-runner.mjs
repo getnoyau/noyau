@@ -4,11 +4,11 @@
 // breaks no late import. Usage: node update-runner.mjs <JSON task file>.
 import fs from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import platform from "./platform/index.js";
 import { AdminAudit } from "./admin-audit.js";
 import { update } from "./cli-maintenance.js";
 import { UPDATE_STEPS, versionProbe } from "./release-update.js";
+import { isMainScript } from "../../scripts/main-script.mjs";
 
 export async function runUpdateJob(job, { implementation = platform, updateImpl = update, now = () => new Date().toISOString() } = {}) {
   const statusFile = path.join(job.dataDir, "update", "status.json");
@@ -57,7 +57,7 @@ export async function runUpdateJob(job, { implementation = platform, updateImpl 
   return status;
 }
 
-if (process.argv[2] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+if (process.argv[2] && isMainScript(import.meta.url)) {
   const job = JSON.parse(await fs.readFile(process.argv[2], "utf8"));
   await fs.rm(process.argv[2], { force: true });
   const status = await runUpdateJob(job);

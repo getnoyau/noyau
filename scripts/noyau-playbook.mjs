@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentContext } from "../apps/server/agent-context.js";
+import { isMainScript } from "./main-script.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = path.resolve(process.env.NOYAU_DATA_DIR || path.join(root, ".data"));
@@ -211,6 +212,6 @@ async function main() {
   throw new Error(USAGE);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   main().catch((error) => { console.error(error.message); process.exit(1); });
 }

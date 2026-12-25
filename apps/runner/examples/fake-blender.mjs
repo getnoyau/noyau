@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Fake Blender for tests and demos: mimics the Blender MCP add-on (JSON over TCP, default port 9876).
 import net from "node:net";
+import { isMainScript } from "../../../scripts/main-script.mjs";
 
 export function startFakeBlender({ port = 9876, host = "127.0.0.1" } = {}) {
   const scene = { name: "Atlas", objects: [{ name: "Cube", type: "MESH", location: [0, 0, 0] }, { name: "Camera", type: "CAMERA", location: [7, -6, 5] }] };
@@ -28,7 +29,7 @@ export function startFakeBlender({ port = 9876, host = "127.0.0.1" } = {}) {
   return new Promise((resolve) => server.listen(port, host, () => resolve({ server, scene, port: server.address().port })));
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainScript(import.meta.url)) {
   const { port } = await startFakeBlender({ port: Number(process.env.BLENDER_PORT || 9876) });
   console.error(`Fake Blender listening on 127.0.0.1:${port}`);
 }

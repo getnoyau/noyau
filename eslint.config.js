@@ -19,6 +19,14 @@ const jsxUsesVars = {
   },
 };
 
+// Started or imported? A plain comparison fails without a word through a linked folder, and import.meta.main does not exist in Node 22.
+const MAIN_SCRIPT_MESSAGE = "Use isMainScript(import.meta.url) from scripts/main-script.mjs to know if a script was started, import.meta.filename for its path.";
+const MAIN_SCRIPT_SELECTORS = [
+  "MemberExpression[object.object.name='process'][object.property.name='argv'][property.value=1]",
+  "VariableDeclarator[init.object.name='process'][init.property.name='argv'][id.elements.1.type]",
+  "MemberExpression[object.type='MetaProperty'][property.name='main']",
+];
+
 const ERROR_RULES = {
   ...js.configs.recommended.rules,
   "no-unused-vars": ["error", { args: "none", caughtErrors: "none", ignoreRestSiblings: true, varsIgnorePattern: "^(_|React$)" }],
@@ -27,6 +35,7 @@ const ERROR_RULES = {
   "no-control-regex": "off",
   // Empty catch blocks are a documented pattern in this codebase (best-effort cleanup).
   "no-empty": ["error", { allowEmptyCatch: true }],
+  "no-restricted-syntax": ["error", ...MAIN_SCRIPT_SELECTORS.map((selector) => ({ selector, message: MAIN_SCRIPT_MESSAGE }))],
   "no-useless-escape": "off",
   "no-regex-spaces": "off",
   // `(match || [, fallback])[1]` is a deliberate idiom here.
@@ -55,6 +64,11 @@ export default [
     linterOptions: { reportUnusedDisableDirectives: "off" },
     plugins: { local: { rules: { "jsx-uses-vars": jsxUsesVars } } },
     rules: ERROR_RULES,
+  },
+  {
+    // The helper itself, and the runner: a signed bundle of three files that imports nothing else (apps/runner/protocol.mjs).
+    files: ["scripts/main-script.mjs", "apps/runner/noyau-runner.mjs"],
+    rules: { "no-restricted-syntax": "off" },
   },
   {
     files: ["**/*.cjs"],

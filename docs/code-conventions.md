@@ -32,6 +32,7 @@ Modules, data flow and who may import what: [architecture.md](architecture.md) (
 - `apps/server/<area>/` or `apps/server/<area>-service.js`: business logic, no `req`/`res`.
 - `apps/server/platform/`: OS, files, processes. `packages/shared/`: code used by server and client.
 - `apps/web/src/views/<view>/`: one folder per view (component, styles, hooks). `apps/web/src/ui/`: reusable components. `apps/web/src/<area>/`: feature code.
+- A script that is also imported starts with `if (isMainScript(import.meta.url))` (`scripts/main-script.mjs`). Lint refuses `process.argv[1]`: compared as it is, it ends the script without a word when it is called through a linked folder.
 - One responsibility per file; split files above ~600 lines. `apps/server/index.js` and `apps/web/src/main.jsx` only wire things together.
 - Order inside a file: imports, constants, types/helpers, main export, private helpers.
 

@@ -4,8 +4,8 @@
 // as tools, screenshots included as images. Every right is checked by Noyau, never here.
 import "./agent-cli.mjs";
 import readline from "node:readline";
-import { pathToFileURL } from "node:url";
 import { MS_PER_MINUTE, MS_PER_SECOND, screenClient } from "./screen-client.mjs";
+import { isMainScript } from "./main-script.mjs";
 
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const DEFAULT_ASK_MINUTES = 30;
@@ -72,4 +72,4 @@ function serve() {
   });
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) serve();
+if (isMainScript(import.meta.url)) serve();

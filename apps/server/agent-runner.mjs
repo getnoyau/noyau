@@ -8,7 +8,7 @@ import childProcess, { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
-import { pathToFileURL } from "node:url";
+import { isMainScript } from "../../scripts/main-script.mjs";
 
 export const PROTOCOL = 1;
 const MAX_REQUEST = 4 * 1024 * 1024;
@@ -171,7 +171,7 @@ export function startRunner(options, { log = console.log } = {}) {
   return server;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+if (isMainScript(import.meta.url)) {
   process.umask(0o007);
   startRunner(parseArgs(process.argv.slice(2)));
 }

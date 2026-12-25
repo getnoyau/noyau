@@ -99,7 +99,7 @@ try {
     const created = res.agents || [];
     for (const agent of created) if (agent.engineFallback) printEngineFallback(agent.engineFallback, agent.name);
     for (const agent of created) if (agent.launchError) { process.stderr.write(`Launch failed for ${agent.name}: ${agent.launchError.engine} did not start (${agent.launchError.message}).\n`); process.exitCode = 1; }
-    print({ success: true, topic, agents: created, team: res.team || null, next: `To follow progress: node ${process.argv[1]} wait ${created.map((agent) => agent.id).join(" ")}` });
+    print({ success: true, topic, agents: created, team: res.team || null, next: `To follow progress: node ${import.meta.filename} wait ${created.map((agent) => agent.id).join(" ")}` });
   } else if (command === "wait" || command === "attendre") {
     // Waits for the agents to finish their turn then returns their last reply: the parent gets the results at once.
     const rest = args.slice(1);

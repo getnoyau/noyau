@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { QueueStop } from "./merge-queue-batch.mjs";
 import { bumpVersion, FRAGMENT_DIR, highestKind, isFragmentPath, isOpenEntry, legacyFragment, nextEntry, parseFragment, readFragments, setVersion, writeEntry } from "./changelog-fragments.mjs";
+import { isMainScript } from "./main-script.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 const CHANGELOG_FILE = "apps/site/changelog.mjs";
@@ -190,6 +191,6 @@ function mergeDriver(command, [baseFile, oursFile, theirsFile]) {
   return spawnSync("git", ["merge-file", "--quiet", oursFile, baseFile, theirsFile]).status;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF && ["merge-version", "merge-known"].includes(process.argv[2])) {
+if (isMainScript(import.meta.url) && ["merge-version", "merge-known"].includes(process.argv[2])) {
   process.exitCode = mergeDriver(process.argv[2], process.argv.slice(3));
 }

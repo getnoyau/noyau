@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUNDLE_NAMESPACE, BUNDLE_SIGNATURE_FILE, RUNNER_FILES, bundleManifest, verifyBundle } from "../apps/runner/protocol.mjs";
+import { isMainScript } from "./main-script.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const DEFAULT_KEY = process.env.NOYAU_RELEASE_KEY || path.join(os.homedir(), ".ssh", "noyau_release_signing");
@@ -94,7 +95,7 @@ export async function signTag({ repo = ROOT, tag, key = DEFAULT_KEY, signers = p
   return { tag, commit: run("git", ["-C", repo, "rev-parse", `${tag}^{commit}`]) };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const args = process.argv.slice(2);
   const option = (name) => { const index = args.indexOf(name); return index >= 0 ? args.splice(index, 2)[1] : null; };
   const repo = path.resolve(option("--repo") || ROOT);

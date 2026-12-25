@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { isMainScript } from "./main-script.mjs";
 
 export const ALL = "all";
 // Always run, whatever changed: a quick pass over login, the home screen and a conversation.
@@ -341,4 +342,4 @@ function main(args) {
   process.stdout.write(specs === ALL ? `${ALL}\n` : specs.map((spec) => `${spec}\n`).join(""));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) main(process.argv.slice(2));
+if (isMainScript(import.meta.url)) main(process.argv.slice(2));

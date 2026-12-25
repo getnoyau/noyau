@@ -10,6 +10,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { isMainScript } from "../main-script.mjs";
 
 const budgetFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "budgets.json");
 // Chunks smaller than this are not budgeted: 5 % of a few kilobytes is noise.
@@ -140,7 +141,7 @@ async function pageHeapBytes(dir, route) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const option = (name, fallback) => { const index = process.argv.indexOf(name); return index > 0 ? process.argv[index + 1] : fallback; };
   const only = option("--only", "bundles,server,demo").split(",");
   const update = process.argv.includes("--update");

@@ -8,10 +8,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { CHECK_LOCK_FILE as LOCK_FILE, CHECK_LOCK_WAIT_MS as LOCK_WAIT_MS, acquireLock } from "../../apps/server/check-lock.js";
 import { FRAGMENT_DIR, isFragmentPath, parseFragment } from "../changelog-fragments.mjs";
 import { memoryBoundCommand } from "../memory-bound.mjs";
+import { isMainScript } from "../main-script.mjs";
 
 const TEST_FILE = /(^|\/)(test\/.+\.(c|m)?js|[^/]+\.test\.(c|m)?js)$/;
 const SOURCE_FILE = /\.(c|m)?jsx?$/;
@@ -168,4 +168,4 @@ function main() {
   return problems.length ? report(problems, 1) : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) process.exitCode = main();
+if (isMainScript(import.meta.url)) process.exitCode = main();

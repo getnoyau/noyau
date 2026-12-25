@@ -7,8 +7,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { isMainScript } from "./main-script.mjs";
 
 export const FRAGMENT_DIR = "changelog.d";
 export const KINDS = ["patch", "minor", "major"];
@@ -140,6 +140,6 @@ function main() {
   console.log(file);
 }
 
-if (process.argv[1] && pathToFileURL(fs.realpathSync(process.argv[1])).href === pathToFileURL(fileURLToPath(import.meta.url)).href) {
+if (isMainScript(import.meta.url)) {
   try { main(); } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

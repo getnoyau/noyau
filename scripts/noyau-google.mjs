@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentContext } from "../apps/server/agent-context.js";
 import { GOOGLE_TOOL_PARAMS, GOOGLE_TOOLS } from "../packages/shared/google-connectors.js";
+import { isMainScript } from "./main-script.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dataDir = process.env.NOYAU_DATA_DIR || path.join(root, ".data");
@@ -85,7 +86,7 @@ async function main(argv) {
   if (decided.status !== "done") process.exitCode = 2;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   main(process.argv.slice(2)).catch((error) => {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;

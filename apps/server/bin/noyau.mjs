@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import platform, { openUrl, describe } from "../platform/index.js";
 import { resolveServerConfig, serverConfigFile } from "../server-config.js";
+import { isMainScript } from "../../../scripts/main-script.mjs";
 
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const HELP = `Usage: noyau <command> [options]
@@ -318,6 +319,6 @@ export async function main(argv = process.argv.slice(2), { log = console.log } =
   return 1;
 }
 
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   main().then((code) => { if (code !== null) process.exitCode = code; }, (error) => { console.error(`noyau: ${error.message}`); process.exitCode = 1; });
 }

@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // GitHub release notes for a version, taken from its entry in apps/site/changelog.mjs.
 //   node scripts/release-notes.mjs 0.305.3 > notes.md   # exits 1 when the release has no changelog entry, or an untranslated one
-import { pathToFileURL } from "node:url";
 import { CHANGELOG } from "../apps/site/changelog.mjs";
 import { RELEASE_LANGUAGES } from "./changelog-fragments.mjs";
+import { isMainScript } from "./main-script.mjs";
 
 // GitHub lists assets alphabetically, so the update feeds (latest*.yml) come first: point people to the right installer up front.
 export function downloadTable(version) {
@@ -44,7 +44,7 @@ export function releaseNotes(version, changelog = CHANGELOG) {
   return [...downloadTable(entry.to), `## ${entry.en.title}`, "", ...entry.en.items.map((item) => `- ${unmention(item)}`), "", `Versions ${range} · [Changelog](${link})`, ""].join("\n");
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) {
+if (isMainScript(import.meta.url)) {
   const version = String(process.argv[2] || "").replace(/^v/, "");
   const notes = releaseNotes(version);
   if (!notes) {

@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { accountPlan, signupActions } from "../packages/shared/social-account.js";
 import { client } from "./noyau-playbook.mjs";
+import { isMainScript } from "./main-script.mjs";
 
 const USAGE = `Usage:
   node scripts/noyau-social.mjs plan <run>                    Account plan: handles, bio, sizes, vault entry name
@@ -81,6 +82,6 @@ async function main([command, ...rest]) {
   throw new Error(USAGE);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   main(process.argv.slice(2)).catch((error) => { console.error(error.message); process.exit(1); });
 }

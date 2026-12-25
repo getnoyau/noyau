@@ -7,6 +7,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMainScript } from "./main-script.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LINTED = /\.(js|mjs|cjs|jsx)$/;
@@ -19,7 +20,7 @@ export function changedFiles() {
   return [...new Set(files)].filter((file) => LINTED.test(file) && fs.existsSync(path.join(ROOT, file)));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const changed = process.argv.includes("--changed");
   const targets = changed ? changedFiles() : ["."];
   if (!targets.length) {

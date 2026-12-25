@@ -1,8 +1,10 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
 // Dependency rules of docs/architecture.md, checked on every relative import (tests excluded: they may reach anywhere).
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMainScript } from "./main-script.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCES = "{apps/server,apps/web/src,apps/runner,packages/shared,scripts}/**/*.{js,mjs,cjs,jsx}";
@@ -80,7 +82,7 @@ export function checkArchitecture(root = ROOT) {
   return { files: files.length, problems };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   const { files, problems } = checkArchitecture();
   for (const problem of problems) console.error(problem);
   if (problems.length) {

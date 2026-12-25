@@ -10,6 +10,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMainScript } from "./main-script.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_BLOCKLIST = path.join(os.homedir(), ".config", "noyau", "leak-blocklist.json");
@@ -186,4 +187,4 @@ async function main() {
   console.log(`Public hygiene check OK (${checked} files checked).`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main();
+if (isMainScript(import.meta.url)) main();

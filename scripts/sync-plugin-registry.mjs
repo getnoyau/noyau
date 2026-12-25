@@ -8,6 +8,7 @@ import { contributionFeatures, summarizeContributes } from "../apps/server/plugi
 import { OFFICIAL_SOURCE, fetchRegistryIndex, registryListing, registryRelease, verifyRegistryIndex } from "../apps/server/plugins/registry.js";
 import { pluginTypes } from "../apps/web/src/plugins/catalog-model.js";
 import { permissionInfo, validateManifest } from "../packages/shared/plugin-manifest.js";
+import { isMainScript } from "./main-script.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 export const SNAPSHOT = path.join(root, "apps/site/plugins-registry.json");
@@ -68,7 +69,7 @@ export async function buildSnapshot({ fetchImpl = fetch, publicKey } = {}) {
   return { source: "https://github.com/getnoyau/noyau-plugins", plugins };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainScript(import.meta.url)) {
   const next = `${JSON.stringify(await buildSnapshot(), null, 2)}\n`;
   const current = await fs.readFile(SNAPSHOT, "utf8").catch(() => "");
   if (process.argv.includes("--check")) {

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "@babel/parser";
+import { isMainScript } from "./main-script.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TEXT_ATTRIBUTES = new Set(["title", "placeholder", "aria-label", "alt", "label"]);
@@ -112,4 +113,4 @@ function main() {
   console.log(`i18n-scan: certain ${summary.certain}, probable ${summary.probable}, french ${summary.french}, in ${summary.files} files`);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) main();
+if (isMainScript(import.meta.url)) main();

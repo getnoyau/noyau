@@ -4,8 +4,8 @@
 // separately from lazy chunks. Sizes are uncompressed and independently gzipped.
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { isMainScript } from "../main-script.mjs";
 
 export function measureBundles(dir) {
   const manifestPath = path.join(dir, '.vite/manifest.json');
@@ -47,6 +47,6 @@ export function measureBundles(dir) {
   return { languageTable: languageTables[0] || null, entries: entries.map(([key]) => key), initial: sizes([...initial].filter(file => /\.(js|css)$/.test(file))), all: sizes(all), chunks };
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   console.log(JSON.stringify(measureBundles(path.resolve(process.argv[2] || 'dist')), null, 2));
 }

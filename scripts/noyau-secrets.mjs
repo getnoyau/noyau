@@ -1,9 +1,8 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // An agent asks its project's owner to read protected secrets (.env files, .data, ~/.ssh, release keys, the vault).
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { client } from "./noyau-playbook.mjs";
+import { isMainScript } from "./main-script.mjs";
 
 const USAGE = `Usage:
   node scripts/noyau-secrets.mjs request "<why you need the secrets>"
@@ -19,6 +18,6 @@ async function main() {
   console.log(result.message);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   main().catch((error) => { console.error(error.message); process.exit(1); });
 }

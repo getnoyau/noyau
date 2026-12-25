@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue, CI machine side (docs/merge-queue.md): checks one commit, then prints its verdict as the last line.
-// scripts/merge-queue.mjs copies it with branch-proof.mjs, suites-queue.mjs and suites-tmp.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
+// scripts/merge-queue.mjs copies it with the other GATE_SCRIPTS of branch-proof.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
 // machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs", "proofBranches", "canReuse", "fullReason" }'. It stops when its stdin closes (ssh gone).
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
@@ -9,10 +9,10 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { buildProof, PROOFS_FOLDER, readEnvironment, reuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
 import { loadQuarantine, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
+import { isMainScript } from "./main-script.mjs";
 
 export const VERDICT_PREFIX = "VERDICT ";
 export const SMOKE_SPECS = ["e2e/a11y-smoke.spec.mjs", "e2e/stable-loading.spec.mjs", "e2e/stable-nav.spec.mjs"];
@@ -345,7 +345,6 @@ async function main() {
   process.stdout.write(`${VERDICT_PREFIX}${line}\n`, () => process.exit(0));
 }
 
-// The real path: behind a linked folder, a plain comparison would end the gate without a word.
-if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   main().catch((error) => { for (const child of children) killGroup(child); closeTmpDir(); console.error(error.stack || error); process.exit(1); });
 }

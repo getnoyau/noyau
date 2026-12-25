@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Fake Ollama (minimal HTTP API) for unit and e2e tests: tags, show, streamed pull, delete, optional key.
 import http from "node:http";
+import { isMainScript } from "../scripts/main-script.mjs";
 
 export async function startFakeOllama({ key = null, models = null, stepMs = 40, steps = 10, port = 0 } = {}) {
   const state = {
@@ -62,7 +63,7 @@ export async function startFakeOllama({ key = null, models = null, stepMs = 40, 
 }
 
 // Direct launch: node e2e/fake-ollama.mjs <port> [stepMs] — useful for the isolated e2e server.
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainScript(import.meta.url)) {
   const fake = await startFakeOllama({ port: Number(process.argv[2]) || 0, stepMs: Number(process.argv[3]) || 150 });
   process.stdout.write(`${fake.url}\n`);
 }

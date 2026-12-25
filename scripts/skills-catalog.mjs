@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { ACCEPTED_LICENSES, INDEX_FORMAT, INDEX_NAMESPACE, contentHash, isScript, reviewFile, sha256, verifyIndex } from "../apps/server/skills-certification.js";
 import { parseFrontmatter } from "../packages/shared/skill-frontmatter.js";
+import { isMainScript } from "./main-script.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const CATALOG_DIR = path.join(ROOT, "catalog", "skills");
@@ -173,6 +174,6 @@ async function main() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   main().catch((error) => { console.error(error.message); process.exitCode = 1; });
 }

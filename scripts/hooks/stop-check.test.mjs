@@ -82,7 +82,9 @@ function repo(t) {
   write("lib/sum.test.js", 'import test from "node:test"; import assert from "node:assert"; import { sum } from "./sum.js";\ntest("sum", () => assert.equal(sum(1, 2), 3));\n');
   git("init", "-q"); commit("init"); git("update-ref", "refs/remotes/origin/main", "HEAD");
   const env = { ...process.env, NOYAU_STOP_CHECK: "", NOYAU_STOP_CACHE_DIR: path.join(state, "cache"), NOYAU_STOP_LOCK_FILE: path.join(state, "lock") };
-  const stop = (extra = {}) => spawnSync(process.execPath, [hook], { cwd: root, input: JSON.stringify({ cwd: root }), encoding: "utf8", env: { ...env, ...extra } });
+  // Through a linked folder, as in a macOS temp folder: the hook must not end without checking.
+  fs.symlinkSync(path.dirname(hook), path.join(state, "linked"));
+  const stop = (extra = {}) => spawnSync(process.execPath, [path.join(state, "linked", path.basename(hook))], { cwd: root, input: JSON.stringify({ cwd: root }), encoding: "utf8", env: { ...env, ...extra } });
   return { write, commit, stop, state };
 }
 

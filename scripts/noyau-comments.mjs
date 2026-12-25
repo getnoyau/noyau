@@ -4,10 +4,9 @@
 // Server-side YouTube API sends happen on the server after safety checks; networks and limits are always set by a person.
 import "./agent-cli.mjs";
 import fs from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { client } from "./noyau-playbook.mjs";
+import { isMainScript } from "./main-script.mjs";
 
 const USAGE = `Usage:
   node scripts/noyau-comments.mjs status               Networks that are on, mode, room left, subjects, subreddits
@@ -132,6 +131,6 @@ async function main([command = "status", ...rest]) {
   throw new Error(USAGE);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainScript(import.meta.url)) {
   main(process.argv.slice(2)).catch((error) => { console.error(error.message); process.exit(1); });
 }

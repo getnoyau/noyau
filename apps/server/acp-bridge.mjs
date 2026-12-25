@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { ACP_PROTOCOL_VERSION, AcpConnection, autoPermissionOption, extractAcpElicitationChoices, isAcpLostSessionError, mergeAcpUsage } from "./acp-client.js";
+import { isMainScript } from "../../scripts/main-script.mjs";
 
 const DIM = "\x1b[2m", BOLD = "\x1b[1m", RED = "\x1b[31m", GREEN = "\x1b[32m", CYAN = "\x1b[36m", RESET = "\x1b[0m";
 const SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
@@ -434,7 +435,7 @@ class Bridge {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainScript(import.meta.url)) {
   let options;
   try { options = parseBridgeArgs(process.argv.slice(2)); }
   catch (error) { process.stderr.write(`${error.message}\n`); process.exit(2); }

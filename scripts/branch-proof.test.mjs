@@ -241,7 +241,7 @@ function queue(t) {
   const repo = path.join(root, "repo");
   const source = path.resolve(import.meta.dirname, "..");
   for (const folder of ["scripts", "apps/server"]) fs.mkdirSync(path.join(repo, folder), { recursive: true });
-  for (const file of ["branch-proof", "merge-queue", "merge-queue-batch", "merge-queue-git", "merge-gate", "suites-queue", "suites-tmp", "changelog-fragments"]) fs.copyFileSync(path.join(source, `scripts/${file}.mjs`), path.join(repo, `scripts/${file}.mjs`));
+  for (const file of ["branch-proof", "merge-queue", "merge-queue-batch", "merge-queue-git", "merge-gate", "suites-queue", "suites-tmp", "main-script", "changelog-fragments"]) fs.copyFileSync(path.join(source, `scripts/${file}.mjs`), path.join(repo, `scripts/${file}.mjs`));
   fs.symlinkSync(path.join(source, "apps/server/check-lock.js"), path.join(repo, "apps/server/check-lock.js"));
   fs.writeFileSync(path.join(bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nHOME='${path.join(root, "home")}' exec sh -c "$last"\n`, { mode: 0o755 });
   const config = path.join(root, "suites.json");
