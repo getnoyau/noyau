@@ -327,7 +327,7 @@ async function main() {
   process.stdin.resume().on("end", stop);
   for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, stop);
   // No verdict: the queue then stops with this message and keeps its branches, as when the machine is unreachable.
-  const refusal = openTmpDir();
+  const refusal = process.platform === "linux" ? openTmpDir() : "not started: the gate runs on Linux only, it reads /proc";
   if (refusal) {
     console.error(refusal);
     process.exit(NOT_STARTED_EXIT_CODE);
@@ -345,6 +345,7 @@ async function main() {
   process.stdout.write(`${VERDICT_PREFIX}${line}\n`, () => process.exit(0));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// The real path: behind a linked folder, a plain comparison would end the gate without a word.
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => { for (const child of children) killGroup(child); closeTmpDir(); console.error(error.stack || error); process.exit(1); });
 }
