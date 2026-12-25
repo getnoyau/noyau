@@ -22,6 +22,7 @@ const SERVICES = {
   instagram: { title: "Instagram", host: "graph.instagram.com", header: "authorization", answers: { me: { data: [{ user_id: "1", username: "atlas" }] } }, newKey: () => `IGAA${hex(40)}` },
   // Its first token is short-lived and travels in an address, as in Meta's own tools: the second one is the key.
   facebook: { title: "Facebook", host: "graph.facebook.com", header: "authorization", answers: { debug_token: { data: { is_valid: true, expires_at: 4e9, scopes: ["pages_show_list", "pages_read_engagement", "read_insights"] } }, accounts: { data: [{ id: "1", name: "Atlas" }] } }, newKey: () => `EAA${hex(50)}`, isExtended: true },
+  linkedin: { title: "LinkedIn", host: "api.linkedin.com", header: "authorization", answers: { userinfo: { sub: "1", name: "Atlas" } }, newKey: () => `AQX${hex(170)}` },
 };
 const PASSWORD = "correct horse battery";
 const manifestOf = (service) => ({

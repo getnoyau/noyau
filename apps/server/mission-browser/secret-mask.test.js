@@ -15,7 +15,7 @@ test("keys are masked wherever read would print them", () => {
 });
 
 test("the prefixes of the services and announced random values are recognised, ordinary text is not", () => {
-  for (const value of [KEY, `zrk_${"a1".repeat(20)}`, `AIza${"b2C".repeat(12)}`, `GOCSPX-${"d4E".repeat(8)}`, `EAA${"f6G".repeat(20)}`, `ghp_${"h8".repeat(18)}`]) assert.deepEqual(shownSecrets(`value ${value} end`), [value]);
+  for (const value of [KEY, `zrk_${"a1".repeat(20)}`, `AIza${"b2C".repeat(12)}`, `GOCSPX-${"d4E".repeat(8)}`, `EAA${"f6G".repeat(20)}`, `AQX${"j7-K_".repeat(20)}1`, `ghp_${"h8".repeat(18)}`]) assert.deepEqual(shownSecrets(`value ${value} end`), [value]);
   assert.deepEqual(shownSecrets("App secret\n9f8e7d6c5b4a39281706f5e4d3c2b1a0\nReset"), ["9f8e7d6c5b4a39281706f5e4d3c2b1a0"]);
   for (const text of ["commit 9f8e7d6c5b4a39281706f5e4d3c2b1a09f8e7d6c", "API key: create one in the dashboard first", "Read about tokens at https://docs.a.test/api-keys/create-api-key-2026-guide", "secret my-long-hyphenated-page-slug-2026"]) assert.equal(maskText(text), text);
 });

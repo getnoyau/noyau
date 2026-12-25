@@ -103,6 +103,12 @@ const VERIFIERS = {
     const names = (pages.body?.data || []).map((page) => page.name);
     return names.length ? { ok: true, label: `Facebook · ${names.slice(0, 3).join(", ")}` } : refuse("This token gives no Facebook Page: choose the Pages when Facebook asks which ones to allow.");
   },
+  // The profile only: LinkedIn has no way to ask a token for its rights without the app's secret.
+  async "linkedin-token"(values, item, { fetchImpl }) {
+    const token = first(values, roleNames(item, "token"));
+    const result = await call(fetchImpl, "https://api.linkedin.com/v2/userinfo", { headers: { authorization: `Bearer ${token}` } });
+    return result.ok && result.body?.sub ? { ok: true, label: `LinkedIn · ${result.body.name || "profile"}` } : { ok: false, refused: [401, 403].includes(result.status), error: maskText(httpError("LinkedIn", result), [token]) };
+  },
   async github(values, item, { fetchImpl }) {
     const token = first(values, roleNames(item, "token"));
     const result = await call(fetchImpl, "https://api.github.com/user", { headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "noyau-playbooks" } });

@@ -91,6 +91,28 @@ export const ACCESS_SERVICES = {
       "The page now shows a new token that lasts about 60 days: save that one, with --selector if the page also shows the first one. The check refuses a token that ends within two days or lacks a permission.",
     ],
   },
+  // The person's own profile only: a company page and post figures need LinkedIn's review, which is never started here.
+  linkedin: {
+    id: "linkedin", name: "LinkedIn", entry: "LinkedIn access token", field: "LINKEDIN_ACCESS_TOKEN", verify: "linkedin-token", shape: /^AQ/, checkedAt: "2026-12-25",
+    url: "https://www.linkedin.com/developers/apps", revokeUrl: "https://www.linkedin.com/mypreferences/d/data-sharing-for-permitted-services",
+    note: t("It posts on your own profile and reads no figures. The token lasts about 60 days. LinkedIn's rules forbid agents that act on its site: it could restrict your account.", "Il publie sur ton propre profil et ne lit aucun chiffre. Le jeton dure environ 60 jours. Les règles de LinkedIn interdisent les agents qui agissent sur son site : il pourrait restreindre ton compte.", "Publica en tu propio perfil y no lee cifras. El token dura unos 60 días. Las normas de LinkedIn prohíben los agentes que actúan en su sitio: podría restringir tu cuenta.", "Es veröffentlicht in deinem eigenen Profil und liest keine Zahlen. Das Token gilt etwa 60 Tage. LinkedIn verbietet Agenten, die auf seiner Website handeln: Dein Konto könnte eingeschränkt werden."),
+    founder: [
+      t("Sign in to LinkedIn, with its code if it asks for one", "Te connecter à LinkedIn, avec son code s'il en demande un", "Iniciar sesión en LinkedIn, con su código si lo pide", "Bei LinkedIn anmelden, mit dem Code, falls danach gefragt wird"),
+      t("Have a company page, accept the API terms and click Allow", "Avoir une page entreprise, accepter les conditions de l'API et cliquer sur Autoriser", "Tener una página de empresa, aceptar las condiciones de la API y hacer clic en Permitir", "Eine Unternehmensseite haben, die API-Bedingungen annehmen und auf Zulassen klicken"),
+    ],
+    agent: [
+      t("Creates a LinkedIn app and a token that posts on your profile", "Crée une application LinkedIn et un jeton qui publie sur ton profil", "Crea una aplicación de LinkedIn y un token que publica en tu perfil", "Erstellt eine LinkedIn-App und ein Token, das in deinem Profil veröffentlicht"),
+      STORES,
+    ],
+    recipe: [
+      "Open the page. If LinkedIn shows a sign-in page or asks for a code, hand over with ask.",
+      "App: use the one named \"Noyau - <project>\" if there is one, otherwise create it. It needs a LinkedIn Page that the founder manages: take the one of this project. If there is none, or if you hesitate between several, ask the founder; never create a Page. The logo is a square image of this project; without one, ask the founder for it. The founder accepts the API terms themself: hand over with ask.",
+      "Products tab of that app: request \"Share on LinkedIn\" and \"Sign In with LinkedIn using OpenID Connect\", and no other product. The founder accepts their terms. Never start a review, and never verify the Page or the company: if LinkedIn demands it, stop with fail.",
+      "Open https://www.linkedin.com/developers/tools/oauth/token-generator, choose that app and tick exactly openid, profile and w_member_social. If the page asks to add its own redirect address to the app, accept.",
+      "Request the token. The founder clicks Allow: hand over with ask.",
+      "The page shows the access token: save it before any other action. Never publish anything, even as a test.",
+    ],
+  },
 };
 
 /** @param {string} id */

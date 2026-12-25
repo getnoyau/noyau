@@ -204,6 +204,7 @@ test("every service says who does what in four languages, and its brief names it
       assert.doesNotMatch(prompt, /<project>/);
     }
     for (const service of ["instagram", "facebook"]) assert.match(env.service.brief({ id: "acs-1", service, projectId: "p1" }, "chrome"), /development mode: never publish it, never start an app review or a business verification/);
+    assert.match(env.service.brief({ id: "acs-1", service: "linkedin", projectId: "p1" }, "chrome"), /never create a Page.*[\s\S]*Never start a review, and never verify the Page[\s\S]*Never publish anything/);
     assert.match(env.service.brief({ id: "acs-1", service: "youtube", projectId: "p1" }, "chrome"), /API restrictions: YouTube Data API v3 only.*service account box unticked/);
   } finally { await env.close(); }
 });

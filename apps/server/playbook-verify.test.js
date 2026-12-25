@@ -169,3 +169,14 @@ test("instagram-token and facebook-token: a wrong, short-lived, incomplete or Pa
   assert.match((await facebook({ is_valid: false })).error, /no longer valid/);
   assert.match((await facebook({}, [])).error, /no Facebook Page/);
 });
+
+test("linkedin-token: a token LinkedIn refuses or without the profile right is refused, a limit is not", async () => {
+  const token = `AQX${"a1B2c3D4e5".repeat(8)}`;
+  const check = (status, body) => verifyAccess({ verify: "linkedin-token", fields: [{ name: "T" }] }, { T: token }, { fetchImpl: async (url, init) => { assert.equal(url, "https://api.linkedin.com/v2/userinfo"); assert.equal(init.headers.authorization, `Bearer ${token}`); return { status, ok: status === 200, json: async () => body }; } });
+  assert.deepEqual(await check(200, { sub: "782bbtaQ", name: "Atlas" }), { ok: true, label: "LinkedIn · Atlas" });
+  for (const [status, refused] of [[401, true], [403, true], [429, false], [503, false]]) {
+    const result = await check(status, { message: `bad ${token}` });
+    assert.deepEqual([result.ok, result.refused], [false, refused], String(status));
+    assert.ok(!result.error.includes(token));
+  }
+});
