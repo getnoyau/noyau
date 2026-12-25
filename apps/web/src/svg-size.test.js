@@ -25,6 +25,18 @@ test("a sized SVG, one without a usable viewBox and other text stay as they are"
   for (const text of ['<svg width="64" height="32px" viewBox="0 0 10 10"/>', "<svg/>", '<svg viewBox="0 0 0 10"/>', '<svg viewBox="none"/>', "<html><svg viewBox='0 0 1 1'/></html>", ""]) assert.equal(sizedSvg(text), text);
 });
 
+test("a hostile file is read in linear time", () => {
+  const many = 5000;
+  const start = performance.now();
+  for (const prolog of ["<!--a-->\n".repeat(many), "<?a?>\n".repeat(many), "<!DOCTYPE a>".repeat(many), `<!DOCTYPE svg [${"]\n".repeat(many)}]>`]) {
+    for (const rest of ['<svg:svg viewBox="0 0 1 1"/>', '<svg viewBox="0 0 1 1', "<!--", "<?", "<!DOCTYPE svg [ ]", ""]) assert.equal(sizedSvg(prolog + rest), prolog + rest);
+    assert.equal(sizedSvg(`${prolog}<svg viewBox="0 0 1 1"/>`), `${prolog}<svg width="512" height="512" viewBox="0 0 1 1"/>`);
+  }
+  const digits = "1".repeat(200_000);
+  assert.match(sizedSvg(`<svg width="${digits}x" height="1" viewBox="0 0 1 1"/>`), /^<svg width="512" height="512" viewBox/);
+  assert.ok(performance.now() - start < 1000, "no backtracking");
+});
+
 test("only SVG blobs are read, and a project's logo comes out sized", async () => {
   const png = new Blob(["<svg viewBox='0 0 1 1'/>"], { type: "image/png" });
   assert.equal(await sizedImage(png), png);
