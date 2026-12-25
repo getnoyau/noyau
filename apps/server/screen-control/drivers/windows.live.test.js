@@ -633,15 +633,28 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     assert.deepEqual(await labels(), ["Shop name", "Continue"], "the addresses are closed");
   }));
 
-  await t.test("settingsPanel follows the page, by address and by clicks inside Settings, and never names the page before it", async () => {
+  await t.test("settingsPanel follows the page, by address and by clicks inside Settings, and never names the page before it", async (t) => {
     const { isSensitivePanel } = await import("../settings-panels.js");
     // The form stays on top of everything: it would take the clicks meant for the Settings window behind it.
     form.kill();
     await until(async () => !(await driver.windows()).some((window) => window.title === "NoyauTestForm"));
     const settings = async () => (await driver.windows()).find((window) => window.app === "SystemSettings");
-    const open = (panel) => spawn("cmd", ["/c", "start", "", `ms-settings:${panel}`], { stdio: "ignore" });
+    let asked = null; // The page asked by its address, null after a click.
+    const open = (panel) => { asked = panel; spawn("cmd", ["/c", "start", "", `ms-settings:${panel}`], { stdio: "ignore" }); };
     // Reads without any other pause until the panel is the expected one: once the heading is the new one, no read may name the old page.
-    const follow = async (heading, expected, old) => {
+    // Measured: so many reads during the change freeze Settings itself about once in ten changes, for a minute or more, and never
+    // did at the pace of an agent. It then names nothing: it is started again, and the same page asked again.
+    let freezes = 0;
+    const follow = (heading, expected, old) => read(heading, expected, old).catch(async (error) => {
+      if (!asked || !/last seen: Settings \| null/.test(error.message) || freezes === 4) throw error;
+      freezes += 1;
+      t.diagnostic(`Settings frozen by the reads, started again: ${freezes} (${asked})`);
+      spawnSync("taskkill", ["/F", "/IM", "SystemSettings.exe"], { stdio: "ignore" });
+      await until(async () => !(await settings()));
+      open(asked);
+      return follow(heading, expected, old);
+    });
+    const read = async (heading, expected, old) => {
       const started = Date.now();
       let last = "";
       return until(async () => {
@@ -671,6 +684,7 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
         const now = await find();
         return before && now && before.x === now.x && before.y === now.y && now;
       }, 15_000, () => label);
+      asked = null;
       await driver.move({ x: item.x, y: item.y });
       await pause(40); // The core lets the pointer settle before it clicks.
       await driver.button("left", true);
@@ -723,6 +737,7 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     assert.equal(isSensitivePanel(await follow(/Sign-in options/, /Users_/, /Display_/)), true);
     const times = [];
     for (let i = 0; i < 5; i += 1) { const window = await settings(); const began = Date.now(); assert.match(String(await driver.settingsPanel(window)), /Users_/); times.push(Date.now() - began); }
+    t.diagnostic(`Settings frozen by the reads: ${freezes} times in all`);
     t.diagnostic(`settingsPanel on a known page: ${times.join(", ")} ms`);
     assert.ok(Math.max(...times) < 900, "a known page must not wait");
     assert.equal(await driver.settingsPanel({ ...(await settings()), app: "notepad" }), undefined);
