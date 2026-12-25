@@ -111,7 +111,8 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
       const both = { x: middle("x", "width"), y: middle("y", "height") };
       const under = list.filter((window) => !window.isMinimized && both.x >= window.x && both.x < window.x + window.width && both.y >= window.y && both.y < window.y + window.height);
       assert.ok(under[0].isActive && under.some((window) => window.id === form.id), "Start covers a part of the form");
-      assert.ok(isStart(await driver.windowAt(both)), "a click there goes to Start");
+      // Start is in front some 50 ms before Windows gives it the clicks.
+      await until(async () => isStart(await driver.windowAt(both)), 2000, () => "a click there goes to Start");
     } finally { await driver.press("Escape"); }
     // A closed Start can keep the front: it must not seem to cover the windows.
     await pause(700);
@@ -569,7 +570,8 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
     assert.equal(await driver.focusWindow(id), true);
     await pause(300);
     const form = await formWindow();
-    const presses = { click: () => click(form.x + Math.round(form.width / 2), form.y + 12), key: () => driver.press("Shift"), text: () => driver.type("a"), nothing: async () => {} };
+    // An empty part of the form: fast clicks on its title bar enlarge it, and it then covers every window of the next tests.
+    const presses = { click: () => click(form.x + form.width - 60, form.y + form.height - 40), key: () => driver.press("Shift"), text: () => driver.type("a"), nothing: async () => {} };
     const slowest = {};
     for (const [name, press] of Object.entries(presses)) {
       const times = [];
@@ -583,6 +585,8 @@ test("Windows driver, real desktop", { skip: !live }, async (t) => {
       slowest[name] = times.at(-1);
       t.diagnostic(`powerChoice in an application, after ${name}: median ${times[6].toFixed(1)} ms, longest ${times.at(-1).toFixed(1)} ms`);
     }
+    const { width, height } = await formWindow();
+    assert.deepEqual({ width, height }, { width: form.width, height: form.height }, "the form keeps its size");
     // A wait for a menu would be 1000 ms: a slow test machine stays far below it.
     for (const [name, ms] of Object.entries(slowest)) assert.ok(ms < 200, `${name}: ${ms} ms`);
   });
