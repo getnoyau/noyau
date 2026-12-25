@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import fs from "node:fs";
+import { test, expect } from "@playwright/test";
+import { runView, validatePlaybook } from "../packages/shared/playbook-plan.js";
+import { ACCESS_SERVICES, publicService } from "../packages/shared/access-services.js";
+import { auditUi } from "./ui-audit.mjs";
+import { onPageError } from "./helpers/page-errors.mjs";
+import { waitForAnimations } from "./helpers/settle.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+
+// "Create it for me" in a playbook's access session and in the window a plugin opens: every state, on a mocked API.
+test.use({ serviceWorkers: "block", locale: "en-US", actionTimeout: 8_000 });
+test.describe.configure({ mode: "parallel" });
+
+const BOOK = validatePlaybook(JSON.parse(fs.readFileSync(new URL("../playbooks/x-account.json", import.meta.url), "utf8")), "x-account");
+const VIEWS = [{ tag: "desktop", width: 1280, height: 860 }, { tag: "phone", width: 390, height: 844 }];
+const SETUPS = "/api/projects/shop/access-setups";
+
+async function mockServer(page, { chrome = true, unlocked = true } = {}) {
+  const server = { chrome, unlocked, setup: null, present: false, calls: [], refuse: null };
+  const setupOf = (status, error = null) => ({ id: "acs-1", service: "zernio", status, error, label: null, agentId: "agent-1", origins: [], updatedAt: 1 });
+  server.to = (status, error) => { server.setup = setupOf(status, error); };
+  const run = () => ({ id: "run-1", playbookId: BOOK.id, projectId: "shop", status: "active", settings: {}, gates: {}, steps: {}, access: server.present ? { zernio: { present: true, ok: true, label: "Zernio" } } : {}, created: [], agentIds: {}, startedAt: 1, updatedAt: 7, launchedAt: null, quizAt: 3 });
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    const method = request.method();
+    const json = (data, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(data) });
+    if (method !== "GET") server.calls.push({ method, pathname, body: request.postDataJSON?.() || null });
+    if (pathname === "/api/projects/shop/playbooks") return json({ runs: [runView(BOOK, run())] });
+    if (pathname === "/api/projects/shop/playbooks/run-1") return json(runView(BOOK, run()));
+    if (pathname === "/api/projects/shop/vault/status") return json({ initialized: true, unlocked: server.unlocked });
+    if (pathname === "/api/projects/shop/vault/unlock") { server.unlocked = true; return json({ token: "vault-token" }); }
+    if (pathname === SETUPS && method === "GET") return json({ services: Object.values(ACCESS_SERVICES).map(publicService), setups: server.setup ? [server.setup] : [], chrome: server.chrome });
+    if (pathname === SETUPS) {
+      if (server.refuse) return json({ error: server.refuse }, 502);
+      server.to("working");
+      return json({ setup: server.setup });
+    }
+    if (pathname === `${SETUPS}/acs-1/check`) { server.present = true; server.to("connected"); return json({ setup: server.setup }); }
+    if (pathname === `${SETUPS}/acs-1`) { server.to("cancelled"); return json({ setup: server.setup }); }
+    if (pathname === "/api/playbooks") return json({ playbooks: [] });
+    if (pathname === "/api/projects/shop/todo-founder") return json({ items: [] });
+    return json({});
+  });
+  return server;
+}
+
+for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]) test.describe(`${tag} ${theme}`, () => {
+  test.use({ viewport, isMobile: tag === "phone", hasTouch: tag === "phone" });
+
+  const look = async (page, name, scope) => {
+    await waitForAnimations(page);
+    await page.screenshot({ path: shotPath(`access-${name}-${tag}-${theme}.png`) });
+    expect(await auditUi(page, { scope }), name).toEqual([]);
+  };
+
+  test(`playbook ${tag} ${theme}: the agent creates the key, or the founder pastes one`, async ({ page }) => {
+    const errors = [];
+    onPageError(page, (error) => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+    const server = await mockServer(page, { unlocked: false });
+    await page.goto(`/e2e/playbook-run.html?theme=${theme}&run=run-1`);
+    await page.locator(".pb-tabs").getByRole("tab", { name: /^Access/ }).click();
+    await page.locator(".vault-lock input[type=password]").first().fill("correct horse battery");
+    await page.locator(".vault-lock button[type=submit]").click();
+    const card = page.getByTestId("access-create");
+    const way = page.locator(".pb-access-way");
+    await expect(card).toHaveAttribute("data-status", "idle");
+    await expect(page.locator(".pb-access-form")).toHaveCount(0);
+    await look(page, "playbook-idle", ".pb-access");
+
+    // Pasting a key stays one click away.
+    await way.getByText("I have a key").click();
+    await expect(page.locator(".pb-access-form input[type=password]")).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await look(page, "playbook-paste", ".pb-access");
+    await way.getByText("Create it for me").click();
+
+    await card.getByRole("button", { name: "Create it for me" }).click();
+    await expect(card).toHaveAttribute("data-status", "working");
+    expect(server.calls.at(-1)).toEqual({ method: "POST", pathname: SETUPS, body: { service: "zernio", run: "run-1", access: "zernio", founderLanguage: "en" } });
+    await look(page, "playbook-working", ".pb-access");
+
+    server.to("failed", "Zernio asked for a payment card.");
+    await expect(card).toContainText("Zernio asked for a payment card.");
+    await look(page, "playbook-failed", ".pb-access");
+    await card.getByRole("button", { name: "Try again" }).click();
+    await expect(card).toHaveAttribute("data-status", "working");
+
+    server.present = true;
+    server.to("connected");
+    await expect(card).toHaveAttribute("data-status", "connected");
+    await expect(page.locator(".pb-access-steps button").first()).toHaveClass(/\bok\b/);
+    await look(page, "playbook-connected", ".pb-access");
+    expect(errors).toEqual([]);
+  });
+
+  test(`plugin window ${tag} ${theme}: vault, Chrome, stop and the locked vault at the end`, async ({ page }) => {
+    const errors = [];
+    onPageError(page, (error) => errors.push(error.message));
+    await page.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+    const server = await mockServer(page, { chrome: false, unlocked: false });
+    await page.goto(`/e2e/access-create.html?theme=${theme}`);
+    const dialog = page.getByRole("dialog");
+    const card = dialog.getByTestId("access-create");
+    await expect(dialog).toContainText("For Social, project Shop");
+    const unlock = async () => {
+      await dialog.locator(".vault-lock input[type=password]").first().fill("correct horse battery");
+      await dialog.locator(".vault-lock button[type=submit]").click();
+    };
+    await expect(dialog.locator(".vault-lock")).toBeVisible();
+    await look(page, "plugin-locked", "[role=dialog]");
+    await unlock();
+
+    const create = card.getByRole("button", { name: "Create it for me" });
+    await expect(card).toContainText("Your Chrome is not connected");
+    await expect(create).toBeDisabled();
+    const banner = await card.locator(".nykey-browsers").evaluate((row) => ({ row: row.getBoundingClientRect().width, card: row.closest(".nykey").getBoundingClientRect().width }));
+    expect(banner.row, "the text and the buttons take the width of the window").toBeGreaterThan(banner.card * 0.7);
+    await look(page, "plugin-chrome", "[role=dialog]");
+    await card.getByRole("button", { name: /isolated/i }).click();
+    server.refuse = "Zernio does not answer. Try again later.";
+    await create.click();
+    await expect(card).toContainText("Zernio does not answer.");
+    server.refuse = null;
+    await create.click();
+    await expect(card).toHaveAttribute("data-status", "working");
+    expect(server.calls.at(-1).body).toEqual({ service: "zernio", plugin: "social", connection: "zernio", browser: "chromium", founderLanguage: "en" });
+
+    await card.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(card).toHaveAttribute("data-status", "cancelled");
+    await create.click();
+    await expect(card).toHaveAttribute("data-status", "working");
+
+    // The vault locked itself while the agent worked: unlocking it finishes the work.
+    server.unlocked = false;
+    server.to("vault-locked");
+    await expect(card).toHaveAttribute("data-status", "vault-locked");
+    await expect(dialog.locator(".vault-lock")).toBeVisible();
+    await look(page, "plugin-vault-locked", "[role=dialog]");
+    await unlock();
+    await expect(card).toHaveAttribute("data-status", "connected");
+    await look(page, "plugin-connected", "[role=dialog]");
+    await dialog.getByRole("button", { name: "Close" }).last().click();
+    expect((await page.evaluate(() => window.closedWith)).status).toBe("connected");
+    expect(errors).toEqual([]);
+  });
+});

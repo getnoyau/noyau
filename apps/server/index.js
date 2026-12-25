@@ -82,6 +82,7 @@ import { projectFileDownload } from "./routes/project-file-download.js";
 import { ProjectFilesService } from "./project-files-service.js";
 import { FileSortService } from "./file-sort-service.js";
 import { PromptWatcher } from "./prompt-watcher.js";
+import { accessService } from "../../packages/shared/access-services.js";
 import { agentAlertTitle } from "../../packages/shared/agent-alerts.js";
 import { loadUiSigningKey, uiBundleRoutes } from "./ui-bundle-routes.js";
 import { HandoverService } from "./handover.js";
@@ -141,6 +142,8 @@ import platform from "./platform/index.js";
 import { VaultService } from "./vault.js";
 import { VaultTransfer } from "./vault-transfer/service.js";
 import { PlaybookService } from "./playbooks.js";
+import { AccessSetupService } from "./access-setup.js";
+import { accessSetupRoutes, agentAccessSetupRoutes } from "./access-setup-routes.js";
 import { agentPlaybookRoutes, playbookOAuthCallback, playbookRoutes } from "./playbook-routes.js";
 import { PlaybookEvalService } from "./playbook-evals.js";
 import { CALLBACK_PATH as PLAYBOOK_OAUTH_PATH, PlaybookOAuth } from "./playbook-oauth.js";
@@ -2349,6 +2352,61 @@ playbookOAuth = new PlaybookOAuth({
   vault, redirect: playbookOAuthRedirect,
   onConnected: ({ projectId, runId }) => playbooks.serial(projectId, async () => playbooks.inventory(playbooks.owned(projectId, runId))).catch(swallow("playbooks.oauth-inventory")),
 });
+// "Create it for me": an agent creates a service's key in the founder's Chrome, for a playbook run or a plugin.
+// The founder's Chrome is reachable: Noyau for Chrome is paired, or computer control is on for the agents of this project.
+const canDriveChrome = (profileId, projectId) => {
+  if (lentTabs.extensionPaired(profileId)) return true;
+  const { available, masterEnabled } = screenControl.availability();
+  return available && masterEnabled && screenControlEnabled("", { profileId, projectId });
+};
+const accessSetups = await new AccessSetupService({
+  file: path.join(dataDir, "access-setups.json"), vault, vaultScope, scriptDir: path.join(root, "scripts"),
+  deps: {
+    project: (id) => projects.get(id),
+    chromeReady: canDriveChrome,
+    startAgent: (profileId, input) => threadService.start(profileId, { ...input, full: true, callerName: "Noyau" }),
+    stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
+    agentAlive: (id) => sessionIdsOfAgent(id).length > 0,
+    deliver: async ({ profileId, projectId }, origin, use, result) => {
+      if (origin.kind === "playbook") { await playbooks.recordAccess(projectId, origin.run, origin.access, result); return { ok: true }; }
+      let outcome = { ok: false, error: null };
+      await use(async (value) => { outcome = await plugins.offerSecret(origin.plugin, origin.connection, value, { profileId, admin: profileService.isAdmin(profileId), projectId }); });
+      return outcome;
+    },
+    notify: ({ status, error, origins }, { id, projectId, profileId, service }) => {
+      const { name } = accessService(service);
+      const text = { "vault-locked": [`Unlock the vault to finish ${name}`, "The key is saved. Noyau checks it as soon as the vault is open."], connected: [`${name} is connected`, "The key works. It is in the project's vault."], failed: [`${name} is not connected`, error] }[status];
+      if (!text) return null;
+      const [origin] = origins;
+      const url = origin.kind === "playbook" ? `/?view=playbooks&project=${encodeURIComponent(projectId)}&run=${encodeURIComponent(origin.run)}` : `/?view=${encodeURIComponent(`plugin:${origin.plugin}/${plugins.entry(origin.plugin)?.manifest?.contributes?.views?.[0]?.id || ""}`)}`;
+      return inboxNotify(profileId, { kind: "agent", title: text[0], body: text[1], tag: `access-setup-${id}-${status}`, url });
+    },
+  },
+}).load();
+// The live sessions of an agent: an engine switch or a restart gives it another one that names it.
+function sessionIdsOfAgent(agentId) {
+  return Object.entries(store.all()).filter(([id, meta]) => !meta?.archived && (id === agentId || meta?.agentId === agentId || (meta?.agentAliases || []).includes(agentId) || meta?.migratedFrom === agentId)).map(([id]) => id);
+}
+const isCreatingKey = (sessionId) => { const meta = store.get(sessionId); return [sessionId, meta?.agentId, meta?.migratedFrom, ...(meta?.agentAliases || [])].filter(Boolean).some((id) => accessSetups.isCreating(id, meta?.projectId)); };
+app.use("/api/agent/access-setups", agentAccessSetupRoutes({
+  setups: accessSetups,
+  caller: (request) => { const { projectId, agentId } = playbookCaller(request); const meta = store.get(agentId); return { projectId, names: [agentId, meta?.agentId, meta?.migratedFrom, ...(meta?.agentAliases || [])].filter(Boolean) }; },
+}));
+app.use("/api", accessSetupRoutes({
+  setups: accessSetups, ownerProject: (request) => ownerAccess.requireOwner(request), canUseVault: (profileId) => profileService.can(profileId, "vault"),
+  chromeReady: canDriveChrome,
+  originOf: (projectId, profileId, { run, access, plugin, connection }, service) => {
+    if (run) {
+      const { item } = playbooks.accessItem(projectId, String(run), String(access));
+      if (item.create !== service) throw Object.assign(new Error("This access has no key to create."), { statusCode: 400 });
+      return { kind: "playbook", run: String(run), access: item.id };
+    }
+    const id = String(plugin || "");
+    const declared = plugins.entry(id)?.manifest?.contributes?.connections?.find((item) => item.id === connection);
+    if (declared?.create !== service || !plugins.availableTo(id, { admin: profileService.isAdmin(profileId) })) throw Object.assign(new Error("This plugin has no key to create for this service."), { statusCode: 404 });
+    return { kind: "plugin", plugin: id, connection: declared.id };
+  },
+}));
 app.use("/api/agent/playbooks", agentPlaybookRoutes({ playbooks, callerProject: playbookCaller, oauth: playbookOAuth, vaultScope }));
 // "À valider" queue: approving closes the linked step; a refusal or a comment goes back to the agent that submitted.
 const tellReviewer = (profileId, item, message) => item.createdBy?.agentId && store.get(item.createdBy.agentId)
@@ -3513,6 +3571,7 @@ setInterval(async () => {
 }, 60_000).unref();
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { lentTabs.close(); return missionBrowsers.closeAll(); });
 app.use(missionBrowserRoutes({
+  isCreatingKey,
   missionBrowsers, lentTabs, notifyConfirm: (sessionId, confirmation) => notifyScreenConfirm(sessionId, confirmation), computerBrowser: { route: (options) => computerBrowser.route(options), get: (id) => computerBrowser.get(id), stop: (id) => computerBrowser.stop(id) }, primaryProfileId, profileUploadDir, sessionVisible, store, vault, tellAgent: tellBrowserHandedBack,
   vaultProject: (projectId, profileId) => (ownerAccess.ownedBy(projects.get(projectId), profileId) ? vaultScope(projectId) : null),
   notifyAsk: (sessionId, ask) => {
@@ -3555,6 +3614,7 @@ setInterval(async () => {
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => screenControl.closeAll());
 app.use(computerTaskRoutes({ tasks: computerTasks, primaryProfileId }));
 app.use(screenControlRoutes({
+  isCreatingKey,
   screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled: setScreenControl,
   setProjectEnabled: (projectId, isEnabled) => projects.set(projectId, { ...projects.get(projectId), screenControl: isEnabled }),
   onDeclined: (sessionId) => computerBrowser.noteDeclined(sessionId),

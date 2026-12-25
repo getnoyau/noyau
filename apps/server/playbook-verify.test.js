@@ -117,3 +117,14 @@ test("cloudflare inventory lists names only", async () => {
   ]);
   assert.deepEqual(await cloudflareInventory("tok", { fetchImpl }), { zones: ["a.com"], workers: ["relay"], d1: ["db"] });
 });
+
+test("zernio: the key is tried on the API, and an error never quotes it", async () => {
+  const item = { verify: "zernio", fields: [{ name: "ZERNIO_API_KEY" }] };
+  const key = "zernio-key-to-hide";
+  const answer = (status, body) => async (url, init) => { assert.equal(new URL(url).host, "api.zernio.com"); assert.equal(init.headers.authorization, `Bearer ${key}`); return { status, ok: status === 200, json: async () => body }; };
+  assert.deepEqual(await verifyAccess(item, { ZERNIO_API_KEY: key }, { fetchImpl: answer(200, { data: [{}, {}] }) }), { ok: true, label: "Zernio · 2 profile(s)" });
+  const refused = await verifyAccess(item, { ZERNIO_API_KEY: key }, { fetchImpl: answer(401, { error: `${key} is revoked` }) });
+  assert.equal(refused.refused, true);
+  assert.doesNotMatch(refused.error, /to-hide/);
+  assert.equal((await verifyAccess(item, { ZERNIO_API_KEY: key }, { fetchImpl: answer(503, {}) })).refused, false);
+});

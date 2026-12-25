@@ -8,6 +8,7 @@ import { describeElementAt, probeBotCheck, readPageContent } from "./page-script
 import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
 import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./secrets.js";
+import { maskPage, onlySecret, rememberSecret } from "./secret-mask.js";
 
 export const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
@@ -344,6 +345,10 @@ export class MissionBrowserSession {
   }
 
   async read() {
+    return maskPage(this, await this.readUnmasked());
+  }
+
+  async readUnmasked() {
     this.lastActiveAtMs = this.now();
     const content = await this.page.evaluate(readPageContent, { maxTextChars: MAX_TEXT_CHARS, maxControls: MAX_CONTROLS });
     const botCheck = await this.refreshBotCheck();
@@ -421,10 +426,13 @@ export class MissionBrowserSession {
   // A key the page shows, stored in the vault at once: the agent gets the names back, never the value.
   async captureSecret(actor, { name, secret, selector }, store) {
     this.assertCanAct(actor);
-    const value = String(await this.page.locator(String(selector)).first().evaluate((node) => (node.matches("input,textarea") ? node.value : node.textContent || ""), null, { timeout: 5000 }).catch(() => "")).trim();
+    const value = selector
+      ? String(await this.page.locator(String(selector)).first().evaluate((node) => (node.matches("input,textarea") ? node.value : node.textContent || ""), null, { timeout: 5000 }).catch(() => "")).trim()
+      : onlySecret(await this.readUnmasked());
     if (!value) throw httpError("That element shows no value.", 404);
+    rememberSecret(this, value);
     const saved = await store(value.slice(0, 20_000));
-    this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], selector: String(selector) });
+    this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], ...(selector ? { selector: String(selector) } : {}) });
     return { name: saved.service, secret, saved: true, pending: Boolean(saved.pending) };
   }
 

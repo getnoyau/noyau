@@ -48,5 +48,5 @@ test("the agent-facing browser rules name noyau-browser only, outside the one na
   const playbooks = await fs.readFile("apps/server/playbooks.js", "utf8");
   const lines = playbooks.split("\n").filter((line) => BYPASS.test(line) && !/^\s*\/\//.test(line));
   assert.ok(lines.length > 0 && ALLOWED_FILES.has("apps/server/playbooks.js"));
-  for (const line of lines) assert.match(line, /^const (CHROME_RULES|SCREEN_FALLBACK) = /, `unexpected bypass: ${line.slice(0, 100)}`);
+  for (const line of lines) assert.match(line, /^(export )?const (CHROME_RULES|SCREEN_FALLBACK) = /, `unexpected bypass: ${line.slice(0, 100)}`);
 });

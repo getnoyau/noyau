@@ -100,6 +100,9 @@ test("contributes.connections: a fixed POST or PUT route, one body field, secret
   for (const route of ["GET /connections/zernio", "DELETE /connections/zernio", "PUT /connections/:id", "PUT /connections/../posts", "PUT connections", "PUT /a b", "PUT /", "", undefined]) {
     assert.ok(check([{ ...link, route }]).errors.some((error) => error.includes("connections[0].route")), String(route));
   }
+  // create: an unknown service still installs, a malformed one does not.
+  assert.deepEqual(check([{ ...link, create: "later-service" }]).manifest.contributes.connections[0].create, "later-service");
+  for (const create of ["", "A b", 3, null]) assert.ok(check([{ ...link, create }]).errors.some((error) => error.includes("connections[0].create")), String(create));
   for (const field of ["", "a.b", "1key", undefined]) assert.ok(check([{ ...link, field }]).errors.some((error) => error.includes("connections[0].field")), String(field));
   assert.ok(check([link], { permissions: [] }).errors.some((error) => error.includes("secrets:account")));
   assert.ok(check([link], { server: undefined }).errors.some((error) => error.includes("server entry point")));

@@ -11,13 +11,14 @@ import { cachedProjectImage } from "../project-image-cache.js";
 import { profileCacheKey } from "../app/profile.js";
 import { BROWSER_STORAGE_MS, withTimeout } from "../with-timeout.js";
 import {
-  coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
+  connectBridge, coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
   pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
 } from "./bridge.js";
 import { projectVideoStill } from "./video-still.js";
 import { FRAME_ITEM_EVENT, frameOpening, takeFrameItem } from "./frame-item.js";
 
 const ShareDialog = React.lazy(() => import("../share-dialog.jsx"));
+const AccessCreateDialog = React.lazy(() => import("../access-create.jsx"));
 
 const ASSET_CACHE = "plugin-assets";
 const ASSET_MEMORY_MAX = 64;
@@ -231,6 +232,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(null);
+  const [connecting, setConnecting] = useState(null);
   const frame = useRef(null);
 
   useEffect(() => {
@@ -271,7 +273,8 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
 
   useEffect(() => {
     if (!active && sharing) { sharing.resolve(null); setSharing(null); }
-  }, [active, sharing]);
+    if (!active && connecting) { connecting.resolve(null); setConnecting(null); }
+  }, [active, sharing, connecting]);
 
   useEffect(() => {
     const onMessage = async (event) => {
@@ -340,6 +343,12 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
           const ask = shareRequest(plugin, data, tr);
           const chosen = await new Promise((resolve) => setSharing({ ...ask, resolve }));
           reply.result = data.members === true ? { sharing: chosen, members: chosen ? await memberCards(api, host, chosen) : [] } : chosen;
+        } else if (data.type === "noyau:connect") {
+          reply.result = await connectBridge(plugin, data, api, (ask) => {
+            if (!active) throw new Error(tr("plugins.invalidAction"));
+            if (!userGesture()) throw new Error(tr("plugins.openingRefusedUserGestureExpected"));
+            return new Promise((resolve) => setConnecting({ ...ask, resolve }));
+          }, tr);
         } else if (data.type === "noyau:action") {
           const action = String(data.action || "");
           if (!/^[a-zA-Z][a-zA-Z0-9_-]{0,47}$/.test(action)) throw new Error(tr("plugins.invalidAction"));
@@ -376,6 +385,11 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
       {...(source.sandboxedByPolicy ? {} : { sandbox: "allow-scripts allow-forms" })}
       onLoad={() => { setLoaded(true); post({ type: "noyau:context", context: frameContext({ host, offlineStore }) }); }}
     />}
+    {active && connecting && (
+      <React.Suspense fallback={null}>
+        <AccessCreateDialog api={api} plugin={plugin} project={connecting.project} serviceId={connecting.service} serviceName={connecting.title} connection={connecting.connection} onClose={(setup) => { connecting.resolve(setup); setConnecting(null); }} />
+      </React.Suspense>
+    )}
     {active && sharing && (
       <React.Suspense fallback={null}>
         <ShareDialog

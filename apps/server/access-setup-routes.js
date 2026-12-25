@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// "Create it for me" for an API key: the project owner starts, follows and cancels it; the agent it started says when the key is
+// in the vault. No route takes or returns a key.
+import express from "express";
+import { ACCESS_SERVICES, accessService, publicService } from "../../packages/shared/access-services.js";
+
+const refuse = (message, statusCode = 403) => Object.assign(new Error(message), { statusCode });
+const handle = (work) => async (request, response, next) => {
+  try { response.set("Cache-Control", "no-store").json(await work(request)); }
+  catch (error) { if (error.statusCode) return response.status(error.statusCode).json({ error: error.message, ...(error.code ? { code: error.code } : {}) }); next(error); }
+};
+
+// originOf(projectId, profileId, body, serviceId): what asked for the key, checked: a playbook run's access or a plugin's connection.
+export function accessSetupRoutes({ setups, ownerProject, canUseVault, chromeReady, originOf }) {
+  const router = express.Router();
+  const P = "/projects/:id/access-setups";
+  const owner = (request) => {
+    if (request.apiTokenId || request.agentSessionId) throw refuse("Only the project owner creates a key, from Noyau.");
+    if (!canUseVault(request.profile.id)) throw refuse("The vault is for administrators or accounts they allow.");
+    return ownerProject(request);
+  };
+  router.get(P, handle((request) => {
+    const projectId = owner(request);
+    return { services: Object.values(ACCESS_SERVICES).map(publicService), setups: setups.list(projectId), chrome: chromeReady(request.profile.id, projectId) };
+  }));
+  router.post(P, handle(async (request) => {
+    const projectId = owner(request);
+    const { service, browser, founderLanguage } = request.body || {};
+    if (!accessService(service)) throw refuse("Noyau cannot create a key for this service.", 404);
+    const origin = originOf(projectId, request.profile.id, request.body, service);
+    return { setup: await setups.start(request.profile.id, projectId, service, { origin, browser, founderLanguage }) };
+  }));
+  router.post(`${P}/:setup/check`, handle(async (request) => ({ setup: await setups.check(owner(request), request.params.setup) })));
+  router.delete(`${P}/:setup`, handle(async (request) => ({ setup: await setups.cancel(owner(request), request.params.setup) })));
+  return router;
+}
+
+// /api/agent/access-setups: an agent only reaches the key it was started for. caller(request) -> { projectId, names: [ids of this agent] }.
+export function agentAccessSetupRoutes({ setups, caller }) {
+  const router = express.Router();
+  const own = async (request) => {
+    const { projectId, names } = caller(request);
+    await setups.settled(projectId);
+    const setup = setups.find(projectId, request.params.setup);
+    if (!names.includes(setup.agentId)) throw refuse("This key was not asked from you.");
+    return { projectId, id: setup.id };
+  };
+  const forAgent = ({ id, service, status, error, label }) => ({ id, service, status, error, label });
+  router.get("/", handle(async (request) => {
+    const { projectId, names } = caller(request);
+    await setups.settled(projectId);
+    return { setups: setups.list(projectId).filter((setup) => names.includes(setup.agentId)).map(forAgent) };
+  }));
+  router.post("/:setup/check", handle(async (request) => { const { projectId, id } = await own(request); return forAgent(await setups.check(projectId, id)); }));
+  router.post("/:setup/fail", handle(async (request) => { const { projectId, id } = await own(request); return forAgent(await setups.failed(projectId, id, request.body?.reason)); }));
+  return router;
+}

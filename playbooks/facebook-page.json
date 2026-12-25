@@ -640,15 +640,16 @@
     {
       "id": "zernio",
       "service": "Zernio",
-      "verify": "present",
+      "verify": "zernio",
+      "create": "zernio",
       "optional": true,
       "when": {
         "connectSocial": [
           "yes"
         ]
       },
-      "url": "https://zernio.com",
-      "revokeUrl": "https://zernio.com",
+      "url": "https://zernio.com/dashboard/api-keys",
+      "revokeUrl": "https://zernio.com/dashboard/api-keys",
       "title": {
         "en": "Zernio API key",
         "fr": "Clé API Zernio",
@@ -663,10 +664,10 @@
           "de": "Auf zernio.com ein Konto erstellen oder anmelden (kostenloser Plan, ohne Karte)"
         },
         {
-          "en": "Settings > API keys > Create key, then paste it here",
-          "fr": "Réglages > Clés API > Créer une clé, puis la coller ici",
-          "es": "Ajustes > Claves API > Crear clave y pegarla aquí",
-          "de": "Einstellungen > API-Schlüssel > Schlüssel erstellen und hier einfügen"
+          "en": "Dashboard > API keys > Create API key (read and write), then paste it here: Zernio shows it once",
+          "fr": "Dashboard > API keys > Create API key (lecture et écriture), puis la coller ici : Zernio ne la montre qu'une fois",
+          "es": "Dashboard > API keys > Create API key (lectura y escritura) y pegarla aquí: Zernio la muestra una sola vez",
+          "de": "Dashboard > API keys > Create API key (Lesen und Schreiben) und hier einfügen: Zernio zeigt ihn nur einmal"
         }
       ],
       "tips": {

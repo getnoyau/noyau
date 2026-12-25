@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// "Create it for me": an agent creates a service's API key in the founder's Chrome, save-secret puts it in the project vault,
+// Noyau checks it and hands it to whoever asked (a playbook run, a plugin). The agent only learns whether the key works.
+import crypto from "node:crypto";
+import { accessService } from "../../packages/shared/access-services.js";
+import { SessionStore } from "./session-store.js";
+import { CHROME_RULES, CONSENT_RULE } from "./playbooks.js";
+import { verifyAccess } from "./playbook-verify.js";
+
+const LIVE = ["working", "vault-locked"];
+const MAX_ERROR = 300;
+const AGENT_GONE = "The agent stopped before the key was ready. Start again.";
+const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
+const list = (value) => (Array.isArray(value) ? value : []);
+const clean = (value, max = MAX_ERROR) => String(value ?? "").trim().replace(/\s+/g, " ").slice(0, max);
+const keyOf = (projectId, serviceId) => `${projectId}:${serviceId}`;
+
+export class AccessSetupService {
+  // deps: project(id), chromeReady(profileId, projectId), startAgent(profileId, { prompt, project, name }), stopAgent(profileId, id), agentAlive(id),
+  // deliver(setup, origin, use) -> { ok, error? } where use(consume) gives the key to consume only, notify(setup).
+  constructor({ file, vault, vaultScope, deps, fetchImpl, now = () => Date.now(), scriptDir = "scripts" }) {
+    this.store = new SessionStore(file);
+    Object.assign(this, { vault, vaultScope, deps, fetchImpl, now, scriptDir });
+    this.chains = new Map();
+  }
+
+  async load() { await this.store.load(); return this; }
+
+  // One change at a time per project and service: two clicks never start two agents.
+  serial(key, work) {
+    const run = (this.chains.get(key) || Promise.resolve()).then(work, work);
+    this.chains.set(key, run.catch(() => {}));
+    return run;
+  }
+
+  async save(setup, change = {}) {
+    Object.assign(setup, change, { updatedAt: this.now() });
+    await this.store.set(keyOf(setup.projectId, setup.service), setup);
+    return setup;
+  }
+
+  view(setup) {
+    const isGone = setup.status === "working" && Boolean(setup.agentId) && !this.deps.agentAlive(setup.agentId);
+    return {
+      id: setup.id, service: setup.service, status: isGone ? "failed" : setup.status, error: isGone ? AGENT_GONE : setup.error, label: setup.label,
+      agentId: setup.agentId, origins: setup.origins.map(({ kind, run, plugin }) => ({ kind, ...(run ? { run } : {}), ...(plugin ? { plugin } : {}) })), updatedAt: setup.updatedAt,
+    };
+  }
+
+  isLive(setup) { return Boolean(setup) && LIVE.includes(this.view(setup).status); }
+
+  list(projectId) {
+    return Object.values(this.store.all()).filter((setup) => setup.projectId === projectId).map((setup) => this.view(setup));
+  }
+
+  find(projectId, id) {
+    const setup = Object.values(this.store.all()).find((item) => item.id === id && item.projectId === projectId);
+    if (!setup) throw fail("This key creation no longer exists.", 404);
+    return setup;
+  }
+
+  // While an agent creates a key, a picture of the page could show it: screenshots and recordings wait.
+  // An agent can act before its start has answered: until then, every agent of the project counts.
+  isCreating(sessionId, projectId) {
+    return Object.values(this.store.all()).some((setup) => LIVE.includes(setup.status) && (setup.agentId ? setup.agentId === sessionId : Boolean(projectId) && setup.projectId === projectId));
+  }
+
+  // Resolves once the starts and checks under way in this project are over: an agent's first call waits to be known.
+  settled(projectId) {
+    return Promise.all([...this.chains].filter(([key]) => key.startsWith(`${projectId}:`)).map(([, run]) => run));
+  }
+
+  // The entry that holds the key: the service's own one first, else any that has this secret.
+  async storedEntry(setup) {
+    const { entries } = await this.vault.names(this.vaultScope(setup.projectId));
+    const { field, entry: name } = accessService(setup.service);
+    const holders = list(entries).filter((entry) => list(entry.secrets).includes(field) && !list(entry.missing).includes(field));
+    return holders.find((entry) => entry.service.toLowerCase() === name.toLowerCase()) || holders[0] || null;
+  }
+
+  async use(setup, consume, purpose) {
+    const entry = await this.storedEntry(setup);
+    if (!entry) throw fail("No key in the vault yet: save it with save-secret first.", 404, "no-key");
+    return this.vault.useValue(this.vaultScope(setup.projectId), { entry: entry.id || entry.service, name: accessService(setup.service).field, agent: "Noyau", purpose }, consume);
+  }
+
+  async verify(setup) {
+    const { field, verify } = accessService(setup.service);
+    let result = null;
+    await this.use(setup, async (value) => { result = await verifyAccess({ verify, fields: [{ name: field }] }, { [field]: value }, { fetchImpl: this.fetchImpl }); }, "access-check");
+    return result;
+  }
+
+  start(profileId, projectId, serviceId, { origin, browser = "chrome", founderLanguage = null } = {}) {
+    const service = accessService(serviceId);
+    if (!service) throw fail("Noyau cannot create a key for this service.", 404);
+    return this.serial(keyOf(projectId, serviceId), async () => {
+      const current = this.store.get(keyOf(projectId, serviceId));
+      if (this.isLive(current)) {
+        if (!current.origins.some((item) => JSON.stringify(item) === JSON.stringify(origin))) await this.save(current, { origins: [...current.origins, origin] });
+        return this.view(current);
+      }
+      const { initialized, unlocked } = await this.vault.names(this.vaultScope(projectId));
+      if (!initialized || !unlocked) throw fail("Unlock this project's vault first: the key goes there.", 423, "vault-locked");
+      const at = this.now();
+      const setup = {
+        id: `acs-${crypto.randomBytes(6).toString("hex")}`, profileId, projectId, service: serviceId, origins: [origin], agentId: null, status: "working", error: null, label: null,
+        founderLanguage: /^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || "")) ? founderLanguage : null, createdAt: at, updatedAt: at,
+      };
+      // A key this project already has is used as it is; only one the service refuses is replaced.
+      if (await this.storedEntry(setup)) {
+        const result = await this.verify(setup);
+        if (result.ok) return this.view(await this.finish(setup, result));
+        if (!result.refused) throw fail(result.error, 502);
+      }
+      if (browser !== "chromium" && !this.deps.chromeReady(profileId, projectId)) throw fail("Connect your Chrome first (Settings > Chrome for agents), turn on Computer control, or choose the isolated browser.", 409, "no-chrome");
+      // Saved before the agent starts: its first call must find it.
+      await this.save(setup);
+      const name = clean(`${service.name} key`, 60);
+      const started = await this.deps.startAgent(profileId, { prompt: this.brief(setup, browser), project: projectId, name }).catch((error) => ({ error }));
+      if (!started?.thread?.id) {
+        await this.save(setup, { status: "failed", error: clean(started?.error?.message) || "The agent could not start." });
+        throw fail(setup.error, started?.error?.statusCode || 502);
+      }
+      return this.view(await this.save(setup, { agentId: started.thread.id }));
+    });
+  }
+
+  // Checks the key in the vault, then hands it over. Called by the agent, or by the founder once the vault is unlocked.
+  check(projectId, id) {
+    const { service } = this.find(projectId, id);
+    return this.serial(keyOf(projectId, service), async () => {
+      const setup = this.find(projectId, id);
+      if (setup.status === "connected") return this.view(setup);
+      if (!LIVE.includes(setup.status)) throw fail("This key creation is over.", 409);
+      let result;
+      try { result = await this.verify(setup); }
+      catch (error) {
+        if (error.statusCode !== 423) throw error;
+        const isNew = setup.status !== "vault-locked";
+        await this.save(setup, { status: "vault-locked" });
+        if (isNew) this.tell(setup);
+        return this.view(setup);
+      }
+      if (!result.ok) throw fail(`The key does not work: ${result.error}`, 409, "key-refused");
+      await this.finish(setup, result);
+      this.tell(setup);
+      return this.view(setup);
+    });
+  }
+
+  async finish(setup, { label }) {
+    const errors = [];
+    for (const origin of setup.origins) {
+      const outcome = await this.deps.deliver(setup, origin, (consume) => this.use(setup, consume, "access-connect"), { ok: true, label }).catch((error) => ({ ok: false, error: error.message }));
+      if (!outcome.ok) errors.push(clean(outcome.error) || "The key works, but it could not be connected.");
+    }
+    return this.save(setup, errors.length ? { status: "failed", error: errors.join(" ") } : { status: "connected", error: null, label: clean(label, 120) });
+  }
+
+  stopWith(projectId, id, status, reason) {
+    const { service } = this.find(projectId, id);
+    return this.serial(keyOf(projectId, service), async () => {
+      const setup = this.find(projectId, id);
+      if (!LIVE.includes(setup.status)) return this.view(setup);
+      await this.save(setup, { status, error: status === "failed" ? clean(reason) || "The agent could not create the key." : null });
+      if (status === "failed") this.tell(setup);
+      return this.view(setup);
+    });
+  }
+
+  failed(projectId, id, reason) { return this.stopWith(projectId, id, "failed", reason); }
+
+  async cancel(projectId, id) {
+    const { profileId, agentId } = this.find(projectId, id);
+    const view = await this.stopWith(projectId, id, "cancelled");
+    if (view.status === "cancelled" && agentId) await Promise.resolve(this.deps.stopAgent(profileId, agentId)).catch(() => {});
+    return view;
+  }
+
+  tell(setup) { Promise.resolve(this.deps.notify?.(this.view(setup), setup)).catch(() => {}); }
+
+  brief(setup, browser) {
+    const service = accessService(setup.service);
+    const script = (name) => `node ${this.scriptDir}/${name}`;
+    const project = clean(this.deps.project(setup.projectId)?.name || setup.projectId, 60);
+    return [
+      `# Create the ${service.name} API key of the project "${project}"`,
+      `The founder clicked "Create it for me": create one API key on ${service.url} and store it in this project's vault. Do nothing else on that account.`,
+      "",
+      "Steps:",
+      ...service.recipe.map((step, index) => `${index + 1}. ${step.replace("<project>", project)}`),
+      "",
+      `Store it: ${script("noyau-browser.mjs")} save-secret --name "${service.entry}" --secret ${service.field}  (it takes the key shown in the text of the page; if the key is in a field, add --selector "<css of the field>").`,
+      `Then: ${script("noyau-access.mjs")} check ${setup.id}  (Noyau tests the key and connects it). "vault-locked" means the founder has to unlock the vault: they are told, and you are done.`,
+      `If you cannot finish: ${script("noyau-access.mjs")} fail ${setup.id} "<reason, in one plain sentence>".`,
+      "",
+      browser === "chromium" ? `Browser: the founder chose the isolated browser for this: ${script("noyau-browser.mjs")} open ${service.url} --isolated. It is your only browser.` : CHROME_RULES,
+      CONSENT_RULE,
+      "Secrets: read masks keys and screenshots are off until the key is stored. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one.",
+      "Never add a payment method, buy anything, invite anyone, connect a social account or delete a key that you did not create.",
+      `Finish with one line: what you created (name and rights), never the key.${setup.founderLanguage ? ` Write what the founder reads in their interface language (${setup.founderLanguage}).` : ""}`,
+    ].join("\n");
+  }
+}

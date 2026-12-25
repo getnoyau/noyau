@@ -38,9 +38,10 @@ const USAGE = `Usage: node scripts/noyau-browser.mjs <command>
                            (vault locked: kept sealed until the next unlock); you only get the entry name
   fill-secret --name <ENTRY> [--secret password] [--selector css]
                            type a value from the project vault (unlocked) without seeing it
-  save-secret --name <ENTRY> --secret <NAME> --selector <css>
-                           store the value a field or text on the page shows (API key, client secret) in the project
-                           vault under ENTRY / NAME, without seeing it
+  save-secret --name <ENTRY> --secret <NAME> [--selector <css>]
+                           store the key the page shows (API key, client secret) in the project vault under ENTRY / NAME,
+                           without seeing it: read masks keys. Without a selector, the only key in the page's text;
+                           give the selector of the field when the key is in a field
   close
 
 Rules:
@@ -192,8 +193,8 @@ async function main(argv) {
     }
     case "save-secret": {
       const body = { name: flag("--name"), secret: flag("--secret"), selector: flag("--selector") };
-      if (!body.name || !body.secret || !body.selector) throw new Error("Usage: save-secret --name <ENTRY> --secret <NAME> --selector <css>");
-      return print(await api("/save-secret", { method: "POST", body }));
+      if (!body.name || !body.secret) throw new Error("Usage: save-secret --name <ENTRY> --secret <NAME> [--selector <css>]");
+      return print(await api("/save-secret", { method: "POST", body: { ...body, selector: body.selector || undefined } }));
     }
     case "close": return print(await api("", { method: "DELETE" }));
     default: throw new Error(`Unknown command "${command}".\n${USAGE}`);

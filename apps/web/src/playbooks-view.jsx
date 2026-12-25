@@ -17,6 +17,8 @@ import { Modal } from "./ui/modal.jsx";
 import { ProjectMenu } from "./playbook-project-menu.jsx";
 import { PageActions } from "./shell/page-head.jsx";
 import { Button } from "./ui/button.jsx";
+import { Segmented } from "./ui/segmented.jsx";
+import { AccessCreate } from "./access-create.jsx";
 import { CHROME_EXTENSION_GUIDE_URL, openChromeSettings } from "./chrome-agents.jsx";
 import "./vault.css";
 import "./playbooks.css";
@@ -376,6 +378,9 @@ function AccessSession({ api, project, view, focus, onRun }) {
   const [vault, setVault] = useState(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
+  // "agent" creates the key, "self" pastes one. Without a choice, the agent does it when the service allows it.
+  const [ways, setWays] = useState({});
+  const [noCreation, setNoCreation] = useState(false);
   const form = useRef(null);
   const base = `/api/projects/${encodeURIComponent(project.id)}/vault`;
   const vaultCall = useCallback((path, options = {}) => {
@@ -415,6 +420,13 @@ function AccessSession({ api, project, view, focus, onRun }) {
     <div className="vault-view"><LockScreen initialized={vault.initialized} projectName={project.name} call={(path, options) => vaultCall(path, options)} onOpen={(reply) => { vaultSessions.set(project.id, reply.token); setVault({ ...vault, initialized: true, unlocked: true }); }} /></div>
   </section>;
   const state = item.present ? (item.ok === false ? "failed" : item.ok ? "ok" : "unchecked") : "missing";
+  const canCreate = Boolean(item.create) && !noCreation;
+  const way = canCreate ? ways[item.id] || (state === "ok" || state === "unchecked" ? "self" : "agent") : "self";
+  // The key is in the vault and checked: the run says so.
+  const created = (setup) => {
+    if (setup?.status !== "connected") return;
+    api(`/api/projects/${encodeURIComponent(project.id)}/playbooks/${encodeURIComponent(view.id)}`).then(onRun).catch(() => {});
+  };
   return <section className="pb-access">
     <nav className="pb-access-steps" aria-label={tr("common.tokens")}>
       {items.map((entry, at) => <button key={entry.id} type="button" className={`${at === index ? "active" : ""} ${entry.present && entry.ok !== false ? "ok" : entry.ok === false ? "failed" : ""}`} onClick={() => setIndex(at)}>
@@ -428,7 +440,9 @@ function AccessSession({ api, project, view, focus, onRun }) {
         <div><h3>{pick(item.title) || item.service}</h3>{item.optional && <small className="pb-muted">{tr("playbooks.optional")}</small>}</div>
         {item.url && <a className="ghost pb-link" href={item.url} target="_blank" rel="noreferrer"><AppIcon name="external" size={14} />{tr("common.open2", item.service)}</a>}
       </header>
-      {item.scopes.length > 0 && <div className="pb-scopes"><b>{tr("playbooks.exactPermissionsTick")}</b><ul>{item.scopes.map((scope) => <li key={pick(scope)}>{pick(scope)}</li>)}</ul></div>}
+      {canCreate && <Segmented className="pb-access-way" label={tr("accessCreate.way")} value={way} onChange={(value) => setWays({ ...ways, [item.id]: value })} options={[{ value: "agent", label: tr("accessCreate.create") }, { value: "self", label: tr("accessCreate.paste") }]} />}
+      {canCreate && way === "agent" && <AccessCreate key={item.id} api={api} project={project} serviceId={item.create.id} origin={{ run: view.id, access: item.id }} onChange={(setup) => { if (setup) setWays((current) => ({ ...current, [item.id]: "agent" })); created(setup); }} onUnavailable={() => setNoCreation(true)} />}
+      {way === "self" && <>{item.scopes.length > 0 && <div className="pb-scopes"><b>{tr("playbooks.exactPermissionsTick")}</b><ul>{item.scopes.map((scope) => <li key={pick(scope)}>{pick(scope)}</li>)}</ul></div>}
       <Tips text={item.tips} />
       <form ref={form} onSubmit={submit} autoComplete="off" className="pb-access-form">
         {item.fields.map((field) => <label key={field.name}>
@@ -440,7 +454,7 @@ function AccessSession({ api, project, view, focus, onRun }) {
           {index < items.length - 1 && <button type="button" className="ghost" onClick={() => setIndex(index + 1)}>{item.optional ? tr("playbooks.skip") : tr("common.next")}</button>}
           <button type="submit" className="primary" disabled={busy}>{busy ? tr("common.verifying") : item.present ? tr("common.check") : tr("playbooks.saveVerify")}</button>
         </div>
-      </form>
+      </form></>}
       {result && <p className={`pb-result ${result.ok ? "ok" : "failed"}`} role="status">{result.ok ? tr("playbooks.accessChecked", result.label ? ` : ${result.label}` : "") : result.error || tr("playbooks.checkFailed")}</p>}
     </div>
   </section>;

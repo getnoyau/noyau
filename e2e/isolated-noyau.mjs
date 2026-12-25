@@ -93,6 +93,8 @@ export async function startIsolatedNoyau({ claudeScript, files = {}, env: extraE
   const tmux = async (...args) => (await exec("tmux", args, { env })).stdout;
   return {
     url, directory, env, tmux,
+    // The end of what the server wrote on stderr.
+    log: () => errors,
     async login(context) {
       const page = await context.newPage();
       await page.goto(`${url}/version.json`);

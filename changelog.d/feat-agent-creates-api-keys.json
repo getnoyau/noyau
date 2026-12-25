@@ -1,0 +1,6 @@
+{
+  "kind": "minor",
+  "en": [
+    "An agent can create your Zernio API key for you: choose \"Create it for me\" in a playbook or in a plugin that supports it. It works in your own Chrome, you only sign in, and the key goes straight to the project's vault without the agent seeing it."
+  ]
+}

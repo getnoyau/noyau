@@ -3,6 +3,8 @@
 // agent; the agent then captures and acts with its own token, the owner watches, takes back, gives back and stops it.
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
+import { maskPage } from "../mission-browser/secret-mask.js";
+import { NO_PICTURES } from "./mission-browser.js";
 
 const STREAM_PING_MS = 25_000;
 const ASK_ID = /^ask-[a-z0-9]+-[0-9a-f]{6}$/;
@@ -11,7 +13,7 @@ const httpError = (message, statusCode) => Object.assign(new Error(message), { s
 
 // notifyAsk(sessionId, ask): pushes "Your turn on the screen"; tellAgent(sessionId): the user gave the screen back.
 // setEnabled(sessionId, isEnabled): keeps the setting on the agent; setProjectEnabled(projectId, isEnabled): on the project.
-export function screenControlRoutes({ screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {} }) {
+export function screenControlRoutes({ isCreatingKey = () => false, screenControl, store, projects, primaryProfileId, sessionVisible, setEnabled, setProjectEnabled, setMaster = async () => {}, notifyEnable = async () => {}, onDeclined = () => {}, notifyConfirm = async () => {}, notifyAsk = async () => {}, onResult = () => {}, tellAgent = () => {}, audit = () => {} }) {
   const router = createRouter();
   const isOwner = (request) => !request.agentSessionId && !request.apiTokenId && request.profile?.id === primaryProfileId;
 
@@ -158,10 +160,11 @@ export function screenControlRoutes({ screenControl, store, projects, primaryPro
     const session = actor === "agent" ? await screenControl.acquire(sessionId) : openSession(sessionId);
     const { type, label, ...options } = request.body || {};
     const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, options) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {});
-    return { step, state: session.state() };
+    return { step: actor === "agent" && step?.page ? { ...step, page: maskPage(session, step.page) } : step, state: session.state() };
   }));
 
   router.get("/api/sessions/:id/screen/screenshot", handle("agent", async ({ request, response, sessionId }) => {
+    if (isCreatingKey(sessionId)) throw httpError(NO_PICTURES, 409);
     const session = await screenControl.acquire(sessionId);
     const region = request.query.width === undefined ? null : Object.fromEntries(REGION_FIELDS.map((name) => [name, Number(request.query[name])]));
     const image = await session.screenshot({ region });

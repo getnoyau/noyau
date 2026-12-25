@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // @ts-check
 // Pure playbook logic shared by the server engine and the browser demo: validation, the quiz-shaped plan, the run view.
+import { accessService, publicService } from "./access-services.js";
 import { ACCOUNT_FORM, NETWORKS } from "./social-account.js";
 
 export const STEP_STATES = ["todo", "doing", "waiting", "failed", "done", "skipped"];
@@ -50,6 +51,15 @@ export function validatePlaybook(book, fileId = book?.id) {
     if (!item.service || !list(item.fields).length) throw new Error(`${book.id}/${item.id}: access needs service and fields`);
     accessIds.add(item.id);
     if (item.oauth !== undefined && !OAUTH_PROVIDERS.includes(item.oauth?.provider)) throw new Error(`${book.id}/${item.id}: unknown oauth provider ${item.oauth?.provider}`);
+  }
+  // create: a service whose key an agent can make in the founder's Chrome ("Create it for me"), next to pasting it by hand.
+  for (const item of list(book.access)) {
+    if (item.create === undefined) continue;
+    const service = accessService(item.create);
+    if (!service) throw new Error(`${book.id}/${item.id}: create names an unknown service ${JSON.stringify(item.create)}`);
+    if (item.setup !== undefined) throw new Error(`${book.id}/${item.id}: create and setup exclude each other`);
+    if (list(item.fields).filter((field) => !field.optional).map((field) => field.name).join() !== service.field) throw new Error(`${book.id}/${item.id}: create gives ${service.field} only`);
+    if (item.verify !== service.verify) throw new Error(`${book.id}/${item.id}: create needs verify "${service.verify}"`);
   }
   if (book.account !== undefined && (!ID.test(book.account || "") || book.account === book.id)) throw new Error(`${book.id}: account must name an account playbook`);
   for (const item of list(book.access)) {
@@ -190,7 +200,7 @@ export const MINUTES = { hand: 5, approve: 1, token: 3 };
 export const stepMinutes = (step) => (step.kind === "access" ? 0 : Number.isFinite(step.minutes) ? step.minutes : step.kind === "manual" || step.kind === "founder" ? MINUTES.hand : step.gate === "approve" ? MINUTES.approve : 0);
 
 const publicStep = ({ id, title, detail, tips, kind, stage, gate, lane, needs, when, url, copy, access, minutes }) => ({ id, title, detail, tips, kind, stage, gate, lane, needs, when, url, copy, access, minutes: stepMinutes({ kind, gate, minutes }) });
-const publicAccess = (item) => ({ id: item.id, service: item.service, title: item.title, url: item.url, scopes: list(item.scopes), help: item.help, tips: item.tips || null, when: item.when || null, revokeUrl: item.revokeUrl || null, verify: item.verify || "present", optional: Boolean(item.optional), fields: list(item.fields).map(({ name, label, role, file, optional, multiline }) => ({ name, label, role, file: Boolean(file), optional: Boolean(optional), multiline: Boolean(multiline) })) });
+const publicAccess = (item) => ({ id: item.id, service: item.service, title: item.title, url: item.url, scopes: list(item.scopes), help: item.help, tips: item.tips || null, when: item.when || null, revokeUrl: item.revokeUrl || null, verify: item.verify || "present", optional: Boolean(item.optional), create: item.create ? publicService(accessService(item.create)) : null, fields: list(item.fields).map(({ name, label, role, file, optional, multiline }) => ({ name, label, role, file: Boolean(file), optional: Boolean(optional), multiline: Boolean(multiline) })) });
 
 // What a set of answers leaves: steps kept and actions on the founder (tokens, manual and founder steps, approvals).
 export function planCounts(book, settings) {

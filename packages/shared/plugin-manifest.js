@@ -380,7 +380,9 @@ function validateConnections(input, errors) {
     if (!isRoute) errors.push(`${where}.route is invalid (fixed POST or PUT path, e.g. "PUT /connections/zernio").`);
     const isField = /^[a-zA-Z][a-zA-Z0-9_]{0,40}$/.test(item.field || "");
     if (!isField) errors.push(`${where}.field is invalid (name of the body field that receives the secret).`);
-    return idTitle(item, where, errors, { route: item.route, field: item.field });
+    // create: a service whose key an agent can make (access-services.js). One this Noyau does not know installs too, without the offer.
+    if (item.create !== undefined && !(typeof item.create === "string" && LOCAL_ID.test(item.create))) errors.push(`${where}.create is invalid (id of a service, e.g. "zernio").`);
+    return idTitle(item, where, errors, { route: item.route, field: item.field, ...(item.create === undefined ? {} : { create: item.create }) });
   });
 }
 export function connectionRoute(connection) {

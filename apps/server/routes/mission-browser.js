@@ -21,10 +21,12 @@ const UPLOADABLE = /\.(png|jpe?g|webp|gif)$/i;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const SECRET_FIELD = /^[A-Za-z][\w.:/-]{0,63}$/;
 
+export const NO_PICTURES = "Screenshots and recordings are off while you create a key: use read, and ask the founder for what it does not show.";
+// isCreatingKey(sessionId): "Create it for me" (access-setup.js) runs in this browser.
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
 // tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
-export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
+export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, computerBrowser = null, primaryProfileId, profileUploadDir, sessionVisible, store, vault = null, vaultProject = () => null, isCreatingKey = () => false, notifyAsk = async () => {}, notifyConfirm = async () => {}, tellAgent = () => {} }) {
   const router = createRouter();
   // The computer tab (the founder's Chrome through the screen) answers like a lent tab: one set of routes for both.
   const lentOf = (sessionId) => computerBrowser?.get(sessionId) || lentTabs?.get(sessionId) || null;
@@ -259,7 +261,11 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
 
   router.get("/api/sessions/:id/browser/read", handle(({ request, sessionId }) => (lentOf(sessionId) || openSession(request)).read()));
 
+  // A picture could show the key this agent is creating: read masks keys, an image cannot.
+  const noPictures = (sessionId) => { if (isCreatingKey(sessionId)) throw httpError(NO_PICTURES, 409); };
+
   router.get("/api/sessions/:id/browser/screenshot", handle(async ({ request, response, actor, sessionId }) => {
+    if (actor === "agent") noPictures(sessionId);
     const computer = computerBrowser?.get(sessionId);
     if (computer) {
       agentOnly(actor, "Watch the screen from its own panel.");
@@ -377,12 +383,11 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     const body = request.body || {};
     if (!validEntryName(body.name)) throw httpError(BAD_ENTRY_NAME, 400);
     if (!SECRET_FIELD.test(String(body.secret || ""))) throw httpError("Give the secret's name: --secret YOUTUBE_CLIENT_SECRET (letters, digits, _ . - : /).", 400);
-    if (!String(body.selector || "").trim()) throw httpError("Give the selector of the field or text that shows the value: --selector <css>.", 400);
     if (!vault) throw httpError("The vault is not available on this server.", 503);
     const session = browserOf(request);
     const scope = vaultScopeOf(request, sessionId);
     const agent = store.get(sessionId)?.name || sessionId;
-    return session.captureSecret(actor, { name: body.name, secret: body.secret, selector: body.selector }, (value) => vault.deposit(scope, { service: body.name, url: lentOf(sessionId)?.url || session.page?.url?.() || "", values: { [body.secret]: value } }, { agent, via: "browser-captured" }));
+    return session.captureSecret(actor, { name: body.name, secret: body.secret, selector: String(body.selector || "").trim() || null }, (value) => vault.deposit(scope, { service: body.name, url: lentOf(sessionId)?.url || session.page?.url?.() || "", values: { [body.secret]: value } }, { agent, via: "browser-captured" }));
   }));
 
   router.get("/api/sessions/:id/browser/vault-draft/password", handle(({ request, actor }) => {
@@ -424,7 +429,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
 
   router.get("/api/sessions/:id/browser/annotations", handle(({ sessionId }) => ({ annotations: missionBrowsers.get(sessionId)?.annotations || [] })));
 
-  router.post("/api/sessions/:id/browser/recordings", handle(({ request, sessionId }) => { notInLentTab(sessionId); return openSession(request).startRecording({ title: request.body?.title }); }));
+  router.post("/api/sessions/:id/browser/recordings", handle(({ request, sessionId }) => { noPictures(sessionId); notInLentTab(sessionId); return openSession(request).startRecording({ title: request.body?.title }); }));
 
   router.post("/api/sessions/:id/browser/recordings/stop", handle(({ sessionId }) => missionBrowsers.stopRecording(sessionId)));
 

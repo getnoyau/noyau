@@ -11,6 +11,7 @@ import { sanitizeBlocks } from "../../../packages/shared/plugin-blocks.js";
 import { pinnedHttpsRequest } from "../public-url-fetch.js";
 import { SessionStore } from "../session-store.js";
 import { readVideo } from "../video-reader.js";
+import { maskText } from "../mission-browser/secret-mask.js";
 import { open as openBox, seal } from "../vault.js";
 import { packageImages, readAsset } from "./assets.js";
 import { NOYAU_CALLS, completeAi, fetchThumbnail, mediaVideo, relayAddress, relayFetch, runNoyauCall, webRead } from "./capabilities.js";
@@ -203,13 +204,15 @@ export class PluginService {
     const plugins = [];
     for (const [id, { manifest, icon }] of [...this.bundled, ...this.thirdParty]) {
       if (!this.availableTo(id, role)) continue;
-      const { views = [], widgets = [], commands = [], slashCommands = [], offline = null } = manifest.contributes;
+      const { views = [], widgets = [], commands = [], slashCommands = [], offline = null, connections = [] } = manifest.contributes;
+      // Services whose key an agent can create: the page of the plugin may ask Noyau for it (noyau:connect).
+      const creates = connections.filter((item) => item.create).map(({ id: connection, title, create }) => ({ id: connection, title, create }));
       const bundled = this.bundled.has(id);
       // Granted permissions travel to the client so the frame bridge enforces them before reading core data.
       plugins.push({
         id, name: manifest.name, version: manifest.version, icon, kind: bundled ? "bundled" : "community", verified: this.verified(id),
         permissions: bundled ? [] : this.granted(id), views: views.map(({ entry: _entry, ...view }) => view),
-        widgets, commands, slashCommands, ...(offline ? { offline } : {}),
+        widgets, commands, slashCommands, ...(offline ? { offline } : {}), ...(creates.length ? { connections: creates } : {}),
         ...(!bundled && manifest.contributes.devices && this.granted(id).includes("devices") ? { devices: true } : {}),
       });
     }
@@ -426,7 +429,12 @@ export class PluginService {
   }
 
   // Hands one secret to the route a connection declares. Only says whether the plugin took it: its answer could quote the value.
-  async connectService(id, connectionId, value, { profileId, admin, projectId = null }) {
+  async connectService(id, connectionId, value, options) {
+    return (await this.offerSecret(id, connectionId, value, options)).ok;
+  }
+
+  // Same, with the plugin's reason when it refuses, the value masked: for the account's owner, never for an agent.
+  async offerSecret(id, connectionId, value, { profileId, admin, projectId = null }) {
     const { manifest, dir } = this.runnable(id, { admin });
     this.need(id, "secrets:account");
     const connection = (manifest.contributes.connections || []).find((item) => item.id === connectionId);
@@ -434,8 +442,9 @@ export class PluginService {
     this.runtime.hide({ id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) }, value);
     try {
       const reply = await this.invoke(id, "route", null, { ...connectionRoute(connection), query: {}, body: { ...(projectId ? { project: projectId } : {}), [connection.field]: value } }, { profileId, admin });
-      return reply?.status === undefined || (reply.status >= 200 && reply.status < 300);
-    } catch { return false; }
+      if (reply?.status === undefined || (reply.status >= 200 && reply.status < 300)) return { ok: true };
+      return { ok: false, error: typeof reply.body?.error === "string" ? maskText(reply.body.error, [value]).slice(0, 300) : null };
+    } catch { return { ok: false, error: null }; }
   }
 
   // A photo or a video picked in a page of the plugin. The page then gives its id to the plugin's own route.

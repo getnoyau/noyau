@@ -65,7 +65,7 @@ export function readPageContent({ maxTextChars, maxControls }) {
     controls.push({
       tag: node.tagName.toLowerCase(),
       type: node.getAttribute("type") || "",
-      label: (node.getAttribute("aria-label") || node.innerText || node.value || node.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ").slice(0, 80),
+      label: (node.getAttribute("aria-label") || node.innerText || (node.type === "password" ? "" : node.value) || node.getAttribute("placeholder") || "").trim().replace(/\s+/g, " ").slice(0, 80),
       href: node.tagName === "A" ? node.href : "",
       selector: selectorOf(node),
       center: { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) },

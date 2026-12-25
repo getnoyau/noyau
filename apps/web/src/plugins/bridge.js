@@ -4,6 +4,31 @@ import { DEVICE_FILE_LIMITS, DEVICE_FILE_MAX_BYTES, DOWNLOAD_IMAGE_MAX_BYTES, IM
 // Checks behind the postMessage bridge of plugin frame pages (plugin-views.jsx). Kept free of React so tests can load it.
 import { trEnglish as plain } from "../i18n.js";
 
+// noyau:connect: the declared connection whose key an agent can create, and the project it is for. Null when there is none.
+export function connectTarget(plugin, data, tr = plain) {
+  const op = data?.op === "start" ? "start" : data?.op === "status" ? "status" : null;
+  const project = String(data?.project || "");
+  if (!op || !/^[\w-]{1,120}$/.test(project)) throw new Error(tr("plugins.invalidAction"));
+  const connection = (plugin?.connections || []).find((item) => item.id === data.service && item.create);
+  return connection ? { op, project, connection: connection.id, service: connection.create, title: connection.title } : null;
+}
+
+// What a page learns of a key being created: whether Noyau can do it, and where it stands. Never the key, nor which agent.
+export async function connectBridge(plugin, data, api, open, tr = plain) {
+  const target = connectTarget(plugin, data, tr);
+  if (!target) return { available: false, setup: null };
+  const shown = (setup) => ({ available: true, setup: setup ? { status: setup.status, error: setup.error || null } : null });
+  // Another project of the account or one this account does not own answers like a service that cannot be created.
+  const reply = await api(`/api/projects/${encodeURIComponent(target.project)}/access-setups`).catch((error) => { if ([403, 404].includes(error.status)) return null; throw error; });
+  if (!reply?.services.some((item) => item.id === target.service)) return { available: false, setup: null };
+  const mine = (setup) => (setup?.origins.some((origin) => origin.plugin === plugin.id) ? setup : null);
+  if (target.op === "status") return shown(mine(reply.setups.find((item) => item.service === target.service)));
+  const listed = await api("/api/projects");
+  const project = (Array.isArray(listed) ? listed : listed?.projects || []).find((item) => item.id === target.project);
+  if (!project) return { available: false, setup: null };
+  return shown(mine(await open({ ...target, project })));
+}
+
 // Core views a frame page may open (noyau:navigate); a plugin may also open its own views.
 export const NAVIGABLE = ["dashboard", "projects", "todos", "notes", "settings"];
 

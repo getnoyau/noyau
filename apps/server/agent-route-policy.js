@@ -40,6 +40,9 @@ export const AGENT_ROUTES = [
   rule("POST", `/api/agent/playbooks/${ID}/questions`),
   rule("GET", `/api/agent/playbooks/${ID}/questions/${ID}`),
   rule("POST", `/api/agent/playbooks/${ID}/access/${ID}/connect`),
+  // scripts/noyau-access.mjs: the key it was started to create (access-setup-routes.js checks it is its own); never a value.
+  rule("GET", "/api/agent/access-setups"),
+  rule("POST", `/api/agent/access-setups/${ID}/(?:check|fail)`),
   // Its project's "To validate" queue: submit, read comments, mark them applied; deciding stays with the founder.
   rule("GET POST", "/api/agent/reviews"),
   rule("POST", `/api/agent/reviews/${ID}/applied`),

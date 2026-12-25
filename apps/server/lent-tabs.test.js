@@ -622,3 +622,17 @@ test("routes: the extension reads the version in this Noyau's folder, to reload 
   assert.deepEqual([reply.status, reply.body], [200, { version: manifest.version }]);
   assert.equal((await call("GET", "/api/extension/version", { cookie: true })).status, 403, "extension only");
 });
+
+test("a lent tab masks the key it shows when the agent reads, and saves it without a selector", async () => {
+  const key = "zrk_0123456789abcdef0123456789abcdef";
+  const tab = new LentTab({ sessionId: "s1", profileId: "alex", tokenId: "t1", url: "https://zernio.com/dashboard/api-keys", now: Date.now, requested: true });
+  const answer = async (work, page) => { const action = await tab.next(50); assert.equal(action.type, "read"); tab.complete(action.id, { ok: true, result: page }); return work; };
+  const shown = { title: "API keys", text: `Copy your key\n${key}`, controls: [{ tag: "button", label: "Copy", selector: "#copy" }] };
+  assert.doesNotMatch(JSON.stringify(await answer(tab.read(), shown)), /0123456789abcdef/);
+  const stored = [];
+  const reply = await answer(tab.captureSecret("agent", { name: "Zernio", secret: "ZERNIO_API_KEY" }, async (value) => { stored.push(value); return { service: "Zernio" }; }), shown);
+  assert.deepEqual([stored, reply.saved], [[key], true]);
+  assert.ok(!JSON.stringify([reply, tab.state()]).includes(key));
+  const none = tab.captureSecret("agent", { name: "Zernio", secret: "ZERNIO_API_KEY" }, async () => assert.fail("nothing to store"));
+  await assert.rejects(answer(none, { title: "API keys", text: "No key yet", controls: [] }), /No key is visible/);
+});

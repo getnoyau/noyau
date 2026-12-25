@@ -20,11 +20,11 @@ export function socialConnect(network, lastStep) {
       ],
     },
     access: {
-      id: "zernio", service: "Zernio", verify: "present", optional: true, when: WHEN, url: "https://zernio.com", revokeUrl: "https://zernio.com",
+      id: "zernio", service: "Zernio", verify: "zernio", create: "zernio", optional: true, when: WHEN, url: "https://zernio.com/dashboard/api-keys", revokeUrl: "https://zernio.com/dashboard/api-keys",
       title: t("Zernio API key", "Clé API Zernio", "Clave API de Zernio", "Zernio-API-Schlüssel"),
       scopes: [
         t("Sign up or sign in at zernio.com (free plan, no card)", "Créer un compte ou te connecter sur zernio.com (offre gratuite, sans carte)", "Crear una cuenta o iniciar sesión en zernio.com (plan gratuito, sin tarjeta)", "Auf zernio.com ein Konto erstellen oder anmelden (kostenloser Plan, ohne Karte)"),
-        t("Settings > API keys > Create key, then paste it here", "Réglages > Clés API > Créer une clé, puis la coller ici", "Ajustes > Claves API > Crear clave y pegarla aquí", "Einstellungen > API-Schlüssel > Schlüssel erstellen und hier einfügen"),
+        t("Dashboard > API keys > Create API key (read and write), then paste it here: Zernio shows it once", "Dashboard > API keys > Create API key (lecture et écriture), puis la coller ici : Zernio ne la montre qu'une fois", "Dashboard > API keys > Create API key (lectura y escritura) y pegarla aquí: Zernio la muestra una sola vez", "Dashboard > API keys > Create API key (Lesen und Schreiben) und hier einfügen: Zernio zeigt ihn nur einmal"),
       ],
       tips: t("Skipped when this project already has a Zernio key in its vault.", "Ignoré si ce projet a déjà une clé Zernio dans son coffre-fort.", "Se omite si este proyecto ya tiene una clave de Zernio en su bóveda.", "Entfällt, wenn dieses Projekt bereits einen Zernio-Schlüssel im Tresor hat."),
       fields: [{ name: "ZERNIO_API_KEY", label: t("API key", "Clé API", "Clave API", "API-Schlüssel") }],

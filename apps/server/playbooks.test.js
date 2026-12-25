@@ -604,3 +604,15 @@ test("validatePlaybook checks account links, setup steps and OAuth providers", (
   assert.throws(() => validatePlaybook({ ...BOOK, access: [{ ...access[0], oauth: { provider: "myspace" } }], steps }), /oauth provider/);
   assert.equal(validatePlaybook({ ...BOOK, account: "x-account", access: [{ ...access[0], setup: "s", oauth: { provider: "google", scopes: [] } }], steps }).account, "x-account");
 });
+
+test("validatePlaybook accepts create only for a service an agent can do, with its field and its check", () => {
+  const steps = [{ id: "s", kind: "access", title: t("S"), access: "z" }];
+  const zernio = { id: "z", service: "Zernio", create: "zernio", verify: "zernio", fields: [{ name: "ZERNIO_API_KEY" }] };
+  const check = (change) => validatePlaybook({ ...BOOK, access: [{ ...zernio, ...change }], steps });
+  assert.equal(check({}).access[0].create, "zernio");
+  assert.throws(() => check({ create: "tiktok" }), /unknown service/);
+  assert.throws(() => check({ create: "constructor" }), /unknown service/);
+  assert.throws(() => check({ verify: "present" }), /needs verify "zernio"/);
+  assert.throws(() => check({ fields: [{ name: "ZERNIO_API_KEY" }, { name: "ZERNIO_ACCOUNT_ID" }] }), /gives ZERNIO_API_KEY only/);
+  assert.throws(() => check({ setup: "s" }), /exclude each other/);
+});

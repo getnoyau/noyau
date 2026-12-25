@@ -34,6 +34,7 @@ const SCRIPT_ROUTES = {
   "claude-design": [["POST", "/api/agent-tools/claude-design"]],
   vault: [["GET", "/api/vault/names"], ["POST", "/api/vault/requests"], ["POST", "/api/vault/inject"], ["POST", "/api/vault/secrets"]],
   "ai jobs": [["GET", "/api/ai/workers"], ["GET", "/api/ai/jobs"], ["POST", "/api/ai/jobs"], ["GET", "/api/ai/jobs/j1"], ["POST", "/api/ai/jobs/j1/cancel"], ["GET", "/api/ai/jobs/j1/outputs/out.png"]],
+  "access setup": [["GET", "/api/agent/access-setups"], ["POST", "/api/agent/access-setups/acs-1/check"], ["POST", "/api/agent/access-setups/acs-1/fail"]],
   playbook: [["GET", "/api/agent/playbooks"], ["POST", "/api/agent/playbooks/r1/steps/s1"], ["POST", "/api/agent/playbooks/r1/questions"], ["GET", "/api/agent/playbooks/r1/questions/q1"], ["POST", "/api/agent/playbooks/r1/access/youtube/connect"], ["GET", "/api/agent/reviews"], ["POST", "/api/agent/reviews"], ["POST", "/api/agent/reviews/rv1/applied"]],
   "file put": [["POST", `/api/projects/${P}/files`], ["POST", `/api/projects/${P}/files/folders`]],
   "file get": [["GET", `/api/projects/${P}/files/report.pdf`], ["HEAD", `/api/projects/${P}/files/report.pdf`]],

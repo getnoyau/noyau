@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import crypto from "node:crypto";
+import fs from "node:fs/promises";
+import http from "node:http";
+import path from "node:path";
+import { chromium, test, expect } from "@playwright/test";
+import { providePluginSdk } from "../apps/server/plugins/installer.js";
+import { startIsolatedNoyau } from "./isolated-noyau.mjs";
+import { auditUi } from "./ui-audit.mjs";
+import { shotPath } from "./helpers/shots.mjs";
+
+// The whole "Create it for me" flow on a real isolated server, against a fake Zernio: a plugin asks, the founder agrees and signs
+// in, the agent creates the key with its real command lines, Noyau checks it and connects the plugin. No real service is contacted.
+// The point: the key reaches the vault and the plugin, and is nowhere else.
+test.use({ actionTimeout: 15_000 });
+const PASSWORD = "correct horse battery";
+const MANIFEST = {
+  manifestVersion: 1, id: "planner", name: "Planner", version: "1.0.0", author: { name: "Noyau" }, license: "MIT", noyau: ">=0.300.0", permissions: ["secrets:account"], server: "server.js",
+  contributes: {
+    connections: [{ id: "zernio", title: "Zernio", route: "PUT /connections/zernio", field: "key", create: "zernio" }],
+    views: [{ id: "main", title: "Planner", icon: "app", nav: "more", kind: "frame", entry: "ui/index.html" }],
+  },
+};
+// It says a fingerprint of what it got, never the key: a page can only learn that.
+const SERVER = `import { definePlugin } from "@getnoyau/plugin-sdk";
+export default definePlugin({ routes: {
+  "PUT /connections/zernio": async ({ body }, ctx) => { console.error("got " + body.key); await ctx.accountSecrets.set("zernio", body.key); await ctx.storage.set("for", { project: body.project, fields: Object.keys(body).sort(), size: body.key.length }); return { connected: true }; },
+  "GET /state": async (_request, ctx) => ({ got: await ctx.storage.get("for") }),
+} });
+`;
+const PAGE = `<!doctype html><html><body><button id="connect">Connect Zernio</button><output id="out"></output><output id="state"></output><script>
+let next = 0; const waiting = {};
+const call = (message) => new Promise((resolve, reject) => { const id = ++next; waiting[id] = { resolve, reject }; parent.postMessage({ ...message, id }, "*"); });
+addEventListener("message", (event) => {
+  if (event.source !== parent || event.data?.type !== "noyau:result" || !waiting[event.data.id]) return;
+  const { resolve, reject } = waiting[event.data.id]; delete waiting[event.data.id];
+  event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.result);
+});
+const ask = (op) => call({ type: "noyau:connect", op, service: "zernio", project: "PROJECT" });
+const show = (id, work) => work.then((value) => { document.getElementById(id).textContent = JSON.stringify(value); }, (error) => { document.getElementById(id).textContent = "error: " + error.message; });
+document.getElementById("connect").addEventListener("click", () => show("out", ask("start")));
+show("out", ask("start")).then(() => show("state", ask("status")));
+</script></body></html>`;
+
+// Zernio's key page: sign-in first, then a key shown a single time.
+async function fakeZernio(key) {
+  const server = http.createServer((request, response) => {
+    const { pathname } = new URL(request.url, "http://zernio.test");
+    if (pathname === "/signed") { response.writeHead(303, { location: "/dashboard/api-keys", "set-cookie": "in=1; Path=/" }); return response.end(); }
+    if (pathname === "/create" && request.method === "POST") { server.created += 1; response.writeHead(200, { "content-type": "application/json" }); return response.end(JSON.stringify({ key })); }
+    response.writeHead(200, { "content-type": "text/html" });
+    if (!/\bin=1\b/.test(request.headers.cookie || "")) return response.end(`<title>Sign in</title><h1>Sign in to Zernio</h1><a href="/signed" id="sign-in">Sign in</a>`);
+    response.end(`<title>API keys</title><h1>API keys</h1><label>Name <input id="name"></label><button id="create">Create API key</button><section id="made"></section>
+<script>document.getElementById("create").onclick = async () => { const { key } = await (await fetch("/create", { method: "POST" })).json(); document.getElementById("made").innerHTML = "<h2>Copy your API key</h2><p>You will not see it again.</p><code></code>"; document.querySelector("#made code").textContent = key; };</script>`);
+  });
+  server.created = 0;
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return server;
+}
+
+// Loaded into the server only: its calls to Zernio's API stay here. NODE_OPTIONS goes at once, so that no child inherits it.
+const FAKE_API = (hash) => `import { createHash } from "node:crypto";
+delete process.env.NODE_OPTIONS;
+const real = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  if (new URL(String(url?.url || url)).host !== "api.zernio.com") return real(url, init);
+  const token = String(new Headers(init.headers).get("authorization")).replace("Bearer ", "");
+  const isRight = createHash("sha256").update(token).digest("hex") === ${JSON.stringify(hash)};
+  return new Response(JSON.stringify(isRight ? { data: [{}] } : { error: "Invalid key " + token }), { status: isRight ? 200 : 401, headers: { "content-type": "application/json" } });
+};
+`;
+
+// The agent: it reads its brief, then runs the brief's own commands in its terminal and keeps everything they print.
+const AGENT = (site) => `import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+const log = (text) => { process.stdout.write(text + "\\n"); fs.appendFileSync(process.env.HOME + "/agent-output.log", text + "\\n"); };
+let brief = process.argv.slice(2).join(" ");
+let isStarted = false;
+const go = () => {
+  const setup = /noyau-access\\.mjs check (acs-\\w+)/.exec(brief);
+  const browser = /node "?([^\\s"]+noyau-browser\\.mjs)/.exec(brief);
+  if (isStarted || !setup || !browser) return;
+  isStarted = true;
+  const run = (script, ...args) => { const { stdout, stderr, status } = spawnSync(process.execPath, [script, ...args], { encoding: "utf8" }); log("$ " + args.join(" ") + "\\n" + stdout + stderr + "exit " + status); return stdout; };
+  const web = (...args) => run(browser[1], ...args);
+  const access = (...args) => run(browser[1].replace("noyau-browser", "noyau-access"), ...args);
+  access("status");
+  web("open", "${site}/dashboard/api-keys", "--isolated");
+  web("read");
+  web("ask", "Sign in to Zernio, then hand back");
+  web("read");
+  web("type", "#name", "Noyau - Atlas");
+  web("click", "#create");
+  web("wait-text", "Copy your API key");
+  web("read");
+  web("screenshot", process.env.HOME + "/key.png");
+  web("record", "start", "key");
+  web("save-secret", "--name", "Zernio", "--secret", "ZERNIO_API_KEY");
+  web("read");
+  web("annotations");
+  access("check", setup[1]);
+  log("FLOW DONE");
+};
+if (process.argv.includes("--version")) { console.log("2.1.0"); process.exit(0); }
+go();
+process.stdin.on("data", (chunk) => { brief += chunk; go(); });
+setInterval(() => {}, 1000);
+`;
+
+async function seedPlugin(directory, projectId) {
+  const code = path.join(directory, "plugins", "installed", "planner", "1.0.0");
+  await fs.mkdir(path.join(code, "ui"), { recursive: true });
+  await fs.writeFile(path.join(code, "noyau-plugin.json"), JSON.stringify(MANIFEST));
+  await fs.writeFile(path.join(code, "server.js"), SERVER);
+  await fs.writeFile(path.join(code, "ui", "index.html"), PAGE.replace("PROJECT", projectId));
+  await fs.writeFile(path.join(code, "package.json"), JSON.stringify({ type: "module" }));
+  await providePluginSdk(path.resolve("packages/plugin-sdk"), code);
+  const now = new Date().toISOString();
+  await fs.writeFile(path.join(directory, "plugins", "state.json"), JSON.stringify({ planner: { installed: true, enabled: true, availability: "admins", granted: MANIFEST.permissions, version: "1.0.0", source: { kind: "registry", id: "planner", version: "1.0.0" }, settings: {}, installedAt: now, updatedAt: now } }));
+}
+
+// Every file under the server's folder that holds one of these texts in clear.
+async function filesWith(directory, needles) {
+  const found = [];
+  for (const entry of await fs.readdir(directory, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = path.join(entry.parentPath, entry.name);
+    const bytes = await fs.readFile(file).catch(() => Buffer.alloc(0));
+    if (needles.some((needle) => bytes.includes(needle))) found.push(path.relative(directory, file));
+  }
+  return found;
+}
+
+test("dry run: the agent creates the Zernio key, which reaches the vault and the plugin and nothing else", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const key = `sk_${crypto.randomBytes(24).toString("hex")}`;
+  const parts = [key, key.slice(0, 20), key.slice(-20)];
+  const zernio = await fakeZernio(key);
+  const site = `http://127.0.0.1:${zernio.address().port}`;
+  // The server has its own home: its browser is the one installed for the tests.
+  const browsers = path.resolve(chromium.executablePath(), "../../..");
+  const noyau = await startIsolatedNoyau({ env: { PLAYWRIGHT_BROWSERS_PATH: browsers }, claudeScript: "#!/bin/sh\nexec node \"$HOME/agent.mjs\" \"$@\"\n", files: { "agent.mjs": AGENT(site), "fake-api.mjs": FAKE_API(crypto.createHash("sha256").update(key).digest("hex")) } });
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: "block", viewport: { width: 1280, height: 900 } });
+  try {
+    await noyau.login(context);
+    await context.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+    const created = await noyau.api(context, "POST", "/api/projects", { name: "Atlas", rootPath: noyau.directory });
+    const projectId = (created.project || created).id;
+    await noyau.halt();
+    await seedPlugin(noyau.directory, projectId);
+    noyau.env.NODE_OPTIONS = `--import ${path.join(noyau.directory, "fake-api.mjs")}`;
+    await noyau.start();
+
+    const page = await context.newPage();
+    const heard = [];
+    page.on("response", async (response) => { if (response.url().includes("/api/")) heard.push(await response.text().catch(() => "")); });
+    // Until the first real click, the page reports no gesture (Playwright's own queries count as one).
+    await page.addInitScript(() => {
+      const real = Object.getOwnPropertyDescriptor(Navigator.prototype, "userActivation").get;
+      Object.defineProperty(Navigator.prototype, "userActivation", { configurable: true, get() { return window.__gestures ? real.call(this) : { isActive: false, hasBeenActive: false }; } });
+    });
+    await page.goto(`${noyau.url}/?view=${encodeURIComponent("plugin:planner/main")}`);
+    const frame = page.frameLocator("iframe.nyplug-frame");
+    await expect(frame.locator("#out"), "a page cannot open the window by itself").toHaveText(/^error: /, { timeout: 30_000 });
+    await expect(frame.locator("#state")).toHaveText(JSON.stringify({ available: true, setup: null }));
+
+    // The founder: Connect, a master password for the vault, the isolated browser, then the start.
+    await page.evaluate(() => { window.__gestures = true; });
+    await frame.locator("#connect").click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("For Planner, project Atlas");
+    const passwords = dialog.locator(".vault-lock input[type=password]");
+    await expect(passwords, "a new vault: its password and the confirmation").toHaveCount(2);
+    for (const index of [0, 1]) await passwords.nth(index).fill(PASSWORD);
+    await dialog.locator(".vault-lock button[type=submit]").click();
+    await dialog.getByRole("button", { name: /isolated/i }).click();
+    await page.screenshot({ path: shotPath("dry-run-window.png") });
+    expect(await auditUi(page, { scope: "[role=dialog]" })).toEqual([]);
+    const card = dialog.getByTestId("access-create");
+    await card.getByRole("button", { name: "Create it for me" }).click();
+    await expect(card).toHaveAttribute("data-status", "working", { timeout: 30_000 });
+
+    // Their only other part: signing in, then handing the browser back.
+    const setups = `/api/projects/${projectId}/access-setups`;
+    const { agentId } = (await noyau.api(context, "GET", setups)).setups[0];
+    const remote = `/api/sessions/${agentId}/browser`;
+    const output = () => fs.readFile(path.join(noyau.directory, "agent-output.log"), "utf8").catch(() => "");
+    const panes = async () => {
+      const ids = (await noyau.tmux("list-panes", "-a", "-F", "#{pane_id}")).trim().split("\n");
+      return (await Promise.all(ids.map((id) => noyau.tmux("capture-pane", "-p", "-J", "-S", "-", "-t", id)))).join("\n");
+    };
+    await expect.poll(async () => (await noyau.api(context, "GET", remote)).state?.ask?.reason || "", { timeout: 40_000 }).toContain("Sign in to Zernio").catch(async (error) => { throw new Error(`${error.message}\n--- agent ---\n${await output()}\n--- panes ---\n${await panes()}`); });
+    await noyau.api(context, "POST", `${remote}/control`, { controller: "user" });
+    await noyau.api(context, "POST", `${remote}/action`, { type: "click", selector: "#sign-in" });
+    await noyau.api(context, "POST", `${remote}/control`, { controller: "agent" });
+
+    await expect(card).toHaveAttribute("data-status", "connected", { timeout: 60_000 });
+    await expect.poll(output).toContain("FLOW DONE");
+    const said = await output();
+    await page.screenshot({ path: shotPath("dry-run-connected.png") });
+    await dialog.getByRole("button", { name: "Close" }).last().click();
+    await expect(frame.locator("#out")).toHaveText(JSON.stringify({ available: true, setup: { status: "connected", error: null } }));
+
+    // The agent did see the page of the key, masked, and could not take a picture of it.
+    expect(zernio.created).toBe(1);
+    expect(said).toContain("Copy your API key");
+    expect(said).toContain("[secret hidden: use save-secret]");
+    expect(said.match(/Screenshots and recordings are off/g)).toHaveLength(2);
+    expect(said).toContain("The key works and is connected. You are done.");
+    await expect(fs.access(path.join(noyau.directory, "key.png"))).rejects.toThrow();
+
+    // The key is where it belongs: in the vault, for its owner, and with the plugin, for this project alone.
+    const inVault = await page.evaluate(async ({ vault, PASSWORD }) => {
+      const send = async (method, route, body, token) => (await fetch(vault + route, { method, headers: { "content-type": "application/json", ...(token ? { "x-noyau-vault": token } : {}) }, body: body && JSON.stringify(body) })).json();
+      const { token } = await send("POST", "/unlock", { password: PASSWORD });
+      const { entries } = await send("GET", "/entries", null, token);
+      return { entries, shown: await send("POST", `/entries/${entries[0].id}/reveal`, { name: "ZERNIO_API_KEY" }, token) };
+    }, { vault: `/api/projects/${projectId}/vault`, PASSWORD });
+    expect(inVault.entries.map((entry) => entry.service)).toEqual(["Zernio"]);
+    expect(JSON.stringify(inVault.shown)).toContain(key);
+    expect((await noyau.api(context, "GET", "/api/plugins/planner/routes/state")).got).toEqual({ project: projectId, fields: ["key", "project"], size: key.length });
+
+    // And nowhere else: the agent's output and terminal, the steps, the answers the app got, the server's log, any file.
+    const pane = await panes();
+    expect(pane).toContain("FLOW DONE");
+    const { steps } = (await noyau.api(context, "GET", remote)).state;
+    expect(steps.length).toBeGreaterThan(4);
+    const revealed = JSON.stringify(inVault.shown);
+    const places = { said, pane, steps: JSON.stringify(steps), setups: JSON.stringify(await noyau.api(context, "GET", setups)), plugin: JSON.stringify(await noyau.api(context, "GET", "/api/plugins/planner/logs").catch(() => "")), log: noyau.log(), heard: heard.filter((text) => text !== revealed).join("\n") };
+    for (const [name, text] of Object.entries(places)) for (const part of parts) expect(text.includes(part), `the key is in: ${name}`).toBe(false);
+    expect(await filesWith(noyau.directory, parts)).toEqual([]);
+  } finally {
+    await context.close();
+    await noyau.stop();
+    await new Promise((resolve) => { zernio.closeAllConnections(); zernio.close(resolve); });
+  }
+});

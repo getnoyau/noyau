@@ -189,8 +189,9 @@ async function serve(t) {
     request.profile = { id: request.headers["x-profile"] || "owner" };
     next();
   });
+  const creating = new Set();
   app.use(screenControlRoutes({
-    screenControl: manager, store: { get: (id) => entries[id] || null }, projects: { get: (id) => projects[id] }, setProjectEnabled: async (id, isEnabled) => { projects[id].screenControl = isEnabled; }, primaryProfileId: "owner", sessionVisible: () => true,
+    isCreatingKey: (id) => creating.has(id), screenControl: manager, store: { get: (id) => entries[id] || null }, projects: { get: (id) => projects[id] }, setProjectEnabled: async (id, isEnabled) => { projects[id].screenControl = isEnabled; }, primaryProfileId: "owner", sessionVisible: () => true,
     setEnabled: async (id, isEnabled) => { entries[id].screenControl = isEnabled; }, tellAgent: (id) => told.push(id),
     setMaster: async (isEnabled) => { master.on = isEnabled; }, notifyEnable: (id) => told.push(`enable:${id}`),
   }));
@@ -208,7 +209,7 @@ async function serve(t) {
     const isJson = /json/.test(response.headers.get("content-type") || "");
     return { status: response.status, body: isJson ? await response.json() : await response.arrayBuffer() };
   };
-  return { call, manager, drivers, told, availability, dataDir, entries, chrome, master };
+  return { call, manager, drivers, told, availability, dataDir, entries, chrome, master, creating };
 }
 
 const screenOf = (id, rest = "") => `/api/sessions/${id}/screen${rest}`;
@@ -653,4 +654,14 @@ test("an idle screen closes after two minutes, but not while a confirmation card
   assert.equal(session.confirmations.view(), null, "nobody waits for it any more: expired");
   passMinutes(2.1);
   assert.equal(manager.get(OWN), null);
+});
+
+test("an agent that creates a key takes no picture of the screen until it is stored", async (t) => {
+  const { call, creating } = await serve(t);
+  creating.add(OWN);
+  const refused = await call("GET", screenOf(OWN, "/screenshot"), { agent: OWN });
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /while you create a key/);
+  creating.delete(OWN);
+  assert.equal((await call("GET", screenOf(OWN, "/screenshot"), { agent: OWN })).status, 200);
 });

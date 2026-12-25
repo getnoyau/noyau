@@ -74,7 +74,7 @@ test("findFfmpeg prefers NOYAU_FFMPEG then PATH, and returns null when none exis
 
 test("routes: only the owner and the agent itself reach the mission browser", async (t) => {
   const dir = await tmpDir(t);
-  const store = new Map([["own-agent", { profileId: "owner" }], ["guest-agent", { profileId: "guest" }]]);
+  const store = new Map([["own-agent", { profileId: "owner" }], ["guest-agent", { profileId: "guest" }], ["key-agent", { profileId: "owner" }]]);
   const missionBrowsers = new MissionBrowsers({ dataDir: dir, launch: async () => { throw new Error("not launched in this test"); } });
   onTeardown(t, () => missionBrowsers.closeAll());
   const app = express();
@@ -85,7 +85,7 @@ test("routes: only the owner and the agent itself reach the mission browser", as
     if (request.get("x-api-token")) request.apiTokenId = "token";
     next();
   });
-  app.use(missionBrowserRoutes({ missionBrowsers, primaryProfileId: "owner", profileUploadDir: () => dir, sessionVisible: () => true, store }));
+  app.use(missionBrowserRoutes({ missionBrowsers, primaryProfileId: "owner", profileUploadDir: () => dir, sessionVisible: () => true, store, isCreatingKey: (id) => id === "key-agent" }));
   app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
   const port = await listen(t, app);
   const get = (url, headers = {}) => fetch(`http://127.0.0.1:${port}${url}`, { headers });
@@ -98,6 +98,10 @@ test("routes: only the owner and the agent itself reach the mission browser", as
   assert.equal((await get("/api/sessions/missing-agent/browser")).status, 404);
   assert.equal((await get("/api/sessions/own-agent/browser/read")).status, 404);
   assert.equal((await get("/api/sessions/own-agent/browser/recordings/..%2Fx")).status, 404);
+  // While an agent creates a key, no picture of its page: 409 before anything else, whereas another agent gets "not open".
+  assert.equal((await get("/api/sessions/key-agent/browser/screenshot", { "x-agent": "key-agent" })).status, 409);
+  assert.equal((await get("/api/sessions/own-agent/browser/screenshot", { "x-agent": "own-agent" })).status, 404);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/sessions/key-agent/browser/recordings`, { method: "POST" })).status, 409);
 });
 
 test("a mission browser is driven by the agent, taken over, annotated and recorded", { skip: !chromiumAvailable && "Chromium for playwright is not installed", timeout: 90_000 }, async (t) => {

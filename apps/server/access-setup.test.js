@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import express from "express";
+import { AccessSetupService } from "./access-setup.js";
+import { accessSetupRoutes, agentAccessSetupRoutes } from "./access-setup-routes.js";
+import { VaultService } from "./vault.js";
+
+const GOOD = `sk_${"0123456789abcdef".repeat(4)}`;
+const OLD = `sk_${"fedcba9876543210".repeat(4)}`;
+const SCOPE = "project-p1";
+const PASSWORD = "correct horse battery";
+const RUN = { kind: "playbook", run: "r1", access: "zernio" };
+const PLUGIN = { kind: "plugin", plugin: "social", connection: "zernio" };
+
+async function setup({ chrome = true, down = false } = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-access-setup-"));
+  const vault = new VaultService({ dataDir: dir, kdf: { N: 2 ** 10, r: 8, p: 1 } });
+  await vault.setup(SCOPE, PASSWORD);
+  const env = { dir, vault, chrome, down, started: [], stopped: [], delivered: [], told: [], alive: new Set(), refusal: null };
+  const fetchImpl = async (url, init) => {
+    assert.equal(url, "https://api.zernio.com/v2/profiles?limit=100");
+    const isGood = init.headers.authorization === `Bearer ${GOOD}`;
+    const status = env.down ? 503 : isGood ? 200 : 401;
+    return { status, ok: status === 200, json: async () => (status === 200 ? { data: [{ id: "a" }] } : { error: `bad key ${init.headers.authorization}` }) };
+  };
+  env.service = await new AccessSetupService({
+    file: path.join(dir, "access-setups.json"), vault, vaultScope: (id) => `project-${id}`, fetchImpl,
+    deps: {
+      project: () => ({ name: "Atlas" }), chromeReady: () => env.chrome, agentAlive: (id) => env.alive.has(id),
+      startAgent: async (_profile, input) => { env.started.push(input); const id = `agent-${env.started.length}`; env.alive.add(id); return { thread: { id } }; },
+      stopAgent: async (_profile, id) => { env.stopped.push(id); },
+      deliver: async (item, origin, use, result) => { let key = null; if (origin.kind === "plugin") await use((value) => { key = value; }); env.delivered.push({ origin, key, label: result.label }); return env.refusal ? { ok: false, error: env.refusal } : { ok: true }; },
+      notify: async (view) => { env.told.push(view.status); },
+    },
+  }).load();
+  env.start = (options = {}) => env.service.start("me", "p1", "zernio", { origin: RUN, ...options });
+  env.close = () => fs.rm(dir, { recursive: true, force: true });
+  return env;
+}
+const save = (env, value) => env.vault.deposit(SCOPE, { service: "Zernio", values: { ZERNIO_API_KEY: value } }, { agent: "a", via: "browser-captured" });
+
+test("an agent gets the exact brief, then the checked key reaches whoever asked", async () => {
+  const env = await setup();
+  try {
+    const started = await env.start({ founderLanguage: "fr" });
+    assert.equal(started.status, "working");
+    const { prompt } = env.started[0];
+    for (const expected of [/dashboard\/api-keys/, /save-secret --name "Zernio" --secret ZERNIO_API_KEY/, new RegExp(`check ${started.id}`), /keep only publishing, analytics, accounts and files/, /Never add a payment method/, /"Noyau - Atlas"/, /\(fr\)/, /--chrome/]) assert.match(prompt, expected);
+    // A second click, from a plugin this time, joins the work under way.
+    assert.equal((await env.start({ origin: PLUGIN })).id, started.id);
+    assert.equal(env.started.length, 1);
+    assert.equal(env.service.isCreating("agent-1"), true);
+    await assert.rejects(env.service.check("p1", started.id), (error) => error.code === "no-key");
+    await save(env, GOOD);
+    const done = await env.service.check("p1", started.id);
+    assert.equal(done.status, "connected");
+    assert.equal(done.label, "Zernio · 1 profile(s)");
+    assert.deepEqual(env.delivered, [{ origin: RUN, key: null, label: done.label }, { origin: PLUGIN, key: GOOD, label: done.label }]);
+    assert.equal(env.service.isCreating("agent-1"), false);
+    assert.deepEqual(env.told, ["connected"]);
+    assert.doesNotMatch(JSON.stringify(done) + await fs.readFile(path.join(env.dir, "access-setups.json"), "utf8").catch(() => ""), /0123456789abcdef/);
+  } finally { await env.close(); }
+});
+
+test("a key the service refuses is reported without its value, and the agent can go on", async () => {
+  const env = await setup();
+  try {
+    const { id } = await env.start();
+    await save(env, OLD);
+    await assert.rejects(env.service.check("p1", id), (error) => error.code === "key-refused" && /HTTP 401/.test(error.message) && !error.message.includes("fedcba"));
+    assert.equal(env.service.list("p1")[0].status, "working");
+    assert.equal((await env.service.failed("p1", id, "Zernio asks for a card.")).error, "Zernio asks for a card.");
+  } finally { await env.close(); }
+});
+
+test("a working key is reused, a refused one is replaced, a silent service changes nothing", async () => {
+  const env = await setup({ chrome: false });
+  try {
+    await save(env, GOOD);
+    assert.equal((await env.start()).status, "connected");
+    assert.equal(env.started.length, 0, "no agent for a key the project already has");
+    env.down = true;
+    await assert.rejects(env.start(), (error) => error.statusCode === 502);
+    Object.assign(env, { down: false, chrome: true });
+    await save(env, OLD);
+    assert.equal((await env.start()).status, "working");
+    assert.equal(env.started.length, 1);
+  } finally { await env.close(); }
+});
+
+test("nothing starts without the vault or a browser; the isolated one is a choice", async () => {
+  const env = await setup({ chrome: false });
+  try {
+    await assert.rejects(env.start(), (error) => error.code === "no-chrome");
+    env.vault.lock(SCOPE);
+    await assert.rejects(env.start(), (error) => error.statusCode === 423);
+    await env.vault.unlock(SCOPE, PASSWORD);
+    await env.start({ browser: "chromium" });
+    assert.match(env.started[0].prompt, /--isolated/);
+  } finally { await env.close(); }
+});
+
+test("a vault locked meanwhile keeps the key sealed until the founder opens it", async () => {
+  const env = await setup();
+  try {
+    const { id } = await env.start();
+    env.vault.lock(SCOPE);
+    assert.equal((await save(env, GOOD)).pending, true);
+    assert.equal((await env.service.check("p1", id)).status, "vault-locked");
+    await env.service.check("p1", id);
+    assert.deepEqual(env.told, ["vault-locked"], "told once");
+    await env.vault.unlock(SCOPE, PASSWORD);
+    assert.equal((await env.service.check("p1", id)).status, "connected");
+  } finally { await env.close(); }
+});
+
+test("a plugin's refusal, a stopped agent and a cancel are told apart", async () => {
+  const env = await setup();
+  try {
+    const first = await env.start({ origin: PLUGIN });
+    await save(env, GOOD);
+    env.refusal = "This key cannot read accounts.";
+    assert.deepEqual([(await env.service.check("p1", first.id)).status, env.service.list("p1")[0].error], ["failed", "This key cannot read accounts."]);
+    await save(env, OLD);
+    await env.start({ origin: PLUGIN });
+    env.alive.clear();
+    assert.match(env.service.list("p1")[0].error, /agent stopped/);
+    const again = await env.start({ origin: PLUGIN });
+    assert.equal((await env.service.cancel("p1", again.id)).status, "cancelled");
+    assert.deepEqual(env.stopped, ["agent-3"]);
+    await assert.rejects(env.service.check("p1", again.id), /over/);
+  } finally { await env.close(); }
+});
+
+test("routes: the owner starts it, only its own agent ends it, tokens are refused", async () => {
+  const env = await setup();
+  const app = express();
+  app.use(express.json());
+  app.use((request, _response, next) => { request.profile = { id: request.get("x-profile") || "me" }; request.agentSessionId = request.get("x-agent") || undefined; request.apiTokenId = request.get("x-token") || undefined; next(); });
+  app.use("/api/agent/access-setups", agentAccessSetupRoutes({ setups: env.service, caller: (request) => ({ projectId: request.get("x-project") || "p1", names: [request.get("x-agent")] }) }));
+  app.use("/api", accessSetupRoutes({
+    setups: env.service, canUseVault: (id) => id !== "guest", chromeReady: () => true, originOf: () => RUN,
+    ownerProject: (request) => { if (request.profile.id !== "me") throw Object.assign(new Error("no"), { statusCode: 404 }); return request.params.id; },
+  }));
+  const server = await new Promise((resolve) => { const item = app.listen(0, "127.0.0.1", () => resolve(item)); });
+  const call = async (method, route, { body, ...headers } = {}) => {
+    const reply = await fetch(`http://127.0.0.1:${server.address().port}${route}`, { method, headers: { "content-type": "application/json", ...headers }, body: method === "GET" ? undefined : JSON.stringify(body || {}) });
+    return { status: reply.status, body: await reply.json() };
+  };
+  const base = "/api/projects/p1/access-setups";
+  try {
+    const start = (headers = {}) => call("POST", base, { body: { service: "zernio" }, ...headers });
+    for (const [headers, status] of [[{ "x-agent": "agent-1" }, 403], [{ "x-token": "t" }, 403], [{ "x-profile": "guest" }, 403], [{ "x-profile": "other" }, 404]]) assert.equal((await start(headers)).status, status);
+    assert.equal((await call("POST", base, { body: { service: "constructor" } })).status, 404);
+    const { setup } = (await start()).body;
+    const seen = (await call("GET", base)).body;
+    assert.equal(seen.setups[0].id, setup.id);
+    assert.equal(seen.services[0].recipe, undefined);
+    const agent = `/api/agent/access-setups/${setup.id}/check`;
+    assert.equal((await call("POST", agent, { "x-agent": "agent-2" })).status, 403);
+    assert.equal((await call("POST", agent, { "x-agent": "agent-1", "x-project": "p2" })).status, 404);
+    await save(env, GOOD);
+    const done = await call("POST", agent, { "x-agent": "agent-1" });
+    assert.equal(done.body.status, "connected");
+    assert.doesNotMatch(JSON.stringify([done.body, (await call("GET", base)).body]), /0123456789abcdef/);
+  } finally { server.close(); server.closeAllConnections(); await env.close(); }
+});
+
+test("an agent that acts before its start has answered is known, and takes no picture meanwhile", async () => {
+  const env = await setup();
+  try {
+    let release;
+    const startAgent = env.service.deps.startAgent;
+    env.service.deps.startAgent = async (...args) => { await new Promise((resolve) => { release = resolve; }); return startAgent(...args); };
+    const starting = env.start();
+    while (!release) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(env.service.isCreating("agent-1", "p1"), true);
+    assert.equal(env.service.isCreating("agent-1", "p2"), false);
+    let isSettled = false;
+    const settled = env.service.settled("p1").then(() => { isSettled = true; });
+    await env.service.settled("p2");
+    assert.equal(isSettled, false);
+    release();
+    await settled;
+    assert.equal(env.service.list("p1")[0].agentId, "agent-1");
+    assert.equal(env.service.isCreating("agent-2", "p1"), false, "once it is known, only that agent is held");
+    await starting;
+  } finally { await env.close(); }
+});

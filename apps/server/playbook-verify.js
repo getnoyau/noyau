@@ -2,6 +2,7 @@
 // Token checks for the playbook access session: one official API call per provider.
 // Values come from the vault and go only to the provider; results carry no secret, only ok/error and a label.
 import crypto from "node:crypto";
+import { maskText } from "./mission-browser/secret-mask.js";
 
 const TIMEOUT_MS = 12_000;
 const b64url = (input) => Buffer.from(input).toString("base64url");
@@ -56,6 +57,12 @@ const VERIFIERS = {
     const result = await call(fetchImpl, "https://api.cloudflare.com/client/v4/user/tokens/verify", { headers: { authorization: `Bearer ${token}` } });
     if (!result.ok || result.body?.result?.status !== "active") return { ok: false, error: httpError("Cloudflare", result) };
     return { ok: true, label: "Jeton Cloudflare actif" };
+  },
+  async zernio(values, item, { fetchImpl }) {
+    const token = first(values, roleNames(item, "token"));
+    const result = await call(fetchImpl, "https://api.zernio.com/v2/profiles?limit=100", { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
+    // refused: the service answered that this key is not valid, unlike a service that is down.
+    return result.ok ? { ok: true, label: `Zernio · ${result.body?.data?.length ?? 0} profile(s)` } : { ok: false, refused: result.status === 401, error: maskText(httpError("Zernio", result), [token]) };
   },
   async github(values, item, { fetchImpl }) {
     const token = first(values, roleNames(item, "token"));

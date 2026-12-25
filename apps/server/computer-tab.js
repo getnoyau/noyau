@@ -4,6 +4,7 @@
 // below is the one place that decides between this, the extension and the isolated browser.
 import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, shownPage, unplacedRefusal } from "./screen-control/labels.js";
 import { LentTab, fail } from "./lent-tabs.js";
+import { maskPage, onlySecret, rememberSecret } from "./mission-browser/secret-mask.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 
 const AT_POINT = /^@(\d{1,5}),(\d{1,5})$/;
@@ -388,10 +389,10 @@ export class ComputerTab extends LentTab {
 
   // What the agent asked to read: the one place that tells it what the person did meanwhile.
   read() {
-    return this.onceUnlocked(() => this.readForAgent(), { canRepeat: true });
+    return this.onceUnlocked(async () => maskPage(this, await this.readUnmasked()), { canRepeat: true });
   }
 
-  async readForAgent() {
+  async readUnmasked() {
     const session = await this.session();
     if (session.controller === "agent") session.noteLook();
     const before = this.lastRead;
@@ -450,11 +451,11 @@ export class ComputerTab extends LentTab {
   async captureSecret(actor, { name, secret, selector }, store) {
     this.assertAgentCanAct(actor);
     const session = await this.session();
-    const { point } = await this.target(selector);
-    const value = String(await session.readValueAt(point) || "").trim();
+    const value = selector ? String(await session.readValueAt((await this.target(selector)).point) || "").trim() : onlySecret(await this.readUnmasked());
     if (!value) throw fail("That element shows no value (the page may not expose it: select it and ask the founder).", 404);
+    rememberSecret(this, value);
     const saved = await store(value);
-    this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], selector });
+    this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], ...(selector ? { selector } : {}) });
     return { name: saved.service, secret, saved: true, pending: Boolean(saved.pending) };
   }
 

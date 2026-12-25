@@ -7,6 +7,7 @@ import { EXTENSION_SCOPE } from "./api-tokens.js";
 import { cleanPageUrl } from "./chrome-extension.js";
 import { BrowserAsks, MAX_NOTE_CHARS } from "./mission-browser/ask.js";
 import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./mission-browser/secrets.js";
+import { maskPage, onlySecret, rememberSecret } from "./mission-browser/secret-mask.js";
 import { ALLOWED_KEYS, missionBrowserUrl } from "./mission-browser/session.js";
 import { validSessionId } from "./tmux.js";
 
@@ -413,11 +414,13 @@ export class LentTab {
   // A key the page shows, read by the extension and stored in the vault at once: the agent gets the names back, never the value.
   async captureSecret(actor, { name, secret, selector }, store) {
     this.assertAgentCanAct(actor);
-    const result = await this.dispatch({ type: "capture", selector: text(selector, MAX_SELECTOR_CHARS) });
-    const value = String(result?.value ?? "").trim();
+    const value = selector
+      ? String((await this.dispatch({ type: "capture", selector: text(selector, MAX_SELECTOR_CHARS) }))?.value ?? "").trim()
+      : onlySecret(cleanRead(await this.dispatch({ type: "read" })));
     if (!value) throw fail("That element shows no value.", 404);
+    rememberSecret(this, value);
     const saved = await store(value);
-    this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], selector: text(selector, MAX_SELECTOR_CHARS) });
+    this.logStep(actor, "save-secret", { name: saved.service, secrets: [secret], ...(selector ? { selector: text(selector, MAX_SELECTOR_CHARS) } : {}) });
     this.changed();
     return { name: saved.service, secret, saved: true, pending: Boolean(saved.pending) };
   }
@@ -461,7 +464,7 @@ export class LentTab {
     if (this.mode === "handover") throw fail("This tab is the user's own: agents never read it.", 403);
     if (this.controller === "user") throw fail(EXTENSION_ERRORS["taken-over"][1](), 409, "taken-over");
     const result = cleanRead(await this.dispatch({ type: "read" }));
-    return { url: this.url, ...result, untrusted: true };
+    return maskPage(this, { url: this.url, ...result, untrusted: true });
   }
 
   // Long poll from the extension: the next action, or null once the wait is over.

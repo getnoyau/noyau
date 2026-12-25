@@ -112,6 +112,22 @@ Noyau calls that fixed POST or PUT route with `{ "<field>": "<value>" }` after t
 
 When the agent names a project, the body also has `"project": "<project id>"`, one the account can see: keep the key for that project only. The owner's card names the project. Without it, connect as usual. A route that cannot do this may ignore it or, better, answer 4xx so that the key is not used for every project.
 
+### Let an agent create the key
+
+Add `"create": "<service>"` to a connection when Noyau knows how to create that service's key (today: `zernio`). A `frame` page can then offer "Create it for me":
+
+```js
+await call({ type: "noyau:connect", op: "status", service: "zernio", project: "<project id>" });
+await call({ type: "noyau:connect", op: "start", service: "zernio", project: "<project id>" });
+// both answer { available, setup: { status, error } | null }
+```
+
+- `service` is the connection's `id`, `project` the project the key is for. `available: false` means that this Noyau, this account or this project cannot do it: keep your key form as the way in.
+- `start` needs a click in the page. It opens Noyau's own window, which names the plugin, the service and the project, and answers when the person closes it. Nothing starts before they click there.
+- `status` is `working`, `vault-locked` (the key is saved, the person must unlock the vault), `connected`, `failed` (with `error`) or `cancelled`. Ask again every few seconds while it is `working` or `vault-locked`.
+- An agent creates the key in the person's Chrome and stores it in the project's vault without seeing it. Noyau checks it with the service, then calls your connection's route with the key and the project. The page never receives the key. A 4xx answer with `{ "error": "..." }` shows as `failed` with that text.
+- No permission is added: `secrets:account` already covers the route, and the person decides each time. An unknown service name is accepted at install and answers `available: false`, so that a plugin can name a service that a later Noyau knows.
+
 ## 5. Lifecycle & architecture in Noyau
 
 1. **Stage & verify (`apps/server/plugins/package.js`, `registry.js`, `installer.js`)**: Archives, Git repos, or signed registry entries are downloaded and validated (`packages/shared/plugin-manifest.js`, no symlinks, asset byte sniffing) before any code runs.
