@@ -125,5 +125,7 @@ test("a stop file ends it between two desktops, and what was not run is said", {
 
 test("the list of scenarios is the one the bench runs", async () => {
   const source = await fs.readFile(new URL("./bench.mjs", import.meta.url), "utf8");
-  assert.deepEqual([...source.matchAll(/^ {2}async "([^"]+)"\(/gm)].map(([, name]) => name).sort(), [...SCENARIOS].sort());
+  // The desktop application is a GTK one: that scenario is only listed on Linux.
+  const written = [...source.matchAll(/^ {2}async "([^"]+)"\(/gm)].map(([, name]) => name).filter((name) => process.platform === "linux" || !name.startsWith("a native desktop app"));
+  assert.deepEqual(written.sort(), [...SCENARIOS].sort());
 });
