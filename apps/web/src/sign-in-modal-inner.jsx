@@ -9,14 +9,14 @@ import { Modal } from "./ui/modal.jsx";
 
 const ACTIVE = new Set(["starting", "waiting", "retrying"]);
 
-export function SignInModalInner({ api, engine, account = "main", name, onClose, onConnected }) {
+export function SignInModalInner({ api, engine, account = "main", name, wantsChrome = false, onClose, onConnected }) {
   const base = `/api/setup/accounts/${encodeURIComponent(engine)}/${encodeURIComponent(account || "main")}`;
   const [login, setLogin] = useState({ state: "starting" });
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   // A Claude account from Settings signs in for a year by default; only the ordinary sign-in works with Claude in Chrome.
   const offersChrome = engine === "claude" && Boolean(account) && account !== "main";
-  const [keepChrome, setKeepChrome] = useState(false);
+  const [keepChrome, setKeepChrome] = useState(offersChrome && wantsChrome);
   const [preparing, setPreparing] = useState(true);
   // Changing the option restarts the sign-in: answers about the previous one are ignored.
   const attempt = useRef(0);

@@ -19,10 +19,23 @@ export function codexBrowserServer(tomlText) {
   return codexMcpServers(config).find((server) => server.enabled !== false && BROWSER_SERVER.test([server.name, server.command, ...(server.args || []), server.url].filter(Boolean).join(" "))) || null;
 }
 
-// installed: { claude, codex, antigravity } booleans; claudeChrome: Claude agents start with --chrome.
-export async function engineChromeStatus({ installed = {}, claudeChrome = true, codexConfigFile }) {
+// Whether one Claude account can use Claude in Chrome: "ready", or why not. Only the usual claude.ai sign-in can;
+// a long-lived token or another provider cannot. An account nobody checked yet is not called signed out.
+export function claudeAccountChrome({ router, connected, checkedAt }, isLongLived) {
+  if (router) return "provider";
+  if (isLongLived) return "longSignIn";
+  return checkedAt && !connected ? "signedOut" : "ready";
+}
+
+// installed: { claude, codex, antigravity } booleans; claudeChrome: Claude agents start with --chrome;
+// claudeAccounts: [{ id, name, chrome }], the accounts agents run on.
+export async function engineChromeStatus({ installed = {}, claudeChrome = true, claudeAccounts = [], codexConfigFile }) {
   const engines = [];
-  if (installed.claude) engines.push({ id: "claude", ready: claudeChrome, via: "Claude in Chrome", action: claudeChrome ? null : { kind: "link", url: CLAUDE_IN_CHROME_URL } });
+  if (installed.claude) {
+    const accounts = claudeChrome ? claudeAccounts : [];
+    const isReady = claudeChrome && (!accounts.length || accounts.some((account) => account.chrome === "ready"));
+    engines.push({ id: "claude", ready: isReady, via: "Claude in Chrome", action: claudeChrome ? null : { kind: "link", url: CLAUDE_IN_CHROME_URL }, accounts });
+  }
   if (installed.codex) {
     const server = codexBrowserServer(await readText(codexConfigFile));
     engines.push({ id: "codex", ready: Boolean(server), via: server ? server.name : "Chrome DevTools MCP", action: server ? null : { kind: "configure" } });
@@ -40,7 +53,7 @@ export async function configureCodexChrome(codexConfigFile) {
   return { added: true };
 }
 
-export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, claudeChrome = () => true, codexConfigFile, isPrimary, installer = null, extensionZip = null, allowedSites = null }) {
+export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, claudeChrome = () => true, claudeAccounts = async () => [], codexConfigFile, isPrimary, installer = null, extensionZip = null, allowedSites = null }) {
   const signedIn = (request, response, next) => {
     if (request.apiTokenId || request.agentSessionId) return response.status(403).json({ error: "Signed-in users only." });
     next();
@@ -50,7 +63,7 @@ export function registerChromeAgentRoutes(app, { lentTabs, pairing, installed, c
       const profileId = request.profile.id;
       const browsers = pairing.list(profileId).filter((token) => !token.expired).map((token) => ({ id: token.id, name: token.name, lastUsedAt: token.lastUsedAt || null }));
       const primary = isPrimary(request);
-      const engines = primary ? await engineChromeStatus({ installed, claudeChrome: claudeChrome(), codexConfigFile }) : [];
+      const engines = primary ? await engineChromeStatus({ installed, claudeChrome: claudeChrome(), claudeAccounts: await claudeAccounts(profileId), codexConfigFile }) : [];
       // The browsers of the computer running Noyau, for its owner only: installing restarts them.
       const local = primary && installer ? await installer.status(profileId) : [];
       const sites = allowedSites ? await allowedSites.list(profileId) : [];

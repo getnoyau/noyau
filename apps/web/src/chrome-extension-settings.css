@@ -21,6 +21,8 @@
 .nyca-row { display: flex; align-items: center; gap: var(--ny-space-3); min-height: 56px; padding: var(--ny-space-2) var(--ny-space-3); border-top: 1px solid var(--ny-border-subtle); }
 .nyca-row:first-child { border-top: 0; }
 .nyca-icon { flex: none; display: grid; place-items: center; width: 20px; height: 20px; color: var(--ny-text-muted); }
+/* An account under its engine: as wide as the engine mark, so both names start on the same line. */
+.nyca-icon.nyca-under-mark { width: 32px; }
 .nyca-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .nyca-text strong { font-weight: var(--ny-weight-medium); }
 .nyca-text small { display: flex; align-items: center; gap: var(--ny-space-2); color: var(--ny-text-muted); overflow-wrap: anywhere; }

@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { CLAUDE_IN_CHROME_URL, codexBrowserServer, configureCodexChrome, engineChromeStatus } from "./chrome-agents.js";
+import { CLAUDE_IN_CHROME_URL, claudeAccountChrome, codexBrowserServer, configureCodexChrome, engineChromeStatus } from "./chrome-agents.js";
 
 test("each installed engine says whether it can drive Chrome, with the one-click fix when it cannot", async (t) => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-chrome-agents-"));
@@ -24,4 +24,18 @@ test("each installed engine says whether it can drive Chrome, with the one-click
   assert.deepEqual(after.map((engine) => [engine.id, engine.ready, engine.action]), [["claude", true, null], ["codex", true, null], ["antigravity", true, null]]);
   assert.equal(codexBrowserServer('[mcp_servers.pw]\ncommand = "npx"\nargs = ["@playwright/mcp"]\n').name, "pw", "any browser server counts");
   assert.equal(codexBrowserServer("not = [toml"), null);
+});
+
+test("Claude is ready only when one of its accounts can use Claude in Chrome, and each account says why it cannot", async () => {
+  const checkedAt = "2026-12-25T10:00:00Z";
+  assert.equal(claudeAccountChrome({ connected: true, checkedAt }, false), "ready");
+  assert.equal(claudeAccountChrome({ connected: true, checkedAt }, true), "longSignIn");
+  assert.equal(claudeAccountChrome({ connected: true, checkedAt, router: { preset: "x" } }, false), "provider");
+  assert.equal(claudeAccountChrome({ connected: false, checkedAt }, false), "signedOut");
+  assert.equal(claudeAccountChrome({ connected: false, checkedAt: null }, false), "ready", "not checked yet");
+  const claude = async (...states) => (await engineChromeStatus({ installed: { claude: true }, claudeAccounts: states.map((chrome, index) => ({ id: `a${index}`, name: `A${index}`, chrome })), codexConfigFile: "/nowhere" }))[0];
+  assert.equal((await claude("longSignIn", "provider")).ready, false);
+  assert.equal((await claude("longSignIn", "ready")).ready, true);
+  assert.equal((await claude()).ready, true, "no account to name: as before");
+  assert.deepEqual((await claude("longSignIn")).accounts, [{ id: "a0", name: "A0", chrome: "longSignIn" }]);
 });

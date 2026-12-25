@@ -250,7 +250,7 @@ import { startEngineMaintenance } from "./system/engine-auto-updater.js";
 import { vaultRoutes, vaultScope, vaultToken } from "./routes/vault.js";
 import { authDeviceRoutes } from "./routes/auth-devices.js";
 import { ExtensionPairing, registerChromeExtensionPublicRoutes, registerChromeExtensionRoutes } from "./chrome-extension.js";
-import { registerChromeAgentRoutes } from "./chrome-agents.js";
+import { claudeAccountChrome, registerChromeAgentRoutes } from "./chrome-agents.js";
 import { AllowedSites } from "./allowed-sites.js";
 import { BrowserInstaller, extensionZip } from "./chrome-browsers.js";
 import { LentTabs, registerLentTabRoutes } from "./lent-tabs.js";
@@ -2432,7 +2432,13 @@ registerChromeExtensionRoutes(app, { pairing: extensionPairing, apiTokens, profi
 const allowedSites = new AllowedSites({ file: path.join(dataDir, "chrome-allowed-sites.json") });
 registerLentTabRoutes(app, { lentTabs, sessionWritable, allowedSites });
 const browserInstaller = new BrowserInstaller({ pairing: extensionPairing, lentTabs, apiTokens, serverOrigin: `${process.env.NOYAU_TLS_CERT && !serverConfig.behindProxy ? "https" : "http"}://127.0.0.1:${port}`, audit: (action, details) => { void adminAudit.record({ actorId: details?.profileId || null, action, targetId: details?.browser || null, details }); } });
-registerChromeAgentRoutes(app, { allowedSites, installer: browserInstaller, extensionZip, lentTabs, pairing: extensionPairing, installed: installedAssistants, claudeChrome: () => process.env.NOYAU_CLAUDE_CHROME !== "0", codexConfigFile: path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), isPrimary: (request) => request.profile?.id === primaryProfileId });
+// The accounts this person's agents run on, as last checked: nothing is asked of Claude Code here, the page polls it.
+async function claudeChromeAccounts(profileId) {
+  const owned = new Set(claudeAccounts.list().filter((account) => account.enabled !== false && (account.profileId || primaryProfileId) === profileId).map((account) => account.id));
+  const views = claudeAccountQuotas.view().filter((view) => owned.has(view.id) || view.id === "primary");
+  return Promise.all(views.map(async (view) => ({ id: view.id, name: view.name, chrome: claudeAccountChrome(view, await lacksChrome(view.id)) })));
+}
+registerChromeAgentRoutes(app, { allowedSites, installer: browserInstaller, extensionZip, lentTabs, pairing: extensionPairing, installed: installedAssistants, claudeChrome: () => process.env.NOYAU_CLAUDE_CHROME !== "0", claudeAccounts: claudeChromeAccounts, codexConfigFile: path.join(process.env.CODEX_HOME || path.join(os.homedir(), ".codex"), "config.toml"), isPrimary: (request) => request.profile?.id === primaryProfileId });
 app.use("/api/gateway", noApiToken, gateway.api);
 
 // MCP tools call back into this API over loopback with the caller's own credentials.

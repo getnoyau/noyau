@@ -90,6 +90,38 @@ test("Chrome for agents: live status of this computer's Chrome and of each engin
   await expect(page.getByTestId("chrome-extension-code")).toBeVisible();
 });
 
+for (const accounts of ["mixed", "year"]) {
+  test(`Chrome for agents: each Claude account says whether it can use Claude in Chrome (${accounts})`, async ({ page }) => {
+    await seedStorage(page, { lang: "en" });
+    const isYearOnly = accounts === "year";
+    const claude = page.getByTestId("chrome-agents-claude");
+    const rows = page.getByTestId("chrome-claude-account");
+    for (const [width, theme] of [[1280, "dark"], [1280, "light"], [390, "dark"], [390, "light"]]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(`/e2e/chrome-extension-settings.html?accounts=${accounts}&theme=${theme === "light" ? "light" : ""}`);
+      await expect(rows).toHaveCount(isYearOnly ? 1 : 4);
+      await waitForAnimations(page);
+      expect(await auditUi(page, { scope: "[data-testid=chrome-agents]" }), `${width} ${theme}`).toEqual([]);
+      const nameLeft = (row) => row.locator("strong").evaluate((element) => Math.round(element.getBoundingClientRect().left));
+      expect(await nameLeft(rows.first()), "names line up under their engine").toBe(await nameLeft(claude));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.getByTestId("chrome-agents").screenshot({ path: `${SHOTS}-accounts-${accounts}-${width}-${theme}.png` });
+    }
+    await expect(claude).toHaveAttribute("data-ready", isYearOnly ? "no" : "yes");
+    await expect(claude).toContainText(isYearOnly ? "works on none of your accounts" : "works on 1 of 4 accounts");
+    const year = rows.first();
+    await expect(year).toContainText("To use it, sign in again every week.");
+    if (!isYearOnly) await expect(rows.nth(2).getByRole("button")).toHaveCount(0);
+
+    // The usual sign-in is asked for straight away: the choice is already made in the window.
+    await year.getByRole("button", { name: /^Sign in again/ }).click();
+    await expect(page.getByRole("dialog")).toContainText("Claude · first.person");
+    await expect(year).toHaveAttribute("data-chrome", "ready");
+    const call = (await page.evaluate(() => window.apiCalls)).find((entry) => entry.method === "POST" && entry.url.startsWith("/api/setup/accounts"));
+    expect(JSON.parse(call.body)).toEqual({ keepChrome: true });
+  });
+}
+
 test("Chrome for agents: one click installs Noyau for Chrome in a browser of this computer, another computer gets a zip", async ({ page }) => {
   await seedStorage(page, { lang: "en" });
   await page.goto("/e2e/chrome-extension-settings.html?chrome=0");

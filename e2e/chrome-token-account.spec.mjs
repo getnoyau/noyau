@@ -27,8 +27,14 @@ test("a long-lived sign-in starts without Claude in Chrome and gets the reason, 
       await expect.poll(() => fs.readFile(file, "utf8").catch(() => ""), { timeout: 15_000 }).toContain("[noyau:memory]");
       return { id, args: await fs.readFile(file, "utf8") };
     };
+    const chrome = async () => {
+      const { engines } = await noyau.api(context, "GET", "/api/chrome-agents");
+      return engines.find((engine) => engine.id === "claude").accounts.find((entry) => entry.id === account.id).chrome;
+    };
     const usual = await start("Usual");
+    expect(["ready", "signedOut"], "never blamed on its kind of sign-in").toContain(await chrome());
     await saveToken(await accountFolder(noyau.directory, account.id), "dummy-token");
+    expect(await chrome()).toBe("longSignIn");
     const token = await start("Token");
 
     expect(token.args.split("\n")).not.toContain("--chrome");
