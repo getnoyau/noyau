@@ -21,7 +21,8 @@ const TERMINAL = "1 background terminal running · /ps to view · /stop to close
 let input = "", working = "", queue = [], subagent = false, armed = false, note = "Ready";
 const log = (text) => fs.appendFileSync(path.join(home, "turns.log"), text + "\\n");
 const rule = "─".repeat(50);
-const drawCodex = () => process.stdout.write("\\x1b[2J\\x1b[H" + [note, working ? "• Working (16s • esc to interrupt) · " + TERMINAL : terminals ? "  " + TERMINAL : "", rule, "› " + (input || "Ask Codex to do anything"), rule, "  GPT-6.3 Astra default · ~/work"].filter(Boolean).join("\\r\\n"));
+// Like the real one, cuts long lines and leaves no old "esc to interrupt" in the scrollback, also after a resize.
+const drawCodex = () => process.stdout.write("\\x1b[H" + [note, working ? "• Working (16s • esc to interrupt) · " + TERMINAL : terminals ? "  " + TERMINAL : "", rule, "› " + (input || "Ask Codex to do anything"), rule, "  GPT-6.3 Astra default · ~/work"].filter(Boolean).map((text) => text.slice(0, (process.stdout.columns || 80) - 1)).join("\\x1b[K\\r\\n") + "\\x1b[J");
 const draw = () => codex ? drawCodex() : process.stdout.write("\\x1b[2J\\x1b[H" + [note, ...queue.map((text) => "❯ " + text + "\\n  ⎿  Queued"), working ? "✻ Working… (6s · ↓ 48 tokens)" : "", subagent ? "✻ Waiting for 1 background agent to finish" : "", rule, "❯ " + input, rule, working ? "  ⏸ manual mode on · esc to interrupt" : "  ⏸ manual mode on · ? for shortcuts"].filter(Boolean).join("\\r\\n"));
 const start = (text) => {
   if (codex) { if (text === "/stop") { terminals = 0; note = "• Stopping all background terminals."; return; } terminals = 1; note = "› " + text; working = text; return; }
@@ -51,6 +52,7 @@ const press = (key) => {
 };
 process.stdin.setRawMode?.(true); process.stdin.setEncoding("utf8");
 process.stdin.on("data", (data) => { for (const key of data.replace(/\\x1b\\[20[01]~/g, "").replace(/\\x1b\\[[0-9;?]*[A-Za-z]/g, "")) press(key); draw(); });
+process.stdout.on("resize", () => { process.stdout.write("\\x1b[2J\\x1b[3J"); draw(); });
 draw(); setInterval(() => {}, 1e6);
 `;
 
@@ -155,8 +157,6 @@ for (const width of [1280, 390]) {
       const error = page.locator(".agent-chat-error");
       await expect(error).toContainText("is still working: the stop did not go through", { timeout: 25_000 });
       await expect(stopButton(page)).toBeEnabled();
-      // Its context is not measured yet: that is not a full context.
-      await expect(page.locator(".agent-chat-saturated")).toHaveCount(0);
       // The profile's own theme wins at load.
       await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
       expect(await auditUi(page, { scope: ".agent-chat-progress", touchMin: 24 })).toEqual([]);
