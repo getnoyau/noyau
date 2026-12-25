@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import express from "express";
 import { ComputerBrowser, detectCaptcha } from "./computer-tab.js";
+import { rememberSecret } from "./mission-browser/secret-mask.js";
+import { missionBrowserRoutes } from "./routes/mission-browser.js";
 import { ScreenControl } from "./screen-control/manager.js";
 
 const AGENT = "noyau-agent-one";
@@ -382,4 +385,49 @@ test("on the real screen too, read masks the key a page shows and save-secret ta
   const reply = await tab.captureSecret("agent", { name: "Zernio", secret: "ZERNIO_API_KEY" }, async (value) => { saved.push(value); return { service: "Zernio" }; });
   assert.deepEqual(saved, [key]);
   assert.ok(!JSON.stringify([reply, tab.state(), tab.screen.steps]).includes(key));
+});
+
+const NO_LENT_TAB = { get: () => null, blockedPorts: [], extensionOnline: () => false, extensionPaired: () => false, handoverOf: () => null, refreshHandoverAsk: () => {} };
+
+async function serveBrowser(t, deps) {
+  const app = express();
+  app.use(express.json());
+  app.use((request, _response, next) => { request.agentSessionId = request.get("x-agent") || undefined; request.profile = { id: "owner" }; next(); });
+  app.use(missionBrowserRoutes({ missionBrowsers: { get: () => null }, lentTabs: NO_LENT_TAB, primaryProfileId: "owner", profileUploadDir: () => "/nonexistent", sessionVisible: () => true, store: new Map([[AGENT, { profileId: "owner" }]]), ...deps }));
+  app.use((error, _request, response, _next) => response.status(error.statusCode || 500).json({ error: error.message }));
+  const server = await new Promise((resolve) => { const item = app.listen(0, "127.0.0.1", () => resolve(item)); });
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  return async (method, route, body, agent = AGENT) => {
+    const reply = await fetch(`http://127.0.0.1:${server.address().port}/api/sessions/${AGENT}/browser${route}`, { method, headers: { "content-type": "application/json", ...(agent ? { "x-agent": agent } : {}) }, body: body && JSON.stringify(body) });
+    return { status: reply.status, text: await reply.text() };
+  };
+}
+
+test("no answer of the browser routes gives the agent a key: results, errors and state", async (t) => {
+  const { browser, driver } = await setup(t);
+  const long = `AAAA${"Zz9".repeat(30)}`;
+  const plain = "correct-horse-battery-staple-9";
+  const key = "zrk_0123456789abcdef0123456789abcdef";
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: `https://zernio.com/dashboard/api-keys?key=${key}` } });
+  driver.page = { ...driver.page, url: `https://zernio.com/dashboard/api-keys?key=${key}`, title: `Key ${key}`, text: `Copy your key\n${key}\n${long}`, controls: [key, long.slice(0, 40), `Copy ${plain}`].map((label, index) => ({ tag: "button", type: "", label, x: 100, y: 200 + index * 60, width: 100, height: 30 })) };
+  rememberSecret(browser.get(AGENT), plain);
+  const call = await serveBrowser(t, { computerBrowser: browser });
+  const missing = await call("POST", "/action", { type: "click", selector: "No such control" });
+  assert.equal(missing.status, 404, missing.text);
+  assert.match(missing.text, /It shows: \[secret hidden/);
+  assert.equal(driver.calls.filter(([name, value]) => name === "press" && /F5/.test(String(value))).length, 0, "a key shown once is not lost to a reload");
+  const answers = [missing, await call("GET", "/read"), await call("GET", ""), await call("POST", "/action", { type: "click", selector: "Copy" }), await call("POST", "/action", { type: "select", selector: "Copy", option: "Nothing" }), await call("POST", "/action", { type: "wait-text", text: key, timeoutMs: 1000 })];
+  for (const [index, { text }] of answers.entries()) for (const part of [key, key.slice(0, 24), long.slice(0, 30), plain]) assert.ok(!text.includes(part), `answer ${index}: ${text.slice(0, 300)}`);
+  assert.ok((await call("GET", "", null, null)).text.includes(key), "the person still sees the address of their own page");
+});
+
+test("an error of a lent tab or of the isolated browser carries no key to the agent", async (t) => {
+  const key = "zrk_0123456789abcdef0123456789abcdef";
+  const broken = { act: async () => { throw new Error(`locator resolved to <input value="${key}">`); }, state: () => ({}), setController: () => {} };
+  for (const deps of [{ lentTabs: { ...NO_LENT_TAB, get: () => broken } }, { missionBrowsers: { get: () => broken } }]) {
+    const { status, text } = await (await serveBrowser(t, deps))("POST", "/action", { type: "click", selector: "#key" });
+    assert.equal(status, 500);
+    assert.match(text, /secret hidden/);
+    assert.ok(!text.includes(key.slice(0, 24)), text);
+  }
 });

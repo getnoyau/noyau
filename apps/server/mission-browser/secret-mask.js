@@ -13,13 +13,23 @@ const KNOWN = [
 const ANNOUNCED = /\b(?:api[ _-]?key|secret|token|password|cl[eé] api|clave api)\b[^\n]{0,60}(?:\n[^\n]{0,60}){0,2}?[\s:=]([A-Za-z0-9_+/=-]{20,})(?![\w./-])/gi;
 const isRandom = (value) => /\d/.test(value) && /[A-Za-z]/.test(value) && !/^[a-z]+(?:[-_][a-z0-9]+)+$/i.test(value);
 
-const captured = new WeakMap();
+// Keys seen or saved in the browser of an agent, by its session id: they stay masked for it, whatever their shape and wherever
+// they come back (another page, an error that lists the controls).
+const known = new Map();
+const idOf = (session) => session?.sessionId || session;
 
-// A value saved from this browser stays masked in it, whatever its shape.
 export function rememberSecret(session, value) {
   if (String(value).length < 8) return;
-  captured.set(session, new Set([...(captured.get(session) || []), String(value)]));
+  known.set(idOf(session), new Set([...(known.get(idOf(session)) || []), String(value)]));
 }
+
+// A page just read, before anything is made of it. Gives it back.
+export function noteShown(session, page) {
+  for (const value of [page?.text, ...(page?.unplaced || []), ...(page?.controls || []).map((control) => control.label)].flatMap(shownSecrets)) rememberSecret(session, value);
+  return page;
+}
+
+export const showsSecret = (page) => [page?.text, ...(page?.controls || []).map((control) => control.label)].some((text) => shownSecrets(text).length > 0);
 
 export function shownSecrets(text) {
   const found = new Set();
@@ -29,35 +39,59 @@ export function shownSecrets(text) {
   return [...found].filter((value) => ![...found].some((other) => other !== value && other.includes(value)));
 }
 
+const LABEL_CUT = 24;
+const escaped = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 function maskWith(text, values) {
   let out = String(text ?? "");
-  for (const value of values) out = out.split(value).join(MASK);
+  for (const value of values) {
+    out = out.split(value).join(MASK);
+    // Labels and messages are cut short: the start of a key is still a key.
+    if (value.length > LABEL_CUT && out.includes(value.slice(0, LABEL_CUT))) out = out.replace(new RegExp(`${escaped(value.slice(0, LABEL_CUT))}[\\w+/=.-]*…?`, "g"), MASK);
+  }
   return out;
 }
 
 export const maskText = (text, more = []) => maskWith(text, [...more, ...shownSecrets(text)].sort((a, b) => b.length - a.length));
 
-const LABEL_CUT = 24;
+/**
+ * Everything the browser or screen routes answer to an agent goes through here, errors included: one place, so that a new
+ * message cannot bring a key back.
+ * @template T
+ * @param {any} session its session id, or the browser session
+ * @param {T} answer
+ * @returns {T}
+ */
+export function maskForAgent(session, answer) {
+  const values = [...(known.get(idOf(session)) || [])];
+  const clean = (value) => {
+    if (typeof value === "string") return maskText(value, values);
+    if (Array.isArray(value)) return value.map(clean);
+    if (typeof value?.toJSON === "function") return clean(value.toJSON());
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clean(item)]));
+    return value;
+  };
+  return clean(answer);
+}
+
+// An error on its way to an agent, and to the server log; its status and code stay.
+export function maskError(session, error) {
+  if (error instanceof Error) {
+    const stack = maskForAgent(session, error.stack || "");
+    error.message = maskForAgent(session, error.message);
+    error.stack = stack;
+  }
+  return error;
+}
 
 // A page as `read` answers it, with every key masked in its texts, labels, links and selectors.
 export function maskPage(session, page) {
   if (!page || typeof page !== "object") return page;
-  const values = [...(captured.get(session) || []), ...shownSecrets(page.text)];
-  // Labels are cut short by the reader: the start of a key is still a key.
-  const starts = values.filter((value) => value.length > LABEL_CUT).map((value) => value.slice(0, LABEL_CUT));
-  const clean = (text) => {
-    if (typeof text !== "string") return text;
-    const masked = maskText(text, values);
-    return starts.some((start) => masked.includes(start)) ? MASK : masked;
-  };
-  return {
-    ...page, title: clean(page.title), text: clean(page.text), ...(page.url === undefined ? {} : { url: clean(page.url) }),
-    controls: (page.controls || []).map((control) => {
-      const selector = clean(control.selector);
-      // A selector made of the key itself cannot be used: the position stands in for it.
-      return { ...control, label: clean(control.label), href: clean(control.href), selector: selector === control.selector ? selector : "" };
-    }),
-  };
+  noteShown(session, page);
+  const masked = maskForAgent(session, { ...page });
+  // A selector made of the key itself cannot be used: the position stands in for it.
+  masked.controls = (page.controls || []).map((control, index) => ({ ...masked.controls[index], selector: masked.controls[index].selector === control.selector ? control.selector : "" }));
+  return masked;
 }
 
 // The one key a page shows, for save-secret without a selector.

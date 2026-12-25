@@ -9,6 +9,7 @@ import { verifyAccess } from "./playbook-verify.js";
 
 const LIVE = ["working", "vault-locked"];
 const MAX_ERROR = 300;
+const MAX_FORMER_AGENTS = 50;
 const AGENT_GONE = "The agent stopped before the key was ready. Start again.";
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -59,10 +60,11 @@ export class AccessSetupService {
     return setup;
   }
 
-  // While an agent creates a key, a picture of the page could show it: screenshots and recordings wait.
+  // A picture of the page could show the key, even once it is stored or the work has failed: none for this agent, for good.
   // An agent can act before its start has answered: until then, every agent of the project counts.
   isCreating(sessionId, projectId) {
-    return Object.values(this.store.all()).some((setup) => LIVE.includes(setup.status) && (setup.agentId ? setup.agentId === sessionId : Boolean(projectId) && setup.projectId === projectId));
+    return Object.values(this.store.all()).some((setup) => setup.agentId === sessionId || list(setup.formerAgents).includes(sessionId)
+      || (!setup.agentId && LIVE.includes(setup.status) && Boolean(projectId) && setup.projectId === projectId));
   }
 
   // Resolves once the starts and checks under way in this project are over: an agent's first call waits to be known.
@@ -106,6 +108,7 @@ export class AccessSetupService {
       const setup = {
         id: `acs-${crypto.randomBytes(6).toString("hex")}`, profileId, projectId, service: serviceId, origins: [origin], agentId: null, status: "working", error: null, label: null,
         founderLanguage: /^[a-z]{2}(?:-[A-Z]{2})?$/.test(String(founderLanguage || "")) ? founderLanguage : null, createdAt: at, updatedAt: at,
+        formerAgents: [...list(current?.formerAgents), current?.agentId].filter(Boolean).slice(-MAX_FORMER_AGENTS),
       };
       // A key this project already has is used as it is; only one the service refuses is replaced.
       if (await this.storedEntry(setup)) {
@@ -197,7 +200,7 @@ export class AccessSetupService {
       "",
       browser === "chromium" ? `Browser: the founder chose the isolated browser for this: ${script("noyau-browser.mjs")} open ${service.url} --isolated. It is your only browser.` : CHROME_RULES,
       CONSENT_RULE,
-      "Secrets: read masks keys and screenshots are off until the key is stored. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one.",
+      "Secrets: read masks keys and pictures of the page are off for you. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one.",
       "If the site warns about automation, restricts the account, or asks for a payment, a card or an identity check: stop at once, change nothing more there, and end with fail, quoting what it says.",
       "Never add a payment method, buy anything, invite anyone, connect a social account or delete a key that you did not create.",
       `Finish with one line: what you created (name and rights), never the key.${setup.founderLanguage ? ` Write what the founder reads in their interface language (${setup.founderLanguage}).` : ""}`,

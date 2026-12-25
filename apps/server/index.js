@@ -220,6 +220,7 @@ import { sessionPreviewRoutes } from "./routes/session-preview.js";
 import { missionBrowserRoutes } from "./routes/mission-browser.js";
 import { MissionBrowsers } from "./mission-browser/manager.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
+import { maskForAgent } from "./mission-browser/secret-mask.js";
 import { screenControlRoutes } from "./routes/screen-control.js";
 import { ScreenControl } from "./screen-control/manager.js";
 import { ComputerBrowser } from "./computer-tab.js";
@@ -2461,7 +2462,7 @@ app.use("/api", playbookRoutes({
     const state = live?.state?.() || null;
     // The last thing the agent did, for the run's activity line: what and where, never what was typed.
     const step = state?.steps?.at(-1) || null;
-    const activity = step ? { action: step.action, actor: step.actor, url: step.target || step.url || "", name: step.name || "", key: step.key || "", atMs: step.atMs } : null;
+    const activity = step ? maskForAgent(sessionId, { action: step.action, actor: step.actor, url: step.target || step.url || "", name: step.name || "", key: step.key || "", atMs: step.atMs }) : null;
     // takenOver: the founder took the browser without an ask, so the agent waits for the hand-back.
     const takenOver = Boolean(state && state.controller === "user" && !state.handover && !state.ask);
     const onScreen = screenControl.get(sessionId);
@@ -2485,7 +2486,7 @@ app.use(authDeviceRoutes({ apiTokens, biometricAuth, enrollThrottle: createLogin
 const tellBrowserHandedBack = (sessionId, url) => {
   const entry = store.get(sessionId);
   if (!entry) return null;
-  const message = `[Noyau] The founder handed the browser back to you${url ? ` on ${url}` : ""}. Read the page again (noyau-browser read) before acting: they may have filled fields or moved on. Go on from that state: do not start over or redo what they did.`;
+  const message = `[Noyau] The founder handed the browser back to you${url ? ` on ${maskForAgent(sessionId, url)}` : ""}. Read the page again (noyau-browser read) before acting: they may have filled fields or moved on. Go on from that state: do not start over or redo what they did.`;
   return threadService.send(entry.profileId || primaryProfileId, sessionId, { message, full: true, callerName: "Noyau" }).catch(swallow("browser.handBack"));
 };
 // An agent waits for a site to be allowed in the user's Chrome: the phone rings and opens the run (or the agent).

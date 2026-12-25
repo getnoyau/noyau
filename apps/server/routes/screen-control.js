@@ -3,7 +3,7 @@
 // agent; the agent then captures and acts with its own token, the owner watches, takes back, gives back and stops it.
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
-import { maskPage } from "../mission-browser/secret-mask.js";
+import { maskError, maskForAgent } from "../mission-browser/secret-mask.js";
 import { NO_PICTURES } from "./mission-browser.js";
 
 const STREAM_PING_MS = 25_000;
@@ -31,13 +31,14 @@ export function screenControlRoutes({ isCreatingKey = () => false, screenControl
   }
 
   const handle = (only, work) => async (request, response, next) => {
+    let actor = null;
     try {
-      const actor = actorOf(request);
+      actor = actorOf(request);
       if (only && actor !== only) throw httpError(only === "user" ? "Only the user does this." : "Only the agent does this.", 403);
       const result = await work({ request, response, actor, sessionId: request.params.id });
-      if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(result);
+      if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(actor === "agent" ? maskForAgent(request.params.id, result) : result);
     } catch (error) {
-      next(error);
+      next(actor === "agent" ? maskError(request.params.id, error) : error);
     }
   };
 
@@ -160,7 +161,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, screenControl
     const session = actor === "agent" ? await screenControl.acquire(sessionId) : openSession(sessionId);
     const { type, label, ...options } = request.body || {};
     const step = actor === "agent" && type === "click" && label !== undefined ? await session.clickNamed(label, options) : await session.act(actor, actor === "agent" ? { ...(request.body || {}), fromShot: true } : request.body || {});
-    return { step: actor === "agent" && step?.page ? { ...step, page: maskPage(session, step.page) } : step, state: session.state() };
+    return { step, state: session.state() };
   }));
 
   router.get("/api/sessions/:id/screen/screenshot", handle("agent", async ({ request, response, sessionId }) => {

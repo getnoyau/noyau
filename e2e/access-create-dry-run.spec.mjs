@@ -104,6 +104,8 @@ const go = () => {
   web("save-secret", "--name", "${entry}", "--secret", "${field}");
   web("read");
   web("annotations");
+  web("screenshot", process.env.HOME + "/key.png");
+  web("click", "text=${"no such control"}");
   access("check", setup[1]);
   log("FLOW DONE");
 };
@@ -212,7 +214,7 @@ for (const [service, fake] of Object.entries(SERVICES)) test(`dry run: the agent
     expect(site.created).toBe(1);
     expect(said).toContain("Copy your API key");
     expect(said).toContain("[secret hidden: use save-secret]");
-    expect(said.match(/Screenshots and recordings are off/g)).toHaveLength(2);
+    expect(said.match(/Pictures of the page are off/g)).toHaveLength(3);
     expect(said).toContain("The key works and is connected. You are done.");
     await expect(fs.access(path.join(noyau.directory, "key.png"))).rejects.toThrow();
 

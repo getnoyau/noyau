@@ -10,6 +10,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
+import { maskError, maskForAgent } from "../mission-browser/secret-mask.js";
 import { BAD_ENTRY_NAME, credentialEntry, validEntryName } from "../mission-browser/secrets.js";
 import { missionBrowserUrl } from "../mission-browser/session.js";
 
@@ -21,8 +22,8 @@ const UPLOADABLE = /\.(png|jpe?g|webp|gif)$/i;
 const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
 const SECRET_FIELD = /^[A-Za-z][\w.:/-]{0,63}$/;
 
-export const NO_PICTURES = "Screenshots and recordings are off while you create a key: use read, and ask the founder for what it does not show.";
-// isCreatingKey(sessionId): "Create it for me" (access-setup.js) runs in this browser.
+export const NO_PICTURES = "Pictures of the page are off for an agent that creates a key: use read, and ask the founder for what it does not show.";
+// isCreatingKey(sessionId): this agent was started by "Create it for me" (access-setup.js), whether it is done or not.
 // vault and vaultProject are optional: without them "Save to vault" answers 503.
 // notifyAsk(sessionId, ask) pushes "Your turn in the browser" to the owner's devices.
 // tellAgent(sessionId, url): the user handed the mission browser back after taking it over without an ask.
@@ -64,12 +65,13 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   }
 
   const handle = (work) => async (request, response, next) => {
+    let actor = null;
     try {
-      const actor = actorOf(request);
+      actor = actorOf(request);
       const result = await work({ request, response, actor, sessionId: request.params.id });
-      if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(result);
+      if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(actor === "agent" ? maskForAgent(request.params.id, result) : result);
     } catch (error) {
-      next(error);
+      next(actor === "agent" ? maskError(request.params.id, error) : error);
     }
   };
 
@@ -278,6 +280,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
 
   // The page as it is now, for a viewer whose live stream has not delivered a frame (still page, slow relay).
   router.get("/api/sessions/:id/browser/frame", handle(async ({ request, actor, sessionId }) => {
+    if (actor === "agent") noPictures(sessionId);
     const lent = lentOf(sessionId);
     if (lent) {
       userOnly(actor, "Only the user watches a tab lent from Chrome.");
@@ -423,6 +426,8 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   router.post("/api/sessions/:id/browser/annotations", handle(async ({ request, actor, sessionId }) => {
     notInLentTab(sessionId);
     if (actor !== "user") throw httpError("Annotations come from the user.", 403);
+    // Its picture is a file the agent opens.
+    noPictures(sessionId);
     const annotation = await openSession(request).annotate({ ...request.body, saveImage: (buffer) => saveAnnotationImage(sessionId, buffer) });
     return { ...annotation, imageUrl: annotation.imagePath ? `/api/uploads/files/${encodeURIComponent(path.basename(annotation.imagePath))}` : null };
   }));
@@ -456,6 +461,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
   // Live view: frames and state as server-sent events, so a phone watches without a WebSocket.
   // maxWidth: the widest frame the watching screen can use (physical pixels).
   router.get("/api/sessions/:id/browser/stream", handle(({ request, response, actor, sessionId }) => {
+    if (actor === "agent") noPictures(sessionId);
     if (lentOf(sessionId)) userOnly(actor, "Only the user watches a tab lent from Chrome.");
     const session = browserOf(request);
     response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache, no-transform", connection: "keep-alive", "x-accel-buffering": "no" });

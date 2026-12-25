@@ -11,6 +11,7 @@ import { encodeScreen } from "./image.js";
 import { CHANGED_FRACTION, STALE_TARGET, changedFraction, hasChanged, targetBox } from "./steady.js";
 import { parseCombo } from "./keys.js";
 import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, rankOf, shownPage, unplacedRefusal } from "./labels.js";
+import { noteShown } from "../mission-browser/secret-mask.js";
 import { CANCEL_POWER, focusToCancel, isCancel, isPowerChord, isPowerDialog } from "./power-choices.js";
 import { POWER_STILL_OPEN, PowerGuard } from "./power-guard.js";
 import { AGENT_MAX_WIDTH_PX, scaledSize, toScreenPoint, toScreenRegion, toViewBox, windowAt } from "./scale.js";
@@ -654,7 +655,7 @@ export class ScreenSession {
     if (actor === "agent" && type === "read") {
       // The places it gives are of this moment: a click on one is compared with this picture, not with an older screenshot.
       if (!action.isInternal && this.looked) this.looked = { capture: await this.driver.capture(), area: null };
-      const page = await this.driver.readPage?.() || { note: "Reading pages is not available on this computer: use screenshots." };
+      const page = noteShown(this, await this.driver.readPage?.()) || { note: "Reading pages is not available on this computer: use screenshots." };
       const controls = (page.controls || []).map((control) => ({ ...control, ...toViewBox({ x: control.x - control.width / 2, y: control.y - control.height / 2, width: control.width, height: control.height }, view) }));
       return { action: "read", fields: {}, result: { page: action.isInternal ? { ...page, controls } : shownPage({ ...page, controls }) } };
     }
@@ -1064,7 +1065,7 @@ export class ScreenSession {
   // The accessibility tree as it is, whoever holds the screen: reading moves nothing.
   async readPageQuiet() {
     this.screen = await this.driver.size();
-    const page = await this.driver.readPage?.() || { controls: [] };
+    const page = noteShown(this, await this.driver.readPage?.()) || { controls: [] };
     return { ...page, controls: page.controls || [] };
   }
 

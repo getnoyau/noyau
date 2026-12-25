@@ -656,12 +656,25 @@ test("an idle screen closes after two minutes, but not while a confirmation card
   assert.equal(manager.get(OWN), null);
 });
 
-test("an agent that creates a key takes no picture of the screen until it is stored", async (t) => {
+test("an agent that creates a key takes no picture of the screen", async (t) => {
   const { call, creating } = await serve(t);
   creating.add(OWN);
   const refused = await call("GET", screenOf(OWN, "/screenshot"), { agent: OWN });
   assert.equal(refused.status, 409);
-  assert.match(refused.body.error, /while you create a key/);
+  assert.match(refused.body.error, /Pictures of the page are off/);
   creating.delete(OWN);
   assert.equal((await call("GET", screenOf(OWN, "/screenshot"), { agent: OWN })).status, 200);
+});
+
+test("what the screen answers to an agent carries no key, errors included", async (t) => {
+  const { call, manager } = await serve(t);
+  const key = "zrk_0123456789abcdef0123456789abcdef";
+  const session = await manager.acquire(OWN);
+  session.act = async (_actor, action) => { if (action.type === "read") return { action: "read", page: { title: key, text: `Key ${key}`, controls: [{ label: key }] } }; throw Object.assign(new Error(`No control. It has: ${key.slice(0, 26)} | Copy`), { statusCode: 404 }); };
+  for (const [type, status] of [["read", 200], ["click", 404]]) {
+    const reply = await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: { type } });
+    assert.equal(reply.status, status);
+    assert.match(JSON.stringify(reply.body), /secret hidden/);
+    assert.ok(!JSON.stringify(reply.body).includes(key.slice(0, 24)));
+  }
 });

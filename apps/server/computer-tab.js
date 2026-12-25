@@ -4,7 +4,7 @@
 // below is the one place that decides between this, the extension and the isolated browser.
 import { behindListRefusal, controlsNamed, isBehindList, isSignIn, isUnplaced, labelsSeen, shownPage, unplacedRefusal } from "./screen-control/labels.js";
 import { LentTab, fail } from "./lent-tabs.js";
-import { maskPage, onlySecret, rememberSecret } from "./mission-browser/secret-mask.js";
+import { maskPage, noteShown, onlySecret, rememberSecret, showsSecret } from "./mission-browser/secret-mask.js";
 import { missionBrowserUrl } from "./mission-browser/session.js";
 
 const AT_POINT = /^@(\d{1,5}),(\d{1,5})$/;
@@ -143,7 +143,8 @@ export class ComputerTab extends LentTab {
     if (!candidates.length && !page) {
       for (const attempt of [0, 1, 2]) {
         const session = await this.session();
-        if (attempt === 2) await session.act("agent", { type: "press", key: "F5", skipsEffect: true });
+        // A key shown a single time would be lost with a reload.
+        if (attempt === 2 && !showsSecret(read)) await session.act("agent", { type: "press", key: "F5", skipsEffect: true });
         await pause(attempt === 2 ? 2000 : 800);
         read = await this.readPage();
         if (controlsNamed(read.controls, name, tags).length || isUnplaced(read, [], name)) return this.find(name, { tags, page: read });
@@ -278,7 +279,7 @@ export class ComputerTab extends LentTab {
   // Reads the tree without moving the window: the person may be solving the check in it.
   async readQuiet(session) {
     const page = await session.readPageQuiet();
-    return { url: page?.url || this.url, title: page?.title || "", text: String(page?.text || ""), controls: page?.controls || [] };
+    return noteShown(this, { url: page?.url || this.url, title: page?.title || "", text: String(page?.text || ""), controls: page?.controls || [] });
   }
 
   async perform(actor, rawAction) {
@@ -389,10 +390,10 @@ export class ComputerTab extends LentTab {
 
   // What the agent asked to read: the one place that tells it what the person did meanwhile.
   read() {
-    return this.onceUnlocked(async () => maskPage(this, await this.readUnmasked()), { canRepeat: true });
+    return this.onceUnlocked(() => this.readForAgent(), { canRepeat: true });
   }
 
-  async readUnmasked() {
+  async readForAgent() {
     const session = await this.session();
     if (session.controller === "agent") session.noteLook();
     const before = this.lastRead;
@@ -400,9 +401,10 @@ export class ComputerTab extends LentTab {
     const handBack = session.takeHandBack();
     this.lastRead = pageMark(page);
     const shown = shownPage(page);
-    return handBack ? { handBack: { ...handBack, ...changeBetween(before, this.lastRead) }, ...shown } : shown;
+    return maskPage(this, handBack ? { handBack: { ...handBack, ...changeBetween(before, this.lastRead) }, ...shown } : shown);
   }
 
+  // Unmasked: for what Noyau does itself (find a control, save a key), never for an answer.
   async readPage() {
     const session = await this.session();
     // The person is solving a bot check: reading waits for them instead of failing or asking again.
@@ -411,6 +413,7 @@ export class ComputerTab extends LentTab {
     session.isUnseen = false;
     await this.ensureFront(session);
     const { page } = await session.act("agent", { type: "read", isInternal: true });
+    noteShown(this, page);
     this.url = page.url || this.url;
     this.title = page.title || "";
     const captcha = detectCaptcha(page);
@@ -451,7 +454,7 @@ export class ComputerTab extends LentTab {
   async captureSecret(actor, { name, secret, selector }, store) {
     this.assertAgentCanAct(actor);
     const session = await this.session();
-    const value = selector ? String(await session.readValueAt((await this.target(selector)).point) || "").trim() : onlySecret(await this.readUnmasked());
+    const value = selector ? String(await session.readValueAt((await this.target(selector)).point) || "").trim() : onlySecret(await this.readPage());
     if (!value) throw fail("That element shows no value (the page may not expose it: select it and ask the founder).", 404);
     rememberSecret(this, value);
     const saved = await store(value);

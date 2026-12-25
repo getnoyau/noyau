@@ -8,7 +8,7 @@ import { describeElementAt, probeBotCheck, readPageContent } from "./page-script
 import { BrowserAsks, MAX_NOTE_CHARS } from "./ask.js";
 import { Recording } from "./recording.js";
 import { BAD_ENTRY_NAME, generatePassword, vaultDraft } from "./secrets.js";
-import { maskPage, onlySecret, rememberSecret } from "./secret-mask.js";
+import { maskPage, noteShown, onlySecret, rememberSecret } from "./secret-mask.js";
 
 export const VIEWPORTS = {
   desktop: { width: 1280, height: 800 },
@@ -352,7 +352,7 @@ export class MissionBrowserSession {
     this.lastActiveAtMs = this.now();
     const content = await this.page.evaluate(readPageContent, { maxTextChars: MAX_TEXT_CHARS, maxControls: MAX_CONTROLS });
     const botCheck = await this.refreshBotCheck();
-    return { url: this.page.url(), ...content, botCheck };
+    return noteShown(this, { url: this.page.url(), ...content, botCheck });
   }
 
   screenshot(clip) {

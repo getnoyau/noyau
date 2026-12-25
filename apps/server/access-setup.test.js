@@ -60,7 +60,7 @@ test("an agent gets the exact brief, then the checked key reaches whoever asked"
     assert.equal(done.status, "connected");
     assert.equal(done.label, "Zernio · 1 profile(s)");
     assert.deepEqual(env.delivered, [{ origin: RUN, key: null, label: done.label }, { origin: PLUGIN, key: GOOD, label: done.label }]);
-    assert.equal(env.service.isCreating("agent-1"), false);
+    assert.equal(env.service.isCreating("agent-1"), true, "the page can still show the key once it is connected");
     assert.deepEqual(env.told, ["connected"]);
     assert.doesNotMatch(JSON.stringify(done) + await fs.readFile(path.join(env.dir, "access-setups.json"), "utf8").catch(() => ""), /0123456789abcdef/);
   } finally { await env.close(); }
@@ -204,5 +204,20 @@ test("every service says who does what in four languages, and its brief names it
       assert.doesNotMatch(prompt, /<project>/);
     }
     assert.match(env.service.brief({ id: "acs-1", service: "youtube", projectId: "p1" }, "chrome"), /API restrictions: YouTube Data API v3 only.*service account box unticked/);
+  } finally { await env.close(); }
+});
+
+test("an agent that created a key takes no picture afterwards: failed, cancelled or replaced by another agent", async () => {
+  const env = await setup();
+  try {
+    for (const [index, end] of [(id) => env.service.failed("p1", id, "no"), (id) => env.service.cancel("p1", id)].entries()) {
+      const { id } = await env.start();
+      await end(id);
+      assert.equal(env.service.isCreating(`agent-${index + 1}`), true);
+    }
+    await env.start();
+    for (const agent of ["agent-1", "agent-2", "agent-3"]) assert.equal(env.service.isCreating(agent), true, agent);
+    assert.equal(env.service.isCreating("agent-4"), false);
+    assert.equal(env.service.list("p1")[0].formerAgents, undefined);
   } finally { await env.close(); }
 });

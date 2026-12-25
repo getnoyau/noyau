@@ -100,8 +100,10 @@ test("routes: only the owner and the agent itself reach the mission browser", as
   assert.equal((await get("/api/sessions/own-agent/browser/recordings/..%2Fx")).status, 404);
   // While an agent creates a key, no picture of its page: 409 before anything else, whereas another agent gets "not open".
   assert.equal((await get("/api/sessions/key-agent/browser/screenshot", { "x-agent": "key-agent" })).status, 409);
+  for (const route of ["frame", "stream"]) assert.equal((await get(`/api/sessions/key-agent/browser/${route}`, { "x-agent": "key-agent" })).status, 409, route);
   assert.equal((await get("/api/sessions/own-agent/browser/screenshot", { "x-agent": "own-agent" })).status, 404);
   assert.equal((await fetch(`http://127.0.0.1:${port}/api/sessions/key-agent/browser/recordings`, { method: "POST" })).status, 409);
+  assert.equal((await fetch(`http://127.0.0.1:${port}/api/sessions/key-agent/browser/annotations`, { method: "POST" })).status, 409);
 });
 
 test("a mission browser is driven by the agent, taken over, annotated and recorded", { skip: !chromiumAvailable && "Chromium for playwright is not installed", timeout: 90_000 }, async (t) => {
