@@ -1719,6 +1719,12 @@ const comments = new CommentService({
       return session.readNonEditableText();
     },
     runStatus: (projectId) => { const run = playbooks.panelRun(projectId, "comments"); return !run ? "none" : run.status === "paused" ? "paused" : "active"; },
+    setPaused: async (projectId, paused) => {
+      const run = playbooks.panelRun(projectId, "comments");
+      if (!run) throw Object.assign(new Error("Start the Useful comments playbook first before pausing or resuming it."), { statusCode: 409, code: "noRun" });
+      await playbooks.setPaused(run, Boolean(paused));
+      return run.status;
+    },
     onProgress: (projectId) => playbooks.serial(projectId, async () => { const run = playbooks.panelRun(projectId, "comments"); if (run) await playbooks.inventory(run); }).catch(swallow("comments.steps")),
     onRoundEnded: ({ projectId, waiting }) => {
       const run = playbooks.panelRun(projectId, "comments");

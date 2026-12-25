@@ -36,6 +36,23 @@ const AI_WEB_TIMEOUT_MS = 5 * 60_000;
 const AI_WEB_CALLS = 12;
 
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
+const COMMENT_NETWORK_ID = /^[a-z]{1,20}$/;
+const COMMENT_CARD_ID = /^[a-z]{2}_[a-f0-9]{12}$/;
+const validProjectId = (value) => {
+  const id = String(value || "");
+  if (!PROJECT_PATTERN.test(id)) throw fail("Unknown project.", 404);
+  return id;
+};
+const validNetworkId = (value) => {
+  const id = String(value || "");
+  if (!COMMENT_NETWORK_ID.test(id)) throw fail("Unknown network.", 404);
+  return id;
+};
+const validCardId = (value) => {
+  const id = String(value || "");
+  if (!COMMENT_CARD_ID.test(id)) throw fail("Comment not found.", 404);
+  return id;
+};
 
 // ctx.noyau calls: required permission and loopback HTTP call executed on behalf of the calling account.
 export const NOYAU_CALLS = {
@@ -110,6 +127,67 @@ export const NOYAU_CALLS = {
       if (!PROJECT_PATTERN.test(String(args.projectId || ""))) throw fail("Unknown project.", 404);
       return ["GET", `/api/projects/${args.projectId}/plugin-data/${pluginId}`];
     },
+  },
+  // Core Useful comments bridge (permission projects:comments): project-scoped, mutating actions restricted to an interactive person.
+  "comments.view": {
+    permission: "projects:comments",
+    request: (args) => ["GET", `/api/projects/${validProjectId(args.projectId)}/comments`],
+  },
+  "comments.log": {
+    permission: "projects:comments",
+    request: (args) => {
+      const id = validProjectId(args.projectId);
+      const query = new URLSearchParams({
+        offset: String(Math.max(0, Math.trunc(Number(args.offset)) || 0)),
+        limit: String(Math.min(100, Math.max(1, Math.trunc(Number(args.limit)) || 50))),
+      });
+      return ["GET", `/api/projects/${id}/comments/log?${query}`];
+    },
+  },
+  "comments.setNetwork": {
+    permission: "projects:comments",
+    interactiveOnly: true,
+    request: (args) => {
+      const id = validProjectId(args.projectId);
+      const network = validNetworkId(args.network);
+      const { projectId: _p, network: _n, ...body } = args || {};
+      return ["PUT", `/api/projects/${id}/comments/networks/${network}`, body];
+    },
+  },
+  "comments.resumeNetwork": {
+    permission: "projects:comments",
+    interactiveOnly: true,
+    request: (args) => ["POST", `/api/projects/${validProjectId(args.projectId)}/comments/networks/${validNetworkId(args.network)}/resume`, {}],
+  },
+  "comments.setPaused": {
+    permission: "projects:comments",
+    interactiveOnly: true,
+    request: (args) => ["POST", `/api/projects/${validProjectId(args.projectId)}/comments/pause`, { paused: args?.paused === true }],
+  },
+  "comments.editCard": {
+    permission: "projects:comments",
+    interactiveOnly: true,
+    request: (args) => ["PATCH", `/api/projects/${validProjectId(args.projectId)}/comments/cards/${validCardId(args.cardId)}`, { text: String(args?.text ?? "") }],
+  },
+  "comments.openCard": {
+    permission: "projects:comments",
+    interactiveOnly: true,
+    request: (args) => ["POST", `/api/projects/${validProjectId(args.projectId)}/comments/cards/${validCardId(args.cardId)}/open`, {}],
+  },
+  "comments.sendCard": {
+    permission: "projects:comments",
+    interactiveOnly: true,
+    request: (args) => ["POST", `/api/projects/${validProjectId(args.projectId)}/comments/cards/${validCardId(args.cardId)}/send`, {}],
+  },
+  "comments.settleCard": {
+    permission: "projects:comments",
+    interactiveOnly: true,
+    request: (args) => ["POST", `/api/projects/${validProjectId(args.projectId)}/comments/cards/${validCardId(args.cardId)}/outcome`, { outcome: String(args?.outcome || "") }],
+  },
+  "comments.skipCard": {
+    permission: "projects:comments",
+    interactiveOnly: true,
+    request: (args) => ["POST", `/api/projects/${validProjectId(args.projectId)}/comments/cards/${validCardId(args.cardId)}/skip`, {}],
   },
   "threads.list": { permission: "threads:read", request: () => ["GET", "/api/sessions"], map: (data) => ({ threads: (Array.isArray(data) ? data : data.sessions || []).map(({ id, name, projectId, status }) => ({ id, name, projectId: projectId || null, status: status || null })) }) },
 };
@@ -342,7 +420,7 @@ function notificationAddress(pluginId, views, { view, item }) {
   return { url: `/?${new URLSearchParams({ view: `plugin:${pluginId}/${view}`, ...(item ? { item: String(item).slice(0, 200) } : {}) })}` };
 }
 
-export async function runNoyauCall({ pluginId, pluginName, views = [], profileId, granted, notify, noyauApi }, { name, args = {} }) {
+export async function runNoyauCall({ pluginId, pluginName, views = [], profileId, interactive = false, granted, notify, noyauApi }, { name, args = {} }) {
   if (name === "notify") {
     if (!granted.includes("notifications")) throw fail("notifications permission not granted.", 403, "permission-denied");
     if (!profileId) return { sent: false };
@@ -356,6 +434,7 @@ export async function runNoyauCall({ pluginId, pluginName, views = [], profileId
   const call = NOYAU_CALLS[name];
   if (!call) throw fail(`Unknown ctx.noyau.${name}.`);
   if (!granted.includes(call.permission)) throw fail(`${call.permission} permission not granted.`, 403, "permission-denied");
+  if (call.interactiveOnly && !interactive) throw fail("Only a person acting in the interface can change or send comments.", 403, "interactive-only");
   if (!noyauApi) throw fail("Noyau API unavailable.", 503);
   const [method, apiPath, body] = call.request(args || {}, { pluginId });
   const data = await noyauApi({ pluginId, profileId, name: pluginName })(method, apiPath, body);

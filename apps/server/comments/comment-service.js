@@ -292,6 +292,12 @@ export class CommentService {
     return this.view(projectId);
   }
 
+  async setPaused(projectId, paused) {
+    if (!this.deps.setPaused) throw fail("Playbook pause control is unavailable.", 503);
+    await this.deps.setPaused(projectId, Boolean(paused));
+    return this.view(projectId);
+  }
+
   async connectSender(projectId, network, credentials = {}) {
     const sender = this.senders[network];
     if (!sender) throw fail("No server-side sender exists for this network.", 404);

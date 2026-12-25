@@ -12,7 +12,12 @@ const PLUGIN_API_ROUTES = [
   ["POST", /^\/api\/notes$/],
   ["GET", /^\/api\/todos$/],
   ["GET", /^\/api\/projects$/],
-  ["GET", /^\/api\/projects\/project-[a-z0-9]+-[a-f0-9]{6}\/(?:links|brand|brand-file|design-bible|design-bible-image|media-files|media-file-thumbnail|plugin-data\/[a-z0-9-]+)$/],
+  ["GET", /^\/api\/projects\/project-[a-z0-9]+-[a-f0-9]{6}\/(?:links|brand|brand-file|design-bible|design-bible-image|media-files|media-file-thumbnail|plugin-data\/[a-z0-9-]+|comments|comments\/log)$/],
+  ["PUT", /^\/api\/projects\/project-[a-z0-9]+-[a-f0-9]{6}\/comments\/networks\/[a-z]{1,20}$/],
+  ["POST", /^\/api\/projects\/project-[a-z0-9]+-[a-f0-9]{6}\/comments\/networks\/[a-z]{1,20}\/resume$/],
+  ["POST", /^\/api\/projects\/project-[a-z0-9]+-[a-f0-9]{6}\/comments\/pause$/],
+  ["PATCH", /^\/api\/projects\/project-[a-z0-9]+-[a-f0-9]{6}\/comments\/cards\/[a-z]{2}_[a-f0-9]{12}$/],
+  ["POST", /^\/api\/projects\/project-[a-z0-9]+-[a-f0-9]{6}\/comments\/cards\/[a-z]{2}_[a-f0-9]{12}\/(?:open|send|outcome|skip)$/],
   ["GET", /^\/api\/sessions$/],
 ];
 

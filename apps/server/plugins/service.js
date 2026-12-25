@@ -387,7 +387,7 @@ export class PluginService {
     return entry;
   }
 
-  async invoke(id, kind, name, input, { profileId, admin, device = null }) {
+  async invoke(id, kind, name, input, { profileId, admin, device = null, interactive = false }) {
     const { manifest, dir } = this.runnable(id, { admin });
     if (!profileId) throw fail("Unknown account.", 401);
     const check = CONTRIBUTION_CHECKS[kind];
@@ -395,7 +395,7 @@ export class PluginService {
     if (kind === "route") this.claimReturnState(id, input?.method, input?.path, input?.query, profileId);
     const plugin = { id, version: manifest.version, codeDir: dir, entry: path.join(dir, manifest.server) };
     try {
-      const result = await this.runtime.invoke(plugin, kind, name, input, { pluginId: id, profileId, admin: admin === true, settings: this.settingValues(id), ...(device ? { device } : {}) });
+      const result = await this.runtime.invoke(plugin, kind, name, input, { pluginId: id, profileId, admin: admin === true, interactive: interactive === true && kind === "route" && !device, settings: this.settingValues(id), ...(device ? { device } : {}) });
       return kind === "view" || kind === "widget" ? sanitizeBlocks(result) : result;
     } catch (error) {
       const status = { "plugin-timeout": 504, "plugin-backoff": 503, "plugin-disabled": 503, "plugin-exit": 502 }[error.code] || 500;
@@ -684,7 +684,7 @@ export class PluginService {
         if (params?.web === true) this.need(pluginId, "ai:web");
         return completeAi({ aiOff: this.state(pluginId)?.aiOff, aiComplete: this.aiComplete, primaryProfileId: this.primaryProfileId, budgets: this.budgets, clock: this.clock, audit: this.audit }, pluginId, profileId, params);
       case "schedules.run": this.need(pluginId, "schedules"); return this.runScheduleNow(pluginId, String(params.id || ""), profileId);
-      case "noyau": return runNoyauCall({ pluginId, pluginName: this.entry(pluginId).manifest.name, views: (this.entry(pluginId).manifest.contributes?.views || []).map((view) => view.id), profileId, granted: this.granted(pluginId), notify: this.notify, noyauApi: this.noyauApi }, params);
+      case "noyau": return runNoyauCall({ pluginId, pluginName: this.entry(pluginId).manifest.name, views: (this.entry(pluginId).manifest.contributes?.views || []).map((view) => view.id), profileId, interactive: context.interactive === true, granted: this.granted(pluginId), notify: this.notify, noyauApi: this.noyauApi }, params);
       default: throw fail(`Unknown call: ${method}.`);
     }
   }

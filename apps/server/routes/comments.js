@@ -40,6 +40,7 @@ export function commentRoutes({ comments, readProject, ownerProject }) {
   }));
   router.put(`${P}/networks/:network`, handler((request) => comments.setNetwork(owner(request), request.params.network, request.body || {}, person(request))));
   router.post(`${P}/networks/:network/resume`, handler((request) => comments.resumeNetwork(owner(request), request.params.network)));
+  router.post(`${P}/pause`, handler((request) => comments.setPaused(owner(request), request.body?.paused === true)));
   router.put(`${P}/senders/:network`, handler((request) => comments.connectSender(owner(request), request.params.network, request.body || {})));
   router.delete(`${P}/senders/:network`, handler((request) => comments.disconnectSender(owner(request), request.params.network)));
   router.put(`${P}/topics`, handler((request) => comments.setTopics(owner(request), request.body?.topics, { byPerson: true })));

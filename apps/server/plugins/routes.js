@@ -42,7 +42,7 @@ function createRateLimiter({ limit, windowMs, now, message }) {
 export function pluginRoutes({ service, isAdmin, audit = async () => {} }) {
   const router = express.Router();
   const role = (request) => ({ admin: isAdmin(request) });
-  const caller = (request) => ({ profileId: request.profile?.id, admin: isAdmin(request) });
+  const caller = (request) => ({ profileId: request.profile?.id, admin: isAdmin(request), interactive: Boolean(request.profile?.id && !request.apiTokenId && !request.agentSessionId) });
   const adminOnly = (request, response, next) => (
     isAdmin(request) ? next() : response.status(403).json({ error: "Only an administrator can manage plugins." })
   );
