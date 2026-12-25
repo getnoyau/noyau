@@ -120,7 +120,7 @@ function gateRoot(t) {
   send(batch);
   git(path.join(root, "repo.git"), ["worktree", "add", "-q", "--detach", work, batch]);
   const report = { suites: [{ specs: [{ file: "a.spec.mjs", line: 1, title: "a", tests: [{ status: "expected" }] }] }], stats: { expected: 1 } };
-  write(work, "node_modules/.bin/playwright", `#!/usr/bin/env node\nconst fs = require("node:fs");\nif (process.argv[2] === "test") { fs.appendFileSync(${JSON.stringify(counter)}, "run\\n"); const isRed = fs.existsSync(${JSON.stringify(red)}); fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, isRed ? ${JSON.stringify(JSON.stringify(report).replace('"expected"}', '"unexpected"}').replace('{"expected":1}', '{"unexpected":1}'))} : ${JSON.stringify(JSON.stringify(report))}); process.exit(isRed ? 1 : 0); }\n`, 0o755);
+  write(work, "node_modules/.bin/playwright", `#!/usr/bin/env node\nconst fs = require("node:fs");\nif (process.argv[2] === "test") { fs.appendFileSync(${JSON.stringify(counter)}, "run\\n"); const isRed = fs.existsSync(${JSON.stringify(red)}); fs.rmSync(".data/e2e-results", { recursive: true, force: true }); if (isRed) { fs.mkdirSync(".data/e2e-results/a-main", { recursive: true }); fs.writeFileSync(".data/e2e-results/a-main/error-context.md", "page state"); } fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, isRed ? ${JSON.stringify(JSON.stringify(report).replace('"expected"}', `"unexpected","results":[{"attachments":[{"path":${JSON.stringify(path.join(work, ".data/e2e-results/a-main/error-context.md"))}}]}]}`).replace('{"expected":1}', '{"unexpected":1}'))} : ${JSON.stringify(JSON.stringify(report))}); process.exit(isRed ? 1 : 0); }\n`, 0o755);
   write(work, "node_modules/playwright-core/browsers.json", JSON.stringify({ browsers: [{ name: "chromium", revision: "1" }] }));
   write(work, "node_modules/@playwright/test/package.json", JSON.stringify({ version: "1.0.0" }));
   const browsers = path.join(root, "browsers");
@@ -200,9 +200,11 @@ test("gate: a proven tree is not tested twice, any difference runs the e2e again
   assert.deepEqual([full.ran, full.verdict.notReused], [1, "asked by the integrator"]);
   assert.equal((await land(batch, { fullReason: "asked by the integrator" })).ran, 1);
 
-  // A full pass that fails on a proven tree cancels its proof.
+  // A full pass that fails on a proven tree cancels its proof, and keeps the files of the failed test.
   fs.writeFileSync(red, "");
-  assert.equal((await gate({ sha: batch, fullReason: "asked by the integrator" })).status, "fail");
+  const failed = await gate({ sha: batch, fullReason: "asked by the integrator" });
+  assert.equal(failed.status, "fail");
+  for (const run of ["e2e", "e2e-rerun"]) assert.equal(fs.readFileSync(path.join(failed.logDir, `${run}-failures/a-main/error-context.md`), "utf8"), "page state");
   fs.rmSync(red);
   assert.match((await land(batch)).verdict.notReused, /no proof of this tree/);
   assert.equal((await gate({ sha: batch, proofBranches: branches })).status, "pass");

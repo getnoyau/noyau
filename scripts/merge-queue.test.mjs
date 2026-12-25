@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { failedTestFiles, parseAffected, pickSpecs, SMOKE_SPECS } from "./merge-gate.mjs";
+import { failedTestFiles, failureFolders, parseAffected, pickSpecs, SMOKE_SPECS } from "./merge-gate.mjs";
 import { isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { cleanMessage, commitVersion, git, mergeKnown, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 
@@ -99,6 +99,13 @@ test("gate: affected specs when the tree can tell, else the smoke set and the ch
 test("gate: the files to rerun come from the test report", () => {
   const tap = "not ok 1 - x\n  ---\n  location: '/w/test/a.test.js:3:1'\n  ...\nnot ok 2 - y\n  ---\n  location: '/w/test/a.test.js:9:1'\n  ...\n";
   assert.deepEqual(failedTestFiles(tap, "/w"), ["test/a.test.js"]);
+});
+
+test("gate: only the folders of failed tests are kept, never one outside the results", () => {
+  const spec = (status, ...files) => ({ tests: [{ status, results: [{ attachments: files.map((file) => ({ path: file })) }, { attachments: [{ name: "inline" }] }] }] });
+  const report = { suites: [{ specs: [spec("expected", "/w/r/green/a.png")], suites: [{ specs: [spec("unexpected", "/w/r/red-main/error-context.md", "/w/r/red-main/shot.png", "/etc/passwd")] }] }] };
+  assert.deepEqual(failureFolders(report, "/w/r"), ["red-main"]);
+  assert.deepEqual(failureFolders({}, "/w/r"), []);
 });
 
 // --- Git

@@ -143,6 +143,33 @@ async function runUnit({ cwd, log, only = [] }) {
   return { ok: false, counts: parsed.counts, failures: parsed.failures };
 }
 
+/** Folders where the failed tests of a Playwright report left their files (page state, screenshots, trace). */
+export function failureFolders(report, resultsRoot) {
+  const folders = new Set();
+  const visit = (suite) => {
+    for (const test of (suite.specs || []).flatMap((spec) => spec.tests || [])) {
+      if (test.status !== "unexpected") continue;
+      for (const { path: file } of (test.results || []).flatMap((result) => result.attachments || [])) {
+        const [folder] = file ? path.relative(resultsRoot, file).split(path.sep) : [];
+        if (folder && folder !== ".." && !path.isAbsolute(folder)) folders.add(folder);
+      }
+    }
+    for (const child of suite.suites || []) visit(child);
+  };
+  for (const suite of report?.suites || []) visit(suite);
+  return [...folders];
+}
+
+// Playwright empties its results folder at the next run, the rerun included: a test that then passes would leave no trace.
+function keepFailures(report, runDir, name) {
+  const resultsRoot = path.join(WORK, ".data", "e2e-results");
+  try {
+    for (const folder of failureFolders(report, resultsRoot)) fs.cpSync(path.join(resultsRoot, folder), path.join(runDir, `${name}-failures`, folder), { recursive: true });
+  } catch (error) {
+    console.error(`the files of the failed tests were not kept: ${error.message}`);
+  }
+}
+
 async function runSpecs({ name, specs, env = {}, runDir, quarantine, isRerun = false }) {
   const log = path.join(runDir, `${name}${isRerun ? "-rerun" : ""}.txt`);
   const report = log.replace(/\.txt$/, ".json");
@@ -151,7 +178,11 @@ async function runSpecs({ name, specs, env = {}, runDir, quarantine, isRerun = f
     cwd: WORK, log, env: { PW_BROWSER: "chromium", PW_PORT: String(await freePort()), PLAYWRIGHT_JSON_OUTPUT_NAME: report, ...env },
   });
   let parsed;
-  try { parsed = parsePlaywrightReport(JSON.parse(fs.readFileSync(report, "utf8"))); } catch { return { ok: false, failures: [] }; }
+  try {
+    const content = JSON.parse(fs.readFileSync(report, "utf8"));
+    parsed = parsePlaywrightReport(content);
+    keepFailures(content, runDir, path.basename(log, ".txt"));
+  } catch { return { ok: false, failures: [] }; }
   const { blocking, quarantined } = splitQuarantined(parsed.failures, quarantine, "chromium");
   const outcome = { counts: parsed.counts, quarantined, flaky: parsed.flaky };
   if (code === 0 || (parsed.failures.length && !blocking.length && !parsed.errors.length)) return { ...outcome, ok: true, failures: [] };
