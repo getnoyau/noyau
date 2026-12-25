@@ -84,11 +84,11 @@ export class AgentMapService {
 
   async transcriptFile(agent) {
     try {
-      if (agent.assistant === "codex") return await this.handover.codexFile({ threadId: agent.threadId, cwd: agent.cwd });
-      if (agent.assistant === "antigravity") return await this.handover.antigravityFile({ cwd: agent.cwd });
+      if (agent.assistant === "codex") return await this.handover.codexFile({ threadId: agent.threadId, cwd: agent.cwd, profileId: agent.profileId, codexAccountId: agent.codexAccountId });
+      if (agent.assistant === "antigravity") return await this.handover.antigravityFile({ cwd: agent.cwd, profileId: agent.profileId });
       if (["claude", "claude-design"].includes(agent.assistant)) {
         if (agent.transcriptPath && await fs.stat(agent.transcriptPath).then(() => true, () => false)) return agent.transcriptPath;
-        return agent.agentSessionId ? await this.handover.claudeFile({ agentSessionId: agent.agentSessionId, cwd: agent.cwd, claudeAccountId: agent.claudeAccountId }) : null;
+        return agent.agentSessionId ? await this.handover.claudeFile({ agentSessionId: agent.agentSessionId, cwd: agent.cwd, claudeAccountId: agent.claudeAccountId, profileId: agent.profileId }) : null;
       }
     } catch { /* transcript absent */ }
     return null;

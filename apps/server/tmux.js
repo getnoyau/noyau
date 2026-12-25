@@ -195,6 +195,7 @@ export class TmuxController {
     // Hooks wired by index.js after construction, and lazy state created on first use: declared for the type checker only.
     /** @type {((entry: any) => Promise<string | null>) | undefined} */ this.defaultClaudeAccount;
     /** @type {((profileId: string, accountDir: string) => any) | undefined} */ this.memberAccountDir;
+    /** @type {((engine: "codex", entry: any) => { root: string } | null) | undefined} */ this.memberRoot;
     /** @type {((accountId: string) => any) | undefined} */ this.prepareClaudeAccount;
     /** @type {(() => number | null) | undefined} */ this.autoCompactTokens;
     /** @type {((accountId: string) => string) | undefined} */ this.codexHomeForAccount;
@@ -640,10 +641,10 @@ export class TmuxController {
   }
 
   // Codex exits with an error if the requested thread has no trace on disk, and the tmux window dies with it.
-  async codexThreadResumable(threadId) {
+  async codexThreadResumable(threadId, entry = null) {
     if (!threadId) return false;
     try {
-      const files = await fs.readdir(this.codexSessionsRoot, { recursive: true });
+      const files = await fs.readdir(this.memberRoot?.("codex", entry)?.root || this.codexSessionsRoot, { recursive: true });
       return files.some((file) => file.endsWith(`${threadId}.jsonl`));
     } catch {
       return false;
@@ -817,7 +818,7 @@ export class TmuxController {
         args.push(...CODEX_LAUNCH_CONFIG, ...this.codexCompactArgs(), ...level.args, ...memory.args);
         // Same flag as create/restart: a keep-alive restart nobody watches must not stop on a hook trust prompt.
         if (entry.yolo) args.push("--dangerously-bypass-hook-trust");
-        if (!this.memory || (entry.threadId && await this.codexThreadResumable(entry.threadId))) args.push("resume", entry.threadId ? String(entry.threadId) : "--last");
+        if (!this.memory || (entry.threadId && await this.codexThreadResumable(entry.threadId, entry))) args.push("resume", entry.threadId ? String(entry.threadId) : "--last");
         if (memory.initial) args.push(memory.initial);
       } else if (["claude", "claude-design"].includes(entry.assistant)) {
         args.push(this.commands.claude, ...(model ? ["--model", String(model)] : []), ...level.args);
@@ -912,7 +913,7 @@ export class TmuxController {
         args.push(...memory.args);
         // Noyau hooks (todo tracking) are local: without this flag, every session asks to approve them again.
         if (unrestricted) args.push("--dangerously-bypass-hook-trust");
-        if (threadId && await this.codexThreadResumable(threadId)) args.push("resume", String(threadId));
+        if (threadId && await this.codexThreadResumable(threadId, { profileId, codexAccountId: codexAccount })) args.push("resume", String(threadId));
         // Fork: a new thread starting from the parent's whole history, without changing it.
         else if (forkFrom) args.push("fork", String(forkFrom));
       }
@@ -1297,9 +1298,9 @@ export class TmuxController {
       args.push(...CODEX_LAUNCH_CONFIG, ...this.codexCompactArgs(), ...level.args);
       args.push(...memory.args);
       if (yolo) args.push("--dangerously-bypass-hook-trust");
-      if (resume && (!this.memory || (threadId && await this.codexThreadResumable(threadId)))) {
+      if (resume && (!this.memory || (threadId && await this.codexThreadResumable(threadId, metadata)))) {
         args.push("resume");
-        args.push(threadId && await this.codexThreadResumable(threadId) ? String(threadId) : "--last");
+        args.push(threadId && await this.codexThreadResumable(threadId, metadata) ? String(threadId) : "--last");
       }
       if (memory.initial) args.push(memory.initial);
     } else {

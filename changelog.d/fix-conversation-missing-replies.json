@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "Members' agents: the conversation shows their replies again instead of staying empty or stuck on an old copy, and their Codex agents resume their conversation after a restart.",
+    "Codex: the conversation follows the thread shown in the terminal after /new, /resume or the agent command center."
+  ]
+}

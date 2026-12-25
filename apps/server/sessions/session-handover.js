@@ -62,6 +62,8 @@ export class SessionHandover {
       threadId: metadata.threadId,
       agentSessionId: metadata.agentSessionId,
       claudeAccountId: metadata.claudeAccountId,
+      codexAccountId: metadata.codexAccountId,
+      profileId: metadata.profileId,
       conversationId: metadata.conversationId,
       cwd: session.cwd,
       strict: true,

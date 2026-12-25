@@ -65,8 +65,8 @@ export class SessionReset {
   // Empties the engine files holding the conversation: Claude transcript, Codex thread, Antigravity logs.
   async truncateTranscripts(metadata, { cwd, panePid }) {
     const { usage } = this;
-    const transcriptPath = metadata.transcriptPath || await usage.discoverClaudeTranscript(cwd, metadata.agentSessionId, metadata.claudeAccountId);
-    const threadId = metadata.threadId || (panePid ? await usage.discoverCodexThread(panePid) : null);
+    const transcriptPath = metadata.transcriptPath || await usage.discoverClaudeTranscript(cwd, metadata.agentSessionId, metadata.claudeAccountId, metadata.profileId);
+    const threadId = metadata.threadId || (panePid ? await usage.discoverCodexThread(panePid, metadata) : null);
     const conversationId = metadata.conversationId || (panePid ? await usage.discoverAntigravityConversation(panePid, cwd) : null);
     await this.emptyHistoryFiles({ ...metadata, cwd: metadata.cwd || cwd, transcriptPath, threadId, conversationId });
   }
@@ -196,7 +196,7 @@ export class SessionReset {
     let threadId = current.threadId || null;
     if (!threadId && current.assistant === "codex") {
       const live = (await this.tmux.list()).find((item) => item.id === id);
-      threadId = live ? await this.usage.discoverCodexThread(live.panePid).catch(() => null) : null;
+      threadId = live ? await this.usage.discoverCodexThread(live.panePid, current).catch(() => null) : null;
     }
     const archived = await this.agentArchiveService.archive(id, { ...current, threadId }, { reason: "closed" });
     await this.tmux.kill(id);

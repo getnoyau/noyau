@@ -6,10 +6,18 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import platform from "./platform/index.js";
-import { readLastBytes } from "./platform/file-range.js";
+import { readHead, readLastBytes } from "./platform/file-range.js";
+import { readConversationTail } from "./conversation-tail.js";
+import { readableTranscript } from "./member-transcripts.js";
+import { classifyUserText } from "./transcript-events.js";
 
 const TAIL_BYTES = 512 * 1024;
 const MAX_MEASURES = 500;
+const OPEN_ROLLOUT = /rollout-[^/]*-([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/i;
+// The first line of a Codex thread holds its origin, after its whole base instructions.
+const CODEX_HEAD_BYTES = 256 * 1024;
+const SHOWN_THREAD_MS = 5_000;
+const MAX_SHOWN_THREADS = 200;
 
 // End of a transcript as is (usage only needs the latest entries; a cut first line fails to parse and is skipped).
 async function readTail(file, bytes = TAIL_BYTES) {
@@ -281,6 +289,18 @@ export function parseAntigravityTranscript(text, contextWindow = 1_000_000, rate
   };
 }
 
+// A subagent or `codex exec` thread is never the one the pane shows.
+async function isTypedThread(file) {
+  const [line] = (await readHead(file, CODEX_HEAD_BYTES)).split("\n");
+  if (/"thread_source":"subagent"|"source":\{"subagent"/.test(line)) return false;
+  return !/"source":"exec"/.test(line);
+}
+
+async function lastTypedAt(file) {
+  const entries = await readConversationTail(file, "codex", { userOnly: true, perRole: 1 }).catch(() => []);
+  return entries.findLast((entry) => classifyUserText(entry.text))?.at || 0;
+}
+
 export class UsageService {
   constructor({
     codexRoot = path.join(os.homedir(), ".codex", "sessions"),
@@ -289,6 +309,7 @@ export class UsageService {
     antigravityRoot = path.join(os.homedir(), ".gemini", "antigravity-cli"),
     providerState = null,
     acpRoot = null,
+    memberRoot = null,
   } = {}) {
     this.acpRoot = acpRoot;
     this.codexRoot = codexRoot;
@@ -296,7 +317,10 @@ export class UsageService {
     this.claudeRootForAccount = claudeRootForAccount;
     this.antigravityRoot = antigravityRoot;
     this.providerState = providerState;
+    // memberRoot(engine, entry): where a sandboxed member's agent writes, null for the others.
+    this.memberRoot = memberRoot;
     this.codexFiles = new Map();
+    this.shownThreads = new Map();
     this.measures = new Map();
   }
 
@@ -322,17 +346,17 @@ export class UsageService {
     return [pid, ...descendants.flat()];
   }
 
-  async discoverCodexThread(panePid) {
+  async discoverCodexThread(panePid, entry = null) {
     for (const pid of await this.processTree(panePid)) {
       try {
         const environment = await platform.processEnv(pid) || [];
         const value = environment.find((entry) => entry.startsWith("CODEX_THREAD_ID="))?.slice("CODEX_THREAD_ID=".length);
         // Codex announces a thread nothing has recorded yet: resuming it would make the agent exit with an error.
-        if (value && await this.codexFile(value)) return value;
+        if (value && await this.codexFile(value, entry)) return value;
       } catch { /* process exited */ }
       try {
         for (const target of await platform.openFiles(pid)) {
-          const match = target.match(/rollout-[^/]*-([0-9a-f]{8}-[0-9a-f-]{27})\.jsonl$/i);
+          const match = target.match(OPEN_ROLLOUT);
           if (match) return match[1];
         }
       } catch { /* process exited */ }
@@ -340,19 +364,55 @@ export class UsageService {
     return null;
   }
 
-  async discoverClaudeTranscript(cwd, agentSessionId = null, claudeAccountId = null) {
+  // The thread shown by the pane, checked every few seconds. Null when it cannot be told: the known one stays.
+  async currentCodexThread(panePid, entry) {
+    const seen = this.shownThreads.get(panePid);
+    if (seen && seen.known === entry.threadId && Date.now() - seen.at < SHOWN_THREAD_MS) return seen.promise;
+    const promise = this.readShownThread(panePid, entry).catch(() => null);
+    this.shownThreads.delete(panePid);
+    this.shownThreads.set(panePid, { at: Date.now(), known: entry.threadId, promise });
+    if (this.shownThreads.size > MAX_SHOWN_THREADS) this.shownThreads.delete(this.shownThreads.keys().next().value);
+    return promise;
+  }
+
+  // Codex keeps the threads left behind open (/new, /resume, command center): the pane shows the one last typed into.
+  async readShownThread(panePid, entry) {
+    const open = await this.openCodexThreads(panePid);
+    if (open.length === 1 && open[0] === entry.threadId) return entry.threadId;
+    let shown = null;
+    for (const threadId of open) {
+      const file = await this.codexFile(threadId, entry);
+      if (!file || !await isTypedThread(file)) continue;
+      const typedAt = await lastTypedAt(file);
+      if (typedAt && (!shown || typedAt > shown.typedAt || (typedAt === shown.typedAt && threadId === entry.threadId))) shown = { threadId, typedAt };
+    }
+    return shown?.threadId || null;
+  }
+
+  // Threads open in the pane's own Codex, not in a `codex exec` it launched.
+  async openCodexThreads(panePid) {
+    for (const pid of await this.processTree(panePid)) {
+      const targets = await platform.openFiles(pid).catch(() => []);
+      const threads = new Set(targets.map((target) => target.match(OPEN_ROLLOUT)?.[1]).filter(Boolean));
+      if (threads.size) return [...threads];
+    }
+    return [];
+  }
+
+  async discoverClaudeTranscript(cwd, agentSessionId = null, claudeAccountId = null, profileId = null) {
     if (!cwd) return null;
-    if (claudeAccountId && !this.claudeRootForAccount) return null;
+    const member = this.memberRoot?.("claude", { profileId, claudeAccountId });
+    if (!member && claudeAccountId && !this.claudeRootForAccount) return null;
     const dirName = cwd.replace(/[^a-zA-Z0-9]/g, "-");
-    const dir = path.join(claudeAccountId ? this.claudeRootForAccount(claudeAccountId) : this.claudeRoot, dirName);
+    const dir = path.join(member ? member.root : claudeAccountId ? this.claudeRootForAccount(claudeAccountId) : this.claudeRoot, dirName);
     try {
       if (agentSessionId) {
         const specific = path.join(dir, `${agentSessionId}.jsonl`);
-        if (await fs.stat(specific).then(() => true, () => false)) return specific;
+        if (await readableTranscript(specific, member)) return specific;
       }
       // An isolated account can host several agents in one project. Never bind
       // one of them to another agent's latest transcript while its hook starts.
-      if (claudeAccountId) return null;
+      if (claudeAccountId || member) return null;
       const entries = await fs.readdir(dir);
       const files = await Promise.all(entries.filter((e) => e.endsWith(".jsonl")).map(async (entry) => {
         const file = path.join(dir, entry);
@@ -424,14 +484,21 @@ export class UsageService {
     return null;
   }
 
-  async codexFile(threadId) {
+  // `entry`: the agent the thread belongs to; a sandboxed member's threads are in its own home.
+  async codexFile(threadId, entry = null) {
     if (!threadId) return null;
-    if (this.codexFiles.has(threadId)) return this.codexFiles.get(threadId);
+    const member = this.memberRoot?.("codex", entry);
+    const root = member?.root || this.codexRoot;
+    const key = `${root}|${threadId}`;
     try {
-      const files = await fs.readdir(this.codexRoot, { recursive: true });
+      const known = this.codexFiles.get(key);
+      if (known) return await readableTranscript(known, member) ? known : null;
+      const files = await fs.readdir(root, { recursive: true });
       const match = files.find((file) => file.endsWith(`${threadId}.jsonl`));
-      const resolved = match ? path.join(this.codexRoot, match) : null;
-      this.codexFiles.set(threadId, resolved);
+      const resolved = match ? path.join(root, match) : null;
+      // Only a found file is remembered: a new thread is recorded a little after Codex announces it.
+      if (!await readableTranscript(resolved, member)) return null;
+      this.codexFiles.set(key, resolved);
       return resolved;
     } catch {
       return null;
@@ -475,9 +542,9 @@ export class UsageService {
         if (parsed) return parsed;
       }
       if (session.assistant === "codex") {
-        const threadId = session.threadId || (session.panePid ? await this.discoverCodexThread(session.panePid) : null);
+        const threadId = session.threadId || (session.panePid ? await this.discoverCodexThread(session.panePid, session) : null);
         if (threadId) {
-          const file = await this.codexFile(threadId);
+          const file = await this.codexFile(threadId, session);
           if (file) {
             const parsed = await this.measured(file, "", async () => parseCodexUsage(await readTail(file)));
             if (parsed) return parsed;
@@ -485,7 +552,7 @@ export class UsageService {
         }
       }
       if (["claude", "claude-design"].includes(session.assistant)) {
-        const transcriptPath = session.transcriptPath || await this.discoverClaudeTranscript(session.cwd, session.agentSessionId, session.claudeAccountId);
+        const transcriptPath = session.transcriptPath || await this.discoverClaudeTranscript(session.cwd, session.agentSessionId, session.claudeAccountId, session.profileId);
         if (transcriptPath) {
           const contextWindow = session.claudeContextWindow || null;
           const parsed = await this.measured(transcriptPath, String(contextWindow), async () => {

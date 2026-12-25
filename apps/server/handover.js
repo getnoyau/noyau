@@ -3,6 +3,7 @@ import { RESUME_MARKER } from "./resume-marker.js";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { readableTranscript } from "./member-transcripts.js";
 import { readTail } from "./platform/file-range.js";
 
 const MAX_THREAD_PATHS = 1024;
@@ -201,11 +202,14 @@ export class HandoverService {
     claudeRoot = path.join(os.homedir(), ".claude", "projects"),
     claudeRootForAccount = null,
     antigravityRoot = path.join(os.homedir(), ".gemini", "antigravity-cli"),
+    memberRoot = null,
   } = {}) {
     this.codexRoot = codexRoot;
     this.claudeRoot = claudeRoot;
     this.claudeRootForAccount = claudeRootForAccount;
     this.antigravityRoot = antigravityRoot;
+    // memberRoot(engine, entry): where a sandboxed member's agent writes, null for the others.
+    this.memberRoot = memberRoot;
   }
 
   async newestFile(directory, filter = () => true) {
@@ -226,15 +230,17 @@ export class HandoverService {
     return stats.filter(Boolean).sort((left, right) => right.time - left.time)[0]?.file || null;
   }
 
-  async codexFile({ threadId, cwd, strict = false }) {
+  async codexFile({ threadId, cwd, strict = false, profileId = null, codexAccountId = null }) {
+    const member = this.memberRoot?.("codex", { profileId, codexAccountId });
+    const root = member?.root || this.codexRoot;
     if (threadId) {
       // A thread's file does not move: avoid rescanning all of ~/.codex/sessions on every poll.
       this.codexPaths ||= new Map();
-      const known = this.codexPaths.get(threadId);
-      if (known && await fs.stat(known).then(() => true, () => false)) return known;
-      const match = await this.newestFile(this.codexRoot, (entry) => entry.endsWith(`${threadId}.jsonl`));
-      if (match) {
-        this.codexPaths.set(threadId, match);
+      const known = this.codexPaths.get(`${root}|${threadId}`);
+      if (known && await readableTranscript(known, member)) return known;
+      const match = await this.newestFile(root, (entry) => entry.endsWith(`${threadId}.jsonl`));
+      if (await readableTranscript(match, member)) {
+        this.codexPaths.set(`${root}|${threadId}`, match);
         if (this.codexPaths.size > MAX_THREAD_PATHS) this.codexPaths.delete(this.codexPaths.keys().next().value);
         return match;
       }
@@ -242,10 +248,11 @@ export class HandoverService {
     if (strict) return null;
     if (!cwd) return null;
     // Without threadId, keep the most recent conversation opened on this folder.
-    const files = await fs.readdir(this.codexRoot, { recursive: true }).catch(() => []);
+    const files = await fs.readdir(root, { recursive: true }).catch(() => []);
     const scored = await Promise.all(files.filter((entry) => entry.endsWith(".jsonl")).map(async (entry) => {
-      const file = path.join(this.codexRoot, entry);
+      const file = path.join(root, entry);
       try {
+        if (!await readableTranscript(file, member)) return null;
         const stat = await fs.stat(file);
         const handle = await fs.open(file, "r");
         const buffer = Buffer.alloc(Math.min(4096, stat.size));
@@ -259,60 +266,66 @@ export class HandoverService {
     return scored.filter(Boolean).sort((left, right) => right.time - left.time)[0]?.file || null;
   }
 
-  async claudeFile({ agentSessionId, cwd, strict = false, claudeAccountId = null, transcriptPath = null }) {
-    if (claudeAccountId && !this.claudeRootForAccount) return null;
-    const root = claudeAccountId ? this.claudeRootForAccount(claudeAccountId) : this.claudeRoot;
+  async claudeFile({ agentSessionId, cwd, strict = false, claudeAccountId = null, transcriptPath = null, profileId = null }) {
+    const member = this.memberRoot?.("claude", { profileId, claudeAccountId });
+    if (!member && claudeAccountId && !this.claudeRootForAccount) return null;
+    const root = member ? member.root : claudeAccountId ? this.claudeRootForAccount(claudeAccountId) : this.claudeRoot;
     const directory = cwd ? path.join(root, cwd.replace(/[^a-zA-Z0-9]/g, "-")) : null;
     if (agentSessionId && directory && /^[a-zA-Z0-9_-]+$/.test(agentSessionId)) {
       const file = path.join(directory, `${agentSessionId}.jsonl`);
-      if (await fs.stat(file).then(() => true, () => false)) return file;
+      if (await readableTranscript(file, member)) return file;
       // A session resumed from another folder keeps its original file: follow the one linked by the hook.
       const bound = transcriptPath ? path.resolve(String(transcriptPath)) : null;
-      if (bound && path.basename(bound) === `${agentSessionId}.jsonl` && bound.startsWith(path.resolve(root) + path.sep) && await fs.stat(bound).then(() => true, () => false)) return bound;
+      if (bound && path.basename(bound) === `${agentSessionId}.jsonl` && bound.startsWith(path.resolve(root) + path.sep) && await readableTranscript(bound, member)) return bound;
     }
     if (strict || claudeAccountId) return null;
-    return directory ? this.newestFile(directory) : null;
+    const newest = directory ? await this.newestFile(directory) : null;
+    return await readableTranscript(newest, member) ? newest : null;
   }
 
-  async antigravityFile({ cwd, conversationId, strict = false }) {
+  async antigravityFile({ cwd, conversationId, strict = false, profileId = null }) {
     if (!cwd) return null;
+    const member = this.memberRoot?.("antigravity", { profileId });
+    const root = member?.root || this.antigravityRoot;
     if (conversationId && ANTIGRAVITY_CONVERSATION_ID.test(conversationId)) {
-      const file = path.join(this.antigravityRoot, "brain", conversationId, ".system_generated", "logs", "transcript_full.jsonl");
-      if (await fs.stat(file).then(() => true, () => false)) return file;
+      const file = path.join(root, "brain", conversationId, ".system_generated", "logs", "transcript_full.jsonl");
+      if (await readableTranscript(file, member)) return file;
     }
     if (strict) return null;
-    const history = jsonLines(await readTail(path.join(this.antigravityRoot, "history.jsonl"), HISTORY_TAIL_BYTES));
+    const historyFile = path.join(root, "history.jsonl");
+    if (member && !await readableTranscript(historyFile, member)) return null;
+    const history = jsonLines(await readTail(historyFile, HISTORY_TAIL_BYTES));
     const conversations = history
       .filter((entry) => entry.workspace && path.resolve(entry.workspace) === path.resolve(cwd) && ANTIGRAVITY_CONVERSATION_ID.test(entry.conversationId || ""))
       .sort((left, right) => Number(right.timestamp || 0) - Number(left.timestamp || 0));
     for (const entry of conversations) {
-      const file = path.join(this.antigravityRoot, "brain", entry.conversationId, ".system_generated", "logs", "transcript_full.jsonl");
-      if (await fs.stat(file).then(() => true, () => false)) return file;
+      const file = path.join(root, "brain", entry.conversationId, ".system_generated", "logs", "transcript_full.jsonl");
+      if (await readableTranscript(file, member)) return file;
     }
     return null;
   }
 
-  async messages({ assistant, threadId, agentSessionId, conversationId, cwd, strict = false, claudeAccountId = null }) {
+  async messages({ assistant, ...entry }) {
     try {
       if (assistant === "codex") {
-        const file = await this.codexFile({ threadId, cwd, strict });
+        const file = await this.codexFile(entry);
         return file ? await scanTranscriptMessages(file, parseCodexLine) : [];
       }
       if (["claude", "claude-design"].includes(assistant)) {
-        const file = await this.claudeFile({ agentSessionId, cwd, strict, claudeAccountId });
+        const file = await this.claudeFile(entry);
         return file ? await scanTranscriptMessages(file, parseClaudeLine) : [];
       }
       if (assistant === "antigravity") {
-        const file = await this.antigravityFile({ cwd, conversationId, strict });
+        const file = await this.antigravityFile(entry);
         return file ? await scanTranscriptMessages(file, parseAntigravityLine) : [];
       }
     } catch { /* unreadable transcript */ }
     return [];
   }
 
-  async prompt({ assistant, target, threadId, agentSessionId, conversationId, cwd, strict = false, claudeAccountId = null }) {
-    const messages = await this.messages({ assistant, threadId, agentSessionId, conversationId, cwd, strict, claudeAccountId });
+  async prompt({ assistant, target, ...entry }) {
+    const messages = await this.messages({ assistant, ...entry });
     if (!messages.length) return null;
-    return formatHandover({ source: assistant, target, cwd, messages });
+    return formatHandover({ source: assistant, target, cwd: entry.cwd, messages });
   }
 }

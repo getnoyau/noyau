@@ -6,6 +6,7 @@ import { engineSetupPending } from "../engine-setup.js";
 import { deliveriesFromCalls, readFileDeliveries, readRelayedFiles } from "../file-deliveries.js";
 import { parsePanePrompt } from "../pane-prompt.js";
 import { detectSecretRequest } from "../secret-request.js";
+import { followCodexThread } from "./codex-thread.js";
 import { latestPlanSteps, parsePanePlanSteps, toolsForWindow } from "../tool-activity.js";
 
 const CONVERSATION_PENDING_MAX_MS = 10_000;
@@ -17,6 +18,7 @@ const SUBAGENTS_WAIT_MS = 300;
 const TMUX_LIST_WAIT_MS = 500;
 const ANTIGRAVITY_CACHE_MS = 20_000;
 const ANTIGRAVITY_WAIT_MS = 3_000;
+const CODEX_THREAD_WAIT_MS = 1_000;
 const PANE_WAIT_MS = 2_500;
 const PANE_ERROR_TAIL_LINES = 20;
 const SUBAGENT_TEXT_MAX_CHARS = 300;
@@ -164,6 +166,10 @@ export class ConversationService {
     const session = sessions.find((item) => item.id === sessionId);
 
     metadata = await this.resolveAntigravityConversation(timer, session, metadata);
+    if (session?.assistant === "codex") {
+      const followed = followCodexThread({ session, metadata, store: this.store, usage: this.usage }).catch(() => metadata);
+      metadata = await timer.bounded("codex-thread", followed, CODEX_THREAD_WAIT_MS, metadata);
+    }
 
     // Independent reads in parallel: bounded captures and subagent lists never hold up the thread.
     const reads = Promise.all([

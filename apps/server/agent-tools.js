@@ -153,6 +153,8 @@ export class AgentCommunicationService {
           threadId: stored?.threadId,
           agentSessionId: stored?.agentSessionId,
           claudeAccountId: stored?.claudeAccountId,
+          codexAccountId: stored?.codexAccountId,
+          profileId: stored?.profileId,
           cwd: agent.cwd,
         });
       } catch { /* messages optionnels */ }

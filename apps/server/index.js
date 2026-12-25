@@ -135,6 +135,7 @@ import { QuotaNotifier } from "./quota-notifier.js";
 import { CodexCapacityRetry } from "./codex-capacity-retry.js";
 import { ClaudeDesignTool } from "./claude-design-tool.js";
 import { canonicalPath, insidePath, realInside } from "./real-path.js";
+import { createMemberRoot } from "./member-transcripts.js";
 import { AgentCommunicationService } from "./agent-tools.js";
 import platform from "./platform/index.js";
 import { VaultService } from "./vault.js";
@@ -889,7 +890,8 @@ const voiceService = new VoiceService({
 });
 const claudeRootForAccount = (id) => path.join(claudeAccounts.configFor(id), "projects");
 const acpStateRoot = path.join(dataDir, "acp");
-const usage = new UsageService({ providerState, claudeRootForAccount, acpRoot: acpStateRoot });
+const memberRoot = createMemberRoot({ applies: (profileId) => Boolean(tmux.sandbox?.applies(profileId)), homeFor: (profileId) => sandboxHome(profileId), accountsFor: (profileId) => sandboxAccounts(profileId) });
+const usage = new UsageService({ providerState, claudeRootForAccount, acpRoot: acpStateRoot, memberRoot });
 const projectLogos = new ProjectLogoService();
 const projectImages = new ProjectImages({ projects, store, profileService, projectLogos, dataDir, workspaceRoot });
 const migrations = new Map();
@@ -972,7 +974,7 @@ const codexBinary = process.env.CODEX_BIN || (await newestBinary("codex"));
 const claudeBinary = process.env.CLAUDE_BIN || (await newestBinary("claude"));
 claudeAccounts.binary = claudeBinary;
 const antigravityBinary = process.env.ANTIGRAVITY_BIN || (await firstCommandPath(["antigravity", "agy"]));
-const handover = new HandoverService({ claudeRootForAccount });
+const handover = new HandoverService({ claudeRootForAccount, memberRoot });
 // Summarize oversized shared memory via llm-proxy and preserve the original in history.
 async function compactMemoryText(notes, { target }) {
   const prompt = [
@@ -1347,6 +1349,7 @@ function bestClaudeAccount({ exclude = null, profileId = primaryProfileId } = {}
   return candidates.sort((a, b) => remaining(b.quota) - remaining(a.quota) || a.id.localeCompare(b.id))[0]?.id || null;
 }
 // Member agent (sandboxed): inherits the shared Claude account when subscription sharing is enabled (default).
+tmux.memberRoot = memberRoot;
 tmux.memberAccountDir = (profileId, accountDir) => accountOverlay(sandboxAccounts(profileId), accountDir);
 // A member on their own sign-in keeps it; otherwise the best account they own or that is shared with them.
 tmux.defaultClaudeAccount = async (entry) => {
@@ -1850,7 +1853,7 @@ const autonomousAgents = new AutonomousAgents({
   storedHistory,
   currentThread: async (id) => {
     const session = (await tmux.list()).find((item) => item.id === id);
-    return session?.panePid ? usage.discoverCodexThread(session.panePid) : null;
+    return session?.panePid ? usage.discoverCodexThread(session.panePid, store.get(id)) : null;
   },
   notify: (entry, title, body) => inboxNotify(entry.profileId, { kind: "agent", level: "alert", title, body, group: `agent:${entry.agentId || "agent"}`, url: entry.agentId ? `/?session=${encodeURIComponent(entry.agentId)}` : "/" }),
   boardCommand: path.join(root, "scripts/noyau-board.mjs"),
@@ -1889,7 +1892,7 @@ const autoFreshUsage = new Map();
 // Without a pane or PID, use only the linked transcript measurement, never an estimate.
 const measureBoundContext = async (session, entry) => {
     const source = boundSource(entry);
-    const file = entry.assistant === "claude" ? source : entry.assistant === "codex" ? await usage.codexFile(source).catch(() => null) : path.join(usage.antigravityRoot, "conversations", `${source}.db`);
+    const file = entry.assistant === "claude" ? source : entry.assistant === "codex" ? await usage.codexFile(source, entry).catch(() => null) : path.join(usage.antigravityRoot, "conversations", `${source}.db`);
     const stat = file ? await fs.stat(file).catch(() => null) : null;
     if (!stat) return null;
     const key = `${source}:${stat.size}:${stat.mtimeMs}:${entry.claudeContextWindow || ""}`;

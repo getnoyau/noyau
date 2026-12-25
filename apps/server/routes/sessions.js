@@ -558,7 +558,7 @@ export function sessionRoutes({
       if (permissionChanged) {
         let threadId = session.assistant === "codex" ? current.threadId : current.agentSessionId;
         if (session.assistant === "codex" && !threadId) {
-          threadId = await usage.discoverCodexThread(session.panePid);
+          threadId = await usage.discoverCodexThread(session.panePid, current);
         }
         nextRecord.permissionRestartPending = true;
         if (threadId && session.assistant === "codex") nextRecord.threadId = threadId;

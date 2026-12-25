@@ -4,22 +4,16 @@ import { agentStatus, statusDetails, withSubagents } from "../agent-status.js";
 import { missionActive, missionKind, missionStatus, reviewInProgress } from "../autonomy.js";
 import { contextAdvice } from "../context-advice.js";
 import { newestRateWindows } from "../usage.js";
+import { followCodexThread } from "./codex-thread.js";
 
 const CLAUDE_ASSISTANTS = new Set(["claude", "claude-design"]);
 
 // Discovers and persists missing transcript/thread/conversation identifiers for a running session.
 async function syncSessionIdentifiers(session, store, usage) {
-  let metadata = store.get(session.id) || {};
+  let metadata = await followCodexThread({ session, metadata: store.get(session.id) || {}, store, usage });
   let updated = false;
-  if (session.assistant === "codex" && !metadata.threadId) {
-    const threadId = await usage.discoverCodexThread(session.panePid);
-    if (threadId) {
-      metadata = { ...metadata, threadId };
-      updated = true;
-    }
-  }
   if (CLAUDE_ASSISTANTS.has(session.assistant) && !metadata.transcriptPath) {
-    const transcriptPath = await usage.discoverClaudeTranscript(session.cwd, metadata.agentSessionId, metadata.claudeAccountId);
+    const transcriptPath = await usage.discoverClaudeTranscript(session.cwd, metadata.agentSessionId, metadata.claudeAccountId, metadata.profileId);
     if (transcriptPath) {
       metadata = { ...metadata, transcriptPath };
       updated = true;
