@@ -5,6 +5,20 @@
 // package.json's version (test/changelog.test.js). A release translates it, then takes its notes from it (scripts/release-notes.mjs).
 export const CHANGELOG = [
   {
+    from: "0.365.0", to: "0.365.0", start: "2026-12-25", end: "2026-12-25",
+    en: { title: "Latest improvements", items: [
+      "Useful comments: choose your account in a list instead of typing it.",
+      "Useful comments: the number of comments a day is yours to choose, without a ceiling. Noyau only gives advice above the usual number.",
+      "Plugins can ask Noyau to open its own window to allow automatic comments, connect a network or start the playbook. The plugin never gives the consent itself.",
+      "The merge queue only accepts a branch once the end-to-end tests it can affect have passed on its exact commit.",
+      "Projects have a Memory tab: read, add, correct, pin or archive the facts every agent receives, and check those that expired. You can also see the exact text an agent receives, and open what was passed on when it changed engine. After a change of engine, agents now keep the rules you gave long ago in the conversation.",
+      "Plugins can let you choose the AI that searches the web for them, Codex or Claude, and tell you which one answered.",
+      "With Computer control on Windows, an agent that fills in a form no longer picks one of the browser's earlier entries or addresses by mistake when their list opens over the page: the text it typed stays.",
+      "The script that puts the website online refuses an option it does not know, instead of starting a deployment.",
+      "The full test of computer control on Windows runs from start to end again.",
+    ] },
+  },
+  {
     from: "0.363.0", to: "0.364.1", start: "2026-12-25", end: "2026-12-25",
     en: { title: "Useful comments every day, social accounts connected for you, and agents that keep their thread", items: [
       "New playbook \"Useful comments, every day\": each morning an agent looks for recent posts and videos where your project can help, on other accounts, and writes a useful comment for each one. You read it, copy it and send it yourself, unless you choose another way for that network.",

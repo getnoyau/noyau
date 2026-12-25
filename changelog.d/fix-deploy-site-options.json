@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "The script that puts the website online refuses an option it does not know, instead of starting a deployment."
-  ]
-}

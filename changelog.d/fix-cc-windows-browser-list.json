@@ -1,6 +1,0 @@
-{
-  "kind": "patch",
-  "en": [
-    "With Computer control on Windows, an agent that fills in a form no longer picks one of the browser's earlier entries or addresses by mistake when their list opens over the page: the text it typed stays."
-  ]
-}
