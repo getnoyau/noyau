@@ -61,5 +61,6 @@
   .agent-chat-actions .composer-pill:is(.effort-pill, .permission-chip) > span:not(.ny-level-gauge) { display: none; }
   .agent-chat-actions .composer-pill-wrap:has(.engine-chip) { flex: 0 1 auto; min-width: 40px; }
   .ny-dropup-item { min-height: 44px; }
-  .ny-dropup-engines button { height: 40px; }
+  .ny-dropup-engines button { height: var(--ny-touch-target); }
+  .ny-dropup-model .ny-dropup-star { display: grid; place-items: center; width: var(--ny-touch-target); height: var(--ny-touch-target); margin-block: calc(-1 * var(--ny-space-1)); padding: 0; }
 }

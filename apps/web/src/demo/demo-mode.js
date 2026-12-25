@@ -55,6 +55,14 @@ const DEMO_MODELS = [
 const DEMO_CODEX_MODELS = [{ id: "gpt-5.5", label: "GPT-5.5", efforts: ["low", "medium", "high", "xhigh"], defaultEffort: "high" }];
 
 
+function demoEngineOptions(state, id) {
+  const codex = state.sessions.find((item) => item.id === id)?.assistant === "codex";
+  const models = codex ? DEMO_CODEX_MODELS : DEMO_MODELS;
+  const defaults = codex ? { modelId: "gpt-5.5", effort: "high" } : { modelId: "sonnet", effort: "medium" };
+  const chosen = state.engineChoices?.[id] || { model: codex ? "gpt-5.5" : "opus", effort: "high" };
+  return { models, defaults, current: { ...chosen, label: models.find((item) => item.id === (chosen.model || defaults.modelId))?.label } };
+}
+
 const json = (body, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const textFrom = (body) => { try { const value = JSON.parse(body || "{}"); return [value.text, value.message, value.prompt, value.input].find((item) => typeof item === "string" && item.trim()) || ""; } catch { return ""; } };
 
@@ -335,12 +343,16 @@ export function createDemoRouter(data = demoData(), now = () => Date.now()) {
       if (pathname === "/api/subscriptions") return demoSubscriptions(state);
       if (pathname === "/api/jira") return { account: null, allowPrivate: false };
       if (pathname === "/api/thread-settings") return { settings: state.threadSettings || { autoSettleDays: 7, workingSection: true } };
-      // Composer model picker: a few fake models, nothing is applied.
-      if (session?.[2] === "engine-options" && state.sessions.find((item) => item.id === decodeURIComponent(session[1]))?.assistant === "codex") return { models: DEMO_CODEX_MODELS, defaults: { modelId: "gpt-5.5", effort: "high" }, current: { model: "gpt-5.5", effort: "high", label: "GPT-5.5" } };
-      if (session?.[2] === "engine-options") return { models: DEMO_MODELS, defaults: { modelId: "sonnet", effort: "medium" }, current: { model: "opus", effort: "high", label: "Opus 5.6" } };
+      // Composer model picker: a few fake models; the choice lives as long as the page.
+      if (session?.[2] === "engine-options") return demoEngineOptions(state, decodeURIComponent(session[1]));
       if (session?.[2] === "conversation" && session[1] === "demo-team-1" && state.team) { const messages = sceneElapsed("tasks") != null ? teamConversation(state.sessions, sceneElapsed("tasks"), now(), "tasks") : teamConversation(state.sessions, sceneElapsed("team"), now()); return { available: true, messages, total: messages.length, contextEvents: [] }; }
       if (session?.[2] === "conversation") return { available: true, messages: state.conversations[decodeURIComponent(session[1])] || [], total: (state.conversations[decodeURIComponent(session[1])] || []).length, contextEvents: state.contextEvents[decodeURIComponent(session[1])] || [], autonomy: demoManagerAutonomy(state, decodeURIComponent(session[1]), now()) };
       return {};
+    }
+    if (method === "POST" && session?.[2] === "engine-options") {
+      const id = decodeURIComponent(session[1]);
+      state.engineChoices = { ...state.engineChoices, [id]: { model: parsed.model || null, effort: parsed.effort || null } };
+      return demoEngineOptions(state, id);
     }
     if (pathname === "/api/config/context-compact" && method === "PUT") return (state.compact = { enabled: false, thresholdTokens: 200000, admin: true, ...state.compact, ...parsed });
     if (pathname === "/api/config/terse-replies" && method === "PUT") return (state.terse = { admin: true, enabled: Boolean(parsed.enabled) });

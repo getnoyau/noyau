@@ -2,6 +2,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDismiss } from "../use-dismiss.js";
+import { subscribeKeyboard } from "../mobile/viewport.js";
 import "./composer-dropup.css";
 
 const ITEMS = "[role^=menuitem]:not(:disabled)";
@@ -20,11 +21,14 @@ export function DropUp({ anchor, open, onClose, label, className = "", width = 3
       const box = anchor.current?.getBoundingClientRect();
       if (!box) return;
       const shown = Math.min(width, window.innerWidth - 16);
-      setPlace({ left: Math.max(8, Math.min(box.left, window.innerWidth - shown - 8)), bottom: window.innerHeight - box.top + 6, width: shown, maxHeight: Math.max(160, Math.min(box.top - 16, Math.round(window.innerHeight * MAX_SCREEN_SHARE))) });
+      // iOS shrinks only visualViewport for the keyboard: the room above the pill starts at its top, not at 0.
+      const { offsetTop = 0, height = window.innerHeight } = window.visualViewport || {};
+      setPlace({ left: Math.max(8, Math.min(box.left, window.innerWidth - shown - 8)), bottom: window.innerHeight - box.top + 6, width: shown, maxHeight: Math.max(160, Math.min(box.top - offsetTop - 16, Math.round(height * MAX_SCREEN_SHARE))) });
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    const unsubscribe = subscribeKeyboard(measure);
+    return () => { window.removeEventListener("resize", measure); unsubscribe(); };
   }, [open, width, anchor]);
   const placed = Boolean(place);
   useEffect(() => {

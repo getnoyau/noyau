@@ -933,7 +933,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     onError: setSubmitError,
   });
   const composerFocus = (event) => { clearTimeout(composerBlurTimer.current); if (event.target.tagName === "TEXTAREA") setComposerFocused(true); };
-  const composerBlur = (event) => { if (event.currentTarget.contains(event.relatedTarget)) return; clearTimeout(composerBlurTimer.current); composerBlurTimer.current = setTimeout(() => setComposerFocused(false), 250); };
+  // A pill's menu is drawn outside the form: the composer must not collapse under it.
+  const composerBlur = (event) => { if (event.currentTarget.contains(event.relatedTarget) || event.relatedTarget?.closest?.(".ny-dropup")) return; clearTimeout(composerBlurTimer.current); composerBlurTimer.current = setTimeout(() => setComposerFocused(false), 250); };
   const hasDroppedFiles = (event) => Array.from(event.dataTransfer?.types || []).includes("Files");
 
   const itemActionsRef = useRef({});
