@@ -24,7 +24,7 @@ const SERVICES = {
   facebook: { title: "Facebook", host: "graph.facebook.com", header: "authorization", answers: { debug_token: { data: { is_valid: true, expires_at: 4e9, scopes: ["pages_show_list", "pages_read_engagement", "read_insights"] } }, accounts: { data: [{ id: "1", name: "Atlas" }] } }, newKey: () => `EAA${hex(50)}`, isExtended: true },
   linkedin: { title: "LinkedIn", host: "api.linkedin.com", header: "authorization", answers: { userinfo: { sub: "1", name: "Atlas" } }, newKey: () => `AQX${hex(170)}` },
   // Its page shows other secrets next to the key, and the account has no credits.
-  x: { title: "X", host: "api.x.com", header: "authorization", answers: { credits: { data: { total_balance: 0, prepaid_balance: 0, free_balance: 0, free_grants: [] } } }, newKey: () => `AAAA${hex(24)}%2F${hex(24)}%3D`, others: () => ({ "API Key": `a1${hex(11)}Z`, "API Key Secret": `b2${hex(24)}` }) },
+  x: { title: "X", host: "api.x.com", header: "authorization", answers: { credits: { data: { total_balance: 0, prepaid_balance: 0, free_balance: 0, free_grants: [] } } }, newKey: () => `AAAA${hex(24)}%2F${hex(24)}%3D`, others: () => ({ "Consumer Key": `a1${hex(11)}Z`, "Consumer Secret</h3><p>Shown once. Copy it now and keep it in a safe place, because it is never shown again.</p><h3>": `b2${hex(24)}` }) },
 };
 const PASSWORD = "correct horse battery";
 const manifestOf = (service) => ({

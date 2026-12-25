@@ -11,7 +11,7 @@ import path from "node:path";
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
 import { secretShape } from "../../../packages/shared/access-services.js";
-import { maskError, maskForAgent, plainAddress } from "../mission-browser/secret-mask.js";
+import { maskError, maskForAgent, plainAddress, setCreatesKey } from "../mission-browser/secret-mask.js";
 import { BAD_ENTRY_NAME, credentialEntry, validEntryName } from "../mission-browser/secrets.js";
 import { missionBrowserUrl } from "../mission-browser/session.js";
 
@@ -69,6 +69,7 @@ export function missionBrowserRoutes({ missionBrowsers, lentTabs = null, compute
     let actor = null;
     try {
       actor = actorOf(request);
+      if (actor === "agent") setCreatesKey(request.params.id, isCreatingKey(request.params.id));
       const result = await work({ request, response, actor, sessionId: request.params.id });
       if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(actor === "agent" ? maskForAgent(request.params.id, result) : result);
     } catch (error) {

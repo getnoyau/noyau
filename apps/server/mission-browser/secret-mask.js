@@ -13,6 +13,16 @@ const KNOWN = [
 const ANNOUNCED = /(?:\b|_)(?:api[ _-]?key|secret|token|password|cl[eé] api|clave api)\b[^\n]{0,60}(?:\n[^\n]{0,60}){0,2}?[\s:=]([A-Za-z0-9_+/=-]{20,})(?![\w./-])/gi;
 const isRandom = (value) => /\d/.test(value) && /[A-Za-z]/.test(value) && !/^[a-z]+(?:[-_][a-z0-9]+)+$/i.test(value);
 
+// An agent that creates a key sees pages full of secrets whose names are not known in advance: for it, every long random value of
+// a text is one, whatever is around it. Words, permission names and page names (a-word-2026) are not random.
+const LONG = /[\w+/=%~-]{20,}/g;
+const WORDS = /^[a-z]+(?:[-_/](?:[a-z]+|\d+|[a-z\d]{1,3}))*$/;
+const longRandoms = (text) => [...String(text || "").matchAll(LONG)].map(([value]) => value).filter((value) => /[A-Za-z]/.test(value) && (/\d/.test(value) || /[a-z][A-Z]/.test(value)) && !WORDS.test(value));
+const creators = new Set();
+export function setCreatesKey(sessionId, isCreating) { if (isCreating) creators.add(sessionId); else creators.delete(sessionId); }
+// Where the agent finds what to act on: an identifier there is no secret by itself, only a key already seen or recognised is.
+const TARGETS = /^(?:id|\w+Id|selector|href|url|site|target|origin)$/;
+
 // Keys seen or saved in the browser of an agent, by its session id: they stay masked for it, whatever their shape and wherever
 // they come back (another page, an error that lists the controls).
 const known = new Map();
@@ -25,7 +35,8 @@ export function rememberSecret(session, value) {
 
 // A page just read, before anything is made of it. Gives it back.
 export function noteShown(session, page) {
-  for (const value of [page?.text, ...(page?.unplaced || []), ...(page?.controls || []).map((control) => control.label)].flatMap(shownSecrets)) rememberSecret(session, value);
+  const find = creators.has(idOf(session)) ? (text) => [...shownSecrets(text), ...longRandoms(text)] : shownSecrets;
+  for (const value of [page?.title, page?.text, ...(page?.unplaced || []), ...(page?.controls || []).map((control) => control.label)].flatMap(find)) rememberSecret(session, value);
   return page;
 }
 
@@ -64,11 +75,12 @@ export const maskText = (text, more = []) => maskWith(text, [...more, ...shownSe
  */
 export function maskForAgent(session, answer) {
   const values = [...(known.get(idOf(session)) || [])];
-  const clean = (value) => {
-    if (typeof value === "string") return maskText(value, values);
-    if (Array.isArray(value)) return value.map(clean);
-    if (typeof value?.toJSON === "function") return clean(value.toJSON());
-    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clean(item)]));
+  const isCreator = creators.has(idOf(session));
+  const clean = (value, name = "") => {
+    if (typeof value === "string") return maskText(value, isCreator && !TARGETS.test(name) ? [...values, ...longRandoms(value)] : values);
+    if (Array.isArray(value)) return value.map((item) => clean(item, name));
+    if (typeof value?.toJSON === "function") return clean(value.toJSON(), name);
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, clean(item, key)]));
     return value;
   };
   return clean(answer);

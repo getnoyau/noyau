@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MASK, maskPage, maskText, onlySecret, plainAddress, rememberSecret, shownSecrets } from "./secret-mask.js";
+import { MASK, maskPage, maskText, onlySecret, maskError, maskForAgent, noteShown, plainAddress, rememberSecret, setCreatesKey, shownSecrets } from "./secret-mask.js";
 
 const KEY = `sk_${"0123456789abcdef".repeat(4)}`;
 const control = (label, selector = "#a") => ({ tag: "input", type: "text", label, href: "", selector, center: { x: 1, y: 2 } });
@@ -47,4 +47,25 @@ test("among several keys, the one of the wanted shape is taken", () => {
   const page = { text: `API key secret\nabcdefghij1234567890KLMNO\nBearer token\n${bearer}`, controls: [] };
   assert.equal(onlySecret(page, /^AAAA/), bearer);
   assert.throws(() => onlySecret(page), /several keys/);
+});
+
+test("for an agent that creates a key, every long random value is masked whatever is around it; for the others, only announced ones", () => {
+  const consumerKey = "xK3vR9mQz7LpT2wYb8NcJd4Fh";
+  const consumerSecret = "q8ZtR4mXw2KpL9vYb7NcJd3FhG6sTa1UeWo5iVnBxCzMrPkQlE";
+  const text = `Consumer Key\n${consumerKey}\nConsumer Secret\nShown once. Copy it now and keep it in a safe place, because X will not show it to you again.\n${consumerSecret}\nPermissions: instagram_business_manage_insights, pages_read_engagement, w_member_social\nProject noyau-atlas-479312, see create-api-key-2026-guide`;
+  const control = (label, selector, href = "") => ({ tag: "a", type: "", label, href, selector, center: { x: 1, y: 2 } });
+  const page = () => ({ url: "https://console.x.com/apps/a1B2c3D4e5F6g7H8i9J0k1L2", title: "Keys", text, controls: [control("Open app", "#app-a1B2c3D4e5F6g7H8i9J0k1L2", "/apps/a1B2c3D4e5F6g7H8i9J0k1L2"), control(consumerSecret.slice(0, 40), `button:has-text("${consumerSecret}")`)] });
+  setCreatesKey("creator", true);
+  const session = { sessionId: "creator" };
+  const read = maskPage(session, page());
+  for (const secret of [consumerKey, consumerSecret.slice(0, 20)]) assert.ok(!JSON.stringify(read).includes(secret), secret);
+  assert.match(read.text, /instagram_business_manage_insights, pages_read_engagement, w_member_social\nProject noyau-atlas-479312, see create-api-key-2026-guide$/);
+  assert.deepEqual([read.url, read.controls[0].selector, read.controls[0].href], [page().url, page().controls[0].selector, page().controls[0].href], "what it acts on stays usable");
+  assert.equal(read.controls[1].selector, "", "a selector made of a secret gives way to its position");
+  for (const secret of [consumerKey, consumerSecret]) assert.equal(maskError("creator", new Error(`It shows: ${secret} | Copy`)).message, `It shows: ${MASK} | Copy`);
+  assert.ok(maskForAgent("other", consumerKey) === consumerKey, "ordinary agents keep the announced rule");
+  // Its other pages: an address or a link that quotes a value already seen as a secret is masked too.
+  assert.equal(maskForAgent("creator", { href: `/k?v=${consumerKey}` }).href, `/k?v=${MASK}`);
+  setCreatesKey("creator", false);
+  assert.equal(noteShown({ sessionId: "creator" }, { text: "plain" }).text, "plain");
 });

@@ -4,12 +4,14 @@
 import crypto from "node:crypto";
 import { accessService } from "../../packages/shared/access-services.js";
 import { SessionStore } from "./session-store.js";
-import { CHROME_RULES, CONSENT_RULE } from "./playbooks.js";
+import { CHROME_RULES } from "./playbooks.js";
 import { verifyAccess } from "./playbook-verify.js";
 
 const LIVE = ["working", "vault-locked"];
 const MAX_ERROR = 300;
 const MAX_FORMER_AGENTS = 50;
+// Unlike in a playbook, no terms here are the agent's: a key binds the founder to a developer agreement.
+const TERMS_RULE = "Cookie banners are yours: refuse the optional cookies when one click does it, otherwise accept. Terms are never yours: sign-up terms, developer agreements, API and product terms are read and accepted by the founder, so hand over with noyau-browser ask \"<what to accept>\" and wait. The same goes for captchas, SMS or e-mail codes, phone, face or ID checks and passwords. Never declare anything in the founder's name that they have not written or confirmed.";
 const AGENT_GONE = "The agent stopped before the key was ready. Start again.";
 const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const list = (value) => (Array.isArray(value) ? value : []);
@@ -204,7 +206,7 @@ export class AccessSetupService {
       ...(service.needs ? [`If ${service.needs.without}: ${script("noyau-access.mjs")} fail ${setup.id} --missing  (the founder is told and sent to the playbook that creates it).`] : []),
       "",
       browser === "chromium" ? `Browser: the founder chose the isolated browser for this: ${script("noyau-browser.mjs")} open ${service.url} --isolated. It is your only browser.` : CHROME_RULES,
-      CONSENT_RULE,
+      TERMS_RULE,
       "Secrets: read masks keys and pictures of the page are off for you. Never try to see, copy, print, type or inject the key, and never put it in a message, a note or a file. If the key could not be saved, delete that key on the page and create another one.",
       "If the site warns about automation, restricts the account, or asks for a payment, a card or an identity check: stop at once, change nothing more there, and end with fail, quoting what it says.",
       "Never add a payment method, buy anything, invite anyone, connect a social account that these steps do not name, or delete a key that you did not create.",

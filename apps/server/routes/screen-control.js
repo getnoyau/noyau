@@ -3,7 +3,7 @@
 // agent; the agent then captures and acts with its own token, the owner watches, takes back, gives back and stops it.
 import { createRouter } from "./router.js";
 import { validSessionId } from "../tmux.js";
-import { maskError, maskForAgent } from "../mission-browser/secret-mask.js";
+import { maskError, maskForAgent, setCreatesKey } from "../mission-browser/secret-mask.js";
 import { NO_PICTURES } from "./mission-browser.js";
 
 const STREAM_PING_MS = 25_000;
@@ -34,6 +34,7 @@ export function screenControlRoutes({ isCreatingKey = () => false, screenControl
     let actor = null;
     try {
       actor = actorOf(request);
+      if (actor === "agent") setCreatesKey(request.params.id, isCreatingKey(request.params.id));
       if (only && actor !== only) throw httpError(only === "user" ? "Only the user does this." : "Only the agent does this.", 403);
       const result = await work({ request, response, actor, sessionId: request.params.id });
       if (result !== undefined && !response.headersSent) response.set("Cache-Control", "no-store").json(actor === "agent" ? maskForAgent(request.params.id, result) : result);
