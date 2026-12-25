@@ -1058,7 +1058,7 @@ let credentialNotify = (entry) => new Promise((resolve, reject) => pendingCreden
 // The administrators' own agents in the members' sandbox (opt-in, own-agent-isolation.js).
 const ownIsolation = new OwnAgentIsolation({
   featureStore, projects, isAdmin: (id) => profileService.isAdmin(id),
-  unavailable: () => (process.platform !== "linux" ? "platform" : agentIsolation ? "agent-user" : tmux.sandbox ? null : process.env.NOYAU_SANDBOX === "0" ? "forced-off" : "missing"),
+  unavailable: () => (process.platform !== "linux" || platform.name !== "linux" ? "platform" : agentIsolation ? "agent-user" : tmux.sandbox ? null : process.env.NOYAU_SANDBOX === "0" ? "forced-off" : "missing"),
 });
 ownIsolation.onReleased = (id, entry) => {
   if (entry.assistant === "codex") releaseCodexThread({ configDir: entry.codexAccountId ? codexAccounts.homeFor(entry.codexAccountId) : path.join(os.homedir(), ".codex"), agentKey: entry.agentId || id, threadId: entry.threadId });
@@ -1270,15 +1270,16 @@ if (tmux.sandbox && (ownIsolation.inUse() || Object.values(store.all()).some((en
 // Same for the strict sandboxes: their sockets sit at the same path, so running agents get their network back.
 for (const projectId of new Set(Object.values(store.all()).filter((entry) => entry?.isolated && entry.projectId && strictSandboxOf(projects.get(entry.projectId)).on).map((entry) => entry.projectId))) void networkGate.open(projectId).catch(swallow("strict-sandbox.reopen"));
 for (const signal of ["SIGTERM", "SIGINT"]) process.prependOnceListener(signal, () => { sshRelay.close(); networkGate.close(); });
-async function ownIsolationStatus() {
+async function ownIsolationStatus({ withSsh = true } = {}) {
   const reason = ownIsolation.unavailable();
-  const ssh = reason ? { available: false, reason: null, hosts: [] } : await sshRelay.start();
-  const own = Object.values(projects.all()).filter((project) => ownIsolation.owns(project.profileId));
+  const ssh = reason || !withSsh ? { available: false, reason: null, hosts: [] } : await sshRelay.start();
+  const own = Object.entries(projects.all()).filter(([, project]) => ownIsolation.owns(project.profileId));
   return {
     available: !reason, reason, enabled: ownIsolation.enabled(),
     ssh: { available: ssh.available, reason: ssh.reason, hosts: ssh.hosts },
     // Noyau's own code, or a folder holding the whole home: their agents do not start while isolation is on for them.
-    blockedProjects: own.filter((project) => { const dir = projectRootOf(project); return dir && !workingDirectoryAllowed(canonicalPath(dir), { hostHome: os.homedir(), root, dataDir }); }).map((project) => ({ name: project.name, isolation: project.agentIsolation || null })),
+    blockedProjects: own.filter(([, project]) => { const dir = projectRootOf(project); return dir && !workingDirectoryAllowed(canonicalPath(dir), { hostHome: os.homedir(), root, dataDir }); }).map(([id, project]) => ({ id, name: project.name, isolation: project.agentIsolation || null })),
+    projectChoices: ownIsolation.projectChoices(),
     isolatedAgents: Object.values(store.all()).filter((entry) => entry?.isolated && !entry.archived).length,
   };
 }

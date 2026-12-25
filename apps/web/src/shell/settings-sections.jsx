@@ -111,7 +111,7 @@ export function SettingsSection({ id, title, description, plain = false, bare = 
 const fold = (text) => String(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 // Search index read from the DOM: it also covers sub-component settings, with no list to keep up to date.
-const ROWS = ".settings-list > article, .panel > header:first-child, .panel-head, .ny-theme-picker";
+const ROWS = ".settings-list > article, .panel > header:first-child, .panel-head, .nyp-card-head, .ny-theme-picker";
 function searchIndex(root, sections) {
   const items = [];
   for (const { id, title, description } of sections) {

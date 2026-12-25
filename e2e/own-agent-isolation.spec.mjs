@@ -9,7 +9,7 @@ import { startIsolatedNoyau } from "./isolated-noyau.mjs";
 import { auditUi } from "./ui-audit.mjs";
 import { shotPath } from "./helpers/shots.mjs";
 import { waitForAnimations } from "./helpers/settle.mjs";
-import { seedStorage } from "./helpers/storage.mjs";
+import { context, openProjectSettings, skipAssistant } from "./helpers/agent-isolation.mjs";
 import { bwrapAvailable } from "../apps/server/sandbox.js";
 
 // The harness keeps its data in the home folder: the project and the engine live elsewhere, as the sandbox hides that data.
@@ -25,23 +25,11 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await noyau?.stop(); if (outside) await fs.rm(outside, { recursive: true, force: true }); });
 
-async function context(browser, width, theme) {
-  const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: width < 760 ? 844 : 900 }, hasTouch: width < 760, colorScheme: theme });
-  await noyau.login(ctx);
-  await seedStorage(ctx, { lang: null });
-  await noyau.api(ctx, "PATCH", "/api/profiles/admin", { theme: theme === "light" ? "light" : "noyau" });
-  return ctx;
-}
-const skipAssistant = async (page) => {
-  const skip = page.getByRole("button", { name: "Passer l'assistant" });
-  if (await skip.isVisible({ timeout: 5_000 }).catch(() => false)) await skip.click();
-};
-
 for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`isolate my own agents ${width} ${theme}`, async ({ browser }) => {
   test.skip(!bwrapAvailable(), "bwrap unavailable");
   const phone = width < 760;
   const touchMin = phone ? 40 : 36;
-  const ctx = await context(browser, width, theme);
+  const ctx = await context(browser, noyau, width, theme);
   await noyau.api(ctx, "PUT", "/api/system/agent-isolation", { enabled: false });
 
   const page = await ctx.newPage();
@@ -70,16 +58,12 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`is
   await page.screenshot({ path: shotPath(`own-isolation-badge-${width}-${theme}.png`) });
   expect(await auditUi(page, { scope: ".terminal-identity", touchMin })).toEqual([]);
 
-  await page.goto(`${noyau.url}/?view=projects`);
-  // The sidebar lists the project too, with its agent.
-  await page.getByRole("button", { name: new RegExp(`${name}.*\\d module`) }).click({ timeout: 30_000 });
-  if (phone) {
-    await page.locator(".pw-head-more:visible").first().click();
-    await page.getByRole("button", { name: "Éditer", exact: true }).last().click();
-  } else {
-    await page.locator(".pw-head-desk", { hasText: "Éditer" }).first().click();
-  }
+  await openProjectSettings(page, noyau, name);
   const row = page.locator(".project-modal .project-isolation-row");
+  const strict = page.getByTestId("project-strict-sandbox");
+  // "General setting" says what it gives today.
+  await expect(row).toContainText("run in a sandbox");
+  await expect(strict.getByRole("switch")).toBeEnabled();
   await row.scrollIntoViewIfNeeded();
   await waitForAnimations(page);
   await page.screenshot({ path: shotPath(`own-isolation-project-${width}-${theme}.png`) });
@@ -87,22 +71,25 @@ for (const width of [1280, 390]) for (const theme of ["dark", "light"]) test(`is
   await row.getByRole("button", { name: "Isolation des agents" }).click();
   await page.getByRole("option", { name: "Sur la machine" }).click();
   await expect(row).toContainText("Sur la machine");
+  await expect(row).toContainText("run on the machine");
+  await expect(strict.getByRole("switch")).toBeDisabled();
+  await expect(strict).toContainText("For isolated agents only");
+  await strict.scrollIntoViewIfNeeded();
+  await waitForAnimations(page);
+  await page.screenshot({ path: shotPath(`own-isolation-project-off-${width}-${theme}.png`) });
+  expect(await auditUi(page, { scope: ".project-modal", touchMin })).toEqual([]);
   const { projects } = await noyau.api(ctx, "GET", "/api/projects");
   expect(projects.find((item) => item.id === project.id).agentIsolation).toBe("off");
-  await ctx.close();
-});
 
-test("without the sandbox the switch is off limits and says why", async ({ browser }) => {
-  const bare = await startIsolatedNoyau({ claudeScript: "#!/bin/sh\nexec cat\n", env: { NOYAU_SANDBOX: "0" } });
-  try {
-    const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 900 } });
-    await bare.login(ctx);
-    const page = await ctx.newPage();
-    await page.goto(`${bare.url}/?view=admin&section=securite`);
-    await skipAssistant(page);
-    const card = page.locator(".own-isolation-card");
-    await expect(card.getByRole("switch")).toBeDisabled({ timeout: 30_000 });
-    await expect(card).toContainText("NOYAU_SANDBOX=0");
-    await ctx.close();
-  } finally { await bare.stop(); }
+  // Back in Administration, the card lists the projects with their own choice.
+  await page.goto(`${noyau.url}/?view=admin&section=securite`);
+  await expect(card.locator("div", { has: page.locator("dt", { hasText: "Projects kept on the machine" }) }).last()).toContainText(name);
+  await waitForAnimations(page);
+  await card.screenshot({ path: shotPath(`own-isolation-card-choices-${width}-${theme}.png`) });
+  expect(await auditUi(page, { scope: ".own-isolation-card", touchMin })).toEqual([]);
+  if (!phone) {
+    await page.locator(".ny-settings-search input").first().fill("isoler mes propres", { timeout: 10_000 });
+    await expect(page.getByText("Isoler mes propres agents").first()).toBeVisible();
+  }
+  await ctx.close();
 });

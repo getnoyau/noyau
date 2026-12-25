@@ -179,8 +179,9 @@ export function systemRoutes({ adminOnly, agentCommunication, agentIsolation, ag
   });
 
   // Settings > Administration: isolate the administrators' own agents (opt-in).
-  router.get("/api/system/agent-isolation", adminOnly, async (_request, response, next) => {
-    try { response.json(await ownIsolationStatus()); } catch (error) { next(error); }
+  // ssh=0: the project window only needs the state, not the Git relay started to answer.
+  router.get("/api/system/agent-isolation", adminOnly, async (request, response, next) => {
+    try { response.json(await ownIsolationStatus({ withSsh: request.query.ssh !== "0" })); } catch (error) { next(error); }
   });
   router.put("/api/system/agent-isolation", adminOnly, async (request, response, next) => {
     try {

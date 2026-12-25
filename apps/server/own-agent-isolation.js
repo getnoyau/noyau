@@ -37,6 +37,12 @@ export class OwnAgentIsolation {
     return this.enabled();
   }
 
+  /** Administrators' projects that do not follow the general setting. */
+  projectChoices() {
+    return Object.entries(this.projects.all()).filter(([, project]) => project && this.owns(project.profileId) && PROJECT_MODES.includes(project.agentIsolation))
+      .map(([id, project]) => ({ id, name: project.name, isolation: project.agentIsolation }));
+  }
+
   /** At least one agent may need it: keeps the credential copies fresh. */
   inUse() { return this.enabled() || Object.values(this.projects.all()).some((project) => project?.agentIsolation === "on"); }
 
@@ -49,6 +55,8 @@ export class OwnAgentIsolation {
   /** An agent that must be isolated never starts without its sandbox. */
   assertAvailable() {
     const reason = this.unavailable();
+    // Nothing to install there: only lifting the isolation starts the agent.
+    if (reason === "platform") throw publicError("isolation-unavailable", "This agent must run isolated, but isolation is not available on this system yet. Choose \"On the machine\" in the project's settings, or turn isolation off in Settings > Administration > Security.", 409);
     if (reason) throw publicError("isolation-unavailable", "This agent must run isolated, but the sandbox is not available on this machine. Install bubblewrap, or turn isolation off in Settings > Administration > Security.", 409);
   }
 }

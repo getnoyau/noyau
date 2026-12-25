@@ -102,7 +102,7 @@ The web terminal goes through `tmux send-keys`: the member's tmux keys do not op
 
 ## Isolating the administrators' own agents
 
-Off by default. Settings > Administration > Security > "Isolate my own agents" applies to every project; each project can also choose "Isolated" or "On the machine" in its settings. It takes effect the next time each agent starts, and an "Isolated" badge shows in its header. Without a usable `bwrap`, the switch is disabled and gives the reason. An agent that must be isolated never starts without the sandbox.
+Off by default. Settings > Administration > Security > "Isolate my own agents" applies to every project; each project can also choose "Isolated" or "On the machine" in its settings. It takes effect the next time each agent starts, and an "Isolated" badge shows in its header. The project setting says what its agents get today, and the card lists the projects with their own choice. Without a usable `bwrap` (macOS included), both settings are disabled and give the reason; on Windows, Noyau runs in WSL2 and uses `bwrap` there. An agent that must be isolated never starts without the sandbox.
 
 It is the sandbox described above, with these differences (`apps/server/own-agent-isolation.js`):
 

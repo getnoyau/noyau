@@ -38,7 +38,13 @@ test("off by default, then the general setting, then each project's own choice",
 
 test("an agent that must be isolated does not start without the sandbox", () => {
   assert.throws(() => isolation({ reason: "missing" }).assertAvailable(), { publicCode: "isolation-unavailable" });
+  assert.throws(() => isolation({ reason: "platform" }).assertAvailable(), (error) => error.publicCode === "isolation-unavailable" && !/bubblewrap/.test(error.message), "nothing to install on macOS");
   assert.doesNotThrow(() => isolation().assertAvailable());
+});
+
+test("the administration card names the projects with their own choice, never a member's", () => {
+  const projects = { a: { name: "Atlas", agentIsolation: "on", profileId: "alex" }, b: { name: "Orbit", agentIsolation: "off" }, c: { name: "Plain", profileId: "alex" }, d: { name: "Sam's", agentIsolation: "off", profileId: "sam" } };
+  assert.deepEqual(isolation({ projects }).projectChoices(), [{ id: "a", name: "Atlas", isolation: "on" }, { id: "b", name: "Orbit", isolation: "off" }]);
 });
 
 test("writable folders: the project, its repository and its real worktrees only", (t) => {

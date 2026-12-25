@@ -129,10 +129,14 @@
 .nyadm-facts dt { flex: 0 1 auto; font-size: var(--ny-text-sm); color: var(--ny-text); }
 .nyadm-facts dd { flex: 1 1 50%; min-width: 0; margin: 0; text-align: right; color: var(--ny-text-muted); }
 .nyadm-facts .nyadm-fact-wait { margin: 0 0 0 auto; }
+/* Sentences, not figures: read from the left, all starting on the same column. */
+.own-isolation-facts dt { flex: 0 0 26%; }
+.own-isolation-facts dd { text-align: left; }
 @container (max-width: 480px) {
   .nyadm-facts > div { flex-direction: column; align-items: stretch; padding: var(--ny-space-3) var(--ny-space-4); }
   .nyadm-facts dd { text-align: left; }
   .nyadm-facts .nyadm-fact-wait { margin: 0; }
+  .own-isolation-facts dt { flex-basis: auto; }
 }
 
 /* Overview tiles: five in a row, else three over two, else two per row; never one tile alone beside a gap. */

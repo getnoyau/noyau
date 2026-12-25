@@ -169,7 +169,7 @@ export function adminDemo(state, method, url, body = {}, now = () => Date.now())
   }
   if (pathname === "/api/system/agent-isolation") {
     if (method === "PUT") { admin.ownIsolation = body.enabled === true; log("instance.agent-isolation", null, { enabled: admin.ownIsolation }); }
-    return { available: true, reason: null, enabled: admin.ownIsolation === true, ssh: { available: true, reason: null, hosts: ["github.com"] }, blockedProjects: [], isolatedAgents: 0 };
+    return { available: true, reason: null, enabled: admin.ownIsolation === true, ssh: { available: true, reason: null, hosts: ["github.com"] }, blockedProjects: [], projectChoices: [], isolatedAgents: 0 };
   }
   if (pathname === "/api/health") {
     const iso = (offset) => new Date(now() - offset).toISOString();

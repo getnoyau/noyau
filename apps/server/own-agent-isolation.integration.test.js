@@ -104,6 +104,8 @@ test("without the sandbox: the setting says why, and an agent that must be isola
   assert.deepEqual([refused.status, refused.data.code], [409, "isolation-unavailable"]);
   assert.equal((await app.alex("PATCH", `/api/projects/${ORBIT}`, { json: { agentIsolation: "on" } })).status, 200);
   assert.equal((await app.create(ORBIT)).status, 409, "never started without its walls");
+  const after = (await app.alex("GET", `${SETTING}?ssh=0`)).data;
+  assert.deepEqual(after.projectChoices.map(({ id, isolation }) => [id, isolation]), [[ORBIT, "on"]]);
 });
 
 test("strict sandbox: no network but the gate, nothing written above the project, .env hidden", { skip, timeout: 180_000 }, async (t) => {

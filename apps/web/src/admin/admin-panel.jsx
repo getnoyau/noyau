@@ -369,7 +369,7 @@ export default function AdminPanel({ api: rawApi, profile, profileId, onProfiles
         <SharesPanel shares={data.shares} shareableAgents={data.shareableAgents} settings={data.settings} users={data.users} api={api} onChanged={load} />
       </div>)}
     </SettingsSection>
-    <SettingsSection id="securite" group={group.people} title={tr("common.security")} description={tr("admin.sessionsSignedDevicesPasskeysSign")} bare>
+    <SettingsSection id="securite" group={group.people} title={tr("common.security")} description={tr("admin.securityDescription")} bare>
       {ready(() => <div className="nyadm">
         <SessionsPanel sessions={data.sessions} api={api} onChanged={load} />
         <LoginAttemptsPanel api={api} />

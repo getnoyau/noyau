@@ -5,12 +5,11 @@ import { projectFolder } from "../../../../packages/shared/project-folder.js";
 import { useDirty, Modal } from "../ui/modal.jsx";
 import { ScreenControlOption } from "../screen-control/screen-control-option.jsx";
 import { AppIcon } from "../app-icon.jsx";
-import { MenuSelect } from "../shell/menu-select.jsx";
 import { NoyauLoading } from "../noyau-loader.jsx";
 import { GuardrailsFields } from "../agent-guardrails.jsx";
 import { StarterPackFields, StarterPackPanel, packBody } from "../starter-pack.jsx";
 import { BugPatternPanel } from "../bug-patterns.jsx";
-import { StrictSandboxSettings } from "../strict-sandbox.jsx";
+import { AgentIsolationSettings } from "../agent-isolation-settings.jsx";
 import { ProjectSetupPanel } from "../project-setup-panel.jsx";
 import { api } from "../app/api.js";
 import { ShareDialog } from "../app/lazy-views.jsx";
@@ -65,25 +64,6 @@ function TrustedCommandsSwitch({ project }) {
       : tr("projects.gitHooksScriptsPreviewsRun");
   return <>
     <label className="checkbox-option project-trust-row"><span><strong>{tr("projects.trustedProjectCommandsWithoutIsolation")}</strong><small>{hint}</small></span><input type="checkbox" role="switch" className="project-switch" checked={trusted} disabled={busy} onChange={(event) => toggle(event.target.checked)} aria-label={tr("projects.trustedProjectCommandsWithoutIsolation")} /></label>
-    {error && <p className="form-error" role="alert">{error}</p>}
-  </>;
-}
-
-// Administrators only: this project's agents in the sandbox, on the machine, or as Administration > Security says.
-function AgentIsolationSelect({ project }) {
-  const [mode, setMode] = useState(project.agentIsolation || "");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  async function choose(next) {
-    setBusy(true); setError("");
-    try {
-      const result = await api(`/api/projects/${encodeURIComponent(project.id)}`, { method: "PATCH", body: JSON.stringify({ agentIsolation: next || null }) });
-      setMode(result.project?.agentIsolation || "");
-    } catch (failure) { setError(failure.message); } finally { setBusy(false); }
-  }
-  return <>
-    <div className="checkbox-option project-isolation-row"><span><strong>{tr("projects.agentIsolation")}</strong><small>{tr("projects.agentIsolationHint")}</small></span>
-      <MenuSelect value={mode} disabled={busy} onChange={choose} label={tr("projects.agentIsolation")} options={[{ value: "", label: tr("projects.agentIsolationGeneral") }, { value: "on", label: tr("projects.agentIsolationOn") }, { value: "off", label: tr("projects.agentIsolationOff") }]} /></div>
     {error && <p className="form-error" role="alert">{error}</p>}
   </>;
 }
@@ -240,8 +220,7 @@ export function ProjectModal({ project, isAdmin = false, onClose, onSaved, onOpe
           <label className="checkbox-option"><span><strong>{tr("common.trackRequestsTasks")}</strong><small>{tr("projects.whenAskProjectAgentChange")}</small></span><input type="checkbox" role="switch" className="project-switch" checked={todoTracking} onChange={(event) => setTodoTracking(event.target.checked)} /></label>
           {isAdmin && project?.id && <TrustedCommandsSwitch project={project} />}
           {project?.id && project.canEdit !== false && <ScreenControlOption api={api} kind="projects" id={project.id} />}
-          {isAdmin && project?.id && project.canEdit !== false && <AgentIsolationSelect project={project} />}
-          {isAdmin && project?.id && project.canEdit !== false && <StrictSandboxSettings project={project} />}
+          {isAdmin && project?.id && project.canEdit !== false && <AgentIsolationSettings project={project} />}
           </div>
           {!project && packOffer && (
             <details className="new-agent-options" data-testid="project-starter-pack-section"><summary>{tr("starterPack.section")}</summary>

@@ -61,6 +61,8 @@ body.script-fullscreen { overflow: hidden; }
 .project-modal .project-options > .project-share-row > button { flex: none; height: 32px; min-height: 32px; }
 .project-modal .project-options > .project-isolation-row > .ny-menu-select { flex: none; }
 .project-modal .project-isolation-row .ny-menu-select-trigger { min-height: 32px; white-space: nowrap; }
+.project-modal .project-options > .form-error { margin: 0 var(--ny-space-3) var(--ny-space-3); font-size: var(--ny-text-xs); }
+.project-modal .project-options > .checkbox-option :is(input.project-switch, .ny-menu-select-trigger):disabled { opacity: .5; cursor: default; }
 .project-modal .project-options > .project-strict-hosts { display: grid; gap: var(--ny-space-2); margin: 0; padding: 0 var(--ny-space-3) var(--ny-space-3); }
 .project-modal .project-strict-hosts > label { display: grid; }
 .project-modal .project-strict-hosts-row { display: flex; gap: var(--ny-space-2); }

@@ -102,7 +102,7 @@ Le terminal web passe par `tmux send-keys` : les touches tmux du membre n'ouvren
 
 ## Isoler les agents des administrateurs
 
-Désactivé par défaut. Réglages > Administration > Sécurité > « Isoler mes propres agents » vaut pour tous les projets ; chaque projet peut aussi choisir « Isolés » ou « Sur la machine » dans ses réglages. Le choix s'applique au prochain démarrage de chaque agent, et un badge « Isolé » s'affiche dans son en-tête. Sans `bwrap` utilisable, l'interrupteur est désactivé et dit pourquoi. Un agent qui doit être isolé ne démarre jamais sans le bac à sable.
+Désactivé par défaut. Réglages > Administration > Sécurité > « Isoler mes propres agents » vaut pour tous les projets ; chaque projet peut aussi choisir « Isolés » ou « Sur la machine » dans ses réglages. Le choix s'applique au prochain démarrage de chaque agent, et un badge « Isolé » s'affiche dans son en-tête. Le réglage du projet dit ce qu'il en est aujourd'hui, et la carte liste les projets qui ont leur propre choix. Sans `bwrap` utilisable (macOS compris), les deux réglages sont désactivés et disent pourquoi ; sous Windows, Noyau tourne dans WSL2 et y utilise `bwrap`. Un agent qui doit être isolé ne démarre jamais sans le bac à sable.
 
 C'est le bac à sable décrit plus haut, avec ces différences (`apps/server/own-agent-isolation.js`) :
 
