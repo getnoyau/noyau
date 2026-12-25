@@ -150,13 +150,13 @@ Every candidate that reached the writing step: post, author, network, score, rea
 
 ## Delivery
 
-Each step can ship alone.
+Version 1 is the five steps. Each can ship alone.
 
 1. Repeated runs, the mode setting, the queue actions, the log, and **Copy + open** on all networks. No key needed: useful from day one.
 2. The server-side sender, with YouTube automatic and Bluesky by tap. The check step and its 100 cases, the caps, pause and log are finished before the first automatic comment.
-3. Answers under our own posts on YouTube and Bluesky.
-4. Answers under our own posts on Instagram, Facebook, Threads and TikTok.
-5. Prepared in the browser, with the send guard.
+3. **Prepared in the browser**, with the send guard, on Instagram, Facebook, TikTok, Threads, X and YouTube. The guard and its bypass tests are finished before the mode can be turned on. It needs only step 1, so it can be built at the same time as step 2.
+4. Answers under our own posts on YouTube and Bluesky.
+5. Answers under our own posts on Instagram, Facebook, Threads and TikTok.
 
 **Not in version 1.** Instagram mentions: their identifiers are delivered by webhook, which needs a public address Meta can call. Threads on other people's posts by API: needs Meta's review. X by API: paid.
 
@@ -189,7 +189,7 @@ Each step can ship alone.
 
 1. Decided on 25 December 2026: YouTube is automatic from the start, 2 to 3 comments a day, with the relevance filter, no repeats, disclosure, pause and log.
 2. Decided on 25 December 2026: LinkedIn and Reddit have Copy + open only. X also has Prepared in the browser, off by default, with its rule shown first.
-3. Is that mode worth its core work, given that Copy + open costs one more paste? Recommended: build it last, only if Copy + open proves too slow.
+3. Decided on 25 December 2026: Prepared in the browser is part of version 1. It stays off by default on each network, shows the risk first, and only a person clicks Send.
 4. Answers under our own posts: automatic or by tap at first? Recommended: tap.
 5. Real tests with the founder present: one Bluesky reply, one YouTube comment, one Instagram answer?
 6. Noyau has no Bluesky, Reddit, Threads or Facebook account known to this document. Which ones should exist first? Recommended: Bluesky.
