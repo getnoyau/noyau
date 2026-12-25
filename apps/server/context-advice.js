@@ -45,11 +45,13 @@ export function contextAdvice(session) {
   if (session.usage?.contextPercent === null || session.usage?.contextPercent === undefined) return null;
   const percent = Number(session.usage.contextPercent);
   if (!Number.isFinite(percent)) return null;
+  // Unknown remaining tokens (null) are not zero tokens either.
+  const tokens = session.usage.remainingTokens ?? NaN;
   const match = THRESHOLDS.find((item) => percent <= item.max);
   const base = {
     percent: Math.max(0, Math.min(100, Math.round(percent))),
     estimated: Boolean(session.usage?.estimated),
-    remainingTokens: Number.isFinite(Number(session.usage?.remainingTokens)) ? Number(session.usage.remainingTokens) : null,
+    remainingTokens: Number.isFinite(Number(tokens)) ? Number(tokens) : null,
   };
   if (percent <= SATURATED_PERCENT || base.remainingTokens === 0) return { ...base, ...SATURATED };
   if (!match) return { ...base, level: "ok", rank: 0, label: "Healthy context", message: "", action: null };

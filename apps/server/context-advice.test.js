@@ -2,6 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { contextAdvice, contextAlerts, optimizeCommand, supportsOptimize } from "./context-advice.js";
+import { ContextAutoFresh } from "./context-autofresh.js";
+import { parseFreshClaudeUsage } from "./usage.js";
 
 const session = (id, assistant, contextPercent, extra = {}) => ({ id, name: id, assistant, usage: contextPercent === null ? null : { contextPercent, ...extra } });
 
@@ -40,4 +42,28 @@ test("each agent has its own reset command", () => {
   assert.equal(supportsOptimize("shell"), false);
   assert.throws(() => optimizeCommand("shell", "compact"), { publicCode: "optimization-unsupported" });
   assert.throws(() => optimizeCommand("claude", "boom"), { publicCode: "optimization-mode-invalid" });
+});
+
+test("an unknown number of remaining tokens is not a full context", () => {
+  // New Claude agent before its first answer (window not known yet), and Codex read from its screen.
+  for (const [assistant, percent] of [["claude", 100], ["codex", 80]]) {
+    const advice = contextAdvice(session("a", assistant, percent, { remainingTokens: null }));
+    assert.equal(advice.level, "ok", assistant);
+    assert.equal(advice.remainingTokens, null);
+  }
+  assert.equal(contextAdvice(session("a", "claude", 60, { remainingTokens: 0 })).level, "saturated");
+  assert.equal(contextAdvice(session("a", "claude", 4, { remainingTokens: null })).level, "saturated");
+});
+
+test("a Claude agent just cleared, window still unknown, is not restarted by itself", async () => {
+  const entry = { assistant: "claude", agentSessionId: "s", transcriptPath: "/p/s.jsonl" };
+  const usage = parseFreshClaudeUsage('{"type":"user","message":{"content":"/clear"}}\n', null);
+  const launched = [];
+  const autoFresh = new ContextAutoFresh({
+    store: { get: () => entry, set: async () => {} }, list: async () => [], measure: async () => usage, blocker: async () => false,
+    fresh: async (id) => { launched.push(id); }, log: {},
+  });
+  await autoFresh.check({ id: "a" });
+  assert.equal(usage.remainingTokens, null);
+  assert.deepEqual(launched, []);
 });

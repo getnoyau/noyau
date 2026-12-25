@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "An agent whose remaining context is not known yet no longer shows \"Context full\", and is no longer restarted because of it."
+  ]
+}
