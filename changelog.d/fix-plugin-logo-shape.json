@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "Plugin pages such as Social: a project logo saved as an SVG without a size is no longer squeezed to half its width in some browsers."
+  ]
+}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Versioned, profile-scoped image cache; API data and session tokens are never cached.
+import { sizedImage } from './svg-size.js';
 import { BROWSER_STORAGE_MS, withTimeout } from './with-timeout.js';
 const THUMB_SIZE = 96;
 const thumbKey = (src) => {
@@ -25,7 +26,7 @@ export async function saveProjectThumb(src, blob, { store = globalThis.localStor
 }
 const inFlight = new Map();
 const revalidated = new Set();
-const announce = (src, blob) => globalThis.dispatchEvent?.(new CustomEvent('noyau:project-image', { detail: { src, blob } }));
+const announce = async (src, blob) => globalThis.dispatchEvent?.(new CustomEvent('noyau:project-image', { detail: { src, blob: await sizedImage(blob) } }));
 
 // The cached copy shows at once; once per launch the server is asked again, since a logo found in the repository changes without its version.
 function revalidate(src, url, saved, cache, { fetchImpl, thumb, onChange }) {
@@ -54,10 +55,10 @@ async function sameBytes(a, b) {
   return x.every((byte, index) => byte === y[index]);
 }
 
-// Every screen mounts its icons at the same time: a single request per image.
+// Every screen mounts its icons at the same time: a single request per image. The cache keeps the server's bytes, screens get a drawable copy.
 export function cachedProjectImage(src, scope, options) {
   const key = `${scope}|${src}`;
-  if (!inFlight.has(key)) inFlight.set(key, loadProjectImage(src, scope, options).finally(() => inFlight.delete(key)));
+  if (!inFlight.has(key)) inFlight.set(key, loadProjectImage(src, scope, options).then(sizedImage).finally(() => inFlight.delete(key)));
   return inFlight.get(key);
 }
 
