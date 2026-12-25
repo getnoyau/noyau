@@ -43,7 +43,7 @@ Every network starts on the safest mode it has. Changing it is a choice of the p
 | Instagram | Copy + open | Browser | Automatic: the API comments only on our own media, or where we are @mentioned [6]. Mentions come later, see "Not in version 1" |
 | Facebook | Copy + open | Browser | Automatic: Meta documents only the Page's own posts [7] |
 | TikTok | Copy + open | Browser | Automatic: own videos only [8] |
-| X | Copy + open | – | Automatic: refused unless the author mentioned or quoted us [9], and every call is paid. Browser: "No scraping, browser automation, or unofficial methods" [10] |
+| X | Copy + open | Browser, against X's written rule: see the risk below | Automatic: refused unless the author mentioned or quoted us [9], and every call is paid |
 | LinkedIn | Copy + open | – | Automatic: the API must not be used "to automate posting" [11], page or profile. Browser: its help page names AI agents among forbidden tools [12] |
 | Reddit | Copy + open | – | Browser: `robots.txt` refuses every robot. Automatic: not planned, API access needs approval |
 
@@ -53,6 +53,7 @@ Every network starts on the safest mode it has. Changing it is a choice of the p
 |---|---|
 | Instagram, Facebook, Threads | Meta forbids automated access to its sites without permission [13]. It could restrict or close this account, even though you click Send yourself. |
 | TikTok | TikTok forbids automated tools that get around its systems or extract content [14]. It could restrict or ban this account, even though you click Send yourself. |
+| X | X's rules say: "No scraping, browser automation, or unofficial methods" [10]. Here an agent opens the post and types, so this mode breaks that rule, even though you click Send yourself. X could suspend this account. |
 | YouTube | YouTube's official route exists: "Tap to send" does the same thing without this risk. |
 
 Hacker News, GitHub and Discord are excluded in every mode: Hacker News refuses generated or AI-edited text [15], GitHub refuses advertising in other people's spaces [16], and Discord refuses automated user accounts and bulk messages [17].
@@ -177,15 +178,15 @@ Each step can ship alone.
 | Risk | Level | Answer |
 |---|---|---|
 | YouTube treats automatic comments as spam. Bringing visibility is close to what its rule describes | Medium to high | Off by default, 2 a day, useful text, stop at the first refusal. The risk cannot be removed |
-| An account is restricted because of the browser mode | Medium to high | Off by default, risk shown, not offered on X, LinkedIn and Reddit |
+| An account is restricted because of the browser mode | Medium to high | Off by default, risk shown, not offered on LinkedIn and Reddit. Highest on X, whose rules name browser automation |
 | New accounts with almost no followers look like spam | High at first | Posts of their own first, 2 comments a day |
 | Copy + open is left unused because it takes time | Medium | Few, well-chosen cards; they expire |
 | A wrong or tactless automatic comment | Medium | Check step, log with a delete link, tap mode |
 
-## Open decisions
+## Decisions
 
 1. YouTube: allow the Automatic mode, or keep only "Tap to send"? Recommended: tap for the first month.
-2. Prepared in the browser: confirm that X, LinkedIn and Reddit do not have it, since their rules name it or refuse robots? Recommended: yes.
+2. Decided on 25 December 2026: LinkedIn and Reddit have Copy + open only. X also has Prepared in the browser, off by default, with its rule shown first.
 3. Is that mode worth its core work, given that Copy + open costs one more paste? Recommended: build it last, only if Copy + open proves too slow.
 4. Answers under our own posts: automatic or by tap at first? Recommended: tap.
 5. Real tests with the founder present: one Bluesky reply, one YouTube comment, one Instagram answer?
