@@ -452,6 +452,9 @@ export async function main(argv = process.argv.slice(2), { log = console.log, er
   return command ? 1 : 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Real paths: started through a linked folder, a plain comparison would end the runner without a word.
+// Same check as scripts/main-script.mjs, repeated because this signed package imports only its own files.
+const realPath = (file) => { try { return fsSync.realpathSync(file); } catch { return null; } };
+if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) {
   main().then((code) => { if (code) process.exit(code); }, (failure) => { console.error(failure.message); process.exit(1); });
 }

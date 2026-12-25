@@ -8,6 +8,7 @@ import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { ESLint } from "eslint";
+import { RUNNER_FILES } from "../apps/runner/protocol.mjs";
 import { encodeConfig } from "../apps/server/agent-guardrails.js";
 import { isMainScript } from "../scripts/main-script.mjs";
 
@@ -22,7 +23,7 @@ function tmpDir(t) {
 
 // Without the caller's Noyau variables or home: no script here can reach a real server, account or key.
 function run(file, args, { cwd, input = "" }) {
-  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(NOYAU|CLAUDE|TMUX)/.test(name))), HOME: cwd };
+  const env = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(NOYAU|CLAUDE|TMUX|XDG)/.test(name))), HOME: cwd };
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [file, ...args], { cwd, env, timeout: SCRIPT_TIMEOUT_MS });
     let output = "";
@@ -103,6 +104,23 @@ test("the merge driver keeps our version when Git starts it through a linked fol
   assert.equal(status, 0, output);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "ours.json"), "utf8")).version, "1.2.0");
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "theirs.json"), "utf8")).version, "1.2.0", "the driver ran");
+});
+
+test("the runner starts through a linked folder, and only when it is started", async (t) => {
+  const dir = tmpDir(t);
+  // The three files alone, as on a machine that installed the runner.
+  fs.mkdirSync(path.join(dir, "installed"));
+  for (const name of RUNNER_FILES) fs.copyFileSync(path.join(root, "apps/runner", name), path.join(dir, "installed", name));
+  fs.symlinkSync(path.join(dir, "installed"), path.join(dir, "linked"));
+  for (const folder of ["installed", "linked"]) {
+    const { status, output } = await run(path.join(dir, folder, "noyau-runner.mjs"), ["list"], { cwd: dir });
+    // Without a pairing it says so whatever the command, and changes nothing.
+    assert.match(output, /not linked yet/, folder);
+    assert.equal(status, 1, output);
+  }
+  const importer = path.join(dir, "importer.mjs");
+  fs.writeFileSync(importer, 'await import("./linked/noyau-runner.mjs");\nprocess.argv[1] = "/no/such/file";\nawait import("./linked/noyau-runner.mjs?again");\nconsole.log("imported");\n');
+  assert.deepEqual(await run(importer, ["list"], { cwd: dir }), { status: 0, output: "imported\n" });
 });
 
 test("isMainScript: started directly or through a link, not imported, not a word that is no file", (t) => {

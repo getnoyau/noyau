@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The Noyau runner now starts when its folder is reached through a link. Before, it ended without doing anything or showing an error. Runners with automatic updates on receive this fix by themselves; the others get it when you reinstall them from the Runners page."
+  ]
+}
