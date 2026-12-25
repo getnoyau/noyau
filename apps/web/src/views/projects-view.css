@@ -250,9 +250,11 @@ button.tracker-tag.empty { color: var(--muted); border-style: dashed; }
 .module-tracker-filters button[data-status="4"], .module-tracker-cell.status[data-status="4"] { --tone: var(--violet); }
 .module-tracker-filters button[data-status]::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--tone); }
 .module-tracker-filters button[data-status][aria-pressed="true"] { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 18%, transparent); }
-.module-tracker-cell.status select { border-color: color-mix(in srgb, var(--tone) 60%, transparent); background: color-mix(in srgb, var(--tone) 18%, var(--c-0b0f0d)); color: color-mix(in srgb, var(--tone) 75%, white); font-weight: 600; }
+.module-tracker-cell.status select { border-color: color-mix(in srgb, var(--tone) 60%, transparent); background: color-mix(in srgb, var(--tone) 18%, var(--c-0b0f0d)); color: color-mix(in srgb, var(--tone) 75%, var(--text)); font-weight: 600; }
 .module-tracker-cell.status select option { background: var(--c-0b0f0d); color: var(--text); }
-.tracker-tag[style] { border-color: color-mix(in srgb, var(--tag) 55%, transparent); background: color-mix(in srgb, var(--tag) 16%, transparent); color: color-mix(in srgb, var(--tag) 70%, white); }
+.tracker-tag[style] { border-color: color-mix(in srgb, var(--tag) 55%, transparent); background: color-mix(in srgb, var(--tag) 16%, transparent); color: color-mix(in srgb, var(--tag) 70%, var(--text)); }
+/* Tag colours are picked for a dark page: on a light one the text leans on the text colour to stay readable. */
+:root[data-theme="light"] .tracker-tag[style] { color: color-mix(in srgb, var(--tag) 30%, var(--text)); }
 button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--tag) 60%, transparent); font-weight: 600; }
 .tracker-tag.selected[style] { border-color: var(--tag); background: color-mix(in srgb, var(--tag) 30%, transparent); box-shadow: 0 0 0 1px var(--tag) inset; }
 .module-tracker-handle { flex: none; display: grid; place-items: center; width: 32px; height: 36px; margin-left: -4px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; user-select: none; }
@@ -280,7 +282,7 @@ button.tracker-tag.current[style] { border: 1px solid color-mix(in srgb, var(--t
   .module-tracker-line > .module-tracker-handle, .module-tracker-line > .module-tracker-thumb { height: 40px; }
   .module-tracker-line > .module-tracker-thumb { width: 40px; }
   .module-tracker-line > .module-tracker-title { min-height: 40px; flex-basis: calc(100% - 96px); }
-  .module-tracker-line > .module-tracker-script-toggle, .module-tracker-line .module-tracker-cell select, .module-tracker-line .tracker-tag.current, .module-tracker-filters button, .module-tracker-add, .module-tracker-detail .rs-tool, .module-tracker-detail .rs-toolbar select, .tracker-script-bar button, .module-tracker-detail input, .module-tracker-form-actions button { min-height: 40px; }
+  .module-tracker-line > .module-tracker-script-toggle, .module-tracker-line .module-tracker-cell select, .module-tracker-line .tracker-tag.current, .module-tracker-filters button, .module-tracker-add, .module-tracker-detail .rs-tool, .module-tracker-detail .rs-toolbar select, .tracker-script-bar button, .module-tracker-detail .tracker-tag.current, .module-tracker-detail .tracker-image label input, .module-tracker-form-actions button { min-height: 40px; }
 }
 /* Tab layout editor: grip drag to reorder. */
 .pw-layout-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

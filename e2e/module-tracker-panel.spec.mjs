@@ -114,7 +114,7 @@ test("tracker panel: opens, switches, closes by the row, the button and Escape",
   await expect(panel).toHaveCount(0);
   // Escape saves what is being typed, then closes; a tag menu open in the panel closes first.
   await row("b").locator(".module-tracker-title").click();
-  await panel.getByRole("button", { name: /TikTok ▾/ }).click();
+  await panel.getByRole("button", { name: "TikTok", exact: true }).click();
   await expect(panel.locator(".tracker-tag-menu")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(panel.locator(".tracker-tag-menu")).toHaveCount(0);
