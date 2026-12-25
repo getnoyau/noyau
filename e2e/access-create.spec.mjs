@@ -146,4 +146,15 @@ for (const { tag, ...viewport } of VIEWS) for (const theme of ["noyau", "light"]
     expect((await page.evaluate(() => window.closedWith)).status).toBe("connected");
     expect(errors).toEqual([]);
   });
+
+  test(`plugin window ${tag} ${theme}: what the founder must know first is said before the start`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("noyau:lang", "en"));
+    await mockServer(page);
+    for (const { id, name, note } of Object.values(ACCESS_SERVICES).filter((service) => service.note)) {
+      await page.goto(`/e2e/access-create.html?theme=${theme}&service=${id}&name=${name}`);
+      await expect(page.locator(".nykey-about")).toHaveText(note.en);
+      await expect(page.getByRole("button", { name: "Create it for me" })).toBeEnabled();
+      await look(page, `plugin-note-${id}`, "[role=dialog]");
+    }
+  });
 });

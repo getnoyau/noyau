@@ -12,6 +12,8 @@ async function api(path, options = {}) {
   return body;
 }
 
+const { service = "zernio", name = "Zernio" } = Object.fromEntries(new URLSearchParams(location.search));
+
 createRoot(document.getElementById("root")).render(
-  <AccessCreateDialog api={api} plugin={{ id: "social", name: "Social" }} project={{ id: "shop", name: "Shop" }} serviceId="zernio" serviceName="Zernio" connection="zernio" onClose={(setup) => { window.closedWith = setup; }} />,
+  <AccessCreateDialog api={api} plugin={{ id: "social", name: "Social" }} project={{ id: "shop", name: "Shop" }} serviceId={service} serviceName={name} connection={service} onClose={(setup) => { window.closedWith = setup; }} />,
 );
