@@ -42,9 +42,9 @@ for (const run of RUNS) {
     await page.goto("/?demo=1&view=playbooks");
     await page.waitForFunction(() => window.__noyauMounted, null, { timeout: 30_000 });
     await expect(page.locator(".pb-card:not(.pb-skeleton)").first()).toBeVisible();
-    await expect(page.locator(".pb-card:not(.pb-skeleton)")).toHaveCount(19);
+    await expect(page.locator(".pb-card:not(.pb-skeleton)")).toHaveCount(20);
     await expect(page.locator(".pb-outline")).toHaveCount(0);
-    await expect(page.locator(".pb-cover img")).toHaveCount(19);
+    await expect(page.locator(".pb-cover img")).toHaveCount(20);
     // Real brand glyphs, and the category filters stay on one scrolling row.
     await expect(page.locator(".pb-card .pb-mark.logo svg").first()).toBeVisible();
     const filterTops = await page.locator(".pb-filters button").evaluateAll((buttons) => new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))).size);
@@ -59,13 +59,13 @@ for (const run of RUNS) {
     await page.locator(".pb-card-wrap").nth(1).getByTestId("pb-card-done").click();
     await page.locator(".pb-card-wrap").nth(1).hover();
     await page.locator(".pb-card-wrap").nth(1).getByTestId("pb-card-hide").click();
-    await expect(page.locator(".pb-grid").first().locator(".pb-card")).toHaveCount(17);
+    await expect(page.locator(".pb-grid").first().locator(".pb-card")).toHaveCount(18);
     await page.getByTestId("pb-marked").locator(".pb-marked-toggle").click();
     await expect(page.getByTestId("pb-marked").locator(".pb-card")).toHaveCount(2);
     await audit("catalog-marked");
     for (let left = 2; left > 0; left -= 1) await page.getByTestId("pb-marked").getByTestId("pb-card-unmark").first().click();
     await expect(page.getByTestId("pb-marked")).toHaveCount(0);
-    await expect(page.locator(".pb-card:not(.pb-skeleton)")).toHaveCount(19);
+    await expect(page.locator(".pb-card:not(.pb-skeleton)")).toHaveCount(20);
 
     await page.locator(".pb-card:not(.pb-skeleton)").filter({ hasText: STORES[run.lang] }).click();
     await expect(page.locator(".pb-detail-hero h2")).toBeVisible();
