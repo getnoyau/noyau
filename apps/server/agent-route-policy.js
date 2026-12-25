@@ -51,6 +51,11 @@ export const AGENT_ROUTES = [
   // Its project's "To validate" queue: submit, read comments, mark them applied; deciding stays with the founder.
   rule("GET POST", "/api/agent/reviews"),
   rule("POST", `/api/agent/reviews/${ID}/applied`),
+  // scripts/noyau-comments.mjs: rounds and proposed comments of its project; claim/result only work when the owner turned on browserAuto.
+  rule("GET", "/api/agent/comments"),
+  rule("POST", "/api/agent/comments/(?:rounds|rounds/end|cards|topics|communities)"),
+  rule("POST", `/api/agent/comments/cards/${ID}/(?:claim|result)`),
+  rule("POST", `/api/agent/comments/communities/${ID}/verdict`),
   // Shared AI jobs.
   rule("GET", "/api/ai/workers"),
   rule("GET POST", "/api/ai/jobs"),

@@ -60,6 +60,7 @@ export function detectStep(detect, facts) {
   if (detect.credential) checks.push(Boolean(facts.credential));
   if (list(detect.urls).length) checks.push(detect.urls.every((url) => facts.urls?.has(url)));
   if (detect.chrome) checks.push(Boolean(facts.chrome));
+  if (detect.comments) checks.push(Boolean(facts.comments?.[detect.comments]));
   if (detect.account) checks.push(Boolean(facts.account?.ready));
   if (detect.cloudflare) {
     const cf = facts.cloudflare;
@@ -266,7 +267,7 @@ export class PlaybookService {
     const credential = Boolean(run.credential?.name) && list(vault?.entries).some((entry) => entry.service === run.credential.name && list(entry.secrets).includes("password") && !list(entry.missing).includes("password"));
     const account = book.account ? await this.linkedAccount(run, vault) : null;
     const urls = await this.urlFacts(book);
-    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account, urls };
+    return { secrets, files, agents, automations, cloudflare, credential, chrome: this.chromeReady(run), account, urls, comments: this.deps.commentFacts?.(run.projectId) || null };
   }
 
   // The brand account an account playbook (book.account) made for this project: its run, its vault login, its images.
@@ -342,6 +343,11 @@ export class PlaybookService {
   // Ready = Noyau for Chrome is paired on this computer, or the founder chose the isolated Chromium for this run.
   chromeReady(run) {
     return run.browser === "chromium" || Boolean(this.deps.chromeConnected?.(run.profileId));
+  }
+
+  /** The project's latest run of the playbook that owns this panel, or null. */
+  panelRun(projectId, panel) {
+    return this.runsOf(projectId).filter((run) => run.status !== "removed" && this.books.get(run.playbookId)?.panel === panel).sort((a, b) => b.startedAt - a.startedAt)[0] || null;
   }
 
   /** What waits on this profile across its runs in progress: the sidebar's Playbooks badge. */
@@ -676,6 +682,7 @@ export class PlaybookService {
       `Playbook ${run.playbookId} (run ${run.id}).`,
       ...(run.founderLanguage ? [`Write step notes, proofs, questions, options and noyau-browser ask messages in the founder's interface language (${run.founderLanguage}), short and plain.`] : []),
       `State and steps: node ${this.scriptPath} status ${run.id}`,
+      ...(this.books.get(run.playbookId)?.panel === "comments" ? [`Comments: node ${path.join(path.dirname(this.scriptPath), "noyau-comments.mjs")} help`] : []),
       `Close a step: node ${this.scriptPath} step ${run.id} <step> done "<what you did>" [--proof <https url | file:<path> | vault:<NAME>>] (doing, waiting, failed, done). A step is done only when its check passes: Noyau verifies the proof and refuses otherwise. If a step fails, report it with "failed" and the reason, try another way, and report again: the second failure asks the founder one question. After a crash or a restart, resume at the first step that is not done; never redo a verified step.`,
       `Any yes/no or choice for the founder (accept a policy, pick a category, confirm a step): node ${this.scriptPath} ask --run ${run.id} [--step <step>] --question "…" [--options "A,B"] --wait. Never put a question only in a step note: the founder gets no button and no notification for it.`,
       `"Founder approval" step: submit the content with node ${this.scriptPath} review --run ${run.id} --step <step> --title "…" [--text-file f] [--kind image --file <project file>], then use comments and applied for their feedback.`,
@@ -797,6 +804,9 @@ export class PlaybookService {
         items.push({ kind: waitingApproval ? "approve" : step.kind === "auto" ? "manual" : step.kind, runId: run.id, playbookId: book.id, playbook: book.title, id: step.id, title: step.title, detail: step.detail, tips: step.tips || null, stage: step.stage || null, url: step.url, copy: step.copy, ready: this.ready(run, step), blocking: blocking.get(step.id), order: order.get(step.id), paused: run.status === "paused" });
       }
     }
+    const commentRun = this.panelRun(projectId, "comments");
+    const waitingComments = commentRun?.status === "paused" ? 0 : this.deps.waitingComments?.(projectId) || 0;
+    if (commentRun && waitingComments) items.push({ kind: "comments", id: "comments", runId: commentRun.id, title: { en: waitingComments === 1 ? "1 comment is ready to send" : `${waitingComments} comments are ready to send` }, playbook: this.book(commentRun.playbookId).title, blocking: 0, order: 0, ready: true });
     for (const review of reviews.filter((entry) => !shown.has(entry.id))) items.push({ kind: "review", id: review.id, runId: review.runId || null, stepId: review.stepId || null, title: { fr: review.title, en: review.title }, blocking: 0, order: 0, ready: true });
     // An agent's question first: that agent waits on the answer right now.
     return items.sort((a, b) => Number(b.kind === "question") - Number(a.kind === "question") || Number(Boolean(b.ready ?? true)) - Number(Boolean(a.ready ?? true)) || b.blocking - a.blocking || a.order - b.order);

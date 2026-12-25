@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import React, { useCallback, useEffect, useState } from "react";
+import { AppIcon } from "../../app-icon.jsx";
+import { tr, trCount } from "../../i18n.js";
+import { Banner } from "../../ui/banner.jsx";
+import { EmptyState } from "../../ui/empty-state.jsx";
+import { Skeleton } from "../../ui/skeleton.jsx";
+import { CommentCard } from "./comment-card.jsx";
+import { CommentLog } from "./comment-log.jsx";
+import { CommunitiesCard, NetworksCard, TopicsCard } from "./comment-settings.jsx";
+import { shortDate } from "./comment-texts.js";
+import "./comments.css";
+
+const POLL_MS = 15_000;
+// Kept between visits: coming back shows the last state at once, then refreshes.
+const cache = new Map();
+
+function roundText({ endedAt, found, dropped, proposed = 0, sent = 0, isInterrupted }) {
+  if (isInterrupted) return tr("comments.roundInterrupted", shortDate(endedAt));
+  if (sent > 0) return tr("comments.lastRoundWithSent", shortDate(endedAt), found, dropped, sent, proposed);
+  return tr("comments.lastRound", shortDate(endedAt), found, dropped, proposed);
+}
+
+// "Comments" tab of a run whose playbook has the comments panel. runStatus: the run's own pause is the pause of everything here.
+export default function CommentsPanel({ api, projectId, runStatus, onCount }) {
+  const base = `/api/projects/${encodeURIComponent(projectId)}/comments`;
+  const [view, setView] = useState(() => cache.get(projectId) || null);
+  const [error, setError] = useState("");
+  const accept = useCallback((next) => { cache.set(projectId, next); setView(next); onCount?.(next.queue.length); }, [projectId, onCount]);
+  const read = useCallback(() => api(base).then((next) => { accept(next); return true; }).catch((failure) => { setError(failure.message); return false; }), [api, base, accept]);
+  useEffect(() => {
+    void read();
+    const refresh = () => { if (!document.hidden) void read(); };
+    const timer = setInterval(refresh, POLL_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", refresh); };
+  }, [read, runStatus]);
+  // keepalive: on a phone, opening the post can put this page away before the request leaves.
+  const onAction = useCallback(async (method, path, body = {}) => {
+    setError("");
+    try { accept(await api(`${base}${path}`, { method, body: JSON.stringify(body), keepalive: true })); return true; }
+    catch (failure) { await read(); setError(failure.message); return false; }
+  }, [api, base, accept, read]);
+  if (!view) return error ? <Banner tone="error">{error}</Banner> : <Skeleton kind="panel" />;
+  const labels = Object.fromEntries(view.networks.map((network) => [network.id, network.label]));
+  const isAnyOn = view.networks.some((network) => network.isOn);
+  const settledKey = `${view.queue.map((card) => card.id).join()}:${view.lastRound?.id || ""}`;
+  return <div className="cmt-panel" data-testid="comments-panel">
+    {error && <Banner tone="error">{error}</Banner>}
+    <section className="cmt-queue" aria-label={tr("comments.readyToSend")}>
+      <header>
+        <h3>{view.queue.length ? trCount(view.queue.length, "comments.waitingOne", "comments.waitingMany") : tr("comments.readyToSend")}</h3>
+        <p className="cmt-why">{view.isRoundOpen ? tr("comments.roundRunning") : view.lastRound ? roundText(view.lastRound) : tr("comments.howItWorks")}</p>
+      </header>
+      {view.queue.map((card) => <CommentCard key={card.id} card={card} networkLabel={labels[card.network]} onAction={onAction} onProblem={setError} />)}
+      {!view.queue.length && <EmptyState icon={<AppIcon name="chat" size={20} />} title={tr(isAnyOn ? "comments.nothingWaits" : "comments.noNetwork")} description={tr(isAnyOn ? "comments.nothingWaitsHelp" : "comments.noNetworkHelp")} />}
+    </section>
+    <NetworksCard networks={view.networks} onAction={onAction} />
+    <TopicsCard topics={view.topics} onAction={onAction} />
+    {view.networks.some((network) => network.id === "reddit" && network.isOn) && <CommunitiesCard communities={view.communities} onAction={onAction} />}
+    <CommentLog api={api} base={base} labels={labels} version={settledKey} />
+  </div>;
+}

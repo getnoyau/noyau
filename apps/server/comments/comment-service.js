@@ -1,0 +1,430 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Useful comments, per project: networks a person turned on, rounds run by an agent, the queue a person sends from, and the log.
+// The agent only proposes. Every limit is checked here, whatever the agent or the page asks.
+import crypto from "node:crypto";
+import { COMMENT_CAPS, COMMENT_NETWORKS, READY_COMMENT_MODES, parsePostUrl } from "../../../packages/shared/comment-networks.js";
+import { SessionStore } from "../session-store.js";
+import {
+  CARD_LIFE_MS, DAY_MS, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, checkProposal, checkText, communityBlock, dailyMaxOf, highestDailyMax, networkBlock, nextSlotAt, normalName, refusal,
+} from "./comment-rules.js";
+
+const LIMITS = { handle: 80, author: 120, title: 300, reason: 300, text: 2_000, disclosure: 200, topic: 80, rules: 20_000, by: 120 };
+const MAX_TOPICS = 20;
+const MAX_COMMUNITIES = 50;
+const MAX_ROUNDS = 200;
+const LOG_LIFE_MS = 365 * DAY_MS;
+const MAX_CARDS = 10_000;
+// A round still open after this was interrupted (agent stopped, quota): the next one may start.
+const ROUND_LIFE_MS = 2 * 3_600_000;
+const COMMUNITY = /^[a-z0-9_]{2,21}$/;
+const OUTCOMES = { sent: "sent", notSent: "ready", refused: "rejected" };
+const AGENT_OUTCOMES = new Set(["sent", "notSent", "refused", "captcha", "unknown"]);
+const safeHttpsUrl = (value) => {
+  try {
+    const url = new URL(String(value || "").trim());
+    return url.protocol === "https:" ? url.toString().slice(0, 500) : "";
+  } catch { return ""; }
+};
+
+const fail = (message, statusCode = 400, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
+const clean = (value, max) => String(value ?? "").trim().slice(0, max);
+const list = (value) => (Array.isArray(value) ? value : []);
+const newId = (prefix) => `${prefix}_${crypto.randomBytes(6).toString("hex")}`;
+const communityName = (value) => {
+  const name = clean(value, 40).replace(/^\/?r\//i, "").toLowerCase();
+  if (!COMMUNITY.test(name)) throw fail("Enter a subreddit name, for example selfhosted.");
+  return name;
+};
+const oneLine = (value, max) => clean(value, max).replace(/\s+/g, " ");
+
+export class CommentService {
+  // deps: runStatus(projectId) "active" | "paused" | "none", productName(projectId), onRoundEnded({ projectId, round, waiting }),
+  // onProgress(projectId): something the playbook's steps look at has changed (facts)
+  constructor({ file, deps = {}, now = () => Date.now(), readyModes = READY_COMMENT_MODES }) {
+    this.store = new SessionStore(file);
+    Object.assign(this, { deps, now, readyModes });
+    this.chains = new Map();
+  }
+
+  load() {
+    return this.store.load();
+  }
+
+  // One change at a time per project, so two rounds or two taps cannot take the same slot.
+  serial(projectId, work) {
+    const run = (this.chains.get(projectId) || Promise.resolve()).then(work, work);
+    const settled = run.catch(() => {});
+    this.chains.set(projectId, settled);
+    void settled.then(() => { if (this.chains.get(projectId) === settled) this.chains.delete(projectId); });
+    return run;
+  }
+
+  // Works on a copy: a change that fails, or that cannot be written, leaves nothing behind.
+  change(projectId, work) {
+    return this.serial(projectId, async () => {
+      const state = this.state(projectId);
+      const result = await work(state);
+      await this.store.set(projectId, state);
+      return result;
+    });
+  }
+
+  state(projectId) {
+    const state = structuredClone(this.store.get(projectId) || { networks: {}, topics: [], topicsByPerson: false, communities: {}, cards: [], rounds: [] });
+    const now = this.now();
+    for (const card of state.cards) {
+      if (card.status === "ready" && now - card.createdAt >= CARD_LIFE_MS) Object.assign(card, { status: "expired", decidedAt: card.createdAt + CARD_LIFE_MS });
+      if (card.status === "opened" && now - card.openedAt >= CARD_LIFE_MS) Object.assign(card, { status: "unknown", decidedAt: card.openedAt + CARD_LIFE_MS });
+      if (card.status === "sending" && now - card.openedAt >= SENDING_LIFE_MS) Object.assign(card, { status: "unknown", sendingBy: null, decidedAt: card.openedAt + SENDING_LIFE_MS, detail: "Browser send did not finish in time; check the post before sending again." });
+    }
+    state.cards = state.cards.filter((card) => now - card.createdAt < LOG_LIFE_MS).slice(-MAX_CARDS);
+    for (const round of state.rounds) if (!round.endedAt && now - round.startedAt >= ROUND_LIFE_MS) Object.assign(round, { endedAt: round.startedAt + ROUND_LIFE_MS, isInterrupted: true });
+    state.rounds = state.rounds.slice(-MAX_ROUNDS);
+    return state;
+  }
+
+  runStatus(projectId) {
+    return this.deps.runStatus?.(projectId) || "none";
+  }
+
+  // --- A person's settings ---
+
+  network(network) {
+    if (!Object.hasOwn(COMMENT_NETWORKS, network)) throw fail("Unknown network.", 404);
+    return COMMENT_NETWORKS[network];
+  }
+
+  async setNetwork(projectId, network, input = {}, by = "") {
+    const offered = this.network(network);
+    const isTurnedOn = await this.change(projectId, (state) => {
+      const now = this.now();
+      const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "" };
+      const next = { ...before };
+      if (input.handle !== undefined) next.handle = oneLine(input.handle, LIMITS.handle).replace(/^@/, "");
+      if (input.isOn !== undefined) next.isOn = Boolean(input.isOn);
+      if (input.mode !== undefined) {
+        if (!offered.modes.includes(input.mode)) throw fail(`${offered.label} does not allow this way of sending.`, 403, "modeNotOffered");
+        if (!this.readyModes.includes(input.mode)) throw fail("This way of sending is not available yet.", 409, "modeNotReady");
+        next.mode = input.mode;
+      }
+      if (next.isOn && !next.handle) throw fail("Enter the account these comments are sent from.");
+      const handleChanged = normalName(before.handle) !== normalName(next.handle);
+      if (next.mode === "browserAuto") {
+        const needsRisk = before.mode !== "browserAuto" || !before.browserAutoConfirmedAt || (next.isOn && handleChanged);
+        if (needsRisk && input.confirmRisk !== true) throw fail("Confirm the risk warning before turning on automatic browser publishing.", 400, "riskNotConfirmed");
+        if (input.confirmRisk === true) Object.assign(next, { browserAutoConfirmedAt: now, browserAutoConfirmedBy: clean(by, LIMITS.by) });
+      } else {
+        Object.assign(next, { browserAutoConfirmedAt: null, browserAutoConfirmedBy: "" });
+      }
+      // A new account starts its first month again: its trust is its own.
+      if (next.isOn && (!before.since || handleChanged)) next.since = now;
+      if (input.dailyMax !== undefined) {
+        const highest = highestDailyMax(network, next, now);
+        if (!Number.isInteger(input.dailyMax) || input.dailyMax < 1 || input.dailyMax > highest) throw fail(`Choose between 1 and ${highest} comments a day.`);
+        next.dailyMax = input.dailyMax;
+      }
+      state.networks[network] = { ...next, confirmedAt: now, confirmedBy: clean(by, LIMITS.by) };
+      return next.isOn && !before.isOn;
+    });
+    if (isTurnedOn) await this.deps.onProgress?.(projectId);
+    return this.view(projectId);
+  }
+
+  async resumeNetwork(projectId, network) {
+    this.network(network);
+    await this.change(projectId, (state) => {
+      if (state.networks[network]) Object.assign(state.networks[network], { pausedUntil: null, needsPerson: false });
+    });
+    return this.view(projectId);
+  }
+
+  // The agent suggests subjects until a person writes their own.
+  async setTopics(projectId, topics, { byPerson }) {
+    const wanted = [...new Set(list(topics).map((topic) => oneLine(topic, LIMITS.topic)).filter(Boolean))].slice(0, MAX_TOPICS);
+    await this.change(projectId, (state) => {
+      if (!byPerson && state.topicsByPerson) throw fail("A person chose the subjects: only they can change them.", 403);
+      Object.assign(state, { topics: wanted, topicsByPerson: byPerson });
+    });
+    await this.deps.onProgress?.(projectId);
+    return byPerson ? this.view(projectId) : { topics: wanted };
+  }
+
+  async askCommunity(projectId, value) {
+    const name = communityName(value);
+    await this.change(projectId, (state) => {
+      if (state.communities[name]) return;
+      if (Object.keys(state.communities).length >= MAX_COMMUNITIES) throw fail(`${MAX_COMMUNITIES} subreddits at most.`, 409);
+      state.communities[name] = { rules: "", rulesAt: null, verdict: null, reason: "", verdictAt: null };
+    });
+    return { name };
+  }
+
+  // Noyau does not read Reddit: the rules come from a person, and a new text needs a new verdict.
+  async setCommunityRules(projectId, value, rules) {
+    const { name } = await this.askCommunity(projectId, value);
+    const text = clean(rules, LIMITS.rules);
+    if (!text) throw fail("Paste the rules of the subreddit.");
+    await this.change(projectId, (state) => {
+      state.communities[name] = { rules: text, rulesAt: this.now(), verdict: null, reason: "", verdictAt: null };
+    });
+    return this.view(projectId);
+  }
+
+  async judgeCommunity(projectId, value, { verdict, reason } = {}) {
+    const name = communityName(value);
+    if (!["allowed", "notAllowed", "unsure"].includes(verdict)) throw fail("Verdict: allowed, notAllowed or unsure.");
+    const why = oneLine(reason, LIMITS.reason);
+    if (!why) throw fail("Say which rule decides it.");
+    await this.change(projectId, (state) => {
+      if (!state.communities[name]?.rules) throw fail("A person has to paste these rules first.", 409);
+      Object.assign(state.communities[name], { verdict, reason: why, verdictAt: this.now() });
+    });
+    return { name, verdict };
+  }
+
+  async removeCommunity(projectId, value) {
+    const name = communityName(value);
+    await this.change(projectId, (state) => { delete state.communities[name]; });
+    return this.view(projectId);
+  }
+
+  // --- The agent's round ---
+
+  // What the agent may do now. Rules text only for the subreddits it still has to judge.
+  brief(projectId, state = this.state(projectId)) {
+    const now = this.now();
+    const runStatus = this.runStatus(projectId);
+    const networks = Object.entries(COMMENT_NETWORKS).flatMap(([id, { label, maxTextLength }]) => {
+      const settings = state.networks[id];
+      if (!settings?.isOn) return [];
+      const blocked = networkBlock({ settings, runStatus, now });
+      const waiting = state.cards.filter((card) => card.network === id && card.status === "ready").length;
+      const freeAt = settings.mode === "browserAuto" ? nextSlotAt({ network: id, settings, cards: state.cards, now }) : 0;
+      return [{ id, label, account: settings.handle, mode: settings.mode, maxTextLength, room: blocked ? 0 : Math.max(0, dailyMaxOf(id, settings, now) - waiting), canSendNow: settings.mode === "browserAuto" && !blocked && freeAt <= now, nextSendAt: freeAt > now ? freeAt : null, blocked: blocked?.message || null }];
+    });
+    const readyToSend = state.cards.flatMap((card) => {
+      if (card.status !== "ready" || card.fallbackCode) return [];
+      const settings = state.networks[card.network];
+      if (settings?.mode !== "browserAuto") return [];
+      const blocked = networkBlock({ settings, runStatus, now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
+      if (blocked || nextSlotAt({ network: card.network, settings, cards: state.cards, card, now }) > now) return [];
+      return [{ id: card.id, network: card.network, account: settings.handle, url: card.url, title: card.title }];
+    });
+    return {
+      status: runStatus, productName: this.deps.productName?.(projectId) || "", topics: state.topics, networks, readyToSend,
+      communities: Object.entries(state.communities).map(([name, community]) => {
+        const blocked = communityBlock(community, now);
+        return { name, isUsable: !blocked, why: blocked?.message || community.reason, ...(community.rules && !community.verdict ? { rulesToJudge: community.rules } : {}) };
+      }),
+      round: state.rounds.find((round) => !round.endedAt) || null,
+    };
+  }
+
+  async startRound(projectId, by = {}) {
+    return this.change(projectId, (state) => {
+      if (this.runStatus(projectId) !== "active") throw fail("The playbook is paused or not running: no round starts.", 409, "paused");
+      const open = state.rounds.find((round) => !round.endedAt);
+      if (open && open.agentId !== by.agentId) throw fail("Another agent is already doing this round.", 409, "roundOpen");
+      if (!open) state.rounds.push({ id: newId("cr"), agentId: by.agentId || null, by: clean(by.name, LIMITS.by), startedAt: this.now(), endedAt: null, found: 0, dropped: 0 });
+      return this.brief(projectId, state);
+    });
+  }
+
+  openRound(state, by) {
+    const round = state.rounds.find((item) => !item.endedAt);
+    if (!round || round.agentId !== (by.agentId || null)) throw fail("Start a round first.", 409, "noRound");
+    return round;
+  }
+
+  async endRound(projectId, { found, dropped } = {}, by = {}) {
+    const count = (value) => Math.min(10_000, Math.max(0, Math.trunc(Number(value)) || 0));
+    const result = await this.change(projectId, (state) => {
+      const round = this.openRound(state, by);
+      const cards = state.cards.filter((card) => card.roundId === round.id);
+      const waiting = cards.filter((card) => card.status === "ready").length;
+      const sent = cards.filter((card) => card.status === "sent").length;
+      Object.assign(round, { endedAt: this.now(), found: Math.max(count(found), cards.length), dropped: count(dropped), proposed: cards.filter((card) => card.status !== "refused").length, sent, refused: cards.filter((card) => card.status === "refused").length });
+      return { round, waiting, sent };
+    });
+    await this.deps.onProgress?.(projectId);
+    if (result.waiting) await this.deps.onRoundEnded?.({ projectId, ...result });
+    return result;
+  }
+
+  // Accepted or refused, the comment is kept: the log says what was written and why it did not go out.
+  async propose(projectId, input = {}, by = {}) {
+    this.network(input.network);
+    const post = parsePostUrl(input.network, input.url);
+    if (!post) throw fail("Give the https address of one post on this network.");
+    const publishedAt = Date.parse(String(input.publishedAt || ""));
+    if (!Number.isFinite(publishedAt)) throw fail("Give the date of the post. Unknown date: drop the post.");
+    const score = Number(input.score);
+    if (!Number.isInteger(score) || score < 0 || score > 100) throw fail("Give a score from 0 to 100.");
+    const proposal = {
+      network: input.network, postKey: post.key, url: post.url, community: post.community, publishedAt, score,
+      author: oneLine(input.author, LIMITS.author), title: oneLine(input.title, LIMITS.title), reason: oneLine(input.reason, LIMITS.reason),
+      text: clean(input.text, LIMITS.text), disclosure: clean(input.disclosure, LIMITS.disclosure),
+    };
+    for (const name of ["author", "title", "reason", "text"]) if (!proposal[name]) throw fail(`Missing: ${name}.`);
+    return this.change(projectId, (state) => {
+      const round = this.openRound(state, by);
+      const settings = state.networks[input.network];
+      const refused = checkProposal({ proposal, settings, communities: state.communities, cards: state.cards, productName: this.deps.productName?.(projectId) || "", runStatus: this.runStatus(projectId), now: this.now() });
+      const card = {
+        id: newId("cc"), roundId: round.id, ...proposal, account: settings?.handle || "", mode: settings?.mode || "copy", status: refused ? "refused" : "ready",
+        ...(refused ? { code: refused.code, detail: refused.message } : {}), createdAt: this.now(), openedAt: null, decidedAt: refused ? this.now() : null, decidedBy: null,
+      };
+      state.cards.push(card);
+      return card;
+    });
+  }
+
+  // Reserve one ready comment for automatic browser sending. Only allowed when the owner explicitly enabled browserAuto for this network.
+  async claimCard(projectId, cardId, by = {}) {
+    return this.change(projectId, (state) => {
+      this.openRound(state, by);
+      const card = state.cards.find((item) => item.id === cardId);
+      if (!card) throw fail("Comment not found.", 404);
+      if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
+      const settings = state.networks[card.network];
+      if (settings?.mode !== "browserAuto" || card.fallbackCode) throw fail("This network is not set to automatic browser publishing: only a person can send it.", 403, "modeNotBrowserAuto");
+      const now = this.now();
+      const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
+      if (blocked) throw fail(blocked.message, 409, blocked.code);
+      const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
+      if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
+      Object.assign(card, { status: "sending", mode: "browserAuto", openedAt: now, sendingBy: by.agentId || null, account: settings.handle });
+      return { card, account: settings.handle, url: card.url, text: card.text };
+    });
+  }
+
+  // Record the outcome of an automatic browser send. Captchas and unsubmitted attempts fall back to Copy + open; refusals trigger the 48h rest.
+  async reportSend(projectId, cardId, { outcome, detail = "", commentUrl = "" } = {}, by = {}) {
+    if (!AGENT_OUTCOMES.has(outcome)) throw fail("Expected: sent, notSent, refused, captcha or unknown.");
+    return this.change(projectId, (state) => {
+      const card = state.cards.find((item) => item.id === cardId);
+      if (!card) throw fail("Comment not found.", 404);
+      if (card.status !== "sending") throw fail("This comment is not being sent right now.", 409, "handled");
+      if (card.sendingBy !== (by.agentId || null)) throw fail("Another agent claimed this comment.", 403, "wrongAgent");
+      const now = this.now();
+      const note = oneLine(detail, LIMITS.reason);
+      const actor = clean(by.name, LIMITS.by) || "Agent (browser)";
+      if (outcome === "captcha" || outcome === "notSent") {
+        Object.assign(card, {
+          status: "ready", mode: "copy", openedAt: null, sendingBy: null, fallbackCode: outcome,
+          fallbackDetail: note || (outcome === "captcha" ? "Captcha or sign-in check stopped automatic sending." : "Could not send automatically."),
+        });
+        return card;
+      }
+      if (outcome === "sent") {
+        const permalink = safeHttpsUrl(commentUrl);
+        Object.assign(card, { status: "sent", sendingBy: null, decidedAt: now, decidedBy: actor, ...(note ? { detail: note } : {}), ...(permalink ? { commentUrl: permalink } : {}) });
+        return card;
+      }
+      if (outcome === "refused") {
+        Object.assign(card, { status: "rejected", sendingBy: null, decidedAt: now, decidedBy: actor, ...(note ? { detail: note } : {}) });
+        if (state.networks[card.network]) this.recordRefusal(state.networks[card.network], now);
+        return card;
+      }
+      Object.assign(card, { status: "unknown", sendingBy: null, decidedAt: now, decidedBy: actor, detail: note || "Send could not be confirmed on the page." });
+      return card;
+    });
+  }
+
+  // --- A person's actions on a card ---
+
+  changeCard(projectId, cardId, statuses, work) {
+    return this.change(projectId, (state) => {
+      const card = state.cards.find((item) => item.id === cardId);
+      if (!card) throw fail("Comment not found.", 404);
+      if (!statuses.includes(card.status)) throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
+      work(card, state);
+    }).then(() => this.view(projectId));
+  }
+
+  editCard(projectId, cardId, value) {
+    return this.changeCard(projectId, cardId, ["ready"], (card, state) => {
+      const text = clean(value, LIMITS.text);
+      const productName = this.deps.productName?.(projectId) || "";
+      const refused = checkText({ network: card.network, text, cards: state.cards, productName, disclosure: card.disclosure, exceptId: card.id });
+      // A person may introduce themselves in their own words; on Reddit, or when the product is named, the sentence stays.
+      if (refused) throw fail(refused.code === "disclosure" && card.disclosure ? `Keep the sentence that says who writes: "${card.disclosure}".` : refused.message, 400, refused.code);
+      if (text !== card.text) Object.assign(card, { originalText: card.originalText || card.text, text, isEdited: true });
+    });
+  }
+
+  // Taking the slot before the person leaves for the site: two tabs, or two people, cannot both pass the limit.
+  openCard(projectId, cardId) {
+    return this.changeCard(projectId, cardId, ["ready"], (card, state) => {
+      const now = this.now();
+      const settings = state.networks[card.network];
+      const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
+      if (blocked) throw fail(blocked.message, 409, blocked.code);
+      const freeAt = nextSlotAt({ network: card.network, settings, cards: state.cards, card, now });
+      if (freeAt > now) throw fail("The limit of this network is reached: this comment has to wait.", 409, "wait");
+      Object.assign(card, { status: "opened", openedAt: now, account: settings.handle });
+    });
+  }
+
+  async settleCard(projectId, cardId, outcome, by = "") {
+    if (!Object.hasOwn(OUTCOMES, outcome)) throw fail("Expected: sent, notSent or refused.");
+    return this.changeCard(projectId, cardId, ["opened"], (card, state) => {
+      const now = this.now();
+      if (outcome === "notSent") return Object.assign(card, { status: "ready", openedAt: null });
+      Object.assign(card, { status: OUTCOMES[outcome], decidedAt: now, decidedBy: clean(by, LIMITS.by) });
+      if (outcome === "refused") this.recordRefusal(state.networks[card.network], now);
+    });
+  }
+
+  // First refusal: 48 hours of rest. A second one within 30 days waits for a person.
+  recordRefusal(settings, now) {
+    settings.refusals = [...settings.refusals.filter((at) => now - at < 30 * DAY_MS), now];
+    if (settings.refusals.length > 1) settings.needsPerson = true;
+    settings.pausedUntil = now + REFUSAL_PAUSE_MS;
+  }
+
+  skipCard(projectId, cardId, by = "") {
+    return this.changeCard(projectId, cardId, ["ready"], (card) => { Object.assign(card, { status: "skipped", decidedAt: this.now(), decidedBy: clean(by, LIMITS.by) }); });
+  }
+
+  // --- Reading ---
+
+  // What the playbook's setup steps wait for (detect.comments).
+  facts(projectId) {
+    const state = this.state(projectId);
+    return { network: Object.values(state.networks).some((network) => network.isOn), topics: state.topics.length > 0, round: state.rounds.some((round) => round.endedAt && !round.isInterrupted) };
+  }
+
+  waiting(projectId) {
+    return this.state(projectId).cards.filter((card) => card.status === "ready" || card.status === "opened").length;
+  }
+
+  view(projectId) {
+    const state = this.state(projectId);
+    const now = this.now();
+    const runStatus = this.runStatus(projectId);
+    const networks = Object.entries(COMMENT_NETWORKS).map(([id, offered]) => {
+      const settings = state.networks[id] || { isOn: false, handle: "", mode: "copy", dailyMax: COMMENT_CAPS.start, since: null, browserAutoConfirmedAt: null };
+      const blocked = settings.isOn && runStatus === "active" ? networkBlock({ settings, runStatus, now }) : null;
+      return { id, label: offered.label, modes: offered.modes.filter((mode) => this.readyModes.includes(mode)), isOn: settings.isOn, handle: settings.handle, mode: settings.mode, browserAutoConfirmedAt: settings.browserAutoConfirmedAt || null, dailyMax: dailyMaxOf(id, settings, now), highestDailyMax: highestDailyMax(id, settings, now), blocked: blocked ? { code: blocked.code, until: blocked.until || null } : null };
+    });
+    const queue = state.cards.filter((card) => card.status === "ready" || card.status === "opened" || card.status === "sending").map((card) => {
+      const settings = state.networks[card.network];
+      const blocked = networkBlock({ settings, runStatus, now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
+      const freeAt = settings ? nextSlotAt({ network: card.network, settings, cards: state.cards, card, now }) : 0;
+      const wait = blocked ? { code: blocked.code, until: blocked.until || null } : freeAt > now ? refusal("wait", "", { until: freeAt }) : null;
+      return { ...card, expiresAt: (card.openedAt || card.createdAt) + CARD_LIFE_MS, wait: card.status === "ready" && wait ? { code: wait.code, until: wait.until || null } : null };
+    });
+    return {
+      runStatus, networks, topics: state.topics, queue: queue.sort((a, b) => Number(b.status === "sending" || b.status === "opened") - Number(a.status === "sending" || a.status === "opened") || Number(Boolean(a.wait)) - Number(Boolean(b.wait)) || b.score - a.score),
+      communities: Object.entries(state.communities).map(([name, community]) => ({ name, hasRules: Boolean(community.rules), rulesAt: community.rulesAt, verdict: community.verdict, reason: community.reason, isUsable: !communityBlock(community, now), isOld: communityBlock(community, now)?.code === "rulesOld" })),
+      lastRound: state.rounds.filter((round) => round.endedAt).at(-1) || null, isRoundOpen: state.rounds.some((round) => !round.endedAt),
+    };
+  }
+
+  // Everything already settled, newest first.
+  log(projectId, { offset = 0, limit = 30 } = {}) {
+    const settled = this.state(projectId).cards.filter((card) => card.status !== "ready" && card.status !== "opened" && card.status !== "sending").sort((a, b) => b.decidedAt - a.decidedAt);
+    return { total: settled.length, items: limit === Infinity ? settled : settled.slice(offset, offset + limit) };
+  }
+}

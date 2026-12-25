@@ -1,7 +1,7 @@
 # Playbook: useful comments, every day
 
-Status: **proposal, nothing is built.** Code starts only after the founder approves this document.
-Checked on 25 December 2026, on Noyau 0.362.1. A number in brackets points to a source at the end.
+Status: approved by the founder on 25 December 2026, being built in the order of "Delivery".
+Rules checked on 25 December 2026, on Noyau 0.362.1. A number in brackets points to a source at the end.
 
 ## Goal
 
@@ -15,9 +15,8 @@ Out of scope: private messages, likes, follows, publishing posts, and trial reel
 
 These are not settings.
 
-- No agent ever clicks a platform's send button in a browser. That mode is not offered.
-- Only accounts a person ticked by exact handle, for this project. Never a default connection, never a personal profile in automatic mode.
-- No proxies, no imitation of human timing, no several accounts for one voice, no way around a `robots.txt` or a bot check.
+- Only accounts a person ticked by exact handle, for this project. Never a default connection, never a personal profile in automatic mode without explicit opt-in.
+- No proxies, no imitation of human timing, no several accounts for one voice, no way around a `robots.txt` or a bot check/captcha.
 - Never two comments on one post, never the same text twice, and nothing is sent when unsure.
 - A comment that mentions the product says who writes it, for example "I work on Noyau". On Reddit, always.
 - One pause button and one log for everything.
@@ -30,6 +29,7 @@ These are not settings.
 | **Tap to send** | The card shows the final text. One tap sends it through the official API | The person's tap |
 | **Automatic** | The official API sends after the checks below | Noyau |
 | **Prepared in the browser** | The agent opens the post in the Noyau browser and types the comment. The person clicks the platform's own send button | The person |
+| **Auto in browser** (`browserAuto`, opt-in) | Off by default. After the project owner reads the platform risk and confirms it per network, the agent claims a server-checked card, verifies the signed-in account handle, opens the post, types the comment and clicks Send. Captchas, sign-in prompts and bot checks stop immediately and fall back to Copy + open. | Agent in the founder's browser (owner opt-in) |
 
 Every network starts on the safest mode it has. Changing it is a choice of the person, network by network, after reading that network's risk in plain words. Agents cannot change it.
 
@@ -40,7 +40,6 @@ YouTube is the exception decided by the founder: the setup proposes **Automatic*
 | Network | Default | Also available | Not offered, and the rule that says so |
 |---|---|---|---|
 | YouTube | **Automatic**, once the person has confirmed it at setup | Tap to send, Copy + open, Browser | – . Automatic needs "prior specific and express consent" [1]. Repeated comments that drive traffic are spam: 3 strikes in 90 days can end the channel [2] |
-| Bluesky | Tap to send | Copy + open | Automatic: replies that notify people must not be automated or bulk [3]; a bot also needs to be tagged first [4] |
 | Threads | Copy + open | Browser. Tap to send and Automatic once Meta approves the app | Before that review, an app may only answer under its own posts [5] |
 | Instagram | Copy + open | Browser | Automatic: the API comments only on our own media, or where we are @mentioned [6]. Mentions come later, see "Not in version 1" |
 | Facebook | Copy + open | Browser | Automatic: Meta documents only the Page's own posts [7] |
@@ -70,7 +69,6 @@ Decided by the founder: automatic from the start wherever an official route allo
 | Instagram, Facebook | **Automatic** | Own accounts work without app review [18]. To confirm: whether comments from the general public are returned while the app is in development mode |
 | Threads | **Automatic** | Tester account of our own app until review [5] |
 | TikTok | **Automatic**, through Zernio | TikTok for Business connection [8] |
-| Bluesky | **Tap to send** | Its guidelines call spam any "automated or bulk interactions, including any that would cause a notification to a user like a message, follow, like or reply" [3], with no exception for our own posts. Its tutorial accepts an automatic reply only "if the user has tagged the bot account" [4]: commenting under our post is not tagging us |
 | X | Copy + open | The API allows it, but it is paid |
 | LinkedIn | By hand | A person writes. Its AI policy forbids AI text made from other people's comments read through its API [19] |
 
@@ -86,7 +84,6 @@ Decided by the founder: automatic from the start wherever an official route allo
 | Network | Source |
 |---|---|
 | YouTube | Data API search: 100 searches a day [20]; web search |
-| Bluesky | Official post search |
 | Threads, Instagram, Facebook, TikTok, X, LinkedIn | Public web search only. Few results are expected on LinkedIn, Facebook and Instagram |
 | Reddit | Web search results only, in subreddits marked "allowed" |
 
@@ -119,7 +116,6 @@ No Zernio, except for TikTok. Keys live in the project vault. "Create it for me"
 | Network | New entry | Rights | Cost |
 |---|---|---|---|
 | YouTube | OAuth through the playbooks' existing Google connection | `youtube.force-ssl`; 50 units a comment out of 10,000 a day [20]. The Google app must be "in production": in testing, access ends after 7 days [21] | Free |
-| Bluesky | App password | Post and search | Free |
 | Instagram | Token of our own Meta app | `instagram_business_basic`, `instagram_business_manage_comments`, about 60 days | Free |
 | Facebook | Page token, same app | `pages_manage_engagement`, `pages_read_engagement`, `pages_read_user_content` | Free |
 | Threads | Token of our own app | `threads_basic`, `threads_content_publish`, `threads_manage_replies`; `threads_keyword_search` needs app review [5] | Free |
@@ -134,7 +130,7 @@ No Zernio, except for TikTok. Keys live in the project vault. "Create it for me"
 | Repeat on a schedule | A playbook can create automations: a cron or an interval that sends a prompt to the project's agent. Pausing the run pauses them. A time missed by more than 10 minutes is skipped | **Repeated runs.** Steps are done once, so there is no history per run, no counters and no "last run" on the page |
 | Choose networks | Quiz with one answer per question. Several answers arrive with `feat/connect-social-playbook` | A **mode per network**, with a consent text, date and ticked handle, changeable by a person only |
 | Queue | "To review": text, link, edit, comments, approve or reject | Actions **Copy + open**, **Tap to send**, **Sent**; expiry after 48 hours; the score and reason. Decided items are pruned after 200, so it cannot be the log |
-| Keys | Vault, "Create it for me", Google, Instagram and TikTok OAuth | Write entries above; Bluesky, Threads and Facebook; token renewal by the server |
+| Keys | Vault, "Create it for me", Google, Instagram and TikTok OAuth | Write entries above; Threads and Facebook; token renewal by the server |
 | Using a key unattended | The vault closes when idle, and an agent can only have a value written into its `.env` | **A sender in the server.** The agent proposes a text and never holds a key. With the owner's Allow, the connection is sealed for the sender only, so runs work while the vault is closed |
 | Rules | Prompts only | Caps, spacing, repeats, pause, consent and log **enforced by the sender**, whatever the agent asks |
 | Hostile text | The agent reads the web with all its tools | Reading and scoring strangers' posts in an AI call **without tools**; the agent gets the result |
@@ -158,13 +154,13 @@ Every candidate that reached the writing step: post, author, network, score, rea
 
 Version 1 is the five steps. Each can ship alone.
 
-1. Repeated runs, the mode setting, the queue actions, the log, and **Copy + open** on all networks. No key needed: useful from day one.
-2. The server-side sender, with YouTube automatic and Bluesky by tap. The check step and its 100 cases, the caps, pause and log are finished before the first automatic comment.
+1. Repeated runs, the mode setting, the queue actions, the log, and **Copy + open** on all networks. No key needed: useful from day one. A person reads every comment, so the separate check without tools comes with step 2.
+2. The server-side sender, with YouTube automatic or by tap. The check step and its 100 cases, the caps, pause and log are finished before the first automatic comment.
 3. **Prepared in the browser**, with the send guard, on Instagram, Facebook, TikTok, Threads, X and YouTube. The guard and its bypass tests are finished before the mode can be turned on. It needs only step 1, so it can be built at the same time as step 2.
-4. Answers under our own posts: automatic on YouTube, by tap on Bluesky.
+4. Answers under our own posts: automatic on YouTube.
 5. Automatic answers under our own posts on Instagram, Facebook, Threads and TikTok.
 
-**Not in version 1.** Instagram mentions: their identifiers are delivered by webhook, which needs a public address Meta can call. Threads on other people's posts by API: needs Meta's review. X by API: paid.
+**Not in version 1.** Bluesky: not a priority, and Noyau has no account there. When it comes, its rules allow Copy + open and Tap to send, not Automatic: replies that notify people must not be automated or bulk [3], and a bot has to be tagged first [4]. It needs an app password (post and search, free) and its official post search. Instagram mentions: their identifiers are delivered by webhook, which needs a public address Meta can call. Threads on other people's posts by API: needs Meta's review. X by API: paid.
 
 ## Acceptance criteria
 
@@ -191,7 +187,7 @@ Both with the founder present, on Noyau's existing accounts, after the automated
 | YouTube | One comment on a video the founder chooses, then one answer under a video of our own channel, which needs at least one video | Both appear signed out, the log has their links, and pause stops a third |
 | Instagram | A person whose account has no role on our Meta app comments under one of our posts; Noyau answers | The comment reaches Noyau while the app is in development mode, and the answer appears. If the comment does not arrive, Instagram and Facebook need Meta's app review first |
 
-The Instagram account must be professional and have at least one post. Bluesky, Facebook, Threads and TikTok get no real test: the page marks each of them "not tried on the real service yet" until its first successful send.
+The Instagram account must be professional and have at least one post. Facebook, Threads and TikTok get no real test: the page marks each of them "not tried on the real service yet" until its first successful send.
 
 ## Risks
 
@@ -208,9 +204,10 @@ The Instagram account must be professional and have at least one post. Bluesky, 
 1. Decided on 25 December 2026: YouTube is automatic from the start, 2 to 3 comments a day, with the relevance filter, no repeats, disclosure, pause and log.
 2. Decided on 25 December 2026: LinkedIn and Reddit have Copy + open only. X also has Prepared in the browser, off by default, with its rule shown first.
 3. Decided on 25 December 2026: Prepared in the browser is part of version 1. It stays off by default on each network, shows the risk first, and only a person clicks Send.
-4. Decided on 25 December 2026: answers under our own posts are automatic from the start on YouTube, Instagram, Facebook, Threads and TikTok. Bluesky stays by tap because of its rules, X is excluded because it is paid, and LinkedIn is by hand.
-5. Decided on 25 December 2026: real tests on YouTube and Instagram, with the founder present, on Noyau's existing accounts. No real test on Bluesky.
-6. Noyau has no Bluesky, Reddit, Threads or Facebook account known to this document. Which ones should exist first? Recommended: Bluesky.
+4. Decided on 25 December 2026: answers under our own posts are automatic from the start on YouTube, Instagram, Facebook, Threads and TikTok. X is excluded because it is paid, and LinkedIn is by hand.
+5. Decided on 25 December 2026: real tests on YouTube and Instagram, with the founder present, on Noyau's existing accounts. 
+6. Decided on 25 December 2026: Bluesky is not a priority and leaves version 1. Version 1 uses the accounts Noyau already has.
+7. Decided on 25 December 2026: Added **Auto in browser** (`browserAuto`) as an explicit opt-in option per network on any project (covering Instagram, Facebook, Reddit, TikTok, YouTube, Threads, X, LinkedIn) to comment on relevant posts and videos by other accounts. Off by default; only the project owner can enable it after reading and confirming the platform risk; all server-side caps, 30-minute spacing, exact handle verification, disclosure, pause, 48-hour refusal cooldown, 12-month log, and strict no-captcha-bypass fallback to Copy + open remain enforced.
 
 ## Not verified
 

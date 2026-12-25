@@ -6,10 +6,11 @@ import { ACCOUNT_FORM, NETWORKS } from "./social-account.js";
 
 export const STEP_STATES = ["todo", "doing", "waiting", "failed", "done", "skipped"];
 // What a step's detect can check (apps/server/playbooks.js detectStep): an unknown key would never pass, so it is refused.
-export const DETECT_KEYS = ["secrets", "files", "urls", "agent", "automation", "credential", "chrome", "account", "cloudflare"];
+export const DETECT_KEYS = ["secrets", "files", "urls", "agent", "automation", "credential", "chrome", "account", "cloudflare", "comments"];
 export const GATES = ["auto", "approve", "manual"];
 const KINDS = ["access", "manual", "founder", "auto"];
 const LEVELS = ["full", "skeleton"];
+const PANELS = ["comments"];
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 // Same rule as a skill folder name (apps/server/skills-manager.js SKILL_NAME).
 const SKILL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -32,6 +33,8 @@ export function validatePlaybook(book, fileId = book?.id) {
   if (book.category !== undefined && !CATEGORIES.includes(book.category)) throw new Error(`${book.id}: unknown category ${book.category}`);
   if (book.level !== undefined && !LEVELS.includes(book.level)) throw new Error(`${book.id}: level must be ${LEVELS.join(" or ")}`);
   if (book.cover !== undefined && !/^[a-z0-9-]+\.(webp|png|jpg)$/.test(book.cover)) throw new Error(`${book.id}: cover must be a file name in playbooks/covers`);
+  // panel: a playbook that goes on every day has its own tab in the run.
+  if (book.panel !== undefined && !PANELS.includes(book.panel)) throw new Error(`${book.id}: unknown panel ${book.panel}`);
   const steps = list(book.steps);
   if (!steps.length) throw new Error(`${book.id}: no steps`);
   const ids = new Set();
@@ -171,7 +174,7 @@ function storeFields(book) {
     id: book.id, version: book.version || 1, icon: book.icon || "flag", level: book.level || "full",
     category: CATEGORIES.includes(book.category) ? book.category : "build", duration: book.duration || null,
     cover: typeof book.cover === "string" ? book.cover : null, services: list(book.services).map((service) => String(service)),
-    author: book.author || "Noyau", license: book.license || "MIT",
+    author: book.author || "Noyau", license: book.license || "MIT", ...(book.panel ? { panel: book.panel } : {}),
   };
 }
 

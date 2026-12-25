@@ -156,6 +156,8 @@ import { PlaybookEvalService } from "./playbook-evals.js";
 import { CALLBACK_PATH as PLAYBOOK_OAUTH_PATH, PlaybookOAuth } from "./playbook-oauth.js";
 import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
+import { CommentService } from "./comments/comment-service.js";
+import { agentCommentRoutes, commentRoutes } from "./routes/comments.js";
 import { AiWorkers } from "./ai-workers.js";
 import { initializeAgentIdentities } from "./agent-identity.js";
 import { AgentMemoryService, redactMemory } from "./agent-memory.js";
@@ -1640,6 +1642,8 @@ const playbooks = new PlaybookService({
     stopAgent: (profileId, id) => threadService.stop(profileId, id, { full: true }),
     cloudflare: (projectId) => playbookCloudflare.get(projectId) || null,
     pendingReviews: (projectId) => reviews.pending(projectId),
+    waitingComments: (projectId) => comments.waiting(projectId),
+    commentFacts: (projectId) => comments.facts(projectId),
     oauthRedirect: () => playbookOAuthRedirect(),
     chromeConnected: (profileId) => lentTabs.extensionPaired(profileId),
     sitesWaiting: (run) => [...new Set(Object.values(run.agentIds || {}).map((id) => (lentTabs.get(id) || lentTabs.handoverOf(id))?.approval?.site).filter(Boolean))],
@@ -1662,6 +1666,20 @@ const playbooks = new PlaybookService({
   },
 });
 await playbooks.load();
+// Useful comments: the playbook's run is the pause button; a round that leaves something to send tells the owner once.
+const comments = new CommentService({
+  file: path.join(dataDir, "comments.json"),
+  deps: {
+    productName: (projectId) => projects.get(projectId)?.name || "",
+    runStatus: (projectId) => { const run = playbooks.panelRun(projectId, "comments"); return !run ? "none" : run.status === "paused" ? "paused" : "active"; },
+    onProgress: (projectId) => playbooks.serial(projectId, async () => { const run = playbooks.panelRun(projectId, "comments"); if (run) await playbooks.inventory(run); }).catch(swallow("comments.steps")),
+    onRoundEnded: ({ projectId, waiting }) => {
+      const run = playbooks.panelRun(projectId, "comments");
+      if (run) void inboxNotify(run.profileId, { kind: "agent", title: waiting === 1 ? "1 comment is ready to send" : `${waiting} comments are ready to send`, body: "Read each one, then copy it and open the post. They expire after 48 hours.", tag: `comments-${projectId}`, url: `/?view=playbooks&project=${encodeURIComponent(projectId)}&run=${encodeURIComponent(run.id)}` }).catch(swallow("comments.notify"));
+    },
+  },
+});
+await comments.load();
 // "Run 3 times" on a playbook: rehearsals on the owner's engines with quota, through the headless reviewer runner (declared below).
 const playbookEvals = new PlaybookEvalService({
   file: path.join(dataDir, "playbook-evals.json"),
@@ -2441,6 +2459,8 @@ app.use("/api/agent/playbooks", agentPlaybookRoutes({ playbooks, callerProject: 
 const tellReviewer = (profileId, item, message) => item.createdBy?.agentId && store.get(item.createdBy.agentId)
   ? threadService.send(profileId, item.createdBy.agentId, { message: `${message}\nFeedback: node ${playbooks.scriptPath} comments ${item.id}; then applied ${item.id} once addressed.`, full: true, callerName: "Review queue" })
   : null;
+app.use("/api/agent/comments", agentCommentRoutes({ comments, callerProject: playbookCaller }));
+app.use("/api", commentRoutes({ comments, readProject: (request) => requireProject(request, "read"), ownerProject: (request) => ownerAccess.requireOwner(request) }));
 app.use("/api/agent/reviews", agentReviewRoutes({
   reviews, callerProject: playbookCaller,
   linkStep: ({ projectId, runId, stepId }) => playbooks.setStep(projectId, runId, stepId, { state: "waiting", by: "agent" }),

@@ -1,0 +1,414 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { CommentService } from "./comment-service.js";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+const START = Date.parse("2026-12-25T09:00:00Z");
+const AGENT = { agentId: "a1", name: "Comments" };
+const TEXTS = [
+  "Running each agent in its own worktree stopped the merge conflicts for us, even with five at once.",
+  "We hit the same limit: splitting the build cache per branch cut our waiting time in half.",
+  "Try a lock file around the test suite, two parallel runs were fighting for the same port here.",
+  "Naming the tmux session after the ticket made it much easier to find who was doing what.",
+  "Reading the plan before letting it write saved us more time than any faster model did.",
+  "Small pull requests helped most: reviewers answered the same day instead of the same week.",
+];
+
+async function setup(t, { deps = {}, ...options } = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-comments-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const clock = { now: START };
+  const world = { status: "active", rounds: [], on: [] };
+  const create = async () => {
+    const service = new CommentService({
+      file: path.join(dir, "comments.json"), now: () => clock.now,
+      deps: { runStatus: () => world.status, productName: () => "Acme", onRoundEnded: (event) => world.rounds.push(event), onProgress: (id) => world.on.push(id), ...deps }, ...options,
+    });
+    await service.load();
+    return service;
+  };
+  return { comments: await create(), clock, world, create };
+}
+
+let serial = 0;
+const post = (network, extra = {}) => {
+  serial += 1;
+  const url = {
+    youtube: `https://www.youtube.com/watch?v=video${serial}`,
+    x: `https://x.com/u/status/${1000 + serial}`,
+    linkedin: `https://www.linkedin.com/feed/update/urn:li:activity:${7e15 + serial}`,
+    reddit: `https://www.reddit.com/r/${extra.sub || "selfhosted"}/comments/abc${serial}/t`,
+    instagram: `https://www.instagram.com/reel/Cx-${serial}/`,
+    facebook: `https://www.facebook.com/page/posts/${7000 + serial}`,
+    tiktok: `https://www.tiktok.com/@creator/video/${7400 + serial}`,
+  }[network];
+  return { network, url, author: `author${serial}`, title: "How do you run several agents?", publishedAt: "2026-12-24T09:00:00Z", score: 85, reason: "A real question about our subject.", text: TEXTS[serial % TEXTS.length], ...extra };
+};
+const on = (comments, network, extra = {}) => comments.setNetwork("p1", network, { isOn: true, handle: "@acme", ...extra }, "Ana");
+const refusedWith = (code) => (error) => { assert.equal(error.code, code, error.message); return true; };
+async function propose(comments, input, by = AGENT) {
+  await comments.startRound("p1", by);
+  return comments.propose("p1", input, by);
+}
+
+test("with no choice made, nothing can be proposed or sent", async (t) => {
+  const { comments } = await setup(t);
+  const card = await propose(comments, post("youtube", { text: TEXTS[0] }));
+  assert.deepEqual([card.status, card.code], ["refused", "off"]);
+  await assert.rejects(comments.openCard("p1", card.id), refusedWith("handled"));
+  assert.ok(comments.view("p1").networks.every((network) => !network.isOn && network.mode === "copy"));
+});
+
+test("a mode the network's rules forbid is refused by the server, and so is one that is not built yet", async (t) => {
+  const { comments } = await setup(t);
+  const forbidden = { threads: ["tap", "auto"], instagram: ["tap", "auto"], facebook: ["tap", "auto"], tiktok: ["tap", "auto"], x: ["tap", "auto"], linkedin: ["tap", "auto", "browser"], reddit: ["tap", "auto", "browser"], youtube: ["bot"] };
+  for (const [network, modes] of Object.entries(forbidden)) for (const mode of modes) await assert.rejects(on(comments, network, { mode }), refusedWith("modeNotOffered"), `${network} ${mode}`);
+  for (const mode of ["tap", "auto", "browser"]) await assert.rejects(on(comments, "youtube", { mode }), refusedWith("modeNotReady"));
+  assert.ok(comments.view("p1").networks.every((network) => !network.isOn), "a refused change leaves nothing behind");
+  const later = await setup(t, { readyModes: ["copy", "tap", "auto", "browser"] });
+  assert.equal((await on(later.comments, "youtube", { mode: "auto" })).networks.find((network) => network.id === "youtube").mode, "auto");
+  await assert.rejects(on(later.comments, "reddit", { mode: "browser" }), refusedWith("modeNotOffered"));
+});
+
+test("a network needs an account, and the first one tells the playbook", async (t) => {
+  const { comments, world } = await setup(t);
+  await assert.rejects(comments.setNetwork("p1", "youtube", { isOn: true }), /account/);
+  await assert.rejects(comments.setNetwork("p1", "constructor", { isOn: true, handle: "a" }), /Unknown network/);
+  await on(comments, "youtube");
+  await on(comments, "youtube", { dailyMax: 3 });
+  assert.deepEqual(world.on, ["p1"]);
+  assert.deepEqual(comments.facts("p1"), { network: true, topics: false, round: false });
+  await comments.setTopics("p1", ["tmux"], { byPerson: false });
+  await comments.startRound("p1", AGENT);
+  assert.equal(comments.facts("p1").round, false);
+  await comments.endRound("p1", {}, AGENT);
+  assert.deepEqual(comments.facts("p1"), { network: true, topics: true, round: true });
+});
+
+test("copy and open, then sent: the comment leaves the queue and stays in the log", async (t) => {
+  const { comments, world } = await setup(t);
+  await on(comments, "youtube");
+  const card = await propose(comments, post("youtube"));
+  assert.equal(card.status, "ready");
+  await comments.endRound("p1", { found: 12, dropped: 11 }, AGENT);
+  assert.equal(world.rounds[0].waiting, 1);
+  assert.equal(comments.waiting("p1"), 1);
+  assert.equal((await comments.openCard("p1", card.id)).queue[0].status, "opened");
+  await assert.rejects(comments.openCard("p1", card.id), refusedWith("handled"));
+  await assert.rejects(comments.settleCard("p1", card.id, "toString"), /Expected/);
+  const view = await comments.settleCard("p1", card.id, "sent", "Ana");
+  assert.equal(view.queue.length, 0);
+  assert.deepEqual({ found: view.lastRound.found, dropped: view.lastRound.dropped, proposed: view.lastRound.proposed }, { found: 12, dropped: 11, proposed: 1 });
+  const log = comments.log("p1");
+  assert.deepEqual([log.total, log.items[0].status, log.items[0].decidedBy, log.items[0].account], [1, "sent", "Ana", "acme"]);
+});
+
+test("an empty round notifies nobody", async (t) => {
+  const { comments, world } = await setup(t);
+  await on(comments, "youtube");
+  await comments.startRound("p1", AGENT);
+  await comments.endRound("p1", { found: 8, dropped: 8 }, AGENT);
+  assert.equal(world.rounds.length, 0);
+});
+
+test("one round at a time: another agent waits, and an interrupted round ends by itself", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "youtube");
+  await comments.startRound("p1", AGENT);
+  await comments.startRound("p1", AGENT);
+  const other = { agentId: "a2", name: "Other" };
+  await assert.rejects(comments.startRound("p1", other), refusedWith("roundOpen"));
+  await assert.rejects(comments.propose("p1", post("youtube"), other), refusedWith("noRound"));
+  clock.now += 2 * HOUR;
+  assert.equal(comments.view("p1").lastRound.isInterrupted, true);
+  await comments.startRound("p1", other);
+  await assert.rejects(comments.propose("p1", post("youtube"), AGENT), refusedWith("noRound"));
+});
+
+test("every reason to refuse a proposal is applied by the server and kept in the log", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "youtube", { dailyMax: 3 });
+  await on(comments, "x", { dailyMax: 3 });
+  const first = post("youtube", { text: TEXTS[0], author: "Ana" });
+  assert.equal((await propose(comments, first)).status, "ready");
+  const cases = [
+    ["lowScore", { score: 69 }], ["tooOld", { publishedAt: "2026-12-18T08:59:00Z" }], ["tooOld", { publishedAt: "2027-01-01" }], ["ownPost", { author: "@ACME" }],
+    ["samePost", { url: `${first.url}&t=3s` }], ["sameAuthor", { author: "@ana" }], ["tooShort", { text: "Nice post!" }], ["tooLong", { text: "useful ".repeat(100) }],
+    ["link", { text: "The full guide is on acme-tools.dev if you want to read more." }], ["link", { text: "See https://a.example/page for the full answer to this." }],
+    ["disclosure", { text: "Acme shows all your agents on one page, so you see who waits." }], ["disclosure", { text: "Acme shows all your agents on one page, so you see who waits.", disclosure: "I work on Acme" }],
+    ["sameText", { text: `${TEXTS[0].toUpperCase()}!!` }],
+  ];
+  for (const [code, extra] of cases) {
+    const card = await comments.propose("p1", post("youtube", { text: TEXTS[1], ...extra }), AGENT);
+    assert.deepEqual([card.status, card.code], ["refused", code], JSON.stringify(extra));
+  }
+  assert.equal((await comments.propose("p1", post("x", { text: TEXTS[0] }), AGENT)).code, "sameText", "the same text on another network is a repeat too");
+  assert.equal(comments.log("p1", { limit: 100 }).total, cases.length + 1);
+  const honest = await comments.propose("p1", post("youtube", { text: "I work on Acme, so I am biased: one page per agent is what made ours manageable.", disclosure: "I work on Acme" }), AGENT);
+  assert.equal(honest.status, "ready");
+});
+
+test("a proposal without a date, a score or one real post is an error, not a guess", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "youtube");
+  await comments.startRound("p1", AGENT);
+  for (const extra of [{ publishedAt: "" }, { publishedAt: "yesterday" }, { score: 85.5 }, { score: "high" }, { url: "https://evil.example/watch?v=1" }, { author: "" }, { reason: " " }]) await assert.rejects(comments.propose("p1", post("youtube", extra), AGENT), (error) => error.statusCode === 400, JSON.stringify(extra));
+});
+
+test("daily limit and spacing hold over 24 rolling hours and a restart", async (t) => {
+  const { comments, clock, create } = await setup(t);
+  await on(comments, "youtube");
+  const cards = [];
+  for (const text of TEXTS.slice(0, 2)) cards.push(await propose(comments, post("youtube", { text })));
+  assert.equal((await comments.propose("p1", post("youtube", { text: TEXTS[2] }), AGENT)).code, "queueFull");
+  await comments.openCard("p1", cards[0].id);
+  await comments.settleCard("p1", cards[0].id, "sent");
+  await assert.rejects(comments.openCard("p1", cards[1].id), refusedWith("wait"));
+  assert.deepEqual(comments.view("p1").queue[0].wait, { code: "wait", until: START + 30 * MINUTE });
+  clock.now += 30 * MINUTE;
+  await comments.openCard("p1", cards[1].id);
+  clock.now += 10 * HOUR;
+  const again = await create();
+  const third = await propose(again, post("youtube", { text: TEXTS[2] }));
+  assert.equal(third.status, "ready");
+  await assert.rejects(again.openCard("p1", third.id), refusedWith("wait"), "past midnight is not a new day");
+  clock.now = START + DAY;
+  assert.equal((await again.openCard("p1", third.id)).queue.find((card) => card.id === third.id).status, "opened");
+});
+
+test("two taps at the same moment take one slot", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "youtube");
+  const cards = [await propose(comments, post("youtube", { text: TEXTS[0] })), await propose(comments, post("youtube", { text: TEXTS[1] }))];
+  const results = await Promise.allSettled(cards.map((card) => comments.openCard("p1", card.id)));
+  assert.deepEqual(results.map((result) => result.status).sort(), ["fulfilled", "rejected"]);
+});
+
+test("a comment opened but not sent gives its slot back", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "youtube");
+  const cards = [await propose(comments, post("youtube", { text: TEXTS[0] })), await propose(comments, post("youtube", { text: TEXTS[1] }))];
+  await comments.openCard("p1", cards[0].id);
+  await comments.settleCard("p1", cards[0].id, "notSent");
+  await comments.openCard("p1", cards[1].id);
+});
+
+test("the daily limit goes to 3 the first month, to 10 after 30 days without a refusal, and starts again with another account", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "youtube");
+  await assert.rejects(on(comments, "youtube", { dailyMax: 4 }), /between 1 and 3/);
+  for (const dailyMax of [0, -1, 2.5, "3", Infinity]) await assert.rejects(on(comments, "youtube", { dailyMax }), /between/);
+  await on(comments, "youtube", { dailyMax: 3 });
+  await comments.setNetwork("p1", "youtube", { isOn: false });
+  clock.now += 30 * DAY;
+  await on(comments, "youtube", { dailyMax: 10 });
+  await assert.rejects(on(comments, "youtube", { dailyMax: 11 }), /between 1 and 10/);
+  const card = await propose(comments, post("youtube", { publishedAt: new Date(clock.now).toISOString() }));
+  await comments.openCard("p1", card.id);
+  await comments.settleCard("p1", card.id, "refused");
+  assert.equal(comments.view("p1").networks.find((network) => network.id === "youtube").dailyMax, 3, "a refusal brings the limit back down");
+  clock.now += 31 * DAY;
+  assert.equal(comments.view("p1").networks.find((network) => network.id === "youtube").dailyMax, 10);
+  await assert.rejects(on(comments, "youtube", { handle: "acme-two", dailyMax: 10 }), /between 1 and 3/);
+});
+
+test("a refusal by the site rests the network 48 hours, a second one within 30 days waits for a person", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "youtube");
+  await on(comments, "x");
+  const refuse = async (text) => {
+    const card = await propose(comments, post("youtube", { text, publishedAt: new Date(clock.now).toISOString() }));
+    await comments.openCard("p1", card.id);
+    await comments.settleCard("p1", card.id, "refused");
+  };
+  await refuse(TEXTS[0]);
+  assert.equal((await propose(comments, post("youtube", { text: TEXTS[1] }))).code, "refusedPause");
+  assert.equal((await propose(comments, post("x", { text: TEXTS[1] }))).status, "ready", "the other networks go on");
+  clock.now += 48 * HOUR;
+  await refuse(TEXTS[2]);
+  clock.now += 20 * DAY;
+  const fresh = { publishedAt: new Date(clock.now).toISOString() };
+  assert.equal((await propose(comments, post("youtube", { text: TEXTS[3], ...fresh }))).code, "refusedTwice");
+  await comments.resumeNetwork("p1", "youtube");
+  assert.equal((await propose(comments, post("youtube", { text: TEXTS[4], ...fresh }))).status, "ready");
+});
+
+test("pausing the playbook, or turning a network off, stops a comment that was already waiting", async (t) => {
+  const { comments, world } = await setup(t);
+  await on(comments, "youtube");
+  const card = await propose(comments, post("youtube"));
+  world.status = "paused";
+  await assert.rejects(comments.openCard("p1", card.id), refusedWith("paused"));
+  await assert.rejects(comments.startRound("p1", AGENT), refusedWith("paused"));
+  assert.equal((await comments.propose("p1", post("youtube", { text: TEXTS[1] }), AGENT)).code, "paused");
+  world.status = "none";
+  await assert.rejects(comments.openCard("p1", card.id), refusedWith("paused"));
+  world.status = "active";
+  await comments.setNetwork("p1", "youtube", { isOn: false });
+  await assert.rejects(comments.openCard("p1", card.id), refusedWith("off"));
+});
+
+test("a waiting comment expires after 48 hours; an opened one never answered is not used again", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "youtube");
+  const lost = post("youtube", { text: TEXTS[0] });
+  const opened = await propose(comments, lost);
+  await comments.openCard("p1", opened.id);
+  const ignored = await propose(comments, post("youtube", { text: TEXTS[1] }));
+  clock.now += 48 * HOUR;
+  assert.equal(comments.view("p1").queue.length, 0);
+  assert.deepEqual(comments.log("p1").items.map((card) => card.status).sort(), ["expired", "unknown"]);
+  await assert.rejects(comments.openCard("p1", ignored.id), refusedWith("handled"));
+  assert.equal((await propose(comments, { ...lost, text: TEXTS[2], author: "someone else" })).code, "samePost");
+});
+
+test("Reddit: only a subreddit whose pasted rules allow it, one comment a week there, one a day overall, always signed", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "reddit");
+  const signed = (text) => ({ text: `I work on Acme. ${text}`, disclosure: "I work on Acme", publishedAt: new Date(clock.now).toISOString() });
+  assert.equal((await propose(comments, post("reddit", signed(TEXTS[0])))).code, "rulesMissing");
+  await comments.askCommunity("p1", "r/SelfHosted");
+  await assert.rejects(comments.judgeCommunity("p1", "selfhosted", { verdict: "allowed", reason: "I think so" }), /paste these rules/);
+  await comments.setCommunityRules("p1", "selfhosted", "1. Say who you are.");
+  assert.equal(comments.brief("p1").communities[0].rulesToJudge, "1. Say who you are.");
+  assert.equal((await comments.propose("p1", post("reddit", signed(TEXTS[0])), AGENT)).code, "notAllowed");
+  await comments.judgeCommunity("p1", "selfhosted", { verdict: "unsure", reason: "Rule 1 is vague." });
+  assert.equal((await comments.propose("p1", post("reddit", signed(TEXTS[0])), AGENT)).code, "notAllowed");
+  await comments.judgeCommunity("p1", "selfhosted", { verdict: "allowed", reason: "Rule 1 accepts it when signed." });
+  assert.equal((await comments.propose("p1", post("reddit", { text: TEXTS[0] }), AGENT)).code, "disclosure");
+  const card = await comments.propose("p1", post("reddit", signed(TEXTS[0])), AGENT);
+  assert.equal(card.status, "ready");
+  await assert.rejects(comments.editCard("p1", card.id, TEXTS[3]), /Keep the sentence/);
+  await comments.openCard("p1", card.id);
+  await comments.settleCard("p1", card.id, "sent");
+  clock.now += 2 * DAY;
+  assert.equal((await propose(comments, post("reddit", signed(TEXTS[1])))).code, "sameCommunity");
+  await assert.rejects(on(comments, "reddit", { dailyMax: 2 }), /between 1 and 1/);
+  clock.now += 90 * DAY;
+  assert.equal((await propose(comments, post("reddit", signed(TEXTS[2])))).code, "rulesOld");
+  await comments.setCommunityRules("p1", "selfhosted", "1. No promotion.");
+  assert.equal(comments.view("p1").communities[0].verdict, null, "new rules need a new verdict");
+});
+
+test("a person edits the text; a link, a repeat or a decided comment is refused", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "youtube");
+  const card = await propose(comments, post("youtube", { text: TEXTS[0] }));
+  const other = await propose(comments, post("youtube", { text: TEXTS[1] }));
+  await assert.rejects(comments.editCard("p1", card.id, "All the details are on www.acme.example for you."), refusedWith("link"));
+  await assert.rejects(comments.editCard("p1", card.id, TEXTS[1]), refusedWith("sameText"));
+  const edited = (await comments.editCard("p1", card.id, TEXTS[2])).queue.find((item) => item.id === card.id);
+  assert.deepEqual([edited.text, edited.originalText, edited.isEdited], [TEXTS[2], TEXTS[0], true]);
+  await comments.skipCard("p1", other.id, "Ana");
+  await assert.rejects(comments.editCard("p1", other.id, TEXTS[3]), refusedWith("handled"));
+});
+
+test("the agent suggests subjects until a person writes theirs", async (t) => {
+  const { comments } = await setup(t);
+  await comments.setTopics("p1", ["tmux", "tmux", " coding   agents "], { byPerson: false });
+  assert.deepEqual(comments.view("p1").topics, ["tmux", "coding agents"]);
+  await comments.setTopics("p1", ["worktrees"], { byPerson: true });
+  await assert.rejects(comments.setTopics("p1", ["ads"], { byPerson: false }), (error) => error.statusCode === 403);
+});
+
+test("projects never see each other's comments, and the log forgets after 12 months", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "youtube");
+  const card = await propose(comments, post("youtube"));
+  assert.equal(comments.view("p2").queue.length, 0);
+  await assert.rejects(comments.openCard("p2", card.id), (error) => error.statusCode === 404);
+  clock.now += 364 * DAY;
+  assert.equal(comments.log("p1").total, 1);
+  clock.now += DAY;
+  assert.equal(comments.log("p1").total, 0);
+});
+
+test("a change that cannot be written leaves the old state", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "youtube");
+  const card = await propose(comments, post("youtube"));
+  const { set } = comments.store;
+  comments.store.set = async () => { throw new Error("disk full"); };
+  await assert.rejects(comments.openCard("p1", card.id), /disk full/);
+  comments.store.set = set;
+  assert.equal(comments.view("p1").queue[0].status, "ready");
+});
+
+test("browserAuto requires risk confirmation and lets the agent claim and send only on opted-in networks", async (t) => {
+  const { comments, clock } = await setup(t);
+  await on(comments, "youtube");
+  await assert.rejects(on(comments, "instagram", { handle: "@acme", mode: "browserAuto" }), refusedWith("riskNotConfirmed"));
+  assert.equal(comments.view("p1").networks.find((item) => item.id === "instagram").isOn, false, "refused change leaves nothing");
+  await on(comments, "instagram", { handle: "@acme", mode: "browserAuto", confirmRisk: true });
+  await on(comments, "facebook", { handle: "Acme", mode: "browserAuto", confirmRisk: true });
+  await on(comments, "tiktok", { handle: "@acme", mode: "browserAuto", confirmRisk: true });
+
+  // Changing handle on an opted-in browserAuto network asks for confirmation again.
+  await assert.rejects(on(comments, "tiktok", { handle: "@otherbrand", mode: "browserAuto" }), refusedWith("riskNotConfirmed"));
+  await on(comments, "tiktok", { handle: "@acme", dailyMax: 3, mode: "browserAuto" });
+
+  // Agent cannot claim a card on a copy-only network.
+  const ytCard = await propose(comments, post("youtube", { text: TEXTS[0] }));
+  await assert.rejects(comments.claimCard("p1", ytCard.id, AGENT), refusedWith("modeNotBrowserAuto"));
+
+  // On Instagram (browserAuto), agent proposes, claims (reserving slot), cannot double-claim, and reports sent.
+  const ig1 = await comments.propose("p1", post("instagram", { text: TEXTS[1] }), AGENT);
+  const ig2 = await comments.propose("p1", post("instagram", { text: TEXTS[2] }), AGENT);
+  assert.deepEqual([ig1.status, ig1.mode], ["ready", "browserAuto"]);
+  assert.equal(comments.brief("p1").readyToSend.length, 2);
+  const claimed = await comments.claimCard("p1", ig1.id, AGENT);
+  assert.deepEqual([claimed.account, claimed.card.status], ["acme", "sending"]);
+  await assert.rejects(comments.claimCard("p1", ig1.id, AGENT), refusedWith("handled"));
+  await assert.rejects(comments.claimCard("p1", ig2.id, AGENT), refusedWith("wait"));
+  await assert.rejects(comments.reportSend("p1", ig1.id, { outcome: "sent" }, { agentId: "other" }), refusedWith("wrongAgent"));
+  const sent = await comments.reportSend("p1", ig1.id, { outcome: "sent", commentUrl: "https://www.instagram.com/p/abc/c/1/" }, AGENT);
+  assert.deepEqual([sent.status, sent.decidedBy, sent.commentUrl], ["sent", "Comments", "https://www.instagram.com/p/abc/c/1/"]);
+
+  // After 30 minutes spacing, the second Instagram card becomes claimable.
+  clock.now += 30 * MINUTE;
+  assert.deepEqual(comments.brief("p1").readyToSend.map((item) => item.id), [ig2.id]);
+  await comments.claimCard("p1", ig2.id, AGENT);
+  await comments.reportSend("p1", ig2.id, { outcome: "sent" }, AGENT);
+  const ended = await comments.endRound("p1", { found: 10, dropped: 7 }, AGENT);
+  assert.equal(ended.sent, 2);
+});
+
+test("browserAuto: captcha falls back to Copy + open, crash settles to unknown, refusal pauses 48h", async (t) => {
+  const { comments, clock, create } = await setup(t);
+  await on(comments, "instagram", { handle: "@acme", mode: "browserAuto", confirmRisk: true, dailyMax: 3 });
+  await on(comments, "reddit", { handle: "acme_user", mode: "browserAuto", confirmRisk: true });
+  await comments.setCommunityRules("p1", "devtools", "1. Disclose your project.");
+  await comments.judgeCommunity("p1", "devtools", { verdict: "allowed", reason: "Rule 1 allows disclosed comments." });
+
+  // Captcha falls back cleanly to Copy + open and releases the slot; agent cannot claim it again.
+  const c1 = await propose(comments, post("instagram", { text: TEXTS[0] }));
+  await comments.claimCard("p1", c1.id, AGENT);
+  const back = await comments.reportSend("p1", c1.id, { outcome: "captcha", detail: "Turnstile check shown." }, AGENT);
+  assert.deepEqual([back.status, back.mode, back.fallbackCode], ["ready", "copy", "captcha"]);
+  await assert.rejects(comments.claimCard("p1", c1.id, AGENT), refusedWith("modeNotBrowserAuto"));
+  // A person can still send the fallback card via Copy + open.
+  await comments.openCard("p1", c1.id);
+  await comments.settleCard("p1", c1.id, "sent", "Ana");
+
+  // Crash/restart mid-send settles to unknown after 15 minutes and never retries automatically.
+  clock.now += 30 * MINUTE;
+  const c2 = await comments.propose("p1", post("instagram", { text: TEXTS[1], publishedAt: new Date(clock.now).toISOString() }), AGENT);
+  await comments.claimCard("p1", c2.id, AGENT);
+  clock.now += 15 * MINUTE;
+  const reloaded = await create();
+  assert.equal(reloaded.log("p1").items.find((item) => item.id === c2.id).status, "unknown");
+  await assert.rejects(reloaded.claimCard("p1", c2.id, AGENT), refusedWith("handled"));
+
+  // Reddit in browserAuto still enforces subreddit rules and refusal pauses for 48 hours.
+  const r1 = await reloaded.propose("p1", post("reddit", { sub: "devtools", text: `I work on Acme. ${TEXTS[2]}`, disclosure: "I work on Acme", publishedAt: new Date(clock.now).toISOString() }), AGENT);
+  await reloaded.claimCard("p1", r1.id, AGENT);
+  await reloaded.reportSend("p1", r1.id, { outcome: "refused", detail: "Removed by moderator filter." }, AGENT);
+  assert.equal(reloaded.view("p1").networks.find((item) => item.id === "reddit").blocked.code, "refusedPause");
+  assert.equal(reloaded.brief("p1").networks.find((item) => item.id === "reddit").canSendNow, false);
+});

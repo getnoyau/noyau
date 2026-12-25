@@ -16,6 +16,7 @@ import { findSkill, openSkill } from "./skill-links.js";
 import { Modal } from "./ui/modal.jsx";
 import { ProjectMenu } from "./playbook-project-menu.jsx";
 import { PageActions } from "./shell/page-head.jsx";
+import CommentsPanel from "./views/comments/comments-panel.jsx";
 import { Button } from "./ui/button.jsx";
 import { EmptyState } from "./ui/empty-state.jsx";
 import { SearchField } from "./ui/search-field.jsx";
@@ -583,6 +584,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   const [quizStart, setQuizStart] = useState(null);
   const [tab, setTab] = useState(null);
   const [accessFocus, setAccessFocus] = useState(null);
+  const [commentCount, setCommentCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [removing, setRemoving] = useState(false);
@@ -668,24 +670,27 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     if (step?.kind === "access") openAccess(step.access);
     else if (view.access.some((item) => item.id === focus)) openAccess(focus);
     else if (list(view.questions).some((item) => item.id === focus)) setTab("plan");
+    else if (focus === "comments") setTab("comments");
     else setTab("manual");
   }, [focus, Boolean(view)]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!view) return <div className="pb-run">{error ? <p className="pb-error" role="alert">{error}</p> : <div className="pb-panel pb-skeleton" aria-busy="true" />}</div>;
   const quizCount = list(view.playbook.settings).filter((setting) => setting.type === "choice").length;
+  const hasComments = view.playbook.panel === "comments";
   const missingPrereqs = list(view.prerequisites).some((item) => !item.met);
   // Shown once, the prerequisites stay put while one turns green (Chrome connecting): the founder moves on with Start.
-  const screen = tab || (quizCount && !view.quizAt ? "quiz" : (missingPrereqs || sawPrereqs.current) && !view.launchedAt && !readAck(view.id) ? "prereqs" : "plan");
+  const screen = tab || (quizCount && !view.quizAt ? "quiz" : (missingPrereqs || sawPrereqs.current) && !view.launchedAt && !readAck(view.id) ? "prereqs" : hasComments ? "comments" : "plan");
   if (screen === "prereqs") sawPrereqs.current = true;
   const accessMissing = list(view.access).filter((item) => !item.optional && !(item.present && item.ok !== false));
   const manualLeft = view.steps.filter((step) => step.kind !== "access" && !finished(step) && (step.owner === "founder" || (step.state === "waiting" && step.gate === "approve"))).length;
   const goStep = (stepId) => {
     const step = view.steps.find((item) => item.id === stepId);
-    if (step?.kind === "access") openAccess(step.access); else setTab("manual");
+    if (step?.kind === "access") openAccess(step.access); else setTab(hasComments && step?.owner === "founder" ? "comments" : "manual");
   };
   // Each tab carries a badge with what still waits on the founder there.
   const approvals = view.steps.filter((step) => !["done", "skipped"].includes(step.state) && step.kind !== "access" && step.owner !== "founder" && step.state === "waiting" && step.gate === "approve").length;
   const questionsLeft = list(view.questions).filter((question) => !question.answer).length;
   const tabs = [
+    ...(hasComments ? [["comments", tr("comments.tab"), commentCount]] : []),
     ["plan", tr("common.steps"), approvals + questionsLeft],
     ["access", tr("common.access"), accessMissing.length],
     ["manual", tr("playbooks.manualSession"), manualLeft],
@@ -712,7 +717,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
         {check && !check.busy && <small className="pb-recheck" role="status" data-testid="playbook-recheck-result">
           {check.found > 0 ? trCount(check.found, "playbooks.recheckFoundOne", "playbooks.recheckFoundMany") : tr("playbooks.recheckNothingNew")} · {new Date(check.at).toLocaleTimeString(LANGUAGE, { hour: "2-digit", minute: "2-digit" })}
         </small>}
-        {view.status !== "done" && <button type="button" className="ghost" disabled={busy} onClick={() => patch({ status: view.status === "paused" ? "active" : "paused" })}><AppIcon name={view.status === "paused" ? "play" : "pause"} size={14} />{view.status === "paused" ? tr("common.resume") : tr("common.pause")}</button>}
+        {(view.status !== "done" || hasComments) && <button type="button" className="ghost" disabled={busy} onClick={() => patch({ status: view.status === "paused" ? "active" : "paused" })}><AppIcon name={view.status === "paused" ? "play" : "pause"} size={14} />{view.status === "paused" ? tr("common.resume") : tr("common.pause")}</button>}
         <button type="button" className="ghost" onClick={() => setRemoving(true)}><AppIcon name="trash" size={14} />{tr("common.remove")}</button>
       </div>
     </header>
@@ -725,6 +730,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
     <nav className="pb-tabs" role="tablist">
       {tabs.map(([id, label, count]) => <button key={id} type="button" role="tab" aria-selected={screen === id} className={screen === id ? "active" : ""} onClick={() => setTab(id)}>{label}{count > 0 && <b className="pb-tab-badge" aria-label={tr("playbooks.toDoCount", count)}>{count}</b>}</button>)}
     </nav>
+    {screen === "comments" && <CommentsPanel api={api} projectId={project.id} runStatus={view.status} onCount={setCommentCount} />}
     {screen === "quiz" && <Quiz key={`${view.quizAt || "first"}:${quizStart || ""}`} view={view} card={card} busy={busy} startAt={quizStart} onSkip={() => { setQuizStart(null); setTab("plan"); }} onSave={async (settings) => {
       const next = await patch({ settings });
       if (next) { setQuizStart(null); setTab(null); if (view.launchedAt) setNotice({ tone: "ok", text: tr("playbooks.answersSavedNotice") }); }
@@ -740,7 +746,7 @@ function RunScreen({ api, project, runId, card, initial, focus, focusBrowser = f
   </div>;
 }
 
-const TODO_ICON = { access: "lock", manual: "task", founder: "task", approve: "check", review: "eye", question: "bell" };
+const TODO_ICON = { access: "lock", manual: "task", founder: "task", approve: "check", review: "eye", question: "bell", comments: "chat" };
 
 function FounderTodo({ items, onOpen }) {
   if (!items.length) return null;

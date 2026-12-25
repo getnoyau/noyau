@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// @ts-check
+// Networks the "useful comments" playbook writes for: what each one's rules allow (docs/spec-comment-playbook.md).
+// Read by the server, which refuses everything else, and by the interface, which only shows it.
+
+export const COMMENT_MODES = ["copy", "tap", "auto", "browser", "browserAuto"];
+// Modes with a working path behind them. A network's other modes appear once their sender is shipped.
+export const READY_COMMENT_MODES = ["copy", "browserAuto"];
+
+// modes = offered for comments on other accounts' posts; maxTextLength keeps a comment short, under the site's own limit.
+// Every network starts on "copy". "browserAuto" is opt-in per network, after explicit risk acknowledgement by the owner.
+export const COMMENT_NETWORKS = {
+  youtube: { label: "YouTube", modes: ["copy", "tap", "auto", "browser", "browserAuto"], maxTextLength: 600 },
+  threads: { label: "Threads", modes: ["copy", "browser", "browserAuto"], maxTextLength: 500 },
+  instagram: { label: "Instagram", modes: ["copy", "browser", "browserAuto"], maxTextLength: 600 },
+  facebook: { label: "Facebook", modes: ["copy", "browser", "browserAuto"], maxTextLength: 600 },
+  tiktok: { label: "TikTok", modes: ["copy", "browser", "browserAuto"], maxTextLength: 150 },
+  x: { label: "X", modes: ["copy", "browser", "browserAuto"], maxTextLength: 280 },
+  linkedin: { label: "LinkedIn", modes: ["copy", "browserAuto"], maxTextLength: 600 },
+  reddit: { label: "Reddit", modes: ["copy", "browserAuto"], maxTextLength: 1000, hasCommunities: true },
+};
+
+export const COMMENT_CAPS = { start: 2, firstMonth: 3, highest: 10, reddit: 1 };
+
+const id = (pattern) => (url) => url.pathname.match(pattern)?.[1] || null;
+const fromQuery = (name) => (url) => (/^[\w-]+$/.test(url.searchParams.get(name) || "") ? url.searchParams.get(name) : null);
+
+// Per network: its hosts and the ways its addresses name one post.
+const POST_ADDRESSES = {
+  youtube: { hosts: ["youtube.com", "youtu.be"], ids: [(url) => (url.pathname === "/watch" ? fromQuery("v")(url) : null), id(/^\/shorts\/([\w-]+)/), (url) => (url.hostname === "youtu.be" ? id(/^\/([\w-]+)/)(url) : null)], open: (key) => `https://www.youtube.com/watch?v=${key}` },
+  threads: { hosts: ["threads.net", "threads.com"], ids: [id(/^\/@[^/]+\/post\/([\w-]+)/)] },
+  instagram: { hosts: ["instagram.com"], ids: [id(/^\/(?:[\w.]+\/)?(?:p|reels?)\/([\w-]+)/)] },
+  facebook: { hosts: ["facebook.com"], ids: [id(/\/posts\/(?:[^/]+\/)?(\w+)\/?$/), id(/^\/reel\/(\d+)/), id(/\/videos\/(?:[^/]+\/)?(\d+)/), (url) => (/^\/(?:permalink|story)\.php$/.test(url.pathname) ? fromQuery("story_fbid")(url) : null), (url) => (/^\/watch\/?$/.test(url.pathname) ? fromQuery("v")(url) : null)], keepQuery: ["story_fbid", "id", "v"] },
+  tiktok: { hosts: ["tiktok.com"], ids: [id(/^\/@[^/]+\/(?:video|photo)\/(\d+)/)] },
+  x: { hosts: ["x.com", "twitter.com"], ids: [id(/^\/\w+\/status\/(\d+)/)] },
+  linkedin: { hosts: ["linkedin.com"], ids: [id(/^\/feed\/update\/urn:li:(?:activity|share|ugcPost):(\d+)/), id(/^\/posts\/.*?-(\d{15,})/)] },
+  reddit: { hosts: ["reddit.com"], ids: [id(/^\/r\/\w+\/comments\/(\w+)/)] },
+};
+
+const isHost = (hostname, allowed) => hostname === allowed || hostname.endsWith(`.${allowed}`);
+
+// { key, url, community } for the address of one post on that network, else null. The key is the same for every form of the address.
+export function parsePostUrl(network, value) {
+  const rule = Object.hasOwn(POST_ADDRESSES, network) ? POST_ADDRESSES[network] : null;
+  let url;
+  try { url = new URL(String(value || "")); } catch { return null; }
+  if (!rule || url.protocol !== "https:" || url.port || url.username || url.password || !rule.hosts.some((host) => isHost(url.hostname, host))) return null;
+  const key = rule.ids.map((read) => read(url)).find(Boolean);
+  if (!key) return null;
+  const community = network === "reddit" ? url.pathname.match(/^\/r\/(\w+)/)[1].toLowerCase() : null;
+  if (rule.open) return { key, url: rule.open(key), community };
+  // Tracking parameters go: the address a person opens names the post and nothing else.
+  for (const name of [...url.searchParams.keys()]) if (!rule.keepQuery?.includes(name)) url.searchParams.delete(name);
+  url.hash = "";
+  return { key, url: url.toString(), community };
+}

@@ -39,6 +39,7 @@ export function failingChecks(detect, facts) {
   for (const url of list(detect?.urls)) if (!facts.urls?.has(url)) out.push(`${url} does not answer`);
   if (detect?.credential && !facts.credential) out.push("the account login is not in the vault");
   if (detect?.account && !facts.account?.ready) out.push("the brand account is not ready");
+  if (detect?.comments && !facts.comments?.[detect.comments]) out.push({ network: "no network is turned on for comments", topics: "no subject is saved with noyau-comments.mjs topics", round: "no round of comments has ended yet" }[detect.comments] || "the comments are not set up");
   if (detect?.automation && !facts.automations.has(detect.automation)) out.push(`automation ${detect.automation} does not exist`);
   if (detect?.agent) out.push("no agent of the project matches");
   if (detect?.chrome && !facts.chrome) out.push("Chrome is not connected");

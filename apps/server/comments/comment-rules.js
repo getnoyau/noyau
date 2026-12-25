@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// What a comment must respect before it reaches a person or a network. Pure: the service holds the state, `now` is given.
+import { COMMENT_CAPS, COMMENT_NETWORKS } from "../../../packages/shared/comment-networks.js";
+
+const HOUR_MS = 3_600_000;
+export const DAY_MS = 24 * HOUR_MS;
+export const CARD_LIFE_MS = 48 * HOUR_MS;
+export const SENDING_LIFE_MS = 15 * 60_000;
+export const REFUSAL_PAUSE_MS = 48 * HOUR_MS;
+export const RULES_LIFE_MS = 90 * DAY_MS;
+const MONTH_MS = 30 * DAY_MS;
+const WEEK_MS = 7 * DAY_MS;
+const SPACING_MS = 30 * 60_000;
+export const MIN_SCORE = 70;
+const MIN_TEXT_LENGTH = 20;
+const SAME_TEXT_RATIO = 0.8;
+const LINK = /https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|org|net|io|dev|ai|app|co|gg|sh|xyz|me|fr|de|es|eu|uk)\b/i;
+
+// A sending slot is used from the moment the post is opened or claimed: Noyau cannot see what happens on the site after that.
+const USES_SLOT = new Set(["opened", "sending", "sent", "unknown", "rejected"]);
+const ON_NETWORK = new Set(["ready", ...USES_SLOT]);
+
+export const refusal = (code, message, extra = {}) => ({ code, message, ...extra });
+const sameName = (a, b) => normalName(a) === normalName(b);
+export const normalName = (value) => String(value || "").trim().replace(/^@/, "").toLowerCase();
+
+const wordsOf = (text) => String(text || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) || [];
+
+export function isSameText(first, second) {
+  const a = new Set(wordsOf(first));
+  const b = new Set(wordsOf(second));
+  const shared = [...a].filter((word) => b.has(word)).length;
+  const all = a.size + b.size - shared;
+  return all > 0 ? shared / all >= SAME_TEXT_RATIO : String(first).trim() === String(second).trim();
+}
+
+const phrase = (text) => ` ${wordsOf(text).join(" ")} `;
+const mentions = (text, name) => wordsOf(name).length > 0 && phrase(text).includes(phrase(name));
+
+// A comment naming the product says who writes it; on Reddit, every comment does. The agent quotes that sentence.
+export const needsDisclosure = (network, text, productName) => network === "reddit" || mentions(text, productName);
+
+export function checkText({ network, text, cards, productName, disclosure = "", exceptId = null }) {
+  const { label, maxTextLength } = COMMENT_NETWORKS[network];
+  if (text.length < MIN_TEXT_LENGTH) return refusal("tooShort", "The comment is too short to be useful.");
+  if ([...text].length > maxTextLength) return refusal("tooLong", `The comment is over ${maxTextLength} characters, the limit for ${label}.`);
+  if (LINK.test(text)) return refusal("link", "A comment never contains a link.");
+  if (needsDisclosure(network, text, productName) && !(disclosure.length >= 8 && text.includes(disclosure))) return refusal("disclosure", "The comment must say who writes it, for example \"I work on …\", and keep that sentence.");
+  if (cards.some((card) => card.id !== exceptId && card.status !== "refused" && isSameText(card.text, text))) return refusal("sameText", "This text, or almost the same one, was already used.");
+  return null;
+}
+
+// How many comments a day the person may ask for: 3 the first month, 10 after 30 days without a refusal.
+export function highestDailyMax(network, settings, now) {
+  if (network === "reddit") return COMMENT_CAPS.reddit;
+  const isTrusted = settings.since && now - settings.since >= MONTH_MS && !(settings.refusals || []).some((at) => now - at < MONTH_MS);
+  return isTrusted ? COMMENT_CAPS.highest : COMMENT_CAPS.firstMonth;
+}
+
+export const dailyMaxOf = (network, settings, now) => Math.min(settings.dailyMax || COMMENT_CAPS.start, highestDailyMax(network, settings, now));
+
+// Why nothing goes out on this network at all, or null.
+export function networkBlock({ settings, runStatus, now }) {
+  if (runStatus !== "active") return refusal("paused", runStatus === "paused" ? "The playbook is paused." : "The playbook is not running in this project.");
+  if (!settings?.isOn) return refusal("off", "This network is off: only a person can turn it on.");
+  if (settings.needsPerson) return refusal("refusedTwice", "The site refused two comments in 30 days: a person has to resume this network.");
+  if (settings.pausedUntil > now) return refusal("refusedPause", "The site refused a comment: this network rests for 48 hours.", { until: settings.pausedUntil });
+  return null;
+}
+
+// First moment a comment may leave on this network, for this author and community: spacing and rolling limits, so no time zone matters.
+export function nextSlotAt({ network, settings, cards, card, now }) {
+  const used = cards.filter((item) => item.id !== card?.id && item.network === network && USES_SLOT.has(item.status)).sort((a, b) => a.openedAt - b.openedAt);
+  const freeAfter = (items, max, windowMs) => {
+    const recent = items.filter((item) => now - item.openedAt < windowMs);
+    return recent.length >= max ? recent[recent.length - max].openedAt + windowMs : 0;
+  };
+  const times = [freeAfter(used, dailyMaxOf(network, settings, now), DAY_MS), freeAfter(used, 1, SPACING_MS)];
+  if (card) times.push(freeAfter(used.filter((item) => sameName(item.author, card.author)), 1, WEEK_MS));
+  if (card?.community) times.push(freeAfter(used.filter((item) => item.community === card.community), 1, WEEK_MS));
+  return Math.max(0, ...times);
+}
+
+export function communityBlock(community, now) {
+  if (!community?.rules) return refusal("rulesMissing", "The rules of this subreddit are not known: a person has to paste them.");
+  if (now - community.rulesAt >= RULES_LIFE_MS) return refusal("rulesOld", "The rules of this subreddit are over 90 days old: a person has to paste them again.");
+  if (community.verdict !== "allowed") return refusal("notAllowed", "This subreddit is not marked as allowed.");
+  return null;
+}
+
+// Every reason to refuse a proposed comment, in the order a person would check them.
+export function checkProposal({ proposal, settings, communities, cards, productName, runStatus, now }) {
+  const { network, postKey, author, score, publishedAt, community, text, disclosure } = proposal;
+  const blocked = networkBlock({ settings, runStatus, now });
+  if (blocked) return blocked;
+  if (score < MIN_SCORE) return refusal("lowScore", `The post scores ${score}: under ${MIN_SCORE}, it is dropped.`);
+  if (publishedAt > now + HOUR_MS || now - publishedAt > WEEK_MS) return refusal("tooOld", "Only posts of the last 7 days are used.");
+  if (normalName(author) === normalName(settings.handle)) return refusal("ownPost", "This is the project's own post.");
+  if (community && communityBlock(communities[community], now)) return communityBlock(communities[community], now);
+  const others = cards.filter((card) => card.network === network && card.status !== "refused");
+  if (others.some((card) => card.postKey === postKey)) return refusal("samePost", "This post was already used.");
+  if (others.some((card) => ON_NETWORK.has(card.status) && sameName(card.author, author) && now - (card.openedAt || card.createdAt) < WEEK_MS)) return refusal("sameAuthor", "One comment per author every 7 days.");
+  if (community && others.some((card) => ON_NETWORK.has(card.status) && card.community === community && now - (card.openedAt || card.createdAt) < WEEK_MS)) return refusal("sameCommunity", "One comment per subreddit every 7 days.");
+  if (others.filter((card) => card.status === "ready").length >= dailyMaxOf(network, settings, now)) return refusal("queueFull", "Enough comments already wait on this network.");
+  return checkText({ network, text, cards, productName, disclosure });
+}

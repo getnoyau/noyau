@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Demo playbooks: the shipped catalog and in-memory runs, shaped by the same pure plan as the server.
+import { COMMENT_CAPS, COMMENT_NETWORKS, READY_COMMENT_MODES } from "../../../../packages/shared/comment-networks.js";
 import { catalogCard, catalogOrder, defaultSettings, plan, runView } from "../../../../packages/shared/playbook-plan.js";
 import { accountPlan, handleCandidates, prefillAccount, validateAccountForm, vaultName } from "../../../../packages/shared/social-account.js";
 import { composeAvatar, composeBanner, taglineFrom } from "../../../../packages/shared/social-banner.js";
@@ -110,6 +111,7 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
 
   // Per project: playbookId -> "hidden" | "done".
   const demoMarks = {};
+  const demoComments = {};
   // "Run 3 times": each read advances one rehearsal; the second one skips a founder approval, so the result is not constant.
   const rehearsals = {};
   function rehearse(method, projectId, playbookId) {
@@ -210,6 +212,18 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       const marks = (demoMarks[marked[1]] ||= {});
       if (method === "PUT" && marked[2]) { const mark = body?.mark || null; if (mark) marks[marked[2]] = mark; else delete marks[marked[2]]; }
       return { marks: { ...marks } };
+    }
+    const comments = pathname.match(/^\/api\/projects\/([^/]+)\/comments(?:\/(log|topics|networks)(?:\/(\w+))?)?$/);
+    if (comments) {
+      const [, id, part, network] = comments;
+      if (part === "log") return { total: 0, items: [] };
+      const state = (demoComments[id] ||= { topics: [], networks: {} });
+      if (method === "PUT" && part === "topics") state.topics = body.topics;
+      if (method === "PUT" && part === "networks" && COMMENT_NETWORKS[network]) state.networks[network] = { ...state.networks[network], ...body, ...(body.mode === "browserAuto" && body.confirmRisk ? { browserAutoConfirmedAt: now() } : {}) };
+      return {
+        runStatus: "active", topics: state.topics, queue: [], communities: [], lastRound: null, isRoundOpen: false,
+        networks: Object.entries(COMMENT_NETWORKS).map(([key, { label, modes }]) => ({ id: key, label, modes: modes.filter((mode) => READY_COMMENT_MODES.includes(mode)), isOn: false, handle: "", mode: "copy", browserAutoConfirmedAt: null, dailyMax: key === "reddit" ? COMMENT_CAPS.reddit : COMMENT_CAPS.start, highestDailyMax: key === "reddit" ? COMMENT_CAPS.reddit : COMMENT_CAPS.firstMonth, blocked: null, ...state.networks[key] })),
+      };
     }
     const match = pathname.match(/^\/api\/projects\/([^/]+)\/(playbooks|todo-founder)(?:\/([^/]+))?(?:\/(steps|access|inventory|launch))?(?:\/([^/]+))?$/);
     if (!match) return undefined;
