@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { CommentService } from "./comment-service.js";
+import { normalName } from "./comment-rules.js";
 import { CommentSendGuard } from "./send-guard.js";
 
 const MINUTE = 60_000;
@@ -331,6 +332,31 @@ test("a waiting comment expires after 48 hours; an opened one never answered is 
   assert.deepEqual(comments.log("p1").items.map((card) => card.status).sort(), ["expired", "unknown"]);
   await assert.rejects(comments.openCard("p1", ignored.id), refusedWith("handled"));
   assert.equal((await propose(comments, { ...lost, text: TEXTS[2], author: "someone else" })).code, "samePost");
+});
+
+test("Reddit: our own comment under our post is not answered, whether its author is written acme or u/acme", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "reddit", { ownAnswersOn: true });
+  await comments.startRound("p1", AGENT);
+  for (const [index, author] of ["acme", "u/acme"].entries()) {
+    const card = await comments.proposeOwnAnswer("p1", {
+      network: "reddit", url: "https://www.reddit.com/r/selfhosted/comments/own1/t", parentCommentId: `c${index}`, author, title: "Our post",
+      incomingText: "How does this work with several agents?", text: "Each agent works in its own folder, so they never touch the same files.",
+    }, AGENT);
+    assert.deepEqual([card.status, card.code], ["refused", "ownComment"], author);
+  }
+});
+
+test("only Reddit drops u/: on YouTube u/acme and acme stay two accounts and two authors", async (t) => {
+  const { comments } = await setup(t);
+  await on(comments, "youtube", { handle: "acme", mode: "auto", confirmConsent: true, ownAnswersOn: true, ownMode: "auto", confirmOwnConsent: true });
+  assert.notEqual((await propose(comments, post("youtube", { author: "u/acme" }))).code, "ownPost");
+  assert.equal((await propose(comments, post("youtube", { author: "@Acme" }))).code, "ownPost");
+  await assert.rejects(on(comments, "youtube", { handle: "u/acme" }), refusedWith("consentNotConfirmed"), "another account: allowed again");
+  await comments.setNetwork("p1", "youtube", { isOn: false, ownAnswersOn: false, handle: "u/acme" }, "Ana");
+  const saved = networkOf(comments, "youtube");
+  assert.deepEqual([saved.handle, saved.autoConsentAt, saved.ownConsentAt], ["u/acme", null, null]);
+  assert.equal(normalName("u/acme"), "u/acme", "what the senders compare is unchanged");
 });
 
 test("Reddit: our own post is recognised however the account and the author are written, in automatic mode too", async (t) => {

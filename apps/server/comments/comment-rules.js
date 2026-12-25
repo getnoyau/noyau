@@ -19,10 +19,13 @@ const USES_SLOT = new Set(["opened", "prepared", "sending", "sent", "unknown", "
 const ON_NETWORK = new Set(["ready", ...USES_SLOT]);
 
 export const refusal = (code, message, extra = {}) => ({ code, message, ...extra });
-const sameName = (a, b) => normalName(a) === normalName(b);
-// Reddit writes names as u/name or /u/name: the same person as "name".
-export const bareName = (value) => String(value || "").trim().replace(/^@/, "").replace(/^\/?u\//i, "");
-export const normalName = (value) => bareName(value).toLowerCase();
+export const normalName = (value) => String(value || "").trim().replace(/^@/, "").toLowerCase();
+// Reddit writes names as u/name or /u/name: the same person as "name". Elsewhere "u/name" is another name, and stays one.
+export function bareName(network, value) {
+  const name = String(value || "").trim().replace(/^@/, "");
+  return network === "reddit" ? name.replace(/^\/?u\//i, "") : name;
+}
+export const isSameName = (network, a, b) => normalName(bareName(network, a)) === normalName(bareName(network, b));
 
 const wordsOf = (text) => String(text || "").toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").match(/[\p{L}\p{N}]+/gu) || [];
 
@@ -103,7 +106,7 @@ export function checkOwnAnswerProposal({ proposal, settings, cards, runStatus, n
   if (textRefused) return textRefused;
   const others = cards.filter((card) => card.kind === "ownAnswer" && card.network === network && card.status !== "refused");
   if (others.some((card) => card.parentCommentId === parentCommentId)) return refusal("sameComment", "This comment was already answered.");
-  const toSamePerson = others.filter((card) => card.postKey === postKey && sameName(card.author, author) && ON_NETWORK.has(card.status));
+  const toSamePerson = others.filter((card) => card.postKey === postKey && isSameName(network, card.author, author) && ON_NETWORK.has(card.status));
   if (toSamePerson.length >= 2) return refusal("maxRepliesToPerson", "At most two answers to the same person under one post.");
   if (others.filter((card) => card.status === "ready").length >= ownDailyMaxOf(settings)) return refusal("queueFull", "Enough answers already wait on this network.");
   return null;
@@ -126,7 +129,7 @@ export function nextSlotAt({ network, settings, cards, card, now }) {
     return recent.length >= max ? recent[recent.length - max].openedAt + windowMs : 0;
   };
   const times = [freeAfter(used, dailyMaxOf(network, settings), DAY_MS), freeAfter(used, 1, COMMENT_SPACING_MS)];
-  if (card) times.push(freeAfter(used.filter((item) => sameName(item.author, card.author)), 1, WEEK_MS));
+  if (card) times.push(freeAfter(used.filter((item) => isSameName(network, item.author, card.author)), 1, WEEK_MS));
   if (card?.community) times.push(freeAfter(used.filter((item) => item.community === card.community), 1, WEEK_MS));
   return Math.max(0, ...times);
 }
@@ -145,11 +148,11 @@ export function checkProposal({ proposal, settings, communities, cards, productN
   if (blocked) return blocked;
   if (score < MIN_SCORE) return refusal("lowScore", `The post scores ${score}: under ${MIN_SCORE}, it is dropped.`);
   if (publishedAt > now + HOUR_MS || now - publishedAt > WEEK_MS) return refusal("tooOld", "Only posts of the last 7 days are used.");
-  if (normalName(author) === normalName(settings.handle)) return refusal("ownPost", "This is the project's own post.");
+  if (isSameName(network, author, settings.handle)) return refusal("ownPost", "This is the project's own post.");
   if (community && communityBlock(communities[community], now)) return communityBlock(communities[community], now);
   const others = cards.filter((card) => card.kind !== "ownAnswer" && card.network === network && card.status !== "refused");
   if (others.some((card) => card.postKey === postKey)) return refusal("samePost", "This post was already used.");
-  if (others.some((card) => ON_NETWORK.has(card.status) && sameName(card.author, author) && now - (card.openedAt || card.createdAt) < WEEK_MS)) return refusal("sameAuthor", "One comment per author every 7 days.");
+  if (others.some((card) => ON_NETWORK.has(card.status) && isSameName(network, card.author, author) && now - (card.openedAt || card.createdAt) < WEEK_MS)) return refusal("sameAuthor", "One comment per author every 7 days.");
   if (community && others.some((card) => ON_NETWORK.has(card.status) && card.community === community && now - (card.openedAt || card.createdAt) < WEEK_MS)) return refusal("sameCommunity", "One comment per subreddit every 7 days.");
   if (others.filter((card) => card.status === "ready").length >= proposalRoomOf(network, settings)) return refusal("queueFull", "Enough comments already wait on this network.");
   return checkText({ network, text, cards, productName, disclosure });

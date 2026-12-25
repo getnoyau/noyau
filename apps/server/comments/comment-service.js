@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { COMMENT_NETWORKS, MOST_BY_SPACING, OWN_ANSWER_ADVICE, OWN_ANSWER_DEFAULT, READY_COMMENT_MODES, adviceDailyMax, defaultDailyMax, parsePostUrl } from "../../../packages/shared/comment-networks.js";
 import { SessionStore } from "../session-store.js";
 import {
-  CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, bareName, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, freezeOldLimits, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, normalName, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
+  CARD_LIFE_MS, DAY_MS, LIMITS_VERSION, REFUSAL_PAUSE_MS, SENDING_LIFE_MS, bareName, checkOwnAnswerProposal, checkOwnAnswerText, checkProposal, checkText, communityBlock, consentLimitOf, dailyMaxOf, freezeOldLimits, isSameName, networkBlock, nextOwnAnswerSlotAt, nextSlotAt, ownAnswerBlock, ownConsentLimitOf, ownDailyMaxOf, proposalRoomOf, refusal,
 } from "./comment-rules.js";
 import { classifyOwnComment } from "./own-answer-check.js";
 import { sanitizePreparedText } from "./send-guard.js";
@@ -214,7 +214,7 @@ export class CommentService {
       const now = this.now();
       const before = state.networks[network] || { isOn: false, handle: "", mode: "copy", dailyMax: defaultDailyMax(network), refusals: [], pausedUntil: null, needsPerson: false, browserAutoConfirmedAt: null, browserAutoConfirmedBy: "", browserConfirmedAt: null, browserConfirmedBy: "", autoConsentAt: null, autoConsentBy: "", ownAnswersOn: false, ownMode: "copy", ownDailyMax: OWN_ANSWER_DEFAULT, ownConsentAt: null, ownConsentBy: "" };
       const next = { ...before, dailyMax: dailyMaxOf(network, before), ownDailyMax: ownDailyMaxOf(before), limitsVersion: LIMITS_VERSION };
-      if (safeInput.handle !== undefined) next.handle = bareName(oneLine(safeInput.handle, LIMITS.handle));
+      if (safeInput.handle !== undefined) next.handle = bareName(network, oneLine(safeInput.handle, LIMITS.handle));
       if (safeInput.isOn !== undefined) next.isOn = Boolean(safeInput.isOn);
       if (safeInput.ownAnswersOn !== undefined) {
         if (safeInput.ownAnswersOn && !offered.ownModes?.length) throw fail(`${offered.label} only supports answering comments by hand.`, 403, "modeNotOffered");
@@ -235,7 +235,7 @@ export class CommentService {
         next[name] = safeInput[name];
       }
       if ((next.isOn || next.ownAnswersOn) && !next.handle) throw fail("Enter the account these comments are sent from.");
-      const handleChanged = normalName(before.handle) !== normalName(next.handle);
+      const handleChanged = !isSameName(network, before.handle, next.handle);
       // Any account change clears all prior risk/consent grants, even when the mode is currently off.
       if (handleChanged) {
         Object.assign(next, {
@@ -627,7 +627,7 @@ export class CommentService {
         answerCheck = { action: "skip", verdict: "no", code: "ownComment", reason: "Comment is from our own account." };
       } else {
         // Always triage on the FULL untruncated incoming text so nothing after char 1500 slips through.
-        const triage = classifyOwnComment({ author: effectiveProposal.author, ownHandle: precheck.settings?.handle || "", isBot: effectiveProposal.isBot, incomingText: fullIncomingText, answerText: effectiveProposal.text });
+        const triage = classifyOwnComment({ author: bareName(effectiveProposal.network, effectiveProposal.author), ownHandle: bareName(effectiveProposal.network, precheck.settings?.handle), isBot: effectiveProposal.isBot, incomingText: fullIncomingText, answerText: effectiveProposal.text });
         if (triage.action !== "check") {
           answerCheck = { ...triage, verdict: "no" };
         } else if (fullIncomingText.length > LIMITS.excerpt) {
@@ -704,7 +704,7 @@ export class CommentService {
           throw fail("Automatic send requires prior consent, server-verified ownership and a passing check step.", 403, "autoNotCleared");
         }
       }
-      if (card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) {
+      if (card.fallbackCode || (card.account && !isSameName(card.network, card.account, settings.handle))) {
         throw fail("This comment was prepared for another account: review it in Copy + open or skip it.", 409, "accountChanged");
       }
       const sender = this.senders[card.network];
@@ -837,7 +837,7 @@ export class CommentService {
       if (card.kind === "ownAnswer" || card.needsPerson) throw fail("Own-post answers and escalated cards cannot be sent via automatic browser mode.", 403, "ownAnswerNotBrowserAuto");
       if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
       const settings = state.networks[card.network];
-      if (settings?.mode !== "browserAuto" || card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) throw fail("This network is not set to automatic browser publishing: only a person can send it.", 403, "modeNotBrowserAuto");
+      if (settings?.mode !== "browserAuto" || card.fallbackCode || (card.account && !isSameName(card.network, card.account, settings.handle))) throw fail("This network is not set to automatic browser publishing: only a person can send it.", 403, "modeNotBrowserAuto");
       const now = this.now();
       const blocked = networkBlock({ settings, runStatus: this.runStatus(projectId), now }) || (card.community ? communityBlock(state.communities[card.community], now) : null);
       if (blocked) throw fail(blocked.message, 409, blocked.code);
@@ -942,7 +942,7 @@ export class CommentService {
       }
       if (card.status !== "ready") throw fail(card.status === "expired" ? "This comment expired after 48 hours." : "This comment was already handled.", 409, "handled");
       const settings = state.networks[card.network];
-      if (settings?.mode !== "browser" || card.fallbackCode || (card.account && normalName(card.account) !== normalName(settings.handle))) {
+      if (settings?.mode !== "browser" || card.fallbackCode || (card.account && !isSameName(card.network, card.account, settings.handle))) {
         throw fail("This network is not set to prepared browser mode.", 403, "modeNotBrowser");
       }
       const now = this.now();
