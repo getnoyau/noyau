@@ -1,37 +1,111 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Proof that the specs a branch can affect passed on its exact commit (docs/merge-queue.md). merge-gate.mjs writes it
-// on the CI machine at the end of `merge-queue.mjs prove <branch>`; `merge-queue.mjs add` reads it back.
+// Proof that the specs a batch of branches can affect passed on the exact tree it lands as (docs/merge-queue.md).
+// merge-gate.mjs writes it on the CI machine at the end of `merge-queue.mjs prove <branch>...`; `add` reads it by branch,
+// and the gate reads it by tree to skip an e2e pass it would only repeat. The checksum catches damage and mistakes, not cheating.
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { shortSha } from "./suites-queue.mjs";
 
 export const PROOFS_FOLDER = "proofs";
 // What a proof run repeats from the gate: the specs only. Install, build and browsers always run.
 export const PROOF_STEPS = ["e2e", "site-build", "site"];
+export const PROOF_MAX_AGE_MS = 24 * 3_600_000;
+const KEPT_PROOFS_MS = 7 * PROOF_MAX_AGE_MS;
 const SPEC_STEPS = ["e2e", "site"];
 
-/** One file per branch: the newest run replaces the previous one. */
-export function proofFileName(branch) {
+export function branchProofFile(branch) {
   return `${encodeURIComponent(branch)}.json`;
 }
 
-export function buildProof({ branch, base, verdict, at = new Date().toISOString() }) {
-  const steps = verdict.steps.map(({ name, ok, counts, failures, durationMs }) => ({ name, ok, counts, failures, durationMs }));
-  return { branch, sha: verdict.sha, base, status: verdict.status, specs: verdict.specs, steps, logDir: verdict.logDir, at };
+export function treeProofFile(tree) {
+  return `tree-${tree}.json`;
 }
+
+function checksumOf(proof) {
+  const content = { ...proof };
+  delete content.checksum;
+  return crypto.createHash("sha256").update(JSON.stringify(content)).digest("hex");
+}
+
+/**
+ * branches: [{ branch, sha }] as their authors pushed them. tree, environment and specs: what the run itself read.
+ * Tests that only passed when run again stay named, under flaky.
+ */
+export function buildProof({ branches, main, tree, environment, specs, verdict, at = new Date().toISOString() }) {
+  const steps = verdict.steps.map(({ name, ok, counts, failures, flaky, durationMs }) => ({ name, ok, counts, failures, flaky: flaky || [], durationMs }));
+  const proof = { branches, sha: verdict.sha, main, tree, environment, specs, status: verdict.status, steps, logDir: verdict.logDir, at };
+  return { ...proof, checksum: checksumOf(proof) };
+}
+
+/** One file per branch for `add`, one per tree for the gate, each written aside then renamed. Old ones are deleted. */
+export function writeProof(folder, proof, now = Date.now()) {
+  fs.mkdirSync(folder, { recursive: true });
+  for (const name of fs.readdirSync(folder)) if (now - fs.statSync(path.join(folder, name)).mtimeMs > KEPT_PROOFS_MS) fs.rmSync(path.join(folder, name));
+  for (const name of [...proof.branches.map(({ branch }) => branchProofFile(branch)), treeProofFile(proof.tree)]) {
+    fs.writeFileSync(path.join(folder, `${name}.tmp`), JSON.stringify(proof));
+    fs.renameSync(path.join(folder, `${name}.tmp`), path.join(folder, name));
+  }
+}
+
+const passedTests = (proof) => proof.steps.filter((step) => SPEC_STEPS.includes(step.name)).reduce((total, step) => total + (step.counts?.passed || 0), 0);
+const isIntact = (proof) => Array.isArray(proof?.branches) && Array.isArray(proof.steps) && proof.checksum === checksumOf(proof);
 
 /** Why this proof does not let `sha` into the queue, or null when it does. */
 export function proofProblem(proof, { branch, sha }) {
-  const howTo = `run node scripts/merge-queue.mjs prove ${branch}`;
-  if (!proof) return `${branch}@${shortSha(sha)}: no proof that its affected specs passed: ${howTo}`;
-  if (proof.branch !== branch || proof.sha !== sha) return `${branch}@${shortSha(sha)}: the proof is for ${proof.branch}@${shortSha(String(proof.sha))}, not for this commit: ${howTo}`;
-  const steps = Array.isArray(proof.steps) ? proof.steps : [];
-  const failed = steps.filter((step) => !step.ok);
+  const name = `${branch}@${shortSha(sha)}`;
+  const howTo = `run node scripts/merge-queue.mjs prove ${branch}, with the other branches of the batch if any`;
+  if (!proof) return `${name}: no proof that its affected specs passed: ${howTo}`;
+  if (!isIntact(proof)) return `${name}: the proof is damaged or was edited: ${howTo}`;
+  const proven = proof.branches.find((entry) => entry.branch === branch);
+  if (proven?.sha !== sha) return `${name}: the proof is for ${proven ? `${branch}@${shortSha(String(proven.sha))}` : "other branches"}, not for this commit: ${howTo}`;
+  const failed = proof.steps.filter((step) => !step.ok);
   if (proof.status !== "pass" || failed.length) {
     const names = failed.flatMap((step) => (step.failures?.length ? step.failures.map((failure) => `${failure.id} ${failure.title}`) : [step.name]));
-    return `${branch}@${shortSha(sha)}: its affected specs failed:\n${names.map((name) => `- ${name}`).join("\n")}\nLogs on the CI machine: ${proof.logDir}`;
+    return `${name}: the specs of its batch (${proof.branches.map((entry) => entry.branch).join(", ")}) failed:\n${names.map((line) => `- ${line}`).join("\n")}\nLogs on the CI machine: ${proof.logDir}`;
   }
-  const passed = steps.filter((step) => SPEC_STEPS.includes(step.name)).reduce((total, step) => total + (step.counts?.passed || 0), 0);
-  if (!passed) return `${branch}@${shortSha(sha)}: the proof holds no passed test: ${howTo}`;
+  if (!passedTests(proof)) return `${name}: the proof holds no passed test: ${howTo}`;
   return null;
+}
+
+/** Why the gate must run its e2e pass, or null when this proof is the same pass. Any doubt is a reason. */
+export function reuseProblem(proof, { tree, main, environment, specs, now = Date.now() }) {
+  if (!proof) return "no proof of this tree";
+  if (!isIntact(proof)) return "the proof is damaged or was edited";
+  if (!tree || proof.tree !== tree) return "the proof is for another tree";
+  if (!main || proof.main !== main) return "main moved since the proof";
+  if (!environment || JSON.stringify(proof.environment) !== JSON.stringify(environment)) return "the proof was made with another lock file, Node, Playwright or browser";
+  if (!specs || JSON.stringify(proof.specs) !== JSON.stringify(specs)) return "the proof ran another selection of specs";
+  const age = now - Date.parse(proof.at);
+  if (!(age >= 0 && age < PROOF_MAX_AGE_MS)) return "the proof is over 24 h old";
+  const e2e = proof.steps.find((step) => step.name === "e2e");
+  if (proof.status !== "pass" || proof.steps.some((step) => !step.ok) || !e2e?.counts?.passed) return "the proof is not green";
+  return null;
+}
+
+/** What the e2e pass depends on besides the tree. Throws when a part cannot be read. */
+export function readEnvironment(root, { browsersPath }) {
+  const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
+  const browsers = JSON.parse(read("node_modules/playwright-core/browsers.json")).browsers
+    .map(({ name, revision }) => `${name.replace(/-/g, "_")}-${revision}`)
+    .filter((folder) => fs.existsSync(path.join(browsersPath, folder)))
+    .sort();
+  if (!browsers.length) throw new Error(`no browser of this Playwright in ${browsersPath}`);
+  return {
+    lock: crypto.createHash("sha256").update(read("package-lock.json")).digest("hex"),
+    node: process.version,
+    playwright: JSON.parse(read("node_modules/@playwright/test/package.json")).version,
+    browsers,
+  };
+}
+
+/** For each failed spec, the branches whose own changes select it. selections: [{ branch, specs: [...] | "all" }]. */
+export function describeSuspects(steps, selections) {
+  const files = new Set(steps.filter((step) => !step.ok).flatMap((step) => step.failures).map((failure) => failure.id.replace(/:\d+$/, "")).filter((id) => /^e2e\/.+\.spec\.mjs$/.test(id)));
+  return [...files].map((file) => {
+    const branches = selections.filter(({ specs }) => specs === "all" || specs.includes(file)).map(({ branch }) => branch);
+    return `- ${file} is selected by ${branches.join(", ") || "none of these branches"}`;
+  }).join("\n");
 }
 
 /** Whether `add` may queue this commit: { override: null | reason }, or an error naming what is missing. */

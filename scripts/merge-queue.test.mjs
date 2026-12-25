@@ -169,6 +169,21 @@ test("replay: a fragment branch and an old-style one that bumped the version its
   assert.equal(git(clone, ["log", "--format=%s", `${main}..HEAD`, "--", "package.json"]), "chore: version 1.1.0");
 });
 
+test("replay: a batch gives the same tree each time and in any order, so its proof can be reused; a missing branch gives another", async (t) => {
+  const { clone, write, commit, branch, queued } = origin(t);
+  for (const name of ["one", "two"]) { branch(name, "main"); write(`${name}.txt`, `${name}\n`); write(`changelog.d/${name}.json`, JSON.stringify({ kind: "patch", en: name })); commit(`fix: ${name}`); }
+  const treeOf = async (...names) => {
+    resetToMain(clone);
+    for (const name of names) await replayBranch(clone, { sha: queued(name) });
+    await commitVersion(clone, [], { date: "2026-01-02" });
+    return git(clone, ["rev-parse", "HEAD^{tree}"]);
+  };
+  const tree = await treeOf("one", "two");
+  assert.equal(await treeOf("one", "two"), tree);
+  assert.equal(await treeOf("two", "one"), tree);
+  assert.notEqual(await treeOf("one"), tree);
+});
+
 test("replay: a conflicting branch or one without notes is refused and leaves the batch clean", async (t) => {
   const { clone, write, run, commit, branch, queued } = origin(t);
   branch("conflict");

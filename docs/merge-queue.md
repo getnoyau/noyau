@@ -7,24 +7,28 @@ Finished work reaches `main` in one batch and one test run, without a manual reb
 ## For a branch
 
 1. Leave `package.json`, `package-lock.json` and `apps/site/changelog.mjs` alone. Add a fragment: `node scripts/changelog-fragments.mjs new --kind patch|minor|major "What changes for users."` (`changelog.d/README.md`).
-2. `npm test` and `npm run build` green, push, then `node scripts/merge-queue.mjs prove <branch>` (below) and send the SHA to the integrator. It lands with the rest of the wave; do not ask for a run of its own.
+2. `npm test` and `npm run build` green, push, and send the SHA to the integrator, who proves the batch (below). It lands with the rest of the wave; do not ask for a run of its own.
 3. Merged: your commits are on main under new SHAs and the remote branch is deleted; start the next work from `origin/main`. Ejected: you get the reason; fix, push, ask to be queued again.
 
 A branch older than the queue, which bumped the version itself, needs no change: its version is ignored and its English notes become the fragment.
 
 ### The proof
 
-`prove <branch>` runs the specs `scripts/affected-specs.mjs` selects for the branch's head on origin, on the CI machine, with the gate's own code (install, build, `e2e`, and the site specs when selected), under the same machine lock: it waits for a gate, and never overlaps one. It is not a gate: no unit tests, checks or export.
+`prove <branch>...` replays the branches on main as `run` does, version commit included, then runs once, on the CI machine, the specs they can affect together. It uses the gate's own code and machine lock (install, build, `e2e`, and the site specs when selected). It is not a gate: no unit tests, checks or export. Prove the whole batch in one command, once its branches are final; a branch alone is a batch of one.
 
-- The run writes `~/noyau-merge-queue/proofs/<branch>.json` there: branch, commit, base, specs, steps with their counts and failures, log folder. The newest run of a branch replaces the previous one.
-- `add` reads it and refuses a branch without proof, with the proof of another commit, with a failed spec (named in the message) or with no passed test. Every push needs a new proof, so prove once, on the final commit.
-- A wide change selects most specs (278 of 329 for one shared settings component) and its proof takes about as long as the e2e step of a gate.
+- The run itself writes the proof there, in `~/noyau-merge-queue/proofs/`: branches and commits, main, tree, lock file, Node, Playwright and browser versions, selected specs, steps with counts, failures and tests that passed only when run again, log folder. One file per branch, one per tree; files over 7 days old are deleted.
+- `add` refuses a branch without proof, with the proof of another commit, a red, damaged or edited one, or one with no passed test. Every push needs a new proof.
+- Red: every failed spec is listed with the branches whose own changes select it.
+- **Reuse.** The gate reads the Git tree of the commit it is about to land and looks for its proof. Same tree (every file, version and changelog included), same main, same environment and selection, green, under 24 h old: it takes the e2e result of the proof and says so. Anything missing, unreadable or different runs the e2e in full, and the verdict gives the reason. Build, checks, unit tests, export and site specs always run. The changelog holds the date, so a proof does not outlive midnight.
+- The gain: the same e2e time in total, failures known before the gate, and a short final gate. One proof per branch would cost more than the gates themselves (22 of the last 47 branches select over 200 of 329 specs).
+- The limit: every agent uses the same account on the CI machine. The checksum catches damage and mistakes, not someone who rewrites a proof on purpose.
 
 ## For the integrator
 
 | Command | Use |
 |---|---|
 | `node scripts/merge-queue.mjs preview <branch>` | Version, changelog entry, replayed commits and public export check, without pushing or gating. |
+| `node scripts/merge-queue.mjs prove <branch>...` | Every reviewed branch of the batch in one command. Red: have the branches fixed, prove again. |
 | `node scripts/merge-queue.mjs add <branch> --agent <author>` | Queue the reviewed head, once proven. A later push is not taken: prove and add it again. |
 | `node scripts/merge-queue.mjs add <branch> --without-proof "<reason>"` | Integrator only: queue without proof (CI machine down, urgent fix). The reason, the commit and who did it go to `history.jsonl`, and `status` shows them. |
 | `node scripts/merge-queue.mjs run` | Once the coordinator says the wave is complete: land everything that waits in one gate run, then exit. `--dry-run` gates the batch and pushes nothing. |
@@ -38,9 +42,9 @@ The review stays manual (diff and commit bodies go public), and so do the public
 2. **Replay** in the queue's own clone (`~/.local/state/noyau-merge-queue/repo`): each branch's own commits on the latest main, without merge commits or AI trailers, with the repository's hooks (a refused commit refuses the branch). A conflict refuses the branch, unless it may come from another branch of the batch: then it waits for the next round.
 3. **Version commit** (`chore: version x.y.z`): highest kind of the fragments, both package files, the changelog entry in English; every fragment in the tree is published and deleted, one that reached main by hand included. The entry is extended until a release translates it.
 4. **Public export** of the result, refused on private names, emails or secrets, before anything is pushed.
-5. **Gate** on the CI machine under `~/.suite.lock` (an automatic suite gives it up within 10 s): install when the lock file changed, build, checks, `npm test`, lint, types, architecture and `npm test` on the exported tree, then the specs of `scripts/affected-specs.mjs` (without it: a smoke set and the changed specs), and the site specs when the site changed. Failing tests run once more alone, on a fresh port, before they count. The gate has its own `TMPDIR`, `/tmp/noyau-gate-<id>`, deleted when it ends or is stopped. Under 5 GB left in `/tmp` (quota included) it does not start: the queue stops with that message, and no branch is ejected or counted as red.
+5. **Gate** on the CI machine under `~/.suite.lock` (an automatic suite gives it up within 10 s): install when the lock file changed, build, checks, `npm test`, lint, types, architecture and `npm test` on the exported tree, then the specs of `scripts/affected-specs.mjs` (without it: a smoke set and the changed specs), and the site specs when the site changed. The e2e specs are taken from the proof of the same tree when there is one. Failing tests run once more alone, on a fresh port, before they count. The gate has its own `TMPDIR`, `/tmp/noyau-gate-<id>`, deleted when it ends or is stopped. Under 5 GB left in `/tmp` (quota included) it does not start: the queue stops with that message, and no branch is ejected or counted as red.
 6. **Green**: fast-forward push to main, branches deleted, authors and integrator told. Main moved meanwhile: replay and gate again.
-7. **Red**: every step runs to the end, so one run lists every failure. The queue stops and the batch stays queued, never split: fix the failures on the branches concerned (their named tests, then a new proof), add them again, run once more. The gate only runs again by itself when no named test failed twice (a failure of the machine). A lone red branch is compared with main first: if main fails the same way the queue stops, otherwise the branch is ejected.
+7. **Red**: every step runs to the end, so one run lists every failure. The queue stops and the batch stays queued, never split: fix the failures on the branches concerned (their named tests), prove the batch and add them again, run once more. The gate only runs again by itself when no named test failed twice (a failure of the machine). A lone red branch is compared with main first: if main fails the same way the queue stops, otherwise the branch is ejected.
 
 ### Order of the specs
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Merge queue, CI machine side (docs/merge-queue.md): checks one commit, then prints its verdict as the last line.
 // scripts/merge-queue.mjs copies it with branch-proof.mjs, suites-queue.mjs and suites-tmp.mjs to ~/noyau-merge-queue/bin and starts it over ssh, under the
-// machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs", "proofBranch" }'. It stops when its stdin closes (ssh gone).
+// machine lock: node merge-gate.mjs '{ "sha", "base", "isFailFast", "only", "onlySpecs", "proofBranches", "canReuse" }'. It stops when its stdin closes (ssh gone).
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -10,7 +10,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildProof, proofFileName, PROOFS_FOLDER } from "./branch-proof.mjs";
+import { buildProof, PROOFS_FOLDER, readEnvironment, reuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
 import { loadQuarantine, parsePlaywrightReport, parseTap, splitQuarantined } from "./suites-queue.mjs";
 import { checkTmpSpace, createRunTmpDir, GATE_TMP_PREFIX, removeDeadRunTmpDirs, removeRunTmpDir } from "./suites-tmp.mjs";
 
@@ -195,8 +195,34 @@ async function runExport(runDir) {
 }
 
 // only and onlySpecs: the steps and spec files to repeat on main, to tell a broken main from a broken branch.
-// proofBranch: a branch as its author pushed it, without the queue's version commit on top.
-async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranch = null }, runDir) {
+// The run's own reading of what it tests, never the caller's. Null when a part cannot be read: nothing is then reused or proven.
+function readTested(sha, base, specs) {
+  try {
+    const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH || path.join(os.homedir(), ".cache", "ms-playwright");
+    return { tree: git(["rev-parse", `${sha}^{tree}`]), main: git(["rev-parse", `${base}^{commit}`]), environment: readEnvironment(WORK, { browsersPath }), specs };
+  } catch (error) {
+    console.error(`proof: ${error.message}`);
+    return null;
+  }
+}
+
+// The e2e step of a proof of the same tree, or why the pass has to run.
+function findProvenE2e(tested) {
+  if (!tested) return { problem: "what this run tests cannot be read" };
+  let proof = null;
+  try {
+    proof = JSON.parse(fs.readFileSync(path.join(ROOT, PROOFS_FOLDER, treeProofFile(tested.tree)), "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") return { problem: `the proof cannot be read: ${error.message}` };
+  }
+  const problem = reuseProblem(proof, tested);
+  if (problem) return { problem };
+  const { counts, flaky } = proof.steps.find((step) => step.name === "e2e");
+  return { step: { ok: true, failures: [], counts, flaky, provenAt: proof.at, provenLogs: proof.logDir } };
+}
+
+// proofBranches: this run makes a proof for them. canReuse: a proof of the same tree may stand for the e2e pass.
+async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = null, proofBranches = null, canReuse = false }, runDir) {
   const steps = [];
   const step = async (name, action, { isFatal = false } = {}) => {
     if (only && !isFatal && !only.includes(name)) return;
@@ -222,27 +248,24 @@ async function gate({ sha, base, isFailFast = false, only = null, onlySpecs = nu
   if (fs.existsSync(path.join(EXPORT, "package.json"))) await step("export", () => runExport(runDir));
 
   // The last commit is the queue's version bump: it must not select the site suite (changelog) on every merge.
-  const readAffected = () => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", "--base", base, "--head", proofBranch ? sha : `${sha}^`], { cwd: WORK, encoding: "utf8" })) : null);
+  const readAffected = () => (exists("scripts/affected-specs.mjs") ? parseAffected(spawnSync("node", ["scripts/affected-specs.mjs", "--base", base, "--head", `${sha}^`], { cwd: WORK, encoding: "utf8" })) : null);
   const affected = onlySpecs ?? readAffected();
   const specs = pickSpecs({ affected, changed, exists });
   const isSiteChanged = changed.some((file) => SITE_SOURCES.test(file) && !VERSION_FILES.test(file));
   const siteSpecs = specs === "all" || isSiteChanged ? SITE_SPECS : SITE_SPECS.filter((file) => specs.includes(file));
   const appSpecs = specs === "all" ? [] : specs.filter((file) => !SITE_SPECS.includes(file));
   await step("browsers", command(["npx", "playwright", "install", "chromium"]), { isFatal: true });
-  if (specs === "all" || appSpecs.length) await step("e2e", () => runSpecs({ name: "e2e", specs: appSpecs, runDir, quarantine }));
+  const tested = readTested(sha, base, specs);
+  const proven = canReuse ? findProvenE2e(tested) : { problem: null };
+  if (proven.problem) console.error(`e2e runs in full: ${proven.problem}`);
+  if (specs === "all" || appSpecs.length) await step("e2e", () => proven.step ?? runSpecs({ name: "e2e", specs: appSpecs, runDir, quarantine }));
   if (siteSpecs.length) {
     await step("site-build", command(["npm", "run", "build:site"]));
     if (steps.at(-1)?.name === "site-build" && steps.at(-1).ok) await step("site", () => runSiteSpecs({ specs: siteSpecs, runDir, quarantine }));
   }
-  return { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir };
-}
-
-// Written aside then renamed: add may be reading it.
-function writeProof({ proofBranch: branch, base }, verdict) {
-  const file = path.join(ROOT, PROOFS_FOLDER, proofFileName(branch));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify(buildProof({ branch, base, verdict })));
-  fs.renameSync(`${file}.tmp`, file);
+  const verdict = { sha, status: steps.every((done) => done.ok) ? "pass" : "fail", specs: specs === "all" ? "all" : specs.length, steps, logDir: runDir, ...(proven.problem ? { notReused: proven.problem } : {}) };
+  if (proofBranches && tested) writeProof(path.join(ROOT, PROOFS_FOLDER), buildProof({ branches: proofBranches, ...tested, verdict }));
+  return verdict;
 }
 
 /** Opens this gate's temp folder. Returns null, or why the gate must not start. */
@@ -285,7 +308,6 @@ async function main() {
   closeTmpDir();
   const line = JSON.stringify({ ...verdict, durationMs: Date.now() - started });
   fs.writeFileSync(path.join(runDir, "verdict.json"), line);
-  if (request.proofBranch) writeProof(request, verdict);
   process.stdout.write(`${VERDICT_PREFIX}${line}\n`, () => process.exit(0));
 }
 

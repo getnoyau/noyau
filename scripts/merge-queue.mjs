@@ -9,8 +9,8 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { tryLock } from "../apps/server/check-lock.js";
-import { admitBranch, PROOF_STEPS, proofFileName, proofProblem, PROOFS_FOLDER } from "./branch-proof.mjs";
-import { VERDICT_PREFIX } from "./merge-gate.mjs";
+import { admitBranch, branchProofFile, describeSuspects, PROOF_STEPS, proofProblem, PROOFS_FOLDER } from "./branch-proof.mjs";
+import { parseAffected, VERDICT_PREFIX } from "./merge-gate.mjs";
 import { describeSteps, failureReason, isConfirmedFailure, isSameFailure, landBatch, QueueStop } from "./merge-queue-batch.mjs";
 import { BranchError, commitVersion, git, openClone, replayBranch, resetToMain } from "./merge-queue-git.mjs";
 import { agentsForBranch, parseLsRemote, parseWorktreeList, shortSha } from "./suites-queue.mjs";
@@ -35,7 +35,8 @@ const LISTED_HISTORY = 5;
 const MS_PER_MINUTE = 60_000;
 
 const USAGE = `Usage: node scripts/merge-queue.mjs <command>
-  prove <branch>                             Run the specs the branch can affect on its head, on the CI machine: add asks for it.
+  prove <branch>...                          Replay the branches of a batch together and run the specs they can affect, on the CI
+                                             machine: add asks for it, and the gate reuses it when it lands the same tree.
   add <branch> [--agent <author agent id>]   Queue a reviewed branch at its current head on origin, once proven.
                                              --without-proof "<reason>": integrator only, kept in the history.
   remove <branch>                            Take a branch out of the queue.
@@ -60,15 +61,34 @@ try {
 
 // --- Commands -------------------------------------------------------------
 
-// Works from the main repository, not from the clone: a run may be using it.
-async function prove(branch) {
-  const sha = headOf(branch, "prove");
-  git(MAIN_REPO, ["fetch", "--quiet", "origin", "main", sha]);
-  const base = git(MAIN_REPO, ["merge-base", "origin/main", sha]);
-  const verdict = await gateOn(sha, { base, only: PROOF_STEPS, proofBranch: branch }, { source: MAIN_REPO, withExport: false });
-  const problem = proofProblem(readProof(branch), { branch, sha });
-  if (problem) throw new BranchError(problem);
-  console.log(`proven ${branch}@${shortSha(sha)}: ${verdict.specs} spec file(s) passed`);
+// The same replay as run, version commit included: the gate then finds the very tree that was tested.
+async function prove(...branches) {
+  if (!branches.length) throw new BranchError("prove needs at least one branch");
+  const entries = [...new Set(branches)].map((branch) => ({ branch, sha: headOf(branch, "prove") }));
+  const release = lockQueue();
+  let verdict;
+  let selections;
+  try {
+    const prepared = await prepare(entries);
+    if (prepared.refused.length) throw new BranchError(prepared.refused.map(({ entry, reason }) => `${entry.branch}: ${reason}`).join("\n"));
+    selections = selectionsOf(entries);
+    // The clone is free again once the commit is sent: the machine may be busy for long.
+    verdict = await gateOn(prepared.tip, { base: prepared.main, only: PROOF_STEPS, proofBranches: entries }, { withExport: false, onSent: release });
+  } finally {
+    release();
+  }
+  const names = entries.map((entry) => `${entry.branch}@${shortSha(entry.sha)}`).join(", ");
+  if (!verdict.ok) throw new BranchError(`not proven: ${names}\n${verdict.reason}\n${describeSuspects(verdict.steps, selections)}`);
+  for (const { branch, sha } of entries) {
+    const problem = proofProblem(readProof(branch), { branch, sha });
+    if (problem) throw new BranchError(problem);
+  }
+  console.log(`proven ${names}: ${describeSteps(verdict.steps)}`);
+}
+
+// The specs each branch selects by its own changes, read in the clone as prepared. "all" when the script cannot tell.
+function selectionsOf(entries) {
+  return entries.map(({ branch, sha }) => ({ branch, specs: parseAffected(spawnSync(process.execPath, ["scripts/affected-specs.mjs", "--base", "refs/remotes/origin/main", "--head", sha, "--no-smoke"], { cwd: CLONE, encoding: "utf8" })) }));
 }
 
 function add(branch) {
@@ -99,7 +119,7 @@ function headOf(branch, commandName) {
 function readProof(branch) {
   let text;
   try {
-    const file = shellQuote(proofFileName(branch));
+    const file = shellQuote(branchProofFile(branch));
     text = ssh(`cd ~/${REMOTE_ROOT}/${PROOFS_FOLDER} 2>/dev/null && test -f ${file} && cat ${file} || true`);
   } catch (error) {
     throw new QueueStop(`the proof of ${branch} cannot be read on ${CONFIG.name || "the CI machine"}: ${String(error.stderr || error.message).trim().split("\n").at(-1)}`);
@@ -226,10 +246,12 @@ function exportTree() {
 async function gate(prepared) {
   const exportProblem = exportTree();
   if (exportProblem) return { ok: false, reason: exportProblem, steps: [], isExportProblem: true };
-  return gateOn(prepared.tip, { base: prepared.main, isFailFast: false });
+  const verdict = await gateOn(prepared.tip, { base: prepared.main, isFailFast: false, canReuse: true });
+  if (verdict.ok || prepared.kept.length < 2) return verdict;
+  return { ...verdict, reason: [verdict.reason, describeSuspects(verdict.steps, selectionsOf(prepared.kept))].filter(Boolean).join("\n") };
 }
 
-async function gateOn(sha, request, { source = CLONE, withExport = true } = {}) {
+async function gateOn(sha, request, { withExport = true, onSent = () => {} } = {}) {
   const name = CONFIG.name || "the CI machine";
   log(`gate ${shortSha(sha)} on ${name}`);
   let verdict;
@@ -237,12 +259,13 @@ async function gateOn(sha, request, { source = CLONE, withExport = true } = {}) 
     const incoming = `incoming-${process.pid}-${Date.now()}`;
     // Directories of gates that died before the swap go after a day.
     ssh(`mkdir -p ${REMOTE_ROOT}/${incoming}/export ${REMOTE_ROOT}/${incoming}/bin && find ${REMOTE_ROOT} -maxdepth 1 -name 'incoming-*' -mtime +0 -exec rm -rf {} + && (test -d ${REMOTE_ROOT}/repo.git || git init -q --bare ${REMOTE_ROOT}/repo.git)`);
-    git(source, ["push", "--quiet", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate-${sha}`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
+    git(CLONE, ["push", "--quiet", `ssh://${CONFIG.host}/~/${REMOTE_ROOT}/repo.git`, `${sha}:refs/heads/gate-${sha}`], { env: { GIT_SSH_COMMAND: ["ssh", ...SSH_OPTIONS].join(" ") } });
+    onSent();
     verdict = await remoteGate(sha, request, incoming, withExport);
   } catch (error) {
     throw new QueueStop(`the gate did not run on ${name}: ${String(error.stderr || error.message).trim().split("\n").slice(-3).join(" ")}`);
   }
-  log(`gate ${shortSha(sha)}: ${verdict.status}, ${describeSteps(verdict.steps)}`);
+  log(`gate ${shortSha(sha)}: ${verdict.status}, ${describeSteps(verdict.steps)}${verdict.notReused ? ` · e2e not reused: ${verdict.notReused}` : ""}`);
   return { ...verdict, ok: verdict.status === "pass", reason: failureReason(verdict) };
 }
 

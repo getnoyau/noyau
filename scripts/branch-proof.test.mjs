@@ -1,37 +1,88 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { admitBranch, buildProof, proofFileName, proofProblem } from "./branch-proof.mjs";
+import { admitBranch, branchProofFile, buildProof, describeSuspects, PROOF_MAX_AGE_MS, proofProblem, reuseProblem, treeProofFile, writeProof } from "./branch-proof.mjs";
+import { VERDICT_PREFIX } from "./merge-gate.mjs";
+import { describeSteps } from "./merge-queue-batch.mjs";
 import { git } from "./merge-queue-git.mjs";
 
 const SHA = "a".repeat(40);
 const OTHER_SHA = "b".repeat(40);
 const branch = "feat/x";
+const tested = { main: OTHER_SHA, tree: "c".repeat(40), environment: { lock: "l", node: "v22", playwright: "1", browsers: ["chromium-1"] }, specs: ["e2e/a.spec.mjs"] };
 const step = (name, over = {}) => ({ name, ok: true, failures: [], counts: { passed: 3 }, durationMs: 1, ...over });
-const proofOf = (over = {}) => buildProof({ branch, base: OTHER_SHA, verdict: { sha: SHA, status: "pass", specs: 4, steps: [step("build", { counts: undefined }), step("e2e")], logDir: "/runs/1", ...over } });
+const proofOf = ({ branches = [{ branch, sha: SHA }], at, ...verdict } = {}) => buildProof({ branches, ...tested, at, verdict: { sha: SHA, status: "pass", steps: [step("build", { counts: undefined }), step("e2e")], logDir: "/runs/1", ...verdict } });
 const failure = { id: "e2e/skills-catalogue.spec.mjs:184", title: "strict sandbox" };
 
 test("proof: a branch without one is refused, with the command to run", () => {
   assert.match(proofProblem(null, { branch, sha: SHA }), /no proof.*merge-queue\.mjs prove feat\/x/);
 });
 
-test("proof: one of another commit or branch is refused", () => {
-  assert.match(proofProblem(proofOf({ sha: OTHER_SHA }), { branch, sha: SHA }), /proof is for feat\/x@b+, not for this commit/);
-  assert.match(proofProblem(proofOf(), { branch: "feat/y", sha: SHA }), /not for this commit/);
+test("proof: one of another commit or of other branches is refused", () => {
+  assert.match(proofProblem(proofOf({ branches: [{ branch, sha: OTHER_SHA }] }), { branch, sha: SHA }), /proof is for feat\/x@b+, not for this commit/);
+  assert.match(proofProblem(proofOf(), { branch: "feat/y", sha: SHA }), /for other branches/);
 });
 
-test("proof: a red one names the failed tests, one without a passed test proves nothing", () => {
-  assert.match(proofProblem(proofOf({ status: "fail", steps: [step("e2e", { ok: false, failures: [failure] })] }), { branch, sha: SHA }), /failed:\n- e2e\/skills-catalogue\.spec\.mjs:184 strict sandbox/);
+test("proof: a red one names the failed tests, one without a passed test proves nothing, an edited one is refused", () => {
+  const red = proofOf({ status: "fail", steps: [step("e2e", { ok: false, failures: [failure] })] });
+  assert.match(proofProblem(red, { branch, sha: SHA }), /failed:\n- e2e\/skills-catalogue\.spec\.mjs:184 strict sandbox/);
   assert.match(proofProblem(proofOf({ steps: [step("build")] }), { branch, sha: SHA }), /no passed test/);
+  assert.match(proofProblem({ ...red, status: "pass" }, { branch, sha: SHA }), /edited/);
 });
 
-test("proof: a valid one is accepted", () => {
-  assert.equal(proofProblem(proofOf(), { branch, sha: SHA }), null);
-  assert.deepEqual(admitBranch({ branch, sha: SHA, proof: proofOf(), integrator: "boss" }), { override: null });
+test("proof: one batch proof is accepted for each of its branches", () => {
+  const proof = proofOf({ branches: [{ branch, sha: SHA }, { branch: "feat/y", sha: OTHER_SHA }] });
+  assert.equal(proofProblem(proof, { branch, sha: SHA }), null);
+  assert.equal(proofProblem(proof, { branch: "feat/y", sha: OTHER_SHA }), null);
+  assert.deepEqual(admitBranch({ branch, sha: SHA, proof, integrator: "boss" }), { override: null });
+});
+
+test("reuse: only the same tree, main, environment and selection, green and under 24 h old", () => {
+  const now = Date.now();
+  const at = new Date(now - 60_000).toISOString();
+  const problem = (over = {}, proof = proofOf({ at })) => reuseProblem(proof, { ...tested, now, ...over });
+  assert.equal(problem(), null);
+  assert.match(problem({}, null), /no proof/);
+  assert.match(problem({ tree: OTHER_SHA }), /another tree/);
+  assert.match(problem({ main: SHA }), /main moved/);
+  for (const change of [{ lock: "m" }, { node: "v24" }, { playwright: "2" }, { browsers: ["chromium-2"] }]) assert.match(problem({ environment: { ...tested.environment, ...change } }), /another lock file, Node/);
+  assert.match(problem({ specs: "all" }), /another selection/);
+  assert.match(problem({ now: now + PROOF_MAX_AGE_MS }), /24 h/);
+  assert.match(problem({ now: now - 120_000 }), /24 h/);
+  for (const part of ["tree", "main", "environment", "specs"]) assert.notEqual(problem({ [part]: undefined }), null);
+  assert.match(problem({}, { ...proofOf({ at }), at: new Date(now).toISOString() }), /edited/);
+  assert.match(problem({}, proofOf({ at, status: "fail", steps: [step("e2e", { ok: false, failures: [failure] })] })), /not green/);
+  assert.match(problem({}, proofOf({ at, steps: [step("site")] })), /not green/);
+});
+
+test("proofs: tests that passed only when run again stay in the proof and in the message", () => {
+  const proof = proofOf({ steps: [step("e2e", { flaky: [failure] })] });
+  assert.deepEqual(proof.steps[0].flaky, [failure]);
+  assert.match(describeSteps([{ ...proof.steps[0], provenAt: "2026-12-25T20:00:56.370Z" }]), /3 passed, 1 passed on rerun \(reused from the proof of 2026-12-25T20:00Z\)/);
+});
+
+test("red batch: each failed spec names the branches whose changes select it", () => {
+  const steps = [step("build"), step("e2e", { ok: false, failures: [failure, { id: "e2e/other.spec.mjs:3", title: "o" }] })];
+  const selections = [{ branch: "feat/x", specs: ["e2e/skills-catalogue.spec.mjs"] }, { branch: "feat/y", specs: "all" }, { branch: "feat/z", specs: [] }];
+  assert.equal(describeSuspects(steps, selections), "- e2e/skills-catalogue.spec.mjs is selected by feat/x, feat/y\n- e2e/other.spec.mjs is selected by feat/y");
+  assert.equal(describeSuspects(steps, [selections[2]]).split("\n")[0], "- e2e/skills-catalogue.spec.mjs is selected by none of these branches");
+});
+
+test("proofs: old files go when a new one is written", (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-proofs-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(folder, "old.json"), "{}");
+  writeProof(folder, proofOf());
+  assert.deepEqual(fs.readdirSync(folder).sort(), [branchProofFile(branch), "old.json", treeProofFile(tested.tree)].sort());
+  fs.utimesSync(path.join(folder, "old.json"), 1, 1);
+  writeProof(folder, proofOf());
+  assert.deepEqual(fs.readdirSync(folder).sort(), [branchProofFile(branch), treeProofFile(tested.tree)].sort());
 });
 
 test("override: needs a reason, and an agent other than the integrator cannot use it", () => {
@@ -39,6 +90,107 @@ test("override: needs a reason, and an agent other than the integrator cannot us
   assert.deepEqual(ask(), { override: "machine down" });
   assert.throws(() => ask({ overrideReason: " " }), /needs a reason/);
   assert.throws(() => ask({ sessionId: "someone" }), /integrator only/);
+});
+
+// --- The real gate script on a small repository, with a playwright that only counts its runs.
+
+function gateRoot(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "noyau-gate-proof-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const [source, work, counter] = ["source", "work", "runs.txt"].map((name) => path.join(root, name));
+  const write = (base, file, text, mode) => { fs.mkdirSync(path.dirname(path.join(base, file)), { recursive: true }); fs.writeFileSync(path.join(base, file), text, { mode }); };
+  const run = (...args) => git(source, ["-c", "user.name=Ann", "-c", "user.email=ann@example.com", ...args]);
+  const commit = (message) => { run("add", "-A"); run("commit", "-qm", message); return run("rev-parse", "HEAD"); };
+  fs.mkdirSync(source);
+  run("init", "-q", "-b", "main");
+  write(source, "package.json", JSON.stringify({ name: "x", version: "1.0.0", scripts: { build: "true" } }));
+  write(source, "package-lock.json", JSON.stringify({ name: "x", version: "1.0.0", packages: {} }));
+  write(source, ".gitignore", "node_modules\n");
+  write(source, "scripts/affected-specs.mjs", 'console.log("e2e/a.spec.mjs");\n');
+  write(source, "e2e/a.spec.mjs", "// a\n");
+  const main = commit("init");
+  write(source, "one.txt", "one\n"); commit("feat: one");
+  write(source, "two.txt", "two\n"); commit("feat: two");
+  write(source, "version.txt", "1.0.1\n");
+  const batch = commit("chore: version");
+
+  git(root, ["init", "-q", "--bare", "repo.git"]);
+  const send = (sha) => run("push", "-q", path.join(root, "repo.git"), `${sha}:refs/heads/gate-${sha}`);
+  send(batch);
+  git(path.join(root, "repo.git"), ["worktree", "add", "-q", "--detach", work, batch]);
+  const report = { suites: [{ specs: [{ file: "a.spec.mjs", line: 1, title: "a", tests: [{ status: "expected" }] }] }], stats: { expected: 1 } };
+  write(work, "node_modules/.bin/playwright", `#!/usr/bin/env node\nconst fs = require("node:fs");\nif (process.argv[2] === "test") { fs.appendFileSync(${JSON.stringify(counter)}, "run\\n"); fs.writeFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, ${JSON.stringify(JSON.stringify(report))}); }\n`, 0o755);
+  write(work, "node_modules/playwright-core/browsers.json", JSON.stringify({ browsers: [{ name: "chromium", revision: "1" }] }));
+  write(work, "node_modules/@playwright/test/package.json", JSON.stringify({ version: "1.0.0" }));
+  const browsers = path.join(root, "browsers");
+  fs.mkdirSync(path.join(browsers, "chromium-1"), { recursive: true });
+  const lock = { name: "x", packages: {} };
+  fs.writeFileSync(path.join(root, "installed-lock.txt"), crypto.createHash("sha256").update(JSON.stringify(lock)).digest("hex"));
+
+  // stdin stays open while the gate runs: it stops when that closes.
+  const gate = async (request) => {
+    const child = spawn(process.execPath, [path.join(import.meta.dirname, "merge-gate.mjs"), JSON.stringify({ only: ["e2e"], base: main, ...request })], { env: { ...process.env, NOYAU_MERGE_GATE_ROOT: root, PLAYWRIGHT_BROWSERS_PATH: browsers }, stdio: ["pipe", "pipe", "pipe"] });
+    let [output, errors] = ["", ""];
+    child.stdout.on("data", (chunk) => { output += chunk; });
+    child.stderr.on("data", (chunk) => { errors += chunk; });
+    await once(child, "close");
+    const line = output.split("\n").find((text) => text.startsWith(VERDICT_PREFIX));
+    assert.ok(line, errors);
+    return JSON.parse(line.slice(VERDICT_PREFIX.length));
+  };
+  const e2eRuns = () => (fs.existsSync(counter) ? fs.readFileSync(counter, "utf8").split("\n").length - 1 : 0);
+  return { root, main, batch, run, write: (file, text) => write(source, file, text), commit, send, gate, e2eRuns, work };
+}
+
+test("gate: a proven tree is not tested twice, any difference runs the e2e again", async (t) => {
+  const { root, main, batch, run, write, commit, send, gate, e2eRuns, work } = gateRoot(t);
+  const branches = [{ branch: "one", sha: SHA }, { branch: "two", sha: OTHER_SHA }];
+  const land = async (sha, over = {}) => {
+    const before = e2eRuns();
+    if (sha !== batch) send(sha);
+    const verdict = await gate({ sha, canReuse: true, ...over });
+    assert.equal(verdict.status, "pass");
+    return { ran: e2eRuns() - before, verdict };
+  };
+  // Another commit with the batch's tree changed by `change`.
+  const variant = (change, from = batch) => { run("checkout", "-q", "--detach", from); change(); return commit("variant"); };
+
+  assert.match((await land(batch)).verdict.notReused, /no proof of this tree/);
+  assert.equal((await gate({ sha: batch, proofBranches: branches })).status, "pass");
+  assert.equal(e2eRuns(), 2);
+
+  const same = await land(batch);
+  assert.equal(same.ran, 0);
+  assert.ok(same.verdict.steps.find((done) => done.name === "e2e").provenAt);
+  // The same content under another commit, as a second replay makes it.
+  run("checkout", "-q", "--detach", batch); run("commit", "-q", "--amend", "-m", "chore: replayed later");
+  assert.equal((await land(run("rev-parse", "HEAD"))).ran, 0);
+
+  assert.equal((await land(batch, { canReuse: false })).ran, 1);
+  assert.equal((await land(variant(() => write("one.txt", "onE\n")))).ran, 1);
+  assert.equal((await land(variant(() => write("version.txt", "1.0.2\n")))).ran, 1);
+  assert.equal((await land(variant(() => run("rm", "-q", "two.txt")))).ran, 1);
+  assert.equal((await land(variant(() => write("three.txt", "three\n")))).ran, 1);
+  run("checkout", "-q", "--detach", main); run("commit", "-q", "--allow-empty", "-m", "main moved");
+  const moved = run("rev-parse", "HEAD");
+  send(moved);
+  assert.match((await land(batch, { base: moved })).verdict.notReused, /main moved/);
+
+  const playwright = path.join(work, "node_modules/@playwright/test/package.json");
+  fs.writeFileSync(playwright, JSON.stringify({ version: "1.0.1" }));
+  assert.equal((await land(batch)).ran, 1);
+  fs.writeFileSync(playwright, JSON.stringify({ version: "1.0.0" }));
+  assert.equal((await land(batch)).ran, 0);
+
+  const file = path.join(root, "proofs", treeProofFile(run("rev-parse", `${batch}^{tree}`)));
+  const proof = fs.readFileSync(file, "utf8");
+  for (const damaged of [proof.replace('"passed":1', '"passed":2'), proof.slice(0, -9), "", "null", "{}"]) {
+    assert.notEqual(damaged, proof);
+    fs.writeFileSync(file, damaged);
+    assert.equal((await land(batch)).ran, 1, damaged.slice(0, 20));
+  }
+  fs.rmSync(file); fs.mkdirSync(file);
+  assert.match((await land(batch)).verdict.notReused, /cannot be read/);
 });
 
 // The real command, on a local origin, with an ssh that reads the proofs from a local folder.
@@ -63,7 +215,7 @@ function queue(t) {
   const sha = run("rev-parse", "HEAD");
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, NOYAU_SUITES_CONFIG: config, NOYAU_MERGE_QUEUE_STATE: state, NOYAU_SESSION_ID: "boss" };
   const add = (...args) => spawnSync(process.execPath, [path.join(repo, "scripts/merge-queue.mjs"), "add", branch, "--agent", "author", ...args], { cwd: repo, env, encoding: "utf8" });
-  const prove = (proof) => fs.writeFileSync(path.join(proofs, proofFileName(branch)), JSON.stringify(proof));
+  const prove = (proof) => fs.writeFileSync(path.join(proofs, branchProofFile(branch)), JSON.stringify(proof));
   const queued = () => (fs.existsSync(path.join(state, "queue")) ? fs.readdirSync(path.join(state, "queue")).length : 0);
   const history = () => fs.readFileSync(path.join(state, "history.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
   return { sha, add, prove, queued, history };
@@ -78,7 +230,7 @@ test("add: refused without a proof or with the proof of an older commit, accepte
   const stale = add();
   assert.deepEqual([stale.status, queued()], [1, 0]);
   assert.match(stale.stderr, /not for this commit/);
-  prove(proofOf({ sha }));
+  prove(proofOf({ branches: [{ branch, sha }] }));
   const proven = add();
   assert.deepEqual([proven.status, queued()], [0, 1], proven.stderr);
 });
