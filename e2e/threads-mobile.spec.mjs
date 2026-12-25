@@ -13,8 +13,8 @@ async function openThreads(page, theme = "noyau") {
   await page.goto("/?demo=1");
   await page.locator('.workspace-dock button[aria-label^="Agents"]').click();
   await expect(page.locator(".ny-m-threads")).toBeVisible();
-  // The list shows before the demo threads fill it: wait for its sections before reading them.
-  await expect(page.locator(".ny-m-threads [data-thread-section]").first()).toBeVisible();
+  // The list shows before the demo threads fill it, with the archives fold alone: wait for a section of threads.
+  await expect(page.locator('.ny-m-threads [data-thread-section]:not([data-thread-section="archives"])').first()).toBeVisible();
 }
 
 const allSectionIds = (page) => page.locator(".ny-m-threads [data-thread-section]").evaluateAll((nodes) => nodes.map((node) => node.dataset.threadSection));
@@ -23,10 +23,9 @@ const sectionIds = async (page) => (await allSectionIds(page)).filter((id) => id
 
 test("pinned and recent first, remembered sort, long press to pin", async ({ page }) => {
   await openThreads(page);
-  const ids = await sectionIds(page);
   // The Noyau agent sits alone above the pinned threads.
-  expect(ids.slice(0, 3)).toEqual(["core", "pinned", "recent"]);
-  expect(ids.length).toBeGreaterThan(3);
+  await expect.poll(async () => (await sectionIds(page)).slice(0, 3)).toEqual(["core", "pinned", "recent"]);
+  expect((await sectionIds(page)).length).toBeGreaterThan(3);
   const recent = page.locator('[data-thread-section="recent"] [data-thread-id]');
   expect(await recent.count()).toBeLessThanOrEqual(5);
   await expect(page.locator('[data-thread-section="recent"] [data-pinned]')).toHaveCount(0);
@@ -43,7 +42,7 @@ test("pinned and recent first, remembered sort, long press to pin", async ({ pag
   // "Par nom" sort: an A-Z list under the pinned and recent ones, kept after reload.
   await page.getByRole("button", { name: "Trier les agents" }).click();
   await page.getByRole("option", { name: "Par nom" }).click();
-  expect(await sectionIds(page)).toEqual(["core", "pinned", "recent", "all"]);
+  await expect.poll(() => sectionIds(page)).toEqual(["core", "pinned", "recent", "all"]);
   const names = await page.locator('[data-thread-section="all"] .ny-m-thread-text strong').allTextContents();
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, "fr", { sensitivity: "base" })));
   await page.reload();
@@ -52,10 +51,10 @@ test("pinned and recent first, remembered sort, long press to pin", async ({ pag
 
   await page.getByRole("button", { name: "Trier les agents" }).click();
   await page.getByRole("option", { name: "Par état" }).click();
-  expect((await sectionIds(page)).filter((id) => id.startsWith("state-"))[0]).toBe("state-attention");
+  await expect.poll(async () => (await sectionIds(page)).find((id) => id.startsWith("state-"))).toBe("state-attention");
   await page.getByRole("button", { name: "Trier les agents" }).click();
   await page.getByRole("option", { name: "Récents d'abord" }).click();
-  expect(await sectionIds(page)).toEqual(["core", "pinned", "all"]);
+  await expect.poll(() => sectionIds(page)).toEqual(["core", "pinned", "all"]);
 });
 
 test.describe("captures", () => {

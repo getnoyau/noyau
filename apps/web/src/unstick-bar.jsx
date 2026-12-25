@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Sent message the thread does not see arrive: automatic recovery (server: Enter, or resend if it never
 // reached the CLI), subtle trace, and an "Unblock" button only if recovery fails (packages/shared/submit-watch.js).
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AppIcon } from "./app-icon.jsx";
 import { tr } from "./i18n.js";
 import { bannerHysteresis, submitWatch } from "../../../packages/shared/submit-watch.js";
@@ -39,7 +39,8 @@ export function UnstickBar({ sessionId, pending, queued = 0, working = false, on
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [waiting, unconfirmed, tracing]);
-  useEffect(() => { if (!waiting) setUnconfirmed(""); }, [waiting]);
+  // Before anything else runs: cleared later, it would also erase the report of a message sent right after.
+  useLayoutEffect(() => { if (!waiting) setUnconfirmed(""); }, [waiting]);
 
   const decision = submitWatch(pending, { now, working, idleSince: idleSince.current, tracks, unconfirmed: Boolean(unconfirmed) });
   const { item } = decision;

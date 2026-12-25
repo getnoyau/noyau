@@ -73,6 +73,23 @@ test("no auto resume possible, and on unsubmitted input reported by the server: 
   await expect(page.getByText(UNCONFIRMED)).toBeVisible();
 });
 
+test("unsubmitted input reported the instant the previous message clears: the banner still says so", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => window.block({ ageMs: 0, checks: 0 }));
+  await advance(page, 1000);
+  await page.evaluate(() => {
+    window.onCleared = () => {
+      window.onCleared = null;
+      window.makeOld();
+      window.dispatchEvent(new CustomEvent("noyau:submit-unconfirmed", { detail: { sessionId: "noyau-1", text: "corrige le bouton" } }));
+    };
+    window.clearPending();
+  });
+  await page.waitForFunction(() => window.onCleared === null);
+  await advance(page, 4000);
+  await expect(page.getByText(UNCONFIRMED)).toBeVisible();
+});
+
 for (const theme of ["noyau", "light"]) for (const [device, viewport] of [["bureau", { width: 1280, height: 800 }], ["telephone", { width: 390, height: 844 }]]) {
   test(`banner and trace ergonomics (${device}, ${theme})`, async ({ page }) => {
     await page.setViewportSize(viewport);

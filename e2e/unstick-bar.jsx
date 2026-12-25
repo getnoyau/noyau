@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import React, { useState } from "react";
+import React, { useLayoutEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { UnstickBar } from "../apps/web/src/unstick-bar.jsx";
 import "../apps/web/src/styles.css";
@@ -20,6 +20,8 @@ function Harness() {
   window.setWorking = setWorking;
   window.useAuto = (mode) => { window.autoMode = mode; setAuto(true); };
   window.clearPending = () => setPending([]);
+  // window.onCleared: runs the instant the list is seen empty, before React's deferred effects.
+  useLayoutEffect(() => { if (!pending.length) window.onCleared?.(); }, [pending]);
   const onAutoUnstick = auto ? (text, id) => {
     window.autos.push(text);
     if (window.autoMode === "silent") return;
