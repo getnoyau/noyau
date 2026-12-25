@@ -180,7 +180,18 @@ Version 1 is the five steps. Each can ship alone.
 - Send guard: click, Enter, script, line break in the text, another tab and the real screen are each tried by an agent on a test page. None sends.
 - The playbook works without the Social plugin.
 - `auditUi` returns `[]` at 390 and 1280 px; the queue is usable with one thumb.
-- Tests use fake services. The first real sends happen with the founder present.
+- Automated tests use fake services. The first real sends are the two tests below.
+
+## Real tests
+
+Both with the founder present, on Noyau's existing accounts, after the automated tests pass. Each text is read by the founder before it leaves, and can be deleted right after.
+
+| Test | Steps | Passes when |
+|---|---|---|
+| YouTube | One comment on a video the founder chooses, then one answer under a video of our own channel, which needs at least one video | Both appear signed out, the log has their links, and pause stops a third |
+| Instagram | A person whose account has no role on our Meta app comments under one of our posts; Noyau answers | The comment reaches Noyau while the app is in development mode, and the answer appears. If the comment does not arrive, Instagram and Facebook need Meta's app review first |
+
+The Instagram account must be professional and have at least one post. Bluesky, Facebook, Threads and TikTok get no real test: the page marks each of them "not tried on the real service yet" until its first successful send.
 
 ## Risks
 
@@ -198,7 +209,7 @@ Version 1 is the five steps. Each can ship alone.
 2. Decided on 25 December 2026: LinkedIn and Reddit have Copy + open only. X also has Prepared in the browser, off by default, with its rule shown first.
 3. Decided on 25 December 2026: Prepared in the browser is part of version 1. It stays off by default on each network, shows the risk first, and only a person clicks Send.
 4. Decided on 25 December 2026: answers under our own posts are automatic from the start on YouTube, Instagram, Facebook, Threads and TikTok. Bluesky stays by tap because of its rules, X is excluded because it is paid, and LinkedIn is by hand.
-5. Real tests with the founder present: one Bluesky reply, one YouTube comment, one Instagram answer?
+5. Decided on 25 December 2026: real tests on YouTube and Instagram, with the founder present, on Noyau's existing accounts. No real test on Bluesky.
 6. Noyau has no Bluesky, Reddit, Threads or Facebook account known to this document. Which ones should exist first? Recommended: Bluesky.
 
 ## Not verified
