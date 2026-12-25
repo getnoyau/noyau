@@ -19,7 +19,7 @@ export function CommentLog({ api, base, labels, version }) {
   return <Card title={tr("comments.log")} description={tr("comments.logHelp")} data-testid="comment-log" actions={<Button size="sm" href={`${base}/log.csv`} download="comments.csv">{tr("comments.exportCsv")}</Button>}>
     {error && <p className="cmt-section cmt-error" role="alert">{error}</p>}
     <ul className="cmt-log">{(log?.items || []).map((card) => <li key={card.id}>
-      <p className="cmt-meta"><Chip tone={STATUS_TONE[card.status] || "neutral"}>{STATUS_LABEL[card.status]}</Chip><strong>{labels[card.network]}</strong><span>{card.author}</span><span>{shortDate(card.decidedAt)}</span></p>
+      <p className="cmt-meta"><Chip tone={STATUS_TONE[card.status] || "neutral"}>{STATUS_LABEL[card.status]}</Chip><strong>{labels[card.network]}</strong><span>{card.author}</span><span>{shortDate(card.decidedAt)}</span>{card.commentUrl && <a href={card.commentUrl} target="_blank" rel="noreferrer">{tr("comments.viewComment")}</a>}</p>
       <a href={card.url} target="_blank" rel="noreferrer">{card.title}</a>
       <p className="cmt-log-text">{card.text}</p>
       {card.status === "refused" && <p className="cmt-why">{REFUSAL_LABEL[card.code] || card.detail}</p>}

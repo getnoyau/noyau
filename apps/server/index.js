@@ -157,6 +157,8 @@ import { CALLBACK_PATH as PLAYBOOK_OAUTH_PATH, PlaybookOAuth } from "./playbook-
 import { ReviewService } from "./reviews.js";
 import { agentReviewRoutes, reviewRoutes } from "./review-routes.js";
 import { CommentService } from "./comments/comment-service.js";
+import { createProxyChecker } from "./comments/comment-check.js";
+import { YouTubeCommentSender } from "./comments/youtube-sender.js";
 import { agentCommentRoutes, commentRoutes } from "./routes/comments.js";
 import { AiWorkers } from "./ai-workers.js";
 import { initializeAgentIdentities } from "./agent-identity.js";
@@ -1667,10 +1669,26 @@ const playbooks = new PlaybookService({
 });
 await playbooks.load();
 // Useful comments: the playbook's run is the pause button; a round that leaves something to send tells the owner once.
+const youtubeCommentSender = new YouTubeCommentSender({ dir: path.join(dataDir, "comments") });
+await youtubeCommentSender.load();
+async function readProjectDocsSnippet(projectId) {
+  const rootPath = projects.get(projectId)?.rootPath;
+  if (!rootPath) return "";
+  for (const candidate of ["README.md", "docs/README.md", "package.json"]) {
+    try {
+      const content = await fs.readFile(path.join(rootPath, candidate), "utf8");
+      if (content.trim()) return content.slice(0, 4000);
+    } catch {}
+  }
+  return "";
+}
 const comments = new CommentService({
   file: path.join(dataDir, "comments.json"),
+  senders: { youtube: youtubeCommentSender },
+  checker: createProxyChecker(),
   deps: {
     productName: (projectId) => projects.get(projectId)?.name || "",
+    projectDocs: (projectId) => readProjectDocsSnippet(projectId),
     runStatus: (projectId) => { const run = playbooks.panelRun(projectId, "comments"); return !run ? "none" : run.status === "paused" ? "paused" : "active"; },
     onProgress: (projectId) => playbooks.serial(projectId, async () => { const run = playbooks.panelRun(projectId, "comments"); if (run) await playbooks.inventory(run); }).catch(swallow("comments.steps")),
     onRoundEnded: ({ projectId, waiting }) => {
@@ -1680,6 +1698,7 @@ const comments = new CommentService({
   },
 });
 await comments.load();
+setInterval(() => { void comments.flushAuto().catch(swallow("comments.flush")); }, 60_000).unref();
 // "Run 3 times" on a playbook: rehearsals on the owner's engines with quota, through the headless reviewer runner (declared below).
 const playbookEvals = new PlaybookEvalService({
   file: path.join(dataDir, "playbook-evals.json"),
@@ -2397,7 +2416,12 @@ const playbookCaller = (request) => {
 };
 playbookOAuth = new PlaybookOAuth({
   vault, redirect: playbookOAuthRedirect,
-  onConnected: ({ projectId, runId }) => playbooks.serial(projectId, async () => playbooks.inventory(playbooks.owned(projectId, runId))).catch(swallow("playbooks.oauth-inventory")),
+  onConnected: async ({ projectId, runId, itemId }, credentials) => {
+    if (itemId === "youtube-comments" && credentials?.accessToken) {
+      await youtubeCommentSender.connect(projectId, credentials).catch(swallow("comments.youtube-seal"));
+    }
+    await playbooks.serial(projectId, async () => playbooks.inventory(playbooks.owned(projectId, runId))).catch(swallow("playbooks.oauth-inventory"));
+  },
 });
 // "Create it for me": an agent creates a service's key in the founder's Chrome, for a playbook run or a plugin.
 // The founder's Chrome is reachable: Noyau for Chrome is paired, or computer control is on for the agents of this project.

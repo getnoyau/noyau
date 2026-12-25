@@ -55,7 +55,7 @@ export default function CommentsPanel({ api, projectId, runStatus, onCount }) {
       {view.queue.map((card) => <CommentCard key={card.id} card={card} networkLabel={labels[card.network]} onAction={onAction} onProblem={setError} />)}
       {!view.queue.length && <EmptyState icon={<AppIcon name="chat" size={20} />} title={tr(isAnyOn ? "comments.nothingWaits" : "comments.noNetwork")} description={tr(isAnyOn ? "comments.nothingWaitsHelp" : "comments.noNetworkHelp")} />}
     </section>
-    <NetworksCard networks={view.networks} onAction={onAction} />
+    <NetworksCard networks={view.networks} senders={view.senders} onAction={onAction} />
     <TopicsCard topics={view.topics} onAction={onAction} />
     {view.networks.some((network) => network.id === "reddit" && network.isOn) && <CommunitiesCard communities={view.communities} onAction={onAction} />}
     <CommentLog api={api} base={base} labels={labels} version={settledKey} />

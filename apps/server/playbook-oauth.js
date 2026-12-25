@@ -101,7 +101,10 @@ export class PlaybookOAuth {
       if (name && value) values[name] = String(value);
     }
     await this.vault.deposit(scope, { service: item.service, values }, { agent, via: "oauth" });
-    await this.onConnected({ projectId: entry.projectId, runId: entry.runId, itemId: entry.itemId });
+    await this.onConnected(
+      { projectId: entry.projectId, runId: entry.runId, itemId: entry.itemId },
+      { accessToken: tokens.token, refreshToken: tokens.refresh, clientId, clientSecret: secret },
+    );
     return { service: item.service, stored: Object.keys(values) };
   }
 }

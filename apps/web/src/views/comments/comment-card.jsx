@@ -7,11 +7,11 @@ import { Button } from "../../ui/button.jsx";
 import { Card } from "../../ui/card.jsx";
 import { Chip } from "../../ui/chip.jsx";
 import { Field, TextArea } from "../../ui/field.jsx";
-import { ageOf, shortDate, waitText } from "./comment-texts.js";
+import { MODE_LABEL, ageOf, shortDate, waitText } from "./comment-texts.js";
 
 const icon = (name) => <AppIcon name={name} size={14} />;
 
-// One prepared comment. A person reads it, copies it, sends it on the site, then says what happened; or the agent sends it in browserAuto mode.
+// One prepared comment. A person reads it, copies it, sends it on the site or taps Send through the server API.
 export function CommentCard({ card, networkLabel, onAction, onProblem }) {
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState("");
@@ -23,14 +23,15 @@ export function CommentCard({ card, networkLabel, onAction, onProblem }) {
   const settle = (outcome) => act(outcome, "POST", "/outcome", { outcome });
   const isOpened = card.status === "opened";
   const isSending = card.status === "sending";
+  const isServerSend = card.mode === "tap" || card.mode === "auto";
   return <Card as="article" className="cmt-card" aria-label={card.title} data-testid="comment-card">
     <div className="cmt-card-body">
-      <p className="cmt-meta"><strong>{networkLabel}</strong>{card.mode === "browserAuto" && !card.fallbackCode && <Chip>{tr("comments.modeBrowserAuto")}</Chip>}<span>{card.community ? `r/${card.community} · ${card.author}` : card.author}</span><span>{ageOf(card.publishedAt)}</span></p>
+      <p className="cmt-meta"><strong>{networkLabel}</strong>{card.mode !== "copy" && !card.fallbackCode && <Chip>{MODE_LABEL[card.mode] || card.mode}</Chip>}<span>{card.community ? `r/${card.community} · ${card.author}` : card.author}</span><span>{ageOf(card.publishedAt)}</span></p>
       <h4><a href={card.url} target="_blank" rel="noreferrer">{card.title}</a></h4>
       <p className="cmt-why">{tr("comments.whyThisPost", card.reason, card.score)}</p>
       {draft === null ? <blockquote className="cmt-text">{card.text}</blockquote>
         : <Field label={tr("comments.commentLabel")}><TextArea rows={5} value={draft} onChange={(event) => setDraft(event.target.value)} /></Field>}
-      {isSending && <p className="cmt-question" role="status">{tr("comments.sendingInBrowser", card.account)}</p>}
+      {isSending && <p className="cmt-question" role="status">{tr(card.mode === "browserAuto" ? "comments.sendingInBrowser" : "comments.sendingThroughApi", card.account)}</p>}
       {isOpened && <p className="cmt-question" role="status">{tr("comments.didYouSend", card.account)}</p>}
       {!isOpened && !isSending && card.fallbackDetail && <p className="cmt-wait">{icon("alert")}<span>{tr("comments.fallbackNotice", card.fallbackDetail)}</span></p>}
       {!isOpened && !isSending && card.wait && <p className="cmt-wait">{icon("clock")}<span>{waitText(card.wait)}</span></p>}
@@ -44,9 +45,10 @@ export function CommentCard({ card, networkLabel, onAction, onProblem }) {
           <Button variant="ghost" busy={busy === "refused"} disabled={Boolean(busy)} onClick={() => settle("refused")}>{tr("comments.siteRefused")}</Button>
           <Button variant="ghost" icon={icon("copy")} href={card.url} target="_blank" rel="noreferrer" onClick={copy}>{tr("comments.copyAgain")}</Button>
         </> : <>
-          {/* A real link, copied and opened within the tap itself: phones block a page opened later. */}
-          {card.wait ? <Button variant="primary" icon={icon("copy")} disabled>{tr("comments.copyAndOpen")}</Button>
-            : <Button variant="primary" icon={icon("copy")} href={card.url} target="_blank" rel="noreferrer" onClick={() => { copy(); void act("open", "POST", "/open"); }}>{tr("comments.copyAndOpen")}</Button>}
+          {isServerSend
+            ? <Button variant="primary" icon={icon("check")} busy={busy === "send"} disabled={Boolean(card.wait || busy)} onClick={() => act("send", "POST", "/send")}>{tr(card.mode === "auto" ? "comments.sendNow" : "comments.send")}</Button>
+            : card.wait ? <Button variant="primary" icon={icon("copy")} disabled>{tr("comments.copyAndOpen")}</Button>
+              : <Button variant="primary" icon={icon("copy")} href={card.url} target="_blank" rel="noreferrer" onClick={() => { copy(); void act("open", "POST", "/open"); }}>{tr("comments.copyAndOpen")}</Button>}
           <Button icon={icon("edit")} onClick={() => setDraft(card.text)}>{tr("common.edit")}</Button>
           <Button variant="ghost" busy={busy === "skip"} onClick={() => act("skip", "POST", "/skip")}>{tr("playbooks.skip")}</Button>
         </>}

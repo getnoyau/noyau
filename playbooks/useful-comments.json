@@ -53,6 +53,62 @@
       }
     }
   ],
+  "access": [
+    {
+      "id": "youtube-comments",
+      "service": "YouTube comments",
+      "verify": "youtube",
+      "optional": true,
+      "oauth": {
+        "provider": "google",
+        "scopes": [
+          "https://www.googleapis.com/auth/youtube.force-ssl"
+        ]
+      },
+      "title": {
+        "en": "YouTube comments access (optional, for Automatic or Tap to send)"
+      },
+      "url": "https://console.cloud.google.com/apis/credentials",
+      "scopes": [
+        {
+          "en": "Separate Google OAuth write grant with youtube.force-ssl (keeps read-only keys narrow)"
+        },
+        {
+          "en": "Sealed for the Noyau server sender once approved so runs work while the vault is closed"
+        }
+      ],
+      "revokeUrl": "https://myaccount.google.com/permissions",
+      "fields": [
+        {
+          "name": "YOUTUBE_COMMENTS_ACCESS_TOKEN",
+          "label": {
+            "en": "Access token"
+          }
+        },
+        {
+          "name": "YOUTUBE_COMMENTS_REFRESH_TOKEN",
+          "role": "refresh",
+          "label": {
+            "en": "Refresh token"
+          }
+        },
+        {
+          "name": "YOUTUBE_COMMENTS_CLIENT_ID",
+          "role": "clientId",
+          "label": {
+            "en": "Client ID"
+          }
+        },
+        {
+          "name": "YOUTUBE_COMMENTS_CLIENT_SECRET",
+          "role": "clientSecret",
+          "label": {
+            "en": "Client secret"
+          }
+        }
+      ]
+    }
+  ],
   "agents": [
     {
       "role": "comments",

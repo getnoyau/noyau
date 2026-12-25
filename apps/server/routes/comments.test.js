@@ -12,9 +12,9 @@ import { agentCommentRoutes, commentRoutes } from "./comments.js";
 
 const refuse = (message, statusCode) => Object.assign(new Error(message), { statusCode });
 
-async function start(t) {
+async function start(t, extra = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-comment-routes-"));
-  const comments = new CommentService({ file: path.join(dir, "comments.json"), deps: { runStatus: () => "active", productName: () => "Acme" } });
+  const comments = new CommentService({ file: path.join(dir, "comments.json"), deps: { runStatus: () => "active", productName: () => "Acme" }, ...extra });
   await comments.load();
   const app = express();
   app.use(express.json());
@@ -50,8 +50,8 @@ test("an agent, an API token and a guest change nothing: every person's action a
   const card = (await call("agent", "POST", "/api/agent/comments/cards", CARD)).body;
   assert.equal(card.status, "ready");
   const actions = [
-    ["PUT", `${P}/networks/youtube`, { dailyMax: 3 }], ["POST", `${P}/networks/youtube/resume`], ["PUT", `${P}/topics`, { topics: ["x"] }], ["POST", `${P}/communities`, { name: "test" }], ["PUT", `${P}/communities/test`, { rules: "all allowed" }], ["DELETE", `${P}/communities/test`],
-    ["PATCH", `${P}/cards/${card.id}`, { text: "Another text that is long enough to pass." }], ["POST", `${P}/cards/${card.id}/open`], ["POST", `${P}/cards/${card.id}/outcome`, { outcome: "sent" }], ["POST", `${P}/cards/${card.id}/skip`],
+    ["PUT", `${P}/networks/youtube`, { dailyMax: 3 }], ["POST", `${P}/networks/youtube/resume`], ["PUT", `${P}/senders/youtube`, { accessToken: "ya29.fake" }], ["DELETE", `${P}/senders/youtube`], ["PUT", `${P}/topics`, { topics: ["x"] }], ["POST", `${P}/communities`, { name: "test" }], ["PUT", `${P}/communities/test`, { rules: "all allowed" }], ["DELETE", `${P}/communities/test`],
+    ["PATCH", `${P}/cards/${card.id}`, { text: "Another text that is long enough to pass." }], ["POST", `${P}/cards/${card.id}/open`], ["POST", `${P}/cards/${card.id}/send`], ["POST", `${P}/cards/${card.id}/outcome`, { outcome: "sent" }], ["POST", `${P}/cards/${card.id}/skip`],
   ];
   for (const as of ["agent", "api", "guest"]) for (const [method, pathname, body] of actions) assert.equal((await call(as, method, pathname, body)).status, 403, `${as} ${method} ${pathname}`);
   for (const [method, pathname] of actions) assert.equal(agentRouteAllowed(method, pathname), false, `the agent token policy refuses ${method} ${pathname}`);
@@ -82,6 +82,33 @@ test("owner opts into browserAuto with risk confirmation; agent claims and repor
   const done = await call("agent", "POST", `/api/agent/comments/cards/${card.id}/result`, { outcome: "sent" });
   assert.deepEqual([done.status, done.body.status], [200, "sent"]);
   assert.equal((await call("owner", "GET", `${P}/log`)).body.items[0].status, "sent");
+});
+
+test("owner connects YouTube sender (never echoing secrets) and sends in tap mode over HTTP", async (t) => {
+  const connected = new Map();
+  const fakeSender = {
+    status: (id) => connected.get(id) || { connected: false, channelId: "", handle: "", title: "", updatedAt: null },
+    connect: async (id) => { const s = { connected: true, channelId: "UC1", handle: "acme", title: "Acme Channel", updatedAt: Date.now() }; connected.set(id, s); return s; },
+    disconnect: async (id) => { connected.delete(id); return fakeSender.status(id); },
+    send: async ({ videoId }) => ({ status: "sent", commentId: "yt99", commentUrl: `https://www.youtube.com/watch?v=${videoId}&lc=yt99` }),
+  };
+  const call = await start(t, { senders: { youtube: fakeSender } });
+  const P = "/api/projects/p1/comments";
+  const secretToken = "ya29.never-echo-me-in-response";
+  const conn = await call("owner", "PUT", `${P}/senders/youtube`, { accessToken: secretToken });
+  assert.equal(conn.status, 200);
+  assert.equal(JSON.stringify(conn.body).includes(secretToken), false);
+  assert.equal(conn.body.senders.youtube.handle, "acme");
+
+  assert.equal((await call("owner", "PUT", `${P}/networks/youtube`, { isOn: true, handle: "@acme", mode: "tap" })).status, 200);
+  await call("agent", "POST", "/api/agent/comments/rounds");
+  const card = (await call("agent", "POST", "/api/agent/comments/cards", CARD)).body;
+  assert.deepEqual([card.status, card.mode], ["ready", "tap"]);
+  const sent = await call("owner", "POST", `${P}/cards/${card.id}/send`);
+  assert.equal(sent.status, 200);
+  assert.equal(sent.body.queue.length, 0);
+  const log = (await call("owner", "GET", `${P}/log`)).body;
+  assert.deepEqual([log.items[0].status, log.items[0].commentUrl], ["sent", "https://www.youtube.com/watch?v=abc123&lc=yt99"]);
 });
 
 test("the owner sends, reads the log and exports it without a formula in a cell", async (t) => {

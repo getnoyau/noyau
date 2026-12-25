@@ -222,7 +222,8 @@ export function createPlaybooksDemo({ books = SHIPPED, now = () => Date.now(), p
       if (method === "PUT" && part === "networks" && COMMENT_NETWORKS[network]) state.networks[network] = { ...state.networks[network], ...body, ...(body.mode === "browserAuto" && body.confirmRisk ? { browserAutoConfirmedAt: now() } : {}) };
       return {
         runStatus: "active", topics: state.topics, queue: [], communities: [], lastRound: null, isRoundOpen: false,
-        networks: Object.entries(COMMENT_NETWORKS).map(([key, { label, modes }]) => ({ id: key, label, modes: modes.filter((mode) => READY_COMMENT_MODES.includes(mode)), isOn: false, handle: "", mode: "copy", browserAutoConfirmedAt: null, dailyMax: key === "reddit" ? COMMENT_CAPS.reddit : COMMENT_CAPS.start, highestDailyMax: key === "reddit" ? COMMENT_CAPS.reddit : COMMENT_CAPS.firstMonth, blocked: null, ...state.networks[key] })),
+        senders: { youtube: { connected: false, channelId: "", handle: "", title: "", updatedAt: null } },
+        networks: Object.entries(COMMENT_NETWORKS).map(([key, { label, modes }]) => ({ id: key, label, modes: modes.filter((mode) => READY_COMMENT_MODES.includes(mode)), isOn: false, handle: "", mode: "copy", browserAutoConfirmedAt: null, autoConsentAt: null, dailyMax: key === "reddit" ? COMMENT_CAPS.reddit : COMMENT_CAPS.start, highestDailyMax: key === "reddit" ? COMMENT_CAPS.reddit : COMMENT_CAPS.firstMonth, blocked: null, ...state.networks[key] })),
       };
     }
     const match = pathname.match(/^\/api\/projects\/([^/]+)\/(playbooks|todo-founder)(?:\/([^/]+))?(?:\/(steps|access|inventory|launch))?(?:\/([^/]+))?$/);

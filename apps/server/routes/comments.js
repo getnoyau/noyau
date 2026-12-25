@@ -40,12 +40,15 @@ export function commentRoutes({ comments, readProject, ownerProject }) {
   }));
   router.put(`${P}/networks/:network`, handler((request) => comments.setNetwork(owner(request), request.params.network, request.body || {}, person(request))));
   router.post(`${P}/networks/:network/resume`, handler((request) => comments.resumeNetwork(owner(request), request.params.network)));
+  router.put(`${P}/senders/:network`, handler((request) => comments.connectSender(owner(request), request.params.network, request.body || {})));
+  router.delete(`${P}/senders/:network`, handler((request) => comments.disconnectSender(owner(request), request.params.network)));
   router.put(`${P}/topics`, handler((request) => comments.setTopics(owner(request), request.body?.topics, { byPerson: true })));
   router.post(`${P}/communities`, handler(async (request) => { const projectId = owner(request); await comments.askCommunity(projectId, request.body?.name); return comments.view(projectId); }));
   router.put(`${P}/communities/:name`, handler((request) => comments.setCommunityRules(owner(request), request.params.name, request.body?.rules)));
   router.delete(`${P}/communities/:name`, handler((request) => comments.removeCommunity(owner(request), request.params.name)));
   router.patch(`${P}/cards/:card`, handler((request) => comments.editCard(owner(request), request.params.card, request.body?.text)));
   router.post(`${P}/cards/:card/open`, handler((request) => comments.openCard(owner(request), request.params.card)));
+  router.post(`${P}/cards/:card/send`, handler((request) => comments.sendCard(owner(request), request.params.card, person(request))));
   router.post(`${P}/cards/:card/outcome`, handler((request) => comments.settleCard(owner(request), request.params.card, String(request.body?.outcome || ""), person(request))));
   router.post(`${P}/cards/:card/skip`, handler((request) => comments.skipCard(owner(request), request.params.card, person(request))));
   return router;

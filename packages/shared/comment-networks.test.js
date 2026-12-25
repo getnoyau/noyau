@@ -12,7 +12,7 @@ test("every network starts on copy and offers opt-in browserAuto; LinkedIn and R
   assert.deepEqual(COMMENT_NETWORKS.linkedin.modes, ["copy", "browserAuto"]);
   assert.deepEqual(COMMENT_NETWORKS.reddit.modes, ["copy", "browserAuto"]);
   assert.deepEqual(Object.keys(COMMENT_NETWORKS).filter((id) => COMMENT_NETWORKS[id].modes.includes("auto")), ["youtube"]);
-  assert.deepEqual(READY_COMMENT_MODES, ["copy", "browserAuto"]);
+  assert.deepEqual(READY_COMMENT_MODES, ["copy", "tap", "auto", "browserAuto"]);
 });
 
 test("one post has one key, whatever the form of its address", () => {

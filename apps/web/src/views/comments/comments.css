@@ -7,7 +7,7 @@
 .cmt-card h4 a, .cmt-log a { color: var(--ny-text); text-decoration: underline; text-decoration-color: var(--ny-text-faint); text-underline-offset: 3px; }
 .cmt-card-body, .cmt-form, .cmt-section { display: grid; gap: var(--ny-space-3); padding: var(--ny-space-4) var(--ny-space-5); min-width: 0; }
 .cmt-form { padding-top: 0; }
-.nyp-row + .cmt-section { border-top: 1px solid var(--ny-border); }
+.nyp-row + .cmt-section, .cmt-sender { border-top: 1px solid var(--ny-border); }
 .cmt-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ny-space-1) var(--ny-space-2); margin: 0; font-size: var(--ny-text-sm); color: var(--ny-text-muted); overflow-wrap: anywhere; }
 .cmt-meta strong { font-weight: var(--ny-weight-medium); color: var(--ny-text); }
 .cmt-why, .cmt-wait, .cmt-question { margin: 0; font-size: var(--ny-text-sm); line-height: 1.5; color: var(--ny-text-muted); overflow-wrap: anywhere; }

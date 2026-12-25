@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { YouTubeCommentSender, redactSecrets } from "./youtube-sender.js";
+
+const SECRET_ACCESS = "ya29.super-secret-access-token-12345";
+const SECRET_FRESH = "ya29.refreshed-access-token-67890";
+const SECRET_REFRESH = "1//0gSuperSecretRefreshToken999";
+const SECRET_CLIENT = "GOCSPX-SuperSecretClientSecret";
+
+async function makeSender(t, handler, extra = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-yt-sender-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    calls.push({ url, method: options.method || "GET", headers: options.headers || {}, body: options.body || "" });
+    return handler(url, options, calls);
+  };
+  const sender = new YouTubeCommentSender({ dir, fetchImpl, ...extra });
+  await sender.load();
+  return { sender, dir, calls };
+}
+
+const jsonRes = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+
+test("seals credentials on disk, verifies exact handle before sending, and never leaks tokens", async (t) => {
+  const { sender, dir, calls } = await makeSender(t, (url) => {
+    if (url.includes("/channels")) return jsonRes(200, { items: [{ id: "UC123", snippet: { title: "Acme Dev", customUrl: "@AcmeDev" } }] });
+    if (url.includes("/commentThreads")) return jsonRes(200, { id: "UgxComment1" });
+    return jsonRes(404, {});
+  });
+
+  const status = await sender.connect("p1", { accessToken: SECRET_ACCESS, refreshToken: SECRET_REFRESH, clientId: "cid-1", clientSecret: SECRET_CLIENT });
+  assert.deepEqual({ connected: status.connected, channelId: status.channelId, handle: status.handle, title: status.title }, { connected: true, channelId: "UC123", handle: "AcmeDev", title: "Acme Dev" });
+  assert.equal(status.accessToken, undefined);
+
+  // Raw file on disk must not contain any plaintext secret.
+  const rawDisk = await fs.readFile(path.join(dir, "youtube-senders.json"), "utf8");
+  for (const secret of [SECRET_ACCESS, SECRET_REFRESH, SECRET_CLIENT]) assert.equal(rawDisk.includes(secret), false, "plaintext secret found on disk");
+
+  // Project isolation: p2 cannot use p1's sealed credentials.
+  const other = await sender.send({ projectId: "p2", expectedHandle: "AcmeDev", videoId: "vid1", text: "Helpful comment." });
+  assert.deepEqual([other.status, other.code], ["failed", "senderMissing"]);
+
+  // Wrong handle is refused BEFORE calling commentThreads.insert.
+  const wrong = await sender.send({ projectId: "p1", expectedHandle: "OtherChannel", videoId: "vid1", text: "Helpful comment." });
+  assert.deepEqual([wrong.status, wrong.code], ["failed", "handleMismatch"]);
+  assert.equal(calls.some((call) => call.url.includes("/commentThreads")), false, "must not post when handle mismatches");
+
+  // Exact handle match (case and @ insensitive) posts and returns permalink.
+  const ok = await sender.send({ projectId: "p1", expectedHandle: "@acmedev", videoId: "vid1", text: "Helpful comment." });
+  assert.deepEqual(ok, { status: "sent", commentId: "UgxComment1", commentUrl: "https://www.youtube.com/watch?v=vid1&lc=UgxComment1" });
+});
+
+test("refreshes expired access token automatically and redacts secrets from every error", async (t) => {
+  let clock = 1_000_000;
+  let tokenChecks = 0;
+  const { sender } = await makeSender(t, (url, options) => {
+    if (url.includes("oauth2.googleapis.com/token")) {
+      return jsonRes(200, { access_token: SECRET_FRESH, expires_in: 3600 });
+    }
+    if (url.includes("/channels")) {
+      tokenChecks += 1;
+      if (tokenChecks === 2) return jsonRes(401, { error: { message: `Invalid token ${SECRET_ACCESS}` } });
+      return jsonRes(200, { items: [{ id: "UC1", snippet: { title: "Acme", customUrl: "@acme" } }] });
+    }
+    if (url.includes("/commentThreads")) {
+      assert.equal(options.headers.authorization, `Bearer ${SECRET_FRESH}`);
+      return jsonRes(403, { error: { message: `Spam rejected for ${SECRET_FRESH} and ${SECRET_CLIENT}`, errors: [{ reason: "commentSpam" }] } });
+    }
+    return jsonRes(404, {});
+  }, { now: () => clock });
+
+  await sender.connect("p1", { accessToken: SECRET_ACCESS, refreshToken: SECRET_REFRESH, clientId: "cid", clientSecret: SECRET_CLIENT });
+  clock += 60 * 60_000;
+  const res = await sender.send({ projectId: "p1", expectedHandle: "acme", videoId: "vid1", text: "Comment." });
+  assert.deepEqual([res.status, res.code], ["refused", "siteRefused"]);
+  for (const secret of [SECRET_ACCESS, SECRET_FRESH, SECRET_REFRESH, SECRET_CLIENT]) {
+    assert.equal(res.detail.includes(secret), false, "secret leaked into error detail");
+  }
+  assert.match(res.detail, /\[redacted\]/);
+});
+
+test("distinguishes commentsDisabled, quotaExceeded, and network errors (unknown)", async (t) => {
+  let mode = "disabled";
+  const { sender } = await makeSender(t, (url) => {
+    if (url.includes("/channels")) return jsonRes(200, { items: [{ id: "UC1", snippet: { title: "Acme", customUrl: "@acme" } }] });
+    if (mode === "disabled") return jsonRes(403, { error: { message: "Comments disabled.", errors: [{ reason: "commentsDisabled" }] } });
+    if (mode === "quota") return jsonRes(403, { error: { message: "Quota exceeded.", errors: [{ reason: "quotaExceeded" }] } });
+    throw new Error(`socket hang up with Bearer ${SECRET_ACCESS}`);
+  });
+  await sender.connect("p1", { accessToken: SECRET_ACCESS });
+
+  const disabled = await sender.send({ projectId: "p1", expectedHandle: "acme", videoId: "v1", text: "Comment." });
+  assert.deepEqual([disabled.status, disabled.code], ["failed", "postUnavailable"]);
+
+  mode = "quota";
+  const quota = await sender.send({ projectId: "p1", expectedHandle: "acme", videoId: "v1", text: "Comment." });
+  assert.deepEqual([quota.status, quota.code], ["failed", "busy"]);
+
+  mode = "network";
+  const dropped = await sender.send({ projectId: "p1", expectedHandle: "acme", videoId: "v1", text: "Comment." });
+  assert.deepEqual([dropped.status, dropped.code], ["unknown", "unknown"]);
+  assert.equal(dropped.detail.includes(SECRET_ACCESS), false);
+  assert.equal(redactSecrets(`err ${SECRET_ACCESS} ${SECRET_REFRESH}`).includes("secret"), false);
+});

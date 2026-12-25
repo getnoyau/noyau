@@ -21,14 +21,16 @@ const USAGE = `Usage:
   node scripts/noyau-comments.mjs verdict <subreddit> allowed|notAllowed|unsure "<the rule that decides>"`;
 
 const API = "/api/agent/comments";
-const OPTIONS = Object.fromEntries(["network", "url", "author", "title", "published", "score", "reason", "text", "text-file", "disclosure", "found", "dropped", "detail"].map((name) => [name, { type: "string" }]));
+const OPTIONS = Object.fromEntries(["network", "url", "author", "title", "published", "score", "reason", "text", "text-file", "disclosure", "excerpt", "found", "dropped", "detail"].map((name) => [name, { type: "string" }]));
+
+const MODE_BRIEF = { copy: "", tap: ", tap to send (API)", auto: ", automatic (API)", browserAuto: ", auto in browser" };
 
 export function formatBrief(brief) {
   const lines = [`Playbook: ${brief.status}${brief.round ? ` · round ${brief.round.id} open` : ""}`, `Product: ${brief.productName || "(unnamed)"}`, `Subjects: ${brief.topics.join(", ") || "none yet"}`];
   lines.push(brief.networks.length ? "Networks:" : "No network is on: a person chooses them in the playbook. Nothing to do.");
   for (const network of brief.networks) {
-    const modeLabel = network.mode === "browserAuto" ? ", auto in browser" : "";
-    const timing = network.mode === "browserAuto" && !network.blocked && !network.canSendNow && network.nextSendAt ? ` (next auto send after ${new Date(network.nextSendAt).toISOString()})` : "";
+    const modeLabel = MODE_BRIEF[network.mode] || "";
+    const timing = (network.mode === "browserAuto" || network.mode === "auto") && !network.blocked && !network.canSendNow && network.nextSendAt ? ` (next auto send after ${new Date(network.nextSendAt).toISOString()})` : "";
     lines.push(`  ${network.id} (from ${network.account}${modeLabel}, ${network.maxTextLength} characters at most): ${network.blocked || (network.room ? `room for ${network.room}` : "enough comments already wait")}${timing}`);
   }
   if (brief.readyToSend?.length) {
@@ -45,7 +47,11 @@ export function formatBrief(brief) {
 
 export const formatCard = (card) => {
   if (card.status === "refused") return `Refused: ${card.detail}`;
+  if (card.status === "sent") return `Sent automatically on ${card.network}: ${card.commentUrl || card.id}`;
+  if (card.status === "unknown") return `Send not confirmed on ${card.network} (${card.id}): ${card.detail || "check the post"}`;
   if (card.mode === "browserAuto") return `Ready for automatic browser send: ${card.id} (run: node scripts/noyau-comments.mjs claim ${card.id})`;
+  if (card.mode === "auto") return `Queued for automatic API send: ${card.id}`;
+  if (card.mode === "tap") return `Waiting for the person's tap to send: ${card.id}`;
   return `Waiting for the person: ${card.id}`;
 };
 
