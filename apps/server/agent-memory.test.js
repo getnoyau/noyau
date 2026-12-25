@@ -55,6 +55,22 @@ test("a Claude agent is told one way to the web: Claude in Chrome, or noyau-brow
   const replaced = await told({ screenControl: () => true, replacesChrome: () => true });
   assert.doesNotMatch(replaced, /Claude in Chrome|chrome --wait/);
   assert.match(replaced, /noyau-browser\.mjs.*it is your only browser/);
+  assert.match(replaced, /Screen control: .*It is the first choice for the founder's Chrome and apps/);
+  assert.match(await told({ screenControl: () => true }), /It is the fallback, not the first choice/);
+});
+
+test("a Claude agent on a long-lived sign-in is told Claude in Chrome does not work there, and what does", async (t) => {
+  const { store, options } = await fixture(t);
+  const lacksChrome = async (metadata) => metadata.claudeAccountId === "token-account";
+  const told = async (claudeAccountId, over = {}) => (await new AgentMemoryService({ ...options, lacksChrome, ...over }).prepare(id, { ...store.get(id), assistant: over.assistant || "claude", claudeAccountId })).instructions;
+  const refused = await told("token-account");
+  assert.match(refused, /Claude in Chrome does not work with this Claude account's long-lived sign-in.*noyau-browser open <url> --chrome/);
+  assert.doesNotMatch(refused, /chrome --wait|--restart|list_connected_browsers/);
+  assert.match(await told("login-account"), /Claude in Chrome, one agent at a time.*chrome --wait/);
+  const screen = await told("token-account", { screenControl: () => true, replacesChrome: () => true });
+  assert.match(screen, /It is the first choice/);
+  assert.doesNotMatch(screen, /long-lived sign-in/, "one way to the web, said once");
+  assert.doesNotMatch(await told("token-account", { assistant: "codex" }), /Claude in Chrome/);
 });
 
 test("the short-replies setting covers chat replies only", async (t) => {

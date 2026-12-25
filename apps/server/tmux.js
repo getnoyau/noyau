@@ -149,10 +149,10 @@ function isolatedFolder(args, index, fallback) {
 }
 
 // Claude in Chrome on by default for every Claude agent launch; NOYAU_CLAUDE_CHROME=0 turns it off. Said aloud when computer
-// control replaces it: the account's own settings may turn it on.
-function claudeChromeArgs(isReplaced = false, env = process.env) {
+// control replaces it: the account's own settings may turn it on. Not asked for on an account whose sign-in cannot use it.
+function claudeChromeArgs({ isReplaced = false, isUnsupported = false } = {}, env = process.env) {
   if (isReplaced) return ["--no-chrome"];
-  return env.NOYAU_CLAUDE_CHROME === "0" ? [] : ["--chrome"];
+  return isUnsupported || env.NOYAU_CLAUDE_CHROME === "0" ? [] : ["--chrome"];
 }
 
 // The screen tools of an agent allowed to use the computer. "=" because the option otherwise swallows what follows it.
@@ -203,6 +203,7 @@ export class TmuxController {
     /** @type {((accountId: string) => any) | undefined} */ this.ensureChromeForAccount;
     /** @type {((id: string, launching?: any) => boolean) | undefined} */ this.screenControlEnabled;
     /** @type {((id: string, launching?: any) => boolean) | undefined} */ this.replacesChrome;
+    /** @type {((accountId?: string | null) => Promise<boolean>) | undefined} */ this.lacksChrome;
     /** @type {((id: string) => string | null) | undefined} */ this.engineBinary;
     /** @type {((id: string) => Record<string, string>) | undefined} */ this.engineEnvironment;
     /** @type {any} */ this.engineHealth;
@@ -386,6 +387,10 @@ export class TmuxController {
     return Number.isFinite(tokens) && tokens > 0 ? ["-c", `model_auto_compact_token_limit=${Math.round(tokens)}`] : [];
   }
 
+  async chromeArgs(id, accountId, entry) {
+    return claudeChromeArgs({ isReplaced: this.replacesChrome?.(id, entry), isUnsupported: await this.lacksChrome?.(accountId) });
+  }
+
   // The agent's own settings file ({id}.json, written from its context-trimming options); missing = the project's settings.
   async agentSettingsArgs(id, accountId = null, entry = null, { isAutoMode = false } = {}) {
     if (!this.agentSettingsRoot || !validSessionId(id)) {
@@ -398,7 +403,7 @@ export class TmuxController {
     // Every launch completes the account's onboarding: otherwise the theme and trust prompts block the agent.
     await this.prepareClaudeAccount?.(accountId);
     // The account's Chrome profile is loaded on every launch, without waiting: Claude in Chrome finds its browser.
-    if (claudeChromeArgs(this.replacesChrome?.(id, entry)).includes("--chrome")) Promise.resolve(this.ensureChromeForAccount?.(accountId)).catch(() => {});
+    if ((await this.chromeArgs(id, accountId, entry)).includes("--chrome")) Promise.resolve(this.ensureChromeForAccount?.(accountId)).catch(() => {});
     return accountSettingsArgs({ ...options, runtimeFile: path.join(this.agentSettingsRoot, `${id}.account-runtime.json`) });
   }
 
@@ -406,7 +411,7 @@ export class TmuxController {
   async claudeLaunchArgs(id, { assistant, accountId, mode, agent, memoryArgs = [] }) {
     const permissions = await this.claudePermissionArgs(assistant, mode, agent);
     const settings = await this.agentSettingsArgs(id, accountId, agent, { isAutoMode: permissions.includes("auto") });
-    return [...settings, ...(this.screenControlEnabled?.(id, { ...agent, assistant }) ? screenMcpArgs() : []), ...claudeChromeArgs(this.replacesChrome?.(id, { ...agent, assistant })), ...memoryArgs, ...permissions];
+    return [...settings, ...(this.screenControlEnabled?.(id, { ...agent, assistant }) ? screenMcpArgs() : []), ...await this.chromeArgs(id, accountId, { ...agent, assistant }), ...memoryArgs, ...permissions];
   }
 
   // Full access means Claude's own auto mode (a classifier reviews each action) once a preset other than "free" was
@@ -875,7 +880,7 @@ export class TmuxController {
     const resolvedEffort = engineEffort !== undefined ? engineEffort : previous?.engineEffort;
     const level = assistant === "shell" && !restrictionState ? { model: null, args: [] } : launchPlan({ assistant, model, autonomy: autonomyState, restrictions: restrictionState, strict: true, effort: resolvedEffort });
     const launchModel = level.model;
-    const memory = await this.memoryLaunch(id, { ...(previous || {}), agentId: agentId || previous?.agentId || id, assistant, cwd: resolvedCwd, profileId, projectId });
+    const memory = await this.memoryLaunch(id, { ...(previous || {}), agentId: agentId || previous?.agentId || id, assistant, cwd: resolvedCwd, profileId, projectId, claudeAccountId: accountId });
     const yoloCapable = !isGenericEngine(assistant) || Boolean(engineEntry(assistant).capabilities?.yolo);
     // The mode wins over the old boolean; an engine that does not know it falls back to supervised.
     const mode = assistant === "shell" ? "supervised" : effectivePermissionMode(assistant, permissionMode || (yolo ? "full" : "supervised"), { yolo: yoloCapable });

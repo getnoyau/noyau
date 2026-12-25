@@ -3,6 +3,7 @@ import path from "node:path";
 import { createRouter } from "./router.js";
 import { permissionModeOf } from "../../../packages/shared/permission-modes.js";
 import { assertDesignAllowed } from "../agent-restrictions.js";
+import { CHROME_UNSUPPORTED, SCREEN_FIRST } from "../chrome-advice.js";
 import { bridgeSockets } from "../chrome-profiles.js";
 import { logEvent } from "../observability.js";
 import platform from "../platform/index.js";
@@ -13,7 +14,7 @@ import { validSessionId } from "../tmux.js";
 // Lets the reply reach the agent before its session is relaunched with --chrome.
 const CHROME_RESTART_DELAY_MS = 1500;
 
-export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, relaunchBlocker, replacesChrome = () => false, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }) {
+export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, relaunchBlocker, replacesChrome = () => false, lacksChrome = async () => false, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }) {
   const router = createRouter();
   router.post("/api/agent-tools/claude-design", async (request, response, next) => {
     try {
@@ -51,7 +52,9 @@ export function agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles
         return response.json({ ok: true, released, next: [released ? "Chrome rendu : l'agent suivant de la file peut l'utiliser." : "Tu ne tenais pas Chrome."] });
       }
       if (action === "status") return response.json({ ok: true, ...chromeLock.status(caller) });
-      if (replacesChrome(caller)) return response.json({ ok: false, isReplaced: true, next: ["Computer control is on for you and replaces Claude in Chrome: use no Chrome tool. Run noyau-browser open <url>, it drives the founder's own signed-in Chrome."] });
+      if (replacesChrome(caller)) return response.json({ ok: false, isReplaced: true, next: [SCREEN_FIRST] });
+      // Answered before the queue: waiting for a turn would end on tools this agent never gets.
+      if (await lacksChrome(session.claudeAccountId || null)) return response.json({ ok: false, isUnsupported: true, next: [CHROME_UNSUPPORTED] });
       const lease = await chromeLock.acquire(caller);
       if (!lease.granted) {
         const holder = chromeLock.status(caller).holder;

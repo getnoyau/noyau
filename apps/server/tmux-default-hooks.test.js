@@ -62,3 +62,18 @@ test("computer control replaces Claude in Chrome: at each launch, only for an ag
   process.env.NOYAU_CLAUDE_CHROME = "0";
   assert.deepEqual([await chrome("shop"), await chrome("blog")], [["--no-chrome"], []]);
 });
+
+test("Claude in Chrome is asked for on an account signed in the usual way, not on one with a long-lived token", async (t) => {
+  const { tmux, restore } = await setup();
+  const previous = process.env.NOYAU_CLAUDE_CHROME;
+  t.after(async () => { if (previous === undefined) delete process.env.NOYAU_CLAUDE_CHROME; else process.env.NOYAU_CLAUDE_CHROME = previous; await restore(); });
+  delete process.env.NOYAU_CLAUDE_CHROME;
+  const loaded = [];
+  tmux.ensureChromeForAccount = async (accountId) => { loaded.push(accountId); };
+  tmux.lacksChrome = async (accountId) => accountId === "token";
+  const chrome = async (accountId) => (await tmux.claudeLaunchArgs("noyau-agent-new", { assistant: "claude", accountId, mode: "supervised", agent: { projectId: "shop", profileId: "owner" } })).filter((arg) => /chrome/.test(arg));
+  assert.deepEqual([await chrome("token"), await chrome("login"), await chrome(null)], [[], ["--chrome"], ["--chrome"]]);
+  assert.deepEqual(loaded, ["login"], "no Chrome profile opened for nothing");
+  tmux.replacesChrome = () => true;
+  assert.deepEqual([await chrome("token"), await chrome("login")], [["--no-chrome"], ["--no-chrome"]]);
+});

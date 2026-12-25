@@ -307,7 +307,7 @@ try {
     }
     if (action !== "acquire") { print(res); process.exit(0); }
     if (res.waiting) { print(`WAIT, position ${res.position}${res.holder ? ` (Chrome held by '${res.holder}')` : ""}\n${(res.next || []).map((line) => `- ${line}`).join("\n")}`); process.exit(2); }
-    if (res.isReplaced) { print(`KO · ${res.next.join("\n")}`); process.exit(1); }
+    if (res.isReplaced || res.isUnsupported) { print(`KO · ${res.next.join("\n")}`); process.exit(1); }
     print(`${res.ok ? "OK" : "KO"}${res.connected ? " · extension connected" : ""} · account ${res.account || "unknown"} · profile ${res.profile || "none"}${res.chromeFlag === false ? " · session started without --chrome" : ""}\n${(res.next || []).map((line) => `- ${line}`).join("\n")}`);
     if (!res.ok) process.exitCode = 1;
   } else if (command === "memory" || command === "memoire") {

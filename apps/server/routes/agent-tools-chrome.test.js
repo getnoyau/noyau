@@ -9,18 +9,20 @@ import { agentToolRoutes } from "./agent-tools.js";
 
 const AGENT = "noyau-agent-one";
 
-test("Chrome is not lent to an agent that drives it through the screen, and what it held can still be given back", async (t) => {
-  let isReplaced = false;
+async function chromeCommand(t, options) {
   const chromeLock = new ChromeLock({ memory: async () => 8000, renderers: async () => 1 });
   const app = express();
   app.use(express.json(), (request, _response, next) => { request.profile = { id: "owner" }; next(); });
-  app.use(agentToolRoutes({
-    chromeLock, replacesChrome: () => isReplaced, sessionOwned: () => true, store: { get: () => ({ assistant: "claude" }) },
-    ensureChromeForAccount: async () => ({ ok: false, reason: "no profile here" }), tmux: { run: async () => ({ stdout: "" }) },
-  }));
+  app.use(agentToolRoutes({ chromeLock, sessionOwned: () => true, ensureChromeForAccount: async () => ({ ok: false, reason: "no profile here" }), tmux: { run: async () => ({ stdout: "" }) }, ...options }));
   const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
   onTeardown(t, () => closeServer(server));
   const call = async (action) => (await fetch(`http://127.0.0.1:${server.address().port}/api/agent-tools/chrome`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ callerSessionId: AGENT, action }) })).json();
+  return { call, chromeLock };
+}
+
+test("Chrome is not lent to an agent that drives it through the screen, and what it held can still be given back", async (t) => {
+  let isReplaced = false;
+  const { call, chromeLock } = await chromeCommand(t, { replacesChrome: () => isReplaced, store: { get: () => ({ assistant: "claude" }) } });
 
   await call("acquire");
   assert.equal(chromeLock.status(AGENT).held, true, "lent as before with the option off");
@@ -31,4 +33,17 @@ test("Chrome is not lent to an agent that drives it through the screen, and what
   assert.equal((await call("release")).released, true);
   await call("acquire");
   assert.equal(chromeLock.status(AGENT).holder, null);
+});
+
+test("an account on a long-lived sign-in gets the reason at once, without a place in the queue; the usual sign-in keeps Chrome", async (t) => {
+  let claudeAccountId = "token-account";
+  const { call, chromeLock } = await chromeCommand(t, { lacksChrome: async (accountId) => accountId === "token-account", store: { get: () => ({ assistant: "claude", claudeAccountId }) } });
+  const refused = await call("acquire");
+  assert.deepEqual([refused.ok, refused.isUnsupported, refused.next.length], [false, true, 1]);
+  assert.match(refused.next[0], /long-lived sign-in.*noyau-browser open <url> --chrome/);
+  assert.equal(chromeLock.status(AGENT).holder, null);
+  assert.equal((await call("release")).ok, true);
+  claudeAccountId = "login-account";
+  await call("acquire");
+  assert.equal(chromeLock.status(AGENT).held, true);
 });

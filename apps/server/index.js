@@ -1020,7 +1020,7 @@ const screenControl = new ScreenControl({
     return url.origin;
   },
 });
-const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: screenControlEnabled, replacesChrome: (sessionId, launching) => screenControl.replacesChrome(sessionId, launching), screenRequestable: (sessionId, launching) => { const entry = store.get(sessionId) || launching; return Boolean(entry) && (entry.profileId || primaryProfileId) === primaryProfileId && entry.assistant !== "shell" && entry.screenControl !== false && screenControl.availability().available; }, missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
+const agentMemory = new AgentMemoryService({ root: path.join(dataDir, "agent-memory"), store, handover, script: path.join(root, "scripts/noyau-agent.mjs"), compactor: compactMemoryText, terse: () => featureStore.get("terseReplies")?.enabled === true, googleTools: (metadata) => Boolean(metadata?.profileId && googleConnect.status(metadata.profileId).account), screenControl: screenControlEnabled, replacesChrome: (sessionId, launching) => screenControl.replacesChrome(sessionId, launching), lacksChrome: (metadata) => lacksChrome(metadata?.claudeAccountId), screenRequestable: (sessionId, launching) => { const entry = store.get(sessionId) || launching; return Boolean(entry) && (entry.profileId || primaryProfileId) === primaryProfileId && entry.assistant !== "shell" && entry.screenControl !== false && screenControl.availability().available; }, missionProgress: async (projectId, agentIds) => renderProgress(await trackingService.progressOf(projectId, agentIds)) });
 setInterval(() => { void agentMemory.autoCompact().catch(swallow("agent-memory.auto-compact", { repeatMs: HOURLY })); }, 30 * 60_000).unref();
 // Daily snapshots cover persisted agent memories, including agents currently stopped.
 const backupMemories = () => backgroundTasks.run("memory-backup", () => agentMemory.backupDailyAll(), { label: "Memory backup" });
@@ -1300,6 +1300,8 @@ function settingsAccountKey(dir) {
 }
 // The account runs on its long-lived token, handed over at launch: its ordinary sign-in, probably lapsed, stays out of the sandbox.
 async function longLivedSignIn(dir) { return Boolean(dir && await readToken(dir).catch(() => null)); }
+// Claude Code refuses Claude in Chrome to such a sign-in.
+async function lacksChrome(accountId) { return longLivedSignIn(accountId && accountId !== "primary" ? claudeAccounts.configFor(accountId) : null).catch(() => false); }
 // Every settings account a launch command points at (CLAUDE_CONFIG_DIR, CODEX_HOME, an engine account's folders).
 const settingsAccountKeys = (command) => [...new Set(commandEnv(command).pairs.map(([, value]) => settingsAccountKey(value)).filter(Boolean))];
 
@@ -1387,6 +1389,7 @@ async function ensureChromeForAccount(accountId, options) {
 tmux.ensureChromeForAccount = (accountId) => ensureChromeForAccount(accountId);
 tmux.screenControlEnabled = screenControlEnabled;
 tmux.replacesChrome = (sessionId, launching) => screenControl.replacesChrome(sessionId, launching);
+tmux.lacksChrome = lacksChrome;
 // Notify connected terminal clients of saved automatic messages for their agent.
 const terminalClients = new Map();
 const inputGate = new InputGate({
@@ -3248,7 +3251,7 @@ const teamBudget = new TeamBudgetService({
 await teamBudget.load();
 teamBudget.start();
 agentCommunication.teams = teamBudget;
-app.use(agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, relaunchBlocker, replacesChrome: (sessionId) => screenControl.replacesChrome(sessionId), root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }));
+app.use(agentToolRoutes({ agentCommunication, chromeLock, chromeProfiles, claudeAccounts, claudeDesignTool, ensureChromeForAccount, primaryProfileId, profileService, projectWritable, relaunchAgent, relaunchBlocker, replacesChrome: (sessionId) => screenControl.replacesChrome(sessionId), lacksChrome, root, sessionOwned, sessionVisible, sessionWritable, store, subagentReader, teamBudget, tmux, usage, workspaceRoot }));
 // Notification icon: the project's logo when one is found, otherwise the agent's own icon.
 async function notificationIcon(sessionId) {
   if (!sessionId || !validSessionId(sessionId)) return null;
