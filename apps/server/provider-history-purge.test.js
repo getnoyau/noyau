@@ -23,13 +23,26 @@ test("purge removes provider histories and ignores absent providers", async (t) 
 test("purge reports read and delete failures rather than claiming success", async () => {
   const denied = Object.assign(new Error("denied"), { code: "EACCES" });
   await assert.rejects(purgeProviderHistories({ home: "/home/test", io: { readdir: async () => { throw denied; } } }), { code: "EACCES" });
-  const io = { readdir: async () => ["private.jsonl"], rm: async () => { throw denied; } };
+  const io = { readdir: async () => [{ name: "private.jsonl", isDirectory: () => false }], rm: async () => { throw denied; } };
   await assert.rejects(purgeProviderHistories({ home: "/home/test", io }), { code: "EACCES" });
 });
 
 test("clearing a transcript ignores only missing files and propagates permission failures", async () => {
-  const missing = Object.assign(new Error("missing"), { code: "ENOENT" });
-  await assert.doesNotReject(truncateHistory("/missing", { io: { truncate: async () => { throw missing; } } }));
+  assert.equal(await truncateHistory("/missing/file.jsonl", ["/missing"]), "missing");
   const denied = Object.assign(new Error("denied"), { code: "EACCES" });
-  await assert.rejects(truncateHistory("/denied", { io: { truncate: async () => { throw denied; } } }), { code: "EACCES" });
+  await assert.rejects(truncateHistory("/denied", ["/"], { truncate: async () => { throw denied; } }), { code: "EACCES" });
+});
+
+test("purge stays inside the history folders", async (t) => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), "noyau-purge-links-"));
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const project = path.join(home, ".claude", "projects", "a");
+  const kept = path.join(home, "work", "data.jsonl");
+  await fs.mkdir(project, { recursive: true });
+  await fs.mkdir(path.dirname(kept));
+  await fs.writeFile(kept, "keep me");
+  await fs.symlink(path.dirname(kept), path.join(project, "linked"));
+  await fs.symlink(kept, path.join(home, ".claude", "history.jsonl"));
+  await purgeProviderHistories({ home });
+  assert.equal(await fs.readFile(kept, "utf8"), "keep me");
 });

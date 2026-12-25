@@ -88,6 +88,7 @@ export class AgentArchiveService {
         threadId: entry.threadId || null,
         agentSessionId: entry.agentSessionId || null,
         transcriptPath: entry.transcriptPath || null,
+        isolated: Boolean(entry.isolated),
         // Settings restored as is: without them the agent comes back with no account, model or autonomy.
         settings: Object.fromEntries(ARCHIVED_SETTINGS.filter((key) => entry[key] !== undefined && entry[key] !== null).map((key) => [key, entry[key]])),
         createdAt: entry.createdAt || null,

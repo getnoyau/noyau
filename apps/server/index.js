@@ -133,6 +133,7 @@ import { QuotaNotifier } from "./quota-notifier.js";
 import { CodexCapacityRetry } from "./codex-capacity-retry.js";
 import { ClaudeDesignTool } from "./claude-design-tool.js";
 import { canonicalPath, insidePath, realInside } from "./real-path.js";
+import { createHistoryFolders } from "./agent-history-files.js";
 import { AgentCommunicationService, resolveProjectId } from "./agent-tools.js";
 import platform from "./platform/index.js";
 import { VaultService } from "./vault.js";
@@ -3653,7 +3654,12 @@ app.use(engineRoutes({ engineUpdates, isAdminRequest, outdatedAgents, relaunchBl
 
 startEngineMaintenance({ agentCommunication, claudeAccountHandover, engineUpdates, featureStore, outdatedAgents, promptWatcher, relaunchAgent, store, tmux });
 
-const sessionReset = new SessionReset({ agentArchiveService, agentMap, agentMemory, conversationResponses: conversationService.responses, handover, interruptSession, store, subagentReader, tmux, todosView, usage });
+const historyFolders = createHistoryFolders({
+  isSandboxed: (profileId) => Boolean(tmux.sandbox?.applies(profileId)),
+  memberFolders: (profileId) => ({ home: sandboxHome(profileId), accounts: sandboxAccounts(profileId) }),
+  claudeAccountsRoot: claudeAccounts.root,
+});
+const sessionReset = new SessionReset({ agentArchiveService, agentMap, agentMemory, conversationResponses: conversationService.responses, handover, historyFolders, interruptSession, store, subagentReader, tmux, todosView, usage });
 app.use(sessionHistoryRoutes({ LLM_PROXY_URL, accessToken, activeProfileIds, agentArchiveService, agentMap, aiFetch, aiJobs, assertLaunchAllowed, assertSessionOwned, assertSessionWritable, handover, missionBrowsers, profileService, screenControl, sessionOwned, sessionReset, store, tmux }));
 app.use(sessionContextRoutes({ agentSettingsFile, assertSessionWritable, contextAudit, recordContextMarker, sessionReset, store, tmux }));
 

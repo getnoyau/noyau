@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { openConfined, writeConfined } from "./safe-file.js";
 
 // Turns a Claude subagent into a full Noyau agent.
 // Claude cannot resume a sidechain by its agent id, but a copy rewritten as a main thread resumes (and forks) fine:
@@ -136,9 +137,11 @@ function promotedName(subagent = {}, parentName = "") {
 }
 
 async function readCapped(file) {
-  const stat = await fs.stat(file).catch(() => null);
-  if (!stat?.isFile() || stat.size > MAX_TRANSCRIPT_BYTES) return "";
-  return fs.readFile(file, "utf8").catch(() => "");
+  const opened = await openConfined(file, [path.dirname(path.dirname(path.dirname(file)))]);
+  if (!opened) return "";
+  try {
+    return opened.stat.size > MAX_TRANSCRIPT_BYTES ? "" : await opened.handle.readFile("utf8");
+  } catch { return ""; } finally { await opened.handle.close().catch(() => {}); }
 }
 
 const httpError = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -175,7 +178,7 @@ export function registerSubagentPromoteRoutes(app, deps) {
         const threadId = crypto.randomUUID();
         copy = path.join(projectsDir, claudeProjectKey(cwd), `${threadId}.jsonl`);
         await fs.mkdir(path.dirname(copy), { recursive: true });
-        await fs.writeFile(copy, rewriteSidechain(text, threadId), { flag: "wx", mode: 0o600 });
+        if (!await writeConfined(copy, [projectsDir], rewriteSidechain(text, threadId), { mode: 0o600 })) throw httpError(409, "This subagent's conversation cannot be copied.");
         created = await agentCommunication.create({ name, description, cwd, model: parent.model || null, prompt: buildResumePrompt({ parentName: parent.name, finished }), resumeFrom: { sessionId: threadId, claudeAccountId: parent.claudeAccountId }, callerSessionId: id, worktree: false, profileId });
         // Claude reads the copy at launch and writes its fork elsewhere: the copy only has to outlive the start.
         const doomed = copy;

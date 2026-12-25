@@ -41,6 +41,59 @@ export async function openConfined(file, roots, options = {}) {
   }
 }
 
+// Empties a file through a descriptor checked like openConfined. "missing" when it is not there, "refused" when it is not
+// a plain file under an allowed root; any other error (permissions) is thrown.
+export async function truncateConfined(file, roots) {
+  let handle;
+  try {
+    handle = await fs.open(file, constants.O_WRONLY | NOFOLLOW);
+  } catch (error) {
+    if (error.code === "ENOENT") return "missing";
+    if (["ELOOP", "EMLINK", "ENXIO", "EISDIR", "ENOTDIR"].includes(error.code)) return "refused";
+    throw error;
+  }
+  try {
+    if (!await verifyConfined(handle, file, roots, { singleLink: true }).catch(() => null)) return "refused";
+    await handle.truncate(0);
+    return "emptied";
+  } finally { await handle.close().catch(() => {}); }
+}
+
+// Creates the missing folders of `relative` under `root`, never through a link. false when something else is in the way.
+async function ensureConfinedDir(root, relative) {
+  await fs.mkdir(root, { recursive: true, mode: 0o700 });
+  let dir = root;
+  for (const part of relative.split(path.sep).filter((item) => item && item !== ".")) {
+    if (part === "..") return false;
+    dir = path.join(dir, part);
+    await fs.mkdir(dir, { mode: 0o700 }).catch((error) => { if (error.code !== "EEXIST") throw error; });
+    if (!(await fs.lstat(dir)).isDirectory()) return false;
+  }
+  return true;
+}
+
+// Copies a file between two folders an agent may write: neither side follows a link out of its root. false if refused.
+export async function copyConfined(source, sourceRoot, target, targetRoot) {
+  const opened = await openConfined(source, [sourceRoot]);
+  if (!opened) return false;
+  try {
+    if (!await ensureConfinedDir(targetRoot, path.relative(targetRoot, path.dirname(target)))) return false;
+    return await writeConfined(target, [targetRoot], opened.handle.createReadStream({ autoClose: false }), { mode: opened.stat.mode & 0o777 });
+  } finally { await opened.handle.close().catch(() => {}); }
+}
+
+// Files under `dir` whose name matches, without entering linked folders. A missing folder is empty; other errors are thrown.
+export async function listPlainFiles(dir, match, { io = fs } = {}) {
+  const entries = await io.readdir(dir, { withFileTypes: true }).catch((error) => { if (error.code === "ENOENT") return []; throw error; });
+  const found = [];
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...await listPlainFiles(full, match, { io }));
+    else if (match(entry.name)) found.push(full);
+  }
+  return found;
+}
+
 // Test seam for the creation race: runs between the parent check and the create (never set in production).
 export const writeRaceHooks = { afterParentCheck: null };
 

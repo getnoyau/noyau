@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import path from "node:path";
 import { clearConversationCache, readAgentConversation, storedHistory } from "../agent-conversation.js";
 import { paneAgentState } from "../agent-status.js";
 import { freshStartPrompt, replaceContext, withoutThread } from "../fresh-start.js";
 import { TMUX_GONE, logEvent, swallow } from "../observability.js";
 import { projectExecFile } from "../project-exec.js";
+import { claudeFiles, antigravityFiles, codexFiles } from "../agent-history-files.js";
 import { purgeProviderHistories, truncateHistory } from "../provider-history-purge.js";
 import { cutBefore, rewindPrompt } from "../rewind.js";
 
@@ -33,12 +33,14 @@ const withoutConversation = (metadata) => ({ ...withoutThread(metadata), convers
 
 // Contexts emptied, threads cut, history purged: every reset of an agent's conversation goes through here.
 export class SessionReset {
-  constructor({ agentArchiveService, agentMap, agentMemory, conversationResponses, handover, interruptSession, store, subagentReader, tmux, todosView, usage }) {
+  constructor({ agentArchiveService, agentMap, agentMemory, conversationResponses, handover, historyFolders, interruptSession, store, subagentReader, tmux, todosView, usage }) {
     this.agentArchiveService = agentArchiveService;
     this.agentMap = agentMap;
     this.agentMemory = agentMemory;
     this.conversationResponses = conversationResponses;
     this.handover = handover;
+    // historyFolders(entry): the folders this agent's own conversations may be in (agent-history-files.js).
+    this.historyFolders = historyFolders;
     this.interruptSession = interruptSession;
     this.store = store;
     this.subagentReader = subagentReader;
@@ -64,18 +66,15 @@ export class SessionReset {
   async truncateTranscripts(metadata, { cwd, panePid }) {
     const { usage } = this;
     const transcriptPath = metadata.transcriptPath || await usage.discoverClaudeTranscript(cwd, metadata.agentSessionId, metadata.claudeAccountId);
-    if (transcriptPath) await truncateHistory(transcriptPath);
     const threadId = metadata.threadId || (panePid ? await usage.discoverCodexThread(panePid) : null);
-    if (threadId) {
-      const file = await usage.codexFile(threadId);
-      if (file) await truncateHistory(file);
-    }
     const conversationId = metadata.conversationId || (panePid ? await usage.discoverAntigravityConversation(panePid, cwd) : null);
-    if (conversationId) {
-      const logs = path.join(usage.antigravityRoot, "brain", conversationId, ".system_generated", "logs");
-      await truncateHistory(path.join(logs, "transcript.jsonl"));
-      await truncateHistory(path.join(logs, "transcript_full.jsonl"));
-    }
+    await this.emptyHistoryFiles({ ...metadata, cwd: metadata.cwd || cwd, transcriptPath, threadId, conversationId });
+  }
+
+  async emptyHistoryFiles(entry) {
+    const folders = this.historyFolders(entry);
+    const files = [...claudeFiles(entry), ...await codexFiles(entry, folders), ...antigravityFiles(entry, folders)];
+    for (const file of files) await truncateHistory(file, folders.roots);
   }
 
   // Same agent, empty context: requests, last answer and displayed history all survive.
@@ -173,11 +172,7 @@ export class SessionReset {
       }
       if (item.cwd) await this.agentMemory.clearContext(item.id, item);
       purged += 1;
-      if (item.transcriptPath) await truncateHistory(item.transcriptPath);
-      if (item.threadId) {
-        const file = await this.usage.codexFile(item.threadId);
-        if (file) await truncateHistory(file);
-      }
+      await this.emptyHistoryFiles({ ...item.settings, ...item, isolated: item.isolated || Boolean(item.settings?.isolationRequired), conversationId: null });
     }
     if (purged > 0) await this.agentArchiveService.write(remaining);
     return purged;
