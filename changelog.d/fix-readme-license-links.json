@@ -1,0 +1,6 @@
+{
+  "kind": "patch",
+  "en": [
+    "The README, the contributing guide and the site footer link to the licence, trademark, support and governance pages again, and the README says which licence covers Noyau, its plugin SDK, its examples and its plugins."
+  ]
+}

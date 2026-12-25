@@ -21,6 +21,8 @@ test("plugin SDK package: self-contained, MIT, published from the public reposit
   assert.equal(pkg.repository.url, "git+https://github.com/getnoyau/noyau.git", "npm provenance needs the repository the workflow runs in");
   assert.equal(pkg.repository.directory, "packages/plugin-sdk");
   assert.doesNotMatch(await fs.readFile(path.join(out, "manifest.js"), "utf8"), /\.\.\/shared/);
+  const sources = (await fs.readdir(out, { recursive: true })).filter((name) => name.endsWith(".js"));
+  for (const name of sources) assert.doesNotMatch(await fs.readFile(path.join(out, name), "utf8"), /SPDX-License-Identifier: AGPL/, name);
   const sdk = await import(pathToFileURL(path.join(out, "index.js")));
   const { validateManifest } = await import(pathToFileURL(path.join(out, "manifest.js")));
   assert.equal(typeof sdk.definePlugin, "function");

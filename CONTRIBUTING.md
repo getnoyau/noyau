@@ -1,12 +1,12 @@
 # Contributing to Noyau
 
-Thanks for your interest. Noyau is a small project with one lead maintainer, so review time is the scarce resource. This guide keeps your effort and ours well spent. By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+Thanks for your interest. Noyau is a small project with one lead maintainer, so review time is the scarce resource. This guide keeps your effort and ours well spent. By taking part you agree to the [Code of Conduct](.github/CODE_OF_CONDUCT.md).
 
 ## How we work
 
 | You have | Do this |
 |---|---|
-| A question or need help | [Discussions › Q&A](https://github.com/getnoyau/noyau/discussions/categories/q-a), see [SUPPORT.md](SUPPORT.md) |
+| A question or need help | [Discussions › Q&A](https://github.com/getnoyau/noyau/discussions/categories/q-a), see [SUPPORT.md](.github/SUPPORT.md) |
 | An idea or a feature wish | [Discussions › Ideas](https://github.com/getnoyau/noyau/discussions/categories/ideas) first; it becomes an issue once a maintainer agrees on the scope |
 | A reproducible bug | An [issue](https://github.com/getnoyau/noyau/issues/new/choose) with steps, version and platform |
 | A security problem | A [private advisory](https://github.com/getnoyau/noyau/security/advisories/new), never a public issue ([SECURITY.md](SECURITY.md)) |
@@ -78,7 +78,7 @@ CI runs the same checks on Linux and macOS for every pull request.
 - Match the style of the surrounding code; there is no formatter to argue with.
 - Prefer new small files over growing `apps/server/index.js` or `apps/web/src/main.jsx`.
 - Comments explain a non-obvious *why*, in one line.
-- New source files start with `// SPDX-License-Identifier: AGPL-3.0-only` (`/* … */` in CSS, `#` in shell).
+- New source files start with `// SPDX-License-Identifier: AGPL-3.0-only` (`/* … */` in CSS, `#` in shell), or `MIT` in `packages/plugin-sdk/` and `examples/`.
 - Add or update tests for behaviour you change: `node:test` next to the service, Playwright specs in `e2e/` for the interface. Tests that create temporary folders delete them.
 - Never commit secrets (even fake ones that look real), `.env` files, `.data/`, databases, logs, build output or personal information.
 - Don't bump the version: maintainers do it at release time.
@@ -121,9 +121,9 @@ Keep at most three PRs open at a time. Draft PRs are welcome for early feedback.
 
 ## Contributor License Agreement
 
-Noyau is released under [AGPL-3.0-only](LICENSE) and also offered under a [commercial license](COMMERCIAL.md). To make that possible, every contributor signs the [CLA](CLA.md) once: a bot asks you on your first pull request, and you reply with one sentence. You keep the copyright on your work. If you contribute for your employer, ask them to sign the entity version first ([CLA.md](CLA.md#5-contributing-for-an-employer)).
+Noyau is released under [AGPL-3.0-only](LICENSE) and also offered under a [commercial license](docs/legal/COMMERCIAL.md). To make that possible, every contributor signs the [CLA](docs/legal/CLA.md) once: a bot asks you on your first pull request, and you reply with one sentence. You keep the copyright on your work. If you contribute for your employer, ask them to sign the entity version first ([CLA.md](docs/legal/CLA.md#5-contributing-for-an-employer)).
 
-The name and logo are covered by the [trademark policy](TRADEMARK.md): forks are welcome under another name.
+The name and logo are covered by the [trademark policy](docs/legal/TRADEMARK.md): forks are welcome under another name.
 
 ## AI-assisted contributions
 

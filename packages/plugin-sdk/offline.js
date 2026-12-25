@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 // Ready-to-use per-account offline collection backed by ctx.storage with revision conflict detection.
 export function storedCollection(key, { validate = (data) => data } = {}) {
   const read = async (ctx) => (await ctx.storage.get(key)) || {};

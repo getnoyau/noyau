@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 // Declarative UI block builders for plugin views and widgets (sanitized and rendered natively by Noyau).
 export const heading = (text, level = 2) => ({ type: "heading", text, level });
 export const text = (value, tone = "default") => ({ type: "text", text: value, tone });

@@ -261,7 +261,7 @@ export function buildLlmsTxt({ version, today, copy, changelog }) {
 ## Key facts
 
 - Current version: ${version} (updated ${today}${latest ? `; latest release range ${latest.from} to ${latest.to}` : ""})
-- License: AGPL-3.0-only for self-hosted and internal use; commercial license available for proprietary/white-label products (${SITE}${ROUTES.pricing.en})
+- License: AGPL-3.0-only with an author attribution (NOTICE), for any use including commercial; plugin SDK under MIT; separate commercial license available on request for proprietary or white-label products (${SITE}${ROUTES.pricing.en})
 - Pricing: Community edition €0 forever (all of Noyau, open source, self-hosted); Enterprise (commercial licensing, white-label, support contracts) on request; optional Noyau Connect, a paid hosted service for remote access and push notifications whose server code is not published (€7.50/month or €75/year, 14-day free trial at launch, coming soon, waitlist open); VPN, tunnel or your own reverse proxy remain free
 - Supported agent engines: Claude Code, Codex, Gemini CLI, OpenCode, Antigravity, Cursor, GitHub Copilot CLI, Kiro CLI, Grok Build, Pi, any Agent Client Protocol (ACP) agent, or any custom command, plus local models via Ollama
 - Platforms: Linux (systemd user service + bwrap per-member sandbox), macOS (LaunchAgent), Windows 10/11 (WSL2), Docker, and npx (Node.js 22.13+, git, tmux)

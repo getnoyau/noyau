@@ -86,7 +86,7 @@ Your browser then opens on the first-run screen. Docker Compose and every other 
 | Phone access | Web app/PWA over LAN, Tailscale, WireGuard or your proxy | Claude app, via Anthropic | T3 Connect | iOS app, web |
 | Memory across engines | One persistent memory per agent, kept on engine switch | Inside Claude Code | History handoff between providers | Inside the vendor's agent |
 | Team | Roles, passkeys, OIDC SSO, audit log, Linux sandbox per member | Anthropic Team/Enterprise plans | Per-machine policy, guest links | Vendor team accounts |
-| License | AGPL-3.0, free | Proprietary | MIT | Proprietary, paid plans |
+| License | AGPL-3.0, free (commercial license optional) | Proprietary | MIT | Proprietary, paid plans |
 
 Detailed, sourced comparisons: [Claude Code](https://getnoyau.com/compare/claude-code/) · [T3 Code](https://getnoyau.com/compare/t3-code/) · [Cursor Cloud Agents](https://getnoyau.com/compare/cursor-cloud-agents/) · [Open WebUI](https://getnoyau.com/compare/open-webui/) · [all comparisons](https://getnoyau.com/compare/).
 
@@ -113,7 +113,7 @@ Your code and transcripts stay on your machines. Prompts go only to the AI provi
 
 ## Plugins
 
-Plugins add tabs, widgets and agent tools. Write your own with the [plugin SDK](packages/plugin-sdk) and the [plugin guide](docs/plugins-guide.md), starting from [`examples/plugins/hello`](examples/plugins/hello). Optional plugins ship in [`plugins/`](plugins/) and are off by default.
+Plugins add tabs, widgets and agent tools. Write your own with the [plugin SDK](packages/plugin-sdk) and the [plugin guide](docs/plugins-guide.md), starting from [`examples/plugins/hello`](examples/plugins/hello). Optional plugins, such as Budget, Calendar, Groceries and Social, install from the signed [plugin catalogue](https://getnoyau.com/plugins/).
 
 ## Pricing
 
@@ -125,14 +125,26 @@ Noyau is free and open source under the AGPL-3.0. All of it runs on your own har
 
 - [Documentation](https://getnoyau.com/docs/)
 - [Releases](https://github.com/getnoyau/noyau/releases)
-- [Questions and ideas](https://github.com/getnoyau/noyau/discussions) · [Report a bug](https://github.com/getnoyau/noyau/issues/new/choose) · [Support](SUPPORT.md)
-- [Contributing](CONTRIBUTING.md), including the development setup, conventions and review process · [Governance](GOVERNANCE.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Questions and ideas](https://github.com/getnoyau/noyau/discussions) · [Report a bug](https://github.com/getnoyau/noyau/issues/new/choose) · [Support](.github/SUPPORT.md)
+- [Contributing](CONTRIBUTING.md), including the development setup, conventions and review process · [Governance](.github/GOVERNANCE.md) · [Code of Conduct](.github/CODE_OF_CONDUCT.md)
 - [Security](SECURITY.md)
 
 ## License
 
-Noyau is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only), with one additional term ([NOTICE](NOTICE)): the interface keeps showing "Powered by Noyau", linked to the source code. You can use it, including at work, modify it and share it. If you run a modified version for other people over a network, offer them its source code.
+Noyau is free software under the [GNU Affero General Public License, version 3 only](LICENSE) (AGPL-3.0-only), with the additional terms of [NOTICE](NOTICE). You can use it, including at work and commercially, modify it and share it. In return:
 
-- Building a proprietary product, a closed hosted service or a white-label version of Noyau? A [commercial license](COMMERCIAL.md) lifts the AGPL obligations and the attribution.
-- The name and logo are covered by the [trademark policy](TRADEMARK.md): forks are welcome under another name.
-- Contributions are accepted under the [Contributor License Agreement](CLA.md).
+- if you distribute Noyau, or let other people use your modified version over a network, offer them its source code under the same license;
+- keep the author attribution ("Includes software by the Noyau authors.") in the code and in the legal notices of the interface;
+- say clearly that a modified version is modified.
+
+| Part | License |
+|---|---|
+| Server, web, desktop and mobile apps, CLI, website and documentation | AGPL-3.0-only with [NOTICE](NOTICE) |
+| [Plugin SDK](packages/plugin-sdk), [plugin template](https://github.com/getnoyau/noyau-plugin-template), [example plugins](examples/plugins), [playbooks](playbooks) and Noyau's own [catalogue skills](catalog/skills/noyau) | MIT |
+| Plugins of the [signed catalogue](https://github.com/getnoyau/noyau-plugins) | Each plugin's own license: AGPL-3.0-only for Budget, Calendar and Groceries, MIT for Social |
+| Third-party components, such as fonts, icons and catalogue skills from other authors | Their own licenses |
+| The Noyau name and logo | Not covered by these licenses: see the [trademark policy](docs/legal/TRADEMARK.md). Forks are welcome under another name |
+
+The AGPL does not fit your case, for example a proprietary product, a closed hosted service or a white-label version? A separate [commercial license](docs/legal/COMMERCIAL.md) is available on request.
+
+Contributions are accepted under the [Contributor License Agreement](docs/legal/CLA.md).

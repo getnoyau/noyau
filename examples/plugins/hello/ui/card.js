@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 // postMessage bridge: the page asks for a plugin action, Noyau answers with the result.
 let next = 1;
 const waiting = new Map();

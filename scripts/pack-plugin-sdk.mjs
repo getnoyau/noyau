@@ -28,7 +28,8 @@ export async function sdkPackage() {
 export async function inlinedManifest() {
   const manifest = await fs.readFile(path.join(root, "packages", "shared", "plugin-manifest.js"), "utf8");
   if (/^\s*import\s/m.test(manifest)) throw new Error("packages/shared/plugin-manifest.js must stay free of imports to be inlined in the SDK.");
-  return manifest;
+  // The app's source carries the AGPL line in the public repository; the copy shipped in the SDK is MIT like the rest of the package.
+  return `// SPDX-License-Identifier: MIT\n${manifest.replace(/^\/\/ SPDX-License-Identifier:.*\n/, "")}`;
 }
 
 export async function packPluginSdk(out, { tag } = {}) {

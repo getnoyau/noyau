@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 // For the page of a frame view (browser, no Node): what Noyau asks the page to show.
 // onItem(show) calls show(item) when the page starts and each time an item arrives while it is open. item is the string of a
 // touched notification, or a voice link: { link, params }, where link is the id declared in contributes.voice.links.

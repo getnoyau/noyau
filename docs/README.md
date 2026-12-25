@@ -29,4 +29,4 @@ Welcome to the Noyau documentation index.
 
 - [Android Build & Keystore Guide](./android-build.md)
 - [iOS Build & Xcode Archive Guide](./ios-build.md)
-- [Privacy Policy](./store/privacy.md)
+- [Privacy Policy](https://getnoyau.com/privacy/)

@@ -21,7 +21,7 @@ The goal is simple: anyone who sees the name Noyau must be able to trust that it
 
 ## Technical notes for forks
 
-When you rename a fork, change at least the displayed product name, the logo and icons (`apps/web/public/icon.svg`, `public/icon-*.png`, `docs/brand/`, the desktop and mobile app icons), the app identifiers of the mobile and desktop apps, and the source link shown in **Settings** (environment variable `NOYAU_SOURCE_URL`).
+When you rename a fork, change at least the displayed product name, the logo and icons (`apps/web/public/icon.svg`, `apps/web/public/icon-*.png`, `docs/brand/`, the desktop and mobile app icons), the app identifiers of the mobile and desktop apps, and the source link shown in **Settings** (environment variable `NOYAU_SOURCE_URL`).
 
 ## Contact
 

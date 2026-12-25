@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 // CLI for Noyau plugins: noyau-plugin validate | pack | dev [dir].
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";

@@ -16,13 +16,13 @@ Regular contributors with a record of good reviews and merged changes may be inv
 
 - Day-to-day changes: decided in the pull request by the reviewing maintainer.
 - Larger changes (new feature area, dependency, data format, public API, licensing): proposed in an issue or a discussion, decided by the lead maintainer after comments. The decision and its reason are written in the issue.
-- Security fixes: handled privately, see [SECURITY.md](SECURITY.md).
+- Security fixes: handled privately, see [SECURITY.md](../SECURITY.md).
 
 ## How a pull request lands
 
 1. CI, PR title, description and CLA checks pass.
-2. A maintainer approves (code owners in [`.github/CODEOWNERS`](.github/CODEOWNERS)).
-3. The maintainer imports the change into the source tree the public repository is published from. It lands on `main` with its author preserved and the PR is closed with a link to the commit. Details: [docs/maintainers.md](docs/maintainers.md).
+2. A maintainer approves (code owners in [`.github/CODEOWNERS`](CODEOWNERS)).
+3. The maintainer imports the change into the source tree the public repository is published from. It lands on `main` with its author preserved and the PR is closed with a link to the commit. Details: [docs/maintainers.md](../docs/maintainers.md).
 
 ## Releases
 

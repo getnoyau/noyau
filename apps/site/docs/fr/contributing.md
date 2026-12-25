@@ -5,9 +5,9 @@ Merci de votre intérêt. Les signalements de bugs, les correctifs et les foncti
 ## Avant de commencer
 
 - Pour tout ce qui dépasse un petit correctif, ouvrez d'abord une issue pour vous mettre d'accord sur l'approche.
-- Noyau est publié sous [AGPL-3.0-only](LICENSE) et est aussi proposé sous une [licence commerciale](COMMERCIAL.md). Pour que cela soit possible, chaque contributeur signe une fois le [Contributor License Agreement](CLA.md) : un bot vous le demande lors de votre première pull request. Vous conservez le droit d'auteur sur votre travail.
-- Si vous contribuez pour votre employeur, demandez-lui d'abord de signer la version pour les entités (voir [CLA.md](CLA.md#5-contributing-for-an-employer)).
-- Le nom et le logo de Noyau sont couverts par la [politique de marque](TRADEMARK.md) : les forks sont les bienvenus sous un autre nom.
+- Noyau est publié sous [AGPL-3.0-only](LICENSE) et est aussi proposé sous une [licence commerciale](docs/legal/COMMERCIAL.md). Pour que cela soit possible, chaque contributeur signe une fois le [Contributor License Agreement](docs/legal/CLA.md) : un bot vous le demande lors de votre première pull request. Vous conservez le droit d'auteur sur votre travail.
+- Si vous contribuez pour votre employeur, demandez-lui d'abord de signer la version pour les entités (voir [CLA.md](docs/legal/CLA.md#5-contributing-for-an-employer)).
+- Le nom et le logo de Noyau sont couverts par la [politique de marque](docs/legal/TRADEMARK.md) : les forks sont les bienvenus sous un autre nom.
 
 ## Installation
 

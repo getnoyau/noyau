@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-only
+// SPDX-License-Identifier: MIT
 // Example plugin: each account has its own counter (ctx.storage is scoped per account).
 import { blocks, definePlugin, storedCollection } from "@getnoyau/plugin-sdk";
 
