@@ -7,6 +7,7 @@ import { deliveriesFromCalls, readFileDeliveries, readRelayedFiles } from "../fi
 import { parsePanePrompt } from "../pane-prompt.js";
 import { detectSecretRequest } from "../secret-request.js";
 import { followCodexThread } from "./codex-thread.js";
+import { liveSubagents } from "./agent-stop.js";
 import { latestPlanSteps, parsePanePlanSteps, toolsForWindow } from "../tool-activity.js";
 
 const CONVERSATION_PENDING_MAX_MS = 10_000;
@@ -209,7 +210,7 @@ export class ConversationService {
     const paneError = state !== "working" ? paneEngineError(paneTail) : null;
     const total = result.messages.length;
     const messages = parsedLimit > 0 ? result.messages.slice(-parsedLimit) : result.messages;
-    const subagents = subagentList.map(({ prompt, ...item }) => ({
+    const subagents = liveSubagents(subagentList, metadata).map(({ prompt, ...item }) => ({
       ...item,
       lastText: String(item.lastText || "").slice(0, SUBAGENT_TEXT_MAX_CHARS),
     }));

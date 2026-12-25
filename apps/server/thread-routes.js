@@ -8,6 +8,8 @@ export function threadRoutes({ threads }) {
   const router = express.Router();
   const full = (request) => !request.apiTokenId || apiTokenScopeAtLeast(request.apiTokenScope, "full");
   const caller = (request) => (request.apiTokenName ? `MCP · ${request.apiTokenName}` : String(request.get("x-noyau-caller-name") || "").slice(0, 80) || null);
+  // The CLI outside an agent counts as a person; an agent, a plugin or an outside client does not.
+  const byPerson = (request) => !request.apiTokenId && !request.agentSessionId && !request.pluginApiId && !request.get("x-noyau-caller") && [null, "CLI"].includes(caller(request));
   const handle = (work) => async (request, response, next) => {
     try { response.set("Cache-Control", "no-store").json(await work(request, response)); } catch (error) {
       if (!error.statusCode && /introuvable|not found/i.test(error.message)) error.statusCode = 404;
@@ -31,7 +33,7 @@ export function threadRoutes({ threads }) {
     timeoutMs: Number(request.query.timeout) * 1000 || 60_000,
   })));
   router.post("/:id/messages", handle((request) => threads.send(request.profile.id, request.params.id, {
-    message: request.body?.message, callerName: caller(request), outside: Boolean(request.apiTokenId), full: full(request),
+    message: request.body?.message, callerName: caller(request), outside: Boolean(request.apiTokenId), full: full(request), byPerson: byPerson(request),
   })));
   router.post("/:id/stop", handle((request) => threads.stop(request.profile.id, request.params.id, { full: full(request) })));
   return router;

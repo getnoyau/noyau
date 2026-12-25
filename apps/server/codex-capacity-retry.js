@@ -42,6 +42,7 @@ export class CodexCapacityRetry {
       }
       const previous = this.seen.get(session.id) || 0;
       if (this.sending.has(session.id) || this.now() - previous < this.cooldown) continue;
+      if (this.tmux.isHeld?.(session.id)) continue;
       this.seen.set(session.id, this.now());
       this.send(session.id);
       retried += 1;

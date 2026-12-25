@@ -202,6 +202,7 @@ export function createClaudeAccountSwitchService({
       // Cut off mid-task by a quota limit: prompt the agent to resume on the new account.
       if (resume) {
         const timer = setTimeout(async () => {
+          if (tmux.isHeld?.(id)) return;
           const latest = store.get(id);
           try {
             for (const message of resumeWithGoal(latest?.assistant, "Noyau: the quota limit was reached and you were automatically moved to another Claude account. Resume the interrupted task where you left off.", latest?.goal)) await tmux.submit(id, message);

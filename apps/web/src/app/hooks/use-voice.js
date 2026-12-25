@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { useEffect, useRef, useState } from "react";
 import { noyauAlert } from "../../dialog-host.jsx";
+import { stopAgentOrFail } from "../../stop-agent.js";
 import { setSoundMuted, soundMuted, sounds } from "../../agent-sounds.js";
 import { tr } from "../../i18n.js";
 import { dictationLanguages } from "../../dictation-language.js";
@@ -83,7 +84,7 @@ export function useVoice({ auth, activeIdRef, followId, drafts, setActiveId, set
         setVoice((current) => ({ ...current, enabled: false, listening: false }));
       }
       // "Cancel its task" without an agent name means the agent on screen.
-      else if (action.action === "interrupt" && !action.id && activeIdRef.current) api(`/api/sessions/${activeIdRef.current}/interrupt`, { method: "POST" }).catch(() => {});
+      else if (action.action === "interrupt" && !action.id && activeIdRef.current) stopAgentOrFail(api, { id: activeIdRef.current, name: tr("common.agent") }).catch((error) => noyauAlert(error.message));
       else if (action.action === "send-agent") {
         if (action.id) registerAgentInteraction(action.id);
         setTimeout(() => refresh(), REFRESH_AFTER_SEND_MS);

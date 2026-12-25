@@ -323,6 +323,7 @@ import { permissionModeOf, resolvePermissionMode } from "../../packages/shared/p
 import { agentToken } from "./agent-tokens.js";
 import { agentRouteAllowed } from "./agent-route-policy.js";
 import { assertEngineAllowed, engineOf } from "./agent-restrictions.js";
+import { AgentStop, liveSubagents } from "./sessions/agent-stop.js";
 import { SubagentReader } from "./subagents.js";
 import { readPendingBackgroundTasks } from "./background-tasks.js";
 import { AiJobs } from "./ai-jobs.js";
@@ -859,7 +860,7 @@ const voiceService = new VoiceService({
     // Dispatch to the target agent without requiring the user to open its view.
     else if (action.action === "send-agent") {
       try {
-        await tmux.submit(action.id, action.text, { force: true });
+        await tmux.submit(action.id, action.text, { force: true, byPerson: true });
         promptTriage.trackComposerPrompt(action.id, store.get(action.id)?.profileId || null, action.text);
         await voiceService.say(`C'est passé à ${action.name}.`);
       } catch {
@@ -868,7 +869,7 @@ const voiceService = new VoiceService({
     } else if (action.action === "optimize") {
       try {
         const command = optimizeCommand(store.get(action.id)?.assistant, action.mode);
-        await tmux.submit(action.id, command, { force: true });
+        await tmux.submit(action.id, command, { force: true, byPerson: true });
         recordContextMarker(action.id, command);
         await voiceService.say(action.mode === "clear" ? `${action.name} repart propre.` : `Je compacte ${action.name}.`);
       } catch {
@@ -880,8 +881,8 @@ const voiceService = new VoiceService({
       else await voiceService.say(`Je n'ai pas pu relancer ${action.name}.`);
     } else if (action.action === "interrupt" && action.id) {
       try {
-        await interruptSession(action.id);
-        await voiceService.say(`J'arrête ${action.name}.`);
+        const { stopped } = await agentStop.stop(action.id, { byPerson: true });
+        await voiceService.say(stopped ? `J'ai arrêté ${action.name}.` : `${action.name} travaille encore, je n'ai pas pu l'arrêter.`);
       } catch {
         await voiceService.say(`Je n'ai pas pu arrêter ${action.name}.`);
       }
@@ -1723,6 +1724,10 @@ const projectChat = new ProjectChatService({
   },
 });
 const subagentReader = new SubagentReader();
+const agentStop = new AgentStop({ store, tmux, subagentReader, setAgentState, sentText: (id) => sendLedger.lastText(id) });
+tmux.isHeld = (id) => agentStop.isHeld(id);
+tmux.stoppedSince = (id, startedAt) => agentStop.stoppedSince(id, startedAt);
+tmux.releaseHold = (id) => agentStop.release(id);
 const aiJobs = new AiJobs();
 const CONTEXT_TRANSITION_MAX_MS = 3 * 60_000;
 const agentMap = new AgentMapService({
@@ -1809,8 +1814,10 @@ async function agentBusyNow(id, metadata) {
   const pane = await tmux.capture(id).catch(() => "");
   if (agentStatus(session, metadata, promptWatcher.isWaiting(id), Date.now(), pane).state !== "available") return true;
   const subagents = metadata.transcriptPath ? await subagentReader.list(metadata.transcriptPath).catch(() => []) : [];
-  return subagents.some((item) => item.running);
+  return liveSubagents(subagents, metadata).some((item) => item.running);
 }
+// Also busy for automatic messages: the person has just stopped it.
+const agentUnavailable = async (id, metadata) => agentStop.isHeld(id) || agentBusyNow(id, metadata);
 // Restarting could lose a draft or queued message, or mix it into the resume prompt.
 const sendPending = async (id) => Boolean(tmux.inputGate?.busy(id) || tmux.submitQueues?.has(id));
 // Replaces the agent's context with a single prompt: mission cycles start from it.
@@ -1847,7 +1854,7 @@ const autonomousAgents = new AutonomousAgents({
       return failed;
     },
   },
-  agentBusy: agentBusyNow,
+  agentBusy: agentUnavailable,
   // Block submission at the quota limit rather than sending a message that cannot be handled.
   quotaBlocked: (entry) => quotaExhausted(entry),
   storedHistory,
@@ -1908,7 +1915,7 @@ const contextAutoCompact = new ContextAutoCompact({
   list: async () => (await tmux.list()).filter((session) => session.managed),
   config: contextCompactConfig,
   measure: measureBoundContext,
-  blocker: async (id, entry) => migrations.has(id) || quotaExhausted(entry) || await sendPending(id) || await agentBusyNow(id, entry),
+  blocker: async (id, entry) => migrations.has(id) || quotaExhausted(entry) || await sendPending(id) || await agentUnavailable(id, entry),
   pane: (id) => tmux.captureStyled(id).catch(() => ""),
   submit: (id, command) => tmux.submit(id, command, { force: true }),
 });
@@ -1916,7 +1923,7 @@ const contextAutoFresh = new ContextAutoFresh({
   store,
   list: async () => (await tmux.list()).filter((session) => session.managed),
   measure: measureBoundContext,
-  blocker: async (id, entry) => migrations.has(id) || quotaExhausted(entry) || await sendPending(id) || await agentBusyNow(id, entry),
+  blocker: async (id, entry) => migrations.has(id) || quotaExhausted(entry) || await sendPending(id) || await agentUnavailable(id, entry),
   fresh: (id) => sessionReset.startFresh(id, { profile: profileService.resolve(store.get(id)?.profileId), auto: true }),
   notify: (entry, title, body) => inboxNotify(entry.profileId, { kind: "agent", level: "info", title, body, group: `agent:${entry.agentId || "agent"}`, url: `/?session=${encodeURIComponent(entry.agentId || "")}` }),
 });
@@ -2918,12 +2925,12 @@ const agentWorking = async (id) => {
     subagentReader.list(metadata.transcriptPath).catch(() => []),
     readPendingBackgroundTasks(metadata.transcriptPath).catch(() => []),
   ]);
-  return subagents.some((item) => item.running) || pending.length > 0;
+  return liveSubagents(subagents, metadata).some((item) => item.running) || pending.length > 0;
 };
 // Codex has no blocking Stop hook: Noyau checks the project's rules at the end of its turn and sends back what fails.
 const codexFinishStates = new Map();
 async function codexFinishCheck(sessionId, source, metadata) {
-  if (source !== "codex" || !metadata?.cwd || tmux.sandbox?.applies(metadata.profileId)) return;
+  if (source !== "codex" || !metadata?.cwd || agentStop.isHeld(sessionId) || tmux.sandbox?.applies(metadata.profileId)) return;
   const { rules } = guardrailsOf(metadata);
   if (!hasFinishRules(rules)) return;
   const result = await checkFinishRules({ cwd: metadata.cwd, rules, state: codexFinishStates.get(sessionId) || {} });
@@ -3216,7 +3223,7 @@ function browserAskOf(id) {
 }
 const conversationService = new ConversationService({ browserAsk: browserAskOf, CONTEXT_TRANSITION_MAX_MS, agentMap, autonomousAgents, dataDir, handover, mcpSignInPending, personalClaude, projectVisible, projects, promptWatcher, providerState, recoverExpiredClaude: (id) => claudeSignInRecovery.recoverExpired(id), restartHelpsClaude: (id) => claudeSignInRecovery.restartHelps(id), store, subagentReader, tmux, usage });
 const buildSessionsResponse = createSessionsView({ adminDisabledEngines, engineUpdates, hostQuotas: (profileId, codexState) => quotaSwitchService.hostQuotas(profileId, codexState), installedAssistants, logoUrl, missionOf: async (profileId, session, metadata) => (projectVisible(profileId, session.projectId) ? trackingService.missionOf(session.projectId, [metadata.agentId, session.id]).catch(() => null) : null), primaryProfileId, profileService, projects, promptWatcher, providerState, screenControlEnabled, sessionVisible, sessionWritable, store, subagentReader, subscriptions, threadPins, tmux, usage });
-app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, interruptSession, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
+app.use(sessionRoutes({ FULL_ACCESS_REFUSAL, assertDirectoryAllowed, assertProfileLimits, assertSessionOwned, assertSessionWritable, buildSessionsResponse, conversationService, dataDir, engineEntry, heavyReads, installedAssistants, agentStop, localLlm, logoUrl, profileService, projectImages, projectLogos, projectSetup, projectVisible, projectWritable, projects, refusal, scratchDirectory, sessionHandover, sessionOwned, sessionVisible, signInScreen, store, taskLifecycle, ticketToStart, tmux, usage, workspaceRoot }));
 
 // One person's "not a question" choices: the primary keeps the legacy file, others their profile folder.
 const notQuestionStores = new Map();
@@ -3272,15 +3279,9 @@ async function notificationIcon(sessionId) {
 }
 
 app.use(sessionMigrateRoutes({ engineCatalog, assertSessionWritable, claudeAccounts, canUseSubscription, claudeAccountsStore, installedAssistants, logoUrl, migrations, primaryProfileId, projects, notify: inboxNotify, sessionHandover, store, subscriptions, tmux }));
-// Use Escape to interrupt an agent task from any screen.
+// For Noyau's own needs (reset, spending cap): no hold on the messages that follow.
 async function interruptSession(id) {
-  const current = store.get(id);
-  if (!current) throw new Error("Noyau session not found.");
-  // Under a Codex menu, Escape would only close the menu and leave the turn running.
-  const composer = await tmux.returnToComposer(id);
-  if (!composer.ok && !["question", "blank"].includes(composer.kind)) throw new Error("A menu is open in the agent's terminal. Close it there, then stop the agent.");
-  await tmux.run(["send-keys", "-t", id, current.assistant === "shell" ? "C-c" : "Escape"]);
-  return true;
+  return (await agentStop.stop(id)).stopped;
 }
 
 
@@ -3738,7 +3739,7 @@ if (secureServer) setInterval(() => {
   }).catch((error) => console.warn(`Local HTTPS certificate not reissued: ${error.message}`));
 }, 5 * 60_000).unref();
 const realtimeSockets = createRealtimeSockets({
-  TERMINAL_WRITE_TYPES, app, authenticated, broadcastVoice, buildSessionsResponse, clearSkillsCache,
+  TERMINAL_WRITE_TYPES, agentStop, app, authenticated, broadcastVoice, buildSessionsResponse, clearSkillsCache,
   heavyReads, hostAllowed, inputGate, instanceId, listModules, nativeWebSocketTickets, noteRefusedHost, noyauHome,
   primaryProfileId, profileService, profileUploadDir, projectOrderStore, promptTriage, promptWatcher,
   recordContextMarker, runnerHub, scopedProjects, sendLedger, serverConfig, sessionVisible, sessionWritable,

@@ -30,7 +30,7 @@ export function registerCopilotRoutes(app, { agentCommunication, archiveSession,
           }
           results.push({ type: action.type, ok: true, count });
         } else if (action.type === "send_agent" && action.targetId && action.message) {
-          await agentCommunication.send(action.targetId, { message: action.message, callerName: "Noyau AI", profileId: request.profile.id });
+          await agentCommunication.send(action.targetId, { message: action.message, callerName: "Noyau AI", profileId: request.profile.id, byPerson: !request.agentSessionId });
           results.push({ type: action.type, ok: true, targetName: action.targetName });
         } else if (action.type === "restart_agent" && action.sessionId) {
           await restartSession(request.profile.id, action.sessionId);

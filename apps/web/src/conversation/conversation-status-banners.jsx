@@ -30,6 +30,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
   paneError,
   onTerminal,
   stopping,
+  stopConfirmed = false,
   roundStop,
   onStopAgent,
   lastPromptAt,
@@ -106,7 +107,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
         </div>
       )}
 
-      {session.agentStatus?.state === "working" && (
+      {session.agentStatus?.state === "working" && !stopConfirmed && (
         <div className="agent-chat-progress working">
           <span className="agent-chat-pulse working" />{" "}
           <span className="ny-working-text">
@@ -127,7 +128,7 @@ export const ConversationStatusBanners = React.memo(function ConversationStatusB
         </div>
       )}
 
-      {session.agentStatus?.state === "working" && activity && !toolRunning && displayLevel !== "zen" && (
+      {session.agentStatus?.state === "working" && !stopConfirmed && activity && !toolRunning && displayLevel !== "zen" && (
         <pre className="agent-chat-live" aria-label={tr("conversation.liveActivity")}>{activity}</pre>
       )}
 

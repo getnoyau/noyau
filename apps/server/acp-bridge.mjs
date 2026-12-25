@@ -235,6 +235,7 @@ class Bridge {
     if (key.name === "paste-start") { this.pasting = true; return; }
     if (key.name === "paste-end") { this.pasting = false; return; }
     if (key.name === "ctrl-c") return this.interrupt();
+    if (key.name === "escape" && this.mode === "busy") return this.interrupt();
     if (key.name === "ctrl-d" && !this.input && this.mode === "idle") return this.exit(0);
     if (key.name === "enter" && this.pasting) { this.input += "\n"; return this.echo(); }
     if (key.name === "enter") {

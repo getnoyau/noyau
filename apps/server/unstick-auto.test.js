@@ -34,6 +34,16 @@ test("unstick-auto: resend of text never typed, then refusal of an immediate sec
   // Same text right away: it was just typed, the retry does not type it again.
   socket.send(JSON.stringify({ type: "unstick-auto", data: "echo reprise-$((40+2))", submitId: "pending-a" }));
   assert.notEqual((await waitResult(2)).outcome, "resend");
+  // Escape on an idle agent stops nothing, so nothing is held back; on a working screen it is a stop.
+  const other = "echo other-$((20+1))";
+  socket.send(JSON.stringify({ type: "key", key: "Escape" }));
+  socket.send(JSON.stringify({ type: "unstick-auto", data: other, submitId: "pending-b" }));
+  assert.equal((await waitResult(3)).outcome, "resend");
+  socket.send(JSON.stringify({ type: "input", data: "\u0015echo '• Working (3s • esc to' interrupt')'\r" }));
+  await until(() => screen.includes("esc to interrupt)"));
+  socket.send(JSON.stringify({ type: "key", key: "Escape" }));
+  socket.send(JSON.stringify({ type: "unstick-auto", data: "echo never-$((1+0))", submitId: "pending-c" }));
+  assert.equal((await waitResult(4)).outcome, "stopped");
   // The test shell may open the zsh setup assistant: check the typing, not the execution.
   // Messages are handled in order: once the witness shows, any duplicate typing would already be on screen.
   socket.send(JSON.stringify({ type: "input", data: " #temoin" }));

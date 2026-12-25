@@ -69,7 +69,7 @@ export function sessionRoutes({
   engineEntry,
   heavyReads,
   installedAssistants,
-  interruptSession,
+  agentStop,
   localLlm,
   logoUrl,
   profileService,
@@ -159,7 +159,7 @@ export function sessionRoutes({
       const text = typeof request.body?.text === "string" ? request.body.text.trim() : "";
       if (!text || text.length > 20_000) return response.status(400).json({ error: "Invalid message." });
       if (await signInScreen?.(id)) return response.status(409).json({ error: "Finish signing in to the agent before sending a message." });
-      await tmux.submit(id, text, { force: true, steer: request.body?.steer === true });
+      await tmux.submit(id, text, { force: true, byPerson: true, steer: request.body?.steer === true });
       response.set("Cache-Control", "no-store").json({ ok: true });
     } catch (error) {
       next(error);
@@ -589,8 +589,10 @@ export function sessionRoutes({
   router.post("/api/sessions/:id/interrupt", async (request, response, next) => {
     try {
       assertSessionWritable(request.profile.id, request.params.id);
-      await interruptSession(request.params.id);
-      response.json({ ok: true });
+      const { id } = request.params;
+      const pending = Array.isArray(request.body?.pending) ? request.body.pending.filter((text) => typeof text === "string").slice(0, 20) : [];
+      const result = request.body?.background === true ? await agentStop.stopBackground(id) : await agentStop.stop(id, { byPerson: true, pending });
+      response.set("Cache-Control", "no-store").json({ ok: true, ...result });
     } catch (error) {
       next(error);
     }

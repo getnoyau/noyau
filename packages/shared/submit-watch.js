@@ -41,7 +41,7 @@ export function submitWatch(pending, { now = Date.now(), working = false, idleSi
     if (since < rules.retryBusyMs) return { item, auto: false, stuck: false, reason: "busy" };
     return track.attempts < rules.maxAttempts ? { item, auto: true, stuck: false, reason: "auto" } : { item, auto: false, stuck: true, reason: "busy" };
   }
-  if (track.outcome === "delivered") return since >= rules.deliveredGraceMs ? { item, auto: false, stuck: true, reason: "delivered" } : { item, auto: false, stuck: false, reason: "delivered" };
+  if (track.outcome === "delivered" || track.outcome === "stopped") return since >= rules.deliveredGraceMs ? { item, auto: false, stuck: true, reason: "delivered" } : { item, auto: false, stuck: false, reason: "delivered" };
   // enter or resend: the retry was done; if the message stays absent, it passes to the person.
   return since >= rules.manualAfterMs ? { item, auto: false, stuck: true, reason: "auto-failed" } : { item, auto: false, stuck: false, reason: "auto-done" };
 }

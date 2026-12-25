@@ -38,6 +38,7 @@ const KEYS = {
     else if (key === "\x1b") stack.pop();
     else if (key.length === 1 && key >= " ") search += key;
   },
+  working(key) { if (key === "\x1b") stack.pop(); },
   transcript(key) { if (key === "\x14") stack.pop(); },
   approval(key) { if (key === "\x1b") stack.pop(); },
   trust() {},

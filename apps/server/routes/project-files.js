@@ -196,6 +196,7 @@ export function projectFileRoutes({ adminShareList, agentCommunication, announce
         message,
         callerName: "Noyau Shared Files",
         profileId: request.profile.id,
+        byPerson: !request.agentSessionId,
       });
       response.json({ ok: true, result });
     } catch (error) {

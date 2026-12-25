@@ -91,7 +91,7 @@ export function createClient(connection, { insecure = process.env.NOYAU_INSECURE
       rejectUnauthorized: !(connection.local || insecure),
       headers: {
         authorization: `Bearer ${connection.token}`,
-        "x-noyau-caller-name": "CLI",
+        "x-noyau-caller-name": process.env.NOYAU_SESSION_ID ? "Agent CLI" : "CLI",
         ...(payload ? { "content-type": "application/json", "content-length": Buffer.byteLength(payload) } : {}),
       },
       timeout: 330_000,

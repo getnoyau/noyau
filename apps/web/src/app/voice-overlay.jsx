@@ -2,6 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AppIcon } from "../app-icon.jsx";
 import { noyauAlert } from "../dialog-host.jsx";
+import { stopAgentOrFail } from "../stop-agent.js";
 import { LANGUAGE, tr } from "../i18n.js";
 import { api } from "./api.js";
 import { voiceCapture, voiceClient } from "./voice-capture.js";
@@ -80,10 +81,10 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
   const working = target ? [] : sessions.filter((session) => session.agentStatus?.state === "working").slice(0, 3);
   const heard = feed.partial || "";
 
-  async function interrupt(id) {
-    setBusy(id);
+  async function interrupt(session) {
+    setBusy(session.id);
     try {
-      await api(`/api/sessions/${id}/interrupt`, { method: "POST" });
+      await stopAgentOrFail(api, session);
     } catch (error) {
       noyauAlert(error.message);
     } finally {
@@ -127,7 +128,7 @@ export function VoiceOverlay({ voice, sessions, onVoice, onOpenAgent }) {
                   <button type="button" className="voice-overlay-agent" onClick={() => onOpenAgent(session.id)}>
                     <i aria-hidden="true" /><strong>{session.name}</strong><span className="ny-sr-only">{tr("common.working2")}</span>
                   </button>
-                  <button type="button" className="voice-overlay-stop" disabled={busy === session.id} onClick={() => interrupt(session.id)}>{busy === session.id ? "…" : tr("common.stopVerb")}</button>
+                  <button type="button" className="voice-overlay-stop" disabled={busy === session.id} onClick={() => interrupt(session)}>{busy === session.id ? "…" : tr("common.stopVerb")}</button>
                 </div>
               ))}
             </div>

@@ -203,7 +203,7 @@ export class AgentCommunicationService {
     return { isAgent: Boolean(stored), projectId: stored?.projectId || null, projectName, title: headerText(`${name}${projectName ? ` (Projet ${projectName})` : ""}`) };
   }
 
-  async send(query, { message, callerSessionId = null, callerName = null, profileId = null, project = null } = {}) {
+  async send(query, { message, callerSessionId = null, callerName = null, profileId = null, project = null, byPerson = false } = {}) {
     const text = cleanString(message, 50000);
     if (!text) throw new Error("Message to send is required.");
 
@@ -227,7 +227,7 @@ export class AgentCommunicationService {
     // the caller does not wait.
     // Draft in progress or previous send queued: the caller never waits more than a few seconds.
     let held = Boolean(this.tmux.inputGate?.busy(target.sessionId) || this.tmux.submitQueues?.has(target.sessionId));
-    const delivery = this.tmux.submit(target.sessionId, formatted);
+    const delivery = this.tmux.submit(target.sessionId, formatted, { byPerson });
     delivery.catch((error) => console.warn(`[agent-tools] deferred message to ${target.id} lost: ${error.message}`));
     if (!held) {
       let timer;

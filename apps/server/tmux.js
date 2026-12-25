@@ -211,6 +211,10 @@ export class TmuxController {
     /** @type {any} */ this.inputGate;
     /** @type {((target: string) => Promise<void>) | undefined} */ this.memoryGate;
     /** @type {((id: string) => void) | undefined} */ this.onStopped;
+    // Set by the server: the person has just stopped this agent (sessions/agent-stop.js).
+    /** @type {((id: string) => boolean) | undefined} */ this.isHeld;
+    /** @type {((id: string, startedAt: number) => boolean) | undefined} */ this.stoppedSince;
+    /** @type {((id: string) => void) | undefined} */ this.releaseHold;
     /** @type {((id: string, entry: any) => boolean) | undefined} */ this.restoreAsleep;
     /** @type {((id: string) => Promise<any>) | undefined} */ this.wake;
     /** @type {number | undefined} */ this.launchWindowMs;
@@ -1121,9 +1125,11 @@ export class TmuxController {
 
   // Automatic sends to one agent go one after the other and wait for the end of the user's draft (inputGate) and for a
   // free composer. They wait outside the submit lock: a person's own send (force) never queues behind a held message.
-  async submit(id, text, { force = false, steer = false } = {}) {
+  // byPerson: written by a person, who puts the agent back to work after a stop.
+  async submit(id, text, { force = false, steer = false, byPerson = false } = {}) {
     const data = String(text || "").trim().slice(0, 50_000);
     if (!data) throw new Error("Empty message.");
+    if (byPerson) this.releaseHold?.(id);
     // Nothing is awaited before the queue: two sends started together keep their order whatever tmux answers first.
     if (!force) return inTurn(this.automaticQueues ||= new Map(), id, () => this.submitWhenFree(id, data, { steer }));
     return this.withSubmitLock(id, async () => {
@@ -1165,6 +1171,7 @@ export class TmuxController {
   // Under the submit lock, on a free composer.
   async typeMessage(id, data, { steer = false } = {}) {
     const assistant = this.store?.get(id)?.assistant;
+    const startedAt = Date.now();
     for (const args of batchTmuxCommands(submitTextCommands(id, assistant, data))) await this.run(args);
     await wait(data.length > 200 ? 600 : 350);
     await this.run(["send-keys", "-t", id, "C-m"]);
@@ -1173,7 +1180,7 @@ export class TmuxController {
       await wait(STEER_SETTLE_MS);
       await this.run(["send-keys", "-t", id, ...keys]);
     }
-    return this.confirmSubmit(id, data);
+    return this.confirmSubmit(id, data, { startedAt });
   }
 
   // Closes the menu an engine opened over its composer, reading a fresh screen after each key (see terminal-overlay.js).
@@ -1192,8 +1199,15 @@ export class TmuxController {
   }
 
   // Enter swallowed (CLI still absorbing the paste): the text would stay typed without being sent.
-  async confirmSubmit(id, text, options = {}) {
-    return confirmSubmitted({ capture: () => this.captureVisible(id), pressEnter: () => this.run(["send-keys", "-t", id, "C-m"]), text, assistant: this.store?.get(id)?.assistant, ...options });
+  async confirmSubmit(id, text, { startedAt = Date.now(), ...options } = {}) {
+    return confirmSubmitted({
+      capture: () => this.captureVisible(id),
+      // Stopped since this send began: the text is back in the input, and Enter would restart the work.
+      pressEnter: async () => { if (!this.stoppedSince?.(id, startedAt)) await this.run(["send-keys", "-t", id, "C-m"]); },
+      text,
+      assistant: this.store?.get(id)?.assistant,
+      ...options,
+    });
   }
 
   // One wake-up per agent even when several messages arrive during the relaunch.

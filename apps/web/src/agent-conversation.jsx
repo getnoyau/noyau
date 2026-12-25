@@ -50,6 +50,7 @@ import { uploadPreview } from "./message-attachments.js";
 import { AttachmentChip } from "./attachment-chip.jsx";
 import { ImageAnnotatorModal } from "./image-annotator.jsx";
 import { matchesKeybinding } from "./keybindings.js";
+import { stopAgentWork } from "./stop-agent.js";
 import { useSortable } from "./ui/use-sortable.js";
 import {
   CHIP_ICONS,
@@ -94,6 +95,8 @@ export { reformulateRequest, fallbackRecap, findMatchingTodo };
 
 // Closer than this to the end, the message field keeps showing what is inserted; further up, the person is reading back.
 const INSERT_FOLLOW_PX = 40;
+// Longest wait for the session list after a confirmed stop: past it, "working" is news again.
+const STOP_CONFIRMED_MS = 10_000;
 const EMPTY_ARRAY = Object.freeze([]);
 const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
 
@@ -110,7 +113,7 @@ function rememberDismissedSecret(id) {
 }
 const COMPOSER_PILLS = new Set(["engine", "permissions"]);
 
-export function AgentConversation({ session, connected, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onStop, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, branch = null, changeCount = 0, contextControl = null, variant = "page" }) {
+export function AgentConversation({ session, connected, api, dictating = false, quotaAlternatives = [], onQuotaMigrate, engineCards = [], onSubmit, onForceSubmit, onAutoUnstick, onTerminal, onOpenChanges, agents = [], renderAgentIcon, onTagTodo, onCreateNote, onDictation, insertRequest, onInsertConsumed, draftStore, held = 0, queued = 0, onClear, gitRepo = false, onOpenTodoRef, workbenchSlots = EMPTY_ARRAY, branch = null, changeCount = 0, contextControl = null, variant = "page" }) {
   // "cell": one tile of the Multichat grid, without the side panel.
   const cell = variant === "cell";
   const [accountSwitch, setAccountSwitch] = useState({ busy: false, error: "" });
@@ -174,6 +177,9 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const [localTransition, setLocalTransition] = useState(null);
   const [openTurns, setOpenTurns] = useState(() => new Set());
   const [stopping, setStopping] = useState(false);
+  // The server confirmed the stop, the session list has not said it yet.
+  const [stopConfirmed, setStopConfirmed] = useState(false);
+  const [leftRunning, setLeftRunning] = useState(0);
   const [freshBusy, setFreshBusy] = useState(false);
   const [delegating, setDelegating] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
@@ -286,6 +292,8 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     window.addEventListener("noyau:insert-prompt", onInsertPrompt);
     return () => window.removeEventListener("noyau:insert-prompt", onInsertPrompt);
   }, [session.id]);
+  const shownSession = useRef(session.id);
+  shownSession.current = session.id;
   function updateAttachments(value) { setAttachments((old) => { const next = typeof value === "function" ? value(old) : value; store.set(session.id, { ...(store.get(session.id) || {}), attachments: next }); return next; }); }
   function updateQueue(value) { setQueue((old) => { const next = typeof value === "function" ? value(old) : value; store.set(session.id, { ...(store.get(session.id) || {}), queue: next }); return next; }); }
   function updateQueuePaused(value) { setQueuePaused((old) => { const next = typeof value === "function" ? value(old) : Boolean(value); store.set(session.id, { ...(store.get(session.id) || {}), queuePaused: next }); return next; }); }
@@ -305,6 +313,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   function registerPendingPrompt(rawText, { steer = false } = {}) {
     feed.setPaneQuotaExhausted(false);
     feed.setMcpSignIn(false);
+    setStopConfirmed(false);
     const text = parseDelegate(rawText).text;
     const existingCount = feed.messages.filter((m) => m.direction === "in" && m.text?.trim() === text.trim()).length;
     const newMsg = {
@@ -466,8 +475,9 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   }, [dictatedSubmit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => () => clearTimeout(composerBlurTimer.current), []);
-  useEffect(() => { if (!stopping) return undefined; const timer = setTimeout(() => setStopping(false), 8_000); return () => clearTimeout(timer); }, [stopping]);
-  useEffect(() => { if (session.agentStatus?.state !== "working") setStopping(false); }, [session.agentStatus?.state]);
+  useEffect(() => { setStopping(false); setStopConfirmed(false); setLeftRunning(0); }, [session.id]);
+  useEffect(() => { if (!stopConfirmed) return undefined; const timer = setTimeout(() => setStopConfirmed(false), STOP_CONFIRMED_MS); return () => clearTimeout(timer); }, [stopConfirmed]);
+  useEffect(() => { if (session.agentStatus?.state !== "working") { setStopping(false); setStopConfirmed(false); } else setLeftRunning(0); }, [session.agentStatus?.state]);
   useEffect(() => { setDismissedWait(false); }, [session.id, session.agentStatus?.state]);
   useEffect(() => {
     const started = (event) => { if (event.detail?.sessionId === session.id) { setLocalTransition({ ...event.detail, startedAt: new Date().toISOString() }); stick.current = true; } };
@@ -670,7 +680,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
   const isWorkingOnLastMsg = session.agentStatus?.state === "working" && lastUserMsgIndex !== -1 && lastUserMsgIndex > feedMessages.map((m) => (m.final === false ? "note" : m.direction)).lastIndexOf("out");
   const awaitingPlan = session.agentStatus?.state !== "working" && !feed.pendingMessages.length && !queue.length && planAwaiting(displayMessages);
   const rewindCut = rewinding ? stamp(rewinding.at) : null;
-  const roundStop = phone && session.agentStatus?.state === "working" && !draft.trim() && !attachments.length;
+  const roundStop = phone && session.agentStatus?.state === "working" && !stopConfirmed && !draft.trim() && !attachments.length;
   const runningSubagents = feed.subagents.filter((item) => item.running).length;
   const shownSubagents = runningSubagents ? feed.subagents.filter((item) => item.running || Date.now() - Date.parse(item.updatedAt) < 3_600_000) : [];
 
@@ -913,7 +923,36 @@ export function AgentConversation({ session, connected, api, dictating = false, 
     setTimeout(() => target.classList.remove("highlight-targeted"), 1000);
   }, []);
 
-  const stopAgent = () => { setStopping(true); onStop?.(); };
+  const stopAgent = async () => {
+    const { id } = session;
+    const isHere = () => shownSession.current === id;
+    setStopping(true);
+    setSubmitError("");
+    // The queue would send its next message as soon as the agent is idle.
+    if (queue.length) updateQueuePaused(true);
+    try {
+      const result = await stopAgentWork(api, id, { pending: feed.pendingMessages.map((item) => item.sent || item.text) });
+      if (!isHere()) return;
+      if (result?.stopped === false) { setStopping(false); setSubmitError(tr("conversation.stopFailed", session.name)); return; }
+      if (result?.restored?.length) takeBackMessages(result.restored);
+      setLeftRunning(result?.background || 0);
+      setStopping(false);
+      setStopConfirmed(true);
+    } catch (error) {
+      if (isHere()) { setStopping(false); setSubmitError(error.message); }
+    }
+  };
+  // Stopped before the agent answered: the message goes back to the field, to edit or send again.
+  const takeBackMessages = (texts) => {
+    const back = feed.pendingMessages.filter((item) => texts.includes(item.sent || item.text));
+    if (!back.length) return;
+    feed.setPendingMessages((old) => keepPending(session.id, old.filter((item) => !back.some((taken) => taken.id === item.id))));
+    setDraft((old) => { const next = [...back.map((item) => item.text), old].filter((text) => text?.trim()).join("\n\n"); store.set(session.id, { ...(store.get(session.id) || {}), draft: next }); return next; });
+  };
+  const stopLeftRunning = async () => {
+    setLeftRunning(0);
+    try { setLeftRunning((await stopAgentWork(api, session.id, { background: true }))?.background || 0); } catch (error) { setSubmitError(error.message); }
+  };
   const handleForceSend = (msg) => { if (!msg?.id || forcedIds.has(msg.id)) return; setForcedIds((prev) => new Set([...prev, msg.id])); onForceSubmit?.(msg.sent || msg.text); };
   const replyToQuestion = (question) => { setReplyTo(question); if (window.innerWidth <= 800) setTimelineOpen(false); input.current?.focus(); };
   const answerQuestion = (question, answer) => { if (!connected) return; stick.current = true; registerPendingPrompt(quoteReply(question, answer)); };
@@ -1163,6 +1202,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
             paneError={feed.paneError}
             onTerminal={onTerminal}
             stopping={stopping}
+            stopConfirmed={stopConfirmed}
             roundStop={roundStop}
             onStopAgent={stopAgent}
             lastPromptAt={lastUserMsgIndex >= 0 ? feedMessages[lastUserMsgIndex]?.at : null}
@@ -1242,6 +1282,7 @@ export function AgentConversation({ session, connected, api, dictating = false, 
         {(session.canEdit !== false || session.canDrive) && <UnstickBar sessionId={session.id} pending={feed.pendingMessages} queued={queued} working={session.agentStatus?.state === "working"} onUnstick={(text) => onForceSubmit?.(text)} onAutoUnstick={onAutoUnstick} />}
         {queued > 0 && <div className="agent-chat-held-notice"><AppIcon name="refresh" size={14} /> {queued} {tr(queued > 1 ? "messages" : "message")}{" "}{tr("agent.waitingSent")}</div>}
         {session.agentStatus?.launchError && <LaunchErrorCard session={session} api={api} />}
+        {leftRunning > 0 && <div className="agent-chat-held-notice agent-chat-unstick" role="status"><AppIcon name="terminal" size={14}/><span>{tr(leftRunning > 1 ? "conversation.commandsLeftRunning" : "conversation.commandLeftRunning", leftRunning)}</span><button type="button" className="agent-chat-unstick-btn" onClick={stopLeftRunning}><span>{tr("conversation.stopCommands")}</span></button></div>}
         {(submitError || feed.error) && <p className="agent-chat-error" role="status">{submitError || feed.error}</p>}
         {draftChipList.length > 0 && (
           <div className="agent-chat-context-chips" aria-label={tr("agent.contextAttachedMessage")}>

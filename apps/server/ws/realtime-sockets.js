@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import pty from "node-pty";
 import { WebSocketServer } from "ws";
-import { agentStatus } from "../agent-status.js";
+import { agentStatus, paneAgentState } from "../agent-status.js";
 import { importChatSkill } from "../chat-skill-import.js";
 import { probeSocket } from "../exposure-routes.js";
 import { refuseUpgrade } from "../host-guard.js";
@@ -74,6 +74,7 @@ const clamp = (value, min, max, fallback) => {
 // Manages all WebSocket endpoints: terminal PTY attach, session-change stream, voice dictation, and exposure probes.
 export function createRealtimeSockets({
   TERMINAL_WRITE_TYPES,
+  agentStop,
   app,
   authenticated,
   broadcastVoice,
@@ -400,7 +401,7 @@ export function createRealtimeSockets({
       let commands = [];
       let acks = [];
       let working = false;
-      let lastSubmitText = "";
+      let lastSubmitText = "", submitStartedAt = 0;
       const flush = async () => {
         try {
           if (commands.length) {
@@ -444,6 +445,7 @@ export function createRealtimeSockets({
         }
         if (tracked) terminalInputSeq.set(message.client, { seq: message.seq, at: Date.now() });
         const ack = tracked ? { type: "ack", client: message.client, seq: message.seq } : null;
+        if (message.type === "submit" || message.type === "force-submit") agentStop.release(request.sessionId);
 
         if (message.type === "input" && typeof message.data === "string") {
           let data = message.data.slice(0, MAX_INPUT_CHARS);
@@ -453,7 +455,10 @@ export function createRealtimeSockets({
             if (!data) continue;
           }
           commands.push(...literalKeyCommands(request.sessionId, data));
-          if (/[\r\n]/.test(data)) working = true;
+          if (/[\r\n]/.test(data)) {
+            working = true;
+            agentStop.release(request.sessionId);
+          }
           const draft = draftAfterInput(data);
           if (draft !== null) inputGate.typed(request.sessionId, draft);
         } else if (message.type === "key" && message.key === "ArrowLeft" && await leftWouldOpenMenu()) {
@@ -462,7 +467,12 @@ export function createRealtimeSockets({
         } else if (message.type === "key" && TERMINAL_SPECIAL_KEYS[message.key]) {
           commands.push(["send-keys", "-t", request.sessionId, TERMINAL_SPECIAL_KEYS[message.key]]);
           if (message.key === "Enter") working = true;
-          if (message.key === "Escape") void setAgentState(request.sessionId, "available");
+          if (message.key === "Enter") agentStop.release(request.sessionId);
+          if (message.key === "Escape") {
+            // Escape on an idle agent, or to close a menu, stops no work.
+            if (paneAgentState(await tmux.capture(request.sessionId).catch(() => "")) === "working") agentStop.hold(request.sessionId);
+            void setAgentState(request.sessionId, "available");
+          }
           if (message.key === "Enter") inputGate.typed(request.sessionId, false);
           else if (message.key === "Backspace") inputGate.typed(request.sessionId, true);
           acks.push({ type: "key-ack", key: message.key });
@@ -491,6 +501,7 @@ export function createRealtimeSockets({
         ) {
           // Unstick: text is already typed in the input box, only Enter was swallowed.
           lastSubmitText = message.data.slice(0, MAX_INPUT_CHARS);
+          submitStartedAt = Date.now();
           commands.push(["send-keys", "-t", request.sessionId, "C-m"]);
           working = true;
           inputGate.typed(request.sessionId, false);
@@ -505,6 +516,7 @@ export function createRealtimeSockets({
           const data = message.data.slice(0, MAX_INPUT_CHARS);
           const assistant = store.get(request.sessionId)?.assistant;
           lastSubmitText = data;
+          submitStartedAt = Date.now();
           sendLedger.start(request.sessionId, data);
           commands.push(...submitTextCommands(request.sessionId, assistant, data));
           working = true;
@@ -534,6 +546,7 @@ export function createRealtimeSockets({
           const screen = await tmux.captureVisible(request.sessionId).catch(() => null);
           if (data.trim() && sendNowPlan({ screen, text: data }) === "retype") {
             lastSubmitText = data;
+            submitStartedAt = Date.now();
             sendLedger.start(request.sessionId, data);
             commands.push(...submitTextCommands(request.sessionId, store.get(request.sessionId)?.assistant, data));
             await flush();
@@ -560,15 +573,18 @@ export function createRealtimeSockets({
             working: busy,
             menu: isComposerCovered || Boolean(pane && parsePanePrompt(pane)),
             typedRecently: sendLedger.inFlight(request.sessionId, data),
+            held: agentStop.isHeld(request.sessionId),
             assistant: meta?.assistant,
           });
           if (outcome === "enter") {
             lastSubmitText = data;
+            submitStartedAt = Date.now();
             commands.push(["send-keys", "-t", request.sessionId, "C-m"]);
             working = true;
             inputGate.typed(request.sessionId, false);
           } else if (outcome === "resend") {
             lastSubmitText = data;
+            submitStartedAt = Date.now();
             sendLedger.start(request.sessionId, data);
             commands.push(...submitTextCommands(request.sessionId, meta?.assistant, data));
             working = true;
@@ -589,6 +605,7 @@ export function createRealtimeSockets({
         } else if (message.type === "submit" && typeof message.data === "string" && message.data.length) {
           const data = message.data.slice(0, MAX_INPUT_CHARS);
           lastSubmitText = data;
+          submitStartedAt = Date.now();
           sendLedger.start(request.sessionId, data);
           const assistant = store.get(request.sessionId)?.assistant;
           try {
@@ -626,7 +643,7 @@ export function createRealtimeSockets({
         throw error;
       }
       if (lastSubmitText && !socketClosed) {
-        const check = await tmux.confirmSubmit(request.sessionId, lastSubmitText);
+        const check = await tmux.confirmSubmit(request.sessionId, lastSubmitText, { startedAt: submitStartedAt });
         if (!check.confirmed && (check.retries || check.blocked)) {
           reply({ type: "submit-unconfirmed", text: lastSubmitText.slice(0, PREVIEW_TEXT_CHARS) });
         }

@@ -102,7 +102,6 @@ function AgentCell({ session, project, color, api, agents, expanded, onExpand, o
         agents={agents}
         onSubmit={submit}
         onForceSubmit={submit}
-        onStop={() => { void post("interrupt").catch(() => {}); }}
       />
     </SlotFrame>
   );

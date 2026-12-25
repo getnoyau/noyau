@@ -21,7 +21,7 @@ function harness({ states = ["working", "available"], transcript = [[], [{ role:
   const tmux = {
     list: async () => (states[Math.min(stateIndex, states.length - 1)] === "gone" ? [] : [{ id: "noyau-1" }]),
     captureVisible: async () => "",
-    submit: async (id, text) => { sent.push({ id, text }); },
+    submit: async (id, text, options) => { sent.push({ id, text, ...options }); },
   };
   const agentStatus = { status: () => { const state = states[Math.min(stateIndex, states.length - 1)]; return { state, label: state }; } };
   const service = new ThreadService({
@@ -106,4 +106,11 @@ test("start refuses a project the profile cannot see", async () => {
 test("outside labels neutralise a leading skill or mention token", () => {
   assert.equal(labelOutsideMessage("$deploy", "x").split("\n")[1], "​$deploy");
   assert.equal(labelOutsideMessage("plain", "x").split("\n")[1], "plain");
+});
+
+test("send says whether a person wrote the message: only theirs lets work resume after a stop", async () => {
+  const { service, sent } = harness();
+  await service.send("alex", "a1", { message: "go", full: true });
+  await service.send("alex", "a1", { message: "go", full: true, byPerson: true });
+  assert.deepEqual(sent.map((item) => item.byPerson), [false, true]);
 });

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { isolateTmux } from "./test-support/isolated-tmux.js";
 import { hasTmux, startServer } from "./test-support/real-server.js";
+import { AgentStop } from "./sessions/agent-stop.js";
 import { TmuxController } from "./tmux.js";
 
 const FAKE_CODEX = fileURLToPath(new URL("./test-support/fake-codex.mjs", import.meta.url));
@@ -172,3 +173,34 @@ esac
 
   assert.deepEqual([...new Set(menuKeys(await lines()))], ["\x1b"], "the command center only ever received Escape");
 });
+
+function stopOver(controller) {
+  const states = [];
+  const stop = new AgentStop({ store: { get: () => ({ assistant: "codex" }), set: async () => {} }, tmux: controller, subagentReader: { list: async () => [] }, setAgentState: async (_id, state) => { states.push(state); } });
+  return { stop, states };
+}
+
+for (const [screens, keys] of [["composer,working,command-center", ["command-center \"\\u001b\"", "working \"\\u001b\""]], ["composer,working,transcript", ["transcript \"\\u0014\"", "working \"\\u001b\""]]]) {
+  test(`stop over ${screens}: the menu is closed, then the turn behind it is stopped`, { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
+    const { controller, log } = await openPane(t, screens);
+    const { stop, states } = stopOver(controller);
+    assert.deepEqual(await stop.stop(ID, { byPerson: true }), { stopped: true });
+    assert.deepEqual(await log(), keys);
+    assert.deepEqual(states, ["available"]);
+  });
+}
+
+test("stop over an approval: Escape refuses it and ends the turn", { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
+  const { controller, log } = await openPane(t, "composer,approval");
+  assert.deepEqual(await stopOver(controller).stop.stop(ID, { byPerson: true }), { stopped: true });
+  assert.deepEqual(await log(), ["approval \"\\u001b\""]);
+});
+
+for (const [screens, keys, message] of [["composer,working,command-center-empty", [], /menu is open.*Close it there, then stop/], ["composer,working,trust", ["trust \"\\u001b\""], /asking a question.*Answer it there, then stop/]]) {
+  test(`stop over ${screens}: a menu that cannot be closed is never reported as stopped`, { skip: !hasTmux && "tmux absent", timeout: 60_000 }, async (t) => {
+    const { controller, log } = await openPane(t, screens);
+    const { stop, states } = stopOver(controller);
+    await assert.rejects(stop.stop(ID, { byPerson: true }), (error) => error.statusCode === 409 && message.test(error.message));
+    assert.deepEqual([await log(), states], [keys, []]);
+  });
+}

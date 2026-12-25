@@ -200,7 +200,7 @@ test("map: only visible projects, writes need write access, messages only reach 
     startScan: () => {}, applyScan: async (projectId) => ({ applied: projectId }), setOverride: async (projectId, node, fields) => ({ node, fields }),
     invalidate: () => { invalidated += 1; },
   };
-  const tmux = { list: async () => [{ id: "a1" }], submit: async (id, text) => { submitted.push([id, text]); } };
+  const tmux = { list: async () => [{ id: "a1" }], submit: async (id, text, options) => { submitted.push([id, text, options.byPerson]); } };
   const call = await serve(t, (app) => app.use(mapRoutes({
     agentMap, tmux, scopedProjects: (profileId) => (profileId === "alex" ? { p1: {} } : {}),
     projectWritable: (profileId, id) => profileId === "alex" && id === "p1", sessionVisible: (profileId, id) => profileId === "alex" && id !== "hidden",
@@ -222,7 +222,7 @@ test("map: only visible projects, writes need write access, messages only reach 
   assert.equal((await call("POST", "/api/map/agents/readonly/message", { body: { message: "hi" } })).status, 403);
   assert.equal((await call("POST", "/api/map/agents/stopped/message", { body: { message: "hi" } })).status, 409);
   assert.deepEqual((await call("POST", "/api/map/agents/a1/message", { body: { message: " hi " } })).data, { success: true, held: false });
-  assert.deepEqual([submitted, invalidated], [[["a1", "hi"]], 1]);
+  assert.deepEqual([submitted, invalidated], [[["a1", "hi", true]], 1]);
 });
 
 test("map message: refused at once over a covered composer, held only behind the person's own draft", async (t) => {

@@ -5,6 +5,7 @@ import { missionActive, missionKind, missionStatus, reviewInProgress } from "../
 import { contextAdvice } from "../context-advice.js";
 import { newestRateWindows } from "../usage.js";
 import { followCodexThread } from "./codex-thread.js";
+import { liveSubagents } from "./agent-stop.js";
 
 const CLAUDE_ASSISTANTS = new Set(["claude", "claude-design"]);
 
@@ -82,7 +83,7 @@ export function createSessionsView({
     const project = session.projectId ? projects.get(session.projectId) : null;
     const owner = profileService.resolve(session.profileId);
     const pane = await tmux.capture(session.id);
-    const subagents = metadata.transcriptPath ? await subagentReader.list(metadata.transcriptPath) : [];
+    const subagents = metadata.transcriptPath ? liveSubagents(await subagentReader.list(metadata.transcriptPath), metadata) : [];
     const baseStatus = withSubagents(
       agentStatus(session, metadata, promptWatcher.isWaiting(session.id), Date.now(), pane),
       subagents,

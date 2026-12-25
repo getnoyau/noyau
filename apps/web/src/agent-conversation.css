@@ -799,7 +799,7 @@
 .agent-chat-unstick-btn:disabled { opacity: .5; cursor: default; }
 /* Automatic resume done: discreet trace, no button, fades out by itself. */
 .agent-chat-unstick-trace { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 2px; margin-bottom: 6px; color: var(--muted); font-size: 11px; }
-@media (max-width: 640px) { .agent-chat-unstick-btn { height: 36px; padding: 0 12px; } }
+@media (max-width: 640px) { .agent-chat-unstick-btn { height: 40px; padding: 0 12px; } }
 @media (prefers-reduced-motion: reduce) { .agent-chat-pending-tag.sending > i { animation: none; } }
 
 /* Highlight flash 1 seconde when scrolling to a message */

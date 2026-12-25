@@ -54,6 +54,7 @@ import { TodoTagPicker } from "./terminal/todo-tag-picker.jsx";
 import { useTerminalSocket } from "./terminal/use-terminal-socket.js";
 import { useTerminalViewport } from "./terminal/use-terminal-viewport.js";
 import { visibleStateLabel } from "../shell/state-words.js";
+import { stopAgentOrFail } from "../stop-agent.js";
 
 const ScreenPanel = React.lazy(() => import("../screen-control/screen-panel.jsx").then((module) => ({ default: module.ScreenPanel })));
 const GitPanel = React.lazy(() => import("../git-panel.jsx").then((module) => ({ default: module.GitPanel })));
@@ -343,7 +344,15 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
     focusKeyboard();
   }
 
-  function pressSpecial(key) { sendSpecial(key); focusKeyboard(); }
+  function pressSpecial(key) {
+    // Esc on the key bar of a working agent means "stop": one raw key is lost on queued messages and subagents.
+    if (key === "Escape" && session.assistant !== "shell" && session.agentStatus?.state === "working") {
+      onInteract?.();
+      releaseModifiers();
+      void stopAgentOrFail(api, session).catch((error) => noyauAlert(error.message));
+    } else sendSpecial(key);
+    focusKeyboard();
+  }
 
   // iOS swallows click on buttons inside horizontal scrollbars: validate taps on pointerup.
   function tapKey(action) {
@@ -762,7 +771,6 @@ export function LoadedTerminalView({ session, sessions, projects = [], onOpenMap
               onSubmit={(text, submitId, { steer = false } = {}) => { onInteract?.(); transmit({ type: "submit", data: text, submitId, steer }); }}
               onForceSubmit={(text) => { onInteract?.(); transmit({ type: "force-submit", data: typeof text === "string" ? text : "" }); }}
               onAutoUnstick={(text, submitId) => { transmit({ type: "unstick-auto", data: typeof text === "string" ? text : "", submitId }); }}
-              onStop={() => sendSpecial("Escape")}
               onRestart={restart}
               onClear={clearConversation}
               onTerminal={showTerminal}

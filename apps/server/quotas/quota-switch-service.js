@@ -246,6 +246,7 @@ export function createQuotaSwitchService({
   // The goal set before the switch (/goal) goes along: the engine's own command when it has one, else in the resume text.
   const resumeAfterSwitch = (id, text, goal = null) => {
     const timer = setTimeout(async () => {
+      if (tmux.isHeld?.(id)) return;
       try {
         for (const message of resumeWithGoal(store.get(id)?.assistant, text, goal)) await tmux.submit(id, message);
       } catch (error) { logEvent("warn", "agent_switch_resume_failed", { sessionId: id, message: error.message }); }

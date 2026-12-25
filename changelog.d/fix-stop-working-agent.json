@@ -1,0 +1,7 @@
+{
+  "kind": "patch",
+  "en": [
+    "The stop button now stops a working agent every time: it goes through the server, which checks that the work really ended, and it also stops messages waiting in line and background subagents. If the agent is still working, Noyau says so. A Codex menu open over the work is closed first.",
+    "Noyau no longer restarts the work by itself after a stop: a message stopped before its answer comes back to the message field instead of being sent again. When Codex leaves a command running, Noyau says so and offers to stop it too."
+  ]
+}

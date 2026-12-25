@@ -49,7 +49,7 @@ export function sessionContextRoutes({ agentSettingsFile, assertSessionWritable,
         await sessionReset.clearConversation(id);
         return response.json({ ok: true, mode, command, cleared: true });
       }
-      await tmux.submit(id, command, { force: true });
+      await tmux.submit(id, command, { force: true, byPerson: true });
       recordContextMarker(id, command);
       response.json({ ok: true, mode, command });
     } catch (error) {

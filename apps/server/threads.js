@@ -104,7 +104,7 @@ export class ThreadService {
     return { thread: { id: agent.id, sessionId: agent.sessionId, name: agent.name, assistant: agent.assistant, model: agent.model, project: agent.projectName ? { id: agent.projectId, name: agent.projectName } : null, cwd: agent.cwd, supervised: !agent.yolo, worktree: agent.worktree || null, branch: agent.branch || null }, after: 0 };
   }
 
-  async send(profileId, id, { message, callerName = null, outside = false, full = false } = {}) {
+  async send(profileId, id, { message, callerName = null, outside = false, full = false, byPerson = false } = {}) {
     const text = String(message || "").trim();
     if (!text) throw fail("Message required.");
     const agent = await this.resolve(profileId, id);
@@ -115,7 +115,7 @@ export class ThreadService {
     const { messages } = await this.messages(profileId, agent.sessionId);
     const after = countOf(messages, "assistant");
     const body = outside ? labelOutsideMessage(text, callerName || "external client") : text;
-    const delivery = this.tmux.submit(agent.sessionId, body);
+    const delivery = this.tmux.submit(agent.sessionId, body, { byPerson });
     delivery.catch((error) => console.warn(`[threads] message vers ${agent.id} perdu: ${error.message}`));
     let timer;
     const outcome = await Promise.race([delivery.then(() => "sent"), new Promise((resolve) => { timer = setTimeout(() => resolve("held"), 5_000); })]).finally(() => clearTimeout(timer));

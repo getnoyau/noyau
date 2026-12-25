@@ -161,6 +161,7 @@ function shownOnScreen(screen, text) {
  * - enter: the text stayed in the input (Enter swallowed), Enter is enough;
  * - delivered: the text is on screen outside the input, the CLI received it, retype nothing;
  * - busy: menu open, agent working, send in progress or unreadable screen, touch nothing;
+ * - stopped: the person stopped the agent after sending it, starting it again is theirs to decide;
  * - resend: the text never reached the CLI (keystrokes lost at startup or during sleep), it is typed again.
  */
 /**
@@ -178,6 +179,8 @@ export class SendLedger {
     this.entries.set(id, { text: String(text || "").trim(), startedAt: this.now(), settledAt: 0 });
     if (this.entries.size > 500) this.entries.delete(this.entries.keys().next().value);
   }
+
+  lastText(id) { return this.entries.get(id)?.text || ""; }
 
   settle(id) {
     const entry = this.entries.get(id);
@@ -205,7 +208,8 @@ export function sendNowPlan({ screen, text, assistant = "" }) {
   return "retype";
 }
 
-export function unstickPlan({ screen, history = "", text, working = false, menu = false, typedRecently = false, assistant = "" }) {
+export function unstickPlan({ screen, history = "", text, working = false, menu = false, typedRecently = false, held = false, assistant = "" }) {
+  if (held) return "stopped";
   if (typeof screen !== "string" || !String(text || "").trim()) return "busy";
   // Sign-in or trust screen: typing there answers the CLI's own question; wait for the person.
   if (menu || blockedScreen(screen, assistant)) return "busy";
