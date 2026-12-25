@@ -335,7 +335,7 @@ html.terminal-open, body.terminal-open { position: fixed; inset: 0; width: 100%;
   .terminal-page .agent-chat-compose.idle .agent-chat-actions .agent-chat-tool.engine-chip[aria-expanded="true"] { background-color: var(--ny-accent-soft); }
   /* All pills on one row: the model's name takes the room of its logo, which the header already shows. */
   @media (max-width: 430px) {
-    .terminal-page .agent-chat-compose:not(.idle) .agent-chat-actions .agent-chat-tool.engine-chip { justify-content: center; padding: 0 var(--ny-space-1); }
+    .terminal-page .agent-chat-compose:not(.idle) .agent-chat-actions .agent-chat-tool.engine-chip { justify-content: center; padding: 0 var(--ny-space-1); font-size: var(--ny-text-2xs); }
     .terminal-page .agent-chat-compose:not(.idle) .engine-chip > .ny-engine-mark { display: none; }
   }
   @media (max-width: 359px) {
