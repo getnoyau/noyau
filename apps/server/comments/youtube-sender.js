@@ -299,19 +299,45 @@ export class YouTubeCommentSender {
 
   // Lists recent top-level comments across the connected channel's videos with authoritative API IDs.
   async listRecentOwnComments({ projectId, expectedHandle, limit = 20 }) {
-    const creds = this.readCredentials(projectId);
-    if (!creds) return { ok: false, code: "senderMissing", detail: "YouTube API is not connected." };
-    const secrets = [creds.accessToken, creds.refreshToken, creds.clientSecret];
-    const channelRes = await this.fetchChannel(creds.accessToken, secrets);
-    if (!channelRes.ok) return { ok: false, code: "channelCheckFailed", detail: channelRes.detail };
+    const snapshot = this.records[projectId];
+    const snapshotVersion = snapshot?.version || null;
+    let creds = this.readCredentials(projectId);
+    if (!creds || !snapshot) return { ok: false, code: "senderMissing", detail: "YouTube API is not connected." };
+    const isStillCurrent = () => Boolean(this.records[projectId]) && this.records[projectId].version === snapshotVersion;
+    const secrets = () => [creds.accessToken, creds.refreshToken, creds.clientSecret];
+    let didRefresh = false;
+
+    if (!creds.accessToken || (creds.expiresAt && this.now() >= creds.expiresAt - REFRESH_BUFFER_MS)) {
+      if (creds.refreshToken && creds.clientId && creds.clientSecret) {
+        const refreshed = await this.refreshAccessToken(creds);
+        if (!refreshed.ok) return { ok: false, code: "authExpired", detail: refreshed.detail };
+        creds = refreshed.creds;
+        didRefresh = true;
+      }
+    }
+
+    let channelRes = await this.fetchChannel(creds.accessToken, secrets());
+    if (!channelRes.ok && channelRes.status === 401 && creds.refreshToken) {
+      const refreshed = await this.refreshAccessToken(creds);
+      if (!refreshed.ok) return { ok: false, code: "authExpired", detail: refreshed.detail };
+      creds = refreshed.creds;
+      didRefresh = true;
+      channelRes = await this.fetchChannel(creds.accessToken, secrets());
+    }
+    if (!isStillCurrent()) return { ok: false, code: "senderMissing", detail: "YouTube API was disconnected." };
+    if (!channelRes.ok) return { ok: false, code: channelRes.status === 401 ? "authExpired" : "channelCheckFailed", detail: channelRes.detail };
+    if (didRefresh) {
+      const persisted = await this.writeRecord(projectId, creds, channelRes.channel, { expectedVersion: snapshotVersion });
+      if (!persisted || !isStillCurrent()) return { ok: false, code: "senderMissing", detail: "YouTube API was disconnected." };
+    }
     if (!handleMatches(channelRes.channel, expectedHandle)) return { ok: false, code: "handleMismatch", detail: "Channel handle mismatch." };
     const max = Math.min(50, Math.max(1, Number(limit) || 20));
     const res = await this.fetchJson(
       `${this.apiOrigin}${COMMENT_THREADS_PATH}&allThreadsRelatedToChannelId=${encodeURIComponent(channelRes.channel.id)}&maxResults=${max}`,
       { headers: { authorization: `Bearer ${creds.accessToken}`, accept: "application/json" } },
-      secrets,
+      secrets(),
     );
-    if (res.networkError || !res.ok) return { ok: false, code: "listFailed", detail: res.networkError ? res.detail : parseYouTubeError(res.status, res.body, secrets).detail };
+    if (res.networkError || !res.ok) return { ok: false, code: "listFailed", detail: res.networkError ? res.detail : parseYouTubeError(res.status, res.body, secrets()).detail };
     const items = [];
     for (const thread of res.body?.items || []) {
       const top = thread?.snippet?.topLevelComment;

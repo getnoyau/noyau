@@ -161,3 +161,64 @@ test("readParentComment verifies video ownership and returns real comment text a
   const missing = await sender.readParentComment({ projectId: "p1", expectedHandle: "acme", parentCommentId: "c_missing", postKey: "vid_mine" });
   assert.deepEqual([missing.ok, missing.unreadable, missing.code], [false, true, "parentUnreadable"]);
 });
+
+test("listRecentOwnComments refreshes expired or 401 access token, persists it with version guard, and returns incoming comments", async (t) => {
+  let clock = 1_700_000_000_000;
+  let refreshes = 0;
+  const { sender, dir } = await makeSender(t, async (url, init = {}) => {
+    const auth = init.headers?.authorization || "";
+    if (url.includes("/token")) {
+      refreshes += 1;
+      return jsonRes(200, { access_token: `ya29.fresh-${refreshes}`, expires_in: 3600 });
+    }
+    if (url.includes("/channels")) {
+      if (auth === `Bearer ${SECRET_ACCESS}` && clock > 1_700_000_000_000) return jsonRes(401, { error: { message: "expired" } });
+      return jsonRes(200, { items: [{ id: "UC_MINE", snippet: { customUrl: "@acme", title: "Acme" } }] });
+    }
+    if (url.includes("/commentThreads") && url.includes("allThreadsRelatedToChannelId=UC_MINE")) {
+      assert.equal(auth, `Bearer ya29.fresh-${refreshes}`);
+      return jsonRes(200, {
+        items: [{
+          snippet: {
+            videoId: "vid_own_1",
+            topLevelComment: {
+              id: "yt_c_1",
+              snippet: { authorDisplayName: "Viewer", authorChannelId: { value: "UC_VIEWER" }, textOriginal: "Works on Linux?", publishedAt: "2026-12-25T10:00:00Z" },
+            },
+          },
+        }],
+      });
+    }
+    return jsonRes(404, {});
+  }, { now: () => clock });
+
+  await sender.connect("p1", { accessToken: SECRET_ACCESS, refreshToken: SECRET_REFRESH, clientId: "cid", clientSecret: SECRET_CLIENT });
+
+  // Advance clock past 1 hour so token is expired -> listRecentOwnComments refreshes proactively and returns list.
+  clock += 3_700_000;
+  const first = await sender.listRecentOwnComments({ projectId: "p1", expectedHandle: "acme" });
+  assert.equal(first.ok, true);
+  assert.equal(refreshes, 1);
+  assert.equal(first.items.length, 1);
+  assert.deepEqual([first.items[0].parentCommentId, first.items[0].postKey, first.items[0].text], ["yt_c_1", "vid_own_1", "Works on Linux?"]);
+
+  // Reload from disk to confirm refreshed token was persisted, and verify 401 refresh path too!
+  const reloaded = new YouTubeCommentSender({
+    dir,
+    now: () => clock,
+    fetchImpl: async (url, init = {}) => {
+      const auth = init.headers?.authorization || "";
+      if (url.includes("/token")) { refreshes += 1; return jsonRes(200, { access_token: `ya29.fresh-${refreshes}`, expires_in: 3600 }); }
+      if (url.includes("/channels")) {
+        if (auth === "Bearer ya29.fresh-1") return jsonRes(401, { error: { message: "revoked early" } });
+        return jsonRes(200, { items: [{ id: "UC_MINE", snippet: { customUrl: "@acme", title: "Acme" } }] });
+      }
+      if (url.includes("/commentThreads")) return jsonRes(200, { items: [] });
+      return jsonRes(404, {});
+    },
+  });
+  await reloaded.load();
+  const second = await reloaded.listRecentOwnComments({ projectId: "p1", expectedHandle: "acme" });
+  assert.equal(second.ok, true);
+  assert.equal(refreshes, 2);
+});

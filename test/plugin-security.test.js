@@ -35,7 +35,7 @@ const SENSITIVE = [
 
 test("plugin token: every ctx.noyau route is allowed, sensitive routes never are", () => {
   for (const call of Object.values(NOYAU_CALLS)) {
-    const [method, apiPath] = call.request({ projectId: "project-abc-0a1b2c", hosts: ["x.com"], file: "logo.png", source: "logo.png", name: "logo.png" }, { pluginId: "hello" });
+    const [method, apiPath] = call.request({ projectId: "project-abc-0a1b2c", hosts: ["x.com"], file: "logo.png", source: "logo.png", name: "logo.png", network: "youtube", cardId: "cc_0123456789ab" }, { pluginId: "hello" });
     assert.ok(pluginRouteAllowed(method, apiPath), `${method} ${apiPath}`);
   }
   const tokens = createPluginApiTokens();
