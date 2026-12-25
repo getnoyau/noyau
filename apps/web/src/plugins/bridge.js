@@ -30,7 +30,7 @@ export async function connectBridge(plugin, data, api, open, tr = plain) {
 }
 
 // Core views a frame page may open (noyau:navigate); a plugin may also open its own views.
-export const NAVIGABLE = ["dashboard", "projects", "todos", "notes", "settings"];
+export const NAVIGABLE = ["dashboard", "projects", "todos", "notes", "settings", "playbooks"];
 
 export const CORE_CALLS = {
   "todos.list": "todos:read",
@@ -113,6 +113,15 @@ export function navigationTarget(pluginId, data, tr = plain) {
   const own = /^plugin:([a-z0-9-]+)\/[a-z0-9-]+$/.exec(view)?.[1] === pluginId;
   if (!NAVIGABLE.includes(view) && !own) throw new Error(tr("plugins.unknownScreen"));
   return view;
+}
+
+// Optional playbook target for noyau:navigate({ view: "playbooks", playbook, project }).
+export function playbookNavigation(data) {
+  if (data?.view !== "playbooks") return null;
+  const id = String(data?.playbook || "");
+  if (!/^[a-z0-9-]{1,64}$/.test(id)) return null;
+  const project = String(data?.project || "");
+  return { id, projectId: /^[\w-]{1,120}$/.test(project) ? project : null, preferRun: true };
 }
 
 // noyau:share : any plugin granted « sharing » may open the core share dialog; it only gets back the setting chosen.

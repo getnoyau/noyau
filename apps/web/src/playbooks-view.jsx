@@ -813,6 +813,17 @@ export default function PlaybooksView({ api, projects = [], initialProjectId = n
     if (focus.projectId) setProjectId(focus.projectId);
     setScreen(focusScreen(focus));
   }, [focus]);
+  // When opened with preferRun (e.g. from Social's Comments tab), jump straight into the project's active/paused run once loaded.
+  const promotedFocus = useRef(null);
+  useEffect(() => {
+    if (!focus?.preferRun || !focus.id || promotedFocus.current === focus || !Array.isArray(runs)) return;
+    if (focus.projectId && projectId !== focus.projectId) return;
+    const match = runs.find((run) => run.playbookId === focus.id && (run.status === "active" || run.status === "paused"))
+      || runs.find((run) => run.playbookId === focus.id);
+    if (!match) return;
+    promotedFocus.current = focus;
+    setScreen({ name: "run", runId: match.id, initial: match, focus: match.playbook?.panel === "comments" ? "comments" : undefined });
+  }, [focus, projectId, runs]);
   // Projects can arrive after the view mounts: pick the remembered one, else the first one.
   useEffect(() => { if (!projectId && projects[0]?.id) setProjectIdState(rememberedProject(projects) || projects[0].id); }, [projectId, projects]);
   // Nothing chosen yet: open on the project that has a run in progress rather than an empty one.

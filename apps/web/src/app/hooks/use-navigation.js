@@ -177,9 +177,11 @@ export function useNavigation({ auth, offlineMode, enabledModules, pluginContrib
       setActiveId(null);
       setView("skills");
     };
-    // A skill's page links to the playbooks that use it.
+    // A skill's page or a plugin links to a playbook (optionally scoped to a project and its active run).
     const onOpenPlaybook = (event) => {
-      setPlaybookFocus({ id: event.detail?.id });
+      const detail = event.detail || {};
+      if (detail.projectId) setPlaybooksProject(detail.projectId);
+      setPlaybookFocus({ id: detail.id, projectId: detail.projectId || null, preferRun: Boolean(detail.preferRun) });
       setActiveId(null);
       setView("playbooks");
     };

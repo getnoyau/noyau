@@ -12,7 +12,7 @@ import { profileCacheKey } from "../app/profile.js";
 import { BROWSER_STORAGE_MS, withTimeout } from "../with-timeout.js";
 import {
   connectBridge, coreBridge, downloadContent, downloadName, navigationTarget, openTarget,
-  pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
+  playbookNavigation, pluginRequestBody, pluginRequestPath, reminderSet, shareMembers, shareRequest, shareTextRequest, uploadFile,
 } from "./bridge.js";
 import { projectVideoStill } from "./video-still.js";
 import { FRAME_ITEM_EVENT, frameOpening, takeFrameItem } from "./frame-item.js";
@@ -337,7 +337,10 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
         } else if (data.type === "noyau:asset") {
           reply.result = await pluginAsset(host, pluginId, plugin.version, data.path);
         } else if (data.type === "noyau:navigate") {
-          onView?.(navigationTarget(pluginId, data, tr));
+          const target = navigationTarget(pluginId, data, tr);
+          const pb = target === "playbooks" ? playbookNavigation(data) : null;
+          if (pb) window.dispatchEvent(new CustomEvent("noyau:open-playbook", { detail: pb }));
+          else onView?.(target);
           reply.result = true;
         } else if (data.type === "noyau:share") {
           const ask = shareRequest(plugin, data, tr);
@@ -361,6 +364,7 @@ export function PluginFrame({ plugin, viewId, title, api, onView, host, offlineS
       } catch (failure) {
         reply.error = failure.message;
         if (failure.status) reply.status = failure.status;
+        if (failure.code || failure.body?.code) reply.code = failure.code || failure.body.code;
         if (failure.retryAfter > 0) reply.retryAfter = Math.ceil(failure.retryAfter);
       }
       // Opaque sandboxed origin requires "*" targetOrigin; event.source limits delivery to this iframe.

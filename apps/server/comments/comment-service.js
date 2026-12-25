@@ -233,28 +233,28 @@ export class CommentService {
           ownConsentAt: null, ownConsentBy: "",
         });
       }
-      if (next.mode === "browserAuto") {
-        const needsRisk = before.mode !== "browserAuto" || !next.browserAutoConfirmedAt || (next.isOn && handleChanged);
+      if (next.mode === "browserAuto" && next.isOn) {
+        const needsRisk = before.mode !== "browserAuto" || !next.browserAutoConfirmedAt || handleChanged;
         if (needsRisk && fromPlugin) throw fail("Open Useful comments in Noyau to confirm the risk warning before turning on automatic browser publishing.", 403, "consentInNoyau");
         if (needsRisk && safeInput.confirmRisk !== true) throw fail("Confirm the risk warning before turning on automatic browser publishing.", 400, "riskNotConfirmed");
         if (safeInput.confirmRisk === true) Object.assign(next, { browserAutoConfirmedAt: now, browserAutoConfirmedBy: clean(by, LIMITS.by) });
-      } else {
+      } else if (next.mode !== "browserAuto") {
         Object.assign(next, { browserAutoConfirmedAt: null, browserAutoConfirmedBy: "" });
       }
-      if (next.mode === "browser") {
-        const needsRisk = before.mode !== "browser" || !next.browserConfirmedAt || (next.isOn && handleChanged);
+      if (next.mode === "browser" && next.isOn) {
+        const needsRisk = before.mode !== "browser" || !next.browserConfirmedAt || handleChanged;
         if (needsRisk && fromPlugin) throw fail("Open Useful comments in Noyau to confirm the risk warning before turning on prepared browser mode.", 403, "consentInNoyau");
         if (needsRisk && safeInput.confirmRisk !== true) throw fail("Confirm the risk warning before turning on prepared browser mode.", 400, "riskNotConfirmed");
         if (safeInput.confirmRisk === true) Object.assign(next, { browserConfirmedAt: now, browserConfirmedBy: clean(by, LIMITS.by) });
-      } else {
+      } else if (next.mode !== "browser") {
         Object.assign(next, { browserConfirmedAt: null, browserConfirmedBy: "" });
       }
-      if (next.mode === "auto") {
-        const needsConsent = before.mode !== "auto" || !next.autoConsentAt || (next.isOn && handleChanged);
+      if (next.mode === "auto" && next.isOn) {
+        const needsConsent = before.mode !== "auto" || !next.autoConsentAt || handleChanged;
         if (needsConsent && fromPlugin) throw fail("Open Useful comments in Noyau to confirm consent before turning on automatic comments.", 403, "consentInNoyau");
         if (needsConsent && safeInput.confirmConsent !== true) throw fail("Confirm consent before turning on automatic comments on this channel.", 400, "consentNotConfirmed");
         if (safeInput.confirmConsent === true) Object.assign(next, { autoConsentAt: now, autoConsentBy: clean(by, LIMITS.by) });
-      } else {
+      } else if (next.mode !== "auto") {
         Object.assign(next, { autoConsentAt: null, autoConsentBy: "" });
       }
       if (next.ownMode === "auto" && next.ownAnswersOn) {

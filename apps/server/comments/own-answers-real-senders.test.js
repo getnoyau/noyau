@@ -164,7 +164,7 @@ test("real senders HTTP tests: YouTube nested/stranger, omitted text/author, FB 
     assert.equal((await call("owner", "PUT", `${P}/senders/${net}`, creds)).status, 200);
   }
 
-  // Point 8: confirmConsent (others' posts) does NOT satisfy confirmOwnConsent; changing handle while ownAnswersOn=false clears ownConsentAt!
+  // Point 8: confirmConsent (others' posts) does NOT satisfy confirmOwnConsent; changing handle while off clears ALL consents (own, auto, browser, browserAuto)!
   const wrongConsent = await call("owner", "PUT", `${P}/networks/youtube`, { isOn: false, ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmConsent: true });
   assert.deepEqual([wrongConsent.status, wrongConsent.body.code], [400, "consentNotConfirmed"]);
   assert.equal((await call("owner", "PUT", `${P}/networks/youtube`, { isOn: false, ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true })).status, 200);
@@ -173,11 +173,30 @@ test("real senders HTTP tests: YouTube nested/stranger, omitted text/author, FB 
   assert.equal((await call("owner", "PUT", `${P}/networks/youtube`, { handle: "other_yt" })).status, 200);
   const staleConsent = await call("owner", "PUT", `${P}/networks/youtube`, { ownAnswersOn: true, ownMode: "auto" });
   assert.deepEqual([staleConsent.status, staleConsent.body.code], [400, "consentNotConfirmed"]);
-  // Restore @acme with fresh confirmOwnConsent + enable IG, FB, TikTok
-  assert.equal((await call("owner", "PUT", `${P}/networks/youtube`, { isOn: false, ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true })).status, 200);
-  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { isOn: false, ownAnswersOn: true, handle: "acme_ig", ownMode: "auto", confirmOwnConsent: true })).status, 200);
-  assert.equal((await call("owner", "PUT", `${P}/networks/facebook`, { isOn: false, ownAnswersOn: true, handle: "acmepage", ownMode: "auto", confirmOwnConsent: true })).status, 200);
-  assert.equal((await call("owner", "PUT", `${P}/networks/tiktok`, { isOn: false, ownAnswersOn: true, handle: "acme_tt", ownMode: "auto", confirmOwnConsent: true })).status, 200);
+  // Point 8 (others' posts): turn off -> change handle -> turn back on WITHOUT new consent/risk -> MUST be refused for auto, browser, AND browserAuto!
+  assert.equal((await call("owner", "PUT", `${P}/networks/youtube`, { isOn: true, handle: "acme", mode: "auto", confirmConsent: true })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/youtube`, { isOn: false })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/youtube`, { handle: "other_yt_auto" })).status, 200);
+  const staleAuto = await call("owner", "PUT", `${P}/networks/youtube`, { isOn: true });
+  assert.deepEqual([staleAuto.status, staleAuto.body.code], [400, "consentNotConfirmed"]);
+
+  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { isOn: true, handle: "acme_ig", mode: "browser", confirmRisk: true })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { isOn: false })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { handle: "other_ig_br" })).status, 200);
+  const staleBrowser = await call("owner", "PUT", `${P}/networks/instagram`, { isOn: true });
+  assert.deepEqual([staleBrowser.status, staleBrowser.body.code], [400, "riskNotConfirmed"]);
+
+  assert.equal((await call("owner", "PUT", `${P}/networks/tiktok`, { isOn: true, handle: "acme_tt", mode: "browserAuto", confirmRisk: true })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/tiktok`, { isOn: false })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/tiktok`, { handle: "other_tt_ba" })).status, 200);
+  const staleBrowserAuto = await call("owner", "PUT", `${P}/networks/tiktok`, { isOn: true });
+  assert.deepEqual([staleBrowserAuto.status, staleBrowserAuto.body.code], [400, "riskNotConfirmed"]);
+
+  // Restore @acme with fresh confirmOwnConsent + enable IG, FB, TikTok (mode reset to copy so others' posts stay off)
+  assert.equal((await call("owner", "PUT", `${P}/networks/youtube`, { isOn: false, mode: "copy", ownAnswersOn: true, handle: "acme", ownMode: "auto", confirmOwnConsent: true })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/instagram`, { isOn: false, mode: "copy", ownAnswersOn: true, handle: "acme_ig", ownMode: "auto", confirmOwnConsent: true })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/facebook`, { isOn: false, mode: "copy", ownAnswersOn: true, handle: "acmepage", ownMode: "auto", confirmOwnConsent: true })).status, 200);
+  assert.equal((await call("owner", "PUT", `${P}/networks/tiktok`, { isOn: false, mode: "copy", ownAnswersOn: true, handle: "acme_tt", ownMode: "auto", confirmOwnConsent: true })).status, 200);
 
   // Point 9: Server-side incoming list returns authoritative API parentCommentIds across YouTube, Instagram and TikTok!
   const inc = await call("agent", "GET", "/api/agent/comments/incoming");
