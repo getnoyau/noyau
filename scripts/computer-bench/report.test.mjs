@@ -75,6 +75,14 @@ test("a desktop that dies or hangs leaves failures with their cause, never a sma
   assert.equal(JSON.parse(await fs.readFile(path.join(out, "report.json"), "utf8")).total, 9);
 });
 
+// A killed process stays visible until its parent has collected it.
+async function isGone(pid, timeoutMs = 2000) {
+  for (const endsAt = Date.now() + timeoutMs; ; await new Promise((resolve) => setTimeout(resolve, 20))) {
+    try { process.kill(pid, 0); } catch (error) { if (error.code === "ESRCH") return true; throw error; }
+    if (Date.now() >= endsAt) return false;
+  }
+}
+
 // Like run-bench.sh: a command in front, a desktop in a session of its own, and a cleanup that takes time and writes.
 const SLOW_CLEANUP = `#!/bin/bash
 log="$BENCH_RUNS_FILE.log"
@@ -93,7 +101,7 @@ for (const isLocked of [false, true]) {
     assert.match(rows[0].failures[0].cause, /stopped after/);
     const log = (await fs.readFile(path.join(out, "runs.jsonl.log"), "utf8")).trim().split("\n");
     assert.deepEqual(log.map((line) => line.split(" ")[0]), ["start", "cleanup", "end", "start", "cleanup", "end"]);
-    for (const line of log.filter((item) => item.startsWith("cleanup"))) assert.throws(() => process.kill(Number(line.split(" ")[1]), 0), { code: "ESRCH" }, "its desktop is gone");
+    for (const line of log.filter((item) => item.startsWith("cleanup"))) assert.equal(await isGone(Number(line.split(" ")[1])), true, "its desktop is gone");
   });
 }
 
