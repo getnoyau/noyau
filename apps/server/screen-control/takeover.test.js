@@ -678,3 +678,35 @@ test("what the screen answers to an agent carries no key, errors included", asyn
     assert.ok(!JSON.stringify(reply.body).includes(key.slice(0, 24)));
   }
 });
+
+// Known by its prefix, known only by the words around it on the page, and known by nothing (an agent that creates a key).
+const SHOWN_KEYS = [
+  { shape: "known prefix", key: "zrk_0123456789abcdef0123456789abcdef", around: "Welcome" },
+  { shape: "announced by the page", key: "xK3vR9mQz7LpT2wYb8NcJd4Fh", around: "API key: " },
+  { shape: "unknown, no word around it", key: "q8ZtR4mXw2KpL9vYb7NcJd3FhG6sTa", around: "Consumer value, shown a single time ", isCreator: true },
+];
+for (const { shape, key, around, isCreator } of SHOWN_KEYS) test(`a click by name gives the agent no key: ${shape}`, async (t) => {
+  const { call, manager, creating } = await serve(t);
+  if (isCreator) creating.add(OWN);
+  const session = await manager.acquire(OWN);
+  const control = (label, y) => ({ tag: "button", type: "", label, x: 400, y, width: 200, height: 40 });
+  const show = (...controls) => { session.driver.readPage = async () => ({ title: "Keys", url: "", text: `${around}${key}`, controls }); };
+  const click = async (label) => {
+    const reply = await call("POST", screenOf(OWN, "/action"), { agent: OWN, body: { type: "click", label } });
+    const said = JSON.stringify(reply.body);
+    assert.match(said, /secret hidden/, said);
+    for (const part of [key, key.slice(0, 20)]) assert.ok(!said.includes(part), said);
+    return reply;
+  };
+  show(control(key, 300), control("Done", 500));
+  const absent = await click("Nothing like it");
+  assert.equal(absent.status, 404);
+  assert.match(absent.body.error, /It has: \[secret hidden[^|]*\| Done/);
+  show(control(`Copy ${key}`, 300), control(`Copy ${key}`, 500));
+  const several = await click("Copy");
+  assert.match(several.body.error, /2 controls match "Copy": \[button\] Copy \[secret hidden/);
+  show(control(`Copy ${key}`, 300));
+  const found = await click("Copy");
+  assert.equal(found.status, 200);
+  assert.match(found.body.step.control.label, /^Copy \[secret hidden/);
+});

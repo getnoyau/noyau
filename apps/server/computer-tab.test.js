@@ -431,3 +431,18 @@ test("an error of a lent tab or of the isolated browser carries no key to the ag
     assert.ok(!text.includes(key.slice(0, 24)), text);
   }
 });
+
+test("in the founder's Chrome, a key that nothing announces is hidden from the agent that creates it, and save-secret still finds the right one", async (t) => {
+  const { browser, driver } = await setup(t);
+  await browser.route({ sessionId: AGENT, profileId: "owner", body: { url: "https://console.x.com/apps" } });
+  const bearer = `AAAA${"Zz9".repeat(30)}`;
+  const other = "q8ZtR4mXw2KpL9vYb7NcJd3FhG6sTa";
+  driver.page = { ...driver.page, text: `Consumer value\n${other}\nBearer\n${bearer}`, controls: [{ tag: "button", type: "", label: other, x: 100, y: 200, width: 100, height: 30 }] };
+  const saved = [];
+  const vault = { deposit: async (_scope, { service, values }) => { saved.push(values); return { service }; } };
+  const call = await serveBrowser(t, { computerBrowser: browser, isCreatingKey: () => true, vault, vaultProject: () => "project-p1", store: new Map([[AGENT, { profileId: "owner", projectId: "p1" }]]) });
+  const answers = [await call("POST", "/action", { type: "click", selector: "No such control" }), await call("GET", "/read"), await call("POST", "/save-secret", { name: "X API bearer token", secret: "X_BEARER_TOKEN" }), await call("GET", "")];
+  assert.match(answers[0].text, /It shows: \[secret hidden/);
+  assert.deepEqual(saved, [{ X_BEARER_TOKEN: bearer }], answers[2].text);
+  for (const { text } of answers) for (const part of [other, bearer.slice(0, 24)]) assert.ok(!text.includes(part), text.slice(0, 300));
+});
