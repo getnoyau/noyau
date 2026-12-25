@@ -78,7 +78,7 @@ test("a new engine that does not start gives the agent back to the old one, on i
   await noyau.login(context);
   const page = await context.newPage();
   await page.goto(`${noyau.url}/?session=${id}`);
-  await expect(page.getByText(/Codex did not start here: the agent continues on Claude/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Codex n’a pas démarré ici : l’agent continue sur Claude/)).toBeVisible({ timeout: 15_000 });
   await page.screenshot({ path: shotPath("engine-switch-failed.png") });
   expect(await resumed()).toBe(1);
   await context.close();
